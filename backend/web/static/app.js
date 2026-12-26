@@ -40589,18 +40589,19 @@ function SettingField(props) {
 			if (ok && isSecret) setValue((cur) => cur === value ? "" : cur);
 		});
 	};
-	if (props.options) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-		...naming,
+	if (props.options) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		"data-group": props.group,
 		"data-field": props.field,
 		className: props.className,
 		title: props.title,
-		value: display,
-		onChange: (e) => s.saveField(props.group, props.field, e.target.value),
-		children: props.options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: o.value,
-			children: o.label
-		}, o.value))
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+			value: display,
+			onChange: (v) => void s.saveField(props.group, props.field, v),
+			items: props.options.map((o) => ({
+				id: o.value,
+				label: o.label
+			}))
+		})
 	});
 	const input = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 		...naming,
@@ -42372,6 +42373,72 @@ function TooltipFloat({ wrap, label, kbd, id, side, align }) {
 	}));
 }
 //#endregion
+//#region src/components/ui/inert.ts
+var KEEP_REACHABLE = ".mf-float, .ui-toasts, .corner-card, [data-keep-reachable]";
+var SKIP$1 = /* @__PURE__ */ new Set([
+	"SCRIPT",
+	"STYLE",
+	"LINK",
+	"META",
+	"TEMPLATE",
+	"NOSCRIPT"
+]);
+function inertAround(root, keep) {
+	const made = [];
+	const walk = (parent) => {
+		for (const child of Array.from(parent.children)) {
+			if (child.tagName && SKIP$1.has(child.tagName.toUpperCase())) continue;
+			if (keep.includes(child)) continue;
+			if (keep.some((k) => child.contains(k))) {
+				walk(child);
+				continue;
+			}
+			if (child.inert) continue;
+			child.inert = true;
+			made.push(child);
+		}
+	};
+	walk(root);
+	return made;
+}
+var layers = [];
+var made = [];
+var watcher = null;
+var keepFor = /* @__PURE__ */ new WeakMap();
+function release() {
+	for (const el of made) el.inert = false;
+	made = [];
+	watcher?.disconnect();
+	watcher = null;
+}
+function apply$2() {
+	release();
+	const top = layers[layers.length - 1];
+	if (!top || typeof document === "undefined" || !document.body) return;
+	const more = keepFor.get(top);
+	const keep = [top, ...Array.from(document.querySelectorAll(KEEP_REACHABLE + (more ? ", " + more : "")))];
+	made = inertAround(document.body, keep);
+	if (typeof MutationObserver === "undefined") return;
+	watcher = new MutationObserver((records) => {
+		if (records.some((r) => r.addedNodes.length)) apply$2();
+	});
+	const watched = /* @__PURE__ */ new Set([document.body]);
+	for (const k of keep) for (let p = k.parentElement; p && p !== document.body; p = p.parentElement) watched.add(p);
+	for (const el of watched) watcher.observe(el, { childList: true });
+}
+var TOP_BARS = "#topbar, .mf-lower-bar";
+function holdInert(layer, alsoKeep) {
+	if (!layer || typeof document === "undefined") return () => {};
+	if (alsoKeep) keepFor.set(layer, alsoKeep);
+	layers.push(layer);
+	apply$2();
+	return () => {
+		const at = layers.lastIndexOf(layer);
+		if (at >= 0) layers.splice(at, 1);
+		apply$2();
+	};
+}
+//#endregion
 //#region src/components/ui/Dialog.tsx
 var MODAL_OPEN_EVENT = "mf:modal-open";
 var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
@@ -42422,6 +42489,7 @@ function useModalFocus(panel, initial, keepFocus = false) {
 		if (keepFocus) return;
 		const from = opener.current;
 		openModals.push(el);
+		const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);
 		const first = initial?.current ?? el.querySelector(FIELD) ?? el;
 		if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
 		const onFocusIn = (e) => {
@@ -42432,6 +42500,7 @@ function useModalFocus(panel, initial, keepFocus = false) {
 		document.addEventListener("focusin", onFocusIn);
 		return () => {
 			document.removeEventListener("focusin", onFocusIn);
+			unhold();
 			const at = openModals.lastIndexOf(el);
 			if (at >= 0) openModals.splice(at, 1);
 			const now = document.activeElement;
@@ -52081,6 +52150,7 @@ function sessionDiagram(rows, title, opts = {}) {
 	let flightId = "";
 	let insertFrom = 0;
 	let loops = [];
+	let finished = false;
 	const fl = row.flight;
 	if (fl && isShown$1(fl)) {
 		mode = "flight";
@@ -52112,6 +52182,7 @@ function sessionDiagram(rows, title, opts = {}) {
 		if (!full && fl.state === "running") markHeld(line, deriveSessionState(row));
 	} else if (landedFlightOf(title, opts.flights) && !ladderRungs(row).length) {
 		const done = landedFlightOf(title, opts.flights);
+		finished = true;
 		mode = "flight";
 		flightId = done.id;
 		insertFrom = done.steps.length;
@@ -52135,7 +52206,7 @@ function sessionDiagram(rows, title, opts = {}) {
 			});
 		}
 	}
-	line.push(addNode("Add a stop"));
+	if (!finished) line.push(addNode("Add a stop"));
 	const fans = family && mode === "flight" && fl ? branchesOf(title, kids, line, fl, opts.flights?.find((f) => f.id === fl.id)) : null;
 	if (fans) {
 		nodes.push(...line);
@@ -59481,9 +59552,27 @@ function ExtensionBar({ extId }) {
 //#endregion
 //#region src/components/customize/CustomizeRow.tsx
 var ROW_MIME$1 = "application/x-mf-customize-row";
+function moveFocusTarget(focused, first, last) {
+	if (focused === "up" && first && !last) return "down";
+	if (focused === "down" && last && !first) return "up";
+	return null;
+}
 function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, onMove, onDropBefore, first, last }) {
 	const [over, setOver] = (0, import_react.useState)(false);
 	const inputId = "cz-" + list + "-" + id;
+	const upRef = (0, import_react.useRef)(null);
+	const downRef = (0, import_react.useRef)(null);
+	const pressed = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const focused = pressed.current;
+		pressed.current = null;
+		if (!focused || typeof document === "undefined") return;
+		const active = document.activeElement;
+		const own = focused === "up" ? upRef.current : downRef.current;
+		if (active && active !== document.body && active !== own) return;
+		const to = moveFocusTarget(focused, first, last);
+		if (to) (to === "up" ? upRef : downRef).current?.focus();
+	}, [first, last]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 		className: "cz-row" + (on ? "" : " is-off") + (over ? " drop-over" : ""),
 		"data-item": id,
@@ -59546,20 +59635,28 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "cz-move",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					ref: upRef,
 					className: "cz-move-btn",
 					type: "button",
 					"aria-label": "Move " + label + " up",
 					title: "Move up",
 					disabled: first,
-					onClick: () => onMove(-1),
+					onClick: () => {
+						pressed.current = "up";
+						onMove(-1);
+					},
 					children: "↑"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					ref: downRef,
 					className: "cz-move-btn",
 					type: "button",
 					"aria-label": "Move " + label + " down",
 					title: "Move down",
 					disabled: last,
-					onClick: () => onMove(1),
+					onClick: () => {
+						pressed.current = "down";
+						onMove(1);
+					},
 					children: "↓"
 				})]
 			})
@@ -63895,7 +63992,7 @@ function ExtSurfaceError({ label, error, onRetry }) {
 			] }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				onClick: onRetry,
 				children: "Try again"
 			}) }),
@@ -67352,7 +67449,7 @@ function promptWords(card, yes) {
 	return yes ? "Yes, go ahead with what you asked me about" + what + "." : "No, don't do what you asked me about" + what + ". Wait for my next instruction.";
 }
 var needsAgent = (op) => !!op && (op.op === "answer" || op.op === "answer_then_send" || op.op === "select" || op.op === "send");
-var needsSession = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back" || op.op === "flight" && op.verb === "fix");
+var needsSession$1 = (op) => needsAgent(op) || !!op && (op.op === "ship_now" || op.op === "make_pr" || op.op === "dismiss_question" || op.op === "verdict" && op.verdict === "send_back" || op.op === "flight" && op.verb === "fix");
 function withPresence(card, presence, where) {
 	const out = {
 		...card,
@@ -67408,7 +67505,7 @@ function withPresence(card, presence, where) {
 			out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
 			if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
 		}
-		if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
+		if (needsSession$1(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
 			...out.approve,
 			revive: true
 		};
@@ -67422,7 +67519,7 @@ function withPresence(card, presence, where) {
 	if (presence === "away") {
 		const dev = deviceOfTitle(card.title) || "another computer";
 		const why = dev + " isn't answering — open it on " + dev;
-		const offIfNeeded = (a) => needsSession(a.op) ? off(a.label, why) : a;
+		const offIfNeeded = (a) => needsSession$1(a.op) ? off(a.label, why) : a;
 		out.approve = offIfNeeded(card.approve);
 		out.reject = offIfNeeded(card.reject);
 		out.steer = {
@@ -67444,8 +67541,8 @@ function withPresence(card, presence, where) {
 		why: "The new session gets what this one was doing, and your note",
 		placeholder: "What should the new session do?"
 	};
-	if (needsSession(card.approve.op) || !card.approve.op) out.approve = fresh;
-	if (needsSession(card.reject.op) || !card.reject.op) out.reject = {
+	if (needsSession$1(card.approve.op) || !card.approve.op) out.approve = fresh;
+	if (needsSession$1(card.reject.op) || !card.reject.op) out.reject = {
 		label: "Dismiss",
 		op: { op: "dismiss" },
 		why: "Takes it off this list. Nothing else changes"
@@ -69297,7 +69394,7 @@ function WaitingRow$1({ w, row, shown, group, runInfo }) {
 						task: !!taskId
 					}).map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						className: a.primary ? "btn-primary pr-review-btn" : "test-btn",
+						className: a.primary ? "btn-primary pr-review-btn" : "btn btn-secondary",
 						disabled: busy && a.key !== "open",
 						title: a.title,
 						onClick: () => {
@@ -69532,7 +69629,7 @@ function BudgetRow({ w, runInfo }) {
 					children: ["Raise to $", valid ? amount : "…"]
 				})] }), (w.actions || []).includes("stop") && runId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: busy,
 					title: "Cancel the team run — nothing new starts or ships; sessions and branches stay",
 					onClick: () => go(() => cancelRun(runId, name)),
@@ -69547,7 +69644,7 @@ function ApproveButtons({ w, busy, setBusy, hasRow }) {
 	const verb = shipVerb(w.step);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [hasRow && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn",
+		className: "btn btn-secondary",
 		title: "Open its Diff tab",
 		onClick: () => openSession(w.title, "diff"),
 		children: "Diff"
@@ -69669,7 +69766,7 @@ function StopRouteButton({ id, busy, run, title = "Its session is closed — end
 	const [asking, setAsking] = (0, import_react.useState)(false);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn",
+		className: "btn btn-secondary",
 		disabled: busy,
 		title,
 		onClick: () => setAsking(true),
@@ -69741,14 +69838,14 @@ function FlightYouRow({ w, row, shown }) {
 					children: [
 						fl && offers ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: o.primary ? "btn-primary pr-review-btn" : "test-btn",
+							className: o.primary ? "btn-primary pr-review-btn" : "btn btn-secondary",
 							disabled: busy,
 							title: o.title,
 							onClick: () => void run(() => o.key === "retry" ? stepRetry(fl.id, fl.step.id) : o.key === "fix" ? stepFix(fl.id, fl.step.id) : stepDone(fl.id, fl.step.id)),
 							children: o.label
 						}, o.key)), ask === "owed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: busy,
 							title: "Skip “" + fl.step.title + "” — the checks stay unconfirmed and the route goes on",
 							onClick: () => void run(() => stepSkip(fl.id, fl.step.id)),
@@ -69768,7 +69865,7 @@ function FlightYouRow({ w, row, shown }) {
 							children: "Done"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: busy,
 							title: "Skip “" + fl.step.title + "” — the route goes on without it",
 							onClick: () => void run(() => stepSkip(fl.id, fl.step.id)),
@@ -69787,7 +69884,7 @@ function FlightYouRow({ w, row, shown }) {
 						}),
 						row && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: () => openSession(w.title),
 							children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 								name: "external",
@@ -69861,7 +69958,7 @@ function FlightHaltedRow({ w, row, shown }) {
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "ob-acts",
 					children: [fl && remedies.map((r, i) => {
-						const cls = (i === 0 ? "btn-primary pr-review-btn" : "test-btn") + " ob-remedy-" + r;
+						const cls = (i === 0 ? "btn-primary pr-review-btn" : "btn btn-secondary") + " ob-remedy-" + r;
 						if (r === "stop") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopRouteButton, {
 							id: fl.id,
 							busy,
@@ -69901,7 +69998,7 @@ function FlightHaltedRow({ w, row, shown }) {
 						}, r);
 					}), row && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						onClick: () => openSession(w.title),
 						children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 							name: "external",
@@ -69959,7 +70056,7 @@ function FlightPausedRow({ w, row, shown }) {
 							children: "Carry on"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: busy,
 							title: "Skip “" + (at || "this stop") + "” — the route goes on without it",
 							onClick: () => void run(() => skipPausedStop(fl, full)),
@@ -69972,7 +70069,7 @@ function FlightPausedRow({ w, row, shown }) {
 						}),
 						row && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: () => openSession(w.title),
 							children: ["Open ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 								name: "external",
@@ -75458,7 +75555,7 @@ function SkyGuideBody({ start, onClose, portal }) {
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								disabled: k === 0,
 								onClick: () => setAt(SKY_GUIDE_SECTIONS[k - 1].id),
 								children: "Back"
@@ -85836,6 +85933,75 @@ function chime(ctx, kind = "start") {
 	} catch {}
 }
 //#endregion
+//#region src/lib/micMenu.ts
+var REPLIES_SHORT = {
+	off: "Off",
+	mine: "Mine",
+	all: "Everything"
+};
+function micMenuEntries(o) {
+	const out = [{
+		kind: "group",
+		label: "Read replies aloud"
+	}];
+	for (const c of REPLIES_CHOICES) out.push({
+		id: "replies-" + c.value,
+		label: REPLIES_SHORT[c.value],
+		sub: c.value === "off" ? void 0 : c.label,
+		checked: o.prefs.replies === c.value,
+		keepOpen: true,
+		onSelect: () => o.setPrefs({ replies: c.value })
+	});
+	out.push({
+		kind: "group",
+		label: "Push to talk" + (o.talkKey ? " · " + o.talkKey : "")
+	});
+	out.push({
+		id: "ptt-toggle",
+		label: "Click to talk",
+		checked: !o.hold,
+		keepOpen: true,
+		onSelect: () => o.setPrefs({ ptt: "toggle" })
+	});
+	out.push({
+		id: "ptt-hold",
+		label: "Hold to talk",
+		checked: o.hold,
+		keepOpen: true,
+		onSelect: () => o.setPrefs({ ptt: "hold" })
+	});
+	out.push({ kind: "group" });
+	out.push({
+		id: "wake",
+		label: wakeSwitchLabel(o.words),
+		sub: o.wakeLine || void 0,
+		checked: !!o.prefs.wake,
+		keepOpen: true,
+		onSelect: () => o.setWake(!o.prefs.wake)
+	});
+	out.push({ kind: "group" });
+	out.push({
+		id: "assistant",
+		label: o.assistantOn ? "Stop talking to MindFlock" : "Talk to MindFlock",
+		checked: o.assistantOn,
+		shortcut: o.assistKey || void 0,
+		onSelect: o.toggleAssistant
+	});
+	out.push({
+		id: "commands",
+		label: "Voice commands…",
+		icon: "help",
+		onSelect: o.openCommands
+	});
+	if (o.speaking) out.push({
+		id: "stop-talking",
+		label: "Stop talking",
+		icon: "stop",
+		onSelect: o.hush
+	});
+	return out;
+}
+//#endregion
 //#region src/lib/useVoiceWords.ts
 function useVoiceWords() {
 	return (0, import_react.useSyncExternalStore)(onVoiceWords, voiceWords, voiceWords);
@@ -86112,12 +86278,6 @@ function refreshQuestion(title) {
 		else questions.delete(title);
 	}).catch(() => {});
 }
-var POP_W = 280;
-var REPLIES_SHORT = {
-	off: "Off",
-	mine: "Mine",
-	all: "Everything"
-};
 function micDiagnostics() {
 	const c = cfgNow;
 	const stt = recEngine(c);
@@ -86260,10 +86420,8 @@ function TopBarMic() {
 	const words = useVoiceWords();
 	const [assistantOn, setAssistantOn] = (0, import_react.useState)(false);
 	const assistantMode = (0, import_react.useRef)(false);
-	const [, setViewport] = (0, import_react.useState)("");
 	const focusedName = useUi((s) => s.focused ? s.aliases[s.focused] || s.focused : "");
 	const btnRef = (0, import_react.useRef)(null);
-	const menuRef = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => meterRef(btnRef.current), []);
 	const rec = (0, import_react.useRef)(null);
 	const confirmer = (0, import_react.useRef)(null);
@@ -87246,30 +87404,6 @@ function TopBarMic() {
 			unlisten();
 		};
 	}, []);
-	(0, import_react.useEffect)(() => {
-		if (!menuOpen) return;
-		const onDown = (e) => {
-			const t = e.target;
-			const el = t instanceof Element ? t : t.parentElement;
-			if (!menuRef.current?.contains(t) && !btnRef.current?.contains(t) && !el?.closest(".coach-card")) setMenuOpen(false);
-		};
-		const onKey = (e) => {
-			if (e.key !== "Escape") return;
-			e.stopPropagation();
-			e.preventDefault();
-			setMenuOpen(false);
-			btnRef.current?.focus();
-		};
-		const onResize = () => setViewport(window.innerWidth + "x" + window.innerHeight);
-		document.addEventListener("pointerdown", onDown, true);
-		document.addEventListener("keydown", onKey, true);
-		window.addEventListener("resize", onResize);
-		return () => {
-			document.removeEventListener("pointerdown", onDown, true);
-			document.removeEventListener("keydown", onKey, true);
-			window.removeEventListener("resize", onResize);
-		};
-	}, [menuOpen]);
 	const who = focusedName || "a session";
 	const assistKey = shortcutLabels("assistant")[0] || "";
 	const base = !supported ? noRecognizerLine() + " — right-click for options" : assistantOn ? LISTENING_LINE + " — every phrase goes to MindFlock; say “that's all” or click to stop" : listening ? hold ? "Listening — release to stop (the words stay), Esc to take them back" : "Listening — click to stop (the words stay), Esc to take them back" : "Talk to " + who + " — " + (hold ? "hold to talk" : "click to talk") + (wake.on ? ", or say " + quoted(wakeName(words)) : "") + ", right-click for options";
@@ -87283,15 +87417,6 @@ function TopBarMic() {
 		warming,
 		readying
 	});
-	const rect = menuOpen ? btnRef.current?.getBoundingClientRect() : void 0;
-	const popW = Math.min(POP_W, window.innerWidth - 32);
-	const place = rect ? placeUnder(rect, popW, window.innerWidth, window.innerHeight) : null;
-	const popStyle = place ? {
-		top: place.top + "px",
-		left: place.left + "px",
-		width: popW + "px",
-		maxHeight: place.maxHeight + "px"
-	} : void 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 			className: "mic-wrap",
@@ -87378,147 +87503,35 @@ function TopBarMic() {
 				children: pill
 			})]
 		}),
-		menuOpen && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mic-pop",
+		menuOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 			id: "mic-pop",
-			ref: menuRef,
-			style: popStyle,
-			role: "menu",
-			"aria-label": "Voice options",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mic-pop-head",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mic-pop-title",
-						children: "Voice"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "mic-pop-close",
-						id: "mic-pop-close",
-						"aria-label": "Close",
-						title: "Close (Esc)",
-						onClick: () => {
-							setMenuOpen(false);
-							btnRef.current?.focus();
-						},
-						children: "×"
-					})]
+			label: "Voice options",
+			anchor: { ref: btnRef },
+			align: "end",
+			head: {
+				icon: "mic",
+				title: "Voice"
+			},
+			onClose: () => setMenuOpen(false),
+			entries: micMenuEntries({
+				prefs,
+				hold,
+				words,
+				wakeLine: prefs.wake && wake.line || "",
+				talkKey: talkHotkey(),
+				assistantOn,
+				assistKey,
+				speaking,
+				setPrefs: (patch) => setPrefs({
+					...prefsRef.current,
+					...patch
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mic-pop-row",
-					id: "mic-replies-row",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mic-pop-label",
-						id: "mic-replies-label",
-						children: "Read replies aloud"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "mic-seg",
-						role: "radiogroup",
-						"aria-labelledby": "mic-replies-label",
-						children: REPLIES_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "mic-seg-opt",
-							title: c.label,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "radio",
-								name: "mic-replies",
-								checked: prefs.replies === c.value,
-								onChange: () => setPrefs({
-									...prefs,
-									replies: c.value
-								})
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: REPLIES_SHORT[c.value] })]
-						}, c.value))
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mic-pop-row",
-					id: "mic-ptt-row",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "mic-pop-label",
-						id: "mic-ptt-label",
-						children: ["Push to talk", talkHotkey() && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "mic-pop-key",
-							children: [" ", talkHotkey()]
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "mic-seg",
-						role: "radiogroup",
-						"aria-labelledby": "mic-ptt-label",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "mic-seg-opt",
-							title: "Click to start, click again to stop",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "radio",
-								name: "mic-ptt",
-								checked: !hold,
-								onChange: () => setPrefs({
-									...prefs,
-									ptt: "toggle"
-								})
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Click" })]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-							className: "mic-seg-opt",
-							title: "Hold the mic (or the hotkey) while you speak",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "radio",
-								name: "mic-ptt",
-								checked: hold,
-								onChange: () => setPrefs({
-									...prefs,
-									ptt: "hold"
-								})
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Hold" })]
-						})]
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "mic-pop-row mic-switch-row",
-					id: "mic-wake-row",
-					title: prefs.wake && wake.line || "",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mic-pop-label",
-						children: wakeSwitchLabel(words)
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "checkbox",
-						id: "mic-wake",
-						checked: !!prefs.wake,
-						onChange: (e) => setWakePref(e.target.checked)
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "mic-commands-btn mic-assistant-btn" + (assistantOn ? " on" : ""),
-					id: "mic-assistant",
-					role: "menuitemcheckbox",
-					"aria-checked": assistantOn,
-					title: "Every phrase goes to MindFlock itself — open things, start sessions, change settings, ask anything — until “that's all”",
-					onClick: () => {
-						setMenuOpen(false);
-						toggleAssistant();
-					},
-					children: [assistantOn ? "Stop talking to MindFlock" : "Talk to MindFlock", assistKey && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "mic-pop-key",
-						children: [" ", assistKey]
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-ghost btn-sm mic-commands",
-					id: "mic-commands",
-					title: "What you can say by voice",
-					onClick: openCommands,
-					children: "Voice commands…"
-				}),
-				speaking && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-secondary mic-stop-talking",
-					id: "mic-stop-talking",
-					title: "Stop talking (Esc)",
-					onClick: hush,
-					children: "Stop talking"
-				})
-			]
-		}), document.body),
+				setWake: setWakePref,
+				toggleAssistant,
+				openCommands,
+				hush
+			})
+		}),
 		cheat && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VoiceCommands, {
 			items: cheat,
 			anchor: btnRef.current,
@@ -89668,14 +89681,14 @@ function ShortcutsSheet() {
 							children: "Welcome"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							className: "shortcuts-close",
+							className: "ui-dlg-x shortcuts-close",
 							type: "button",
 							"aria-label": "Close",
-							title: "Close",
+							title: "Close · Esc",
 							onClick: closeDialog,
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 								name: "x",
-								size: 14
+								size: 16
 							})
 						})
 					]
@@ -91234,7 +91247,7 @@ function PastSessionDialog() {
 								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								className: "btn btn-ghost btn-sm past-copy",
+								className: "btn btn-secondary btn-sm past-copy",
 								type: "button",
 								disabled: !prompt || loading,
 								onClick: () => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy")),
@@ -93706,6 +93719,7 @@ function CoachTour({ steps, onClose, rootRef, step: controlled, onStep, prefix =
 	const layer = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: c("layer"),
 		"aria-live": "polite",
+		"data-keep-reachable": "",
 		children: [rect && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: c("ring"),
 			"aria-hidden": "true",
@@ -94357,7 +94371,7 @@ function AgentSignIn({ provider, profile, label, onDone, className, dataTour, pr
 	const [open, setOpen] = (0, import_react.useState)(false);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: (primary ? "btn btn-primary" : "test-btn") + " agent-signin-btn" + (className ? " " + className : ""),
+		className: (primary ? "btn btn-primary" : "btn btn-secondary") + " agent-signin-btn" + (className ? " " + className : ""),
 		"data-tour": dataTour,
 		onClick: (e) => {
 			e.stopPropagation();
@@ -94946,7 +94960,7 @@ function AgentInstall({ provider, fallback }) {
 		className: "conn-fix",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fallback }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
-			className: "test-btn conn-copy",
+			className: "btn btn-secondary conn-copy",
 			onClick: () => void copyCommand(fallback),
 			children: "Copy"
 		})]
@@ -94996,7 +95010,7 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 						className: "conn-fix",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fixCmd || a.target }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn conn-copy",
+							className: "btn btn-secondary conn-copy",
 							onClick: () => void copyCommand(fixCmd || a.target),
 							children: "Copy"
 						})]
@@ -95034,7 +95048,7 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 				children: [
 					showTest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn conn-test",
+						className: "btn btn-secondary conn-test",
 						disabled: testing,
 						onClick: onTest,
 						children: testLabel
@@ -95049,14 +95063,14 @@ function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNe
 					}) : null,
 					handler && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: tourNext ? "btn btn-primary conn-configure" : "test-btn conn-configure",
+						className: tourNext ? "btn btn-primary conn-configure" : "btn btn-secondary conn-configure",
 						"data-tour": tourNext ? "setup-next" : githubOnButton ? "settings-github" : void 0,
 						onClick: handler,
 						children: a.label
 					}),
 					legacy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn conn-configure",
+						className: "btn btn-secondary conn-configure",
 						onClick: legacy,
 						children: "Configure"
 					}),
@@ -95310,7 +95324,7 @@ function ManualFallback({ cmds, lead }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				onClick: async () => {
 					if (await copyText(cmds)) toast("Copied — paste it into a terminal");
 				},
@@ -95531,7 +95545,7 @@ function InstallMissing({ steps, onDone, tourNext = false }) {
 			" ",
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				id: "doctor-install-show",
 				onClick: () => setOpen(true),
 				children: "Show"
@@ -95819,7 +95833,7 @@ function GuestLinks() {
 					children: "A guest link only limits anything while every visitor needs a token — turn the access gate on first."
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "peer-guests-gate-on",
 					disabled: busy,
 					onClick: () => void gate(),
@@ -95929,7 +95943,7 @@ function GuestLinks() {
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								id: "peer-guests-copy",
 								disabled: !madeRow.url,
 								onClick: () => copy(madeRow),
@@ -95937,12 +95951,12 @@ function GuestLinks() {
 							}),
 							localLive(madeRow) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								onClick: () => copyLocal(madeRow),
 								children: "Copy on-your-network link"
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								id: "peer-guests-local-reach",
 								title: "MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your computers first.",
 								onClick: () => openSettings("devices"),
@@ -95950,7 +95964,7 @@ function GuestLinks() {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								onClick: () => setMade(null),
 								children: "Done"
 							})
@@ -95980,7 +95994,7 @@ function GuestLinks() {
 						" ",
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: busy,
 							onClick: () => copy(l),
 							children: "Copy"
@@ -104709,7 +104723,7 @@ function JointCheck({ check: given, peerName, linkId: linkIdProp }) {
 					"aria-label": "Answer behavior " + n,
 					children: answers.map(([value, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn peer-joint-answer-btn" + (result === value ? " on" : ""),
+						className: "btn btn-secondary peer-joint-answer-btn" + (result === value ? " on" : ""),
 						"aria-pressed": result === value,
 						disabled: !!busy,
 						onClick: () => act("answer", () => answerStep(linkId, s.id, result === value ? "" : value)),
@@ -104801,7 +104815,7 @@ function JointCheck({ check: given, peerName, linkId: linkIdProp }) {
 							children: busy === "write" ? "Saving…" : "Save behaviors"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: !!busy,
 							onClick: () => setEditing(false),
 							children: "Cancel"
@@ -104817,7 +104831,7 @@ function JointCheck({ check: given, peerName, linkId: linkIdProp }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy,
 						onClick: () => {
 							setDraft(stepsToLines(steps));
@@ -104828,14 +104842,14 @@ function JointCheck({ check: given, peerName, linkId: linkIdProp }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy || asking,
 						onClick: () => act("ask", () => askCheck(linkId)),
 						children: busy === "ask" ? "Asking…" : "Ask my agent"
 					}),
 					myAgentSteps ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy,
 						onClick: () => act("run", () => runCheck(linkId)),
 						children: busy === "run" ? "Starting…" : "Check mine"
@@ -105792,6 +105806,9 @@ function groundedDiagram(f, kinds) {
 		insertFrom: 0
 	};
 }
+function needsSession(plan) {
+	return plan.lane ? plan.name + " carries a session's work — drag it onto a session's line" : "";
+}
 function defaultStepFor(def) {
 	return newStep(def, []);
 }
@@ -106624,7 +106641,7 @@ function VerifyStopLive({ verify, session }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					title: "The steps and their evidence",
 					onClick: () => openBehaviors({
 						planId: verify.plan,
@@ -111627,7 +111644,8 @@ function needsCount(titles, needs) {
 //#region src/components/sidebar/RunGroupHeader.tsx
 function RunGroupHeader({ group, repoPath }) {
 	const toggle = useUi((s) => s.toggleRunCollapsed);
-	const [menu, setMenu] = (0, import_react.useState)(null);
+	const [open, setOpen] = (0, import_react.useState)("");
+	const menu = open === "menu";
 	const more = (0, import_react.useRef)(null);
 	const { data: mem } = useMemory();
 	const why = gateWhy(mem?.gate) ?? "memory";
@@ -111708,77 +111726,124 @@ function RunGroupHeader({ group, repoPath }) {
 				"aria-expanded": !!menu,
 				onClick: (e) => {
 					e.stopPropagation();
-					setMenu(menu ? null : more.current.getBoundingClientRect());
+					setOpen(menu ? "" : "menu");
+				},
+				onKeyDown: (e) => {
+					if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+					e.preventDefault();
+					setOpen("menu");
 				},
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 					name: "more",
 					size: 14
 				})
 			}),
-			menu && (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunGroupMenu, {
-				group,
-				at: menu,
-				repoPath,
-				onClose: (refocus) => {
-					setMenu(null);
-					if (refocus) more.current?.focus();
-				}
-			}), document.body)
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "rg-layers",
+				onClick: (e) => e.stopPropagation(),
+				children: [
+					menu && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunGroupMenu, {
+						group,
+						anchor: more,
+						onPick: (m) => setOpen(m),
+						onClose: () => setOpen((o) => o === "menu" ? "" : o)
+					}),
+					open === "add" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddTasksDialog, {
+						group,
+						repoPath,
+						onDone: () => setOpen("")
+					}),
+					open === "cancel" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CancelRunConfirm, {
+						group,
+						onDone: () => setOpen("")
+					})
+				]
+			})
 		]
 	});
 }
-function RunGroupMenu({ group, at, repoPath, onClose }) {
-	const ref = (0, import_react.useRef)(null);
-	const [mode, setMode] = (0, import_react.useState)("");
-	const [lines, setLines] = (0, import_react.useState)("");
-	const [busy, setBusy] = (0, import_react.useState)(false);
+function RunGroupMenu({ group, anchor, onPick, onClose }) {
 	const { data: outbox } = useOutbox();
 	const kept = group.done ? summaryFor(outbox, group.id) : null;
 	const { data: record, isFetched: recordRead } = useRun(group.done && !kept ? group.id : null);
 	const summary = group.done ? summaryText(outbox, group.id, record) : "";
 	const looking = group.done && !summary && !kept && !recordRead;
-	(0, import_react.useEffect)(() => {
-		const onDown = (e) => {
-			if (!ref.current?.contains(e.target)) onClose();
-		};
-		const onKey = (e) => {
-			if (e.key === "Escape") {
-				e.stopPropagation();
-				onClose(true);
-				return;
-			}
-			if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-			if (!ref.current || document.activeElement?.tagName === "TEXTAREA") return;
-			const items = menuItems(ref.current);
-			if (!items.length) return;
-			e.preventDefault();
-			items[stepMenu(items.length, items.indexOf(document.activeElement), e.key === "ArrowDown" ? 1 : -1)].focus();
-		};
-		document.addEventListener("mousedown", onDown);
-		document.addEventListener("keydown", onKey, true);
-		return () => {
-			document.removeEventListener("mousedown", onDown);
-			document.removeEventListener("keydown", onKey, true);
-		};
-	}, [onClose]);
-	const lastMode = (0, import_react.useRef)(mode);
-	(0, import_react.useEffect)(() => {
-		const prev = lastMode.current;
-		lastMode.current = mode;
-		const root = ref.current;
-		if (mode || !root) return;
-		((prev === "cancel" ? root.querySelector(".rg-danger-item") : prev === "add" ? root.querySelector(".rg-add-item") : null) || menuItems(root)[0] || root).focus();
-	}, [mode]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		label: "Actions for " + group.name,
+		anchor: { ref: anchor },
+		align: "end",
+		head: { title: group.name },
+		onClose,
+		entries: runGroupEntries(group, {
+			summary,
+			looking,
+			onPick
+		})
+	});
+}
+function runGroupEntries(group, o) {
 	const id = group.id;
-	const go = async (fn) => {
-		setBusy(true);
-		try {
-			await fn();
-		} finally {
-			setBusy(false);
-			onClose();
+	const out = [];
+	if (!group.done) out.push(group.paused ? {
+		id: "resume",
+		label: "Resume",
+		icon: "play",
+		detail: "start and ship again",
+		onSelect: () => void runAction$1("Resume", runPath(id, "/resume"), {}, group.name + " resumed")
+	} : {
+		id: "pause",
+		label: "Pause",
+		icon: "pause",
+		detail: "agents keep working",
+		onSelect: () => void runAction$1("Pause", runPath(id, "/pause"), { reason: "user" }, group.name + " paused — agents keep working; nothing new starts or ships")
+	}, {
+		id: "add",
+		label: "Add tasks…",
+		icon: "plus",
+		onSelect: () => o.onPick("add")
+	});
+	if (group.queued.length > 0) {
+		out.push({
+			kind: "group",
+			label: "Queued · " + group.queued.length
+		});
+		for (const t of group.queued) out.push({
+			id: "q-" + t.id,
+			label: queuedTitle(t),
+			submenu: [{
+				id: "start-now",
+				label: "Start now",
+				sub: "Past the at-a-time limit, once",
+				onSelect: () => void runAction$1("Start now", taskPath(id, t.id, "start-now"), {}, "Starting " + queuedTitle(t))
+			}, {
+				id: "skip",
+				label: "Take out of run",
+				sub: "It never starts",
+				onSelect: () => void runAction$1("Take out of run", taskPath(id, t.id, "skip"), {}, "Took " + queuedTitle(t) + " out of the team run")
+			}]
+		});
+	}
+	if (group.done) out.push({
+		id: "copy-summary",
+		label: "Copy summary",
+		icon: "copy",
+		detail: o.summary ? "as Markdown" : void 0,
+		disabled: o.summary ? void 0 : o.looking ? "Looking for this team run's summary…" : "MindFlock has no summary for this team run",
+		onSelect: async () => {
+			toast(await copyText(o.summary) ? "Copied the summary as Markdown" : "Couldn't copy the summary");
 		}
-	};
+	});
+	if (!group.done) out.push({
+		id: "cancel",
+		label: "Cancel…",
+		danger: true,
+		onSelect: () => o.onPick("cancel")
+	});
+	return out;
+}
+function AddTasksDialog({ group, repoPath, onDone }) {
+	const [lines, setLines] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
 	const addLines = async () => {
 		const text = lines.trim();
 		if (!text) return;
@@ -111794,7 +111859,7 @@ function RunGroupMenu({ group, at, repoPath, onClose }) {
 				errorPop("Nothing to add", bad.map((i) => String(i.ref || i.id || "") + ": " + String(i.error)).join("\n") || "no tasks");
 				return;
 			}
-			await api(runPath(id, "/tasks"), { json: { items: items.map((i) => i.kind === "ticket" ? {
+			await api(runPath(group.id, "/tasks"), { json: { items: items.map((i) => i.kind === "ticket" ? {
 				kind: "ticket",
 				source: i.source,
 				id: i.id
@@ -111804,7 +111869,7 @@ function RunGroupMenu({ group, at, repoPath, onClose }) {
 			}) } });
 			toast("Added " + items.length + (items.length === 1 ? " task" : " tasks") + " to " + group.name);
 			if (bad.length) errorPop("Some tasks weren't added", bad.map((i) => String(i.ref || i.id || "") + ": " + String(i.error)).join("\n"));
-			onClose();
+			onDone();
 		} catch (err) {
 			errorPop("Add tasks failed", errMsg(err));
 		} finally {
@@ -111812,148 +111877,55 @@ function RunGroupMenu({ group, at, repoPath, onClose }) {
 			refreshRuns();
 		}
 	};
-	const left = Math.max(8, Math.min(at.right - 260, window.innerWidth - 268));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref,
-		className: "rg-menu",
-		role: "menu",
-		tabIndex: -1,
-		style: {
-			top: at.bottom + 4 + "px",
-			left: left + "px"
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "S",
+		title: "Add tasks to " + group.name,
+		purpose: "One line per task, or ticket IDs. They start as slots free up.",
+		onCancel: onDone,
+		dirty: !!lines.trim(),
+		verb: {
+			label: "Add",
+			onRun: () => void addLines(),
+			busy,
+			disabled: !lines.trim(),
+			title: lines.trim() ? void 0 : "Type a task first"
 		},
-		onClick: (e) => e.stopPropagation(),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "rg-menu-head",
-				children: group.name
-			}),
-			!group.done && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				role: "menuitem",
-				disabled: busy,
-				onClick: () => go(() => group.paused ? runAction$1("Resume", runPath(id, "/resume"), {}, group.name + " resumed") : runAction$1("Pause", runPath(id, "/pause"), { reason: "user" }, group.name + " paused — agents keep working; nothing new starts or ships")),
-				children: [group.paused ? "Resume" : "Pause", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "rg-hint",
-					children: group.paused ? "start and ship again" : "agents keep working"
-				})]
-			}),
-			!group.done && (mode === "add" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rg-inline",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					className: "rg-lines",
-					rows: 3,
-					autoFocus: true,
-					placeholder: "One line per task, or ticket IDs",
-					value: lines,
-					onChange: (e) => setLines(e.target.value),
-					onKeyDown: (e) => {
-						if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-							e.preventDefault();
-							addLines();
-						}
-					}
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rg-inline-acts",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "rg-primary",
-						disabled: busy || !lines.trim(),
-						onClick: () => void addLines(),
-						children: "Add"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: () => setMode(""),
-						children: "Back"
-					})]
-				})]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "menuitem",
-				className: "rg-add-item",
-				disabled: busy,
-				onClick: () => setMode("add"),
-				children: "Add tasks…"
-			})),
-			group.queued.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rg-menu-sec",
-				children: ["Queued · ", group.queued.length]
-			}), group.queued.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rg-qline",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "rg-qtitle",
-						title: queuedTitle(t),
-						children: queuedTitle(t)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						role: "menuitem",
-						disabled: busy,
-						title: "Start it now, past the at-a-time limit (once)",
-						onClick: () => go(() => runAction$1("Start now", taskPath(id, t.id, "start-now"), {}, "Starting " + queuedTitle(t))),
-						children: "Start now"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						role: "menuitem",
-						disabled: busy,
-						title: "Take it out of the team run — it never starts",
-						onClick: () => go(() => runAction$1("Take out of run", taskPath(id, t.id, "skip"), {}, "Took " + queuedTitle(t) + " out of the team run")),
-						children: "Take out of run"
-					})
-				]
-			}, t.id))] }),
-			group.done && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				role: "menuitem",
-				className: "rg-copy-summary",
-				disabled: !summary,
-				title: summary ? "Copy what this team run did, as Markdown" : looking ? "Looking for this team run's summary…" : "MindFlock has no summary for this team run",
-				onClick: async () => {
-					if (!summary) return;
-					toast(await copyText(summary) ? "Copied the summary as Markdown" : "Couldn't copy the summary");
-					onClose();
-				},
-				children: ["Copy summary", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "rg-hint",
-					children: "as Markdown"
-				})]
-			}),
-			!group.done && (mode === "cancel" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "rg-inline rg-confirm",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Stop starting new work and stop shipping? Sessions and branches are kept." }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "rg-inline-acts",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "rg-danger",
-						disabled: busy,
-						onClick: () => go(() => cancelRun(id, group.name)),
-						children: "Cancel team run"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						autoFocus: true,
-						onClick: () => setMode(""),
-						children: "Keep going"
-					})]
-				})]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "menuitem",
-				className: "rg-danger-item",
-				disabled: busy,
-				onClick: () => setMode("cancel"),
-				children: "Cancel…"
-			}))
-		]
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+			className: "rg-lines",
+			rows: 4,
+			"aria-label": "Tasks, one per line",
+			placeholder: "One line per task, or ticket IDs",
+			value: lines,
+			onChange: (e) => setLines(e.target.value),
+			onKeyDown: (e) => {
+				if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+					e.preventDefault();
+					addLines();
+				}
+			}
+		})
 	});
 }
-function menuItems(root) {
-	return Array.from(root.querySelectorAll("[role=\"menuitem\"]")).filter((el) => !el.disabled);
-}
-function stepMenu(count, at, dir) {
-	if (at < 0) return dir === 1 ? 0 : count - 1;
-	return (at + dir + count) % count;
+function CancelRunConfirm({ group, onDone }) {
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+		title: "Cancel " + group.name + "?",
+		body: "Stop starting new work and stop shipping? Sessions and branches are kept.",
+		verb: "Cancel team run",
+		keepLabel: "Keep going",
+		destructive: true,
+		busy,
+		onCancel: onDone,
+		onConfirm: async () => {
+			setBusy(true);
+			try {
+				await cancelRun(group.id, group.name);
+			} finally {
+				setBusy(false);
+				onDone();
+			}
+		}
+	});
 }
 function QueuedRow({ task, pos, groupName }) {
 	const title = queuedTitle(task);
@@ -112130,7 +112102,7 @@ function GitIdentityForm({ fix, onSaved }) {
 function CopyFix({ command }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn doctor-fix-copy",
+		className: "btn btn-secondary doctor-fix-copy",
 		"aria-label": "Copy " + command,
 		onClick: (e) => {
 			e.stopPropagation();
@@ -117769,46 +117741,48 @@ function removeRef(text, ref) {
 	return text.replace(re, "").replace(/ {2,}/g, " ");
 }
 function HubAttachButton(props) {
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const hub = useHub(open);
-	const wrap = (0, import_react.useRef)(null);
+	const m = useMenuTrigger();
+	const hub = useHub(m.open);
 	const file = (0, import_react.useRef)(null);
 	const items = (hub.data?.items || []).slice(0, 8);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		wrap.current?.querySelector("[data-first]")?.focus();
-		const onDown = (e) => {
-			if (!wrap.current?.contains(e.target)) setOpen(false);
-		};
-		document.addEventListener("mousedown", onDown);
-		return () => document.removeEventListener("mousedown", onDown);
-	}, [open]);
-	const onKey = (e) => {
-		if (e.key === "Escape") {
-			e.preventDefault();
-			e.stopPropagation();
-			setOpen(false);
-			return;
+	const entries = [
+		{
+			id: "upload",
+			label: "Upload files to Shared files…",
+			icon: "plus",
+			onSelect: () => file.current?.click()
+		},
+		...items.length ? [{
+			kind: "group",
+			label: "Recent in Shared files"
+		}] : [],
+		...items.map((it) => ({
+			id: it.id,
+			label: it.name,
+			detail: it.ref,
+			onSelect: () => props.onInsert(it.ref)
+		})),
+		...hub.data && !items.length ? [{
+			kind: "group",
+			label: "Nothing in Shared files yet"
+		}] : [],
+		{ kind: "group" },
+		{
+			id: "open",
+			label: "Open Shared files",
+			icon: "shared",
+			onSelect: () => useHubUi.getState().setOpen(true)
 		}
-		if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-		const rows = Array.from(wrap.current?.querySelectorAll(".hub-pick button") || []);
-		if (!rows.length) return;
-		e.preventDefault();
-		rows[(rows.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length].focus();
-	};
+	];
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "hub-attach",
-		ref: wrap,
-		onKeyDown: onKey,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
 				className: "hub-attach-btn",
-				"aria-haspopup": "menu",
-				"aria-expanded": open,
 				"aria-label": "Attach from Shared files",
 				title: "Attach from Shared files — or paste a picture or file straight into the box",
-				onClick: () => setOpen((v) => !v),
+				...m.triggerProps,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
 					viewBox: "0 0 24 24",
 					width: "14",
@@ -117832,70 +117806,14 @@ function HubAttachButton(props) {
 				onChange: (e) => {
 					const fs = Array.from(e.target.files || []);
 					e.target.value = "";
-					setOpen(false);
 					props.onUpload(fs);
 				}
 			}),
-			open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("ul", {
-				className: "hub-pick",
-				role: "menu",
-				"aria-label": "Attach from Shared files",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-						role: "none",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							role: "menuitem",
-							"data-first": "",
-							onClick: () => file.current?.click(),
-							children: "Upload files to Shared files…"
-						})
-					}),
-					items.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-						className: "hub-pick-head",
-						role: "presentation",
-						children: "Recent in Shared files"
-					}),
-					items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-						role: "none",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							role: "menuitem",
-							onClick: () => {
-								setOpen(false);
-								props.onInsert(it.ref);
-							},
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "hub-pick-ref",
-									children: it.ref
-								}),
-								" ",
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "hub-pick-name",
-									children: it.name
-								})
-							]
-						})
-					}, it.id)),
-					hub.data && !items.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-						className: "hub-pick-head",
-						role: "presentation",
-						children: "Nothing in Shared files yet"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-						role: "none",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							role: "menuitem",
-							onClick: () => {
-								setOpen(false);
-								useHubUi.getState().setOpen(true);
-							},
-							children: "Open Shared files"
-						})
-					})
-				]
+			m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				...m.menuProps,
+				label: "Attach from Shared files",
+				side: "top",
+				entries
 			})
 		]
 	});
@@ -124942,7 +124860,7 @@ function CheckRows({ title, doc }) {
 					}),
 					r.state === "failed" && r.job_id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn pc-btn",
+						className: "btn btn-secondary pc-btn",
 						"aria-expanded": logOf === r.id,
 						onClick: () => setLogOf(logOf === r.id ? "" : r.id),
 						title: "The end of this job's log",
@@ -125054,7 +124972,7 @@ function PaneChecksStrip({ inst }) {
 				}) : null,
 				view.actions.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: (a.primary ? "btn-primary" : "test-btn") + " pc-btn pc-" + a.key,
+					className: (a.primary ? "btn-primary" : "btn btn-secondary") + " pc-btn pc-" + a.key,
 					title: a.title,
 					disabled: !!busy,
 					"aria-busy": busy === a.key || void 0,
@@ -127321,7 +127239,7 @@ function HookUrlRow({ plan }) {
 			onFocus: (e) => e.currentTarget.select()
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
-			className: "test-btn fl-hook-copy",
+			className: "btn btn-secondary fl-hook-copy",
 			onClick: copy,
 			title: "Copy the address",
 			children: copied ? "Copied" : "Copy"
@@ -127498,7 +127416,7 @@ function RouteShare({ canExport, compact = false }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				disabled: busy,
 				onClick: () => fileRef.current?.click(),
 				children: "Choose a file…"
@@ -127525,7 +127443,7 @@ function RouteShare({ canExport, compact = false }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				disabled: busy || !link.trim(),
 				onClick: () => isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{
 					text: "A route link starts with https://",
@@ -127602,7 +127520,10 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 			setActive(Math.max(0, gridMove(at + leads, e.key, [...groups.map((g) => g.items.length + leadIn(g.family)), cards.multi.length], gridCols(listRef.current)) - leads));
 		} else if (e.key === "Enter") {
 			e.preventDefault();
-			if (at >= 0) add(rows[at].drop);
+			const r = at >= 0 ? rows[at] : null;
+			const off = r && place && r.section === "multi" ? needsSession(r.plan) : "";
+			if (off) toast(off);
+			else if (r) add(r.drop);
 		}
 	};
 	const onDragStart = (e, key, data) => {
@@ -127650,17 +127571,19 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 		const asking = !!plan && deleting === plan.id;
 		const on = n === at;
 		const cd = clicker(c.key, c.drop);
-		const mine = (e) => !!onAdd && !naming && !asking && !inner(e.target);
+		const off = place && plan ? needsSession(plan) : "";
+		const mine = (e) => !!onAdd && !off && !naming && !asking && !inner(e.target);
 		const about = plan ? c.section === "multi" && c.path ? c.path : "No stops yet" : def?.summary;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			id: rowId(n),
 			role: "option",
 			"aria-selected": on,
-			className: "sky-catalog-card" + (plan ? " sky-catalog-plan" : "") + (c.section === "blocks" && c.perch ? " perch" : "") + (on ? " active" : ""),
+			"aria-disabled": off ? true : void 0,
+			className: "sky-catalog-card" + (plan ? " sky-catalog-plan" : "") + (off ? " is-off" : "") + (c.section === "blocks" && c.perch ? " perch" : "") + (on ? " active" : ""),
 			"data-kind": def?.kind,
 			"data-plan": plan?.id,
 			draggable: !naming && !asking,
-			title: compact && about ? about + "\n" + how : how,
+			title: off || (compact && about ? about + "\n" + how : how),
 			onDragStart: (e) => onDragStart(e, c.key, plan ? savedDragData(plan) : stopDragData(def)),
 			onDragEnd,
 			onMouseEnter: () => setActive(n),
@@ -127729,9 +127652,11 @@ function StopCatalogBody({ kinds, plans, onAdd, place = false, shelf, onShelfTog
 					className: "sky-catalog-card-foot",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn sky-catalog-add",
+						className: "btn btn-secondary sky-catalog-add",
 						tabIndex: -1,
 						"aria-label": "Add “" + c.name + "”",
+						disabled: !!off,
+						title: off || void 0,
 						onClick: () => add(c.drop),
 						children: "Add"
 					})
@@ -132179,7 +132104,7 @@ function TestButton({ label = "Test connection", onTest, result }) {
 	const state = result || own;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn",
+		className: "btn btn-secondary",
 		disabled: state.testing,
 		onClick: async () => {
 			if (!result) setOwn({ testing: true });
@@ -132417,7 +132342,7 @@ function GithubSetupCard({ what, onPickRepo, onTurnOn }) {
 			done: false,
 			body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: connected ? "btn-primary" : "test-btn",
+				className: connected ? "btn-primary" : "btn btn-secondary",
 				id: "ik-setup-repo",
 				onClick: onPickRepo,
 				children: "Pick a repo…"
@@ -132679,7 +132604,7 @@ function RefreshButton({ id, onClick, busy }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
 		id,
-		className: "test-btn",
+		className: "btn btn-secondary",
 		onClick,
 		disabled: busy,
 		children: busy ? "Refreshing…" : "Refresh"
@@ -132755,7 +132680,7 @@ function StartMenuButton({ entries, reference, disabled, quiet }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		...m.triggerProps,
 		type: "button",
-		className: (quiet ? "test-btn" : "btn-primary") + " pr-review-btn ik-start-more",
+		className: (quiet ? "btn btn-secondary" : "btn-primary") + " pr-review-btn ik-start-more",
 		disabled,
 		"aria-label": "More ways to start " + reference,
 		title: "A route for this one only · Save as an idea · Skip",
@@ -133103,7 +133028,7 @@ function WorkItemRow({ reference, url, title, meta, tooltip, hasSession, session
 						};
 						const button = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: canReopen ? "test-btn ik-start-again" : willAutoStart ? "test-btn pr-review-btn ik-start-quiet" : "btn-primary pr-review-btn",
+							className: canReopen ? "btn btn-secondary ik-start-again" : willAutoStart ? "btn btn-secondary pr-review-btn ik-start-quiet" : "btn-primary pr-review-btn",
 							disabled: state === "starting",
 							"data-tour": state === "idle" ? "intake-start" : void 0,
 							title: state === "started" ? openTitle : canReopen ? actionLabel + " starts a NEW session, leaving the workspace above alone" : "Start a session for " + reference + " now",
@@ -134378,7 +134303,7 @@ function mergeOutcome(r) {
 function MergeButton({ reference, open, onToggle }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn ik-merge-btn" + (open ? " on" : ""),
+		className: "btn btn-secondary ik-merge-btn" + (open ? " on" : ""),
 		"aria-expanded": open,
 		title: "Fold " + reference + " into another ticket from this source — its description, comments and files move across and " + reference + " is then deleted from the tracker.",
 		onClick: onToggle,
@@ -134483,7 +134408,7 @@ function MergeDrawer({ row, all, hasSession, onDone, onClose }) {
 				className: "ik-merge-actions",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: busy,
 					onClick: onClose,
 					children: "Cancel"
@@ -134651,7 +134576,7 @@ function RepoListField({ source, onChange, onPending, onSettled, error }) {
 					}),
 					many && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn tk-repo-remove",
+						className: "btn btn-secondary tk-repo-remove",
 						"aria-label": `Remove repo ${i + 1}`,
 						title: "Remove this repo",
 						onClick: () => commit(removeRepoRow(rows, i)),
@@ -134661,7 +134586,7 @@ function RepoListField({ source, onChange, onPending, onSettled, error }) {
 			}, i)),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn tk-repo-add",
+				className: "btn btn-secondary tk-repo-add",
 				onClick: () => setRows(addRepoRow(rows)),
 				children: "+ Add repo"
 			}) }),
@@ -134930,7 +134855,7 @@ function RepoEnvironments({ value, onSave }) {
 						className: "vf-env-acts",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							"aria-label": "Remove the environment " + (r.name || "without a name"),
 							onClick: () => {
 								const next = rows.filter((_, j) => j !== i);
@@ -134944,7 +134869,7 @@ function RepoEnvironments({ value, onSave }) {
 			}, i)),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				onClick: () => setRows([...rows, blank()]),
 				children: "+ Add an environment"
 			}) })
@@ -135383,7 +135308,7 @@ function NoRemoteOptIn() {
 				className: "vf-snippet",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: OPT_IN_SNIPPET }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => void copyText(OPT_IN_SNIPPET).then((ok) => toast(ok ? "Copied" : "Couldn't copy — select the text instead")),
 					children: "Copy"
 				})]
@@ -136369,7 +136294,7 @@ function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStash }) {
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "No ticket source yet — connect Shortcut, Jira, Linear, Asana or GitHub Issues." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					id: "ticketing-add",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => startAdd({ kind: null }),
 					children: "+ Add a ticket source"
 				})]
@@ -136461,7 +136386,7 @@ function StatePicker({ field, source, states, loadStates, onChange }) {
 					}
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn tk-state-add",
+					className: "btn btn-secondary tk-state-add",
 					disabled: !typed.trim(),
 					onClick: addTyped,
 					children: "Add"
@@ -138260,7 +138185,7 @@ function PullRequestsTab({ gotoTab, focus, adding, startAdd, endAdd }) {
 				className: "repo-empty ik-empty-add",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "No repositories yet — add one you open PRs on." }), !showAdd ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => startAdd({
 						kind: "repo",
 						uses: ["pr"]
@@ -138579,7 +138504,7 @@ function IssuesTab({ gotoTab, focus, adding, startAdd, endAdd }) {
 				className: "repo-empty ik-empty-add",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "No repositories yet — add one whose new issues you want worked on." }), !showAdd ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => startAdd({
 						kind: "repo",
 						uses: ["issue"]
@@ -138850,7 +138775,7 @@ function ScheduledTemplates() {
 				children: scheduledLineText(n)
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn ik-queue-goto",
+				className: "btn btn-secondary ik-queue-goto",
 				onClick: () => useUi.getState().openDialogFor("schedule"),
 				title: "Schedule — templates and saved routes that start by themselves: run, pause, skip or change them there",
 				children: "Open Schedule ›"
@@ -138937,7 +138862,7 @@ function SectionBlock({ s, gotoTab, agents, configuredFor, onStart }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
-						className: "test-btn ik-queue-goto",
+						className: "btn btn-secondary ik-queue-goto",
 						onClick: () => gotoTab(s.tab),
 						title: "Open the " + s.label + " tab",
 						children: [
@@ -139926,9 +139851,11 @@ function Modal({ onClose, onEscape, closeOnBackdrop = true, closeOnEscape = true
 		const node = ref.current;
 		const prev = document.activeElement;
 		if (node && !keepFocus && !node.contains(prev)) node.focus({ preventScroll: true });
+		const unhold = keepFocus ? () => {} : holdInert(node, TOP_BARS);
 		return () => {
 			window.removeEventListener("keydown", onKey, escapeCapture);
 			pop();
+			unhold();
 			const now = document.activeElement;
 			if ((!now || now === document.body || (node ? node.contains(now) : false)) && prev && prev !== document.body && prev.isConnected) prev.focus({ preventScroll: true });
 		};
@@ -147562,7 +147489,7 @@ function StepDialog(p) {
 		children: a.label
 	}, a.key) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn",
+		className: "btn btn-secondary",
 		"data-remedy": a.key,
 		disabled: p.busy,
 		title: a.title,
@@ -147579,7 +147506,7 @@ function StepDialog(p) {
 				"data-loop-agent": "",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "the agent" }), editable && (p.lineSteps?.length || 0) > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => change((d) => ({
 						...d,
 						config: {
@@ -147615,7 +147542,7 @@ function StepDialog(p) {
 			className: "fl-chiprow",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				title: "The agent is prompted again after this stop, then the route runs again",
 				onClick: () => change((d) => ({
 					...d,
@@ -147758,7 +147685,7 @@ function StepDialog(p) {
 					}),
 					editable && p.onDuplicate && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: p.busy,
 						onClick: p.onDuplicate,
 						children: "Duplicate"
@@ -147876,7 +147803,7 @@ function GroupDialog(p) {
 					}),
 					p.onUngroup && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: p.busy,
 						title: "Its stops go back on the route one by one",
 						onClick: p.onUngroup,
@@ -147884,7 +147811,7 @@ function GroupDialog(p) {
 					}),
 					p.onSaveShelf && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: p.busy || !next,
 						title: "Keep these stops as a saved route under the name above, to drag onto any route",
 						onClick: () => void p.onSaveShelf(next),
@@ -150569,7 +150496,7 @@ function SessionFlight({ inst, active = true }) {
 						}, p.id))
 					}), (saved.more > 0 || allSaved) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn fl-flyway-more",
+						className: "btn btn-secondary fl-flyway-more",
 						"aria-expanded": allSaved,
 						onClick: () => setAllSaved((v) => !v),
 						children: allSaved ? "Fewer" : "More… (" + saved.more + ")"
@@ -157284,25 +157211,26 @@ function PromptsPanel({ onUse, onDirty } = {}) {
 		children: [
 			!onUse && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "cz-tab-head",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "prompts-target-wrap",
 					onClick: (e) => e.stopPropagation(),
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "muted",
+						"aria-hidden": "true",
 						children: "Paste into"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						id: "prompts-target",
+						label: "Paste into",
 						className: !target ? "prompts-notarget" : "",
-						value: target,
+						value: target || null,
+						placeholder: "no session selected",
 						disabled: !options.length,
-						onChange: (e) => setPicked(e.target.value || null),
-						children: [!target && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: "no session selected"
-						}), options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: o.value,
-							children: o.label
-						}, o.value))]
+						onChange: (v) => setPicked(v || null),
+						items: options.map((o) => ({
+							id: o.value,
+							label: o.label
+						})),
+						searchPlaceholder: "Find a session…"
 					})]
 				})
 			}),
@@ -157805,7 +157733,7 @@ function MessageThread(props) {
 					}
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: sending || !draft.trim() || !connected,
 					onClick: () => void send(),
 					children: sending ? "Sending…" : "Send"
@@ -161271,19 +161199,21 @@ function SortPicker({ id, options, pref, onKey, onFlip }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "dlg-sort",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted",
-				htmlFor: id,
+				"aria-hidden": "true",
 				children: "Sort"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				id,
+				label: "Sort",
 				value: active.key,
-				onChange: (e) => onKey(e.target.value),
-				children: options.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: o.key,
-					children: o.label
-				}, o.key))
+				onChange: onKey,
+				items: options.map((o) => ({
+					id: o.key,
+					label: o.label
+				})),
+				searchPlaceholder: "Find a sort…"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
@@ -161418,6 +161348,15 @@ function prunedMessage(r) {
 		r.failed && r.failed.length ? `${r.failed.length} failed` : ""
 	].filter(Boolean).join(" · ");
 }
+function refreshNote(before, after) {
+	if (!before) return "";
+	const had = new Set(before.map((r) => r.id));
+	const has = new Set(after.map((r) => r.id));
+	const added = after.filter((r) => !had.has(r.id)).length;
+	const gone = before.filter((r) => !has.has(r.id)).length;
+	if (!added && !gone) return "Up to date";
+	return [added ? added + " new" : "", gone ? gone + " gone" : ""].filter(Boolean).join(" · ");
+}
 //#endregion
 //#region src/components/dialogs/RecentDialog.tsx
 var SORTS = [
@@ -161478,15 +161417,15 @@ function RecentDialog() {
 	}), []);
 	const sort = useSortPref("mf_sort_recent", SORTS);
 	const seq = (0, import_react.useRef)(0);
-	const load = (0, import_react.useCallback)(async (keepError = false) => {
+	const load = (0, import_react.useCallback)(async (keepError = false, keepList = false) => {
 		const mySeq = ++seq.current;
 		if (!keepError) setError("");
-		setData(null);
+		if (!keepList) setData(null);
 		let first;
 		try {
 			first = await api("/api/recent");
 		} catch (err) {
-			if (mySeq !== seq.current) return;
+			if (mySeq !== seq.current) return null;
 			setError(err.message);
 			setData({
 				rows: [],
@@ -161500,19 +161439,37 @@ function RecentDialog() {
 				},
 				roots: []
 			});
-			return;
+			return null;
 		}
-		if (mySeq !== seq.current) return;
+		if (mySeq !== seq.current) return null;
 		setData(first);
-		let sized;
-		try {
-			sized = await api("/api/recent?sizes=1");
-		} catch {
-			return;
-		}
-		if (mySeq !== seq.current) return;
-		setData(sized);
+		(async () => {
+			let sized;
+			try {
+				sized = await api("/api/recent?sizes=1");
+			} catch {
+				return;
+			}
+			if (mySeq !== seq.current) return;
+			setData(sized);
+		})();
+		return first;
 	}, []);
+	const [note, setNote] = (0, import_react.useState)("");
+	const [refreshing, setRefreshing] = (0, import_react.useState)(false);
+	const refresh = async () => {
+		const before = data?.rows ?? null;
+		setNote("");
+		setRefreshing(true);
+		const after = await load(false, true);
+		setRefreshing(false);
+		if (after) setNote(refreshNote(before, after.rows));
+	};
+	(0, import_react.useEffect)(() => {
+		if (!note) return;
+		const t = setTimeout(() => setNote(""), 4e3);
+		return () => clearTimeout(t);
+	}, [note]);
 	(0, import_react.useEffect)(() => {
 		if (open) load();
 	}, [open, load]);
@@ -161688,11 +161645,19 @@ function RecentDialog() {
 						onClick: pruneUnused,
 						children: ["Delete unused worktrees", staleCount ? ` (${staleCount})` : ""]
 					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						id: "recent-note",
+						className: "muted",
+						role: "status",
+						"aria-live": "polite",
+						children: note
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						className: "btn btn-ghost btn-sm",
+						className: "btn btn-secondary btn-sm",
 						type: "button",
 						id: "recent-refresh",
-						onClick: () => load(),
+						disabled: refreshing,
+						onClick: () => void refresh(),
 						children: "Refresh"
 					})
 				]
@@ -162383,7 +162348,7 @@ function ConnectGitHub({ onChange, onDone }) {
 							href: st.token_url,
 							target: "_blank",
 							rel: "noopener noreferrer",
-							className: "test-btn gh-token-link",
+							className: "btn btn-secondary gh-token-link",
 							onClick: (e) => e.stopPropagation(),
 							children: ["Open GitHub ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 								name: "external",
@@ -162514,7 +162479,7 @@ function ConnectGitHub({ onChange, onDone }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: (e) => {
 								e.stopPropagation();
 								copyText(flow.user_code).then((ok) => toast(ok ? "Code copied" : "Copy failed"));
@@ -162584,7 +162549,7 @@ function ConnectGitHub({ onChange, onDone }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								id: "gh-cli-signin",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								disabled: !!busy,
 								onClick: (e) => {
 									e.stopPropagation();
@@ -162748,7 +162713,7 @@ function ConnectGitHub({ onChange, onDone }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: push.fix }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								onClick: (e) => {
 									e.stopPropagation();
 									copyText(push.fix || "").then((ok) => toast(ok ? "Copied — paste it into a terminal" : "Copy failed"));
@@ -163318,7 +163283,7 @@ function RedZonesDialog() {
 						rows.filter((r) => r.zones.length).length === 1 ? "" : "s"
 					]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					className: "btn btn-ghost btn-sm",
+					className: "btn btn-secondary btn-sm",
 					type: "button",
 					onClick: () => void load(),
 					disabled: loading,
@@ -165434,6 +165399,7 @@ function FolderPickerWindow() {
 		ref: rootRef,
 		className: "fpw",
 		id: "folder-picker",
+		"data-keep-reachable": "",
 		role: "dialog",
 		"aria-modal": "false",
 		"aria-labelledby": "fpw-title",
@@ -165459,14 +165425,14 @@ function FolderPickerWindow() {
 					children: req.title || "Pick a folder"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "fpw-close",
+					className: "ui-dlg-x fpw-close",
 					id: "fpw-close",
 					"aria-label": "Close",
-					title: "Close without picking (Esc)",
+					title: "Close without picking · Esc",
 					onClick: () => closeFolderPicker(req.id),
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 						name: "x",
-						size: 14
+						size: 16
 					})
 				})]
 			}),
@@ -175796,13 +175762,13 @@ function AskHelp() {
 					children: "Ask how something works"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "ask-x",
+					className: "ui-dlg-x ask-x",
 					"aria-label": "Close",
-					title: "Close (Esc)",
+					title: "Close · Esc",
 					onClick: close,
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 						name: "x",
-						size: 14
+						size: 16
 					})
 				})]
 			}),
@@ -176616,4 +176582,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { ChainPanels as $, MODE_CHOICES as $a, subscribeHost as $c, useModalFocus as $d, useSettingsDoc as $f, talkHotkey as $i, PLACE_GAP as $l, savedStopOrder as $n, rolloutLine as $o, errMsg as $p, searchIndex as $r, joinPeerCode as $s, useWaiting as $t, flightChip as $u, planScope as A, setAskFirst as Aa, setChordKey as Ac, ungroupStops as Ad, InfoTip as Af, collectedText as Ai, GROUNDED_HIDDEN_LINE as Al, addedToRouteText as An, candidateBlocker as Ao, findPlan as Ap, closeLoginTerminal as Ar, useAskPopup as As, isStopNode as At, loadSkyLayout as Au, SkyLine as B, OVERVIEW_EMPTY_ACTION as Ba, doorName as Bc, gpuLine as Bd, reprobeDoctor as Bf, needsConfirm as Bi, LANDING_MAX as Bl, groundedIdOf as Bn, liveInvite as Bo, create as Bp, GATE_ON_NOTE as Br, baseName$2 as Bs, select as Bt, rightColumn as Bu, isTestPath as C, quoted as Ca, keymapVersion as Cc, stepRetry as Cd, Segment as Cf, CLEANUP_MODES as Ci, askRetries as Cl, savedChainLabel as Cn, MAKE_REACHABLE_TEXT as Co, withMemoryConfirm as Cp, runTest as Cr, farSafetyLine as Cs, MARQUEE_MIN as Ct, grownOver as Cu, nextStepText as D, MIC_CONSTRAINTS as Da, resetKeyOverride as Dc, tackOnParallel as Dd, Chip as Df, atRiskLine as Di, CAM_EASE_MS as Dl, ChipRow as Dn, admitLine as Do, displayName as Dp, useSetup as Dr, ONE_LIST_KEY as Ds, clickSelect as Dt, lerpCamera as Du, nextStep as E, wordsFrom as Ea, resetChordOverride as Ec, tackOnNew as Ed, RowExtrasContext as Ef, agoText as Ei, BLOCK_W as El, kindName as En, addPairedNote as Eo, showSettingsPlace as Ep, SETUP_KEY as Er, setCardWordSet as Es, addSelection as Et, intakeSize as Eu, zoneAddTell as F, FIRST_RUN_QUESTIONS as Fa, reducedMotion$2 as Fc, weekOf as Fd, refreshExtensions as Ff, humanBytes as Fi, INTAKE_MIN_W as Fl, editedPlanOf as Fn, joinSettingsNote as Fo, experimentOn as Fp, signInLink as Fr, serverNow as Fs, pruneSelection as Ft, paletteFrame as Fu, orderedPlans as G, VIEWS_LINE as Ga, DEFAULT_WORKERS_MODEL as Gc, powerLine as Gd, useExtensions as Gf, sessionLabel as Gi, NOTE_H as Gl, isFreeRun as Gn, phoneLinkLine as Go, toast as Gp, JUST_THE_AGENT as Gr, disableConfirmText as Gs, undoAt as Gt, skyLineTitles as Gu, legibleFit as H, OVERVIEW_EMPTY_LEAD as Ha, openDoor as Hc, moveWithAsk as Hd, useConfig as Hf, nextPassText as Hi, LANDING_W as Hl, groundedShown as Hn, memberStatus as Ho, api as Hp, CoachTour as Hr, connectedText as Hs, selectionEmpty as Ht, screenBoxCovers as Hu, zoneDoc as I, FIRST_RUN_STEPS as Ia, registerSkyHost as Ic, useNow as Id, refreshInstances as If, isUnchecked as Ii, INTAKE_OPEN_W as Il, editorLabel as In, joinableCandidates as Io, useExperiment as Ip, signInSteps as Ir, PEER_JOIN_EVENT as Is, rectFrom as It, patchSkyLine as Iu, optimistic as J, clampStep as Ja, Appearance as Jc, Popover as Jd, useFlights as Jf, summaryLine as Ji, NOTE_W as Jl, lastRunWords as Jn, readmittedLines as Jo, canFixStep as Jp, StateChip$1 as Jr, inviteExpiryText as Js, LEGACY_SCREEN_TABS as Jt, toPlane as Ju, shelfPlanFor as K, VISION_BREATH as Ka, DEFAULT_WORKERS_TEMPLATE as Kc, AgentLogo as Kd, useFlightKinds as Kf, sizeText as Ki, NOTE_MAX as Kl, isGroundedKey as Kn, pinChoices as Ko, PICKED_STARTS_ON as Kp, JUST_THE_AGENT_LABEL as Kr, exportDoneText as Ks, openRoutes as Kt, spotNear as Ku, MessageThread as L, FIRST_RUN_WELCOME as La, addsText as Lc, otherComputers as Ld, refreshProviders as Lf, kindLabel$1 as Li, INTAKE_W as Ll, editorTitle as Ln, joinedToast as Lo, useExperiments as Lp, termStateText as Lr, takePendingPeerJoin as Ls, removableBox as Lt, pickThisSession as Lu, scopeRequests as M, SkyGuideButton as Ma, setRebindCapturing as Mc, fiveHourOf as Md, queryClient as Mf, failSentence as Mi, INTAKE_MAX_H as Ml, chainRunFor as Mn, fmtCountdown as Mo, useBehaviorsFocus as Mp, loginClosePath as Mr, viewTearProps as Ms, mergeTargetAt as Mt, menuSpot as Mu, sessionsOnWorktree as N, SHOW_WELCOME_AGAIN as Na, subscribeKeymap as Nc, poolsOf as Nd, refreshAuthProfiles as Nf, groupFreesText as Ni, INTAKE_MAX_W as Nl, defaultChanged as Nn, formatCode as No, deriveSessionState as Np, loginTerminalPath as Nr, onSessionRenamed as Ns, nodeById as Nt, nearLines as Nu, peeksOf as O, startWavRecording as Oa, restoreKeyOverrides as Oc, tackOnPlan as Od, Card as Of, canRemove as Oi, FLYWAY_MIME as Ol, TextField as On, admitToast as Oo, effectiveViewMode as Op, SignInWindow as Or, saveAskPopup as Os, deleteFor as Ot, lineLayout as Ou, snapStale as P, showWelcome as Pa, openRoutesView as Pc, resetWord as Pd, refreshConfig as Pf, groupItems as Pi, INTAKE_MIN_H as Pl, defaultStepFor as Pn, joinLine as Po, viewPopoutSupported as Pp, sameAccountText as Pr, markCodemapSeen as Ps, planeToScreen as Pt, objectFrame as Pu, withoutSteps as Q, pinFairShare as Qa, hostVersion as Qc, trapTab as Qd, usePeerLinks as Qf, micDiagnostics as Qi, PALETTE_W as Ql, runChip as Qn, requestNote as Qo, stateWord$1 as Qp, openTarget as Qr, isoSeconds as Qs, openDefaultEditor as Qt, BehaviorsCard as Qu, SkySelectionBar as R, FIRST_RUN_WELCOME_LINE as Ra, doorIcon as Rc, capsHeadline as Rd, refreshTraffic as Rf, ledgerRowFacts as Ri, LANDING_H as Rl, groundedDiagram as Rn, keyConflicts as Ro, inShell as Rp, useAccountLoginWatch as Rr, CONTRACT_TEMPLATE as Rs, saveSkyTool as Rt, pinnedPositions as Ru, isGreenDeny as S, phraseError as Sa, keyOverridesSnapshot as Sc, stepFix as Sd, Switch as Sf, waiveZone as Si, askOffers as Sl, onShelf as Sn, vLabel as So, isMemoryCancel as Sp, notifyConnectionsChanged as Sr, farInviteLine as Ss, undoAction as St, groundedLanding as Su, liveAllowState as T, wakeName as Ta, resetAllOverrides as Tc, tackOn as Td, Row$1 as Tf, STATE_LABEL as Ti, BLOCK_H as Tl, StopPalette as Tn, SYNC_RESUME as To, openSettings as Tp, isRequiredCheck as Tr, WORD_SET_LABELS as Ts, SKY_TOOLS as Tt, intakeFrame as Tu, NEW_ROUTE_STARTS_ON as U, SKY_LINE as Ua, opensInReports as Uc, peerHeadline as Ud, useDevices as Uf, removedText as Ui, LINES_LEFT as Ul, handoffLinks as Un, memberUpdateChips as Uo, apiRaw as Up, TOUR_REVEAL as Ur, contractLineDiff as Us, stopSelection as Ut, skyDrawerOpen as Uu, atGlance as V, OVERVIEW_EMPTY_DETAIL as Va, inDoorOrder as Vc, logLine$1 as Vd, useAuthProfiles as Vf, needsPersonText as Vi, LANDING_MIN as Vl, groundedKey as Vn, matchText as Vo, ApiError as Vp, turnGateOn as Vr, carrierText as Vs, selectLines as Vt, sameCamera as Vu, inspectorDef as W, STOP_TEST as Wa, ASK_WORKERS_KEYS as Wc, placementApi as Wd, useDoctor as Wf, scanNote as Wi, NEW_SESSION_MIME as Wl, isDefaultEditor as Wn, pasteJoinBody as Wo, instApi as Wp, findTarget as Wr, defaultMirrorBranch as Ws, toggleLine as Wt, skyIsNarrow as Wu, stopToOpen as X, needsIdentity as Xa, useNeedsYou as Xc, ModalPortal as Xd, useGithubStatus as Xf, usedAgo as Xi, PALETTE_MAX as Xl, planToSave as Xn, removeConfirmText as Xo, newStep as Xp, landOnHit as Xr, inviteOpensText as Xs, RepoEditor as Xt, zoomAt as Xu, optimisticDelete as Y, hasSyncedAgentStep as Ya, needsYouTitles as Yc, Dialog as Yd, useGithubConnected as Yf, uncheckedConfirm as Yi, PALETTE_H as Yl, perchWhy as Yn, removalLines as Yo, isShown$1 as Yp, DRILL_EVENT as Yr, inviteMessage as Ys, AddRepoFlow as Yt, withLiveFlights as Yu, withSteps as Z, readinessLine as Za, extActivationError as Zc, enterRunsVerb as Zd, useInstances as Zf, whyLine as Zi, PALETTE_MIN as Zl, readRouteEdits as Zn, removedToast$1 as Zo, toneClass as Zp, openSettingRow as Zr, isCutOffInvite as Zs, IntakeLane as Zt, OverflowMenu as Zu, exemptSet as _, normalizePronounce as _a, comboLabel as _c, setHalt as _d, useSettingsModel as _f, goPlan as _i, findNode as _l, FinishSetupCount as _n, runFailText as _o, planForSession as _p, GuestLinks as _r, anywhereLine as _s, sessionDragData as _t, fillWidth as _u, birdSprite as a, lastSettingsScreen as aa, newOpId as ac, attachGrounded as ad, setExperiment as af, withBrowserValues as ai, HINGE$1 as al, useQueryClient as am, IDEAS_PATH as an, shareableSessions as ao, moveRefusal as ap, PITCH_X as ar, thisDeviceLine as as, useChainRegistry as at, SKY_MODES$1 as au, guardPill as b, applyVoiceView as ba, getKeyOverride as bc, startGrounded as bd, Picker as bf, searchCode as bi, loopStepTo as bl, takeAccountsIntent as bn, updateModeOf as bo, useOutbox as bp, InstallMissing as br, farConfirmBody as bs, popUndo as bt, fitRoute as bu, KIND_GLYPH as c, REPLIES_CHOICES as ca, rememberSas as cc, dropGroup as cd, SettingNumberRow as cf, setSearchEnabled as ci, StopIcon as cl, require_react as cm, useClickOrDouble as cn, DEVICES_FOCUS_EVENT as co, windowName as cp, COME_BACK_KEY as cr, ANYWHERE_HINT as cs, useTourHooks as ct, assignSpots as cu, blastFrom as d, localVoice as da, shareClosed as dc, moveStop as dd, savedAt as df, addZone as di, watchMotion as dl, PathField as dn, openWhatsNew as do, refreshHub as dp, CodingCli as dr, FAR_ADD_LABEL as ds, stopTileBoxes as dt, centerOn as du, useVoiceWords as ea, joinedText as ec, headChip as ed, Tooltip as ef, SCHEMA_KEY as ei, openAddComputer as el, relTime as em, AutomationSwitch as en, canShare as eo, useTestPlans as ep, savedWords as er, rolloutRowText as es, SkyWires as et, QUICK_ADD_SIZE as eu, blastRows as f, onVoicePrefs as fa, shareErrorText as fc, patchStop as fd, storedOn as ff, allowPath as fi, startSavedRoute as fl, titleFromPrompt as fn, clearUpdateRestart as fo, useHub as fp, MANAGE_KEY as fr, FAR_CONFIRM_TITLE as fs, TileIcon as ft, clampZoom as fu, effectiveTests as g, PRONOUNCE_MAX_CHARS as ga, chordShadowedBy as gc, saveStop as gd, useSettings as gf, fetchSnapshot as gi, drawnCanvas as gl, CodeTreeRow as gn, restartLanded as go, orphanPlans as gp, loadAgentRows as gr, FAR_TURN_ON_TITLE as gs, StopShelf as gt, estimateLine as gu, currentBreaches as h, PRONOUNCE_MAX as ha, chordKeyFor as hc, savePlan as hd, SettingsCtx as hf, fetchLive as hi, collapseGroups as hl, setCapped as hn, installPath as ho, nextNeedingYou as hp, agentRowFor as hr, FAR_TURN_ON_BODY as hs, SaveRouteAsk as ht, easeOut as hu, Flock as i, wakeSwitchLabel as ia, mirrorStatusText as ic, DEFAULT_SESSION as id, btnClass as if, scopeChip as ii, Bird as il, QueryClientProvider as im, IDEAS_KEY as in, sharePeerSession as io, moveErrorText as ip, NODE_H as ir, syncLabel as is, useChainEntry as it, SKY_MARGIN as iu, reverseIndex as j, SkyGuide as ja, setKeyCombos as jc, USAGE_HOT as jd, fetchSettingsDoc as jf, confirmText as ji, INTAKE_KEY as jl, buildingRoute as jn, candidateNote as jo, openBehaviors as jp, identityLine as jr, useProseQuestions as js, loadSkyTool as jt, lodFor as ju, planProgress as k, loadSent as ka, sameCombo as kc, tackOnSteps as kd, Icon as kf, cleanupModeOf as ki, FULL_DETAIL_LODS as kl, ROUTE_EDITS_KEY as kn, automationLine as ko, useUi as kp, agentDisplayName as kr, saveProseQuestions as ks, gestureFor as kt, linePerched as ku, anchoredZonePath as l, dictHint as la, roleText as lc, dropStop as ld, SettingSwitchRow as lf, browserOrder as li, prefersReducedMotion as ll, useCardWordSet as ln, joinPeerInvite as lo, useWsTerm as lp, useComeBack as lr, ANYWHERE_LABEL as ls, groupByDevice as lt, boundsOf as lu, classifyPath as m, voiceAudioCtx as ma, CHORDS as mc, renameFlight as md, SettingField as mf, fetchFileView as mi, birdPerch as ml, tokenize as mn, UPDATE_MODES as mo, behaviorSummary as mp, AgentCard as mr, FAR_REACHABLE_LABEL as ms, useChainMenu as mt, closeSkyWindows as mu, SkyDrawer as n, wakeStatus as na, jointPhase as nc, askBehaviorsForBranch as nd, useMenuTrigger as nf, changedSettings as ni, liveBoxParts as nl, useQuery as nm, WorkGroup as nn, isPeerRow as no, useUsage as np, triggerHeadFor as nr, routeCode as ns, HEAD as nt, SKY_DRAWER_KEY as nu, tinted as o, rememberSettingsScreen as oa, openProposals as oc, controlFlight as od, ChoiceControl as of, searchStatus as oi, SPRITE_H$1 as ol, require_jsx_runtime as om, StopCatalogBody as on, theirsLine as oo, popOutView as op, chainGraph as or, unpinReplaces as os, useNodeMoves as ot, ZOOM_MAX as ou, changedUnder as p, saveVoicePrefs as pa, syncedText as pc, patchStopGroup as pd, SECRET_MASK as pf, askPlan as pi, atHaltPoint as pl, joinTokens as pn, expectUpdateRestart as po, useHubUi as pp, StepAgent as pr, FAR_REACHABLE_HINT as ps, pillAimer as pt, clearRightColumn as pu, StopDialog as q, VISION_PARTS as qa, FLOCK_KEYS as qc, revealInSettings as qd, useFlightPlans as qf, splitDismissed as qi, NOTE_MIN as ql, isRemoveKey as qn, plausibleCode as qo, STOP_MIME as qp, RoutePicker as qr, exportErrorText as qs, Modal as qt, tidySkyLayout as qu, FolderBrowser as r, wakeSwitchHint as ra, listenText as rc, fetchVerifyRepos as rd, Button as rf, fetchSettingsSchema as ri, useCancelAsk as rl, QueryClientContext as rm, useAutosave as rn, mineLine as ro, instances$2 as rp, BIRD_LANE as rr, syncDeviceLine as rs, runWireIntent as rt, SKY_GAP as ru, JoinFlock as s, DEFAULT_VOICE_CFG as sa, reconnectKind as sc, deleteFlight as sd, SettingChoiceRow as sf, searchStatusText as si, SPRITE_W$1 as sl, require_react_dom as sm, TakeoffDialog as sn, withdrawPeerSession as so, selectSession as sp, JointCheck as sr, updateAllLine as ss, useSkyWiring as st, ZOOM_MIN as su, DrawerBandTab as t, onWakeStatus as ta, jointPath as tc, Confirm as td, Menu as tf, SEARCH_LIMIT as ti, useAddComputerOpen as tl, agentName as tm, HeadAction as tn, fetchPeerSessions as to, useTraffic as tp, sourcePlanId as tr, rotatedToast as ts, handoffWires as tt, ROUTE_FIT_MIN as tu, autoMode as u, loadVoicePrefs as ua, sasChanged as uc, getIntakeDefault as ud, SettingTextRow as uf, buildSheet as ui, motionReduced as ul, NewSessionBlock as un, takePendingDevicesFocus as uo, humanSize as up, AgentFlagsField as ur, FAR_ADD_HINT as us, SkyChain as ut, catalogFrame as uu, feedState as v, BUILTIN_VOICE_WORDS as va, comboProblem as vc, setIntakeDefault as vd, flashSaved as vf, previewZone as vi, firstStepOf as vl, FinishSetupRow as vn, updateAvailable as vo, planName as vp, errText$2 as vr, anywherePollMs as vs, useShelfPick as vt, firstFit as vu, keepOutWarn as w, wakeError as wa, overlayOpen as wc, stepSkip as wd, Field as wf, KIND_ONE as wi, flightAsk as wl, toggleShelf as wn, ROTATE_TOKENS_LABEL as wo, DEFAULT_SETTINGS_SCREEN as wp, checkLabel as wr, WORD_SETS as ws, NO_SELECTION as wt, inSky as wu, isGreen as x, normPhrase as xa, hasOverrides as xc, stepDone as xd, Kbd as xf, setExempt as xi, sessionDiagram as xl, catalogMatch as xn, updateStateLine as xo, copyText as xp, Connections as xr, farConfirmLabel as xs, pushUndo as xt, fitSelection as xu, findPattern as y, PHRASE_KINDS as ya, defaultCombosFor as yc, startFlightOn as yd, noteTouched as yf, removeZone as yi, loopSlotAfter as yl, CheckRow as yn, updateButtonLabel as yo, useNotifyConfig as yp, useAct as yr, anywhereWarn as ys, popRedo as yt, fitCamera as yu, moveSelectedStops as z, GRID_LINE as za, doorLine as zc, credChips as zd, refreshUsage as zf, logLine as zi, LANDING_KEY as zl, groundedFlights as zn, leftLines as zo, isDevShell as zp, openConnectGitHub as zr, PEER_LIVE_EVENTS as zs, screenToPlane as zt, renameSkyLine as zu };
+export { ChainPanels as $, pinFairShare as $a, hostVersion as $c, trapTab as $d, usePeerLinks as $f, micDiagnostics as $i, PALETTE_W as $l, runChip as $n, requestNote as $o, stateWord$1 as $p, openTarget as $r, isoSeconds as $s, useWaiting as $t, BehaviorsCard as $u, planScope as A, loadSent as Aa, sameCombo as Ac, tackOnSteps as Ad, Icon as Af, cleanupModeOf as Ai, FULL_DETAIL_LODS as Al, addedToRouteText as An, automationLine as Ao, useUi as Ap, agentDisplayName as Ar, saveProseQuestions as As, isStopNode as At, linePerched as Au, SkyLine as B, GRID_LINE as Ba, doorLine as Bc, credChips as Bd, refreshUsage as Bf, logLine as Bi, LANDING_KEY as Bl, groundedIdOf as Bn, leftLines as Bo, isDevShell as Bp, openConnectGitHub as Br, PEER_LIVE_EVENTS as Bs, select as Bt, renameSkyLine as Bu, isTestPath as C, phraseError as Ca, keyOverridesSnapshot as Cc, stepFix as Cd, Switch as Cf, waiveZone as Ci, askOffers as Cl, savedChainLabel as Cn, vLabel as Co, isMemoryCancel as Cp, notifyConnectionsChanged as Cr, farInviteLine as Cs, MARQUEE_MIN as Ct, groundedLanding as Cu, nextStepText as D, wordsFrom as Da, resetChordOverride as Dc, tackOnNew as Dd, RowExtrasContext as Df, agoText as Di, BLOCK_W as Dl, ChipRow as Dn, addPairedNote as Do, showSettingsPlace as Dp, SETUP_KEY as Dr, setCardWordSet as Ds, clickSelect as Dt, intakeSize as Du, nextStep as E, wakeName as Ea, resetAllOverrides as Ec, tackOn as Ed, Row$1 as Ef, STATE_LABEL as Ei, BLOCK_H as El, kindName as En, SYNC_RESUME as Eo, openSettings as Ep, isRequiredCheck as Er, WORD_SET_LABELS as Es, addSelection as Et, intakeFrame as Eu, zoneAddTell as F, showWelcome as Fa, openRoutesView as Fc, resetWord as Fd, refreshConfig as Ff, groupItems as Fi, INTAKE_MIN_H as Fl, editedPlanOf as Fn, joinLine as Fo, viewPopoutSupported as Fp, sameAccountText as Fr, markCodemapSeen as Fs, pruneSelection as Ft, objectFrame as Fu, orderedPlans as G, STOP_TEST as Ga, ASK_WORKERS_KEYS as Gc, placementApi as Gd, useDoctor as Gf, scanNote as Gi, NEW_SESSION_MIME as Gl, isFreeRun as Gn, pasteJoinBody as Go, instApi as Gp, findTarget as Gr, defaultMirrorBranch as Gs, undoAt as Gt, skyIsNarrow as Gu, legibleFit as H, OVERVIEW_EMPTY_DETAIL as Ha, inDoorOrder as Hc, logLine$1 as Hd, useAuthProfiles as Hf, needsPersonText as Hi, LANDING_MIN as Hl, groundedShown as Hn, matchText as Ho, ApiError as Hp, turnGateOn as Hr, carrierText as Hs, selectionEmpty as Ht, sameCamera as Hu, zoneDoc as I, FIRST_RUN_QUESTIONS as Ia, reducedMotion$2 as Ic, weekOf as Id, refreshExtensions as If, humanBytes as Ii, INTAKE_MIN_W as Il, editorLabel as In, joinSettingsNote as Io, experimentOn as Ip, signInLink as Ir, serverNow as Is, rectFrom as It, paletteFrame as Iu, optimistic as J, VISION_PARTS as Ja, FLOCK_KEYS as Jc, revealInSettings as Jd, useFlightPlans as Jf, splitDismissed as Ji, NOTE_MIN as Jl, lastRunWords as Jn, plausibleCode as Jo, STOP_MIME as Jp, RoutePicker as Jr, exportErrorText as Js, LEGACY_SCREEN_TABS as Jt, tidySkyLayout as Ju, shelfPlanFor as K, VIEWS_LINE as Ka, DEFAULT_WORKERS_MODEL as Kc, powerLine as Kd, useExtensions as Kf, sessionLabel as Ki, NOTE_H as Kl, isGroundedKey as Kn, phoneLinkLine as Ko, toast as Kp, JUST_THE_AGENT as Kr, disableConfirmText as Ks, openRoutes as Kt, skyLineTitles as Ku, MessageThread as L, FIRST_RUN_STEPS as La, registerSkyHost as Lc, useNow as Ld, refreshInstances as Lf, isUnchecked as Li, INTAKE_OPEN_W as Ll, editorTitle as Ln, joinableCandidates as Lo, useExperiment as Lp, signInSteps as Lr, PEER_JOIN_EVENT as Ls, removableBox as Lt, patchSkyLine as Lu, scopeRequests as M, SkyGuide as Ma, setKeyCombos as Mc, USAGE_HOT as Md, fetchSettingsDoc as Mf, confirmText as Mi, INTAKE_KEY as Ml, chainRunFor as Mn, candidateNote as Mo, openBehaviors as Mp, identityLine as Mr, useProseQuestions as Ms, mergeTargetAt as Mt, lodFor as Mu, sessionsOnWorktree as N, SkyGuideButton as Na, setRebindCapturing as Nc, fiveHourOf as Nd, queryClient as Nf, failSentence as Ni, INTAKE_MAX_H as Nl, defaultChanged as Nn, fmtCountdown as No, useBehaviorsFocus as Np, loginClosePath as Nr, viewTearProps as Ns, nodeById as Nt, menuSpot as Nu, peeksOf as O, MIC_CONSTRAINTS as Oa, resetKeyOverride as Oc, tackOnParallel as Od, Chip as Of, atRiskLine as Oi, CAM_EASE_MS as Ol, TextField as On, admitLine as Oo, displayName as Op, useSetup as Or, ONE_LIST_KEY as Os, deleteFor as Ot, lerpCamera as Ou, snapStale as P, SHOW_WELCOME_AGAIN as Pa, subscribeKeymap as Pc, poolsOf as Pd, refreshAuthProfiles as Pf, groupFreesText as Pi, INTAKE_MAX_W as Pl, defaultStepFor as Pn, formatCode as Po, deriveSessionState as Pp, loginTerminalPath as Pr, onSessionRenamed as Ps, planeToScreen as Pt, nearLines as Pu, withoutSteps as Q, readinessLine as Qa, extActivationError as Qc, enterRunsVerb as Qd, useInstances as Qf, whyLine as Qi, PALETTE_MIN as Ql, readRouteEdits as Qn, removedToast$1 as Qo, toneClass as Qp, openSettingRow as Qr, isCutOffInvite as Qs, openDefaultEditor as Qt, OverflowMenu as Qu, SkySelectionBar as R, FIRST_RUN_WELCOME as Ra, addsText as Rc, otherComputers as Rd, refreshProviders as Rf, kindLabel$1 as Ri, INTAKE_W as Rl, groundedDiagram as Rn, joinedToast as Ro, useExperiments as Rp, termStateText as Rr, takePendingPeerJoin as Rs, saveSkyTool as Rt, pickThisSession as Ru, isGreenDeny as S, normPhrase as Sa, hasOverrides as Sc, stepDone as Sd, Kbd as Sf, setExempt as Si, sessionDiagram as Sl, onShelf as Sn, updateStateLine as So, copyText as Sp, Connections as Sr, farConfirmLabel as Ss, undoAction as St, fitSelection as Su, liveAllowState as T, wakeError as Ta, overlayOpen as Tc, stepSkip as Td, Field as Tf, KIND_ONE as Ti, flightAsk as Tl, StopPalette as Tn, ROTATE_TOKENS_LABEL as To, DEFAULT_SETTINGS_SCREEN as Tp, checkLabel as Tr, WORD_SETS as Ts, SKY_TOOLS as Tt, inSky as Tu, NEW_ROUTE_STARTS_ON as U, OVERVIEW_EMPTY_LEAD as Ua, openDoor as Uc, moveWithAsk as Ud, useConfig as Uf, nextPassText as Ui, LANDING_W as Ul, handoffLinks as Un, memberStatus as Uo, api as Up, CoachTour as Ur, connectedText as Us, stopSelection as Ut, screenBoxCovers as Uu, atGlance as V, OVERVIEW_EMPTY_ACTION as Va, doorName as Vc, gpuLine as Vd, reprobeDoctor as Vf, needsConfirm as Vi, LANDING_MAX as Vl, groundedKey as Vn, liveInvite as Vo, create as Vp, GATE_ON_NOTE as Vr, baseName$2 as Vs, selectLines as Vt, rightColumn as Vu, inspectorDef as W, SKY_LINE as Wa, opensInReports as Wc, peerHeadline as Wd, useDevices as Wf, removedText as Wi, LINES_LEFT as Wl, isDefaultEditor as Wn, memberUpdateChips as Wo, apiRaw as Wp, TOUR_REVEAL as Wr, contractLineDiff as Ws, toggleLine as Wt, skyDrawerOpen as Wu, stopToOpen as X, hasSyncedAgentStep as Xa, needsYouTitles as Xc, Dialog as Xd, useGithubConnected as Xf, uncheckedConfirm as Xi, PALETTE_H as Xl, perchWhy as Xn, removalLines as Xo, isShown$1 as Xp, DRILL_EVENT as Xr, inviteMessage as Xs, RepoEditor as Xt, withLiveFlights as Xu, optimisticDelete as Y, clampStep as Ya, Appearance as Yc, Popover as Yd, useFlights as Yf, summaryLine as Yi, NOTE_W as Yl, needsSession as Yn, readmittedLines as Yo, canFixStep as Yp, StateChip$1 as Yr, inviteExpiryText as Ys, AddRepoFlow as Yt, toPlane as Yu, withSteps as Z, needsIdentity as Za, useNeedsYou as Zc, ModalPortal as Zd, useGithubStatus as Zf, usedAgo as Zi, PALETTE_MAX as Zl, planToSave as Zn, removeConfirmText as Zo, newStep as Zp, landOnHit as Zr, inviteOpensText as Zs, IntakeLane as Zt, zoomAt as Zu, exemptSet as _, PRONOUNCE_MAX_CHARS as _a, chordShadowedBy as _c, saveStop as _d, useSettings as _f, fetchSnapshot as _i, drawnCanvas as _l, FinishSetupCount as _n, restartLanded as _o, orphanPlans as _p, loadAgentRows as _r, FAR_TURN_ON_TITLE as _s, sessionDragData as _t, estimateLine as _u, birdSprite as a, wakeSwitchLabel as aa, mirrorStatusText as ac, DEFAULT_SESSION as ad, btnClass as af, scopeChip as ai, Bird as al, QueryClientProvider as am, IDEAS_PATH as an, sharePeerSession as ao, moveErrorText as ap, NODE_H as ar, syncLabel as as, useChainRegistry as at, SKY_MARGIN as au, guardPill as b, PHRASE_KINDS as ba, defaultCombosFor as bc, startFlightOn as bd, noteTouched as bf, removeZone as bi, loopSlotAfter as bl, takeAccountsIntent as bn, updateButtonLabel as bo, useNotifyConfig as bp, useAct as br, anywhereWarn as bs, popUndo as bt, fitCamera as bu, KIND_GLYPH as c, DEFAULT_VOICE_CFG as ca, reconnectKind as cc, deleteFlight as cd, SettingChoiceRow as cf, searchStatusText as ci, SPRITE_W$1 as cl, require_react_dom as cm, useClickOrDouble as cn, withdrawPeerSession as co, selectSession as cp, JointCheck as cr, updateAllLine as cs, useTourHooks as ct, ZOOM_MIN as cu, blastFrom as d, loadVoicePrefs as da, sasChanged as dc, getIntakeDefault as dd, SettingTextRow as df, buildSheet as di, motionReduced as dl, PathField as dn, takePendingDevicesFocus as do, humanSize as dp, AgentFlagsField as dr, FAR_ADD_HINT as ds, stopTileBoxes as dt, catalogFrame as du, talkHotkey as ea, joinPeerCode as ec, flightChip as ed, useModalFocus as ef, searchIndex as ei, subscribeHost as el, errMsg as em, AutomationSwitch as en, MODE_CHOICES as eo, useSettingsDoc as ep, savedStopOrder as er, rolloutLine as es, SkyWires as et, PLACE_GAP as eu, blastRows as f, localVoice as fa, shareClosed as fc, moveStop as fd, savedAt as ff, addZone as fi, watchMotion as fl, titleFromPrompt as fn, openWhatsNew as fo, refreshHub as fp, CodingCli as fr, FAR_ADD_LABEL as fs, TileIcon as ft, centerOn as fu, effectiveTests as g, PRONOUNCE_MAX as ga, chordKeyFor as gc, savePlan as gd, SettingsCtx as gf, fetchLive as gi, collapseGroups as gl, CodeTreeRow as gn, installPath as go, nextNeedingYou as gp, agentRowFor as gr, FAR_TURN_ON_BODY as gs, StopShelf as gt, easeOut as gu, currentBreaches as h, voiceAudioCtx as ha, CHORDS as hc, renameFlight as hd, SettingField as hf, fetchFileView as hi, birdPerch as hl, setCapped as hn, UPDATE_MODES as ho, behaviorSummary as hp, AgentCard as hr, FAR_REACHABLE_LABEL as hs, SaveRouteAsk as ht, closeSkyWindows as hu, Flock as i, wakeSwitchHint as ia, listenText as ic, fetchVerifyRepos as id, Button as if, fetchSettingsSchema as ii, useCancelAsk as il, QueryClientContext as im, IDEAS_KEY as in, mineLine as io, instances$2 as ip, BIRD_LANE as ir, syncDeviceLine as is, useChainEntry as it, SKY_GAP as iu, reverseIndex as j, setAskFirst as ja, setChordKey as jc, ungroupStops as jd, InfoTip as jf, collectedText as ji, GROUNDED_HIDDEN_LINE as jl, buildingRoute as jn, candidateBlocker as jo, findPlan as jp, closeLoginTerminal as jr, useAskPopup as js, loadSkyTool as jt, loadSkyLayout as ju, planProgress as k, startWavRecording as ka, restoreKeyOverrides as kc, tackOnPlan as kd, Card as kf, canRemove as ki, FLYWAY_MIME as kl, ROUTE_EDITS_KEY as kn, admitToast as ko, effectiveViewMode as kp, SignInWindow as kr, saveAskPopup as ks, gestureFor as kt, lineLayout as ku, anchoredZonePath as l, REPLIES_CHOICES as la, rememberSas as lc, dropGroup as ld, SettingNumberRow as lf, setSearchEnabled as li, StopIcon as ll, require_react as lm, useCardWordSet as ln, DEVICES_FOCUS_EVENT as lo, windowName as lp, COME_BACK_KEY as lr, ANYWHERE_HINT as ls, groupByDevice as lt, assignSpots as lu, classifyPath as m, saveVoicePrefs as ma, syncedText as mc, patchStopGroup as md, SECRET_MASK as mf, askPlan as mi, atHaltPoint as ml, tokenize as mn, expectUpdateRestart as mo, useHubUi as mp, StepAgent as mr, FAR_REACHABLE_HINT as ms, useChainMenu as mt, clearRightColumn as mu, SkyDrawer as n, onWakeStatus as na, jointPath as nc, Confirm as nd, Menu as nf, SEARCH_LIMIT as ni, useAddComputerOpen as nl, agentName as nm, WorkGroup as nn, fetchPeerSessions as no, useTraffic as np, sourcePlanId as nr, rotatedToast as ns, HEAD as nt, ROUTE_FIT_MIN as nu, tinted as o, lastSettingsScreen as oa, newOpId as oc, attachGrounded as od, setExperiment as of, withBrowserValues as oi, HINGE$1 as ol, useQueryClient as om, StopCatalogBody as on, shareableSessions as oo, moveRefusal as op, PITCH_X as or, thisDeviceLine as os, useNodeMoves as ot, SKY_MODES$1 as ou, changedUnder as p, onVoicePrefs as pa, shareErrorText as pc, patchStop as pd, storedOn as pf, allowPath as pi, startSavedRoute as pl, joinTokens as pn, clearUpdateRestart as po, useHub as pp, MANAGE_KEY as pr, FAR_CONFIRM_TITLE as ps, pillAimer as pt, clampZoom as pu, StopDialog as q, VISION_BREATH as qa, DEFAULT_WORKERS_TEMPLATE as qc, AgentLogo as qd, useFlightKinds as qf, sizeText as qi, NOTE_MAX as ql, isRemoveKey as qn, pinChoices as qo, PICKED_STARTS_ON as qp, JUST_THE_AGENT_LABEL as qr, exportDoneText as qs, Modal as qt, spotNear as qu, FolderBrowser as r, wakeStatus as ra, jointPhase as rc, askBehaviorsForBranch as rd, useMenuTrigger as rf, changedSettings as ri, liveBoxParts as rl, useQuery as rm, useAutosave as rn, isPeerRow as ro, useUsage as rp, triggerHeadFor as rr, routeCode as rs, runWireIntent as rt, SKY_DRAWER_KEY as ru, JoinFlock as s, rememberSettingsScreen as sa, openProposals as sc, controlFlight as sd, ChoiceControl as sf, searchStatus as si, SPRITE_H$1 as sl, require_jsx_runtime as sm, TakeoffDialog as sn, theirsLine as so, popOutView as sp, chainGraph as sr, unpinReplaces as ss, useSkyWiring as st, ZOOM_MAX as su, DrawerBandTab as t, useVoiceWords as ta, joinedText as tc, headChip as td, Tooltip as tf, SCHEMA_KEY as ti, openAddComputer as tl, relTime as tm, HeadAction as tn, canShare as to, useTestPlans as tp, savedWords as tr, rolloutRowText as ts, handoffWires as tt, QUICK_ADD_SIZE as tu, autoMode as u, dictHint as ua, roleText as uc, dropStop as ud, SettingSwitchRow as uf, browserOrder as ui, prefersReducedMotion as ul, NewSessionBlock as un, joinPeerInvite as uo, useWsTerm as up, useComeBack as ur, ANYWHERE_LABEL as us, SkyChain as ut, boundsOf as uu, feedState as v, normalizePronounce as va, comboLabel as vc, setHalt as vd, useSettingsModel as vf, goPlan as vi, findNode as vl, FinishSetupRow as vn, runFailText as vo, planForSession as vp, GuestLinks as vr, anywhereLine as vs, useShelfPick as vt, fillWidth as vu, keepOutWarn as w, quoted as wa, keymapVersion as wc, stepRetry as wd, Segment as wf, CLEANUP_MODES as wi, askRetries as wl, toggleShelf as wn, MAKE_REACHABLE_TEXT as wo, withMemoryConfirm as wp, runTest as wr, farSafetyLine as ws, NO_SELECTION as wt, grownOver as wu, isGreen as x, applyVoiceView as xa, getKeyOverride as xc, startGrounded as xd, Picker as xf, searchCode as xi, loopStepTo as xl, catalogMatch as xn, updateModeOf as xo, useOutbox as xp, InstallMissing as xr, farConfirmBody as xs, pushUndo as xt, fitRoute as xu, findPattern as y, BUILTIN_VOICE_WORDS as ya, comboProblem as yc, setIntakeDefault as yd, flashSaved as yf, previewZone as yi, firstStepOf as yl, CheckRow as yn, updateAvailable as yo, planName as yp, errText$2 as yr, anywherePollMs as ys, popRedo as yt, firstFit as yu, moveSelectedStops as z, FIRST_RUN_WELCOME_LINE as za, doorIcon as zc, capsHeadline as zd, refreshTraffic as zf, ledgerRowFacts as zi, LANDING_H as zl, groundedFlights as zn, keyConflicts as zo, inShell as zp, useAccountLoginWatch as zr, CONTRACT_TEMPLATE as zs, screenToPlane as zt, pinnedPositions as zu };
