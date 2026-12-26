@@ -28329,7 +28329,7 @@ function inLine(position) {
 	if (p < 1) return "";
 	return p === 1 ? "next in line" : ordinal(p) + " in line";
 }
-function waitLine(w, nowMs) {
+function waitLine$1(w, nowMs) {
 	return [
 		waitKindWord(w.kind, !!w.creates),
 		waitedFor(w.since, nowMs),
@@ -28339,7 +28339,7 @@ function waitLine(w, nowMs) {
 function waitHint(w, nowMs) {
 	const why = waitWhyOf(w);
 	const reason = String(w.reason || "").trim();
-	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
+	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine$1(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
 }
 function gateCover(w) {
 	if (!w) return {
@@ -44959,7 +44959,7 @@ function reportWord(r) {
 	if (cpu === "busy" || cpu === "overloaded") return "CPU busy";
 	return "fine";
 }
-function otherComputers(placement, targets, devices) {
+function otherComputers$1(placement, targets, devices) {
 	const peers = new Map((placement?.peers || []).map((p) => [p.device, p]));
 	const linked = devices ? linkedDevices(devices) : null;
 	const out = (linked ? linked.map((d) => d.device) : [...peers.keys()]).map((key) => {
@@ -44990,11 +44990,11 @@ function otherLine(c) {
 	].filter(Boolean).join(" · ");
 }
 function takers(placement, targets, devices) {
-	const all = otherComputers(placement, targets, devices).filter((c) => c.connected && c.takes && c.word === "fine");
+	const all = otherComputers$1(placement, targets, devices).filter((c) => c.connected && c.takes && c.word === "fine");
 	return [...all.filter((c) => c.alwaysOn), ...all.filter((c) => !c.alwaysOn)];
 }
 function labelOf(placement, key, fallback = "") {
-	return otherComputers(placement).find((x) => x.key === key)?.name || fallback || key || "another computer";
+	return otherComputers$1(placement).find((x) => x.key === key)?.name || fallback || key || "another computer";
 }
 function meters(reading, detail) {
 	const short = shortNow(reading);
@@ -45713,7 +45713,7 @@ function useThisComputer() {
 		steps: stepsOf(input),
 		biggest: biggestOf(input),
 		sleepIdle: idleAwake(input),
-		others: otherComputers(input.placement, input.targets, input.devices)
+		others: otherComputers$1(input.placement, input.targets, input.devices)
 	};
 }
 function ThisComputerPopover({ anchor, onClose }) {
@@ -100745,7 +100745,7 @@ function useMoveRecords(on) {
 	}).data?.moves || [];
 }
 function cachedComputers() {
-	return otherComputers(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
+	return otherComputers$1(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
 }
 function cachedTargets(inst) {
 	const decision = queryClient.getQueryData([DECIDE_KEY, inst.title || ""]) ?? null;
@@ -108140,7 +108140,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const answering = (inFamily(inst, isWorker, kids.length) || shipLane || !onScreen) && activity === "clarify" && !missing && !paused;
 	const askedWords = !answering && !onScreen && !missing && !paused ? askedQuestion(inst) : void 0;
 	const wait = ss.waiting && inst.waiting_for_memory ? inst.waiting_for_memory : null;
-	const waitText = wait ? waitLine(wait, Date.now()) : "";
+	const waitText = wait ? waitLine$1(wait, Date.now()) : "";
 	const failText = ss.startFailed && inst.start_failed ? startFailedHint(inst.start_failed).split("\n")[0] : "";
 	const orphan = orphanLine(inst);
 	const closing = closingLine(inst);
@@ -181610,6 +181610,218 @@ function EarlyRow({ agent, value, onSave }) {
 	});
 }
 //#endregion
+//#region src/components/settings/screens/accounts/remoteSignInModel.ts
+function otherComputers(devices) {
+	return devices.filter((d) => d.member && d.same_fleet);
+}
+function computerName(d) {
+	return d.host || d.device;
+}
+function computerLine(d) {
+	const name = computerName(d);
+	if (!d.reachable) return {
+		kind: "away",
+		text: name + " isn't connected right now."
+	};
+	if (d.remote_login) return { kind: "add" };
+	return {
+		kind: "older",
+		text: "Open " + name + "'s settings to add an account there."
+	};
+}
+function minutes(seconds) {
+	return Math.max(1, Math.ceil(seconds / 60)) + " min";
+}
+function waitLine(name, leftSeconds) {
+	return "Waiting for you to sign in on " + name + ". It ends by itself in " + minutes(leftSeconds) + ".";
+}
+function remoteTerminalPath(ref) {
+	return "/api/remote-login/" + encodeURIComponent(ref) + "/terminal";
+}
+//#endregion
+//#region src/components/settings/screens/accounts/RemoteSignIn.tsx
+function OtherComputers() {
+	const devices = useDevices();
+	const [adding, setAdding] = (0, import_react.useState)(null);
+	const rows = otherComputers(devices.data?.devices || []);
+	if (!rows.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Accounts on your other computers",
+		sub: "Sign in there from here. The login stays on that computer.",
+		id: "accounts-other-computers",
+		children: [rows.map((d) => {
+			const line = computerLine(d);
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "acct-computer-" + d.device,
+				label: computerName(d),
+				help: line.kind === "add" ? "Its own Claude Code accounts sign in on it" : line.text,
+				children: line.kind === "add" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					icon: "plus",
+					id: "acct-remote-add-" + d.device,
+					onClick: () => setAdding(d),
+					children: "Add a Claude Code account…"
+				})
+			}, d.device);
+		}), adding && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteSignIn, {
+			device: adding,
+			onClose: () => setAdding(null)
+		})]
+	});
+}
+function RemoteSignIn({ device, onClose }) {
+	const name = computerName(device);
+	const [label, setLabel] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [signIn, setSignIn] = (0, import_react.useState)(null);
+	const open = signIn?.state === "open";
+	const live = (0, import_react.useRef)("");
+	live.current = open && signIn ? signIn.ref : "";
+	(0, import_react.useEffect)(() => () => {
+		if (live.current) api("/api/remote-login/" + live.current + "/close", { method: "POST" }).catch(() => {});
+	}, []);
+	const start = async () => {
+		setBusy(true);
+		setError("");
+		try {
+			setSignIn(await api("/api/remote-login", {
+				method: "POST",
+				json: {
+					device: device.device,
+					agent: "claude",
+					label: label.trim()
+				}
+			}));
+		} catch (err) {
+			setError(err.message || "Couldn't open the sign-in there.");
+		} finally {
+			setBusy(false);
+		}
+	};
+	const close = async () => {
+		if (open && signIn) {
+			live.current = "";
+			await api("/api/remote-login/" + signIn.ref + "/close", { method: "POST" }).catch(() => {});
+		}
+		onClose();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
+		title: "Add a Claude Code account on " + name,
+		purpose: signIn ? "Step 2 of 2 · Sign in on " + name : "Step 1 of 2 · Name",
+		onCancel: () => void close(),
+		cancelLabel: signIn && !open ? "Close" : "Cancel",
+		verb: !signIn ? {
+			label: "Next",
+			onRun: () => void start(),
+			disabled: busy || !label.trim()
+		} : {
+			label: "Done",
+			onRun: () => void close(),
+			disabled: open
+		},
+		className: "add-acct",
+		children: [
+			!signIn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "add-acct-step",
+				"data-step": "name",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					label: "Name",
+					help: "How it shows in " + name + "'s lists and on its sessions",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+						id: "remote-acct-name",
+						value: label,
+						onChange: setLabel,
+						placeholder: "Work",
+						autoComplete: "off"
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "add-acct-note",
+					children: [
+						"The sign-in runs on ",
+						name,
+						". Only its terminal shows here: the login stays on ",
+						name,
+						", and nothing is copied to this computer."
+					]
+				})]
+			}),
+			signIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInThere, {
+				signIn,
+				onState: setSignIn
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "add-acct-error",
+				role: "alert",
+				children: error
+			})
+		]
+	});
+}
+function SignInThere({ signIn, onState }) {
+	const hostRef = (0, import_react.useRef)(null);
+	const state = useWsTerm(hostRef, remoteTerminalPath(signIn.ref), true);
+	const conn = termStateText(state);
+	const open = signIn.state === "open";
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		let gone = false;
+		const look = async () => {
+			try {
+				const s = await api("/api/remote-login/" + signIn.ref);
+				if (!gone) onState(s);
+			} catch {}
+		};
+		const t = setInterval(() => void look(), 1500);
+		if (state === "disconnected") look();
+		return () => {
+			gone = true;
+			clearInterval(t);
+		};
+	}, [
+		open,
+		signIn.ref,
+		state,
+		onState
+	]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "add-acct-step",
+		"data-step": "signin",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "add-acct-lede",
+				children: [
+					"Claude Code runs on ",
+					signIn.name,
+					". Open the link it prints, sign in with the account you want as ",
+					signIn.label,
+					", then paste the code it shows back into the terminal."
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "add-acct-status is-" + (open ? "wait" : signIn.state === "signed_in" ? "ok" : "same"),
+				id: "remote-acct-status",
+				role: "status",
+				children: [signIn.state === "signed_in" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 12
+				}), " "] }), open ? waitLine(signIn.name, signIn.left) : signIn.text]
+			}),
+			open && conn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "add-acct-hint",
+				children: conn
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "add-acct-term login-term-dark",
+				ref: hostRef,
+				id: "remote-acct-term",
+				hidden: !open
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/settings/screens/Accounts.tsx
 function accountId(id, label) {
 	const typed = (id || "").trim().toLowerCase();
@@ -181770,6 +181982,7 @@ function Accounts(_) {
 				onRemove: (p) => setRemoving({ profile: p }),
 				setError
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherComputers, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanWent, { views: planWent(poolsOf(meters.data)) }),
 			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "acct-error",
@@ -185872,7 +186085,7 @@ function MemoryLow() {
 	});
 	const back = useComeBack();
 	const devices = useDevices().data ?? null;
-	const computers = otherComputers(placementQ.data ?? null, takesQ.data?.targets ?? null, devices);
+	const computers = otherComputers$1(placementQ.data ?? null, takesQ.data?.targets ?? null, devices);
 	const alone = computers.length === 0;
 	const [choose, setChoose] = (0, import_react.useState)(false);
 	const [which, setWhich] = (0, import_react.useState)(false);

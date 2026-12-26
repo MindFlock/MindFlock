@@ -23,6 +23,7 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import time
 
 import pytest
@@ -535,6 +536,78 @@ def test_a_real_pty_sign_in_lands_there_and_the_code_is_written_nowhere(
                     assert SECRET.encode() not in fh.read(), p
             except OSError:
                 pass
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or not shutil.which("tmux"), reason="needs a real tmux"
+)
+@pytest.mark.parametrize("locked", [True, False])
+def test_tmux_keys_open_no_shell_beside_the_sign_in(monkeypatch, locked):
+    """The window runs one command. tmux's own keys (Ctrl+B then c), its
+    prompt (Ctrl+B then :) and a key the person's tmux.conf binds reach that
+    command, not tmux: no second window or pane. The unlocked half proves the
+    keys do open one when nothing stops them."""
+    import pty
+    import subprocess
+    import tempfile
+
+    monkeypatch.delenv("TMUX", raising=False)
+    # A short folder: a tmux socket path has a length limit.
+    with tempfile.TemporaryDirectory(prefix="mfrl-", dir="/tmp") as tmp:
+        monkeypatch.setenv("TMUX_TMPDIR", tmp)
+        if not locked:
+            monkeypatch.setattr(provider_login, "_lock_window", lambda s: True)
+        name = "mindflock_login_claude_lock"
+        run = ["tmux", "-f", "/dev/null"]
+        try:
+            assert (
+                provider_login.ensure_command_session(name, "cat", then_shell=False)
+                is None
+            )
+            # Never handed out twice: one open window has one caller.
+            assert provider_login.ensure_command_session(name, "cat", then_shell=False)
+            subprocess.run(["tmux", "bind-key", "-n", "C-t", "new-window"], check=True)
+            pid, fd = pty.fork()
+            if pid == 0:  # pragma: no cover - the attached client
+                os.environ["TERM"] = "xterm-256color"
+                os.execvp("tmux", ["tmux", "attach-session", "-t", "=" + name])
+            try:
+                time.sleep(1.0)
+                for keys in (b"\x02c", b"\x02:split-window\r", b"\x14"):
+                    os.write(fd, keys)
+                    time.sleep(0.4)
+                panes = subprocess.run(
+                    ["tmux", "list-panes", "-s", "-t", "=" + name],
+                    capture_output=True,
+                    text=True,
+                ).stdout.splitlines()
+            finally:
+                os.close(fd)
+                os.waitpid(pid, 0)
+            assert (len(panes) == 1) is locked, panes
+        finally:
+            subprocess.run(run + ["kill-server"], capture_output=True)
+
+
+def test_a_window_that_cannot_be_closed_off_is_not_opened(monkeypatch):
+    killed = []
+    monkeypatch.setattr(provider_login, "_have_tmux", lambda: True)
+    monkeypatch.setattr(provider_login, "_lock_window", lambda s: False)
+    monkeypatch.setattr(provider_login, "kill_session", killed.append)
+
+    class Done:
+        stderr = b""
+
+        def __init__(self, rc):
+            self.returncode = rc
+
+    monkeypatch.setattr(
+        provider_login.mux,
+        "run",
+        lambda argv, **kw: Done(1 if argv[1] == "has-session" else 0),
+    )
+    err = provider_login.ensure_command_session("s1", "cat", then_shell=False)
+    assert err and killed == ["s1"]
 
 
 # --------------------------------------------------------------------------- #

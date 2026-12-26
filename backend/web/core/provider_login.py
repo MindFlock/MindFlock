@@ -304,7 +304,9 @@ def ensure_command_session(
             ).returncode
             == 0
         ):
-            return None
+            # Never hand a window with a shell in it to a caller who may not
+            # have one.
+            return None if then_shell else "a sign-in is already open there"
     except subprocess.TimeoutExpired:
         return "tmux timed out after 10s"
     # Keep the pane alive after login returns so the user sees success/failure
@@ -348,7 +350,7 @@ def ensure_command_session(
                 ).returncode
                 == 0
             ):
-                return None
+                return None if then_shell else "a sign-in is already open there"
         except subprocess.TimeoutExpired:
             pass
         return created.stderr.decode("utf-8", "replace").strip() or "tmux failed"
@@ -369,7 +371,39 @@ def ensure_command_session(
             )
         except subprocess.TimeoutExpired:
             pass  # cosmetic; never block on a wedged tmux
+    if not then_shell and not _lock_window(session):
+        kill_session(session)
+        return "the sign-in window could not be closed off"
     return None
+
+
+#: A key table no tmux has: every key then goes to the command, none to tmux.
+_NO_KEYS = "mindflock-no-keys"
+
+
+def _lock_window(session: str) -> bool:
+    """Take tmux's own keys and mouse menus away from ``session``: its prefix
+    (Ctrl+B, then ``c`` or ``:``), its right-click menu and any key the
+    person's tmux.conf binds would each open a shell beside a sign-in that
+    must run one command only. False when any of it did not take."""
+    for opt, val in (
+        ("prefix", "None"),
+        ("prefix2", "None"),
+        ("key-table", _NO_KEYS),
+        ("mouse", "off"),
+    ):
+        try:
+            done = mux.run(
+                ["tmux", "set-option", "-t", exact_pane_target(session), opt, val],
+                stdout=_DN,
+                stderr=_DN,
+                timeout=10,
+            )
+        except subprocess.TimeoutExpired:
+            return False
+        if done.returncode != 0:
+            return False
+    return True
 
 
 def _ensure_direct(session: str, cmd: str, home: str) -> Optional[str]:
