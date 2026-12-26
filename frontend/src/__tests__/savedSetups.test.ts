@@ -63,7 +63,7 @@ describe("New › Saved setups ▾", () => {
   it("checks the one in New; says how to make one when there are none", () => {
     expect((setupEntries([OLD], "Docs fix", () => {}, () => {}) as Item[])[0].checked).toBe(true);
     const none = setupEntries([], "", () => {}, () => {}) as Item[];
-    expect(none[0]).toMatchObject({ label: "No saved setups yet", disabled: "Start ▾ › Save this setup… keeps the one in New" });
+    expect(none[0]).toMatchObject({ label: "No saved setups yet", disabled: "Save this setup… (in the menu beside Start) keeps the one in New" });
   });
 
   it("names a setup with no folder and one on a timer", () => {

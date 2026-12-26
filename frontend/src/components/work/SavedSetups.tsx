@@ -55,7 +55,7 @@ export function setupEntries(templates: readonly Template[], active: string, onP
     checked: t.name === active,
     onSelect: () => onPick(t),
   }));
-  if (!rows.length) rows.push({ id: "none", label: "No saved setups yet", disabled: "Start ▾ › Save this setup… keeps the one in New" });
+  if (!rows.length) rows.push({ id: "none", label: "No saved setups yet", disabled: "Save this setup… (in the menu beside Start) keeps the one in New" });
   return [...rows, { kind: "group" }, { id: "manage", label: "Manage saved setups…", icon: "gear", onSelect: onManage }];
 }
 

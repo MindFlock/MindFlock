@@ -163930,7 +163930,7 @@ function setupEntries(templates, active, onPick, onManage) {
 	if (!rows.length) rows.push({
 		id: "none",
 		label: "No saved setups yet",
-		disabled: "Start ▾ › Save this setup… keeps the one in New"
+		disabled: "Save this setup… (in the menu beside Start) keeps the one in New"
 	});
 	return [
 		...rows,
