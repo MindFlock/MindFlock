@@ -8272,103 +8272,6 @@ body:has(#topbar) {
 .gh-cli-alt .gh-cli-note {
   flex-basis: 100%;
 }
-/* The More options fold for rows outside a ui/Card (settingsMode.tsx
-   AdvancedFold): the same head as ui/Card's fold, a chevron that turns. */
-.set-more-fold > summary {
-  list-style: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-  font-size: 12px;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.set-more-fold > summary::-webkit-details-marker {
-  display: none;
-}
-
-.set-more-fold > summary:hover,
-.set-more-fold > summary:focus-visible {
-  color: var(--text);
-}
-
-.set-more-fold > summary .mf-icon {
-  transition: transform var(--dur-fast, 0.12s) ease;
-}
-
-.set-more-fold[open] > summary .mf-icon {
-  transform: rotate(90deg);
-}
-
-.set-more-fold-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-top: 4px;
-}
-
-/* A ui/Card in a screen (T-061): the screen's gap spaces the cards, so the
-   card's own sibling margin stands down. Here, unlayered: ui/form.css
-   is unlayered too, and screens.css's layer would lose to it. */
-.set-screen > .ui-card-wrap + .ui-card-wrap,
-.set-screen > * + .ui-card-wrap {
-  margin-top: 0;
-}
-
-/* The row kit's controls (settings/rows.tsx): a number box sized for a few
-   digits, a text box for a short value, a wide one for a path. */
-.ui-row-ctl .set-num {
-  width: calc(var(--s6) * 4);
-}
-
-.ui-row-ctl .set-text {
-  width: calc(var(--s6) * 7);
-}
-
-.ui-row-ctl .set-text-wide {
-  width: calc(var(--s6) * 10);
-}
-
-.ui-row-ctl .set-unit {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* "✓ Saved" after the changed control's label (savedCue.ts) — every save in
-   Settings, toggles included, says so right where you are. Inline, so it
-   never moves the control. */
-[data-saved]::after {
-  content: "✓ Saved";
-  margin-left: 8px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--green);
-  animation: set-saved-in 0.15s ease-out;
-}
-
-@keyframes set-saved-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-saved]::after {
-    animation: none;
-  }
-}
-
-/* A value a field refused (SettingField): the reason, under the field. */
-.set-field-error {
-  font-size: 12px;
-  color: var(--red);
-}
-
-.set-row input[aria-invalid="true"] {
-  border-color: var(--red);
-}
 /* Settings → Connections dashboard (Connections.tsx). The base row/pill
    styles live in ticketingConnections.css; this adds the groups, the
    three-state pills, the action column, the fix line and the Test result. */
@@ -8527,6 +8430,147 @@ a.conn-docs {
 /* Settings → Agents: the extra flags let the agent act without asking. */
 .flags-danger {
   color: var(--red);
+}
+
+/* ---- Settings › Health (T-067): the summary, then each part on a ui/Card,
+   its rows divided by hairlines like ui/Row. Colour only in the status
+   icons (SPEC §4.3): the state words are muted text. ---------------------- */
+
+.health-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0 0 var(--s4);
+}
+.health-summary .conn-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.health-install .doctor-install {
+  margin: 0;
+}
+
+.conn-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  flex: none;
+  white-space: nowrap;
+}
+.conn-ico-connected {
+  color: var(--done);
+}
+.conn-ico-needs_attention {
+  color: var(--attn);
+}
+
+.health-conns .conn-list,
+.health-conns .conn-group,
+.health-conns .conn-fold {
+  gap: 0;
+}
+.health-conns .conn-group + .conn-group {
+  margin-top: 0;
+}
+.health-conns .conn-row {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+  gap: var(--s4);
+}
+.health-conns .conn-row + .conn-row,
+.health-conns .conn-group + .conn-group,
+.health-conns .conn-group + .conn-note,
+.health-conns .conn-fold > .conn-group:first-child {
+  border-top: 1px solid var(--hair);
+}
+.health-conns .conn-name {
+  font-size: var(--fs-md);
+}
+.health-conns .conn-state .conn-pill {
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.health-conns .conn-group-title {
+  margin: 0;
+  padding: var(--s3) var(--ui-row-pad-x) var(--s1);
+}
+.health-conns .conn-group-hint,
+.health-conns .conn-note {
+  margin: 0;
+  padding: var(--s1) var(--ui-row-pad-x) var(--ui-row-pad-y);
+}
+.health-conns .conn-note {
+  padding-top: var(--ui-row-pad-y);
+  max-width: none;
+}
+
+/* Tools on this computer: the doctor's rows as card rows. */
+.health-tools .doctor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.health-tools .doctor-check {
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--fs-sm);
+}
+.health-tools .ui-card > * + .doctor-check,
+.health-tools .doctor-check + .doctor-check,
+.health-tools .health-probes {
+  border-top: 1px solid var(--hair);
+}
+/* The fix is read, not flagged: colour stays on the status icon. */
+.health-tools .doctor-check .doctor-fix,
+.light .health-tools .doctor-check .doctor-fix {
+  color: var(--text);
+}
+.health-tools .health-probes {
+  margin: 0;
+  max-width: none;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+/* System logs: one card — which log, follow it, the buttons, the path and
+   the log itself. */
+.logs-card .logs-toolbar {
+  margin: 0;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.logs-card .logs-path {
+  margin: 0;
+  padding: var(--s2) var(--ui-row-pad-x) 0;
+  width: auto;
+}
+.logs-card .logs-load-state {
+  margin: 0;
+  padding: var(--s2) var(--ui-row-pad-x) 0;
+}
+.logs-card .logs-view {
+  margin: var(--s2) var(--ui-row-pad-x) var(--ui-row-pad-x);
+}
+.logs-card > .logs-path,
+.logs-card > .logs-load-state,
+.logs-card .ui-card > .logs-view,
+.logs-card .ui-card > .logs-path,
+.logs-card .ui-card > .logs-load-state {
+  border-top: 0;
+}
+.logs-first-start .logs-view {
+  margin: var(--s2) var(--ui-row-pad-x) var(--ui-row-pad-x);
 }
 /* The lower bar (LowerBar.tsx; SPEC §5.1): 34 px on --bg, a hairline under
    it, fixed under the upper bar. The bar itself (height, colours, zones) is
@@ -24017,6 +24061,273 @@ details.fl-group-waiting > summary {
   display: inline-flex;
   gap: var(--s1);
 }
+/* Settings › Accounts & limits (Accounts.tsx, accounts/*; SPEC §9.4).
+   Layout only, on the 1.0 tokens: no colour of its own (SPEC §4.3), the
+   bars are --muted on --hover like the usage popover's. */
+
+.acct-screen {
+  display: grid;
+  gap: var(--s5);
+}
+.acct-screen > .ui-card-wrap + .ui-card-wrap {
+  margin-top: 0;
+}
+.acct-pools {
+  display: grid;
+  gap: var(--s5);
+}
+.acct-pools:empty {
+  display: none;
+}
+.acct-pools > .ui-card-wrap + .ui-card-wrap {
+  margin-top: 0;
+}
+
+.acct-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* ---- an account: grip · position · who · bars · ⋯ ------------------------ */
+
+.acct-list {
+  display: block;
+}
+.acct-slot + .acct-slot {
+  border-top: 1px solid var(--hair);
+}
+.acct-slot[data-drop="before"] {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.acct-slot[data-drop="after"] {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.acct-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, calc(var(--s6) * 9)) auto;
+  align-items: center;
+  column-gap: var(--s2);
+  padding: var(--s2) var(--ui-row-pad-x) var(--s2) var(--s2);
+  min-height: var(--row-h);
+  font-size: var(--fs-md);
+}
+.acct-row[draggable="true"] {
+  cursor: grab;
+}
+.acct-row.is-dragging {
+  opacity: 0.5;
+}
+.acct-row.is-left-out .acct-who,
+.acct-row.is-left-out .acct-bars {
+  opacity: 0.6;
+}
+
+.acct-grip {
+  width: var(--s5);
+  min-width: var(--s5);
+  color: var(--muted);
+  cursor: grab;
+}
+span.acct-grip {
+  display: inline-block;
+}
+
+.acct-pos {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--s5);
+  height: var(--s5);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.acct-who {
+  display: grid;
+  gap: calc(var(--s1) / 2);
+  min-width: 0;
+}
+.acct-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  color: var(--text);
+}
+.acct-name b {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct-tag {
+  flex: none;
+  padding: 0 var(--s1);
+  border: 1px solid var(--hair);
+  border-radius: var(--r4);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.acct-sub,
+.acct-note,
+.acct-warn {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-sub {
+  white-space: nowrap;
+}
+.acct-warn {
+  color: var(--text);
+}
+
+.acct-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  min-width: 0;
+}
+.acct-bars > .acct-note {
+  grid-column: 1 / -1;
+}
+.acct-mini {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+.acct-mini-text {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-mini-meter,
+.acct-went-bar {
+  display: block;
+  height: var(--s1);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.acct-mini-meter > span,
+.acct-went-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.acct-mini[data-hot] .acct-mini-meter > span {
+  background: var(--text);
+}
+
+/* Narrow: the bars go under the name. */
+@media (max-width: 760px) {
+  .acct-row {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+  .acct-bars {
+    grid-column: 3 / 4;
+    grid-row: 2;
+  }
+}
+
+/* ---- the card's lines and its add button ------------------------------- */
+
+.acct-one-line {
+  margin: 0;
+  padding: var(--s3) var(--ui-row-pad-x);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.acct-screen > .acct-one-line {
+  padding: 0;
+}
+
+/* ---- API keys ---------------------------------------------------------- */
+
+.acct-key {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--s3);
+  padding: var(--s2) var(--ui-row-pad-x);
+  min-height: var(--row-h);
+  font-size: var(--fs-md);
+}
+.acct-key-edit,
+.acct-key-form {
+  background: var(--hover);
+}
+.acct-key-edit > * + *,
+.acct-key-form > * + * {
+  border-top: 1px solid var(--hair);
+}
+.acct-key-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+  padding: var(--s2) var(--ui-row-pad-x);
+}
+
+/* ---- where your plan went today ---------------------------------------- */
+
+.acct-went {
+  font-size: var(--fs-md);
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3) var(--ui-row-pad-x);
+}
+.acct-went-pool {
+  display: grid;
+  gap: var(--s1);
+}
+.acct-went-bar {
+  height: var(--s2);
+}
+.acct-went-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  font-size: var(--fs-sm);
+}
+.acct-went-places a {
+  color: var(--text);
+  text-decoration: none;
+}
+.acct-went-places a:hover {
+  text-decoration: underline;
+}
+
+/* ---- the safety line and errors ----------------------------------------- */
+
+.acct-safety {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+.acct-safety .mf-icon {
+  flex: none;
+  margin-top: calc(var(--s1) / 2);
+}
+.acct-error {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
 /* Settings → Disk cleanup (Cleanup.tsx): the leftover-worktree list. */
 .cleanup-days input {
   width: 5em;
@@ -24974,6 +25285,52 @@ details.fl-group-waiting > summary {
   align-items: center;
   gap: var(--s4);
 }
+/* "Search settings…" results: the label, and under it one small line saying
+   what is behind it (settingsSearch.ts `sub`). The box and row chrome live
+   with the rest of the nav in screens/screens.css. */
+.set-search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.set-search-title {
+  color: var(--text);
+}
+
+.set-search-sub {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+/* The results take the nav list's place (SPEC §9.2): the section's icon,
+   then the title (match marked) over "Section · what is behind it". */
+.set-search-results .set-search-hit {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s2, 8px);
+  text-align: left;
+}
+
+.set-search-results .set-search-hit > .mf-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.set-search-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.set-search-title mark {
+  background: var(--sel);
+  color: inherit;
+  border-radius: var(--r4);
+}
 /* Settings › Keyboard (Keyboard.tsx): a row's keys are a button you click to
    record new ones; + and ↺ sit after it. Tokens only. */
 .kb-keys {
@@ -25033,52 +25390,6 @@ details.fl-group-waiting > summary {
 
 .kb-row .ui-kbd.kbd-desktop {
   opacity: 0.6;
-}
-/* "Search settings…" results: the label, and under it one small line saying
-   what is behind it (settingsSearch.ts `sub`). The box and row chrome live
-   with the rest of the nav in screens/screens.css. */
-.set-search-hit {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.set-search-title {
-  color: var(--text);
-}
-
-.set-search-sub {
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--muted);
-}
-
-/* The results take the nav list's place (SPEC §9.2): the section's icon,
-   then the title (match marked) over "Section · what is behind it". */
-.set-search-results .set-search-hit {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--s2, 8px);
-  text-align: left;
-}
-
-.set-search-results .set-search-hit > .mf-icon {
-  flex: none;
-  margin-top: 2px;
-  color: var(--muted);
-}
-
-.set-search-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.set-search-title mark {
-  background: var(--sel);
-  color: inherit;
-  border-radius: var(--r4);
 }
 /* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
    — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
@@ -25575,6 +25886,118 @@ details.fl-group-waiting > summary {
 
 .ask-card[data-armed="0"] .ask-keys {
   visibility: hidden;
+}
+/* The corner card (SPEC §6.6.1): bottom right, above the bottom bar, 380 px;
+ * at the top right when the pane with the keyboard is under that corner.
+ * No colour of its own (SPEC §4.3): the accent ring only once you went to it. */
+
+.corner-card {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 900;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s3) var(--s2);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  outline: none;
+}
+
+.corner-card[data-place="top"] {
+  bottom: auto;
+  top: calc(var(--upper-bar-h) + var(--s3));
+}
+
+.corner-card[data-armed="true"] {
+  cursor: default;
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--shadow-float);
+}
+
+.corner-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.corner-title {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.corner-when {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.corner-headline {
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.corner-look {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.corner-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.corner-nokey {
+  font-size: var(--fs-micro);
+  opacity: 0.8;
+}
+
+.corner-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.corner-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+
+.corner-more {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The toasts share the corner (ui/dialog.css .ui-toasts): above the card
+ * while it sits there. */
+:root:has(.corner-card[data-place="bottom"]) .ui-toasts {
+  bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
 }
 /* The "Memory is low" confirm (components/MemoryConfirm.tsx). */
 #memory-confirm .mc-card {

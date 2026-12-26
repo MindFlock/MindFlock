@@ -306,9 +306,6 @@
       "not:Retry": 1,
       "not:this device": 5
     },
-    "frontend/src/components/settings/screens/SystemLogs.tsx": {
-      "not:Retry": 1
-    },
     "frontend/src/components/settings/screens/TailscaleCard.tsx": {
       "not:This device": 1,
       "not:Your devices": 1
