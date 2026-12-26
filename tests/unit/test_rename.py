@@ -547,7 +547,6 @@ NOT_SESSION_KEYED = {
     "test_plans.json": "registered",
     "pr_watch.json": "registered",
     "phones.json": "paired phones (core.mobile_access), keyed by phone id",
-    "phone_push.json": "paired phones' push keys and proving state (core.push_pairs), keyed by phone id",
     "user_guards.json": "the person's guard hooks (core.user_guards): commands, not sessions",
     "user_guards_runs.json": "guard hooks' last runs, keyed by hook id; a title in an entry is history",
     "review_notes.json": "registered",

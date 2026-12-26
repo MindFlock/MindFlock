@@ -397,6 +397,27 @@ def read(phone_id: str) -> Optional[PushPair]:
         return copy.deepcopy(rec) if rec is not None else None
 
 
+def rename_session(old: str, new: str) -> None:
+    """Session ``old`` is called ``new`` now (core.rename's registry): every
+    follow of it follows ``new``. Nothing is written when nothing follows
+    ``old``. Raises OSError when the store can't be read or saved."""
+    old, new = str(old), str(new)
+    with _LOCK:
+        known = _load(strict=True)
+        if not any(
+            f.get("session") == old for r in known.values() for f in r.follows.values()
+        ):
+            return
+
+    def go(phones):
+        for rec in phones.values():
+            for f in rec.follows.values():
+                if f.get("session") == old:
+                    f["session"] = new
+
+    _change(go)
+
+
 def all() -> Dict[str, PushPair]:  # noqa: A001 - the name the sender uses
     """Every record (copies), keyed by phone id; those without keys too
     (``push`` False). Never raises."""

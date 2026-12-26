@@ -182,6 +182,32 @@ def _rows() -> List[dict]:
     return [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
 
 
+def _live() -> Optional[set]:
+    """The titles the engine holds now, or None when no server runs here. A
+    session there whose row is not published yet (a rename under way: the
+    stores move before the rows) is not closed."""
+    import sys
+
+    srv = sys.modules.get("backend.web.server")
+    eng = getattr(srv, "ENGINE", None) if srv is not None else None
+    if eng is None:
+        return None
+    try:
+        return set(list(eng.instances.keys()))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _resolve(title: str) -> str:
+    """The session an old title names now (core.rename), else ``title``."""
+    try:
+        from backend.web.core import rename as _rename
+
+        return _rename.resolve(title)
+    except Exception:  # noqa: BLE001
+        return title
+
+
 def _computer() -> str:
     try:
         from backend.web.core import mobile_pair as _mobile_pair
@@ -194,7 +220,14 @@ def _computer() -> str:
 class Follows:
     """The follows of every phone. ``sender``: the push sender (its lanes,
     its switch, its relay calls). ``rows``: the live session rows.
-    ``clock``: wall clock (``iat``); ``monotonic``: the update spacing."""
+    ``live``: the titles the engine holds (None: not known). ``resolve``:
+    the session an old title names now. ``clock``: wall clock (``iat``);
+    ``monotonic``: the update spacing.
+
+    A follow survives a rename: core.rename's registry moves it
+    (:func:`push_pairs.rename_session`), and a look that finds its title
+    gone first asks :func:`core.rename.resolve` and the engine, so a rename
+    under way (or an entry that failed) never ends it."""
 
     def __init__(
         self,
@@ -203,9 +236,13 @@ class Follows:
         rows: Callable[[], List[dict]] = _rows,
         computer: Callable[[], str] = _computer,
         monotonic: Callable[[], float] = time.monotonic,
+        live: Callable[[], Optional[set]] = _live,
+        resolve: Callable[[str], str] = _resolve,
     ) -> None:
         self._sender = sender
         self._rows = rows
+        self._live = live
+        self._resolve = resolve
         self._computer = computer
         self._mono = monotonic
         self._lock = threading.Lock()
@@ -232,13 +269,15 @@ class Follows:
             rec = push_pairs.read(pid)
         except OSError:
             return self._try_later()
+        rows = {str(r.get("title") or ""): r for r in self._rows()}
+        if title not in rows:
+            title = self._resolve(title)  # a title from before a rename
         if not on:
             if rec is not None:
                 for aid, f in list(rec.follows.items()):
-                    if f.get("session") == title:
-                        self._end(pid, rec.sender_token, aid, title)
+                    if f.get("session") in (title, str(session or "")):
+                        self._end(pid, rec.sender_token, aid, f.get("session"))
             return 200, {"ok": True}, None
-        rows = {str(r.get("title") or ""): r for r in self._rows()}
         if title not in rows:
             return self._refusal(NOT_FOUND)
         if rec is None or not rec.push:
@@ -330,17 +369,27 @@ class Follows:
         now = self._mono()
         n = 0
         wait: Optional[float] = None
+        live: List[Optional[set]] = []  # read once, when first needed
         for pid, rec in recs.items():
             for aid, f in list(rec.follows.items()):
                 title = f.get("session") or ""
                 with self._lock:
                     if aid in self._busy:
                         continue
-                if title not in rows and rows:
-                    n += self._end(pid, rec.sender_token, aid, title)
-                    continue
                 if title not in rows:
-                    continue  # no rows yet (just started): nothing is known
+                    if not rows:
+                        continue  # no rows yet (just started): nothing is known
+                    new = self._resolve(title)
+                    if new != title and new in rows:
+                        self._moved(title, new)  # renamed: it follows the new
+                        title = new
+                    else:
+                        if not live:
+                            live.append(self._live())
+                        if live[0] is not None and title in live[0]:
+                            continue  # its row is not published yet
+                        n += self._end(pid, rec.sender_token, aid, title)
+                        continue
                 state = shown_state(title, rows[title])
                 digest = _digest(state)
                 if digest == f.get("shown"):
@@ -355,6 +404,15 @@ class Follows:
         if wait is not None:
             self._arm(wait)
         return n
+
+    @staticmethod
+    def _moved(old: str, new: str) -> None:
+        try:
+            push_pairs.rename_session(old, new)
+        except OSError as err:  # the next look moves it again
+            push_sender._log(
+                "follow: a renamed session not saved (%s)", type(err).__name__
+            )
 
     def session_closed(self, title: str) -> int:
         """End every follow of ``title`` (the session was deleted)."""
