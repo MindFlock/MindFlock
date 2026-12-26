@@ -44,10 +44,10 @@ name what last changed in version 1.
   unchanged: the key pairs, the shared secret, the push secret, both proofs, the AADs
   and the nonces). What each ticket must do differently from version 2:
   - **T-151 (pairing)**: hand the push secret to the key derivation on both ends.
-    The QR carries it in the URL's fragment or a payload only the app reads, never
-    in a URL's path or query (§2.6.1). The computer keeps it until that QR screen
-    closes or its code expires, so a second phone or a retry from the same screen
-    works; the phone keeps it until it has checked the computer's proof and
+    Its only place is the third segment of the pairing link's fragment,
+    `/pair#<ticket>.<fingerprint>.<push secret>`, and the computer adds it only for
+    the person at the computer itself, on its own `https` address (§2.6.1, D52).
+    The computer keeps it in memory with its ticket until the ticket's time is up; the phone keeps it until it has checked the computer's proof and
     derived, then deletes it. A pairing with no push secret cannot derive push
     keys (§2.6.6 already said it must not set up push). Put `"push_contract": 3` in
     the pair request (phone) and the pair response (computer). Build every row of
@@ -209,20 +209,44 @@ The relay is never part of pairing and never sees an answer.
    tunnel provider, say) can put its own key in the pair request, derive the
    computer's lock key and sender token, register its own device and read every
    note. For T-151 and T-155:
-   1. Each QR screen makes a new **push secret**: 32 bytes from a secure random
-      source. The QR carries it (`push_secret`, 64 lowercase hex) in the URL's
-      fragment (after `#`) or in a payload only the app reads, and **must
-      never** put it in a URL's path or query: a browser sends those to the
-      server, and the tunnel provider and any proxy on the way can read and log
-      them (today's QR is `/m?ticket=…`; the push secret must not join `ticket`
-      there). Only the app reads it: a web page the QR opens must not read the
-      fragment or send it on, since that page can come through the channel the
-      secret guards against. It is never sent over any network, never written to
-      `settings.json` or a log. **The computer** keeps it until that QR screen
-      closes or its code expires, not only until the first pairing, so a second
-      phone or a retried pairing from the same screen works. **The phone**
-      deletes it once it has checked the computer's proof and derived the
-      pairing's keys (§2.5), or when the pairing fails.
+   1. **The push secret and its place.** 32 bytes from a secure random source,
+      made with the pairing code (the ticket) and written as 64 lowercase hex.
+      Its only place is the **third segment of the pairing link's fragment**:
+
+      ```
+      https://<host>/pair#<ticket>.<identity fingerprint, 32 lowercase hex>.<push secret, 64 lowercase hex>
+      ```
+
+      **The computer must** add the segment only when all of these hold:
+      - the link is `https` on this computer's own address: never the shared
+        link, a tunnel address or plain `http`;
+      - the fingerprint is there;
+      - the person asking for the QR is at this computer itself, not reading its
+        screens from another machine, through a relay or through a proxy.
+
+      Otherwise, or on any doubt, the link has two segments (`<ticket>.<fingerprint>`)
+      or one (`<ticket>`), and the phone pairs without push. The secret **must
+      never** be in a URL's path or query, in a log, in a stored file, or in any
+      answer but the QR's own link and picture.
+
+      **The phone** reads an absent third segment as "pair without push" and a
+      malformed one (not exactly 64 lowercase hex, or without a fingerprint
+      before it) as an invalid code: it pairs nothing.
+
+      **The `/pair` page.** Scanned inside the app, no page is involved. Scanned
+      with the Camera, the computer's own `/pair` page opens and sees the
+      fragment. It **must** remove the fragment from the address bar at once,
+      hand it to the app's own link (`mindflock://pair`) and to nothing else, and
+      never send, log or store the secret. "Use the web page instead" sends the
+      ticket alone. No other page may read the fragment. This one may because it
+      came over TLS that ends on the computer itself (D52).
+
+      **How long.** The computer keeps the secret in memory only, with its
+      ticket, until the ticket's time is up, also after the ticket was used, so
+      the pair call that spends it can check the proof. A ticket pairs one phone
+      once; the next code has a new ticket and a new secret. **The phone** deletes
+      it once it has checked the computer's proof and derived the pairing's keys
+      (§2.5), or when the pairing fails.
    2. The pair request carries, beside `push_public_key`,
       `push_key_proof` = HMAC-SHA256(key = push secret,
       `"mindflock-push/v2|phone key|"` ‖ phone public key ‖ phone id), as 64
@@ -250,9 +274,9 @@ The relay is never part of pairing and never sees an answer.
       (§2.7, row 1).
    What stays open: a person who can both read the QR (over a shoulder, from a
    screenshot) and alter the pairing traffic can still pair in the phone's place;
-   so can a second phone paired from the same QR screen, which holds the same
-   secret. Two phones paired from one screen still get different keys, because
-   their own halves differ.
+   a proxy on this computer that hides that a request came from elsewhere can also
+   show the segment to someone who is not at it (D52). Each
+   code pairs one phone once, and the next code has a new secret.
 7. **Must: both ends speak the same contract version, and every pair answer
    means one thing.** The pair request and the pair response each carry
    `"push_contract": 3` (a JSON number) when they carry push fields; a missing field
@@ -309,7 +333,7 @@ The relay is never part of pairing and never sees an answer.
    The version message, on whichever end shows it: the phone and the computer use
    different versions of MindFlock's notification code, and updating the older one,
    then pairing again, brings notifications. **The computer** keeps the push
-   secret in every row until the QR screen closes or its code expires (§2.6.1),
+   secret in every row until its ticket's time is up (§2.6.1),
    makes a push key only in row 9, and deletes it when the phone tells it "no push"
    (row 5, or a no-push answer with a key beside it) or the phone is signed out
    (§2.8); "no push" also deletes that pairing's

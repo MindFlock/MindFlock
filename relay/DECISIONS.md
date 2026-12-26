@@ -12,7 +12,8 @@ D33 and D36 came from the lead's review of the hardening
 (`tests/unit/relay/test_lead_review.py`). D44–D50 and the changes to D20, D33, D37,
 D39 and D40 came from the independent read of that review's fixes
 (`tests/unit/relay/test_hardening_read.py`). D51 and the changes to D44–D47 came
-from the fourth read (`tests/unit/relay/test_fourth_read.py`).
+from the fourth read (`tests/unit/relay/test_fourth_read.py`). D52 came with the
+server half of the pairing code (`tests/unit/test_pair_qr_secret.py`).
 
 ## Who can read a push
 
@@ -1024,3 +1025,24 @@ Rejected: keeping the old unregister owed until `200` on the computer (the relay
 deletes an unused registration after 30 days anyway, and the old pairing's keys
 are deleted, so nothing uses it); the id outside the proof (anyone on the way could
 make a pairing replace another phone's).
+
+**D52. The push secret is the third segment of the pairing link's fragment.** Before:
+"in the fragment, or in a payload only the app reads", which two builders could place
+differently, and a rule that no web page may read the fragment, which the Camera path
+breaks: the Camera app opens the computer's `/pair` page, and that page hands the code
+to the app. Now (CONTRACT.md §2.6.1): `/pair#<ticket>.<fingerprint>.<push secret>`,
+the form the phone app reads. The computer adds the third segment only when the link
+is `https` on its own address and the person asking is at the computer itself. Then the
+page that sees the fragment came over TLS that ends on this computer, so the party the
+secret guards against (whoever carries the traffic of a shared link or a tunnel) can
+neither change that page nor read the QR's answer. In every other case the link stays
+as it was and the phone pairs without push. The secret lives in memory with its
+one-use ticket, so "a second phone from the same QR screen" (the wording of D3 and D28) no
+longer happens: the next code has a new secret. Server half:
+`backend/web/core/mobile_pair.py`, `tests/unit/test_pair_qr_secret.py`.
+Still open: a reverse proxy on this computer that rewrites `Host` to a loopback name
+and adds no forwarding header looks like the person at the computer, and so does a
+program running here as the person; both can already mint a pairing code.
+Rejected: the secret on every link, with the page trusted (over plain `http` or a
+tunnel the page can be changed on the way); a second QR for the app alone (two codes
+on one screen, and the Camera path would never set up push).
