@@ -47,6 +47,8 @@ struct PairClient {
     struct Answer {
         let status: Int
         let json: [String: Any]?
+        /// The whole JSON answer, for one that is a list (`GET /api/instances`).
+        var raw: Any? = nil
         var error: String? { json?["error"] as? String }
     }
 
@@ -60,9 +62,9 @@ struct PairClient {
     }
 
     func call(_ method: String, _ url: URL, json body: [String: Any]? = nil,
-              bearer: String? = nil) async throws -> Answer {
+              bearer: String? = nil, timeout: TimeInterval = Self.timeout) async throws -> Answer {
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData,
-                             timeoutInterval: Self.timeout)
+                             timeoutInterval: timeout)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.httpShouldHandleCookies = false
@@ -73,8 +75,8 @@ struct PairClient {
         if let bearer { req.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
         do {
             let (data, http) = try await transport.send(req)
-            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            return Answer(status: http.statusCode, json: json)
+            let raw = try? JSONSerialization.jsonObject(with: data)
+            return Answer(status: http.statusCode, json: raw as? [String: Any], raw: raw)
         } catch let e as URLError {
             switch e.code {
             case .appTransportSecurityRequiresSecureConnection: throw Failure.insecureBlocked
@@ -97,9 +99,9 @@ struct PairClient {
     }
 
     /// `GET /api/mobile/hello?nonce=…`: public, carries no credential.
-    func hello(origin: Origin, nonce: String) async throws -> Answer {
+    func hello(origin: Origin, nonce: String, timeout: TimeInterval = Self.timeout) async throws -> Answer {
         guard let url = origin.url(path: "/api/mobile/hello?nonce=" + nonce) else { throw Failure.unreachable }
-        return try await call("GET", url)
+        return try await call("GET", url, timeout: timeout)
     }
 
     /// `POST /api/mobile/phones/<own id>/revoke` with the phone's own credential.

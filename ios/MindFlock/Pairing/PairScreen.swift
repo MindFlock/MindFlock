@@ -2,7 +2,7 @@ import SwiftUI
 
 /// First launch, screen 1 (SPEC §11.1; research/round-5-iphone.md §4.5):
 /// "Scan the code on your computer", the camera, where to find the code, and
-/// *Paste a link instead*. (*Try a demo flock* joins it with T-156.)
+/// *Paste a link instead* and *Try a demo flock* (T-156: no computer needed).
 struct PairScreen: View {
     @EnvironmentObject private var model: AppModel
     let adding: Bool
@@ -31,6 +31,8 @@ struct PairScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("Paste a link instead") { model.showingPaste = true }
+                .buttonStyle(QuietButton())
+            Button("Try a demo flock") { model.openDemo() }
                 .buttonStyle(QuietButton())
         }
         .padding(.horizontal, Brand.s5)

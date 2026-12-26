@@ -5,16 +5,25 @@ import UIKit
 struct MindFlockApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
+    @Environment(\.scenePhase) private var phase
+    @State private var lockWindow = LockWindow()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environmentObject(model)
                 .onAppear {
+                    // The cover first, so nothing shows before it can.
+                    lockWindow.attach(model.lock)
+                    model.lock.observeScenes()
                     model.start()
                     if let type = QuickActions.take() { model.quickAction(type) }
                 }
                 .onOpenURL { model.handle(url: $0) }
+                .onChange(of: phase) { _, now in
+                    model.sceneActive = now == .active
+                    if now == .active { Task { await model.tick() } }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: QuickActions.notification)) { note in
                     if let type = note.object as? String { model.quickAction(type) }
                 }

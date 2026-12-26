@@ -32,13 +32,25 @@ To try it against a computer, run MindFlock with phone pairing on, open
 no camera). In the simulator only, a computer on `127.0.0.1` is allowed over
 plain http; a real iPhone needs the computer's https address.
 
-A debug build in the simulator also takes two launch arguments that stand in
+A debug build in the simulator also takes launch arguments that stand in
 for a person's hands (they do nothing in a release build or on an iPhone):
 
 ```bash
 xcrun simctl launch <device> ai.mindflock.app -MFSimulatedScan '<pairing link>'  # one scan, fresh install
+xcrun simctl launch <device> ai.mindflock.app -MFSimulatedAdd '<pairing link>'   # one more computer
 xcrun simctl launch <device> ai.mindflock.app -MFOpenComputers YES               # open Computers
+xcrun simctl launch <device> ai.mindflock.app -MFOpenDemo YES                    # the demo (no computer); "stack" opens its cards
+xcrun simctl launch <device> ai.mindflock.app -MFHoldText 'words'                # hold these on the Can't reach screen
+xcrun simctl launch <device> ai.mindflock.app -MFHoldText 'words' -MFOpenLastSeen YES  # then open the last-seen view
+xcrun simctl launch <device> ai.mindflock.app -MFShowNotificationsScreen YES     # the notifications screen, for the current computer
 ```
+
+The simulator reports a passcode, so the Face ID lock asks for it and nothing
+can type it. Turn the lock off for a flow with
+`xcrun simctl spawn <device> defaults write ai.mindflock.app MindFlock.lock.timing never`,
+or enrol Face ID (Features › Face ID) and answer with Matching Face.
+`simctl uninstall` keeps the Keychain: `xcrun simctl keychain <device> reset`
+for a real first launch.
 
 ## Signing
 
@@ -68,8 +80,10 @@ files appear.
 |---|---|---|
 | `MindFlock/App/` | T-155 | the app, the web view and its origin policy, the bridge, brand |
 | `MindFlock/Pairing/` | T-155 | pairing codes, the pairing call, push keys, the Keychain, Computers |
-| `MindFlock/Connection/` | T-156 | reachability, the honest Can't reach screen |
-| `MindFlock/Lock/`, `FirstLaunch/`, `Demo/` | T-156 | Face ID lock, first launch, the demo computer |
+| `MindFlock/Connection/` | T-156 | the liveness watch, why a computer doesn't answer (`Reachability.swift`), the Can't reach screen, the last-seen view, held Dispatch text |
+| `MindFlock/Lock/` | T-156 | the Face ID lock and the cover over the app switcher |
+| `MindFlock/FirstLaunch/` | T-156 | the notifications screen after the first pairing |
+| `MindFlock/Demo/` | T-156 | the demo flock: in memory, no network |
 | `MindFlock/Notifications/` | T-157 | push registration, the notification service and its actions |
 | `MindFlock/Widgets/`, `Share/`, `Intents/` | T-158 | widgets, share sheet, App Intents |
 | `MindFlock/Resources/` | — | the asset catalog |
@@ -87,6 +101,10 @@ shared access group; T-157 does that and migrates the items written here.
 - Each computer's sign-in and notification keys are Keychain items
   (`kSecClassGenericPassword`, `AfterFirstUnlockThisDeviceOnly`, never
   synchronised). The record beside them holds nothing secret.
+- The last-seen summary and held Dispatch text are files in Application
+  Support (`ProtectedFile`): written whole, protected until the first unlock,
+  excluded from backup, deleted with the computer. No terminal, prompt or
+  answer text is kept.
 - `Log` (`App/Brand.swift`) is the only logger. Never log a sign-in, a
   ticket, a pairing link, a cookie or a key; `test_ios_project.py` fails on a
   log line that names one.
