@@ -217,14 +217,20 @@ body:has(.dsp-dock) #root > main {
   justify-content: flex-start;
 }
 
-/* In the panel the actions show on hover or focus (a held piece's always). */
-.dsp-panel .dsp-piece:not(.is-held) .dsp-acts {
+/* In the panel the actions show on hover or focus; a held piece's, and one
+   that has not gone yet, always: its Undo lasts a few seconds. */
+.dsp-panel .dsp-piece:not(.is-held):not([data-state="waiting"]) .dsp-acts {
   opacity: 0.6;
   transition: opacity 0.12s ease;
 }
 .dsp-panel .dsp-piece:hover .dsp-acts,
 .dsp-panel .dsp-piece:focus-within .dsp-acts {
   opacity: 1;
+}
+
+/* While it can still be stopped, Undo reads as a button, not a faded word. */
+.dsp-piece[data-state="waiting"] .dsp-acts button {
+  color: var(--text);
 }
 
 /* --- in the top box: the trail is the list, one compact card per piece ----- */

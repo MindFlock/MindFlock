@@ -99,6 +99,9 @@ describe("the notifications nudge waits for Needs you or Terminals", () => {
     const chip = code("components/setup/SetupChip.tsx");
     expect(chip).toContain("asked: readFlag(NUDGE_ASKED_KEY), view, dialog })");
     expect(chip).toContain("}, [needs, view, dialog]);");
+    // The Dispatch panel counts as one: its writing box is in that corner.
+    expect(chip).toContain('openDialog || (panel ? "dispatch" : null)');
+    expect(chip).toContain("toastStore.dismiss(NUDGE_TOAST);");
   });
 });
 
