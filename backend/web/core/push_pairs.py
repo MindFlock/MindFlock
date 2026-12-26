@@ -53,12 +53,25 @@ keys do not parse keeps its proving state but has no keys (``push`` False).
 * ``off_seen``: the sender saw the relay switch off while this pairing had
   keys; when it next sees it on, the pairing needs proving, due at once
   (§6), even across a restart.
-* ``cards``: card id -> the answer id of the card last pushed to this phone
-  (core.card_answer ``answer_id``), so a restart never pushes a card twice
-  and a card that left the list (or asks something new) gets its ``clear``.
-  At most :data:`MAX_CARDS`, oldest first out.
-* ``follows``: Live Activity id -> ``{"session", "shown"}``: the session this
-  phone follows with it and a digest of the state last sent
+* ``cards``: card id -> the answer id of the card pushed to this phone
+  (core.card_answer ``answer_id``), written **before** the call, so a card is
+  never pushed twice whatever the answer was, and a card that left the list
+  (or asks something new) gets its ``clear``. At most :data:`MAX_CARDS`:
+  the most this phone is sent at once (addons/notify_app caps what it
+  pushes, never what it remembers).
+* ``asks``: card id -> a digest of the question a pushed card asks (its
+  session, kind, headline and Yes/No), so the same question under a new id
+  after a restart replaces the notification instead of ringing again.
+* ``seen``: card id -> answer id of a card never to push: there while the
+  switch was off, over the cap, or cleared already. At most :data:`MAX_SEEN`,
+  oldest first out.
+* ``clears``: answer id -> the tries made of the ``clear`` it is owed (at
+  most three, addons/notify_app), written before each try.
+* ``backlog``: the switch was off while this phone had keys: the cards in
+  the list when it is on again are marked ``seen``, never pushed (§6.3).
+* ``follows``: Live Activity id -> ``{"session", "shown", "at"}`` and, once
+  it is ending, ``"end"`` (the tries of its end): the session this phone
+  follows with it, a digest of the state last sent and when it started
   (core.phone_follow). At most :data:`MAX_FOLLOWS`.
 
 **The two hooks** the sender (T-153) completes; each is called with no lock
@@ -95,12 +108,15 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX32 = re.compile(r"[0-9a-f]{32}")
 #: Live Activities kept per phone at most (the relay holds 8 per pairing).
 MAX_ACTIVITIES = 64
-#: Pushed cards remembered per phone at most.
+#: Cards on one phone at once at most (what is pushed, not what is seen).
 MAX_CARDS = 64
+#: Cards marked never to push, per phone, at most (oldest first out).
+MAX_SEEN = 1024
 #: Sessions one phone follows at most (the relay's Live Activities per pairing).
 MAX_FOLLOWS = 8
 _CARD_ID = re.compile(r"[0-9A-Za-z_.:-]{1,120}")
 _SHOWN = re.compile(r"[0-9a-f]{0,40}")
+_DIGITS = re.compile(r"[0-9]{1,12}")
 
 _LOCK = threading.RLock()
 _CACHE: Dict[str, object] = {"path": None, "sig": None, "phones": {}}
@@ -133,6 +149,10 @@ class PushPair:
     last_problem: str = ""
     off_seen: bool = False
     cards: Dict[str, str] = field(default_factory=dict, repr=False)
+    asks: Dict[str, str] = field(default_factory=dict, repr=False)
+    seen: Dict[str, str] = field(default_factory=dict, repr=False)
+    clears: Dict[str, int] = field(default_factory=dict, repr=False)
+    backlog: bool = False
     follows: Dict[str, Dict[str, str]] = field(default_factory=dict, repr=False)
 
     @property
@@ -151,6 +171,7 @@ class PushPair:
         """Forget the keys, the token and what only they mean."""
         self.private_key, self.aead_key, self.sender_token = b"", b"", ""
         self.activities, self.cards, self.follows = {}, {}, {}
+        self.asks, self.seen, self.clears, self.backlog = {}, {}, {}, False
         self.gone, self.unproven, self.tried_at, self.retry_in = False, False, None, 0.0
         self.quiet_until, self.last_problem, self.off_seen = None, "", False
 
@@ -176,6 +197,10 @@ class PushPair:
             "last_problem": self.last_problem,
             "off_seen": self.off_seen,
             "cards": dict(self.cards),
+            "asks": dict(self.asks),
+            "seen": dict(self.seen),
+            "clears": dict(self.clears),
+            "backlog": self.backlog,
             "follows": {a: dict(f) for a, f in self.follows.items()},
         }
 
@@ -184,6 +209,21 @@ def _num(value, default=None) -> Optional[float]:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
     return float(value)
+
+
+def _ids(raw, limit: int, value=_CARD_ID) -> Dict[str, str]:
+    """A ``{card id: id}`` map from JSON: the last ``limit`` well-formed
+    entries."""
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        c: a
+        for c, a in list(raw.items())[-limit:]
+        if isinstance(c, str)
+        and isinstance(a, str)
+        and _CARD_ID.fullmatch(c)
+        and value.fullmatch(a)
+    }
 
 
 def _from_doc(pid: str, doc: dict) -> Tuple[PushPair, bool]:
@@ -221,29 +261,43 @@ def _from_doc(pid: str, doc: dict) -> Tuple[PushPair, bool]:
     problem = doc.get("last_problem")
     rec.last_problem = problem if isinstance(problem, str) and len(problem) < 40 else ""
     rec.off_seen = doc.get("off_seen") is True
-    cards = doc.get("cards")
-    if isinstance(cards, dict):
-        rec.cards = {
-            c: a
-            for c, a in list(cards.items())[-MAX_CARDS:]
-            if isinstance(c, str)
-            and isinstance(a, str)
-            and _CARD_ID.fullmatch(c)
+    rec.cards = _ids(doc.get("cards"), MAX_CARDS)
+    rec.asks = {
+        c: d
+        for c, d in _ids(doc.get("asks"), MAX_CARDS, value=_SHOWN).items()
+        if c in rec.cards
+    }
+    rec.seen = _ids(doc.get("seen"), MAX_SEEN)
+    clears = doc.get("clears")
+    if isinstance(clears, dict):
+        rec.clears = {
+            a: n
+            for a, n in list(clears.items())[-MAX_CARDS:]
+            if isinstance(a, str)
             and _CARD_ID.fullmatch(a)
+            and isinstance(n, int)
+            and not isinstance(n, bool)
+            and 0 <= n < 100
         }
+    rec.backlog = doc.get("backlog") is True
     follows = doc.get("follows")
     if isinstance(follows, dict):
         for a, f in list(follows.items())[:MAX_FOLLOWS]:
             if not (isinstance(a, str) and _HEX32.fullmatch(a) and isinstance(f, dict)):
                 continue
             session, shown = f.get("session"), f.get("shown", "")
+            at, end = f.get("at", "0"), f.get("end")
             if (
                 isinstance(session, str)
                 and 0 < len(session) <= 200
                 and isinstance(shown, str)
                 and _SHOWN.fullmatch(shown)
+                and isinstance(at, str)
+                and _DIGITS.fullmatch(at)
             ):
-                rec.follows[a] = {"session": session, "shown": shown}
+                rec.follows[a] = {"session": session, "shown": shown, "at": at}
+                if isinstance(end, str) and _DIGITS.fullmatch(end):
+                    rec.follows[a]["end"] = end
     if not rec.push:
         rec.drop_keys()
     return rec, damaged
@@ -273,9 +327,11 @@ def _log(fmt: str, *args) -> None:
 
 
 def _signature(p: str):
+    """The file's identity; None when it is not there. Raises OSError when
+    it can't be looked at now (that says nothing about what it holds)."""
     try:
         st = os.stat(p)
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return None
     return (st.st_ino, st.st_size, st.st_mtime_ns)
 
@@ -325,7 +381,14 @@ def _load(strict: bool = False) -> Dict[str, PushPair]:
         p = path()
     except Exception:  # noqa: BLE001
         return {}
-    sig = _signature(p)
+    try:
+        sig = _signature(p)
+    except OSError as err:  # not "missing": not known
+        _CACHE["sig"] = None
+        if strict:
+            raise
+        _log("phone push store can't be read now (%v)", type(err).__name__)
+        return {}
     if _CACHE["path"] != p or _CACHE["sig"] != sig or sig is None:
         try:
             phones = _read(p) if sig is not None else {}
@@ -349,7 +412,11 @@ def _write(phones: Dict[str, PushPair]) -> None:
         indent=None,
         mode=0o600,
     )
-    _CACHE.update(path=p, sig=_signature(p), phones=phones)
+    try:
+        sig = _signature(p)
+    except OSError:
+        sig = None  # read again next time
+    _CACHE.update(path=p, sig=sig, phones=phones)
 
 
 def _change(fn: Callable[[Dict[str, PushPair]], object]):
