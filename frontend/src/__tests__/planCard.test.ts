@@ -201,3 +201,16 @@ describe("the plan reaches the desktop's own read of the prompt", async () => {
     expect(normDialog(raw).plan).toBeUndefined();
   });
 });
+
+describe("the sidebar row on a plan", async () => {
+  const { rowStatus } = await import("../components/sidebar/rowStatus");
+  const { deriveSessionState } = await import("../lib/sessionState");
+
+  it("says it wants to start on its plan, never the plan's first lines as a question", () => {
+    const asking = { kind: "dialog" as const, text: null, ts: NOW, dialog_id: "d1", parsed: true, source: null, dialog: { ...dialog(), question: "# Per-key rate limiter — ## Steps. Would you like to proceed?" } };
+    const i = inst("rate-limit-plan", { asking });
+    const s = rowStatus(i, deriveSessionState(i));
+    expect(s.line).toBe("Wants to start on its plan: Per-key rate limiter");
+    expect(s.tip).toBe("Asks you · wants to start on its plan");
+  });
+});

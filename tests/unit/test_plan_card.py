@@ -439,3 +439,20 @@ def test_a_long_plan_prompt_is_read_as_a_plan_from_deep_in_the_scrollback(
     assert [c[c.index("-S") + 1] for c in calls if "-S" in c][:2] == ["-40", "-400"]
     assert body["plan"]["text"] == plan and body["plan"]["source"] == "screen"
     assert [o["key"] for o in body["options"]] == ["1", "2", "3", "4"]
+
+
+def test_the_rows_line_on_a_plan_says_what_the_card_says():
+    from backend import words
+
+    dialog = dict(_body("claude_plan_2_1_358"))
+    dialog["question"] = "# Per-key rate limiter — ## Steps. Would you like to proceed?"
+    inst = {
+        "title": "rate-limit-plan",
+        "status": "running",
+        "stage": "agent",
+        "activity": "clarify",
+        "asking": {"kind": "dialog", "dialog": dialog},
+    }
+    got = words.row_status(inst)
+    assert got["state"] == "asks" and got["needs_you"] is True
+    assert got["line"] == "Wants to start on its plan: Per-key rate limiter"
