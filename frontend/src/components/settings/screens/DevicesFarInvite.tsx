@@ -24,7 +24,7 @@ import {
 } from "../../../lib/devicesAnywhere";
 import { toast } from "../../../lib/toast";
 import { useNow } from "../../../lib/useNow";
-import { InlineConfirm } from "../useSettings";
+import { Confirm } from "../../ui/Confirm";
 
 const PATH = "/api/devices/anywhere/invite";
 const POLL_MS = 4000;
@@ -144,12 +144,11 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
         </button>
         <span className="set-hint">{gone || FAR_ADD_HINT}</span>
         {ask && (
-          <InlineConfirm
+          <Confirm
             id="devices-far-turn-on"
             title={FAR_TURN_ON_TITLE}
             body={FAR_TURN_ON_BODY}
-            confirmLabel={busy ? "Turning it on…" : "Turn it on and make a code"}
-            kind="primary"
+            verb={busy ? "Turning it on…" : "Turn it on and make a code"}
             busy={busy}
             onConfirm={() => void make(true)}
             onCancel={() => setAsk(false)}

@@ -23,7 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../../../api/client";
 import { selectSession } from "../../../../lib/sessionActions";
 import { useUi } from "../../../../state/store";
-import { InlineConfirm } from "../../useSettings";
+import { Confirm } from "../../../ui/Confirm";
 import { PathField } from "../../../PathField";
 import { flashSaved } from "../../savedCue";
 import { toast } from "../../../../lib/toast";
@@ -56,7 +56,7 @@ const PERM_LABELS: Array<[keyof PeerLink["perms"], string]> = [
   ["read_file", "read my files"],
 ];
 
-type Confirm = "" | "unlink" | "unshare" | "mismatch";
+type Asking = "" | "unlink" | "unshare" | "mismatch";
 
 export function PeerLinkCard(props: {
   link: PeerLink;
@@ -91,7 +91,7 @@ export function PeerLinkCard(props: {
   const sessions = usePeerSessions(link.link_id, tick);
   const [sharingOpen, setSharingOpen] = useState(false);
   const [busyReopen, setBusyReopen] = useState(false);
-  const [confirm, setConfirm] = useState<Confirm>("");
+  const [confirm, setConfirm] = useState<Asking>("");
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [reconnect, setReconnect] = useState("");
   const [diff, setDiff] = useState<{ stat: unknown[]; diff: string; truncated: boolean } | null>(null);
@@ -428,7 +428,7 @@ export function PeerLinkCard(props: {
   const mayDelete = confirm === "unshare" || (confirm === "unlink" && !!link.shared);
   const confirmView =
     confirm === "mismatch" ? (
-      <InlineConfirm
+      <Confirm
         title={`It doesn't match — remove the connection to ${link.peer_name}?`}
         body={
           <span>
@@ -436,16 +436,17 @@ export function PeerLinkCard(props: {
             and compare again.
           </span>
         }
-        confirmLabel="Remove connection"
+        verb="Remove connection"
         busy={!!busy}
         onCancel={() => setConfirm("")}
         onConfirm={() => {
           setConfirm("");
           void act("unlink", () => api(base, { method: "DELETE" }), "Connection removed — make a new invite to try again");
         }}
+        destructive
       />
     ) : confirm ? (
-      <InlineConfirm
+      <Confirm
         title={confirm === "unlink" ? `Remove the connection to ${link.peer_name}?` : "Stop sharing this folder?"}
         body={
           <>
@@ -462,7 +463,7 @@ export function PeerLinkCard(props: {
             )}
           </>
         }
-        confirmLabel={confirm === "unlink" ? "Remove connection" : "Stop sharing"}
+        verb={confirm === "unlink" ? "Remove connection" : "Stop sharing"}
         busy={!!busy}
         onCancel={() => setConfirm("")}
         onConfirm={() => {
@@ -476,6 +477,7 @@ export function PeerLinkCard(props: {
             unlinking ? "Connection removed" : deleteFiles ? "Stopped sharing — the shared folder is deleted" : "Stopped sharing — the shared folder is kept"
           );
         }}
+        destructive
       />
     ) : null;
 

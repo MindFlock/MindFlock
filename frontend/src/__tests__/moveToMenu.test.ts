@@ -472,7 +472,10 @@ describe("the old Move dialog retires; no dialog and no toast", () => {
   it("the move code opens no dialog and raises no toast", () => {
     expect(MOVE_SRC).not.toMatch(/\btoast\(/);
     expect(MOVE_SRC).not.toMatch(/openDialog|<Modal|<Dialog|<Confirm/);
-    expect(GROUPS_SRC).not.toMatch(/openDialog|<Modal|<Confirm/);
+    expect(GROUPS_SRC).not.toMatch(/openDialog|<Modal/);
+    // Its one question is Disconnect's (forgetting a computer), not a move's.
+    expect(GROUPS_SRC.match(/<Confirm\b/g)).toHaveLength(1);
+    expect(GROUPS_SRC).toContain('id="device-forget-confirm"');
   });
   it("the row shows the move on line 2 and keeps the menu's computers read while it is open", () => {
     expect(ROW_SRC).toContain("<MoveRowLine line={moveLine} />");

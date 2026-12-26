@@ -204,10 +204,11 @@ describe("a device group's header", () => {
     expect(has(head, "onClick={props.onToggle}")).toBe(true);
     expect(head).not.toMatch(/<li className="device-group"[^>]*onClick/);
     // "Disconnect…" in the ⋯ menu (ui/Menu via PeopleGroups' GroupMenu) only
-    // arms the strip; the POST is the strip's Disconnect.
+    // arms the question (a ui/Confirm, T-025); the POST is its Disconnect.
     expect(has(head, "onDisconnect: () => setArmed(true)")).toBe(true);
     expect(has(head, "<GroupMenu label={props.label} entries={entries}")).toBe(true);
-    expect(has(head, 'className="danger" onClick={() => void disconnect()}')).toBe(true);
+    expect(has(head, "onConfirm={() => void disconnect()}")).toBe(true);
+    expect(has(head, 'title={"Disconnect " + props.label + "?"}')).toBe(true);
     expect(head.indexOf("/disconnect")).toBeLessThan(head.indexOf("<li"));
   });
 });

@@ -821,17 +821,15 @@
   gap: 8px;
 }
 
-/* Provider-login terminal modal. */
+/* The terminal windows (sign-in, installer): ui/Dialog's L card at a fixed
+   height, so the terminal below the steps has room. */
 .prov-login-panel {
-  display: flex;
-  flex-direction: column;
-  width: min(860px, 92vw);
   height: min(600px, 82vh);
-  background: var(--panel, var(--bg));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 14px 16px;
-  gap: 8px;
+}
+@media (max-width: 600px) {
+  .prov-login-panel {
+    height: 100%;
+  }
 }
 .prov-login-term {
   flex: 1;
@@ -984,34 +982,6 @@
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-/* InlineConfirm (useSettings.tsx): the "are you sure?" a guarded Settings
-   action draws under itself, because the desktop app has no native confirm.
-   A tinted box in the warning colour so it reads as a question the app is
-   asking, not as one more hint; the go-ahead is the red verb, Cancel stays the
-   plain button (and holds focus). */
-.set-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--red) 8%, transparent);
-}
-
-.set-confirm-text {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.set-confirm-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 /* Settings → Peer links: the two things people come here to do, side by side,
@@ -1212,11 +1182,6 @@
   font-family: var(--mono, monospace);
   font-size: var(--fs-sm);
   font-weight: normal;
-}
-
-/* A guest link's Revoke asks on its own line under the link. */
-.peer-guest-links .set-confirm {
-  margin-top: 6px;
 }
 
 /* Settings → Agent orchestration → Guard hooks (GuardHooks.tsx): one row

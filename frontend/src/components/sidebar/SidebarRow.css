@@ -1190,44 +1190,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   cursor: pointer;
 }
 
-/* The ✕ on a session with uncommitted changes asks first — the same calm strip
-   as Delete's, under the row. */
-.inst-tail .close-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 2px 8px 4px 28px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.inst-tail .close-confirm .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.inst-tail .close-confirm .del-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.inst-tail .close-confirm .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.inst-tail .close-confirm .del-acts button.danger {
-  border-color: var(--red);
-}
-
 /* A guest's pill (lib/guestFocus, presence/GuestPill): their name on the
    row their page has selected; pressed = you are following them. */
 .inst .guest-pills {

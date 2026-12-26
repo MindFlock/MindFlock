@@ -36,8 +36,9 @@
   pointer-events: none;
 }
 
+/* The head is ui/Dialog's (DialogTitleRow): it brings its own padding. */
 .hub-head {
-  padding: 12px 14px 6px;
+  flex: none;
 }
 
 #hub-panel code,
@@ -896,39 +897,18 @@
   font-size: 12px;
 }
 
-/* The picture viewer. */
-.modal.hub-viewer {
-  z-index: 1100;
-  background: rgba(0, 0, 0, 0.7);
-}
-
+/* The picture viewer (a ui/Dialog L): the picture, as large as it fits. */
 .hub-viewer-card {
   margin: 0;
-  max-width: 92vw;
-  max-height: 88vh;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
+  justify-content: center;
 }
 
 .hub-viewer-card img {
-  max-width: calc(92vw - 20px);
-  max-height: calc(88vh - 70px);
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - 160px);
   object-fit: contain;
   background: var(--bg);
-}
-
-.hub-viewer-card figcaption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text);
 }
 
 /* Send to session…: each session's state, the labels and help. */
@@ -1249,8 +1229,8 @@
   padding-top: 8px;
 }
 
-#hub-panel.is-sending .hub-head {
-  padding-bottom: 2px;
+#hub-panel.is-sending .hub-head .ui-dlg-head {
+  padding-bottom: var(--s1);
 }
 
 

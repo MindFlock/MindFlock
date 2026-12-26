@@ -200,8 +200,10 @@ describe("several at once", () => {
   it("the batch is one request; Remove asks once, naming the count", () => {
     expect(LIBHUB).toContain('api<BatchResult>("/api/hub/batch"');
     expect(PANEL).toContain("removeItems(these)");
-    expect(PANEL).toContain('Remove {selLocal.length === 1 ? "it" : selLocal.length}');
-    expect(PANEL).toContain("Keep");
+    // A ui/Confirm: the title names what goes, the verb the count, "Keep it"
+    // (the Confirm's own safe answer) keeps them.
+    expect(PANEL).toContain('verb={selLocal.length === 1 ? "Remove it" : "Remove " + selLocal.length}');
+    expect(PANEL).toMatch(/<Confirm\s+title=\{"Remove " \+/);
     expect(PANEL).toContain("Select all");
   });
 });

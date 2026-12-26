@@ -11,7 +11,7 @@ import { useState } from "react";
 import { api } from "../../../api/client";
 import type { FleetPairing } from "../../../api/types";
 import { toast } from "../../../lib/toast";
-import { InlineConfirm } from "../useSettings";
+import { Confirm } from "../../ui/Confirm";
 
 const PATH = "/api/devices/anywhere/pair-alerts";
 
@@ -86,14 +86,15 @@ export function DevicesPairAlerts({ pairing, reload }: { pairing?: FleetPairing;
             Change key
           </button>
           {ask && (
-            <InlineConfirm
+            <Confirm
               id="devices-pair-change-key-confirm"
               title="Change your computers' key now?"
               body="Every computer gets a new key and new access tokens, so whoever used the code is locked out. A phone signs in again with the QR in Your phone; a computer that's offline takes the new key when it's next seen."
-              confirmLabel={busy === "key" ? "Changing…" : "Change key"}
+              verb={busy === "key" ? "Changing…" : "Change key"}
               busy={busy === "key"}
               onConfirm={() => void changeKey()}
               onCancel={() => setAsk(false)}
+              destructive
             />
           )}
         </div>

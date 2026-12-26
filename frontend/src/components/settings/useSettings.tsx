@@ -254,7 +254,3 @@ export function SettingField(props: {
     </>
   );
 }
-
-// The inline "Are you sure?" row moved to components/InlineConfirm.tsx (it is
-// not Settings-only); re-exported so the screens' imports stay as they are.
-export { InlineConfirm } from "../InlineConfirm";

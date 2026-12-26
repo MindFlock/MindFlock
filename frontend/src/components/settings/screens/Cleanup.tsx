@@ -4,7 +4,7 @@
  * What exists, how much space it takes, what would be removed and why the
  * rest is kept; one button collects the provably safe set, and each row has
  * its own Remove — which, for anything holding work, asks first in the app's
- * own InlineConfirm (the desktop app has no window.confirm) and says where
+ * own ui/Confirm (the desktop app has no window.confirm) and says where
  * the work was saved. A folder whose files can't be checked (its repository,
  * or git's record of it, is gone) has its own section: "Look inside" shows
  * what it holds (GET /api/cleanup/inspect), and it goes only from there —
@@ -30,7 +30,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client";
 import { toast } from "../../../lib/toast";
-import { InlineConfirm } from "../../InlineConfirm";
+import { Confirm } from "../../ui/Confirm";
 import type { ScreenProps } from "../SettingsDialog";
 import {
   CLEANUP_MODES,
@@ -417,13 +417,14 @@ export function CleanupView(p: {
                   />
                 )}
                 {p.asking?.id === it.id && (
-                  <InlineConfirm
+                  <Confirm
                     id="cleanup-confirm"
                     title={"Remove " + it.name + "?"}
                     body={confirmText(it, p.rep?.kept_dir) + (atRiskLine(it) ? " " + atRiskLine(it) : "")}
-                    confirmLabel="Remove anyway"
+                    verb="Remove anyway"
                     onConfirm={() => p.onRemove(it, true)}
                     onCancel={p.onCancel}
+                    destructive
                   />
                 )}
               </li>
@@ -621,15 +622,16 @@ function UncheckedLook(p: {
         </span>
       )}
       {ask && (
-        <InlineConfirm
+        <Confirm
           id="cleanup-unchecked-confirm"
           title={ask.title}
           body={ask.body}
-          confirmLabel={ask.confirmLabel}
-          cancelLabel="Keep it"
+          verb={ask.confirmLabel}
+          keepLabel="Keep it"
           busy={p.busy}
           onConfirm={() => (p.step === 1 ? p.onStep(2) : p.onRemove(true))}
           onCancel={() => p.onStep(null)}
+          destructive
         />
       )}
     </div>

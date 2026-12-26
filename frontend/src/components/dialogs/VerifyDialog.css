@@ -1259,12 +1259,7 @@
    inside an `aria-modal` dialog, whose entire vocabulary was OK and Cancel.
    These are drawn by the app, so they can use the app's words and more than two
    of them, and they cannot be suppressed by a browser that has decided this
-   page shows too many dialogs. The two one-way doors (and the bulk delete) are
-   the app's shared InlineConfirm — `.set-confirm` in screens.css — given the
-   breathing room the rewrite box has. */
-#verify-body .set-confirm {
-  margin: 8px 0;
-}
+   page shows too many dialogs. */
 
 .vf-rewrite {
   margin: 8px 0;

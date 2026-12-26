@@ -24,7 +24,7 @@ import { errMsg } from "../../lib/format";
 import { errorPop } from "../../lib/errorPop";
 import { toast } from "../../lib/toast";
 import { AnswerStrip } from "../AnswerStrip";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
 import {
   approvalKey,
   messageHead,
@@ -664,16 +664,17 @@ function StopRouteButton({ id, busy, run, title = "Its session is closed — end
         Stop the route
       </button>
       {asking && (
-        <InlineConfirm
+        <Confirm
           title="Stop this route?"
           body="It stops where it is. Its session, branch and work are kept."
-          confirmLabel="Stop the route"
-          cancelLabel="Keep it running"
+          verb="Stop the route"
+          keepLabel="Keep it running"
           busy={busy}
           onCancel={() => setAsking(false)}
           onConfirm={() =>
             void run(() => flightAction("Stop the route", flightPath(id, "/cancel"), {}, "Route stopped")).finally(() => setAsking(false))
           }
+          destructive
         />
       )}
     </>

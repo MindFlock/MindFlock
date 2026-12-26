@@ -19,11 +19,11 @@ describe("the outbox's Stop the route asks first", () => {
 
   it("the question carries the strip's words, and only its confirm cancels", () => {
     expect(btn).toContain('title="Stop this route?"');
-    expect(btn).toContain('cancelLabel="Keep it running"');
-    expect(btn).toContain("<InlineConfirm");
+    expect(btn).toContain('keepLabel="Keep it running"');
+    expect(btn).toContain("<Confirm");
     const confirm = btn.slice(btn.indexOf("onConfirm"));
     expect(confirm).toContain('flightPath(id, "/cancel")');
-    expect(btn.slice(0, btn.indexOf("<InlineConfirm"))).not.toContain('"/cancel"');
+    expect(btn.slice(0, btn.indexOf("<Confirm"))).not.toContain('"/cancel"');
   });
 });
 
