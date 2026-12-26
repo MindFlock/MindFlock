@@ -1,5 +1,5 @@
 /* Settings › Notifications (T-065): the matrix of groups × This computer /
-   Phone inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
+   Phone (/ iPhone app) inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
    this sheet only lays the two channel columns out and draws a partly-on
    switch. The QR card itself is the shared .qr-card from mobileLogs.css. */
 
@@ -26,6 +26,11 @@
   font-size: var(--fs-sm);
 }
 
+/* The iPhone app's column makes three. */
+.notif-mx-head.has-app {
+  grid-template-columns: minmax(0, 1fr) var(--notif-col) var(--notif-col) var(--notif-col);
+}
+
 .notif-mx-col {
   display: flex;
   flex-direction: column;
@@ -47,6 +52,10 @@
   display: grid;
   grid-template-columns: var(--notif-col) var(--notif-col);
   column-gap: var(--s4);
+}
+
+.notif-mx-row.has-app .ui-row-ctl {
+  grid-template-columns: var(--notif-col) var(--notif-col) var(--notif-col);
 }
 
 .notif-mx-cell {

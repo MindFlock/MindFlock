@@ -39,7 +39,9 @@ g.document ??= { documentElement: { getAttribute: () => null, classList: { conta
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { queryClient } = await import("../state/queries");
 const { Notifications, GroupDrill, ColumnHead, GroupRow, saveRules } = await import("../components/settings/screens/Notifications");
-const { groupRules, cellState, nextCellValue, cellLabel, ruleChanged, channelOffWhy } = await import("../components/settings/screens/notifyCopy");
+const { groupRules, cellState, nextCellValue, cellLabel, ruleChanged, channelOffWhy, matrixChannels, showAppColumn, NO_RULE_LINE, NO_RULE_KINDS, ruleOnFor } = await import(
+  "../components/settings/screens/notifyCopy"
+);
 
 /** The server's groups and rules, as GET /api/notify/config sends them. */
 const GROUPS: Array<[string, string, number]> = [
@@ -162,5 +164,55 @@ describe("a matrix switch", () => {
       [false, true],
       [false, true],
     ]);
+  });
+});
+
+describe("the iPhone app column", () => {
+  it("shows only once a phone with the app is paired or the relay address is set", () => {
+    expect(showAppColumn([], { relay_set: false, relay_problem: "" })).toBe(false);
+    expect(showAppColumn([{ kind: "browser" }], null)).toBe(false);
+    expect(showAppColumn([{ kind: "app" }], null)).toBe(true);
+    expect(showAppColumn([], { relay_set: true, relay_problem: "" })).toBe(true);
+    // An address that was refused is still one the person set.
+    expect(showAppColumn(null, { relay_set: false, relay_problem: "The address must start with https://" })).toBe(true);
+    expect(matrixChannels(false).map((c) => c.id)).toEqual(["computer", "phone"]);
+    expect(matrixChannels(true).map((c) => c.id)).toEqual(["computer", "phone", "app"]);
+  });
+
+  it("a group row has a third switch that reads the rule's `app` flag", () => {
+    const rules = config().rules.filter((r) => r.group === "routes").map((r, i) => ({ ...r, app: i === 0 }));
+    const group = groupRules(rules)[0];
+    const whyOff = (ch: "computer" | "phone" | "app") => channelOffWhy(ch, "on", true, true);
+    const row = render(createElement(GroupRow, { group, whyOff, onOpen: () => {}, channels: matrixChannels(true) }));
+    expect((row.match(/role="switch"/g) || []).length).toBe(3);
+    expect(row).toContain('class="ui-row notif-mx-row has-app"');
+    expect(row).toMatch(/data-channel="app" data-state="partial"/);
+    expect(row).toContain('aria-label="Routes on iPhone app: 1 of 2 on"');
+    expect(ruleOnFor({ id: "x" }, "app")).toBe(true);
+    expect(ruleOnFor({ id: "x", app: false }, "app")).toBe(false);
+  });
+
+  it("while the app's notifications are off its head says Set up…, and its switches still work", () => {
+    const whyOff = (ch: "computer" | "phone" | "app") => channelOffWhy(ch, "on", true, false);
+    const head = render(createElement(ColumnHead, { first: "Group", whyOff, onSetUp: () => {}, channels: matrixChannels(true) }));
+    expect(head).toMatch(/notif-mx-col is-off" data-channel="app"[^>]*>[\s\S]*data-setup="app"[^>]*>Set up…</);
+    expect(head).toContain(">iPhone app<");
+    const group = groupRules(config().rules)[1];
+    const row = render(createElement(GroupRow, { group, whyOff, onOpen: () => {}, channels: matrixChannels(true) }));
+    // Turning a rule off everywhere must reach the app too, set up or not.
+    expect(row).not.toMatch(/data-channel="app" data-state="[a-z]+"><button[^>]*disabled=""/);
+  });
+
+  it("a rule the app alone differs on is marked changed only while the column shows", () => {
+    const rule = { id: "r", enabled: true, phone: true, app: false, default_on: true };
+    expect(ruleChanged(rule)).toBe(false);
+    expect(ruleChanged(rule, true)).toBe(true);
+  });
+
+  it("names the cards no rule covers in one short line", () => {
+    expect(NO_RULE_KINDS.map(([k]) => k)).toEqual(["setup", "ship", "ready_for_pr", "branch_moved", "checks", "pr_checks", "share_history", "memory_move", "device_takes"]);
+    expect(NO_RULE_LINE.split("\n").length).toBe(1);
+    expect(NO_RULE_LINE.length).toBeLessThan(200);
+    expect(NO_RULE_LINE).not.toMatch(/device/i);
   });
 });
