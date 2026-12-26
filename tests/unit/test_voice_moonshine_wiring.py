@@ -291,8 +291,11 @@ class TestDescribe:
         local-models one still sends no body."""
         js = client.get("/app.js").text
         assert '"voice-live-words"' in js
-        assert '"voice-moonshine-btn"' in js
-        assert '"Install fast recognition (Moonshine, ~200 MB)"' in js
+        # One installer row for every kind now (T-069), its button named once.
+        assert '"voice-install-btn"' in js
+        assert '"Install (about 200 MB)"' in js  # the button, short
+        # The live-words row names in full what that button installs.
+        assert "Install fast recognition (Moonshine, ~200 MB)" in js
         assert '"Live words: Moonshine"' in js
         # One install POST for every kind (Moonshine, Kokoro): it names
         # `what`, and the local models' install still sends no body.
