@@ -1424,7 +1424,12 @@ Paste any code MindFlock hands out; it is routed by its format. One of your
 computers' codes (`XXXX-XXXX`, `COMPUTER CODE`, or the whole `mindflock devices
 join COMPUTER CODE` line) runs `devices join` — a bare code goes to the one
 computer on your tailnet that can be joined, and with several it asks which
-(`--yes` skips the settings question as there). Someone's peer invite
+(`--yes` skips the settings question as there). Joined with a code, it ends
+with what came along and the one thing left — `You're in. 3 projects, 4
+routes and your settings came along. Sign in to Claude Code on this computer
+to start.` — counts sent by the computer that made the code (never a login:
+each computer signs in to its agent itself); when settings sync didn't start,
+it says nothing has come along yet instead. Someone's peer invite
 (`mfp1:`/`mfp2:`, also inside a pasted message) runs `peer join`. A long
 `mfd1:` code (Settings → Your computers → Add a computer → *It isn't on my
 network* on the other computer) joins your computers through that computer's
