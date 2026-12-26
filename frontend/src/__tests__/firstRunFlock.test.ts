@@ -11,6 +11,7 @@ import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
 import GATE_SRC from "../components/firstrun/FirstRunGate.tsx?raw";
 import CSS_SRC from "../components/firstrun/firstRun.css?raw";
 import FLOCK_SRC from "../lib/flock.ts?raw";
+import MOTION_SRC from "../lib/motion.ts?raw";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({ first_run: { step: 1, done: false, skipped: false } })) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -49,7 +50,10 @@ describe("the flock behind the first-run card", () => {
   });
 
   it("is still under Reduce motion: lib/flock paints one settled frame and runs no loop", () => {
-    expect(FLOCK_SRC).toContain('window.matchMedia("(prefers-reduced-motion: reduce)").matches');
+    // The app's own switch or the system setting (lib/motion.ts).
+    expect(FLOCK_SRC).toContain("const reduced = motionReduced();");
+    expect(MOTION_SRC).toContain('const QUERY = "(prefers-reduced-motion: reduce)";');
+    expect(MOTION_SRC).toContain("document.documentElement?.classList?.contains(REDUCE_MOTION_CLASS)");
     expect(FLOCK_SRC).toMatch(/No rAF loop runs in this mode/);
   });
 

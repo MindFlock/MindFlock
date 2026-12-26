@@ -173,3 +173,20 @@ body {
     animation: none;
   }
 }
+
+/* Reduce motion (SPEC §15.1), one rule for the app's own switch and the
+   system setting: either sets .reduce-motion on <html> (index.html before
+   first paint, lib/motion.ts after), and nothing moves under it. Animations
+   and transitions jump to their end (they still end, so code waiting on
+   animationend or transitionend goes on); scrolls jump. */
+html.reduce-motion,
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

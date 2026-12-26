@@ -11,6 +11,8 @@ import { installGlobalDropGuards } from "./lib/clipboard";
 import { applyStoredAppearance } from "./components/settings/screens/Appearance";
 import { installPrefsSync } from "./lib/prefsSync";
 import { installDensity } from "./state/density";
+import { installReduceMotion } from "./lib/motion";
+import { useUi } from "./state/store";
 import { installJoinLink } from "./lib/joinLink";
 import { installRepaintTriggers } from "./lib/wsTerm";
 import { isPopoutWindow, popoutView, popoutTitle } from "./lib/popout";
@@ -37,6 +39,9 @@ publishWindowName();
 installGlobalDropGuards();
 applyStoredAppearance();
 installDensity();
+// Reduce motion: the switch in Settings › Appearance does what the system
+// setting does (lib/motion.ts; index.html set the class before first paint).
+installReduceMotion(() => useUi.getState().reduceMotion, useUi.subscribe);
 // Repaint every terminal on screen when the window comes back (focus, restore,
 // un-occlusion, the desktop shell's "mindflock:repaint") — the fix for panes
 // that went blank white until a scroll (lib/wsTerm.ts, docs/web-ui.md).

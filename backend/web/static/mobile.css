@@ -2551,6 +2551,13 @@ min-height: var(--ctl-h-lg); }
 @media (prefers-reduced-motion: reduce) {
   #app.flock *, #app.flock *::before, #app.flock *::after { animation: none !important; transition: none !important; }
 }
+/* Reduce motion, one rule for the desktop's switch and the system setting:
+   either sets html.reduce-motion (mobile.html before first paint, mobile.js
+   applyReduceMotion after), and nothing on the page moves. */
+html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+}
 
 /* --- pass 2 judge answers ------------------------------------------------ */
 /* The focus ring goes round the whole card, not inside its clip. */

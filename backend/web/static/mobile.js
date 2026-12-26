@@ -5865,10 +5865,28 @@
     var m = document.querySelector('meta[name="theme-color"]');
     if (m) m.setAttribute("content", cssVar("--bg", light ? "#f4f5f8" : "#0f1117"));
   }
+  // Reduce motion: the desktop's switch (prefs.reduce_motion) does here what
+  // the system setting does. html.reduce-motion is set before first paint
+  // from the cached copy (mobile.html) and here from the server; one rule in
+  // mobile.css stills every animation and transition under it.
+  var motionOs = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  var motionPref = false;
+  try { motionPref = localStorage.getItem("mf_reduce_motion") === "true"; } catch (e) {}
+  function applyReduceMotion(on) {
+    motionPref = on === true;
+    try { localStorage.setItem("mf_reduce_motion", motionPref ? "true" : "false"); } catch (e) {}
+    document.documentElement.classList.toggle("reduce-motion", motionPref || !!(motionOs && motionOs.matches));
+  }
+  if (motionOs) {
+    var onMotionOs = function () { applyReduceMotion(motionPref); };
+    if (motionOs.addEventListener) motionOs.addEventListener("change", onMotionOs);
+    else if (motionOs.addListener) motionOs.addListener(onMotionOs);
+  }
   function syncTheme() {
     fetch("/api/prefs")
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
+        if (j && typeof j.reduce_motion === "boolean") applyReduceMotion(j.reduce_motion);
         if (!j || typeof j.theme !== "string") return;   // an older server: keep this browser's
         var t = j.theme === "light" || j.theme === "dark" ? j.theme : "";
         try { if (t) localStorage.setItem("cs_theme", t); else localStorage.removeItem("cs_theme"); } catch (e) {}

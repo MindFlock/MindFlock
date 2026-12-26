@@ -8,17 +8,13 @@ import { useSettingsDoc, useUsage } from "../../state/queries";
 import { localHour, quietHours, weatherFor, windowUsagePct, type Weather } from "../../lib/weather";
 import { useNow } from "../../lib/useNow";
 import { prefersReducedMotion } from "./Bird";
+import { watchMotion } from "../../lib/motion";
 
-/** The reduced-motion preference, following it if it changes while mounted. */
+/** Reduce motion (the app's switch or the system setting), following it if
+ * it changes while mounted. */
 export function useReducedMotion(): boolean {
   const [reduced, setReduced] = useState(prefersReducedMotion);
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setReduced(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
+  useEffect(() => watchMotion(setReduced), []);
   return reduced;
 }
 
