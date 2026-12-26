@@ -61,6 +61,12 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def own_machine(plain_linux):
+    """A plain Linux box: on WSL ``init --steps`` ends on the Windows drive
+    repair notice (``wsl_drvfs.notice_lines``) instead of its next line."""
+
+
+@pytest.fixture(autouse=True)
 def no_plan(monkeypatch):
     """The first-run plan reads fleet, Tailscale and gh state from the machine,
     and the devices question probes the tailnet: both off by default here
