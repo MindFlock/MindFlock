@@ -210,7 +210,9 @@ def normalize_profile(raw: dict, existing: Optional[dict]) -> dict:
 
     read_only_raw = raw.get("read_only", None)
     if read_only_raw is None:
-        read_only = bool(existing.get("read_only", False)) if existing else False
+        # A saved connection keeps its own choice; a NEW one starts read-only
+        # (1.0, SPEC §9.6 — it was off by default). Writing is one switch away.
+        read_only = bool(existing.get("read_only", False)) if existing else True
     else:
         read_only = bool(read_only_raw)
 

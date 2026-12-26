@@ -75,6 +75,14 @@ class DbClientAddon(Addon):
                 ),
             ],
             commands=[
+                # 1.0 (SPEC §9.6): Database opens as a pane beside the
+                # sessions — the door ⋯ More and the top box use. Declarative,
+                # like the Explorer dialog, so it opens before the module loads.
+                ExtensionCommand(
+                    id="dbclient.open",
+                    title="Database: Open beside your sessions",
+                    surface="browser",
+                ),
                 # Declarative: the host opens the dialog before the module loads.
                 ExtensionCommand(
                     id="dbclient.explorer", title="Database: Explorer", surface="main"
@@ -91,6 +99,8 @@ class DbClientAddon(Addon):
             ],
             surfaces=[
                 ExtensionSurface(id="main", kind="dialog", title="Database Client"),
+                # The same Explorer as a window in the grid (single instance).
+                ExtensionSurface(id="browser", kind="pane", title="Database"),
                 ExtensionSurface(
                     id="query",
                     kind="pane",
