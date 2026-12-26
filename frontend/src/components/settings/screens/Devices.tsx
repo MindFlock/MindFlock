@@ -217,7 +217,8 @@ export function Devices(p: ScreenProps) {
   const scrolledTo = useRef("");
   useEffect(() => {
     if (!focusDevice || !st || scrolledTo.current === focusDevice) return;
-    const el = document.querySelector('[data-candidate="' + CSS.escape(focusDevice) + '"]');
+    const key = CSS.escape(focusDevice);
+    const el = document.querySelector('[data-member="' + key + '"], [data-candidate="' + key + '"]');
     if (!el) return;
     scrolledTo.current = focusDevice;
     el.scrollIntoView({ block: "center" });

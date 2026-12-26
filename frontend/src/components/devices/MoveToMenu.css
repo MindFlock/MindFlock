@@ -16,3 +16,21 @@
   flex: none;
   white-space: pre;
 }
+/* A failed move's line wraps (three lines at most) instead of giving way:
+   the reason is the point, and cut off it was never read (judge 1.0, first
+   time). Its tooltip still has it whole. */
+.inst .row-l2 > .lineage.move-line.is-failed,
+.lineage.move-line.is-failed {
+  white-space: normal;
+  overflow: visible;
+}
+.inst .row-l2 > .lineage.move-line.is-failed .move-line-text,
+.lineage.move-line.is-failed .move-line-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}

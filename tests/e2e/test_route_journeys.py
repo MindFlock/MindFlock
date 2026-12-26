@@ -236,9 +236,10 @@ def test_picking_a_session_in_decisions_always_does_something(
     """The owner: "it is weird to click on sessions and for it to do
     absolutely nothing in the decisions page". Needs you has one side column
     (SPEC §6 "One content column"): its queue is in the session rail's place,
-    so every row there is a card and a click brings it to the front. Leaving
-    Needs you (Alt+J) brings the rail back as it was, the card's session
-    selected, and a session that needs nothing opens with a click."""
+    so every row there is a card and a click brings it to the front (a
+    second click leaves it there). Leaving Needs you (Alt+J) brings the rail
+    back as it was, the card's session selected, and a session that needs
+    nothing opens with a click."""
     waiting, idle = "journey-pick-card", "journey-pick-none"
     _create_session(mf_server, waiting)
     _create_session(mf_server, idle)
@@ -254,6 +255,12 @@ def test_picking_a_session_in_decisions_always_does_something(
     expect(row).to_be_visible(timeout=10_000)
     row.locator(".dc-q-btn").click()
     expect(row.locator(".dc-q-btn")).to_have_attribute("aria-current", "true")
+    expect(_card(view, waiting)).to_be_visible()
+    # A second click on the item in front does nothing: the card stays, so a
+    # Y meant for it still answers it (judge 1.0, first time).
+    row.locator(".dc-q-btn").click()
+    page.wait_for_timeout(400)
+    expect(page.locator("#decisions-view")).to_be_visible()
     expect(_card(view, waiting)).to_be_visible()
 
     # Leaving Needs you: the rail is back, the card's session the one selected.

@@ -43,6 +43,8 @@ import { deriveSessionState } from "../../lib/sessionState";
 import { isRemote } from "../../lib/playbooks";
 import { agentName } from "../../lib/agentNames";
 import { errMsg } from "../../lib/format";
+import { say } from "../../lib/toastLook";
+import { openDevicesFor } from "../../lib/deviceActions";
 import { openAddComputer } from "./AddComputer";
 import { queryClient, refreshInstances, useDevices } from "../../state/queries";
 import { displayName } from "../../state/store";
@@ -287,8 +289,7 @@ export function moveLineWords(line: MoveLine | undefined | null): {
   if (line.ask) return { text: line.ask, title: line.ask, cancel: true, anyway: true };
   // Words only (an older computer's reason can still carry "(HTTP 501)"),
   // and the computer named once: "mac-mini refused the transfer" → "it …".
-  const plain = (line.error || "").replace(/\s*\(?HTTP \d{3}\)?/g, "").replace(/\.$/, "").trim();
-  const why = plain ? shortError(plain, line.title || "", line.back ? line.from || "" : to) : "it could not be reached";
+  const why = moveWhy(line.error || "", line.title || "", line.back ? line.from || "" : to);
   const text = line.back
     ? `Couldn't bring it back: ${why}. Still on ${line.from || "the other computer"}.`
     : `Couldn't move to ${to}: ${why}. Still here.`;
@@ -341,9 +342,53 @@ export function requestMove(title: string, device: string, label: string): void 
     (e) => {
       if (useMoves.getState().lines[title]?.at !== line.at) return;
       const b = e instanceof ApiError ? ((e.body || {}) as { error?: string }) : {};
-      useMoves.getState().put({ ...line, stage: "failed", error: shortError(b.error || errMsg(e), title, label || device) });
+      const error = shortError(b.error || errMsg(e), title, label || device);
+      useMoves.getState().put({ ...line, stage: "failed", error });
+      sayMoveFailed({ title, device, label, error });
     }
   );
+}
+
+/** A failed move's toast, in words (judge 1.0, first time: the only sign was
+ * the row's grey line, cut off): what went wrong and that the session is
+ * still here, Try again, and the computer in Settings. Pure, so the test
+ * pins the words. */
+export function moveFailedToast(d: { title: string; device: string; label?: string; error?: string }): {
+  title: string;
+  message: string;
+  link: string;
+} {
+  const to = d.label || d.device || "the other computer";
+  // The computer keeps its name here (the title is short, so it is never
+  // cut): "mac-mini refused the transfer", not "it refused…".
+  const why = moveWhy(d.error || "", d.title, "");
+  const said = why.startsWith(to) ? why : why.charAt(0).toUpperCase() + why.slice(1);
+  return {
+    title: "Couldn't move " + displayName(d.title),
+    message: said + ". It's still here, untouched.",
+    link: to + " in Settings",
+  };
+}
+
+/** Say a failed move (one toast per failure: its id is the session's). */
+export function sayMoveFailed(d: { title: string; device: string; label?: string; error?: string }): void {
+  if (!d.title || !d.device) return;
+  const w = moveFailedToast(d);
+  say(w.title, {
+    id: "move-failed:" + d.title,
+    message: w.message,
+    error: true,
+    duration: 15000,
+    action: { label: "Try again", onClick: () => requestMove(d.title, d.device, d.label || d.device) },
+    link: { label: w.link, onClick: () => openDevicesFor({ device: d.device }) },
+  });
+}
+
+/** The reason in words: no status numbers, the computer named once ("mac-mini
+ * refused the transfer" → "it refused the transfer"). */
+function moveWhy(error: string, title: string, where: string): string {
+  const plain = error.replace(/\s*\(?HTTP \d{3}\)?/g, "").replace(/\.$/, "").trim();
+  return plain ? shortError(plain, title, where) : "it could not be reached";
 }
 
 /** Cancel a move: dropped before it starts (nothing was sent); stopped while

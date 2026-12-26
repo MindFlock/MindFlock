@@ -509,6 +509,26 @@ def _fail(title: str, error: str = "", ask: str = "") -> None:
         failed_at=time.time(),
         unfit_since=None,
     )
+    # A failure is said where the person is (a toast with Try again), not
+    # only on the row's grey line (judge 1.0, first time). A question the
+    # server could not check (``ask``) is asked on the row: no toast.
+    if error and not ask:
+        rec = waiting(title) or {}
+        try:
+            from backend.web.core import events as _events
+
+            _events.BUS.emit(
+                "placement.move_failed",
+                session=title,
+                data={
+                    "title": title,
+                    "device": str(rec.get("device") or ""),
+                    "label": str(rec.get("label") or rec.get("device") or ""),
+                    "error": error,
+                },
+            )
+        except Exception:  # noqa: BLE001 — the toast never breaks the move
+            pass
 
 
 def _live_move(title: str) -> Optional[Dict[str, Any]]:

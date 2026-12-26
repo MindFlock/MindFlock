@@ -83,6 +83,7 @@ import { allowPath } from "../lib/codemapApi";
 import { allowableBlock, baseName, redZoneEventFocus, type RedZoneEventData } from "../lib/mapEntry";
 import { errMsg } from "../lib/format";
 import { AUTO_CLOSED_EVENT, autoClosedToast, type AutoClosedData } from "../lib/autoClose";
+import { sayMoveFailed } from "./devices/MoveToMenu";
 
 function instances(): Instance[] {
   return queryClient.getQueryData<Instance[]>(["instances"]) || [];
@@ -835,6 +836,15 @@ function MainWindowToasts() {
         });
       })
     );
+    // A move the person asked for failed (core/move_wait): what went wrong,
+    // Try again, and that computer in Settings — once per failure.
+    unsubs.push(
+      ev.subscribe("placement.move_failed", (env) => {
+        if (isReplay(env)) return;
+        const d = (env.data || {}) as { title?: string; device?: string; label?: string; error?: string };
+        sayMoveFailed({ title: String(d.title || ""), device: String(d.device || ""), label: d.label, error: d.error });
+      })
+    );
     unsubs.push(
       ev.subscribe("placement.move_proposed", (env) => {
         if (isReplay(env)) return;
@@ -859,7 +869,11 @@ function MainWindowToasts() {
         if (isReplay(env)) return;
         const d = (env.data || {}) as { kind?: string; session?: string; reason?: string; auto?: boolean };
         if (d.kind !== "move.rolled_back" || quietToastFor(env.event, d)) return;
+        // A move the person asked for says it again with Try again
+        // (placement.move_failed, a moment later): that toast takes this
+        // one's place rather than standing beside it.
         say("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
+          id: "move-failed:" + (d.session || ""),
           duration: 12000,
           error: true,
         });
