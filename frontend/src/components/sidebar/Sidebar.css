@@ -81,7 +81,9 @@ body.sidebar-resizing * {
 }
 
 #new-btn:hover {
-  filter: brightness(1.1);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 /* The session-list section: a fixed anchor in the movable-section order that

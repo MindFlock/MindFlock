@@ -551,7 +551,9 @@
 }
 
 .inst .stagechip.wrapchip:hover {
-  filter: brightness(1.15);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .inst .stagechip.wrapchip:focus-visible {
