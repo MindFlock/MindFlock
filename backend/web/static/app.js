@@ -43934,7 +43934,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "new-work",
-		label: "New → Sources",
+		label: "New work → Sources",
 		sub: "Where new work comes from: tickets, pull requests and issues",
 		terms: [
 			"new work",
@@ -43946,7 +43946,7 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "new-work",
-		label: "New → Ticket sessions",
+		label: "New work → Ticket sessions",
 		sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
 		terms: [
 			"ticket sessions in mindflock",
@@ -194265,7 +194265,7 @@ var SECTIONS = [
 	{
 		id: "new-work",
 		group: "work",
-		label: "New",
+		label: "New work",
 		icon: "incoming",
 		lede: "Tickets, ideas, sending tasks and the schedule.",
 		parts: [{

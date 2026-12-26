@@ -111,7 +111,7 @@
     {
       "id": "new-work",
       "group": "work",
-      "label": "New",
+      "label": "New work",
       "norm": "synced",
       "lede": "Tickets, ideas, sending tasks and the schedule."
     },

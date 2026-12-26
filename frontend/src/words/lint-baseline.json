@@ -85,6 +85,7 @@
       "not:Ask agent to fix": 1
     },
     "frontend/src/components/palette/settingsSearch.ts": {
+      "not:New work": 2,
       "not:running time": 2
     },
     "frontend/src/components/reports/reportsModel.ts": {
@@ -92,6 +93,9 @@
     },
     "frontend/src/components/routes/RunningList.tsx": {
       "state:Working": 2
+    },
+    "frontend/src/components/settings/SettingsDialog.tsx": {
+      "not:New work": 1
     },
     "frontend/src/components/settings/screens/AppearanceLayout.tsx": {
       "not:running time": 1

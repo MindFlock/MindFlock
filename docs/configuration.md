@@ -33,8 +33,8 @@ the update never turns on more than they had
 | `ui.terminal_font_size` | new | Appearance › Terminal › Font size | 13 | 13 |
 | `ui.experimental` | new | Experimental | every item off | every item off |
 | `browser.card_words` | new (this browser only) | General › Card buttons | `friendly` | `friendly` |
-| `work.send_ask_first` | new | New › Sending tasks › Always ask before sending | off | off |
-| `ideas.auto`, `ideas.session_limit`, `ideas.weekly_limit`, `ideas.max_running` | changed: now in Settings | New › Ideas | `ideas.auto` off | kept as they were |
+| `work.send_ask_first` | new | New work › Sending tasks › Always ask before sending | off | off |
+| `ideas.auto`, `ideas.session_limit`, `ideas.weekly_limit`, `ideas.max_running` | changed: now in Settings | New work › Ideas | `ideas.auto` off | kept as they were |
 | `auth_profiles.pools` | new | Accounts & limits › Accounts | `{}` | `{}` |
 | `auth_profiles.pools.<agent>.on_limit` | new | Accounts & limits › When an account hits its limit | `switch` (Switch and continue) | `wait` (Wait for reset); a 0.24 hidden limit-swap of `ask` or `auto` reads as `ask` |
 | `placement.auto_move` (placement store) | changed | Your computers › When this computer runs short › ③ | Ask me | Ask me (`off` stays Never) |

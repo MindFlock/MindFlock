@@ -175,7 +175,7 @@ SECTIONS: Tuple[Section, ...] = (
     Section(
         "new-work",
         "work",
-        "New",
+        "New work",
         "synced",
         "Tickets, ideas, sending tasks and the schedule.",
     ),

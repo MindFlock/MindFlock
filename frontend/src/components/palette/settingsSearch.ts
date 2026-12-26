@@ -542,14 +542,14 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     // The section was "New work" before 1.0: its old name still finds it.
     key: "new-work",
-    label: "New → Sources",
+    label: "New work → Sources",
     sub: "Where new work comes from: tickets, pull requests and issues",
     terms: ["new work", "incoming work", "sources", "where work comes from"],
     anchor: "#new-work-sources",
   },
   {
     key: "new-work",
-    label: "New → Ticket sessions",
+    label: "New work → Ticket sessions",
     sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
     terms: ["ticket sessions in mindflock", "ticket sessions", "tmux", "terminal tab", "engine enabled", "bare tmux"],
     anchor: '[id="engine.enabled"]',

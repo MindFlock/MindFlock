@@ -568,7 +568,7 @@ that have no control in the app yet are reachable here too.
 ```bash
 mindflock settings list                       # every setting, grouped by section (bare `settings` does the same)
 mindflock settings list --changed             # only what differs from its default, like Changed from default
-mindflock settings list --section appearance  # one section, by its id or its name ("New")
+mindflock settings list --section appearance  # one section, by its id or its name ("New work")
 mindflock settings get ui.accent              # the value MindFlock uses: the saved one, else the default
 mindflock settings get ui.accent --json       # the whole entry: label, help, default, value, scope…
 mindflock settings set ui.accent cardinal

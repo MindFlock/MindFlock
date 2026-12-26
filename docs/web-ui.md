@@ -163,7 +163,7 @@ its name. **Changed from default** lists what you changed. The sections:
 |---|---|
 | You | General · Appearance · Notifications · Voice · Keyboard |
 | Agents | Agents · Accounts & limits · Agent teams |
-| Work | New · Routes & checks · Projects & git · Disk cleanup |
+| Work | New work · Routes & checks · Projects & git · Disk cleanup |
 | Computers & people | Your computers · Your phone · People · Access & security |
 | MindFlock | Health · Updates · Extensions · Experimental |
 
