@@ -7,6 +7,7 @@
  * (Help is the upper bar's ?, components/help/HelpMenu). */
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
+import { UnsettledRows } from "./UnsettledStarts";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
@@ -986,6 +987,9 @@ export function Sidebar({ onOpenChat }: Props) {
                 {renderRail(local.pinned)}
                 {!local.collapsed && renderLocal()}
                 {quietLine(local)}
+                {/* Starts sent to another computer that never said whether it
+                    started them: here, where Start it here would put them. */}
+                {!local.collapsed && <UnsettledRows />}
                 {grouped &&
                   remoteDevs.map((dev, di) => {
                     const devRows = byDev.get(dev.device) || [];

@@ -89,6 +89,10 @@ export function useRowCard(rowRef: RefObject<HTMLElement | null>) {
     };
     const onScroll = (e: Event) => {
       if (cardEl.current && e.target instanceof Node && cardEl.current.contains(e.target)) return;
+      // Only a scroll that moves the row (the list, the page): a terminal
+      // printing beside the sidebar scrolls all the time.
+      const row = rowRef.current;
+      if (row && e.target instanceof Node && e.target !== document && !e.target.contains(row)) return;
       close();
     };
     document.addEventListener("keydown", onKey);
@@ -99,14 +103,22 @@ export function useRowCard(rowRef: RefObject<HTMLElement | null>) {
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("blur", close);
     };
-  }, [open, close]);
+  }, [open, close, rowRef]);
 
   const style: CSSProperties = pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" };
+
+  /** Open it at once (a click or a tap on a row that has no session to
+   * open: its card is all there is). */
+  const openNow = useCallback(() => {
+    clear();
+    setOpen(true);
+  }, []);
 
   return {
     open,
     style,
     close,
+    openNow,
     rowProps: {
       onPointerEnter: (e: PointerEvent) => {
         overRow.current = true;
