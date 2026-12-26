@@ -1845,9 +1845,23 @@ def _forget_quietly(title: str) -> None:
 _UNSUB: Optional[Callable[[], None]] = None
 
 
+def _settle_quietly() -> None:
+    try:
+        import asyncio
+
+        if any(
+            k.startswith("agent:") and e.get("pending") for k, e in load_stops().items()
+        ):
+            asyncio.run(settle_pauses())
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def subscribe() -> None:
-    """Close a deleted session's items (``session.deleted`` on the bus;
-    idempotent — the server calls it once at start)."""
+    """Close a deleted session's items (``session.deleted`` on the bus), and
+    pause a session marked to pause at the end of its turn when that turn
+    ends (``session.turn_ended``; :func:`settle_pauses`). Idempotent — the
+    server calls it once at start."""
     global _UNSUB
     if _UNSUB is not None:
         return
@@ -1862,6 +1876,13 @@ def subscribe() -> None:
                     target=_forget_quietly,
                     args=(str(env["session"]),),
                     name="unattended-forget",
+                    daemon=True,
+                ).start()
+            elif env.get("event") == "session.turn_ended" and env.get("session"):
+                # Running by itself's Pause: a turn that ends pauses it now.
+                threading.Thread(
+                    target=_settle_quietly,
+                    name="unattended-pause",
                     daemon=True,
                 ).start()
 
@@ -2469,6 +2490,8 @@ async def tick(now: Optional[float] = None) -> List[dict]:
         raised += await scan_remote(now)
     except Exception:  # noqa: BLE001
         pass
+    # Running by itself's Pause, for a turn whose end the bus didn't say.
+    await settle_pauses(now)
     _TICKS.append(now)
     del _TICKS[:-200]
     due = (
@@ -2528,3 +2551,1059 @@ async def run_loop() -> None:
             except Exception:  # noqa: BLE001
                 pass
         await asyncio.sleep(TICK_S)
+
+
+# --------------------------------------------------------------------------- #
+# Running by itself (SPEC §7.2, OD-90, OD-100; T-184)
+# --------------------------------------------------------------------------- #
+# One list of everything that works or starts without the person, on this
+# computer, with the one thing that stops each (``GET
+# /api/unattended/running``; the page is Routes › Running by itself):
+#
+#   route    every session on a route (a saved route's flight, or one of the
+#            four lane routes): where it is and what happens next — amber
+#            (``sends_out``) when the next stop sends work out by itself.
+#            End route takes it off the route where it is (the flight is
+#            cancelled; session, work and branch stay); Start again flies the
+#            same route again at the first stop it had not finished.
+#   working  every session whose agent is working on no route: Pause stops
+#            it at the end of its turn (core of "Stop all": afterwards no
+#            agent is working); Start again resumes it.
+#   starts   every schedule that is on (a template's, a saved route's),
+#            every saved route an armed webhook or watched branch starts
+#            (one with no address or no repository never fires), the ticket
+#            pipeline's Auto-start, and Ideas while "Start ideas by
+#            themselves" is on. Stop switches off the one thing that starts
+#            it — the schedule's own pause, the trigger's pause, the
+#            pipeline's switch, the Ideas switch — and keeps everything else
+#            as it was (when it runs, what it runs); Start again switches it
+#            back on.
+#   helpers  sessions MindFlock started for a route's stop (a reviewer, a
+#            verifier) that are still open, with why. Stop closes it.
+#
+# What this page stopped is remembered in ``unattended_stopped.json``
+# (:data:`STOPS_KEEP_S`), so a stopped row stays on the page with Start
+# again instead of vanishing (a route taken off, an agent paused, Ideas
+# switched off). Rows on another of your computers come from that computer
+# (``?mine=1`` there) and a stop on one is relayed to it.
+
+_StopsName = "unattended_stopped.json"
+_STOPS_LOCK = threading.RLock()
+#: How long a stopped row stays on the page (then it is forgotten; the thing
+#: itself stays stopped).
+STOPS_KEEP_S = 12 * 3600.0
+#: The groups, in the page's order.
+RUN_GROUPS = ("route", "working", "starts", "helpers")
+#: What the button on each group's rows says (SPEC §7.2).
+STOP_WORD = {
+    "route": "End route",
+    "working": "Pause",
+    "starts": "Stop",
+    "helpers": "Close",
+}
+#: A row's state: still going by itself, or stopped from this page.
+RUNNING, STOPPED = "running", "stopped"
+#: The lanes that send work out of this computer (core.decisions OUTWARD).
+_OUT_LANES = frozenset({"push", "pr", "merge"})
+#: A lane route's one line while it is armed.
+_LANE_DOES = {
+    "commit": "Commits when the agent is done",
+    "push": "Pushes when the agent is done",
+    "pr": "Opens a PR when the agent is done",
+    "merge": "Merges when the checks are green",
+}
+_LANE_NAME = {
+    "commit": "Commit",
+    "push": "Push",
+    "pr": "Open a PR",
+    "merge": "Merge when green",
+}
+#: Who started a helper session, by the stop kind that launched it.
+_HELPER_STOPS = {"review": "reviewer", "reviews": "reviewer", "verify": "verifier"}
+#: Session activities that mean the agent is at work.
+_WORKING = frozenset({"working"})
+#: Trigger kinds that start a saved route by themselves (``manual`` and the
+#: Incoming kinds are started by a person or by the ticket pipeline row).
+_SELF_TRIGGERS = ("schedule", "hook", "main_push", "main_red")
+_TRIGGER_WORDS = {
+    "hook": "When its webhook is called",
+    "main_push": "Each push to the default branch",
+    "main_red": "When the default branch's checks fail",
+}
+
+
+class RunError(Exception):
+    """A stop or start that can't be done: ``status`` (404 / 409 / 502) and
+    the plain words."""
+
+    def __init__(self, error: str, status: int, detail: str):
+        super().__init__(detail)
+        self.error, self.status, self.detail = error, status, detail
+
+
+def stops_path() -> str:
+    return os.environ.get("MINDFLOCK_UNATTENDED_STOPPED_FILE") or os.path.join(
+        GetConfigDir(), _StopsName
+    )
+
+
+def load_stops(now: Optional[float] = None) -> Dict[str, dict]:
+    """What this page stopped, by row id; entries older than
+    :data:`STOPS_KEEP_S` are left out (and dropped at the next write)."""
+    now = time.time() if now is None else now
+    raw = read_json(stops_path(), {})
+    out: Dict[str, dict] = {}
+    if isinstance(raw, dict):
+        for rid, e in (raw.get("stops") or {}).items():
+            if isinstance(e, dict) and now - _finite(e.get("at")) <= STOPS_KEEP_S:
+                out[str(rid)] = e
+    return out
+
+
+def _put_stops(stops: Dict[str, dict]) -> None:
+    atomic_write_json(stops_path(), {"stops": stops})
+
+
+def mark_stopped(rid: str, entry: dict, now: Optional[float] = None) -> dict:
+    now = time.time() if now is None else now
+    with _STOPS_LOCK:
+        stops = load_stops(now)
+        stops[rid] = dict(entry, at=now)
+        _put_stops(stops)
+        return stops[rid]
+
+
+def unmark_stopped(rid: str) -> Optional[dict]:
+    with _STOPS_LOCK:
+        stops = load_stops()
+        gone = stops.pop(rid, None)
+        if gone is not None:
+            _put_stops(stops)
+        return gone
+
+
+def rename_stopped(old: str, new: str) -> None:
+    """A session was renamed: its stopped rows follow it (core.rename)."""
+    with _STOPS_LOCK:
+        stops = load_stops()
+        changed = False
+        for rid in list(stops):
+            kind, _, title = rid.partition(":")
+            if title == old and kind in ("route", "agent", "helper"):
+                e = stops.pop(rid)
+                e["title"] = new
+                stops["%s:%s" % (kind, new)] = e
+                changed = True
+        if changed:
+            _put_stops(stops)
+
+
+# ---- the words ----------------------------------------------------------------
+
+
+def _soft(title: str) -> str:
+    """A stop's name inside a sentence: "Second opinion" → "second opinion"
+    (an acronym such as "PR checks" keeps its capitals)."""
+    t = str(title or "").strip()
+    if len(t) > 1 and t[0].isupper() and t[1].islower():
+        return t[0].lower() + t[1:]
+    return t
+
+
+def step_sends_out(step: Optional[dict]) -> bool:
+    """Running ``step`` sends work out of this computer WITHOUT asking: a Ship
+    stop that pushes or further (no lane saved = push) and doesn't ask first,
+    or a Ticket stop."""
+    if not isinstance(step, dict):
+        return False
+    kind = str(step.get("kind") or "")
+    cfg = step.get("config") if isinstance(step.get("config"), dict) else {}
+    if kind == "ship":
+        return (str(cfg.get("lane") or "push") in _OUT_LANES) and not cfg.get(
+            "ask_first"
+        )
+    return kind == "ticket"
+
+
+def route_next(flight: dict) -> Tuple[str, bool]:
+    """``(words, sends_out)``: what happens next on a session's route —
+    "then second opinion", "then push, by itself" (``sends_out``: the next
+    stop sends work out without asking), "waits for you", "waits for you to
+    press Run"."""
+    from backend.web.core import flights as _fl
+
+    state = str(flight.get("state") or "")
+    if state == "ready":
+        if flight.get("start_on") == "run":
+            return "waits for you to press Run", False
+        return "starts on your next prompt", False
+    if state == "waiting_you":
+        return "waits for you", False
+    if state == "paused":
+        return "paused by you", False
+    if state == "halted":
+        return "stopped on a stop that failed: it waits for you", False
+    steps = _fl.own_steps(flight)
+    states = flight.get("step_states") or {}
+    cur = int(flight.get("cursor") or 0)
+    for step in steps[cur + 1 :]:
+        st = (states.get(step.get("id")) or {}).get("state")
+        if st in ("done", "skipped"):
+            continue
+        out = step_sends_out(step)
+        words = "then " + _soft(step.get("title") or step.get("kind") or "")
+        return (words + ", by itself" if out else words), out
+    return "then the route is done", False
+
+
+def route_where(flight: dict) -> str:
+    """ "Step 2 of 5 · Run the tests"."""
+    from backend.web.core import flights as _fl
+
+    steps = _fl.own_steps(flight)
+    if not steps:
+        return ""
+    cur = min(max(int(flight.get("cursor") or 0), 0), len(steps) - 1)
+    if flight.get("state") == "ready":
+        return "Not started · %d stop%s" % (len(steps), "" if len(steps) == 1 else "s")
+    return "Step %d of %d · %s" % (cur + 1, len(steps), steps[cur].get("title") or "")
+
+
+def _ago(seconds: float) -> str:
+    seconds = max(0.0, seconds)
+    if seconds < 3600:
+        return "%d min" % max(1, int(seconds // 60))
+    if seconds < 48 * 3600:
+        return "%d h" % int(seconds // 3600)
+    return "%d days" % int(seconds // 86400)
+
+
+# ---- the rows -----------------------------------------------------------------
+
+
+def _row(rid: str, group: str, name: str, **fields) -> dict:
+    out = {
+        "id": rid,
+        "group": group,
+        "name": name,
+        "title": "",
+        "agent": "",
+        "device": "",
+        "device_name": "",
+        "state": RUNNING,
+        "what": "",
+        "next": "",
+        "sends_out": False,
+        "stop": STOP_WORD[group],
+        "can_start": True,
+    }
+    out.update(fields)
+    return out
+
+
+def _lane_of(row: dict) -> str:
+    lane = row.get("lane") if isinstance(row.get("lane"), dict) else {}
+    target = str(lane.get("target") or "")
+    owner = str(lane.get("owner") or "")
+    if target not in _LANE_DOES or (owner and owner != row.get("title")):
+        return ""
+    return target
+
+
+def _lane_done(row: dict) -> bool:
+    ap = row.get("autopilot") if isinstance(row.get("autopilot"), dict) else {}
+    return str(ap.get("state") or "") == "done"
+
+
+def _helper_index(flights: List[dict]) -> Dict[str, dict]:
+    """``{helper title: {kind, of, flight, live, since}}``: the sessions a
+    route's stop started (a reviewer's ``detail.children``), whether that stop
+    still runs, and since when it doesn't."""
+    out: Dict[str, dict] = {}
+    for f in flights:
+        states = f.get("step_states") or {}
+        for step in f.get("steps") or []:
+            what = _HELPER_STOPS.get(str(step.get("kind") or ""))
+            if not what:
+                continue
+            ss = states.get(step.get("id")) or {}
+            kids = (ss.get("detail") or {}).get("children") or []
+            for kid in kids:
+                title = kid if isinstance(kid, str) else (kid or {}).get("title")
+                if not title:
+                    continue
+                live = f.get("state") in ("running", "waiting_you") and ss.get(
+                    "state"
+                ) in ("running", "waiting_you")
+                since = _finite(
+                    f.get("finished") or ss.get("ended") or f.get("updated")
+                )
+                prev = out.get(str(title))
+                if prev is None or live or since > prev["since"]:
+                    out[str(title)] = {
+                        "kind": what,
+                        "of": str(f.get("session") or ""),
+                        "flight": str(f.get("id") or ""),
+                        "route": str(f.get("plan_name") or ""),
+                        "step": str(step.get("title") or ""),
+                        "live": live,
+                        "final": f.get("state") in ("done", "cancelled", "halted"),
+                        "since": since,
+                    }
+    return out
+
+
+def _start_rows(stops: Dict[str, dict], now: float) -> List[dict]:
+    """Every schedule, every self-starting saved route, the ticket
+    pipeline's Auto-start, Ideas (while its switch is on, or stopped here)."""
+    from backend.web.core import template_schedule as ts
+
+    rows: List[dict] = []
+    try:
+        from backend.web.addons import templates
+
+        for tpl in templates.list_templates():
+            sched = ts.schedule_or_none(tpl.get("schedule"))
+            if not sched:
+                continue
+            name = str(tpl.get("name") or "")
+            rid = "template:%s" % ts._key(name)
+            if sched.get("paused") and rid not in stops:
+                continue  # paused before: not running by itself
+            rows.append(
+                _row(
+                    rid,
+                    "starts",
+                    name,
+                    what=ts.describe(sched, now=now) + " · starts a new session",
+                    state=STOPPED if sched.get("paused") else RUNNING,
+                )
+            )
+    except (
+        Exception
+    ):  # noqa: BLE001 — one store that can't be read never hides the rest
+        pass
+    try:
+        from backend.web.core import flights as _fl
+
+        for plan in _fl.list_plans():
+            trig = plan.get("trigger") or {}
+            kind = str(trig.get("kind") or "")
+            if kind not in _SELF_TRIGGERS:
+                continue
+            rid = "plan:%s" % plan.get("id")
+            if trig.get("paused") and rid not in stops:
+                continue  # paused before (a built-in ships paused)
+            if kind == "schedule":
+                sched = ts.schedule_or_none(trig.get("schedule"))
+                if not sched:
+                    continue
+                when = ts.describe(sched, now=now)
+            elif kind == "hook" and not str(trig.get("token") or "").strip():
+                continue  # no webhook address yet: nothing can start it
+            elif kind in _fl.MAIN_TRIGGERS and not str(trig.get("repo") or "").strip():
+                continue  # no repository to watch: it never fires
+            else:
+                when = _TRIGGER_WORDS[kind]
+            rows.append(
+                _row(
+                    rid,
+                    "starts",
+                    str(plan.get("name") or ""),
+                    what="%s · starts the route" % when,
+                    state=STOPPED if trig.get("paused") else RUNNING,
+                    plan=str(plan.get("id") or ""),
+                )
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    if _intake_on() or "intake" in stops:
+        rows.append(
+            _row(
+                "intake",
+                "starts",
+                "New tickets",
+                what="Each new ticket in Incoming starts a session",
+                state=RUNNING if _intake_on() else STOPPED,
+            )
+        )
+    ideas = _ideas_on()
+    if ideas or "ideas" in stops:
+        rows.append(
+            _row(
+                "ideas",
+                "starts",
+                "Ideas",
+                what="Starts ideas from Your list by themselves when there is room",
+                state=RUNNING if ideas else STOPPED,
+            )
+        )
+    return rows
+
+
+def _intake_on() -> bool:
+    try:
+        from backend.config import settings as _s
+
+        return bool(_s.load_settings().general.ingestion_autostart)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _ideas_on() -> bool:
+    try:
+        from backend.web.core import idea_backlog
+
+        return bool(idea_backlog.get_settings().get("auto"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def running_rows(
+    now: Optional[float] = None,
+    sessions: Optional[List[dict]] = None,
+    flights: Optional[List[dict]] = None,
+) -> List[dict]:
+    """This computer's rows, in :data:`RUN_GROUPS` order. ``sessions`` (the
+    published session rows) and ``flights`` (every flight) are read when not
+    given. Never raises for one bad source."""
+    now = time.time() if now is None else now
+    if sessions is None:
+        sessions = _snapshot()
+    if flights is None:
+        try:
+            from backend.web.core import flights as _fl
+
+            flights = _fl.list_flights(include_finished=True)
+        except Exception:  # noqa: BLE001
+            flights = []
+    stops = load_stops(now)
+    by_title = {str(r.get("title") or ""): r for r in sessions if r.get("title")}
+    live_flight: Dict[str, dict] = {}
+    for f in flights:
+        if f.get("session") and f.get("state") in (
+            "ready",
+            "running",
+            "waiting_you",
+            "paused",
+            "halted",
+        ):
+            live_flight[str(f["session"])] = f
+    helpers = _helper_index(flights)
+    out: Dict[str, List[dict]] = {g: [] for g in RUN_GROUPS}
+
+    for title, r in by_title.items():
+        if title in helpers or str(r.get("hidden_by") or "") == "verify":
+            continue
+        agent = str(r.get("program") or "")
+        f = live_flight.get(title)
+        lane = "" if f else _lane_of(r)
+        if f is not None:
+            words, out_flag = route_next(f)
+            out["route"].append(
+                _row(
+                    "route:%s" % title,
+                    "route",
+                    str(f.get("plan_name") or "a route"),
+                    title=title,
+                    agent=agent,
+                    what=route_where(f),
+                    next=words,
+                    sends_out=out_flag,
+                    flight=str(f.get("id") or ""),
+                    flight_state=str(f.get("state") or ""),
+                )
+            )
+        elif lane and not _lane_done(r):
+            out["route"].append(
+                _row(
+                    "route:%s" % title,
+                    "route",
+                    _LANE_NAME[lane],
+                    title=title,
+                    agent=agent,
+                    what=_LANE_DOES[lane],
+                    next=(
+                        "then %s, by itself" % _soft(_LANE_NAME[lane])
+                        if lane in _OUT_LANES
+                        else "then commits, by itself"
+                    ),
+                    sends_out=lane in _OUT_LANES,
+                    lane=lane,
+                )
+            )
+        else:
+            stopped_route = stops.get("route:%s" % title)
+            if stopped_route is not None:
+                out["route"].append(
+                    _row(
+                        "route:%s" % title,
+                        "route",
+                        str(stopped_route.get("route") or "a route"),
+                        title=title,
+                        agent=agent,
+                        state=STOPPED,
+                        what="Taken off its route at %s"
+                        % (stopped_route.get("where") or "where it was"),
+                        flight=str(stopped_route.get("flight") or ""),
+                    )
+                )
+            e = stops.get("agent:%s" % title)
+            if str(r.get("activity") or "") in _WORKING:
+                # A worker, a session on Just the agent, or one taken off its
+                # route while its agent still works.
+                pending = bool(e and e.get("pending"))
+                out["working"].append(
+                    _row(
+                        "agent:%s" % title,
+                        "working",
+                        title,
+                        title=title,
+                        agent=agent,
+                        what=(
+                            "Pauses at the end of its turn"
+                            if pending
+                            else "Working, no route: it stops by itself when "
+                            "the agent is done"
+                        ),
+                        state=STOPPED if pending else RUNNING,
+                        task=str(r.get("purpose") or r.get("prompt") or "")[:200],
+                    )
+                )
+            elif e is not None:
+                out["working"].append(
+                    _row(
+                        "agent:%s" % title,
+                        "working",
+                        title,
+                        title=title,
+                        agent=agent,
+                        state=STOPPED,
+                        what=(
+                            "Pauses at the end of its turn"
+                            if e.get("pending")
+                            else "Paused: its work stays"
+                        ),
+                    )
+                )
+
+    out["starts"] = _start_rows(stops, now)
+
+    for title, h in helpers.items():
+        r = by_title.get(title)
+        if r is None:
+            continue
+        if h["live"]:
+            why = "Working for %s's route, at “%s”" % (h["of"], h["step"])
+        elif h["final"]:
+            why = "Its route finished %s ago; this %s never reported" % (
+                _ago(now - h["since"]),
+                h["kind"],
+            )
+        else:
+            why = "Its stop moved on %s ago; this %s is still open" % (
+                _ago(now - h["since"]),
+                h["kind"],
+            )
+        out["helpers"].append(
+            _row(
+                "helper:%s" % title,
+                "helpers",
+                title,
+                title=title,
+                agent=str(r.get("program") or ""),
+                what="A %s for %s" % (h["kind"], h["of"] or "a route"),
+                why=why,
+                can_start=False,
+            )
+        )
+    for title, r in by_title.items():
+        if str(r.get("hidden_by") or "") != "verify" or title in helpers:
+            continue
+        working = str(r.get("activity") or "") in _WORKING
+        out["helpers"].append(
+            _row(
+                "helper:%s" % title,
+                "helpers",
+                title,
+                title=title,
+                agent=str(r.get("program") or ""),
+                what="A verifier checking the work",
+                why=(
+                    "Checking now"
+                    if working
+                    else "It finished its check and is still open"
+                ),
+                can_start=False,
+            )
+        )
+    return [row for g in RUN_GROUPS for row in out[g]]
+
+
+def count_running(rows: Iterable[dict]) -> int:
+    """The page's number: the rows still going by themselves (a stopped row
+    stays on the page with Start again but is no longer counted)."""
+    return sum(1 for r in rows if r.get("state") == RUNNING)
+
+
+def stop_all_parts(rows: Iterable[dict]) -> dict:
+    """The numbers "Stop all" says, from the rows still going: ``{route,
+    working, schedules, sources, helpers, total}`` — the parts add up to
+    ``total``, the number on the button."""
+    parts = {"route": 0, "working": 0, "schedules": 0, "sources": 0, "helpers": 0}
+    for r in rows:
+        if r.get("state") != RUNNING:
+            continue
+        g = r.get("group")
+        if g == "starts":
+            rid = str(r.get("id") or "")
+            parts["sources" if rid in ("intake", "ideas") else "schedules"] += 1
+        elif g in parts:
+            parts[g] += 1
+    parts["total"] = sum(parts.values())
+    return parts
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return "%d %s" % (n, one if n == 1 else many)
+
+
+def stop_all_line(parts: dict) -> str:
+    """The confirm's sentence (SPEC §7.2): "4 routes stop where they are, and
+    an agent that is working on one pauses at the end of its turn. 2 agents
+    working with no route pause too. 2 schedules and 1 source stop starting
+    work. 1 helper closes." Parts that are 0 are left out."""
+    out: List[str] = []
+    if parts.get("route"):
+        out.append(
+            "%s where %s, and an agent that is working on one pauses at the end "
+            "of its turn."
+            % (
+                _plural(parts["route"], "route stops", "routes stop"),
+                "it is" if parts["route"] == 1 else "they are",
+            )
+        )
+    if parts.get("working"):
+        n = parts["working"]
+        verb = "pauses" if n == 1 else "pause"
+        out.append(
+            "%s with no route %s%s."
+            % (
+                _plural(n, "agent working", "agents working"),
+                verb,
+                " too" if parts.get("route") else "",
+            )
+        )
+    starts = []
+    if parts.get("schedules"):
+        starts.append(_plural(parts["schedules"], "schedule", "schedules"))
+    if parts.get("sources"):
+        starts.append(_plural(parts["sources"], "source", "sources"))
+    if starts:
+        n = parts.get("schedules", 0) + parts.get("sources", 0)
+        out.append(
+            "%s %s starting work."
+            % (" and ".join(starts), "stops" if n == 1 else "stop")
+        )
+    if parts.get("helpers"):
+        out.append("%s." % _plural(parts["helpers"], "helper closes", "helpers close"))
+    return " ".join(out)
+
+
+# ---- stopping and starting --------------------------------------------------------
+
+
+def _session_row(title: str) -> Optional[dict]:
+    return next((r for r in _snapshot() if r.get("title") == title), None)
+
+
+def _working(title: str) -> bool:
+    r = _session_row(title)
+    return bool(r) and str(r.get("activity") or "") in _WORKING
+
+
+async def _pause_now(title: str) -> bool:
+    """Pause ``title`` the way its Pause button does (``POST
+    /api/instances/{title}/pause``): the agent stops, its work and branch
+    stay. True when it is paused."""
+    from backend.web import server as srv
+
+    resp = await srv.instance_pause(title)
+    return 200 <= int(getattr(resp, "status_code", 500)) < 300
+
+
+async def pause_at_turn_end(title: str, now: Optional[float] = None) -> dict:
+    """Pause ``title`` at the end of its turn: at once when its agent is not
+    working, else marked so the turn's end pauses it (:func:`settle_pauses`,
+    ``session.turn_ended``). Returns the stopped entry."""
+    import asyncio
+
+    entry = await asyncio.to_thread(
+        mark_stopped,
+        "agent:%s" % title,
+        {"kind": "agent", "title": title, "pending": True},
+        now,
+    )
+    if not _working(title):
+        if await _pause_now(title):
+            entry = await asyncio.to_thread(
+                mark_stopped,
+                "agent:%s" % title,
+                {"kind": "agent", "title": title, "pending": False},
+                now,
+            )
+    return entry
+
+
+async def settle_pauses(now: Optional[float] = None) -> List[str]:
+    """Pause every session marked to pause at the end of its turn whose
+    agent is no longer working. Returns the titles paused. Never raises."""
+    import asyncio
+
+    done: List[str] = []
+    try:
+        stops = await asyncio.to_thread(load_stops, now)
+    except Exception:  # noqa: BLE001
+        return done
+    for rid, e in stops.items():
+        if not (rid.startswith("agent:") and e.get("pending")):
+            continue
+        title = str(e.get("title") or rid.partition(":")[2])
+        if _session_row(title) is None:
+            await asyncio.to_thread(unmark_stopped, rid)
+            continue
+        if _working(title):
+            continue
+        try:
+            if await _pause_now(title):
+                await asyncio.to_thread(mark_stopped, rid, dict(e, pending=False), now)
+                done.append(title)
+        except Exception:  # noqa: BLE001
+            continue
+    return done
+
+
+def _find_row(rid: str, rows: Optional[List[dict]] = None) -> Optional[dict]:
+    rows = running_rows() if rows is None else rows
+    return next((r for r in rows if r.get("id") == rid), None)
+
+
+def _set_template_paused(key: str, paused: bool) -> None:
+    from backend.web.addons import templates
+    from backend.web.core import template_schedule as ts
+
+    tpl = next(
+        (t for t in templates.list_templates() if ts._key(t.get("name")) == key), None
+    )
+    if tpl is None or not isinstance(tpl.get("schedule"), dict):
+        raise RunError("not_found", 404, "no schedule called %s" % key)
+    sched = dict(tpl["schedule"])
+    if paused:
+        sched["paused"] = True
+    else:
+        sched.pop("paused", None)
+    templates.save_template(dict(tpl, schedule=sched))
+
+
+def _set_plan_paused(plan_id: str, paused: bool) -> None:
+    from backend.web.core import flights as _fl
+
+    plan = _fl.get_plan(plan_id)
+    if plan is None:
+        raise RunError("not_found", 404, "no saved route %s" % plan_id)
+    trig = dict(plan.get("trigger") or {}, paused=paused)
+    _fl.save_plan(dict(plan, trigger=trig))
+
+
+def _set_ideas(on: bool) -> None:
+    from backend.web.core import idea_backlog
+
+    idea_backlog.put_settings({"auto": on})
+
+
+async def _set_intake(on: bool) -> None:
+    """The ticket pipeline's Auto-start, switched the way Incoming's own
+    switch does (addons.ticket_ingestion ``POST /api/mindflock/start|stop``)."""
+    from backend.web.addons import ticket_ingestion
+
+    ok, why = await ticket_ingestion.switch_tickets(on)
+    if not ok:
+        raise RunError("refused", 409, why or "the ticket pipeline didn't switch")
+
+
+async def stop_row(
+    rid: str, now: Optional[float] = None, rows: Optional[List[dict]] = None
+) -> dict:
+    """Stop one row (this computer's id). Returns ``{"row", "undo"?}`` —
+    ``undo`` true when Start again in the next 10 s puts it back exactly
+    (a route at the same stop). Raises :class:`RunError`."""
+    import asyncio
+
+    from backend.web.core import flight_driver as _driver
+    from backend.web.core import flights as _fl
+
+    now = time.time() if now is None else now
+    row = await asyncio.to_thread(_find_row, rid, rows)
+    if row is None:
+        raise RunError("not_found", 404, "nothing on the list is called %s" % rid)
+    if row.get("state") == STOPPED:
+        return {"row": row}
+    kind, _, key = rid.partition(":")
+    if kind == "route":
+        title = str(row.get("title") or key)
+        if row.get("flight"):
+            f = _fl.get(str(row["flight"]))
+            where = route_where(f) if f else ""
+            try:
+                await asyncio.to_thread(_driver.operate, str(row["flight"]), "cancel")
+            except _fl.FlightError as err:
+                raise RunError(err.error, err.status, err.detail or err.error)
+            entry = {
+                "kind": "route",
+                "title": title,
+                "flight": str(row["flight"]),
+                "route": row.get("name") or "",
+                "where": where.split(" · ")[-1] if where else "",
+            }
+        else:
+            from backend.web.core import lanes as _lanes
+
+            lane = str(row.get("lane") or "")
+            await asyncio.to_thread(_lanes.set_lane, title, "leave")
+            entry = {
+                "kind": "route",
+                "title": title,
+                "lane": lane,
+                "route": row.get("name") or "",
+                "where": "",
+            }
+        await asyncio.to_thread(mark_stopped, rid, entry, now)
+        return {"row": dict(row, state=STOPPED, next=""), "undo": True}
+    if kind == "agent":
+        title = str(row.get("title") or key)
+        await pause_at_turn_end(title, now)
+    elif kind == "template":
+        await asyncio.to_thread(_set_template_paused, key, True)
+        await asyncio.to_thread(mark_stopped, rid, {"kind": "template"}, now)
+    elif kind == "plan":
+        try:
+            await asyncio.to_thread(_set_plan_paused, key, True)
+        except (_fl.PlanError, _fl.FlightError) as err:
+            raise RunError("refused", 409, str(err))
+        await asyncio.to_thread(mark_stopped, rid, {"kind": "plan"}, now)
+    elif rid == "intake":
+        await _set_intake(False)
+        await asyncio.to_thread(mark_stopped, rid, {"kind": "intake"}, now)
+    elif rid == "ideas":
+        await asyncio.to_thread(_set_ideas, False)
+        await asyncio.to_thread(mark_stopped, rid, {"kind": "ideas"}, now)
+    elif kind == "helper":
+        from backend.web.core import session_end
+
+        from backend.web import server as srv
+
+        title = str(row.get("title") or key)
+        try:
+            await asyncio.to_thread(
+                # Kept in Recently closed: its work and branch stay.
+                lambda: session_end.end_session(srv.ENGINE, title, wipe=False)
+            )
+        except Exception as err:  # noqa: BLE001 — said, not a 500
+            raise RunError("refused", 409, "couldn't close %s: %s" % (title, err))
+        return {"row": dict(row, state=STOPPED, what="Closed")}
+    else:
+        raise RunError("not_found", 404, "nothing on the list is called %s" % rid)
+    fresh = await asyncio.to_thread(_find_row, rid)
+    return {"row": fresh or dict(row, state=STOPPED)}
+
+
+async def start_row(rid: str, resume=None, now: Optional[float] = None) -> dict:
+    """Start one stopped row again (this computer's id). ``resume``: an
+    async ``title -> response`` that resumes a paused session the way its
+    Resume button does (the route passes the person's request through, so
+    a low-memory confirm still applies). Raises :class:`RunError`."""
+    import asyncio
+
+    from backend.web.core import flight_driver as _driver
+    from backend.web.core import flights as _fl
+
+    kind, _, key = rid.partition(":")
+    stops = await asyncio.to_thread(load_stops, now)
+    entry = stops.get(rid) or {}
+    if kind == "route":
+        title = str(entry.get("title") or key)
+        paused = stops.get("agent:%s" % title)
+        if paused and not paused.get("pending") and resume is not None:
+            await _resume(title, resume)
+            await asyncio.to_thread(unmark_stopped, "agent:%s" % title)
+        elif paused:
+            await asyncio.to_thread(unmark_stopped, "agent:%s" % title)
+        if entry.get("flight"):
+            try:
+                await _driver.again(
+                    str(entry["flight"]), {"title": title, "at": _fl.RESUME}
+                )
+            except (_fl.FlightError, _fl.PlanError) as err:
+                raise RunError(
+                    getattr(err, "error", "refused"),
+                    int(getattr(err, "status", 409) or 409),
+                    getattr(err, "detail", "") or str(err),
+                )
+        elif entry.get("lane"):
+            from backend.web.core import lanes as _lanes
+
+            await asyncio.to_thread(_lanes.set_lane, title, str(entry["lane"]))
+        else:
+            raise RunError(
+                "not_stopped", 409, "%s wasn't taken off a route here" % title
+            )
+    elif kind == "agent":
+        title = str(entry.get("title") or key)
+        if entry and not entry.get("pending") and resume is not None:
+            await _resume(title, resume)
+    elif kind == "template":
+        await asyncio.to_thread(_set_template_paused, key, False)
+    elif kind == "plan":
+        try:
+            await asyncio.to_thread(_set_plan_paused, key, False)
+        except (_fl.PlanError, _fl.FlightError) as err:
+            raise RunError("refused", 409, str(err))
+    elif rid == "intake":
+        await _set_intake(True)
+    elif rid == "ideas":
+        await asyncio.to_thread(_set_ideas, True)
+    else:
+        raise RunError("not_found", 404, "nothing to start again called %s" % rid)
+    await asyncio.to_thread(unmark_stopped, rid)
+    fresh = await asyncio.to_thread(_find_row, rid)
+    return {"row": fresh}
+
+
+async def _resume(title: str, resume) -> None:
+    resp = await resume(title)
+    status = int(getattr(resp, "status_code", 200))
+    if not 200 <= status < 300:
+        detail = ""
+        try:
+            import json as _json
+
+            body = _json.loads(bytes(resp.body).decode("utf-8"))
+            detail = str(body.get("error") or body.get("detail") or "")
+        except Exception:  # noqa: BLE001
+            pass
+        raise RunError("not_resumed", status, detail or "%s didn't start again" % title)
+
+
+async def stop_all(now: Optional[float] = None) -> dict:
+    """Stop every row still going on this computer, and pause every agent
+    that is working (a route's included) at the end of its turn: afterwards
+    no agent is working. → ``{"parts", "line", "failed": [{id, detail}]}``."""
+    import asyncio
+
+    now = time.time() if now is None else now
+    rows = await asyncio.to_thread(running_rows, now)
+    parts = stop_all_parts(rows)
+    failed: List[dict] = []
+    for row in rows:
+        if row.get("state") != RUNNING:
+            continue
+        try:
+            await stop_row(str(row["id"]), now, rows)
+        except RunError as err:
+            failed.append({"id": row["id"], "detail": err.detail})
+        except Exception as err:  # noqa: BLE001 — the rest still stop
+            failed.append({"id": row["id"], "detail": str(err) or type(err).__name__})
+    # An agent working on a route keeps its turn after the route ends: it
+    # pauses at the end of that turn too, so no agent is left working.
+    for row in rows:
+        if (
+            row.get("group") == "route"
+            and row.get("title")
+            and _working(str(row["title"]))
+        ):
+            try:
+                await pause_at_turn_end(str(row["title"]), now)
+            except Exception as err:  # noqa: BLE001
+                failed.append({"id": row["id"], "detail": str(err)})
+    return {"parts": parts, "line": stop_all_line(parts), "failed": failed}
+
+
+# ---- this computer and the others ----------------------------------------------------
+
+
+async def all_rows(now: Optional[float] = None) -> List[dict]:
+    """This computer's rows, then each fleet member's (``GET
+    /api/unattended/running?mine=1`` there), their ids ``<device>::<id>`` and
+    their ``device`` set. A device that doesn't answer is left out."""
+    import asyncio
+
+    rows = await asyncio.to_thread(running_rows, now)
+    try:
+        from backend.web.core import remote
+
+        devices = list(remote.fleet_devices())
+    except Exception:  # noqa: BLE001
+        return rows
+
+    async def _one(dev: dict) -> List[dict]:
+        key = str(dev.get("key") or "")
+        try:
+            status, body = await remote.get_json(
+                dev, "/api/unattended/running?mine=1", timeout=3.0
+            )
+        except Exception:  # noqa: BLE001
+            return []
+        if status != 200 or not isinstance(body, dict):
+            return []
+        name = str(body.get("device") or dev.get("name") or key)
+        out = []
+        for r in body.get("rows") or []:
+            if isinstance(r, dict) and r.get("id"):
+                out.append(
+                    dict(
+                        r,
+                        id=remote_key(key, str(r["id"])),
+                        device=key,
+                        device_name=name,
+                    )
+                )
+        return out
+
+    for got in await asyncio.gather(*(_one(d) for d in devices)):
+        rows += got
+    return rows
+
+
+_ROW_ID = re.compile(
+    r"^(?:(?:route|agent|helper|template|plan):.{1,300}|intake|ideas)$"
+)
+
+
+def split_row_id(rid: str) -> Tuple[str, str]:
+    """``(device, its own id)`` for a row on another computer
+    (``<device>::<id>``), ``("", rid)`` for one of this computer's."""
+    head, sep, tail = str(rid or "").partition("::")
+    if sep and head and _ROW_ID.match(tail):
+        return head, tail
+    return "", rid
+
+
+async def relay(device: str, path: str) -> Tuple[int, dict]:
+    """POST ``path`` on fleet member ``device`` → ``(status, body)``; 502
+    when it can't be reached."""
+    try:
+        from backend.web.core import remote
+
+        dev = next(
+            (d for d in remote.fleet_devices() if str(d.get("key") or "") == device),
+            None,
+        )
+        if dev is None:
+            return 404, {
+                "error": "unknown_device",
+                "detail": "no computer called %s" % device,
+            }
+        status, body = await remote.post_json(dev, path, {}, timeout=8.0)
+        return int(status), body if isinstance(body, dict) else {}
+    except Exception as err:  # noqa: BLE001
+        return 502, {"error": "unreachable", "detail": str(err) or "it didn't answer"}

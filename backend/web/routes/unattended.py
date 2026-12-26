@@ -13,7 +13,24 @@
   now — a missed or refused schedule's template (a new session) or saved
   route (a new flight), started as the person's own; the item clears. 409
   ``{"error", "detail"}`` when the item has nothing to run (a route's stop:
-  Retry it), or the start was refused (its own words).
+  run it again there), or the start was refused (its own words).
+
+Routes › Running by itself (SPEC §7.2; ``core.unattended`` "Running by
+itself"): everything that works or starts without the person.
+
+* ``GET /api/unattended/running`` → ``{"rows": [Row], "count", "parts",
+  "line", "device"}``: this computer's rows and every fleet member's (their
+  ids ``<device>::<id>``); ``?mine=1`` only this computer's (what the
+  others ask). ``count`` is the rows still going by themselves; ``parts``
+  and ``line`` what Stop all says.
+* ``POST /api/unattended/running/{id}/stop`` → ``{"row", "undo"?}``: End
+  route / Pause / Stop / Close on one row; a row on another computer is
+  relayed to it.
+* ``POST /api/unattended/running/{id}/start`` → ``{"row"}``: Start again
+  (and the 10 s Undo of End route).
+* ``POST /api/unattended/running/stop-all`` → ``{"parts", "line",
+  "failed"}``: every row here and on each fleet member; every working agent
+  pauses at the end of its turn.
 
 A guest link gets 403. Routes only translate HTTP into core calls.
 """
@@ -51,6 +68,104 @@ def unattended_list(request: Request) -> JSONResponse:
         mine=q.get("mine") in ("1", "true"),
     )
     return JSONResponse({"items": items, "device": _un.this_device()})
+
+
+@router.get("/api/unattended/running")
+async def running_list(request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    if request.query_params.get("mine") in ("1", "true"):
+        rows = await asyncio.to_thread(_un.running_rows)
+    else:
+        rows = await _un.all_rows()
+    parts = _un.stop_all_parts(rows)
+    return JSONResponse(
+        {
+            "rows": rows,
+            "count": _un.count_running(rows),
+            "parts": parts,
+            "line": _un.stop_all_line(parts),
+            "device": _un.this_device(),
+        }
+    )
+
+
+@router.post("/api/unattended/running/stop-all")
+async def running_stop_all(request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    out = await _un.stop_all()
+    if request.query_params.get("mine") not in ("1", "true"):
+        try:
+            from backend.web.core import remote
+
+            devices = [str(d.get("key") or "") for d in remote.fleet_devices()]
+        except Exception:  # noqa: BLE001
+            devices = []
+        for dev in devices:
+            status, body = await _un.relay(
+                dev, "/api/unattended/running/stop-all?mine=1"
+            )
+            if not 200 <= status < 300:
+                out["failed"].append(
+                    {"id": dev, "detail": str(body.get("detail") or "it didn't answer")}
+                )
+                continue
+            for k, v in (body.get("parts") or {}).items():
+                if isinstance(v, int):
+                    out["parts"][k] = out["parts"].get(k, 0) + v
+            out["failed"] += [
+                dict(f, id="%s::%s" % (dev, f.get("id") or ""))
+                for f in body.get("failed") or []
+                if isinstance(f, dict)
+            ]
+        out["line"] = _un.stop_all_line(out["parts"])
+    return JSONResponse(out)
+
+
+async def _running_act(rid: str, verb: str, request: Request) -> JSONResponse:
+    from urllib.parse import quote
+
+    device, own = _un.split_row_id(rid)
+    if device:
+        status, body = await _un.relay(
+            device, "/api/unattended/running/%s/%s" % (quote(own, safe=":"), verb)
+        )
+        if isinstance(body.get("row"), dict):
+            body["row"] = dict(body["row"], id=rid, device=device)
+        return JSONResponse(body, status_code=status)
+    try:
+        if verb == "stop":
+            out = await _un.stop_row(rid)
+        else:
+            from backend.web import server as srv
+
+            out = await _un.start_row(
+                rid, resume=lambda title: srv.instance_resume(title, request)
+            )
+    except _un.RunError as err:
+        return JSONResponse(
+            {"error": err.error, "detail": err.detail}, status_code=err.status
+        )
+    return JSONResponse(out)
+
+
+@router.post("/api/unattended/running/{rid:path}/stop")
+async def running_stop(rid: str, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    return await _running_act(rid, "stop", request)
+
+
+@router.post("/api/unattended/running/{rid:path}/start")
+async def running_start(rid: str, request: Request) -> JSONResponse:
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    return await _running_act(rid, "start", request)
 
 
 @router.post("/api/unattended/{key:path}/dismiss")
@@ -112,7 +227,7 @@ async def unattended_run(key: str, request: Request) -> JSONResponse:
         return JSONResponse(
             {
                 "error": "nothing_to_run",
-                "detail": "This one isn't a schedule to run again — open it and Retry its stop",
+                "detail": "This one isn't a schedule to run again — open it and run its stop again",
             },
             status_code=409,
         )

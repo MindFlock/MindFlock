@@ -1052,6 +1052,67 @@ class TicketIngestionController:
         }
 
 
+NO_REPO = (
+    "No repo to ingest into — add a Repo URL to a ticketing source "
+    "(Incoming work → Tickets)"
+)
+
+
+async def _tickets_on(ctrl: "TicketIngestionController") -> bool:
+    """Switch the TICKET half on (``POST /api/mindflock/start``). A pipeline
+    we own that is already running (e.g. PR-review-only) is bounced so it
+    picks the ticket loops up; otherwise one is started."""
+    was_on = _desired_running()
+    # Record BEFORE acting: the (re)started pipeline reads the toggle at
+    # boot, so it must already say "on".
+    _record_desired_running(True)
+    ctrl.forget_status()
+    if ctrl._own_running():
+        # Already on and running -> idempotent no-op (don't bounce a healthy
+        # pipeline for a double-click).
+        return await asyncio.to_thread(ctrl.restart) if not was_on else False
+    return await asyncio.to_thread(ctrl.start)
+
+
+async def _tickets_off(ctrl: "TicketIngestionController") -> bool:
+    """Switch the TICKET half off (``POST /api/mindflock/stop``). When PR
+    review or issue handling is still on, the process keeps running — it is
+    bounced into a tickets-off mode instead of being stopped."""
+    _record_desired_running(False)
+    ctrl.forget_status()
+    if ctrl._own_running() and (_pr_review_enabled() or _issue_handling_enabled()):
+        return await asyncio.to_thread(ctrl.restart)
+    return await asyncio.to_thread(ctrl.stop)
+
+
+async def switch_tickets(on: bool) -> tuple:
+    """Routes › Running by itself's Stop / Start again on the ticket
+    pipeline's Auto-start (core.unattended): the same switch as Incoming's
+    own. → ``(ok, why)``; never raises."""
+    try:
+        from backend.web import server as srv
+
+        addon = next(
+            (
+                a
+                for a in srv.ADDONS
+                if isinstance(getattr(a, "ctrl", None), TicketIngestionController)
+            ),
+            None,
+        )
+        if addon is None:
+            if on:
+                return False, "the ticket pipeline isn't loaded on this computer"
+            _record_desired_running(False)
+            return True, ""
+        if on and not _ingestion_repo_available():
+            return False, NO_REPO
+        await (_tickets_on(addon.ctrl) if on else _tickets_off(addon.ctrl))
+        return True, ""
+    except Exception as err:  # noqa: BLE001
+        return False, str(err) or type(err).__name__
+
+
 class TicketIngestionAddon(Addon):
     # id stays "mindflock" so the API route prefix (/api/mindflock) and the existing
     # frontend bar wiring are unchanged (no functional change); the user-facing
@@ -1231,27 +1292,9 @@ class TicketIngestionAddon(Addon):
             running (e.g. PR-review-only) is bounced so it picks the ticket
             loops up; otherwise one is started."""
             if not _ingestion_repo_available():
-                return JSONResponse(
-                    {
-                        "error": "No repo to ingest into — add a Repo URL to a "
-                        "ticketing source (Incoming work → Tickets)"
-                    },
-                    status_code=400,
-                )
-            was_on = _desired_running()
-            # Record BEFORE acting: the (re)started pipeline reads the toggle
-            # at boot, so it must already say "on".
-            _record_desired_running(True)
-            ctrl.forget_status()
+                return JSONResponse({"error": NO_REPO}, status_code=400)
             try:
-                if ctrl._own_running():
-                    # Already on and running -> idempotent no-op (don't bounce
-                    # a healthy pipeline for a double-click).
-                    started = (
-                        await asyncio.to_thread(ctrl.restart) if not was_on else False
-                    )
-                else:
-                    started = await asyncio.to_thread(ctrl.start)
+                started = await _tickets_on(ctrl)
             except Exception as err:  # noqa: BLE001
                 return JSONResponse({"error": str(err)}, status_code=500)
             return JSONResponse({"started": started, **ctrl.status()})
@@ -1261,15 +1304,8 @@ class TicketIngestionAddon(Addon):
             """Switch the TICKET half off. When PR review or issue handling is
             still on, the process keeps running — it is bounced into a
             tickets-off mode instead of being stopped."""
-            _record_desired_running(False)
-            ctrl.forget_status()
             try:
-                if ctrl._own_running() and (
-                    _pr_review_enabled() or _issue_handling_enabled()
-                ):
-                    stopped = await asyncio.to_thread(ctrl.restart)
-                else:
-                    stopped = await asyncio.to_thread(ctrl.stop)
+                stopped = await _tickets_off(ctrl)
             except Exception as err:  # noqa: BLE001
                 return JSONResponse({"error": str(err)}, status_code=500)
             return JSONResponse({"stopped": stopped, **ctrl.status()})
