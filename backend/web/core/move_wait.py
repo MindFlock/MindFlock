@@ -45,8 +45,18 @@ kept through rename (core.rename_stores), sleep and restart (a file).
 pinned session — a person's, the memory and CPU ladder's, every automatic
 placement — with ``stays: "you pinned it"``. Pinning drops a waiting move.
 
+**Coming back** (T-110, SPEC §13.1 "Coming back"): what happens to the
+sessions the ladder moved away for memory or CPU once this computer has been
+fine (memory and CPU ok) for :data:`OK_FOR_S`: ``auto`` brings them back by
+itself, one at a time (the handoff's own undo, which waits for each one's
+pause there); ``ask`` (the default) puts a quiet "↩ Bring back" on each
+one's row; ``never`` leaves them. A session a person moved by hand is never
+brought back by itself (only an automatic move counts), and a person's own
+move is left alone for an hour by the handoff's "moved in the last hour".
+
 The store: ``<config dir>/move_wait.json`` (``$MINDFLOCK_MOVE_WAIT_FILE``):
-``{"v": 1, "waits": {title: {...}}, "pins": {title: {"at", "created"}}}``.
+``{"v": 1, "waits": {title: {...}}, "pins": {title: {"at", "created"}},
+"come_back": "auto" | "ask" | "never"}``.
 """
 
 from __future__ import annotations
@@ -70,6 +80,12 @@ UNFIT_GRACE_S = 60.0
 MAX_RUNNING = 2
 #: A failed move's line goes at the session's next change, or after this.
 FAILED_TTL = 6 * 3600.0
+#: Coming back: this computer has been fine this long first.
+OK_FOR_S = 15 * 60.0
+COME_BACK_MODES = ("auto", "ask", "never")
+COME_BACK_DEFAULT = "ask"
+#: An automatic bring-back that did not happen is tried again after this.
+COME_BACK_RETRY_S = 30 * 60.0
 
 #: Refusals that mean "not now" (a turn, a question, a switch, typed text,
 #: another move or a restart's settling, a running stop, its agent not up
@@ -143,6 +159,9 @@ def _load() -> Dict[str, Any]:
             for t, r in (pins.items() if isinstance(pins, dict) else [])
             if isinstance(r, dict)
         }
+        mode = str(got.get("come_back") or "") if isinstance(got, dict) else ""
+        if mode in COME_BACK_MODES:
+            _STATE["come_back"] = mode
         cut = False
         for rec in _STATE["waits"].values():
             if rec.get("stage") == "moving":
@@ -167,15 +186,14 @@ def _persist() -> None:
         os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
         tmp = p + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(
-                {
-                    "v": 1,
-                    "waits": _STATE.get("waits", {}),
-                    "pins": _STATE.get("pins", {}),
-                },
-                f,
-                indent=1,
-            )
+            doc = {
+                "v": 1,
+                "waits": _STATE.get("waits", {}),
+                "pins": _STATE.get("pins", {}),
+            }
+            if _STATE.get("come_back"):
+                doc["come_back"] = _STATE["come_back"]
+            json.dump(doc, f, indent=1)
         os.replace(tmp, p)
     except Exception:  # noqa: BLE001
         pass
@@ -828,14 +846,169 @@ async def loop() -> None:
         except Exception:  # noqa: BLE001
             pass
         try:
+            come_back_tick()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             await asyncio.wait_for(ev.wait(), timeout=TICK_S)
         except asyncio.TimeoutError:
             pass
         ev.clear()
 
 
+# --------------------------------------------------------------------------- #
+# coming back
+# --------------------------------------------------------------------------- #
+#: move id → when an automatic bring-back of it was last tried.
+_CAME_TRIED: Dict[str, float] = {}
+_COMING: Dict[str, Any] = {"task": None}
+
+
+def come_back_mode() -> str:
+    """``auto`` / ``ask`` (unset) / ``never``."""
+    with _LOCK:
+        mode = str(_load().get("come_back") or "")
+    return mode if mode in COME_BACK_MODES else COME_BACK_DEFAULT
+
+
+def set_come_back(mode: str) -> str:
+    """Set Coming back → the mode now. Raises :class:`Refusal` for another
+    word."""
+    mode = str(mode or "").strip().lower()
+    if mode not in COME_BACK_MODES:
+        raise Refusal(
+            400, "bad_mode", "Coming back is one of %s" % ", ".join(COME_BACK_MODES)
+        )
+    with _LOCK:
+        _load()["come_back"] = mode
+        _persist()
+    if mode == "auto":
+        kick()
+    return mode
+
+
+def ok_seconds(now: Optional[float] = None) -> Optional[float]:
+    """How long this computer has been fine (memory and CPU ok), from the
+    episode tracker (core.memory_episode): 0 while it is short; the time
+    since the last episode ended when none is open; None when it never ran
+    short (nothing was moved for it). Never raises."""
+    now = time.time() if now is None else now
+    try:
+        from backend.web.core import memory_episode as _ep
+
+        eps = _ep.EPISODES
+        eps.load()
+        with eps._lock:
+            open_ = eps.open
+            since = eps.ok_since
+            short = any(eps.short.values())
+            ended = [
+                float(c.get("ended") or 0)
+                for c in (eps.closed or [])
+                if isinstance(c, dict) and c.get("ended")
+            ]
+        if open_ is not None:
+            if since is None or short:
+                return 0.0
+            return max(0.0, now - float(since))
+        if not ended:
+            return None
+        return max(0.0, now - max(ended))
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _remote_titles() -> set:
+    try:
+        from backend.web.core import remote as _remote
+
+        return {str(r.get("title") or "") for r in _remote.merged_instances()}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def come_back_moves() -> List[Dict[str, Any]]:
+    """The sessions the ladder moved away from here (an automatic move,
+    done) that still live on the other computer, newest first."""
+    there = _remote_titles()
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    try:
+        moves = _hd().moves()
+    except Exception:  # noqa: BLE001
+        moves = []
+    for m in moves:
+        if m.get("state") != "done" or not m.get("auto") or not m.get("id"):
+            continue
+        ns = str(m.get("namespaced") or "")
+        if not ns or ns not in there or ns in seen:
+            continue
+        seen.add(ns)
+        out.append(
+            {
+                "id": m["id"],
+                "title": m.get("title"),
+                "device": m.get("device"),
+                "namespaced": ns,
+                "remote_title": m.get("remote_title"),
+                "finished": m.get("finished"),
+            }
+        )
+    return out
+
+
+def come_back_state(now: Optional[float] = None) -> Dict[str, Any]:
+    """``{mode, ok, ok_for, moves}``: Coming back's mode, whether this
+    computer has been fine for :data:`OK_FOR_S` (``ok_for`` seconds, null =
+    it never ran short), and the sessions moved away for it that may come
+    back (only while ``ok``)."""
+    now = time.time() if now is None else now
+    ok_for = ok_seconds(now)
+    ok = ok_for is None or ok_for >= OK_FOR_S
+    return {
+        "mode": come_back_mode(),
+        "ok": ok,
+        "ok_for": ok_for,
+        "moves": come_back_moves() if ok else [],
+    }
+
+
+def come_back_tick(now: Optional[float] = None) -> Optional[str]:
+    """Coming back: Automatically. Once this computer has been fine for
+    :data:`OK_FOR_S`, start bringing back ONE session the ladder moved away
+    (the handoff's undo; the next waits until it ended) → its move id, or
+    None. A try that did not bring it back is tried again after
+    :data:`COME_BACK_RETRY_S`."""
+    now = time.time() if now is None else now
+    if come_back_mode() != "auto":
+        return None
+    task = _COMING.get("task")
+    if task is not None and not task.done():
+        return None
+    st = come_back_state(now)
+    if not st["ok"]:
+        return None
+    for m in reversed(st["moves"]):  # the oldest first
+        mid = str(m["id"])
+        if now - _CAME_TRIED.get(mid, 0.0) < COME_BACK_RETRY_S:
+            continue
+        _CAME_TRIED[mid] = now
+        _COMING["task"] = asyncio.get_running_loop().create_task(_bring_back(mid))
+        return mid
+    return None
+
+
+async def _bring_back(mid: str) -> None:
+    try:
+        await _hd().undo(mid)
+    except Exception:  # noqa: BLE001 — tried again later
+        pass
+
+
 def _reset_for_tests() -> None:
     global _LOADED
+    _CAME_TRIED.clear()
+    _COMING["task"] = None
     with _LOCK:
         _STATE.clear()
         _LOADED = False

@@ -168,6 +168,7 @@ __all__ = [
     "drain_once",
     "status",
     "person_refusal",
+    "elsewhere",
     "budget",
     "learned_cost",
     "capacity",
@@ -1303,6 +1304,30 @@ def person_refusal(verdict: dict) -> Optional[dict]:
         "live": a.get("live"),
         "memory": snap,
     }
+
+
+def elsewhere(payload: Optional[dict] = None) -> Optional[dict]:
+    """Where a person's new session could start instead while this computer
+    is short (SPEC §13.1 step 1, round 5 OD-64): the computer placement picks
+    for it among those that take sessions, held to the same target rules as
+    a move made unasked (switched on under Can take sessions, memory ok,
+    room, not on battery, an account with room) → ``{"device", "label"}``,
+    or None (one computer, none qualifies, or this one wins anyway). The New
+    session dialog presets its Where chip to it instead of asking. Blocking
+    (a git config read for the repo key); never raises."""
+    try:
+        from backend.web.core import placement as _placement
+
+        cands = _placement.candidates()
+        if _placement.reachable_count(cands) < 2:
+            return None
+        needs = dict(_placement.task_for(dict(payload or {}), cands), automatic=True)
+        d = _placement.decide(needs, cands)
+        if not d or d.get("here") or d.get("blocked") or not d.get("device"):
+            return None
+        return {"device": str(d["device"]), "label": str(d.get("label") or d["device"])}
+    except Exception:  # noqa: BLE001 — a suggestion never blocks the answer
+        return None
 
 
 # --------------------------------------------------------------------------- #

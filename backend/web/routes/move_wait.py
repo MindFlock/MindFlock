@@ -13,6 +13,9 @@ pause, and "Never move this one" (core.move_wait; SPEC §13.1.1, T-188).
 * ``POST /api/instances/{title}/never-move`` — ``{pinned: bool}`` → 200
   ``{"move": row}``.
 * ``GET  /api/placement/waiting`` → ``{"waits": {title: wait}}``.
+* ``GET  /api/placement/come-back`` → ``{mode, ok, ok_for, moves}`` (T-110:
+  Coming back, and the sessions the ladder moved away that may come back);
+  ``PUT`` ``{mode: "auto" | "ask" | "never"}`` → the same.
 
 All of it is for this device's own UI and agents (never a guest link, never
 over the device link). ``unchecked_ok`` counts only from the person here.
@@ -115,3 +118,21 @@ async def post_pin(title: str, request: Request) -> JSONResponse:
 @router.get("/api/placement/waiting")
 async def get_waiting() -> JSONResponse:
     return JSONResponse({"waits": await asyncio.to_thread(_move_wait.waits)})
+
+
+@router.get("/api/placement/come-back")
+async def get_come_back() -> JSONResponse:
+    return JSONResponse(await asyncio.to_thread(_move_wait.come_back_state))
+
+
+@router.put("/api/placement/come-back")
+async def put_come_back(request: Request) -> JSONResponse:
+    refused = _moves._refusal(request)
+    if refused is not None:
+        return refused
+    body = await _moves._body(request)
+    try:
+        await asyncio.to_thread(_move_wait.set_come_back, str(body.get("mode") or ""))
+    except Refusal as r:
+        return JSONResponse(r.body(), status_code=r.status)
+    return JSONResponse(await asyncio.to_thread(_move_wait.come_back_state))

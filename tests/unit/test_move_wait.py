@@ -550,3 +550,140 @@ class TestRoutes:
         assert r.status_code == 400 and r.json()["code"] == "no_device"
         r = c.post("/api/instances/ghost/move-to", json={"device": "mini"})
         assert r.status_code == 404
+
+
+# --------------------------------------------------------------------------- #
+# Coming back (T-110)
+# --------------------------------------------------------------------------- #
+class _Eps:
+    """core.memory_episode.EPISODES as Coming back reads it."""
+
+    def __init__(self, open_=None, ok_since=None, short=None, closed=()):
+        import threading
+
+        self._lock = threading.RLock()
+        self.open, self.ok_since = open_, ok_since
+        self.short = dict(short or {})
+        self.closed = list(closed)
+
+    def load(self):
+        pass
+
+
+@pytest.fixture
+def back(w, monkeypatch):
+    from backend.web.core import memory_episode as Ep
+    from backend.web.core import remote as Rm
+
+    state = SimpleNamespace(
+        eps=_Eps(closed=[{"ended": 1000.0}]),
+        there=["mini::docs", "mini::api", "mini::mine"],
+        undone=[],
+        moves=[
+            {"id": "m3", "title": "mine", "state": "done", "auto": False, "namespaced": "mini::mine", "device": "mini"},
+            {"id": "m2", "title": "docs", "state": "done", "auto": True, "namespaced": "mini::docs", "device": "mini"},
+            {"id": "m1", "title": "api", "state": "done", "auto": True, "namespaced": "mini::api", "device": "mini"},
+            {"id": "m0", "title": "gone", "state": "done", "auto": True, "namespaced": "mini::gone", "device": "mini"},
+            {"id": "mx", "title": "x", "state": "rolled_back", "auto": True, "namespaced": "mini::x"},
+        ],
+    )
+    monkeypatch.setattr(Ep, "EPISODES", state.eps)
+    monkeypatch.setattr(Rm, "merged_instances", lambda: [{"title": t} for t in state.there])
+    monkeypatch.setattr(Hd, "moves", lambda: list(state.moves))
+
+    async def undo(mid, **kw):
+        state.undone.append(mid)
+        return {"ok": True}
+
+    monkeypatch.setattr(Hd, "undo", undo)
+    return state
+
+
+def test_coming_back_is_ask_me_by_default_and_kept(w):
+    assert MW.come_back_mode() == "ask"
+    assert MW.set_come_back("auto") == "auto"
+    MW._reset_for_tests()
+    assert MW.come_back_mode() == "auto"
+    assert w.file()["come_back"] == "auto"
+    with pytest.raises(Refusal):
+        MW.set_come_back("sometimes")
+
+
+def test_ok_for_reads_the_episodes(back):
+    assert MW.ok_seconds(now=1000.0 + 600) == 600
+    back.eps.open = {"id": "e"}
+    assert MW.ok_seconds(now=5000.0) == 0.0  # short now
+    back.eps.ok_since, back.eps.short = 4000.0, {}
+    assert MW.ok_seconds(now=5000.0) == 1000.0  # easing, not closed yet
+    back.eps.short = {"cpu": True}
+    assert MW.ok_seconds(now=5000.0) == 0.0
+    assert MW.ok_seconds.__doc__
+    none = _Eps()
+    import backend.web.core.memory_episode as Ep
+
+    Ep.EPISODES = none  # restored by monkeypatch at teardown
+    assert MW.ok_seconds(now=5000.0) is None
+
+
+def test_only_the_ladders_moves_that_still_live_there_may_come_back(back):
+    st = MW.come_back_state(now=1000.0 + MW.OK_FOR_S + 1)
+    assert st["ok"] is True and st["mode"] == "ask"
+    assert [m["id"] for m in st["moves"]] == ["m2", "m1"]
+    # Not fine for 15 minutes yet: nothing offered.
+    st = MW.come_back_state(now=1000.0 + MW.OK_FOR_S - 1)
+    assert st["ok"] is False and st["moves"] == []
+
+
+def test_automatically_brings_back_one_at_a_time_never_a_hand_move(w, back):
+    MW.set_come_back("auto")
+    now = 1000.0 + MW.OK_FOR_S + 1
+
+    async def go():
+        got = [MW.come_back_tick(now=now)]
+        got.append(MW.come_back_tick(now=now))  # one at a time
+        await MW._COMING["task"]
+        got.append(MW.come_back_tick(now=now))
+        await MW._COMING["task"]
+        got.append(MW.come_back_tick(now=now))  # m1, m2 tried; mine is by hand
+        got.append(MW.come_back_tick(now=now + MW.COME_BACK_RETRY_S + 1))
+        await MW._COMING["task"]
+        return got
+
+    got = run(go())
+    assert got == ["m1", None, "m2", None, "m1"]
+    assert back.undone == ["m1", "m2", "m1"]
+    assert "m3" not in back.undone
+
+
+def test_ask_me_and_never_bring_nothing_back_by_themselves(w, back):
+    now = 1000.0 + MW.OK_FOR_S + 1
+    for mode in ("ask", "never"):
+        MW.set_come_back(mode)
+        assert run(_async(MW.come_back_tick, now=now)) is None
+    assert back.undone == []
+
+
+def test_not_while_this_computer_is_short(w, back):
+    MW.set_come_back("auto")
+    back.eps.open = {"id": "e"}
+    assert run(_async(MW.come_back_tick, now=99999.0)) is None
+
+
+async def _async(fn, **kw):
+    return fn(**kw)
+
+
+def test_the_come_back_routes(w, back, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.web import server
+
+    monkeypatch.delenv("CS_WEB_MODE", raising=False)
+    monkeypatch.setenv("MINDFLOCK_AUTH", "0")
+    c = TestClient(server.app)
+    r = c.get("/api/placement/come-back")
+    assert r.status_code == 200 and r.json()["mode"] == "ask"
+    r = c.put("/api/placement/come-back", json={"mode": "never"})
+    assert r.status_code == 200 and r.json()["mode"] == "never"
+    r = c.put("/api/placement/come-back", json={"mode": "maybe"})
+    assert r.status_code == 400 and r.json()["code"] == "bad_mode"
