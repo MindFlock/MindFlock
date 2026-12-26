@@ -6,12 +6,19 @@
  * queued worker shows as a provisioning row), with Start anyway and Stop
  * waiting; this line says it once, and that it clears by itself. */
 
+import type { ReactNode } from "react";
 import { useMemory } from "../../state/queries";
 import { holdingLine, startWaiting } from "../../lib/launchGate";
 import { gateWhy, waitClears } from "../../lib/waitWhy";
 import { displayName } from "../../state/store";
 
 export function MemoryWaitBar() {
+  return <>{useMemoryWaitBar()}</>;
+}
+
+/** The line itself, or null: the rail's notices (./RailNotices) fold it
+ * with the others into one line. */
+export function useMemoryWaitBar(): ReactNode {
   const { data } = useMemory();
   const g = data?.gate;
   const line = holdingLine(g);

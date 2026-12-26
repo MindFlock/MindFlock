@@ -2128,6 +2128,13 @@ all** (**▶ Restart** for one) and ×; the full sentence (*3 sessions stayed
 offline after a crash, so they use no memory. Start the ones you need.*) is its
 tooltip and accessible name, and low memory is a short *memory low* tag.
 
+**One notices line.** The rail's notices (the wait line *Agent limit reached
+— new agents wait*, the offline notice or strip, and the Customize tip) are
+one line: alone, a notice is its own compact row; from two up they fold into
+*▸ 2 notices · Agents wait to start · Agents offline*, a button that opens
+their rows (`sidebar/RailNotices.tsx`). They stacked three blocks over the
+sessions before (first-time judge, finding 7).
+
 **Restart all.** From two Offline rows up, a strip above the list reads *N
 agents offline · Restart all*: `POST /api/server/revive-all` with exactly
 those titles — two at a time, waiting for memory between launches — and a toast

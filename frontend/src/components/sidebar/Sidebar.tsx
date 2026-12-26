@@ -6,7 +6,7 @@
  * "Recently closed" link, and the footer (view picker + count + Customize)
  * (Help is the upper bar's ?, components/help/HelpMenu). */
 
-import { MemoryWaitBar } from "./MemoryWaitBar";
+import { RailNotices } from "./RailNotices";
 import { UnsettledRows } from "./UnsettledStarts";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,7 +35,6 @@ import type { NeedsYouKind } from "../../lib/needsYou";
 import { SidebarResizer } from "./SidebarResizer";
 // Registers the selection bar in the lower bar (T-174).
 import "./SelectionBar";
-import { OfflineBar } from "./OfflineBar";
 import {
   PersonShareRow,
   SharedPeople,
@@ -93,7 +92,6 @@ import { usePoppedOut } from "../../lib/popout";
 import { useDoctorWarn } from "../dialogs/SetupDialog";
 import { isVerifySession } from "../dialogs/verify";
 import { isQuiet } from "../../lib/quietSession";
-import { Hint } from "../onboarding/Hint";
 import { sidebarDeviceNote } from "../../lib/fleet";
 import { SetupChip } from "../setup/SetupChip";
 import { MODAL_OPEN_EVENT } from "../ui/Dialog";
@@ -949,8 +947,9 @@ export function Sidebar({ onOpenChat }: Props) {
               <div id="addon-bars" ref={addonBarsRef} />
               {/* "Sessions 13" · sort · filter; the finder is the top box. */}
               <SidebarHead sessions={allListed} shown={listed.length} />
-              <MemoryWaitBar />
-              <OfflineBar />
+              {/* The wait line, the offline bar and the tip: one line that
+                  opens once there are two (./RailNotices). */}
+              <RailNotices tip={!calm} />
               {config?.guest && (
                 <div className="guest-note" id="guest-note" title="Only the sessions on your link are listed">
                   {guestNote(config.guest)}
@@ -1140,12 +1139,8 @@ export function Sidebar({ onOpenChat }: Props) {
         </div>
         {/* The views and Terminals' Panes on screen are in the lower bar
             (components/LowerBar.tsx, SPEC §5.1). */}
-        {/* "Add more bars" is the opposite of what a first hour needs. */}
-        {!calm && (
-          <Hint id="customize" className="hint-footer">
-            More sidebar bars — like <b>Prompts</b> — are under <b>Customize</b>.
-          </Hint>
-        )}
+        {/* "Add more bars" is the opposite of what a first hour needs; the
+            tip rides the rail's notices line (./RailNotices). */}
       </SidebarFooter>
     </aside>
   );

@@ -74,7 +74,11 @@ describe("the version's home", () => {
   it("is Help's (SPEC §5.1: no version number in the bar): Help → What's new shows it", () => {
     const top = code("components/TopBar.tsx");
     expect(top).not.toContain("v{version}");
-    expect(top).not.toContain("engineVersion");
+    // The version is read only for the logo's tooltip words ("What's new in
+    // 0.24", as Help says them: first-time judge, finding 9); the bar draws
+    // no number.
+    expect(top.split("engineVersion(").length - 1).toBe(1);
+    expect(top).toContain("const whatsNewTip = whatsNewLabel(engineVersion(useDoctor().data?.version));");
     // The Help menu's footer: "MindFlock 1.0.0 · ✓ Up to date" (SPEC §5.7).
     const help = code("components/help/HelpMenu.tsx");
     expect(help).toContain("engineVersion(useDoctor().data?.version)");

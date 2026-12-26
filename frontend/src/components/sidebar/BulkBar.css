@@ -138,3 +138,85 @@
 #memory-wait-bar .ob-btn:hover {
   border-color: var(--accent);
 }
+
+/* --- The rail's notices as one line (RailNotices): two or more fold into
+   "▸ 2 notices · …", which opens to their rows. --- */
+.rail-notices {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 2px;
+}
+.rail-notices #memory-wait-bar,
+.rail-notices #offline-bar {
+  margin: 0;
+}
+.rn-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  padding: 5px 10px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.rn-fold:hover {
+  background: var(--hover);
+}
+.rn-fold:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus-ring);
+}
+.rn-fold-n {
+  flex: none;
+  font-weight: var(--fw-semibold);
+}
+.rn-fold-what {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rn-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+.rn-tip-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rn-x {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rn-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.rn-x:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
