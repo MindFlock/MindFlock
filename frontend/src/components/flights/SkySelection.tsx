@@ -243,7 +243,8 @@ export function SkySelectionBar(p: SkySelectionProps): JSX.Element | null {
           const at = p.posOf?.(id);
           if (await optimisticDelete(groundedIdOf(id), () => deleteFlight(groundedIdOf(id)))) gone.push({ steps: f?.steps || [], name: f?.plan_name || "", at, ed: f?.edits_default });
         } else {
-          await closeSession(id);
+          // Exactly the chosen lines: a chosen lead's other workers stay.
+          await closeSession(id, { leadOnly: true });
           if (!sessionOpen(id)) closed.push(id);
         }
       }
