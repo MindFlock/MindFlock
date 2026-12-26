@@ -4319,8 +4319,19 @@ function plain(text: string): string {
  * prompt takes words, any other dialog the numbers of its options — Claude's
  * question prompt (kind "select") its numbers, ticked then "next" when it
  * takes several, and "submit" on its review step. */
-export function dialogChoices(d: Pick<Dialog, "options"> & Partial<Pick<Dialog, "kind" | "multi" | "steps" | "step">>): string {
+export function dialogChoices(d: Pick<Dialog, "options"> & Partial<Pick<Dialog, "kind" | "multi" | "steps" | "step" | "plan">>): string {
   const select = d.kind === "select";
+  if (d.plan) {
+    // A plan waiting for a go: what yes and no do (the server's
+    // voice_router.plan_choices, which also makes a yes the careful start).
+    const yes = d.options.some((o) => o.kind === "yes");
+    const no = d.options.some((o) => o.kind === "no");
+    return yes && no
+      ? "Say yes to start, asking before each edit, or no to keep planning."
+      : no
+        ? "Say no to keep planning, or answer it on the screen."
+        : "Answer it on the screen.";
+  }
   if (select && d.steps?.[d.step ?? -1]?.submit) return "Say submit, or cancel.";
   const kinds = new Set(d.options.map((o) => o.kind));
   if (!select && (kinds.has("yes") || kinds.has("no")))
@@ -4340,6 +4351,11 @@ export function dialogChoices(d: Pick<Dialog, "options"> & Partial<Pick<Dialog, 
 /** A dialog read aloud, name first (mobile.js voiceDialogSpeech):
  * "Login fix: Allow git push? Say yes, no, or always." */
 export function dialogSpeech(name: string, d: Dialog): string {
+  // A plan waiting for a go: what it wants, never "permission".
+  if (d.plan) {
+    const who = String(name || "").trim();
+    return (who ? who + " wants" : "Wants") + " to start on its plan" + (d.plan.title ? ": " + plain(d.plan.title) : "") + ". " + dialogChoices(d);
+  }
   const parts = [spokenLine(name, plain(d.question) || "a permission prompt")];
   if (d.command) parts.push("It wants to run: " + String(d.command).slice(0, 200) + ".");
   parts.push(dialogChoices(d));

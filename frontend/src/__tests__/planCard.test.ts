@@ -111,7 +111,7 @@ describe("the plan card", () => {
   });
 
   it("a session that went down asks it again in words, never a silent keypress", () => {
-    const c = withPresence(card(), "down", { repo: "acme-api", branch: "", revive: "Restart" });
+    const c = withPresence(card(), "down", { repo: "acme-api", repoPath: "/src/acme-api", branch: "", provider: "claude", revive: "Restart" });
     expect(c.approve.op).toEqual({ op: "revive_send", text: "Yes, start on the plan you made, and ask me before each edit." });
   });
 
@@ -160,5 +160,26 @@ describe("the plan itself", () => {
     expect(P.planNote(plan({ source: "screen" }))).toBe(P.PLAN_FROM_SCREEN);
     expect(P.planNote(plan({ cut: true }))).toBe(P.PLAN_CUT);
     expect(P.planNote(plan())).toBe("");
+  });
+});
+
+describe("the plan said elsewhere: voice and the row", async () => {
+  const { dialogSpeech, dialogChoices } = await import("../lib/voiceDesktop");
+  const { deriveSessionState } = await import("../lib/sessionState");
+
+  it("voice says what the plan wants and what yes and no do, never permission", () => {
+    const said = dialogSpeech("rate-limit-plan", dialog());
+    expect(said).toBe("rate-limit-plan wants to start on its plan: Per-key rate limiter. Say yes to start, asking before each edit, or no to keep planning.");
+    expect(said.toLowerCase()).not.toMatch(/permission|always/);
+    expect(dialogSpeech("", dialog())).toMatch(/^Wants to start on its plan: /);
+    const standingOnly = { ...dialog(), options: dialog().options.filter((o) => o.kind !== "yes") };
+    expect(dialogChoices(standingOnly)).toBe("Say no to keep planning, or answer it on the screen.");
+  });
+
+  it("the row's line says it wants to start on its plan", () => {
+    const asking = { kind: "dialog" as const, text: null, ts: NOW, dialog_id: "d1", parsed: true, source: null, dialog: dialog() };
+    expect(deriveSessionState(inst("p", { asking })).hint).toBe("The agent wants to start on its plan — answer it in its pane or from To-do");
+    const { plan: _p, ...bare } = dialog();
+    expect(deriveSessionState(inst("p", { asking: { ...asking, dialog: bare } })).hint).toBe("The agent asks permission — answer it in its pane or from To-do");
   });
 });
