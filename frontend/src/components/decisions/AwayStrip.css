@@ -1,0 +1,136 @@
+/* While you were away (AwayStrip.tsx; SPEC §6.4.1). Neutral: no colour but
+   the status icons; the lit filter wears the accent ring. */
+
+/* ---- the strip above the Needs you head ---------------------------------------- */
+.mf-away {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+  margin: 0 0 var(--s4);
+  padding: var(--s3) 40px var(--s3) var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.dc-main-col > .mf-away,
+.dc-main-col > .mf-away-list {
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
+}
+.mf-away-nums {
+  flex: 1 1 320px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-width: 0;
+}
+.mf-away-t {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-right: var(--s2);
+  line-height: 1.3;
+}
+.mf-away-t > b {
+  font-weight: var(--fw-semibold);
+}
+.mf-away-when {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-away-n {
+  white-space: nowrap;
+}
+.mf-away-n > b {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+.mf-away-n.is-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* ✕ in the top right corner at every width (the tooltip's host draws no box). */
+.mf-away .mf-away-x {
+  position: absolute;
+  top: var(--s3);
+  right: var(--s2);
+}
+
+/* ---- a filter's rows -------------------------------------------------------------- */
+.mf-away-list {
+  display: flex;
+  flex-direction: column;
+}
+.mf-away-lead {
+  margin: 0 0 var(--s3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.mf-away-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 40px;
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-sm);
+}
+.mf-away-row:first-of-type {
+  border-top: 1px solid var(--hair);
+}
+.mf-away-mark {
+  display: inline-flex;
+  flex: none;
+}
+.mf-away-name {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--fw-semibold);
+}
+.mf-away-ago {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-away-short {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.mf-away-open {
+  flex: none;
+}
+
+/* ---- the line in the lower bar's middle on Terminals --------------------------------- */
+.mf-away-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  color: var(--text);
+}
+.mf-away-line > b {
+  font-weight: var(--fw-semibold);
+}
+.mf-away-line > .mf-away-when {
+  margin-right: 2px;
+}
+.mf-away-line .mf-away-n > b {
+  font-size: var(--fs-xs);
+}
+.mf-away-line .mf-away-x {
+  margin-left: 0;
+}

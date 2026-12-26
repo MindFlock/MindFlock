@@ -69,6 +69,7 @@ import { errMsg } from "../../lib/format";
 import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
+import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
 import { CHOOSE_PRESS, DecisionCard as DecisionCardFace, isAnyway } from "./DecisionCard";
 import { fetchDialog } from "../../lib/flockActions";
 import { pushedDialog } from "../../lib/askPush";
@@ -1149,6 +1150,12 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
 
   const list = useScopedWaiting(scope);
   const all = useWaiting();
+  // While you were away (AwayStrip, T-183): its filter, and its numbers.
+  const awayF = useAwayFilter();
+  const away = useAway();
+  const headCount = useOneCount();
+  const oneList = useOneList();
+  const answeredHere = useAnsweredCards();
   const couldnt = useCouldntDo().data;
   const leftovers = useLeftovers().data;
   // Where to start: the door's target (store openDecisions) — or, with none
@@ -1376,6 +1383,9 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     </div>
   );
   const stackHead = (h: StackHeadFacts) => (
+    <>
+    {/* After an absence: the four numbers, each a filter (§6.4.1). */}
+    {!windowed && <AwayStrip />}
     <header className="dc-head" id="dc-head">
       <div className="dc-head-line">
         <h1 className="dc-title" id="dc-title">
@@ -1411,6 +1421,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         </div>
       )}
     </header>
+    </>
   );
   const pageHead = (
     <header className="dc-head" id="dc-head">
@@ -1457,6 +1468,40 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         {tab === "todo" && <IdeasSection />}
       </>
     );
+  // A filter of the strip other than need you: its rows, under the head.
+  if (!windowed && away && awayF && awayF !== "need") {
+    const n = headCount ? headCount.count : 0;
+    // The list column stays, so the strip does not move under the pointer;
+    // a row there opens its card, the filter off. No card shows here, so
+    // the deck's keys are not listening.
+    const column =
+      !narrow && oneList && headCount ? (
+        <GroupedList
+          list={oneList}
+          count={headCount}
+          current={[]}
+          decided={[]}
+          answered={answeredHere}
+          now={Date.now()}
+          onPick={(sc) => {
+            setAwayFilter(null);
+            useUi.getState().openDecisions({ target: sc.session?.title || "" });
+          }}
+          yourList={yourList}
+          onYourList={() => setTab("todo")}
+          onAnswers={() => setTab("history")}
+        />
+      ) : null;
+    return frame(
+      <div className={"dc-split" + (column ? "" : " no-queue")} data-mode={mode}>
+        {column}
+        <div className="dc-main-col">
+          {stackHead({ pill: n > 0 ? { n, tone: "need", label: needYouWords(n) } : null, parts: headCount ? headCount.parts : "", face: null })}
+          <AwayList filter={awayF} />
+        </div>
+      </div>
+    );
+  }
   return (
     <Deck
       frame={frame}
