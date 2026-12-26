@@ -959,3 +959,39 @@ def test_the_real_transport_follows_no_redirect_and_uses_no_proxy(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# --- the timer's lifespan ----------------------------------------------------------------------
+
+
+def test_the_timer_starts_with_the_server_but_not_under_pytest_unless_asked(
+    monkeypatch,
+):
+    from backend.web.addons import notify_app
+
+    s = kit.sender(kit.Script())
+    ps.set_sender(s)
+    addon = notify_app.NotifyAppAddon(None)
+    monkeypatch.delenv(notify_app.ENV_TIMER, raising=False)
+    run(addon.on_startup(None))
+    assert s._timer is None  # under pytest: off
+    monkeypatch.setenv(notify_app.ENV_TIMER, "1")
+    run(addon.on_startup(None))
+    assert s._timer is not None and s._timer.is_alive()
+    run(addon.on_shutdown(None))
+    assert s._timer is None
+
+
+def test_nothing_starts_at_import():
+    import subprocess
+
+    code = (
+        "import threading, backend.web.core.push_sender as ps, "
+        "backend.web.core.push_pairs, backend.web.addons.notify_app; "
+        "print(sorted(t.name for t in threading.enumerate()), ps._SENDER)"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=120
+    )
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.strip() == "['MainThread'] None"
