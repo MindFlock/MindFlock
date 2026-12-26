@@ -9,7 +9,10 @@ catalog in the 1.0 tokens' values, the icon is a 1024 px opaque PNG, nothing
 logs a secret, and ``docs/ios-bridge.md`` names every call the bridge reads.
 T-157 adds the notification service extension (a third target, sharing the
 ``Shared`` folder with the app), its entitlements, and checks that the Swift
-tests use ``relay/contract/vectors.toml`` as it is now.
+tests use ``relay/contract/vectors.toml`` as it is now. T-158 adds the
+widget extension (widgets and the Live Activity, sharing ``Glance`` with the
+app) and the share extension, each with its own entitlements and Info.plist,
+and a copy of the app's colour sets for both.
 Runs anywhere: no Xcode needed.
 """
 
@@ -36,9 +39,19 @@ ASSETS = IOS / "MindFlock" / "Resources" / "Assets.xcassets"
 TOKENS = ROOT / "frontend" / "src" / "styles" / "tokens.css"
 BRIDGE_DOC = ROOT / "docs" / "ios-bridge.md"
 EXT_INFO = IOS / "Config" / "NotificationService-Info.plist"
+WIDGETS_INFO = IOS / "Config" / "Widgets-Info.plist"
+SHARE_INFO = IOS / "Config" / "Share-Info.plist"
+EXT_ASSETS = IOS / "ExtensionAssets" / "Colors.xcassets"
 VECTORS = ROOT / "relay" / "contract" / "vectors.toml"
 #: The folders the app's and the extension's code is built from.
-SOURCE_FOLDERS = ("MindFlock", "Shared", "NotificationService")
+SOURCE_FOLDERS = (
+    "MindFlock",
+    "Shared",
+    "NotificationService",
+    "Glance",
+    "WidgetExtension",
+    "ShareExtension",
+)
 
 
 def swift_sources() -> list[Path]:
@@ -80,7 +93,10 @@ def test_the_project_has_the_app_and_its_tests():
     assert ("MindFlockTests", "com.apple.product-type.bundle.unit-test") in targets
     # T-157: the notification service extension that opens sealed notes.
     assert ("NotificationService", "com.apple.product-type.app-extension") in targets
-    assert list(objs.values()).count("PBXNativeTarget") == 3
+    # T-158: widgets and the Live Activity; the share sheet.
+    assert ("Widgets", "com.apple.product-type.app-extension") in targets
+    assert ("Share", "com.apple.product-type.app-extension") in targets
+    assert list(objs.values()).count("PBXNativeTarget") == 5
     assert "objectVersion = 77;" in text  # folder-synchronised groups
 
 
@@ -90,10 +106,14 @@ def test_the_synchronised_folders_and_config_files_exist():
         r"isa = PBXFileSystemSynchronizedRootGroup;\s*path = ([\w./-]+);", text
     )
     assert sorted(groups) == [
+        "ExtensionAssets",
+        "Glance",
         "MindFlock",
         "MindFlockTests",
         "NotificationService",
+        "ShareExtension",
         "Shared",
+        "WidgetExtension",
     ]
     for g in groups:
         assert (IOS / g).is_dir(), g
@@ -117,6 +137,9 @@ def test_the_ticket_folders_exist():
         "FirstLaunch",
         "Demo",
         "Notifications",
+        "Widgets",
+        "Share",
+        "Intents",
     ):
         assert list((IOS / "MindFlock" / name).glob("*.swift")), name
 
@@ -143,7 +166,66 @@ def test_the_extension_is_embedded_and_shares_the_shared_folder():
     assert re.search(r"dstSubfolderSpec = 13;", text)
     assert "NotificationService.appex in Embed Foundation Extensions" in text
     assert '"$(MF_BUNDLE_ID).NotificationService"' in text
-    assert text.count("APPLICATION_EXTENSION_API_ONLY = YES;") == 2
+    # Debug and Release of each of the three extensions.
+    assert text.count("APPLICATION_EXTENSION_API_ONLY = YES;") == 6
+
+
+def test_the_t158_extensions_are_embedded_with_what_they_need():
+    text = pbx_text()
+    app = target_block("MindFlock")
+    widgets, share = target_block("Widgets"), target_block("Share")
+    # The app draws the Live Activity's view model too (Glance); the
+    # extensions never compile the app's own folder.
+    assert "/* Glance */" in app
+    for block, own in ((widgets, "WidgetExtension"), (share, "ShareExtension")):
+        assert f"/* {own} */" in block
+        assert "/* Shared */" in block and "/* ExtensionAssets */" in block
+        assert "/* MindFlock */" not in block
+    assert "/* Glance */" in widgets and "/* Glance */" not in share
+    for name in ("Widgets", "Share"):
+        assert f"{name}.appex in Embed Foundation Extensions" in text
+        assert f'"$(MF_BUNDLE_ID).{name}"' in text
+    assert app.count("PBXTargetDependency") == 3
+    # The tests also compile the share sheet, to draw it and read its items.
+    assert "/* ShareExtension */" in target_block("MindFlockTests")
+
+
+def test_the_t158_extension_info_plists():
+    widgets = plistlib.loads(WIDGETS_INFO.read_bytes())
+    assert widgets["NSExtension"] == {
+        "NSExtensionPointIdentifier": "com.apple.widgetkit-extension"
+    }
+    share = plistlib.loads(SHARE_INFO.read_bytes())["NSExtension"]
+    assert share["NSExtensionPointIdentifier"] == "com.apple.share-services"
+    assert share["NSExtensionPrincipalClass"] == (
+        "$(PRODUCT_MODULE_NAME).ShareViewController"
+    )
+    # Text and one web link; no pictures or files (they are not sent).
+    assert share["NSExtensionAttributes"]["NSExtensionActivationRule"] == {
+        "NSExtensionActivationSupportsText": True,
+        "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+    }
+    for info in (widgets, plistlib.loads(SHARE_INFO.read_bytes())):
+        assert info["MFAppBundleID"] == "$(MF_BUNDLE_ID)"
+        assert info["CFBundleIdentifier"] == "$(PRODUCT_BUNDLE_IDENTIFIER)"
+    app = plistlib.loads(INFO.read_bytes())
+    assert app["NSSupportsLiveActivities"] is True
+    assert "on this iPhone" in app["NSSpeechRecognitionUsageDescription"]
+
+
+def test_the_extension_colours_are_the_apps():
+    # The extensions cannot read the app's catalog: a copy, kept equal.
+    sets = sorted(p.name for p in EXT_ASSETS.glob("*.colorset"))
+    assert sets, "no colour sets"
+    for name in sets:
+        mine = json.loads((EXT_ASSETS / name / "Contents.json").read_text())
+        apps = json.loads((ASSETS / name / "Contents.json").read_text())
+        assert mine == apps, name
+    names = set()
+    for d in ("Glance", "WidgetExtension", "ShareExtension"):
+        for p in (IOS / d).rglob("*.swift"):
+            names |= set(re.findall(r'Color\("(\w+)"\)', p.read_text()))
+    assert names <= {n.removesuffix(".colorset") for n in sets}, names
 
 
 def test_the_entitlements_share_one_app_group_and_keychain_group():
@@ -152,6 +234,8 @@ def test_the_entitlements_share_one_app_group_and_keychain_group():
     assert files == {
         "Config/MindFlock.entitlements",
         "Config/NotificationService.entitlements",
+        "Config/Widgets.entitlements",
+        "Config/Share.entitlements",
     }
     for f in files:
         ent = plistlib.loads((IOS / f).read_bytes())

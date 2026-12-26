@@ -22,7 +22,7 @@ struct MindFlockApp: App {
                 .onOpenURL { model.handle(url: $0) }
                 .onChange(of: phase) { _, now in
                     model.sceneActive = now == .active
-                    if now == .active { Task { await model.tick() } }
+                    if now == .active { Task { await model.tick(); await model.updatePreviews() } }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: QuickActions.notification)) { note in
                     if let type = note.object as? String { model.quickAction(type) }

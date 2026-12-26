@@ -92,6 +92,7 @@ struct CantReachView: View {
                             .foregroundStyle(Brand.text)
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
+                            .accessibilityHidden(true)
                     }
                     .padding(Brand.s3)
                     .background(Brand.panel, in: RoundedRectangle(cornerRadius: Brand.radius))
@@ -171,7 +172,8 @@ struct HeldRow: View {
     static func status(_ item: HeldText, _ name: String) -> String {
         switch item.phase {
         case .held: return "Held · goes when \(name) is back"
-        case .sending: return "Held · was being sent when the connection dropped; checked before anything is sent again"
+        case .sending, .sendingWithID:
+            return "Held · was being sent when the connection dropped; checked before anything is sent again"
         case .unsure: return "Held · may already have been sent; you decide when \(name) is back"
         case .refused(let words): return "Not sent · \(words)"
         }

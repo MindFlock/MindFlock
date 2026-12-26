@@ -33,6 +33,11 @@ final class BridgeTests: XCTestCase {
         XCTAssertTrue(caps[keyPath: Bridge.Call.haptic(.tap).cap])
         XCTAssertFalse(caps[keyPath: Bridge.Call.follow(session: "x").cap])
         XCTAssertFalse(caps[keyPath: Bridge.Call.speechStart(lang: nil).cap])
+        // A shown page gets speech and follow only where they work (T-158).
+        XCTAssertEqual(Bridge.Caps.forShowing(speech: false, follow: false).json,
+                       ["haptics": true, "scan": true, "speech": false, "shareIn": true, "follow": false, "computers": true])
+        XCTAssertEqual(Bridge.Caps.forShowing(speech: true, follow: true).json,
+                       ["haptics": true, "scan": true, "speech": true, "shareIn": true, "follow": true, "computers": true])
     }
 
     func testOnlyTheMainFrameOfTheComputerShowing() {

@@ -3,10 +3,20 @@ import XCTest
 
 /// A computer's Dispatch, as backend/web/routes/dispatch.py answers it:
 /// `GET /api/dispatch` lists the last 50 messages, `POST /api/dispatch`
-/// keeps one and answers `{batch}`. No request id: a repeat is a second message.
+/// keeps one and answers `{batch}`. With `takesRequestIDs` the list says
+/// `request_ids: true` and a repeated `request_id` is answered with what it
+/// became (`{batch, batch_id, replayed: true}`) and nothing is kept; without,
+/// a repeat is a second message (an older computer).
 final class FakeDispatch: HTTPTransport {
     struct Batch { let id: String; let text: String }
     var batches: [Batch] = []
+    var takesRequestIDs = false
+    /// request_id → the batch it became.
+    private(set) var seenIDs: [String: String] = [:]
+    /// The request ids each POST carried (nil: none).
+    private(set) var postIDs: [String?] = []
+    /// Messages actually kept (a replay keeps none).
+    private(set) var kept = 0
     /// Keep the message, then lose the answer (the app killed, the network gone).
     var loseAnswerAfterKeeping = false
     /// Nothing answers at all.
@@ -23,18 +33,28 @@ final class FakeDispatch: HTTPTransport {
         if down { throw URLError(.timedOut) }
         switch (request.httpMethod, request.url?.path) {
         case ("GET", "/api/dispatch"):
-            let body: [String: Any] = listStatus == 200
+            var body: [String: Any] = listStatus == 200
                 ? ["batches": batches.map { ["id": $0.id, "text": $0.text, "at": 1.0] }] : ["error": "nope"]
+            if takesRequestIDs, listStatus == 200 { body["request_ids"] = true }
             return try Self.answer(request, listStatus, body)
         case ("POST", "/api/dispatch"):
             let json = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
             let text = (json?["text"] as? String) ?? ""
             posts.append(text)
+            let rid = json?["request_id"] as? String
+            postIDs.append(rid)
             guard postStatus == 200 else { return try Self.answer(request, postStatus, ["error": "empty message"]) }
+            if takesRequestIDs, let rid, let earlier = seenIDs[rid] {
+                let batch: Any = batches.first { $0.id == earlier }.map { ["id": $0.id, "text": $0.text] } ?? NSNull()
+                if loseAnswerAfterKeeping { throw URLError(.networkConnectionLost) }
+                return try Self.answer(request, 200, ["batch": batch, "batch_id": earlier, "replayed": true])
+            }
+            kept += 1
             n += 1
             let b = Batch(id: "b\(n)", text: text)
             batches.append(b)
             batches = Array(batches.suffix(50))
+            if takesRequestIDs, let rid { seenIDs[rid] = b.id }
             if loseAnswerAfterKeeping { throw URLError(.networkConnectionLost) }
             return try Self.answer(request, 200, ["batch": ["id": b.id, "text": text]])
         default:
@@ -198,6 +218,130 @@ final class HeldDispatchTests: XCTestCase {
         for i in store.items { _ = await sender(fake).deliver(i, to: origin, credential: "mfp_cred", store: store) }
         XCTAssertFalse(fake.paths.isEmpty)
         XCTAssertTrue(fake.paths.allSatisfy { $0 == "GET /api/dispatch" || $0 == "POST /api/dispatch" }, "\(fake.paths)")
+    }
+
+    // MARK: A computer that takes request ids
+
+    /// The text goes with its own request id, written down before the send.
+    func testTheTextCarriesItsOwnRequestID() async throws {
+        let fake = FakeDispatch()
+        fake.takesRequestIDs = true
+        let store = HeldDispatch(folder: folder)
+        let item = store.hold("update the changelog", for: "c1")!
+        let rid = try XCTUnwrap(item.requestID)
+        XCTAssertTrue(HeldText.isRequestID(rid))
+        let out = await sender(fake).deliver(item, to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(out, .sent(batchID: "b1"))
+        XCTAssertEqual(fake.postIDs, [rid])
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    /// Killed between the send and its answer: the next launch simply sends
+    /// the same request again, and the computer answers it once.
+    func testALostAnswerIsTheSameRequestAgain() async throws {
+        let fake = FakeDispatch()
+        fake.takesRequestIDs = true
+        var store = HeldDispatch(folder: folder)
+        let item = store.hold("ship the docs", for: "c1")!
+        fake.loseAnswerAfterKeeping = true
+        let first = await sender(fake).deliver(item, to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(first, .notSent)
+        store = HeldDispatch(folder: folder)
+        let again = try XCTUnwrap(store.items.first)
+        XCTAssertEqual(again.phase, .sendingWithID, "on disk before the send was made")
+        XCTAssertEqual(again.requestID, item.requestID)
+        fake.loseAnswerAfterKeeping = false
+        let second = await sender(fake).deliver(again, to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(second, .landedEarlier(batchID: "b1"))
+        XCTAssertEqual(fake.kept, 1, "never kept twice")
+        XCTAssertEqual(fake.postIDs, [item.requestID, item.requestID])
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    /// The answer was lost before the computer kept it: the repeat is the
+    /// first that lands, and is called sent.
+    func testARepeatThatLandsFirstIsSent() async {
+        let fake = FakeDispatch()
+        fake.takesRequestIDs = true
+        let store = HeldDispatch(folder: folder)
+        let item = store.hold("ship the docs", for: "c1")!
+        store.set(item.id, .sendingWithID)
+        let out = await sender(fake).deliver(store.items[0], to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(out, .sent(batchID: "b1"))
+        XCTAssertEqual(fake.kept, 1)
+    }
+
+    /// The history was cleared since: the replay names the message by
+    /// `batch_id` with `batch` null. Landed, nothing sent.
+    func testAReplayAfterTheListWasCleared() async {
+        let fake = FakeDispatch()
+        fake.takesRequestIDs = true
+        let store = HeldDispatch(folder: folder)
+        let item = store.hold("ship the docs", for: "c1")!
+        fake.loseAnswerAfterKeeping = true
+        _ = await sender(fake).deliver(item, to: origin, credential: "mfp_cred", store: store)
+        fake.loseAnswerAfterKeeping = false
+        fake.batches = []
+        let out = await sender(fake).deliver(store.items[0], to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(out, .landedEarlier(batchID: "b1"))
+        XCTAssertEqual(fake.kept, 1)
+    }
+
+    /// A computer that no longer says it takes request ids could send a
+    /// repeat twice: the person decides, nothing is sent.
+    func testNoRepeatToAComputerThatStoppedSayingIt() async {
+        let fake = FakeDispatch()
+        let store = HeldDispatch(folder: folder)
+        let item = store.hold("ship the docs", for: "c1")!
+        store.set(item.id, .sendingWithID)
+        let out = await sender(fake).deliver(store.items[0], to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(out, .unsure)
+        XCTAssertTrue(fake.posts.isEmpty)
+        // Not answering at all keeps it as it was, for the next try.
+        let down = FakeDispatch()
+        down.down = true
+        store.set(item.id, .sendingWithID)
+        let later = await sender(down).deliver(store.items[0], to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(later, .notSent)
+        XCTAssertEqual(store.items[0].phase, .sendingWithID)
+    }
+
+    /// Matching against the list stays only for a computer that does not say
+    /// it takes request ids: no request id goes to it.
+    func testAnOlderComputerGetsNoRequestID() async {
+        let fake = FakeDispatch()
+        let store = HeldDispatch(folder: folder)
+        let item = store.hold("ship the docs", for: "c1")!
+        fake.loseAnswerAfterKeeping = true
+        _ = await sender(fake).deliver(item, to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(fake.postIDs, [nil])
+        guard case .sending = store.items[0].phase else { return XCTFail("the list way") }
+    }
+
+    /// A held file from before request ids still decodes, and its text goes
+    /// the list way even to a computer that takes ids.
+    func testAFileFromBeforeRequestIDs() async throws {
+        let old = """
+        {"claimed":[],"items":[{"computerID":"c1","id":"\(UUID().uuidString)","phase":{"held":{}},        "text":"ship it","writtenAt":1800000000}]}
+        """
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(old.utf8).write(to: folder.appendingPathComponent("held-dispatch.json"))
+        let store = HeldDispatch(folder: folder)
+        let item = try XCTUnwrap(store.items.first)
+        XCTAssertNil(item.requestID)
+        let fake = FakeDispatch()
+        fake.takesRequestIDs = true
+        let out = await sender(fake).deliver(item, to: origin, credential: "mfp_cred", store: store)
+        XCTAssertEqual(out, .sent(batchID: "b1"))
+        XCTAssertEqual(fake.postIDs, [nil])
+    }
+
+    func testRequestIDRules() {
+        XCTAssertTrue(HeldText.isRequestID(HeldText.newRequestID()))
+        XCTAssertFalse(HeldText.isRequestID("short"))
+        XCTAssertFalse(HeldText.isRequestID(String(repeating: "a", count: 65)))
+        XCTAssertFalse(HeldText.isRequestID("has space here"))
+        XCTAssertFalse(HeldText.isRequestID("ünïcödé-letters"))
     }
 
     func testStaleAfterAnHour() {

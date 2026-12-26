@@ -95,8 +95,9 @@ struct PairOutcome {
     let computer: Computer
     let secrets: ComputerSecrets
     /// The computer made a push key this phone will not use: the phone owes
-    /// it a "no push" word, kept until the computer has it (§2.7, row 5).
-    var tellNoPush = false
+    /// it a "no push" word, with this reason, kept until the computer has it
+    /// (§2.7, row 5). nil: nothing to tell.
+    var noPushReason: NoPushReason?
     /// One line for the person when pairing went ahead without notifications.
     var pushNote: String? {
         if case .off(let words) = computer.push { return words }
@@ -187,7 +188,7 @@ struct PairingFlow {
         // push fields? Without, every push field in the answer is ignored.
         var pushState: Computer.PushState
         var pushKeys: PushKeys?
-        var tellNoPush = false
+        var noPushReason: NoPushReason?
         if let push {
             switch push.accept(json) {
             case .push(let keys):
@@ -195,10 +196,10 @@ struct PairingFlow {
                 pushState = .ready
             case .noPush(.otherVersion(let shown), let tell):
                 pushState = .off(Self.otherVersionNote(shown))
-                tellNoPush = tell
+                noPushReason = tell ? .version : nil
             case .noPush(.notSetUp, let tell):
                 pushState = .off(Self.noPushNotSetUp)
-                tellNoPush = tell
+                noPushReason = tell ? .noKey : nil
             case .refuse:
                 throw await refuse(.pushKeyMismatch)
             }
@@ -235,7 +236,7 @@ struct PairingFlow {
             pairedAt: now()
         )
         return PairOutcome(computer: computer, secrets: ComputerSecrets(credential: credential, push: pushKeys),
-                           tellNoPush: tellNoPush)
+                           noPushReason: noPushReason)
     }
 
     /// Row 7: exactly HTTP 403 with exactly `{"error": "pair_refused"}`.

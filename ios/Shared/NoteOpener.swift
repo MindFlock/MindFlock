@@ -38,13 +38,16 @@ enum NoteOpener {
         let card: CardNote?
         /// The pairing whose key opened it.
         let pairing: String?
+        /// When the computer made it (`iat`), for the widgets' count.
+        var at: Date?
     }
 
     /// The note is tried with each pairing's lock key (the push does not say
     /// which computer sent it; AES-GCM tells a wrong key from the right one).
     /// Anything that fails gives the fallback, which says only that an agent
     /// needs you.
-    static func open(_ userInfo: [AnyHashable: Any], pairings: [PushPairingRecord], inbox: NoteInbox) -> Opened {
+    static func open(_ userInfo: [AnyHashable: Any], pairings: [PushPairingRecord], inbox: NoteInbox,
+                     policy: LockScreenPolicy = LockScreenPolicy()) -> Opened {
         let none = Opened(content: .fallback, card: nil, pairing: nil)
         guard let kind = userInfo["k"] as? String, let blob = userInfo["c"] as? String,
               kind == "clear" || CardNote.alertKinds.contains(kind)
@@ -56,16 +59,28 @@ enum NoteOpener {
             case .failure:
                 return none  // opened, but refused (§3.4): never try another key
             case .success(let m):
+                let at = SealedNote.int(m["iat"]).map { Date(timeIntervalSince1970: TimeInterval($0)) }
                 guard let card = CardNote(message: m) else {
                     // `clear` with an empty id (a proving clear): nothing to show.
-                    return Opened(content: .fallback, card: nil, pairing: p.id)
+                    return Opened(content: .fallback, card: nil, pairing: p.id, at: at)
                 }
-                let content = NoteContent(card: card, pairing: p.id, computerName: p.name,
+                var content = NoteContent(card: card, pairing: p.id, computerName: p.name,
                                           canType: p.canType, several: pairings.count > 1)
-                return Opened(content: content, card: card, pairing: p.id)
+                if policy.choice == .onlyNeedsYou { content.hideNames() }
+                return Opened(content: content, card: card, pairing: p.id, at: at)
             }
         }
         return none
+    }
+}
+
+extension NoteOpener {
+    /// A note's badge is the one count (SPEC §6.4): the widgets follow it
+    /// within one push. True when the kept summary changed.
+    @discardableResult
+    static func keepCount(_ opened: Opened, store: SummaryStore = SummaryStore()) -> Bool {
+        guard let badge = opened.card?.badge, let pairing = opened.pairing, let at = opened.at else { return false }
+        return store.heard(count: badge, from: pairing, at: at)
     }
 }
 

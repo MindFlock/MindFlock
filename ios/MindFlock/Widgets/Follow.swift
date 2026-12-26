@@ -1,0 +1,179 @@
+import ActivityKit
+import Foundation
+import WidgetKit
+
+/// Following a session on the Lock Screen (SPEC §11.1 item 5): the page's
+/// `mfshell.follow(session)` asks the computer (`POST /api/mobile/follow`),
+/// which starts the Live Activity by push through the relay (relay/CONTRACT.md
+/// §4.4). The app hands the relay each started activity's own push address,
+/// ends a replayed start at once (§3.4 rule 5), and follows one session at a
+/// time: a second Follow replaces the first.
+@MainActor final class FollowController {
+    struct Followed: Codable, Equatable {
+        let session: String
+        let pairing: String
+        let activityID: String
+    }
+
+    let relay: PhoneRelay
+    let client: PairClient
+    let file: LockedFile<Followed>
+    let memory: ActivityMemory
+    /// Finds a proven address and the sign-in for a pairing (the app model's).
+    var reach: ((String) async -> (Origin, String, Computer)?)?
+    private var watching = false
+    private var watched: Set<String> = []
+
+    init(relay: PhoneRelay, client: PairClient, folder: URL? = nil) {
+        self.relay = relay
+        self.client = client
+        file = LockedFile(name: "followed.json", folder: folder)
+        memory = ActivityMemory(folder: folder)
+    }
+
+    var followed: Followed? { file.read() }
+
+    /// Follow works only where a computer can start the activity by push:
+    /// iOS 17.2 or later, Live Activities allowed, and notifications set up
+    /// for this computer.
+    static func available(for c: Computer?) -> Bool {
+        guard let c, case .ready = c.push else { return false }
+        guard #available(iOS 17.2, *) else { return false }
+        return ActivityAuthorizationInfo().areActivitiesEnabled
+    }
+
+    // MARK: Watching what iOS starts
+
+    func start() {
+        guard !watching else { return }
+        watching = true
+        if #available(iOS 17.2, *) {
+            Task { [relay] in
+                for await data in Activity<SessionActivityAttributes>.pushToStartTokenUpdates {
+                    await relay.newStartToken(data.hex)
+                }
+            }
+        }
+        Task { [weak self] in
+            for activity in Activity<SessionActivityAttributes>.activities { await self?.watch(activity) }
+            for await activity in Activity<SessionActivityAttributes>.activityUpdates { await self?.watch(activity) }
+        }
+    }
+
+    private func pairings() -> [(id: String, key: Data)] {
+        PushPairingRecord.all(store: relay.store, prefix: relay.prefix).map { (id: $0.id, key: $0.keys.aeadKey) }
+    }
+
+    /// One Live Activity iOS shows: draw it once (the memory now knows its id),
+    /// end it at once when it replays a start already shown, or one that has
+    /// ended; else give the relay its push address.
+    func watch(_ activity: Activity<SessionActivityAttributes>) async {
+        guard !watched.contains(activity.id) else { return }
+        watched.insert(activity.id)
+        let drawn = memory.draw(attributes: activity.attributes.c, state: activity.content.state.c, pairings: pairings())
+        guard case .success(let view) = drawn,
+              !memory.isReplay(aid: view.aid, instance: activity.id)
+        else {
+            await activity.end(nil, dismissalPolicy: .immediate)
+            return
+        }
+        Task { [relay] in
+            for await data in activity.pushTokenUpdates {
+                await relay.activityToken(view.pairing, activityID: view.aid, token: data.hex)
+            }
+        }
+        Task { [weak self] in
+            for await state in activity.activityStateUpdates where state == .dismissed || state == .ended {
+                await self?.gone(view.aid, dismissed: state == .dismissed)
+            }
+        }
+    }
+
+    /// The person swiped the activity away: stop following on the computer too.
+    private func gone(_ aid: String, dismissed: Bool) async {
+        guard let f = followed, f.activityID == aid else { return }
+        file.delete()
+        if dismissed { _ = await tell(f.pairing, session: f.session, on: false) }
+    }
+
+    // MARK: The page's calls
+
+    /// `mfshell.follow(session)` on computer `pairing`.
+    func follow(_ session: String, on pairing: String) async -> [String: Any] {
+        if let f = followed {
+            if f.session == session, f.pairing == pairing { return ["ok": true] }
+            _ = await unfollow()
+        }
+        switch await tell(pairing, session: session, on: true) {
+        case .success(let aid):
+            file.write(Followed(session: session, pairing: pairing, activityID: aid))
+            return ["ok": true]
+        case .failure(let word):
+            return ["ok": false, "error": word.rawValue]
+        }
+    }
+
+    /// `mfshell.unfollow()`: the computer stops, and the activity ends here.
+    func unfollow() async -> [String: Any] {
+        guard let f = followed else { return ["ok": true] }
+        let told = await tell(f.pairing, session: f.session, on: false)
+        file.delete()
+        for a in Activity<SessionActivityAttributes>.activities where memory.entry(f.activityID)?.instance == a.id {
+            await a.end(nil, dismissalPolicy: .immediate)
+        }
+        if case .failure(let word) = told, word != .noSession { return ["ok": false, "error": word.rawValue] }
+        return ["ok": true]
+    }
+
+    /// The computer signed out or was removed: nothing more of it shows.
+    func forget(_ pairing: String) async {
+        if followed?.pairing == pairing { file.delete() }
+        // Its keys are gone already, so its activities no longer open: end
+        // every activity that no remaining pairing opens.
+        let keys = pairings()
+        for a in Activity<SessionActivityAttributes>.activities {
+            if case .success(let o) = ActivityMemory.openAttributes(a.attributes.c, pairings: keys), o.pairing != pairing {
+                continue
+            }
+            await a.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    /// The bridge's error words for follow (docs/ios-bridge.md "Errors").
+    enum Word: String, Error {
+        case tooMany = "too_many"
+        case noSession = "no_session"
+        case unreachable
+        case signedOut = "signed_out"
+        /// An older MindFlock with no follow route.
+        case unsupported
+        /// The computer answered, but not with a follow it took.
+        case notTaken = "not_taken"
+    }
+
+    /// `POST /api/mobile/follow {"session", "on"}` → `{"ok": true, "activity_id"}`.
+    func tell(_ pairing: String, session: String, on: Bool) async -> Result<String, Word> {
+        guard let (origin, credential, _) = await reach?(pairing),
+              let url = origin.url(path: "/api/mobile/follow") else { return .failure(.unreachable) }
+        guard let a = try? await client.call("POST", url, json: ["session": session, "on": on], bearer: credential)
+        else { return .failure(.unreachable) }
+        return Self.result(a, on: on)
+    }
+
+    static func result(_ a: PairClient.Answer, on: Bool) -> Result<String, Word> {
+        if a.signedOut { return .failure(.signedOut) }
+        switch a.status {
+        case 200:
+            if !on { return .success("") }
+            guard let aid = a.json?["activity_id"] as? String, ActivityMemory.isActivityID(aid) else {
+                return .failure(.notTaken)
+            }
+            return .success(aid)
+        // FastAPI's answer for a route it does not have: an older computer.
+        case 404 where a.json?["detail"] as? String == "Not Found": return .failure(.unsupported)
+        case 404: return .failure(.noSession)
+        case 409 where (a.json?["code"] as? String ?? a.error) == "too_many": return .failure(.tooMany)
+        default: return .failure(.notTaken)
+        }
+    }
+}

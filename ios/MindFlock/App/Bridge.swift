@@ -14,13 +14,22 @@ enum Bridge {
 
     /// What this build can do. A call whose capability is false answers
     /// `{ok: false, error: "unsupported"}` without reaching native code.
+    /// `speech`, `shareIn` and `follow` (T-158) are set for each page shown,
+    /// true only where they work (`Caps.forShowing`).
     struct Caps: Equatable {
         var haptics = true
         var scan = true
-        var speech = false     // T-158
-        var shareIn = false    // T-158
-        var follow = false     // T-158
+        var speech = false
+        var shareIn = false
+        var follow = false
         var computers = true
+
+        /// The caps for one page: speech where this iPhone recognises its
+        /// language on the device, shareIn always (links and Siri fill the
+        /// box), follow where the computer can start a Live Activity by push.
+        static func forShowing(speech: Bool, follow: Bool) -> Caps {
+            Caps(speech: speech, shareIn: true, follow: follow)
+        }
 
         var json: [String: Bool] {
             ["haptics": haptics, "scan": scan, "speech": speech,
