@@ -879,6 +879,12 @@ async def send(
             "total_size": plan["total"],
             "total_sha256": total_sha256(wire),
         }
+        if not to_session and (note or "").strip():
+            # It will start a session there: a placement store that can't be
+            # read refuses it BEFORE the files go (core.placement_apply).
+            from backend.web.core import placement_apply as _placement_apply
+
+            _placement_apply.store_check()
         landed = await transfer(
             dev, manifest, [(plan["root"], f["path"]) for f in plan["files"]]
         )

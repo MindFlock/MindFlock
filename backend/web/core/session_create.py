@@ -2661,6 +2661,12 @@ async def _create_gated(
         args = {"payload": queued_payload, "person": person}
         if placed:
             args["placed"] = dict(placed)
+        # A placed create from another device (a request id): the queued
+        # start carries its id, so that device's cancel can take it out of
+        # the queue (core.placement_apply.received_cancel).
+        place_request = _spawn_intent.place_now()
+        if place_request:
+            args["place_request"] = place_request
         try:
             rec = await asyncio.to_thread(
                 _launch_gate.gate_auto,
@@ -2695,6 +2701,10 @@ async def _create_gated(
             if typed:
                 _claim(title)
             return None, title
+        # Queued: the start will be made later, under this title. A placed
+        # create's receipt answers "started" by it (a queued start counts
+        # as existing: core.placement_apply._local_exists).
+        _spawn_intent.place_made(title)
     body = {
         "title": title,
         "queued": True,

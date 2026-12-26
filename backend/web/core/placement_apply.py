@@ -745,6 +745,9 @@ _STAY_HERE: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
 )
 _U_LOCK = threading.Lock()
 _OPEN = ("sending", "unknown")
+#: A device that answered "not known" (its receipts can't be read there):
+#: its sentence, shown with the starts waiting on it until it answers again.
+_DEVICE_TROUBLE: Dict[str, str] = {}
 #: send_session's codes for a create whose answer proves nothing: settled by
 #: the request id (send_session._create raises ``no_answer`` when the body
 #: carries one: no answer, a 5xx, a 2xx with no title, "still being
@@ -768,18 +771,27 @@ def _u_load() -> Dict[str, dict]:
     """The records. A missing file is none; any other read error raises
     spawn_intent.StoreUnreadable: writing over it would forget starts that
     may run there, and nothing then stops a second one."""
+    from backend.web.core import spawn_intent as _spawn_intent
+
+    # A damaged file heals once older than any record in it can matter: the
+    # receiving devices keep a request's receipt that long
+    # (spawn_intent.load_store).
+    data = _spawn_intent.load_store(unsettled_path(), _spawn_intent.PLACE_KEEP_S)
+    return {k: v for k, v in data.items() if isinstance(v, dict)}
+
+
+def store_check() -> None:
+    """Raise send_session.Refusal (503, ``placement_store``) with the plain
+    sentence naming the file when placement_unsettled.json can't be read:
+    a send checks this BEFORE it pushes anything."""
+    from backend.web.core import send_session as _send
     from backend.web.core.spawn_intent import StoreUnreadable
 
     try:
-        with open(unsettled_path(), "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as err:
-        raise StoreUnreadable("placement_unsettled.json can't be read: %s" % err)
-    if not isinstance(data, dict):
-        raise StoreUnreadable("placement_unsettled.json can't be read")
-    return {k: v for k, v in data.items() if isinstance(v, dict)}
+        with _U_LOCK:
+            _u_load()
+    except StoreUnreadable as err:
+        raise _send.Refusal(503, "placement_store", str(err)) from err
 
 
 def _u_save(data: Dict[str, dict]) -> None:
@@ -858,6 +870,12 @@ async def _forget(rid: str) -> bool:
         return False
 
 
+async def _mark_there(rid: str, name: str) -> None:
+    """Record that ``rid`` runs there as ``name`` (kept a week: the start's
+    owner finds it after a restart, core.idea_backlog.reconcile)."""
+    await _keep(rid, state="there", name=name, settled_at=time.time())
+
+
 async def _keep(rid: str, **kw: Any) -> None:
     """Note ``kw`` on ``rid``; a disk error leaves the record as it was
     (still open: settle_once asks again)."""
@@ -886,7 +904,9 @@ def _sentence(rec: Dict[str, Any]) -> str:
         return "It could not start here: %s" % (rec.get("error") or "it was refused")
     if rec.get("state") == "here":
         return "Not started yet: MindFlock restarted while starting it here"
-    return WAITING % (rec.get("label") or rec.get("device") or "that device")
+    out = WAITING % (rec.get("label") or rec.get("device") or "that device")
+    trouble = _DEVICE_TROUBLE.get(str(rec.get("device") or ""))
+    return "%s. %s" % (out, trouble) if trouble else out
 
 
 def unsettled(open_only: bool = True) -> List[dict]:
@@ -948,10 +968,23 @@ async def _ask(dev: dict, rid: str) -> Tuple[str, str]:
         dev, "/api/placement/requests/" + rid, LIST_TIMEOUT
     )
     if status == 200 and isinstance(body, dict):
-        return str(body.get("state") or ""), str(body.get("title") or "")
+        return _heard(dev, body)
     if status in (404, 405):
         return "old", ""
     return "", ""
+
+
+def _heard(dev: dict, body: dict) -> Tuple[str, str]:
+    """A device's answer about a request → ``(state, title)``; a
+    ``not_known`` answer (its receipts can't be read there) keeps its
+    sentence for the starts waiting on it (:func:`_sentence`)."""
+    state = str(body.get("state") or "")
+    key = str(dev.get("key") or "")
+    if state == "not_known":
+        _DEVICE_TROUBLE[key] = str(body.get("error") or "")
+    else:
+        _DEVICE_TROUBLE.pop(key, None)
+    return state, str(body.get("title") or "")
 
 
 async def _cancel(dev: dict, rid: str) -> Tuple[str, str]:
@@ -963,7 +996,7 @@ async def _cancel(dev: dict, rid: str) -> Tuple[str, str]:
         dev, "/api/placement/requests/%s/cancel" % rid, {}, LIST_TIMEOUT
     )
     if status == 200 and isinstance(body, dict):
-        return str(body.get("state") or ""), str(body.get("title") or "")
+        return _heard(dev, body)
     if status in (404, 405):
         return "old", ""
     return "", ""
@@ -1069,20 +1102,27 @@ async def _send_once(
             )
         except _send.Refusal as err:
             if err.code not in _NO_ANSWER:
-                # A refusal: the device made nothing.
-                await _forget(rid)
-                raise
+                # A refusal: the device made nothing. Its caller starts it
+                # here; a record that can't be cleared would make a round
+                # start it here AGAIN, so then it waits as unknown instead
+                # (a round runs it here once).
+                if await _forget(rid):
+                    raise
+                await _keep(rid, state="unknown", name=name)
+                return "unknown", name
             name = str(err.extra.get("name") or name)
         except Exception:  # noqa: BLE001 — it may have been sent: ask by the id
             pass
         else:
-            # Started there. The bookkeeping after it never leads to a
-            # second start: a record it can't drop is settled "there" later.
-            await _forget(rid)
+            # Started there: recorded as such before anything else (a
+            # restart then still finds it: start_outcome). The bookkeeping
+            # never leads to a second start: a record it can't change is
+            # settled "there" by a round.
+            await _mark_there(rid, str((out or {}).get("remote_title") or name))
             return "ok", (status, out)
         got, val = await _after_no_answer(dev, rid, name, before=before)
         if got == "there":
-            await _forget(rid)
+            await _mark_there(rid, val)
             try:
                 await _note_there(dev, val)
             except Exception:  # noqa: BLE001
@@ -1122,9 +1162,14 @@ async def send_once(
     from backend.web.core import send_session as _send
     from backend.web.core import spawn_intent as _spawn_intent
 
+    from backend.web.core.spawn_intent import StoreUnreadable
+
     key = dev["key"]
-    with _U_LOCK:
-        data = _u_load()
+    try:
+        with _U_LOCK:
+            data = _u_load()
+    except StoreUnreadable as err:
+        raise _send.Refusal(503, "placement_store", str(err)) from err
     rid = next(
         (
             k
@@ -1162,7 +1207,10 @@ async def send_once(
     )
     _SENDING.add(rid)
     try:
-        await asyncio.to_thread(_unsettled_put, rec)
+        try:
+            await asyncio.to_thread(_unsettled_put, rec)
+        except StoreUnreadable as err:
+            raise _send.Refusal(503, "placement_store", str(err)) from err
         name = title
         try:
             name, resp = await _send._create(
@@ -1483,18 +1531,51 @@ def rename_local(old: str, new: str) -> None:
 
 
 def _local_exists(title: str) -> bool:
-    """Whether this device has a session named ``title`` now."""
+    """Whether this device has a session named ``title`` now, or one waiting
+    in (or starting from) its launch gate's queue: a queued create starts
+    by itself later."""
     if not title:
         return False
     try:
         from backend.web import server as _server
 
-        return _server.ENGINE.instances.get(title) is not None
+        if _server.ENGINE.instances.get(title) is not None:
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from backend.web.core import launch_gate as _gate
+
+        if _gate.waiting(title) is not None:
+            return True
+        with _gate._LOCK:
+            return _gate._in_flight(title) is not None
     except Exception:  # noqa: BLE001
         return False
 
 
-def start_outcome(task: str, live: Optional[set] = None) -> Optional[str]:
+def _queued_for(rid: str) -> Tuple[str, bool]:
+    """The launch-gate start a placed create with request ``rid`` queued
+    here (session_create puts the id in its args) → ``(title, starting)``;
+    ``("", False)`` when there is none."""
+    try:
+        from backend.web.core import launch_gate as _gate
+
+        with _gate._LOCK:
+            for it, starting in [(i, False) for i in _gate._QUEUE] + [
+                (i, True) for i in _gate._INFLIGHT
+            ]:
+                args = it.get("args") if isinstance(it.get("args"), dict) else {}
+                if args.get("place_request") == rid:
+                    return str(it.get("title") or ""), starting
+    except Exception:  # noqa: BLE001
+        pass
+    return "", False
+
+
+def start_outcome(
+    task: str, live: Optional[set] = None, since: float = 0.0
+) -> Optional[str]:
     """What became of an automatic start sent on its way as ``task`` (its
     payload's title) whose owner never heard back (this server restarted in
     the middle of the send) → the session's title (``<device>::<name>`` when
@@ -1502,7 +1583,9 @@ def start_outcome(task: str, live: Optional[set] = None) -> Optional[str]:
     started anywhere, None while that is not known yet (still waiting on its
     device, or the store can't be read): the owner must not start it again
     then. ``live``: the titles here now (a start that ran here before the
-    restart)."""
+    restart). ``since``: when the owner's start began (an idea's
+    ``started_at``): a record from before it is another start of the same
+    title (settled ones are kept a week), never this one's."""
     from backend.web.core import remote as _remote
 
     if not task:
@@ -1515,6 +1598,8 @@ def start_outcome(task: str, live: Optional[set] = None) -> Optional[str]:
     best = None
     for rec in data.values():
         if rec.get("how") in _SENDS or rec.get("task") != task:
+            continue
+        if float(rec.get("since") or 0) < since:
             continue
         if best is None or float(rec.get("since") or 0) > float(best.get("since") or 0):
             best = rec
@@ -1589,12 +1674,12 @@ def _received(rid: str, who: Optional[dict], exists) -> Tuple[Optional[dict], An
     return rec, None
 
 
-def _not_known(err: Exception) -> Tuple[int, dict]:
-    return 503, {
-        "error": "this device can't read its placement requests now (%s): "
-        "not known, ask again" % err,
-        "state": "not_known",
-    }
+def _not_known(rid: str, err: Exception) -> Tuple[int, dict]:
+    """A request whose receipt store can't be read: ``not_known`` (the
+    sender keeps waiting, never reads it as never seen), with the sentence
+    that names the file. A 200, so the sender's device link (which drops
+    the body of any other status) can show that sentence."""
+    return 200, {"request_id": rid, "state": "not_known", "error": str(err)}
 
 
 def _received_body(rid: str, rec: Optional[dict]) -> dict:
@@ -1621,7 +1706,7 @@ def received_status(
     try:
         rec, refused = _received(rid, who, exists)
     except StoreUnreadable as err:
-        return _not_known(err)
+        return _not_known(rid, err)
     if refused is not None:
         return refused
     return 200, _received_body(rid, rec)
@@ -1643,6 +1728,21 @@ def received_cancel(
             return refused
         if rec is not None and rec.get("state") == "done":
             return 200, _received_body(rid, rec)
+        queued, starting = _queued_for(rid)
+        if starting:
+            # Its queued create is being made right now: ask again.
+            return 200, {"request_id": rid, "state": "in_progress"}
+        if queued and (rec is None or rec.get("orphaned")):
+            # (A create still running in this server finishes its receipt
+            # itself: place_cancel answers "ask again" then.)
+            # Its create waits in this device's launch-gate queue: take it
+            # out (and its placeholder row), so it is never made.
+            from backend.web.core import launch_gate as _gate
+            from backend.web.core import pending as _pending
+
+            if not _gate.cancel(queued):
+                return 200, {"request_id": rid, "state": "in_progress"}
+            _pending.drop(queued)
         was = (rec or {}).get("state")
         got = _spawn_intent.place_cancel(
             rid,
@@ -1650,7 +1750,7 @@ def received_cancel(
             verified=bool((who or {}).get("verified")),
         )
     except _spawn_intent.StoreUnreadable as err:
-        return _not_known(err)
+        return _not_known(rid, err)
     if got.get("state") == "cancelled" and was != "cancelled":
         from backend.web.core import placement_log as _log
 

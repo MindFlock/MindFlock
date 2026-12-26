@@ -262,7 +262,14 @@ async def get_unsettled(request: Request) -> JSONResponse:
     refused = _guest_refusal(request)
     if refused is not None:
         return refused
-    return JSONResponse({"items": await asyncio.to_thread(_apply.unsettled)})
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    try:
+        items = await asyncio.to_thread(_apply.unsettled)
+    except StoreUnreadable as err:
+        # The one sentence that names the file (core.spawn_intent).
+        return JSONResponse({"error": str(err), "items": []}, status_code=503)
+    return JSONResponse({"items": items})
 
 
 @router.post("/api/placement/unsettled/{rid}/here")
@@ -274,7 +281,12 @@ async def post_unsettled_here(rid: str, request: Request) -> JSONResponse:
     refused = _own_only(request)
     if refused is not None:
         return refused
-    status, body = await _apply.start_here(rid)
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    try:
+        status, body = await _apply.start_here(rid)
+    except StoreUnreadable as err:
+        return JSONResponse({"error": str(err)}, status_code=503)
     return JSONResponse(body, status_code=status)
 
 

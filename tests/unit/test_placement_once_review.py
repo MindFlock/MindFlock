@@ -389,10 +389,10 @@ class TestUnreadableStore:
         SI.receipt_begin("spawn", rid, meta={"title": "x"})
         _fail_once(monkeypatch, SI.place_path())
         code, body = A.received_status(rid, None, exists=lambda t: False)
-        assert code == 503 and body["state"] == "not_known"
+        assert body["state"] == "not_known" and SI.place_path() in body["error"]
         _fail_once(monkeypatch, SI.place_path())
         code, body = A.received_cancel(rid, None, exists=lambda t: False)
-        assert code == 503
+        assert body["state"] == "not_known"
         assert SI.place_record(rid)["state"] == "running", "not cancelled"
 
     def test_unsettled_records_are_not_overwritten(self, monkeypatch):
