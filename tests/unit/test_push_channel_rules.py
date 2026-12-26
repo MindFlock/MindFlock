@@ -71,6 +71,229 @@ def test_a_card_that_opens_just_after_switching_on_is_pushed():
     assert _ids(rig) == [("k-permission", CA.answer_id(c), False)]
 
 
+_LATE = dict(
+    pr_checks=dict(
+        merge_state={
+            "checks": "failed",
+            "number": 7,
+            "head": "abc",
+            "url": "https://x/pull/7",
+        },
+        pr_url="https://x/pull/7",
+    ),
+    branch_moved=dict(behind=2, branch="feat"),
+    budget=dict(budget={"locked": True, "cost": 5, "limit": 5}),
+    ready_for_pr=dict(stage="pushed"),
+)
+
+
+@pytest.mark.parametrize("kind", sorted(_LATE))
+def test_a_card_first_listed_after_on_goes_whatever_its_since(kind):
+    """F1: for these kinds ``since`` is when the agent went idle, not when
+    the card opened: off overnight, on in the morning, the card that opens
+    an hour later goes (real build())."""
+    rig = Rig(phones=("p1",))
+    idle_since = rig.sender.clock() - 3600  # idle since the middle of the night
+    rig.switch.on = False
+    rig.cards = D.build(
+        [_row("api", activity="idle", activity_since=idle_since)],
+        [],
+        now=idle_since + 3700,
+    )
+    rig.look()
+    rig.switch.on = True
+    rig.look()
+    assert rig.sent() == [] and rig.cards == []
+    row = _row("api", activity="idle", activity_since=idle_since, **_LATE[kind])
+    rig.cards = D.build([row], [], now=idle_since + 3700)
+    assert [c["kind"] for c in rig.cards] == [kind] and rig.cards[0]["since"]
+    assert rig.cards[0]["since"] <= idle_since
+    rig.look()
+    assert [a for k, a, _q in _ids(rig) if k != "clear"] == [CA.answer_id(rig.cards[0])]
+
+
+def test_a_card_first_listed_while_off_is_never_pushed_whatever_its_since():
+    rig = Rig(phones=("p1",))
+    rig.switch.on = False
+    c = card(1, since=rig.sender.clock() + 3600)  # a since after the switch-on
+    rig.cards = [c]
+    rig.look()
+    rig.switch.on = True
+    for _ in range(5):
+        rig.mono.t += 600
+        rig.look()
+    assert rig.sent() == []
+
+
+def test_a_card_on_the_phone_stamped_anew_by_a_restart_while_off_stays_on_it():
+    """A restart while off stamps the card the phone shows under a new id:
+    it is the question the phone has, not backlog. On again, the phone
+    keeps it (under its new id)."""
+    rig = Rig(phones=("p1",))
+    a = card(1, since=100.0)
+    rig.cards = [a]
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(a)]
+    rig.switch.on = False
+    rig.look()
+    rig.channel = rig.new_channel()  # the restart
+    a2 = card(1, since=200.0)  # the same card, its since stamped anew
+    rig.cards = [a2]
+    rig.look()
+    assert pp.get("p1").backlog == {}
+    rig.switch.on = True
+    rig.look()
+    rig.mono.t += 60
+    rig.look()
+    got = {(m["kind"], m["card"]["id"]) for _, m in rig.sent()}
+    assert ("k-permission", CA.answer_id(a2)) in got
+
+
+def test_the_same_question_asked_again_while_on_after_a_backlog_card_goes():
+    """One process: a backlog card answered at the desk, the same question
+    asked again a second later while on: a new card, pushed (never taken
+    for the backlog card under a new id)."""
+    rig = Rig(phones=("p1",))
+    rig.switch.on = False
+    b = card(1, since=100.0)
+    rig.cards = [b]
+    rig.look()
+    rig.switch.on = True
+    rig.look()
+    assert rig.sent() == []
+    b2 = card(1, since=101.0)  # asked again: same question, new since
+    rig.cards = [b2]
+    rig.look(settle=False)
+    rig.mono.t += 60
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent() if m["kind"] != "clear"] == [
+        CA.answer_id(b2)
+    ]
+
+
+def test_asked_again_while_off_then_a_restart_keeps_the_newest_place():
+    """Listed while on (seen), asked again while off (backlog), then a
+    restart stamps it anew: the restamp takes the newest note, backlog."""
+    rig = Rig(phones=("p1",))
+    rig.cards = [card(1, since=100.0)]
+    rig.look()
+    rig.sent()
+    rig.switch.on = False
+    rig.cards = [card(1, since=200.0)]  # asked again, while off
+    rig.look(settle=False)  # (the first one not surely gone yet)
+    rig.channel = rig.new_channel()  # the restart
+    c = card(1, since=300.0)
+    rig.cards = [c]
+    rig.look(settle=False)
+    assert CA.answer_id(c) in pp.get("p1").backlog
+    rig.switch.on = True
+    rig.mono.t += 600
+    rig.look()
+    assert [m for _, m in rig.sent() if m["kind"] != "clear"] == []
+
+
+def test_a_wall_clock_set_back_never_holds_a_return():
+    """Leaves stamped "in the future" (the wall clock was set back since)
+    hold no return back: a card that flapped its three returns an hour
+    comes back at once once the clock went back two hours."""
+    rig = Rig(phones=("p1",))
+    c = card(1)
+    for _ in range(NA.RETURNS_PER_HOUR + 1):
+        rig.cards = [c]
+        rig.look()
+        rig.cards = []
+        rig.look()
+        rig.mono.t += 60
+        rig.sender.clock.advance(60)
+    rig.sent()
+    rig.cards = [c]
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent()] == []  # held: 4 leaves an hour
+    rig.sender.clock.advance(-7200)
+    rig.mono.t += 60
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
+
+
+def test_a_switch_off_during_a_batch_loses_none_of_it():
+    """F3: a push that left no request (the switch went off under it) is
+    not recorded as tried: all ten go once the switch is on again."""
+    rig = Rig(phones=("p1",))
+    real, n = rig.script, [0]
+
+    def post(url, headers, body):
+        n[0] += 1
+        if n[0] == 1:
+            rig.switch.on = False
+        return real(url, headers, body)
+
+    rig.sender._post = post
+    rig.cards = [card(i, title="s%d" % i) for i in range(10)]
+    rig.look()
+    assert len(_ids(rig)) == 1
+    assert len(pp.get("p1").cards) == 1  # the nine never sent are not recorded
+    rig.mono.t += 3
+    rig.switch.on = True
+    rig.look()
+    got = [a for k, a, _q in _ids(rig) if k != "clear"]
+    assert sorted(got) == sorted(CA.answer_id(c) for c in rig.cards[1:])
+    rig.mono.t += 600
+    rig.look()
+    assert rig.sent() == []
+
+
+@pytest.mark.parametrize("what", ["paired", "pause", "held"])
+def test_a_push_with_no_request_is_tried_again_unless_the_contract_drops_it(what):
+    rig = Rig(phones=("p1",))
+    c = card(1)
+    rig.cards = [c]
+    real = rig.sender._paired
+    if what == "paired":
+        rig.sender._paired = lambda: None  # phones.json can't be read once
+    elif what == "pause":
+        pp.update("p1", lambda r: setattr(r, "quiet_until", rig.sender.clock() + 60))
+    else:
+        pp.update("p1", lambda r: setattr(r, "gone", True))
+    rig.look()
+    assert rig.script.requests == []
+    rig.sender._paired = real
+    rig.sender.clock.advance(61)
+    pp.update("p1", lambda r: setattr(r, "gone", False))
+    for _ in range(3):
+        rig.mono.t += NA.RECHECK_S
+        rig.look(settle=False)
+    got = [a for k, a, _q in _ids(rig) if k != "clear"]
+    assert got == ([CA.answer_id(c)] if what == "paired" else [])  # §4, §4.6
+
+
+def test_one_failed_read_of_settings_right_after_a_save_heals_at_the_next_recheck(
+    monkeypatch,
+):
+    """F4: the read that failed is read again at each recheck, not kept
+    until the next save."""
+    from backend.config import settings as ST
+
+    path = ST.settings_path()
+    doc = {"notifications": {"app_push": True, "app_push_relay": kit.RELAY}}
+    path.write_text(json.dumps(doc))
+    ST.invalidate()
+    ps.SWITCH.forget()
+    assert ps.switch_on()
+    real, n = ST.load_settings_strict, [0]
+
+    def once():
+        n[0] += 1
+        if n[0] == 1:
+            raise ST.SettingsUnreadable("EMFILE")
+        return real()
+
+    monkeypatch.setattr(ST, "load_settings_strict", once)
+    doc["x"] = 1
+    path.write_text(json.dumps(doc))  # a save, and its first read fails
+    assert ps.SWITCH.read(fresh=True)[1:] == ("", ps.UNREADABLE)
+    assert ps.SWITCH.read(fresh=True) == (True, kit.RELAY, "")
+
+
 @pytest.mark.parametrize("why", ["settling", "viewed", "source"])
 def test_a_card_that_waited_while_on_is_still_owed_after_off_and_on(why):
     """Found by the random test: a card opened while on, still waiting when
@@ -350,7 +573,7 @@ def test_a_server_without_the_relay_address_marks_nothing_for_the_one_with_it():
             rig.sender.clock.advance(60)
         assert pushes == 10
         rec = pp.get("p1")
-        assert rec.off_seen is False and rec.windows == []
+        assert rec.off_seen is False and rec.backlog == {}
     finally:
         holder.release()
         other.release()
@@ -378,7 +601,7 @@ def test_settings_that_cant_be_parsed_for_one_look_lose_no_card(monkeypatch):
         rig.channel.look()
         assert not rig.sender.is_on()
         rec = pp.get("p1")
-        assert rec.off_seen is False and rec.windows == []  # nothing marked
+        assert rec.off_seen is False and rec.backlog == {}  # nothing marked
         path.write_text(good)
         rig.quiet.desktop = False
         rig.mono.t += 60

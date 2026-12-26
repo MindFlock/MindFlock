@@ -3990,14 +3990,27 @@ the switch was on is tried once on it.**
   (`phone_push.json` `cards`) before the call, nothing is sent when that can't
   be saved, and nothing dropped is sent again. A phone holds at most 64 cards
   that are still in the list; one more waits until one of them leaves.
-  **Backlog by time**: the sender keeps each phone's off periods (`windows`:
-  from the latest moment the switch was known on to the latest moment it was
-  known off, kept across a restart); a card whose `since` falls in one opened
-  while the switch was off and is never pushed (`relay/CONTRACT.md` §6.3).
-  Any other card is new, also one that was still waiting when the switch went
-  off and on again, and one with no `since`. A look follows switching on at
-  once. One server per MindFlock home sends (`push_sender.lock`); another on
-  the same home sends nothing and writes no mark;
+  **Backlog is what was listed while off** (`relay/CONTRACT.md` §6.3), never
+  a card's `since` (often when its agent went idle): while the switch is off
+  (the setting off, an address set, a phone with keys, this server holding
+  the lease) the channel keeps looking, sends nothing, and notes each card it
+  lists for the first time per phone (`phone_push.json` `backlog`, answer id
+  → question digest); a card listed while on is noted in `seen`, so one still
+  waiting when the switch went off stays owed, also across a restart or a
+  change of sender. On again, the backlog is never pushed and everything else
+  is new. A card that leaves the list leaves its note; a restart that stamps
+  a card anew (a new answer id for the same session, kind, headline, Yes and
+  No, under an id this process never listed) keeps its place, while the same
+  question asked again as the server runs is a new card. Nobody looking while
+  off (the server down) means new. A look follows switching on at once. A
+  push no request left for (the switch went off under it, the phone list
+  unreadable) is not a try and goes at a later look; a 429's pause and a
+  410's hold drop it. A 429's pause lasts at most an hour
+  (`push_sender.MAX_PAUSE`), whatever the wall clock does. One server per
+  MindFlock home sends (`push_sender.lock`); one with no relay address never
+  takes or keeps that lease; another on the same home sends nothing and
+  writes no mark. A settings.json that could not be read is read again at
+  each recheck, not only after the next save;
 - **clears** (a background `clear` whose sealed card is only `{id}`) each card it
   pushed that left the list or now asks something else (its answer id changed),
   including those answered while the server was down, once it is missing from

@@ -117,46 +117,43 @@ def test_a_card_is_recorded_before_its_call():
 # --- B3: switching on --------------------------------------------------------------------------
 
 
-def test_cards_there_while_off_stay_unpushed_after_a_restart():
+def test_cards_listed_while_off_stay_unpushed_after_a_restart_that_renumbers_them():
     rig = Rig(phones=("p1",))
     rig.switch.on = False
-    old = card(1, since=rig.sender.clock() - 5)
-    rig.sender.reconcile()  # the sender's timer marks the phones while off
-    assert pp.get("p1").off_seen is True
-    off = pp.get("p1").off_at
+    old = card(1, headline="Allow rm?")
     rig.cards = [old]
+    rig.look()
+    assert CA.answer_id(old) in pp.get("p1").backlog
     _restart(rig)
     rig.sender = kit.sender(rig.script, switch=rig.switch)  # its memory gone too
     rig.channel = rig.new_channel()
-    rig.sender.clock.advance(3600)
     rig.switch.on = True
+    again = card(7, headline="Allow rm?")  # the same question, a new id
+    rig.cards = [again]
     rig.look()
     assert rig.sent() == []
-    # Never known on before: everything up to the latest known off, from disk.
-    assert pp.get("p1").windows == [[0.0, off]]
+    assert pp.get("p1").backlog == {CA.answer_id(again): NA.question(again)}
 
 
-def test_backlog_is_decided_by_time_even_while_a_source_fails():
+def test_backlog_is_what_was_listed_while_off_whatever_its_since():
     rig = Rig(phones=("p1",))
     rig.switch.on = False
-    old = card(1, since=rig.sender.clock() - 5)
+    old = card(1, since=rig.sender.clock() + 9e6)  # a since in the future
     rig.cards = [old]
     rig.look()
-    rig.sender.clock.advance(30)
     rig.switch.on = True
-    new = card(2, since=rig.sender.clock() + 20)  # opened 20 s after on
+    new = card(2, since=1.0)  # since long ago: idle overnight, opened now
     rig.cards, rig.gaps = [old, new], ["waiting"]
     rig.look()
     assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(new)]
 
 
-def test_a_card_with_no_since_is_new():
+def test_nobody_looking_while_off_means_new():
     rig = Rig(phones=("p1",))
-    rig.switch.on = False
-    rig.look()
-    rig.sender.clock.advance(30)
+    rig.switch.on = False  # off, but no look while off (the server was down)
+    rig.sender.reconcile()
     rig.switch.on = True
-    c = dict(card(1), since=None)
+    c = card(1, since=None)
     rig.cards = [c]
     rig.look()
     assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
@@ -175,9 +172,10 @@ def test_a_phone_list_unreadable_for_a_moment_loses_no_clear():
     real = rig.sender._paired
     rig.sender._paired = lambda: None
     rig.look()
-    assert rig.sent() == [] and pp.get("p1").clears == {CA.answer_id(c): 1}
+    # No request left: no try spent (F3), tried again at the next recheck.
+    assert rig.sent() == [] and pp.get("p1").clears == {CA.answer_id(c): 0}
     rig.sender._paired = real
-    rig.mono.t += NA.CLEAR_SPACING[0]
+    rig.mono.t += NA.RECHECK_S
     rig.look(settle=False)
     assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
 
@@ -367,7 +365,9 @@ def test_the_timer_reads_nothing_while_off(monkeypatch, why):
         time.sleep(0.5)
     finally:
         rig.channel.stop()
-    assert pokes == [] and reads == []
+    # Off with an address: one heartbeat look a minute (rule 2 notes what is
+    # listed); no address: none. No file read by the timer itself.
+    assert pokes == ([1] if why == "off" else []) and reads == []
 
 
 def test_a_held_card_is_looked_at_every_half_minute_not_every_five_seconds():

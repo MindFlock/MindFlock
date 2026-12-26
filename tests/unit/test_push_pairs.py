@@ -130,8 +130,8 @@ def test_the_cards_and_follows_round_trip_and_bad_entries_are_dropped(store):
         r.asks = {"permission-1": "ab" * 8, "permission-9": "cd" * 8}
         r.clears = {"review-3.01020304": 2, "review-4.01020304": True}
         r.left = {"review-3.01020304": [5.0, 6.0], "bad id!": [1.0], "x": "no"}
-        r.off_at, r.on_at, r.off_from = 10.0, 20.0, 5.0
-        r.windows = [[1.0, 2.0], [3.0, "x"], [5.0, 4.0], [6.0, 7.0]]
+        r.backlog = {"review-1.0a0b0c0d": "ab" * 8, "bad id!": "x", "r-2.01": 5}
+        r.seen = {"review-2.0a0b0c0d": "cd" * 8, "x": "NOT HEX"}
         r.follows = {
             "ab" * 16: {"session": "api", "shown": "", "at": "1800000000"},
             "cd" * 16: {"session": "web", "shown": "", "at": "5", "end": "1"},
@@ -145,23 +145,21 @@ def test_the_cards_and_follows_round_trip_and_bad_entries_are_dropped(store):
     assert rec.asks == {"permission-1": "ab" * 8}  # only for a pushed card
     assert rec.clears == {"review-3.01020304": 2}
     assert rec.left == {"review-3.01020304": [5.0, 6.0]}
-    assert (rec.off_at, rec.on_at, rec.off_from) == (10.0, 20.0, 5.0)
-    assert rec.windows == [[1.0, 2.0], [6.0, 7.0]]
-    assert rec.backlog(1.5) and rec.backlog(2.0) and not rec.backlog(1.0)
-    assert not rec.backlog(None) and not rec.backlog(True)
+    assert rec.backlog == {"review-1.0a0b0c0d": "ab" * 8}
+    assert rec.seen == {"review-2.0a0b0c0d": "cd" * 8}
     assert rec.follows == {
         "ab" * 16: {"session": "api", "shown": "", "at": "1800000000"},
         "cd" * 16: {"session": "web", "shown": "", "at": "5", "end": "1"},
     }
     rec.drop_keys()
-    assert (rec.cards, rec.asks, rec.clears, rec.left, rec.windows) == (
+    assert (rec.cards, rec.asks, rec.clears, rec.left, rec.backlog, rec.seen) == (
         {},
         {},
         {},
         {},
-        [],
+        {},
+        {},
     )
-    assert (rec.off_at, rec.on_at, rec.off_from) == (None, None, None)
 
 
 def test_update_returns_none_without_calling_fn_for_an_unknown_phone():

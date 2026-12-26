@@ -224,68 +224,98 @@ def test_nothing_takes_the_lease_with_no_address_or_nothing_to_mark():
     s.tick()
     s.send_card("k-stop", {"id": "a"})
     assert s.status()["elsewhere"] == "" and calls == []
-    sw.on, sw.address = False, kit.RELAY  # off, and no phone with keys
+    sw.on = False  # off with no address, a phone with keys: still nothing
+    kit.pair("p1")
+    assert s.tick() == 0 and s.reconcile() == 0 and not s.records()
+    assert calls == []
+    sw.address = kit.RELAY  # off with an address, nothing to mark yet: no lease
+    pp.update("p1", lambda r: setattr(r, "off_seen", True))
     s.reconcile()
     assert calls == [] and not os.path.exists(lease.path())
 
 
-def test_off_is_marked_by_the_holder_with_the_latest_moment_known_off():
+@pytest.mark.parametrize("off_first", [True, False])
+def test_a_server_with_no_address_never_holds_the_lease(off_first):
+    """F2: whichever starts first, a server with no address never takes or
+    keeps the lease, so it never silences the one that has one."""
+    a, b = ps.Lease(), ps.Lease()
+    try:
+        kit.pair("p1")
+        blind_sw = kit.Switch(not off_first, "")
+        blind = kit.sender(kit.Script(), switch=blind_sw, lease=a.held)
+        sw = kit.Switch(not off_first)
+        holder = kit.sender(kit.Script(), switch=sw, lease=b.held)
+        for s in (blind, holder):
+            s.tick()
+            s.reconcile()
+            s.records()
+        assert not os.path.exists(a.path()) or b.held()
+        blind_sw.on = sw.on = True
+        assert holder.is_on() and not blind.is_on()
+        assert holder.status()["elsewhere"] == ""
+        # A holder whose address goes lets the lease go.
+        sw.address = ""
+        holder.tick()
+        assert a.held() and not b._fh
+    finally:
+        a.release()
+        b.release()
+
+
+def test_off_keeps_the_lease_with_its_holder():
+    """While off, asking whether this process sends (no) never lets the
+    lease go: the other server with an address can't take it between two
+    looks, so one holder notes the backlog."""
+    a, b = ps.Lease(), ps.Lease()
+    try:
+        kit.pair("p1")
+        sw = kit.Switch(on=False)
+        one = kit.sender(kit.Script(), switch=sw, lease=a.held)
+        two = kit.sender(kit.Script(), switch=sw, lease=b.held)
+        assert one.records()
+        assert not one.is_on() and not one.target()
+        assert not two.records() and not two.is_on()
+        assert a._fh and not b._fh
+    finally:
+        a.release()
+        b.release()
+
+
+def test_off_is_marked_once_by_the_holder_and_on_proves():
     clock = kit.Clock()
     kit.pair("p1", now=clock())
     sw = kit.Switch(on=False)
     s = kit.sender(kit.Script(), clock=clock, switch=sw)
-    assert s.reconcile() == 1
-    rec = pp.get("p1")
-    assert rec.off_seen is True and rec.off_at == clock()
-    clock.advance(60)
-    assert s.reconcile() == 0  # nothing new to write within OFF_REFRESH_S
-    clock.advance(ps.OFF_REFRESH_S)
-    assert s.reconcile() == 1 and pp.get("p1").off_at == clock()
-    clock.advance(30)
-    s.reconcile()  # seen off again (in memory only)
-    seen_off = clock()
-    clock.advance(45)
+    assert s.records()
+    assert s.reconcile() == 1 and pp.get("p1").off_seen is True
+    clock.advance(3600)
+    assert s.reconcile() == 0  # nothing new to write while off
     sw.on = True
+    assert not s.records()
     assert s.reconcile() == 1
     rec = pp.get("p1")
-    assert rec.off_seen is False and rec.windows == [[0.0, seen_off]]
-    assert rec.on_at == clock() and rec.off_from is None
+    assert rec.off_seen is False
     assert rec.unproven is True  # switching on: proof due at once (§6)
-    clock.advance(100)
-    on_seen = clock()
-    s.reconcile()  # seen on again: the next off period starts there
-    clock.advance(50)
-    sw.on = False
-    s.reconcile()
-    assert pp.get("p1").off_from == on_seen
-    clock.advance(20)
-    sw.on = True
-    s.reconcile()
-    assert pp.get("p1").windows == [[0.0, seen_off], [on_seen, on_seen + 50]]
-    for _ in range(pp.MAX_WINDOWS):
-        sw.on = False
-        s.reconcile()
-        sw.on = True
-        s.reconcile()
-    assert len(pp.get("p1").windows) == pp.MAX_WINDOWS
 
 
 def test_a_server_with_no_address_or_unparsable_settings_marks_nothing():
     clock = kit.Clock()
     kit.pair("p1", now=clock())
-    for sw in (kit.Switch(True, ""), lambda: (False, kit.RELAY, False)):
+    for sw in (
+        kit.Switch(True, ""),
+        kit.Switch(False, ""),
+        lambda: (False, kit.RELAY, False),
+    ):
         s = kit.sender(kit.Script(), clock=clock, switch=sw)
-        assert s.reconcile() == 0 and s.tick() == 0
-        rec = pp.get("p1")
-        assert rec.off_seen is False and rec.off_at is None
+        assert s.reconcile() == 0 and s.tick() == 0 and not s.records()
+        assert pp.get("p1").off_seen is False
     # Marked off by the holder earlier; a lone server with no address does
-    # not count the switch as on (no proof, no off period closed).
+    # not count the switch as on (no proof).
     pp.update("p1", lambda r: setattr(r, "off_seen", True))
     for sw in (kit.Switch(True, ""), lambda: (True, kit.RELAY, False)):
         s = kit.sender(kit.Script(), clock=clock, switch=sw)
         assert s.reconcile() == 0
-        rec = pp.get("p1")
-        assert rec.off_seen is True and rec.windows == [] and rec.on_at is None
+        assert pp.get("p1").off_seen is True
 
 
 def test_the_real_switch_reads_unparsable_settings_as_no_address(tmp_path):

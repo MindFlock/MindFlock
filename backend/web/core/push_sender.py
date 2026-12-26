@@ -144,6 +144,10 @@ TIMEOUT_S = 5.0
 MAX_ANSWER = 4096
 #: A 429 without a usable ``Retry-After`` pauses the pairing this long.
 DEFAULT_PAUSE = 60
+#: A 429's pause is kept at most this long. More left than this means the
+#: wall clock was set back since: the pause is over (every wait ends; at
+#: worst one call meets a fresh 429).
+MAX_PAUSE = 3600
 #: How often the timer checks for a due proving clear (well under TRY_LATE).
 CHECK_EVERY = 60.0
 #: How often :func:`switch_on` looks at settings.json for another process's
@@ -153,9 +157,6 @@ RECHECK_S = 2.0
 TEST_EVERY = 10.0
 #: How often a server without the lease tries to take it (seconds).
 LEASE_RETRY = 5.0
-#: While off, a phone's ``off_at`` is written again at most this often: the
-#: latest moment the switch is known off, which closes its off period.
-OFF_REFRESH_S = 600.0
 #: The relay problem while settings.json can't be parsed: nothing is sent,
 #: and the switch's state is not taken from it (no marks either).
 UNREADABLE = (
@@ -224,6 +225,15 @@ HELD = Answer(Result.GONE)
 NO_PUSH = Answer(Result.NO_PUSH)
 #: Nothing was sent: the phone list could not be read now.
 UNKNOWN = Answer(Result.FAILED, 0, "paired_unknown")
+
+
+def unsent(a: "Answer") -> bool:
+    """No request left for this call and nothing says to drop it: the
+    switch was off at the call, the phone has no keys here, or the phone
+    list could not be read. A 429's pause and a 410's hold are not: the
+    contract drops those (§4, §4.6)."""
+    return a.result in (Result.OFF, Result.NO_PUSH) or a == UNKNOWN
+
 
 #: The relay's error codes (§4's table): only these are kept or shown.
 _CODES = frozenset(
@@ -437,14 +447,16 @@ class _Switch:
             if fresh or self._at is None or now - self._at >= RECHECK_S:
                 self._at = now
                 sig = _stat(str(settings_store.settings_path()))
-                if sig != self._sig:
-                    # The file is not the one these values came from. Read it,
+                if sig != self._sig or self.unreadable:
+                    # The file is not the one these values came from (or its
+                    # last read failed: read again at each recheck). Read it,
                     # whoever wrote it: a cache reloaded here meanwhile may
                     # still be older than another process's "off".
                     settings_store.invalidate()
                     s = settings_store.load_settings()
-                    self._sig = sig
                     self.unreadable = _unparsable(settings_store)
+                    # Kept only once the read is good: a failed one is read again.
+                    self._sig = None if self.unreadable else sig
             if s is not self._obj:
                 n = s.notifications
                 self._obj, self._val = s, (bool(n.app_push), n.app_push_relay or "")
@@ -613,7 +625,12 @@ def after_send(
 
 
 def _paused(rec: push_pairs.PushPair, now: float) -> bool:
-    return rec.quiet_until is not None and now < rec.quiet_until
+    return rec.quiet_until is not None and 0 < rec.quiet_until - now <= MAX_PAUSE
+
+
+def _pause(a: "Answer") -> int:
+    """The seconds a 429 pauses its pairing (:data:`MAX_PAUSE` at most)."""
+    return min(MAX_PAUSE, max(1, a.retry_after or DEFAULT_PAUSE))
 
 
 # --- sealing ---------------------------------------------------------------------------
@@ -814,10 +831,6 @@ class Sender:
         self._timer: Optional[threading.Thread] = None
         self._timer_stop = threading.Event()
         self._tested: Dict[str, float] = {}
-        #: When this process last saw the setting say off (None: not since
-        #: it last saw it on), and on (wall clock).
-        self._off_at: Optional[float] = None
-        self._on_seen: Optional[float] = None
 
     # -- the switch, read at each call ----------------------------------------------
 
@@ -835,12 +848,44 @@ class Sender:
         on, address, readable = self._setting()
         return address if on and address and readable else ""
 
+    def _holds(self, address: str) -> bool:
+        """Whether this process holds the lease, taking it when free; never
+        without a relay address: a server with none lets it go, so it never
+        silences the one that has one (rule 6)."""
+        if not address:
+            self._let_go()
+            return False
+        return bool(self._lease())
+
+    def _let_go(self) -> None:
+        lease = getattr(self._lease, "__self__", None)
+        if isinstance(lease, Lease):
+            lease.release()
+
     def target(self) -> str:
         """The relay address when the switch is on now and this process
         holds the lease, else ``""``. Read fresh (§6.2): call it at the
         moment of each call."""
-        address = self._address()
-        return address if address and self._lease() else ""
+        on, address, readable = self._setting()
+        if not (readable and address):
+            self._let_go()  # never kept without an address (rule 6)
+            return ""
+        if not on:
+            return ""  # off: the lease is kept (its holder notes the backlog)
+        return address if self._holds(address) else ""
+
+    def records(self) -> bool:
+        """The switch is off (the setting says off) with an address set and
+        a readable settings.json, and this process holds the lease: the
+        channel notes what it lists while off (addons/notify_app rule 2)."""
+        on, address, readable = self._setting()
+        return readable and not on and self._holds(address)
+
+    def has_address(self) -> bool:
+        """A relay address is set and settings.json reads, on or off; no
+        lease taken (the channel's heartbeat looks only then)."""
+        _on, address, readable = self._setting()
+        return bool(readable and address)
 
     def is_on(self) -> bool:
         """The switch is on and this process sends (holds the lease)."""
@@ -971,12 +1016,13 @@ class Sender:
         calls this; the switch's change and the phone's word too). Returns
         how many. Nothing at all without the lease: the server that holds
         it does this. Nothing either with no address or a settings.json that
-        can't be parsed (rule 6: sends nothing, marks nothing), and no lease
-        is taken while no phone is paired for push."""
-        on, address, readable = self._setting()
-        if not readable or (on and not address) or not push_pairs.all():
+        can't be parsed (rule 6: sends nothing, marks nothing; the lease is
+        let go), and no lease is taken while no phone is paired for push."""
+        _on, address, readable = self._setting()
+        if not readable or not address:
+            self._let_go()
             return 0
-        if not self._lease():
+        if not push_pairs.all() or not self._holds(address):
             return 0
         self.forget_signed_out()
         self.reconcile()
@@ -1035,73 +1081,40 @@ class Sender:
 
     def reconcile(self) -> int:
         """Bring the pairings in line with the switch (§6). Off means the
-        setting says off: each pairing with keys is marked ``off_seen``, with
-        ``off_from`` (the latest moment it was known on: this process's
-        sight, else ``on_at``, else 0) and ``off_at`` (the latest moment known
-        off, written again every :data:`OFF_REFRESH_S`). On (with an
-        address): each one so marked needs proving, due at once, gets
-        ``on_at`` and keeps its off period ``[off_from, latest moment known
-        off]`` in ``windows``: the cards opened inside it are never pushed.
-        No address, or a settings.json that can't be parsed: nothing is
-        marked. Only the lease holder writes; nothing is taken or written
-        while nothing changes. Returns how many changed."""
+        setting says off: each pairing with keys is marked ``off_seen``. On:
+        each one so marked needs proving, due at once. No address, or a settings.json
+        that can't be parsed: nothing is marked. Only the lease holder
+        writes; nothing is taken or written while nothing changes. Returns
+        how many changed."""
         on, address, readable = self._setting()
-        now = self.clock()
-        with self._lock:
-            if readable and on:
-                self._on_seen = now
-            elif readable:
-                self._off_at = now
-            seen_off, seen_on = self._off_at, self._on_seen
-        if not readable or (on and not address):
+        if not readable or not address:
             return 0
+        now = self.clock()
         todo = [
             pid
             for pid, rec in push_pairs.all().items()
-            if rec.push
-            and (
-                rec.off_seen
-                if on
-                else not rec.off_seen
-                or rec.off_at is None
-                or now - rec.off_at >= OFF_REFRESH_S
-            )
+            if rec.push and (rec.off_seen if on else not rec.off_seen)
         ]
+        if not todo or not self._holds(address):
+            return 0
         n = 0
-        if todo and self._lease():
-            for pid in todo:
+        for pid in todo:
 
-                def fn(r, on=on):
-                    if not r.push:
-                        return
-                    if on:
-                        if r.off_seen:
-                            switched_on(r, now)
-                            known = [t for t in (seen_off, r.off_at) if t is not None]
-                            if known:
-                                to = max(known)
-                                frm = r.off_from if r.off_from is not None else 0.0
-                                if frm <= to:
-                                    r.windows.append([frm, to])
-                                    del r.windows[: -push_pairs.MAX_WINDOWS]
-                            r.on_at = now
-                        r.off_seen, r.off_from = False, None
-                    else:
-                        if not r.off_seen or r.off_from is None:
-                            known = [t for t in (seen_on, r.on_at) if t is not None]
-                            r.off_from = min(max(known), now) if known else 0.0
-                        r.off_seen, r.off_at = True, now
+            def fn(r, on=on):
+                if not r.push:
+                    return
+                if on:
+                    if r.off_seen:
+                        switched_on(r, now)
+                    r.off_seen = False
+                else:
+                    r.off_seen = True
 
-                try:
-                    push_pairs.update(pid, fn)
-                    n += 1
-                except OSError as err:
-                    _log(
-                        "push sender: phone %s not marked (%s)", pid, type(err).__name__
-                    )
-        if on:
-            with self._lock:
-                self._off_at = None  # this off period is over
+            try:
+                push_pairs.update(pid, fn)
+                n += 1
+            except OSError as err:
+                _log("push sender: phone %s not marked (%s)", pid, type(err).__name__)
         return n
 
     def test(self, phone_id: str, timeout: float = 3 * TIMEOUT_S) -> Optional[Answer]:
@@ -1195,7 +1208,7 @@ class Sender:
         scheduled on disk before the call, so a second sender meanwhile
         finds nothing due. None when nothing was due."""
         pid = str(phone_id)
-        if self.switch_now() and not self._lease():
+        if self.switch_now() and not self._holds(self._address()):
             return None  # another server on this home proves: claim nothing
         now = self.clock()
         claimed = [False]
@@ -1270,7 +1283,7 @@ class Sender:
             if a.result in (Result.GONE, Result.NOT_REGISTERED):
                 after_send(r, a, now, rec)
             if a.result is Result.RATE_LIMITED:
-                r.quiet_until = now + max(1, a.retry_after or DEFAULT_PAUSE)
+                r.quiet_until = now + _pause(a)
 
         self._update(pid, rec.sender_token, fn)
         return a
@@ -1334,7 +1347,7 @@ class Sender:
             if a.result is Result.SENT:
                 rec.last_ok_at, rec.quiet_until = now, None
             if a.result is Result.RATE_LIMITED:
-                rec.quiet_until = now + max(1, a.retry_after or DEFAULT_PAUSE)
+                rec.quiet_until = now + _pause(a)
             problem = _problem_of(a)
             if problem is None or (prove and problem == "not_registered"):
                 return  # the proving clear's own 404 is not shown (§4)
@@ -1392,8 +1405,8 @@ class Sender:
         uid or push address."""
         on, address, problem = SWITCH.read(fresh=True)
         if self._switch is not None:
-            on, address = self._switch()
-        elsewhere = ELSEWHERE if on and address and not self._lease() else ""
+            on, address, _readable = self._setting()
+        elsewhere = ELSEWHERE if on and address and not self._holds(address) else ""
         from backend.web.core import mobile_access as _ma
 
         recs = push_pairs.all()

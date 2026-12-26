@@ -145,10 +145,22 @@ events, so one card gives at most one notification per phone:
   relay answered: it is written down before the call, and if that can't be saved
   nothing is sent. A phone holds at most 64 cards still in the list; one more waits
   until one of them is answered;
-- turning the switch back on never sends the cards that opened while it was off
-  (each phone keeps its off periods, also across a restart); a card that was
-  already waiting before it went off, or opened after it came on, goes. The
-  computer looks at once when the switch comes on;
+- turning the switch back on never sends the cards that were **listed while it was
+  off**: while off, the computer keeps looking, sends nothing, and notes on disk each
+  card it lists for the first time (never by the card's time: a card's "since" is
+  often when its agent went idle). A card that was already waiting before it went
+  off, or is first listed after it came on, goes, also after a restart or when
+  another server sends. A restart that numbers a waiting card anew keeps its place;
+  if the computer was not running while the switch was off, its cards count as new
+  (one extra push beats silence). The computer looks at once when the switch comes
+  on;
+- a push that never left (the switch went off under it, the phone list could not be
+  read) is not counted as tried: a later look sends it. A pause the relay asked for
+  (429) and a hold (410) drop it, as the contract says; a pause never lasts past an
+  hour, even when the computer's clock is set back;
+- a server with no relay address never takes the sending role, so it never silences
+  one that has an address; a settings file that could not be read is read again at
+  each recheck;
 - like ntfy, a card about a session someone is looking at waits while they look,
   and while a desktop window is in use it waits until it is idle (at most an hour,
   then it goes);

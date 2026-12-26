@@ -498,33 +498,32 @@ def test_twenty_cards_at_once_are_twenty_notes_and_one_sound():
 
 def test_switch_off_nothing_is_sealed_and_on_again_only_new_cards_go():
     rig = Rig(phones=("p1",))
-    t0 = rig.sender.clock()
-    a = card(1, since=t0)
+    a = card(1)
     rig.cards = [a]
     rig.look()
     rig.sent()
     rig.switch.on = False
-    rig.sender.clock.advance(60)
-    b = card(2, since=rig.sender.clock() - 1)
-    rig.cards = [b]  # a answered, b opened, while off
+    b = card(2, since=None)
+    rig.cards = [b]  # a answered, b listed, while off
     rig.look()
-    assert rig.script.requests == [] and rig.looked == 2  # not even read
-    assert pp.get("p1").off_seen is True
-    rig.sender.clock.advance(60)
+    assert rig.script.requests == []  # nothing sealed or sent
+    rec = pp.get("p1")
+    assert rec.off_seen is True and rec.backlog == {CA.answer_id(b): NA.question(b)}
     rig.switch.on = True
     rig.look()
-    # a's notification is cleared; b, opened while off, is never pushed (§6.3).
+    # a's notification is cleared; b, listed while off, is never pushed (§6.3).
     got = sorted((m["kind"], m["card"]["id"]) for _, m in rig.sent())
     assert got == [("clear", CA.answer_id(a))]
-    # Its off period: from the latest moment known on to the latest known off.
-    assert pp.get("p1").windows == [[t0, t0 + 60]]
     rig.mono.t += 600
     rig.look()
     assert rig.sent() == []
-    c = card(3, since=rig.sender.clock())  # opened after it went on: it goes
+    c = card(3, since=1.0)  # first listed after it went on: it goes, whatever since
     rig.cards = [b, c]
     rig.look()
     assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
+    rig.cards = [c]  # b leaves the list: it leaves the note
+    rig.look()
+    assert pp.get("p1").backlog == {}
 
 
 def test_no_phone_with_keys_costs_nothing():
