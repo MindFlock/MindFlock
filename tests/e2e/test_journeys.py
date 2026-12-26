@@ -85,7 +85,9 @@ def test_first_run(mf_server, page, open_app):
     # neither opens under or over it.
     # (a ui/Dialog is a .ui-dlg-layer; .modal is the old frame.)
     modals = page.locator(".modal, .ui-dlg-layer")
-    assert modals.count() == 0, [modals.nth(i).get_attribute("id") for i in range(modals.count())]
+    assert modals.count() == 0, [
+        modals.nth(i).get_attribute("id") for i in range(modals.count())
+    ]
 
     # Skip setup (Esc): the empty Terminals view and the chip, for good.
     page.keyboard.press("Escape")
