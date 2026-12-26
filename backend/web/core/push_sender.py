@@ -565,13 +565,18 @@ def seal_card(
     badge: Optional[int] = None,
     thread: Optional[str] = None,
     now: Optional[float] = None,
+    quiet: bool = False,
 ) -> str:
     """The sealed note of one notification (§3.3), shortened until it fits
-    the largest size. Raises :class:`push_e2e.E2EError` when even the
-    shortest does not (its message names no content)."""
+    the largest size. ``quiet``: the note says ``"quiet": true`` (one of a
+    burst: the phone shows it without a sound). Raises
+    :class:`push_e2e.E2EError` when even the shortest does not fit (its
+    message names no content)."""
     last: Optional[Exception] = None
     for step in range(5):
         body: Dict[str, Any] = {"kind": kind, "card": _shorter(card, step)}
+        if quiet:
+            body["quiet"] = True
         if badge is not None:
             body["badge"] = int(badge)
         if thread is not None:
@@ -871,10 +876,11 @@ class Sender:
         badge: Optional[int] = None,
         thread: Optional[str] = None,
         prove: bool = False,
+        quiet: bool = False,
     ) -> Answer:
         """One ``/v1/send`` to one phone, now, on the caller's thread (run on
         that phone's lane). ``prove``: the proving clear, which goes through
-        a hold."""
+        a hold. ``quiet``: see :func:`seal_card`."""
         if not self.is_on():  # read now, every call; before sealing
             return OFF
         pid = str(phone_id)
@@ -891,7 +897,13 @@ class Sender:
             return HELD
         try:
             blob = seal_card(
-                rec.keys(), kind, card, badge=badge, thread=thread, now=now
+                rec.keys(),
+                kind,
+                card,
+                badge=badge,
+                thread=thread,
+                now=now,
+                quiet=quiet,
             )
         except push_e2e.E2EError:
             _log("push sender: a notification for phone %s was too large", pid)
@@ -945,6 +957,47 @@ class Sender:
             "headline": "A test notification from %s. Nothing to answer." % name,
         }
         return self.card_now(phone_id, "k-followup", card)
+
+    def activity_now(
+        self, phone_id: str, token: str, seal: Callable[[Any], Dict[str, Any]]
+    ) -> Answer:
+        """One ``/v1/activity/send`` to one phone, now (on its lane).
+        ``token``: the sender token the caller's state belongs to (a phone
+        that re-paired meanwhile is not sent to). ``seal(record)`` → the
+        request body (core.phone_follow seals it). A Live Activity push
+        never proves a registration (§4.4): a ``202`` changes nothing here; a
+        ``404 not_registered``/``410`` and a ``429`` count as on any call."""
+        if not self.is_on():
+            return OFF
+        pid = str(phone_id)
+        rec = push_pairs.get(pid)
+        if rec is None or not rec.push or rec.sender_token != token:
+            return NO_PUSH
+        now = self.clock()
+        if _paused(rec, now):
+            return Answer(Result.RATE_LIMITED, 0, "paused")
+        try:
+            body = json.dumps(seal(rec), separators=(",", ":")).encode()
+        except push_e2e.E2EError:
+            _log("push sender: a Live Activity for phone %s was too large", pid)
+            return Answer(Result.INVALID, 0, "too_large")
+        a = self._call("/v1/activity/send", rec.sender_token, body)
+        if a is OFF:
+            return OFF
+
+        def fn(r):
+            if a.result in (Result.GONE, Result.NOT_REGISTERED):
+                after_send(r, a, now)
+            if a.result is Result.RATE_LIMITED:
+                r.quiet_until = now + max(1, a.retry_after or DEFAULT_PAUSE)
+
+        self._update(pid, rec.sender_token, fn)
+        return a
+
+    def submit(self, lane: str, job: Callable[[], None]) -> bool:
+        """Run ``job`` on ``lane`` (a phone id: one call at a time per
+        phone; any other name: a lane of its own). False when dropped."""
+        return self._submit(str(lane), job)
 
     def unregister_now(self, record: push_pairs.PushPair) -> Answer:
         """The one ``/v1/unregister`` of a pairing that ended (never held)."""

@@ -53,6 +53,13 @@ keys do not parse keeps its proving state but has no keys (``push`` False).
 * ``off_seen``: the sender saw the relay switch off while this pairing had
   keys; when it next sees it on, the pairing needs proving, due at once
   (§6), even across a restart.
+* ``cards``: card id -> the answer id of the card last pushed to this phone
+  (core.card_answer ``answer_id``), so a restart never pushes a card twice
+  and a card that left the list (or asks something new) gets its ``clear``.
+  At most :data:`MAX_CARDS`, oldest first out.
+* ``follows``: Live Activity id -> ``{"session", "shown"}``: the session this
+  phone follows with it and a digest of the state last sent
+  (core.phone_follow). At most :data:`MAX_FOLLOWS`.
 
 **The two hooks** the sender (T-153) completes; each is called with no lock
 held, never raises out of here, and must not block (schedule the work):
@@ -88,6 +95,12 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX32 = re.compile(r"[0-9a-f]{32}")
 #: Live Activities kept per phone at most (the relay holds 8 per pairing).
 MAX_ACTIVITIES = 64
+#: Pushed cards remembered per phone at most.
+MAX_CARDS = 64
+#: Sessions one phone follows at most (the relay's Live Activities per pairing).
+MAX_FOLLOWS = 8
+_CARD_ID = re.compile(r"[0-9A-Za-z_.:-]{1,120}")
+_SHOWN = re.compile(r"[0-9a-f]{0,40}")
 
 _LOCK = threading.RLock()
 _CACHE: Dict[str, object] = {"path": None, "sig": None, "phones": {}}
@@ -119,6 +132,8 @@ class PushPair:
     last_ok_at: Optional[float] = None
     last_problem: str = ""
     off_seen: bool = False
+    cards: Dict[str, str] = field(default_factory=dict, repr=False)
+    follows: Dict[str, Dict[str, str]] = field(default_factory=dict, repr=False)
 
     @property
     def push(self) -> bool:
@@ -135,7 +150,7 @@ class PushPair:
     def drop_keys(self) -> None:
         """Forget the keys, the token and what only they mean."""
         self.private_key, self.aead_key, self.sender_token = b"", b"", ""
-        self.activities = {}
+        self.activities, self.cards, self.follows = {}, {}, {}
         self.gone, self.unproven, self.tried_at, self.retry_in = False, False, None, 0.0
         self.quiet_until, self.last_problem, self.off_seen = None, "", False
 
@@ -160,6 +175,8 @@ class PushPair:
             "last_ok_at": self.last_ok_at,
             "last_problem": self.last_problem,
             "off_seen": self.off_seen,
+            "cards": dict(self.cards),
+            "follows": {a: dict(f) for a, f in self.follows.items()},
         }
 
 
@@ -204,6 +221,29 @@ def _from_doc(pid: str, doc: dict) -> Tuple[PushPair, bool]:
     problem = doc.get("last_problem")
     rec.last_problem = problem if isinstance(problem, str) and len(problem) < 40 else ""
     rec.off_seen = doc.get("off_seen") is True
+    cards = doc.get("cards")
+    if isinstance(cards, dict):
+        rec.cards = {
+            c: a
+            for c, a in list(cards.items())[-MAX_CARDS:]
+            if isinstance(c, str)
+            and isinstance(a, str)
+            and _CARD_ID.fullmatch(c)
+            and _CARD_ID.fullmatch(a)
+        }
+    follows = doc.get("follows")
+    if isinstance(follows, dict):
+        for a, f in list(follows.items())[:MAX_FOLLOWS]:
+            if not (isinstance(a, str) and _HEX32.fullmatch(a) and isinstance(f, dict)):
+                continue
+            session, shown = f.get("session"), f.get("shown", "")
+            if (
+                isinstance(session, str)
+                and 0 < len(session) <= 200
+                and isinstance(shown, str)
+                and _SHOWN.fullmatch(shown)
+            ):
+                rec.follows[a] = {"session": session, "shown": shown}
     if not rec.push:
         rec.drop_keys()
     return rec, damaged
