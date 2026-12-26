@@ -22,7 +22,7 @@ import { splitThoughts } from "./thoughts";
 import { platformKeys } from "../../lib/platform";
 import { fuzzyScore } from "../palette/paletteRank";
 
-export type BoxMode = "empty" | "name" | "one" | "many";
+export type BoxMode = "empty" | "name" | "closed" | "one" | "many";
 
 /** The session whose name is exactly `text` (case and edge spaces ignored). */
 export function exactName<T extends { name: string; title: string }>(text: string, rows: readonly T[]): T | null {
@@ -31,11 +31,79 @@ export function exactName<T extends { name: string; title: string }>(text: strin
   return rows.find((r) => r.name.toLowerCase() === t || r.title.toLowerCase() === t) ?? null;
 }
 
-/** Which list `text` gets. */
-export function boxMode(text: string, names: readonly { name: string; title: string }[]): BoxMode {
+/** Which list `text` gets. `closed` is Recently closed: a closed session's
+ * exact name is a name too ("closed": Reopen first, Enter reopens it and
+ * never starts a second session of that name). An open session wins a tie. */
+export function boxMode(text: string, names: readonly { name: string; title: string }[], closed: readonly { name: string; title: string }[] = []): BoxMode {
   if (!String(text || "").trim()) return "empty";
   if (exactName(text, names)) return "name";
+  if (exactName(text, closed)) return "closed";
   return splitThoughts(text).length >= 2 ? "many" : "one";
+}
+
+/** A Recently closed entry as the top box lists it: its name (the alias, or
+ * the title), and whether its folder is still there to reopen. */
+export interface ClosedRow {
+  id: string;
+  title: string;
+  name: string;
+  exists: boolean;
+  closedAt: number;
+}
+
+/** Recently closed (GET /api/recently-closed) as rows: the newest entry of
+ * each title, leaving out a title that is open again, newest first. */
+export function closedRows(
+  list: unknown,
+  open: readonly { title: string }[],
+  nameOf: (title: string) => string = (t) => t
+): ClosedRow[] {
+  if (!Array.isArray(list)) return [];
+  const openTitles = new Set(open.map((o) => o.title));
+  const when = (v: unknown) => {
+    const n = typeof v === "number" ? v : Date.parse(String(v ?? ""));
+    return isNaN(n) ? 0 : n;
+  };
+  const best = new Map<string, ClosedRow>();
+  for (const e of list as { id?: unknown; title?: unknown; exists?: unknown; closed_at?: unknown }[]) {
+    const title = typeof e?.title === "string" ? e.title : "";
+    if (!title || openTitles.has(title) || typeof e.id !== "string") continue;
+    const row: ClosedRow = { id: e.id, title, name: nameOf(title) || title, exists: e.exists !== false, closedAt: when(e.closed_at) };
+    const had = best.get(title);
+    if (!had || row.closedAt > had.closedAt) best.set(title, row);
+  }
+  return [...best.values()].sort((a, b) => b.closedAt - a.closedAt);
+}
+
+/** The closed sessions a search finds: the name or title holds the query
+ * (case ignored), the ones that start with it first. */
+export function findClosed(text: string, rows: readonly ClosedRow[]): ClosedRow[] {
+  const q = String(text || "").trim().toLowerCase();
+  if (!q) return [];
+  const holds = (r: ClosedRow) => r.name.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
+  const starts = (r: ClosedRow) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q);
+  const hits = rows.filter(holds);
+  return [...hits.filter(starts), ...hits.filter((r) => !starts(r))];
+}
+
+/** The closed session a search clearly means, so Reopen leads: its exact
+ * name, or the only closed session whose name starts with the query while
+ * no open session's name does. */
+export function clearClosed(text: string, rows: readonly ClosedRow[], openNames: readonly { name: string; title: string }[]): ClosedRow | null {
+  const q = String(text || "").trim().toLowerCase();
+  if (!q) return null;
+  const exact = exactName(text, rows);
+  if (exact) return exact;
+  if (openNames.some((o) => o.name.toLowerCase().startsWith(q) || o.title.toLowerCase().startsWith(q))) return null;
+  const starts = rows.filter((r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q));
+  return starts.length === 1 ? starts[0] : null;
+}
+
+/** The row that reopens a closed session, as the top box words it. */
+export function reopenRowWords(r: ClosedRow): { label: string; sub: string } {
+  return r.exists
+    ? { label: "Reopen " + r.name, sub: "Closed · Enter brings it back where it was" }
+    : { label: "Reopen " + r.name + "…", sub: "Closed, and its folder is gone · opens Recently closed" };
 }
 
 /** At most this many words reads as a search rather than a task. */

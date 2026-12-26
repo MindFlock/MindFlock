@@ -62,12 +62,12 @@ import {
   pinNeedsYou,
   pinsFor,
   quietText,
-  RAIL_EMPTY_TEXT,
   remoteKids,
   saveQuietOpen,
   type FarNeeds,
 } from "./railPin";
 import { SidebarFooter } from "./SidebarFooter";
+import { RailEmpty } from "./RailEmpty";
 import { SidebarHead, railFilterPass, useRailFilter } from "./SidebarHead";
 import {
   movedRailOrder,
@@ -1077,11 +1077,7 @@ export function Sidebar({ onOpenChat }: Props) {
               {/* No sessions at all (read, not still loading): ONE quiet line
                   — the main area holds the New session button; a second one
                   here said the same thing twice (workspace sweep, pass 2). */}
-              {instancesRead && instances.length === 0 && (
-                <p className="rail-empty" id="rail-empty">
-                  {RAIL_EMPTY_TEXT}
-                </p>
-              )}
+              {instancesRead && instances.length === 0 && <RailEmpty closed={closed} />}
               {farNeeds.map((f) => {
                 const words = farNeedsText(f);
                 return (

@@ -670,3 +670,7 @@ body.narrow .sidebar-resizer {
   font-size: 12px;
   line-height: 1.4;
 }
+
+#sidebar .rail-empty .rail-empty-reopen {
+  margin-left: 4px;
+}

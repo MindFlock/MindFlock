@@ -692,6 +692,19 @@
   color: var(--text);
 }
 
+/* Recently closed carries its word and count ("Closed 2"): found without
+   knowing the icon (first-time judge, finding 2). */
+#sidebar-footer .foot-icon.foot-closed {
+  width: auto;
+  gap: 4px;
+  padding: 0 var(--s2) 0 6px;
+}
+
+#sidebar-footer .foot-closed-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
 #sidebar-footer .foot-spacer {
   flex: 1;
 }

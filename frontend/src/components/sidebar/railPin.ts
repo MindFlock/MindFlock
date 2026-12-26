@@ -308,3 +308,10 @@ export function saveQuietOpen(s: ReadonlySet<string>) {
 /** The empty rail's one quiet line (no sessions at all): words, not a second
  * New session button — the main area has that (workspace sweep, pass 2). */
 export const RAIL_EMPTY_TEXT = "No sessions yet — New (Alt+N) starts one.";
+
+/** The same line while Recently closed holds something: the way back
+ * first ("1 closed: Reopen"), then New. `one` reopens the only closed
+ * session; `many` opens Recently closed to pick from. */
+export function railEmptyClosedWords(n: number): { lead: string; one: string; many: string; tail: string } {
+  return { lead: n + " closed: ", one: "Reopen", many: "Reopen…", tail: "Or New (Alt+N) starts one." };
+}

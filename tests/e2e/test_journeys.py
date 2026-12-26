@@ -220,8 +220,13 @@ def test_close_and_reopen(mf_server, page, open_app):
 
     recent_btn = page.locator("#recent-btn")
     expect(recent_btn).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
-    # 1.0 footer: an icon button named "Recently closed".
-    expect(recent_btn).to_have_attribute("aria-label", "Recently closed")
+    # 1.0 footer: a button named "Recently closed" with its count, showing
+    # its word and count ("Closed 1"), not only an icon (first-time judge,
+    # finding 2).
+    expect(recent_btn).to_have_attribute(
+        "aria-label", re.compile(r"^Recently closed: \d+ sessions?$")
+    )
+    expect(recent_btn).to_contain_text("Closed")
     recent_btn.click()
 
     dialog = page.locator("#recent-dialog")
