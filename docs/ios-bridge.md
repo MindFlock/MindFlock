@@ -149,7 +149,7 @@ code on `/m` that touches `window.mfshell`. Every other file asks it, by cap:
 | `computers` | Your computers › **Computers on this iPhone**; an answer-only phone's head chip | the page's own Your computers sheet (`mobile-computers.js`) |
 | `speech` | Dispatch's mic | the page's own speech recognition |
 | `shareIn` | shared text opens Dispatch with it in the box | the web manifest's `share_target` (`/m?text=…`) |
-| `follow` | a session's ⋯ › **Follow on the Lock Screen** | not offered; the page's own notifications stay |
+| `follow` | a session's ⋯ › **Follow on the Lock Screen**; the session the page asked the app to follow (kept by the page, `mf_followed`: the app has no call that says what it follows) has ⋯ › **Stop following on the Lock Screen** (`unfollow`) in its place | not offered; the page's own notifications stay |
 
 The native screens' own haptics: the share sheet buzzes success or warning
 with its outcome (and VoiceOver says it).

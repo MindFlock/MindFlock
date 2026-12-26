@@ -2399,6 +2399,8 @@ min-height: var(--ctl-h-lg); }
   position: relative;
   touch-action: manipulation;
 }
+/* An answer-only phone's mark: the ring, not a button (T-168). */
+.fl-todo-check-ro { display: inline-block; opacity: 0.5; }
 /* The hit area is 44 px; the ring is 28. */
 .fl-todo-check::after { content: ""; position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--muted); }
 .fl-todo-you .fl-todo-check::after { border-color: var(--tone-attention); }
@@ -4475,6 +4477,16 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
 }
 .v1-line:empty { display: none; }
 .v1-ghost { min-height: 56px; cursor: default; opacity: 0.55; }
+/* Your list · 9 (T-168, SPEC §12.2 PH4): one row under the Needs you block. */
+.v1-list-row { width: 100%; border: 0; text-align: left; font: inherit; color: var(--text); }
+.v1-list-row .v1-st { color: var(--muted); }
+.v1-list-n { color: var(--muted); font-weight: var(--fw-regular, 400); }
+.v1-list-row .v1-dots { color: var(--muted); }
+/* The list view says "Your list" in its head: the group's own head is not repeated. */
+.v1-your-list .fl-g-todo > .fl-head { display: none; }
+.v1-your-list .fl-g-todo { margin-top: 0; }
+/* No accent colour on the 1.0 page (SPEC §4.3): a session's name is a plain link. */
+html.v1 .v1-your-list .fl-todo-session { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 
 /* The icons (frontend/src/icons): the status glyphs carry their state's one
    colour; Working's ring turns once every 2 s. */
@@ -4507,7 +4519,7 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--s2) 0 0;
   border: 0;
   background: transparent;

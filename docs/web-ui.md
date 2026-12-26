@@ -11803,8 +11803,8 @@ the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
   (`POST /api/instances/<title>/route/retry|skip`). The line is drawn from
   `GET /api/flights/<id>`, or from the row's `flight` alone (the current
   stop and the count) on a phone that may only answer or for a session on
-  another computer. Under the line, the Chat, Agent, Terminal and Diff tabs
-  are as before; the box under Chat says "Tell it something…".
+  another computer. Under the line come the tabs (below); the box says
+  "Tell it something…".
 - **"+"** (the small + on Home's Dispatch bar) opens the box for new work:
   one task, several (one line each), or `@name task` to send it to a
   session. **Save as an idea** (`POST /api/ideas`; "Add as 3 ideas" for
@@ -11825,6 +11825,61 @@ A phone that may only answer gets no "+" (a tap says "This phone can only
 answer. Start new work on your computer."), no Bring back and no stop
 actions: everything `core/phone_gate.py` would refuse it. Its card answers
 are the stack's. `tests/unit/test_mobile_work.py` runs the rules under node.
+
+### What the 0.24 phone did, on the 1.0 page (T-168)
+
+Nothing the 0.24 phone page did is missing from the 1.0 page, and so from the
+iPhone app (SPEC §12.2, ledger rows PH4–PH16).
+`tests/unit/test_phone_parity_taps.py` walks each as taps at 390 px in
+headless Chrome, for a phone that may type and one that may only answer.
+
+- **Your list · 9** under the Needs you block, while the list holds anything
+  (`GET /api/todo`, `mobile-todo.js`): a tap opens the list on the phone,
+  with Home's back above it; ⋯ More › *Your list* opens the same list. A ✓
+  ticks an item off, with Undo for five seconds; an approval wanted has its
+  Approve, I'll do it myself and Not needed.
+- **The tabs: Terminal · Reader · Shell · Diff** (OD-76). A session opens on
+  **Terminal**, the agent's own terminal, with the key bar under it.
+  **Reader** is the phone's one re-rendered view: the conversation set as
+  text, easier to read on a small screen (0.24's Chat); ⋯ › *Reader text*
+  has its A− / A+, and the head's full-screen button gives it the whole screen.
+  **Shell** is the desktop tile's Shell, a shell in the session's folder.
+  Home's ⋯ › *Open sessions on the Reader* makes the Reader the tab a
+  session opens on (localStorage `mf_m_view`: `chat`; 0.24's page kept its
+  own default, Chat).
+- **A session's ⋯:** Stop (while it works), Verify, **Commit…**, **Push**,
+  **Open PR**, **Merge** (the next one marked; "Push, Open PR, Merge" greyed
+  with "This folder has no remote" when it has none), Move to ›, Close
+  session, Delete…; under *This phone*, Shared files, Recently closed,
+  **Edit keys…**, Paired phones, Scroll speed, Reader text; under
+  *Experimental*, Classic layout. **Push asks once** ("Push this branch?")
+  before it pushes, as **Merge** does ("Merge this PR?"): the second tap
+  sends the work off the computer; a red zone or failing checks still ask
+  their own question after it.
+- **Stop** is ⋯ › Stop, the Reader's ■ Stop above the box, and the agent's
+  Stop in the agent keys when no key on the bar already sends it.
+- **The paperclip** in "Tell it something…" and in Dispatch: a photo or file
+  goes into Shared files (`POST /api/hub/items`) and its code (`file:k7m2`)
+  into the box. Dispatch expands the codes on Send (`POST /api/hub/expand`)
+  before it places the thoughts, so the agent gets the file's path.
+- **⋯ More** (Home's ⋯): Your list · Recently closed · Extensions · Reports
+  · Settings, then *This phone*: New session, Shared files, Decisions,
+  Voice, Edit keys…, Paired phones, Open sessions on the Reader, page
+  notifications; then *Experimental*: Classic layout.
+- **In the iPhone app** (`docs/ios-bridge.md`, cap `follow`): a session's ⋯
+  has **Follow on the Lock Screen**; the session the page asked the app to
+  follow has **Stop following on the Lock Screen** in its place
+  (`mfshell.unfollow`). The app has no call that says what it follows, so
+  the page keeps the one it asked for (localStorage `mf_followed`, per
+  computer).
+- **A phone that may only answer** gets no button `core/phone_gate.py` would
+  refuse: Your list reads with no ✓ and no buttons (a line says to tick them
+  off on the computer); ⋯ More holds only Your list, Paired phones (where it
+  may sign itself out, not rename), Open sessions on the Reader and Classic
+  layout; no Shell tab (the gate refuses its socket), no Dispatch bar, no
+  box, no key bar; a session's ⋯ is its head and one line. Its Reader and
+  Diff read through the gate's watch routes (`/conversation`, `/history`,
+  `/diff`).
 
 **Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
 or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from

@@ -13,6 +13,11 @@
  * An answer-only phone cannot dispatch (core/phone_gate.py refuses it), so
  * the bar appears only after GET /api/dispatch/settings answers 200.
  *
+ * The paperclip (T-168, SPEC §12.2 PH11): a photo or file from the phone goes
+ * into Shared files (POST /api/hub/items) and its code (file:k7m2) into the
+ * box; on Send the codes are expanded as a send to an agent expands them
+ * (POST /api/hub/expand), so the agent gets the file's path.
+ *
  * Every string from a session or the model goes in as text (textContent),
  * never as markup. The page loads this file before mobile.js; it mounts
  * itself on the 1.0 Home (html.v1) and needs nothing from mobile.js. */
@@ -162,14 +167,60 @@ var MindFlockDispatch = (function () {
         call("GET", "/api/dispatch/" + encodeURIComponent(b.id)).then(function (j) { put(j.batch); }).catch(function () { paint(); });
       });
   }
+  // ---- the paperclip: a photo or file into Shared files, its code into the box
+  // A code as the server writes one (file:k7m2, file@mac-mini:k7m2, hub:…),
+  // not glued to a word or path before it.
+  var REF_RE = /(^|[^A-Za-z0-9_./:@-])(?:file|hub)(?:@[A-Za-z0-9][A-Za-z0-9-]{0,62})?:[A-Za-z0-9]{4,8}(?![A-Za-z0-9_])/i;
+  function hasRef(text) { return REF_RE.test(String(text || "")); }
+  function upload(file) {
+    return fetch("/api/hub/items?source=phone&name=" + encodeURIComponent(file.name || "photo"), {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok || !j || typeof j.ref !== "string") throw new Error((j && j.error) || ("Couldn\u2019t add it to Shared files (" + r.status + ")"));
+        return j;
+      });
+    });
+  }
+  function attachFiles(files) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return Promise.resolve();
+    D.attaching = true;
+    D.error = "";
+    paint();
+    var chain = Promise.resolve();
+    list.forEach(function (f) {
+      chain = chain.then(function () {
+        return upload(f).then(function (it) {
+          var fld = D.els.field;
+          fld.value = (fld.value && !/\s$/.test(fld.value) ? fld.value + " " : fld.value) + it.ref + " ";
+        });
+      });
+    });
+    return chain.catch(function (err) { D.error = err.message; }).then(function () {
+      D.attaching = false;
+      paint();
+      D.els.field.focus();
+    });
+  }
+  // The text as an agent gets it: its codes expanded (the text as it is when
+  // there are none, or when the server cannot).
+  function expanded(text) {
+    if (!hasRef(text)) return Promise.resolve(text);
+    return call("POST", "/api/hub/expand", { text: text })
+      .then(function (j) { return j && typeof j.text === "string" ? j.text : text; }, function () { return text; });
+  }
+
   function send() {
     var f = D.els && D.els.field;
     var text = f ? f.value.trim() : "";
-    if (!text || D.sending) return;
+    if (!text || D.sending || D.attaching) return;
     D.sending = true;
     D.error = "";
     paint();
-    call("POST", "/api/dispatch", { text: text }).then(function (j) {
+    expanded(text).then(function (typed) { return call("POST", "/api/dispatch", { text: typed }); }).then(function (j) {
       D.sending = false;
       f.value = "";
       put(j.batch);
@@ -304,6 +355,20 @@ var MindFlockDispatch = (function () {
     field.addEventListener("input", paintCount);
     form.appendChild(field);
     var row = el("div", "dsp-row");
+    var file = el("input", "hidden");
+    file.type = "file";
+    file.multiple = true;
+    file.setAttribute("aria-hidden", "true");
+    file.tabIndex = -1;
+    file.addEventListener("change", function () {
+      attachFiles(file.files).then(function () { file.value = ""; });
+    });
+    form.appendChild(file);
+    var clip = button("dsp-round dsp-attach", "", function () { file.click(); });
+    clip.setAttribute("aria-label", "Add a photo or file to Shared files and put it in your message");
+    clip.title = "Attach from Shared files: the agent gets its path";
+    clip.appendChild(icon("shared", 18));
+    row.appendChild(clip);
     var mic = null;
     if (canSpeak()) {
       mic = button("dsp-round", "", function () { if (D.listening) stopListening(); else listen(); });
@@ -318,7 +383,7 @@ var MindFlockDispatch = (function () {
     form.appendChild(row);
     box.appendChild(form);
     document.getElementById("app").appendChild(box);
-    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening };
+    D.els = { box: box, log: log, field: field, count: count, go: go, mic: mic, err: err, listening: listening, file: file, clip: clip };
   }
   function show(withVoice) {
     if (!D.ok) return;
@@ -343,8 +408,8 @@ var MindFlockDispatch = (function () {
   function paintCount() {
     if (!D.els) return;
     var v = D.els.field.value;
-    D.els.count.textContent = D.sending ? "Splitting it into thoughts\u2026" : thoughtsSoFar(v);
-    D.els.go.disabled = !v.trim() || D.sending;
+    D.els.count.textContent = D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
+    D.els.go.disabled = !v.trim() || D.sending || !!D.attaching;
   }
   function paint() {
     if (!D.els || !D.open) return;
@@ -509,7 +574,7 @@ var MindFlockDispatch = (function () {
   return {
     mount: mount, show: show, hide: hide, prefill: prefill,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
-    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor,
+    readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, hasRef: hasRef,
   };
 })();
 

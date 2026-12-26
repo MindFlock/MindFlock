@@ -523,6 +523,16 @@ var MindFlockHomeTodo = (function () {
       body.appendChild(m);
     }
     el.appendChild(body);
+    // A phone that may only answer reads the list and ticks nothing: the gate
+    // refuses every change to it (core/phone_gate.py), so no button for one.
+    if (readOnly()) {
+      Array.prototype.slice.call(body.querySelectorAll(".fl-todo-btns")).forEach(function (n) { n.parentNode.removeChild(n); });
+      var mark = document.createElement("span");
+      mark.className = "fl-todo-check fl-todo-check-ro";
+      mark.setAttribute("aria-hidden", "true");
+      el.replaceChild(mark, check);
+      return el;
+    }
     if (ticked) {
       var u = document.createElement("button");
       u.type = "button";
@@ -618,6 +628,11 @@ var MindFlockHomeTodo = (function () {
     host.appendChild(wrap);
   }
 
+  // hooks.readOnly() → true on a phone that may only answer.
+  function readOnly() {
+    return !!(state.hooks && typeof state.hooks.readOnly === "function" && state.hooks.readOnly());
+  }
+
   function render() {
     var host = state.host;
     if (!host) return;
@@ -641,6 +656,11 @@ var MindFlockHomeTodo = (function () {
       none.className = "fl-todo-none";
       none.textContent = "Nothing for you to do right now.";
       host.appendChild(none);
+    } else if (readOnly()) {
+      var ro = document.createElement("div");
+      ro.className = "fl-todo-none";
+      ro.textContent = "This phone can only answer: tick these off on your computer.";
+      host.appendChild(ro);
     }
     var shown = state.more ? list : list.slice(0, MAX_SHOWN);
     shown.forEach(function (t) { host.appendChild(row(t)); });
@@ -663,7 +683,8 @@ var MindFlockHomeTodo = (function () {
 
   return {
     // hooks: { has(title) → bool, name(title) → string, open(title),
-    //          changed() — optional: the list was drawn again (Home's summary line) }
+    //          changed() — optional: the list was drawn again (Home's summary line),
+    //          readOnly() — optional: true on a phone that may only answer }
     mount: function (host, hooks) { state.host = host; state.hooks = hooks; render(); fetchNow(true); },
     refresh: function () { fetchNow(false); },
     // { open, you, handled }: the person's open items (what MindFlock
