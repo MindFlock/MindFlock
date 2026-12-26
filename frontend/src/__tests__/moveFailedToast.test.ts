@@ -13,10 +13,14 @@ describe("a failed move's toast", () => {
   it("says it in words: no status number, the computer named once, still here", () => {
     const w = moveFailedToast({ title: "billing-export", device: "mini", label: "mac-mini", error: "mac-mini refused the transfer (HTTP 501)" });
     expect(w).toEqual({
-      title: "Couldn't move billing-export to mac-mini",
-      message: "It refused the transfer. It's still here, untouched.",
+      title: "Couldn't move billing-export",
+      message: "mac-mini refused the transfer. It's still here, untouched.",
       link: "mac-mini in Settings",
     });
+    // The computer's name is never capitalised into another word.
+    expect(moveFailedToast({ title: "api", device: "mini", label: "mac-mini", error: "mac-mini's MindFlock cannot receive files yet" }).message).toBe(
+      "mac-mini's MindFlock cannot receive files yet. It's still here, untouched."
+    );
     expect(moveFailedToast({ title: "api", device: "mini" }).message).toBe("It could not be reached. It's still here, untouched.");
   });
 
@@ -30,6 +34,8 @@ describe("a failed move's toast", () => {
     expect(src).toMatch(/useMoves\.getState\(\)\.put\(\{ \.\.\.line, stage: "failed", error \}\);\s*sayMoveFailed\(/);
     const ev = code("components/EventToasts.tsx");
     expect(ev).toMatch(/ev\.subscribe\("placement\.move_failed"[\s\S]{0,300}sayMoveFailed\(/);
+    // The rollback's own toast shares its id: one toast, not two.
+    expect(ev).toMatch(/didn't finish — it is still here, untouched[\s\S]{0,120}id: "move-failed:" \+ \(d\.session \|\| ""\)/);
   });
 
   it("ui/Toast draws the link under the words; Settings scrolls to that computer's row", () => {

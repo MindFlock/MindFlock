@@ -205,7 +205,7 @@ runs short › **Move them to** changes it (the same tick).
   moved, and why** has **Bring back** on each move. **Never move this one**,
   at the foot of the Move to menu, pins a session where it is.
 - **A move that fails** leaves the session where it was and says so twice: a
-  toast in words ("Couldn't move billing-export to mac-mini — It refused the
+  toast in words ("Couldn't move billing-export — mac-mini refused the
   transfer. It's still here, untouched.") with **Try again** and a link to
   that computer in Settings › Your computers, and the row's line, which wraps
   rather than cutting the reason off (`placement.move_failed`,

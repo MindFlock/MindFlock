@@ -874,7 +874,11 @@ function MainWindowToasts() {
         if (isReplay(env)) return;
         const d = (env.data || {}) as { kind?: string; session?: string; reason?: string; auto?: boolean };
         if (d.kind !== "move.rolled_back" || quietToastFor(env.event, d)) return;
+        // A move the person asked for says it again with Try again
+        // (placement.move_failed, a moment later): that toast takes this
+        // one's place rather than standing beside it.
         say("Move of " + (d.session || "a session") + " didn't finish — it is still here, untouched. " + (d.reason || ""), {
+          id: "move-failed:" + (d.session || ""),
           duration: 12000,
           error: true,
         });

@@ -359,10 +359,13 @@ export function moveFailedToast(d: { title: string; device: string; label?: stri
   link: string;
 } {
   const to = d.label || d.device || "the other computer";
-  const why = moveWhy(d.error || "", d.title, to);
+  // The computer keeps its name here (the title is short, so it is never
+  // cut): "mac-mini refused the transfer", not "it refused…".
+  const why = moveWhy(d.error || "", d.title, "");
+  const said = why.startsWith(to) ? why : why.charAt(0).toUpperCase() + why.slice(1);
   return {
-    title: "Couldn't move " + displayName(d.title) + " to " + to,
-    message: why.charAt(0).toUpperCase() + why.slice(1) + ". It's still here, untouched.",
+    title: "Couldn't move " + displayName(d.title),
+    message: said + ". It's still here, untouched.",
     link: to + " in Settings",
   };
 }
