@@ -2,7 +2,8 @@
 
 The console entry point (`backend/cli.py`) has two kinds of commands. **Host
 commands** run things locally: `serve`, `doctor`, `uninstall`, and `mcp`, the
-MindFlock MCP stdio server. **Session commands** (`new`, `ls`, `attach`, `close`,
+MindFlock MCP stdio server. **Session commands** (`new`, `ls`, `status`, `logs`,
+`diff`, `wait`, `answer`, `attach`, `close`,
 `delete`, `pause`, `resume`, `sleep`, `wake`, `rename`, `open`, `events`, `msg`, `inbox`; `rm` is an alias) are thin clients over a *running* server's
 HTTP API (`backend/client.py`). Session commands never spawn an engine of
 their own: the terminal and the web UI drive the same server, so a session
@@ -788,9 +789,22 @@ mindflock new --provision --strategy clone   # run repo setup / warm caches
 | `--program` | agent program (default: the server's default provider) |
 | `--account` | auth profile the session runs under (`mindflock accounts`; `default` = the CLI's own login) |
 | `--start-anyway` | start it even while memory is low (see below) |
+| `--from FILE` | one session per line of `FILE` (`-` = stdin), see below |
 
 The server creates the workspace in the background; `new` polls for up to ~15s
 and reports `ready (status: …)`, a start failure, or "still provisioning".
+
+**`--from FILE`** starts one session per line: each line is that session's
+prompt (blank lines and lines starting with `#` are skipped), all in
+`REPO_PATH`. A session's name is the line's first four words
+(`add-a-csv-export`), or `-t NAME`, with `-2`, `-3`… when it is taken. It
+prints `started <name>` per session, then `3 of 3 sessions started`, and
+exits 1 when any was refused (a memory confirm stops the rest). `-p` does not
+go with `--from`.
+
+```bash
+mindflock new ~/code/webapp --from tonight.txt
+```
 
 **Memory confirm.** While the machine's memory reads low or critical, the
 server asks before a person's start, exactly as the app's *Start anyway*
@@ -841,6 +855,134 @@ word). Under the table, one line per session another of your devices started
 here says where it came from —
 `  tw-install: from tripwire-send on EthanLaptop2026 · closes in 9 min`
 (see [devices.md](devices.md#sessions-another-device-started-here)).
+
+### The plain verbs: `logs`, `diff`, `wait`, `answer`
+
+Read a session, wait for it and answer it from a terminal (SPEC §17.3,
+`backend/cli_plain.py`). Each takes one or several names (an unambiguous
+prefix is fine, except for `answer`) or `--state STATE` — a state of the one
+table of words (`asks`, `working`, `idle`, `asleep`, `review`, …): every
+session in it. Names and `--state` don't mix. `--json` prints the table's
+words: `state` is the CLI word, `state_id` its id.
+
+**Exit codes**, the same for all four (and for `msg --`/`new --from` where
+they apply), so a script can tell what happened:
+
+| Code | Means |
+|---|---|
+| 0 | done |
+| 1 | the server refused or failed (its reason is printed on stderr), or no server was found |
+| 2 | usage: a bad flag, an unknown or ambiguous name |
+| 3 | nothing to answer: no card waits on that session, or the card has no such answer (no Yes, no choice N, `--far` does not match) |
+| 4 | the question changed since it was shown: nothing was answered |
+| 5 | not confirmed: you said no, or the Yes sends work off this computer and there was no terminal to ask in and no `--yes` |
+| 124 | `wait --timeout` ran out |
+| 130 | stopped with Ctrl+C |
+
+#### `mindflock logs NAME... [-n LINES] [--follow] [--since 10m]`
+
+Prints the session's terminal as text — the reader view, the same text as
+the pane's history overlay and *Copy all* (`GET
+/api/instances/{title}/history?pane=agent`: the agent's own transcript when it
+keeps one, else the terminal's scrollback), with every escape sequence and
+control code taken out. The last 100 lines by default; `-n 0` prints all.
+Several names print one after another under `==> name <==`.
+
+- `--follow` (`-f`) keeps printing new lines until Ctrl+C; with several names
+  each line starts with `name | `.
+- `--since 10m` prints only what was said in the last ten minutes (`30s`,
+  `2h`, `1d`), from the transcript's timed entries (`GET
+  /api/instances/{title}/conversation`): your messages as `> …`, its replies,
+  and its commands as `[Bash] uv run pytest`. An agent whose transcript
+  MindFlock cannot read has no times: `logs` says so on stderr and prints the
+  last lines instead.
+
+#### `mindflock diff NAME... [--stat] [FILE...]`
+
+The session's changes against its base branch (`GET
+/api/instances/{title}/diff?base=fork`: committed and not, new files
+included — the same diff as the pane's Diff tab), as a unified diff. After
+the first name, a word that is exactly another session's name is one more
+session; every other word is a file to keep: a path, a folder (`docs/`) or a
+pattern (`'*.py'`). With `--state`, every word is a file.
+
+`--stat` prints the file list with the two facts (`GET
+/api/instances/{title}/diff/facts`):
+
+```
+src/export.py  +40 -2    also changed by billing-export · 3 files import it
+docs/csv.md    +9 -0
+2 files changed, +49 -2
+```
+
+#### `mindflock wait NAME... [--for asks|review|idle|landed|any] [--timeout 30m]`
+
+Waits until each named session needs you (the default: it shows a card in
+Needs you, or its row waits on you) or reaches the state `--for` names, and
+prints one line per session as it does:
+
+```
+csv-export  review   "You can now download invoices as a CSV file"
+```
+
+The quoted words are the card's headline (else the row's short line). A
+session already there is printed at once; `wait` returns when every named
+session has been printed. It reads the server once a second, so it returns
+within about a second of the change. `--for any` is wherever it next stops:
+it needs you, it is idle, or it landed. A session closed while you wait is
+reported on stderr and makes the exit 1. `--timeout` gives up with exit 124
+and names the ones still pending. `--json` prints one object per line with
+`session`, `state`, `state_id`, `needs_you`, `headline`, `kind` and `card`
+(the card's id, for `answer --card`).
+
+```bash
+mindflock wait csv-export --for review && mindflock diff csv-export --stat
+```
+
+#### `mindflock answer NAME... yes|no [--note TEXT] [--pick N] [--far HOW_FAR] [--card ID] [--yes]` · `mindflock answer [NAME] --undo`
+
+Answers the card the session shows in Needs you, exactly as its button does:
+it reads the card (`GET /api/decisions?session=NAME`), prints the question,
+and sends the card's op to `POST /api/decisions/{id}/{op}` — the same route,
+with the same rules, as the app and the phone. Then it prints the button's
+words with the card's effect line, and what really came of it when the
+server says (`On its way: commit, push, open PR`).
+
+```
+$ mindflock answer csv-export yes
+csv-export: You can now download invoices as a CSV file
+This pushes feat/csv-export and opens a PR into main. Go on? [y/N] y
+  Looks great: commit, push, open PR — Commits, pushes and opens a PR into main
+  On its way: commit, push, open PR
+```
+
+- **The question you saw is the question answered.** A card's id names what it
+  asks; if it changed (or was answered elsewhere) before the answer got
+  there, the server refuses it and nothing is answered (exit 4).
+  `--card ID` pins the answer to a card read earlier (`wait --json` prints
+  its id): another card on that session is refused the same way.
+- **Only the questions you name.** `answer` takes whole names — a prefix is
+  refused with the name it matches — and never `--state`.
+- **A No that sends work back needs `--note`.** Without one the server
+  refuses it with its reason (`Say why: csv-export reads your note and fixes
+  it`), printed on stderr, exit 1. With `--note` the agent gets your words.
+- **A Yes that sends work off this computer asks first** — a push, a PR, a
+  merge, or a Yes after its own check failed: "This pushes feat/csv-export
+  and opens a PR into main. Go on? [y/N]". `--yes` (`-y`) skips the
+  question; without a terminal to ask in, it is not sent unless `--yes`
+  (exit 5).
+- `--pick N` answers a card that asks you to choose (its rows are listed
+  when you answer it yes or no).
+- `--far review|commit|push|pr|merge` says yes only if the review's Yes
+  carries the work that far (`review`: mark it reviewed, nothing ships). How
+  far is the session's Fast-track, shown on the card; a card that says
+  otherwise is refused (exit 3) and nothing is sent. `answer` does not change
+  the Fast-track itself.
+- `--undo` takes back your last answer (to `NAME`, when named), while that is
+  still possible: as in the app, only a review's Yes that shipped nothing
+  can be (`POST /api/todo/review/{id}/verdict` `reopen`, then the answer is
+  marked undone in Your answers). Anything else was sent already and is
+  refused with what it was (exit 1).
 
 ### `mindflock attach TITLE [--start-anyway]`
 
@@ -1064,10 +1206,21 @@ outside the flock (CLI or external client) — …] <text>`, with no reply hint.
 `TITLE` may be any unambiguous prefix. Several `TEXT` words are joined with
 spaces, and a lone `-` reads the text from stdin.
 
+**Several sessions:** put the names before `--` and the text after it. Every
+name is checked before anything is sent (a typo sends nothing, exit 2), each
+session gets the text, and the receipt counts: `2 of 2 sessions got it:
+api-auth, flaky-ci` (exit 1 when any was refused). Text after `--` is always
+text, even when it starts with a session's name. `--state STATE` sends to
+every session in that state instead of names. The older form without `--`
+(`msg a b "text"`: leading words that are exactly a session's name) still
+works.
+
 ```bash
 mindflock msg orch "the staging DB is back, carry on"
 mindflock msg orch-w1 --delivery now "stop: you are on the wrong branch"
 git log -1 --format=%B | mindflock msg orch -
+mindflock msg api-auth flaky-ci -- use the new error format
+mindflock msg --state asks -- I am away until 3 pm, carry on with what you can
 ```
 
 `--delivery` picks how it is delivered:
