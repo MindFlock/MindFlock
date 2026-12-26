@@ -76,7 +76,7 @@ URL `/api/hooks/flyway/`.
 ## One need-you count
 
 Every number labelled "need you" — the top bar's **Needs you** badge, the bell's
-*N need you → Decisions* line, the Overview toggle, the rail's device and group
+*N need you → Decisions* line, the Overview toggle, the rail's computer and group
 headers, Decisions' Needs you tab and its list's Needs you group, `Ctrl+K N`'s
 *2 of 6 that need you*, the phone's — is `lib/needsYou.ts`'s `needsYouCount`
 (through `lib/waiting`'s one list), so they are the same number, and every
@@ -84,7 +84,7 @@ list of them is in the same order (`byUrgency`). Something
 counts when it is **stopped until you act**: a permission prompt (**Asks permission**) or a
 **Question**, an approval or a plan waiting for Go, a route stop waiting on
 you (**Your turn**), a route **Paused** before a step at its halt point, or a
-**Step failed** route. Each session — on this device or another, a worker of an
+**Step failed** route. Each session — on this computer or another, a worker of an
 orchestrator alike — or sessionless route counts once. An **Agent closed** session
 does not: its chip is red and its remedy is **Restart**. Failing checks, a
 failed setup and work ready to check stay on their session's chip.
@@ -1068,32 +1068,32 @@ Simulated people, asked to find why billing-export wouldn't push, went
 straight to its red **Checks ✗** 5 times in 20 with the never-fold rule, 3
 with every mark in a pile, and 0 with the failure folded into **+4**.
 
-**Sessions on other devices.** Sessions from another of your devices (titles
+**Sessions on other computers.** Sessions from another of your computers (titles
 `<device>::<name>`) and a peer's shared ones ride on the rail too. Once the
-rail's rows come from two or more devices, it groups them under a small header
-per device — **This device** first, then your other devices by host name
-(exactly as the device reports it — never re-cased, never cut:
+rail's rows come from two or more computers, it groups them under a small header
+per computer — **This computer** first, then your other computers by host name
+(exactly as the computer reports it — never re-cased, never cut:
 *ethans-mac-mini*), then each peer — each reading
 *15 · 5 need you*: its session count and, in the attention tone, how many of
-them need you in words (this device's count includes a route with no
+them need you in words (this computer's count includes a route with no
 session, so the headers add up to the Overview's count). Click a header to fold it (remembered, `cs_devcollapse`). A
-header's **⋯** holds what is about that device: *Not one of your devices yet*
-with **Add to my devices…** (a dot on ⋯ says there is something to do),
+header's **⋯** holds what is about that computer: *Not one of your computers yet*
+with **Add to my computers…** (a dot on ⋯ says there is something to do),
 **Connect…**, and **Disconnect…** (which asks first). A rail whose rows are
-all on this device shows no headers; one whose only rows are on a single other
-device keeps that device's header, so nothing reads as local that isn't
+all on this computer shows no headers; one whose only rows are on a single other
+computer keeps that computer's header, so nothing reads as local that isn't
 (`lib/railDevices.ts`).
 
 **What needs you is on top** (`components/sidebar/railPin.ts`). In each
-device's section the sessions that need you — a question or a permission
+computer's section the sessions that need you — a question or a permission
 prompt, a route stop waiting on you, a route paused or halted, a plan to
 approve — are drawn first, in rail order, and numbered first. No fold ever
-hides one: not a folded device (its needing rows stay under the header), not a
+hides one: not a folded computer (its needing rows stay under the header), not a
 folded team run, not a folded family, not the quiet fold. A worker that needs
 you comes up **with its family**: its parent (and, if the family is open, the
 rest of it) is lifted to the top too, so the worker is listed once, nested
 under its parent, never as a loose copy above and again in the family. When a
-section that needs you is scrolled out of sight (another device's at a short
+section that needs you is scrolled out of sight (another computer's at a short
 window), a one-line **↓ 1 needs you on ethans-mac-mini** sits under the list
 (↑ when it is above; the tooltip names the sessions); a click scrolls the row
 into view, and the line goes once the row is in sight. On a long section
@@ -1113,12 +1113,12 @@ done its job; it is not remembered, so every reload starts with it closed. The *
 **Memory** items are not in it, nor anywhere in the rail: they are in the
 bottom bar ([Layout](#layout): the bottom bar). The bars:
 the **Assistant** bar
-per device — **this device first** (its host name and *this device*), then
-your other devices, then each peer — each with its session count and, in
+per computer — **this computer first** (its host name and *this computer*), then
+your other computers, then each peer — each with its session count and, in
 the attention tone, how many of them need you (`needsYouByDevice`: the headers add up to
 the [one need-you count](#one-need-you-count)); click a header to fold it (remembered,
-`cs_devcollapse`). A rail whose rows are all on this device shows no headers;
-one whose only rows are on a single other device keeps that device's header,
+`cs_devcollapse`). A rail whose rows are all on this computer shows no headers;
+one whose only rows are on a single other computer keeps that computer's header,
 so nothing reads as local that isn't (`lib/railDevices.ts`). Above the list:
 **+ New** and a stack of **customizable bars** (see below) — the token/cost
 **Usage** readout (hidden while there are no sessions), its twin the
@@ -1169,7 +1169,7 @@ counts (never its Terminals · Overview toggle), the
 Alt+N numbers wait too; and pane headers are calm unless you customized them (see
 [The pane header](#the-pane-header)). Three sessions, or a week, brings the
 full screen back by itself. A choice the person made always wins: bars set in
-Customize (here or synced from another device) are never touched, and a View
+Customize (here or synced from another computer) are never touched, and a View
 preset other than Auto keeps the counts shown.
 
 The top bar is calm too (`topBarShows` in `lib/calm.ts`): **Verify** appears
@@ -1229,7 +1229,7 @@ can be read (native Windows) there is no CPU gauge. The percentage comes from
 `/proc/stat`, or on macOS from psutil's CPU times (the server's first reading
 there only primes them, so the word shows until the next poll). A machine whose
 memory cannot be read still shows the CPU gauge on its own. While a session on
-another of your devices is focused, the gauge reads that device's CPU and its
+another of your computers is focused, the gauge reads that computer's CPU and its
 tooltip names it, like Mem's.
 
 **Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
@@ -1282,38 +1282,38 @@ free on purpose. Available is the larger of psutil's free + inactive and the
 kernel's own estimate (`kern.memorystatus_level`), so a healthy Mac reads
 something like **Mem 6.1/16 GB**, neutral (`backend/memory_pressure.py`,
 "macOS").
-**Your other devices** closes the popover (`usage/OtherDevices.tsx`), on this
-machine's popover only: one quiet line per linked device, its name over the
+**Your other computers** closes the popover (`usage/OtherDevices.tsx`), on this
+machine's popover only: one quiet line per linked computer, its name over the
 same line as its Placement card (*10 cores · CPU 23% · 9.1 of 16 GB free*), so
-another device's CPU and memory read without focusing one of its sessions. The
+another computer's CPU and memory read without focusing one of its sessions. The
 lines come from the capability reports this server already pulls every 30 s
 (`GET /api/placement/devices`), fetched once each time the popover opens; a
-device whose report is missing or stale reads *not reporting*, never its old
-numbers. No other device (or a server without placement): no section.
+computer whose report is missing or stale reads *not reporting*, never its old
+numbers. No other computer (or a server without placement): no section.
 An older server without `/api/memory` still gets the row, from
 `GET /api/system/memory`, and its popover shows only the machine line. Customize
 hides it like any bar; the phone page has no usage line, so it has no memory
 line either.
 
-**Another device's numbers** (`lib/deviceGauges.ts`). Focus a session that
-lives on another of your devices (a `<device>::<title>` row — not a peer's
-shared session) and the Usage, CPU and Mem gauges read **that device**, its
+**Another computer's numbers** (`lib/deviceGauges.ts`). Focus a session that
+lives on another of your computers (a `<device>::<title>` row — not a peer's
+shared session) and the Usage, CPU and Mem gauges read **that computer**, its
 name leading each tooltip: *ML-Rig's memory: 14 / 64 GB in use*, *ML-Rig ·
-Claude usage: 62% left · resets 2h*. The popovers open on the device's name instead of *This machine*; the
+Claude usage: 62% left · resets 2h*. The popovers open on the computer's name instead of *This machine*; the
 Memory popover's sessions open the matching `<device>::<title>` row; the Usage
-breakdown's Session row sums only that device's sessions. The numbers are the
-device's own answers through this server's relay
+breakdown's Session row sums only that computer's sessions. The numbers are the
+computer's own answers through this server's relay
 (`/api/devices/<device>/fwd/api/memory`, `…/api/system/memory`,
 `…/api/memory/history`, `…/api/usage`; see [web-api.md](web-api.md)), polled
-at the same rates as this machine's and only for the one device shown — this
+at the same rates as this machine's and only for the one computer shown — this
 machine's `/api/memory` and `/api/usage` polls pause meanwhile. Focus one of
 this machine's sessions (or none) and both rows are this machine's again. A
-device that can't answer — offline, or a MindFlock too old to forward these
+computer that can't answer — offline, or a MindFlock too old to forward these
 routes (404/502) — reads **ML-Rig · can't read memory** / **… can't read
 usage** (muted; a click asks again), never this machine's numbers under its
 name. The low-memory notice is about this machine: while the row reads another
-device, its "See what's using it" opens this machine's popover at the notice.
-Outside processes from another device come without their command lines.
+computer, its "See what's using it" opens this machine's popover at the notice.
+Outside processes from another computer come without their command lines.
 
 The three automation bars carry the **names of the Incoming work tabs they mirror**, so
 one feature has one name: **Tickets**, **Pull requests**, **Issues**. Each bar's
@@ -1366,7 +1366,7 @@ the rail row and a chip added to a header would render invisibly.
 
 A drop **merges into** the saved order rather than replacing it: the browser
 only ever sees the rows it currently has, so replacing would drop everything it
-cannot see — the sessions of a sleeping remote device, a folded worker —
+cannot see — the sessions of a sleeping remote computer, a folded worker —
 and reordering two rows would silently shuffle rows that were not on screen.
 Merging keeps the absent ones where they were.
 
@@ -1411,7 +1411,7 @@ reorders rows: what is hidden or folded stays so.
 **Manual means manual.** In Manual no row moves because its state changed:
 a session that starts needing you stays in its drag slot (its chip and the
 headers' counts say so). The one exception is a row a fold would hide — a
-folded device section or a folded run group — which still shows at the top of
+folded computer section or a folded run group — which still shows at the top of
 its section, so a session that needs you is never out of sight
 (`components/sidebar/railPin.ts` `pinsFor`). The Terminals grid's tile order
 follows the drag order in every mode.
@@ -1466,7 +1466,7 @@ labels and a few plain synonyms (*help* finds the shortcuts and the tours,
 *install* finds Setup and the Doctor). An **outward verb** — Commit, Push,
 Open PR, Merge, Pause, Close, Delete — is never the `Enter` default: typing a
 session's name highlights **Focus: <name>**. **Join with code …** is offered
-only for a real code shape (a dashed `XXXX-XXXX` device code or an
+only for a real code shape (a dashed `XXXX-XXXX` computer code or an
 `mfp1:`/`mfp2:` invite) — an eight-letter word like *worktree* is not a code.
 
 **New session: <text>** — any typed query except a code also gets this row
@@ -1825,7 +1825,7 @@ was loaded from, so a server listening on every interface opens from the
 phone too, except a port bound to 127.0.0.1 only, which opens on
 `localhost` and its hover says it answers only on the computer running
 MindFlock. Only the rows on screen are scanned (the UI names them to `POST
-/api/session-ports/visible`); another device's rows, MindFlock's own port
+/api/session-ports/visible`); another computer's rows, MindFlock's own port
 and a socket two sessions share never show one. Linux only: on macOS and
 Windows there are no port chips. This is separate from the session's
 assigned port block (`PORT`, the row menu's **Open preview**).
@@ -1896,7 +1896,7 @@ beside the state:
   duration — whichever is longest) or provably unable to finish. The tooltip
   is the server's reason.
 
-On this device's rows the chip is a button that opens the job's menu (a
+On this computer's rows the chip is a button that opens the job's menu (a
 popover, like the row's ⋮): **Stop the job** (stuck only —
 `POST /api/instances/{title}/background/{pid}/stop` on the *first* stuck
 job, toasting *Stopped the stuck background job in <name>* or *Couldn't stop
@@ -1925,7 +1925,7 @@ prompt does: the conversation resumes after a crash, a clean quit starts
 fresh, and an agent that died mid-turn is queued a *continue where you left
 off*. A click toasts *Restarting <name>…* (*… — it will continue where it left
 off…* when it was mid-turn, with the memory reason appended when memory is low;
-or *Couldn't restart <name> — <why>*). Rows proxied from another device are
+or *Couldn't restart <name> — <why>*). Rows proxied from another computer are
 read-only and offer no Restart.
 
 **Held offline: Start.** A session whose agent died in a crash is **held
@@ -2022,9 +2022,9 @@ sleep pops no "offline" toast or push. Opening the session (its terminal
 attaches) wakes it, back in the same conversation; so does sending it anything
 — the send box, the prompt queue, Send now, another agent's message. A prompt
 sent to a sleeper goes to the front of its queue and is typed once the CLI has
-drawn its prompt (the response carries `woke: true`). Rows from another device
+drawn its prompt (the response carries `woke: true`). Rows from another computer
 show Sleeping without the Wake action (they are read-only here; opening one
-wakes it on its own device). The phone page shows the same word with a
+wakes it on its own computer). The phone page shows the same word with a
 **Wake** action in the session's sheet.
 
 **Tones are tokens.** The six roles live once in `styles/tokens.css`
@@ -2187,7 +2187,7 @@ that headline came from, as typed.
   three biggest sessions holding ≥ 512 MB: the ones to close first. It
   outlasts the diff stats in a narrow header (down to 560px — a 2×2 grid's
   heads keep it), and an amber or red one stays in any header. A
-  peer's or another device's session is weighed by the 2 GB / 4 GB floors
+  peer's or another computer's session is weighed by the 2 GB / 4 GB floors
   alone. On by default; switch it off in Customize → Pane header, and it
   heads ⋯ instead, like the diff stats.
 - **The Map tab's badge** is the rail row's zone chip when it needs you —
@@ -2409,7 +2409,7 @@ Three places ask for it:
 
 - **A session's ⋯ / ⋮ menu** (`components/sidebar/prReviewMenu.ts`, wrapped
   into both menus beside Verify): shown when the row has a `pr_url`, isn't
-  paused, and is a session of this device's. It sends `{"session": <title>}`.
+  paused, and is a session of this computer's. It sends `{"session": <title>}`.
 - **Incoming work → GitHub PRs**: every open PR row has **Run PR review** in its action
   column (`components/intake/PrReviewAction.tsx`), sending `{"pr_url": <link>}`;
   the server finds the PR's session or opens one for its branch.
@@ -2561,7 +2561,7 @@ along (`POST /api/instances/{title}/branch`).
 Git only. On a session whose folder isn't in a git repository (an in-place
 session in a plain folder — the row's `git_repo: false`) the entry is greyed
 with *Branch needs a git repository — <folder> isn't one*, and `Ctrl+K B`
-raises that as an error card. Shared (peer) folders, another device's rows and
+raises that as an error card. Shared (peer) folders, another computer's rows and
 sessions still starting don't offer it; the server refuses them too, plus a
 repo with no commit yet and a clone-strategy provisioned workspace (its
 repository is the session's own folder, deleted with it).
@@ -2787,9 +2787,9 @@ What it looks like in the app:
   click it (**▾ 3 workers**; click again to fold them). While folded, a gold
   **1 needs you** beside it counts the workers on the Needs you list — the
   same list the bell and Decisions read — and a worker that needs you is never
-  folded away: it is drawn at the top of its device's section with the other
+  folded away: it is drawn at the top of its computer's section with the other
   rows that need you, and a click on the mark opens it. Workers on another
-  of your devices fold under their orchestrator the same way. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
+  of your computers fold under their orchestrator the same way. The rest of the roll-up stays (**1 failed · 2 of 3 reported**). Folded
   rows leave the numbering too (Alt+N skips them, as with a folded team run),
   and the session you are focused on is never hidden — opening a worker from
   the bell, the finder or its pane draws it under its parent. The families
@@ -2837,7 +2837,7 @@ What it looks like in the app:
   3 workers**, **2 of 3 reported**, **all 3 reported**, **3 working**. Hover
   it for every worker's status; click it (or Tab to it and press Enter) to
   open the worker that needs you first (else one that failed or is blocked,
-  else the first). A worker still being created, or one on another device,
+  else the first). A worker still being created, or one on another computer,
   isn't counted — the menu, the palette and the roll-up all count workers the
   same way the server does.
 - **Its chip**, while it sits idle over its workers: **waiting** (dashed)
@@ -3049,7 +3049,7 @@ launched without them ("Restart this agent…"), or one on a prompt or at its
 usage limit. A team run member's row › menu also has **Move out of {team run}**
 (the team run stops driving it; the session and its fast-track stay), and
 **Message…** (`Ctrl+K S`) opens the Queue tab's box so the words go in as
-yours. Sessions on another device get no Split or Move out. If you had
+yours. Sessions on another computer get no Split or Move out. If you had
 already rebound another `Ctrl+K` chord to `S`, `F` or `T`, your binding wins
 and the shortcuts sheet (`?`) marks the newer chord **(taken)** — click it to
 give it a free key.
@@ -3204,7 +3204,7 @@ moving underneath. `→` / `Enter` steps forward, `←` back, and `Esc`, **Skip
 tour** or **Done** end it and mark it seen. **? Guide** at the right of the
 toolbar replays it. Only one pane runs it at a time. Switching tabs mid-tour
 hides it *without* marking it seen, so it comes back the next time that Map
-shows; a device that has never pulled the synced value may show it once more.
+shows; a computer that has never pulled the synced value may show it once more.
 
 ### Reading the tree
 
@@ -3706,7 +3706,7 @@ the bell turns into a row, so a new kind must be classified:
   failing, a pre-commit hook that failed, setup that holds the prompts; a
   session that couldn't start, a scheduled run that couldn't start; a team
   run's escalation, or a group that finished with failed lines; cost over
-  budget; a red-zone breach or a tampered guard; a device asking to join, a
+  budget; a red-zone breach or a tampered guard; a computer asking to join, a
   pairing that didn't finish, settings sync paused; a person's message, joint
   task or contract proposal, a new safety number, a relay change, a mirror
   that failed; an update that failed.
@@ -3715,7 +3715,7 @@ the bell turns into a row, so a new kind must be classified:
   checks that passed, a background job past its expected time, a red zone that
   blocked an edit, a step a person failed themselves, a worker's report (its
   parent agent acts on it), a route's Notify stop, a skipped scheduled run, a
-  line shipped, a clean team run, devices and people joining or leaving, a
+  line shipped, a clean team run, computers and people joining or leaving, a
   shared session, an update available or done.
 
 `#notif-badge` (an accent pill; *Notifications, 3 need you*) is the unread rows
@@ -4357,7 +4357,7 @@ and **Close** (`#hub-close`), like every dialog.
   page); a text item is one compact line showing its first line (click it
   to open); any other file an icon with its type. Each item says its kind
   (Picture · Snippet · PDF file …), size, who added it (you · your phone ·
-  session *name* · device *name*) and when, its note, a **Pin** button
+  session *name* · computer *name*) and when, its note, a **Pin** button
   (pinned items are kept) and its **code** — `file:k7m2 · Copy code`.
 * **Several at once.** Each item has a checkbox — shown when you point at
   the item or tab to it, and on every item once one is ticked. **Shift+
@@ -4438,32 +4438,32 @@ and **Close** (`#hub-close`), like every dialog.
   the drawer says so plainly with **Rebuild the list**, which reads the item
   folders on disk again (pins and notes come back from the last good copy,
   `hub.json.bak`, where the file still matches). An item read afresh is
-  kept on this device only (whether it was, and where it came from, went
+  kept on this computer only (whether it was, and where it came from, went
   with the list) — the notice says how many; ⋯ → **Show on my other
-  devices** shares one again.
+  computers** shares one again.
 * A guest link has no Shared files (no sidebar row, no drawer).
-* **Your other devices' items** (on demand, never a sync — docs/devices.md
-  "Shared files on your other devices"). Each device keeps its own store;
-  the drawer ALSO lists what your other devices offer right now, in the
+* **Your other computers' items** (on demand, never a sync — docs/devices.md
+  "Shared files on your other computers"). Each computer keeps its own store;
+  the drawer ALSO lists what your other computers offer right now, in the
   same list, filters and day headings, each row dashed and marked **on
-  ‹device›** (an **Other devices** filter appears once there are any). Only
+  ‹computer›** (an **Other computers** filter appears once there are any). Only
   the list travels to draw them: a remote picture shows a thumbnail only
   when it is small (512 KB or less — it is its own thumbnail, checked here),
-  a bigger one is an icon until it is used. A device that can't be asked
+  a bigger one is an icon until it is used. A computer that can't be asked
   says why in one quiet line under the filters — "Mac mini is offline — its
   shared files show here when it is back", "… runs an older MindFlock —
   update it …", "Allow remote control is off on …", "… keeps its shared
   files to itself" — never an empty list read as "nothing there".
   **Using** one — Send to session…, Put in ‹session›'s prompt, **Save to
-  this device**, Download, Copy text, a drag onto a session, or its code in
+  this computer**, Download, Copy text, a drag onto a session, or its code in
   a prompt — first **fetches** it: its bytes come over, are checked against
-  the checksum the other device listed, and land HERE as a normal item
-  whose row says **from ‹device›** (the remote row goes); a second use
-  finds it, nothing moves again. Another device's rows are read-only here:
-  no Pin, Rename, Note or Remove (do those on the device it lives on). A
+  the checksum the other computer listed, and land HERE as a normal item
+  whose row says **from ‹computer›** (the remote row goes); a second use
+  finds it, nothing moves again. Another computer's rows are read-only here:
+  no Pin, Rename, Note or Remove (do those on the computer it lives on). A
   mixed selection does what it can per item: the bar says "· 1 on another
-  device", Pin / Unpin / Remove act on this device's items only ("The 1 on
-  other devices stay there"), Send and Save fetch first, and what could not
+  computer", Pin / Unpin / Remove act on this computer's items only ("The 1 on
+  other computers stay there"), Send and Save fetch first, and what could not
   be fetched is listed in the drawer item by item. A name that looks like a
   secret (`.env`, keys, credentials) is not brought here: its row says
   "looks like a secret", and using it puts "… wasn't brought here" in the
@@ -4475,25 +4475,25 @@ and **Close** (`#hub-close`), like every dialog.
   request comes from "this machine", with the owner's reach (the same is
   true of confirming a local secret add). Turn the gate on (Settings →
   Security) where agents run that you don't trust that far.
-* **Codes across devices.** A code works on every one of your devices:
+* **Codes across computers.** A code works on every one of your computers:
   `file:k7m2` typed here for an item on the Mac mini is fetched, then
-  expanded. This device's own item always wins; then a copy already
-  fetched; then the ONE reachable device that has it. When two of your
-  devices hold the same code the list shows the device form,
-  `file@mac-mini:k7m2`, and a plain `file:k7m2` that two devices hold is
+  expanded. This computer's own item always wins; then a copy already
+  fetched; then the ONE reachable computer that has it. When two of your
+  computers hold the same code the list shows the computer form,
+  `file@mac-mini:k7m2`, and a plain `file:k7m2` that two computers hold is
   not guessed: the send says "file:k7m2 is on Mac mini and Win rig — say
   which: file@mac-mini:k7m2 or file@win-rig:k7m2" and leaves it as typed.
-  A device that can't be asked makes the same kind of sentence ("… is not
+  A computer that can't be asked makes the same kind of sentence ("… is not
   in Shared files here, and Win rig can't be asked right now — it was sent
   as typed"). A queued prompt fetches when it is queued (its owner is
   there to carry the request), not when the queue sends it. A message one
   session sends another never fetches (its sender is only the message's
   claim): the code stays as typed with the usual note — an agent brings
   the item here with its `hub` tool first.
-* **Keeping things here.** The footer's **Show these on my other devices**
-  (on by default; `hub.offer_to_devices`) is THIS device's switch; an item's
-  ⋯ → **Keep on this device only** hides that one item from the others
-  (its row says "kept on this device"). A copy fetched from another device
+* **Keeping things here.** The footer's **Show these on my other computers**
+  (on by default; `hub.offer_to_devices`) is THIS computer's switch; an item's
+  ⋯ → **Keep on this computer only** hides that one item from the others
+  (its row says "kept on this computer"). A copy fetched from another computer
   is never offered on — it is shown where it lives.
 * **On the phone** (`/m`): 📎 beside the message box opens the phone's own
   picker (library, camera or files); the photo goes into Shared files as
@@ -4502,15 +4502,15 @@ and **Close** (`#hub-close`), like every dialog.
   files** lists the items: **Add to message** puts one in, **Copy code**
   copies its code, **Download** saves the file to the phone (`raw?download=1`,
   an attachment, so the phone's own save / Files sheet takes it — another
-  device's item is brought to this computer first, and one that looks like a
+  computer's item is brought to this computer first, and one that looks like a
   secret asks on the button itself: **Download anyway**); tick several (a box per row) and the bar under the list
   **Add N to message** puts them all in at once (a chip each), **Copy
   codes**, **Clear**. A message holding a code is expanded before it is
-  typed (the agent gets the path); a session on another device gets nothing
-  from this device's Shared files. Under this device's items the sheet
-  lists your other devices' (each "on ‹device›", a small picture's
+  typed (the agent gets the path); a session on another computer gets nothing
+  from this computer's Shared files. Under this computer's items the sheet
+  lists your other computers' (each "on ‹computer›", a small picture's
   thumbnail only); adding one puts its code in, and the computer fetches it
-  when the message is expanded. A device that can't be asked is one line
+  when the message is expanded. A computer that can't be asked is one line
   saying why.
 
 ## Review notes on the diff
@@ -4622,14 +4622,14 @@ Authentication section. If the token leaks, regenerate it from Settings →
 - **Find a session** — press `/` anywhere outside a text field or a
   terminal (or click **Find a session** above the sidebar list, or pick
   **Find a session…** in the palette): the command palette opens listing only
-  your live sessions, on every device. Type part of a session's name, branch,
-  task (its description) or device — each typed word on its own, all of them
+  your live sessions, on every computer. Type part of a session's name, branch,
+  task (its description) or computer — each typed word on its own, all of them
   must match (*laptop api* finds the api session on the laptop); a name match
-  ranks above a branch, a task and a device. With nothing typed, the sessions
+  ranks above a branch, a task and a computer. With nothing typed, the sessions
   that need you come first, in the bell's order. `↑`/`↓` pick, `Enter` opens
-  it (unfolding its family or device if needed), `Esc` closes. Each row shows
-  its state and *device · branch · task*; once sessions come from more than
-  one device every row names its own, *This device* included. The sidebar itself never narrows —
+  it (unfolding its family or computer if needed), `Esc` closes. Each row shows
+  its state and *computer · branch · task*; once sessions come from more than
+  one computer every row names its own, *This computer* included. The sidebar itself never narrows —
   there is no filter box any more (`lib/sessionFinder.ts`). Customize →
   *Session list* shows or hides the **Find a session** row (shown by
   default); hidden, `/` still opens the finder. `Ctrl/Cmd+K` is not a way in:
@@ -4691,7 +4691,7 @@ Authentication section. If the token leaks, regenerate it from Settings →
   opens **Commit…** and **Carry on**; on the Overview the frame keeps its neutral
   border and the title bar gets a quiet pill — muted words on the theme's
   surfaces, no glow, no breathing — with the same two actions (the words only
-  at the far zoom, and on another device's row). A `committed` branch says
+  at the far zoom, and on another computer's row). A `committed` branch says
   nothing — git considers it done. It is **left out** where "idle and
   uncommitted" says nothing about the session's own work: a session running
   **in place** on a person's checkout (the changes may be theirs), one with a
@@ -4756,7 +4756,7 @@ built-in alias.
 | `Ctrl+T` (`Alt+Space` is the browser-safe alias: Chrome reserves Ctrl+T for a new tab) | Talk to the focused session through the top-bar mic — hold it (hold-to-talk) or press once to start and again to stop (click-to-talk), following the mic's push-to-talk mode. Works while a terminal has focus; the keystroke never reaches the terminal (no readline transpose; Option+Space on a Mac types no non-breaking space either). Key-repeat while held is ignored, and letting go of either key — or switching away from the window — ends a hold. The keymap only reports the key: it fires a `mindflock:voice-talk` window event with `detail.phase` `"down"` / `"up"`, and the mic decides what that means. Rebindable like the rest; a rebind applies to the release as well as the press |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` (also `Ctrl+PgDn` / `Ctrl+PgUp`) | Next / previous window — sessions and open windows (assistant, logs, extension panes), one list |
 | `Ctrl+1…9` / `Alt+1…9` | Focus the Nth sidebar row — a session or a window, matching the number badges |
-| `/` | Find a session — the palette, sessions only, by name, branch, task or device (not from a text field, a terminal or a Map tab, nor behind a dialog) |
+| `/` | Find a session — the palette, sessions only, by name, branch, task or computer (not from a text field, a terminal or a Map tab, nor behind a dialog) |
 | `?` | Keyboard-shortcut cheat-sheet |
 | `Ctrl+R` | Reload the app — only while no terminal is focused; in a terminal it stays shell reverse-i-search |
 | `Ctrl+K C` | Commit… (chord: `Ctrl+K`, then `C`) |
@@ -4816,13 +4816,13 @@ Asking a session to hand its task to MindFlock workers takes no typing
   switch says which. The pane header's **Flock** control (the MindFlock raven, filled (filled when
   on), the row's ⋯ menu (**Workers on every prompt**, ✓ when on, under
   Session) and the palette flip the same switch. Offered on this machine's own
-  sessions and on those of your other devices (a `<device>::<title>` row:
+  sessions and on those of your other computers (a `<device>::<title>` row:
   the same `POST …/<device>::<title>/flock` rides the session proxy to the
-  device that runs it, which writes its own flag, and the row shows that
-  device's answer on the very next poll) — not on a peer's session, a shared
-  folder, or to a guest. There is no device-wide "workers on" default: the
+  computer that runs it, which writes its own flag, and the row shows that
+  computer's answer on the very next poll) — not on a peer's session, a shared
+  folder, or to a guest. There is no computer-wide "workers on" default: the
   switch is per session everywhere, and Settings → Agent teams's
-  words are each device's own.
+  words are each computer's own.
 - **Settings → General → Workers request / Workers model.** The request is a
   template: `{model}` becomes the model (default `claude-opus-5-5`); empty uses
   the built-in request. The server serves the filled-in text as
@@ -4931,12 +4931,12 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   button makes exactly that folder (`POST /api/mkdir`, the parent must exist)
   and the form then reads it as an empty folder with no repo. A plan from
   page 1's **Start** that proposes a new folder asks the same way.
-- **Agent** — the agents this device has; the ones that aren't installed fold
+- **Agent** — the agents this computer has; the ones that aren't installed fold
   behind a last row, *More agents… (6 not installed)*, which lists them as
-  *codex (not installed)* (`GET /api/providers/status`, this device only — an
+  *codex (not installed)* (`GET /api/providers/status`, this computer only — an
   unknown answer never blocks; the chosen agent always shows). The default never starts on a missing agent
   when another is installed. Picking a missing one shows *<Agent> isn't
-  installed on this device. Install it in one click from Setup (step ①;
+  installed on this computer. Install it in one click from Setup (step ①;
   a custom agent: Settings → Agents → Installed agents), or pick another agent.* under
   the field, with an **Open Setup** button, and **Start** (on either page)
   refuses — a session would otherwise sit "Idle" on *command not found*. An
@@ -4951,7 +4951,7 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   or *Default (<model>)* when the session's account pins one — which sends no
   `profile_model`, so the agent uses whatever it normally uses. A pick is sent
   as `profile_model` (it reaches Claude as `ANTHROPIC_MODEL`, with or without
-  an account). Changing the agent, the account or the device puts it back on
+  an account). Changing the agent, the account or the computer puts it back on
   Default, and it is never remembered into the next opening, a template or
   the folder's last-used choice. A plan from page 1's **Start** lands on this
   same form, so both ways in have it. With an API-key or
@@ -4980,12 +4980,12 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   `me/add-readme-section-about-setup-2` · cut from `main` · “add-readme-section-about-setup”
   is taken, so this one is numbered*. A typed Name another session has says so
   (the server refuses it). With no Task yet it reads *New branch `me/…` from
-  your task · cut from `main`*. When other sessions on this device already work in this
+  your task · cut from `main`*. When other sessions on this computer already work in this
   repo (any way; Verify's runs aside), one line says who: *“<session>” is
   already working in this repo — a separate worktree keeps you apart.* For a
   folder with no repo it says the session will run in the folder itself
   instead.
-  Picking **This folder directly** while another session on this device
+  Picking **This folder directly** while another session on this computer
   already edits that folder directly warns *“<session>” is already editing
   this folder directly. Pick “Separate worktree” so they don't overwrite each
   other.*
@@ -5069,8 +5069,8 @@ scheduled template's ⏰ says its time on its face (*⏰ 07:30*, *⏰ paused*) a
 its tooltip is the same one schedule line the Schedule card shows (*Weekdays
 at 07:30 EDT · next tomorrow 07:30 — change or stop it*).
 **Open Schedule…** opens **Schedule** (also the top bar's **Schedule**, `Alt+S`,
-and the palette's **Schedule…** / **Templates…**). ▶ and ⏰ are this device's: they are not drawn when the
-session would run on another device.
+and the palette's **Schedule…** / **Templates…**). ▶ and ⏰ are this computer's: they are not drawn when the
+session would run on another computer.
 Closing Schedule brings New back **as it was left**, with the list
 reloaded.
 
@@ -5083,13 +5083,13 @@ and *To send text to a session that's already running, use Prompts.*, with
 
 - **Next** — one band: *Next nightly-deps in 2h — today 21:00*, the soonest
   run of any schedule that isn't paused (or *Schedules start on mac-mini —
-  the computer that runs schedules.* when another device fires them).
+  the computer that runs schedules.* when another computer fires them).
 - **Scheduled (n)** — the scheduled templates, soonest next run first, then
   any with no next run, paused ones last. Each card's **strip** holds THE
   one schedule line — `templateScheduleLine()` in `lib/templates.ts`, the
   same words New's ⏰ chip and Incoming work's Auto-start show: *Every day at 07:30
   EDT · next Fri 07:30 (tomorrow skipped)*, *(mac-mini's time)* after the
-  zone when another device fires schedules — then how far off that is (*in
+  zone when another computer fires schedules — then how far off that is (*in
   2h*), and its three switches: **Change schedule** (the compact schedule
   row, below), **Skip next** (*Let today 21:00 pass without a session — the
   one after runs as usual*; the line then says *(today skipped)* and the
@@ -5232,8 +5232,8 @@ New form's Folder row — **Folder** (placeholder *The repo it works in*; a
 NEW template starts on the most recent repo, so it can run as soon as it's
 saved; the field also takes a folder name to look up, as in New) with
 **📁 Browse…** (the same floating folder picker; Escape closes the picker and
-puts the old folder back before it closes the editor) beside **Agent** (New's picker — this device's
-agents with *Your default agent* first, one this device lacks tagged *(not
+puts the old folder back before it closes the editor) beside **Agent** (New's picker — this computer's
+agents with *Your default agent* first, one this computer lacks tagged *(not
 installed)* as in New, and its **Manage** link), the two on one baseline and
 one height; under them one line of one-click folders — *Use: 📦 repo* (repos
 and recent folders, up to three) — and New's *No git repo in this folder…
@@ -5259,10 +5259,10 @@ it (the server refuses that save with `github_required`). **Cancel** /
 **Save** sit in a footer that sticks to the bottom of the list while the form
 scrolls, with a refused save's reason (the server's own sentence) on the
 left of that row. **Delete** asks on an inline row — *Delete “<name>”?* plus
-*This also removes it from your other linked devices.* only when there are
-other linked devices — **Delete** / **Keep** — and checks the delete
+*This also removes it from your other linked computers.* only when there are
+other linked computers — **Delete** / **Keep** — and checks the delete
 happened (*“<name>” was already gone*). **+ New template** adds one.
-Templates live on the server (`/api/templates`, synced between devices).
+Templates live on the server (`/api/templates`, synced between computers).
 
 **Run now and schedules.** **▶ Run now** (*Run now — starts a new session from
 this template*) starts a fresh session — the template's agent, folder and
@@ -5303,7 +5303,7 @@ must). A scheduled template needs a
 folder and a Task. **Fast-track** arms each Run now and scheduled run with
 that autopilot depth, so a nightly chore can end in a PR. The card then reads *Weekdays at 21:00 EDT ·
 next today 21:00 · last yesterday 21:00 (scheduled) → rivian-update-oct12*
-(*by hand* for a Run now; *starts on <device>* when another device in the
+(*by hand* for a Run now; *starts on <computer>* when another computer in the
 group runs automation and fires schedules), *Last run failed: …* when the
 create was refused, *Skipped …: the previous run is still working* when a
 scheduled run didn't start because the last one hadn't finished (or is
@@ -5360,7 +5360,7 @@ a name that starts with `.` (and `/api/browse` lists none today). A bare name
 or relative path is read from home and written back as `~/…`; a bare `~`
 becomes `~/`. No match shakes the field and keeps the focus in it; an empty
 field or a caret mid-text leaves Tab to move the focus as usual. A field
-pointed at another device skips completion (its tooltip says so) — the listing
+pointed at another computer skips completion (its tooltip says so) — the listing
 is this computer's. In New's Folder, a NAME with matches under it uses that
 list instead: Tab fills the only match, or walks the highlight Enter takes.
 The fills go through the field's normal change path, like typing; a polite
@@ -5517,7 +5517,7 @@ Two actions sit under it — ONE primary:
   **Enter** in the box (and **Ctrl/Cmd+Enter** on page 1) does. First, with
   no model turn, it looks for **one project the sentence names**
   (`matchFolderInSentence` in `newSession.ts`) among the folders the dialog
-  already knows — `GET /api/repos/suggest` on the device the session will run
+  already knows — `GET /api/repos/suggest` on the computer the session will run
   on, the same rows as the Folder chips:
   - a folder matches where its name's words appear in the sentence, whole
     words, in order, any case, with `-` `_` `.` `/` or spaces between them
@@ -5641,7 +5641,7 @@ does, but nobody comes back for the directory.
 Saved prompts are text you reuse — mostly to paste straight into a session.
 They are not a list of their own any more: a saved prompt is a
 [template](#new-session-dialog) that holds a prompt, so they live on the
-server and follow you between devices. They have three doors, one job each:
+server and follow you between computers. They have three doors, one job each:
 
 - **The Prompts bar** (sidebar; switch it on in [Customize](#customize), like
   the Assistant) is the daily one: one short row, **Prompts · Paste ▾**, at
@@ -6014,7 +6014,7 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
   the question (the to-do follows it if it reopens under a new name). A session
   closed **with its folder deleted** (or never here) is *gone*: the chat says
   nobody is left to answer and the details are all there is. A session on
-  **another device** is read-only from here (as for agents — [mcp.md](mcp.md)),
+  **another computer** is read-only from here (as for agents — [mcp.md](mcp.md)),
   so there is no box. Clicks inside the chat never change the row selection
   (Shift+click selects text there).
 - **Have an agent check.** Many to-dos are things an agent can do itself
@@ -6031,7 +6031,7 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     to-do's text, details, link and where it came from), started in the folder
     the to-do's session worked in (its repository: a session whose agent is
     offline, or one in Recently closed). When no folder is known (no session
-    added it, its session runs on another device, or it is gone with its folder)
+    added it, its session runs on another computer, or it is gone with its folder)
     a bar at the bottom of the window asks for one: type a path or pick one of
     the recent repos, **Start** (`Enter`), `Esc` cancels. Several to-dos for one
     folder share one new session.
@@ -6105,7 +6105,7 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     batch that to-do is skipped): **Approve** is the one way to an agent
     for it. Approve and Decline are taken only from calls that come from
     the page itself — a request with a bearer token, one relayed from
-    another device, or one without the browser's same-origin header gets
+    another computer, or one without the browser's same-origin header gets
     `403 person_only`, which stops an agent's MCP tool, the CLI and
     ordinary scripts. It does not stop a determined local process that
     forges a browser's headers; the real protection is that a check the
@@ -6180,7 +6180,7 @@ to-dos agents and people added are never touched. It is the built-in **To-do ext
     `approveBody` / `approveResult`; the phone list carries a copy). A 409
     `code: "changed"` carries the item's `what` and `token` now, and the card
     redraws from them at once; a 403 `reason: "person_only"` (a phone or
-    window going through another device) says "Approve this on the device
+    window going through another computer) says "Approve this on the computer
     the to-do lives on." A to-do whose wait or check went wrong is here too,
     with the reason under it — "PR #88 was closed without merging.", "The
     check couldn't start: …", "The check didn't start (the server
@@ -6565,7 +6565,7 @@ keep it instead: the **Set in Incoming work ›** rows in Settings and the phone
 
 `dialogs/ConnectGitHub.tsx`, `/api/github/*`. One sign-in for opening and
 merging PRs, stored as `github.token` (which settings sync shares with your
-other devices) — and, once connected, git's credential for github.com too:
+other computers) — and, once connected, git's credential for github.com too:
 every clone, fetch and push MindFlock runs, and git inside every session,
 carry it as a per-process credential helper (no keychain prompt, no gh, no
 global git config written; see *GitHub credential* in
@@ -6656,7 +6656,7 @@ star. Stored per machine in `~/.mindflock/favorites.json` (`core/favorites.py`).
 
 **Search** lives in the command palette (`Ctrl+P`), not on a page of its own.
 Type three or more characters and, after the palette's own rows, it adds up to
-eight **Past session: <title>** rows: conversations of sessions on this device,
+eight **Past session: <title>** rows: conversations of sessions on this computer,
 live or closed, whose user or assistant turns match (Claude Code and Codex
 transcripts). Each row shows the matching words in context and, on the right,
 the repo, how long ago and *open* / *closed* / *gone*. Typing a session's name
@@ -6664,10 +6664,10 @@ still lands on its **Focus:** row first; the search rows come last
 (`lib/sessionSearch.ts`, `GET /api/session-search`).
 
 Search is **off until someone turns it on**, because it keeps a copy of the
-conversations' text in a second file on this device
+conversations' text in a second file on this computer
 (`~/.mindflock/session-search/index.sqlite3`). While it is off, the palette
 shows one row instead of results: **Search past sessions for "<text>"** — *Off.
-Turn on to index the conversations of your sessions on this device (it keeps a
+Turn on to index the conversations of your sessions on this computer (it keeps a
 copy of their text in a local file)*. Choosing it turns search on (the palette
 stays open) and says *Session search is on. The first index takes a few
 minutes.*; results appear as the index fills. Without SQLite FTS5 no row is
@@ -6682,8 +6682,8 @@ index is full, so newer conversations aren't added* or the last pass's error
 when they apply; it refreshes every 10 s while on. The switch is disabled
 (with the reason as its status) when this computer's SQLite has no FTS5.
 Turning it off deletes the file at once and says *Session search is off. Its
-copy was deleted.* The setting is `general.session_search` in this device's
-`settings.json`; each device has its own and settings sync never copies it.
+copy was deleted.* The setting is `general.session_search` in this computer's
+`settings.json`; each computer has its own and settings sync never copies it.
 
 Choosing a result opens the **Past session** dialog
 (`components/sessionSearch/PastSessionDialog.tsx`): the title, repo · branch ·
@@ -7161,8 +7161,8 @@ tests" in a fix loop, else the state table's word (lib/stateWords): Working /
 Question / Permission / Idle / Asleep / Offline — with the CLI's name on hover,
 not "Claude" on every card. A sub-session's tile reads its purpose; its bird
 sits at the right end of its bar, never over the name. A route from another
-of your devices wears that device's name on its bar (⌂ *Ethan's Mac mini*),
-and the Overview lays this device's routes out first, then each other device's
+of your computers wears that computer's name on its bar (⌂ *Ethan's Mac mini*),
+and the Overview lays this computer's routes out first, then each other computer's
 routes together.
 
 **Nothing floats over the cards.** A 32 px band under the canvas holds the
@@ -7532,13 +7532,13 @@ never a "nothing" in each pane or a footer of controls under it; the picked
 Ready to check card is drawn like the pane's other details, with no frame of
 its own.
 
-**A scope.** A rail device header's need-you count (*· 2 need you*, its own
+**A scope.** A rail computer header's need-you count (*· 2 need you*, its own
 button `.dev-needs-btn` beside the header's fold toggle) opens Decisions with
-only that device's items (`deckScope`; `lib/waiting` `scoped`): the head says
+only that computer's items (`deckScope`; `lib/waiting` `scoped`): the head says
 so (*Only mac-mini — 2 more need you elsewhere*, `#dc-scope`) with **Show
 all** (`#dc-scope-all`). Every other door opens unscoped — the top bar's
 **Needs you** always means everything — and a door that names something
-outside the scope clears it. The rail has no repo or device filter to follow
+outside the scope clears it. The rail has no repo or computer filter to follow
 (its old filter box is gone; the session finder jumps rather than filters),
 so the header's count is the one scope door; the store takes a repo scope
 too, for a future one.
@@ -7570,7 +7570,7 @@ The rule is one pure function, `lib/decisionsPick` `decisionsPick`;
   move it along. Only the focus moves — not the grid behind — and nothing that
   Decisions selects asks Decisions again, so it never loops. A card about a
   whole team run (no session) leaves the rail where it was.
-- **A scope** (a device header's count): a session outside it that has
+- **A scope** (a computer header's count): a session outside it that has
   something waiting is shown, with the scope cleared.
 - **Decided or dismissed** cards are not "something": once you answered a
   session, a click on it goes to it.
@@ -7617,7 +7617,7 @@ from the card; `DecisionCardView` draws it):
    stop's last line — with **Open ↗**.
 4. **Folds, all closed**: *What it did* (the report's claims, with their
    ticks and crosses counted on the fold), *Files* (count, +/−), *How to
-   check*, *The plan*, *Details* (repo, branch, agent, device, the agent's
+   check*, *The plan*, *Details* (repo, branch, agent, computer, the agent's
    last words). **E** opens and closes them all.
 5. **Two buttons.** Yes is at the right and is the only filled one. No is at
    its left. Each says what it does in a line under its label, and shows its
@@ -7732,7 +7732,7 @@ the work to check (`TROUBLE_KINDS`), from state the server already sends:
 
 | The card | From | Yes | No | ⋯ |
 |---|---|---|---|---|
-| **Its agent stopped** | the row is offline and stays down until a person acts (exited, crashed, held after a crash, couldn't start) — not one that is coming back by itself, not another device's | **Restart it** (`/revive-send`, no words) | **Leave it** (off this list) | Restart it with a note… |
+| **Its agent stopped** | the row is offline and stays down until a person acts (exited, crashed, held after a crash, couldn't start) — not one that is coming back by itself, not another computer's | **Restart it** (`/revive-send`, no words) | **Leave it** (off this list) | Restart it with a note… |
 | **Hit its usage limit** | the row's `limit` state, with when it carries on (`queue.limited_until`) | **OK, let it wait** (off this list) | — | Open the session |
 | **Its checks failed** / **Its pre-commit failed** | the row's `check` (failed, not stale) or stage `interrupt`, with the step | **Please fix it** (fixed words to the agent) | **Leave it** | a note |
 | **Verify left N steps for you to try** | the row's `verify` in `needs_you`, its steps under *How to check* | **Verified** (`/test-plans/{id}/confirm`) | **Not verified…** (your note, same route) | Open the checks |
@@ -7769,8 +7769,8 @@ invents an approval the agent's CLI doesn't offer. A prompt the server
 couldn't parse gets no buttons, only Open. A prompt with no plain Yes gets no
 Yes button, only its own options as rows (1–n). A provider that doesn't classify its prompts never
 reports one, so those prompts simply don't appear as cards. A route on
-another device can't be moved from here: its card says so and names the
-device.
+another computer can't be moved from here: its card says so and names the
+computer.
 
 **How the cards get their prepared work.** Agents already prepare it in the
 background: a permission prompt's command, a ship preview's message and diff
@@ -7791,7 +7791,7 @@ action it can. Its presence (`presenceOf` in `lib/decisions.ts`) is one of:
 | down | offline, crashed, paused, held or asleep | "*name* is offline. Steer restarts it — your note goes in when it's ready." | `POST /api/instances/{t}/revive-send` with your words | a permission's Yes/No go as words through the same route; a check card's verdict goes after the restart; a route's own buttons work as they are |
 | closed | in **Recently closed** with its folder still there | "*name* was closed. Steer reopens it…" | the same route reopens it, then queues your words | as for down |
 | gone | deleted, or its folder is gone | "*name* is gone — it was deleted. Start a new session in *repo* with what it was doing, or dismiss this card." | **Start a new session with this** | **Start fresh** · **Dismiss** |
-| away | on another device that isn't answering | "*device* isn't answering — open it on *device*", with a link | off | off |
+| away | on another computer that isn't answering | "*computer* isn't answering — open it on *computer*", with a link | off | off |
 
 `POST /api/instances/{title}/revive-send` (`{text?, start_anyway?}` →
 `{title, how, queued}`) brings a session back the way its own surface would:
@@ -7808,13 +7808,13 @@ works again.
 
 **Start a new session with this** creates a session through `POST
 /api/instances` in the card's repo (or as a General session when it had none,
-on its device for a remote card). Its first prompt is `freshPrompt`: what the
+on its computer for a remote card). Its first prompt is `freshPrompt`: what the
 old session was doing, its branch, the command or question or claims on the
 card, the agent's last words, and your note. **Dismiss** hides the card for
 good (a Ready to check card gets the **dismiss** verdict; others are kept in
 `localStorage` `mf.decisions.dismissed`).
 
-A remote card's actions go through the device forwarding
+A remote card's actions go through the forwarding to that computer
 (`/api/instances/<device>::<title>/…`), the same as the rest of the UI.
 
 **Nothing needs you.** With an empty deck, the view shows a small flock (the
@@ -7860,16 +7860,16 @@ up on) has no route to Retry: it is its own card and row, chip *Didn't start*
 or *Didn't succeed*, with **Run it now** (starts it the way its schedule
 would) and **Dismiss**. When the run succeeds after all, its card goes.
 
-**A route on another of your devices** is moved on from here: Retry, Skip,
-Done, Carry on and Skip on a paused stop act on that device
+**A route on another of your computers** is moved on from here: Retry, Skip,
+Done, Carry on and Skip on a paused stop act on that computer
 (`lib/routeRemote.ts` → `POST /api/instances/<device>::<title>/route/<verb>`,
 guarded by the stop the card showed), on the deck, in List mode (row and
 detail) and on the phone. A stop that moved on meanwhile says *That stop has
-moved on — showing where the route is now*; a device that isn't answering
+moved on — showing where the route is now*; a computer that isn't answering
 keeps the buttons and says *Couldn't reach ethans-mac-mini: it isn't
-answering. Try again when it's back*; a device on an older MindFlock says
+answering. Try again when it's back*; a computer on an older MindFlock says
 it needs updating first. The agent fix, editing the route and Run again stay
-on that device. A peer's shared session stays read-only (*only they can move
+on that computer. A peer's shared session stays read-only (*only they can move
 its route on*).
 
 ## Incoming work
@@ -8049,18 +8049,18 @@ tab then opens that source's heading with its editor open, scrolled into view:
 this is what a ticket source's **Open in Incoming work** on Settings → Connections does
 (the row's `source_id`), instead of landing on the top of the tab.
 
-**Running on another of your devices.** With [Your devices](#settings-)
-joined, every start path asks the other devices first (`GET
+**Running on another of your computers.** With [Your computers](#settings-)
+joined, every start path asks the other computers first (`GET
 /api/tickets/claims`, [web-api.md](web-api.md#assigned-tickets-pr-auto-review--issue-handling)):
 a ticket that one of them already holds — a live session, a launch under
 way, an in-flight ingestion marker, or a team run's reserved item — shows a
-*running on <device>* reason first and is not eligible here; **Begin work**
+*running on <computer>* reason first and is not eligible here; **Begin work**
 answers 409 and names it. PR review and issue handling likewise run on
-exactly one of your devices (`github.automation_device`), so on the others
-the **Auto-start** tab's chip reads *runs on <device>* and the note under a
-stalled section says that device starts these on its own and this computer
+exactly one of your computers (`github.automation_device`), so on the others
+the **Auto-start** tab's chip reads *runs on <computer>* and the note under a
+stalled section says that computer starts these on its own and this computer
 doesn't — the switch here isn't the reason — with **Run here** in Settings → Your
-devices to move them.
+computers to move them.
 
 **Auto-start — what happens next without me.** The other three tabs are
 per-source workbenches: every ticket, every open PR, every open issue, grouped by
@@ -8369,7 +8369,7 @@ buckets inside a source, and only the two GitHub tabs share one credential.
   or started · Connect GitHub* (`#gh-connect-btn`, from `GET /api/github/status`,
   re-read when the Connect GitHub dialog closes) — opening the [Connect
   GitHub](#first-run-onboarding) dialog: one sign-in, shared with your other
-  devices; its **Test** checks the token and your first repository, a
+  computers; its **Test** checks the token and your first repository, a
   repository's **Test access** checks one repo. It used to be a stateless
   *Connect GitHub* button inside the Advanced fold that read *Connect* while
   connected. There is no raw token field and no *Test GitHub* button.
@@ -8446,7 +8446,7 @@ Connect GitHub dialog's.
 **One repository, three uses.** The same repository can be watched for PR
 comments (`github.repos`), new issues (`github.issue_repos`) and by Verify
 (`repository.verify_repos`) — still three lists in settings.json (settings
-sync, the pipeline's restart signature and older devices read those keys), but
+sync, the pipeline's restart signature and older computers read those keys), but
 on screen it is added once and its uses are ticks. Every editor starts with
 **Use it for: PR comments · New issues · Verify** — its own surface's tick shown
 on and locked (taking it off the list you are looking at is Remove's job, which
@@ -8808,7 +8808,7 @@ ordered among its own kind. Agent's switch is locked on. ⋯ is not a row: it
 is always last, and holds everything switched off here (see
 [The pane header](#the-pane-header)). The choice is the synced pref
 `pane_header` (`{order, hidden}`, localStorage `mf_paneheader`), so it
-follows you to your other devices; `null` (Reset) is the default set. An item
+follows you to your other computers; `null` (Reset) is the default set. An item
 a newer build adds, which an older saved choice never mentioned, takes its
 own default rather than vanishing or appearing uninvited.
 
@@ -8839,7 +8839,7 @@ The *Shipped today* log is gone; a session's PR and checks stay on its row.
 ## Team runs on the rail
 
 Sessions started together sit under a team run header — the same header family
-as device groups: `▾ Q4 PAYMENTS → PR (1) 1/6 shipped`. The gold badge is how
+as computer groups: `▾ Q4 PAYMENTS → PR (1) 1/6 shipped`. The gold badge is how
 many need you; a click (or `Enter` on its fold button, which `Tab` reaches)
 folds the team run, and **⋯** on hover or focus has Pause / Resume,
 Add lines…, the queued lines (**Start now** / **Take out of run**) and Cancel… (an
@@ -8861,7 +8861,7 @@ guard](session-engine.md#memory-guard) holds its queued lines (tooltip *Memory
 is low — queued lines start once it recovers*; the header's tooltip says
 *waiting for memory — queued lines start once it recovers*). Queued lines are
 dim, with a hollow dot and no number. Headers and queued lines are never rail keys: Alt+N numbering skips
-them, and a folded team run's rows leave the numbering like a folded device's.
+them, and a folded team run's rows leave the numbering like a folded computer's.
 
 Every session with fast-track on leads its status line with the target, so a
 narrow rail cuts the detail and never the target: `→ PR · working 12m`, `⇡ opening PR`,
@@ -9691,8 +9691,8 @@ screen drawn outside Settings keeps its own name, hidden under the head
 info tip (Notifications' two question switches, Accounts, Disk cleanup,
 Security's access token, System logs, Local model). A switch row is always
 name and help on the left, stacked, switch on the right; rows written as
-name, switch, help in a line (Your devices' **Make reachable** and **Reach my
-devices from anywhere**) are laid out that way too instead of three cramped
+name, switch, help in a line (Your computers' **Make reachable** and **Reach my
+computers from anywhere**) are laid out that way too instead of three cramped
 columns.
 
 **Dialog heads.** Every dialog's title is one size (16px, `--dlg-title-size`
@@ -9701,7 +9701,7 @@ beside the title and **Close** at the far right (`.dlg-close`) in New,
 Incoming work and Settings.
 
 **Every section, one row grammar** (SPEC §9.1–9.3, T-061). The nav lists
-all 20 sections under **You**, **Agents**, **Work**, **Devices & people**
+all 20 sections under **You**, **Agents**, **Work**, **Computers & people**
 and **MindFlock**, always: there is no basic mode and no "Show all
 settings" switch (the old synced pref `prefs.settings_advanced` is no
 longer read). Every screen is built from `ui/Card` and `ui/Row`: a label
@@ -9731,16 +9731,16 @@ The full nav (2026-12 settings sweep; the usability lab's simulated
 personas preferred it to the old one 17-0, a hypothesis rather than a
 measurement): **General**, **Appearance**, **Notifications**; **Agents**
 (Agents, Accounts, Custom agents, Local model, Agent orchestration);
-**Projects** (Connections, Workspace, Editor, Disk cleanup); **Devices and
-people** (Voice, **Your devices**, **Your phone**, **People**, Security — the
+**Projects** (Connections, Workspace, Editor, Disk cleanup); **Computers &
+people** (Voice, **Your computers**, **Your phone**, **People**, Security — the
 two ways to trust another machine, yours and someone else's, beside who may
 open this one); **Help and upkeep** (Extensions, Doctor, System logs,
 Updates & restart, and Site traffic in a `--mindflock-dev` shell only). The
 list is `SCREENS` in `components/settings/SettingsDialog.tsx`. Every screen
-key is stable — Your devices is still `devices`, Your phone `mobile`, People
+key is stable — Your computers is still `devices`, Your phone `mobile`, People
 `peer` — and the new names and the moved controls' names (`your-devices`,
 `your-phone`, `people`, `remote-control`, `tailnet-trust`, `settings-sync`,
-`mobile-voice`, `speech`, `microphone`, …) route to the right screen too, so deep links, the palette (**Your devices**,
+`mobile-voice`, `speech`, `microphone`, …) route to the right screen too, so deep links, the palette (**Your computers**,
 **Your phone**, **People…**), the legacy Incoming work hand-off and the Connections
 cards' **Configure** buttons land where they always did.
 
@@ -10060,7 +10060,7 @@ labels above the inputs.
 - **Connections** — the dashboard of every outside thing MindFlock talks to
   (`GET /api/connections`): one row each, grouped by kind — agent CLIs (one
   per installed or referenced provider, the default marked), GitHub, each
-  ticket source, Your devices, Your phone, People, MCP, databases, ntfy and
+  ticket source, Your computers, Your phone, People, MCP, databases, ntfy and
   extensions (a failed load is its own row). Every row is **Connected**,
   **Needs attention** or **Off**, with one action button named by the server
   (**Connect**, **Sign in**, **Manage**, **Copy** the install command…) and a
@@ -10171,15 +10171,15 @@ labels above the inputs.
   automatically** switch there, and the split between shell and server is the
   old one (the shell, unless it runs from source).
 - **Update notices.** `update.available` (sent only in *Ask me*, and only when
-  you can act on it): when this device is behind, the toast and the bell's
+  you can act on it): when this computer is behind, the toast and the bell's
   **Updates** row carry an **Update** button that installs it right there
   (the owner only — a guest link sees the words, no button). When other
-  devices are behind, the row keeps the fleet wording ("MindFlock vY is out —
-  2 of your devices are behind") and opens Settings → Your devices. The
+  computers are behind, the row keeps the fleet wording ("MindFlock vY is out —
+  2 of your computers are behind") and opens Settings → Your computers. The
   desktop app shows its own toast where its shell drives; the in-app toast
   covers a dev engine there (`managed_by_shell: false`). `/m` has no update
-  banner (updating is a computer's job, not a phone's); Settings → Your devices offers
-  **Update all my devices to vY** and follows the rollout one line per device.
+  banner (updating is a computer's job, not a phone's); Settings → Your computers offers
+  **Update all my computers to vY** and follows the rollout one line per computer.
   The install itself: `update.installing` is one quiet toast (*Updating to
   vY…*), `update.done` one toast and a bell row (*Updated to vY*, with a
   **What's new** button when What's new has entries for it; in the desktop app
@@ -10246,7 +10246,7 @@ labels above the inputs.
   its turn over, unwatched and with nothing waiting for it, before its CLI and
   MCP servers are stopped to free their memory (the row then reads
   **Sleeping**; opening it or sending it anything wakes it). While memory is
-  low, 5 minutes (never longer than the value set). Per device: never synced.
+  low, 5 minutes (never longer than the value set). Per computer: never synced.
 - **General → Take a break** (`mf_break_on` / `mf_break_every`, **off by
   default**) — one switch whose whole description is the sentence it configures:
   *Reminder to take a break every `[N]` minutes*, with N editable in place
@@ -10345,8 +10345,8 @@ labels above the inputs.
   (status + Install / Sign in / Test — the sign-in runs the CLI's own login
   in an in-app terminal, so MindFlock still never sees your credentials; see
   [providers.md](providers.md)) and *Runs <path>* where it was found. Every
-  row has a **Binary path** field (*This device
-  only — never synced to your other devices. Leave empty to use PATH.*;
+  row has a **Binary path** field (*This computer
+  only — never synced to your other computers. Leave empty to use PATH.*;
   `PUT /api/providers/<name>/binary-path`) for a claude or codex that lives
   off PATH; one pinned by the server's environment says so and wins. A custom
   TOML that fails to load is a red row with the file name, *failed to load*
@@ -10363,18 +10363,18 @@ labels above the inputs.
   The per-provider **default launch flags** (`coding_cli.default_launch_args`)
   that pre-fill the New-session dialog are set on **Agents** (*Extra flags
   for new sessions*).
-- **Your devices** (screen key `devices`; was Devices) is the one place for
-  your own machines. The **You** card (*You — the same on every device you
+- **Your computers** (screen key `devices`; was Devices) is the one place for
+  your own machines. The **You** card (*You — the same on every computer you
   pair.*: name, git author name and email for MindFlock's own commits, the
   person id with Copy — `GET/POST /api/person`, see [people.md](people.md))
-  comes LAST, after **Add a device** and Settings sync — you come here to add a
-  device, not to fill in a form. It opens with **Tailscale on this device** (`GET
+  comes LAST, after **Add a computer** and Settings sync — you come here to add a
+  computer, not to fill in a form. It opens with **Tailscale on this computer** (`GET
   /api/tailscale/health`; the same list the doctor's tailscale row reads):
   signed in as whom (a tagged device shows its tag), the tailnet, this
-  device's name and IP, then each problem with its fix, worst first. Signed
+  computer's name and IP, then each problem with its fix, worst first. Signed
   out or turned off, **Sign in to Tailscale** / **Turn on Tailscale** (`POST
   /api/tailscale/login`) shows Tailscale's sign-in link and a QR and keeps
-  checking until the device is connected. A key expiring within 30 days gets
+  checking until the computer is connected. A key expiring within 30 days gets
   a warning with the admin-console link and "Disable key expiry" (tagging in
   the console after sign-in keeps the expiry). On a Mac the Tailscale app's
   built-in CLI counts as installed; on WSL with Tailscale only on Windows the
@@ -10382,31 +10382,31 @@ labels above the inputs.
   Tailscale inside WSL) and the alternative (mirrored networking). Your phone
   shows the same card when Tailscale is missing.
 
-  Below it, **This device** says where MindFlock listens ("listens on your
-  tailnet (100.x:8765) · access gate on"). A device bound to 127.0.0.1 can
+  Below it, **This computer** says where MindFlock listens ("listens on your
+  tailnet (100.x:8765) · access gate on"). A computer bound to 127.0.0.1 can
   still make a code nobody can use and still join, then sit "offline" on
   every other screen — so then the line turns into a warning ("Your other
-  devices can't reach this one") with **Make reachable**: one save that turns
+  computers can't reach this one") with **Make reachable**: one save that turns
   Tailscale mode AND the access gate on together (never a tailnet bind with
   the gate off — that would open the machine to the LAN too), after trading
   this browser's token for its sign-in cookie so it stays signed in, and then
   waits out the server's own restart. The same fix appears where it matters:
-  **Add a device** is blocked inline on a local-only device (no code to type
+  **Add a computer** is blocked inline on a local-only computer (no code to type
   into a computer that can't reach this one), the toast after joining says
-  "Joined X — but your other devices can't reach this one yet" and its click
-  opens the confirm, and on the device that let someone in, a joiner it can't
+  "Joined X — but your other computers can't reach this one yet" and its click
+  opens the confirm, and on the computer that let someone in, a joiner it can't
   reach after the join reads "Joined, but rig isn't reachable from here —
-  connection refused on :8765 … On rig: Settings → Your devices → Make reachable".
+  connection refused on :8765 … On rig: Settings → Your computers → Make reachable".
   The **Make reachable** switch here is the one Tailscale-mode control in the
   app (Your phone and Security point at it).
 
-  Without Tailscale, **Add a device → It isn't on my network**
+  Without Tailscale, **Add a computer → It isn't on my network**
   (`DevicesFarInvite.tsx`) shows a long one-time `mfd1:` code with Copy, a QR,
-  its countdown and a **safety number**; with Reach my devices from anywhere
+  its countdown and a **safety number**; with Reach my computers from anywhere
   off it first asks inline to turn it on. On the new computer the same
   screen's **Paste a code** box recognises that code, says it joins through
   the other computer's private tunnel, and shows one box, ticked by default,
-  *Let my devices reach this computer from anywhere*. Join first opens an
+  *Let my computers reach this computer from anywhere*. Join first opens an
   inline confirm (`devices-far-confirm`): the code's maker will be able to run
   agents here and its settings replace these; the safety number to compare;
   the group this computer would leave, by name. The join line then reads
@@ -10415,16 +10415,16 @@ labels above the inputs.
   this computer already …" until X saved its address. A code used without
   the join finishing shows on the inviter as a red row
   (`devices-pair-alerts`) with **Change key** and **It was me**, and in the
-  bell (`device.pair_unfinished`); a device pairing right now shows as
+  bell (`device.pair_unfinished`); a computer pairing right now shows as
   "pairing now"
-  ([devices-anywhere.md §7](devices-anywhere.md#7-adding-a-new-device-without-tailscale)).
+  ([devices-anywhere.md §7](devices-anywhere.md#7-adding-a-new-computer-without-tailscale)).
 
   When the other members do something this one doesn't, **Match my other
-  devices** offers one confirm ("reachable on Tailscale + phone link
+  computers** offers one confirm ("reachable on Tailscale + phone link
   “mindflock”"): it saves the same reachable settings plus
   `general.shared_link`, then lists any phone-link checklist step still
-  failing here (tag, operator — see One link for all devices below). The **phone link** row shows
-  who answers the shared link across your devices ("hosted by mac-mini ✓,
+  failing here (tag, operator — see One link for all computers below). The **phone link** row shows
+  who answers the shared link across your computers ("hosted by mac-mini ✓,
   rig ✓ · laptop ⚠ awaiting approval") with **Host here** for this one.
 
   "No other MindFlock found" is gone: each tailnet device that isn't a
@@ -10432,14 +10432,14 @@ labels above the inputs.
   "connection refused on :8765 → MindFlock isn't running there, or it's
   local-only", "timed out on :8765 → your Tailscale policy may block
   tcp:8765" (with **Copy grant**: the policy lines that open it to you
-  only — the same owner-scoped grants as One link for all devices' policy block),
+  only — the same owner-scoped grants as One link for all computers' policy block),
   "asleep —
   Tailscale last saw it 2 h ago" — tagged devices first; member rows use the
   same words instead of "offline".
 
-  A join request shows here whichever of your devices it asked: the asked
-  device copies it to every member, so **Approve** works from any of them
-  (the answer goes back to the asked one under the devices' key, carrying the
+  A join request shows here whichever of your computers it asked: the asked
+  computer copies it to every member, so **Approve** works from any of them
+  (the answer goes back to the asked one under the computers' key, carrying the
   6-digit code shown — "It asked rig; approving here answers there"), from the
   bell's own **Approve** on the request's row, and from the phone's approve
   card on `/m` (an ntfy tap opens `/m#approve=<id>`). The desktop app also
@@ -10449,57 +10449,57 @@ labels above the inputs.
   focused; clicking one brings the
   window forward on the right screen.
 
-  **Paste a code** is ONE box for every code: one of your devices' codes
-  (bare, `<device> <code>`, or the whole `mindflock devices join` command)
+  **Paste a code** is ONE box for every code: one of your computers' codes
+  (bare, `<computer> <code>`, or the whole `mindflock devices join` command)
   joins here; someone's `mfp1:`/`mfp2:` invite is joined as a peer link and
   People opens on it, with the safety number to compare. The
   palette's **Paste a code…** focuses it, and a code typed straight into the
   palette is offered as "Join with code …" at the top (below the commands
   instead when a command's own name contains what was typed — "run template"
-  also reads as a device name and a code).
+  also reads as a computer name and a code).
 
-  Under each of your devices, a read-only line says whether it is **ready to
+  Under each of your computers, a read-only line says whether it is **ready to
   work** or what's missing there (*missing tmux · codex not signed in · can't
   push · Tailscale key expires in 4d*) — each member's own summary of itself
   (`GET /api/fleet/readiness`); hover for the fixes, which always run on that
-  device. Beside a live **Add a device** code, **New computer with nothing
+  computer. Beside a live **Add a computer** code, **New computer with nothing
   installed yet?** shows one copyable line for a brand-new Mac, Linux box or
-  WSL distro: it installs MindFlock at **this** device's version
+  WSL distro: it installs MindFlock at **this** computer's version
   (`MINDFLOCK_INSTALL_REF=v<version>`), signs in to Tailscale if needed, and
   makes itself reachable (Tailscale mode + the access gate, as **Make reachable** does), and joins with the code — asking for approval instead if setting up took
   longer than the code lives. Desktop users get the app's download link and
-  the `<device> <code>` to paste into **Paste a code**. When settings
+  the `<computer> <code>` to paste into **Paste a code**. When settings
   sync is holding a synced default agent back because its CLI isn't installed
   here (*Not applied here*), an **Install …** button runs the doctor's install
   terminal for it, then syncs so the setting applies.
-- **Your devices → Advanced — other ways to trust a machine** — a fold at
+- **Your computers → Advanced — other ways to trust a machine** — a fold at
   the bottom holding the older routes, each with one line on when you'd still
   use it: **Trusted Tailscale accounts** (moved from Security — for a phone or
   laptop that doesn't run MindFlock), **Allow remote control** (moved from
-  Security — for a MindFlock too old to join your devices, or one you don't
+  Security — for a MindFlock too old to join your computers, or one you don't
   own) and **Pair by pasted token** (the sidebar's old Connect… dialog, now an
   inline form — for someone else's MindFlock on your tailnet, or one too old
-  to join). The sidebar's **Connect…** opens Your devices with this fold open
-  and that device preselected.
-- **Your devices → Settings sync** (`GET/POST /api/settings/sync`,
+  to join). The sidebar's **Connect…** opens Your computers with this fold open
+  and that computer preselected.
+- **Your computers → Settings sync** (`GET/POST /api/settings/sync`,
   `backend/web/core/settings_sync.py`; it used to sit under Security) —
   keeps the settings that belong to *you* the same on every one of your
-  devices: ticket sources, GitHub repos and options, notifications, agent
+  computers: ticket sources, GitHub repos and options, notifications, agent
   limits, budgets, trusted Tailscale accounts, the accent, your keymap,
   prompt presets, theme and other UI preferences, session templates, red
-  zones and your own agent CLIs. Turn it on **from this device** (its values
+  zones and your own agent CLIs. Turn it on **from this computer** (its values
   are stamped now and lead) or **by adopting** another member's values first;
   change one anywhere and the others follow within seconds, latest change
   wins per field (per ticket source or preset), and deletes travel too. One
   row per member shows when it last synced and anything it holds back; a
   synced default agent whose CLI isn't installed here reads *Not applied
   here* with an **Install …** button. A setting whose value must differ per
-  device (a ticket source whose id means something else on the device you
+  computer (a ticket source whose id means something else on the computer you
   joined) is **pinned** and kept separate. When one scan would clear many
   settings at once — a replaced or restored `settings.json`, not a change
   made through MindFlock — sync **pauses** here and asks *theirs or mine?*
   rather than spreading a reset (`settings.sync_paused` fires once). It only
-  ever talks to your devices; another MindFlock on the tailnet is never a
+  ever talks to your computers; another MindFlock on the tailnet is never a
   source. Full field list: the `/api/settings/sync*` rows in
   [web-api.md → Authentication](web-api.md#authentication).
 - **A group per person** (sidebar, `sidebar/PeopleGroups.tsx`): one row per
@@ -10521,7 +10521,7 @@ labels above the inputs.
 - **Sessions a peer shares with you** (`lib/peerSessions.ts`; contract in
   [peer-link.md → Shared sessions](peer-link.md#shared-sessions--contract-sessions_bridgepy-routespeer_sessionspy)):
   each is a rail row `<peer>::<title>` (`remote_peer`), grouped under the
-  peer like another device's rows. The group header has a dot and says
+  peer like another computer's rows. The group header has a dot and says
   **Erik · connected**; the row is named by the sharer's own name for it
   (`display_title`, their rename — never the raw title), its ⇄ chip's
   tooltip gives the mode (*full* / *gated to its folder*), and its status
@@ -10554,7 +10554,7 @@ labels above the inputs.
   `backend/peer`) — pair-coding with another MindFlock user. It leads with
   **Invite someone** (**Copy invite** copies a ready-to-send message with the
   `mfp1:`/`mfp2:` code) and **Join someone** (takes that whole message or just
-  the code; Your devices' **Paste a code** box routes a peer code here too); doing
+  the code; Your computers' **Paste a code** box routes a peer code here too); doing
   either turns peer links on, no toggle first. The screen opens with one line
   (*one of you invites, the other joins*) and **Create invite** as the primary
   button; **Join someone** takes the paste (a cut-off code is caught before it
@@ -10656,7 +10656,7 @@ labels above the inputs.
   1 and 3 are ✓, so there is never a QR that opens a URL that hangs. No
   backticked shell in the prose: Tailscale issue lines drop the clause that
   quotes their own fix (`plainIssueMessage`). Nothing here is a knob. **Turn
-  on Make reachable…** opens Your devices, where **Make reachable**
+  on Make reachable…** opens Your computers, where **Make reachable**
   is the one Tailscale-mode switch (it takes the restart the bind needs
   itself — `POST /api/settings` answers `{"restarting": true}`, the screen
   waits for the server to come back — and gives up after three attempts,
@@ -10847,12 +10847,12 @@ labels above the inputs.
   [web-api.md](web-api.md#voice-talking-to-a-session-from-the-phone). See
   [Voice: talking to a session](#voice-talking-to-a-session).
 
-- **Your devices → One link for all devices** (`general.shared_link`; moved
+- **Your computers → One link for all computers** (`general.shared_link`; moved
   here from Mobile) gives the phone a URL
   that names no machine: `https://<name>.<tailnet>.ts.net/m`, answered by
   whichever of your machines is running MindFlock. It is a
   [Tailscale Service](https://tailscale.com/kb/1552/tailscale-services): every
-  device that turns the switch on with the same **Name** (default
+  computer that turns the switch on with the same **Name** (default
   `mindflock`) runs `tailscale serve --service=svc:<name> --https=443
   http://127.0.0.1:<port>`, and Tailscale routes the phone to an available
   host. Saving applies it at once (no restart), the server re-advertises at
@@ -10860,13 +10860,13 @@ labels above the inputs.
   that is on but not running MindFlock stops drawing the traffic. A server
   that crashes stays advertised until it next starts. Once it is up, the QR,
   the startup banner and the ntfy push all hand out the shared URL instead of
-  this device's own, which stays listed as **This device**. It works in local
+  this computer's own, which stays listed as **This computer**. It works in local
   mode too, because `tailscale serve` fronts 127.0.0.1 and the auth
   middleware accepts the service hostname as one of this server's names.
 
   **Setup checklist.** While the switch is on, the screen shows a numbered
   checklist, one step per thing a host needs. Each step is marked ✓ (passes),
-  ✗ (needs fixing) or **?** (this device can't tell), with a one-line reason
+  ✗ (needs fixing) or **?** (this computer can't tell), with a one-line reason
   and the exact fix. A step that passes folds its fix under *Show how*.
   Everything is read from `tailscale status --json` and `tailscale serve
   status --json`:
@@ -10883,11 +10883,11 @@ labels above the inputs.
      already has `box`), the step says so, since that is the entry people
      look for and don't find.
   3. **Define the service**: `svc:<name>` with port `tcp:443` on the
-     Services page. ✓ once this device can see it (its `services/<name>`
+     Services page. ✓ once this computer can see it (its `services/<name>`
      capability or the service's MagicDNS record). Otherwise **?**, because
      a device that hasn't advertised isn't told.
   4. **Approve hosts automatically**: one policy block with one Copy
-     button, prefilled with this device's own tag, the service name and this
+     button, prefilled with this computer's own tag, the service name and this
      server's port: `tagOwners`, `autoApprovers.services`, `grants` and a
      `tests` stanza. The grants open MindFlock to its owner only, never to
      everyone on a shared tailnet: `autogroup:member` → `autogroup:self` on
@@ -10895,7 +10895,7 @@ labels above the inputs.
      the port and 443, your Tailscale login ↔ the tag (port and 443 in,
      the port out), and your login → `svc:<name>` on 443 — what a custom
      policy such as `autogroup:self` otherwise blocks silently. The login is
-     this device's, or on a tagged device the tailnet's one untagged-device
+     this computer's, or on a tagged device the tailnet's one untagged-device
      owner; when it can't tell (or the caller may not see it) the block
      names `YOUR-TAILSCALE-LOGIN@example.com` under a `// REPLACE` comment. A
      policy file can't hold a key twice, so the block says, in comments,
@@ -10916,66 +10916,66 @@ labels above the inputs.
   re-applies what drifted. While the link is on, the server also re-checks
   every 60 seconds, and the screen refreshes at the same pace. A re-apply
   happens when the live serve config no longer carries the service (cleared
-  behind MindFlock's back), when the port changed, when this device's tags
+  behind MindFlock's back), when the port changed, when this computer's tags
   changed since the last apply, or when the last attempt failed. Tags matter
   because Tailscale's auto-approver only looks at an advertisement when it is
   made: one made before the device was tagged stays pending until it is made
   again. Re-check and re-saving the same name also re-advertise a tagged host
   that still isn't approved. An approved, live host is left alone. The other
-  devices that report the same link in their discovery hello are listed
+  computers that report the same link in their discovery hello are listed
   under the checklist. **Sign-in carries across:** each
-  device keeps its own token, so the shared QR carries this device's token
-  plus every paired device's (`?token=a&token=b`). The browser keeps a
+  computer keeps its own token, so the shared QR carries this computer's token
+  plus every paired computer's (`?token=a&token=b`). The browser keeps a
   cookie per token (`mf_auth_<hash>` beside `mf_auth`), and each server
   accepts the request if any of them is its own token. One scan therefore
-  signs the phone in on whichever device answers. A device you have not
+  signs the phone in on whichever computer answers. A computer you have not
   paired with shows its login page once. Notification deep links name their
-  session `<device>::<title>`, the way every other device lists it. `/m`
-  strips its own device prefix back off, which it learns from the public
+  session `<device>::<title>`, the way every other computer lists it. `/m`
+  strips its own computer prefix back off, which it learns from the public
   `/api/remote/hello`.
 - **Security** — only the access token and the gate now, and a pointer
-  (*Trusting your own devices lives in Your devices*). **Require access
+  (*Trusting your own computers lives in Your computers*). **Require access
   token**: *Auto — only when exposed beyond localhost (default)*, *Always on*
-  or *Always off* (asked first on an inline row). **This device's access
+  or *Always off* (asked first on an inline row). **This computer's access
   token**: **Show** / **Hide**, **Copy** and a **Regenerate**
   button (`POST /api/settings/auth-token/rotate`) for compromise recovery: it
   mints a new token and invalidates every issued cookie, QR code, and paired
-  device at once. The browser you regenerate from stays signed in (its cookie
+  computer at once. The browser you regenerate from stays signed in (its cookie
   is re-issued). Unavailable (409) when `MINDFLOCK_AUTH_TOKEN` pins the token —
   change the env var instead.
-  **Trusted Tailscale accounts** (now under Your devices → Advanced) lists one checkbox per Tailscale login
+  **Trusted Tailscale accounts** (now under Your computers → Advanced) lists one checkbox per Tailscale login
   that owns an untagged device on the tailnet
   (`GET /api/settings/tailnet-trust`). A ticked login's own phones and
-  laptops open this device with no token (`general.tailnet_trusted_logins`,
+  laptops open this computer with no token (`general.tailnet_trusted_logins`,
   empty = off). Tagged devices and devices shared in from other accounts
   still sign in. Shared-link requests (through `tailscale serve`) are trusted
   on Linux and macOS hosts, where the server can prove the proxy is Tailscale's
   own; on other systems the hint notes they still ask for the token. A ticked login that no longer
-  owns a device stays listed so it can be unticked. **(this device's
+  owns a device stays listed so it can be unticked. **(this computer's
   owner)** marks this node's own login (shown only when this node is
   untagged). With Tailscale stopped and nothing trusted, the row reads
-  *Tailscale isn't running on this device.* Regenerating the token does not
+  *Tailscale isn't running on this computer.* Regenerating the token does not
   sign out trusted accounts: untick the login to revoke them.
-- **Remote devices** — when `general.remote_control` is on (Your devices →
+- **Remote computers** — when `general.remote_control` is on (Your computers →
   Advanced → **Allow remote control**), other MindFlock
-  servers on your tailnet appear as sidebar device groups
+  servers on your tailnet appear as sidebar computer groups
   (sessions namespaced `<device>::<title>`); pair/unpair via
   `/api/devices/{device}/connect|disconnect`. A MindFlock that can join your
-  devices reads "Not one of your devices yet" under its group with **Add to
-  my devices…** (Settings → Your devices, its row highlighted — joining turns
+  computers reads "Not one of your computers yet" under its group with **Add to
+  my computers…** (Settings → Your computers, its row highlighted — joining turns
   remote control on, no token to paste); pasting an access token
-  (**Connect…**) is left for one too old to join, and lives in Your devices →
+  (**Connect…**) is left for one too old to join, and lives in Your computers →
   Advanced → **Pair by pasted token**, which **Connect…** opens with that
-  device preselected. A remote session's pane head
-  carries its device's name as a small tag. New Session gains a **Runs on**
-  picker once another device is connected: the folder suggestions, Browse…,
-  the agent list and the create all answer from the chosen device, and the
-  session lands in that device's group. Accounts and Auto-split stay with this
-  device (each device signs in with its own logins); a batch from Incoming work
-  always starts here. With a single device there is no picker and no tag.
+  computer preselected. A remote session's pane head
+  carries its computer's name as a small tag. New Session gains a **Runs on**
+  picker once another computer is connected: the folder suggestions, Browse…,
+  the agent list and the create all answer from the chosen computer, and the
+  session lands in that computer's group. Accounts and Auto-split stay with this
+  computer (each computer signs in with its own logins); a batch from Incoming work
+  always starts here. With a single computer there is no picker and no tag.
 - **Session templates** — save a New-session dialog configuration under a name
   and refill it later (templates addon, `/api/templates`, synced between
-  devices). A template only ever *starts* a session — CLI, repo, workspace
+  computers). A template only ever *starts* a session — CLI, repo, workspace
   and an opening prompt; New's **Templates** strip lists them on both pages
   (▶ runs one, ⏰ schedules it) and its **Open Schedule…** (or the top bar's
   **Schedule**, `Alt+S`) opens [Schedule](#schedule).
@@ -11037,7 +11037,7 @@ the top bar), a **Theme** (the surface set — `html[data-surface]`) and an
 `backend/web/static/theme.css`, shared with the phone page (which is dark only
 and paints the window palette, ignoring the region hues); the defaults —
 Swallow and Violetear — are `styles/tokens.css`. The choice is saved as
-`ui.surface` / `ui.accent` (every device) and cached in `cs_surface` /
+`ui.surface` / `ui.accent` (every computer) and cached in `cs_surface` /
 `cs_accent` for the pre-paint `<head>` script.
 
 **The sets.** Six quiet ones, a single neutral throughout: **Swallow**
@@ -11410,7 +11410,7 @@ keyboard switch (Alt+N, Ctrl+Tab), the Overview — and its rail row (or a windo
 row brought forward) is outside the rail's visible scroll area, the rail
 scrolls just enough to show it (`scrollIntoView({block: "nearest"})`, smooth
 unless *reduce motion* is set). A row already in view never moves, and a row
-you just clicked never jumps. A run group or device section folded over the
+you just clicked never jumps. A run group or computer section folded over the
 row is unfolded first (not on a page load: what you folded stays folded). A
 voice switch also pulses the row once (~1 s, `.voice-pulse`; a still tint
 under reduced motion) so the eye finds it. `components/sidebar/railFollow.ts`,
@@ -11524,7 +11524,7 @@ permission is already granted, else at your next click in the app.
 The words the mic listens for are the person's to change — **Settings →
 Voice → Voice words** (`#voice-words`, `screens/VoiceWords.tsx`, right after
 *This computer's mic*), saved through the ordinary settings model as
-`voice.words` (owner-only; synced across the person's devices; `{}` = every
+`voice.words` (owner-only; synced across the person's computers; `{}` = every
 default). `GET /api/voice` reports them as `words` (the effective ones, the
 defaults overlaid) and `words_default`; the page keeps them in
 `lib/voiceWords.ts` — the built-in defaults until that answers (the mic reads
@@ -11823,22 +11823,22 @@ session that needs you inside each fold and checks it is still on top.
     `mf_todo_handled` switch), never counted in the line at the top. The
     wait suggestion is desktop-only.
   Drop either script line and its list goes; the line counts what is left.
-- **Needs you.** Every session that needs you, on every device, never folded
+- **Needs you.** Every session that needs you, on every computer, never folded
   behind **Show N more**. Each card has a question or permission, a route stop
   waiting on you, a route paused at its halt point, a halt, a plan to approve,
   or work ready to ship. **An offline agent is not one**: it is listed with
-  its device, red, with **Restart** on its row (**Start** for one held
+  its computer, red, with **Restart** on its row (**Start** for one held
   offline after a crash: the session's header and the desktop say the same),
   and no need-you count counts it. The line under the title stays *6 need
   you · 3 working · 8 quiet*: a *2 closed* there was tried and dropped
   (usability sweep, 2026-12-14), because asked to reopen a session they had
   closed, 18 of 20 simulated people tapped that count, which is not a
   button and is not Recently closed; with *8 quiet*, 16 of 20 opened ⋯. The
-  header's *6 need you*, this list's count, the device headers and the ‹
+  header's *6 need you*, this list's count, the computer headers and the ‹
   badge are one number (`fold()`, `columns()` and `home()` count the same
   rows). Every card's first action is a filled pill (the primary), a second
   one (**No…**) outlined; every Home button has the same pill radius. With
-  sessions on more than one device, a card of another device's session names
+  sessions on more than one computer, a card of another computer's session names
   it whole (*ethans-mac-mini*) on a line of its own at the end. The chip is
   one shape everywhere on Home, a pill tinted in its tone with the tone's
   words, and uses the words the desktop uses (`words()` in
@@ -11861,18 +11861,18 @@ session that needs you inside each fold and checks it is still on top.
     the session** and **All actions**. An ellipsis means a further choice
     opens; a button that acts at once has none.
   - **Ship** opens the session.
-- **Working**, then **Quiet**, when every session is on this device. A quiet
+- **Working**, then **Quiet**, when every session is on this computer. A quiet
   session that changed after you last had it on screen is marked **New**
   (**New since you looked** on a full card). When you last had each session
   on screen is stored per phone in localStorage `mf_m_seen`.
 
-**By device.** When your sessions are on more than one device, the sessions
-that don't need you are listed under a header per device, **This device**
-first, then each other device by its name: the name, how many sessions are on
+**By computer.** When your sessions are on more than one computer, the sessions
+that don't need you are listed under a header per computer, **This computer**
+first, then each other computer by its name: the name, how many sessions are on
 it, and **• N need you** when some of them do (those are the cards in Needs
 you). A tap folds the header; folded, it still says all three. Inside, busy
 sessions come first. The header's counts and the ‹ badge always count every
-device. With every session on one device there are no headers. What is folded
+computer. With every session on one computer there are no headers. What is folded
 is kept per phone (localStorage `mindflock.mobile.homeFolds`).
 
 **Workers.** A session's workers (rows whose `parent` is a session still
@@ -11885,13 +11885,13 @@ parent is gone stands on its own.
 
 Every Needs-you card says, in order: its name and chip; what the session is
 for (its `purpose`, up to two lines; `lines()` in `mobile-flock.js`); what it
-waits on (the question, the stop, why it halted); and, on another device,
-which device. The first is a full card that adds the command it would run and
+waits on (the question, the stop, why it halted); and, on another computer,
+which computer. The first is a full card that adds the command it would run and
 **Yes** / **No…** for a permission. The others are compact, with a small pill
 on the name's row and what it waits on up to two lines. Working and Quiet are
 compact rows: the name and chip on one line, then one line (cut with …) of
 what it is for and its change count (no route: the session's screen says
-where its route is). Working, Quiet and each device fold after
+where its route is). Working, Quiet and each computer fold after
 five behind **Show N more**; Needs you never does. A session whose
 work is ready says what for (*Ready for a PR*), and its pill is the header's
 next step (**Open PR**), which it runs.
@@ -11935,13 +11935,13 @@ disables their pills and says *Couldn't reach MindFlock… Showing what was
 true 2m ago.*; an ask sheet opened then says it can't reach MindFlock rather
 than that the prompt is gone.
 
-**Turned sideways: a column per device.** On a screen wider than it is tall
+**Turned sideways: a column per computer.** On a screen wider than it is tall
 and at least 560 px wide (`layout()` in `mobile-flock.js`: width and
 orientation decide, never height alone, so 844×390 and 844×600 look the
-same), Home is one column per device, **This device** first, each headed by
+same), Home is one column per computer, **This computer** first, each headed by
 its name, its session count and **• N need you**. Each session is one row:
 its name, its chip and its purpose, which takes all the room the name and
-chip leave. A session that needs you stays in its own device's column, at the
+chip leave. A session that needs you stays in its own computer's column, at the
 top, lit in the attention (or failed) tone, and reads in three lines: its
 name, chip and button(s) (**Yes** / **No…**, **Answer**, **Done**, **Carry
 on**, **Retry**); its purpose, the full width, up to two lines; what it waits
@@ -11952,15 +11952,15 @@ needs you*); a worker that needs you is also a row of its own in its column,
 so no fold hides it (`columns()` and `hidden()`;
 `tests/unit/test_mobile_landscape.py`). There is no expanded first card. The
 summary line moves into the header beside the counts, and the box that starts
-a session is behind the header's **+**. A device with more sessions gets the
-wider column, at most 5:3 to a device with few (`colWeight()`), and splits its
+a session is behind the header's **+**. A computer with more sessions gets the
+wider column, at most 5:3 to a computer with few (`colWeight()`), and splits its
 rows into two only where each is still 340 px wide, so on a phone every
 column is one list. The list ends with a row's height of room and fades at
 the bottom edge while more is below, so the last row is never cut by the
 screen. Turning the phone redraws Home in the other layout.
 
 **Light and dark.** The phone follows the desktop's theme: `html.light` when
-the server's `prefs.theme` (Settings → Appearance, on any of your devices) is
+the server's `prefs.theme` (Settings → Appearance, on any of your computers) is
 *light*, or when it is unset and the phone's own setting is light. The choice
 is cached as `cs_theme` so the first paint is already right (`mobile.html`),
 and it is read again whenever the page comes back to the front. The light
@@ -11973,7 +11973,7 @@ reads at 4.5:1 or better on white, on a lit row and on its chip's fill
 **A session's screen** has:
 
 - the header: ‹ (with a badge of how many *other* sessions need you), the name
-  and, under it, one line: the state word, the device when the session is not
+  and, under it, one line: the state word, the computer when the session is not
   on this one (*on mac-mini*; a peer's session says whose it is), then what
   the session is for (the row's `purpose`) when the server sends one. In
   portrait the purpose has a line of its own and is cut with … when long; in
@@ -11990,14 +11990,14 @@ reads at 4.5:1 or better on white, on a lit row and on its chip's fill
 - **Restart from the phone.** Restart (an offline agent: `POST
   /api/instances/<t>/revive`), Start (one held offline after a crash: the same
   call, which releases the hold) and Wake (a sleeping one: `POST …/wake`) work
-  the same here and for a session on another of your devices: its title is
-  `<device>::<title>` and the server forwards the call to that device. They are
+  the same here and for a session on another of your computers: its title is
+  `<device>::<title>` and the server forwards the call to that computer. They are
   in the header (one tap) and in ⋯. The button says *Restarting…* (*Starting…*,
   *Waking…*) at once. The next polls bring the outcome as a toast, without a
   refresh: *Restarted api-auth. It is back and working.* (*… It carries on
   where it left off* when it died mid-turn), or why not, in plain words, which
   stays until you tap it: *Couldn't restart nightly: mac-mini can't be reached
-  right now.*, *… mac-mini doesn't take control from your other devices. Turn
+  right now.*, *… mac-mini doesn't take control from your other computers. Turn
   on Allow remote control there…*, *… it didn't come back within 45 seconds.
   Its terminal closed again…*. A low-memory ask comes first when memory is
   low, as for any start. A peer's shared session has no Restart: it is
@@ -12196,18 +12196,18 @@ hints name the button under ⋯ (Confirm verified / Not verified…, Verify
 again, Retry or Skip, Carry on), never "on the desktop".
 
 **Recently closed** (from the actions sheet or the Sessions sheet) lists
-`GET /api/recently-closed` with **Reopen** — this device's closed sessions and,
+`GET /api/recently-closed` with **Reopen** — this computer's closed sessions and,
 read in parallel through `/api/devices/<device>/fwd/…`, those of every connected
-device (the `connected` rows of `GET /api/devices`, as the New sheet's **Run
-on**), merged newest first. With more than one device each other device's rows
-name it in the sub line (*branch · Mac-mini · 3h ago*; this device's stay
-unnamed). A device that fails, or takes longer than 8 s, costs only its own
+computer (the `connected` rows of `GET /api/devices`, as the New sheet's **Run
+on**), merged newest first. With more than one computer each other computer's rows
+name it in the sub line (*branch · Mac-mini · 3h ago*; this computer's stay
+unnamed). A computer that fails, or takes longer than 8 s, costs only its own
 rows and one quiet line (*couldn't reach Mac-mini*); a stale answer from an
 earlier opening is dropped. **Reopen** reads *Reopening…* until the session
-is back (and *Reopen* again if it fails). **Reopen** on another device's row posts
+is back (and *Reopen* again if it fails). **Reopen** on another computer's row posts
 `/api/devices/<device>/fwd/api/recently-closed/<id>/reopen`, so the session
-comes back on the device it was closed on and is selected as
-`<device>::<title>` once it is listed. With no second device the sheet is the
+comes back on the computer it was closed on and is selected as
+`<device>::<title>` once it is listed. With no second computer the sheet is the
 single list it always was. No `confirm()`/`prompt()`/`alert()`
 anywhere on the page — every question is a sheet.
 
@@ -12314,36 +12314,36 @@ folder that is not there yet (past the confirm tick below), `profile_model` for
 a model actually picked, and `start_anyway` after the low-memory confirm.
 
 **Model.** The phone's create sends no `program`, so the session runs the target
-device's default agent. The review screen asks that device's
+computer's default agent. The review screen asks that computer's
 `GET /api/providers` which agent that is (`default_name`) and what it can start
 on (its `models`: Fable, Opus, Sonnet, Haiku for Claude), and shows a **Model**
 select when there is anything to pick. It starts on **Default (agent's own)**,
 which sends no `profile_model` at all, so the agent uses whatever it normally
 uses; the pick resets every time the sheet opens, and a pick is only sent if
-the agent on the chosen device offers it. An agent with no models, an older
+the agent on the chosen computer offers it. An agent with no models, an older
 server, or a default account that is an API-key / OpenRouter one (it names its
 own models) leaves the select hidden.
 
-**Which device.** When another MindFlock device on the tailnet is connected
+**Which computer.** When another MindFlock computer on the tailnet is connected
 (paired, remote control on, answering — the same `connected` rows of
-`GET /api/devices` the desktop dialog's device select offers), screen 1 grows a
-**Run on** select: this device, then each connected device by hostname (the
-MagicDNS key when two share a hostname). With no second device it stays hidden.
+`GET /api/devices` the desktop dialog's computer select offers), screen 1 grows a
+**Run on** select: this computer, then each connected computer by hostname (the
+MagicDNS key when two share a hostname). With no second computer it stays hidden.
 It sits on screen 1, before Continue, because the plan is read *on* the chosen
-device: the plan, the folder list and the create all go through
-`/api/devices/<device>/fwd/…`, so the folders on offer are that device's and the
-session is born there. The review screen then labels the folder *Folder on* the device's name, the
-new-folder tick names the device the folder is left on, and the session is
+computer: the plan, the folder list and the create all go through
+`/api/devices/<device>/fwd/…`, so the folders on offer are that computer's and the
+session is born there. The review screen then labels the folder *Folder on* the computer's name, the
+new-folder tick names the computer the folder is left on, and the session is
 selected under its namespaced `<device>::<title>` once it lands. The pick is
-kept across openings of the sheet, and falls back to this device if the picked
+kept across openings of the sheet, and falls back to this computer if the picked
 one stops being connected.
 
 **New folder.** The folder list (below) starts with a **+ New folder…** row. It
 asks for a **name** — one path segment: not blank, no `/` or `\`, not `.` or
 `..`, no leading `-` or spaces, at most 100 characters — and where it goes,
-**picked** from what the target device itself reported: its `$HOME` and the
+**picked** from what the target computer itself reported: its `$HOME` and the
 folder each suggested row sits in. Never a typed path, so the folder is always
-`<picked parent>/<name>`, absolute. **Continue** asks that device
+`<picked parent>/<name>`, absolute. **Continue** asks that computer
 (`GET /api/repos/check`) whether the folder is already there — if it is, it
 says so and you pick it from the list instead — and otherwise shows the review
 for a folder that is **not there yet**, in place, with a git repo made inside
@@ -12431,7 +12431,7 @@ it says shows as it comes. Refreshes ask only for what is past the last
 offset read. **Fallback:** on a server without that endpoint (it answers a
 plain 404), for a CLI the server has no transcript decoder for, before the
 CLI has written a transcript (no conversation id yet), on another
-device's session, or when the fetch fails before anything was shown, the
+computer's session, or when the fetch fails before anything was shown, the
 reader shows the flattened text exactly as before. The compose box under the
 reader is unchanged.
 
@@ -12927,7 +12927,7 @@ records in any browser.
 *over and out* (send and stop), *disregard* (clear), the stop phrases, the
 *stop talking* phrases and the wake word *MindFlock* — is the default; the
 owner changes them on the desktop in **Settings → Voice** (synced to every
-device), and the phone only reads them: `GET /api/voice` → `words` (`send`,
+computer), and the phone only reads them: `GET /api/voice` → `words` (`send`,
 `end`, `clear`, `stop`, `hush` lists and `wake`), on load, when voice turns
 on, when the ⚙ sheet opens and when the page comes back to the front while
 voice is on. Until the first answer — and from an older server that sends

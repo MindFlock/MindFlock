@@ -19,7 +19,7 @@ appear on their rail at once. Then either of you can share more sessions, or
 > [people.md](people.md#guest-links--someone-else-in-a-few-of-your-sessions).
 
 1. **Invite — with the sessions you want them in.** Settings → People
-   (under Devices & people in the Settings nav, or the command palette's
+   (under Computers & people in the Settings nav, or the command palette's
    *People…*) → **Invite someone**. It works like
    a guest link: a red warning says what an invite gives away; tick **I
    understand** and a picker opens with this device's root sessions. Tick the
@@ -1729,7 +1729,7 @@ back. `tests/e2e/test_join_trial.py` replays the whole walk
 
 Your OWN computers don't need any of this: a computer you can `ssh` into
 is added and reached through your ssh, no Tailscale or relay — see
-[devices.md → Add a device over SSH](devices.md#add-a-device-over-ssh).
+[devices.md → Add a computer over SSH](devices.md#add-a-computer-over-ssh).
 
 The base design assumes the joiner can open a TCP connection to the inviter
 (same LAN, or one tailnet). Two people on different networks are usually

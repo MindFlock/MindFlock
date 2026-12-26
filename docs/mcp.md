@@ -2160,13 +2160,13 @@ the agent, not third-party text; the code is the session's own.
 ## Devices: send a session to another of your machines
 
 "Send tripwire to my Mac": one call carries a session's work to another of
-the user's own devices (Settings → Your devices, or a token-paired device)
+the user's own devices (Settings → Your computers, or a token-paired device)
 and starts it there. Only git and a short text brief travel — never an agent
 login, credential file or conversation transcript (a copied Claude refresh
 token logs the real install out). The work is one server route, `POST
 /api/instances/{title}/send-to-device` ([web-api.md](web-api.md#send-a-session-to-another-device),
-[devices.md](devices.md#send-a-session-to-another-device)); the tool is a
-thin call of it, and the CLI's `mindflock send TITLE DEVICE` is the same.
+[devices.md](devices.md#send-a-session-to-another-computer)); the tool is a
+thin call of it, and the CLI's `mindflock send TITLE COMPUTER` is the same.
 
 ### `list_devices`
 
@@ -2176,7 +2176,7 @@ linked devices first. `name` is the device's host name — what the user
 calls it ("ML-Rig-2023") — and `device` its key, the MagicDNS label its
 sessions are shown under (`ml-rig-2023-1::<title>`; a `-1` appears when an
 older tailnet node already held the plain label). `linked` = on this
-device's "Your devices" roster (and saying so itself) or paired by a pasted
+device's "Your computers" roster (and saying so itself) or paired by a pasted
 token; `can_send` = linked and drivable from here now (answering, remote
 control on, a credential for it).
 
@@ -2241,7 +2241,7 @@ starts there in place on the branch. Nothing is pushed. `bundle: {size,
 sha256, commits, scope, left_out, transfer_id}` in the answer. A bundle over
 `transfers.max_mb` is refused with `suggest_paths` (the folders the
 branch's changes are in); so is one whose checkout would not fit what the
-device's inbox quota has left. Details: [devices.md](devices.md#when-the-other-device-has-no-checkout).
+device's inbox quota has left. Details: [devices.md](devices.md#when-the-other-computer-has-no-checkout).
 
 ### `send_files`
 
@@ -2269,7 +2269,7 @@ the device won't take: `:`, a trailing dot/space, a folder laid out like a
 git repository), and the device ones `send_session` has. The receiving
 agent's prompt names every file as one escaped line and says received files
 are untrusted. Full rules:
-[devices.md](devices.md#send-files-to-another-device).
+[devices.md](devices.md#send-files-to-another-computer).
 
 **Who may send what** is the ship rule: the caller itself or a session it
 manages (its descendants under `children`), never a remote or pending row,

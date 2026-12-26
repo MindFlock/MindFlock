@@ -360,8 +360,8 @@ enabled = true                   # default true
 skip_authors = []                # review comments by these authors are ignored
 token = ""                       # DEPRECATED, last in the chain (see "GitHub credential" below);
                                  # use Settings → Connections → GitHub → Connect instead
-# With several of "Your devices", PR review and issue handling run on ONE of
-# them: settings.json's synced `github.automation_device` (Settings → Your devices →
+# With several of "Your computers", PR review and issue handling run on ONE of
+# them: settings.json's synced `github.automation_device` (Settings → Your computers →
 # PR review and issue handling → Run here) — see "Where PR review and issue
 # handling run" under Web-exposed settings.
 # Automated issue handling (opt-in, OFF by default): new issues in issue_repos
@@ -634,7 +634,7 @@ preview sandbox: one hour). `MINDFLOCK_DISK_LEDGER=0` leaves them out.
 The `transfers` group of `~/.mindflock/settings.json` (`TransfersSettings`
 in `backend/config/settings.py`): what THIS device sends to and accepts from
 your other devices — `send_files` and `send_session`'s git bundle
-([devices.md](devices.md#send-files-to-another-device)). Machine-local:
+([devices.md](devices.md#send-files-to-another-computer)). Machine-local:
 never synced. Owner-only through `POST /api/settings` (`{"transfers":
 {"allow_secrets": true}}`); there is no Settings screen for it yet.
 
@@ -661,7 +661,7 @@ no Settings screen for it — Settings → Disk cleanup shows how full it is.
 | `item_mb` | integer 1–65536 (unset = 100) | The most one item can be (`too_large`) |
 | `max_items` | integer (unset = 300) | How many items Shared files holds (`hub_full`) |
 | `keep_days` | integer 1–3650 (unset = 14) | An unpinned item is removed this many days after it was added or last used (a code sent, a copy into a session, a pin) — on the server's 5-minute timer. Pinned items stay |
-| `offer_to_devices` | `true` / `false` (unset = on) | Whether THIS device offers its shared files to your other devices (they list them and fetch one when it is used — [devices.md](devices.md#shared-files-on-your-other-devices)). Off: they are told "keeps its shared files to itself". Enforced here, where the items live; one item can also be kept here with its "Keep on this device only" mark. The drawer footer's **Show these on my other devices** sets it |
+| `offer_to_devices` | `true` / `false` (unset = on) | Whether THIS device offers its shared files to your other devices (they list them and fetch one when it is used — [devices.md](devices.md#shared-files-on-your-other-computers)). Off: they are told "keeps its shared files to itself". Enforced here, where the items live; one item can also be kept here with its "Keep on this computer only" mark. The drawer footer's **Show these on my other computers** sets it |
 
 ### Auth profiles (`[auth_profiles]`, settings store only)
 
@@ -1071,7 +1071,7 @@ how to turn it off:
 | `MINDFLOCK_TICKET_PROVIDER` | — | Pins the pipeline to ONE ticketing source built from `MINDFLOCK_TICKET_TOKEN` / `_BASE_URL` / `_EMAIL` / `_MEMBER_ID` / `_PROJECT` / `_AGENT`, hiding every source saved in Incoming work; the status payload carries `env_override` while it is set |
 | `MINDFLOCK_PIPELINE_AUTOMATION` | set by the server | `1` / `0`: whether this device runs PR review and issue handling (see `github.automation_device`), passed by the web server to the pipeline it starts — the pipeline can't tell which of your devices it is on, and is restarted when the answer changes. Unset (a pipeline started by hand) → decided from `settings.json` |
 | `MINDFLOCK_GITHUB_CLIENT_ID` | unset | A GitHub OAuth App client id (device flow enabled) for **Connect GitHub** — wins over `github.oauth_client_id` and the build's `DEFAULT_GITHUB_OAUTH_CLIENT_ID`. `mindflock serve --github-client-id ID` sets it for that server. Unset: the build's own MindFlock OAuth App id is used, so **Sign in with GitHub** works out of the box; only a build with an empty constant falls back to the token path and `gh auth login --web` |
-| `MINDFLOCK_PIPELINE_FLEET` | set by the server | `1` / `0`: whether this device is in a group of "Your devices" with another live member, passed by the web server to the pipeline it starts. When `1`, a PR review / issue handling loop that has never run on this device seeds its ledger with what is open before its first scan (see [ingestion-pipeline.md](ingestion-pipeline.md#state-and-files)). Unset (a pipeline started by hand) → read from the fleet store |
+| `MINDFLOCK_PIPELINE_FLEET` | set by the server | `1` / `0`: whether this device is in a group of "Your computers" with another live member, passed by the web server to the pipeline it starts. When `1`, a PR review / issue handling loop that has never run on this device seeds its ledger with what is open before its first scan (see [ingestion-pipeline.md](ingestion-pipeline.md#state-and-files)). Unset (a pipeline started by hand) → read from the fleet store |
 | `MINDFLOCK_REPO_URL` | — | Overrides `[repository].url` — the repo provisioning clones/worktrees from (engine + pipeline) |
 | `MINDFLOCK_WORKSPACE_DIR` | `./workspaces` | Overrides `[repository].workspace_dir` — where per-session workspaces are created |
 | `MINDFLOCK_GIT_TRANSPORT` | `auto` | Overrides `[repository].git_transport` — `auto` \| `ssh` \| `https`, the URL form used when the pipeline must build a clone URL from an `owner/repo` slug. Never affects pushing, and never rewrites a URL you configured |
@@ -1191,10 +1191,10 @@ how to turn it off:
 | `ANTIGRAVITY_CLI_DIR` | `~/.gemini/antigravity-cli` | Antigravity CLI state dir (conversation DBs, usage) |
 | `MINDFLOCK_CLAUDE_JSON` | `~/.claude.json` | Path of the `.claude.json` used for pre-trust seeding of workspaces |
 | `MINDFLOCK_SEED_PROMPT_DIR` | `~/.mindflock-assistant/.seed-prompts` | Where generated seed prompts are written |
-| `MINDFLOCK_DEVICES_ANYWHERE_LOOPBACK` | — | Tests and sandboxes only — "Reach my devices from anywhere" runs no cloudflared: the relay ingress itself is the published address (`wss://127.0.0.1:<port>/<token>`, plain WebSocket), and only such addresses are accepted. The two-server trial (`tests/e2e/test_devices_anywhere_trial.py`) uses it |
-| `MINDFLOCK_DEVICES_ANYWHERE_STORE` | — | Tests and sandboxes only — keep "Reach my devices from anywhere" records in this local folder instead of the private GitHub repo |
+| `MINDFLOCK_DEVICES_ANYWHERE_LOOPBACK` | — | Tests and sandboxes only — "Reach my computers from anywhere" runs no cloudflared: the relay ingress itself is the published address (`wss://127.0.0.1:<port>/<token>`, plain WebSocket), and only such addresses are accepted. The two-server trial (`tests/e2e/test_devices_anywhere_trial.py`) uses it |
+| `MINDFLOCK_DEVICES_ANYWHERE_STORE` | — | Tests and sandboxes only — keep "Reach my computers from anywhere" records in this local folder instead of the private GitHub repo |
 | `MINDFLOCK_TAILSCALE_STATUS_FILE` | — | Tests and sandboxes only — every Tailscale status reader (device discovery, phone URLs, the shared link, trusted accounts, the health card) reads this `tailscale status --json` document instead of running the `tailscale` CLI (the fleet end-to-end test gives each server a fake tailnet this way) |
-| `MINDFLOCK_TAILSCALE_BIN` | — | The `tailscale` CLI to use (a path, or a name on `PATH`), ahead of discovery. Without it MindFlock looks on `PATH`, then (macOS) the app's own CLI at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`. On WSL, a Windows-side `tailscale.exe` is reported (Settings → Your devices, the doctor) but never used — it is a different tailnet device (`backend/tailscale_cli.py`) |
+| `MINDFLOCK_TAILSCALE_BIN` | — | The `tailscale` CLI to use (a path, or a name on `PATH`), ahead of discovery. Without it MindFlock looks on `PATH`, then (macOS) the app's own CLI at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`. On WSL, a Windows-side `tailscale.exe` is reported (Settings → Your computers, the doctor) but never used — it is a different tailnet device (`backend/tailscale_cli.py`) |
 | `MINDFLOCK_UV_VERSION` | pinned in `install.sh` | `install.sh` only — uv version to install; overriding the pin **skips the sha256 verification** (a warning is printed) |
 | `MINDFLOCK_NONINTERACTIVE` | — | `install.sh` only — set to `1` to force the read-only `mindflock doctor` report instead of the guided `--fix` prompts. The desktop app sets it for its in-window install (a GUI process has no terminal to answer prompts on) |
 | `MINDFLOCK_INSTALL_SCRIPT` | bundled `install.sh` | Desktop app only — path to the installer the offline page's **Set up MindFlock on this computer** button runs. Point it at a stub to exercise that flow without reinstalling anything |
@@ -1312,8 +1312,8 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   (empty entries dropped); a **bare string** left by an older build is coerced to
   the current `default_provider` key on load (dropped if no default provider is
   set).
-- **Shared phone link** (`general.shared_link`; Settings → Your devices →
-  **One link for all devices**): a Tailscale Service name (`mindflock` →
+- **Shared phone link** (`general.shared_link`; Settings → Your computers →
+  **One link for all computers**): a Tailscale Service name (`mindflock` →
   `https://mindflock.<tailnet>.ts.net/m`), `""` for off. Every device with the
   same name advertises the same service, and Tailscale routes the phone to
   whichever is up. It needs tagged devices, the service defined in the
@@ -1322,9 +1322,9 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   `sudo tailscale set --operator=$USER` once. Applied on save and at every
   boot. While it is on, it is re-checked every 60 seconds, and re-applied
   when the live serve config, the port or this device's tags have drifted.
-  Settings → Your devices → One link for all devices shows a setup
+  Settings → Your computers → One link for all computers shows a setup
   checklist with each step's live status and its fix. See
-  [web-ui.md](web-ui.md) (Settings → Your devices).
+  [web-ui.md](web-ui.md) (Settings → Your computers).
 - **Search past sessions** (`general.session_search`, bool, default
   `false`; Settings → General, `PUT /api/session-search/settings`): keep a
   full-text index of the user and assistant turns of this device's Claude
@@ -1341,8 +1341,8 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   signed out one at a time. Off: links carry the token as before and paired
   phones' sign-ins are not accepted. Per device, never synced. See
   [web-api.md](web-api.md) "Paired phones".
-- **Reach my devices from anywhere** (`general.devices_anywhere`, bool,
-  default `false`; Settings → Your devices, `POST /api/devices/anywhere`):
+- **Reach my computers from anywhere** (`general.devices_anywhere`, bool,
+  default `false`; Settings → Your computers, `POST /api/devices/anywhere`):
   this device keeps a Cloudflare quick tunnel up and leaves its address,
   encrypted with the group's key, in a private repo `mindflock-devices` in
   your own GitHub account (created on first use; needs the `repo` permission
@@ -1359,7 +1359,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   are kept beside `fleet.json` in `fleet_pairing.json` (0600). See
   [devices-anywhere.md](devices-anywhere.md).
 - **Trusted Tailscale accounts** (`general.tailnet_trusted_logins`; Settings →
-  Your devices → Advanced): a list of Tailscale login names whose **untagged** devices skip
+  Your computers → Advanced): a list of Tailscale login names whose **untagged** devices skip
   the access token. Empty or absent means off. Stored lower-cased and
   de-duplicated, with blanks and non-strings dropped, and left out of
   `settings.json` when empty. Not a secret, so `GET /api/settings` returns it
@@ -1367,7 +1367,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   no restart. A ticked login's phone has full agent-terminal control, and
   rotating the token does not revoke it: untick the login instead. See
   [web-api.md](web-api.md#authentication).
-- **Your devices** (Settings → Your devices, `mindflock devices`; state in
+- **Your computers** (Settings → Your computers, `mindflock devices`; state in
   `fleet.json` beside `settings.json`, not a setting itself): the computers
   you own as one group sharing one key, which every member accepts as a
   credential. Joining or admitting a device turns `general.remote_control` on
@@ -1384,16 +1384,16 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   own token (it names the members to rotate by hand). Each member is only as
   locked as the least locked one: a member with the access gate off (and
   reachable beyond localhost) lets anyone who can reach it control your other
-  devices through it, and Settings → Your devices warns about that. See
-  [web-api.md](web-api.md#your-devices-fleet).
-  **Update all my devices** (Settings → Your devices, `mindflock devices update`)
+  devices through it, and Settings → Your computers warns about that. See
+  [web-api.md](web-api.md#your-computers-fleet).
+  **Update all my computers** (Settings → Your computers, `mindflock devices update`)
   updates every member to the newest release one at a time, this device last,
   and stops at the first that fails or doesn't come back; a member row shows
   when it is behind, can't be updated from here (a dev checkout), or has a
   desktop app that updates on its next launch.
 - **Where PR review and issue handling run** (`github.automation_device`;
-  Settings → Your devices → **PR review and issue handling** → **Run here**): the
-  key of the one device of "Your devices" that runs them. It is synced, so
+  Settings → Your computers → **PR review and issue handling** → **Run here**): the
+  key of the one device of "Your computers" that runs them. It is synced, so
   every device reads the same choice (and it can't be kept different on one
   device), because the GitHub settings themselves follow you and every device
   would otherwise review the same PRs. A device on its own (no group, or a
@@ -1492,9 +1492,9 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   sign-in. A build with the constant emptied leads with the pre-filled token
   page and a paste box, and offers `gh auth login --web` when gh is
   installed. Either way the token lands in `github.token`.
-- **Settings sync** (Settings → Your devices → **Settings sync**; state in
+- **Settings sync** (Settings → Your computers → **Settings sync**; state in
   `settings_sync.json` beside `settings.json`, not a setting itself): keeps the
-  shareable settings identical on every one of "Your devices" — two-way, last
+  shareable settings identical on every one of "Your computers" — two-way, last
   edit wins per field or per list entry (ticket sources by id, prompt presets
   by name), deletes included, pulled every 30 s and nudged at once on a save.
   It only ever talks to fleet members, with the fleet key: a MindFlock that is
@@ -1515,7 +1515,7 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   repository given as a local checkout travels as its origin URL and lands as
   the other machine's checkout of the same repo. A default agent that isn't
   installed on a machine is held back there ("not applied here") until it is.
-  **Keep different on this device** pins a field, a whole store, or one entry
+  **Keep different on this computer** pins a field, a whole store, or one entry
   (`ticketing.sources#<id>`) so it neither sends nor receives. A ticket source
   needs an `id` to sync; one without stays on its device (with a warning).
   Joining a device starts sync from the device you joined, so the

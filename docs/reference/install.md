@@ -127,7 +127,7 @@ and ends on the same three steps. `mindflock doctor` then checks Git for
 Windows, the **session host** (ConPTY and its packages — native Windows has no
 tmux row), Python and your agent CLI; `mindflock doctor --fix` installs what's
 missing with `winget` and the agents' own Windows installers (Claude Code's is
-`irm https://claude.ai/install.ps1 | iex`). Options: `-Join 'DEVICE CODE'`,
+`irm https://claude.ai/install.ps1 | iex`). Options: `-Join 'COMPUTER CODE'`,
 and the same `MINDFLOCK_INSTALL_*` variables as `install.sh`. **WSL is still
 supported**: run `install.sh` inside your distro instead, as before.
 
@@ -139,15 +139,15 @@ the tools, sign in to your agent, pick a project folder, each ✓ or ✗ — and
 next command: `mindflock init`, which installs anything still missing (git,
 tmux, `claude`) in one go, signs your agent in and picks the folder.
 
-**A second computer?** On the first one, Settings → Your devices → **Add a
-device** → *New computer with nothing installed yet?* (or `mindflock devices
+**A second computer?** On the first one, Settings → Your computers → **Add a
+computer** → *New computer with nothing installed yet?* (or `mindflock devices
 bootstrap`) gives one line to paste on the new one. It installs the same
-MindFlock version, signs in to Tailscale, and joins your devices, so your
+MindFlock version, signs in to Tailscale, and joins your computers, so your
 settings, GitHub token and ticket sources come along:
 
 ```bash
 curl -LsSf https://raw.githubusercontent.com/MindFlock/MindFlock/v<version>/install.sh \
-  | MINDFLOCK_INSTALL_REF=v<version> sh -s -- --join '<device> <CODE>'
+  | MINDFLOCK_INSTALL_REF=v<version> sh -s -- --join '<computer> <CODE>'
 ```
 
 Then open the app's **Setup** (or run `mindflock init`): one ordered list —
@@ -168,7 +168,7 @@ and your project folder.
 in place, same as the desktop app pins, and restarts a server already
 running), or the **Update** button in Settings → Advanced: the server reinstalls itself and restarts onto
 the new version on its own, and if the new version doesn't come back up the
-previous one is put back. **Settings → Your devices → Update all my devices** (or
+previous one is put back. **Settings → Your computers → Update all my computers** (or
 `mindflock devices update`) updates every one of your computers, one at a
 time. Your sessions are tmux sessions, so nothing running is lost. A
 contributor's editable install is refused rather than replaced.
@@ -215,7 +215,7 @@ It finds — and auto-starts — the server by itself.
 | A coding-agent CLI | `claude` (Claude Code) by default |
 | A git remote you can already push to | **SSH or HTTPS — either works.** MindFlock pushes with plain `git push` over the remote your repo already has, verbatim, and never rewrites it. If `git push` works in your terminal, it works here |
 | Optional — `gh` (GitHub CLI) | Only makes **Open PR** / **Merge** one click. Without it they fall back to a GitHub token (Incoming work → Pull requests), and without a token to a prefilled compare URL you open in your browser. Never involved in pushing. The PR-review poller runs on the same token and treats `gh auth token` as just one place to find it |
-| Optional — everything else | `cursor` (IDE integration), `tailscale` (multiple devices + phone) |
+| Optional — everything else | `cursor` (IDE integration), `tailscale` (multiple computers + phone) |
 
 ### Uninstalling
 

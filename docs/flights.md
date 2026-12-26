@@ -214,8 +214,8 @@ or weekdays at a time, a cron expression, or once at a date and time — the sam
 editor (and the same `GET /api/templates/cron-preview` previews) as
 Schedule, and the same rules (`core/template_schedule.py`): a schedule
 counts from when it was set, after downtime only the most recent missed run
-fires, a paused trigger fires nothing, and in a group of devices only the
-automation device fires. Each run starts like **Run** — a new session from the
+fires, a paused trigger fires nothing, and in a group of computers only the
+computer that runs automation fires. Each run starts like **Run** — a new session from the
 saved route's session defaults — recorded with `by: "schedule"`. Scheduled
 saved routes fire from the **templates addon's schedule loop**
 (`template_schedule.run_loop`, beside the templates' own schedules), so they
@@ -227,7 +227,7 @@ working, asking a question or at a usage limit — a schedule never stacks
 routes. A run that can't start (no folder set, the agent not installed) is a
 failed run with the reason. The saved-route list (`GET /api/flights/plans`)
 shows a scheduled one's next run, last run and history under `runs`; the
-record is `~/.mindflock/flights/schedule_runs.json`, on this device only (the
+record is `~/.mindflock/flights/schedule_runs.json`, on this computer only (the
 saved routes themselves sync). The Schedule dialog lists templates and these
 saved routes — with that record (next run, last result, history), **Run now**,
 **Schedule…** (an unscheduled one) and **Edit** (opens it in the Overview).
@@ -268,7 +268,7 @@ under its time in the editor (`core/schedules.py`):
 Both are **the person's**: only the app's editor sets them. The MCP's
 `save_flight_plan` refuses an agent's precheck and keeps the person's when an
 agent edits the route (docs/mcp.md); templates and routes live in the
-person's own MindFlock store (synced between their own devices), never read
+person's own MindFlock store (synced between their own computers), never read
 from a repository. Over HTTP (`POST /api/templates`, `POST
 /api/flights/plans`) a save that sets or changes a precheck is **403**
 `{error, reason: "precheck_person_only"}` unless it is the person's own
@@ -292,7 +292,7 @@ The lookup runs only when a precheck is at stake. Known limit: on macOS and
 Windows the second test cannot run, so a local process that forges a
 browser's headers (and, with sign-in on, has the access token) is taken for
 the person, as with MindFlock's other person-only switches. A precheck
-travels with the template or route to the person's other devices and runs
+travels with the template or route to the person's other computers and runs
 there too.
 
 ### Verify stops
@@ -623,7 +623,7 @@ there (`mindflock flight retry f_1a2b3c`, …). See [cli.md](cli.md).
 ## Contract: the data model
 
 Stored under the config dir (`~/.mindflock/flights/`): `plans.json` (synced
-across devices like templates, via `sync_stores.register_store("flight_plans")`)
+across computers like templates, via `sync_stores.register_store("flight_plans")`)
 and `flights.json` (local, never synced, like `autopilot.json`). Writes are
 atomic under a module lock; the file is re-read under the lock on every
 accessor (the pattern of `core/autopilot.py`).
@@ -1782,7 +1782,7 @@ Prompt queues and the loop watchdog start nothing of their own.
 | A stop failed | `step_failed` | the route halts (or waits on you with `detail.failed_reason`); a command's exit code and test summary ("2 failed, 41 passed") are read from its output |
 | It stalled | `stalled` | at a stop whose job is to work (agent, prompt, task, command, notify), its session started and awake, the agent not working, asking, loading or holding queued work, a command's process gone, and nothing moved (a stop event, a review round) for 3× the route's usual length (median of its last five finished runs), at least 1 h; 3 h with nothing to go by. Never stalled: a stop that waits (wait, you, reviews, checks, join, verify, ship); a session MindFlock put to sleep under memory pressure, or still being made or held in the launch queue (`pending`, `waiting_for_memory`, no row yet); a command still running; a route that hasn't moved since this feature first ran on the device. Its words don't count the minutes ("Stuck at “X” since Mon 14:05"): the age is shown from `at` |
 | A due time passed with no run | `missed` | the watchdog (below) |
-| The device that runs schedules was offline then | `device_offline` | the watchdog, on every other device |
+| The computer that runs schedules was offline then | `device_offline` | the watchdog, on every other computer |
 | The pipeline gave up on a ticket | `ticket_failed` | the ledger's `status: "failed"` and `failure_reason` |
 | A watched branch can't be read | `trigger_error` | the trigger's fetch failed for 30 min in a row |
 
@@ -1796,7 +1796,7 @@ item, and an entry from before this field reads the same.
 
 Every reason's words (`text`, `fix`, `retry`, `step`) go through the house
 secret scrub (`core/feedback.scrub`) when they are made, before they are
-stored, shown or sent to another device — and before a failed command's
+stored, shown or sent to another computer — and before a failed command's
 output is cut to its summary line, so a clip can't leave part of a token.
 The scrub takes a URL's userinfo (`https://user:pass@`, `https://oauth2:…@`, <!-- pragma: allowlist secret -->
 a token before the `@`), `Authorization:` headers of any scheme, `Bearer`
@@ -1843,7 +1843,7 @@ its condition ends and begins again, across restarts too:
   may still hold, and the trim never drops it ahead of other items.
 
 Every `at` is a finite number no older than that and at most 5 minutes
-ahead of this device's clock (another device's too); a non-finite number
+ahead of this computer's clock (another computer's too); a non-finite number
 read from disk reads as 0.
 When an item is first stored,
 `run.unattended_failed` is emitted once with the item, `title` ("Scheduled
@@ -1851,7 +1851,7 @@ run of “Weekly blog post” didn't succeed") and `detail` ("reason — fix"):
 
 - the notify addon pushes it to your phone (rule `unattended_failed`, on by
   default; Settings → Notifications → Schedule). The push says only our own
-  fixed words, the run's name and the device, whatever "Include what the
+  fixed words, the run's name and the computer, whatever "Include what the
   agent said" (`ntfy_agent_words`) is set to: "Scheduled run of “X” didn't
   succeed" / "The agent is logged out on ethans-mac-mini. Open MindFlock to
   see why" (the event's `plain`). These fire with nobody watching, so
@@ -1884,32 +1884,32 @@ loop (a scheduled template's refusal and a deleted session's items too). An
 unwritable marks file never fails a scan. The watchdog's own marks (`last_alive`, `missed_at`, `watch_since`) are
 in `unattended_alive.json` beside it, so a quiet minute writes nothing.
 
-### Across your devices
+### Across your computers
 
-Every device polls each member of its own fleet (`remote.fleet_devices()`,
+Every computer polls each member of its own fleet (`remote.fleet_devices()`,
 not every connected node) at `GET /api/unattended?mine=1&cleared=1` (every
-scan, 60 s). An item from another device is kept here as
-`<device>::<key>`, with `origin` set and `push: false`: this device toasts
-and lists it, the device it ran on pushes your phone. Under its device's
-name it can never share a key with one of this device's own, so a device
-can't claim a key this one is about to raise and silence it. A device may
+scan, 60 s). An item from another computer is kept here as
+`<device>::<key>`, with `origin` set and `push: false`: this computer toasts
+and lists it, the computer it ran on pushes your phone. Under its computer's
+name it can never share a key with one of this computer's own, so a computer
+can't claim a key this one is about to raise and silence it. A computer may
 only relay items it says it originated, and only open or clear its own.
 Every field is checked (the key's shape, the kind, `by`, one hop for the
 session), clipped, its times made finite and pulled into range, and its
-words scrubbed again. At most 30 of one device's items are open here at once
+words scrubbed again. At most 30 of one computer's items are open here at once
 and 120 are kept in all, in their own budget (they never push out this
-device's items); however many arrive in one poll, they make ONE
+computer's items); however many arrive in one poll, they make ONE
 notification ("3 runs didn't succeed on ethans-mac-mini"). An item this
-device has itself under the same key (a missed time both noticed) is not
+computer has itself under the same key (a missed time both noticed) is not
 adopted.
 
-One Dismiss is enough: dismissing another device's item here dismisses it on
-that device too (`POST /api/unattended/<key>/dismiss` there, fleet members
-only), and from there every device sees it cleared. When that device can't
+One Dismiss is enough: dismissing another computer's item here dismisses it on
+that computer too (`POST /api/unattended/<key>/dismiss` there, fleet members
+only), and from there every computer sees it cleared. When that computer can't
 be reached, the next poll that finds it still open relays the dismissal
-again; meanwhile it stays dismissed here. When the device
-that runs schedules (Settings → Your devices → automation) is offline at a
-due time, the other devices notice the missed time; only the first of them
+again; meanwhile it stays dismissed here. When the computer
+that runs schedules (Settings → Your computers → automation) is offline at a
+due time, the other computers notice the missed time; only the first of them
 by name pushes, so the phone hears it once.
 
 ### The missed-run watchdog
@@ -1922,26 +1922,26 @@ and the last 15 minutes (it may still be starting), and any due time
 before the schedule's latest run (it has run since, so its own catch-up rule
 already decided). Why, in this order: MindFlock wasn't running then (from
 `last_alive`, the last time this server was alive, to its start), this
-computer was asleep (the scan loop has a gap there), the device that runs
+computer was asleep (the scan loop has a gap there), the computer that runs
 schedules was offline, or else the schedule didn't start it.
 
-Due times missed while this device was off or asleep are ONE quiet item for
+Due times missed while this computer was off or asleep are ONE quiet item for
 that gap (`missed:away:<start>`, `quiet: true`, `push: false`): "2 scheduled
 runs didn't start", its `runs` listed, and **Open Schedule** where each one's
 own Run now is. No push, toast or OS notification: a laptop closed overnight
 isn't news every morning. Any other missed time is one item per schedule,
 pushed. Running it (on time or by hand) clears either.
 
-### Moving a route on from another device
+### Moving a route on from another computer
 
-A route that runs on another of your devices is moved on from here by its
+A route that runs on another of your computers is moved on from here by its
 session, never its flight or stop ids:
 `POST /api/instances/<device>::<title>/route/{retry|skip|done|resume|skip_paused}`
-with `{"step": "<the stop the card showed>"}`. The device resolves the
+with `{"step": "<the stop the card showed>"}`. The computer resolves the
 session's own route and current stop (`core/session_route.py`); a stop that
 moved on is a 409 `moved_on`, said as "That stop has moved on — showing
 where the route is now". Editing a route, starting one, jumping, Run again
-and the agent fix stay on the device the route runs on. A peer's shared
+and the agent fix stay on the computer the route runs on. A peer's shared
 session stays read-only. See docs/web-api.md.
 
 ## Where it lives
@@ -2042,7 +2042,7 @@ not a guest's locked row) that:
    `issue-<repo name>-<n>` (`pr_slug` / `issue_slug`) — or, for a ticket, a
    ticket-slug title on a branch cut from `<source id>-…`.
 
-A row belongs to one block at most. A session another of your devices started
+A row belongs to one block at most. A session another of your computers started
 matches under its bare title and keeps its `<device>::` title on the stub.
 
 ### Where it lives
@@ -4094,7 +4094,7 @@ the Overview's selection is on a box that is not the session itself.
 
 - `NewSessionBlock` gains a **More options** fold with everything the Terminals view's
   New dialog offers — CLI and account, model, workspace (worktree / in place,
-  base branch), template, launch arguments, device — built from the New
+  base branch), template, launch arguments, computer — built from the New
   dialog's own pieces (`components/dialogs/newSession/*`, `lib/newSessionSubmit`),
   so one body builder serves both.
 - **From a session**: a picker of live sessions; choosing one forks from that
@@ -4505,12 +4505,12 @@ heads the quiet tier (`fl-icon-btn sky-new-fold`):
 
 - **More options** (`mf_sky_new_more` = "1" remembers it open; folded by
   default). Folded, one muted line says what it holds — `optionsSummary`:
-  "claude · opus · worktree from main", then "“Template”" and "on <device>"
+  "claude · opus · worktree from main", then "“Template”" and "on <computer>"
   when picked (the model is a key account's pick, else a `--model` / `-m` /
   `--model=` in the launch flags, `modelOf`). Open (`MoreOptions` in
   `newBlockOptions.tsx`), all chips (`ChipRow`) or plain inputs, never a
   `<select>`:
-  - **Account** — App default / CLI's own login / each profile (this device
+  - **Account** — App default / CLI's own login / each profile (this computer
     only, as the dialog). The dialog's `accountSetter` is reused as is, so a
     key account steers the agent and an OpenRouter key fetches its models.
   - **Model** — for a key account (kind ≠ `account`): a text field with the
@@ -4527,11 +4527,11 @@ heads the quiet tier (`fl-icon-btn sky-new-fold`):
     fast-track is ignored: the block flies stops.
   - **Launch flags** — the field (pre-filled with the agent's saved defaults,
     reset when the agent changes) plus the dialog's `FlagChips`.
-  - **Device** — This device + each startable device (`startableDevices`,
-    `deviceLabel`), only when there are any. Another device drops the account
+  - **Computer** — This computer + each startable computer (`startableDevices`,
+    `deviceLabel`), only when there are any. Another computer drops the account
     and the base, and the POST goes there (`postInstance`: `deviceApi` +
     `deviceTitle`, as the dialog's `postCreate`).
-- **From a session** — `ParentPicker`: this device's live sessions
+- **From a session** — `ParentPicker`: this computer's live sessions
   (`parentChoices`: no `device`, not `pending_create`, `hidden_by` or
   `locked`, with a `path`), by `windowName`, as `fl-pick` chips; a filter
   field past eight (`PARENT_FILTER_AT`, `filterParents`). Picking one closes
@@ -4543,9 +4543,9 @@ heads the quiet tier (`fl-icon-btn sky-new-fold`):
 
 **One body.** `blockBody(choice)` fills the New dialog's
 `newSessionSubmit(ctx).buildBody` ctx from the block (program, launch flags,
-account + model, workspace, base, template, device) — the only body shape.
+account + model, workspace, base, template, computer) — the only body shape.
 A fork goes through the same builder: `forkOptions` forces a worktree on this
-device with `baseBranch` = the parent's branch (so `base_ref` / `base_branch`
+computer with `baseBranch` = the parent's branch (so `base_ref` / `base_branch`
 cut it at the parent's HEAD and read its diff against it, as `spawn_session`
 does), `repo_path` = the parent's `path` (its repository), the title is
 `workerTitle(parent, taken)` — the lowest free `<slug(parent)[:40]>-wN`, the
@@ -6346,7 +6346,7 @@ device not connected refuses with the reason. Move →
 /api/instances/{title}/move {device, force}`; a refusal shows the route's
 sentence (`moveErrorText`), and `bad_dest` — what a server that only moves
 folders on this machine answers — reads "This server can't move a session
-to another device yet" (`NO_DEVICE_MOVE`). **Open:** `core/move_session.py`
+to another computer yet" (`NO_DEVICE_MOVE`). **Open:** `core/move_session.py`
 moves folders on one machine and refuses other devices' rows; a `device`
 target (copy the worktree over, start it there, close it here) is backend
 work outside this task's fence — until it lands the block is honest about
@@ -8689,7 +8689,7 @@ dialog). The field is written the way the Incoming work dialog saves it —
 `update_settings(github={repo_settings|issue_repo_settings: …})` (a block
 whose only key was `plan` is dropped) — then stamped for settings sync
 (`settings_sync.local_change`) and passed to `settings_hooks.
-after_settings_change`, so other devices get it and the pipeline's fresh read
+after_settings_change`, so other computers get it and the pipeline's fresh read
 (`session_runner._fresh_settings`) sees it. Reads drop the per-process
 settings cache first. Saving steps drops the group a grounded editor puts round
 the stop it was seeded from (one wrapping the whole chain, or one labelling
@@ -8714,7 +8714,7 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
   kind tags, and text that scales like the frames' (no ballooning at far zoom).
 - **Devices are drop targets only while you drag.** No standing device block:
   dragging a session's chain by its frame bar shows a dock along the top of
-  the view — "Move to <device> · N sessions there" — and dropping asks inline,
+  the view — "Move to <computer> · N sessions there" — and dropping asks inline,
   then calls `POST /api/instances/{title}/move` as before.
 - **The Finished strip is off by default.** The Overview's ⋯ → "Show the Finished
   strip" (per device, `mf_sky_finished`); × on the strip hides it. Shown, it
