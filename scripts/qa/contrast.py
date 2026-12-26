@@ -438,14 +438,6 @@ CHIP_TONES = ("attention", "failed", "working", "quiet")
 ANSI_STATES = {"green": "done", "yellow": "attn", "red": "danger"}
 
 
-# Coloured upper bars where no accent's ring clears 3:1 (theme.css sets
-# --topbar-bg on these; Goldfinch, Toucan and Pheasant's quiet bars pass).
-_RING_BARS = (
-    "bluejay bunting cardinal flamingo gouldian greenjay kingfisher lorikeet "
-    "macaw mallard mandarin oriole peacock quetzal roller violetear"
-).split()
-
-
 @dataclass(frozen=True)
 class Open:
     key: str
@@ -468,46 +460,8 @@ def _open(
     return Open(key, frozenset(looks), frozenset(surfaces), frozenset(roles), fix)
 
 
-OPEN = [
-    _open(
-        "bar-ring",
-        [f"{s}/{m}" for s in _RING_BARS for m in ("dark", "light")],
-        ["bar", "bar-raised", "bar-hovered"],
-        ["focus ring"],
-        "backend/web/static/theme.css: add `--topbar-ring: var(--topbar-text);` to every "
-        "html[data-surface] / html.light[data-surface] block that sets --topbar-bg",
-    ),
-    _open(
-        "float-lift",
-        ["swallow/dark", "heron/dark", "owl/dark"],
-        ["float", "dialog"],
-        ["secondary text", "state words", "state chip"],
-        "frontend/src/styles/tokens.css --float: panel-2 96% (not 94%) toward --text, with the "
-        "pin in frontend/src/__tests__/tokens1.test.ts:92 (SPEC §4.3 says 6%)",
-    ),
-    _open(
-        "owl-light-page",
-        ["owl/light"],
-        ["selected-page"],
-        ["status icon", "state words", "focus ring"],
-        "backend/web/static/theme.css html.light[data-surface=owl]: --bg #eef0f2 (was #e7eaee), "
-        "--panel #f5f6f8 (was #f0f1f4)",
-    ),
-    _open(
-        "bar-hover-muted",
-        [
-            "quetzal/dark",
-            "gouldian/dark",
-            "mallard/dark",
-            "mandarin/dark",
-            "bluejay/dark",
-        ],
-        ["bar-hovered"],
-        ["secondary text"],
-        "backend/web/static/theme.css dark --topbar-muted: quetzal #d5e8da, gouldian #cee8e7, "
-        "mallard #d4e8dc, mandarin #d4e8dc, bluejay #f6faff",
-    ),
-]
+#: Empty: every pair passes. A failure that must wait gets an entry with its fix.
+OPEN: list[Open] = []
 
 
 @dataclass

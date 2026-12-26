@@ -9393,6 +9393,22 @@ body:has(#topbar):has(.mf-lower-bar) {
 .lb-seg {
   flex: none;
 }
+/* A start another computer never confirmed (UnsettledStarts.tsx): a row like
+   every other, with nothing to select or open, so the pointer says the
+   click opens its card. Its card is the row card of SidebarRow.css. */
+
+.inst.unsettled-start .inst-row {
+  cursor: pointer;
+}
+
+/* The task in the card: at most three lines. */
+.inst .row-card .unsettled-task {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 /* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
    Tokens only. Colour lives in the status icons on the tiles; the chosen
    tile carries the selection (the accent edge, as the focus ring does);
@@ -23992,6 +24008,52 @@ details.fl-group-waiting > summary {
 .general-help {
   display: block;
 }
+/* Settings › Your phone › Notifications to the app (PhonePush.tsx): the
+   test's result beside its button, and "What the push relay sees" inside
+   the card's More options. Rows are ui/Row. */
+
+.phone-push-result {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  max-width: calc(var(--s6) * 10);
+  text-align: right;
+}
+
+/* A phone's whole sentence (the version message, its last problem) under
+   its row, at the row's inset, read in full. */
+.phone-push-phone > .phone-push-note {
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--ui-row-pad-y);
+}
+
+.phone-push-sees {
+  padding: var(--s3) var(--ui-row-pad-x);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.phone-push-sees p {
+  margin: 0;
+}
+
+.phone-push-sees .phone-push-sees-title {
+  margin-bottom: var(--s1);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+/* Phone width: the field takes the row's width under its words. */
+@media (max-width: 640px) {
+  #phone-push-relay.ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone-push-result {
+    text-align: left;
+  }
+}
 /* "Tailscale on this device" (TailscaleCard.tsx). Reuses .sl-snippet,
    .sl-admin-link and .qr-card from mobileLogs.css. */
 .ts-card {
@@ -24955,7 +25017,7 @@ details.fl-group-waiting > summary {
   padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
 }
 /* Settings › Notifications (T-065): the matrix of groups × This computer /
-   Phone inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
+   Phone (/ iPhone app) inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
    this sheet only lays the two channel columns out and draws a partly-on
    switch. The QR card itself is the shared .qr-card from mobileLogs.css. */
 
@@ -24982,6 +25044,18 @@ details.fl-group-waiting > summary {
   font-size: var(--fs-sm);
 }
 
+/* The line under the matrix naming the cards no rule covers: the card's
+   width, so it stays as short on screen as it is in words. */
+#notif-app-norule {
+  max-width: none;
+  margin: 0;
+}
+
+/* The iPhone app's column makes three. */
+.notif-mx-head.has-app {
+  grid-template-columns: minmax(0, 1fr) var(--notif-col) var(--notif-col) var(--notif-col);
+}
+
 .notif-mx-col {
   display: flex;
   flex-direction: column;
@@ -25003,6 +25077,10 @@ details.fl-group-waiting > summary {
   display: grid;
   grid-template-columns: var(--notif-col) var(--notif-col);
   column-gap: var(--s4);
+}
+
+.notif-mx-row.has-app .ui-row-ctl {
+  grid-template-columns: var(--notif-col) var(--notif-col) var(--notif-col);
 }
 
 .notif-mx-cell {
@@ -25113,6 +25191,16 @@ details.fl-group-waiting > summary {
 
   #notif-phone .ui-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Three columns leave a group's name too little room: its switches go
+     under it, at the right, so each still sits under its column's name. */
+  .notif-mx-row.has-app.ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notif-mx-row.has-app .ui-row-ctl {
+    justify-self: end;
   }
 }
 /* Add an account (SPEC §9.4). Tokens only: sizes, colours and radii come
@@ -32406,7 +32494,8 @@ body.popout-window {
      Each one with the ink that sits on it as a fill, and a -text twin for when
      it is read as words: a dot holds 3:1 on every surface, words need 4.5:1,
      so where the colour alone falls short on some theme's panels the twin
-     leans toward the text colour (red by night; all three by day). */
+     leans toward the text colour (red and green by night; all three by day:
+     green by night held 4.04:1 on Owl's menus, scripts/qa/contrast.py). */
   --attn: #d4a64a;
   --danger: #d9644f;
   --done: #5ea97a;
@@ -32415,7 +32504,7 @@ body.popout-window {
   --done-ink: #0b1a10;
   --attn-text: var(--attn);
   --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text));
-  --done-text: var(--done);
+  --done-text: color-mix(in srgb, var(--done) 85%, var(--text));
 
   /* Terminal canvas colours — read by termTheme() so xterm follows the
      surface theme (theme.css html[data-surface=…] blocks override these). */
@@ -32441,6 +32530,11 @@ body.popout-window {
   --sidebar-border: var(--border);
   --sidebar-text: var(--text);
   --sidebar-muted: var(--muted);
+  /* The focus ring in the upper bar (styles/regions.css). The ring itself by
+     default; a set whose bar wears a colour of its own sets it to
+     var(--topbar-text) in theme.css, because no accent clears 3:1 against
+     every coloured bar (Bluejay's blue band holds none of them). */
+  --topbar-ring: var(--ring);
 
   /* Unshadowed copies of the app palette. A region rebinds --panel & friends on
      itself, which shadows them for everything nested inside; popovers that are
@@ -32450,6 +32544,7 @@ body.popout-window {
   --app-border: var(--border);
   --app-text: var(--text);
   --app-muted: var(--muted);
+  --app-ring: var(--ring);
 
   /* --- Derived surfaces and tints -----------------------------------------
      All of them mixes of the theme's own variables, computed on <html> where
@@ -32461,7 +32556,7 @@ body.popout-window {
        --sel           the selection tint (one of the accent's four places)
        --scrim         under dialogs, with --scrim-blur as a backdrop blur
        --shadow-float  floating surfaces only */
-  --float: color-mix(in srgb, var(--panel-2) 94%, var(--text));
+  --float: color-mix(in srgb, var(--panel-2) 96%, var(--text));
   --dialog: var(--float);
   --hair: color-mix(in srgb, var(--border) 75%, transparent);
   --hover: color-mix(in srgb, var(--text) 6%, transparent);
@@ -32470,7 +32565,13 @@ body.popout-window {
   --scrim: color-mix(in srgb, #000000 45%, transparent);
   --scrim-blur: 2px;
   --shadow-float: 0 8px 24px color-mix(in srgb, #000000 32%, transparent);
-  --focus-ring: 0 0 0 2px var(--accent);
+  /* The focus ring's colour: the accent, a little toward the text colour so
+     it holds 3:1 on every surface it rings, a lit menu and a raised row
+     included (by night the bare accent fell to 2.5:1 on some sets' menus).
+     30% by night, 5% by day: the least that holds every accent on every set
+     (scripts/qa/contrast.py). */
+  --ring: color-mix(in srgb, var(--accent) 70%, var(--text));
+  --focus-ring: 0 0 0 2px var(--ring);
 
   /* --- Type ---------------------------------------------------------------
        --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
@@ -32563,20 +32664,22 @@ body.popout-window {
 
   /* Tone surfaces (styles/tones.css, the StateChip): -text the tone as text,
      -tint a soft band, -edge its line, -chip a StateChip fill, -chip-ink the
-     chip's text. By night the tone itself reads as text, and the tint and chip
-     are the tone at low strength over whatever sits behind them. */
+     chip's text. By night the tint and chip are the tone at low strength over
+     whatever sits behind them, so the chip's ink leans toward the text colour
+     the way it does by day: the tone itself fell to 3.4:1 on a lit menu or a
+     selected row (scripts/qa/contrast.py). */
   --tone-attention-text: var(--attn-text);
   --tone-attention-tint: color-mix(in srgb, var(--attn) 12%, transparent);
   --tone-attention-edge: var(--attn);
   --tone-attention-chip: color-mix(in srgb, var(--attn) 17%, transparent);
-  --tone-attention-chip-ink: var(--attn-text);
+  --tone-attention-chip-ink: color-mix(in srgb, var(--attn) 70%, var(--text));
   --tone-attention-count: var(--attn);
   --tone-attention-count-ink: var(--attn-ink);
   --tone-failed-text: var(--danger-text);
   --tone-failed-tint: color-mix(in srgb, var(--danger) 13%, transparent);
   --tone-failed-edge: var(--danger);
   --tone-failed-chip: color-mix(in srgb, var(--danger) 20%, transparent);
-  --tone-failed-chip-ink: var(--danger-text);
+  --tone-failed-chip-ink: color-mix(in srgb, var(--danger) 45%, var(--text));
   --tone-working-text: var(--text);
   --tone-working-tint: color-mix(in srgb, var(--text) 8%, transparent);
   --tone-working-edge: var(--muted);
@@ -32586,7 +32689,7 @@ body.popout-window {
   --tone-quiet-tint: color-mix(in srgb, var(--muted) 10%, transparent);
   --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
   --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
-  --tone-quiet-chip-ink: var(--muted);
+  --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 50%, var(--text));
 
   /* Type: --fs-xs was the 11px step. */
   --fs-xs: var(--fs-micro);
@@ -32647,11 +32750,16 @@ body.popout-window {
   --done: #2f7d4f;
   --danger-ink: #ffffff;
   --done-ink: #ffffff;
-  --attn-text: color-mix(in srgb, var(--attn) 70%, var(--text));
+  --attn-text: color-mix(in srgb, var(--attn) 65%, var(--text));
   --danger-text: color-mix(in srgb, var(--danger) 75%, var(--text));
   --done-text: color-mix(in srgb, var(--done) 75%, var(--text));
   /* A float is the white panel itself, lifted by its shadow. */
   --float: var(--panel);
+  --ring: color-mix(in srgb, var(--accent) 95%, var(--text));
+  /* The selection tint by day: 12%, not 16%. At 16% the light amber
+     (#a87410) fell to 2.9:1 on a selected row in every set; at 12% the
+     selected row still reads, and amber holds 3:1 (scripts/qa/contrast.py). */
+  --sel: color-mix(in srgb, var(--accent) 12%, transparent);
   --scrim: color-mix(in srgb, #141828 28%, transparent);
   --shadow-float: 0 8px 24px color-mix(in srgb, #141828 12%, transparent);
   /* Tone surfaces by day: opaque, so their text holds 4.5:1 on them. */
@@ -32754,11 +32862,12 @@ button {
   line-height: 1.2;
 }
 
-/* The focus ring is one of the accent's four places (SPEC §4.3). Anything
-   that draws its own ring (a .btn, a chip) still wins: this is the base
-   layer, under every component sheet. */
+/* The focus ring is one of the accent's four places (SPEC §4.3), drawn in
+   --ring: the accent, nudged toward the text so it holds 3:1 on every
+   surface (tokens.css). Anything that draws its own ring (a .btn, a chip)
+   still wins: this is the base layer, under every component sheet. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -60914,7 +61023,7 @@ button.mf-chip {
 }
 
 button.mf-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -60949,7 +61058,7 @@ button.mf-chip:focus-visible {
 
 .btn:focus-visible,
 .btn-primary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -60973,12 +61082,16 @@ button.mf-chip:focus-visible {
   min-height: var(--ctl-h-sm);
 }
 
+/* Hover darkens a touch. Brightening put white on violet, blue, red and pink
+   at 4.1:1, and darkening further puts the dark ink of the light-mode green,
+   orange, gold and silver under 4.5:1; 0.97–1.02 holds every accent
+   (scripts/qa/contrast.py measures them all). */
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(0.97);
 }
 
 /* Secondary is the outline tier the app already had as `.test-btn`
-   (dialogs/SetupDialog.css): the raised panel, a border that turns accent on
+   (dialogs/SetupDialog.css): the raised panel, a border that darkens on
    hover, regular weight. `.test-btn` is its older spelling, the same look. */
 .btn.btn-secondary {
   border-color: var(--border);
@@ -60987,8 +61100,10 @@ button.mf-chip:focus-visible {
   font-weight: var(--fw-regular);
 }
 
+/* A neutral edge, not the accent: the accent has four places only (SPEC
+   §4.3), and a hovered outline button is none of them. */
 .btn.btn-secondary:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--muted);
 }
 
 .btn.btn-ghost {
@@ -61097,6 +61212,10 @@ button.mf-chip:focus-visible {
   --border: var(--topbar-border);
   --text: var(--topbar-text);
   --muted: var(--topbar-muted);
+  /* The focus ring has to show against the bar's own colour (tokens.css
+     --topbar-ring). */
+  --ring: var(--topbar-ring);
+  --focus-ring: 0 0 0 2px var(--topbar-ring);
 }
 
 /* The window buttons – □ ✕ (WindowControls) live INSIDE #topbar and read
@@ -61111,6 +61230,15 @@ button.mf-chip:focus-visible {
   --muted: var(--sidebar-muted);
 }
 
+/* The top box is a well of the window inside the bar: TopBar.css fills it with
+   the window's --bg, so its words take the window's text back. With the bar's
+   they vanish on every coloured bar in light mode (white on near-white,
+   T-120). Its edge and focus ring stay the bar's: they meet the bar. */
+#topbar .tb-box {
+  --text: var(--app-text);
+  --muted: var(--app-muted);
+}
+
 /* Popovers that open out of a recolored region are app furniture, not bar
    chrome — a menu the size of the notifications list looks wrong wearing a loud
    region hue, and it floats over the window anyway. Each opts back into the
@@ -61123,6 +61251,8 @@ button.mf-chip:focus-visible {
   --border: var(--app-border);
   --text: var(--app-text);
   --muted: var(--app-muted);
+  --ring: var(--app-ring);
+  --focus-ring: 0 0 0 2px var(--app-ring);
 }
 }
 

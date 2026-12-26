@@ -26045,7 +26045,7 @@ function instApi(title, suffix, opts) {
 }
 //#endregion
 //#region src/lib/guest.ts
-var locked = [];
+var locked$1 = [];
 var listeners$21 = /* @__PURE__ */ new Set();
 function splitLockedRows(list) {
 	if (!Array.isArray(list)) {
@@ -26053,7 +26053,7 @@ function splitLockedRows(list) {
 		return list;
 	}
 	if (!list.some((i) => i.locked)) {
-		if (locked.length) setLocked([]);
+		if (locked$1.length) setLocked([]);
 		return list;
 	}
 	const keep = [];
@@ -26068,8 +26068,8 @@ function splitLockedRows(list) {
 	return keep;
 }
 function setLocked(rows) {
-	if (rows.length === locked.length && rows.every((r, i) => r.title === locked[i].title && r.status === locked[i].status && r.device === locked[i].device)) return;
-	locked = rows;
+	if (rows.length === locked$1.length && rows.every((r, i) => r.title === locked$1[i].title && r.status === locked$1[i].status && r.device === locked$1[i].device)) return;
+	locked$1 = rows;
 	for (const l of listeners$21) l();
 }
 function guestNote(guest) {
@@ -28239,8 +28239,8 @@ function jobPastExpectedRow(expectS) {
 function backgroundJobs(inst) {
 	return Array.isArray(inst.background) ? inst.background.filter((j) => j && typeof j.pid === "number") : [];
 }
-var nowS$1 = () => Date.now() / 1e3;
-function backgroundChip(inst, now = nowS$1()) {
+var nowS$2 = () => Date.now() / 1e3;
+function backgroundChip(inst, now = nowS$2()) {
 	const jobs = backgroundJobs(inst);
 	const local = !inst.device;
 	const stuck = jobs.filter((j) => j.state === "stuck");
@@ -28276,7 +28276,7 @@ function backgroundChip(inst, now = nowS$1()) {
 	}
 	return null;
 }
-function backgroundHint(inst, now = nowS$1()) {
+function backgroundHint(inst, now = nowS$2()) {
 	const running = backgroundJobs(inst).find((j) => j.state === "running");
 	if (running) return jobChipText(running, now).title;
 	const chip = backgroundChip(inst, now);
@@ -59206,7 +59206,7 @@ function todoTallyLine(t) {
 	return parts.join(" · ");
 }
 var YOUR_LIST = "Your list";
-function waitingLine(n) {
+function waitingLine$1(n) {
 	return needYouWords(n) + " → Needs you";
 }
 function placePill(t) {
@@ -72960,7 +72960,7 @@ function NotificationsBell() {
 		ref: btnRef,
 		className: "tb-item" + (needCount > 0 ? " has-unread" : ""),
 		type: "button",
-		title: "Notifications — what happened while you were away. The number counts new alerts you haven't opened (an agent asking, something failed); the rest is listed, not counted." + (needN > 0 ? "\n" + waitingLine(needN) : ""),
+		title: "Notifications — what happened while you were away. The number counts new alerts you haven't opened (an agent asking, something failed); the rest is listed, not counted." + (needN > 0 ? "\n" + waitingLine$1(needN) : ""),
 		"aria-label": bellLabel(needCount),
 		"aria-haspopup": "dialog",
 		"aria-expanded": open,
@@ -73002,7 +73002,7 @@ function NotificationsBell() {
 				type: "button",
 				id: "notif-waiting",
 				className: menuRowClass(waiting) + " notif-waiting",
-				"aria-label": waitingLine(needN),
+				"aria-label": waitingLine$1(needN),
 				title: "Open Needs you — " + (oneCount ? oneCount.parts : attn.slice(0, 5).map(blockingName).join(", ") + (attn.length > 5 ? "…" : "")),
 				onClick: () => toTodo(),
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MenuRowContent, {
@@ -98010,6 +98010,288 @@ function MemoryWaitBar() {
 	});
 }
 //#endregion
+//#region src/components/sidebar/RowCard.tsx
+var ROW_CARD_DELAY = 600;
+var ROW_CARD_GRACE = 160;
+var GAP$2 = 8;
+var EDGE$1 = 8;
+function rowCardPlace(row, sidebarRight, card, vp) {
+	let left = (sidebarRight ?? row.right) + GAP$2;
+	if (left + card.width > vp.width - EDGE$1) left = Math.max(EDGE$1, Math.min(row.left, vp.width - EDGE$1 - card.width));
+	const top = Math.max(EDGE$1, Math.min(row.top, vp.height - EDGE$1 - card.height));
+	return {
+		left: Math.round(left),
+		top: Math.round(top)
+	};
+}
+function useRowCard(rowRef) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [pos, setPos] = (0, import_react.useState)(null);
+	const timer = (0, import_react.useRef)(null);
+	const overCard = (0, import_react.useRef)(false);
+	const overRow = (0, import_react.useRef)(false);
+	const cardEl = (0, import_react.useRef)(null);
+	const clear = () => {
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = null;
+	};
+	const close = (0, import_react.useCallback)(() => {
+		clear();
+		setOpen(false);
+		setPos(null);
+	}, []);
+	const openSoon = () => {
+		clear();
+		timer.current = setTimeout(() => setOpen(true), ROW_CARD_DELAY);
+	};
+	const closeSoon = () => {
+		clear();
+		timer.current = setTimeout(() => {
+			if (!overCard.current && !overRow.current) {
+				setOpen(false);
+				setPos(null);
+			}
+		}, ROW_CARD_GRACE);
+	};
+	(0, import_react.useEffect)(() => () => clear(), []);
+	(0, import_react.useLayoutEffect)(() => {
+		if (!open) return;
+		const row = rowRef.current;
+		const el = cardEl.current;
+		if (!row || !el) return;
+		const r = row.getBoundingClientRect();
+		const side = row.closest("#sidebar")?.getBoundingClientRect().right ?? null;
+		setPos(rowCardPlace(r, side, {
+			width: el.offsetWidth,
+			height: el.offsetHeight
+		}, {
+			width: window.innerWidth,
+			height: window.innerHeight
+		}));
+	}, [open, rowRef]);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const onKey = (e) => {
+			if (e.key === "Escape") close();
+		};
+		const onScroll = (e) => {
+			if (cardEl.current && e.target instanceof Node && cardEl.current.contains(e.target)) return;
+			const row = rowRef.current;
+			if (row && e.target instanceof Node && e.target !== document && !e.target.contains(row)) return;
+			close();
+		};
+		document.addEventListener("keydown", onKey);
+		window.addEventListener("scroll", onScroll, true);
+		window.addEventListener("blur", close);
+		return () => {
+			document.removeEventListener("keydown", onKey);
+			window.removeEventListener("scroll", onScroll, true);
+			window.removeEventListener("blur", close);
+		};
+	}, [
+		open,
+		close,
+		rowRef
+	]);
+	return {
+		open,
+		style: pos ? {
+			left: pos.left,
+			top: pos.top
+		} : {
+			left: 0,
+			top: 0,
+			visibility: "hidden"
+		},
+		close,
+		openNow: (0, import_react.useCallback)(() => {
+			clear();
+			setOpen(true);
+		}, []),
+		rowProps: {
+			onPointerEnter: (e) => {
+				overRow.current = true;
+				if (e.pointerType === "touch") return;
+				if (open) clear();
+				else openSoon();
+			},
+			onPointerLeave: () => {
+				overRow.current = false;
+				closeSoon();
+			},
+			onPointerDown: (e) => {
+				if (cardEl.current?.contains(e.target)) return;
+				close();
+			}
+		},
+		cardProps: {
+			ref: (el) => {
+				cardEl.current = el;
+			},
+			onPointerEnter: () => {
+				overCard.current = true;
+				clear();
+			},
+			onPointerLeave: () => {
+				overCard.current = false;
+				closeSoon();
+			}
+		},
+		onRowFocus: (e) => {
+			if (e.target !== e.currentTarget) return;
+			if (e.target.matches?.(":focus-visible")) openSoon();
+		},
+		onRowBlur: (e) => {
+			if (e.currentTarget.contains(e.relatedTarget)) return;
+			if (!overRow.current && !overCard.current) close();
+		}
+	};
+}
+//#endregion
+//#region src/components/sidebar/UnsettledStarts.tsx
+var UNSETTLED_KEY = ["placement-unsettled"];
+var UNSETTLED_POLL_MS = 3e4;
+function useUnsettled() {
+	return useQuery({
+		queryKey: UNSETTLED_KEY,
+		queryFn: async () => (await api("/api/placement/unsettled")).items || [],
+		refetchInterval: UNSETTLED_POLL_MS,
+		retry: false
+	}).data || [];
+}
+function computerName$1(u) {
+	return u.label || u.device || "the other computer";
+}
+function waitingLine(u) {
+	return u.sentence || "Waiting to hear from " + computerName$1(u) + " whether it started this";
+}
+function bothLine(u) {
+	if (u.state === "here") return "Start it here tries it on this computer again.";
+	const c = computerName$1(u);
+	return "Start it here starts it on this computer now, and " + c + " is told to cancel it. If " + c + " had already started it, it runs on both computers: close the one you don't need.";
+}
+function startName(u) {
+	return u.name || u.task.split("\n")[0].slice(0, 60) || "A start";
+}
+function UnsettledRows() {
+	const items = useUnsettled();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: items.map((u) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UnsettledRow, { start: u }, u.id)) });
+}
+function UnsettledRow({ start: u }) {
+	const rowRef = (0, import_react.useRef)(null);
+	const card = useRowCard(rowRef);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [err, setErr] = (0, import_react.useState)("");
+	const name = startName(u);
+	const line = waitingLine(u);
+	const canHere = u.actions.includes("here");
+	const startHere = async () => {
+		setBusy(true);
+		setErr("");
+		try {
+			await api("/api/placement/unsettled/" + encodeURIComponent(u.id) + "/here", { method: "POST" });
+			card.close();
+			refreshInstances();
+		} catch (e) {
+			setErr(e.message || "It didn't start.");
+		}
+		setBusy(false);
+		queryClient.invalidateQueries({ queryKey: UNSETTLED_KEY });
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "inst unsettled-start",
+		"data-unsettled": u.id,
+		tabIndex: -1,
+		"aria-label": name + ", " + line,
+		onFocus: card.onRowFocus,
+		onBlur: card.onRowBlur,
+		onKeyDown: (e) => {
+			if (e.target !== e.currentTarget || e.key !== "Enter" && e.key !== " ") return;
+			e.preventDefault();
+			card.openNow();
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			ref: rowRef,
+			className: "inst-row",
+			...card.rowProps,
+			onClick: card.openNow,
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "idx",
+					"aria-hidden": "true"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "row-status",
+					title: line,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-waiting",
+						size: 18
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "meta",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "title",
+						children: name
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "row-l2",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "lineage unsettled-line",
+						children: line
+					})
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "row-card",
+			hidden: !card.open,
+			role: "group",
+			"aria-label": "About " + name,
+			style: card.style,
+			...card.cardProps,
+			onClick: (e) => e.stopPropagation(),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rc-head",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-waiting",
+						size: 16
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rc-name",
+						children: name
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rc-tip",
+					children: line
+				}),
+				u.task && u.task !== name ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rc-line unsettled-task",
+					children: u.task
+				}) : null,
+				canHere ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "rc-line",
+					children: bothLine(u)
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "rc-state",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						className: "unsettled-here",
+						disabled: busy,
+						onClick: () => void startHere(),
+						children: busy ? "Starting…" : "Start it here"
+					}), err ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "rc-line",
+						role: "status",
+						children: err
+					}) : null]
+				})] }) : null
+			]
+		})]
+	});
+}
+//#endregion
 //#region node_modules/zustand/esm/vanilla/shallow.mjs
 var isIterable = (obj) => Symbol.iterator in obj;
 var hasIterableEntries = (value) => "entries" in value;
@@ -107705,134 +107987,6 @@ function StopPopover(props) {
 	});
 }
 //#endregion
-//#region src/components/sidebar/RowCard.tsx
-var ROW_CARD_DELAY = 600;
-var ROW_CARD_GRACE = 160;
-var GAP$2 = 8;
-var EDGE$1 = 8;
-function rowCardPlace(row, sidebarRight, card, vp) {
-	let left = (sidebarRight ?? row.right) + GAP$2;
-	if (left + card.width > vp.width - EDGE$1) left = Math.max(EDGE$1, Math.min(row.left, vp.width - EDGE$1 - card.width));
-	const top = Math.max(EDGE$1, Math.min(row.top, vp.height - EDGE$1 - card.height));
-	return {
-		left: Math.round(left),
-		top: Math.round(top)
-	};
-}
-function useRowCard(rowRef) {
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [pos, setPos] = (0, import_react.useState)(null);
-	const timer = (0, import_react.useRef)(null);
-	const overCard = (0, import_react.useRef)(false);
-	const overRow = (0, import_react.useRef)(false);
-	const cardEl = (0, import_react.useRef)(null);
-	const clear = () => {
-		if (timer.current) clearTimeout(timer.current);
-		timer.current = null;
-	};
-	const close = (0, import_react.useCallback)(() => {
-		clear();
-		setOpen(false);
-		setPos(null);
-	}, []);
-	const openSoon = () => {
-		clear();
-		timer.current = setTimeout(() => setOpen(true), ROW_CARD_DELAY);
-	};
-	const closeSoon = () => {
-		clear();
-		timer.current = setTimeout(() => {
-			if (!overCard.current && !overRow.current) {
-				setOpen(false);
-				setPos(null);
-			}
-		}, ROW_CARD_GRACE);
-	};
-	(0, import_react.useEffect)(() => () => clear(), []);
-	(0, import_react.useLayoutEffect)(() => {
-		if (!open) return;
-		const row = rowRef.current;
-		const el = cardEl.current;
-		if (!row || !el) return;
-		const r = row.getBoundingClientRect();
-		const side = row.closest("#sidebar")?.getBoundingClientRect().right ?? null;
-		setPos(rowCardPlace(r, side, {
-			width: el.offsetWidth,
-			height: el.offsetHeight
-		}, {
-			width: window.innerWidth,
-			height: window.innerHeight
-		}));
-	}, [open, rowRef]);
-	(0, import_react.useEffect)(() => {
-		if (!open) return;
-		const onKey = (e) => {
-			if (e.key === "Escape") close();
-		};
-		const onScroll = (e) => {
-			if (cardEl.current && e.target instanceof Node && cardEl.current.contains(e.target)) return;
-			close();
-		};
-		document.addEventListener("keydown", onKey);
-		window.addEventListener("scroll", onScroll, true);
-		window.addEventListener("blur", close);
-		return () => {
-			document.removeEventListener("keydown", onKey);
-			window.removeEventListener("scroll", onScroll, true);
-			window.removeEventListener("blur", close);
-		};
-	}, [open, close]);
-	return {
-		open,
-		style: pos ? {
-			left: pos.left,
-			top: pos.top
-		} : {
-			left: 0,
-			top: 0,
-			visibility: "hidden"
-		},
-		close,
-		rowProps: {
-			onPointerEnter: (e) => {
-				overRow.current = true;
-				if (e.pointerType === "touch") return;
-				if (open) clear();
-				else openSoon();
-			},
-			onPointerLeave: () => {
-				overRow.current = false;
-				closeSoon();
-			},
-			onPointerDown: (e) => {
-				if (cardEl.current?.contains(e.target)) return;
-				close();
-			}
-		},
-		cardProps: {
-			ref: (el) => {
-				cardEl.current = el;
-			},
-			onPointerEnter: () => {
-				overCard.current = true;
-				clear();
-			},
-			onPointerLeave: () => {
-				overCard.current = false;
-				closeSoon();
-			}
-		},
-		onRowFocus: (e) => {
-			if (e.target !== e.currentTarget) return;
-			if (e.target.matches?.(":focus-visible")) openSoon();
-		},
-		onRowBlur: (e) => {
-			if (e.currentTarget.contains(e.relatedTarget)) return;
-			if (!overRow.current && !overCard.current) close();
-		}
-	};
-}
-//#endregion
 //#region src/components/sidebar/rowLinks.ts
 function rowLinks(f) {
 	if (f.ending) return [];
@@ -113687,6 +113841,7 @@ function Sidebar({ onOpenChat }) {
 							renderRail(local.pinned),
 							!local.collapsed && renderLocal(),
 							quietLine(local),
+							!local.collapsed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UnsettledRows, {}),
 							grouped && remoteDevs.map((dev, di) => {
 								const devRows = byDev.get(dev.device) || [];
 								const dkey = dev.device;
@@ -173776,7 +173931,7 @@ function pairingStatusText(st) {
 function ticketRefreshDelayMs(expiresAt, nowS) {
 	return Math.max(5e3, Math.round((expiresAt - nowS - 55) * 1e3));
 }
-var nowS = () => Date.now() / 1e3;
+var nowS$1 = () => Date.now() / 1e3;
 function PhonePairing({ active, onChange }) {
 	const [st, setSt] = (0, import_react.useState)(null);
 	const [phones, setPhones] = (0, import_react.useState)([]);
@@ -173854,7 +174009,7 @@ function PhonePairing({ active, onChange }) {
 			}),
 			phones.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneList, {
 				phones,
-				now: nowS(),
+				now: nowS$1(),
 				inForce: !!st?.live,
 				onChanged: (next) => {
 					setPhones(next);
@@ -173981,6 +174136,194 @@ function PhoneList({ phones, now, inForce, onChanged }) {
 				})
 			})
 		}, p.id))]
+	});
+}
+//#endregion
+//#region src/api/phonePush.ts
+var getPushStatus = () => api("/api/mobile/push");
+var sendPushTest = (phoneId) => api("/api/mobile/push/test", { json: { phone_id: phoneId } });
+function testResultWords(r, err) {
+	if (err) return err;
+	if (!r) return "";
+	if (r.ok) return "Sent. Look at your phone.";
+	return r.problem || "It didn't go.";
+}
+function pushStateLine(s) {
+	if (!s) return "";
+	if (!pushSetUp(s)) return "Notifications to the app aren't set up yet";
+	if (!s.on) return "Off: nothing is sent to the app";
+	if (!s.relay_set) return s.relay_problem;
+	if (s.elsewhere) return s.elsewhere;
+	return "On: the app gets notifications even when it is closed";
+}
+function pushSetUp(s) {
+	return !!s && (s.relay_set || !!s.relay_problem);
+}
+function phonePushWords(p, rel, setUp = true) {
+	if (p.version_message) return {
+		help: "Not getting notifications",
+		note: VERSION_MESSAGE
+	};
+	if (!setUp) return {
+		help: "",
+		note: ""
+	};
+	return {
+		help: p.last_ok_at ? "Last notification sent " + rel(p.last_ok_at) : p.push ? "No notification sent yet" : "Not getting notifications",
+		note: p.last_problem
+	};
+}
+var VERSION_MESSAGE = "This phone and this computer use different versions of MindFlock's notification code. Update the older one, then pair again to get notifications.";
+var RELAY_SEES_TITLE = "What the push relay sees";
+var RELAY_SEES = "Apple delivers notifications to an iPhone app only from a server that holds the app maker's key, and your computer cannot hold it. So MindFlock runs one small push relay between your computer and Apple. When you pair your phone, your computer and your phone make a key that only the two of them have. Your computer locks each notification with that key; the relay hands the locked note to Apple, and only your phone and your computer can open it. The relay never sees a session name, a headline, code, or anything else you or your agents wrote. It keeps your phone's push addresses from Apple (with a random label for each Live Activity), whether the app is a test build, a check value that lets it recognise calls from your computer (your key cannot be worked out from it), and when these were registered and last used. For each notification it sees the kind of card (such as \"asks you\" or \"ready to review\"), the time, and the locked note's size, rounded up to one of four sizes; for a Live Activity, whether it starts, updates or ends, and the size of each locked part, rounded up to one of three sizes. Its log has one line for each call: which call it was, the kind of card, the result, how long it took and the time, with no internet address, push address, label or check value, so no line points to your phone; the relay deletes its log files after 14 days. Like any server, it sees the internet address your computer and phone call from: it uses it only to limit how often one address can call and how many of its calls run at once, and to notice a proxy that is set up wrong; it never writes it down, and forgets it about an hour after its last call, or about a day after a phone last registered from it. Apple sees what the relay sends it. Your answers go straight from your phone to your computer, never through the relay. A push address is deleted when Apple says it no longer works, and at the latest after 30 days without use. The relay's code is published, so you can read it or run your own.";
+//#endregion
+//#region src/components/settings/screens/PhonePush.tsx
+function appPhones(status, paired) {
+	const rows = status?.phones || [];
+	if (!paired) return rows;
+	const app = new Set(paired.filter((p) => p.kind === "app").map((p) => p.id));
+	return rows.filter((r) => app.has(r.phone_id));
+}
+function testBlocked(status, p) {
+	if (!status || !pushSetUp(status)) return "Works once notifications to the app are set up";
+	if (!status.on) return "Notifications to the app are off";
+	if (!status.relay_set) return status.relay_problem;
+	if (status.elsewhere) return status.elsewhere;
+	if (!p.push) return p.last_problem || "This phone was paired without notifications";
+	return "";
+}
+var PUSH_MORE_SUMMARY = "The push relay's address, and what the relay sees";
+var nowS = () => Date.now() / 1e3;
+function PhonePush({ active }) {
+	const { get, saveField } = useSettings();
+	const [status, setStatus] = (0, import_react.useState)(null);
+	const [paired, setPaired] = (0, import_react.useState)(null);
+	const [failed, setFailed] = (0, import_react.useState)(false);
+	const load = (0, import_react.useCallback)(async () => {
+		try {
+			setStatus(await getPushStatus());
+			setFailed(false);
+		} catch {
+			setFailed(true);
+		}
+		try {
+			setPaired((await listPhones()).phones || []);
+		} catch {
+			setPaired(null);
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (active) load();
+	}, [active, load]);
+	const saved = String(get("notifications", "app_push_relay") ?? "");
+	const [relay, setRelay] = (0, import_react.useState)(saved);
+	(0, import_react.useEffect)(() => setRelay(saved), [saved]);
+	const commitRelay = async () => {
+		if (relay.trim() === saved) return;
+		await saveField("notifications", "app_push_relay", relay.trim());
+		load();
+	};
+	const phones = appPhones(status, paired);
+	const line = failed ? "Couldn't read whether notifications to the app are on" : pushStateLine(status) || "Checking…";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		id: "phone-push-card",
+		title: "Notifications to the app",
+		more: {
+			summary: PUSH_MORE_SUMMARY,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "phone-push-relay",
+				setting: "notifications.app_push_relay",
+				label: "Push relay address",
+				help: status?.relay_problem || "Notifications to the app go through it. Empty: nothing is sent",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+					id: "phone-push-relay-field",
+					className: "set-text",
+					value: relay,
+					autoComplete: "off",
+					spellCheck: false,
+					placeholder: "none set",
+					onChange: setRelay,
+					onBlur: () => void commitRelay(),
+					onKeyDown: (e) => e.key === "Enter" && e.target.blur()
+				})
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "phone-push-sees",
+				id: "phone-push-sees",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "phone-push-sees-title",
+					children: RELAY_SEES_TITLE
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: RELAY_SEES })]
+			})] })
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "phone-push",
+				setting: "notifications.app_push",
+				label: "Notifications to the MindFlock app",
+				help: line,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+					id: "phone-push-toggle",
+					checked: !!status?.on,
+					disabled: !status,
+					onChange: async (want) => {
+						await saveField("notifications", "app_push", want);
+						load();
+					}
+				})
+			}),
+			status && !phones.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "phone-push-none",
+				label: "No iPhone with the app is paired yet",
+				help: "Pair one with the QR above, from the MindFlock app"
+			}) : null,
+			phones.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneRow, {
+				phone: p,
+				status,
+				onTested: load
+			}, p.phone_id))
+		]
+	});
+}
+function PhoneRow({ phone, status, onTested }) {
+	const [testing, setTesting] = (0, import_react.useState)(false);
+	const [result, setResult] = (0, import_react.useState)(null);
+	const [err, setErr] = (0, import_react.useState)("");
+	const blocked = testBlocked(status, phone);
+	const words = testResultWords(result, err);
+	const { help, note } = phonePushWords(phone, (ts) => lastSeenText(ts, nowS()), pushSetUp(status));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "phone-push-phone",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id: "phone-push-" + phone.phone_id,
+			label: phone.name || "iPhone",
+			help: help || void 0,
+			children: [words ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "phone-push-result" + (result?.ok ? " is-ok" : ""),
+				role: "status",
+				children: words
+			}) : null, phone.push ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				className: "phone-push-test",
+				disabled: testing || !!blocked,
+				title: blocked || "One harmless notification to this phone",
+				onClick: async () => {
+					setTesting(true);
+					setResult(null);
+					setErr("");
+					try {
+						setResult(await sendPushTest(phone.phone_id));
+					} catch (e) {
+						setErr(e.message || "It didn't go.");
+					}
+					setTesting(false);
+					onTested();
+				},
+				children: testing ? "Sending…" : "Send a test"
+			}) : null]
+		}), note ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "set-hint phone-push-note",
+			children: note
+		}) : null]
 	});
 }
 //#endregion
@@ -174462,6 +174805,7 @@ function Mobile(p) {
 			active: p.active,
 			onChange: load
 		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhonePush, { active: p.active }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "set-hint voice-moved",
 			id: "mobile-voice",
@@ -179332,6 +179676,28 @@ var CHANNELS = [{
 	id: "phone",
 	label: "Phone"
 }];
+var APP_CHANNEL = {
+	id: "app",
+	label: "iPhone app"
+};
+function matrixChannels(withApp) {
+	return withApp ? [...CHANNELS, APP_CHANNEL] : CHANNELS;
+}
+function showAppColumn(phones, push) {
+	if ((phones || []).some((p) => p && p.kind === "app")) return true;
+	return !!(push && (push.relay_set || push.relay_problem));
+}
+var NO_RULE_LINE = "No switch here; the iPhone app gets these while on: " + [...new Set([
+	["setup", "setup"],
+	["ship", "ship"],
+	["ready_for_pr", "ready for a PR"],
+	["branch_moved", "branch moved"],
+	["checks", "checks"],
+	["pr_checks", "checks"],
+	["share_history", "shared history"],
+	["memory_move", "moves"],
+	["device_takes", "moves"]
+].map(([, w]) => w))].join(", ") + ".";
 var NOTIFY_GROUPS = [
 	{
 		id: "sessions",
@@ -179390,6 +179756,7 @@ function ruleCopy(rule) {
 	};
 }
 function ruleOnFor(rule, channel) {
+	if (channel === "app") return rule.app !== false;
 	return channel === "phone" ? rule.phone !== false : rule.enabled !== false;
 }
 function groupRules(rules, labels = {}) {
@@ -179419,7 +179786,7 @@ function partialWords(c) {
 	return `${c.on} of ${c.total}`;
 }
 function cellLabel(group, channel, c) {
-	return `${group} on ${CHANNELS.find((x) => x.id === channel)?.label || channel}: ${c.state === "partial" ? partialWords(c) + " on" : c.state === "on" ? "on" : "off"}`;
+	return `${group} on ${matrixChannels(true).find((x) => x.id === channel)?.label || channel}: ${c.state === "partial" ? partialWords(c) + " on" : c.state === "on" ? "on" : "off"}`;
 }
 function nextCellValue(c) {
 	return c.state !== "on";
@@ -179427,11 +179794,12 @@ function nextCellValue(c) {
 function ruleDefault(rule) {
 	return rule.default_on === false ? "off" : "on";
 }
-function ruleChanged(rule) {
+function ruleChanged(rule, withApp = false) {
 	const d = rule.default_on !== false;
-	return ruleOnFor(rule, "computer") !== d || ruleOnFor(rule, "phone") !== d;
+	return matrixChannels(withApp).some((c) => ruleOnFor(rule, c.id) !== d);
 }
-function channelOffWhy(channel, computerState, phoneOn) {
+function channelOffWhy(channel, computerState, phoneOn, appOn = null) {
+	if (channel === "app") return appOn === false ? "Notifications to the iPhone app are off. Set them up to use this column." : "";
 	if (channel === "phone") return phoneOn === false ? "Phone alerts are off. Set them up to use this column." : "";
 	return computerState === "on" ? "" : "Alerts on this computer are off. Set them up to use this column.";
 }
@@ -179507,6 +179875,19 @@ function Notifications({ gotoScreen }) {
 			live = false;
 		};
 	}, [notePhone]);
+	const [appPhones, setAppPhones] = (0, import_react.useState)(null);
+	const [push, setPush] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		listPhones().then((r) => live && setAppPhones(r.phones || [])).catch(() => live && setAppPhones([]));
+		getPushStatus().then((r) => live && setPush(r)).catch(() => live && setPush(null));
+		return () => {
+			live = false;
+		};
+	}, []);
+	const withApp = showAppColumn(appPhones, push);
+	const channels = matrixChannels(withApp);
+	const appOn = push ? push.on && push.relay_set : null;
 	(0, import_react.useEffect)(() => {
 		const paint = () => setState(notifState());
 		document.addEventListener("mf-notify-state", paint);
@@ -179550,8 +179931,12 @@ function Notifications({ gotoScreen }) {
 		if (state === "off") turnComputer(true);
 		else revealInSettings("#notif-browser-row");
 	};
-	const whyOff = (ch) => channelOffWhy(ch, state, phoneOn);
-	const setUp = (ch) => ch === "phone" ? showPhone() : setUpComputer();
+	const whyOff = (ch) => channelOffWhy(ch, state, phoneOn, appOn);
+	const setUpApp = () => {
+		gotoScreen("mobile");
+		revealInSettings("#phone-push");
+	};
+	const setUp = (ch) => ch === "phone" ? showPhone() : ch === "app" ? setUpApp() : setUpComputer();
 	if (drill === "phone") return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "notif-drill",
 		"data-drill": "phone",
@@ -179568,75 +179953,86 @@ function Notifications({ gotoScreen }) {
 			group: drilled,
 			whyOff,
 			onSetUp: setUp,
-			gotoScreen
+			gotoScreen,
+			channels
 		})]
 	});
 	const status = state === "unsupported" ? notifApi()?.unavailableReason || (window.isSecureContext ? "This browser can't show notifications" : "Needs a secure address (HTTPS or localhost)") : state === "blocked" ? "Blocked for this site. Allow it in the browser's site settings" : state === "on" ? "On: alerts pop up here, even with MindFlock in the background" : "Off: turn on to get pop-up alerts on this computer";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title: "Where alerts go",
-		id: "notif-channels",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "notif-bell",
-				label: "The bell",
-				help: "Lists everything, always",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "notif-always",
-					children: "Always on"
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "notif-browser-row",
-				setting: "browser.desktop_alerts",
-				label: "This computer",
-				help: status,
-				chips: ["This browser"],
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
-					id: "notif-browser-toggle",
-					checked: state === "on",
-					disabled: !usable,
-					onChange: (on) => void turnComputer(on)
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "notif-phone-row",
-				setting: "notifications.ntfy_enabled",
-				label: "Your phone",
-				help: phoneOn ? "On: pushes through ntfy" + (phoneTopic ? " · topic " + phoneTopic : "") : "Pushes through the free ntfy app, even with MindFlock closed",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-					size: "sm",
-					variant: "quiet",
-					id: "notif-phone-setup",
-					onClick: showPhone,
-					children: [phoneOn ? "Change" : "Set up…", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "chev-r",
-						size: 12
-					})]
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskPopupRow, {})
-		]
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "What sends one",
-		sub: BELL_LINE,
-		id: "notif-rules-list",
-		more: {
-			summary: MORE_SUMMARY,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProseQuestionsRow, {}), policies.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PolicyRow, { policy: p }, p.id))] })
-		},
-		children: rulesError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-			label: "Couldn't load the alert list",
-			help: "Close Settings and open it again"
-		}) : groups === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Loading…" }) : !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "No alerts to choose from" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ColumnHead, {
-			first: "Group",
-			whyOff,
-			onSetUp: setUp
-		}), groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupRow, {
-			group: g,
-			whyOff,
-			onOpen: () => open(g.id)
-		}, g.id))] })
-	})] });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+			title: "Where alerts go",
+			id: "notif-channels",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					id: "notif-bell",
+					label: "The bell",
+					help: "Lists everything, always",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "notif-always",
+						children: "Always on"
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					id: "notif-browser-row",
+					setting: "browser.desktop_alerts",
+					label: "This computer",
+					help: status,
+					chips: ["This browser"],
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+						id: "notif-browser-toggle",
+						checked: state === "on",
+						disabled: !usable,
+						onChange: (on) => void turnComputer(on)
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					id: "notif-phone-row",
+					setting: "notifications.ntfy_enabled",
+					label: "Your phone",
+					help: phoneOn ? "On: pushes through ntfy" + (phoneTopic ? " · topic " + phoneTopic : "") : "Pushes through the free ntfy app, even with MindFlock closed",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						size: "sm",
+						variant: "quiet",
+						id: "notif-phone-setup",
+						onClick: showPhone,
+						children: [phoneOn ? "Change" : "Set up…", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "chev-r",
+							size: 12
+						})]
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AskPopupRow, {})
+			]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			title: "What sends one",
+			sub: BELL_LINE,
+			id: "notif-rules-list",
+			more: {
+				summary: MORE_SUMMARY,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProseQuestionsRow, {}), policies.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PolicyRow, { policy: p }, p.id))] })
+			},
+			children: rulesError ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Couldn't load the alert list",
+				help: "Close Settings and open it again"
+			}) : groups === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Loading…" }) : !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "No alerts to choose from" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ColumnHead, {
+				first: "Group",
+				whyOff,
+				onSetUp: setUp,
+				channels
+			}), groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupRow, {
+				group: g,
+				whyOff,
+				onOpen: () => open(g.id),
+				channels
+			}, g.id))] })
+		}),
+		withApp && groups?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "set-hint",
+			id: "notif-app-norule",
+			children: NO_RULE_LINE
+		}) : null
+	] });
 }
 function BackTo({ onBack }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -179649,14 +180045,18 @@ function BackTo({ onBack }) {
 		children: "Notifications"
 	});
 }
-function ColumnHead({ first, whyOff, onSetUp }) {
+function locked(ch, whyOff) {
+	return ch !== "app" && !!whyOff(ch);
+}
+var appCols = (channels) => channels.length > 2 ? " has-app" : "";
+function ColumnHead({ first, whyOff, onSetUp, channels = CHANNELS }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "notif-mx-head",
+		className: "notif-mx-head" + appCols(channels),
 		role: "presentation",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "notif-mx-first",
 			children: first
-		}), CHANNELS.map((c) => {
+		}), channels.map((c) => {
 			const why = whyOff(c.id);
 			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "notif-mx-col" + (why ? " is-off" : ""),
@@ -179674,11 +180074,11 @@ function ColumnHead({ first, whyOff, onSetUp }) {
 		})]
 	});
 }
-function GroupRow({ group, whyOff, onOpen }) {
+function GroupRow({ group, whyOff, onOpen, channels = CHANNELS }) {
 	const [busy, setBusy] = (0, import_react.useState)("");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "notifications.group." + group.id,
-		className: "notif-mx-row",
+		className: "notif-mx-row" + appCols(channels),
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 			type: "button",
 			className: "notif-mx-open",
@@ -179697,7 +180097,7 @@ function GroupRow({ group, whyOff, onOpen }) {
 			]
 		}),
 		help: group.help,
-		children: CHANNELS.map((c) => {
+		children: channels.map((c) => {
 			const cell = cellState(group.rules, c.id);
 			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "notif-mx-cell",
@@ -179706,7 +180106,7 @@ function GroupRow({ group, whyOff, onOpen }) {
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
 					checked: cell.state === "on",
 					className: cell.state === "partial" ? "notif-mixed" : void 0,
-					disabled: !!whyOff(c.id) || busy === c.id,
+					disabled: locked(c.id, whyOff) || busy === c.id,
 					label: cellLabel(group.title, c.id, cell),
 					onChange: async () => {
 						const want = nextCellValue(cell);
@@ -179726,7 +180126,7 @@ function GroupRow({ group, whyOff, onOpen }) {
 		})
 	});
 }
-function GroupDrill({ group, whyOff, onSetUp, gotoScreen }) {
+function GroupDrill({ group, whyOff, onSetUp, gotoScreen, channels = CHANNELS }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 		title: group.title,
 		sub: group.help,
@@ -179750,27 +180150,29 @@ function GroupDrill({ group, whyOff, onSetUp, gotoScreen }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ColumnHead, {
 				first: "Event",
 				whyOff,
-				onSetUp
+				onSetUp,
+				channels
 			}),
 			group.rules.map((rule) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RuleRow, {
 				rule,
-				whyOff
+				whyOff,
+				channels
 			}, rule.id))
 		]
 	});
 }
-function RuleRow({ rule, whyOff }) {
+function RuleRow({ rule, whyOff, channels }) {
 	const { label, desc } = ruleCopy(rule);
 	const rowId = RULE_ROW + rule.id;
 	const help = rule.id === "needs_input" ? [desc, NEEDS_INPUT_EXTRA].filter(Boolean).join(" ") : desc;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: rowId,
-		className: "notif-mx-row",
+		className: "notif-mx-row" + appCols(channels),
 		label,
 		help,
 		default: ruleDefault(rule),
-		chips: ruleChanged(rule) ? ["changed"] : void 0,
-		children: CHANNELS.map((c) => {
+		chips: ruleChanged(rule, channels.length > 2) ? ["changed"] : void 0,
+		children: channels.map((c) => {
 			const on = ruleOnFor(rule, c.id);
 			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "notif-mx-cell",
@@ -179778,7 +180180,7 @@ function RuleRow({ rule, whyOff }) {
 				"data-rule": rule.id,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
 					checked: on,
-					disabled: !!whyOff(c.id),
+					disabled: locked(c.id, whyOff),
 					label: label + " on " + c.label,
 					onChange: (want) => {
 						const row = document.getElementById(rowId);

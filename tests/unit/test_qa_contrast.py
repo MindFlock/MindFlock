@@ -2,8 +2,7 @@
 tokens the app ships (T-120, SPEC §15.1).
 
 The check must fail when a pair falls under its floor, must not let a new
-failure hide behind the open list, and the fixes the open list names must be
-enough to bring every theme to zero.
+failure hide behind the open list, and every theme must pass.
 """
 
 from __future__ import annotations
@@ -165,36 +164,9 @@ def test_the_open_list_does_not_hide_a_new_pair_in_an_open_look():
     assert any(p.fg == "--muted" for p in new)
 
 
-# --- the open list's fixes are enough ----------------------------------------
+# --- nothing is left open -----------------------------------------------------
 
 
-def test_the_fixes_the_open_list_names_bring_every_theme_to_zero():
-    tokens = qa.TOKENS_CSS.read_text().replace(
-        "--float: color-mix(in srgb, var(--panel-2) 94%, var(--text));",
-        "--float: color-mix(in srgb, var(--panel-2) 96%, var(--text));",
-    )
-    theme = qa.THEME_CSS.read_text()
-    if "--topbar-ring" not in theme:
-        theme = re.sub(
-            r"(--topbar-bg: [^;]+;)", r"\1 --topbar-ring: var(--topbar-text);", theme
-        )
-    theme = theme.replace(
-        "--bg: #e7eaee; --panel: #f0f1f4;",
-        "--bg: #eef0f2; --panel: #f5f6f8;",
-    )
-    for surface, old, new in [
-        ("quetzal", "#d1e6d7", "#d5e8da"),
-        ("gouldian", "#cae6e5", "#cee8e7"),
-        ("mallard", "#d0e6d9", "#d4e8dc"),
-        ("mandarin", "#d0e6d9", "#d4e8dc"),
-        ("bluejay", "#eef4ff", "#f6faff"),
-    ]:
-        block = re.search(
-            rf'html\[data-surface="{surface}"\] \{{[^}}]*\}}', theme
-        ).group(0)
-        theme = theme.replace(
-            block, block.replace(f"--topbar-muted: {old};", f"--topbar-muted: {new};")
-        )
-    fixed = qa.run(qa.load(tokens=tokens, theme=theme))
-    left = qa.failures(fixed)
+def test_every_theme_passes():
+    left = qa.failures(qa.run(qa.load()))
     assert left == [], "\n".join(qa._row(p) for p in left)

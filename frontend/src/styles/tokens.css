@@ -116,7 +116,7 @@
        --sel           the selection tint (one of the accent's four places)
        --scrim         under dialogs, with --scrim-blur as a backdrop blur
        --shadow-float  floating surfaces only */
-  --float: color-mix(in srgb, var(--panel-2) 94%, var(--text));
+  --float: color-mix(in srgb, var(--panel-2) 96%, var(--text));
   --dialog: var(--float);
   --hair: color-mix(in srgb, var(--border) 75%, transparent);
   --hover: color-mix(in srgb, var(--text) 6%, transparent);
