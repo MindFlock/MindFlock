@@ -159,8 +159,9 @@ new session. If this computer is short of memory when that happens, the
 session may start on another of your computers, with its route. The other
 computer must:
 
-- have **Takes sessions when another runs short** switched on (bottom bar ›
-  the computers item, or Settings › Your computers),
+- take sessions: you said Yes when Needs you asked "Can it take sessions
+  when this computer runs low on memory?", or ticked it in Settings › Your
+  computers › When this computer runs short › **Move them to**,
 - have the project checked out,
 - have room.
 

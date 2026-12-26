@@ -186,8 +186,10 @@ It does none of these:
   limits. A 0.24 setting of "auto", which did nothing in 0.24, is read as
   **Ask me**.
 - **No session moves to another computer**, and no computer is set to take
-  sessions from this one. You switch that on yourself, per computer: bottom
-  bar › the computers item › **Takes sessions when another runs short**.
+  sessions from this one. Needs you asks once for each computer you linked:
+  "Can mac-mini take sessions when this computer runs low on memory?" Only a
+  Yes turns it on. You can change it later in Settings › Your computers ›
+  When this computer runs short › **Move them to**.
 - **No new notification.** "Work ready to check" stays off for you. It is on
   only for new installs.
 - **No birds appear on the Canvas.** Birds on the Canvas stays off unless you
