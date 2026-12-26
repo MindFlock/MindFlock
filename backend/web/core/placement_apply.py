@@ -244,7 +244,7 @@ async def place_create(
             decision,
             here=True,
             device="",
-            reason="Auto → this device: %s %s" % (decision.get("label"), _NEVER_SAW),
+            reason="Auto → this computer: %s %s" % (decision.get("label"), _NEVER_SAW),
             fell_back=True,
         )
         _log.record("place", title, "", decision["reason"], fell_back=True)
@@ -638,7 +638,7 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
             "place",
             title,
             "",
-            "Auto → this device: %s %s (it waits here for room)"
+            "Auto → this computer: %s %s (it waits here for room)"
             % (decision.get("label"), _NEVER_SAW),
             fell_back=True,
             held=True,
@@ -904,7 +904,7 @@ def _sentence(rec: Dict[str, Any]) -> str:
         return "It could not start here: %s" % (rec.get("error") or "it was refused")
     if rec.get("state") == "here":
         return "Not started yet: MindFlock restarted while starting it here"
-    out = WAITING % (rec.get("label") or rec.get("device") or "that device")
+    out = WAITING % (rec.get("label") or rec.get("device") or "that computer")
     trouble = _DEVICE_TROUBLE.get(str(rec.get("device") or ""))
     return "%s. %s" % (out, trouble) if trouble else out
 
@@ -1326,7 +1326,7 @@ async def _run_here(rec: Dict[str, Any], reason: str, *, cancel_owed: bool) -> d
         "place",
         local or str(rec.get("task") or ""),
         "",
-        "Auto → this device: %s" % reason
+        "Auto → this computer: %s" % reason
         + (
             ""
             if status < 400
@@ -1419,7 +1419,7 @@ async def _settle_owed(rec: Dict[str, Any]) -> bool:
             "place",
             str(rec.get("local_title") or rec.get("task") or ""),
             "",
-            "Auto → this device: %s never started it; its late start there is "
+            "Auto → this computer: %s never started it; its late start there is "
             "cancelled" % label,
             held=rec.get("how") == "held",
         )
@@ -1502,7 +1502,7 @@ async def start_here(rid: str) -> Tuple[int, dict]:
                 "error": "a session sent from here runs here already",
                 "code": "send",
             }
-        label = rec.get("label") or rec.get("device") or "that device"
+        label = rec.get("label") or rec.get("device") or "that computer"
         got = await _run_here(
             rec,
             "you chose to start it here; %s is told to cancel it when it answers"
