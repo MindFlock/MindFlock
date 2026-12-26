@@ -58,6 +58,16 @@ describe("About this page: one card on each of the six views", () => {
     expect(narrow).toContain('data-icon="help"');
   });
 
+  it("at 1024 px and narrower the button is its icon alone, with its name kept", () => {
+    const css = code("components/help/help.css");
+    const rule = css.slice(css.indexOf("@media (max-width: 1024px)"));
+    expect(rule.startsWith("@media (max-width: 1024px)")).toBe(true);
+    expect(rule).toMatch(/#about-page-btn \.mf-bar-label \{\s*display: none;/);
+    const Item = spec().render;
+    const wide = renderToStaticMarkup(createElement(Item, { ctx: { view: "terminals", session: null }, folded: null, bar: "lower" }));
+    expect(wide).toContain('aria-label="About this page"');
+  });
+
   it("every card says the words table's three lines; Terminals adds the legend", () => {
     expect([...words.PAGE_IDS].sort()).toEqual(["incoming", "needs-you", "reports", "routes", "terminals", "your-list"]);
     for (const id of words.PAGE_IDS) {

@@ -183,7 +183,7 @@ export function AboutItem({ ctx, folded }: BarItemProps) {
           id="about-page-btn"
           data-tour="about-this-page"
           className={"mf-bar-btn" + (iconOnly ? " mf-bar-icononly" : "") + (open ? " is-active" : "")}
-          aria-label={iconOnly ? ABOUT_LABEL : undefined}
+          aria-label={ABOUT_LABEL}
           aria-haspopup="dialog"
           aria-expanded={!!open}
           data-bar-item={ABOUT_ITEM_ID}

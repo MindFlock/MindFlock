@@ -139,3 +139,17 @@
 .report-done code {
   font-size: var(--fs-xs);
 }
+
+/* T-181: at 1024 px and narrower the button is its icon alone, even when the
+ * bar has room (the fold drops it sooner when room runs out). The card still
+ * opens; the words stay in the tooltip and the accessible name. */
+@media (max-width: 1024px) {
+  #about-page-btn {
+    width: var(--button-h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  #about-page-btn .mf-bar-label {
+    display: none;
+  }
+}
