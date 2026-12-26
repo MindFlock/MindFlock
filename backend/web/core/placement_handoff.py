@@ -2207,6 +2207,7 @@ STAYS_WORDS = {
     "switching": "its account is being switched",
     "watched": "it's the one you're looking at",
     "pinned": "you pinned it",
+    "move_asked": "you asked to move it",
     "boot_asleep": "asleep since the computer was turned off",
     "too_much_waiting": "too much waiting for it to carry",
     "target_refused": "that device can't take it by itself",
@@ -2401,6 +2402,11 @@ def checks(
             "%s's repository is pinned to this device (Settings → Your devices → Placement)"
             % title,
         )
+    # "Never move this one" (core.move_wait): no move of any kind; and an
+    # automatic one leaves a session a person already asked to move.
+    from backend.web.core import move_wait as _move_wait
+
+    _move_wait.refuse(title, inst, auto=auto)
     own = _own_folder(inst)
     if auto:
         _never_by_itself(inst, title, own, unknown, dorm)
