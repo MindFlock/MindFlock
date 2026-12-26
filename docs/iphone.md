@@ -2,10 +2,32 @@
 
 The MindFlock iPhone app shows your computer's phone page (`/m`) in a native
 shell: scan the code on **Settings › Your phone** and you are on Needs you.
-It adds what a browser tab can't: several computers in one app, a scanner,
-haptics and, in later builds, notifications and the Lock Screen. The source
-is `ios/` ([ios/README.md](../ios/README.md) says how to build it); the
-contract between the app and the page is [ios-bridge.md](ios-bridge.md).
+It adds what a browser tab can't: a scanner, a sign-in of its own for each
+iPhone, notifications you answer from the Lock Screen, Face ID, an honest
+"Can't reach" screen, widgets, a Live Activity, sharing, Siri and several
+computers in one app. The source is `ios/` ([ios/README.md](../ios/README.md)
+says how to build it); the contract between the app and the page is
+[ios-bridge.md](ios-bridge.md). The App Store files are in
+[ios/APP-STORE.md](../ios/APP-STORE.md), the privacy policy in
+[ios-privacy.md](ios-privacy.md).
+
+## What you need
+
+- **MindFlock 1.0 or later running on your computer** (Mac, Windows or
+  Linux), with phone sign-ins on (Settings › Your phone). There is no
+  MindFlock cloud: without your computer the app has nothing to show but the
+  demo.
+- **Tailscale on the computer and on the iPhone**, signed in to the same
+  account, and **Make reachable** on the computer (Settings › Your computers),
+  which gives it an https name (`tailscale serve`).
+- iOS 17 or later; following a session on the Lock Screen needs iOS 17.2.
+
+The app sends its sign-in only to a computer's https address, and in 1.0 the
+only https address a computer has is its Tailscale name. So the iPhone needs
+Tailscale **at home too**, not only away from it: on the same Wi-Fi, a plain
+`http://` address connects but the app won't open it (see "isn't reachable
+over https yet" below). Reaching a computer without Tailscale is the release
+after 1.0 (OD-71).
 
 ## Connecting a computer
 
@@ -38,11 +60,6 @@ keeps the push secret; a pasted link and a link opened from elsewhere connect
 without notifications, and the app says so. The secret is used once, to prove
 the notification keys, and then thrown away; it never leaves the phone.
 
-> The computer's `/pair` page and its code do not yet carry the third part:
-> that is the server's side of contract version 3 (T-151 follow-up). Until
-> then every pairing connects without notifications, as with an older
-> computer.
-
 ### An older computer
 
 A computer whose MindFlock predates notifications (no `push_contract` in its
@@ -59,8 +76,70 @@ switch. A link in one computer's page to another connected computer switches
 natively. Scanning a computer you already have replaces the old connection
 and signs the old one out.
 
-Swipe a row to **Sign out**: the computer forgets this iPhone, and the app
-deletes its keys. To connect again, scan its code.
+Swipe a row to **Sign out**: see [Signing a phone out](#signing-a-phone-out).
+
+## Signing a phone out
+
+**From the iPhone:** Computers › swipe the computer › **Sign out** (or press
+and hold › *Sign this iPhone out*), then confirm "Sign this iPhone out of
+<computer>?". In that order the app:
+
+1. hands the sign-in back to the computer (`POST /api/mobile/phones/<id>/revoke`,
+   over an address the computer has just proved is its own);
+2. asks the push relay to delete this pairing's push addresses, and keeps
+   asking at each launch until the relay says done; this pairing never
+   registers again;
+3. deletes the computer's sign-in and keys from the Keychain, its last-seen
+   summary and held text, and its numbers in the widgets.
+
+If the computer doesn't answer, the iPhone is still signed out on its side
+and says "Signed out on this iPhone. <computer> didn't answer, so sign this
+iPhone out there too, in Settings, Your phone."
+
+**From the computer:** Settings › Your phone lists each paired iPhone; signing
+one out there ends its sign-in at once. The iPhone learns it at its next call
+("This iPhone was signed out of <computer> from the computer") and deletes
+that computer's keys; notifications for it stop.
+
+**Deleting the app** cannot tell anyone: the computer keeps the iPhone in its
+list until you sign it out there, and the relay deletes the push addresses
+when Apple says they no longer work, at the latest after 30 days unused. A
+new install starts clean: it deletes anything an old install left in the
+Keychain (iOS keeps Keychain items across a reinstall), and you scan again.
+
+**Scanning a computer you already have** replaces the old pairing and signs
+the old one out.
+
+## What the relay sees
+
+Notifications need one small server run by MindFlock, the push relay,
+because Apple delivers a push only from a server holding the app maker's key.
+This paragraph is the relay's own account (its source is
+`relay/mindflock_relay/disclosure.py`), and the app shows it word for word in
+Computers › **About**:
+
+> Apple delivers notifications to an iPhone app only from a server that holds the app maker's key, and your computer cannot hold it. So MindFlock runs one small push relay between your computer and Apple. When you pair your phone, your computer and your phone make a key that only the two of them have. Your computer locks each notification with that key; the relay hands the locked note to Apple, and only your phone and your computer can open it. The relay never sees a session name, a headline, code, or anything else you or your agents wrote. It keeps your phone's push addresses from Apple (with a random label for each Live Activity), whether the app is a test build, a check value that lets it recognise calls from your computer (your key cannot be worked out from it), and when these were registered and last used. For each notification it sees the kind of card (such as "asks you" or "ready to review"), the time, and the locked note's size, rounded up to one of four sizes; for a Live Activity, whether it starts, updates or ends, and the size of each locked part, rounded up to one of three sizes. Its log has one line for each call: which call it was, the kind of card, the result, how long it took and the time, with no internet address, push address, label or check value, so no line points to your phone; the relay deletes its log files after 14 days. Like any server, it sees the internet address your computer and phone call from: it uses it only to limit how often one address can call and how many of its calls run at once, and to notice a proxy that is set up wrong; it never writes it down, and forgets it about an hour after its last call, or about a day after a phone last registered from it. Apple sees what the relay sends it. Your answers go straight from your phone to your computer, never through the relay. A push address is deleted when Apple says it no longer works, and at the latest after 30 days without use. The relay's code is published, so you can read it or run your own.
+
+What the phone itself sends the relay: Apple's push address for the app, the
+Live Activity start address (iOS 17.2+), whether it is a test build, and for a
+followed session the Live Activity's address under a random label; each call
+signed with the pairing's sender token, never the computer's sign-in
+(`ios/MindFlock/Notifications/PhoneRelay.swift`). A pasted link or an older
+computer pairs without notifications, and then the phone never calls the
+relay for that computer. The relay's full account, sentence by sentence with
+the code and test behind each, is
+[relay/WHAT-THE-RELAY-SEES.md](../relay/WHAT-THE-RELAY-SEES.md).
+
+The relay is not running yet (relay/OPERATIONS.md): until it is, a build
+pairs and works but gets no notifications.
+
+## About
+
+Computers › **About** (and *About MindFlock* on the first screen, before any
+pairing) shows the app's version, the privacy policy, and the paragraph
+above. The policy's address is `MF_PRIVACY_POLICY_URL` in
+`ios/Config/MindFlock.xcconfig`; while it is empty the row says "Not set in
+this build".
 
 ## What the app will load
 
@@ -318,7 +397,10 @@ cards to go through and six sessions. A band at the top of every demo screen
 says **DEMO · Demo flock · nothing here is real** with **Leave the demo**.
 Yes, No (a No asks for a note) and Dispatch change only the demo, and each
 says so ("Done in the demo: nothing was sent."). It needs no computer and no
-network, and nothing in it is stored. It is what Apple's reviewer uses.
+network, and nothing in it is stored. It is what Apple's reviewer uses:
+`ios/MindFlockUITests/ReviewerPathUITests` taps through it from a fresh
+install, as a reviewer would, and makes the App Store screenshots
+(`ios/scripts/app_store_shots.sh`).
 
 ### How the demo and the last-seen view are shown
 
@@ -330,7 +412,7 @@ load, and neither the demo nor the last-seen view opens a page.
 
 | You see | What to do |
 |---|---|
-| This iPhone can't reach <computer> yet | The computer is reached through Tailscale: install Tailscale on the iPhone, sign in with the same account, turn it on, then **Try again**. |
+| This iPhone can't reach <computer> yet | The computer is reached through Tailscale, at home too: install Tailscale on the iPhone, sign in with the same account as the computer, turn it on, then **Try again**. |
 | Can't reach <computer> | It may be asleep, or the iPhone is off its network. Wake it, then **Try again** (it tries by itself every 10 seconds), or use another computer. |
 | This iPhone is not on your Tailscale network | Open Tailscale on the iPhone and turn it on. |
 | No internet connection | Turn off Airplane Mode, or join a network. |
@@ -341,10 +423,89 @@ load, and neither the demo nor the last-seen view opens a page.
 | This computer doesn't take phone sign-ins | Turn on phone sign-ins in the computer's Settings › Your phone. |
 | This isn't the computer whose code you scanned | The answer came from a different MindFlock, so nothing was saved. Scan the code again, on your own network. |
 | The pairing was changed on the way | Something between the iPhone and the computer altered the notification keys, so nothing was saved. Scan again on your own network. |
-| <computer> isn't reachable over https yet | Turn on Make reachable on the computer (Settings, Your computers). |
+| <computer> isn't reachable over https yet | The app opens a computer only at its https (Tailscale) name. Turn on Make reachable on the computer (Settings, Your computers), and Tailscale on both. |
 | This iPhone was signed out of <computer> from the computer | Someone signed it out in the computer's Settings › Your phone. Scan its code to connect again. |
 | Notifications are off for this computer | The code was pasted or opened as a link, or the computer's MindFlock is older. Update it, then scan the code in the app. |
 | A widget shows **–** | The computer didn't send that number, or this iPhone hasn't reached it yet. Open MindFlock. |
 | A widget's number is grey, with a clock | It is from the time shown. Open MindFlock to refresh it. |
 | No Follow on the Lock Screen | It needs iOS 17.2 or later, Live Activities on for MindFlock in Settings, and notifications set up with that computer. |
 | No word back from <computer> (sharing) | **Send again** is safe: the computer takes it once. With an older MindFlock, look at Dispatch on the computer first. |
+| Notifications stopped for one computer | Look in Computers: "No notifications" means it paired from a pasted link or an older MindFlock; scan its code in the app. If it was signed out on the computer, the app says so when it next reaches it. |
+
+### A checklist for "Can't reach"
+
+1. Is the computer awake, with MindFlock running? Open it there.
+2. Is Tailscale on, on the iPhone, signed in to the same account as the
+   computer? (The screen offers **Open Tailscale** when it can tell it is
+   off.)
+3. Does the computer have its https name? Settings › Your computers › Make
+   reachable on the computer.
+4. Was this iPhone signed out on the computer? The screen says so; scan the
+   code again.
+5. Still nothing: **Use <other computer>** if you have one, **Look at how
+   things were** for the last state, and type into Dispatch: it is held and
+   goes when the computer is back. A Yes or a No is never held.
+
+## For the owner: what only your Apple account can do
+
+In this order. Nothing below has been done; every file named is in the
+repository, ready. The App Store details (name candidates, export
+compliance, likely refusals, every blank) are in
+[ios/APP-STORE.md](../ios/APP-STORE.md).
+
+1. **Pick the store name (OD-75).** "MindFlock" is taken on the App Store.
+   Write the choice in `ios/fastlane/metadata/en-US/name.txt`.
+2. **Choose the bundle id** under a domain you control and write it in
+   `MF_BUNDLE_ID` (`ios/Config/MindFlock.xcconfig`; `ai.mindflock.app` is a
+   placeholder). The extensions follow it: `<id>.NotificationService`,
+   `<id>.Widgets`, `<id>.Share`.
+3. **Team id.** developer.apple.com › Membership: put it in an untracked
+   `ios/Config/Local.xcconfig` as `DEVELOPMENT_TEAM = …` and add
+   `#include? "Local.xcconfig"` at the end of `MindFlock.xcconfig` on your Mac
+   only (ios/README.md › Signing). Never commit it.
+4. **Register the identifiers** (Certificates, Identifiers & Profiles ›
+   Identifiers): the app id with **Push Notifications** and **App Groups**
+   (`group.<id>`) and Keychain sharing; `<id>.NotificationService`,
+   `<id>.Widgets` and `<id>.Share`, each with the same app group. The
+   entitlements are already in `ios/Config/*.entitlements`.
+5. **The push key and the relay.** Make an APNs key (Keys, team-scoped,
+   production), deploy the relay with it as relay/OPERATIONS.md says, turn
+   off the host's request logs (OPERATIONS.md §3), and put the relay's
+   address in `MF_PUSH_RELAY_URL`.
+6. **Publish the privacy policy.** Fill the blanks in
+   [ios-privacy.md](ios-privacy.md) (date, your name as seller, a contact, the
+   relay's host), publish that section on an https page, and put its address
+   in `MF_PRIVACY_POLICY_URL` and in
+   `ios/fastlane/metadata/en-US/privacy_url.txt`. A support page too
+   (`support_url.txt`).
+7. **Create the app record** in App Store Connect (My Apps › +): the name,
+   the bundle id, SKU, primary language English (U.S.). This is when you learn
+   whether the name is free.
+8. **Archive and upload a build.** In Xcode, signed in with your account:
+   Product › Archive (scheme MindFlock, Any iOS Device), then Distribute App
+   › App Store Connect. Check the exported entitlements say
+   `aps-environment = production` (or set `MF_APS_ENVIRONMENT = production`
+   first). The encryption question is answered by `ITSAppUsesNonExemptEncryption`
+   = NO in `ios/Config/Info.plist`: confirm it is right (ios/APP-STORE.md ›
+   Export compliance).
+9. **TestFlight, internal**: add yourself, install from TestFlight on your
+   iPhone, scan the code on your computer, and answer a card from a
+   notification while the phone is locked. Use `release_notes.txt` as "What to
+   Test".
+10. **TestFlight, external**: make a group, add testers, submit the build for
+    Beta App Review with the review notes
+    (`ios/fastlane/metadata/review_information/notes.txt`) and your contact
+    (`first_name.txt`, `last_name.txt`, `phone_number.txt`,
+    `email_address.txt`). The ticket's acceptance: an external tester installs,
+    pairs and answers a card from a notification.
+11. **App Privacy** (App Store Connect › App Privacy): answer as
+    [ios-privacy.md › App Privacy answers](ios-privacy.md#app-privacy-answers)
+    says, with the policy's address.
+12. **The listing**: paste each file of `ios/fastlane/metadata/en-US/` into
+    its field (subtitle, promotional text, description, keywords, support and
+    marketing URLs), `copyright.txt`, the categories, and the age rating
+    questionnaire. Upload `ios/fastlane/screenshots/en-US/6.9-inch_*.png` to
+    the large Dynamic Island slot and `6.3-inch_*.png` to the medium one.
+13. **Submit for review** when notifications are solid (OD-72): the same notes,
+    and a short screen recording with a real computer if you can (its link
+    goes on the last line of `notes.txt`).
