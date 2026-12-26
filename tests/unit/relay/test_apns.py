@@ -63,10 +63,14 @@ class Apple:
 
 
 def make(answers=None, clock=None):
+    """One fake clock drives the wall clock and the monotonic clock here."""
     key = throwaway_key()
     apple = Apple(answers)
     http = httpx.AsyncClient(transport=httpx.MockTransport(apple))
-    client = HttpApns(http, key, "KEYID12345", "TEAMID1234", clock=clock or Clock())
+    clock = clock or Clock()
+    client = HttpApns(
+        http, key, "KEYID12345", "TEAMID1234", clock=clock, monotonic=clock
+    )
     return client, apple, key
 
 

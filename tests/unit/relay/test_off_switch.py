@@ -18,10 +18,10 @@ async def test_off_makes_no_request_of_any_kind(
     before = len(recorder.requests)
     switch["on"] = False
     aid = new_activity_id()
-    assert await computer.send_card("k-permission", {"headline": "h"}) is Result.OFF
-    assert await computer.activity("start", aid, {}, {}) is Result.OFF
-    assert await computer.activity("update", aid, {}) is Result.OFF
-    assert await computer.unregister() is Result.OFF
+    assert await computer.send_card("k-permission", {"headline": "h"}) == Result.OFF
+    assert await computer.activity("start", aid, {}, {}) == Result.OFF
+    assert await computer.activity("update", aid, {}) == Result.OFF
+    assert await computer.unregister() == Result.OFF
     assert len(recorder.requests) == before and apple.sent == []
 
 
@@ -29,11 +29,11 @@ async def test_the_switch_is_read_at_every_call(
     phone, computer, recorder, switch, apple
 ):
     await phone.register(DEVICE)
-    assert await computer.send_card("k-review", {}) is Result.SENT
+    assert await computer.send_card("k-review", {}) == Result.SENT
     switch["on"] = False
-    assert await computer.send_card("k-review", {}) is Result.OFF
+    assert await computer.send_card("k-review", {}) == Result.OFF
     switch["on"] = True
-    assert await computer.send_card("k-review", {}) is Result.SENT
+    assert await computer.send_card("k-review", {}) == Result.SENT
     assert len(apple.sent) == 2
 
 
@@ -59,5 +59,5 @@ async def test_off_is_checked_before_any_sealing_or_network(keys):
         return 202, b""
 
     client = ComputerClient("https://relay.invalid", keys[0], post, lambda: False)
-    assert await client.send_card("k-review", {}) is Result.OFF
+    assert await client.send_card("k-review", {}) == Result.OFF
     assert calls == []

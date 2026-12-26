@@ -39,7 +39,10 @@ def prune(directory: str, keep_days: int, now: float) -> int:
     for name in names:
         m = NAME.fullmatch(name)
         if m and m.group(1) < oldest:
-            os.remove(os.path.join(directory, name))
+            try:
+                os.remove(os.path.join(directory, name))
+            except FileNotFoundError:
+                continue  # another prune (the hourly one, or a day's first line) got it
             removed += 1
     return removed
 

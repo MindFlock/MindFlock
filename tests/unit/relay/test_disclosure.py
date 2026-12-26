@@ -125,6 +125,7 @@ def world(tmp_path, monkeypatch):
         apple,
         store=store,
         clock=clock,
+        monotonic=clock,
         maintain_every=None,
     )
     keys = pair()
@@ -151,11 +152,11 @@ async def run_everything(w):
     assert await phone.register(DEVICE, la_start_token=START) == 200
     assert (
         await computer.send_card("k-permission", card(), badge=3, thread=SESSION)
-        is Result.SENT
+        == Result.SENT
     )
     assert (
         await computer.send_card("clear", {"card_id": "c_1", "session": SESSION})
-        is Result.SENT
+        == Result.SENT
     )
     aid = new_activity_id()
     state = {"session": SESSION, "step": HEADLINE, "code": CODE}
@@ -163,22 +164,22 @@ async def run_everything(w):
         await computer.activity(
             "start", aid, state, {"session": SESSION, "computer": COMPUTER_NAME}
         )
-        is Result.SENT
+        == Result.SENT
     )
     assert await phone.activity_token(aid, ACTIVITY_TOKEN) == 200
-    assert await computer.activity("update", aid, state) is Result.SENT
-    assert await computer.activity("end", aid, state) is Result.SENT
+    assert await computer.activity("update", aid, state) == Result.SENT
+    assert await computer.activity("end", aid, state) == Result.SENT
     # A careless client that puts plaintext in the request is refused, and the
     # refusal does not echo it. (Its own wire is not one the capture checks:
     # it is the careless client's request, not the reference client's.)
     careless = Recorder(w["app"], COMPUTER_IP)
-    status, body = await careless(
+    status, _, body = await careless(
         BASE + "/v1/send",
         {"authorization": f"Bearer {w['keys'][0].sender_token}"},
         json.dumps({"kind": "k-review", "c": "x", "session": SESSION}).encode(),
     )
     assert status == 400 and SESSION.encode() not in body
-    status, body = await careless(
+    status, _, body = await careless(
         BASE + "/v1/send",
         {"authorization": f"Bearer {w['keys'][0].sender_token}"},
         json.dumps({"kind": SESSION, "c": "x"}).encode(),
@@ -265,16 +266,32 @@ async def test_with_the_relays_logging_no_line_holds_an_address_or_token(world, 
 async def test_network_addresses_are_kept_only_scrambled_and_forgotten_in_an_hour(
     world,
 ):
+    """An hour after the last call, or a day after a phone registered from the
+    address: the per-source sign-up bucket keeps its entry until it is full
+    again, or forgetting it would hand back a burst (DECISIONS.md D13)."""
     w = world
     await run_everything(w)
     relay = w["relay"]
-    tables = (relay.per_source, relay.per_source_register, relay.per_registration)
-    for table in tables:
+    tables = (
+        relay.per_source,
+        relay.per_source_register,
+        relay.per_registration,
+        relay.per_address,
+        relay.per_registration_reserve,
+    )
+    for table in tables + (relay.per_source_new,):
         for key in table.keys():
             assert COMPUTER_IP.encode() not in key and PHONE_IP.encode() not in key
+            assert DEVICE.encode() not in key and bytes.fromhex(DEVICE) not in key
+    assert relay.in_flight == {}  # requests in progress: none once they end
+    assert len(relay.per_source_new) == 1  # the phone's address registered
     w["clock"].advance(relay.cfg.limits.forget_after)
     relay.maintain()
     assert all(len(t) == 0 for t in tables)
+    assert len(relay.per_source_new) == 1
+    w["clock"].advance(86400 - relay.cfg.limits.forget_after)
+    relay.maintain()
+    assert len(relay.per_source_new) == 0
     w["store"].close()
     for p in Path(w["db"]).parent.glob("relay.db*"):
         raw = p.read_bytes()
@@ -364,8 +381,12 @@ def test_numbers_in_the_paragraph_match_the_code():
     assert "one of four sizes" in text and len(e2e.NOTIFY_SIZES) == 4
     assert "one of three sizes" in text and len(e2e.ACTIVITY_SIZES) == 3
     assert set(e2e.ACTIVITY_SIZES) <= set(e2e.NOTIFY_SIZES)
-    assert "about an hour after the last call" in text and lim.forget_after == 3600
+    assert "about an hour after its last call" in text and lim.forget_after == 3600
     assert lim.sweep_every <= 60  # "about": forgotten within a minute of the hour
+    # The per-source sign-up bucket keeps its entry until it is full again.
+    assert "about a day after a phone last registered from it" in text
+    assert lim.source_new_registration_burst / lim.source_new_registration_rate == 86400
+    assert "how many of its calls run at once" in text and lim.source_in_flight == 8
     assert "30 days without use" in text and lim.registration_ttl == 30 * 86400
     assert lim.unproven_ttl <= lim.registration_ttl
     assert lim.activity_ttl <= lim.registration_ttl
