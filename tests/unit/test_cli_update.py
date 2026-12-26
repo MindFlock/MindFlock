@@ -58,6 +58,13 @@ class Fake:
 
 
 @pytest.fixture(autouse=True)
+def _own_machine(plain_linux):
+    """A plain Linux box: on WSL ``update`` also runs the drive repair
+    notice (``cli_update._wsl_drive_notice``), one more subprocess call that
+    the pinned install lines would count."""
+
+
+@pytest.fixture(autouse=True)
 def _no_process_scan(monkeypatch):
     """ "The server of this install" is whatever ``client.discover`` answers
     here: no test scans the machine's real processes or probes real ports."""
