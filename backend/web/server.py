@@ -728,6 +728,7 @@ from backend.web.core.queue_driver import (
     _human_at_keys,
     gate_full_reason as _queue_gate_full_reason,
     wait_why as _queue_wait_why,
+    wait_since as _queue_wait_since,
     _idle_settled,
     _limited_titles,
     _live_limit_reset,
@@ -2363,6 +2364,7 @@ def _queue_summary(title: str, queues: dict) -> dict:
         # "memory" while pausing new turns holds it (core.turn_pause).
         if _queue_wait_why(title):
             out["waits"] = _queue_wait_why(title)
+            out["waits_since"] = _queue_wait_since(title)
     # The newest send MindFlock could not confirm (core.send_outcome).
     out.update(_send_outcome.row_fields(title))
     return out
@@ -10094,6 +10096,9 @@ def _queue_state_json(title: str) -> dict:
         "waiting": _queue_gate_full_reason(title),
         # "memory" while pausing new turns holds it (core.turn_pause), else "".
         "waits": _queue_wait_why(title),
+        # When it began waiting (epoch, kept across a restart), else null:
+        # the screen counts "· 12 min" on by itself.
+        "waits_since": _queue_wait_since(title),
         # {"via", "at", "text"} of the newest send that was never seen in the
         # input box (core.send_outcome), or null.
         "unconfirmed": _send_outcome.row_fields(title).get("unconfirmed"),

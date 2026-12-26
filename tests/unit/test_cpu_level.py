@@ -195,7 +195,12 @@ def gate_world(monkeypatch):
 
 class TestStartsWait:
     def test_busy_with_memory_ok_holds_automatic_starts_for_cpu(self, gate_world):
-        now = 5000.0
+        # One clock: gate_auto and status read the real one. (A fake 5000 here
+        # and real time below read as 56 years of busy CPU, which no longer
+        # holds a start: starts wait at most PAUSE_MAX per busy stretch.)
+        import time
+
+        now = time.time()
         C._force("busy", since=now - 60)
         v = gate.decide("auto", now=now)
         assert v["decision"] == "wait" and v["why"] == "cpu"
@@ -223,6 +228,57 @@ class TestStartsWait:
         C._force("busy", since=0.0)
         v = gate.decide("auto", now=5000.0)
         assert v["decision"] == "wait" and v["why"] == "memory"
+
+    def test_starts_stop_waiting_for_cpu_after_10_minutes(self, gate_world):
+        C._force("busy", since=0.0)
+        first = C.STARTS_WAIT_AFTER  # the first start the CPU holds
+        assert gate.decide("auto", now=first)["why"] == "cpu"
+        assert gate.decide("auto", now=first + C.PAUSE_MAX - 1)["why"] == "cpu"
+        st = C.status(first + C.PAUSE_MAX - 1)["starts"]
+        assert st["since"] == first and st["spent"] is False
+        assert gate.decide("auto", now=first + C.PAUSE_MAX)["why"] != "cpu"
+        assert C.status(first + C.PAUSE_MAX)["starts"]["spent"] is True
+        # The same busy stretch never holds a start again.
+        for t in range(int(C.PAUSE_MAX), 7200, 300):
+            assert gate.decide("auto", now=first + t)["why"] != "cpu"
+        # Once it reads not busy, a new busy stretch holds starts again.
+        C._force("ok")
+        assert gate.decide("auto", now=9000.0)["why"] != "cpu"
+        C._force("busy", since=9010.0)
+        assert gate.decide("auto", now=9010.0 + C.STARTS_WAIT_AFTER)["why"] == "cpu"
+
+    def test_after_the_10_minutes_spacing_and_memory_still_hold(self, gate_world):
+        C._force("busy", since=0.0)
+        gate.decide("auto", now=100.0)
+        end = 100.0 + C.PAUSE_MAX
+        assert gate.decide("auto", now=end)["decision"] == "go"
+        # The next start keeps its distance from the last one: a release does
+        # not launch everything at once.
+        gate._LAST_AUTO["at"] = end
+        v = gate.decide("auto", now=end + 1)
+        assert v["decision"] == "wait" and v["why"] == "spacing"
+        # A start held for memory is not affected.
+        gate_world.memory("low", available=int(2.5 * GiB))
+        v = gate.decide("auto", now=end + 600)
+        assert v["decision"] == "wait" and v["why"] == "memory"
+
+    def test_the_10_minutes_count_across_a_restart(self, gate_world):
+        C._force("busy", since=0.0)
+        assert gate.decide("auto", now=100.0)["why"] == "cpu"
+        tp._reset_for_tests()  # a new process reads turn_pause.json
+        C._force("busy", since=400.0)  # still busy, counted anew by cpu_level
+        assert gate.decide("auto", now=100.0 + C.PAUSE_MAX - 1)["why"] == "cpu"
+        assert gate.decide("auto", now=100.0 + C.PAUSE_MAX)["why"] != "cpu"
+        # Spent survives a restart while the CPU stays busy...
+        tp._reset_for_tests()
+        C._force("busy", since=2000.0)
+        assert gate.decide("auto", now=2100.0)["why"] != "cpu"
+        # ...and a first reading that is not busy ends it.
+        tp._reset_for_tests()
+        C._force("ok")
+        gate.decide("auto", now=2200.0)
+        C._force("busy", since=2300.0)
+        assert gate.decide("auto", now=2300.0 + C.STARTS_WAIT_AFTER)["why"] == "cpu"
 
     def test_the_agent_facing_words(self):
         from backend.mcp import waiting

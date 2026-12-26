@@ -247,7 +247,8 @@ async def post_dismiss(pid: str, request: Request) -> JSONResponse:
     refused = _refusal(request)
     if refused is not None:
         return refused
-    return JSONResponse({"ok": _offload.dismiss(pid)})
+    # Off the loop: it reads the CPU level (core.cpu_level) and writes files.
+    return JSONResponse({"ok": await asyncio.to_thread(_offload.dismiss, pid)})
 
 
 def _sender_refusal(request: Request, title: str) -> "JSONResponse | None":

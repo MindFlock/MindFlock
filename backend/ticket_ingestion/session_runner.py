@@ -96,7 +96,10 @@ async def _wait_for_memory(what: str) -> None:
     start = time.monotonic()
     logged = 0.0
     while True:
-        why = _held_reason()
+        # Off the loop: the memory reading and the launch gate's verdict
+        # read /proc and tmux. (The executor, not asyncio.to_thread: tests
+        # stub to_thread to catch the instance creation it dispatches.)
+        why = await asyncio.get_running_loop().run_in_executor(None, _held_reason)
         if not why:
             return
         now = time.monotonic()

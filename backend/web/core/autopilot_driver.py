@@ -496,8 +496,10 @@ async def _autopilot_step(title: str) -> None:
     # held queue says why. The step clock stops as for a usage limit.
     from backend.web.core import turn_pause as _turn_pause
 
-    if action not in ("wait", "done", "stop") and _turn_pause.hold(
-        title, "autopilot", now
+    # Off the loop: the ask may take a reading (memory, CPU, every
+    # session's process tree).
+    if action not in ("wait", "done", "stop") and await asyncio.to_thread(
+        _turn_pause.hold, title, "autopilot", now
     ):
         action, detail = "wait", {"reason": _pause_wait(_turn_pause.cause())}
     elif action == "wait" and _turn_pause.waiting(title, now) is not None:
