@@ -1380,6 +1380,8 @@ def flights_home(tmp_path, monkeypatch):
     from backend.web.core import flights
 
     monkeypatch.setattr(flights, "plans_path", lambda: str(tmp_path / "plans.json"))
+    # Saving a route also notes when its schedule was saved, beside it.
+    monkeypatch.setenv("MINDFLOCK_FLIGHTS_DIR", str(tmp_path / "flights"))
     return flights
 
 
