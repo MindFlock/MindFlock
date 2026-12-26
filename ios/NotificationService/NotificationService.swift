@@ -1,4 +1,5 @@
 import UserNotifications
+import WidgetKit
 
 /// Opens each sealed note the relay delivers (relay/CONTRACT.md §3) and shows
 /// the card with its own answers. iOS starts this extension afresh for every
@@ -21,7 +22,9 @@ final class NotificationService: UNNotificationServiceExtension {
         best = out
         let opened = NoteOpener.open(request.content.userInfo,
                                      pairings: PushPairingRecord.all(store: Shared.keychain),
-                                     inbox: NoteInbox())
+                                     inbox: NoteInbox(), policy: LockScreenStore().policy)
+        // The widgets' count follows the note's badge (T-158).
+        if NoteOpener.keepCount(opened) { WidgetCenter.shared.reloadAllTimelines() }
         Task {
             await NoteCategories.ensure(opened.content)
             let shown = UNMutableNotificationContent()

@@ -11,8 +11,13 @@ struct HeldText: Codable, Equatable, Identifiable {
         /// The send was started and its answer never came back (the app was
         /// killed, the network dropped). `before`: the message ids the
         /// computer listed just before the send, so the app can tell whether
-        /// this one landed without sending it again.
+        /// this one landed without sending it again. Only for a computer that
+        /// does not take a request id.
         case sending(before: [String])
+        /// Sent with this text's own `request_id` (the computer said it takes
+        /// them) and the answer never came back: the next try sends the same
+        /// request again, and the computer answers it without sending twice.
+        case sendingWithID
         /// The app can't tell whether it landed. Only the person sends it again.
         case unsure
         /// The computer said no, in its words. Kept until the person discards it.
@@ -25,6 +30,25 @@ struct HeldText: Codable, Equatable, Identifiable {
     let text: String
     let writtenAt: Date
     var phase: Phase
+    /// This text's own id for `POST /api/dispatch` (`request_id`, 8 to 64
+    /// letters, digits or `-`), made when it is held and never changed, so a
+    /// repeat is the same request. nil only in a file from before request ids.
+    var requestID: String?
+
+    init(id: UUID, computerID: String, text: String, writtenAt: Date, phase: Phase,
+         requestID: String? = HeldText.newRequestID()) {
+        self.id = id
+        self.computerID = computerID
+        self.text = text
+        self.writtenAt = writtenAt
+        self.phase = phase
+        self.requestID = requestID
+    }
+
+    static func newRequestID() -> String { DispatchIDs.newRequestID() }
+
+    /// Whether `id` is one `POST /api/dispatch` takes as `request_id`.
+    static func isRequestID(_ id: String) -> Bool { DispatchIDs.isRequestID(id) }
 
     /// Written more than an hour ago: the app asks "Still send this?" first.
     func isStale(now: Date) -> Bool { now.timeIntervalSince(writtenAt) > HeldDispatch.staleAfter }
@@ -109,15 +133,20 @@ final class HeldDispatch {
 /// Sends held text over a proven address with the phone's sign-in, and
 /// finishes a send whose answer was lost.
 ///
-/// `POST /api/dispatch` takes no request id (backend/web/routes/dispatch.py),
-/// so the server can't drop a repeat. "Sent once, never twice" therefore
-/// rests on the phone: before each send it lists the computer's messages
-/// (`GET /api/dispatch`) and writes their ids down with the text, then sends.
-/// When an answer is lost, the next try lists again: a new message with the
-/// same text means it landed (done, nothing sent); the old ids all still
-/// there and no new match means it didn't (sent now); anything else means the
-/// app can't tell, and the person decides. What can still go wrong is in
-/// docs/iphone.md, "Held text".
+/// "Sent once, never twice" (docs/iphone.md "Held text"; docs/web-api.md,
+/// `POST /api/dispatch`): before each send the app lists the computer's
+/// messages (`GET /api/dispatch`).
+///
+/// - When the list says `request_ids: true`, the text goes with its own
+///   `request_id`; after a lost answer the app simply sends the same request
+///   again, and the computer answers it with what it became the first time
+///   (`replayed: true`) without sending anything.
+/// - Only a computer that does not say so gets the older way: the app writes
+///   the ids it listed down with the text, then sends; when an answer is lost
+///   the next try lists again: a new message with the same text means it
+///   landed (done, nothing sent); the old ids all still there and no new match
+///   means it didn't (sent now); anything else means the app can't tell, and
+///   the person decides.
 struct DispatchSender {
     let client: PairClient
 
@@ -143,6 +172,18 @@ struct DispatchSender {
         switch item.phase {
         case .refused, .unsure:
             return .unsure  // only the person moves these (`sendAgain`)
+        case .sendingWithID:
+            // The same request again. The computer must still take request
+            // ids (it said so before the first send); if it no longer says
+            // so, a repeat could send twice, so the person decides.
+            switch await list(origin: origin, credential: credential) {
+            case .noAnswer: return .notSent
+            case .batches(_, let takesIDs) where takesIDs:
+                return await post(item, origin: origin, credential: credential, store: store, repeating: true)
+            case .batches, .noDispatch, .refused:
+                store.set(item.id, .unsure)
+                return .unsure
+            }
         case .sending(let before):
             let found = await landed(item, before: before, origin: origin, credential: credential, store: store)
             switch found {
@@ -176,29 +217,53 @@ struct DispatchSender {
 
     private func send(_ item: HeldText, origin: Origin, credential: String, store: HeldDispatch) async -> Outcome {
         let listed: [[String: Any]]
+        let takesIDs: Bool
         switch await list(origin: origin, credential: credential) {
-        case .batches(let b): listed = b
+        case .batches(let b, let ids): listed = b; takesIDs = ids
         case .noAnswer: return .notSent
         case .noDispatch: return .noDispatch
         case .refused(let words):
             store.set(item.id, .refused(words))
             return .refused(words)
         }
+        if takesIDs, let rid = item.requestID, HeldText.isRequestID(rid) {
+            // Written down before the send: a kill from here on repeats the
+            // same request, which the computer answers once.
+            store.set(item.id, .sendingWithID)
+            return await post(item, origin: origin, credential: credential, store: store, repeating: false)
+        }
         let before = listed.compactMap { $0["id"] as? String }
         // Written down before the send: a kill from here on is finished by
         // `landed`, never by a blind second send.
         store.set(item.id, .sending(before: before))
+        return await post(item, origin: origin, credential: credential, store: store, repeating: false,
+                          withID: false)
+    }
+
+    /// One `POST /api/dispatch`. `withID`: with the text's `request_id`.
+    /// `repeating`: an earlier send of the same request lost its answer
+    /// (said for the reader; the computer tells a repeat by its id).
+    private func post(_ item: HeldText, origin: Origin, credential: String, store: HeldDispatch,
+                      repeating: Bool, withID: Bool = true) async -> Outcome {
+        _ = repeating
         guard let url = origin.url(path: "/api/dispatch") else { return .notSent }
+        var body: [String: Any] = ["text": item.text]
+        if withID, let rid = item.requestID { body["request_id"] = rid }
         let answer: PairClient.Answer
         do {
-            answer = try await client.call("POST", url, json: ["text": item.text], bearer: credential)
+            answer = try await client.call("POST", url, json: body, bearer: credential)
         } catch {
-            return .notSent  // phase stays `sending`: the next try finds out
+            return .notSent  // the phase stays: the next try finds out, or repeats
         }
         switch answer.status {
         case 200:
-            let id = (answer.json?["batch"] as? [String: Any])?["id"] as? String
+            let id = Self.batchID(answer.json)
             store.sent(item.id, as: id)
+            if answer.json?["replayed"] as? Bool == true {
+                // The computer had it from the earlier send: nothing went now.
+                return .landedEarlier(batchID: id ?? "")
+            }
+            // On a repeat, a plain answer means the first send never landed.
             return .sent(batchID: id)
         case 400, 401, 403, 404, 413, 422:
             // A plain refusal: nothing was kept on the computer.
@@ -212,6 +277,8 @@ struct DispatchSender {
         }
     }
 
+    static func batchID(_ json: [String: Any]?) -> String? { DispatchIDs.batchID(json) }
+
     enum Landed: Equatable { case yes(String), no, cantTell, noAnswer, noDispatch }
 
     /// Whether a send whose answer was lost reached the computer.
@@ -221,7 +288,7 @@ struct DispatchSender {
         case .noAnswer: return .noAnswer
         case .noDispatch: return .noDispatch
         case .refused: return .cantTell
-        case .batches(let batches):
+        case .batches(let batches, _):
             return Self.match(item, before: before, batches: batches, claimed: store.stored.claimed)
         }
     }
@@ -248,7 +315,8 @@ struct DispatchSender {
         return (rolled || full) ? .cantTell : .no
     }
 
-    enum Listed { case batches([[String: Any]]), noAnswer, noDispatch, refused(String) }
+    /// `takesIDs`: the list said `request_ids: true`.
+    enum Listed { case batches([[String: Any]], takesIDs: Bool), noAnswer, noDispatch, refused(String) }
 
     private func list(origin: Origin, credential: String) async -> Listed {
         guard let url = origin.url(path: "/api/dispatch") else { return .noAnswer }
@@ -256,7 +324,7 @@ struct DispatchSender {
         switch a.status {
         case 200:
             guard let b = a.json?["batches"] as? [[String: Any]] else { return .noDispatch }
-            return .batches(b)
+            return .batches(b, takesIDs: a.json?["request_ids"] as? Bool == true)
         case 404, 405: return .noDispatch
         case 401, 403:
             return .refused(a.error.map { "\($0.prefix(1).uppercased())\($0.dropFirst())." }

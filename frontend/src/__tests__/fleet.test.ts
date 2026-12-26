@@ -95,7 +95,7 @@ const member = (m: Partial<FleetMember>): FleetMember => ({
 
 describe("memberStatus", () => {
   it("says what each state is", () => {
-    expect(memberStatus(member({ self: true }), "0.7.3")).toBe("this device");
+    expect(memberStatus(member({ self: true }), "0.7.3")).toBe("this computer");
     expect(memberStatus(member({}), "0.7.3")).toBe("online");
     expect(memberStatus(member({ reachable: false }), "0.7.3")).toBe("offline");
     expect(memberStatus(member({ error: "403 remote control is off" }), "0.7.3")).toBe(
@@ -147,7 +147,7 @@ describe("candidates", () => {
   it("notes version, another group and a pasted token", () => {
     expect(candidateNote(cand({}))).toBe("0.7.3");
     expect(candidateNote(cand({ in_fleet: true, has_token: true }))).toBe(
-      "0.7.3 · already one of another set of devices · paired"
+      "0.7.3 · already one of another set of computers · paired"
     );
   });
 });
@@ -229,10 +229,10 @@ describe("settings sync rows", () => {
     // The leader comes from `separate` when the server names it, else the
     // device this one joined from.
     expect(unpinReplaces("ticketing.sources#sc", { ...st, separate: { "ticketing.sources#sc": "mac-mini" } })).toBe(
-      "This replaces this device's “sc” (and its token) with mac-mini's. To keep both, give one of them a different id in Settings → Tickets instead."
+      "This replaces this computer's “sc” (and its token) with mac-mini's. To keep both, give one of them a different id in Settings → Tickets instead."
     );
-    expect(unpinReplaces("ticketing.sources#sc", st)).toMatch(/^This replaces this device's “sc” \(and its token\) with rig's\./);
-    expect(unpinReplaces("ticketing.sources#sc", null)).toMatch(/with the one your other devices have under that id\./);
+    expect(unpinReplaces("ticketing.sources#sc", st)).toMatch(/^This replaces this computer's “sc” \(and its token\) with rig's\./);
+    expect(unpinReplaces("ticketing.sources#sc", null)).toMatch(/with the one your other computers have under that id\./);
     // Any other pin just takes the others' value again: no confirm.
     expect(unpinReplaces("prefs.keymap", st)).toBe("");
     expect(unpinReplaces("store:templates", st)).toBe("");
@@ -250,12 +250,12 @@ describe("deviceEventNote", () => {
     expect(n).toEqual({
       text: "mac-mini · code 123 456",
       cls: "n-warn",
-      toast: "mac-mini wants to join your devices — code 123 456",
+      toast: "mac-mini wants to join your computers — code 123 456",
     });
   });
 
   it("joined toasts; removed is bell-only; others are not device events", () => {
-    expect(deviceEventNote("device.joined", { device: "rig" })?.toast).toBe("rig joined your devices");
+    expect(deviceEventNote("device.joined", { device: "rig" })?.toast).toBe("rig joined your computers");
     const removed = deviceEventNote("device.removed", { host: "ml-rig" });
     expect(removed?.cls).toBe("n-info");
     expect(removed?.toast).toBe("");
@@ -265,7 +265,7 @@ describe("deviceEventNote", () => {
   it("settings sync pausing itself warns, toasts and points at Settings → Your devices", () => {
     const n = deviceEventNote("settings.sync_paused", {});
     expect(n).toEqual({ text: SYNC_PAUSED_NOTE, cls: "n-warn", toast: SYNC_PAUSED_NOTE });
-    expect(SYNC_PAUSED_NOTE).toMatch(/Settings → Your devices/);
+    expect(SYNC_PAUSED_NOTE).toMatch(/Settings → Your computers/);
   });
 });
 
@@ -275,29 +275,29 @@ describe("device events about THIS device", () => {
       device: "laptop",
       host: "laptop",
       via: "macmini",
-      detail: "joined mac-mini's devices",
+      detail: "joined mac-mini's computers",
     });
-    expect(n).toEqual({ text: "This device joined mac-mini's devices", cls: "n-done", toast: "" });
+    expect(n).toEqual({ text: "This computer joined mac-mini's computers", cls: "n-done", toast: "" });
     const added = deviceEventNote("device.joined", {
       device: "rig",
       host: "ml-rig",
       via: "laptop",
-      detail: "added to your devices by laptop",
+      detail: "added to your computers by laptop",
     });
-    expect(added?.text).toBe("This device was added to your devices by laptop");
+    expect(added?.text).toBe("This computer was added to your computers by laptop");
     expect(added?.toast).toBe("");
   });
 
   it("another device joining still toasts, and uses the server's detail in the bell", () => {
-    const n = deviceEventNote("device.joined", { device: "rig", host: "ml-rig", detail: "ml-rig joined your devices" });
-    expect(n).toEqual({ text: "ml-rig joined your devices", cls: "n-done", toast: "ml-rig joined your devices" });
+    const n = deviceEventNote("device.joined", { device: "rig", host: "ml-rig", detail: "ml-rig joined your computers" });
+    expect(n).toEqual({ text: "ml-rig joined your computers", cls: "n-done", toast: "ml-rig joined your computers" });
   });
 
   it("removed uses the server's detail (this device's own removal included)", () => {
     expect(
-      deviceEventNote("device.removed", { device: "laptop", host: "laptop", detail: "this device was removed from your devices" })?.text
-    ).toBe("This device was removed from your devices");
-    expect(deviceEventNote("device.removed", { host: "ml-rig" })?.text).toBe("ml-rig is no longer one of your devices");
+      deviceEventNote("device.removed", { device: "laptop", host: "laptop", detail: "this computer was removed from your computers" })?.text
+    ).toBe("This computer was removed from your computers");
+    expect(deviceEventNote("device.removed", { host: "ml-rig" })?.text).toBe("ml-rig is no longer one of your computers");
   });
 });
 
@@ -338,31 +338,31 @@ describe("the paste box", () => {
 
 describe("what the admitting and removing actions say", () => {
   it("a sync_error from approve / add-paired is shown, not swallowed", () => {
-    expect(admitToast("mac-mini", "mac-mini is joining your devices", "")).toBe("mac-mini is joining your devices");
+    expect(admitToast("mac-mini", "mac-mini is joining your computers", "")).toBe("mac-mini is joining your computers");
     expect(admitToast("mac-mini", "ok", "settings_sync.json: permission denied")).toBe(
-      "mac-mini is one of your devices, but settings sync didn't start here: settings_sync.json: permission denied"
+      "mac-mini is one of your computers, but settings sync didn't start here: settings_sync.json: permission denied"
     );
   });
 
   it("the remove confirm says exactly what removal does, and offers to replace the access tokens", () => {
     const body = removeConfirmText("laptop");
     expect(body).toMatch(/^laptop stops getting settings sync, sign-in and ticket claims/);
-    expect(body).toMatch(/new device key/);
+    expect(body).toMatch(/new key/);
     // An offline member is healed by the next contact, not sent to rejoin.
     expect(body).toMatch(/offline right now gets it when it's back/);
     expect(body).not.toMatch(/rejoin/);
     // What the shared key can't do, the tailnet can.
     expect(body).toMatch(
-      /If laptop was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from devices that are offline now\.$/
+      /If laptop was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from computers that are offline now\.$/
     );
     expect(ROTATE_TOKENS_LABEL).toBe(
-      "Also replace every device's access token (do this if it was lost or stolen — your phone will need to scan the QR again)"
+      "Also replace every computer's access token (do this if it was lost or stolen — your phone will need to scan the QR again)"
     );
   });
 
   it("the toast after removal reports offline devices and the token replacement", () => {
     const advice =
-      ". If laptop was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from devices that are offline now.";
+      ". If laptop was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from computers that are offline now.";
     expect(removedToast("laptop", { missed: [], rotated: ["mini"], rotate_failed: [] }, true)).toBe(
       "Removed laptop — access tokens replaced" + advice
     );
@@ -413,7 +413,7 @@ describe("who runs PR review and issue handling", () => {
   });
 
   it("warns when none or several do", () => {
-    expect(automationHint([m("laptop", false), m("mini", false)])).toMatch(/^None of your devices/);
+    expect(automationHint([m("laptop", false), m("mini", false)])).toMatch(/^None of your computers/);
     expect(automationHint([m("laptop", true), m("mini", true)])).toMatch(/^laptop and mini all run/);
   });
 
@@ -431,14 +431,14 @@ describe("who runs PR review and issue handling", () => {
     expect(elsewhere?.runner?.key).toBe("ml-rig");
     expect(elsewhere?.here).toBe(false);
     expect(elsewhere?.canMove).toBe(true);
-    expect(elsewhere?.text).toMatch(/^rig runs PR review and issue handling for all your devices/);
+    expect(elsewhere?.text).toMatch(/^rig runs PR review and issue handling for all your computers/);
     // On the device that runs them there is no off switch: they're moved
     // from the device that should take them.
     const here = automationLine([self("laptop", true), m("mini", false)]);
     expect(here?.here).toBe(true);
     expect(here?.canMove).toBe(false);
-    expect(here?.text).toMatch(/^This device runs PR review and issue handling/);
-    expect(here?.text).toMatch(/Run here in Settings → Your devices on the device that should run them/);
+    expect(here?.text).toMatch(/^This computer runs PR review and issue handling/);
+    expect(here?.text).toMatch(/Run here in Settings → Your computers on the computer that should run them/);
   });
 
   it("not exactly one (older members deciding for themselves): the warning, with Run here", () => {
@@ -495,7 +495,7 @@ describe("removals, key conflicts and the token rotation", () => {
       ],
     };
     expect(removalLines(st, now)).toEqual([
-      { key: "laptop", text: "rig removed this device on Oct 3, 9:05 — if that wasn't you, remove rig from your tailnet" },
+      { key: "laptop", text: "rig removed this computer on Oct 3, 9:05 — if that wasn't you, remove rig from your tailnet" },
     ]);
     expect(removalLines(null, now)).toEqual([]);
   });
@@ -515,8 +515,8 @@ describe("removals, key conflicts and the token rotation", () => {
       { key: "mini", text: "Laptop removed mac-mini at 11:30 — if that wasn't you, remove Laptop from your tailnet" },
     ]);
     expect(leftLines(st, now)).toEqual([
-      { key: "nas", text: "nas left your devices at 11:05" },
-      { key: "laptop", text: "Laptop left your devices at 10:32" },
+      { key: "nas", text: "nas left your computers at 11:05" },
+      { key: "laptop", text: "Laptop left your computers at 10:32" },
     ]);
     // Shown as long as a removal is, then gone.
     expect(leftLines(st, at(11, 0) + 15 * 86400)).toEqual([]);
@@ -534,13 +534,13 @@ describe("removals, key conflicts and the token rotation", () => {
         key: "mini",
         host: "mac-mini",
         text:
-          "mac-mini was added back on rig, but it's still removed on this device — it gets no settings sync, sign-in or ticket claims from here until you allow it.",
+          "mac-mini was added back on rig, but it's still removed on this computer — it gets no settings sync, sign-in or ticket claims from here until you allow it.",
       },
       {
         key: "nas",
         host: "nas",
         text:
-          "nas was added back on another of your devices, but it's still removed on this device — it gets no settings sync, sign-in or ticket claims from here until you allow it.",
+          "nas was added back on another of your computers, but it's still removed on this computer — it gets no settings sync, sign-in or ticket claims from here until you allow it.",
       },
     ]);
     expect(readmittedLines({ self: { key: "laptop", host: "laptop" }, members: [] })).toEqual([]);
@@ -559,7 +559,7 @@ describe("removals, key conflicts and the token rotation", () => {
     const ms = [
       member("laptop"),
       member("mini", { key_conflict: true }),
-      member("rig", { error: "has a different key for your devices — rejoin one from the other" }),
+      member("rig", { error: "has a different key for your computers — rejoin one from the other" }),
       member("nas", { error: "offline" }),
     ];
     expect(keyConflicts(ms).map((m) => m.key)).toEqual(["mini", "rig"]);
@@ -570,20 +570,20 @@ describe("removals, key conflicts and the token rotation", () => {
       "Access token regenerated — scan the QR again on your phone; other browsers sign in again"
     );
     expect(rotatedToast({ rekeyed: ["mini"], missed: ["rig"] })).toBe(
-      "Access token regenerated — scan the QR again on your phone; other browsers sign in again · new device key sent to mini · rig gets the new device key when back online"
+      "Access token regenerated — scan the QR again on your phone; other browsers sign in again · new key sent to mini · rig gets the new key when back online"
     );
-    expect(rotatedToast({ fleet: { rekeyed: ["mini"], missed: [] } })).toMatch(/new device key sent to mini$/);
+    expect(rotatedToast({ fleet: { rekeyed: ["mini"], missed: [] } })).toMatch(/new key sent to mini$/);
     // Each member's own access token too: where it was replaced, and where
     // it's still to do by hand (refused, or offline).
     expect(rotatedToast({ rekeyed: ["mini", "nas"], missed: ["rig"], rotated: ["mini"], rotate_failed: ["nas"] })).toBe(
-      "Access token regenerated — scan the QR again on your phone; other browsers sign in again · new device key sent to mini, nas · rig gets the new device key when back online · access token replaced on mini · regenerate the access token on nas, rig too (Security there) — theirs still work"
+      "Access token regenerated — scan the QR again on your phone; other browsers sign in again · new key sent to mini, nas · rig gets the new key when back online · access token replaced on mini · regenerate the access token on nas, rig too (Security there) — theirs still work"
     );
     expect(rotatedToast({ rekeyed: ["mini"], missed: [], rotated: ["mini"], rotate_failed: [] })).toMatch(
       /access token replaced on mini$/
     );
     // The token changed but the devices' key didn't: say so.
-    expect(rotatedToast({ fleet_error: "couldn't replace your devices' key: boom" })).toMatch(
-      / · couldn't replace your devices' key: boom$/
+    expect(rotatedToast({ fleet_error: "couldn't replace your computers' key: boom" })).toMatch(
+      / · couldn't replace your computers' key: boom$/
     );
   });
 });

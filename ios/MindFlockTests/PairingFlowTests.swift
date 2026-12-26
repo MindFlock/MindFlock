@@ -153,7 +153,7 @@ final class PairingFlowTests: XCTestCase {
         XCTAssertEqual(keys.computerPublic, computer.computerKey.publicKey.rawRepresentation)
         XCTAssertEqual(keys.senderToken.count, 64)
         XCTAssertTrue(computer.revokeCalls.isEmpty)
-        XCTAssertFalse(out.tellNoPush)
+        XCTAssertNil(out.noPushReason)
         // Row 9: the computer checked the proof over this phone's uid.
         XCTAssertEqual(computer.checkedUID, uid.hex)
     }
@@ -192,7 +192,7 @@ final class PairingFlowTests: XCTestCase {
         let out = try await run(l).get()
         XCTAssertEqual(out.computer.push, .off(PairingFlow.otherVersionNote("2")))
         XCTAssertNil(out.secrets.push)
-        XCTAssertFalse(out.tellNoPush)
+        XCTAssertNil(out.noPushReason)
         XCTAssertEqual(out.secrets.credential, "mfp_secret_credential_value")
         XCTAssertTrue(try XCTUnwrap(l.pushSecret).isErased)
     }
@@ -204,11 +204,11 @@ final class PairingFlowTests: XCTestCase {
         let out = try await run(link()).get()
         XCTAssertEqual(out.computer.push, .off(PairingFlow.otherVersionNote("2")))
         XCTAssertNil(out.secrets.push)
-        XCTAssertTrue(out.tellNoPush)
+        XCTAssertEqual(out.noPushReason, .version)
         computer = FakeComputer(); computer.pushSecret = Data(hex: secretHex); computer.pushContract = 4
         let out4 = try await run(link()).get()
         XCTAssertEqual(out4.computer.push, .off(PairingFlow.otherVersionNote("4")))
-        XCTAssertTrue(out4.tellNoPush)
+        XCTAssertEqual(out4.noPushReason, .version)
     }
 
     /// Row 1: a pasted code has no secret; push fields in the answer are
@@ -219,7 +219,7 @@ final class PairingFlowTests: XCTestCase {
         computer.noPushKey = true
         let out = try await run(link(.paste)).get()
         XCTAssertEqual(out.computer.push, .off(PairingFlow.noPushFromLink))
-        XCTAssertFalse(out.tellNoPush)
+        XCTAssertNil(out.noPushReason)
         XCTAssertNil(out.secrets.push)
     }
 
@@ -232,7 +232,7 @@ final class PairingFlowTests: XCTestCase {
         let out = try await run(l).get()
         XCTAssertEqual(out.computer.push, .off(PairingFlow.noPushNotSetUp))
         XCTAssertNil(out.secrets.push)
-        XCTAssertFalse(out.tellNoPush)
+        XCTAssertNil(out.noPushReason)
         XCTAssertTrue(try XCTUnwrap(l.pushSecret).isErased)
         XCTAssertEqual(out.secrets.credential, "mfp_secret_credential_value", "the pairing itself goes ahead")
     }
@@ -244,7 +244,7 @@ final class PairingFlowTests: XCTestCase {
         computer.noPushKey = true
         let out = try await run(link()).get()
         XCTAssertEqual(out.computer.push, .off(PairingFlow.noPushNotSetUp))
-        XCTAssertTrue(out.tellNoPush)
+        XCTAssertEqual(out.noPushReason, .noKey)
     }
 
     /// Row 7: HTTP 403 `{"error": "pair_refused"}` is read before any field:

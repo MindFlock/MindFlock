@@ -98,11 +98,11 @@ export function deviceMenuEntries(o: {
   if (o.action)
     out.push({
       id: "connect",
-      label: o.action === "add" ? "Add to my devices…" : "Connect…",
+      label: o.action === "add" ? "Add to my computers…" : "Connect…",
       icon: o.action === "add" ? "plus" : "device",
       onSelect: o.onAction,
     });
-  else if (o.note) out.push({ id: "devices", label: "Your devices…", icon: "device", onSelect: o.onAction });
+  else if (o.note) out.push({ id: "devices", label: "Your computers…", icon: "device", onSelect: o.onAction });
   if (o.canDisconnect) out.push({ id: "disconnect", label: "Disconnect…", danger: true, onSelect: o.onDisconnect });
   return out;
 }

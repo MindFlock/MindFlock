@@ -231,9 +231,9 @@ export function quietText(n: number, open: boolean): string {
 export function deviceTitle(host: string, self: boolean): string {
   if (self) {
     const h = String(host || "").trim();
-    return h ? "This device (" + h + ")" : "This device";
+    return h ? "This computer (" + h + ")" : "This computer";
   }
-  return String(host || "").trim() || "Another device";
+  return String(host || "").trim() || "Another computer";
 }
 
 /** A device header's counts, labelled: "15" and, when any need you,

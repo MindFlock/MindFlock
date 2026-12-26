@@ -599,9 +599,9 @@ def note_seat_request() -> None:
 
 def probe_seat(mode: str) -> Dict[str, Any]:
     if mode == "yes":
-        return {"here": True, "why": "set as the device you sit at"}
+        return {"here": True, "why": "set as the computer you sit at"}
     if mode == "no":
-        return {"here": False, "why": "set as not the device you sit at"}
+        return {"here": False, "why": "set as not the computer you sit at"}
     age = time.time() - _SEAT["at"]
     if _SEAT["at"] and age < SEAT_WINDOW:
         return {

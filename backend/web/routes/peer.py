@@ -49,7 +49,7 @@ async def _peer_remote_refusal(request: Request) -> Optional[JSONResponse]:
     their own."""
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "peer links can only be managed on this device"},
+            {"error": "peer links can only be managed on this computer"},
             status_code=403,
         )
     if request.method != "GET" and not await _auth.may_configure(request.scope):

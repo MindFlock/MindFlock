@@ -94,6 +94,7 @@ import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
 import { MoveRowLine, useMoveData, useMoveLine } from "../devices/MoveToMenu";
+import { ComeBackLink } from "../grid/DeviceChip";
 import { openWalkingSession } from "../../lib/verifyActions";
 // lib/sessionMenu's model, with Verify in it.
 import { sessionMenu } from "./verifyMenu";
@@ -637,7 +638,7 @@ export const SidebarRow = memo(function SidebarRow({
   // A move of yours (devices/MoveToMenu): "To mac-mini at its next pause ·
   // Cancel", then "Moving to mac-mini…", or why it couldn't. The menu's
   // computers are read while it is open.
-  const moveLine = useMoveLine(title);
+  const moveLine = useMoveLine(inst);
   useMoveData(!!menuAt, inst);
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).
@@ -1452,6 +1453,7 @@ export const SidebarRow = memo(function SidebarRow({
             ) : (
               <TaskLine inst={inst} />
             )}
+            {!editing && !moveLine && <ComeBackLink inst={inst} />}
             {!editing && !moveLine && <Since place={place} />}
           </div>
           {/* The hover card (600 ms): the state with its remedy, what the

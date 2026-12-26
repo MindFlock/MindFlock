@@ -224,7 +224,7 @@ final class PhoneRelayTests: XCTestCase {
         try pair("A", token: tokenA)
         wordAnswer = .notTold
         await phone.newDeviceToken("ab12")
-        phone.owesNoPush("A")
+        phone.owesNoPush("A", reason: .version)
         relay.calls.removeAll()
         var dropped: [String] = []
         phone.onSignedOut = { dropped.append($0) }
@@ -252,14 +252,42 @@ final class PhoneRelayTests: XCTestCase {
     // MARK: §2.7: "no push"
 
     func testNoPushIsOwedUntilTheComputerHasIt() async throws {
-        phone.owesNoPush("A")
+        phone.owesNoPush("A", reason: .version)
         wordAnswer = .notTold
         await phone.contactComputer("A")
         XCTAssertTrue(phone.state("A").owedNoPush)
         wordAnswer = .told
         await phone.contactComputer("A")
         XCTAssertFalse(phone.state("A").owedNoPush)
-        XCTAssertEqual(told(), [.noPush, .noPush])
+        XCTAssertEqual(told(), [.noPush(.version), .noPush(.version)])
+    }
+
+    /// The reason is kept with the owed word, across a relaunch.
+    func testTheNoPushReasonIsKeptUntilTold() async throws {
+        phone.owesNoPush("A", reason: .noKey)
+        wordAnswer = .notTold
+        await phone.contactComputer("A")
+        phone = makePhone()
+        wordAnswer = .told
+        await phone.contactComputer("A")
+        XCTAssertEqual(told(), [.noPush(.noKey), .noPush(.noKey)])
+        XCTAssertNil(phone.state("A").noPushReason)
+    }
+
+    /// 409 `no_push`: the computer keeps no push for this pairing; the phone
+    /// stops telling it (both words), and does not count it as signed out.
+    func testNoPushHereStopsTelling() async throws {
+        try pair("A", token: tokenA)
+        wordAnswer = .noPushHere
+        await phone.newDeviceToken("ab12")
+        XCTAssertEqual(told(), [.registered(proven: false)])
+        XCTAssertNil(phone.state("A").owedTell)
+        await phone.contactComputer("A")
+        XCTAssertEqual(told().count, 1, "nothing owed any more")
+        phone.owesNoPush("A", reason: .noKey)
+        await phone.contactComputer("A")
+        XCTAssertFalse(phone.state("A").owedNoPush)
+        XCTAssertNotNil(phone.token("A"), "the pairing stays")
     }
 
     // MARK: §2.9: a reinstall
@@ -280,5 +308,44 @@ final class PhoneRelayTests: XCTestCase {
         XCTAssertEqual(try PhoneUID.get(store: store, prefix: "t157"), uid)
         await phone.newDeviceToken("ab12")
         XCTAssertTrue(relay.calls.isEmpty, "no unregister for what was deleted")
+    }
+}
+
+/// The computer's side of the word and the switch, as the app reads them
+/// (docs/ios-bridge.md "What the app tells the computer").
+@MainActor
+final class ComputerWordTests: XCTestCase {
+    func answer(_ status: Int, _ json: [String: Any]? = nil, headers: [String: String] = [:]) -> PairClient.Answer {
+        PairClient.Answer(status: status, json: json, headers: headers)
+    }
+
+    func testTheWordsGoToTheirOwnRoutes() {
+        XCTAssertEqual(AppModel.wordPath(.registered(proven: true)), "/api/mobile/push/registered")
+        XCTAssertEqual(AppModel.wordBody(.registered(proven: false)) as NSDictionary, ["proven": false] as NSDictionary)
+        XCTAssertEqual(AppModel.wordPath(.noPush(.version)), "/api/mobile/push/none")
+        XCTAssertEqual(AppModel.wordBody(.noPush(.version)) as NSDictionary, ["reason": "version"] as NSDictionary)
+        XCTAssertEqual(AppModel.wordBody(.noPush(.noKey)) as NSDictionary, ["reason": "no_key"] as NSDictionary)
+    }
+
+    func testWhatAnAnswerToAWordMeans() {
+        XCTAssertEqual(AppModel.wordResult(answer(200, ["ok": true])), .told)
+        XCTAssertEqual(AppModel.wordResult(answer(409, ["error": "No push here", "code": "no_push"])), .noPushHere)
+        XCTAssertEqual(AppModel.wordResult(answer(409, ["error": "no_push"])), .noPushHere)
+        XCTAssertEqual(AppModel.wordResult(answer(409, ["code": "other"])), .notTold)
+        XCTAssertEqual(AppModel.wordResult(answer(404, nil)), .notTold, "an older computer: said again next launch")
+        XCTAssertEqual(AppModel.wordResult(answer(500, nil)), .notTold)
+        XCTAssertEqual(AppModel.wordResult(answer(401, ["signed_out": true])), .signedOut)
+    }
+
+    /// Only the `X-MindFlock-Push` header carries the switch; a JSON field
+    /// never does, and a missing header is "not known", never off.
+    func testTheSwitchIsTheHeaderOnly() {
+        XCTAssertEqual(answer(200, headers: ["x-mindflock-push": "on"]).relaySwitch, true)
+        XCTAssertEqual(answer(200, headers: ["x-mindflock-push": "off"]).relaySwitch, false)
+        XCTAssertEqual(answer(200, headers: ["x-mindflock-push": " Off "]).relaySwitch, false)
+        XCTAssertNil(answer(200).relaySwitch)
+        XCTAssertNil(answer(200, ["relay": "off", "push": "off"]).relaySwitch)
+        XCTAssertNil(answer(200, headers: ["x-mindflock-relay": "off"]).relaySwitch)
+        XCTAssertNil(answer(200, headers: ["x-mindflock-push": "maybe"]).relaySwitch)
     }
 }

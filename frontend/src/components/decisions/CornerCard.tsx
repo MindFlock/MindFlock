@@ -31,7 +31,7 @@
  * note opens the card in Needs you, where the note form is. */
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { api } from "../../api/client";
+import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
 import { guarded, isGoToAsk } from "../../lib/askGuard";
 import { agoWords } from "../../lib/cardFace";
@@ -278,7 +278,12 @@ export function CornerCard() {
         n.delete(card.id);
         return n;
       });
-      toast("Not sent: " + errMsg(e));
+      // The server's own sentence for a choice it could not record just now
+      // (503 `busy`, e.g. an account switch's journal was held) goes on the
+      // card, which stays answerable; anything else is "Not sent: …".
+      const body = (e instanceof ApiError ? e.body : null) as { code?: unknown; error?: unknown } | null;
+      if (body?.code === "busy" && typeof body.error === "string" && body.error) setLine(body.error);
+      else toast("Not sent: " + errMsg(e));
     } finally {
       setBusy(false);
     }

@@ -355,7 +355,7 @@ async def test_this_device_failing_its_own_install_halts_the_rollout(monkeypatch
 
     monkeypatch.setattr(self_update, "start_update", _start)
     doc = await _rollout()
-    assert doc["state"] == "halted" and doc["error"] == "this device: uv exploded"
+    assert doc["state"] == "halted" and doc["error"] == "this computer: uv exploded"
     assert _steps(doc)["laptop"] == "failed"
 
 
@@ -497,7 +497,7 @@ def test_a_rollout_cut_off_by_a_restart_reads_as_halted(tmp_path):
 
 
 def _halted_on_mini():
-    """The record the 405 left behind: mini failed, this device not started."""
+    """The record the 405 left behind: mini failed, this computer not started."""
     fleet_update._write(
         {
             "state": "halted",

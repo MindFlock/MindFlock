@@ -82,7 +82,7 @@ describe("More options", () => {
     expect(html).toMatch(/class="fl-chiprow sky-new-workspace"[^]*?aria-checked="true" class="fl-pick on"[^>]*data-value="worktree">Worktree</);
     expect(html).toMatch(/class="fl-chiprow sky-new-base"[^]*?aria-checked="true" class="fl-pick on fl-pick-default"[^>]*>Default</);
     expect(html).toMatch(/class="sky-new-input sky-new-args"[^>]*value="--model opus"/);
-    expect(html).toMatch(/class="fl-chiprow sky-new-device"[^]*?data-value="">This device<[^]*?data-value="mac.ts.net">mac</);
+    expect(html).toMatch(/class="fl-chiprow sky-new-device"[^]*?data-value="">This computer<[^]*?data-value="mac.ts.net">mac</);
     expect(html).not.toContain("<select");
   });
 
@@ -132,7 +132,7 @@ describe("From a session", () => {
     expect(renderToStaticMarkup(createElement(ParentPicker, { choices: parentChoices(many), value: "", onPick: () => {} }))).toContain(
       'placeholder="Filter 9 sessions…"'
     );
-    expect(renderToStaticMarkup(createElement(ParentPicker, { choices: [], value: "", onPick: () => {} }))).toContain("No sessions running on this device");
+    expect(renderToStaticMarkup(createElement(ParentPicker, { choices: [], value: "", onPick: () => {} }))).toContain("No sessions running on this computer");
   });
 
   it("a fork's body: the parent's repository, a worktree cut from its branch, parent + spawned, the worker title — POSTed like any other", async () => {

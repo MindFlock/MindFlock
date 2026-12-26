@@ -76,7 +76,7 @@ describe("notifFromEvent — your devices", () => {
 
   it("joined is done, removed is info — both click through to Settings → Your devices", () => {
     expect(notifFromEvent(env({ event: "device.joined", session: "", data: { host: "ml-rig" } }))).toEqual({
-      text: "ml-rig joined your devices",
+      text: "ml-rig joined your computers",
       cls: "n-done",
       device: true,
     });
@@ -89,7 +89,7 @@ describe("notifFromEvent — your devices", () => {
     const n = notifFromEvent(env({ event: "settings.sync_paused", session: "", data: {} }));
     expect(n?.cls).toBe("n-warn");
     expect(n?.device).toBe(true);
-    expect(n?.text).toMatch(/^Settings sync paused on this device/);
+    expect(n?.text).toMatch(/^Settings sync paused on this computer/);
   });
 
   it("settings.synced is not news for the bell", () => {

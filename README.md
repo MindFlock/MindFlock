@@ -144,7 +144,7 @@ agent CLI still talks to its own vendor, unless you point it at a local model.
   or sign-in failure the moment a turn ends on one. [→](docs/providers.md#claudes-own-reports-stopfailure-and-the-statusline-feed)
 - **Notifications and phone push** — desktop popups and optional
   [ntfy](https://ntfy.sh) pushes deep-linked to the session. [→](docs/reference/usage.md#notifications--phone-push-ntfy)
-- **Your devices** — join your own computers with a 6-digit code; settings
+- **Your computers** — join your own computers with a 6-digit code; settings
   follow you, and New gets a *Runs on* picker. [→](docs/devices.md)
 - **Peer links** — pair with another MindFlock user through a sandboxed
   shared folder. [→](docs/peer-link.md)

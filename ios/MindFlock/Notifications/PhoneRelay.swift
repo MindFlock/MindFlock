@@ -11,6 +11,9 @@ struct RelayPairingState: Codable, Equatable {
     var owedTell: Bool?
     /// The phone owes the computer "no push" for this pairing (§2.7, row 5).
     var owedNoPush = false
+    /// Why, as the word carries it (`version` or `no_key`); nil reads as
+    /// `version` (a book written before the reason was kept).
+    var noPushReason: NoPushReason?
     /// An unregister is owed until the relay answers 200.
     var unregisterOwed = false
     /// Not before this time (the relay's `Retry-After`).
@@ -33,14 +36,28 @@ struct RelayBook: Codable, Equatable {
     var pairings: [String: RelayPairingState] = [:]
     /// Apple's push address for this app, hex (`didRegisterForRemoteNotifications`).
     var deviceToken: String?
+    /// The Live Activity start address, hex (iOS 17.2+,
+    /// `Activity.pushToStartTokenUpdates`), sent as `la_start_token` (§4.1).
+    var startToken: String?
 }
 
-/// What the phone tells a computer through the computer's own API (T-153).
+/// Why the phone will not take push for a pairing (§2.7), as the word to the
+/// computer says it.
+enum NoPushReason: String, Codable, Equatable {
+    /// The computer answered another push contract version, or none.
+    case version
+    /// `{"push_contract": 3, "push": "none"}` with a key beside it: the phone
+    /// holds no key it could use with the one the computer made.
+    case noKey = "no_key"
+}
+
+/// What the phone tells a computer through the computer's own API (T-153;
+/// docs/ios-bridge.md "What the app tells the computer").
 enum ComputerWord: Equatable {
     /// After every register answered 200 (§4.1).
     case registered(proven: Bool)
     /// The phone will not use the push key the computer made (§2.7, row 5).
-    case noPush
+    case noPush(NoPushReason)
 }
 
 /// What came of telling a computer something.
@@ -49,6 +66,9 @@ enum WordResult: Equatable {
     case notTold
     /// The computer answered `"signed_out": true` (§2.8).
     case signedOut
+    /// 409 `no_push`: this pairing has no push on the computer, so there is
+    /// nothing to tell it about the relay; stop telling.
+    case noPushHere
 }
 
 /// The phone's side of the relay (relay/CONTRACT.md §4, §5, §6.4). One for
@@ -133,6 +153,7 @@ final class PhoneRelay {
     }
 
     var deviceToken: String? { book.read()?.deviceToken }
+    var startToken: String? { book.read()?.startToken }
 
     /// The sender token of a live pairing (its push keys), or the one kept
     /// for a finished pairing's unregister.
@@ -164,6 +185,29 @@ final class PhoneRelay {
             return true
         }
         if changed { await launch() }
+    }
+
+    /// iOS gave this app a (new) Live Activity start address: register every
+    /// pairing again, so each relay registration carries it (§4.1, §4.4).
+    func newStartToken(_ hex: String) async {
+        let changed = book.update { (b: inout RelayBook?) -> Bool in
+            var all = b ?? RelayBook()
+            defer { b = all }
+            if all.startToken == hex { return false }
+            all.startToken = hex
+            return true
+        }
+        if changed { await launch() }
+    }
+
+    /// A Live Activity started by push gave its own push address: hand it to
+    /// the relay with the pairing's sender token (§4.4: at most 8 per
+    /// registration). Never while the switch is off or the pairing finished.
+    @discardableResult
+    func activityToken(_ id: String, activityID: String, token hex: String) async -> Int {
+        let s = state(id)
+        guard !s.finished, !s.off, let token = token(id) else { return 0 }
+        return await post("v1/activity/token", token: token, body: ["activity_id": activityID, "token": hex]).status
     }
 
     // MARK: The calls (§4.1, §4.2)
@@ -199,7 +243,9 @@ final class PhoneRelay {
               let token = (try? store.read(service: pushService, account: id))
                 .flatMap({ $0.flatMap { try? JSONDecoder().decode(PushKeys.self, from: $0) } })?.senderToken
         else { return 0 }
-        let a = await post("v1/register", token: token, body: ["env": env, "device_token": device])
+        var body: [String: Any] = ["env": env, "device_token": device]
+        if let start = startToken { body["la_start_token"] = start }
+        let a = await post("v1/register", token: token, body: body)
         if a.status == 200 {
             // An answer without `proven`: prove it, to be safe.
             change(id) { $0.owedTell = a.proven == true; $0.tooManyPairings = false }
@@ -265,8 +311,8 @@ final class PhoneRelay {
         let s = state(id)
         guard !s.finished, let tell else { return }
         if s.owedNoPush {
-            switch await tell(id, .noPush) {
-            case .told: change(id) { $0.owedNoPush = false }
+            switch await tell(id, .noPush(s.noPushReason ?? .version)) {
+            case .told, .noPushHere: change(id) { $0.owedNoPush = false; $0.noPushReason = nil }
             case .signedOut: signedOut(id); return
             case .notTold: break
             }
@@ -276,6 +322,10 @@ final class PhoneRelay {
             case .told:
                 // A later register may have replaced the word meanwhile.
                 change(id) { if $0.owedTell == proven { $0.owedTell = nil } }
+            case .noPushHere:
+                // The computer keeps no push for this pairing: nothing it
+                // could do with the word, so stop telling it.
+                change(id) { $0.owedTell = nil }
             case .signedOut: signedOut(id)
             case .notTold: break
             }
@@ -283,7 +333,9 @@ final class PhoneRelay {
     }
 
     /// A pairing that set up no push owes the computer "no push" (§2.7).
-    func owesNoPush(_ id: String) { change(id) { $0.owedNoPush = true } }
+    func owesNoPush(_ id: String, reason: NoPushReason) {
+        change(id) { $0.owedNoPush = true; $0.noPushReason = reason }
+    }
 
     /// Every answer from a computer carries its relay switch (§6.4); act on
     /// any difference from the value last acted on, and on nothing else.
@@ -316,6 +368,7 @@ final class PhoneRelay {
             mark(&s)
             s.owedTell = nil
             s.owedNoPush = false
+            s.noPushReason = nil
             s.unregisterOwed = hadToken != nil
             s.unregisterNotBefore = nil
         }

@@ -2121,7 +2121,7 @@ export function renderList(api, host) {
       parts.push(el("div", { class: "mfx-todo-chat-status is-waiting", role: "status" }, el("span", { class: "mfx-todo-chat-dot", "aria-hidden": "true" }), el("span", { text: st.detail || "Waiting for " + who + "'s answer. It shows up here." })));
     }
     if (target.state === "remote") {
-      parts.push(el("p", { class: "mfx-todo-chat-note", text: who + " runs on another device. Sessions there are read-only from here, so ask on that device." }));
+      parts.push(el("p", { class: "mfx-todo-chat-note", text: who + " runs on another computer. Sessions there are read-only from here, so ask on that computer." }));
     } else if (target.state === "none") {
       parts.push(el("p", { class: "mfx-todo-chat-note", text: "No session to ask about this one." }));
     } else {

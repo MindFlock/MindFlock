@@ -121,8 +121,8 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
   {
     id: "shortcuts",
     feature: "Keyboard shortcuts",
-    text: "Help → Keyboard shortcuts lists every key, and lets you change them.",
-    anchor: "#help-btn",
+    text: "Help → Keyboard shortcuts (Ctrl+/) lists every key; Change shortcuts… is in Settings › Keyboard.",
+    anchor: "#tb-help-btn",
     keys: "sheet",
     tryLabel: "Show shortcuts",
     used: (w) => w.openDialog === "shortcuts",

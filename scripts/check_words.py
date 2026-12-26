@@ -23,6 +23,11 @@ the phone (``backend/web/static/mobile*.js``) and the CLI (``backend/cli.py``,
 * a state's word written out as a whole string instead of looked up (or
   stamped).
 
+An old word kept on purpose so a search still finds it (a settings search
+term such as "your devices") is marked ``"your devices" /*w:old*/``; the
+lint skips it. The mark is allowed only under :data:`OLD_WORDS_OK` (the
+search's own files), so it never hides a word a person reads.
+
 Strings that were there when the table landed are counted in
 ``frontend/src/words/lint-baseline.json``; a file fails when it holds MORE
 of a word than the baseline allows, so new strays fail and old ones can be
@@ -64,6 +69,11 @@ STATE_ICONS = {
     "st-idle",
     "st-landed",
 }
+
+#: Where ``/*w:old*/`` (an old word kept so search finds it) may stand:
+#: search terms and keywords, which a person types and never reads.
+OLD_WORDS_OK = ("frontend/src/components/palette/",)
+OLD_MARK = re.compile(r"/\*w:old\*/")
 
 PY_BEGIN = "# --- generated from frontend/src/words/words.json by scripts/check_words.py --write; do not edit ---\n"
 PY_END = "# --- end generated ---"
@@ -137,7 +147,47 @@ def validate(table: dict) -> None:
             "banned %r" % b,
         )
         need(b["not"] not in said, "%r is both a word and banned" % b["not"])
+    validate_pages(table, need)
     need('"""' not in json.dumps(table, ensure_ascii=False), "three quotes in a row")
+
+
+#: The views that have an About this page card (SPEC §5.1, §10.3; T-181).
+PAGE_IDS = ("terminals", "incoming", "routes", "needs-you", "your-list", "reports")
+#: A route dot's tones (frontend/src/lib/routeLine.ts StopTone).
+STOP_TONES = {"done", "working", "attn", "danger", "skipped", "future"}
+
+
+def validate_pages(table: dict, need) -> None:
+    """The About this page texts: one entry per view, each with what the page
+    is for, its one rule, where its numbers come from and its docs page."""
+    pages = table.get("pages")
+    need(isinstance(pages, list) and pages, "no pages")
+    ids = [p.get("id") for p in pages]
+    need(sorted(ids) == sorted(PAGE_IDS), "pages must be %s" % ", ".join(PAGE_IDS))
+    for p in pages:
+        for k in ("id", "name", "for", "rule", "numbers", "docs"):
+            need(
+                isinstance(p.get(k), str) and p[k],
+                "page %r lacks %s" % (p.get("id"), k),
+            )
+        need(p["docs"].endswith(".md"), "page %s: docs is a docs/ file" % p["id"])
+        leg = p.get("legend")
+        if leg is None:
+            continue
+        for k in ("signs", "dots", "usage"):
+            need(
+                isinstance(leg.get(k), str) and leg[k],
+                "page %s legend lacks %s" % (p["id"], k),
+            )
+        for t in leg.get("tones") or []:
+            need(
+                t.get("tone") in STOP_TONES,
+                "page %s: no route tone %r" % (p["id"], t.get("tone")),
+            )
+            need(
+                isinstance(t.get("word"), str) and t["word"],
+                "page %s: a tone lacks its word" % p["id"],
+            )
 
 
 def lookup(table: dict, kind: str, ident: str, field: Optional[str]) -> str:
@@ -200,9 +250,44 @@ def doc_blocks(table: dict) -> Dict[str, str]:
     banned = ["| Not | Say |", "|---|---|"]
     for b in table["banned"]:
         banned.append("| %s | %s |" % (_cell(b["not"]), _cell(b["say"])))
+    pages = [
+        "| Page | What it is for | Its one rule | Where its numbers come from | Docs |",
+        "|---|---|---|---|---|",
+    ]
+    for p in table.get("pages") or []:
+        pages.append(
+            "| %s | %s | %s | %s | %s |"
+            % (
+                _cell(p["name"]),
+                _cell(p["for"]),
+                _cell(p["rule"]),
+                _cell(p["numbers"]),
+                _code(p["docs"]),
+            )
+        )
+        leg = p.get("legend")
+        if leg:
+            tones = " · ".join(
+                "%s %s" % (t["tone"], t["word"]) for t in leg.get("tones") or []
+            )
+            pages.append(
+                "| %s (legend) | %s every state above. %s %s | — | %s | — |"
+                % (
+                    _cell(p["name"]),
+                    _cell(leg["signs"]),
+                    _cell(leg["dots"]),
+                    _cell(tones),
+                    _cell(leg["usage"]),
+                )
+            )
     return {
         name: "\n".join(rows) + "\n"
-        for name, rows in (("states", states), ("actions", actions), ("banned", banned))
+        for name, rows in (
+            ("states", states),
+            ("actions", actions),
+            ("banned", banned),
+            ("pages", pages),
+        )
     }
 
 
@@ -477,6 +562,17 @@ def lint(root: Path, table: dict) -> Tuple[List[str], int]:
                 )
             extra = " (%d here, %d allowed)" % (len(lines), allowed) if allowed else ""
             errors.append("%s:%s: %s%s" % (rel, ",".join(map(str, lines)), why, extra))
+    for path in lint_files(root):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(OLD_WORDS_OK):
+            continue
+        text = path.read_text(encoding="utf-8")
+        lines = [_line_at(text, m.start()) for m in OLD_MARK.finditer(text)]
+        if lines:
+            errors.append(
+                "%s:%s: /*w:old*/ keeps an old word for search only; it belongs in %s"
+                % (rel, ",".join(map(str, lines)), " or ".join(OLD_WORDS_OK))
+            )
     shrink = 0
     for rel, rules in base.items():
         for rule, n in rules.items():

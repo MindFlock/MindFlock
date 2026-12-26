@@ -762,13 +762,13 @@ function BoardSettingsButton() {
 }
 //#endregion
 //#region src/components/flights/DeviceBlocks.tsx
-var NO_DEVICE_MOVE = "This server can't move a session to another device yet — it moves folders on this machine only.";
+var NO_DEVICE_MOVE = "This server can't move a session to another computer yet — it moves folders on this machine only.";
 function deviceMoveError(err) {
 	if (moveRefusal(err) === "bad_dest") return NO_DEVICE_MOVE;
 	return moveErrorText(err);
 }
 function deviceBlockReason(d) {
-	if (!d.connected) return "Not connected — pair or wake it in Settings › Your devices.";
+	if (!d.connected) return "Not connected — pair or wake it in Settings › Your computers.";
 	return "";
 }
 var deviceName = (d) => d.host || d.device;
@@ -879,11 +879,11 @@ function DeviceDock({ devices, dragging, over, dropped, keyOf, onDone, targetRef
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sky-device-dock" + (dragging ? " is-dragging" : ""),
 		role: "region",
-		"aria-label": "Move the session to another device",
+		"aria-label": "Move the session to another computer",
 		"data-no-drag": true,
 		children: [dragging && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "sky-device-dock-hint",
-			children: "Drop the route on a device to move the session there"
+			children: "Drop the route on a computer to move the session there"
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "sky-device-dock-row",
 			children: shown.map((d) => {
@@ -2524,14 +2524,14 @@ function MoreOptions({ program, setProgram, options: o, setOptions, launchArgs, 
 				className: "fl-fld fl-fld-wide",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "fl-fld-label",
-					children: "Device"
+					children: "Computer"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
 					className: "sky-new-device",
-					label: "Device",
+					label: "Computer",
 					value: o.device,
 					options: [{
 						value: "",
-						label: "This device"
+						label: "This computer"
 					}, ...devices.map((d) => ({
 						value: d.device,
 						label: d.label
@@ -2554,7 +2554,7 @@ function ParentPicker({ choices, value, onPick }) {
 	const shown = filterParents(choices, q);
 	if (!choices.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "sky-new-note sky-new-parents-none",
-		children: "No sessions running on this device to fork from."
+		children: "No sessions running on this computer to fork from."
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sky-new-parents",

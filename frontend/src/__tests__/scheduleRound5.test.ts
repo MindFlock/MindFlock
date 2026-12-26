@@ -186,7 +186,7 @@ describe("finding 3 — one word: template", () => {
     });
     expect(html).toContain("Can&#x27;t commit or open a PR for you — needs its own worktree");
     expect(html).toContain("the computer that runs schedules");
-    expect(html).not.toMatch(/autopilot off|device that runs automation|Saved setups|session setup/);
+    expect(html).not.toMatch(/autopilot off|computer that runs automation|Saved setups|session setup/);
   });
 });
 
@@ -304,11 +304,11 @@ describe("findings 8, 18 — history links and the delete question", () => {
   it("Delete names other devices only when there are some", () => {
     const ui = { ...TEMPLATES_UI_INIT, confirming: "nightly tests" };
     expect(view({ ui })).toContain("Delete “nightly tests”?");
-    expect(view({ ui })).not.toContain("other linked devices");
+    expect(view({ ui })).not.toContain("other linked computers");
     expect(view({ ui, otherDevices: true })).toContain(
-      "It stops starting on its timer. Sessions it started stay. This also removes it from your other linked devices."
+      "It stops starting on its timer. Sessions it started stay. This also removes it from your other linked computers."
     );
-    expect(view({ ui })).not.toContain("every device");
+    expect(view({ ui })).not.toContain("every computer");
   });
 });
 

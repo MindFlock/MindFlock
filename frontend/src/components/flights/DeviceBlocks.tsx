@@ -43,7 +43,7 @@ export interface DeviceBlockProps {
 }
 
 /** What a server that cannot move a session to another device says. */
-export const NO_DEVICE_MOVE = "This server can't move a session to another device yet — it moves folders on this machine only.";
+export const NO_DEVICE_MOVE = "This server can't move a session to another computer yet — it moves folders on this machine only.";
 
 /** The sentence a failed device move shows: the route's, or ours for a
  * server that has no device target. */
@@ -55,7 +55,7 @@ export function deviceMoveError(err: unknown): string {
 
 /** Why a device can't take a session now, or "". */
 export function deviceBlockReason(d: Pick<Device, "connected" | "reachable">): string {
-  if (!d.connected) return "Not connected — pair or wake it in Settings › Your devices.";
+  if (!d.connected) return "Not connected — pair or wake it in Settings › Your computers.";
   return "";
 }
 
@@ -171,8 +171,8 @@ export function DeviceDock({ devices, dragging, over, dropped, keyOf, onDone, ta
   const shown = dragging ? devices : asked;
   if (!shown.length) return null;
   return (
-    <div className={"sky-device-dock" + (dragging ? " is-dragging" : "")} role="region" aria-label="Move the session to another device" data-no-drag>
-      {dragging && <span className="sky-device-dock-hint">Drop the route on a device to move the session there</span>}
+    <div className={"sky-device-dock" + (dragging ? " is-dragging" : "")} role="region" aria-label="Move the session to another computer" data-no-drag>
+      {dragging && <span className="sky-device-dock-hint">Drop the route on a computer to move the session there</span>}
       <div className="sky-device-dock-row">
         {shown.map((d) => {
           const key = keyOf(d.device);

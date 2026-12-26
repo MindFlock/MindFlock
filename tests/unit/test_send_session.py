@@ -157,7 +157,7 @@ def world(tmp_path, monkeypatch):
 
 
 class _FakeDevice:
-    """The other device's MindFlock, answering only what a send asks."""
+    """The other computer's MindFlock, answering only what a send asks."""
 
     def __init__(self, there):
         self.there = there
@@ -350,7 +350,7 @@ class TestSendRoute:
         remote._DEVICES["mac"]["auth"] = False
         r = _send()
         assert r.status_code == 409 and r.json()["code"] == "not_linked"
-        assert "Settings → Your devices" in r.json()["error"]
+        assert "Settings → Your computers" in r.json()["error"]
         assert _on_origin(world) == "" and world["dev"].calls == []
 
     def test_unknown_device_names_the_known_ones(self, world):

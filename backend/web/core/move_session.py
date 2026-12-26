@@ -80,7 +80,7 @@ def check(
     from backend.web.core import remote as _remote
 
     if _remote.is_remote_title(title):
-        return _refuse(409, "remote", "another device's session moves there"), {}
+        return _refuse(409, "remote", "another computer's session moves there"), {}
     inst = (instances or {}).get(title)
     if inst is None:
         return _refuse(404, "unknown_session", "instance not found: %s" % title), {}
@@ -242,7 +242,7 @@ def check_to_repo(
     from backend.web.core import remote as _remote
 
     if _remote.is_remote_title(title):
-        return _refuse(409, "remote", "another device's session moves there"), {}
+        return _refuse(409, "remote", "another computer's session moves there"), {}
     inst = (instances or {}).get(title)
     if inst is None:
         return _refuse(404, "unknown_session", "instance not found: %s" % title), {}

@@ -337,7 +337,7 @@ describe("shortcut text matches the real keymap", () => {
   it("Esc closes the shortcuts sheet; it only reads, and changing keys is Settings › Keyboard's", () => {
     const sheet = code("components/palette/ShortcutsSheet.tsx");
     expect(sheet).toMatch(/if \(e\.key !== "Escape"\) return;[\s\S]{0,120}closeDialog\(\);/);
-    expect(sheet).toMatch(/closeDialog\(\);\s*openSettings\("keyboard"\);[\s\S]{0,60}Edit in Settings/);
+    expect(sheet).toMatch(/closeDialog\(\);\s*openSettings\("keyboard"\);[\s\S]{0,60}Change shortcuts…/);
     expect(sheet).not.toContain("Change keys");
     expect(sheet).not.toContain("setCapturing");
   });

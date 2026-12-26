@@ -81,7 +81,7 @@ export function NewComputerLine({ code }: { code: string }) {
         <a href={b.desktop.download} target="_blank" rel="noopener noreferrer">
           download it
         </a>
-        , then Settings → Your devices → Paste a code: <code>{b.desktop.paste}</code>. If
+        , then Settings → Your computers → Paste a code: <code>{b.desktop.paste}</code>. If
         setting up takes longer than the code lives, the new computer asks this one to approve instead.
       </span>
     </div>

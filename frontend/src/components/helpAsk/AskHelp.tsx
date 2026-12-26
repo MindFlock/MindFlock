@@ -1,5 +1,5 @@
 /** "Ask how something works" (lib/helpAsk): the small pop-up at the sidebar
- * foot, opened from ? Help's first row or the palette.
+ * foot, opened from the palette.
  *
  * Where: beside the sidebar's foot, its bottom on the window's — so it never
  * covers the sessions a pointer may ring; with the sidebar hidden (or a
@@ -137,7 +137,7 @@ export function AskHelp() {
     setCoach(null);
     // Back to the answer — unless the pointer opened Settings, a dialog or
     // the drawer, which is where the person now is: the box waits, closed,
-    // with its answer, for the next ? Help → Ask.
+    // with its answer, for the next Ask.
     const k = place?.reach.kind;
     if (k === "settings" || k === "dialog" || k === "hub") useAskHelp.getState().close();
     else useAskHelp.getState().setPointing(null);

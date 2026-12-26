@@ -52,8 +52,8 @@ from backend.web.core import fleet_update
 
 from .base import Addon, AppContext
 
-_FORBIDDEN = {"error": "open this on the device itself"}
-_NOT_MEMBER = {"error": "not one of this device's devices"}
+_FORBIDDEN = {"error": "open this on the computer itself"}
+_NOT_MEMBER = {"error": "not one of your computers"}
 _REQ_ID = re.compile(r"^[a-f0-9]{16}$")
 
 
@@ -85,13 +85,13 @@ def _client_ip(request: Request) -> str:
     return str(peer[0] or "")
 
 
-_NOT_TAILNET = {"error": "join from one of your devices on the tailnet"}
+_NOT_TAILNET = {"error": "join from one of your computers on the tailnet"}
 #: The caller came through a local ``tailscale serve`` proxy this machine
 #: can't vouch for (macOS/Windows): its address says nothing about which
 #: device it is — the fix is on THIS device, not the joiner's.
 _PROXIED = {
-    "error": "this device is only reachable through tailscale serve, which hides "
-    "who is asking — on it, open Settings → Your devices and choose Make reachable"
+    "error": "this computer is only reachable through tailscale serve, which hides "
+    "who is asking — on it, open Settings → Your computers and choose Make reachable"
 }
 #: How long a route waits on the members while it hands them the requests
 #: waiting here (they only show a copy; a slow one just misses it).
@@ -207,7 +207,7 @@ def _join_response(join: dict) -> JSONResponse:
 
 class FleetAddon(Addon):
     id = "fleet"
-    label = "Your devices"
+    label = "Your computers"
 
     def __init__(self, ctx: Optional[AppContext] = None) -> None:
         super().__init__(ctx)
@@ -284,9 +284,9 @@ class FleetAddon(Addon):
                 parsed_dev, code = fleet.parse_join_string(str(body["text"])[:512])
                 device = parsed_dev or device
             if not device:
-                return _bad("choose the device to join")
+                return _bad("choose the computer to join")
             if not code:
-                return _bad("enter the code shown on the other device")
+                return _bad("enter the code shown on the other computer")
             try:
                 return _join_response(await fleet.join_with_code(device, code))
             except ValueError as err:
@@ -298,7 +298,7 @@ class FleetAddon(Addon):
                 return JSONResponse(_FORBIDDEN, status_code=403)
             device = _device_arg(await _json(request))
             if not device:
-                return _bad("choose the device to join")
+                return _bad("choose the computer to join")
             try:
                 return _join_response(await fleet.request_join(device))
             except ValueError as err:
@@ -363,7 +363,7 @@ class FleetAddon(Addon):
                 return JSONResponse(_FORBIDDEN, status_code=403)
             device = _device_arg(await _json(request))
             if not device:
-                return _bad("choose the device to add")
+                return _bad("choose the computer to add")
             try:
                 return JSONResponse(await fleet.add_paired(device))
             except ValueError as err:
@@ -383,7 +383,7 @@ class FleetAddon(Addon):
             try:
                 out = await fleet.remove(key, rotate_tokens=rotate)
             except KeyError:
-                return _bad("%s isn't one of your devices" % key, 404)
+                return _bad("%s isn't one of your computers" % key, 404)
             resp = JSONResponse(out)
             if fleet._self_key() in (out.get("rotated") or []):
                 # This device's token just changed: keep THIS browser signed in.
@@ -400,7 +400,7 @@ class FleetAddon(Addon):
             try:
                 return JSONResponse(fleet.allow(key))
             except KeyError:
-                return _bad("%s isn't a device removed here" % key, 404)
+                return _bad("%s isn't a computer removed here" % key, 404)
 
         @router.post("/fleet/leave")
         async def post_leave(request: Request) -> JSONResponse:
@@ -625,7 +625,7 @@ class FleetAddon(Addon):
             except Exception:  # noqa: BLE001 — fail closed
                 own = False
             if not own:
-                return _bad("needs this device's own access token", 401)
+                return _bad("needs this computer's own access token", 401)
             try:
                 return JSONResponse(
                     await fleet.adopt_from_peer(await _json(request) or {}, own)

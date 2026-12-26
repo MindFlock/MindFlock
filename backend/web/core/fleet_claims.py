@@ -293,7 +293,7 @@ def describe(claim: dict) -> str:
         from backend.ticket_ingestion import tracker_claims as _tracker
 
         return _tracker.describe(claim)
-    where = claim.get("label") or claim.get("device") or "another device"
+    where = claim.get("label") or claim.get("device") or "another computer"
     if claim.get("kind") == "session":
         return "running on " + where
     if claim.get("kind") == "reserved":

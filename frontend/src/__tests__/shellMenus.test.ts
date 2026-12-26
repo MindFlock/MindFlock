@@ -19,7 +19,7 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { sessionMenuEntries, SessionMenu } = await import("../components/sidebar/SessionMenu");
 const { rowMenuAnchor } = await import("../components/sidebar/RowMenu");
-const { helpMenuItem } = await import("../components/sidebar/HelpMenu");
+const { helpEntries, whatsNewLabel } = await import("../components/help/HelpMenu");
 const { promptsMenuEntries, promptsMenuHead } = await import("../components/sidebar/PromptsMenu");
 const { workersMenuEntries } = await import("../components/grid/WorkersMenu");
 const { poppedOutMenuEntries } = await import("../components/PoppedOutMenu");
@@ -112,11 +112,35 @@ describe("the row's menu", () => {
 });
 
 describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
-  it("Help: icons in the icon column, the shortcut in the key column, the version as detail", () => {
-    const keys = helpMenuItem({ key: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", title: "", aside: { text: "?" }, run: noop });
-    expect([keys.icon, keys.shortcut, keys.detail]).toEqual(["keyboard", "?", undefined]);
-    const ver = helpMenuItem({ key: "whats-new", label: "What's new", icon: "update", title: "", aside: { text: "v1.0.0" }, run: noop });
-    expect([ver.shortcut, ver.detail]).toEqual([undefined, "v1.0.0"]);
+  const helpActs = { shortcuts: noop, docs: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
+  const helpState = { version: "1.0.0", update: { kind: "current" as const }, sheetKey: "Ctrl+/", page: "routes" as const, drafts: 0, guest: false };
+
+  it("Help: SPEC §5.7's rows in order, the sheet's key in the key column, the version and its state in the footer", () => {
+    const es = helpEntries(helpState, helpActs);
+    expect(arrangeMenu(es).map((s) => s.items.map((i) => [i.label, i.shortcut ?? i.detail ?? i.disabled ?? ""]))).toEqual([
+      [
+        ["Keyboard shortcuts", "Ctrl+/"],
+        ["Docs", ""],
+        ["What's new in 1.0", ""],
+        ["Report a problem…", ""],
+        ["About this page", "Routes"],
+      ],
+      [["MindFlock 1.0.0", "Up to date"]],
+    ]);
+    expect(whatsNewLabel("")).toBe("What's new");
+  });
+
+  it("Help's footer: an update ready restarts; a newer release opens Updates; a guest gets no Report a problem", () => {
+    const ready = helpEntries({ ...helpState, update: { kind: "ready", version: "1.0.1" } }, helpActs).at(-1) as MenuItem;
+    expect([ready.label, ready.detail, !!ready.disabled]).toEqual(["Update ready · Restart", "v1.0.1", false]);
+    const out = helpEntries({ ...helpState, update: { kind: "available", version: "1.1.0" } }, helpActs).at(-1) as MenuItem;
+    expect([out.label, out.detail]).toEqual(["MindFlock 1.0.0", "1.1.0 is out"]);
+    const guest = helpEntries({ ...helpState, guest: true, drafts: 2 }, helpActs).map((e) => (e as MenuItem).id);
+    expect(guest).not.toContain("report");
+    expect(guest).not.toContain("drafts");
+    const drafted = helpEntries({ ...helpState, drafts: 2, page: null }, helpActs).map((e) => (e as MenuItem).id);
+    expect(drafted).toContain("drafts");
+    expect(drafted).not.toContain("about");
   });
 
   it("Prompts: a head saying where it pastes, yours, the built-ins, then Manage behind a hairline", () => {
@@ -169,10 +193,12 @@ describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
   });
 });
 
+const helpLook = { version: "1.0.0", update: { kind: "unknown" as const }, page: "terminals" as const, drafts: 0, guest: false };
+
 describe("one look", () => {
   it("the row's menu, Help and the bell share the ui surface", () => {
     expect(code("components/sidebar/RowMenu.tsx")).toContain("<Menu");
-    expect(code("components/sidebar/HelpMenu.tsx")).toContain("<Menu");
+    expect(code("components/help/HelpMenu.tsx")).toContain("<Menu");
     expect(code("components/NotificationsBell.tsx")).toContain("<Popover");
     // A ui/Menu renders the one surface and row (here in place: no DOM).
     const html = renderToStaticMarkup(
@@ -180,7 +206,7 @@ describe("one look", () => {
         label: "Help",
         anchor: { point: { x: 0, y: 0 } },
         onClose: noop,
-        entries: [helpMenuItem({ key: "ask", label: "Ask how something works…", icon: "help", title: "", run: noop })],
+        entries: helpEntries(helpLook, { shortcuts: noop, docs: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop }),
       }),
     );
     expect(html).toContain('class="mf-float mf-menu"');

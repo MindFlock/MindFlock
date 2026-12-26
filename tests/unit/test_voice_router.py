@@ -1020,7 +1020,7 @@ def test_finish_without_a_dialog():
     got = fin("docs, yes", UNPARSED, session="")
     assert got["say"] == "API docs needs you: open the screen."
     got = fin("billing, yes", None, session="", remote=True)
-    assert got["say"] == "billing is on another device: answer it there."
+    assert got["say"] == "billing is on another computer: answer it there."
 
 
 def test_finish_question_reads_it_out():
@@ -1189,7 +1189,7 @@ def test_route_bad_body(env):
 
 
 def test_session_rows_are_the_instances_listing(monkeypatch):
-    """The real seam: ``GET /api/instances``'s own rows, other devices' too."""
+    """The real seam: ``GET /api/instances``'s own rows, other computers' too."""
     monkeypatch.setattr(server.ENGINE, "instances", {})
     remote = [{"title": "mac::billing", "name": "billing", "device": "mac"}]
     monkeypatch.setattr(server._remote, "merged_instances", lambda: remote)

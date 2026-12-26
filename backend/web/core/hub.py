@@ -651,7 +651,9 @@ def offered_rec(raw_id) -> dict:
     doc = _load()
     rec = doc["items"].get(iid)
     if rec is None or rec.get("removed") or rec.get("local_only") or rec.get("origin"):
-        raise Refusal(404, "not_offered", "file:%s is not offered by this device" % iid)
+        raise Refusal(
+            404, "not_offered", "file:%s is not offered by this computer" % iid
+        )
     return rec
 
 
@@ -931,7 +933,7 @@ class _Add:
             raise Refusal(
                 422,
                 "checksum_mismatch",
-                "what arrived does not match the checksum the other device "
+                "what arrived does not match the checksum the other computer "
                 "listed — nothing was saved. Try again",
             )
         try:
@@ -1273,7 +1275,7 @@ def open_offered(raw_id) -> Tuple[dict, int]:
         fd = _send_files._open_under(_ensure_root(), rec["id"] + "/" + rec["name"])
     except OSError:
         raise Refusal(
-            404, "not_offered", "file:%s is not offered by this device" % rec["id"]
+            404, "not_offered", "file:%s is not offered by this computer" % rec["id"]
         ) from None
     return rec, fd
 
@@ -1396,7 +1398,7 @@ def _who(rec: dict) -> str:
     if by == "session":
         return 'session "%s"' % clean_line(rec.get("by_name") or "?", 80)
     if by == "device":
-        return 'device "%s"' % clean_line(rec.get("by_name") or "?", 80)
+        return 'computer "%s"' % clean_line(rec.get("by_name") or "?", 80)
     return {"phone": "your phone"}.get(by, "you")
 
 

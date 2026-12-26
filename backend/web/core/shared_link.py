@@ -651,7 +651,7 @@ def _steps(st: dict) -> list:
     Built from :func:`status`'s facts only; the UI adds each step's fix."""
     svc = st["service"]
     m = st["machine"]
-    who = m["dns"] or m["hostname"] or "This device"
+    who = m["dns"] or m["hostname"] or "This computer"
     kind, error = st["error_kind"], st["error"]
     advertised, tagged = st["advertised"], st["tagged"]
     approved, routed = st["approved"], st["routed"]
@@ -705,14 +705,14 @@ def _steps(st: dict) -> list:
             "define",
             "Define the service",
             "ok",
-            "%s exists — this device can see it." % svc,
+            "%s exists — this computer can see it." % svc,
         )
     else:
         define = _step(
             "define",
             "Define the service",
             "unknown",
-            "This device can't see %s yet; define it with port tcp:%d if you "
+            "This computer can't see %s yet; define it with port tcp:%d if you "
             "haven't." % (svc, SERVICE_PORT),
         )
 
@@ -789,7 +789,7 @@ def _steps(st: dict) -> list:
 
     if advertised and approved and routed:
         reason = (
-            "Everything this device can check passes — scan the QR on a phone "
+            "Everything this computer can check passes — scan the QR on a phone "
             "that is on Tailscale."
         )
     else:

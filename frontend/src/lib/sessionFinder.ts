@@ -87,7 +87,7 @@ export function finderManyDevices(rows: readonly Pick<FinderRow, "here">[]): boo
  * called "api" on two machines never read alike; with one device there is
  * nothing to tell apart and the device is left out. */
 export function finderSub(row: FinderRow, many = false): string {
-  const device = row.here ? (many ? "This device" : "") : row.device;
+  const device = row.here ? (many ? "This computer" : "") : row.device;
   return [device, row.branch, row.task].filter(Boolean).join(" · ");
 }
 

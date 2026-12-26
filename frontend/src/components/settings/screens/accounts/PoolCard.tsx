@@ -2,16 +2,18 @@
  *
  *   the accounts   in order — drag a row by its grip (or focus the grip and
  *                  press ↑ ↓) to move it; a position badge, the agent's
- *                  logo, the name and a tag, "you@company.com · Team plan ·
- *                  Signed in", a 5-hour and a week mini bar each ending in
+ *                  logo, the name and a tag, "Team plan · Signed in" (never
+ *                  the e-mail address), a 5-hour and a week mini bar each ending in
  *                  its reset ("72% · 3:40 pm", "41% · Mon"), and ⋯ Rename ·
  *                  Sign in again · Keep for sessions I start · Leave out of
  *                  rotation · Remove
  *   the rules      inside the card, two accounts or more: When an account
- *                  hits its limit · Start new sessions on the next account
- *                  early (In order only) · Use accounts · Keep one account
- *                  for sessions I start; More options: Share conversations
- *                  between accounts
+ *                  hits its limit (Switch and continue · Ask me · Wait for
+ *                  reset) · Start new sessions on the next account early (In
+ *                  order only) · Use accounts · Keep one account for
+ *                  sessions I start · When every account is out (Wait ·
+ *                  Offer Codex); More options: Share conversations between
+ *                  accounts
  *   one account    the row, what happens at its limit, and "+ Add a second
  *                  Claude account"; no rules
  *
@@ -34,6 +36,8 @@ import { Switch } from "../../../ui/Switch";
 import {
   POLICY_OPTIONS,
   accountMenu,
+  allOutHelp,
+  allOutOptions,
   moveTo,
   onLimitHelp,
   onLimitOptions,
@@ -200,7 +204,9 @@ export function PoolCard({ view, pool, savePool, onAction, onAdd }: PoolCardProp
     setTimeout(() => document.querySelector<HTMLElement>(`#acct-${agent}-${CSS.escape(a.id)} .acct-grip`)?.focus(), 400);
   };
 
-  const onLimit = pool.on_limit || "switch";
+  const onLimit = pool.on_limit || "wait";
+  const onLimitDefault = !!pool.on_limit_default;
+  const allOut = pool.all_out === "offer" ? "offer" : "wait";
   const policy = pool.policy || "in_order";
   const early = pool.early_pct ?? 90;
 
@@ -239,7 +245,7 @@ export function PoolCard({ view, pool, savePool, onAction, onAdd }: PoolCardProp
         <button type="button" className="ui-card-more acct-add" id={"acct-add-" + agent} onClick={() => onAdd(agent)}>
           <Icon name="plus" size={12} />
           <span className="ui-card-more-label">Add a second {view.short} account</span>
-          <span className="ui-card-more-sum">With two, new work starts on the other one when one hits its limit.</span>
+          <span className="ui-card-more-sum">With two, MindFlock keeps working when one hits its limit.</span>
         </button>
       </Card>
     );
@@ -266,10 +272,10 @@ export function PoolCard({ view, pool, savePool, onAction, onAdd }: PoolCardProp
       }}
     >
       {accounts}
-      <Row id={"acct-" + agent + "-on-limit"} label="When an account hits its limit" help={onLimitHelp(onLimit)}>
+      <Row id={"acct-" + agent + "-on-limit"} label="When an account hits its limit" help={onLimitHelp(onLimit, onLimitDefault)}>
         <Segment
           value={onLimit}
-          options={onLimitOptions(onLimit)}
+          options={onLimitOptions()}
           onChange={(v) => savePool(agent, { on_limit: v }, document.getElementById("acct-" + agent + "-on-limit"))}
         />
       </Row>
@@ -289,6 +295,13 @@ export function PoolCard({ view, pool, savePool, onAction, onAdd }: PoolCardProp
           value={reserve}
           items={reserveItems(view)}
           onChange={(id) => savePool(agent, { reserve_id: id }, document.getElementById("acct-" + agent + "-reserve"))}
+        />
+      </Row>
+      <Row id={"acct-" + agent + "-all-out"} label="When every account is out" help={allOutHelp(allOut, agent)}>
+        <Segment
+          value={allOut}
+          options={allOutOptions(agent)}
+          onChange={(v) => savePool(agent, { all_out: v }, document.getElementById("acct-" + agent + "-all-out"))}
         />
       </Row>
       <button type="button" className="ui-card-more acct-add" id={"acct-add-" + agent} onClick={() => onAdd(agent)}>

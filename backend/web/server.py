@@ -793,6 +793,7 @@ from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
 from backend.web.routes import feedback as _feedback_routes
 from backend.web.routes import help as _help_routes
+from backend.web.routes import help_report as _help_report_routes
 from backend.web.routes import flock as _flock_routes
 from backend.web.routes import review_notes as _review_notes_routes
 from backend.web.routes.peer import (
@@ -2535,6 +2536,7 @@ def _session_snapshot(i, queues: dict) -> dict:
     # (core.placement_handoff): ``{receiving, from, since}`` or null — the
     # rail's "arriving from …" with Cancel move.
     d["handoff"] = _placement_handoff_row(i.Title)
+    d["move"] = _move_wait_row(i.Title)
     # Its last turn ended on an error the CLI reported itself (Claude's
     # StopFailure hook, core.agent_state.turn_failure_row): ``{"kind": "auth" |
     # "billing" | "limit" | "error", "error", "ts", "message"}`` or null — the
@@ -2671,6 +2673,7 @@ def _session_snapshot_cheap(i, queues: dict, prev: Optional[dict] = None) -> dic
     d["asking"] = None
     d["draft"] = None
     d["handoff"] = _placement_handoff_row(i.Title)
+    d["move"] = _move_wait_row(i.Title)
     d["background"] = None
     d["last_turn"] = None
     d["last_say"] = None
@@ -2907,7 +2910,7 @@ def disconnect_device(device: str) -> JSONResponse:
         host = dev.get("host") or device
         return JSONResponse(
             {
-                "error": "%s is one of your devices — remove it in Settings → Your devices"
+                "error": "%s is one of your computers — remove it in Settings → Your computers"
                 % host
             },
             status_code=409,
@@ -3189,6 +3192,7 @@ def _republish_fast(title: str, probes, read_activity, reply: bool):
         row["asking"] = _session_asking_cached(inst, activity)
         row["draft"] = _session_draft(inst, activity)
         row["handoff"] = _placement_handoff_row(title)
+        row["move"] = _move_wait_row(title)
         if reply:
             row["background"] = _background_jobs(inst, title)
             row["last_turn"] = _session_last_turn_cached(inst)
@@ -4291,7 +4295,7 @@ async def post_update_mode(
         allowed = False
     if not allowed:
         return JSONResponse(
-            {"error": "updates can only be set by this device's owner"},
+            {"error": "updates can only be set by this computer's owner"},
             status_code=403,
         )
     mode = (payload or {}).get("mode") if isinstance(payload, dict) else None
@@ -4337,7 +4341,7 @@ async def post_update_start(
         return JSONResponse(
             {
                 "ok": False,
-                "error": "updates can only be started by this device's owner",
+                "error": "updates can only be started by this computer's owner",
             },
             status_code=403,
         )
@@ -4512,6 +4516,11 @@ def usage_windows(refresh: int = 0) -> JSONResponse:
             out["pools"] = account_pools(refresh=bool(refresh))
         except Exception:  # noqa: BLE001 — enrichment only
             out["pools"] = {}
+        # The last day's switches at a limit (core.limit_switch.recent): the
+        # Usage popover's Today, the bar's flash, the tile's chip.
+        from backend.web.core import limit_switch as _ls
+
+        out["switches"] = _ls.recent()
         return JSONResponse(out)
     except Exception:  # noqa: BLE001 — history is optional; never 500 the UI
         return JSONResponse({})
@@ -6691,14 +6700,14 @@ async def instance_send_to_device(
     if _guests.scope_guest(request) is not None:
         return JSONResponse(
             {
-                "error": "a guest link cannot send sessions to other devices",
+                "error": "a guest link cannot send sessions to other computers",
                 "code": "guest",
             },
             status_code=403,
         )
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "send a session from the device it runs on", "code": "remote"},
+            {"error": "send a session from the computer it runs on", "code": "remote"},
             status_code=400,
         )
     if not git_available():
@@ -6706,7 +6715,7 @@ async def instance_send_to_device(
     inst, err = _inst_or_404(title)
     if err is not None:
         return _closed_send_refusal(title) or err
-    peer_err = _peer_guard.refusal(inst, "sending to another device")
+    peer_err = _peer_guard.refusal(inst, "sending to another computer")
     if peer_err is not None:
         return peer_err
     body = payload if isinstance(payload, dict) else {}
@@ -6802,7 +6811,7 @@ async def instance_send_files(
     if _guests.scope_guest(request) is not None:
         return JSONResponse(
             {
-                "error": "a guest link cannot send files to other devices",
+                "error": "a guest link cannot send files to other computers",
                 "code": "guest",
             },
             status_code=403,
@@ -6810,7 +6819,7 @@ async def instance_send_files(
     if _remote.from_remote(request):
         return JSONResponse(
             {
-                "error": "send files from the device the session runs on",
+                "error": "send files from the computer the session runs on",
                 "code": "remote",
             },
             status_code=400,
@@ -6818,7 +6827,7 @@ async def instance_send_files(
     inst, err = _inst_or_404(title)
     if err is not None:
         return _closed_send_refusal(title) or err
-    peer_err = _peer_guard.refusal(inst, "sending files to another device")
+    peer_err = _peer_guard.refusal(inst, "sending files to another computer")
     if peer_err is not None:
         return peer_err
     body = payload if isinstance(payload, dict) else {}
@@ -6895,8 +6904,8 @@ def _device_link_refusal(
     if not tok or not _auth.token_valid(tok):
         return JSONResponse(
             {
-                "error": "this device did not accept the sender's credential — "
-                "pair the two again in Settings → Your devices",
+                "error": "this computer did not accept the sender's credential — "
+                "pair the two again in Settings → Your computers",
                 "code": "not_linked",
             },
             status_code=401,
@@ -6916,8 +6925,8 @@ def _device_link_refusal(
         if theirs and mine and theirs != mine:
             return JSONResponse(
                 {
-                    "error": "that device belongs to someone else — shared files "
-                    "are offered only to your own devices",
+                    "error": "that computer belongs to someone else — shared files "
+                    "are offered only to your own computers",
                     "code": "other_person",
                 },
                 status_code=403,
@@ -6936,9 +6945,9 @@ def _transfer_refusal(request: Request) -> Optional[JSONResponse]:
     return _device_link_refusal(
         request,
         guest="a guest link cannot send files here",
-        not_device="transfers come only from your other devices (send_files there)",
-        remote_off="Allow remote control is off on this device — turn it on "
-        "in Settings → Your devices → Advanced to receive files",
+        not_device="transfers come only from your other computers (send_files there)",
+        remote_off="Allow remote control is off on this computer — turn it on "
+        "in Settings → Your computers → Advanced to receive files",
     )
 
 
@@ -7142,7 +7151,7 @@ async def origin_inbox(
         # device the link itself names.
         return JSONResponse(
             {
-                "error": "the sending device was not identified by its tailnet "
+                "error": "the sending computer was not identified by its tailnet "
                 "address; reports come back only over the tailnet",
                 "code": "unverified",
             },
@@ -7153,7 +7162,7 @@ async def origin_inbox(
     ):
         return JSONResponse(
             {
-                "error": "%s was not started on that device by %s here" % (frm, to),
+                "error": "%s was not started on that computer by %s here" % (frm, to),
                 "code": "not_started_here",
             },
             status_code=403,
@@ -7208,7 +7217,7 @@ async def instance_remote_control(
     if _remote.from_remote(request):
         return JSONResponse(
             {
-                "error": "act from the device the session was started from",
+                "error": "act from the computer the session was started from",
                 "code": "remote",
             },
             status_code=400,
@@ -7227,7 +7236,7 @@ async def instance_remote_control(
     ):
         return JSONResponse(
             {
-                "error": "target is <device>::<title>; action is status, message "
+                "error": "target is <computer>::<title>; action is status, message "
                 "or close",
                 "code": "bad_request",
             },
@@ -7292,7 +7301,7 @@ async def instance_report_origin(
         )
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "report from this device", "code": "remote"}, status_code=400
+            {"error": "report from this computer", "code": "remote"}, status_code=400
         )
     inst, err = _inst_or_404(title)
     if err is not None:
@@ -7301,7 +7310,7 @@ async def instance_report_origin(
     if not rec or rec.get("by") != "agent" or not rec.get("session"):
         return JSONResponse(
             {
-                "error": "%s was not started by a session on another device" % title,
+                "error": "%s was not started by a session on another computer" % title,
                 "code": "no_origin",
             },
             status_code=409,
@@ -7375,7 +7384,7 @@ def _inbox_session_check(title: str) -> Optional[str]:
 
     names = sorted(ENGINE.instances)
     close = difflib.get_close_matches(title, names, n=1, cutoff=0.6)
-    return "no session named %s on this device%s — the files were not sent" % (
+    return "no session named %s on this computer%s — the files were not sent" % (
         title,
         " (did you mean %s?)" % close[0] if close else "",
     )
@@ -7884,6 +7893,17 @@ def _placement_handoff_row(title: str):
         from backend.web.core import placement_handoff as _ph
 
         return _ph.row_state(title)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _move_wait_row(title: str):
+    """The rows' ``move`` (core.move_wait.row): a move kept until the
+    session's next pause, and "Never move this one". Never raises."""
+    try:
+        from backend.web.core import move_wait as _mw
+
+        return _mw.row(title)
     except Exception:  # noqa: BLE001
         return None
 
@@ -9734,7 +9754,7 @@ async def instance_owner(title: str, request: Request, payload: dict = None):
     fields; 404 unknown, 400 not a person id."""
     if not await _auth.may_configure(request.scope):
         return JSONResponse(
-            {"error": "only this device's owner can change a session's owner"},
+            {"error": "only this computer's owner can change a session's owner"},
             status_code=403,
         )
     if ENGINE.instances.get(title) is None:
@@ -13704,6 +13724,8 @@ app.include_router(_hub_routes.router)
 
 # --- Feedback (report a MindFlock problem or idea): routes/feedback.py ------
 app.include_router(_feedback_routes.router)
+# --- Help › Report a problem (cleaned log tail, versions): routes/help_report.py
+app.include_router(_help_report_routes.router)
 
 # --- Ask how something works (questions about MindFlock): routes/help.py -----
 app.include_router(_help_routes.router)
@@ -13788,6 +13810,11 @@ app.include_router(_placement_routes.router)
 from backend.web.routes import placement_moves as _placement_moves_routes  # noqa: E402
 
 app.include_router(_placement_moves_routes.router)
+# A move kept until the session's next pause; Never move this one:
+# routes/move_wait.py, core/move_wait.py
+from backend.web.routes import move_wait as _move_wait_routes  # noqa: E402
+
+app.include_router(_move_wait_routes.router)
 
 # --- PR checks, Fix checks / Resolve comments, PR watch: core/pr_checks.py,
 # core/pr_watch.py (each module carries its own router) -----------------------

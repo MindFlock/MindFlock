@@ -66,13 +66,13 @@ export function TailnetTrustRows() {
       <span className="set-label">Trusted Tailscale accounts</span>
       <span className="set-hint devices-when">
         Still useful for a phone or laptop that doesn't run MindFlock: signed in to Tailscale as a
-        ticked account, its browser opens this device without the access token.
+        ticked account, its browser opens this computer without the access token.
       </span>
       {info === null ? (
         <span className="muted">Checking Tailscale…</span>
       ) : !info.available && !choices.length ? (
         <span className="muted" id="tailnet-trust-unavailable">
-          Tailscale isn't running on this device.
+          Tailscale isn't running on this computer.
         </span>
       ) : (
         <div className="tailnet-trust-logins">
@@ -85,7 +85,7 @@ export function TailnetTrustRows() {
                 onChange={(e) => toggle(login, e.target.checked)}
               />
               {login}
-              {login === info.self_login ? <span className="muted"> (this device's owner)</span> : null}
+              {login === info.self_login ? <span className="muted"> (this computer's owner)</span> : null}
             </label>
           ))}
         </div>
@@ -93,7 +93,7 @@ export function TailnetTrustRows() {
       <span className="set-hint" id="tailnet-trust-hint">
         Tagged devices and devices shared in from other accounts still need the token.
         {info && !info.shared_link_supported
-          ? " On this OS that only covers this device's own address — requests through the shared phone link still ask for the token."
+          ? " On this OS that only covers this computer's own address — requests through the shared phone link still ask for the token."
           : ""}
       </span>
     </div>
@@ -109,12 +109,12 @@ export function RemoteControlRow() {
     <label
       className="set-row"
       id="remote-control-row"
-      title="Whether MindFlock devices you paired by access token may list and drive this device's sessions. Your devices always can."
+      title="Whether MindFlock computers you paired by access token may list and drive this computer's sessions. Your computers always can."
     >
       <span className="set-label">Allow remote control</span>
       <span className="set-hint devices-when">
-        Still useful for a MindFlock too old to join your devices, or one you don't own: with this
-        on, a MindFlock that holds this device's access token (Settings → Security) shows its
+        Still useful for a MindFlock too old to join your computers, or one you don't own: with this
+        on, a MindFlock that holds this computer's access token (Settings → Security) shows its
         sessions in its sidebar and drives them.
       </span>
       <select
@@ -123,11 +123,11 @@ export function RemoteControlRow() {
         value={remote}
         onChange={(e) => s.saveField("general", "remote_control", e.target.value)}
       >
-        <option value="">Off (default) — only your devices can control this one</option>
-        <option value="on">On — devices paired by token can control it too</option>
+        <option value="">Off (default) — only your computers can control this one</option>
+        <option value="on">On — computers paired by token can control it too</option>
       </select>
       <span className="set-hint" id="remote-control-hint">
-        To cut off one of your own devices, remove it from the roster above instead.
+        To cut off one of your own computers, remove it from the roster above instead.
       </span>
     </label>
   );

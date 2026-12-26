@@ -294,7 +294,7 @@ def parse_code(text, *, loopback: bool = False) -> PairCode:
     ValueError with a plain message; never echoes the code."""
     code = code_from_text(text)
     if not code:
-        raise ValueError("that isn't a device code — copy the whole code again")
+        raise ValueError("that isn't a pairing code — copy the whole code again")
     body, _, check = code[len(CODE_PREFIX) :].rpartition("-")
     try:
         payload = _b32dec(body)
@@ -878,7 +878,7 @@ async def pair(
         dns = ""
     if not _DEVICE_RE.match(device):
         raise PairError(
-            "refused", "this computer's name can't be used as a device name"
+            "refused", "this computer's name can't be used as a computer name"
         )
     addr = parse_addr(code.url)
     async with asyncio.timeout(timeout):

@@ -42,8 +42,8 @@ describe("settings search finds a setting by the job's words", () => {
     ["crash", "General → Bring agents back after a crash"],
     ["what's new", "General → What's new"],
     ["ticket source", "Connections → Ticket tracker"],
-    ["git author", "Your devices → You"],
-    ["email", "Your devices → You"],
+    ["git author", "Your computers → You"],
+    ["email", "Your computers → You"],
     ["pre-commit", "Projects & git → Retryable pre-commit hooks"],
     ["merge", "Routes & checks → Default route for batches"],
     ["yolo", "Agents → Ask before it acts"],
@@ -246,13 +246,15 @@ describe("Customize and Help", () => {
     expect(picker).toContain("Usage Optimizer extension");
   });
 
-  it("Help lists The welcome and how it works, which opens Settings → General's Help", () => {
-    const help = src("components/sidebar/HelpMenu.tsx");
-    const rows = help.slice(help.indexOf("const rows = (["));
-    expect(rows.indexOf('label: "The welcome and how it works"')).toBeGreaterThan(rows.indexOf('label: "Keyboard shortcuts"'));
-    expect(rows.indexOf('label: "The welcome and how it works"')).toBeLessThan(rows.indexOf('label: "What\'s new"'));
-    expect(help).not.toMatch(/Replay a (guided )?tour/);
-    expect(help).toMatch(/openSettings\("general"\);\s*revealInSettings\("#general-tours"\);/);
+  it("Help holds SPEC §5.7's rows and no tour: the welcome lives in Settings → General's Help", () => {
+    const help = src("components/help/HelpMenu.tsx");
+    const rows = help.slice(help.indexOf("export function helpEntries"));
+    const at = ['label: "Keyboard shortcuts"', 'label: "Docs"', "label: whatsNewLabel(s.version)", 'label: "Report a problem…"', 'label: "About this page"'].map((r) => rows.indexOf(r));
+    expect(at.every((i) => i > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(help).not.toMatch(/Replay a (guided )?tour|The welcome and how it works/);
+    // Nothing in Help opens by itself (OD-83): no effect opens the menu but F1's ask.
+    expect(help).toMatch(/if \(menuAsk\) m\.triggerProps\.onClick\(\);/);
   });
 });
 

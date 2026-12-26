@@ -58,6 +58,12 @@ struct Message: Identifiable, Equatable {
     let lock: LockController
     /// The phone's side of the push relay (T-157).
     let relay: PhoneRelay
+    /// The Live Activity of a followed session (T-158).
+    let follow: FollowController
+    /// On-device dictation for the Dispatch mic (T-158).
+    let speech = SpeechListener()
+    /// Text a link or Siri put in the Dispatch box, until the page takes it.
+    let sharedInbox = SharedInbox()
     /// Whether the app is in front (the watch sleeps otherwise).
     var sceneActive = true
     var locked: Bool { lock.locked }
@@ -75,7 +81,12 @@ struct Message: Identifiable, Equatable {
         self.reach = reach ?? ReachModel()
         self.lock = lock ?? LockController()
         self.relay = relay ?? PhoneRelay(store: store.store, prefix: store.prefix)
+        self.follow = FollowController(relay: self.relay, client: client)
         shell.host = self
+        follow.reach = { [weak self] id in await self?.reachFor(id) }
+        speech.onWords = { [weak self] text, final in
+            self?.shell.emit(type: "speech", payload: ["text": text, "final": final])
+        }
         self.relay.tell = { [weak self] id, word in await self?.tellComputer(id, word) ?? .notTold }
         self.relay.onSignedOut = { [weak self] id in
             Task { @MainActor in
@@ -114,6 +125,7 @@ struct Message: Identifiable, Equatable {
             }
         }
         startWatch()
+        startGlance()
         simulatorArguments()
         Task {
             await relay.launch()
@@ -233,19 +245,22 @@ struct Message: Identifiable, Equatable {
         if let c = current { Task { await open(c) } } else { screen = .pair(adding: false) }
     }
 
+    /// A `mindflock://` link (`AppLink`). None answers, sends or pairs by
+    /// itself: each opens a screen where the person presses, and only once
+    /// the app is unlocked.
     func handle(url: URL) {
-        guard url.scheme?.lowercased() == "mindflock" else { return }
-        switch url.host?.lowercased() {
-        case "pair":
+        guard let link = AppLink.parse(url) else { return }
+        switch link {
+        case .pair:
             // A link always asks first (research/round-5-iphone.md §3 item 11).
             switch PairLink.parse(url.absoluteString, source: .link) {
             case .success(let link): linkToConfirm = LinkToConfirm(link: link)
             case .failure(let f): show(PairFailure.from(f))
             }
-        case "computers":
+        case .computers:
             if !computers.isEmpty { showingComputers = true }
-        default:
-            break  // session, needs-you, dispatch: T-158
+        case .session, .needsYou, .dispatch:
+            lock.whenUnlocked { [weak self] in self?.openLink(link) }
         }
     }
 
@@ -276,7 +291,7 @@ struct Message: Identifiable, Equatable {
             computers = store.all()
             select(outcome.computer.id)
             let newID = outcome.computer.id
-            if outcome.tellNoPush { relay.owesNoPush(newID) }
+            if let why = outcome.noPushReason { relay.owesNoPush(newID, reason: why) }
             Task { [relay] in
                 await relay.register(newID)
                 await relay.contactComputer(newID)
@@ -364,6 +379,7 @@ struct Message: Identifiable, Equatable {
     func select(_ id: String) {
         currentID = id
         store.currentID = id
+        shownChanged(id)
     }
 
     func switchTo(_ id: String) {
@@ -375,7 +391,7 @@ struct Message: Identifiable, Equatable {
     /// Shows a computer's page. `launching`: the app just started, and when
     /// this computer doesn't answer but another paired one does, the app
     /// switches by itself and says so in one line.
-    func open(_ c: Computer, launching: Bool = false) async {
+    func open(_ c: Computer, launching: Bool = false, path: String? = nil) async {
         select(c.id)
         guard let secrets = store.secrets(for: c.id) else {
             screen = .message(Message(
@@ -391,10 +407,12 @@ struct Message: Identifiable, Equatable {
         do {
             let origin = try await verifiedOrigin(c)
             let fresh = computers.first { $0.id == c.id } ?? c
+            shell.caps = .forShowing(speech: SpeechListener.available, follow: FollowController.available(for: fresh))
             try await shell.show(.init(
                 origin: origin, cookieName: fresh.cookieName, credential: secrets.credential,
                 allowed: allowedOrigins,
-                computer: ["name": fresh.name, "computers": computers.count]))
+                computer: ["name": fresh.name, "computers": computers.count],
+                path: path ?? "/m"))
             opened(fresh, at: origin)
         } catch let u as Unreached {
             if launching, u.state != .signedOut {
@@ -524,6 +542,7 @@ struct Message: Identifiable, Equatable {
         computers = store.all()
         forgetProof(id)
         reach.forget(id)
+        forgetGlance(id)
         guard wasCurrent else { return }
         guard moveOn else {
             currentID = nil

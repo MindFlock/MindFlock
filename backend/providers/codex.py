@@ -290,7 +290,7 @@ _PANE_DIR = "MINDFLOCK_PANE_DIR_FOR_C"
 #: Why a rollout that still holds hidden reasoning stays here.
 REASONING_STAYS = (
     "its Codex history holds hidden reasoning that can't be removed safely "
-    "(a compacted conversation); the other device's account could refuse it"
+    "(a compacted conversation); the other computer's account could refuse it"
 )
 
 
@@ -303,7 +303,7 @@ E3_CODEX_COPY_PROVEN = False
 #: Why a Codex conversation stays here while :data:`E3_CODEX_COPY_PROVEN`
 #: is off.
 CARRY_OFF = (
-    "a Codex conversation is not moved to another device yet: a copy without "
+    "a Codex conversation is not moved to another computer yet: a copy without "
     "its hidden reasoning has not been tried with a real account"
 )
 

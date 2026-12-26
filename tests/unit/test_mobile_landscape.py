@@ -107,7 +107,7 @@ def test_landscape_phones_get_columns_whatever_their_height():
 @needs_node
 def test_a_column_per_device_with_what_needs_you_on_top_of_its_own():
     c = run(f"F.columns({json.dumps(fleet())})")
-    assert [col["label"] for col in c["cols"]] == ["This device", "ethans-mac-mini"]
+    assert [col["label"] for col in c["cols"]] == ["This computer", "ethans-mac-mini"]
     here, mac = c["cols"]
     tops = [e["row"]["title"] for e in here["entries"]]
     # This device's five that need you first, in the order they came…
@@ -157,7 +157,7 @@ def test_control_hidden_finds_a_needs_you_row_a_column_lost():
 def test_one_device_is_one_column():
     rows = [r for r in fleet() if not r["device"]]
     c = run(f"F.columns({json.dumps(rows)})")
-    assert len(c["cols"]) == 1 and c["cols"][0]["label"] == "This device"
+    assert len(c["cols"]) == 1 and c["cols"][0]["label"] == "This computer"
     assert c["count"] == 5
 
 

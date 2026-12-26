@@ -51,7 +51,7 @@ _LINES = {
     REASON_STARTUP: "MindFlock just started.",
     REASON_NTFY: "Phone push is on.",
     REASON_MOBILE: "Tailscale mode is on.",
-    REASON_SHARED: "One phone link now reaches all your devices.",
+    REASON_SHARED: "One phone link now reaches all your computers.",
 }
 
 #: Don't say the same thing twice inside this window. Turning on ntfy and

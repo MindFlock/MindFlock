@@ -547,12 +547,12 @@ NOTIFY_RULES: List[dict] = [
         # emitter's "<host> · code 123 456" — the code is how the user checks
         # it's the computer in front of them (core.fleet.open_request).
         "id": "device_join",
-        "label": "A computer asks to join your devices",
+        "label": "A computer asks to join your computers",
         "description": "Approve it on this computer within 10 minutes.",
         "event": "device.join_requested",
         "old": None,
         "new": None,
-        "title": "Device wants to join",
+        "title": "Computer wants to join",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 4,
@@ -565,11 +565,11 @@ NOTIFY_RULES: List[dict] = [
         # (core.devices_pair).
         "id": "device_pair_unfinished",
         "label": "A pairing code was used but the join didn't finish",
-        "description": "If that wasn't you, change your devices' key.",
+        "description": "If that wasn't you, change your computers' key.",
         "event": "device.pair_unfinished",
         "old": None,
         "new": None,
-        "title": "Check your devices",
+        "title": "Check your computers",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 4,

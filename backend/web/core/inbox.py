@@ -191,7 +191,9 @@ def check_tree(paths) -> None:
 def check_manifest(m, lim: dict) -> dict:
     """The normalized manifest, or a :class:`Refusal`."""
     if not isinstance(m, dict) or m.get("v") != 1:
-        raise Refusal(400, "bad_manifest", "not a transfer manifest this device reads")
+        raise Refusal(
+            400, "bad_manifest", "not a transfer manifest this computer reads"
+        )
     kind = m.get("kind")
     if kind not in ("files", "bundle"):
         raise Refusal(400, "bad_manifest", "unknown transfer kind %r" % (kind,))
@@ -202,7 +204,7 @@ def check_manifest(m, lim: dict) -> dict:
         raise Refusal(
             413,
             "too_many_files",
-            "%d files is more than this device takes in one transfer (%d; "
+            "%d files is more than this computer takes in one transfer (%d; "
             "transfers.max_files there)" % (len(files), lim["max_files"]),
         )
     out: List[dict] = []
@@ -240,7 +242,7 @@ def check_manifest(m, lim: dict) -> dict:
         raise Refusal(
             413,
             "too_large",
-            "%s is over this device's limit for one transfer (%s; "
+            "%s is over this computer's limit for one transfer (%s; "
             "transfers.max_mb there)"
             % (_send_files.human(total), _send_files.human(lim["max_bytes"])),
         )
@@ -596,8 +598,8 @@ def begin(
             raise Refusal(
                 429,
                 "too_many_open",
-                "this device already has %d unfinished transfers open (%d from "
-                "%s); at most %d at once, %d per device — let those finish or "
+                "this computer already has %d unfinished transfers open (%d from "
+                "%s); at most %d at once, %d per computer — let those finish or "
                 "expire, then send again"
                 % (len(open_now), len(mine), sender, MAX_OPEN, MAX_OPEN_PER_SENDER),
             )
@@ -756,7 +758,7 @@ def finish(tid: str, lim: Optional[dict] = None) -> dict:
             raise Refusal(
                 503,
                 "busy",
-                "this device is busy checking other transfers — finish again "
+                "this computer is busy checking other transfers — finish again "
                 "in a moment",
             )
         try:
@@ -829,7 +831,7 @@ def _bundle_check(st: dict, lim: dict) -> Callable[[List[tuple], int], None]:
             raise Refusal(
                 413,
                 "too_many_files",
-                "the bundle checks out %d files, more than this device takes "
+                "the bundle checks out %d files, more than this computer takes "
                 "in one transfer (%d; transfers.max_files there)"
                 % (len(entries), max_files),
             )
@@ -837,7 +839,7 @@ def _bundle_check(st: dict, lim: dict) -> Callable[[List[tuple], int], None]:
             raise Refusal(
                 413,
                 "too_large",
-                "the bundle holds %d git objects, more than this device unpacks "
+                "the bundle holds %d git objects, more than this computer unpacks "
                 "(%d) — send fewer commits or a narrower folder"
                 % (objects, OBJECTS_PER_FILE * max_files),
             )
@@ -884,7 +886,7 @@ def _finish(tid: str, st: dict, lim: dict) -> dict:
         os.makedirs(dev_dir, mode=0o755, exist_ok=True)
         if os.path.islink(dev_dir):
             raise Refusal(
-                409, "bad_state", "the inbox folder for this device is a link"
+                409, "bad_state", "the inbox folder for this computer is a link"
             )
         dest = os.path.join(dev_dir, tid)
         if os.path.lexists(dest):

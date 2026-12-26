@@ -420,7 +420,7 @@ export function GuestLinks() {
                 type="button"
                 className="test-btn"
                 id="peer-guests-local-reach"
-                title="MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your devices first."
+                title="MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your computers first."
                 onClick={() => openSettings("devices")}
               >
                 On-your-network link: Make reachable first

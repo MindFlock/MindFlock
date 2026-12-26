@@ -2806,7 +2806,7 @@ def finish(ans: dict, dialog, spoken=None, remote: bool = False) -> dict:
             return _near("answer", str(out.get("words") or ""), "no_dialog")
         out["no_dialog"] = True
         if remote:
-            out["say"] = "%s is on another device: answer it there." % name
+            out["say"] = "%s is on another computer: answer it there." % name
         elif isinstance(dialog, dict) and dialog.get("kind") == "question":
             out["say"] = (
                 "%s asked in words, not a dialog: switch to it and say your answer."

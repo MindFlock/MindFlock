@@ -572,7 +572,7 @@ function unattendedCard(w: OutboxWaiting, inst: Instance | undefined): DecisionC
         ? { label: sched.label, op: { op: "wait", key: "schedule" }, why: sched.title }
       : inst
         ? { label: "Open", op: null, why: "Open the session it left to see what happened", opens: true }
-        : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the device it ran on")),
+        : off("Run it now", "Nothing to run again from here — its start is on " + (u?.device || "the computer it ran on")),
     reject: dismiss ? { label: "Dismiss", op: { op: "wait", key: "dismiss" }, why: dismiss.title } : off("Dismiss", "Nothing to dismiss"),
     steer: inst
       ? steerSend(w.title, { placeholder: "Tell its agent what to do…" })
@@ -1164,7 +1164,7 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
     return out;
   }
   if (presence === "away") {
-    const dev = deviceOfTitle(card.title) || "another device";
+    const dev = deviceOfTitle(card.title) || "another computer";
     const why = dev + " isn't answering — open it on " + dev;
     // A route's stop stays pressable: the click tries the device and says,
     // in words, that it isn't answering (lib/routeRemote) — never a dead

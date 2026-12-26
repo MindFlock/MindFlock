@@ -628,6 +628,36 @@ def test_the_push_no_link_opens_that_sessions_note_sheet():
     }
 
 
+def test_a_link_names_one_card_and_an_answer_id_is_cut_to_it():
+    got = stack("""[
+      "#card=ask%3Aapi-auth", "#card=ask:api.v2.0a1b2c3d", "#x=1&card=c1", "",
+      "#approve=0123456789abcdef", "#card=%E0%A4%A", "#card=" + "a".repeat(400),
+    ].map(S.linkCard)""")
+    assert got == ["ask:api-auth", "ask:api.v2", "c1", "", "", "", ""]
+
+
+def test_a_card_link_opens_that_card_and_sends_nothing():
+    got = screen(
+        _body(_card(cid="a1"), _card(cid="b2")),
+        "S.open('b2');\n"
+        "await tick(); await tick(); await tick();\n"
+        "const at = all(home, cls('v1s-card'))[0].getAttribute('data-card');\n"
+        "S.open('gone');\n"
+        "await tick(); await tick(); await tick();\n"
+        "done({ at, say: all(home, cls('v1s-say')).map((n) => n.textContent),\n"
+        "  posts: made.posts.length });",
+    )
+    assert got["at"] == "b2" and got["posts"] == 0
+    assert "already answered" in " ".join(got["say"])
+
+
+def test_mobile_js_opens_a_card_link_and_then_forgets_it():
+    js = (STATIC / "mobile.js").read_text(encoding="utf-8")
+    assert "window.MindFlockStack.linkCard(location.hash)" in js
+    assert 'window.addEventListener("hashchange", cardLink);' in js
+    assert "location.pathname + location.search" in js
+
+
 # --------------------------------------------------------------------------- #
 # The page's wiring
 # --------------------------------------------------------------------------- #

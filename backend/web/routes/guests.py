@@ -35,7 +35,7 @@ GATE_OFF = (
 async def _refusal(request: Request) -> Optional[JSONResponse]:
     if _remote.from_remote(request):
         return JSONResponse(
-            {"error": "guest links can only be managed on this device"},
+            {"error": "guest links can only be managed on this computer"},
             status_code=403,
         )
     if request.method != "GET" and not await _auth.may_configure(request.scope):

@@ -2797,7 +2797,8 @@ async def create_requested(
     * A person's create while memory is low is **409** ``{"memory_confirm":
       true, "level", "message", ...}`` (:func:`launch_gate.person_refusal`)
       until it is resent with ``start_anyway: true``; once it goes it counts
-      as warming from now.
+      as warming from now. With a computer of yours that has room it also
+      carries ``elsewhere: {device, label}`` (:func:`launch_gate.elsewhere`).
     * A team run's member (``run_member``) skips the gate: the run's own
       planner paces its starts.
 
@@ -2889,6 +2890,15 @@ async def create_requested(
         verdict = await asyncio.to_thread(_launch_gate.decide, "person")
         body = _launch_gate.person_refusal(verdict)
         if body is not None:
+            # A computer of yours with room: New presets its Where chip to
+            # it rather than asking (OD-64). None: the app asks, as before.
+            there = (
+                None
+                if handoff
+                else await asyncio.to_thread(_launch_gate.elsewhere, payload)
+            )
+            if there:
+                body["elsewhere"] = there
             return JSONResponse(body, status_code=409)
     title = str(payload.get("title") or "")
     _launch_gate.note_start(title or "new-%d" % time.time_ns())

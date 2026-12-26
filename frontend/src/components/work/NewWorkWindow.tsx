@@ -139,7 +139,23 @@ export function ChipMenu({
   );
 }
 
-export type ChipSpec = { label: string; title?: string; entries: MenuEntry[] };
+export type ChipSpec = {
+  label: string;
+  title?: string;
+  entries: MenuEntry[];
+  /** The computer chip while this computer is short on memory and Where is
+   * preset to one with room (SPEC §13.1 step 1, OD-64): one button,
+   * "on mac-mini · memory tight here", whose click starts
+   * the session here anyway, with no question. */
+  short?: { why: string; onHere(): void };
+};
+
+/** Why Where points at another computer (SPEC §13.1 step 1). The spec's
+ * own line reads "this computer is short on memory"; the words table says
+ * "Memory: tight" for it, as the bars and the popover do. */
+export const SHORT_HERE = "memory tight here";
+/** The short chip's tooltip. */
+export const SHORT_HERE_TITLE = "Click to start it on this computer anyway";
 
 export type NewWorkWindowProps = {
   text: string;
@@ -308,7 +324,14 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
               {p.setups}
               <span className="nw-grow" />
               <ChipMenu id="new-folder-chip" label={p.folder.label} icon={p.folder.general ? "terminal" : "branch"} title={p.folder.title} menuLabel="Project folder" entries={p.folder.entries} />
-              {p.computer && <ChipMenu id="new-computer-chip" label={p.computer.label} icon="device" title={p.computer.title} menuLabel="Computer" entries={p.computer.entries} />}
+              {p.computer?.short ? (
+                <Button id="new-computer-chip" className="nw-chip nw-chip-short" icon="device" title={SHORT_HERE_TITLE} onClick={p.computer.short.onHere}>
+                  <span className="nw-chip-label">{p.computer.label}</span>
+                  <span className="nw-chip-why">· {p.computer.short.why}</span>
+                </Button>
+              ) : (
+                p.computer && <ChipMenu id="new-computer-chip" label={p.computer.label} icon="device" title={p.computer.title} menuLabel="Computer" entries={p.computer.entries} />
+              )}
             </div>
             {p.note}
             <div className="nw-route" id="new-route-row">

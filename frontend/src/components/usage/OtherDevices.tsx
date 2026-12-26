@@ -29,7 +29,7 @@ export function OtherDevicesSection({ open }: { open: boolean }) {
   if (!peers.length) return null;
   return (
     <>
-      <div className="usage-pop-head mem-pop-sec">Your other devices</div>
+      <div className="usage-pop-head mem-pop-sec">Your other computers</div>
       <ul className="mem-pop-list mem-devices-list" id="mem-other-devices">
         {peers.map((p) => {
           const line = peerHeadline(p);

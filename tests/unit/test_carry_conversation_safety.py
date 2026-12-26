@@ -252,7 +252,7 @@ class TestTheSendersTransfer:
         got = SH.receive_conversation(inst, title, wt, _conv(rec), "mac-mini")
         assert got["state"] == "summary"
         assert (
-            got["reason"] == "the conversation's files are not in this device's inbox"
+            got["reason"] == "the conversation's files are not in this computer's inbox"
         )
         assert _tree(cfg) == {}
         assert [t["id"] for t in I.list_transfers()] == [rec["id"]]

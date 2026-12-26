@@ -27,7 +27,10 @@
  *                     (devices/MoveToMenu via ./DeviceGroups MoveManyButton).
  *   Put on a route ▾  Just the agent and the starred routes; each session
  *                     starts that route at once (`POST /api/flights/switch`),
- *                     with one Undo for 10 s that puts every one back.
+ *                     or waits ready for Run while Experimental "Picked
+ *                     routes wait for Run" is on (the toast says which, from
+ *                     the answers), with one Undo for 10 s that puts every
+ *                     one back.
  *   Close             the rows go at the click, one request closes them all
  *                     (`POST /api/instances/end`), one Undo brings all back.
  *                     It asks first, once, when closing would lose something
@@ -57,6 +60,7 @@ import type { Instance } from "../../api/types";
 import { Icon } from "../../icons";
 import { errMsg, firstLine } from "../../lib/format";
 import { errorPop } from "../../lib/errorPop";
+import { useExperiment } from "../../lib/experiments";
 import { refreshFlights } from "../../lib/flightsApi";
 import type { Flight } from "../../lib/flights";
 import { isRemote } from "../../lib/playbooks";
@@ -240,7 +244,7 @@ export function ofThem(k: number, n: number): string {
 }
 
 /** The tooltips, one per button. Pure. */
-export function barTips(n: number, a: { sleep: Applies; wake: Applies; pause: Applies; route: Applies }) {
+export function barTips(n: number, a: { sleep: Applies; wake: Applies; pause: Applies; route: Applies }, waitRun = false) {
   const k = (x: Applies) => x.apply.length;
   return {
     message: n === 1 ? "Write once; it gets it" : "Write once; all " + n + " get it",
@@ -252,7 +256,8 @@ export function barTips(n: number, a: { sleep: Applies; wake: Applies; pause: Ap
       ? "Pauses " + ofThem(k(a.pause), n) + " at the end of " + (k(a.pause) === 1 ? "its" : "their") + " turn. Nothing is lost"
       : noneLine(n === 1 ? "It is not working" : "None of them is working", a.pause.skip),
     route: k(a.route)
-      ? "Each starts that route at its first stop, at once" + (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "")
+      ? (waitRun ? "Each waits at that route's first stop for you to press Run" : "Each starts that route at its first stop, at once") +
+        (k(a.route) < n ? " (" + ofThem(k(a.route), n) + ")" : "")
       : noneLine("They run on other computers: put them on a route there", a.route.skip),
     close: n === 1 ? "Closes this session. Its branch stays" : "Closes these " + n + " sessions. Their branches stay",
   };
@@ -535,6 +540,19 @@ function pauseMany(a: Applies, n: number) {
   toast(doneLine((k === n && n > 1 ? "All " + n : String(k)) + " will pause at the end of " + (k === 1 ? "its" : "their") + " turn", a.skip));
 }
 
+/** What putting several on a route did, said as it happened: `started`
+ * ran at once, `waiting` wait ready for Run (Settings › Experimental
+ * "Picked routes wait for Run" is on where they run), of `n` selected.
+ * "Started Ship it on all 3" · "Put all 3 on Ship it. Each waits for you to
+ * press Run" · "Started Ship it on 2 of them · 1 waits for you to press
+ * Run". Pure. */
+export function routeManyHead(name: string, started: number, waiting: number, n: number): string {
+  if (!waiting) return "Started " + name + " on " + ofThem(started, n);
+  const k = started + waiting;
+  if (!started) return "Put " + ofThem(k, n) + " on " + name + ". " + (k === 1 ? "It waits" : "Each waits") + " for you to press Run";
+  return "Started " + name + " on " + ofThem(started, n) + " · " + waiting + (waiting === 1 ? " waits" : " wait") + " for you to press Run";
+}
+
 type SwitchUndo = { title: string; back_to: string; lane: string };
 type SwitchAnswer = { flight: Flight | null; from: string; route: string; undo: SwitchUndo | null };
 
@@ -544,11 +562,15 @@ type SwitchAnswer = { flight: Flight | null; from: string; route: string; undo: 
 export async function routeMany(a: Applies, n: number, planId: string, name: string) {
   const undos: SwitchUndo[] = [];
   const failed: { name: string; why: string }[] = [];
+  // The server decides whether a picked route starts now or waits ready for
+  // Run (backend flights.picked_start_on): count what each answer says.
+  let waiting = 0;
   await Promise.all(
     a.apply.map(async (t) => {
       try {
         const d = await api<SwitchAnswer>("/api/flights/switch", { json: { title: t, plan_id: planId } });
         if (d?.undo) undos.push(d.undo);
+        if (d?.flight?.state === "ready") waiting += 1;
       } catch (err) {
         failed.push({ name: displayName(t), why: errMsg(err) });
       }
@@ -557,7 +579,7 @@ export async function routeMany(a: Applies, n: number, planId: string, name: str
   void refreshFlights();
   void refreshInstances();
   const k = a.apply.length - failed.length;
-  const head = planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : "Started " + name + " on " + ofThem(k, n);
+  const head = planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n);
   let text = doneLine(head, a.skip);
   if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
   toast(text, {
@@ -763,6 +785,7 @@ function MessageLine({ titles, anchor, onClose }: { titles: string[]; anchor: Re
 
 function RouteMenu({ a, n, anchor, onClose }: { a: Applies; n: number; anchor: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const { data: plans } = useFlightPlans(true);
+  const waitRun = useExperiment("wait-run");
   const starred = starredRoutes(plans);
   const entries: MenuEntry[] = [
     { id: "route." + JUST_THE_AGENT, label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(), icon: "stop-agent", shortcut: "0", onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL) },
@@ -773,7 +796,7 @@ function RouteMenu({ a, n, anchor, onClose }: { a: Applies; n: number; anchor: R
       shortcut: i < 9 ? String(i + 1) : undefined,
       onSelect: () => void routeMany(a, n, p.id, p.name),
     })),
-    { kind: "group", label: "Each starts the route at its first stop now · Undo for 10 s" },
+    { kind: "group", label: (waitRun ? "Each waits at the route's first stop for you to press Run" : "Each starts the route at its first stop now") + " · Undo for 10 s" },
   ];
   const head = "Put " + sessionsWord(a.apply.length) + " on a route";
   return <Menu label={head} head={{ icon: "route", title: head }} anchor={{ ref: anchor }} entries={entries} onClose={onClose} width={300} />;
@@ -805,9 +828,10 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
   const [withWorkers, setWithWorkers] = useState(false);
   const n = rows.length;
 
+  const waitRun = useExperiment("wait-run");
   const judged = rows.map(judge);
   const a = { sleep: sleepApplies(judged), wake: wakeApplies(judged), pause: pauseApplies(judged), route: routeApplies(judged) };
-  const tips = barTips(n, a);
+  const tips = barTips(n, a, waitRun);
   const m = { hide: hideApplies(rows, hiddenSet), missing: missingApplies(rows) };
   const missingTitles = m.missing.apply;
   const titles = rows.map((i) => i.title);

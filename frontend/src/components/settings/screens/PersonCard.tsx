@@ -77,7 +77,7 @@ export function PersonCardView({
     <section className="person-card" id="person-card" data-person={person.id}>
       <h3 className="set-section-title">You</h3>
       <p className="set-hint">
-        One person across all of your devices — sessions, claims and MindFlock's own commits are
+        One person across all of your computers — sessions, claims and MindFlock's own commits are
         stamped with it. It identifies you; it never signs anything in.
       </p>
       <label className="set-row">
@@ -158,7 +158,7 @@ export default function PersonCard() {
       const p = await api<Person>("/api/person", { json: patch });
       setPerson(p);
       setDraft(draftOf(p));
-      toast("Saved — your other devices pick it up shortly");
+      toast("Saved — your other computers pick it up shortly");
     } catch (e) {
       setError((e as Error).message || "Couldn't save");
     } finally {

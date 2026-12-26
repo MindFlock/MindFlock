@@ -8,7 +8,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import HELP_MENU_SRC from "../components/sidebar/HelpMenu.tsx?raw";
+import HELP_MENU_SRC from "../components/help/HelpMenu.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
 import ASK_SRC from "../components/helpAsk/AskHelp.tsx?raw";
 import APP_SRC from "../App.tsx?raw";
@@ -134,7 +134,7 @@ describe("matching a question to places, without a model", () => {
     ["how do I schedule a template", "topbar.schedule"],
     ["where is the bell", "topbar.bell"],
     ["how do I connect GitHub", "settings.connections.github"],
-    ["how do I send feedback", "sidebar.help"],
+    ["how do I send feedback", "upper.help"],
     ["how do I reopen a closed session", "sidebar.recent"],
     ["where do my worktrees live", "settings.workspace.where-worktrees-live"],
     ["how do I hide the sidebar", "topbar.sidebar"],
@@ -164,7 +164,7 @@ describe("matching a question to places, without a model", () => {
 
 describe("pointers from the server are registry places, or nothing", () => {
   it("keeps the model's registry ids, in its order, once each", () => {
-    expect(pointersFor("x", ["made.up", "topbar.bell", "topbar.bell", "sidebar.help"]).map((p) => p.id)).toEqual(["topbar.bell", "sidebar.help"]);
+    expect(pointersFor("x", ["made.up", "topbar.bell", "topbar.bell", "upper.help"]).map((p) => p.id)).toEqual(["topbar.bell", "upper.help"]);
   });
 
   it("falls back to the words when the model named none of ours", () => {
@@ -252,12 +252,8 @@ describe("the pop-up", () => {
     expect(APP_SRC).toContain("<AskHelp />");
   });
 
-  it("is ? Help's first row and a palette command — neither for a guest", () => {
-    const rows = HELP_MENU_SRC.slice(HELP_MENU_SRC.indexOf("const rows = (["));
-    const ask = rows.indexOf('label: "Ask how something works…"');
-    expect(ask).toBeGreaterThan(0);
-    expect(ask).toBeLessThan(rows.indexOf('label: "Send feedback…"'));
-    expect(rows.slice(0, ask)).toMatch(/!guest && \{\s*key: "ask",\s*$/);
+  it("is a palette command, not for a guest; the Help menu keeps SPEC §5.7's rows only", () => {
+    expect(HELP_MENU_SRC).not.toContain("Ask how something works…");
     expect(PALETTE_SRC).toMatch(/if \(!config\?\.guest\)\s*acts\.push\(\{\s*label: "Ask how something works…"/);
   });
 });

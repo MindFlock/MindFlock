@@ -121,7 +121,7 @@ export function TemplatesStrip({
   return (
     <div id="new-templates" className={"new-templates" + (landing ? " nt-landing" : "")}>
       <div className="nt-head">
-        <span title="Your templates — one list on every device">
+        <span title="Your templates — one list on every computer">
           Templates{" "}
           <span className="muted">
             {acts

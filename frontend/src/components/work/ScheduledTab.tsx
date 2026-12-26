@@ -927,7 +927,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           body={
             (hasSchedule(askTpl) ? "It stops starting on its timer. " : "") +
             "Sessions it started stay." +
-            (p.otherDevices ? " This also removes it from your other linked devices." : "")
+            (p.otherDevices ? " This also removes it from your other linked computers." : "")
           }
           verb={busy ? "Deleting…" : "Delete"}
           destructive

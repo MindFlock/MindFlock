@@ -659,7 +659,7 @@ def cmd_devices_update(args: argparse.Namespace) -> int:
     st = client.get(base, "/api/fleet") or {}
     if not st.get("in_fleet"):
         _err(
-            "this computer isn't grouped with your other devices — "
+            "this computer isn't grouped with your other computers — "
             "`mindflock update` updates just this one"
         )
         return 1
@@ -676,7 +676,7 @@ def cmd_devices_update(args: argparse.Namespace) -> int:
         )
     tag = str(getattr(args, "tag", "") or "").strip()
     if not args.yes and not _confirm(
-        "Update all %d devices to %s, one at a time (this one last)?"
+        "Update all %d computers to %s, one at a time (this one last)?"
         % (len(members), tag or "the newest release")
     ):
         print("not updated")
@@ -698,7 +698,7 @@ def cmd_devices_update(args: argparse.Namespace) -> int:
             elif now - down_since > RESTART_WAIT_S:
                 _err(
                     "the server here stopped answering for %ds — see how the "
-                    "update went in Settings → Your devices once it's back, or check "
+                    "update went in Settings → Your computers once it's back, or check "
                     "its log" % int(RESTART_WAIT_S)
                 )
                 return 1
@@ -714,7 +714,7 @@ def cmd_devices_update(args: argparse.Namespace) -> int:
             break
         time.sleep(POLL_S)
     if doc.get("state") == "halted":
-        _err("stopped: %s" % (doc.get("error") or "a device failed"))
+        _err("stopped: %s" % (doc.get("error") or "a computer failed"))
         return 1
     print("done.")
     return 0

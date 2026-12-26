@@ -2264,7 +2264,7 @@ export const SPOKE_LEAD_MS = 2000;
  * were being typed into it (409 `moving`): nothing goes in until the move is
  * done, so the words not typed are kept on screen to say again. */
 export const movingStopLine = (name: string, words: string) =>
-  name + " is moving to another device — " + (words ? "“" + words + "” not typed" : "nothing typed") + "; say it again once the move is done";
+  name + " is moving to another computer — " + (words ? "“" + words + "” not typed" : "nothing typed") + "; say it again once the move is done";
 
 /** The caption when a dialog came up on `name` while its message was being
  * typed (MF2): `words`, the rest of the phrase, were not typed (nor

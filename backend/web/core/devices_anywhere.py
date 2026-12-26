@@ -77,8 +77,8 @@ TUNNEL_TEXT = "On · reachable through a private tunnel"
 STARTING_TEXT = "Starting the private tunnel…"
 NOT_INSTALLED = "cloudflared isn't installed on this computer"
 NO_GROUP_TEXT = (
-    "On · waiting until this computer is in a group of your devices "
-    "(Add a device above)"
+    "On · waiting until this computer is in a group of your computers "
+    "(Add a computer above)"
 )
 
 
@@ -509,7 +509,7 @@ async def publish(force: bool = False) -> bool:
         _write_failed()
         return False
     except Exception as e:  # noqa: BLE001
-        _S.publish_error = "couldn't save this device's address"
+        _S.publish_error = "couldn't save this computer's address"
         log.warning("devices anywhere: publish failed (%s)", type(e).__name__)
         _write_failed()
         return False
@@ -550,11 +550,11 @@ async def delete_record() -> bool:
         await _store().delete(pub["name"], pub.get("sha", ""))
     except StoreError as e:
         _note_github(e)
-        _S.publish_error = "couldn't remove this device's address: " + e.text
+        _S.publish_error = "couldn't remove this computer's address: " + e.text
         _write_failed()
         return False
     except Exception as e:  # noqa: BLE001
-        _S.publish_error = "couldn't remove this device's address"
+        _S.publish_error = "couldn't remove this computer's address"
         log.warning("devices anywhere: delete failed (%s)", type(e).__name__)
         _write_failed()
         return False
