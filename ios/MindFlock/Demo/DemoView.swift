@@ -29,13 +29,20 @@ struct DemoView: View {
                 .padding(.horizontal, Brand.s4)
                 .padding(.vertical, Brand.s3)
             }
-            if let line = flock.effect {
-                Text(line).font(.footnote).foregroundStyle(Brand.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Brand.s4)
-                    .padding(.bottom, Brand.s1)
+            // The bar: the effect line and Dispatch on one opaque panel with a
+            // hairline above, so the list ends above it and no row sits under
+            // the line.
+            VStack(spacing: 0) {
+                if let line = flock.effect {
+                    Text(line).font(.footnote).foregroundStyle(Brand.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, Brand.s4)
+                        .padding(.top, Brand.s2)
+                }
+                dispatchBar
             }
-            dispatchBar
+            .background(Brand.background)
+            .overlay(alignment: .top) { Rectangle().fill(Brand.border).frame(height: 1) }
         }
         .background(Brand.background.ignoresSafeArea())
         .sheet(isPresented: $stackOpen) { DemoStack(flock: flock) }
@@ -110,13 +117,16 @@ struct DemoBand: View {
     var leave: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: Brand.s2) {
+        // One line at the default text size on a 6.3-inch phone (about 380 of
+        // 402 pt): regular weight for the sentence, a narrow pill, tight gaps.
+        HStack(spacing: Brand.s1) {
             Text("DEMO").font(.caption.weight(.bold)).foregroundStyle(Brand.accentInk)
-                .padding(.horizontal, Brand.s2).padding(.vertical, 2)
+                .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Brand.accent, in: Capsule())
-            Text("Demo flock · nothing here is real").font(.footnote.weight(.semibold))
+            Text("Demo flock · nothing here is real").font(.footnote)
                 .foregroundStyle(Brand.text)
-            Spacer(minLength: 0)
+                .lineLimit(1)
+            Spacer(minLength: Brand.s1)
             if let leave {
                 Button("Leave the demo", action: leave).font(.footnote).foregroundStyle(Brand.text)
             }
