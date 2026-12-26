@@ -32,7 +32,7 @@ import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
 import { overlapCards } from "./kinds/extra";
-import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
@@ -662,6 +662,12 @@ function Deck({
       // The request goes out first, in this very tick (a tab closing right
       // after the click still delivers it: the answer routes are keepalive).
       // The card's flight is only what the eye sees.
+      // The next card is the next one in the same group (SPEC §6.3): a run
+      // of permissions is not broken by a review. Found now, from the deck
+      // as the person sees it: by the end of the card's flight its own
+      // session's list may already have dropped it, and then nothing says
+      // where it was (lib/oneList nextAfterAnswer).
+      const queue = keep ? [] : sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
       // Off every Needs you number now (lib/oneList): noted at the press, while
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
@@ -673,14 +679,10 @@ function Deck({
         // Words that do not settle the card (Please fix it on a failed
         // stop: it stays stopped until it runs again): to the back, kept.
         if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
-        // The next card is the next one in the same group (SPEC §6.3): a run
-        // of permissions is not broken by a review.
-        const order = cardsRef.current;
-        const nxt = nextInGroup(order, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
+        const nxt = nextAfterAnswer(queue, cardsRef.current, (k) => doneSetRef.current.has(k));
         if (nxt) {
-          const c = order.find((x) => x.key === nxt);
-          startCard.current = { key: nxt, title: c?.title || "" };
-          setStartKey(nxt);
+          startCard.current = nxt;
+          setStartKey(nxt.key);
         }
         setDone((m) => new Map(m).set(card.key, Date.now()));
         setDecided((l) => [

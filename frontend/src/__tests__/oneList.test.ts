@@ -254,7 +254,7 @@ describe("every number reads the one count", () => {
     expect(view).toContain("const parts = oneCount ? oneCount.parts : ownParts;");
     expect(view).toContain("head({ pill: headPill, parts,");
     expect(view).toContain("<GroupedList");
-    expect(view).toContain("nextInGroup(order, card.key, groupForRef.current");
+    expect(view).toContain("sameGroupQueue(cardsRef.current, card.key, groupForRef.current");
     expect(view).toContain("<YourAnswers");
   });
 });

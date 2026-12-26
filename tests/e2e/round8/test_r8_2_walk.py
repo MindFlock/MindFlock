@@ -316,11 +316,6 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fault: after Yes on a card to check the next card is the oldest that waits "
-    "on you, not the next card to check (SPEC §6.3)",
-)
 def test_after_a_yes_the_next_card_is_the_next_of_the_same_group():
     """SPEC §6.3: "After an answer the next card is the next one in the same
     group, so a run of permissions is not interrupted by a review." Read from

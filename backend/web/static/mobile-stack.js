@@ -784,6 +784,10 @@ var MindFlockStack = (function () {
     paint(true);
     var body = seenBody(c, op);
     if (note) body.note = note;
+    // The list as it was at the press: a read that lands while the answer is
+    // on its way may drop this card, and then the next of its group can no
+    // longer be found from the list alone (SPEC §6.3).
+    var before = cards();
     var init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
     fetch("/api/decisions/" + encodeURIComponent(str(c.id)) + "/" + encodeURIComponent(op), init)
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j || {} }; }); })
@@ -799,9 +803,8 @@ var MindFlockStack = (function () {
           if (j.open) { var t = str(j.open); leave(function () { hook("open")(t); }); return; }
           if (j.view) { var v = str(j.view), s = str(j.session); leave(function () { hook("view")(v, s); }); return; }
           toast(word(label) + " \u2014 " + (str(c.subject) || nameOf(c)), str(j.effect));
-          var old = cards();
-          var rest = old.filter(function (x) { return x.id !== c.id; });
-          var next = nextAfter(old, rest, c.id);
+          var rest = cards().filter(function (x) { return x.id !== c.id; });
+          var next = nextAfter(before, rest, c.id);
           S.body = Object.assign({}, S.body, { cards: rest });
           S.id = next;
           S.confirm = ""; S.fold = ""; S.diff = null;
