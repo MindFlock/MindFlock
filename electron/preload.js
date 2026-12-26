@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld('winctl', {
   // Current maximized state, for the first paint: a window that opens
   // maximized (restored from the last launch) sends no change.
   isMaximized: () => ipcRenderer.invoke('win:is-maximized'),
+  // This window as a PNG data URL ('' when it can't): Help › Report a problem.
+  capture: () => ipcRenderer.invoke('win:capture'),
   // Maximize ↔ Restore. Returns an unsubscribe so a React effect can clean up.
   onMaximizedChanged: (cb) => {
     const h = (_e, isMax) => cb(isMax)
