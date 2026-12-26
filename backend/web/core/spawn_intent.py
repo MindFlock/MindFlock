@@ -434,7 +434,7 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
         _place_prune(data, now)
         rec = data.get(request_id)
         if rec is not None:
-            if rec.get("state") == "done":
+            if rec.get("state") == "done" and not _place_orphaned(rec, now):
                 return ("done", int(rec.get("status") or 202), rec.get("body"))
             if rec.get("state") == "cancelled":
                 return ("cancelled", 0, None)
@@ -444,7 +444,12 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
             if made and _exists_here(made):
                 # An earlier try made it before it failed: never a second.
                 rec.update(
-                    at=now, state="done", status=202, body={"title": made}, title=made
+                    at=now,
+                    state="done",
+                    status=202,
+                    body={"title": made},
+                    title=made,
+                    kept=True,
                 )
                 _place_save(data)
                 return ("done", 202, {"title": made})
@@ -483,6 +488,28 @@ def place_made(title: str) -> None:
             rec = data.get(rid)
             if rec is not None and rec.get("state") == "running":
                 rec["made"] = str(title)[:200]
+                _place_save(data)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def place_kept(title: str) -> None:
+    """The session ``title`` is saved: a restart brings it back
+    (session_create, after its start's own save). A create is answered while
+    its session still starts, and the engine saves only started ones, so
+    until this a "started" receipt stands for a session a restart loses
+    (:func:`_place_orphaned`). Not a placed session: nothing. Never raises."""
+    if not title:
+        return
+    try:
+        with _PLACE_LOCK:
+            data = _place_load()
+            hit = False
+            for rec in data.values():
+                if rec.get("made") == title and not rec.get("kept"):
+                    if rec.get("state") in ("running", "done"):
+                        rec["kept"] = hit = True
+            if hit:
                 _place_save(data)
     except Exception:  # noqa: BLE001
         pass
@@ -529,6 +556,8 @@ def _place_finish(request_id: str, status: int, body, now: float) -> None:
             state="done",
             status=int(status),
             body=body,
+            # Whether a restart brings its session back yet (place_kept).
+            kept=bool(rec.get("kept")),
             title=(
                 str((body or {}).get("title") or rec.get("title") or "")[:200]
                 if isinstance(body, dict)
@@ -555,7 +584,13 @@ def _place_drop(request_id: str) -> None:
 
 def _place_orphaned(rec: dict, now: float) -> bool:
     """A ``running`` record nothing is creating any more: its process ended
-    (a restart, an exception) or it has run past :data:`RECEIPT_STALE_S`."""
+    (a restart, an exception) or it has run past :data:`RECEIPT_STALE_S`. Or
+    a ``done`` one answered by an earlier run of this server that ended
+    before the session was saved (:func:`place_kept`; a record from before
+    that was kept says nothing, and stands). Either is answered by whether
+    its session is here."""
+    if rec.get("state") == "done":
+        return rec.get("kept") is False and rec.get("boot") != _BOOT
     return rec.get("state") == "running" and (
         rec.get("boot") != _BOOT or now - float(rec.get("at") or 0) >= RECEIPT_STALE_S
     )
@@ -602,7 +637,8 @@ def place_cancel(
         _place_prune(data, now)
         rec = data.get(request_id)
         if rec is not None and rec.get("state") in ("done", "cancelled"):
-            return dict(rec)
+            if not _place_orphaned(rec, now):
+                return dict(rec)
         if rec is not None and rec.get("state") == "running":
             if not _place_orphaned(rec, now):
                 return dict(rec)
@@ -624,7 +660,14 @@ def place_mark_done(request_id: str, title: str, now=None) -> dict:
     with _PLACE_LOCK:
         data = _place_load()
         rec = dict(data.get(request_id) or {})
-        rec.update(at=now, state="done", status=202, body={"title": title}, title=title)
+        rec.update(
+            at=now,
+            state="done",
+            status=202,
+            body={"title": title},
+            title=title,
+            kept=True,
+        )
         data[request_id] = rec
         _place_save(data)
         return dict(rec)

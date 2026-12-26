@@ -1407,6 +1407,8 @@ async def _create(
             # start finishes and not at the next tick, up to four seconds on.
             await asyncio.to_thread(srv._republish_session, title)
             await asyncio.to_thread(srv.ENGINE.save)
+            # A placed create's "started" now outlives a restart here.
+            await asyncio.to_thread(_spawn_intent.place_kept, title)
             await asyncio.to_thread(_remember_folder)
         except Exception as err:  # noqa: BLE001
             if srv.log.ErrorLog is not None:

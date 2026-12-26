@@ -2585,7 +2585,7 @@ def received_cancel(
         rec, refused = _received(rid, who, exists)
         if refused is not None:
             return refused
-        if rec is not None and rec.get("state") == "done":
+        if rec is not None and rec.get("state") == "done" and not rec.get("orphaned"):
             return 200, _received_body(rid, rec)
         queued, starting = _queued_for(rid)
         if starting:

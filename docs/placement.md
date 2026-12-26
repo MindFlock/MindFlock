@@ -227,7 +227,12 @@ run twice, once there and once here, on the same repository. So:
    core.spawn_intent.place_made). The name the request asked for is never
    used for this: it may be an older session's ("started" would lose the
    work), or be cleaned on the way (`feature/sc-1/x` → `feature-sc-1-x`;
-   "never seen" would start a second one). A repeat of that id whose
+   "never seen" would start a second one). A create is answered while its
+   session still starts, and only a started session is saved, so the receipt
+   also says when a restart would bring the session back (`kept`,
+   core.spawn_intent.place_kept): a receiver that restarted before that
+   answers by whether the session is there too, never `started` for one it
+   lost. A repeat of that id whose
    session exists replays it. A create that waits in the receiving
    computer's launch-gate queue notes its title when it is queued: a queued
    start counts as existing there (it starts by itself later), and its
