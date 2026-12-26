@@ -108,6 +108,19 @@ describe("every server kind is a card in the stack", () => {
     }
   });
 
+  it("the card for approving a plan is in the stack and can be answered, whoever draws it", () => {
+    // Another worker builds this card's face; whichever draws it (the web's
+    // own kind or the server's copy), it is one card of the stack, counted
+    // once, with a way to answer.
+    const s = fixture.cards.find((c) => c.kind === "plan")!;
+    expect(s.band).toBe("blocked");
+    const c = ownCardFor(s, deck);
+    expect(c, "plan").toBeTruthy();
+    expect(serverCardFor(c!, fixture.cards)?.id).toBe(s.id);
+    const face = cardFace(c!);
+    expect(!!(face.yes || face.no || face.rows.length)).toBe(true);
+  });
+
   it("a new kind the web has never heard of is drawn too", () => {
     const novel = { ...fixture.cards.find((c) => c.kind === "device_takes")!, id: "brand_new-1", kind: "brand_new", ref: "card:brand_new-1" };
     const got = reconcileDeck([], [novel]);

@@ -159,6 +159,19 @@ def test_the_fixture_holds_every_kind_the_server_makes():
     assert sorted(c["kind"] for c in cards) == every_kind()
 
 
+def test_every_kind_has_its_group_here_none_by_default():
+    """A new kind (the plan-approval card another worker builds among them)
+    must say where it waits: a kind missing from :data:`BAND` would fall into
+    From your list here, and this file would then pin it there unseen."""
+    missing = [k for k in every_kind() if k not in BAND and k not in D.MINDFLOCK_ASKS]
+    assert (
+        missing == []
+    ), "a new card kind needs its group in BAND (SPEC §6.4): %s" % ", ".join(missing)
+    # The card for approving a plan is one of them, and waits on you.
+    assert "plan" in every_kind() and BAND["plan"] == "blocked"
+    assert {c["kind"]: c["band"] for c in served()}["plan"] == "blocked"
+
+
 def test_the_count_is_one_per_card():
     cards = served()
     over = NY.overview(cards)
