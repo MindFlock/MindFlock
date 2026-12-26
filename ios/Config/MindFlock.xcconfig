@@ -22,6 +22,13 @@ MF_DISPLAY_NAME = MindFlock
 // ($() keeps xcconfig from reading the // as a comment.)
 MF_PUSH_RELAY_URL = https:/$()/push.mindflock.ai
 
+// OWNER BLANK: the privacy policy's https address (the text is
+// docs/ios-privacy.md, "The privacy policy"). Settings › About links to it;
+// while it is empty the row says "Not set in this build". Write it as
+// https:/$()/example.org/privacy, the same trick as the relay's line above.
+// It must be the same address as App Store Connect's Privacy Policy URL.
+MF_PRIVACY_POLICY_URL =
+
 // Which Apple push service the app's address belongs to (aps-environment in
 // Config/MindFlock.entitlements; relay/CONTRACT.md §4.1 "env"). An App Store or
 // TestFlight export turns it into production by itself.

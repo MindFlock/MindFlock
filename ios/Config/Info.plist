@@ -39,6 +39,8 @@
 	<string>$(MF_BUNDLE_ID)</string>
 	<key>MFPushRelayURL</key>
 	<string>$(MF_PUSH_RELAY_URL)</string>
+	<key>MFPrivacyPolicyURL</key>
+	<string>$(MF_PRIVACY_POLICY_URL)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>MindFlock uses the camera to scan the pairing code on your computer.</string>
 	<key>NSFaceIDUsageDescription</key>

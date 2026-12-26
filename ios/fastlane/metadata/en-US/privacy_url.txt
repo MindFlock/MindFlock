@@ -1,0 +1,1 @@
+[OWNER: privacy policy address, https. The text is docs/ios-privacy.md. The same address goes in MF_PRIVACY_POLICY_URL in ios/Config/MindFlock.xcconfig.]
