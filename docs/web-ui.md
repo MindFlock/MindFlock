@@ -1370,38 +1370,51 @@ cannot see — the sessions of a sleeping remote device, a folded worker —
 and reordering two rows would silently shuffle rows that were not on screen.
 Merging keeps the absent ones where they were.
 
-**Order: Manual or Needs you first.** The rail's order is **Manual** (your
-drag order) unless you switch it to **Needs you first** — the ⇅ button beside
-**Find a session** above the list, or Customize → Session list (kept in this browser,
-`mf_rail_sort`, beside the drag order). Rows then fall in five classes, read
-from the [one session state](#one-session-state) and the Needs-you list
-(`lib/needsYou.ts`): **needs you** (on the [one need-you
-count](#one-need-you-count)), **done and checking** (its verify running or just passed, the
-verification check running, pushed and ready for a PR), **working** (also
-starting and waiting on a limit), **idle** (and every window row), and
-**resting** (offline but out of the bell — held after a crash, which the
-rail's offline notice offers to Start, coming back by itself, folder missing —
-sleeping, paused). Inside a
-class your drag order decides, and a drag still sets it. A family moves as one
-block ranked by its most urgent member, keeping its own order, so workers stay
-nested; a run group sits at its most urgent member. The order is calm
-(`lib/railSort.ts`): a change waits up to 3 s so a burst lands as one move;
-nothing moves while the pointer is over the list, a row is dragged or a row
-has keyboard focus; a row that stops needing you keeps its place for 30 s, so
-answering it does not make it jump away under the cursor; a new session ranks
-at least with the working ones for 2 minutes. Alt+N numbers, `Ctrl+K N` and the
-palette's Focus rows follow the rail as shown. It only reorders rows: what is
-hidden or folded stays so, and panes, the Terminals view and the Overview keep their own
-order.
+**Order: what waits on you first.** The sidebar is the fleet view (the
+Terminals grid is a focus view). Inside each computer's group the rows fall in
+seven ranks: **waiting on you**, **stopped or failing**, **to check**,
+**working**, **waiting to start**, **idle**, **finished** — and inside a rank the
+longest wait comes first. The first three ranks are the server's one Needs you
+list (`lib/oneList.ts`, its `blocked` / `trouble` / `to_check` bands and each
+card's `since`), never a second count: a row the server says needs you but the
+list does not carry ranks as idle. The other ranks, and every row of a server
+without the list, come from the row's own `urgency` and `since`, which
+`GET /api/instances` sends (`backend/web/core/session_view.py`, see
+[web-api](web-api.md)). A family moves as one block ranked by its most urgent
+member, keeping its own order, so workers stay nested; window rows rank as idle
+(`components/sidebar/order.ts` `fleetOrder`).
+
+Line 2's right end says since when (`components/sidebar/Since.tsx`): *12 min*,
+*3 h*, *2 d* for a row that waits on you or is stopped, to check, idle or
+finished, and nothing for a working or starting row. The time is part of the
+row's spoken name (*waiting 12 minutes*), and its tooltip gives the clock time.
+
+The order is calm (`useFleetOrder`): a change lands within 300 ms, so a session
+that starts asking moves up within a second, and a burst lands as one move.
+Nothing moves while the pointer is over the list, a row has keyboard focus, a
+row is dragged, or a key was pressed in the last 1.2 s anywhere on the page; the
+held change lands when that ends. A row that stops waiting on you keeps its
+place for 30 s, so answering it does not make it jump away under the cursor,
+and a new session ranks at least with the working ones for 2 minutes.
+
+**Sort ▾** beside **Find a session** (`#rail-sort-toggle`) offers **What waits on
+you first** (the default), **By name** and **By project** (A to Z by repository,
+then by name; numbers compare as numbers). A choice is kept in this browser
+(`mf_rail_sort`). A choice saved by 0.24 keeps its exact effect: **Manual**
+(your drag order) and **Needs you first** (five classes over the drag order,
+`lib/railSort.ts`) still work as before and show in the menu while chosen.
+Customize → Session list's switch is *What waits on you first*; off is your own
+order. Alt+N numbers, `Ctrl+K N` and the palette's Focus rows follow the rail as
+shown in every order but your own, where they keep the drag order. It only
+reorders rows: what is hidden or folded stays so.
 
 **Manual means manual.** In Manual no row moves because its state changed:
 a session that starts needing you stays in its drag slot (its chip and the
 headers' counts say so). The one exception is a row a fold would hide — a
 folded device section or a folded run group — which still shows at the top of
 its section, so a session that needs you is never out of sight
-(`components/sidebar/railPin.ts` `pinsFor`). Needs you first lifts every row
-that needs you, as above. The Terminals grid's tile order follows the drag
-order in both modes.
+(`components/sidebar/railPin.ts` `pinsFor`). The Terminals grid's tile order
+follows the drag order in every mode.
 
 **Command palette** — `Ctrl+P` or `Ctrl+Shift+P` (`Cmd` on Mac, or the top bar's
 magnifier icon) opens a fuzzy-filtered palette over everything. Commands come
@@ -1480,8 +1493,13 @@ view shows one pane. Nothing is saved: widen the window and your own sidebar
 choice is back.
 
 **Terminals** — terminal panes in a draggable grid (grip `⠿` to rearrange; layout is
-persisted). The view mode caps how many panes are visible; the most recently used
-sessions win a slot and the rest keep running hidden. A session that loses its slot
+persisted). The view mode caps how many panes are visible. **Terminals ▾** offers
+**Auto · up to 4**, **1** to **4**, and **6** and **9** marked *small panes*.
+Auto shows at most four: the session you are in and, with more than four
+sessions, the three that wait on you longest on this computer (the sidebar's
+order, `autoTitles` in `components/grid/layout.ts`), filled up by the most
+recently used. A number shows that many, the most recently used winning a slot;
+the rest keep running hidden and the sidebar lists them all. A session that loses its slot
 keeps its terminals connected off screen (the six most recent; `parkTerms` in
 `lib/terminals.ts`): closing them let its tmux window fall back to the
 engine's 80x24 client, so the agent redrew and the scroll place was lost —
