@@ -148,7 +148,8 @@ describe("the card", () => {
     const ask = code("components/dialogs/AskDialog.tsx");
     expect(ask).not.toContain("askArm.set(false)");
     expect(ask).not.toContain('openDialogFor("ask", item.title)');
-    expect(ask).toContain("!cornerCard.up()");
+    // Alt+A is the corner card's alone: the pop-up never opens on it.
+    expect(ask).not.toContain("openAsk(");
   });
   it("answers through the server's card op, never with a key before you went to it", () => {
     const src = code("components/decisions/CornerCard.tsx");
