@@ -23,6 +23,11 @@ the phone (``backend/web/static/mobile*.js``) and the CLI (``backend/cli.py``,
 * a state's word written out as a whole string instead of looked up (or
   stamped).
 
+An old word kept on purpose so a search still finds it (a settings search
+term such as "your devices") is marked ``"your devices" /*w:old*/``; the
+lint skips it. The mark is allowed only under :data:`OLD_WORDS_OK` (the
+search's own files), so it never hides a word a person reads.
+
 Strings that were there when the table landed are counted in
 ``frontend/src/words/lint-baseline.json``; a file fails when it holds MORE
 of a word than the baseline allows, so new strays fail and old ones can be
@@ -64,6 +69,11 @@ STATE_ICONS = {
     "st-idle",
     "st-landed",
 }
+
+#: Where ``/*w:old*/`` (an old word kept so search finds it) may stand:
+#: search terms and keywords, which a person types and never reads.
+OLD_WORDS_OK = ("frontend/src/components/palette/",)
+OLD_MARK = re.compile(r"/\*w:old\*/")
 
 PY_BEGIN = "# --- generated from frontend/src/words/words.json by scripts/check_words.py --write; do not edit ---\n"
 PY_END = "# --- end generated ---"
@@ -477,6 +487,17 @@ def lint(root: Path, table: dict) -> Tuple[List[str], int]:
                 )
             extra = " (%d here, %d allowed)" % (len(lines), allowed) if allowed else ""
             errors.append("%s:%s: %s%s" % (rel, ",".join(map(str, lines)), why, extra))
+    for path in lint_files(root):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(OLD_WORDS_OK):
+            continue
+        text = path.read_text(encoding="utf-8")
+        lines = [_line_at(text, m.start()) for m in OLD_MARK.finditer(text)]
+        if lines:
+            errors.append(
+                "%s:%s: /*w:old*/ keeps an old word for search only; it belongs in %s"
+                % (rel, ",".join(map(str, lines)), " or ".join(OLD_WORDS_OK))
+            )
     shrink = 0
     for rel, rules in base.items():
         for rule, n in rules.items():
