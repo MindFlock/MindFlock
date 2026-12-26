@@ -784,6 +784,7 @@ from backend.web.routes import voice as _voice_routes
 from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
 from backend.web.routes import file_facts as _file_facts_routes
+from backend.web.routes import overlap as _overlap_routes
 from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
@@ -13556,6 +13557,8 @@ app.include_router(_memory_routes.router)
 app.include_router(_cleanup_routes.router)
 # --- A changed file's facts for the Diff tab: routes/file_facts.py ----------
 app.include_router(_file_facts_routes.router)
+# --- Two sessions, one file: the order: routes/overlap.py (T-178) ---------
+app.include_router(_overlap_routes.router)
 app.include_router(_fair_share_routes.router)
 
 # --- MindFlock's own memory (core.self_watch): routes/self_watch.py ---------

@@ -157,6 +157,8 @@ GLYPHS = {
     "scope": "k-permission",
     "branch_moved": "k-ship",
     "pr_checks": "k-failed",
+    # core.overlap (T-178)
+    "overlap": "merge",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
@@ -216,6 +218,8 @@ YES_KEYS = {
     "scope": "plain",
     "branch_moved": "outward",
     "pr_checks": "plain",
+    # It only writes down who goes first: nothing is merged, pushed or run.
+    "overlap": "plain",
 }
 
 #: The ids the note form puts into an act's JSON.
@@ -386,6 +390,7 @@ OWN_ASKS = frozenset(
         "memory",
         "agent_closed",
         "budget",
+        "overlap",
     }
 )
 
@@ -1825,20 +1830,42 @@ def decisions(session: str = "") -> List[dict]:
         plans = _test_plans.list_plans()
     except Exception:  # noqa: BLE001
         plans = []
-    return build(
+    words = button_words()
+    gone = dismissed()
+    # Two sessions, one file (core.overlap, T-178): one card per project,
+    # and the review cards of those sessions say it.
+    overlaps: List[dict] = []
+    try:
+        from backend.web.core import overlap as _overlap
+
+        overlaps = _overlap.current(rows)
+        by_title = {str(r.get("title") or ""): r for r in rows}
+        ctx = _Ctx(by_title, {}, {}, words, time.time())
+        device_asks = list(device_asks) + _overlap.cards(ctx, overlaps, dismissed=gone)
+    except Exception:  # noqa: BLE001
+        overlaps = []
+    out = build(
         rows,
         waiting,
         now=time.time(),
-        words=button_words(),
+        words=words,
         flights=flights,
         reviews=reviews,
         followups=followups,
         autopilot=autopilot,
-        dismissed=dismissed(),
+        dismissed=gone,
         session=session,
         cards_in=device_asks,
         plans=plans,
     )
+    if overlaps:
+        try:
+            from backend.web.core import overlap as _overlap
+
+            _overlap.annotate(out, overlaps)
+        except Exception:  # noqa: BLE001
+            pass
+    return out
 
 
 # --------------------------------------------------------------------------- #

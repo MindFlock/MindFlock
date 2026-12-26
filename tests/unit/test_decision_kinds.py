@@ -404,7 +404,20 @@ def _every_card():
     waiting = outbox.build(
         [], [], {}, now=NOW, today_start=NOW - 3600, helpers=helpers
     )["groups"]["waiting"]
-    return TD._seven() + D.build(rows, waiting, now=NOW)
+    from backend.web.core import overlap as OV
+
+    ctx = D._Ctx({}, {}, {}, "friendly", NOW)
+    ov = {
+        "repo": "r",
+        "project": "acme-api",
+        "path": "a.py",
+        "sessions": ["csv-export", "billing-export"],
+        "counts": {},
+        "since": NOW,
+    }
+    return (
+        TD._seven() + D.build(rows, waiting, now=NOW) + OV.cards(ctx, [ov], ordered=[])
+    )
 
 
 def test_every_post_a_card_can_make_is_a_route_of_the_app():
@@ -440,7 +453,7 @@ def test_every_post_a_card_can_make_is_a_route_of_the_app():
     assert not any(r.matches(gone)[0] == Match.FULL for r in routes)
     cards = _every_card()
     kinds = {c["kind"] for c in cards}
-    assert set(K.KINDS) | {"memory"} <= kinds, kinds
+    assert set(K.KINDS) | {"memory", "overlap"} <= kinds, kinds
     checked = 0
     for card in cards:
         for op, calls in (card.get("_acts") or {}).items():

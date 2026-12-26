@@ -135,6 +135,7 @@ function whoWords(card: Card): string {
   if (card.todo) return "Your list";
   if (card.title) return windowName(card.title);
   if (card.group) return card.group.titles.length + " agents";
+  if (card.kind === "overlap") return card.where?.repo || "This project";
   return card.kind === "unattended" ? "No session" : "Team run";
 }
 
@@ -144,6 +145,7 @@ function HeadMark({ card, agent }: { card: Card; agent: string }) {
   if (card.todo) return <Icon name="check" size={16} className="dc-head-mark" />;
   if (agent) return <AgentLogo agent={agent} size={16} className="dc-head-mark" />;
   if (card.kind === "unattended") return <Icon name="schedule" size={16} className="dc-head-mark" />;
+  if (card.kind === "overlap") return <Icon name="merge" size={16} className="dc-head-mark" />;
   return null;
 }
 
@@ -523,6 +525,14 @@ function FullCard(p: DecisionCardProps) {
           {face.yes && button(face.yes, true)}
           {face.yes && yesMore.length > 0 && <MoreButton items={yesMore} onPress={f.press} who={whoWords(card)} yes />}
         </div>
+      )}
+      {face.alt && !f.steering && !f.confirming && (
+        <p className="dc-alt">
+          <button type="button" className="linklike" title={face.alt.effect} onClick={() => f.press(face.alt!)}>
+            Or: {face.alt.label}
+          </button>
+          <span className="dc-alt-effect">{face.alt.effect}</span>
+        </p>
       )}
     </article>
   );

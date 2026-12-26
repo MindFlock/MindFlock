@@ -134,6 +134,7 @@ _SHORT = {
     "pr_checks": "The PR's checks failed",
     "branch_moved": "The branch moved",
     "budget": "Reached its budget",
+    "overlap": "2 sessions change one file",
 }
 
 #: How long a row's words may be before they are cut (at a word).

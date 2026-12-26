@@ -57,6 +57,7 @@ var MindFlockStack = (function () {
     scope: ["no", "open"],
     branch_moved: ["no", "open"],
     pr_checks: null,
+    overlap: null,
     memory: ["yes", "no"],
   };
   // What a hidden answer does that such a phone may not (the refusal's words).
