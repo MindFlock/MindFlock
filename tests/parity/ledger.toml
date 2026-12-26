@@ -3494,16 +3494,16 @@ area = "Dialogs not covered elsewhere"
 was = "Memory-low confirm when starting (Put idle agents to sleep first / Start anyway)"
 status = "works"
 way = "Start a session while memory is low › Memory is low › Put idle agents to sleep first / Start anyway"
-where = ["frontend/src/components/MemoryConfirm.tsx", "frontend/src/lib/memoryConfirm.ts"]
+where = ["frontend/src/components/dialogs/MemoryLowDialog.tsx", "frontend/src/lib/memoryConfirm.ts"]
 walked = "code"
 note = "needs the server to answer 409 memory_confirm (low memory)"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/App.tsx"
-name = "MemoryConfirm"
+name = "MemoryLowDialog"
 [[row.checks]]
 kind = "words"
-path = "frontend/src/components/MemoryConfirm.tsx"
+path = "frontend/src/components/dialogs/MemoryLowDialog.tsx"
 text = "Put idle agents to sleep first"
 [[row.checks]]
 kind = "symbol"
