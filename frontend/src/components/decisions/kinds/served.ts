@@ -11,7 +11,7 @@
  * card: its headline, its look-at line, its Yes and its No with the server's
  * words, answered through `POST /api/decisions/{id}/{op}`.
  *
- *   reconcileDeck(web, served, dismissed)
+ *   reconcileDeck(web, served, dismissed, fresh)
  *        the web's cards, less the ones the server has another card for,
  *        plus a copy of each server card the web does not draw. The stack
  *        then holds the server's cards: one card for each, answerable.
@@ -113,21 +113,40 @@ export function drawsServed(web: Pick<DecisionCard, "key" | "title" | "kind" | "
   return refsOf(web).includes(s.ref) && (SERVER_KINDS[web.kind] || []).includes(s.kind);
 }
 
+/** How long a card the list does not hold yet may wait for it: the list
+ * refetches on the server's events, well inside this. */
+export const FRESH_MS = 15_000;
+
+/** A web card first seen at `seenAt` with the list last fetched at
+ * `listAt`: still waiting for the list to catch up (it appeared after the
+ * list came, and not long ago). Pure. */
+export function stillFresh(seenAt: number, listAt: number, now: number): boolean {
+  return seenAt > listAt && now - seenAt < FRESH_MS;
+}
+
 /** A web card of a kind the server never lists (a usage limit: "nothing to
  * decide, it carries on by itself"): never counted, so never in the stack. */
 export function neverCounted(card: Pick<DecisionCard, "kind">): boolean {
   return !(card.kind in SERVER_KINDS) && card.kind !== "ask" && !OWN_COPY.has(card.kind);
 }
 
-/** The stack's cards with the server's list in hand: every web card the
- * server's list has (or that it does not know of yet: a card the next
- * refetch brings), none it holds another card for (one card per session:
- * the server's is the one counted), none of a kind it never counts, and a
- * copy of every server card the web draws no card for. `dismissed`: card
- * keys taken away here. Pure. */
-export function reconcileDeck(web: readonly DecisionCard[], served: readonly ServerCard[] | null | undefined, dismissed?: ReadonlySet<string> | null): DecisionCard[] {
+/** The stack's cards with the server's list in hand: the cards in the list
+ * beside it and no others (judge 1.0, first time: a card shown that the list
+ * did not hold). Every web card the server's list has, none it holds
+ * another card for (one card per session: the server's is the one counted),
+ * none of a kind it never counts, and a copy of every server card the web
+ * draws no card for. A web card the list does not hold stays only while
+ * `fresh` says the list has not caught up with it yet (it appeared after
+ * the list last came: lib/oneList refetches on the server's events).
+ * `dismissed`: card keys taken away here. Pure. */
+export function reconcileDeck(
+  web: readonly DecisionCard[],
+  served: readonly ServerCard[] | null | undefined,
+  dismissed?: ReadonlySet<string> | null,
+  fresh: (card: DecisionCard) => boolean = () => false
+): DecisionCard[] {
   if (!served) return [...web];
-  web = web.filter((w) => !neverCounted(w));
+  web = web.filter((w) => !neverCounted(w) && (OWN_COPY.has(w.kind) || served.some((s) => drawsServed(w, s)) || fresh(w)));
   const copies: DecisionCard[] = [];
   const replaced = new Set<string>();
   for (const s of served) {

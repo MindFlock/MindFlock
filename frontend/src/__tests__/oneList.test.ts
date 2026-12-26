@@ -218,6 +218,24 @@ describe("the list column (GroupedList)", () => {
     expect(g2[2].rows[0]).toMatchObject({ live: false, done: { key: "gone" } });
   });
 
+  it("one session, one row: when it waits again, its new card replaces the struck one", () => {
+    // s9 was checked here (struck under To check), then failed: a new card
+    // for the same session under Stopped or failing.
+    const checked = l.cards.find((c) => c.band === "to_check")!;
+    const t = checked.session!.title;
+    const again = { ...l.cards.find((c) => c.band === "trouble")!, id: "again", ref: "session:" + t, session: { ...checked.session!, title: t } };
+    const l2 = { ...l, cards: [...l.cards, again] };
+    const answered = new Set([checked.id]);
+    const groups = listGroups(l2, countOf(l2, answered), [], answered);
+    const rowsFor = groups.flatMap((g) => g.rows).filter((r) => (r.live ? r.card.session?.title : r.done.title || r.card?.session?.title) === t);
+    expect(rowsFor).toHaveLength(1);
+    expect(rowsFor[0]).toMatchObject({ live: true, card: { id: "again" } });
+    // A decided row kept here for that session goes the same way.
+    const decided = [{ key: "d", title: t, words: "All good", want: "x", family: "route" as const, group: "check" as const, since: NOW - 5000 }];
+    const g3 = listGroups(l2, countOf(l2, answered), decided, answered);
+    expect(g3.flatMap((g) => g.rows).filter((r) => !r.live && r.done.title === t)).toHaveLength(0);
+  });
+
   it("a row's glyph, tone and name", () => {
     expect(rowGlyph("st-offline")).toBe("st-offline");
     expect(rowGlyph("not-an-icon")).toBe("k-question");

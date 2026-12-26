@@ -37,7 +37,7 @@ import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
 import { keepsCard, overlapCards } from "./kinds/extra";
-import { reconcileDeck } from "./kinds/served";
+import { reconcileDeck, stillFresh } from "./kinds/served";
 import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -247,10 +247,18 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
   // own questions, a follow-up, a kind added later) is drawn from its copy
   // too (kinds/served): the stack holds the cards the count counts.
   const server = useOneList()?.cards;
-  const cards = useMemo(
-    () => reconcileDeck(decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }).concat(overlapCards(server, gone)), server, gone),
-    [base, shown, reviews, closed, gone, dismissed, server]
-  );
+  // When the list last came, and when each web card was first seen: a card
+  // the list does not hold is drawn only while the list has not caught up
+  // with it (kinds/served `stillFresh`).
+  const listAt = useMemo(() => (server ? Date.now() : 0), [server]);
+  const seen = useRef(new Map<string, number>());
+  const cards = useMemo(() => {
+    const now = Date.now();
+    const web = decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed });
+    for (const w of web) if (!seen.current.has(w.key)) seen.current.set(w.key, now);
+    const fresh = (w: DecisionCard) => stillFresh(seen.current.get(w.key) ?? now, listAt, now);
+    return reconcileDeck(web.concat(overlapCards(server, gone)), server, gone, fresh);
+  }, [base, shown, reviews, closed, gone, dismissed, server, listAt]);
   return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 
@@ -282,6 +290,7 @@ function Deck({
   windowed,
   mode,
   onPage,
+  onTodo,
   onDeck,
 }: {
   frame: Frame;
@@ -294,6 +303,8 @@ function Deck({
   /** List: the queue takes the width, the same card on its right. */
   mode: DeckMode;
   onPage(page: "todo" | "history"): void;
+  /** Open Your list on one to-do ("todo:<id>"), no session's tag left on it. */
+  onTodo(ref: string): void;
   /** The deck's live cards' sessions and the one on top (the rail follows
    * it; a pick reads what is live). */
   onDeck(titles: readonly string[], top: string): void;
@@ -989,7 +1000,7 @@ function Deck({
     if (t) {
       openSession(t);
       if (!windowed) setView("grid");
-    } else if (c.ref.startsWith("todo:")) onPage("todo");
+    } else if (c.ref.startsWith("todo:")) onTodo(c.ref);
     else toast(c.headline);
   };
   const answeredHere = useAnsweredCards();
@@ -1574,6 +1585,14 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       windowed={windowed}
       mode={mode}
       onPage={(p) => setTab(p)}
+      onTodo={(ref) => {
+        // The to-do itself: Your list opened on it, and no session in focus
+        // (the list would offer "for <the card before>" on it).
+        setTabState("todo");
+        setShownOn({ tab: "todo", title: ref });
+        setReq((r) => ({ tab: "todo", target: ref, n: r.n + 1 }));
+        useUi.getState().setFocused(null);
+      }}
       onDeck={onDeck}
     />
   );

@@ -55,18 +55,24 @@ export function rowName(card: Pick<ServerCard, "session" | "subject">, nameOf: (
 
 /** The column's groups: the server's cards by group in the server's order;
  * a card answered here (`answered` holds its id or ref) is drawn struck
- * through where it was, the session's next card is not; a decided card
+ * through where it was, until the same session waits again (one session,
+ * one row: its new card replaces the struck one); a decided card
  * the server already dropped stays struck through by when it asked. Every
  * group is returned while it has rows; the counts are `count`'s. Pure. */
 export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "groups">, decided: readonly Decided[], answered: ReadonlySet<string> = new Set()): ListGroup[] {
   const doneBySession = new Map(decided.filter((d) => d.title).map((d) => [d.title as string, d]));
   const used = new Set<Decided>();
   const out: ListGroup[] = [];
+  // One session, one row: a session that waits again (a new card, in any
+  // group) has no crossed-out row beside it; the new one replaces it.
+  const isLive = (c: ServerCard) => !(answered.has(c.ref) || answered.has(c.id));
+  const liveTitles = new Set(list.cards.filter(isLive).map((c) => c.session?.title || "").filter(Boolean));
   for (const g of count.groups) {
     const rows: ListRow[] = [];
     for (const card of list.cards) {
       if (groupOfBand(card.band) !== g.id) continue;
-      if (answered.has(card.ref) || answered.has(card.id)) {
+      if (!isLive(card)) {
+        if (card.session?.title && liveTitles.has(card.session.title)) continue;
         const d = card.session?.title ? doneBySession.get(card.session.title) : undefined;
         if (d) used.add(d);
         rows.push({ live: false, card, done: d || { key: card.id, title: card.session?.title, words: "", want: card.short, family: "question", group: g.id, since: card.since } });
@@ -74,6 +80,7 @@ export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "
     }
     for (const d of decided) {
       if (used.has(d) || d.group !== g.id) continue;
+      if (d.title && liveTitles.has(d.title)) continue;
       const s = d.since > 0 ? d.since : Infinity;
       const at = rows.findIndex((r) => {
         const rs = r.live ? r.card.since : r.done.since;

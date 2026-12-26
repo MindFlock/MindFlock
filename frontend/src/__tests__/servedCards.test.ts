@@ -19,7 +19,7 @@ vi.mock("../api/client", async (orig) => {
   return { ...real, api: vi.fn(async (path: string, opts?: { json?: unknown }) => (calls.push({ path, json: opts?.json }), { ok: true })) };
 });
 
-const { reconcileDeck, servedCard, WEB_DRAWN } = await import("../components/decisions/kinds/served");
+const { reconcileDeck, servedCard, stillFresh, FRESH_MS, WEB_DRAWN } = await import("../components/decisions/kinds/served");
 const { overlapCards } = await import("../components/decisions/kinds/extra");
 const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
 const { ownCardFor, serverCardFor, countOf, parseList } = await import("../lib/oneList");
@@ -177,9 +177,26 @@ describe("one card per session: the server's is the one shown", () => {
     expect(got.map((c) => c.key)).toEqual(["card:" + s.id]);
   });
 
-  it("a web card the server's list has not caught up with yet stays", () => {
+  it("a web card the server's list has not caught up with yet stays, only while it is fresh", () => {
     const fresh = webCard({ ...fixture.cards[0], id: "new", ref: "session:brand-new", session: { title: "brand-new" } } as ServerCard, "permission");
-    expect(reconcileDeck([fresh], fixture.cards.slice(0, 0)).map((c) => c.key)).toEqual([fresh.key]);
+    expect(reconcileDeck([fresh], fixture.cards.slice(0, 0), null, () => true).map((c) => c.key)).toEqual([fresh.key]);
+    // The list came after it and does not hold it: not in the stack.
+    expect(reconcileDeck([fresh], fixture.cards.slice(0, 0), null, () => false)).toEqual([]);
+    expect(reconcileDeck([fresh], fixture.cards.slice(0, 0))).toEqual([]);
+  });
+
+  it("fresh: it appeared after the list came, and not long ago", () => {
+    expect(stillFresh(1_000, 500, 2_000)).toBe(true);
+    expect(stillFresh(400, 500, 2_000)).toBe(false); // the list came after it
+    expect(stillFresh(1_000, 500, 1_000 + FRESH_MS)).toBe(false); // too long
+  });
+
+  it("the stack holds only cards that are in the list beside it", () => {
+    // Every key of the stack maps to a server card of the list.
+    const stray = webCard({ ...fixture.cards[0], id: "stray", ref: "session:usage-report", session: { title: "usage-report" } } as ServerCard, "permission");
+    const got = reconcileDeck([...web, stray], fixture.cards);
+    expect(got.some((c) => c.key === stray.key)).toBe(false);
+    for (const c of got) expect(serverCardFor(c, fixture.cards)).toBeTruthy();
   });
 
   it("a web card of a kind the server never counts (a usage limit: nothing to decide) is not in the stack", () => {
