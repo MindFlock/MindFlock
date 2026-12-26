@@ -113,7 +113,7 @@ have sent.
 timer. It has two tabs:
 
 - **Arrived:** **Tickets** (Jira, Linear, Shortcut, Asana), **Pull requests**,
-  **Issues** and **Epics**. **Add a source** connects one. **Auto-start…**
+  **Issues** and **Epics**. **+ Add source** connects one. **Auto-start…**
   sets what starts by itself. Each row has **Start ▾**, with a route for just
   that one.
 - **Scheduled** (Alt+S): your schedules, with the next run, the last result

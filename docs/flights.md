@@ -37,14 +37,17 @@ starred routes. To put a route in the picker, open it in **Routes › Saved**
 and switch on **In the picker**.
 
 **To change the route** of a running session, click the route's name on the
-tile (for example **Docs review ▾**) and pick another. **Start at…** in the
+tile (for a route called "Docs review", that is **Docs review ▾**) and pick
+another. **Start at…** in the
 same menu starts the route at a later stop.
 
-From a terminal:
+From a terminal, give the route's name and the session's name:
 
 ```bash
 mindflock flight start "Docs review" --title docs-refresh
 ```
+
+Without `--title`, it starts a new session for the route.
 
 ## Watch it
 
@@ -54,7 +57,7 @@ mindflock flight start "Docs review" --title docs-refresh
 - **In the bottom bar.** The left side shows the route of the session you are
   on: "Docs review 1/2".
 - **Routes › Running by itself.** One page lists every session on a route, on
-  all your computers. Each row says where the route is and what it does
+  all your computers, and everything else that works without you. Each row says where the route is and what it does
   next. The next stop is shown in amber when it sends work out without asking.
   **End route** ends one route; **Stop all** ends everything that runs by itself.
   The session, its work and its branch stay.
@@ -73,7 +76,7 @@ says what it will do. **Y** presses the main button and **N** the other one.
 
 | The card says | Its buttons |
 |---|---|
-| **Waiting for you at "Look over the new guide"** (a Wait for me stop) | **All good** goes on to the next stop. **Not quite…** asks you why; the agent fixes it, then asks again |
+| **Waiting for you at "Look over the new guide"** (a **Wait for me** stop: one that waits for you on purpose) | **All good** goes on to the next stop. **Not quite…** asks you why; the agent fixes it, then asks again |
 | **Stopped at "Run the tests"** (a stop failed) | **Please fix it**: the agent fixes it, then the stop runs again. **Run it again** (R): runs the stop again as it is. **Skip this stop**: moves on, and the stop is marked skipped, not done. **Stop here…**: ends the route; the work and the branch stay |
 | **Paused before "Push"** (you asked it to wait there) | **Carry on** runs that stop now. **Wait a bit…** keeps it paused and tells the agent why |
 | **Ready to review** (at the end) | **Looks great: …** carries the work as far as the words after the colon say, for example "commit, push, open PR". **Not quite…** sends it back with your note |

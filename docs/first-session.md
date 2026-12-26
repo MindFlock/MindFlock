@@ -167,8 +167,8 @@ see Recently closed)`, or the delete question first.
 
 ## Next
 
-- **Let your tracker start sessions:** in the app, **Incoming** (Alt+I) ›
-  **Tickets** › **Add a source**. Pick Jira, Linear, Shortcut, Asana or a
+- **Let your tracker start sessions:** in the app, **Incoming** (Alt+I) › **Arrived** ›
+  **Tickets** › **+ Add source**. Pick Jira, Linear, Shortcut, Asana or a
   GitHub repository. Then open **Auto-start…** and switch on Tickets. Tickets
   assigned to you then arrive as sessions like this one
   ([usage.md](reference/usage.md#next-let-your-tracker-start-sessions)).

@@ -50,7 +50,7 @@ lists eight of these changes. **Show me** points at the new places once. Help �
   notes, notes on the canvas, renames and Recently closed are all kept.
 - **Links you saved.** Old addresses open the new place. For example, `#sky`
   opens Routes › Canvas, `#decisions` opens Needs you, `#intake/tickets` opens
-  Incoming › Tickets and `#schedule` opens Incoming › Scheduled.
+  Incoming › Arrived › Tickets and `#schedule` opens Incoming › Scheduled.
 - **The `mindflock` command and the MCP tools.** Every 0.24 command still
   works. Every MCP tool keeps its name. The server still answers every API
   call that 0.24 answered, so scripts and the phone keep working.
