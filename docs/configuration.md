@@ -1178,6 +1178,7 @@ how to turn it off:
 | `MINDFLOCK_NTFY_TOKEN` | — | ntfy access token, for a protected topic or an authenticated self-hosted server |
 | `MINDFLOCK_NTFY_ENABLED` | unset | Master switch for the ntfy channel (`1`/`0`). Redundant when `MINDFLOCK_NTFY_TOPIC` is set, which already implies on — but not powerless against it: setting this **explicitly** wins either way, so `MINDFLOCK_NTFY_ENABLED=0` silences a box whose topic var stays exported |
 | `MINDFLOCK_NTFY_CLICK_URL` | — | URL a tapped ntfy notification opens (e.g. your tailnet `/m` URL). Never put an access token in it — it is stored on the ntfy server |
+| `MINDFLOCK_PUSH_RELAY` | — | The push relay's base URL for the iPhone app's notifications (tests and self-hosted relays); wins over `notifications.app_push_relay`. `https://` only (plain `http://` only to a loopback host), no user name, password, query or fragment; a bad one is treated as none. Unset and with no setting, nothing is ever called ([push-relay.md](push-relay.md)) |
 | `MINDFLOCK_TEMPLATES_FILE` | `~/.mindflock/session_templates.json` | Path of the session-template store |
 | `MINDFLOCK_FOLLOWUPS_FILE` | `~/.mindflock/followups.json` | Path of the follow-ups store ([followups.md](followups.md)) |
 | `MINDFLOCK_PROMPT_QUEUE_FILE` | `~/.mindflock/prompt_queues.json` | Path of the per-session prompt-queue store (queued prompts, loop/enabled flags) |
@@ -1862,6 +1863,14 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   so a second, different dialog right after the first still pushes while the
   same one re-read does not; and a turn that ends on a question pushes only
   the question, not *has finished* as well (while `needs_input` is on).
+- **iPhone app push** (`notifications.app_push`, default on;
+  `notifications.app_push_relay`, default empty) — the iPhone app's notifications
+  through the push relay ([push-relay.md](push-relay.md)). `app_push` is the plain
+  off switch (owner decision 69); `app_push_relay` is the relay's base URL, empty
+  until a relay is hosted, and with it empty nothing is ever called
+  (`MINDFLOCK_PUSH_RELAY` overrides it). The switch counts as on only while both
+  hold; off means no request to the relay of any kind. Both are this computer's
+  own (never synced).
 - **ntfy push** (`notifications.ntfy_enabled` / `_server` / `_topic` / `_token` /
   `_click_url`, Settings → Notifications) — the optional server-side push channel
   that reaches a phone with no browser tab open (see

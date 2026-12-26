@@ -252,7 +252,10 @@ class TestSendRoute:
             "spawned",
             "program",
             "origin",
+            # One start, never twice (core.placement_apply.send_once).
+            "request_id",
         }
+        assert body["request_id"].startswith("place-")
         # Who started it there (core.remote_origin): the session sent.
         assert body["origin"] == {"session": TITLE, "by": "agent"}
         assert body["base_ref"] == "origin/" + BRANCH

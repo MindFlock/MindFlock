@@ -53,11 +53,164 @@ shows the newest.
 ## Turning it off
 
 OD-69 asks for the relay on by default, with a plain off switch on the computer.
-**Not built yet:** the switch is T-153's and the phone's side T-157's, and the
-paragraph above leaves it out until both ship. Off will mean the computer sends the
-relay nothing at all, keeps nothing to send later but that background note, and the
-phone asks the relay to delete its push addresses; notifications then come only while the app is open.
+The computer's side is built (T-153); the phone's side is T-157's, and the paragraph
+above leaves the switch out until both ship.
+
+The switch is the setting `notifications.app_push` (on by default). The relay's
+address is `notifications.app_push_relay`, **empty by default**: no relay is hosted
+yet, so MindFlock ships no address and invents none, and with none it never calls
+anything. `MINDFLOCK_PUSH_RELAY` sets the address for tests and for people who run
+their own relay. Both are this computer's own and are never synced to your other
+devices. An address must start with `https://` (plain `http://` only for this
+computer itself, such as `http://127.0.0.1:8080`) and may not carry a user name,
+password, query or fragment; any other is refused with one sentence and treated as
+no address.
+
+The switch counts as on only while the setting is on **and** an address is set. Every
+answer the computer gives a paired iPhone app carries it as `X-MindFlock-Push: on` or
+`off`, read at that moment. Off means, from the moment the setting is saved: no
+request of any kind to the relay, not even a DNS lookup of its name, and nothing kept
+to send later but the background note that proves a phone's registration, which goes
+when the switch is on again. Switching on makes every paired phone need that proof at
+once. The phone, on hearing `off`, asks the relay to delete its push addresses;
+notifications then come only while the app is open.
 [relay/CONTRACT.md](../relay/CONTRACT.md) §6 defines exactly what the switch must do.
+
+## The computer's sender
+
+`backend/web/core/push_sender.py` sends to every paired phone that set up push, as
+[relay/CONTRACT.md](../relay/CONTRACT.md) §4 says, and agrees state for state with
+the reference client `relay/mindflock_relay/client.py` (a test drives both on the
+same random answers).
+
+- **What it keeps, per phone, on disk** (`phone_push.json`, beside `phones.json`):
+  whether the relay's registration still needs proving, when the next proving note
+  is due, when the phone was last heard from, whether its pushes are held after a
+  `410`, the pause a `429` asked for, and when the last notification was accepted.
+  A restart neither forgets a proof that is owed nor starts its day again.
+- **The proving note** goes at once after pairing, switching on, or the phone's word
+  that its registration is not proven; 10 minutes after a try that failed (or the
+  relay's `Retry-After`, if longer); 23 hours after a `404` or `410`; and stops after
+  30 quiet days until the phone's next word. A timer checks every minute, so it goes
+  at most a minute late (the contract allows five).
+- **Each answer**: `202` proves the registration and ends a hold; `410` holds that
+  phone's pushes until its word or a `202`; `404` shows "Your phone is not set up for
+  notifications" on its row; `429` drops the push and pauses that phone until
+  `Retry-After`; `408`, `502`, `503`, `500` and no answer drop the push; `400`, `401`
+  and `413` are faults in MindFlock and are never retried. Nothing is queued for later
+  and nothing dropped is sent again.
+- **How it calls**: off the server's event loop, on at most 4 worker threads, one call
+  at a time per phone (a slow phone never holds up another), 5-second timeouts, and
+  redirects are never followed (a redirect would carry the phone's relay token
+  somewhere else). It deliberately ignores proxy settings (`HTTPS_PROXY` and the
+  like): a proxy that inspects TLS would see that token, and "off sends nothing" can
+  only be checked with no other party in the way. The ntfy channel's client also
+  ignores them.
+- **Nothing readable leaks**: no key, token, the phone's own id (`phone_uid`), push
+  address or card text in a log line, an error, an event or the status.
+- **Signing a phone out** sends the relay one request to delete that phone's
+  registration, with its old token, while the switch is on; it never holds up the
+  sign-out. A phone list (`phones.json`) that is missing or can't be read says
+  nothing about who is paired: nothing is sent to any phone and no keys are
+  deleted until it reads again. A push store that can't be looked at is never
+  taken for an empty one either.
+- **One sender per MindFlock home**: two servers on one home share the paired
+  phones, so the first to need the relay takes a lock (`push_sender.lock`
+  beside `phone_push.json`) and holds it while it runs. The other sends nothing
+  at all (no card, clear, Live Activity or proving note), and its Settings says
+  so in one sentence ("Another MindFlock server on this computer sends the
+  notifications to your phones, so this one sends none."). When the holder
+  stops, the other takes over within seconds. Nothing takes the lock with no
+  address set, nor while the switch is off and no phone needs marking. Only the
+  holder writes what the switch did; a server with no address, or a
+  `settings.json` that can't be parsed, sends nothing and marks nothing.
+
+Settings reads `GET /api/mobile/push` (each phone's state in one plain sentence) and
+can send one harmless test notification to a phone with `POST /api/mobile/push/test`
+([web-api.md](web-api.md)).
+
+## What the computer sends, and when
+
+**Cards** (`backend/web/addons/notify_app.py`, the `app` channel beside the browser's
+and ntfy's, with its own switch per notify rule in Settings). The computer watches the
+same card list every Needs you surface draws (`GET /api/decisions`), not the session
+events, so one card gives at most one notification per phone:
+
+- a card that can be answered with a plain Yes or No goes once it has waited 5
+  seconds (answered at the desk sooner: nothing), if the notify rule for its kind is on
+  for the app ([web-api.md](web-api.md) lists which rule governs which card);
+- the rule that wins over the others: a card that waits in the list and was never
+  put on a phone while the switch was on is tried once on it;
+- a card goes to a phone **at most once while it stays in the list**, whatever the
+  relay answered: it is written down before the call, and if that can't be saved
+  nothing is sent. A phone holds at most 64 cards still in the list; one more waits
+  until one of them is answered;
+- turning the switch back on never sends the cards that were **listed while it was
+  off**: while off, the computer keeps looking, sends nothing, and notes on disk each
+  card it lists for the first time (never by the card's time: a card's "since" is
+  often when its agent went idle). A card that was already waiting before it went
+  off, or is first listed after it came on, goes, also after a restart or when
+  another server sends. A restart that numbers a waiting card anew keeps its place;
+  if the computer was not running while the switch was off, its cards count as new
+  (one extra push beats silence). The computer looks at once when the switch comes
+  on;
+- a push that never left (the switch went off under it, the phone list could not be
+  read) is not counted as tried: a later look sends it. A pause the relay asked for
+  (429) and a hold (410) drop it, as the contract says; a pause never lasts past an
+  hour, even when the computer's clock is set back;
+- a server with no relay address never takes the sending role, so it never silences
+  one that has an address; a settings file that could not be read is read again at
+  each recheck;
+- like ntfy, a card about a session someone is looking at waits while they look,
+  and while a desktop window is in use it waits until it is idle (at most an hour,
+  then it goes);
+- when the card is answered anywhere, or asks something else, the phone gets a
+  background `clear` for it, also for cards answered while the computer was off,
+  once the card is missing from two looks five seconds apart (answered from the
+  phone: at once). A card still in the list is never cleared. While part of the
+  list can't be read (just after a start, before the sessions are first read, a
+  store that fails) nothing is cleared for ten minutes, then only the cards that
+  part makes wait; new cards are never held back, and an answer to a card it lacks
+  is told to try again rather than that the card is gone. A `clear` with no answer
+  is tried at most three times (again after a minute, then after five). A card
+  that comes back after its clear is sent again quietly, at most three times an
+  hour;
+- a restart numbers questions anew, so the same question (same session, kind,
+  headline, Yes and No) comes back under a new id: its notification is replaced at
+  once and quietly (a `clear` for the old id, the new one marked quiet), never rung
+  again. The same question asked again while the server runs is a new notification;
+- twenty cards at once are twenty notifications but one sound: the first the relay
+  accepts rings, the others are marked quiet inside the sealed note.
+
+Inside the sealed note: the card's answer id, the session's name, the computer's name,
+the headline, its Look at line, the card's own Yes and No words, whether the No needs a
+note, whether the Yes needs Face ID, the Needs you count for the badge and the session
+as the notification's thread. Never more than the card shows.
+
+**Live Activities** (`backend/web/core/phone_follow.py`): when the app follows a
+session (`POST /api/mobile/follow`), the computer starts one through the relay and
+sends an update when the session's state, as its sidebar row shows it, changes, at most
+one try every 15 seconds (a try that failed counts), and looks again every 30 seconds
+while anything is followed, so a change whose row came late, or a try that failed, is
+never lost. It ends it when the session closes or the app stops following; the end is
+tried up to three times (again after 30 seconds, then after two minutes), since a lost
+end leaves a wrong Lock Screen. A server that does not send (another holds the
+lock, or the switch is off) leaves the end written down, and the sending server
+ends it. Just after a start nothing ends a follow for a missing
+row until the sessions have been read once. A renamed session is still followed,
+under its new name. The follow call waits for the relay's answer to the start: a start
+the computer could not even send in time is called off, never sent later, and one that
+got no answer is ended, so no activity is left that nothing updates or ends. A Live
+Activity lasts eight hours on the phone; following the session again after that
+starts a new one. At most 8 per phone.
+
+**What the relay can see of it**: for a card, its kind (such as `k-permission`), the
+time, and the sealed note's size rounded up to 256, 512, 1024 or 2048 bytes; a `clear`
+is one more call of kind `clear`. For a Live Activity, a random 32-hex label that
+names no session, whether it starts, updates or ends, and the size of each sealed part
+rounded up to 256, 512 or 1024 bytes. So it can count how often your computer sends and
+of which kinds, but not what any of it says, which session it is about, or the badge
+number. Everything readable is inside the sealed parts.
 
 ## Running your own
 

@@ -924,21 +924,23 @@ _GROUP_IDS = frozenset(g["id"] for g in NOTIFY_GROUPS)
 #: rule id -> its group id (a rule in no group has none; the test forbids it).
 _GROUP_OF = {rid: g["id"] for g in NOTIFY_GROUPS for rid in g["rules"]}
 
-#: The two places a rule can send to, each with its own switch per rule:
+#: The places a rule can send to, each with its own switch per rule:
 #: ``computer`` (the desktop notification, the in-app toast and the tab badge
 #: — what ``static/addons/notify.js`` and the toasts read as a rule's
-#: ``enabled``) and ``phone`` (the ntfy push this module sends). The bell is
-#: not a channel here: it lists everything.
+#: ``enabled``), ``phone`` (the ntfy push this module sends) and ``app`` (the
+#: MindFlock iPhone app's push, addons/notify_app.py, which maps each card
+#: kind to the rule that governs it). The bell is not a channel here: it
+#: lists everything.
 #:
 #: Storage keeps a 0.24 settings.json meaning exactly what it meant: a rule's
 #: own on/off is still its id in ``muted_rules`` / ``enabled_rules`` and
-#: governs both channels; on top of that, ``"<rule>@<channel>"`` in
+#: governs every channel; on top of that, ``"<rule>@<channel>"`` in
 #: ``muted_rules`` turns a rule that is on off for that one channel (the
 #: delivery switches already keep their ids in that list). A 0.24 file has
-#: no such entry, so both channels follow the rule as before; an older
+#: no such entry, so every channel follows the rule as before; an older
 #: MindFlock reading a newer file ignores the ids it does not know, and
-#: sends to both.
-CHANNELS = ("computer", "phone")
+#: sends to every channel it knows.
+CHANNELS = ("computer", "phone", "app")
 
 
 def _channel_key(rule_id: str, channel: str) -> str:
@@ -1034,7 +1036,8 @@ def rule_enabled(rule_id: str, channel: Optional[str] = None) -> bool:
 def _rules_with_state() -> List[dict]:
     """NOTIFY_RULES each tagged with its current state from settings:
     ``enabled`` (This computer: what the desktop notification, the toasts and
-    the tab badge read, as they always have), ``phone`` (the push), its
+    the tab badge read, as they always have), ``phone`` (the push), ``app``
+    (the iPhone app's push), its
     ``group`` (:data:`NOTIFY_GROUPS`) and ``default_on`` (what a new install
     starts with, shown on the screen).
 
@@ -1047,6 +1050,7 @@ def _rules_with_state() -> List[dict]:
             **{k: v for k, v in rule.items() if k not in _INTERNAL_RULE_FIELDS},
             "enabled": _rule_on(rule, "computer", muted, opted_in),
             "phone": _rule_on(rule, "phone", muted, opted_in),
+            "app": _rule_on(rule, "app", muted, opted_in),
             "group": _GROUP_OF.get(rule["id"], ""),
             "default_on": bool(rule.get("default_enabled", True)),
         }
@@ -1066,7 +1070,7 @@ def _write_rule_states(
     (``{rule_id: {channel: bool}}``; a channel left out keeps its state) its
     new states, and every other rule exactly the effect it had.
 
-    A rule's own switch is on while either channel is; ``"<id>@<channel>"``
+    A rule's own switch is on while any channel is; ``"<id>@<channel>"``
     marks the channel that is off. Default-on rules persist as an opt-out
     (``muted_rules``), default-off rules as an opt-in (``enabled_rules``),
     and a once-opt-in rule (``was_opt_in``) records "on" as an opt-in too.
@@ -1121,7 +1125,7 @@ def _save_rule_states(want: dict) -> Optional[JSONResponse]:
 
 
 def _channel_arg(payload: dict) -> "tuple[Optional[str], Optional[str]]":
-    """``(channel, error)`` from a save's ``channel`` (absent/empty: both)."""
+    """``(channel, error)`` from a save's ``channel`` (absent/empty: all)."""
     ch = (payload or {}).get("channel")
     if ch in (None, ""):
         return None, None
@@ -1996,7 +2000,7 @@ class NotifyAddon(Addon):
             allowed: bool = Depends(_web_auth.configure_allowed),
         ) -> JSONResponse:
             """Turn one rule on/off: ``{"enabled": bool, "channel":
-            "computer"|"phone"}``, or with no ``channel`` for BOTH channels.
+            "computer"|"phone"|"app"}``, or with no ``channel`` for every channel.
             Default-on rules persist as an opt-out (``muted_rules``);
             default-off rules persist as an opt-in (``enabled_rules``); a
             channel that is off while the other is on is ``<id>@<channel>``
@@ -2027,7 +2031,7 @@ class NotifyAddon(Addon):
         ) -> JSONResponse:
             """Turn every rule of one group (:data:`NOTIFY_GROUPS`) on/off for
             one channel, in one save: ``{"enabled": bool, "channel":
-            "computer"|"phone"}`` (no ``channel``: both). The matrix's
+            "computer"|"phone"|"app"}`` (no ``channel``: all). The matrix's
             switch in Settings › Notifications. Owner only, like a rule.
             Returns ``{"rules": [...]}``."""
             if not allowed:

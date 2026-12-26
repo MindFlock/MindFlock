@@ -57,6 +57,7 @@ from .doctor import DoctorAddon
 from .fleet import FleetAddon
 from .followup import FollowupAddon
 from .notify import NotifyAddon
+from .notify_app import NotifyAppAddon
 from .onboarding import OnboardingAddon
 from .optimizer import OptimizerAddon
 from .workflow import WorkflowAddon
@@ -119,6 +120,7 @@ RESERVED_EXTENSION_IDS = frozenset(
         "connections",
         "templates",
         "notify",
+        "notify_app",
         "traffic",
         "dbclient",
         "fleet",
@@ -170,6 +172,8 @@ def build_addons(ctx: AppContext) -> List[Addon]:
         ConnectionsAddon(ctx),
         TemplatesAddon(ctx),
         NotifyAddon(ctx),
+        # Pushes to the MindFlock iPhone app through the push relay (T-153).
+        NotifyAppAddon(ctx),
         TrafficAddon(ctx),
         # "Your devices": the fleet roster, joins and member gossip.
         FleetAddon(ctx),

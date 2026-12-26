@@ -320,9 +320,14 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
   await settle();
   s = await page.evaluate(() => ({
     call: window.calls.filter((c) => c.method === "POST").slice(-1)[0],
-    hidden: document.getElementById("rv").classList.contains("hidden"),
+    cards: document.querySelectorAll("#rv .fl-rv-title").length,
+    undo: (document.querySelector("#rv .fl-rv-undo-text") || {}).textContent,
+    undoBtn: !!document.querySelector("#rv .fl-rv-undo-btn"),
   }));
-  check("Looks good posts the verdict", s.call.url === "/api/todo/review/rv_auth/verdict" && s.call.body.verdict === "looks_good" && !("note" in s.call.body) && s.hidden, s);
+  check("Looks good posts the verdict", s.call.url === "/api/todo/review/rv_auth/verdict" && s.call.body.verdict === "looks_good" && !("note" in s.call.body), s);
+  // Nothing shipped, so the server can reopen it: the card leaves and an
+  // Undo line takes its place for a while (the group stays until it goes).
+  check("…and the card leaves, with Undo in its place", s.cards === 0 && s.undo === "Marked as checked: Fix the login redirect loop" && s.undoBtn, s);
 
   // A card with no proof at all.
   await page.evaluate((c) => {

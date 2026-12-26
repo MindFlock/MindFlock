@@ -237,7 +237,7 @@ def _scan_ps() -> Optional[Dict[int, Proc]]:
         from backend.web.core import proc as _proc
 
         out = _proc.run_capped(
-            ["ps", "-axo", "pid=,ppid=,rss=,command="],
+            ["ps", "-ww", "-axo", "pid=,ppid=,rss=,command="],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=10,

@@ -3023,6 +3023,12 @@ def _session_stage(inst) -> dict:
                     # The display name above is for humans; the hook ID is what
                     # the fast-track retry policy can actually match on.
                     res["failed_hook"] = srv._failed_precommit_hook(inst.Title)
+                    # When that commit failed: the ask is one question until
+                    # the next try, whatever the agent does meanwhile.
+                    try:
+                        res["failed_at"] = os.path.getmtime(status_file)
+                    except OSError:
+                        pass
                     return res
                 # Clean tree: the failure is history (the user committed or
                 # stashed past it) — self-heal so it can't re-fire later.

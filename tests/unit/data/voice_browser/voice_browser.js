@@ -1665,10 +1665,19 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: /send 409 in_dialog → the dialog's options instead", (await page6.evaluate(() => document.querySelectorAll(".asking-opt").length)) === 3 && (await txt6("asking-kind")) === "Permission");
     check("ask: …the command in monospace, the words kept, a note why", (await txt6("asking-command")) === "git push origin main" && (await page6.evaluate(() => getComputedStyle(document.getElementById("asking-command")).fontFamily)).indexOf("mono") >= 0 && (await page6.evaluate(() => document.getElementById("asking-text").value)) === "go ahead" && /showing a prompt/.test(await txt6("asking-note")), await txt6("asking-note"));
     const seenBefore6 = await page6.evaluate(() => window.mfVoice.dialogSeen["api-docs"] || null);
+    // No sends nothing at the tap: the sheet asks why first, and No goes with
+    // the reason or by the button that says it goes without one.
+    const answersBefore6 = posts6("/answer").length;
     await page6.click('.asking-opt[data-kind="no"]');
+    await sleep(300);
+    check("ask: No sends nothing at the tap, and offers to go without a reason", posts6("/answer").length === answersBefore6 && (await open6()) && (await txt6("asking-later")) === "Send No without a reason", await txt6("asking-later"));
+    // The row carries the dialog and lags the answer by a poll or two, as the
+    // real list does: the page must not take it for a new sighting.
+    state.rows[2].asking = { kind: "dialog", text: "Allow git push?", ts: q2.ts, dialog_id: "dx", parsed: true, source: "" };
+    await page6.click("#asking-later");
     await waitShut6("sheet closed after the option");
     const a6 = posts6("/answer").slice(-1)[0];
-    check("ask: an option tap → POST /answer {keys: opt.keys, dialog_id, by:'user'}", a6 && a6.path === "/api/instances/api-docs/answer" && JSON.stringify(a6.body) === JSON.stringify({ keys: ["Escape"], dialog_id: "dx", by: "user" }), JSON.stringify(a6));
+    check("ask: No without a reason → POST /answer {keys: opt.keys, dialog_id, by:'user'}", a6 && a6.path === "/api/instances/api-docs/answer" && JSON.stringify(a6.body) === JSON.stringify({ keys: ["Escape"], dialog_id: "dx", by: "user" }), JSON.stringify(a6));
     // ---- cycle 4 (stale sightings): an answer by hand clears the page's
     // sighting of that dialog — the same prompt asked again (the same id)
     // is a new sighting, so a "yes" begun before it came back never answers it.

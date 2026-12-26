@@ -166,9 +166,120 @@ plain and explainable:
 | Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
 | Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked computer in that computer's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
 | Automatic starts (Ideas, Scheduled, Incoming) | When this computer has no room for an automatic start (the launch gate would make it wait), the one start path (`session_create._create_gated`) first asks `placement_apply.place_held`. It is offered to another computer only when one is switched on under "Can take sessions" and passes the target rules (memory ok, room, not on battery, an account with room; see "Which computers may receive a move"). Waiting here is never better than such a computer, so it wins even when the score alone would keep it here. The create goes there with its route (`plan`: that computer's driver flies it) and its `from`, and the caller gets that computer's 202 (`title` `<device>::<name>`, `placed: true`, `placement`). Nothing is queued here. The Ideas picker, which would otherwise wait for room, starts the next idea when `room_elsewhere()` names a computer ("Starting the next idea on mac-mini: no room here."). |
-| What stays here | A start aimed at a computer (`place` other than `auto`, a `device`), a person's own start (`from: new`), an agent's (`from: agent`, which uses `spawn_session(device="auto")`), a worker (it has a parent) and anything `task_for` keeps here. A **route's own session** (`from: route`, the flight driver's creates) stays too, because this computer's driver flies it: when it would wait, the decision log says so ("Auto → this computer: its route is flown on this computer"). Ticket starts from Incoming arm their route here, so they stay as well. |
-| Never twice, never lost | A computer that answers with anything but a 2xx started nothing, so the start goes on here (it starts or waits as before). Before the create, the computer's own session list is read, and the name is stepped past one it already uses. That way a create that gets **no answer** can be looked up by its name. Listed there = it started there (the create is never sent twice). An answer without it, or no answer at all after a few tries = it goes on here. A computer that does not answer the first list is not sent the start. Each outcome is one decision-log row (`held: true`; a fallback adds `fell_back: true`). |
+| What stays here | A start aimed at a computer (`place` other than `auto`, a `device`), a person's own start (`from: new`), an agent's (`from: agent`, which uses `spawn_session(device="auto")`), a worker (it has a parent) and anything `task_for` keeps here. A **route's own session** (`from: route`, the flight driver's creates) stays too, because this computer's driver flies it: when it would wait, the decision log says so ("Auto → this device: its route is flown on this computer"). Ticket starts from Incoming arm their route here, so they stay as well. |
+| Never twice, never lost | A computer that answers with anything but a 2xx started nothing, so the start goes on here (it starts or waits as before). Before the create, the computer's own session list is read, and the name is stepped past one it already uses. A computer that does not answer that first list is not sent the start. Every forwarded create carries a **request id** made here (`place-<hex>`), written to disk here before it is sent (see "One start, never twice" below). A create that gets **no answer** is settled by that id, never by a guess: started there = it runs there (the create is never sent twice); never seen there after every probe **and** a confirmed cancel = it goes on here; anything else (the computer is silent, or still creating it) = the start **waits** as unknown. Each outcome is one decision-log row (`held: true`; a fallback adds `fell_back: true`, a wait `unknown: true`). |
 | fair-share's gate hook | `launch_gate.gate_auto` still asks `placement.where(task)` when an automatic start would queue. Placement takes it only if the task carries its create payload as plain data. No current caller does that, so the hook stays idle. If a forward it scheduled fails, the start goes back through the gate as an automatic start (`create_result(auto="schedule")`), not as a person's create that low memory would refuse. |
+
+### One start, never twice
+
+An automatic start that went to another computer and got no answer must not
+run twice, once there and once here, on the same repository. So:
+
+1. **The id.** Every create placement forwards (`place_held`,
+   `place_create`, the gate hook) carries `request_id: "place-<hex>"`, made
+   here and written to `placement_unsettled.json` under the MindFlock home
+   before the create is sent. The receiving computer keeps that id's receipt
+   on disk (`placement_requests.json`, 30 days; the same receipts every
+   create's `request_id` uses, core.spawn_intent), with the computer that
+   sent it. It answers `GET /api/placement/requests/{id}`: `started` (with
+   the `title`), `in_progress`, `never_seen` or `cancelled`; and `POST
+   …/{id}/cancel`: a create with that id that arrives later is refused
+   there (409 `{cancelled: true}`), so it starts nothing. Only the computer
+   that sent it (or that computer itself) may ask or cancel, through the same
+   gate as the create (a computer credential, remote control on or a fleet
+   member; never a guest link). A receiver that restarted while it was
+   creating it, or whose create raised after it began, answers by whether
+   the session that create made exists there: the create notes the title
+   it registered the session under on the receipt (`made`,
+   core.spawn_intent.place_made). The name the request asked for is never
+   used for this: it may be an older session's ("started" would lose the
+   work), or be cleaned on the way (`feature/sc-1/x` → `feature-sc-1-x`;
+   "never seen" would start a second one). A repeat of that id whose
+   session exists replays it. A create that waits in the receiving
+   computer's launch-gate queue notes its title when it is queued: a queued
+   start counts as existing there (it starts by itself later), and its
+   queue entry carries the request id. A cancel of an id whose receipt is
+   gone or orphaned takes that waiting start out of the queue; a cancel
+   while its create still runs there answers `in_progress`.
+2. **No answer.** No answer at all, a 5xx, a 2xx that is not JSON or names
+   no session, or 409 "still being handled" all count as no answer: none of
+   them proves what happened (a create can make the session and then fail).
+   Only a 4xx is a refusal (the computer made nothing). The receiving computer
+   keeps the receipt of a create that raised or answered 5xx and answers by
+   whether its session exists. No 5xx of the create path is given only
+   before anything is made, so none is read as a refusal.
+   The computer is asked about the id 3 times, 5 s apart.
+   `started` = placed there. Not started is final only after every probe,
+   and only with a confirmed cancel: then the start goes on here.
+3. **Unknown.** Anything else (silent, still creating, a cancel not
+   confirmed) leaves the start **waiting**: not started here, not lost. The
+   caller gets 202 `{title: "<device>::<name>", unknown: true, placed:
+   false, waiting}`, and every caller (Ideas, a schedule, a follow-up check,
+   the gate hook) treats a 2xx with a title as started, so none picks it
+   again. The Ideas picker keeps the idea started while it waits
+   (`placed_alive` answers "can't tell" for a waiting start), and follows it
+   to this computer when it settles here. It waits on disk, so it survives a
+   restart here, and every 30 s the computer is asked again:
+   - started there: recorded as placed there (decision log: "it started
+     there");
+   - never seen, or cancelled: cancelled there (confirmed), then started
+     here once, through the launch gate as the automatic start it was.
+   `GET /api/placement/unsettled` lists each waiting start with its one
+   sentence, naming the device: **"Waiting to hear from mac-mini whether it
+   started this"**, and the action `here`.
+   Each round reads a record again once it holds it, and starts one here
+   only from the state it just read: a person's Start it here, or a send
+   that ended (a refusal its caller already ran here), meanwhile is never
+   started here a second time. A start settled there is kept a week as
+   `there`.
+   Disk errors after the computer answered are bookkeeping: they never decide
+   where it runs. Placed there stays placed; never seen, or refused (4xx),
+   with a record that can't be cleared answers unknown, and a round runs it
+   here once. A start placed there is marked `there` on disk before
+   anything else (the computer's list is refreshed after), so a restart in
+   between still finds it.
+4. **Start it here.** `POST /api/placement/unsettled/{id}/here` (this
+   computer's own UI, CLI or agents) starts it here now. The computer is told
+   to cancel the create when it answers again. If it had started there
+   after all (the create reached it before the cancel), both run: the
+   decision log says "It had started on mac-mini after all: it runs there
+   and here; close one". Nothing closes either copy by itself.
+5. **An older computer** (no request route, 404) is asked for its session
+   list instead: listed = placed there, but only for a name it did not
+   list before the create (read before it: `place_held` already picked a
+   name the computer did not list; `place_create` and the gate hook read the
+   list first). With no list from before, its list is not trusted. Not listed can't be cancelled
+   there, so the start waits for a person (Start it here); it is never
+   started here silently. When a person starts it here, the computer is
+   checked once more when it answers: listed then = both run, said as
+   above.
+6. **One computer**: nothing is forwarded, nothing is written, nothing is
+   asked over the network (settling reads an empty file).
+7. **A restart here mid-send.** The record is settled by the rounds; the
+   start's owner finds the session it became. An idea notes the title its
+   start was sent as (`trying`) before the create, and `reconcile` gives a
+   claimed idea with no session that session (`start_outcome`: there, here,
+   or not known yet: then it stays claimed), never puts it back in line
+   while it may run. Only a start made since the idea's `started_at` is
+   matched: an older `there` record of the same title (kept a week) is
+   another start's. A schedule spends its slot on disk before it fires,
+   and a follow-up check turns "checking" before it starts, so neither
+   fires again after a restart (the run record or the check then lacks its
+   session).
+8. **A store that can't be read** (no free file handle, a lost
+   permission, a damaged file) is not an empty store: nothing is written
+   over it. Missing = empty. One plain sentence names the file, in the
+   decision log (`place.store`, once an hour) and in every answer. The
+   receiver answers `GET`/`POST …/requests/{id}` `{state: "not_known",
+   error}`, which the sending side treats as no answer (never "never
+   seen"); the start waiting on it shows that sentence. A session send
+   (`send_session`, `send_files` with a note) is refused (503
+   `placement_store`) before anything is pushed or sent;
+   `GET /api/placement/unsettled` answers 503 with it. A file that is
+   **damaged** (not valid JSON) heals by itself once its last change is
+   older than anything in it is kept (30 days): it is moved aside as
+   `<file>.damaged-<time>` (kept) and the store starts empty. A file that
+   merely can't be read is never moved.
 
 A forwarded create (`placement_apply.forward`):
 
@@ -176,7 +287,9 @@ A forwarded create (`placement_apply.forward`):
   (`/api/repos/find?url=https://<key>` there);
 - strips everything local: `profile_id`, `launch_args`, the account, fences,
   the playbook;
-- falls back to starting HERE on any error, and says so.
+- falls back to starting HERE on a refusal or any error before it is sent,
+  and says so; a create that got no answer is settled by its request id
+  (above).
 
 ### Per-repo pins and hints
 
@@ -1196,13 +1309,16 @@ until it eases:
 ### Failure and trust
 
 - **Offline computer**: the stale report rules it out ("not answering since …").
-  A forward that fails starts the session here.
+  A forward it refuses starts the session here; one it does not answer
+  waits until the computer says whether it started it ("One start, never
+  twice").
 - **Slow link**: penalised above 300 ms, more above 1 s. Verification polls
   give up after 8 misses or 180 s, and roll back.
 - **Pins**: "stays on this computer" is a hard constraint, both for new
   sessions and for moves.
 - **The audit line**: every decision is logged with its reason:
-  - `place`, `place.received`;
+  - `place`, `place.received`, `place.cancelled` (on the receiving side: a
+    start the sending device found never started here, cancelled);
   - `move.started` / `done` / `rolled_back` / `refused` / `proposed` /
     `dismissed`;
   - on the receiving side: `move.expired`, `move.cancelled`,
@@ -1276,9 +1392,25 @@ Left, honestly:
   go: the target's driver flies the `plan` they carry. A route started from
   Routes, a fresh-session stop and a ticket start need the same forwarded
   flight start.
-- **A start whose computer stops answering mid-create** and never answers
-  the follow-up list is started here. If it did start there, there are two
-  until you close one; the decision log says that computer went quiet.
+- **A start whose computer stops answering mid-create** waits (unknown)
+  until that computer answers or you say Start it here. Start it here while
+  the computer was still creating it can still end with two copies; the
+  decision log says so, and you close one. A waiting start older than 30
+  days is not settled by "never seen" (the computer has forgotten the id by
+  then): only by started there, or by you.
+- **Sending a session by hand** (`send_session`, ⋯ › Send to, `send_files`
+  with a start) carries a request id too. A lost answer is settled by it:
+  started there = the send succeeded, with that title; never seen after
+  every probe and a confirmed cancel = "stopped answering before the
+  session started there … send again" (true then); anything else = "it may
+  have started there. Look on <device> first", and sending the same session
+  to the same computer again reuses the id while it is unsettled, so the
+  computer replays the first answer instead of making a second session
+  (`GET /api/placement/unsettled` lists it, with no Start it here: the
+  session is here already). A repeat that is refused (a 401, say) says
+  nothing about the first try: the id is kept for the next one. An older computer without the request route gets
+  the same "may have started there" sentence. A live move
+  (`placement_handoff`) keeps its own handling.
 - **The conversation** moves for Claude Code (see "The conversation"
   above); Codex waits for owner experiment E3. The other agents continue
   from a summary.
@@ -1349,6 +1481,10 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/placement/takes/{device}` | `{answer: "yes" \| "no"}` → `{device, asked, target}`; configure-gated; 400 for another answer, 404 `{code: "unknown"}` for a computer never asked about |
 | `GET /api/placement/repo-key?path=` | a folder's repo key |
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
+| `GET /api/placement/unsettled` | `{items: [{id, device, label, title, name, task, since, state, sentence, actions, local_title, cancel_owed}]}`: the automatic starts sent to another computer that did not say whether it started them; `sentence` "Waiting to hear from mac-mini whether it started this" (plus that computer's sentence when it can't read its receipts); `actions: ["here"]`. 503 `{error}` naming the file when placement_unsettled.json can't be read |
+| `POST /api/placement/unsettled/{id}/here` | Start it here: starts the waiting start on this computer (as the automatic start it was) and owes its computer a cancel → 202 `{id, title, cancel_owed: true}`; 404 `{code: "unknown"}`, 409 `{code: "settled" \| "busy"}`; this computer only (403 over the link) |
+| `GET /api/placement/requests/{id}` | (receiver) a create another computer placed here, by its `place-` request id → `{request_id, state: "started" \| "in_progress" \| "never_seen" \| "cancelled", title?, queued?}`; 400 for another id, 403 for a computer other than the one that sent it, `{state: "not_known", error}` (the sentence naming the file) when its receipts can't be read. `POST …/{id}/cancel` also takes a waiting start of that id out of the launch-gate queue when its receipt is gone or orphaned |
+| `POST /api/placement/requests/{id}/cancel` | (receiver) cancel it: one never seen (or whose create died with an earlier run of this server and left no session) becomes `cancelled`, and a create with that id is refused from then on (409 `{cancelled: true}`); one that started answers `started`, one being created `in_progress` (nothing is cancelled) |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; with `conversation` (`continued` / `summary`, and `conversation_reason`) when a conversation came with it; while the launched agent has not yet shown it resumed the conversation, `pending` with `conversation: "waiting"` and `waiting` (the sentence to show), for at most 45 s; this computer or the sending computer only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |

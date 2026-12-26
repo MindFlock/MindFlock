@@ -699,11 +699,34 @@ async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, d
     origin = ORIGIN.get()
     if origin and "origin" not in body:
         body = dict(body, origin=dict(origin))
+    # With a request id (a placed start, a send: _create_once) an answer
+    # that does not prove what happened raises ``no_answer`` (with the
+    # ``name`` it was sent under), to be settled by that id: no answer, a
+    # 5xx, a 2xx that is not JSON or names no title, a 409 "still being
+    # handled". A 4xx is a refusal: the device made nothing.
+    strict = bool(body.get("request_id"))
     for n in range(TITLE_TRIES):
         name = title if n == 0 else "%s-%d" % (title, n + 1)
         status, resp = await _remote.post_json(
             dev, "/api/instances", dict(body, title=name), CREATE_TIMEOUT_S
         )
+        if strict and (
+            status == 0
+            or status >= 500
+            or (
+                status in (200, 201, 202)
+                and not (isinstance(resp, dict) and resp.get("title"))
+            )
+            or (status == 409 and isinstance(resp, dict) and resp.get("in_progress"))
+        ):
+            raise Refusal(
+                502,
+                "no_answer",
+                "%s did not say whether it started the session (%s). %s"
+                % (key, "no answer" if not status else "HTTP %d" % status, after),
+                name=name,
+                device_status=status,
+            )
         if status in (200, 201, 202):
             sent_by = (body.get("origin") or {}).get("session")
             if sent_by and (body.get("origin") or {}).get("by") == "agent":
@@ -737,6 +760,17 @@ async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, d
         "%s already has sessions named %s … %s-%d — close one there, then send "
         "again" % (key, title, title, TITLE_TRIES),
     )
+
+
+async def _create_once(
+    dev: dict, title: str, body: dict, after: str, how: str = "send"
+) -> Tuple[str, dict]:
+    """:func:`_create` with a request id, settled by it when the answer is
+    lost, and reused by a repeat of the same send while it is unsettled
+    (core.placement_apply.send_once): never a second session there."""
+    from backend.web.core import placement_apply as _placement_apply
+
+    return await _placement_apply.send_once(dev, title, body, after, how=how)
 
 
 # --------------------------------------------------------------------------- #
@@ -871,6 +905,11 @@ def _commit_count(work: dict) -> int:
 
 
 async def _send_git(inst, title, dev, facts, found, note, last_reply, run):
+    # A placement store that can't be read refuses the send BEFORE anything
+    # is pushed or sent (its create could not be settled once).
+    from backend.web.core import placement_apply as _placement_apply
+
+    _placement_apply.store_check()
     path, there_remote, matched = found
     pushed = await run(push, facts)
     work = await run(work_summary, facts)
@@ -886,7 +925,7 @@ async def _send_git(inst, title, dev, facts, found, note, last_reply, run):
     if program:
         body["program"] = program
     after = "The branch %s pushed" % ("IS" if pushed["pushed"] else "was already")
-    name, resp = await _create(dev, title, body, after)
+    name, resp = await _create_once(dev, title, body, after)
     await _remote.refresh_instances(dev["key"])
     caveats: List[str] = []
     if matched == "name":
@@ -923,6 +962,11 @@ async def _send_git(inst, title, dev, facts, found, note, last_reply, run):
 
 
 async def _send_bundle(inst, title, dev, facts, note, paths, reason, last_reply, run):
+    # A placement store that can't be read refuses the send BEFORE anything
+    # is pushed or sent (its create could not be settled once).
+    from backend.web.core import placement_apply as _placement_apply
+
+    _placement_apply.store_check()
     import shutil
     import tempfile
 
@@ -1006,7 +1050,7 @@ async def _send_bundle(inst, title, dev, facts, note, paths, reason, last_reply,
     if program:
         body["program"] = program
     after = "The work IS unpacked at %s there" % path
-    name, resp = await _create(dev, title, body, after)
+    name, resp = await _create_once(dev, title, body, after)
     await _remote.refresh_instances(dev["key"])
     caveats: List[str] = []
     if resp.get("queued"):

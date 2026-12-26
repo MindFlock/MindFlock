@@ -601,6 +601,14 @@ _MEMORY_TMUX_DICTS = (
 )
 
 
+def _phone_follows(old: str, new: str) -> None:
+    """``phone_push.json`` (core.push_pairs): a phone's Live Activity that
+    follows the session follows it under its new title."""
+    from backend.web.core import push_pairs
+
+    push_pairs.rename_session(old, new)
+
+
 def _disk_ledger(old: str, new: str) -> None:
     """Disk cleanup's ledger: a renamed session keeps the leftovers tied to
     it and its live window (core.disk_ledger); the removal log keeps the
@@ -696,6 +704,13 @@ def _placement_moves(old: str, new: str) -> None:
     placement_moves.rename(old, new)
 
 
+def _placement_requests(old: str, new: str) -> None:
+    from backend.web.core import placement_apply, spawn_intent
+
+    spawn_intent.place_rename(old, new)
+    placement_apply.rename_local(old, new)
+
+
 def _move_wait(old: str, new: str) -> None:
     """A waiting move and "Never move this one" follow the rename
     (core.move_wait)."""
@@ -785,12 +800,18 @@ def install() -> None:
     register("job expectations", _job_expectations, files=("job_expectations.json",))
     register("session fences", _session_fences, files=("red_zones.json",), keyed="tmux")
     register("disk ledger", _disk_ledger, files=("disk_ledger.json",))
+    register("phone follows", _phone_follows, files=("phone_push.json",))
     register(
         "received moves",
         _received_moves,
         files=("placement_received.json", "placement_recent.json"),
     )
     register("placement moves", _placement_moves, files=("placement_moves.json",))
+    register(
+        "placement requests",
+        _placement_requests,
+        files=("placement_requests.json", "placement_unsettled.json"),
+    )
     register("placement gate", _placement_gate, files=("placement_gate.json",))
     register("waiting moves", _move_wait, files=("move_wait.json",))
     register("memory", _memory)

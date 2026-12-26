@@ -487,7 +487,16 @@ caller): a retried create with the same id is answered with the first
 create's status and body plus `replayed: true`, and makes no second session;
 a repeat while the first is still running is **409** `{in_progress: true}`.
 Kept 24 h in memory (a restart forgets them); a failed create is not kept, so
-a retry runs again. The same rule holds for `POST
+a retry runs again. An id placement makes (`place-<hex>`, on a create another
+device of yours forwarded) is kept on disk for 30 days instead, with the
+device that sent it, so that device can ask about it and cancel it
+(`/api/placement/requests/{id}`, [placement.md](placement.md#api)); a create
+with a cancelled id is **409** `{cancelled: true}` and starts nothing. Such a
+create that raised or answered 5xx is kept too, and answered by whether the
+session it made (by the title it was registered under) exists; a repeat of
+it then replays that session; one that waits in the launch-gate queue is
+answered by its queued title. The
+same rule holds for `POST
 /api/instances/{title}/messages` (per recipient), and `ship_session` keeps
 its own through `POST /api/receipts/claim` / `POST /api/receipts/finish`
 (`{scope: "ship:<title>", request_id, body? | failed?}` → `{state:
@@ -3805,7 +3814,7 @@ changed.
 | PUT | `/api/carry/rules` | `{project, far}` → `{ok, rule}`: the project's rule (`far: null`: back to the default). The device owner only; an answer-only phone is refused (not on its allowlist). **400** for another `far` |
 | POST | `/api/carry/cards/{id}` | `{far}` → `{ok, card}`: how far this check card's Yes goes, for this card only (`far: null`: back to the rule); `card` is the card with its new words. **404** `gone`; **400** `no_chip` on a card whose ends can't change (its session is closed, or it is the rest of a run that stopped half way). Not for an answer-only phone |
 | POST | `/api/decisions/answers` | `{said, card?, ref?, kind?, session?, subject?, asked?, outcome?, note?}` → `{ok, answer}`: writes down an answer the web gave through another endpoint (a key to a prompt, a stop's Done), for Your answers; `{card, undone: true}` → `{ok}` marks the newest answer to `card` taken back. Kept in `answers.json` (500 answers, 30 days). An answer through `POST /api/decisions/{id}/{op}` is written down by the server itself. **400** without `said`; 403 for a guest link |
-| POST | `/api/decisions/{id}/{op}` | `{note?, far?, words?}` (a check card's Yes: `far` and `words: {label, effect}` are what the pressed button said; see the verdict route) → `{ok: true, id, op, steps: [{path, status}], effect, outcome}` (`outcome`: the last step's own `detail`, such as a review's "On its way: commit, push, open PR"; `""` when it gave none — `mindflock answer` prints it after the effect). Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. 403 for a guest link |
+| POST | `/api/decisions/{id}/{op}` | `{note?, far?, words?}` (a check card's Yes: `far` and `words: {label, effect}` are what the pressed button said; see the verdict route) → `{ok: true, id, op, steps: [{path, status}], effect, outcome}` (`outcome`: the last step's own `detail`, such as a review's "On its way: commit, push, open PR"; `""` when it gave none — `mindflock answer` prints it after the effect). Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. **One answer at a time**: while an op on the card is under way, or for 20 s after a Yes, a No or a choice went through on that same question (the list is rebuilt from the sessions' state a few seconds behind), another answer to it is **404** `gone` and does nothing, so a double press, or the phone's answer and the computer's at once, act once (`POST /api/mobile/cards/answer` shares this code). 403 for a guest link |
 | GET | `/api/away` | While you were away (SPEC §6.4.1, `core/away.py`). `{away: false}` when there is no absence to tell, or nothing changed in it; else `{away: true, id, start, end, back, finished, stopped, need, running}`. An absence is 30 minutes or more with no input from the person on any window or phone; `back` is false while it lasts (`end` is now) and true for an hour after they came back. `finished`, `stopped` and `running` are `{count, rows: [{card, session, subject, short, glyph, at}]}` and `count` is always `len(rows)`: the to-check cards and the landed sessions (`card: ""`) that came in while away; the stopped-or-failing cards that came in while away (one that waited before is not here); the sessions working now. `need` is `{count, oldest}`: the one count and when its oldest card began to wait. Only what kind of thing happened and when is kept (`away.json`), never a session's words. 403 for a guest link; an answer-only phone may read it |
 | POST | `/api/away/here` | → `{ok: true, ended}`: the person's own input on a window or a phone (a key, a click, a tap, a scroll; the web and the phone page send it, at most once a minute). `ended`: the absence this input ended, `{start, end}`, else null. An agent, a schedule or a poll never sends it. 403 for a guest link; an answer-only phone may send it |
 | POST | `/api/overlap/order` | `{first, second}` → `{ok, order: {first, second, paths, base, at}}`: `first` goes first (the overlap card's Yes, or its "Or: … goes first"). Nothing is merged; when `first`'s PR is merged, `second` gets one message on its prompt queue: rebase on the base branch and redo its change of those files on top. `paths` are the files the two change now, as the server computed them for the card, never the caller's. **404** `{code: "gone"}` when the two no longer change a file in common; 403 for a guest link |
@@ -3923,6 +3932,158 @@ changed its words (the age line is not a change). Clients refetch
 `GET /api/decisions`; no notify rule pushes it. "Leave it closed" on an
 agent that closed is kept in `~/.mindflock/decisions.json` (under
 `MINDFLOCK_HOME` when set) for 14 days.
+
+### Phone app: answering from a notification, the widget summary, following a session
+
+Three calls the iPhone app makes to the computer (T-153;
+`routes/phone_app.py`). All take **only a paired phone's own sign-in** (its
+cookie or Bearer, see [Paired phones](#paired-phones)): the owner's token
+(a browser, an agent's or the CLI's Bearer), a guest link, a call forwarded
+from another computer and a card's own in-process step all get **403**
+`{code: "not_a_phone"}`. An answer-only phone may make all three
+(`core/phone_gate.py`): following only watches a session.
+
+| Method | Path | Behavior |
+|---|---|---|
+| POST | `/api/mobile/cards/answer` | `{id, kind, answer: "yes"\|"no", note?}` → `{ok: true, outcome}`. Answers the card a notification showed, **exactly as the desktop's Yes or No does**: it runs through `POST /api/decisions/{id}/{op}`'s own code (`carry_out`) with the card's `yes.op` / `no.op`, so the same steps, the same answer-only rules (a note from an answer-only phone is **403** `answer_only`; its No that needs a note goes with "Declined from an answer-only iPhone, no note."; an op `core/phone_gate.py` `ANSWER_ONLY_CARD_OPS` does not allow is **403** `answer_only`), the same note cap (4000 characters) and Your answers with `source: "phone"`. `id` is the card's **answer id**, `<card id>.<8 hex>` (`core/card_answer.py` `answer_id`): the card's id and a stamp of what it showed (when it was asked, except on `branch_moved`, `budget` and `pr_checks` cards, whose time moves with every turn of the agent; its headline, except on `budget`, `memory` and `memory_move` cards and a `verify` that waits for you, whose headline holds a number that keeps counting; what Yes and No do; not the button words, which follow the person's word set). The part before the dot is the card's id (`#needs-you/<card id>`). `kind` is the relay's card kind it came as (`k-permission` … `k-move`, `relay/CONTRACT.md` §4.3; `card_answer.relay_kind`). `outcome`: the last step's own words, else the button's effect. **404** `{code: "gone"}`: no card shows that question now (answered, or it asked something else since: a route stop parked again keeps its card id but not its answer id), or another answer to it is under way or went through in the last 20 s; nothing was done. **503** `{code: "busy"}` with `Retry-After: 5`: no card shows that answer id, but the card list could not read all its sources just now (a server just started, a store that fails), so whether it was answered is not known; nothing was done, ask again. **409** `{code: "kind"}`: the card is not of that kind (or is never pushed). **400** `{code: "note_required", error}`: a No that sends work back to an agent without a note; **400** `{code: "not_plain"}`: that answer is not one plain action on this card (a choice among several rows, a card the server could not read, a button that only opens something): answer it in the app or on the computer; **400** `{code: "bad_request"}`: a malformed body. A refused step answers with its own status, `{ok: false, step, steps, error}` |
+| POST | `/api/mobile/follow` | `{session, on: true\|false}` (`core/phone_follow.py`, `relay/CONTRACT.md` §4.4). `on: true` → `{ok: true, activity_id: "<32 hex>"}`: the computer sends the Live Activity's start through the relay and waits for its answer; following a session this phone already follows answers the same `activity_id` and sends nothing (one started 8 hours ago or more is over on the phone: a new one starts, and the old one's place is free). **404** `{code: "not_found"}` no session of that name; **409** `{code: "too_many"}` this phone already follows 8 (or the relay holds 8 for it), `no_push` (paired without notifications), `push_off` (the app switch is off here), `elsewhere` (another MindFlock server on this computer sends the notifications; this one sends none), `no_start_address` (the phone has not given the relay its Live Activity start address yet: open the app once); **429** `{code: "rate_limited"}` with `Retry-After`; **502** `{code: "relay"}` the relay could not be reached or refused it, or the start could not even be sent within 15 s (it is then called off, never sent later; a start that got no answer is ended, so no activity is left behind); **503** `{code: "busy"}` with `Retry-After: 5`, on or off, when this computer could not read its phone push list just now (nothing changed). `on: false` → `{ok: true}` (also when not following): the computer ends it with the state as it is. While followed, an update goes when what it shows changes (the sidebar row's state, its word and, while it waits on you, line 2), at most one try every 15 s (a failed try counts and is tried again), with a look every 30 s while anything is followed; it ends when the session closes (never on a row list the server has not read once since it started), and the end is tried up to 3 times, 30 s then 2 min apart; a relay `404 no_activity` stops the updates (within 2 minutes of the start it is the phone not having sent the activity's address yet: tried again). Follows end with the phone's sign-out or when it drops its push keys. A follow survives a rename: it follows the session under its new title (core.rename's registry, `phone_follows`), the next state names it, and a `session` the phone still sends under the old title means the same session. **400** `{code: "bad_request"}` a missing `session` or a non-boolean `on` |
+| GET | `/api/mobile/summary` | `{v: 1, at, computer: {name}, count, counts: {blocked, trouble, to_check, yours}, top: {id, kind, headline} \| null, usage, computers: [{name, state}]}` for widgets and Siri (`core/phone_summary.py`). `count`/`counts`: the one count every badge prints (`GET /api/decisions`'). `top`: the list's first card, `id` its answer id, `kind` its relay kind (null: never pushed), `headline` its own words cut to 120 characters. `usage`: the phone page's usage words ("Claude 42%": the most used plan among the agents the usage panel shows, its 5-hour meter, else its week's), from readings already cached on this computer, `""` when none is; it never asks a provider. `computers`: this one (`on`), then each of the person's other computers this one knows (one of Your devices, or one it holds a token for) as `on` (answering, and this computer can drive it), `off` (not answering) or `no_access` (answering, but remote control is off there or this computer has no token). Always under 4 KB (computers, then the usage line, then the headline give way). Read off the event loop, no network; a part that fails is empty (0, null, `""`, `[]`), never a 500 |
+
+Which cards are pushed, and as which relay kind (`card_answer.RELAY_KIND`;
+a kind in neither table is never pushed until someone decides, and a test
+fails until they do):
+
+| Relay kind | Card kinds |
+|---|---|
+| `k-permission` | permission, setup, scope |
+| `k-question` | question |
+| `k-plan` | plan, team_step |
+| `k-stop` | stop |
+| `k-paused` | paused, budget |
+| `k-ship` | ship, ready_for_pr, branch_moved |
+| `k-failed` | failed_stop, scheduled_failure, checks, pr_checks, agent_closed |
+| `k-review` | review, verify_stop, verify |
+| `k-followup` | followup |
+| `k-account` | account_switch, share_history |
+| `k-move` | memory_move, device_takes, memory |
+| never pushed | choice (several answers), approval (a to-do approval that publishes: answered on the card), overlap (which session goes first) |
+
+A card whose Yes and No are both not plain actions (a choice, a dialog the
+server could not read) is never pushed, whatever its kind.
+
+**What the computer sends** (`addons/notify_app.py` `AppChannel`, the `app`
+channel of the Notify addon ([Addon routes](#addon-routes)), through `core/push_sender.py`).
+The source is the card list itself: when `decisions.changed` says it changed
+(and at least once a minute while a phone has push keys), the computer looks at
+it and, per paired phone with push keys:
+
+The rules, in full at the top of `addons/notify_app.py`; the first wins over
+the others: **a card that waits in the list and was never put on a phone while
+the switch was on is tried once on it.**
+
+- **pushes** each pushed card once it has stayed in the list 5 s (a card answered
+  within that time gives nothing), while the rule below is on for the `app`
+  channel (a kind no rule covers goes on the app switch alone; a card whose
+  rule is off does not wait for the phone) and the delivery switches allow: a
+  card about a session someone is looking at waits while they look
+  (`quiet_while_viewing`); while a desktop window is in use it waits until it is
+  idle, at most an hour, and goes then (`push_only_when_away`); a card about no
+  session always goes. One push per card per phone in one stay in the list,
+  whatever the relay answers: it is written on disk per phone
+  (`phone_push.json` `cards`) before the call, nothing is sent when that can't
+  be saved, and nothing dropped is sent again. A phone holds at most 64 cards
+  that are still in the list; one more waits until one of them leaves.
+  **Backlog is what was listed while off** (`relay/CONTRACT.md` §6.3), never
+  a card's `since` (often when its agent went idle): while the switch is off
+  (the setting off, an address set, a phone with keys, this server holding
+  the lease) the channel keeps looking, sends nothing, and notes each card it
+  lists for the first time per phone (`phone_push.json` `backlog`, answer id
+  → question digest); a card listed while on is noted in `seen`, so one still
+  waiting when the switch went off stays owed, also across a restart or a
+  change of sender. On again, the backlog is never pushed and everything else
+  is new. A card that leaves the list leaves its note; a restart that stamps
+  a card anew (a new answer id for the same session, kind, headline, Yes and
+  No, under an id this process never listed) keeps its place, while the same
+  question asked again as the server runs is a new card. Nobody looking while
+  off (the server down) means new. A look follows switching on at once. A
+  push no request left for (the switch went off under it, the phone list
+  unreadable) is not a try and goes at a later look; a 429's pause and a
+  410's hold drop it. A 429's pause lasts at most an hour
+  (`push_sender.MAX_PAUSE`), whatever the wall clock does. One server per
+  MindFlock home sends (`push_sender.lock`); one with no relay address never
+  takes or keeps that lease; another on the same home sends nothing and
+  writes no mark. A settings.json that could not be read is read again at
+  each recheck, not only after the next save;
+- **clears** (a background `clear` whose sealed card is only `{id}`) each card it
+  pushed that left the list or now asks something else (its answer id changed),
+  including those answered while the server was down, once it is missing from
+  two looks at least 5 s apart (one read that lacks it, such as a prompt not yet
+  parsed, clears nothing); a card answered from the phone
+  (`POST /api/mobile/answer`) is cleared at the first look it is missing from. A
+  card still in the list is never cleared. **Gaps are per source**: while a
+  source of the list can't be read (`decisions.decisions(gaps=…)`, each gap
+  named for its source: a store that fails, a builder that raises, the outbox's
+  helper watch, to-do list, unattended runs and flights, the limit switch's
+  store, or the session rows before the server's first instances tick after a
+  start), a card absent from it is not known to be answered: for its first 10
+  minutes the gap holds back every clear, then only the clears of the kinds that
+  source makes (`decisions.GAP_KINDS`); it never holds back a new card. No badge
+  goes while any part can't be read; the list is read again within 15 s. A clear
+  is tried at most 3 times: again after 60 s, then after 300 s. A card cleared
+  whose answer id comes back is pushed again, quietly, at most 3 times an hour;
+- **replaces** a notification when a restart gave its question a new id: a card
+  that left (pushed before this server started) and one that appears with the
+  same session, kind, headline and Yes/No (`asks`, a digest kept per pushed
+  card) give a `clear` for the old id and, at once, the new one with
+  `"quiet": true`, so it can still be answered and nobody hears it twice. The same
+  question asked again while the server runs is a new notification;
+- **in a burst** each card still gets its push, but only the first the relay
+  accepts in 30 s per phone has a sound: the others carry `"quiet": true` in the
+  sealed note and the phone shows them without one. A push that failed leaves
+  the sound to the next one.
+
+Off means the setting `notifications.app_push` says off. With no relay address,
+or a `settings.json` that can't be parsed, nothing is sent and nothing is
+marked: the phones keep what they had. A Live Activity stopped by a server
+that does not send (another holds the lock, or it is off) leaves its end on
+disk, and the sending server ends it.
+
+The sealed note (`relay/CONTRACT.md` §3.3): `kind` (the relay kind), `badge` (the
+one count every badge prints, `GET /api/decisions`' `count`), `thread` (the
+session's name; absent for a card about no session), `quiet` (see above), and
+`card`:
+
+| Field | What |
+|---|---|
+| `id` | the card's answer id; the phone sends it back unchanged to `POST /api/mobile/cards/answer` (a `clear` carries the same id) |
+| `session` | the session's name (or the card's subject when it is about no session) |
+| `computer` | this computer's name |
+| `headline` | the card's headline (cut to 300 characters; shorter if the note would not fit) |
+| `look` | its Look at line, when it has one (dropped first if the note would not fit) |
+| `yes` | the card's own Yes words, only when its Yes is one plain action, and on an answer-only phone only when that phone may press it (`core/phone_gate.py` `ANSWER_ONLY_CARD_OPS`) |
+| `face_id` | with `yes`: the phone asks for Face ID before it (OD-70): a Yes that grants a permission (`k-permission`), ships (`k-ship`), pushes (`outward`) or spends (`careful`); never for a stop's "All good" |
+| `outward`, `careful` | with `yes`: as the card's Yes says |
+| `no` | the card's own No words, when its No is one plain action |
+| `no_note` | with `no`: the No needs a note (the phone asks for words); never on an answer-only phone, whose No goes with a fixed note |
+
+Nothing the card does not show goes in it. Which notify rule's `app` switch
+governs each card kind (`notify_app.RULE_OF`):
+
+| Rule | Card kinds |
+|---|---|
+| `needs_input` | permission, question, plan |
+| `red_zone_blocked` | scope |
+| `run_needs_you` | team_step |
+| `budget_exceeded` | budget |
+| `usage_limit` | account_switch |
+| `flight_needs_you` | stop, verify_stop, paused, failed_stop |
+| `unattended_failed` | scheduled_failure |
+| `todo_review_ready` | review |
+| `verify_needs_you` | verify |
+| `followup_needs_you` | followup |
+| `session_offline` | agent_closed |
+| `helper_restarted` | memory |
+| none: the app switch alone | setup, ship, ready_for_pr, branch_moved, checks, pr_checks, share_history, memory_move, device_takes |
 
 ### Session budget (J5)
 
@@ -4711,6 +4872,12 @@ The capability report, scoring, Auto and live handoff are covered in
   since, closing}` on its row (`null` otherwise); while `closing` is true its
   sender's abort is closing it and `POST /api/instances/{title}/handoff/cancel`
   answers 409 `{code: "closing", error}`.
+- An automatic start (Ideas, a schedule) sent to a device that did not
+  answer and did not say whether it started it is answered 202 `{title:
+  "<device>::<name>", unknown: true, placed: false, waiting: "Waiting to
+  hear from mac-mini whether it started this"}`: it is not started here and
+  waits in `GET /api/placement/unsettled` until that device answers or a
+  person sends `POST /api/placement/unsettled/{id}/here`.
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
   (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).
@@ -5190,7 +5357,11 @@ here` otherwise; a caller sees only the sign-ins it opened.
 | POST | `/api/mobile/phones/{id}/rename` | `{name}` (≤ 40 chars) → `{ok, phone}`. 400 empty name, 403 not the person at a browser holding this computer's own sign-in (a paired phone renames no phone, its own included), 404 unknown |
 | POST | `/api/mobile/phones/{id}/revoke` | Signs that phone out alone: its credential fails on its next request, which is answered **401** `{error: "This iPhone was signed out", signed_out: true}` ("This phone" for one that isn't an iPhone or iPad; a page saying so for a browser navigation, and its cookie is cleared), and every WebSocket it holds is closed on its next frame (4401, the same words as the close reason). → `{ok}`. The person at a browser holding this computer's own sign-in, or a paired phone signing **itself** out; **403** for a phone naming another phone, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 404 unknown |
 | POST | `/api/mobile/phones/{id}/typing` | `{can_type: true\|false}`: the phone may type, or only answer ("answer only", see [Paired phones](#paired-phones)) → `{ok, phone}`. It takes effect on the phone's open WebSockets too, on their next frame. The person at a browser holding this computer's own sign-in only: **403** for the phone itself, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 400 a non-boolean; 404 unknown |
-| POST | `/api/mobile/pair` | **Public while phone pairing is on.** `{ticket, name?, mode?}` trades a pairing link's ticket for the phone's own sign-in. `mode: "app"` (default; the iPhone app) → `{ok, phone_id, phone: {id, name, kind}, credential, cookie: {name}, computer: {name}, addresses: [https origin], plain_http: [{origin, https: false, credential: false}], credential_rule, identity: {alg, pub, fingerprint, tls_key} \| null, can_type}`: `addresses` lists only https origins; the tailnet name and address over plain http are listed apart in `plain_http`, marked as places the credential is never sent (see [Paired phones](#paired-phones), *Where the credential may go*). `mode: "cookie"` (the `/pair` page's web path) sets the credential as the `HttpOnly` keyed cookie and answers `{ok, phone, next: "/m"}` with no credential in the body. `Cache-Control: no-store`. **400** malformed body or ticket, **403** relayed, **409** `{pairing: false}` while this computer doesn't take phone sign-ins, **410** `{spent: true}` a spent, expired or unknown ticket, **413** a body over 4 KB (a `Content-Length` over it is refused before the body is read, and the body is read with that cap), **429** more than 10 calls a minute from one address (`Retry-After`). See [Paired phones](#paired-phones) |
+| POST | `/api/mobile/pair` | **Public while phone pairing is on.** `{ticket, name?, mode?}` trades a pairing link's ticket for the phone's own sign-in. `mode: "app"` (default; the iPhone app) → `{ok, phone_id, phone: {id, name, kind}, credential, cookie: {name}, computer: {name}, addresses: [https origin], plain_http: [{origin, https: false, credential: false}], credential_rule, identity: {alg, pub, fingerprint, tls_key} \| null, can_type}`: `addresses` lists only https origins; the tailnet name and address over plain http are listed apart in `plain_http`, marked as places the credential is never sent (see [Paired phones](#paired-phones), *Where the credential may go*). `mode: "cookie"` (the `/pair` page's web path) sets the credential as the `HttpOnly` keyed cookie and answers `{ok, phone, next: "/m"}` with no credential in the body. `Cache-Control: no-store`. With push (the app only): the request may add `phone_uid`, `push_public_key`, `push_key_proof`, `push_contract`, and the answer then adds `push_public_key`, `push_key_proof`, `push_contract: 3`, or exactly `push_contract: 3` + `push: "none"`, or nothing (see [Paired phones](#paired-phones), *Push keys*); the app's `200` carries `X-MindFlock-Push`. **400** malformed body or ticket, **403** relayed, **403** exactly `{"error": "pair_refused"}` when the phone's push key, uid or proof does not match the QR (the ticket is spent, nothing else is made), **409** `{pairing: false}` while this computer doesn't take phone sign-ins, **410** `{spent: true}` a spent, expired or unknown ticket, **413** a body over 4 KB (a `Content-Length` over it is refused before the body is read, and the body is read with that cap), **429** more than 10 calls a minute from one address (`Retry-After`). See [Paired phones](#paired-phones) |
+| POST | `/api/mobile/push/registered` | A paired phone's own credential only, for itself (`relay/CONTRACT.md` §4.1): `{"proven": true\|false}` after every relay register answered `200` → `{ok: true}`, safe to repeat. Ends a hold after a `410`, restarts the 30 quiet days; `false` also sets "needs proving" with its `clear` due at once, then the sender is told (`push_pairs.on_word`). **409** `{error, code: "no_push"}` when this pairing has no push keys here (the phone stops telling it), **400** a missing or non-boolean `proven`, **403** anyone but a paired phone |
+| POST | `/api/mobile/push/none` | A paired phone's own credential only, for itself (§2.7): `{"reason": "version" \| "no_key"}` → `{ok: true}`, also when there were no keys. Deletes this pairing's push keys and sender token (no unregister: the phone never registered); the pairing stays signed in. `version` also makes the computer keep the version message for this phone. **400** another reason, **403** anyone but a paired phone |
+| GET | `/api/mobile/push` | The person at the computer only (a browser's own fetch with this computer's sign-in; never a Bearer call, a paired phone, a guest or a relayed request: **403**): the app notify channel for Settings → `{on, relay_set, relay_problem, elsewhere, phones: [{phone_id, name, push, held, version_message, last_ok_at, last_problem}]}`. `on` is the setting `notifications.app_push`, `relay_set` whether a usable relay address is known (the switch, `X-MindFlock-Push`, is on when both are), `relay_problem` one sentence when the address set is refused, `elsewhere` one sentence while another MindFlock server on this computer holds the sending (one server per MindFlock home sends; the other sends nothing and takes over when the first stops), else `""`. Per paired phone: `push` whether it has push keys here, `held` its pushes held after a `410`, `last_ok_at` when the relay last accepted a notification for it, `last_problem` one plain sentence or `""`. No key, token, uid or push address (`backend/web/addons/notify_app.py`, `core/push_sender.py`) |
+| POST | `/api/mobile/push/test` | Same caller rule: `{"phone_id"}` → one harmless test notification to that phone, waited for → `{ok, result, problem}` (`result` the sender's outcome: `sent`, `gone`, `rate_limited`, `failed`, ...; `problem` one sentence or `""`). One per phone every 10 seconds (**429** with `Retry-After`); **409** `{error}` while the switch is off, with no relay address, or for a phone without push keys; **404** an unknown phone; **400** no `phone_id` |
 | GET | `/api/mobile/hello` | **Public while phone pairing is on.** `?nonce=<16–128 of A-Z a-z 0-9 - _>` → `{v: 2, host, nonce, computer, identity, addresses, plain_http, credential_rule, sig}`: `sig` is the identity's Ed25519 signature (base64) over `"mfphone-hello-v2\n" + host + "\n" + nonce + "\n" + N`, then `"\n" + len + ":" + origin` for each of the N https origins in `addresses` (`len` the origin's length in bytes, in decimal): the count and lengths make a dropped, added or run-together origin a different message, and v1 signatures never verify as v2; `host` is the `Host` the request was sent to. The https origins are only `tailscale serve`'s entry MindFlock itself serves (port 443 on this node's name, `/` proxied to this server's port, read from `serve status --json`; a shared link's service never counts). **An empty https list means no address may get the credential**: the app sends it to none and tells the person to turn on Make reachable. The app checks the signature against the fingerprint stored at pairing. A hello proves who signed, not that the channel is safe: it never makes a plain-http address a place to send the credential. 400 a bad nonce, **429** more than 30 a minute from one address or 120 a minute in all, 503 identity unavailable (the keys are made when a pairing code is made, or at start-up with pairing on: never by this call; a 503 runs no tailscale command) |
 | GET | `/api/mobile/https` | `{on, url, error, kind}`: whether `tailscale serve` gives this computer's phone page https (`kind`: `gate`, `missing`, `name`, `busy`, `funnel`, `certs`, `operator`, `other` when it couldn't) |
 | POST | `/api/mobile/https` | Turn https for the phone on now (what Make reachable does with its save) → the state as GET. The person at a browser who may change settings only (403 otherwise); 409 while tailscale mode is off |
@@ -5870,9 +6041,9 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push; `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
-| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"` or `"phone"`), or for **both** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
-| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (both without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
+| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, app, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push, `app` its switch for the iPhone app's push (which card kinds each rule governs: [Phone app](#phone-app-answering-from-a-notification-the-widget-summary-following-a-session)); `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
+| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"`, `"phone"` or `"app"`), or for **all three** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
+| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (all three without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
 | POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
 | GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |
@@ -6506,8 +6677,8 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   forwarding, `Tailscale-*`, proxy or `x-mindflock-remote` header, not
   through the device tunnel; a cookie with the own token from elsewhere is
   not enough). Otherwise the link has two parts as before. The pair call
-  ignores push fields in its body for now (the key exchange is a later
-  change); the server's start-up banner never carries the secret.
+  checks the phone's push key against it (*Push keys*, below); the
+  server's start-up banner never carries the secret.
 - A ticket lives in memory only,
   works once and dies after 10 minutes (a QR asked for again within the
   ticket's last 60 s gets a fresh one; at most 20 live). The server's
@@ -6528,6 +6699,61 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   routes do their slow work (tailscale's status, the identity) only after
   the throttle and the nonce check, off the event loop, and the address
   list is kept for 5 s.
+- **Push keys** (`relay/CONTRACT.md` §2.6–§2.9, T-151). The app's pair
+  request may add `phone_uid` (32 lowercase hex, the phone's own id, sent
+  with or without push), `push_public_key` (X25519, 64 lowercase hex),
+  `push_key_proof` (HMAC-SHA256 with the QR's push secret over
+  `"mindflock-push/v2|phone key|" ‖ key ‖ uid`, 64 hex) and
+  `push_contract: 3`. The ticket is spent first, so a refused attempt has
+  used the code up and two calls with one ticket pair one phone; then the
+  checks run in the contract's order, before any credential exists
+  (`core/push_e2e.py`, `computer_pair`):
+  1. no push secret for the code (a ticket made without one): a request
+     with push fields is answered `push_contract: 3, push: "none"`, one
+     without gets no push field;
+  2. no push field in the request (any of `push_public_key`,
+     `push_key_proof`, `push_contract`, `push`; `phone_uid` alone is not
+     one): **today's answer, byte for byte**;
+  3. `push_contract` missing or not the JSON number `3`: paired without
+     push, answered `push_contract: 3, push: "none"`; the computer keeps the
+     version message for this phone (`push_pairs`, `version_message`);
+  4. the key, the uid or the proof missing, malformed or not matching the
+     QR's secret (or a key whose shared secret would be all zero): **403**
+     with exactly `{"error": "pair_refused"}`: no phone, no credential, no
+     key, no cookie;
+  5. otherwise the computer makes its own key pair, derives the pairing's
+     lock key and sender token, keeps them, and the answer adds
+     `push_public_key`, `push_key_proof` (over `"mindflock-push/v2|computer
+     key|" ‖ its key ‖ the phone's key`) and `push_contract: 3`. If the keys
+     can't be saved the answer is the no-push one instead.
+
+  Only in 5, where the proof covered the uid, does a pairing with a
+  `phone_uid` another pairing holds replace it: the old push record is
+  deleted, its unregister handed to the sender (`push_pairs.on_unregister`)
+  and the old phone signed out as Settings does it. Every other case keeps
+  both pairings. The browser's `mode: "cookie"` ignores push fields.
+  The keys live in `<config dir>/phone_push.json` (`core/push_pairs.py`,
+  beside `phones.json`, mode 0600, atomic, one record per phone id, an
+  inter-process lock around every change), never in `settings.json`, a log,
+  an event or an answer; a damaged file is said in the log without its
+  content and its phones stay paired without push. Signing a phone out
+  (Settings, itself, replaced in 5, or forgotten when 50 are paired) deletes
+  its record in the same call, after handing it to the unregister hook
+  once. `POST /api/mobile/push/registered` and `/push/none` are the phone's
+  words about push; every HTTP answer to an app phone carries
+  `X-MindFlock-Push` (below).
+- **`X-MindFlock-Push: on | off`** is on every HTTP answer to a paired
+  phone of kind `app`, errors, refusals and streams too, and on the app's
+  pair answer (`200`): `on` only while the relay switch is on and this
+  computer knows a relay address (`push_pairs.switch_on`, read as each
+  answer's head goes out, no file read). Never on a websocket, to a browser
+  phone, a guest, another device or the person at the computer. No header
+  means an older computer: the phone reads it as no news, never as off.
+  The switch is the setting `notifications.app_push` (on by default) and
+  the address `notifications.app_push_relay` or `MINDFLOCK_PUSH_RELAY`
+  (empty by default, so it says `off` until one is set); a save in this
+  process shows at the next answer, one by another process within 2 s
+  (`push_sender.switch_on`, [push-relay.md](push-relay.md)).
 - **Each phone is listed and revoked alone** (`/api/mobile/phones`, the
   phone's ⋯ → Paired phones). Renaming a phone, or signing out another, is
   for the person at the computer; a phone may only sign itself out: the
@@ -6558,6 +6784,8 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | `GET /api/decisions` | the cards to answer |
   | `POST /api/decisions/{id}/{op}` | answering a card with one of its own choices |
   | `POST /api/mobile/phones/{id}/revoke` | signing itself out (only its own id) |
+  | `POST /api/mobile/push/registered`, `POST /api/mobile/push/none` | its word about its own notifications (no text) |
+  | `POST /api/mobile/follow` | following one of this computer's sessions as a Live Activity: a watch, it changes nothing |
   | `GET /api/mobile/phones` | Paired phones (which one is this phone) |
   | `GET /api/instances` | the session list |
   | `GET /api/instances/{title}/{conversation,history,output,dialog,keys,diff,voice,code-map/live}` | reading one session of this computer (never `device::title`) |

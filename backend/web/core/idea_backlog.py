@@ -52,7 +52,8 @@ Idea::
      "session": "<title>" | "", "started_at": epoch | 0,
      "ended_at": epoch | 0, "note": str, "source": "person"|"<session>",
      "tried_at": epoch | 0,                   # last automatic start that failed
-     "route": "<route id>" | ""}              # "" = Just the agent
+     "route": "<route id>" | "",              # "" = Just the agent
+     "trying": "<title>" | ""}                # the title its start was sent as
 
 Every change emits ``ideas.changed`` on the event bus (``data.what``:
 added / edited / deleted / reordered / started / done / settings).
@@ -203,6 +204,9 @@ def _norm_idea(raw: Any, i: int) -> Optional[dict]:
         # The route it starts on ("" = Just the agent): a saved route's id
         # or a lane route's (POST /api/instances ``plan``).
         "route": _norm_route(raw.get("route")),
+        # The title its current start was sent as, written before the create:
+        # after a restart mid-start, reconcile finds what became of it.
+        "trying": str(raw.get("trying") or ""),
     }
 
 
@@ -974,6 +978,18 @@ def _placed_unknown(title: str) -> bool:
         return False
 
 
+def _start_outcome(task: str, live: set, since: float) -> Optional[str]:
+    """core.placement_apply.start_outcome: the session a lost start became,
+    "" none, None not known yet. Only a start begun at ``since`` or later
+    (the idea's ``started_at``): an older one of the same title is not it."""
+    try:
+        from backend.web.core import placement_apply
+
+        return placement_apply.start_outcome(task, live, since)
+    except ImportError:
+        return ""
+
+
 def _gate_waiting(title: str) -> bool:
     try:
         from backend.web.core import launch_gate
@@ -1137,8 +1153,10 @@ def reconcile(
     """Mark done every started idea whose session no longer exists (closed or
     deleted), once its start grace is over and it is not waiting in the
     launch gate. A claim that never got a session (a crash mid-start) goes
-    back in line. Idempotent; ``live`` None (engine unreadable) does
-    nothing. → the ids changed."""
+    back in line, unless its start was sent on its way and may run (placement
+    knows: core.placement_apply.start_outcome): then it gets that session,
+    or waits until it is known. Idempotent; ``live`` None (engine
+    unreadable) does nothing. → the ids changed."""
     if live is None:
         return []
     now = time.time() if now is None else now
@@ -1152,6 +1170,18 @@ def reconcile(
                 continue
             title = idea["session"]
             if not title:
+                # A claim that never got its answer (a restart mid-start).
+                # Its start may still run, there or here: placement's record
+                # of it says so, and it is never started a second time.
+                found = _start_outcome(
+                    idea.get("trying") or "", live, float(idea["started_at"] or 0)
+                )
+                if found is None:
+                    continue  # not known yet: its device has not answered
+                if found:
+                    idea["session"] = found
+                    changed.append(idea["id"])
+                    continue
                 idea.update(status="waiting", started_at=0.0)
                 changed.append(idea["id"])
                 continue
@@ -1179,7 +1209,7 @@ def _claim(idea_id: str, now: float) -> dict:
     def fn(idea: dict, _doc: dict) -> None:
         if idea["status"] != "waiting":
             raise IdeaError("this idea is %s, not waiting" % idea["status"])
-        idea.update(status="started", session="", started_at=now, note="")
+        idea.update(status="started", session="", started_at=now, note="", trying="")
 
     return _edit(idea_id, fn)
 
@@ -1196,6 +1226,13 @@ def _release(idea_id: str, err: str, auto: bool, now: float) -> None:
     except NotFound:
         pass
     _emit("edited", id=idea_id)
+
+
+def _note_trying(idea_id: str, title: str) -> None:
+    def fn(idea: dict, _doc: dict) -> None:
+        idea["trying"] = title
+
+    _edit(idea_id, fn)
 
 
 def _set_session(idea_id: str, title: str, auto: bool = False) -> dict:
@@ -1291,6 +1328,7 @@ async def start_idea(
             plan = _norm_route(idea.get("route") if route is None else route)
             if plan:
                 payload["plan"] = plan
+            await asyncio.to_thread(_note_trying, idea_id, title)
             status, body = await create(payload, auto)
             if status != 409 or "exists" not in str(body.get("error") or ""):
                 break
