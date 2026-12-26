@@ -64,7 +64,7 @@ def test_raise_for_1_hour_is_careful_in_one_place():
     assert D.SPENDS_MONEY == "careful"
     assert D.YES_KEYS["budget"] is D.SPENDS_MONEY
     src = (CORE / "decisions.py").read_text()
-    assert len(re.findall(r'^SPENDS_MONEY = "careful"  # .+$', src, re.M)) == 1
+    assert len(re.findall(r'^# .+\nSPENDS_MONEY = "careful"$', src, re.M)) == 1
 
 
 def _built_kinds() -> set:

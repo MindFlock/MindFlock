@@ -175,9 +175,8 @@ OUTWARD = frozenset({"push", "pr", "merge"})
 
 #: A Yes that spends money (a session's budget raised, a team run resumed on
 #: a bigger one).
-SPENDS_MONEY = (
-    "careful"  # The cautious default until the owner decides (asked 2026-12-25).
-)
+# The cautious default until the owner decides (asked 2026-12-25).
+SPENDS_MONEY = "careful"
 
 #: How each kind's Yes may be pressed (SPEC §6.3, OD-85, OD-99). Every kind a
 #: builder makes is named here; ``tests/unit/test_yes_keys.py`` pins the
