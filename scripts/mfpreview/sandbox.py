@@ -947,6 +947,8 @@ def preview_pids(preview_id: str, exclude: Iterable[int] = ()) -> List[int]:
     skip = {os.getpid(), *exclude}
     out = []
     uid = os.getuid()
+    if not os.path.isdir("/proc"):
+        return _ps_pids(want.decode(), skip)
     for entry in os.listdir("/proc"):
         if not entry.isdigit():
             continue
@@ -965,10 +967,30 @@ def preview_pids(preview_id: str, exclude: Iterable[int] = ()) -> List[int]:
     return out
 
 
+def _ps_pids(want: str, skip: Iterable[int]) -> List[int]:
+    """:func:`preview_pids` where there is no ``/proc`` (macOS): ``ps -E``
+    prints each of this user's processes with its environment."""
+    try:
+        out = subprocess.run(
+            ["ps", "-E", "-ww", "-o", "pid=,command=", "-U", str(os.getuid())],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    skip = set(skip)
+    pids = []
+    for line in out.splitlines():
+        pid, _, rest = line.strip().partition(" ")
+        if pid.isdigit() and int(pid) not in skip and want in rest.split():
+            pids.append(int(pid))
+    return pids
+
+
 def sweep(preview_id: str) -> int:
     """SIGKILL every process still tagged with the preview id."""
-    if not os.path.isdir("/proc"):
-        return 0
     pids = preview_pids(preview_id)
     for pid in pids:
         try:
