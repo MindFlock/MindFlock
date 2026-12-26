@@ -3066,8 +3066,11 @@ export function SkyView() {
         onResize={(w, h) => onLayout(PALETTE_KEY, { w, h })}
         onMeasure={(w, h) => onMeasure(PALETTE_KEY, w, h)}
         onPlace={(d) => void placeGrounded(d, "palette")}
-        onDock={() => setPaletteMode("shelf")}
-        onClose={() => setPaletteMode("shelf")}
+        onClose={() => {
+          setPaletteMode("shelf");
+          // Focus goes back to what floated it (SPEC §15.1), once the shelf is back.
+          requestAnimationFrame(() => document.querySelector<HTMLElement>(".sky-shelf-float")?.focus({ preventScroll: true }));
+        }}
         focusFilter={!!catalogOpen || filterFocus}
         onEditPlan={editPlan}
         onSession={newHere}
