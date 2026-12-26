@@ -7,6 +7,9 @@ only in ``ios/Config/MindFlock.xcconfig``, Info.plist asks for no transport
 exception, every colour and image the Swift code names is in the asset
 catalog in the 1.0 tokens' values, the icon is a 1024 px opaque PNG, nothing
 logs a secret, and ``docs/ios-bridge.md`` names every call the bridge reads.
+T-157 adds the notification service extension (a third target, sharing the
+``Shared`` folder with the app), its entitlements, and checks that the Swift
+tests use ``relay/contract/vectors.toml`` as it is now.
 Runs anywhere: no Xcode needed.
 """
 
@@ -16,6 +19,7 @@ import json
 import plistlib
 import re
 import struct
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -31,10 +35,14 @@ INFO = IOS / "Config" / "Info.plist"
 ASSETS = IOS / "MindFlock" / "Resources" / "Assets.xcassets"
 TOKENS = ROOT / "frontend" / "src" / "styles" / "tokens.css"
 BRIDGE_DOC = ROOT / "docs" / "ios-bridge.md"
+EXT_INFO = IOS / "Config" / "NotificationService-Info.plist"
+VECTORS = ROOT / "relay" / "contract" / "vectors.toml"
+#: The folders the app's and the extension's code is built from.
+SOURCE_FOLDERS = ("MindFlock", "Shared", "NotificationService")
 
 
 def swift_sources() -> list[Path]:
-    return sorted((IOS / "MindFlock").rglob("*.swift"))
+    return sorted(p for d in SOURCE_FOLDERS for p in (IOS / d).rglob("*.swift"))
 
 
 def pbx_text() -> str:
@@ -70,7 +78,9 @@ def test_the_project_has_the_app_and_its_tests():
     )
     assert ("MindFlock", "com.apple.product-type.application") in targets
     assert ("MindFlockTests", "com.apple.product-type.bundle.unit-test") in targets
-    assert list(objs.values()).count("PBXNativeTarget") == 2
+    # T-157: the notification service extension that opens sealed notes.
+    assert ("NotificationService", "com.apple.product-type.app-extension") in targets
+    assert list(objs.values()).count("PBXNativeTarget") == 3
     assert "objectVersion = 77;" in text  # folder-synchronised groups
 
 
@@ -79,7 +89,12 @@ def test_the_synchronised_folders_and_config_files_exist():
     groups = re.findall(
         r"isa = PBXFileSystemSynchronizedRootGroup;\s*path = ([\w./-]+);", text
     )
-    assert sorted(groups) == ["MindFlock", "MindFlockTests"]
+    assert sorted(groups) == [
+        "MindFlock",
+        "MindFlockTests",
+        "NotificationService",
+        "Shared",
+    ]
     for g in groups:
         assert (IOS / g).is_dir(), g
     for path in re.findall(
@@ -94,8 +109,129 @@ def test_the_ticket_folders_exist():
     # T-155 owns these; T-156, T-157 and T-158 add their own beside them
     # (Connection, Lock, FirstLaunch, Demo, Notifications, Widgets, Share,
     # Intents), compiled with no project-file edit.
-    for name in ("App", "Pairing", "Connection", "Lock", "FirstLaunch", "Demo"):
+    for name in (
+        "App",
+        "Pairing",
+        "Connection",
+        "Lock",
+        "FirstLaunch",
+        "Demo",
+        "Notifications",
+    ):
         assert list((IOS / "MindFlock" / name).glob("*.swift")), name
+
+
+def target_block(name: str) -> str:
+    text = pbx_text()
+    return re.search(
+        r"isa = PBXNativeTarget;(?:(?!isa = PBXNativeTarget;).)*?name = %s;.*?productType"
+        % name,
+        text,
+        re.S,
+    ).group(0)
+
+
+def test_the_extension_is_embedded_and_shares_the_shared_folder():
+    text = pbx_text()
+    app, ext = target_block("MindFlock"), target_block("NotificationService")
+    # Both compile Shared (keys, sealed notes, categories); only the app
+    # embeds the extension, and builds it first.
+    assert "/* Shared */" in app and "/* Shared */" in ext
+    assert "/* NotificationService */" in ext and "/* MindFlock */" not in ext
+    assert "Embed Foundation Extensions" in app
+    assert "PBXTargetDependency" in app
+    assert re.search(r"dstSubfolderSpec = 13;", text)
+    assert "NotificationService.appex in Embed Foundation Extensions" in text
+    assert '"$(MF_BUNDLE_ID).NotificationService"' in text
+    assert text.count("APPLICATION_EXTENSION_API_ONLY = YES;") == 2
+
+
+def test_the_entitlements_share_one_app_group_and_keychain_group():
+    text = pbx_text()
+    files = set(re.findall(r"CODE_SIGN_ENTITLEMENTS = ([\w./-]+);", text))
+    assert files == {
+        "Config/MindFlock.entitlements",
+        "Config/NotificationService.entitlements",
+    }
+    for f in files:
+        ent = plistlib.loads((IOS / f).read_bytes())
+        # The app group id doubles as the Keychain access group: no team prefix
+        # is written anywhere (CONTRACT.md §2.1: the extension reads the keys).
+        assert ent["com.apple.security.application-groups"] == [
+            "group.$(MF_BUNDLE_ID)"
+        ], f
+        assert ent["keychain-access-groups"] == ["group.$(MF_BUNDLE_ID)"], f
+    app = plistlib.loads((IOS / "Config" / "MindFlock.entitlements").read_bytes())
+    assert app["aps-environment"] == "$(MF_APS_ENVIRONMENT)"
+    assert xcconfig()["MF_APS_ENVIRONMENT"] == "development"
+
+
+def test_the_extension_info_plist():
+    info = plistlib.loads(EXT_INFO.read_bytes())
+    ext = info["NSExtension"]
+    assert ext["NSExtensionPointIdentifier"] == "com.apple.usernotifications.service"
+    assert (
+        ext["NSExtensionPrincipalClass"] == "$(PRODUCT_MODULE_NAME).NotificationService"
+    )
+    assert info["MFAppBundleID"] == "$(MF_BUNDLE_ID)"
+    assert info["CFBundleVersion"] == "$(CURRENT_PROJECT_VERSION)"
+    app = plistlib.loads(INFO.read_bytes())
+    assert app["MFAppBundleID"] == "$(MF_BUNDLE_ID)"
+    # A background `clear` push (CONTRACT.md §4.5) wakes the app.
+    assert app["UIBackgroundModes"] == ["remote-notification"]
+
+
+def vectors() -> dict:
+    return tomllib.loads(VECTORS.read_text(encoding="utf-8"))
+
+
+def test_the_swift_tests_use_the_contract_vectors_as_they_are_now():
+    # The phone's crypto is checked byte for byte against vectors.toml
+    # (CONTRACT.md: "check against the regenerated vectors"); a regenerated
+    # file must not leave the Swift tests on old values.
+    v = vectors()
+    assert v["contract_version"] == 3
+    tests = IOS / "MindFlockTests"
+    push = (tests / "PushPairingTests.swift").read_text(encoding="utf-8")
+    for key in (
+        "phone_private_hex",
+        "phone_public_hex",
+        "computer_public_hex",
+        "shared_secret_hex",
+        "push_secret_hex",
+        "phone_uid_hex",
+        "phone_key_proof_hex",
+        "computer_key_proof_hex",
+        "hkdf_info_aead_hex",
+        "aead_key_hex",
+        "sender_token_hex",
+        "sender_token_sha256_hex",
+    ):
+        assert f'"{v[key]}"' in push, key
+    for key in ("pair_request_push_json", "pair_response_push_json"):
+        assert json.dumps(v[key]) in push, key
+    notes = (tests / "SealedNoteTests.swift").read_text(encoding="utf-8")
+    for key in (
+        "blob_base64",
+        "activity_state_blob_base64",
+        "activity_attributes_blob_base64",
+        "activity_id",
+    ):
+        assert f'"{v[key]}"' in notes, key
+    assert json.dumps(v["message_json"]) in notes
+    assert v["aead_key_hex"] in notes
+
+
+def test_the_app_knows_every_card_kind_the_relay_sends():
+    # One notification category per kind, with that id (CONTRACT.md §4.3).
+    from relay.mindflock_relay import config as relay_config
+
+    swift = (IOS / "Shared" / "CardNote.swift").read_text(encoding="utf-8")
+    listed = re.search(r"static let alertKinds = \[(.*?)\]", swift, re.S).group(1)
+    kinds = set(re.findall(r'"([\w-]+)"', listed))
+    assert kinds == set(relay_config.DEFAULT_KINDS) - set(
+        relay_config.DEFAULT_BACKGROUND_KINDS
+    )
 
 
 def test_the_shared_scheme_points_at_the_project_targets():
