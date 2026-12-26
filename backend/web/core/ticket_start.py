@@ -1078,8 +1078,10 @@ async def launch(
     # and, when it has to wait, its pending row says "Waiting for memory" and
     # the launch below waits for its turn. Saved with what it takes to start
     # it again, so the wait survives a restart (_restore_ticket).
+    # Off the loop: the gate reads memory, the CPU and tmux.
     turn = (
-        _gate_turn(
+        await asyncio.to_thread(
+            _gate_turn,
             title,
             lineage,
             {

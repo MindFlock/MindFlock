@@ -40,18 +40,30 @@ sent twice: each is consumed exactly once when it is finally sent.
 
 **Who waits** (each asks :func:`hold` right before it would start a turn):
 
-* the prompt-queue drain (core.queue_driver), except the queue's head item
-  when a person sent it (``person``: a ``/send`` that was queued because
-  the agent was asleep, in a dialog or held);
+* the prompt-queue drain (core.queue_driver), except an item a person sent
+  (``person``: a ``/send`` that was queued because the agent was asleep, in
+  a dialog or held): the first one goes past the automatic items, which
+  keep their order and go after the release (a continue line ahead of it
+  goes first);
 * the mailbox lane (agent-to-agent messages, autopilot's fix notes);
 * the usage-reset nudge (the limit watch's "continue");
 * a route's next step (core.flight_driver: its ``run`` waits);
 * autopilot's next action (core.autopilot_driver).
 
-A session that holds shows ``Waits for memory`` or ``Waits for CPU``
-(:func:`waiting`, the row's
-``queue.waiting`` / ``queue.waits``); a hold not renewed for :data:`FRESH`
-seconds no longer shows (whatever held it stopped asking).
+A session that holds shows ``Waits for memory`` or ``Waits for CPU`` and,
+from the first minute, how long it has waited ("Waits for memory · 12 min",
+:func:`label_for`, worked out when read so no event goes out each minute;
+:func:`waiting`, the row's ``queue.waiting`` / ``queue.waits`` /
+``queue.waits_since``); a hold not renewed for :data:`FRESH` seconds no
+longer shows (whatever held it stopped asking).
+
+**Automatic starts held for CPU** (ladder step 1) use the same 10-minute
+clock (:func:`cpu_starts_hold`, :func:`_cpu_limit`): from the first start
+the CPU held in a busy stretch, then starts go on (the launch gate's cap and
+spacing still pace them) until the CPU reads not busy.
+
+**On the event loop** :func:`engaged` (so :func:`hold`) never reads: it
+answers from the last reading and takes the next on a thread.
 
 **The episode.** The first time a session is held in a pause,
 ``system.turns_paused`` (``{"reason": "memory" | "cpu", "titles": [...]}``)
@@ -60,11 +72,13 @@ sessions").
 
 **Restarts.** ``turn_pause.json`` under the MindFlock home
 (``$MINDFLOCK_TURN_PAUSE_FILE``) keeps ``engaged_at`` and ``causes`` while
-a pause stands. A server that starts while it stands and still reads
-``critical`` (for a memory pause) or CPU-``busy`` (for a CPU pause) keeps the
-pause at once (no new count during which queues would drain into a short
-machine); any other first reading releases it. Which sessions were
-held is not kept: they ask again on their next pass.
+a pause stands, when each held session began to wait (``held``), and the two
+CPU clocks (``cpu_at`` / ``cpu_spent``, ``starts_at`` / ``starts_spent``). A
+server that starts while it stands and still reads ``critical`` (for a
+memory pause) or CPU-``busy`` (for a CPU pause) keeps the pause at once (no
+new count during which queues would drain into a short machine); any other
+first reading releases it. Held sessions ask again on their next pass and
+keep the start of their wait (announced once, before the restart).
 
 Stdlib only at import. Never raises out of a public call.
 """
@@ -75,7 +89,9 @@ import json
 import os
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+
+from backend.web.core import loop_guard as _loop_guard
 
 __all__ = [
     "EVENT_PAUSED",
@@ -85,9 +101,12 @@ __all__ = [
     "REASONS",
     "PAUSE_AFTER",
     "REASON",
+    "cpu_starts_hold",
     "engaged",
     "hold",
+    "label_for",
     "observe",
+    "starts_status",
     "status",
     "waiting",
 ]
@@ -121,10 +140,24 @@ _ST: Dict[str, Any] = {
     #: The busy stretch (cpu_level's ``since``) whose CPU pause ran out: no
     #: CPU pause again until the CPU reads not busy.
     "cpu_spent": None,
+    #: The busy stretch ``cpu_at`` counts in (see :func:`_cpu_limit`).
+    "cpu_stretch": None,
+    #: The same clock for automatic starts held for CPU (ladder step 1,
+    #: core.cpu_level.starts_wait): when the CPU first held one in this
+    #: busy stretch, the stretch whose hold ran out, the stretch it counts in.
+    "starts_at": None,
+    "starts_spent": None,
+    "starts_stretch": None,
     "loaded": False,
 }
+#: A busy stretch read back from ``turn_pause.json``: the first busy reading
+#: after a restart takes it over (cpu_level counts a new ``since`` then).
+_RESTORED = "restored"
 #: title -> {"since", "seen", "what": [kinds]} while a pause stands.
 _HELD: Dict[str, dict] = {}
+#: title -> when it began waiting, read back from ``turn_pause.json``: a
+#: session that holds again after a restart keeps its wait's start.
+_HELD_BEFORE: Dict[str, float] = {}
 #: Tests: a forced guest level ("ok" / "low" / "critical"), else None.
 _FORCED: Dict[str, Optional[str]] = {"level": None}
 
@@ -185,11 +218,24 @@ def _write() -> None:
         return
     if not p:
         return
+    on = _ST["engaged_at"] is not None
     doc = {
         "version": 1,
         "engaged_at": _ST["engaged_at"],
         "causes": list(_ST["causes"]),
         "cpu_at": _ST["cpu_at"],
+        "cpu_spent": _ST["cpu_spent"] is not None,
+        # When each session began waiting (a restart keeps "· 12 min").
+        "held": (
+            dict(
+                _HELD_BEFORE,
+                **{t: float(r["since"]) for t, r in _HELD.items()},
+            )
+            if on
+            else {}
+        ),
+        "starts_at": _ST["starts_at"],
+        "starts_spent": _ST["starts_spent"] is not None,
     }
     try:
         os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
@@ -199,6 +245,19 @@ def _write() -> None:
         os.replace(tmp, p)
     except OSError as err:
         _info("can't write %s (%s)", p, err)
+
+
+def _save() -> None:
+    """:func:`_write`, on a thread when the caller is on the event loop."""
+
+    def _go() -> None:
+        with _LOCK:
+            _write()
+
+    if _loop_guard.on_loop():
+        _loop_guard.soon("turn-pause-file", _go)
+    else:
+        _go()
 
 
 def _load_locked() -> None:
@@ -223,6 +282,24 @@ def _load_locked() -> None:
         cpu_at = 0.0
     # A CPU pause's maximum counts from when it engaged, across a restart.
     _ST["cpu_at"] = (cpu_at or at or None) if "cpu" in _ST["causes"] else None
+    _ST["cpu_stretch"] = _RESTORED if _ST["cpu_at"] is not None else None
+    _ST["cpu_spent"] = _RESTORED if doc.get("cpu_spent") is True else None
+    _HELD_BEFORE.clear()
+    held = doc.get("held")
+    if at and isinstance(held, dict):
+        for t, since in held.items():
+            try:
+                _HELD_BEFORE[str(t)] = float(since)
+            except (TypeError, ValueError):
+                continue
+    # Automatic starts held for CPU: their 10 minutes count across a restart.
+    try:
+        starts_at = float(doc.get("starts_at") or 0.0)
+    except (TypeError, ValueError):
+        starts_at = 0.0
+    _ST["starts_at"] = starts_at or None
+    _ST["starts_stretch"] = _RESTORED if starts_at else None
+    _ST["starts_spent"] = _RESTORED if doc.get("starts_spent") is True else None
 
 
 # --------------------------------------------------------------------------- #
@@ -326,6 +403,45 @@ def _emit(event: str, **kw) -> None:
         _info("can't emit %s (%s)", event, err)
 
 
+def _cpu_limit(
+    key: str, wants: bool, busy: bool, since: Any, now: float
+) -> Tuple[bool, float]:
+    """One hold for CPU that lasts at most :data:`cpu_level.PAUSE_MAX` s in
+    one busy stretch (cpu_level's ``since``): ``key`` ``cpu`` is the turn
+    pause's, ``starts`` the launch gate's hold on automatic starts. ``wants``:
+    the caller's own rule says hold now. Once the hold has stood its
+    maximum, the stretch is spent: nothing is held for CPU again until the
+    CPU reads not busy (a new stretch). → ``(holds, stood)``: ``stood`` is
+    how long the hold had stood when it ran out at this reading, else 0.0.
+    Called under :data:`_LOCK`."""
+    at_k, spent_k, stretch_k = key + "_at", key + "_spent", key + "_stretch"
+    if not busy:
+        _ST[at_k] = _ST[spent_k] = _ST[stretch_k] = None
+        return False, 0.0
+    # Read back after a restart: this busy reading's stretch is the one.
+    if _ST[spent_k] == _RESTORED:
+        _ST[spent_k] = since
+    if _ST[stretch_k] == _RESTORED:
+        _ST[stretch_k] = since
+    if _ST[spent_k] is not None and _ST[spent_k] == since:
+        _ST[at_k] = None
+        return False, 0.0
+    if _ST[at_k] is not None and _ST[stretch_k] != since:
+        _ST[at_k] = None  # a new busy stretch: a clock of its own
+    if not wants:
+        _ST[at_k] = _ST[stretch_k] = None
+        return False, 0.0
+    if _ST[at_k] is None:
+        _ST[at_k] = now
+        _ST[stretch_k] = since
+    stood = now - float(_ST[at_k])
+    if stood >= _cpu_pause_max():
+        _ST[spent_k] = since
+        _ST[at_k] = _ST[stretch_k] = None
+        return False, max(stood, 0.001)
+    return True, 0.0
+
+
 def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
     """Take one reading (``snap``: tests' memory reading; the CPU comes from
     core.cpu_level) and engage or release each cause → whether turns are
@@ -362,26 +478,29 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
         elif _ST["critical_since"] is None:
             _ST["critical_since"] = now
         before = list(_ST["causes"])
-        if not cpu_busy:
-            _ST["cpu_spent"] = None
         # A cause ends at its first reading that no longer holds.
-        causes = [
-            c
-            for c in before
-            if (c == "memory" and critical) or (c == "cpu" and cpu_busy)
-        ]
-        ran_out = ""
-        if "cpu" in causes:
-            cpu_at = _ST["cpu_at"] if _ST["cpu_at"] is not None else _ST["engaged_at"]
-            if cpu_at is not None and now - float(cpu_at) >= _cpu_pause_max():
-                causes.remove("cpu")
-                _ST["cpu_spent"] = cpu_since
-                ran_out = (
-                    "the CPU pause has stood for %d min and the CPU is still "
-                    "busy with work that is not MindFlock's"
-                    % int((now - float(cpu_at)) // 60)
-                )
+        causes = ["memory"] if critical and "memory" in before else []
+        holding_cpu = cpu_busy and "cpu" in before
         last = _last_move()
+        # Only load MindFlock made is eased by pausing its turns: otherwise
+        # nothing pauses and nothing is said.
+        wants_cpu = holding_cpu or bool(
+            cpu_busy
+            and busy_s >= _cpu_pause_after()
+            and now - last >= PAUSE_AFTER
+            and share.get("meaningful")
+        )
+        if holding_cpu and _ST["cpu_at"] is None:
+            # A file from before cpu_at was kept: counted from the pause.
+            _ST["cpu_at"] = _ST["engaged_at"]
+            _ST["cpu_stretch"] = cpu_since
+        cpu_holds, stood = _cpu_limit("cpu", wants_cpu, cpu_busy, cpu_since, now)
+        ran_out = ""
+        if stood and holding_cpu:
+            ran_out = (
+                "the CPU pause has stood for %d min and the CPU is still "
+                "busy with work that is not MindFlock's" % int(stood // 60)
+            )
         why = ""
         if critical and "memory" not in causes:
             start = max(float(_ST["critical_since"]), last)
@@ -391,24 +510,14 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
                     "memory has been critical for %ds and moving sessions did "
                     "not end it" % int(now - start)
                 )
-        spent = _ST["cpu_spent"] is not None and _ST["cpu_spent"] == cpu_since
-        if cpu_busy and "cpu" not in causes and not ran_out and not spent:
-            # Only load MindFlock made is eased by pausing its turns:
-            # otherwise nothing pauses and nothing is said.
-            if (
-                busy_s >= _cpu_pause_after()
-                and now - last >= PAUSE_AFTER
-                and share.get("meaningful")
-            ):
-                causes.append("cpu")
-                _ST["cpu_at"] = now
+        if cpu_holds:
+            causes.append("cpu")
+            if not holding_cpu:
                 why = why or (
                     "the CPU has been busy for %ds and moving sessions did "
                     "not end it (%s)" % (int(busy_s), share.get("words"))
                 )
         causes = [c for c in REASONS if c in causes]
-        if "cpu" not in causes:
-            _ST["cpu_at"] = None
         _ST["causes"] = causes
         if ran_out and causes:
             _info("%s: it no longer holds new turns", ran_out)
@@ -418,6 +527,7 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
                 _ST["engaged_at"] = None
                 released = sorted(_HELD)
                 _HELD.clear()
+                _HELD_BEFORE.clear()
                 _write()
                 gone = [c for c in before if c in REASONS] or ["memory"]
                 _info(
@@ -450,12 +560,19 @@ def observe(now: Optional[float] = None, snap: Optional[dict] = None) -> bool:
 
 def engaged(now: Optional[float] = None) -> bool:
     """Whether new turns are paused now; reads the level at most every
-    :data:`OBSERVE_EVERY` s. Never raises."""
+    :data:`OBSERVE_EVERY` s. On the event loop it never reads: it answers
+    from the last reading and takes the next one on a thread of its own
+    (core.loop_guard), since a reading may wait on ``/proc``, a file or every
+    session's process tree. Never raises."""
     now = time.time() if now is None else float(now)
     with _LOCK:
         checked = _ST["checked"]
         fresh = checked is not None and 0 <= now - float(checked) < OBSERVE_EVERY
         if fresh:
+            return _ST["engaged_at"] is not None
+    if _loop_guard.on_loop():
+        _loop_guard.soon("turn-pause", lambda: observe(now))
+        with _LOCK:
             return _ST["engaged_at"] is not None
     return observe(now)
 
@@ -473,15 +590,25 @@ def hold(title: str, what: str, now: Optional[float] = None) -> bool:
         now = time.time() if now is None else float(now)
         if not title or not engaged(now):
             return False
-        first = False
+        first = new = False
         with _LOCK:
             rec = _HELD.get(title)
             if rec is None:
-                rec = _HELD[title] = {"since": now, "seen": now, "what": []}
-                first = True
+                # Waiting since before a restart: keeps its start, and was
+                # announced then.
+                before = _HELD_BEFORE.pop(title, None)
+                rec = _HELD[title] = {
+                    "since": now if before is None else min(before, now),
+                    "seen": now,
+                    "what": [],
+                }
+                first = before is None
+                new = True
             rec["seen"] = now
             if what and what not in rec["what"]:
                 rec["what"].append(what)
+        if new:
+            _save()  # when it began waiting, for a restart
         if first:
             why = cause() or REASON
             _info("%s waits for %s (%s)", title, why, what or "a new turn")
@@ -496,11 +623,29 @@ def hold(title: str, what: str, now: Optional[float] = None) -> bool:
         return False
 
 
+def label_for(why: str, since: Any, now: Optional[float] = None) -> str:
+    """The words a wait shows, with how long it has waited: "Waits for
+    memory" under a minute, then "Waits for memory · 12 min", "Waits for CPU
+    · 1 h 5 min". Worked out when read, so it counts on without an event."""
+    base = LABELS.get(why, LABEL)
+    try:
+        now = time.time() if now is None else float(now)
+        mins = int(max(0.0, now - float(since)) // 60)
+    except (TypeError, ValueError):
+        return base
+    if mins < 1:
+        return base
+    if mins < 60:
+        return "%s · %d min" % (base, mins)
+    return "%s · %d h %d min" % (base, mins // 60, mins % 60)
+
+
 def waiting(title: str, now: Optional[float] = None) -> Optional[dict]:
-    """``{"why": "memory" | "cpu", "label": "Waits for memory" | "Waits for
-    CPU", "since", "what"}``
-    while ``title`` holds in a standing pause (renewed in the last
-    :data:`FRESH` s), else None. A dict read; never raises."""
+    """``{"why": "memory" | "cpu", "label", "since", "what"}`` while
+    ``title`` holds in a standing pause (renewed in the last :data:`FRESH`
+    s), else None. ``label`` says how long it has waited ("Waits for memory
+    · 12 min", :func:`label_for`); ``since`` is when it began waiting (kept
+    across a restart). A dict read; never raises."""
     try:
         now = time.time() if now is None else float(now)
         with _LOCK:
@@ -512,7 +657,7 @@ def waiting(title: str, now: Optional[float] = None) -> Optional[dict]:
             why = cause() or REASON
             return {
                 "why": why,
-                "label": LABELS.get(why, LABEL),
+                "label": label_for(why, rec["since"], now),
                 "since": float(rec["since"]),
                 "what": list(rec["what"]),
             }
@@ -536,14 +681,24 @@ def forget(title: str, what: str = "") -> None:
 def status(now: Optional[float] = None) -> dict:
     """For ``GET /api/system/memory`` → ``gate.turns``: ``{"paused",
     "since", "critical_since", "level", "cpu", "cause", "causes", "label",
-    "waiting": [titles]}`` (``level`` memory's, ``cpu`` core.cpu_level's;
-    ``cause`` memory or cpu while paused, memory winning)."""
+    "reason", "waiting": [titles], "waits_since": {title: epoch}}``
+    (``level`` memory's, ``cpu`` core.cpu_level's; ``cause`` memory or cpu
+    while paused, memory winning; ``reason`` the label with how long the
+    pause has stood, "Waits for memory · 12 min"; ``waits_since`` when each
+    waiting session began to wait). A read: it takes no reading."""
     try:
         now = time.time() if now is None else float(now)
         with _LOCK:
             on = _ST["engaged_at"] is not None
             why = cause() if on else ""
+            fresh = {
+                t: float(r["since"])
+                for t, r in _HELD.items()
+                if now - float(r["seen"]) <= FRESH
+            }
             return {
+                "reason": label_for(why, _ST["engaged_at"], now) if on else "",
+                "waits_since": fresh if on else {},
                 "paused": on,
                 "since": _ST["engaged_at"],
                 "critical_since": _ST["critical_since"],
@@ -562,6 +717,62 @@ def status(now: Optional[float] = None) -> dict:
             }
     except Exception:  # noqa: BLE001
         return {"paused": False, "since": None, "waiting": []}
+
+
+# --------------------------------------------------------------------------- #
+# Automatic starts held for CPU (ladder step 1; the same 10 minutes)
+# --------------------------------------------------------------------------- #
+def cpu_starts_hold(
+    wants: bool, busy: bool, since: Any, now: Optional[float] = None
+) -> bool:
+    """Ladder step 1 for CPU (core.cpu_level.starts_wait): ``wants`` is its
+    own rule (busy for :data:`cpu_level.STARTS_WAIT_AFTER`) → whether an
+    automatic start still waits for CPU. The same clock as the CPU turn
+    pause (:func:`_cpu_limit`): at most :data:`cpu_level.PAUSE_MAX` s from
+    the first start it held in this busy stretch, then starts go on (the
+    launch gate's cap and spacing still pace them) and the CPU holds no
+    start again until it reads not busy. Kept in ``turn_pause.json``, so a
+    restart neither resets the 10 minutes nor holds a spent stretch again.
+    A start held for memory never asks. Never raises (False when unsure)."""
+    try:
+        now = time.time() if now is None else float(now)
+        with _LOCK:
+            _load_locked()
+            before = (_ST["starts_at"], _ST["starts_spent"])
+            holds, stood = _cpu_limit("starts", bool(wants), bool(busy), since, now)
+            if (_ST["starts_at"], _ST["starts_spent"]) != before:
+                _write()
+        if stood:
+            _info(
+                "automatic starts have waited %d min for the CPU, which is still "
+                "busy with work that is not MindFlock's: they go on, spaced as "
+                "always",
+                int(stood // 60),
+            )
+        return holds
+    except Exception as err:  # noqa: BLE001
+        _info("start hold check failed (%s)", err)
+        return False
+
+
+def starts_status(now: Optional[float] = None) -> dict:
+    """For ``gate.cpu.starts``: ``{"since"`` (when the CPU began holding
+    automatic starts in this busy stretch, else None), ``"waited_s"``,
+    ``"max_s"``, ``"spent"`` (this stretch's 10 minutes ran out: starts no
+    longer wait for CPU until it reads not busy)``}``. A read."""
+    try:
+        now = time.time() if now is None else float(now)
+        with _LOCK:
+            at = _ST["starts_at"]
+            spent = _ST["starts_spent"] is not None
+        return {
+            "since": at,
+            "waited_s": round(max(0.0, now - float(at)), 1) if at else 0.0,
+            "max_s": _cpu_pause_max(),
+            "spent": spent,
+        }
+    except Exception:  # noqa: BLE001
+        return {"since": None, "waited_s": 0.0, "max_s": 600.0, "spent": False}
 
 
 def _force_level(level: Optional[str]) -> None:
@@ -584,7 +795,12 @@ def _reset_for_tests() -> None:
             cpu="",
             cpu_at=None,
             cpu_spent=None,
+            cpu_stretch=None,
+            starts_at=None,
+            starts_spent=None,
+            starts_stretch=None,
             loaded=False,
         )
         _ST.pop("restored", None)
         _HELD.clear()
+        _HELD_BEFORE.clear()

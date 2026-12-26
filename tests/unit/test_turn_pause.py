@@ -571,3 +571,389 @@ def test_the_episode_counts_paused_sessions(tmp_path):
     assert data["paused"] == ["a", "b"]
     assert data["detail"] == "Memory was tight: paused new turns in 2 sessions"
     assert data["bell"] is True
+
+
+# --------------------------------------------------------------------------- #
+# Lead's review of #584, item 8: in a pause a person's queued send goes past
+# the automatic items; they keep their order and go after the release
+# --------------------------------------------------------------------------- #
+def _settle(server):
+    """The agent took the last send, ran a turn and is idle again."""
+    rec = server._QUEUE_STATE["d1"]
+    rec["armed"], rec["sent_at"] = True, time.time() - 60
+
+
+def _continue_line(words="carry on with the task"):
+    from backend.web.core import send_outcome
+
+    return "%s %s" % (send_outcome.CONTINUE_LEAD, words)
+
+
+class TestPersonFirstInAPause:
+    def test_the_first_person_item_goes_past_the_automatic_ones(
+        self, drain, monkeypatch
+    ):
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        pq.enqueue("d1", "auto one")
+        pq.enqueue("d1", "auto two")
+        pq.enqueue("d1", "mine", person=True)
+        pq.enqueue("d1", "mine too", person=True)
+        pq.enqueue("d1", "auto three")
+        engage()
+        server._drain_one_queue("d1")
+        assert sent == ["mine"]
+        _settle(server)
+        server._drain_one_queue("d1")
+        assert sent == ["mine", "mine too"]
+        _settle(server)
+        for _ in range(3):
+            server._drain_one_queue("d1")
+            _settle(server)
+        assert sent == ["mine", "mine too"]  # the automatic ones wait
+        assert qd.gate_full_reason("d1") == LABEL
+        assert [i["text"] for i in pq.list_queue("d1")] == [
+            "auto one",
+            "auto two",
+            "auto three",
+        ]
+        ease()
+        for _ in range(5):
+            server._drain_one_queue("d1")
+            _settle(server)
+        assert sent == ["mine", "mine too", "auto one", "auto two", "auto three"]
+        assert pq.list_queue("d1") == []
+
+    def test_outside_a_pause_the_order_is_unchanged(self, drain, monkeypatch):
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        pq.enqueue("d1", "auto one")
+        pq.enqueue("d1", "mine", person=True)
+        pq.enqueue("d1", "auto two")
+        engage("low")
+        for _ in range(4):
+            server._drain_one_queue("d1")
+            _settle(server)
+        assert sent == ["auto one", "mine", "auto two"]
+
+    def test_a_continue_line_ahead_of_it_goes_first(self, drain, monkeypatch):
+        """The account switch parks its continue line (and summary) first in
+        the queue: the person's text must not land in a conversation that
+        has not been carried on yet."""
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        line = _continue_line()
+        pq.enqueue("d1", "auto one")
+        pq.enqueue("d1", line, index=0)
+        pq.enqueue("d1", "mine", person=True)
+        engage()
+        server._drain_one_queue("d1")
+        assert sent == [line]
+        _settle(server)
+        server._drain_one_queue("d1")
+        assert sent == [line, "mine"]
+        _settle(server)
+        server._drain_one_queue("d1")
+        assert sent == [line, "mine"]
+        ease()
+        server._drain_one_queue("d1")
+        assert sent == [line, "mine", "auto one"]
+
+    def test_a_continue_line_with_no_person_item_behind_it_waits(
+        self, drain, monkeypatch
+    ):
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        pq.enqueue("d1", _continue_line())
+        pq.enqueue("d1", "auto one")
+        engage()
+        server._drain_one_queue("d1")
+        assert sent == []
+
+    def test_a_parked_queue_or_a_switch_under_way_still_holds_it(
+        self, drain, monkeypatch
+    ):
+        """A worker order's park (``held``) and a switch whose continue line
+        is not typed yet hold the whole queue, a person's item too."""
+        server, sent = drain
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        pq.enqueue("d1", "auto one")
+        pq.enqueue("d1", "mine", person=True)
+        engage()
+        pq.set_flags("d1", held=True)
+        server._drain_one_queue("d1")
+        assert sent == []
+        pq.set_flags("d1", held=False)
+        monkeypatch.setattr(qd._limit_switch, "in_flight", lambda t: True)
+        server._drain_one_queue("d1")
+        assert sent == []
+        monkeypatch.setattr(qd._limit_switch, "in_flight", lambda t: False)
+        server._drain_one_queue("d1")
+        assert sent == ["mine"]
+
+    def test_the_send_route_queues_behind_an_automatic_item_and_goes_first(
+        self, client, drain, monkeypatch
+    ):
+        """``/send`` on an agent in a dialog queues the person's text at the
+        END (server: dialog_safe); in a pause the drain still sends it first."""
+        from backend.web import server
+
+        pq.enqueue("t1", "a route's step")
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "clarify")
+        monkeypatch.setattr(server, "_agent_activity_cached", lambda i, t: "clarify")
+        r = client.post(
+            "/api/instances/t1/send", json={"text": "mine", "dialog_safe": True}
+        )
+        assert r.json()["queued"] is True
+        assert [i["text"] for i in pq.list_queue("t1")] == ["a route's step", "mine"]
+        engage()
+        monkeypatch.setattr(server, "_agent_activity", lambda i, t: "idle")
+        server._QUEUE_STATE["t1"] = {
+            "armed": True,
+            "sent_at": 0.0,
+            "rebooted_at": 0.0,
+            "idle_since": 1.0,
+        }
+        try:
+            server._drain_one_queue("t1")
+            _server, drained = drain
+            assert drained == ["mine"]
+            assert [i["text"] for i in pq.list_queue("t1")] == ["a route's step"]
+        finally:
+            server._QUEUE_STATE.pop("t1", None)
+
+
+# --------------------------------------------------------------------------- #
+# Default A: the wait says how long it has waited, read when served
+# --------------------------------------------------------------------------- #
+class TestHowLongItWaited:
+    def test_the_label_counts_minutes_without_an_event(self):
+        engage()
+        t0 = time.time()
+        got, unsub = _bus()
+        try:
+            assert tp.hold("d1", "queue", t0) is True
+            assert tp.waiting("d1", t0 + 30)["label"] == LABEL
+            tp.hold("d1", "queue", t0 + 12 * 60)  # renewed as the drain does
+            w = tp.waiting("d1", t0 + 12 * 60 + 5)
+            assert w["label"] == LABEL + " · 12 min"
+            assert w["since"] == t0
+            tp.hold("d1", "queue", t0 + 65 * 60)
+            assert tp.waiting("d1", t0 + 65 * 60)["label"] == LABEL + " · 1 h 5 min"
+        finally:
+            unsub()
+        # One announcement for the whole wait, however long it shows.
+        assert [e["event"] for e in got if e["session"] == "d1"] == [tp.EVENT_PAUSED]
+
+    def test_the_status_serves_the_reason_and_the_raw_start(self):
+        engage()
+        st0 = tp.status()
+        since = st0["since"]
+        tp.hold("d1", "queue", since + 10)
+        st = tp.status(since + 20 * 60)
+        assert st["label"] == LABEL
+        assert st["reason"] == LABEL + " · 20 min"
+        assert st["waits_since"] == {}  # not renewed for 20 min: no longer shows
+        tp.hold("d1", "queue", since + 20 * 60)
+        assert tp.status(since + 20 * 60)["waits_since"] == {"d1": since + 10}
+
+    def test_the_cpu_hold_says_so_too(self):
+        from backend.web.core import cpu_level as C
+
+        C._reset_for_tests()
+        C.set_session_cpu_source(lambda: {"w1": 3.0})
+        try:
+            C._force("busy", since=1000.0)
+            now = 1000.0 + C.PAUSE_AFTER
+            assert tp.observe(now) is True
+            tp.hold("s1", "queue", now)
+            tp.hold("s1", "queue", now + 180)
+            assert tp.waiting("s1", now + 180)["label"] == "Waits for CPU · 3 min"
+            assert tp.status(now + 180)["reason"] == "Waits for CPU · 3 min"
+        finally:
+            C._reset_for_tests()
+
+    def test_it_reads_the_same_after_a_restart(self):
+        tp._force_level("critical")
+        t0 = time.time() - 900
+        tp.observe(t0)
+        assert tp.observe(t0 + tp.PAUSE_AFTER) is True
+        tp.hold("d1", "queue", t0 + tp.PAUSE_AFTER)
+        tp._reset_for_tests()  # a new process reads turn_pause.json
+        tp._force_level("critical")
+        got, unsub = _bus()
+        try:
+            now = time.time()
+            assert tp.observe(now) is True
+            assert tp.hold("d1", "queue", now) is True
+        finally:
+            unsub()
+        w = tp.waiting("d1", now)
+        assert w["since"] == t0 + tp.PAUSE_AFTER
+        assert w["label"] == LABEL + " · %d min" % ((now - w["since"]) // 60)
+        assert tp.status(now)["since"] == t0 + tp.PAUSE_AFTER
+        # It was announced before the restart: not again.
+        assert [e for e in got if e["event"] == tp.EVENT_PAUSED] == []
+
+    def test_the_row_and_the_queue_route_serve_it(self, client, monkeypatch):
+        from backend.web import server
+
+        pq.enqueue("t1", "automatic")
+        engage()
+        t0 = time.time() - 7 * 60
+        tp.hold("t1", "queue", t0)
+        tp.hold("t1", "queue")  # renewed now
+        row = server._queue_summary("t1", {"t1": pq.get_state("t1")})
+        assert row["waiting"] == LABEL + " · 7 min"
+        assert row["waits"] == "memory" and row["waits_since"] == t0
+        body = client.get("/api/instances/t1/queue").json()
+        assert body["waiting"] == LABEL + " · 7 min"
+        assert body["waits_since"] == t0
+
+
+# --------------------------------------------------------------------------- #
+# Item 7: nothing on the event loop waits for a reading
+# --------------------------------------------------------------------------- #
+SLOW = 0.8
+
+
+def _slow_reader(monkeypatch, level="critical"):
+    calls = []
+
+    def slow():
+        calls.append(time.time())
+        time.sleep(SLOW)
+        return {"level": level}
+
+    monkeypatch.setattr(tp, "_snapshot", slow)
+    return calls
+
+
+async def _ticks(stop: asyncio.Event, gaps: list) -> None:
+    last = time.monotonic()
+    while not stop.is_set():
+        await asyncio.sleep(0.01)
+        now = time.monotonic()
+        gaps.append(now - last)
+        last = now
+
+
+def _blocked_for(coro_fn) -> float:
+    """Run ``coro_fn()`` beside a 10 ms ticker → the longest the loop went
+    without ticking."""
+    gaps: list = []
+
+    async def main():
+        stop = asyncio.Event()
+        ticker = asyncio.create_task(_ticks(stop, gaps))
+        await asyncio.sleep(0.02)
+        try:
+            return await coro_fn()
+        finally:
+            stop.set()
+            await ticker
+
+    asyncio.run(main())
+    return max(gaps)
+
+
+class TestOffTheLoop:
+    def test_hold_on_the_loop_answers_from_the_last_reading(self, monkeypatch):
+        engage()  # last reading long ago: the next ask would read again
+        calls = _slow_reader(monkeypatch)
+
+        async def ask():
+            t = time.monotonic()
+            held = tp.hold("d1", "queue")
+            return held, time.monotonic() - t
+
+        held, took = asyncio.run(ask())
+        assert held is True and took < SLOW / 4
+        # The reading it skipped is taken on a thread of its own.
+        for _ in range(100):
+            if calls and tp._ST["checked"] and tp._ST["checked"] > time.time() - 5:
+                break
+            time.sleep(0.05)
+        assert calls
+
+    def test_autopilots_step_does_not_block_the_loop(self, monkeypatch, tmp_path):
+        from backend.web.core import autopilot as ap
+        from backend.web.core import autopilot_driver as driver
+
+        engage()
+        _slow_reader(monkeypatch)
+        rec = {"state": "running", "step": "agent", "step_since": 0.0}
+        snap = {"now": time.time(), "activity": "idle"}
+        monkeypatch.setattr(
+            driver, "_autopilot_observe", lambda t: (rec, object(), str(tmp_path), snap)
+        )
+        waits = []
+        monkeypatch.setattr(
+            driver, "_autopilot_wait", lambda *a: waits.append(a[3]["reason"])
+        )
+        monkeypatch.setattr(ap, "next_action", lambda r, s: ("commit", {}))
+        blocked = _blocked_for(lambda: driver._autopilot_step("d1"))
+        assert blocked < SLOW / 2
+        assert waits and waits[0].startswith(LABEL)  # read fresh, off the loop
+
+    def test_a_routes_pass_does_not_block_the_loop(self, monkeypatch):
+        from backend.web.core import flight_driver as fd
+
+        engage()
+        _slow_reader(monkeypatch)
+        monkeypatch.setattr(fd._flights, "_current", lambda f: f["steps"][0])
+
+        async def observe(view, now):
+            return {}
+
+        seen = []
+        monkeypatch.setattr(fd, "observe", observe)
+        monkeypatch.setattr(
+            fd._flights, "next_action", lambda v, o, n: {"action": "run"}
+        )
+        monkeypatch.setattr(fd, "_needs_effect", lambda a: False)
+        monkeypatch.setattr(
+            fd, "_apply_if_unchanged", lambda fid, f, a, now, i: seen.append(a)
+        )
+        f = dict(_flight(), cursor=0, repo_root="/r", branch="b", state="running")
+        blocked = _blocked_for(lambda: fd._step_member("f1", f, 0, time.time()))
+        assert blocked < SLOW / 2
+        assert seen and seen[0]["action"] == "wait"
+        assert seen[0]["note"].startswith(LABEL)
+
+    def test_the_cpu_level_and_its_sample_never_read_on_the_loop(self, monkeypatch):
+        from backend.web.core import cpu_level as C
+
+        C._reset_for_tests()
+        reads = []
+
+        def slow_snap():
+            reads.append(1)
+            time.sleep(SLOW)
+            return None
+
+        def slow_measure(srv=None):
+            reads.append(2)
+            time.sleep(SLOW)
+            return {}
+
+        monkeypatch.setattr(C, "_snapshot", slow_snap)
+        monkeypatch.setattr(C, "_measure", slow_measure)
+        monkeypatch.setattr(C, "_under_pytest", lambda: False)
+
+        async def ask():
+            t = time.monotonic()
+            C.read()
+            C.ours()
+            return time.monotonic() - t
+
+        try:
+            assert asyncio.run(ask()) < SLOW / 4
+            for _ in range(100):
+                if sorted(set(reads)) == [1, 2]:
+                    break
+                time.sleep(0.05)
+            assert sorted(set(reads)) == [1, 2]  # taken off the loop
+        finally:
+            time.sleep(SLOW + 0.2)  # let the background readings finish
+            C._reset_for_tests()

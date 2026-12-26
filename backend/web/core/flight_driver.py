@@ -3085,7 +3085,9 @@ async def _step_member(
     try:
         obs = await observe(view, now)
         action = _launch_verdict(view, obs, _flights.next_action(view, obs, now), now)
-        action = _memory_pause_verdict(view, obs, action, now)
+        # Off the loop: asking whether turns are paused may take a reading
+        # (memory, CPU, every session's process tree; core.turn_pause).
+        action = await asyncio.to_thread(_memory_pause_verdict, view, obs, action, now)
     except asyncio.CancelledError:
         raise
     except Exception as err:  # noqa: BLE001 — said on the stop, never only logged

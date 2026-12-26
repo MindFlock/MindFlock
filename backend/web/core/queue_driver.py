@@ -922,19 +922,68 @@ def wait_why(title: str) -> str:
     return ""
 
 
+def wait_since(title: str) -> Optional[float]:
+    """When ``title`` began waiting while ladder step 4 holds it
+    (core.turn_pause; kept across a restart), else None: the row's
+    ``queue.waits_since``, so a screen can count the wait by itself."""
+    paused = _turn_pause.waiting(title)
+    return float(paused["since"]) if paused else None
+
+
 #: title -> when ladder step 4 (core.turn_pause) began holding its queue;
 #: the drain announces the start and the end once each.
 _MEM_HOLD: Dict[str, float] = {}
 
 
+def _continue_line(item: dict) -> bool:
+    """A line MindFlock types to carry an interrupted conversation on (the
+    account switch's parked line with its summary, a revived or faulted
+    turn's "continue"; core.send_outcome.CONTINUE_LEAD): what comes after it
+    belongs to the conversation it carries on."""
+    return str(item.get("text") or "").startswith(_send_outcome.CONTINUE_LEAD)
+
+
+def _person_pick(title: str) -> Optional[dict]:
+    """While new turns are paused: the item a person's own queued ``/send``
+    (``person``) lets go now, or None when the queue holds none. That is the
+    first ``person`` item, past the automatic ones ahead of it, which keep
+    their order and go after the release, once each. A continue line ahead
+    of it goes first (one per settled turn, as always): the person's text
+    must not land in a conversation that has not been carried on yet."""
+    st = _prompt_queue.get_state(title)
+    if not st["enabled"]:
+        return None
+    items = st["items"]
+    at = next((i for i, it in enumerate(items) if it.get("person")), -1)
+    if at < 0:
+        return None
+    ahead = next((it for it in items[:at] if _continue_line(it)), None)
+    return ahead or items[at]
+
+
+def _next_to_send(title: str, now: float) -> Optional[dict]:
+    """The item the drain sends next: the head, except while new turns are
+    paused (core.turn_pause), when a person's queued item goes first
+    (:func:`_person_pick`). Outside a pause the order is the queue's."""
+    nxt = _prompt_queue.peek_next(title)
+    if nxt is None or nxt.get("person") or not _turn_pause.engaged(now):
+        return nxt
+    return _person_pick(title) or nxt
+
+
 def _memory_waits(title: str, now: float) -> bool:
     """Ladder step 4 (core.turn_pause): whether ``title``'s queue must wait
     for memory instead of starting the next turn by itself. A person's own
-    queued ``/send`` at the head (``person``) never waits: a person typing is
-    never held. The hold's start and end are announced once each
+    queued ``/send`` (``person``) never waits: a person typing is never
+    held. At the head it goes as always; further back, it goes past the
+    automatic items while the pause stands (:func:`_next_to_send` picks it).
+    The hold's start and end are announced once each
     (``session.queue_changed`` ``data.waiting`` "Waits for memory")."""
     nxt = _prompt_queue.peek_next(title)
     if nxt and nxt.get("person"):
+        _clear_memory_hold(title)
+        return False
+    if _turn_pause.engaged(now) and _person_pick(title) is not None:
         _clear_memory_hold(title)
         return False
     if not _turn_pause.hold(title, "queue", now):
@@ -1128,7 +1177,7 @@ def _drain_one_queue(title: str) -> None:
             or now - rec.get("sent_at", 0.0) < _QUEUE_SEND_COOLDOWN
         ):
             return
-        nxt = _prompt_queue.peek_next(title)
+        nxt = _next_to_send(title, now)
         if not nxt:
             return
         srv._send_escape_to_agent(name)  # single Esc to leave the limit menu
@@ -1267,10 +1316,11 @@ def _drain_one_queue(title: str) -> None:
             srv._emit_queue_changed(title)
         return
     # Ladder step 4 (core.turn_pause): its turn is over and memory stays
-    # critical — the next prompt waits, in place, until memory eases.
+    # critical — the next prompt waits, in place, until memory eases; a
+    # person's own queued prompt goes past the automatic ones meanwhile.
     if _memory_waits(title, now):
         return
-    _send_queued_item(title, name, nxt, rec, now)
+    _send_queued_item(title, name, _next_to_send(title, now) or nxt, rec, now)
 
 
 def _ready_for_prompt(inst, name: str, rec: dict, now: float) -> bool:

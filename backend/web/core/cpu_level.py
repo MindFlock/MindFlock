@@ -31,7 +31,9 @@ module never measures the machine a second way):
 compiling or running tests for minutes on purpose would raise):
 
 * step 1, automatic starts wait ("Waits for CPU"): busy for
-  :data:`STARTS_WAIT_AFTER` s (30 s, as memory's step 1);
+  :data:`STARTS_WAIT_AFTER` s (30 s, as memory's step 1), at most
+  :data:`PAUSE_MAX` s per busy stretch (core.turn_pause.cpu_starts_hold, the
+  turn pause's own clock): then they go on, spaced and capped as always;
 * step 2, idle sessions sleep: NEVER for CPU (sleeping an idle session frees
   memory, not CPU);
 * step 3, propose moving one session to an opted-in device: busy for
@@ -61,6 +63,9 @@ level is busy. Tests replace it with :func:`set_session_cpu_source`.
 
 Under pytest the level is ``unknown`` unless a test forces one
 (:func:`_force`) or passes a reading: a test never reads the real load.
+On the event loop nothing here reads the machine: :func:`read` answers from
+the last reading and :func:`sample` from the last sample, and the new one
+is taken on a thread of its own (core.loop_guard).
 Stdlib only at import. Never raises out of a public call.
 """
 
@@ -70,6 +75,8 @@ import os
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
+
+from backend.web.core import loop_guard as _loop_guard
 
 __all__ = [
     "EVENT",
@@ -349,6 +356,15 @@ def read(now: Optional[float] = None) -> dict:
         checked = _ST["checked"]
         if checked is not None and 0 <= now - float(checked) < OBSERVE_EVERY:
             return _public_locked()
+        if _loop_guard.on_loop() and _FORCED.get("level") is None:
+            # Never a reading on the event loop: the last one, and the next
+            # on a thread (a forced test reading costs nothing).
+            out = _public_locked()
+        else:
+            out = None
+    if out is not None:
+        _loop_guard.soon("cpu-level", lambda: observe(now))
+        return out
     return observe(now)
 
 
@@ -375,11 +391,19 @@ def busy_for(now: Optional[float] = None) -> float:
 def starts_wait(now: Optional[float] = None) -> str:
     """Step 1: the reason an automatic start waits for CPU ("Waits for CPU:
     …"), or "" when it need not (busy for less than
-    :data:`STARTS_WAIT_AFTER`, ok, or unknown)."""
+    :data:`STARTS_WAIT_AFTER`, ok, or unknown; or the CPU has held starts
+    for :data:`PAUSE_MAX` s in this busy stretch already:
+    core.turn_pause.cpu_starts_hold)."""
     try:
         now = time.time() if now is None else float(now)
-        held = busy_for(now)
-        if held < STARTS_WAIT_AFTER:
+        r = read(now)
+        busy = r.get("level") == "busy" and r.get("since") is not None
+        held = max(0.0, now - float(r["since"])) if busy else 0.0
+        from backend.web.core import turn_pause as _tp
+
+        if not _tp.cpu_starts_hold(
+            held >= STARTS_WAIT_AFTER, busy, r.get("since"), now
+        ):
             return ""
         with _LOCK:
             why = _ST["why"]
@@ -413,6 +437,13 @@ def status(now: Optional[float] = None) -> dict:
             "candidate_min_cores": CANDIDATE_MIN_CORES,
         }
         out["ours"] = ours(now, fresh=False)
+        # Step 1's 10 minutes (core.turn_pause.starts_status).
+        try:
+            from backend.web.core import turn_pause as _tp
+
+            out["starts"] = _tp.starts_status(now)
+        except Exception:  # noqa: BLE001
+            out["starts"] = {"since": None, "spent": False}
         with _LOCK:
             use = sorted(_USE.items(), key=lambda kv: -kv[1])[:5]
         out["sessions"] = [{"title": t, "cores": round(c, 2)} for t, c in use]
@@ -508,6 +539,10 @@ def sample(now: Optional[float] = None, srv: Any = None) -> Dict[str, float]:
     previous one (a session's first sample only primes). Never raises."""
     now = time.time() if now is None else float(now)
     fn = _SOURCE.get("fn")
+    if fn is None and _loop_guard.on_loop():
+        # Walking every session's process tree never runs on the event loop.
+        _loop_guard.soon("cpu-sample", lambda: sample(now, srv))
+        return session_cpu()
     with _LOCK:
         _SAMPLED["at"] = now
     try:

@@ -957,7 +957,18 @@ by itself. A person typing into a session is never held.
 - **What never waits:** whatever a person sends. `/send` types into the
   agent as always, and a `/send` that had to be queued (the agent was
   asleep, in a dialog or held) is marked `person` in the queue and goes in
-  at the next idle even while the rest of the queue waits. **Send now** on
+  at the next idle even while the rest of the queue waits: while turns are
+  paused the drain sends the **first `person` item, past the automatic
+  ones ahead of it**, one per settled turn; those keep their order and go
+  after the release, once each. Outside a pause the queue's order is
+  unchanged. Two things still go before it: a **continue line** ahead of it
+  (a line MindFlock types to carry an interrupted conversation on, such as
+  the account switch's parked line with its summary, or a revived turn's
+  "continue": text that starts with MindFlock's note) is sent first, so the
+  person's text never lands in a conversation that has not been carried on;
+  and whatever holds the whole queue holds it too (a worker order's park, a
+  switch whose continue line is not typed yet, a move between devices, an
+  orchestrator waiting on its workers, a person at the keys). **Send now** on
   any queued prompt sends it.
 - **A session at its usage limit as well.** It keeps waiting at its limit
   (the row's countdown). No account switch starts or goes on while turns are
@@ -967,13 +978,20 @@ by itself. A person typing into a session is never held.
   minutes gives the line up, as it always does after 10 minutes: the
   session then sits on the new account, and its queue goes on.)
 - **What you see.** A session that waits shows "Waits for memory" (or
-  "Waits for CPU"): the row's `queue.waiting` and `queue.waits` ("memory"
-  or "cpu"), one `session.queue_changed` when it starts waiting and one when
-  it stops; a route's stop says "Waits for CPU: …" with `detail.waits:
-  "cpu"`. `GET /api/system/memory` → `gate.turns` (and `GET
+  "Waits for CPU"), and from the first minute on how long it has waited:
+  "Waits for memory · 12 min", "Waits for CPU · 1 h 5 min". A memory pause
+  has no time limit, so the wait says how long it has lasted instead. The
+  row's `queue.waiting` carries those words, `queue.waits` the cause
+  ("memory" or "cpu") and `queue.waits_since` when the session began to
+  wait (epoch seconds), so a screen can count on by itself. The minutes are
+  worked out each time the row is served: there is one
+  `session.queue_changed` when it starts waiting and one when it stops,
+  never one a minute. A route's stop says "Waits for CPU: …" with
+  `detail.waits: "cpu"`. `GET /api/system/memory` → `gate.turns` (and `GET
   /api/launch-gate` → `turns`) has `{paused, since, critical_since, level,
-  cpu, cause, causes, label, waiting}`. The screen for it is another
-  ticket's.
+  cpu, cause, causes, label, reason, waiting, waits_since}`: `reason` is the
+  label with how long the pause has stood, `since` its raw start,
+  `waits_since` `{title: epoch}`. The screen for it is another ticket's.
 - **When it ends.** A memory pause at the first reading that is not
   critical; a CPU pause at the first reading that is not busy, or after
   its 10 minutes. Everything
@@ -986,9 +1004,13 @@ by itself. A person typing into a session is never held.
   `system.turns_paused`; the memory episode counts them ("paused new turns
   in 2 sessions").
 - **Restarts.** `turn_pause.json` under the MindFlock home keeps when the
-  standing pause began. A server that starts while it stands and still reads
-  critical keeps the pause at once, so no queue drains into a critical
-  machine during a new 2-minute count; any other first reading ends it.
+  standing pause began, when each waiting session began to wait (so "· 12
+  min" reads the same after a restart, and the session is not announced
+  again) and the CPU clocks (a CPU pause's 10 minutes, and whether this
+  busy stretch already spent them; the same for starts, below). A server
+  that starts while it stands and still reads critical (or busy, for CPU)
+  keeps the pause at once, so no queue drains into a critical machine
+  during a new 2-minute count; any other first reading ends it.
   The queues, mailboxes, routes and autopilot records are the stores they
   always were, so a restart loses nothing, and what waited is sent once.
 - **Not yet:** a setting to turn step 4 off (SPEC's "4 Pause new turns
@@ -1025,7 +1047,7 @@ the first reading that is not busy:
 
 | Step | For CPU |
 |---|---|
-| 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits |
+| 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits. At most 10 min (`PAUSE_MAX`) from the first start it held in a busy stretch: then starts go on and the CPU holds none again until it has read not busy. The launch gate's cap, budget and spacing still pace them, so the release does not launch everything at once, and a start held for memory waits as before. The clock is the turn pause's own (`turn_pause.cpu_starts_hold`, kept in `turn_pause.json` across a restart; `gate.cpu.starts`: `{since, waited_s, max_s, spent}`) |
 | 2 Idle sessions sleep | **never for CPU**: an idle session uses no CPU, and sleeping it frees memory, not CPU. The shield sheds only on memory, and the sleep sweep's shorter wait is for low memory only |
 | 3 Move a session | busy for 3 min (`placement_offload.SUSTAIN`) **and** MindFlock's sessions are a meaningful part of the load (below): one proposal (or one move, when moving is on) for the movable session that used the most CPU, measured over its whole process tree since the last look (`cpu_level.sample`; fair-share's rate where it has one). A session is a candidate only when measured at half a core or more (`CANDIDATE_MIN_CORES`); one not measured never is. Once you say no to a CPU proposal, no other is made for CPU until the episode ends. The never-move rules and the target rules hold as for memory, so a person with one device, or no device that takes sessions, never gets a proposal |
 | 4 Pause new turns | busy for 5 min, 2 min after step 3 last started a move, **and** MindFlock's sessions are a meaningful part of the load; at most 10 min (`PAUSE_MAX`), then not again until the CPU has read not busy: see "Pause new turns". A person typing is never held |
@@ -1048,7 +1070,16 @@ constants in `cpu_level.py` (`PSI_BUSY`, `PSI_CLEAR`, `LOAD_SUSTAIN`,
 `STARTS_WAIT_AFTER`, `PAUSE_AFTER`, `PAUSE_MAX`, `CANDIDATE_MIN_CORES`,
 `OURS_MIN_CORES`, `OURS_MIN_SHARE`) and `placement_offload.SUSTAIN`; none
 is a setting yet. A restart counts busy again from its first reading (only a
-standing pause is kept, in `turn_pause.json`).
+standing pause and the two 10-minute clocks are kept, in `turn_pause.json`).
+
+**Nothing on the event loop waits for a reading.** Reading the levels can
+wait on `/proc`, a file or every session's process tree. A caller on the
+server's event loop gets the last reading at once and the next one is taken
+on a thread (`core.loop_guard`): `turn_pause.engaged`/`hold`,
+`cpu_level.read` and `cpu_level.sample`. The loop's own callers (a route's
+pass, autopilot's step, accepting or dismissing a proposal, a ticket's
+start, the ticket pipeline's memory wait) ask through `asyncio.to_thread`,
+so they still get a fresh reading.
 
 ### One notice per memory episode
 
