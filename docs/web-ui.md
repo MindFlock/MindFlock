@@ -190,10 +190,13 @@ computers › When this computer runs short › **Move them to** changes it.
 - **Move a running session:** Tile ⋯ › **Move to ›** a computer, or drag its
   row onto a computer in the sidebar. It goes at its next pause, between
   turns: its row says "To mac-mini at its next pause · Cancel". Its branch and its
-  uncommitted changes travel with it. Settings › Your computers › **What
+  uncommitted changes travel with it; files that look like secrets (`.env`,
+  keys) stay here. Settings › Your computers › **What
   moved, and why** has **Bring back** on each move. **Never move this one**,
   at the foot of the Move to menu, pins a session where it is.
-- From a terminal: `mindflock send NAME COMPUTER`.
+- From a terminal, `mindflock send NAME COMPUTER` is the older way: it starts
+  a new session there on the pushed branch, from committed work only
+  ([devices.md](devices.md#moving-work-between-your-computers)).
 
 A session on a route moves only when its route is not at a running stop.
 Pause the route first (Tile ⋯ › Route › Pause the route).
