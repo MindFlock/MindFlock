@@ -16,13 +16,17 @@
  * mobile-flock.js (window.MindFlockFlock).
  *
  * Where the next tickets attach:
- *   T-091 (the stack)  sets window.MindFlockStack = { open(cardId?) }: Go
- *                      through them and the need-you pill open it. Until
- *                      then both open the Needs you list (hooks.needs).
+ *   T-091 (the stack)  mobile-stack.js sets window.MindFlockStack = { open,
+ *                      close, isOpen }: Go through them and the need-you pill
+ *                      open it (without it both open the Needs you list,
+ *                      hooks.needs); while it is open the pill is lit and a
+ *                      second tap closes it.
  *   T-092 (session)    the session page; agentLogo() below is the logo with
  *                      its grey fallback, for the card and session heads.
  *   T-168 (parity)     ⋯ More is mobile.js flockMenu; hooks.menu opens it.
- *   T-173 (one count)  needsYouCount() is the one place the number is read.
+ *   T-173 (one count)  needsYouCount() is the one place the number is read;
+ *                      the pill, the block and the back badge (mobile.js)
+ *                      print it and nothing the page counts itself.
  *
  * Strings from a session, an agent or a branch only ever go in as text
  * (textContent, attributes), never as markup. */
@@ -45,6 +49,23 @@ var MindFlockHome = (function () {
     "st-review": '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
     "st-waiting": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     "st-working": '<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><circle class="i-turn" cx="12" cy="12" r="8" stroke-dasharray="2.6 3.68"/>',
+    "chev-d": '<path d="M6 9.5l6 6 6-6"/>',
+    "external": '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4"/>',
+    "k-account": '<circle cx="9" cy="8.5" r="3"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M3.5 19c.5-3.3 2.7-5 5.5-5s5 1.7 5.5 5M16 14c2.6 0 4.2 1.5 4.6 4.5"/>',
+    "k-failed": '<path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M12 7.5V13"/><circle cx="12" cy="16.2" r="1" fill="currentColor" stroke="none"/>',
+    "k-followup": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.2 15.2l5.3 5.3M8 9.3h5M8 11.8h3.5"/>',
+    "k-move": '<rect x="3" y="5" width="11" height="8" rx="1.5"/><path d="M6 17h5M15 15h6M18.5 12.5L21 15l-2.5 2.5"/>',
+    "k-paused": '<rect x="7" y="6" width="3.6" height="12" rx="1.2"/><rect x="13.4" y="6" width="3.6" height="12" rx="1.2"/>',
+    "k-permission": '<path d="M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6z"/><circle cx="12" cy="10.5" r="1.6"/><path d="M12 12.1v3.4"/>',
+    "k-plan": '<path d="M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20"/>',
+    "k-question": '<path d="M4 5.5h16v10H10l-4.5 4v-4H4z"/><path d="M10 9a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.5"/><circle cx="12" cy="13.9" r=".9" fill="currentColor" stroke="none"/>',
+    "k-review": '<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
+    "k-ship": '<circle cx="6.5" cy="5.5" r="2"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="18.5" r="2"/><path d="M6.5 7.5v9M17.5 16.5v-7A2.5 2.5 0 0 0 15 7h-4M12.5 4.5L10 7l2.5 2.5"/>',
+    "k-stop": '<path d="M8 13V6.5a1.3 1.3 0 0 1 2.6 0V12M10.6 11V5a1.3 1.3 0 0 1 2.6 0v6M13.2 11V6a1.3 1.3 0 0 1 2.6 0v6.5M15.8 9.5a1.3 1.3 0 0 1 2.6 0V14c0 4-2.7 6.5-6.2 6.5-2.6 0-4.3-1.3-5.6-3.4L4.5 14c-.7-1.1.6-2.4 1.7-1.6L8 14"/>',
+    "merge": '<circle cx="6.5" cy="5.5" r="2"/><circle cx="6.5" cy="18.5" r="2"/><circle cx="17.5" cy="13" r="2"/><path d="M6.5 7.5v9M6.5 8c0 3.5 4 5 9 5"/>',
+    "push": '<path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14"/>',
+    "send-back": '<path d="M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1"/>',
+    "x": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   };
   // sprite:end
 
@@ -62,6 +83,17 @@ var MindFlockHome = (function () {
   // The four groups of that count, by band (blocked, trouble, to_check, yours).
   function needsYouGroups(body) {
     return (body && body.counts) || {};
+  }
+  // Those groups in the server's own words, "5 waiting · 3 stopped · 3 to
+  // check" (GET /api/decisions `parts`); an older server sends only counts.
+  function needsYouParts(body) {
+    if (body && typeof body.parts === "string") return body.parts;
+    return FL ? FL.groupsLine(needsYouGroups(body)) : "";
+  }
+  // T-091's stack is on screen.
+  function stackOpen() {
+    var S = typeof window !== "undefined" ? window.MindFlockStack : null;
+    return !!(S && typeof S.isOpen === "function" && S.isOpen());
   }
 
   // ---- small parts ----------------------------------------------------------
@@ -149,9 +181,7 @@ var MindFlockHome = (function () {
         H.decisionsBusy = false;
         H.decisionsAt = Date.now();
         if (!body) return;
-        var was = H.decisions ? [needsYouCount(H.decisions), JSON.stringify(needsYouGroups(H.decisions)), firstKey(H.decisions)].join("|") : "";
-        H.decisions = body;
-        if ([needsYouCount(body), JSON.stringify(needsYouGroups(body)), firstKey(body)].join("|") !== was) hook("changed")();
+        take(body);
       });
     }
     if (!H.usageBusy && (force || now - H.usageAt > USAGE_MS)) {
@@ -171,6 +201,16 @@ var MindFlockHome = (function () {
   function read(url, done) {
     fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(done);
   }
+  // A fresh answer of GET /api/decisions (this file's read, or the stack's):
+  // the Home paints again when its count, groups or first card moved.
+  function take(body) {
+    if (!body || typeof body !== "object") return;
+    var was = H.decisions ? [needsYouCount(H.decisions), needsYouParts(H.decisions), firstKey(H.decisions)].join("|") : "";
+    H.decisions = body;
+    H.decisionsAt = Date.now();
+    if ([needsYouCount(body), needsYouParts(body), firstKey(body)].join("|") !== was) hook("changed")();
+  }
+  function decisions() { return H.decisions; }
   function firstKey(body) {
     var c = body && body.cards && body.cards[0];
     return c ? String(c.id || "") + ":" + String(c.headline || "") : "";
@@ -185,6 +225,7 @@ var MindFlockHome = (function () {
       window.MindFlockStack.open();
       return;
     }
+    if (stackOpen() && typeof window.MindFlockStack.close === "function") window.MindFlockStack.close();
     H.view = view === "needs" || view === "routes" ? view : "home";
     H.sig = "";
     if (H.model) paint(H.model, true);
@@ -196,7 +237,6 @@ var MindFlockHome = (function () {
   // m (mobile.js): {
   //   loaded: bool       the session list has come
   //   settling: bool     the first scan is not in yet (show the skeleton)
-  //   localNeed: n       the page's own count, until the server's comes
   //   rows: [row]        every session in attention order:
   //     { title, group: "needs" | "working" | "waiting" | "quiet", state (FL.stateOf id),
   //       detail, line, dots: [..], route: "Docs review · stop 2 of 5: Push" | "" }
@@ -205,15 +245,16 @@ var MindFlockHome = (function () {
   function paint(m, force) {
     if (!H.els || !m) return;
     H.model = m;
-    var serverNeed = needsYouCount(H.decisions);
-    var need = serverNeed == null ? m.localNeed || 0 : serverNeed;
+    // The server's one count, or null until it has answered: the page never
+    // shows a number of its own.
+    var need = needsYouCount(H.decisions);
     var rows = m.rows || [];
     var working = rows.filter(function (r) { return r.group === "working"; });
     var waiting = rows.filter(function (r) { return r.group === "waiting"; });
     var quiet = rows.filter(function (r) { return r.group === "quiet"; });
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
-    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouGroups(H.decisions), firstKey(H.decisions), rows, m.needsSig || ""]);
+    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || ""]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -221,6 +262,7 @@ var MindFlockHome = (function () {
     if (!m.loaded || m.settling) { skeleton(list); return; }
     if (H.view === "needs") { paintNeeds(list, need); return; }
     if (H.view === "routes") { paintRoutes(list, routes); return; }
+    if (!rows.length && need == null) { skeleton(list); return; }
     if (!rows.length && !need) { list.appendChild(hook("empty")() || el("p", "v1-empty", "No sessions yet")); return; }
     list.appendChild(block(need, working.length));
     group(list, "Working" /*w:state.working*/, working);
@@ -232,13 +274,14 @@ var MindFlockHome = (function () {
     var loopEl = H.els.loop, statusEl = H.els.status;
     if (loopEl && FL) {
       var pills = FL.loop({ incoming: incoming, routes: routes, need: need });
-      var sig = JSON.stringify(pills) + H.view;
+      var lit = stackOpen() ? "needs" : H.view;
+      var sig = JSON.stringify(pills) + lit;
       if (loopEl.getAttribute("data-sig") !== sig) {
         loopEl.setAttribute("data-sig", sig);
         loopEl.textContent = "";
         pills.forEach(function (p, k) {
           if (k) { var sep = el("span", "v1-sep"); sep.appendChild(icon("chev-r", 12)); loopEl.appendChild(sep); }
-          var b = el("button", "v1-pill" + (p.hot ? " v1-hot" : "") + (H.view === p.key ? " v1-on" : ""));
+          var b = el("button", "v1-pill" + (p.hot ? " v1-hot" : "") + (lit === p.key ? " v1-on" : ""));
           b.type = "button";
           b.setAttribute("data-pill", p.key);
           if (p.n != null) {
@@ -246,7 +289,7 @@ var MindFlockHome = (function () {
             b.appendChild(document.createTextNode(" " + p.text.replace(/^\d+ /, "")));
           } else b.textContent = p.text;
           b.setAttribute("aria-label", p.text + ": open the list");
-          b.addEventListener("click", function () { show(H.view === p.key ? "home" : p.key); });
+          b.addEventListener("click", function () { show((stackOpen() ? "needs" : H.view) === p.key ? "home" : p.key); });
           loopEl.appendChild(b);
         });
       }
@@ -261,6 +304,12 @@ var MindFlockHome = (function () {
   function block(need, working) {
     var box = el("section", "v1-block");
     box.setAttribute("aria-label", "Needs you");
+    if (need == null) {
+      // The server has not answered yet: no number until it does.
+      box.classList.add("v1-ghost");
+      box.setAttribute("aria-busy", "true");
+      return box;
+    }
     if (!need) {
       box.classList.add("v1-clear");
       box.appendChild(el("h2", "v1-block-count", "Nothing needs you"));
@@ -268,7 +317,7 @@ var MindFlockHome = (function () {
       return box;
     }
     box.appendChild(el("h2", "v1-block-count", need + (need === 1 ? " needs you" : " need you")));
-    var g = FL ? FL.groupsLine(needsYouGroups(H.decisions)) : "";
+    var g = needsYouParts(H.decisions);
     if (g) box.appendChild(el("p", "v1-block-groups", g));
     var first = H.decisions && H.decisions.cards && H.decisions.cards[0];
     var fl = first && FL ? FL.firstLine(first, hook("name")) : "";
@@ -376,8 +425,10 @@ var MindFlockHome = (function () {
   }
 
   return {
-    mount: mount, paint: paint, refresh: refresh, show: show, view: view,
-    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, icon: icon, agentLogo: agentLogo, GLYPHS: GLYPHS,
+    mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions,
+    redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
+    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts,
+    icon: icon, agentLogo: agentLogo, el: el, GLYPHS: GLYPHS,
   };
 })();
 
