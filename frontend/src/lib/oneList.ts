@@ -66,6 +66,8 @@ export interface ServerCard {
   extras?: Array<{ label: string; op: string; key?: string; outward?: boolean }>;
   /** A card to check: the whole review (SPEC §6.1.1, backend core.carry). */
   review?: ServerReview | null;
+  /** A plan waiting for a go: the plan itself (backend core.plan_card). */
+  plan?: import("../api/types").DialogPlan | null;
 }
 
 /** One check that ran for the work: passed, failed, or not known / still

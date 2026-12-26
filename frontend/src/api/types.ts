@@ -821,6 +821,36 @@ export interface Dialog {
   cursor?: string | null;
   /** kind "select", multi: the prompt's own button ("Next" / "Submit"). */
   button?: string | null;
+  /** A plan waiting for a go (core/plan_card.py): the plan itself and the
+   * agent's own ways to start, read from the prompt's words. */
+  plan?: DialogPlan;
+}
+
+/** One way a plan prompt can be answered: `manual` (starts, asks before each
+ * edit), `start` (a plain Yes), `auto` (edits without asking), `bypass`
+ * (asks nothing at all), `keep` (keep planning), `tell` (typed words) and
+ * `typed` (typed words that also start it). `fresh`: it also clears the
+ * planning talk. */
+export interface DialogPlanChoice {
+  key: string;
+  keys?: string[];
+  label: string;
+  role: "manual" | "start" | "auto" | "bypass" | "keep" | "tell" | "typed";
+  fresh: boolean;
+}
+
+/** The plan on a plan prompt. `source`: "agent" (its own copy, from its
+ * tool feed), "screen" (read off its screen) or null (`found` false: it
+ * could not be read). `cut`: only its start was kept. */
+export interface DialogPlan {
+  text: string;
+  title: string;
+  source: "agent" | "screen" | null;
+  found: boolean;
+  cut: boolean;
+  choices: DialogPlanChoice[];
+  /** What the card says about where it came from (server cards only). */
+  note?: string;
 }
 
 /** One member of a session's family as `GET …/thread` returns it. */

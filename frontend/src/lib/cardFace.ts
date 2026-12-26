@@ -42,6 +42,7 @@ import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordK
 import { agentCheckButton, CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
 import type { ServerReview } from "./oneList";
+import { planFace } from "./planPrompt";
 
 // --- The words -------------------------------------------------------------------
 
@@ -199,6 +200,7 @@ const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its te
 const DIFF: FaceButton = { label: EXTRA_WORDS.openDiff, effect: "Shows what it changed", key: "D", run: { do: "diff" } };
 const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
   permission: "attention",
+  plan_prompt: "attention",
   choice: "attention",
   question: "attention",
   ship: "attention",
@@ -439,6 +441,8 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
   }
 
   switch (card.kind) {
+    case "plan_prompt":
+      return planFace(card, face, { noteNo: (l, e, a) => noteNo(card, l, e, a), after: [...diffIf, ...openIf], open: openIf[0] || null });
     case "permission": {
       const options = card.prep.options || [];
       if (card.prep.command) face.lookAt = { text: card.prep.command, code: true };

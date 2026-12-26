@@ -533,7 +533,7 @@ function Deck({
   }, [done.size]);
 
   // The top card's prompt is read again now and then: it may have changed.
-  const topTitle = top && (top.kind === "permission" || top.kind === "choice") ? top.title : "";
+  const topTitle = top && (top.kind === "permission" || top.kind === "choice" || top.kind === "plan_prompt") ? top.title : "";
   useEffect(() => {
     if (!topTitle) return;
     const sig = sigs.find(([t]) => t === topTitle)?.[1];
