@@ -166,8 +166,8 @@ def test_b_an_outward_yes_has_no_plain_y(fleet, surface, kind):
                 assert kbd == ["⇧Y"], (t, kbd)
             card.focus()
             # A card takes no answer for 500 ms after it shows or changes
-            # (askGuard.ts ANSWER_GUARD_MS); a key before that is dropped
-            # without a word, so press again until the card answers.
+            # (askGuard.ts ANSWER_GUARD_MS); a key before that is not taken
+            # (the card's buttons dim), so press again until it answers.
             said = card.locator("p.dc-said")
             for i in range(4):
                 time.sleep(0.6)
@@ -439,22 +439,36 @@ def test_e_an_unknown_name_sends_nothing(fleet, surface, kind):
     page.keyboard.press("Escape")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T-176 is not built: New reads only the first @name (frontend/src/components/"
-    "dialogs/newSession/startWords.ts addressed()); SPEC §8.4.1 wants 'Send to 2 sessions'",
-)
 def test_e_two_names_send_to_both(fleet, surface):
-    """P19e: "@api-auth @worker-ui …" goes to both, says so, and starts none."""
+    """P19e (T-176): "@api-auth @worker-ui …" says it goes to both, one wrong
+    name holds the send for all of them, and Enter sends the words (the names
+    taken off) to each and starts none."""
+    titles = {r["title"] for r in fleet.rows()}
+    sent_before = len(fleet.get("/api/router").get("items") or [])
     page = surface("desk", "")
     box = _new(page)
+    box.type("@api-auth @worker-uix use the new error format")
+    expect(page.locator("#new-sendto")).to_contain_text(
+        "No session is called @worker-uix", timeout=1_500
+    )
+    start = page.locator("#new-describe-start")
+    expect(start).to_be_disabled()
+    box.fill("")
     box.type("@api-auth @worker-ui use the new error format")
     expect(page.locator("#new-sendto")).to_contain_text(
         "Goes to api-auth and worker-ui", timeout=1_500
     )
-    expect(page.locator("#new-describe-start")).to_contain_text(
-        "Send to 2 sessions", timeout=500
-    )
+    expect(start).to_contain_text("Send to 2 sessions", timeout=500)
+    box.press("Enter")
+    # Both at once: each send waits (about 5 s here) for its session to take it.
+    expect(
+        page.locator(".ui-toast").filter(has_text="2 of 2 sessions got it")
+    ).to_be_visible(timeout=12_000)
+    expect(box).to_be_hidden()
+    items = (fleet.get("/api/router").get("items") or [])[sent_before:]
+    assert sorted(i["target"] for i in items) == ["api-auth", "worker-ui"], items
+    assert {i["text"] for i in items} == {"use the new error format"}, items
+    assert {r["title"] for r in fleet.rows()} == titles
 
 
 # --------------------------------------------------------------------------- #
@@ -806,12 +820,6 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     expect(narrow.locator("aside.corner-card")).to_have_count(0)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fault: with every ask on screen there is no corner card, and Alt+A opens the "
-    "old ask pop-up as a modal with focus on 'Sure, just this once' (Enter answers Yes); "
-    "SPEC §6.6.1: an ask never takes focus",
-)
 def test_k_alt_a_with_no_corner_card_puts_no_yes_under_the_keyboard(fleet, surface):
     """SPEC §6.6.1 / F1: Alt+A goes to the corner card; with no corner card
     it must not move the keyboard onto a Yes button in a pop-up."""
@@ -820,21 +828,30 @@ def test_k_alt_a_with_no_corner_card_puts_no_yes_under_the_keyboard(fleet, surfa
     # The test before chose 1 pane, and the choice is kept: 6 panes put every
     # ask of this fleet on screen (Auto's 4 may show the lead, not its worker).
     page.locator("#panes-btn").click()
+    # "6" then "small panes" with no space between: not \b.
     page.locator("[role^=menuitem]").filter(
-        has_text=re.compile(r"^\s*6\b")
+        has_text=re.compile(r"^\s*6(?!\d)")
     ).first.click()
     expect(page.locator("section.pane:not(.missing-pane)")).to_have_count(
         6, timeout=10_000
     )
     time.sleep(0.6)
     if page.locator("aside.corner-card").count():
-        pytest.skip("a corner card is up: this check needs every ask on screen")
+        # An ask is still off screen: Needs you, where no corner card is
+        # ever up (SPEC §6.6.1), is the other place with none.
+        _hash(page, "#needs-you")
+        expect(page.locator("#decisions-view")).to_be_visible(timeout=10_000)
+        time.sleep(0.6)
+    expect(page.locator("aside.corner-card")).to_have_count(0)
+    where = "() => (document.activeElement.className || '') + ' ' + (document.activeElement.innerText || '')"
+    before = page.evaluate(where)
     page.keyboard.press("Alt+a")
     time.sleep(0.5)
-    focus = page.evaluate(
-        "() => (document.activeElement.className || '') + ' ' + (document.activeElement.innerText || '')"
-    )
-    assert "yes" not in focus.lower() and "just this once" not in focus.lower(), focus
+    focus = page.evaluate(where)
+    assert focus == before, (before, focus)
+    assert "just this once" not in focus.lower(), focus
+    # SPEC §14.2: Alt+A goes to the corner card; with none it opens no pop-up.
+    expect(page.locator("#ask-dialog")).to_have_count(0)
 
 
 # --------------------------------------------------------------------------- #

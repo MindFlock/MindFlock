@@ -12,7 +12,11 @@
  *     start.
  *  2. GUARD. For ANSWER_GUARD_MS after a card appears or changes, no answer
  *     is taken — by key or by click: nobody has read it yet, and a press on
- *     its way was meant for what was there before. */
+ *     its way was meant for what was there before. A key dropped this way
+ *     is never held for later (it would land on the new card, the very
+ *     thing the guard stops, and a Yes can send work out): instead the
+ *     card's buttons dim for the rest of the guard (`notYet`), so the
+ *     person sees the press was not taken. No pop-up, no sound. */
 
 /** How long after a card appeared or changed an answer is ignored (ms). */
 export const ANSWER_GUARD_MS = 500;
@@ -26,6 +30,33 @@ export function guarded(shownAt: number, now: number = Date.now()): boolean {
 /** May a key answer the card? Only an armed card, past its guard. */
 export function keysLive(armed: boolean, shownAt: number, now: number = Date.now()): boolean {
   return armed && !guarded(shownAt, now);
+}
+
+/** The shortest the "not taken yet" sign shows, so it can be seen (ms). */
+export const NOT_YET_MIN_MS = 200;
+
+/** How long the sign shows for a press at `now` on a card shown at
+ * `shownAt`: the rest of the guard, and at least NOT_YET_MIN_MS. */
+export function notYetFor(shownAt: number, now: number = Date.now()): number {
+  return Math.max(NOT_YET_MIN_MS, shownAt ? ANSWER_GUARD_MS - (now - shownAt) : ANSWER_GUARD_MS);
+}
+
+const notYetTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+
+/** The guard dropped a key meant for the card `el`: its buttons dim
+ * (`[data-not-yet]`, styles/system.css) until the card takes answers. */
+export function notYet(el: Element | null | undefined, shownAt: number, now: number = Date.now()): void {
+  if (!el) return;
+  el.setAttribute("data-not-yet", "");
+  const was = notYetTimers.get(el);
+  if (was) clearTimeout(was);
+  notYetTimers.set(
+    el,
+    setTimeout(() => {
+      el.removeAttribute("data-not-yet");
+      notYetTimers.delete(el);
+    }, notYetFor(shownAt, now)),
+  );
 }
 
 /** The "go to the ask" shortcut: Alt+A, matched on the physical key (macOS

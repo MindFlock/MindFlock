@@ -18153,6 +18153,42 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   justify-self: end;
 }
 
+/* 390 px: two lines, so nothing is cut to a letter — logo · name · state ·
+   the button, then what it does under the name, wrapping. */
+@media (max-width: 600px) {
+  .rbi-head {
+    grid-template-columns: 16px minmax(0, 1fr) 16px auto;
+    grid-template-areas:
+      "logo name state act"
+      ". what what what";
+    row-gap: var(--s1);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .rbi-head > :nth-child(1) {
+    grid-area: logo;
+  }
+  .rbi-head > .rbi-name {
+    grid-area: name;
+  }
+  .rbi-head > .rbi-what {
+    grid-area: what;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .rbi-what > *,
+  .rbi-sub {
+    max-width: none;
+    overflow: visible;
+  }
+  .rbi-head > :nth-child(4) {
+    grid-area: state;
+  }
+  .rbi-head > .rbi-act {
+    grid-area: act;
+  }
+}
+
 /* A stopped row stays on the page, quieter, with Start again. */
 .rbi-stopped .rbi-name,
 .rbi-stopped .rbi-sub {
@@ -18221,6 +18257,20 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   margin-left: var(--s1);
   color: var(--muted);
   font-weight: 400;
+}
+
+/* The same tabs at the page's top, drawn only while the lower bar has
+   folded its own into the ▾ (too narrow: 390 px; RoutesPage's useBarTabs). */
+.rp-page-tabs {
+  display: flex;
+  flex: none;
+  height: var(--lower-bar-h);
+  padding: 0 var(--s2);
+  border-bottom: 1px solid var(--hair);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  white-space: nowrap;
+  overflow-x: auto;
 }
 
 /* ---- the list tabs ----------------------------------------------------------- */
@@ -61277,6 +61327,13 @@ button.mf-chip:focus-visible {
   background: transparent;
   border-color: transparent;
   opacity: 0.6;
+}
+
+/* A card that dropped a key in its first half second (lib/askGuard
+   `notYet`): its buttons dim until it takes answers, and come back the
+   moment it does — the one sign that the press was not taken. */
+[data-not-yet] button {
+  opacity: 0.45;
 }
 
 /* --- Section label --------------------------------------------------------

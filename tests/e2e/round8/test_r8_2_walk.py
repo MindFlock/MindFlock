@@ -63,6 +63,11 @@ SPEC_BURST = 3
 
 #: Each ship's step, for the check after the walk.
 NEXT: list = []
+#: Each shipped session that came back into Needs you while its PR was on
+#: the way, for the check after the walk.
+BACK: dict = {}
+#: Each Yes a toast sat on when its card came up, for the check after.
+COVERED: list = []
 
 
 def _counts(page) -> dict:
@@ -171,6 +176,7 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 record["notes"].append(
                     "%s: the Yes button was covered by %s" % (t, on_top)
                 )
+                COVERED.append((t, on_top))
             time.sleep(
                 0.6
             )  # the card takes no answer for 500 ms after it shows (askGuard.ts)
@@ -187,11 +193,27 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
                 "#decisions-view article.dc-card[data-size=full] .dc-session"
             )
             step["next_card"] = nxt.first.inner_text() if nxt.count() else ""
+            cards_now = fleet.decisions()["cards"]
             bands = {
-                (c.get("session") or {}).get("title"): c.get("band")
-                for c in fleet.decisions()["cards"]
+                (c.get("session") or {}).get("title"): c.get("band") for c in cards_now
             }
             step["next_band"] = bands.get(step["next_card"].strip())
+            if step["next_band"] is None and nxt.count():
+                # A card of no one session (two sessions change one file: its
+                # face names the project): its band by its kind.
+                kind = page.locator(
+                    "#decisions-view article.dc-card[data-size=full]"
+                ).first.get_attribute("data-kind")
+                step["next_kind"] = kind
+                step["next_band"] = next(
+                    (
+                        c.get("band")
+                        for c in cards_now
+                        if c.get("kind") == kind
+                        and not (c.get("session") or {}).get("title")
+                    ),
+                    None,
+                )
             step["to_check_left"] = sorted(
                 x for x, band in bands.items() if x and band == "to_check" and x != t
             )
@@ -244,6 +266,7 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
             time.sleep(0.4)
         record["toasts_while_shipping"] = seen
         record["came_back_as_a_card"] = back
+        BACK.update(back)
         for step in record["ship"]:
             t, branch = step["session"], step["branch"]
             proj = "acme-api" if t.startswith("csv") else "acme-web"
@@ -316,11 +339,6 @@ def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fault: after Yes on a card to check the next card is the oldest that waits "
-    "on you, not the next card to check (SPEC §6.3)",
-)
 def test_after_a_yes_the_next_card_is_the_next_of_the_same_group():
     """SPEC §6.3: "After an answer the next card is the next one in the same
     group, so a run of permissions is not interrupted by a review." Read from
@@ -333,3 +351,34 @@ def test_after_a_yes_the_next_card_is_the_next_of_the_same_group():
         if st["next_band"] != "to_check"
     ]
     assert not wrong, wrong
+
+
+def test_a_shipped_session_does_not_come_back_while_its_pr_is_on_the_way():
+    """Walk item 3: between the push and the PR each shipped session came
+    back as "Ready for PR · Open the PR" and the count went up. It comes back
+    only if the PR fails or nothing will open one."""
+    assert NEXT, "the walk recorded no ship"
+    assert not BACK, BACK
+
+
+def test_one_answer_shows_one_toast():
+    """Walk item 5 / SPEC §6.3: "Looks great: commit, push, open PR ·
+    csv-polish" and "Marked reviewed. Committing, pushing and opening a PR
+    into main" came as two toasts for one answer. The first ship (no toast
+    of an earlier one about) shows one, which updates."""
+    assert NEXT, "the walk recorded no ship"
+    first = NEXT[0]
+    t = first["session"]
+    about = [
+        x
+        for x in first["toasts"]
+        if t in x or x.startswith("Marked reviewed") or x.startswith("Looks great")
+    ]
+    assert len(about) <= 1, first["toasts"]
+
+
+def test_no_toast_covers_the_yes_during_the_walk():
+    """Walk item 4: on two of three ships the notifications nudge sat over
+    the card's Yes."""
+    assert NEXT, "the walk recorded no ship"
+    assert not COVERED, COVERED

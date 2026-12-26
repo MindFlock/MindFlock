@@ -211,6 +211,13 @@ button.mf-chip:focus-visible {
   opacity: 0.6;
 }
 
+/* A card that dropped a key in its first half second (lib/askGuard
+   `notYet`): its buttons dim until it takes answers, and come back the
+   moment it does — the one sign that the press was not taken. */
+[data-not-yet] button {
+  opacity: 0.45;
+}
+
 /* --- Section label --------------------------------------------------------
    ONE heading style for a section inside a dialog or list (pass-2 m8):
    sentence case, semibold, muted, 12px — never uppercase letter-spaced.

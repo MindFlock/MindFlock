@@ -32,7 +32,7 @@ import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
 import { keepsCard, overlapCards } from "./kinds/extra";
-import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { groupOfBand, nextAfterAnswer, noteAnswered, ownCardFor, refsOf, sameGroupQueue, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Dialog } from "../../api/types";
@@ -66,6 +66,7 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
+import { notYet } from "../../lib/askGuard";
 import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
@@ -78,6 +79,7 @@ import { serverKeysFor } from "../../lib/outwardKeys";
 import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
+import { answerToastId } from "../../lib/answerToast";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
@@ -546,6 +548,8 @@ function Deck({
       let why = "";
       let outcome: { line?: string; undo?: () => Promise<void> } | null = null;
       const state = { failed: false };
+      // One toast for this answer: the press, the reply, the outcome.
+      const tid = answerToastId(card.title || card.key);
       setReturned((l) => withoutReturned(l, card));
       const sent = runDecision(card, op, {
         text,
@@ -571,8 +575,8 @@ function Deck({
           if (o?.undo) {
             const undoIt = o.undo;
             undoStack.current.push({ kind: "decided", key: card.key, undo: undoIt });
-            toast(o.line || line, { duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line) toast(o.line);
+            toast(o.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
+          } else if (o?.line) toast(o.line, { id: tid });
           return;
         }
         // Refused: back in the deck now, saying why — and with the words
@@ -591,7 +595,7 @@ function Deck({
           return next;
         });
         setReturned((l) => withReturned(l, { key: card.key, title: card.title, why: why || NOT_SENT, at: Date.now() }));
-        if (why) toast(notSentToast(cardSubject(card, windowName), why), { error: true });
+        if (why) toast(notSentToast(cardSubject(card, windowName), why), { id: tid, error: true });
       });
       return { sent, state };
     },
@@ -662,25 +666,27 @@ function Deck({
       // The request goes out first, in this very tick (a tab closing right
       // after the click still delivers it: the answer routes are keepalive).
       // The card's flight is only what the eye sees.
+      // The next card is the next one in the same group (SPEC §6.3): a run
+      // of permissions is not broken by a review. Found now, from the deck
+      // as the person sees it: by the end of the card's flight its own
+      // session's list may already have dropped it, and then nothing says
+      // where it was (lib/oneList nextAfterAnswer).
+      const queue = keep ? [] : sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
       // Off every Needs you number now (lib/oneList): noted at the press, while
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
-      toast(line);
+      toast(line, { id: answerToastId(card.title || card.key) });
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
         setHeld(null); // decided: the deck's own first card comes up
         // Words that do not settle the card (Please fix it on a failed
         // stop: it stays stopped until it runs again): to the back, kept.
         if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
-        // The next card is the next one in the same group (SPEC §6.3): a run
-        // of permissions is not broken by a review.
-        const order = cardsRef.current;
-        const nxt = nextInGroup(order, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
+        const nxt = nextAfterAnswer(queue, cardsRef.current, (k) => doneSetRef.current.has(k));
         if (nxt) {
-          const c = order.find((x) => x.key === nxt);
-          startCard.current = { key: nxt, title: c?.title || "" };
-          setStartKey(nxt);
+          startCard.current = nxt;
+          setStartKey(nxt.key);
         }
         setDone((m) => new Map(m).set(card.key, Date.now()));
         setDecided((l) => [
@@ -822,7 +828,8 @@ function Deck({
       if (!top || exit) return;
       // The card on top changed a moment ago: this press was aimed at the
       // one before it (or is the second half of a double press). Ignored.
-      if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
+      if (decides(c.cmd) && tooSoon(topChange.current.at))
+        return notYet(document.querySelector("#decisions-view article.dc-card[data-size=full]"), topChange.current.at);
       switch (c.cmd) {
         case "approve":
           // "Are you sure?" is never answered by the key that asked it: a

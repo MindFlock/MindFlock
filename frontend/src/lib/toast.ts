@@ -65,6 +65,9 @@ export interface ToastOpts {
   /** Something went wrong: announced as an alert, and up a little longer.
    * Defaults to what the words say (`looksLikeError`). */
   error?: boolean;
+  /** The same id again updates that toast in place (ui/Toast): an answer
+   * keeps one toast from the press to its real outcome (lib/answerToast). */
+  id?: string;
 }
 
 /** How long an action toast stays up after the pointer or focus leaves it. */

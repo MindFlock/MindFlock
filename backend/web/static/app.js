@@ -31574,6 +31574,11 @@ function focusIndex(actions) {
 	return actions.findIndex((a) => a.primary);
 }
 //#endregion
+//#region src/lib/answerToast.ts
+function answerToastId(session) {
+	return "answer:" + session;
+}
+//#endregion
 //#region src/lib/runs.ts
 var RUN_DONE_STATES = /* @__PURE__ */ new Set([
 	"done",
@@ -33001,7 +33006,7 @@ function followAutopilot(inst, opts) {
 		if (first && !opts?.live) return null;
 		const url = String(run.url || "") || inst.pr_url || "";
 		if (url) try {
-			offerUrl(url, "PR opened for " + title);
+			offerUrl(url, "PR opened for " + title, answerToastId(title));
 		} catch {}
 		return "pr";
 	}
@@ -35876,14 +35881,18 @@ function mergedText(name, base) {
 function hasPrSupport(c) {
 	return (c ?? caps()).github !== false;
 }
-function offerUrl(url, msg) {
+function offerUrl(url, msg, id) {
 	if (window.open(url, "_blank")) {
-		toast(msg, { duration: 6e3 });
+		toast(msg, {
+			duration: 6e3,
+			...id ? { id } : {}
+		});
 		return;
 	}
 	toast(msg + " — click to open", {
 		onClick: () => window.open(url, "_blank"),
-		duration: 9e3
+		duration: 9e3,
+		...id ? { id } : {}
 	});
 }
 var closeUndo = [];
@@ -64068,6 +64077,21 @@ function guarded(shownAt, now = Date.now()) {
 function keysLive(armed, shownAt, now = Date.now()) {
 	return armed && !guarded(shownAt, now);
 }
+var NOT_YET_MIN_MS = 200;
+function notYetFor(shownAt, now = Date.now()) {
+	return Math.max(NOT_YET_MIN_MS, shownAt ? ANSWER_GUARD_MS - (now - shownAt) : ANSWER_GUARD_MS);
+}
+var notYetTimers = /* @__PURE__ */ new WeakMap();
+function notYet(el, shownAt, now = Date.now()) {
+	if (!el) return;
+	el.setAttribute("data-not-yet", "");
+	const was = notYetTimers.get(el);
+	if (was) clearTimeout(was);
+	notYetTimers.set(el, setTimeout(() => {
+		el.removeAttribute("data-not-yet");
+		notYetTimers.delete(el);
+	}, notYetFor(shownAt, now)));
+}
 function isGoToAsk(e) {
 	if (!e.altKey || e.ctrlKey || e.metaKey) return false;
 	return e.code === "KeyA" || !e.code && (e.key === "a" || e.key === "A");
@@ -64498,15 +64522,23 @@ function serverOrder(cards, server, ownGroup) {
 		group
 	}));
 }
-function nextInGroup(order, answered, groupOf, gone = () => false) {
+function sameGroupQueue(order, answered, groupOf, gone = () => false) {
 	const at = order.findIndex((c) => c.key === answered);
-	if (at < 0) return "";
+	if (at < 0) return [];
 	const g = groupOf(order[at]);
 	const same = (c) => c.key !== answered && !gone(c.key) && groupOf(c) === g;
-	const after = order.slice(at + 1).find(same);
-	if (after) return after.key;
-	const before = order.slice(0, at).find(same);
-	return before ? before.key : "";
+	return [...order.slice(at + 1).filter(same), ...order.slice(0, at).filter(same)];
+}
+function nextAfterAnswer(queue, now, gone = () => false) {
+	for (const c of queue) {
+		if (gone(c.key)) continue;
+		const hit = now.find((x) => x.key === c.key) || (c.title ? now.find((x) => x.title === c.title && x.kind === c.kind && !gone(x.key)) : void 0);
+		if (hit) return {
+			key: hit.key,
+			title: hit.title || ""
+		};
+	}
+	return null;
 }
 var ONE_LIST_KEY = ["decisions", "one-list"];
 var ANSWERED_HOLD_MS$1 = 15e3;
@@ -65263,7 +65295,7 @@ function followOutcome(id, show, now = Date.now()) {
 	cap = setTimeout(stop, FOLLOW_MS);
 	return stop;
 }
-async function postVerdict(id, verdict, note, seen) {
+async function postVerdict(id, verdict, note, seen, toastId) {
 	const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
 	const at = Date.now() / 1e3;
 	const undo = patchCard(id, (c) => ({
@@ -65286,7 +65318,7 @@ async function postVerdict(id, verdict, note, seen) {
 			json,
 			keepalive: true
 		});
-		if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => toast(line));
+		if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => toastId ? toast(line, { id: toastId }) : toast(line));
 		return r;
 	} catch (e) {
 		undo();
@@ -68998,7 +69030,14 @@ function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRe
 		id: shownId,
 		at: shownId ? Date.now() : 0
 	};
-	const keyPick = (key) => !retired && !guarded(shownAt.current.at) && pick(key);
+	const keyPick = (key) => {
+		if (retired) return false;
+		if (guarded(shownAt.current.at)) {
+			notYet(root.current, shownAt.current.at);
+			return false;
+		}
+		return pick(key);
+	};
 	(0, import_react.useImperativeHandle)(ref, () => ({ answerKey: keyPick }));
 	const pickNow = (0, import_react.useRef)(keyPick);
 	pickNow.current = keyPick;
@@ -87467,6 +87506,29 @@ function TopBarMic() {
 	] });
 }
 //#endregion
+//#region src/components/ui/toastRoom.ts
+var ANSWER_BUTTONS = ".dc-yes, .dc-no, .dcc-yes, .dcc-no, .corner-yes, .corner-no";
+var ROOM = 8;
+function touches(zone, b) {
+	return b.right > b.left && b.bottom > b.top && b.left < zone.right + ROOM && b.right > zone.left - ROOM && b.top < zone.bottom + ROOM && b.bottom > zone.top - ROOM;
+}
+function toastRoom(toasts, buttons, viewH) {
+	if (!toasts.length) return null;
+	const hit = buttons.filter((b) => toasts.some((t) => touches(t, b)));
+	if (!hit.length) return null;
+	const top = Math.min(...toasts.map((t) => t.top));
+	const bottom = Math.max(...toasts.map((t) => t.bottom));
+	const above = Math.min(...hit.map((b) => b.top)) - ROOM;
+	const lifted = (t) => ({
+		left: t.left,
+		right: t.right,
+		top: t.top - (bottom - above),
+		bottom: t.bottom - (bottom - above)
+	});
+	if (above - (bottom - top) < ROOM || buttons.some((b) => toasts.some((t) => touches(lifted(t), b)))) return "top";
+	return Math.round(viewH - above);
+}
+//#endregion
 //#region src/components/ui/Toast.tsx
 var TOAST_MAX = 3;
 var TOAST_MS = 4e3;
@@ -87628,9 +87690,54 @@ function Toast({ item, onDismiss }) {
 		]
 	});
 }
+var ROOM_LOOK_MS = 100;
+var useBeforePaint$1 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
+function useToastRoom(ref, count) {
+	useBeforePaint$1(() => {
+		const el = ref.current;
+		if (!el) return;
+		const place = () => {
+			const answers = document.querySelectorAll(ANSWER_BUTTONS);
+			if (el.style.top || el.style.bottom) {
+				el.style.top = "";
+				el.style.bottom = "";
+			}
+			if (!el.childElementCount || !answers.length) return;
+			const at = toastRoom(Array.from(el.children).map((c) => c.getBoundingClientRect()), Array.from(answers).map((b) => b.getBoundingClientRect()), window.innerHeight);
+			if (at === "top") {
+				el.style.top = "var(--s3)";
+				el.style.bottom = "auto";
+			} else if (at !== null) el.style.bottom = at + "px";
+		};
+		place();
+		if (!count) return;
+		const iv = window.setInterval(place, ROOM_LOOK_MS);
+		const seen = new MutationObserver(place);
+		seen.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: [
+				"class",
+				"hidden",
+				"data-size",
+				"data-place"
+			]
+		});
+		window.addEventListener("resize", place);
+		return () => {
+			window.clearInterval(iv);
+			seen.disconnect();
+			window.removeEventListener("resize", place);
+		};
+	});
+}
 function ToastStack({ store = toastStore }) {
 	const { shown } = useToasts(store);
+	const ref = (0, import_react.useRef)(null);
+	useToastRoom(ref, shown.length);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref,
 		className: "ui-toasts",
 		role: "region",
 		"aria-label": "Notices",
@@ -138448,19 +138555,40 @@ function matchHint(match, text) {
 function sendInsteadText(title, text) {
 	return `@${title} ${text.replace(/^\s+/, "")}`;
 }
+function frontNames(text) {
+	const run = /^\s*((?:@[^\s,]+[\s,]*)+)/.exec(text);
+	if (!run) return [];
+	const out = [];
+	for (const m of run[1].matchAll(/@([^\s,]+)/g)) if (!out.includes(m[1])) out.push(m[1]);
+	return out;
+}
 function addressed(match, text, liveTitles) {
-	const m = /^\s*@([^\s,]+)/.exec(text);
-	if (!m) return null;
+	const names = frontNames(text);
+	if (names.length !== 1) return null;
 	if (match && match.how === "name" && match.title) return match.title;
-	return liveTitles.includes(m[1]) ? m[1] : null;
+	return liveTitles.includes(names[0]) ? names[0] : null;
+}
+function addressedAll(match, text, liveTitles) {
+	const names = frontNames(text);
+	if (names.length <= 1) {
+		const one = addressed(match, text, liveTitles);
+		return one ? [one] : [];
+	}
+	return names.every((n) => liveTitles.includes(n)) ? names : [];
 }
 function unknownName(text, liveTitles) {
-	const m = /^\s*@([^\s,]+)/.exec(text);
-	if (!m || liveTitles.includes(m[1])) return "";
-	return `No session is called @${m[1]}. Nothing will be sent until the name matches.`;
+	const names = frontNames(text);
+	const bad = names.find((n) => !liveTitles.includes(n));
+	if (!bad) return "";
+	return `No session is called @${bad}. Nothing will be sent until ${names.length > 1 ? "every name matches" : "the name matches"}.`;
 }
 function addressedBody(text) {
-	return text.replace(/^\s*@[^\s,]+[\s,]*/, "").trim();
+	return text.replace(/^\s*(?:@[^\s,]+[\s,]*)+/, "").trim();
+}
+function sentToWords(got, failed) {
+	const n = got.length + failed.length;
+	const head = `${got.length} of ${n} sessions got it`;
+	return failed.length ? head + ". " + failed.map((f) => `${f.title} didn't: ${f.error}`).join("; ") : head;
 }
 //#endregion
 //#region src/lib/newSessionSubmit.ts
@@ -145702,7 +145830,7 @@ async function runDecision(card, op, ctx = {}) {
 					} : void 0;
 					let r;
 					try {
-						r = await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : void 0, seen);
+						r = await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : void 0, seen, answerToastId(title || card.key));
 					} catch (e) {
 						if (e?.status === 409) queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
 						throw e;
@@ -158240,6 +158368,10 @@ function tabEntry(t, on, n) {
 	};
 }
 function RoutesTabs(_) {
+	useBeforePaint(() => {
+		useBarTabs.setState((s) => ({ up: s.up + 1 }));
+		return () => useBarTabs.setState((s) => ({ up: s.up - 1 }));
+	}, []);
 	const view = useUi((s) => s.view);
 	const tab = useRoutesTab((s) => s.tab);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutesTabStrip, {
@@ -158247,6 +158379,8 @@ function RoutesTabs(_) {
 		counts: useTabCounts()
 	});
 }
+var useBarTabs = create(() => ({ up: 0 }));
+var useBeforePaint = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
 function RoutesTabStrip({ on, counts }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "rp-tabs",
@@ -158313,17 +158447,28 @@ function RunningTab() {
 function RoutesPage() {
 	const view = useUi((s) => s.view);
 	const tab = useRoutesTab((s) => s.tab);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutesPageView, { on: currentRoutesTab(view, tab) ?? "saved" });
+	const counts = useTabCounts();
+	const barHasTabs = useBarTabs((s) => s.up > 0);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutesPageView, {
+		on: currentRoutesTab(view, tab) ?? "saved",
+		counts: barHasTabs ? void 0 : counts
+	});
 }
-function RoutesPageView({ on }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+function RoutesPageView({ on, counts }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "routes-page",
 		className: "rp-page rp-on-" + on,
 		"data-tab": on,
-		children: on === "canvas" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CanvasView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		children: [counts && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rp-page-tabs",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutesTabStrip, {
+				on,
+				counts
+			})
+		}), on === "canvas" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CanvasView, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "rp-body",
 			children: on === "running" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RunningTab, {}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SavedTab, {})
-		})
+		})]
 	});
 }
 //#endregion
@@ -169571,7 +169716,11 @@ function NewWorkWindow(p) {
 		e.stopPropagation();
 		if (canGo) p.onStart();
 	};
-	const startLabel = sending ? "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
+	const sendTargets = p.sendTo ? [{
+		title: p.sendTo,
+		agent: p.sendToAgent || ""
+	}, ...p.sendAlso || []] : [];
+	const startLabel = sending ? sendTargets.length > 1 ? "Send to " + sendTargets.length + " sessions" : "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
 	const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkHead, {
@@ -169613,17 +169762,21 @@ function NewWorkWindow(p) {
 						size: 14
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: [
-							"Goes to ",
-							p.sendToAgent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "nw-logo",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
-									agent: p.sendToAgent,
-									size: 14,
-									decorative: true
-								})
-							}) : null,
+							"Goes to",
 							" ",
-							p.sendTo,
+							sendTargets.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [
+								i === 0 ? "" : i === sendTargets.length - 1 ? " and " : ", ",
+								t.agent ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "nw-logo",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+										agent: t.agent,
+										size: 14,
+										decorative: true
+									})
+								}) : null,
+								" ",
+								t.title
+							] }, t.title)),
 							"."
 						] }),
 						" ",
@@ -172439,8 +172592,14 @@ function NewSessionDialog() {
 		setPage
 	});
 	const liveTitles = (liveRows || []).map((r) => r.title);
-	const sendTo = page === 1 && !batch ? addressed(boxMatch, describe, liveTitles) : null;
-	const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
+	const sendAll = page === 1 && !batch ? addressedAll(boxMatch, describe, liveTitles) : [];
+	const sendTo = sendAll[0] || null;
+	const agentOf = (t) => (liveRows || []).find((r) => r.title === t)?.program || "";
+	const sendToAgent = sendTo ? agentOf(sendTo) || boxMatch?.agent || "" : "";
+	const sendAlso = sendAll.slice(1).map((t) => ({
+		title: t,
+		agent: agentOf(t)
+	}));
 	const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
 	const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
 	const manyOn = many.many && !sendTo && !badName;
@@ -172465,6 +172624,10 @@ function NewSessionDialog() {
 	const startNow = () => {
 		const text = describe.trim();
 		if (!text || keeping) return;
+		if (sendAll.length > 1) {
+			sendToSessions(sendAll, addressedBody(describe));
+			return;
+		}
 		if (sendTo) {
 			sendToSession(sendTo, addressedBody(describe));
 			return;
@@ -172518,6 +172681,34 @@ function NewSessionDialog() {
 		} finally {
 			setKeeping(false);
 		}
+	};
+	const sendToSessions = async (targets, words) => {
+		if (!words) {
+			setError("Write what " + targets.join(" and ") + " should do after their names.");
+			return;
+		}
+		setKeeping(true);
+		setError("");
+		const outcomes = await Promise.allSettled(targets.map((target) => api("/api/router/send", { json: {
+			text: words,
+			target,
+			how: "name",
+			reason: "You named them",
+			confidence: "high"
+		} })));
+		const got = targets.filter((_, i) => outcomes[i].status === "fulfilled");
+		const failed = outcomes.flatMap((o, i) => o.status === "rejected" ? [{
+			title: targets[i],
+			error: errMsg(o.reason)
+		}] : []);
+		setKeeping(false);
+		if (!got.length) {
+			setError(sentToWords(got, failed));
+			return;
+		}
+		toast(sentToWords(got, failed), failed.length ? { error: true } : void 0);
+		draftSpent.current = true;
+		closeDialog();
 	};
 	const keepAsIdea = async () => {
 		const text = describe.trim();
@@ -172919,6 +173110,7 @@ function NewSessionDialog() {
 				busy: keeping || error === "Creating…",
 				sendTo,
 				sendToAgent,
+				sendAlso,
 				unknownName: badName,
 				hint,
 				many: sendTo || badName ? void 0 : many,
@@ -196088,23 +196280,17 @@ function AskDialog() {
 		const a = stackAsk.get();
 		if (!open && a) stackAsk.end(a.title, "later");
 	}, [open]);
-	const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";
 	(0, import_react.useEffect)(() => {
-		if (!firstAsk && !open) return;
+		if (!open) return;
 		const onKey = (e) => {
-			if (!isGoToAsk(e)) return;
-			const ui = useUi.getState();
-			if (ui.openDialog === "ask") {
-				if (askArm.get()) return;
-				askArm.set(true);
-			} else if (!ui.openDialog && firstAsk && !cornerCard.up()) openAsk(firstAsk);
-			else return;
+			if (!isGoToAsk(e) || useUi.getState().openDialog !== "ask" || askArm.get()) return;
+			askArm.set(true);
 			e.preventDefault();
 			e.stopPropagation();
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [firstAsk, open]);
+	}, [open]);
 	const shown = (0, import_react.useRef)([]);
 	const flowing = !!target && selectFlows.active(target);
 	const current = open && target ? queue.find((q) => q.title === target) || (flowing ? flowItem(target) : null) : null;
@@ -196416,7 +196602,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 				if (!k) return;
 				e.preventDefault();
 				e.stopPropagation();
-				if (!live) return;
+				if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
 				byHand();
 				if (k.type === "toggle") selectFlows.toggle(title, k.key);
 				else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -196430,7 +196616,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 			if (!key) return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (!live) return;
+			if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
 			byHand();
 			pickRef.current(key);
 		};
@@ -197189,7 +197375,7 @@ function CornerCard() {
 		e.stopPropagation();
 		if (a.act === "back") return disarm(true);
 		if (a.act === "say") return setLine(a.line);
-		if (guarded(shownAt.current.at)) return;
+		if (guarded(shownAt.current.at)) return notYet(root.current, shownAt.current.at);
 		answer(a.act);
 	};
 	const look = card.look_at?.text || "";
@@ -207157,6 +207343,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 		let why = "";
 		let outcome = null;
 		const state = { failed: false };
+		const tid = answerToastId(card.title || card.key);
 		setReturned((l) => withoutReturned(l, card));
 		return {
 			sent: runDecision(card, op, {
@@ -207197,6 +207384,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 							undo: undoIt
 						});
 						toast(o.line || line, {
+							id: tid,
 							duration: UNDO_MS$2,
 							action: {
 								label: "Undo",
@@ -207204,7 +207392,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 								onClick: () => void undo()
 							}
 						});
-					} else if (o?.line) toast(o.line);
+					} else if (o?.line) toast(o.line, { id: tid });
 					return;
 				}
 				state.failed = true;
@@ -207226,7 +207414,10 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 					why: why || NOT_SENT,
 					at: Date.now()
 				}));
-				if (why) toast(notSentToast(cardSubject(card, windowName), why), { error: true });
+				if (why) toast(notSentToast(cardSubject(card, windowName), why), {
+					id: tid,
+					error: true
+				});
 			}),
 			state
 		};
@@ -207283,22 +207474,18 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 		const name = cardSubject(card, windowName);
 		const reviveWord = card.where?.revive || "Restart";
 		const line = op.op === "revive_send" || revive ? revivingLine(name, reviveWord === "Reopen" ? "reopened" : reviveWord === "Resume" ? "resumed" : "restarted", op.op === "revive_send") : op.op === "fresh" ? "Starting a new session in " + (card.where?.repo || "General") + " with this" : word + " — " + name;
+		const queue = keep ? [] : sameGroupQueue(cardsRef.current, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
 		if (!keep) noteAnswered(refsOf(card), card.key);
 		const { state } = send(card, op, text, revive, line, word);
-		toast(line);
+		toast(line, { id: answerToastId(card.title || card.key) });
 		flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
 			if (state.failed) return;
 			setHeld(null);
 			if (keep) return setLater((l) => [...l.filter((k) => k !== card.key), card.key]);
-			const order = cardsRef.current;
-			const nxt = nextInGroup(order, card.key, groupForRef.current, (k) => doneSetRef.current.has(k));
+			const nxt = nextAfterAnswer(queue, cardsRef.current, (k) => doneSetRef.current.has(k));
 			if (nxt) {
-				const c = order.find((x) => x.key === nxt);
-				startCard.current = {
-					key: nxt,
-					title: c?.title || ""
-				};
-				setStartKey(nxt);
+				startCard.current = nxt;
+				setStartKey(nxt.key);
 			}
 			setDone((m) => new Map(m).set(card.key, Date.now()));
 			setDecided((l) => [...l.filter((x) => x.key !== card.key), {
@@ -207427,7 +207614,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 	const run = (0, import_react.useCallback)((c) => {
 		if (c.cmd === "undo") return void undo();
 		if (!top || exit) return;
-		if (decides(c.cmd) && tooSoon(topChange.current.at)) return;
+		if (decides(c.cmd) && tooSoon(topChange.current.at)) return notYet(document.querySelector("#decisions-view article.dc-card[data-size=full]"), topChange.current.at);
 		switch (c.cmd) {
 			case "approve":
 				if (confirming) return void setShake((n) => n + 1);

@@ -67,6 +67,7 @@ __all__ = [
     "reaches",
     "stage_achieved",
     "next_action",
+    "may_go_on",
     "failure_note",
     "precommit_output",
     "remaining_steps",
@@ -327,6 +328,13 @@ def _blank() -> dict:
         # Per-verb action counter, e.g. {"push": 2} — the backstop for a step that
         # keeps being attempted because the observed stage never changes.
         "issues": {},
+        # The last action taken, whether its outcome is KNOWN to be a success
+        # (the push route answered 2xx, the PR opened) and HEAD when it was
+        # taken: what lets the next, different step go on without the cooldown
+        # (see :func:`may_go_on`).
+        "acted": "",
+        "acted_ok": False,
+        "acted_head": "",
         "idle_since": None,
         # When this run last SAW the agent working. Until it is set, a clean tree
         # means "not started yet", not "finished with nothing to show".
@@ -479,7 +487,35 @@ def _normalize(entry) -> dict:
             e[key] = 0.0
     e["boot"] = str(entry.get("boot", "") or "")
     e["owner"] = str(entry.get("owner", "") or "")
+    e["acted"] = str(entry.get("acted", "") or "")[:32]
+    e["acted_ok"] = bool(entry.get("acted_ok", False))
+    e["acted_head"] = str(entry.get("acted_head", "") or "")[:64]
     return e
+
+
+def may_go_on(rec: dict, action: str, snap: dict) -> bool:
+    """May ``action`` run inside the cooldown that follows the last action?
+
+    The cooldown exists because a stage that has not caught up yet asks for
+    the SAME step again (a push read back as "committed" would push twice),
+    so the same step always waits it out. A DIFFERENT step goes on at once
+    when the step before is known to have succeeded: the push route answered
+    2xx, the PR opened (``acted_ok``), a commit typed into the agent's shell
+    shows as a new HEAD on a clean tree, or the check it started passed for
+    this commit. An unknown or failed outcome keeps the wait. Pure.
+    """
+    last = str(rec.get("acted") or "")
+    if not last or not action or action == last:
+        return False
+    if rec.get("acted_ok"):
+        return True
+    if last == "commit":
+        head = str(snap.get("head") or "")
+        return bool(head) and head != rec.get("acted_head") and not snap.get("dirty")
+    if last == "run_check":
+        check = snap.get("check") or {}
+        return check.get("state") == "ok" and not check.get("stale")
+    return False
 
 
 # --- Pure ladder helpers -----------------------------------------------------

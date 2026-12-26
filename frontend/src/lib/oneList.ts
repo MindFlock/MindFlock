@@ -297,14 +297,42 @@ export function nextInGroup<T extends { key: string }>(
   groupOf: (c: T) => string,
   gone: (key: string) => boolean = () => false
 ): string {
+  return sameGroupQueue(order, answered, groupOf, gone)[0]?.key || "";
+}
+
+/** Every card of the answered card's group in the order `nextInGroup` tries
+ * them: after where it was, then before. Taken at the press. */
+export function sameGroupQueue<T extends { key: string }>(
+  order: readonly T[],
+  answered: string,
+  groupOf: (c: T) => string,
+  gone: (key: string) => boolean = () => false
+): T[] {
   const at = order.findIndex((c) => c.key === answered);
-  if (at < 0) return "";
+  if (at < 0) return [];
   const g = groupOf(order[at]);
   const same = (c: T) => c.key !== answered && !gone(c.key) && groupOf(c) === g;
-  const after = order.slice(at + 1).find(same);
-  if (after) return after.key;
-  const before = order.slice(0, at).find(same);
-  return before ? before.key : "";
+  return [...order.slice(at + 1).filter(same), ...order.slice(0, at).filter(same)];
+}
+
+/** The card to bring up once an answered card has flown off (SPEC §6.3).
+ * `queue` is `sameGroupQueue` taken at the press: by the end of the flight
+ * the answered card may have left the deck (its session's list dropped it),
+ * and the next of its group can no longer be read from the deck alone. The
+ * first of the queue still in the deck wins — by key, or by its session
+ * and kind when its key changed (a prompt read again). null: the group is done, and
+ * the deck's own first card (the next group) comes up. */
+export function nextAfterAnswer<T extends { key: string; title?: string; kind?: string }>(
+  queue: readonly T[],
+  now: readonly T[],
+  gone: (key: string) => boolean = () => false
+): { key: string; title: string } | null {
+  for (const c of queue) {
+    if (gone(c.key)) continue;
+    const hit = now.find((x) => x.key === c.key) || (c.title ? now.find((x) => x.title === c.title && x.kind === c.kind && !gone(x.key)) : undefined);
+    if (hit) return { key: hit.key, title: hit.title || "" };
+  }
+  return null;
 }
 
 // --- The live list ------------------------------------------------------------------

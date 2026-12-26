@@ -57,7 +57,7 @@ import type { MenuEntry } from "../ui/Menu";
 import {
   NEW_PURPOSE,
   NEW_TITLE,
-  addressed,
+  addressedAll,
   addressedBody,
   defaultRouteFor,
   matchHint,
@@ -67,6 +67,7 @@ import {
   sendInsteadText,
   startNote,
   unknownName,
+  sentToWords,
   type BoxMatch,
 } from "./newSession/startWords";
 import {
@@ -1870,9 +1871,13 @@ export function NewSessionDialog() {
   // ---- Page 1: New's one screen (components/work/NewWorkWindow) ----------
   // (Not a hook: this runs below the dialog's closed-state return.)
   const liveTitles = (liveRows || []).map((r) => r.title);
-  /** `@name …` at the front: the running session it goes to. */
-  const sendTo = page === 1 && !batch ? addressed(boxMatch, describe, liveTitles) : null;
-  const sendToAgent = sendTo ? (liveRows || []).find((r) => r.title === sendTo)?.program || boxMatch?.agent || "" : "";
+  /** `@name …` at the front: the running session it goes to; with several
+   * names (`@a @b …`, T-176), each of them, once every name matches. */
+  const sendAll = page === 1 && !batch ? addressedAll(boxMatch, describe, liveTitles) : [];
+  const sendTo = sendAll[0] || null;
+  const agentOf = (t: string) => (liveRows || []).find((r) => r.title === t)?.program || "";
+  const sendToAgent = sendTo ? agentOf(sendTo) || boxMatch?.agent || "" : "";
+  const sendAlso = sendAll.slice(1).map((t) => ({ title: t, agent: agentOf(t) }));
   const badName = page === 1 && !batch && !sendTo ? unknownName(describe, liveTitles) : "";
   const hint = page === 1 && !batch ? matchHint(boxMatch, describe) : null;
   /** Start makes several sessions: the switch shows and its first side is
@@ -1900,6 +1905,10 @@ export function NewSessionDialog() {
   const startNow = () => {
     const text = describe.trim();
     if (!text || keeping) return;
+    if (sendAll.length > 1) {
+      void sendToSessions(sendAll, addressedBody(describe));
+      return;
+    }
     if (sendTo) {
       void sendToSession(sendTo, addressedBody(describe));
       return;
@@ -1949,6 +1958,30 @@ export function NewSessionDialog() {
     } finally {
       setKeeping(false);
     }
+  };
+  /** `@api-auth @worker-ui …`: the same words typed into each (queued where
+   * one is busy); the toast says how many got it, and who didn't. */
+  const sendToSessions = async (targets: string[], words: string) => {
+    if (!words) {
+      setError("Write what " + targets.join(" and ") + " should do after their names.");
+      return;
+    }
+    setKeeping(true);
+    setError("");
+    // All at once: each send waits for its session to take the words.
+    const outcomes = await Promise.allSettled(
+      targets.map((target) => api("/api/router/send", { json: { text: words, target, how: "name", reason: "You named them", confidence: "high" } })),
+    );
+    const got = targets.filter((_, i) => outcomes[i].status === "fulfilled");
+    const failed = outcomes.flatMap((o, i) => (o.status === "rejected" ? [{ title: targets[i], error: errMsg(o.reason) }] : []));
+    setKeeping(false);
+    if (!got.length) {
+      setError(sentToWords(got, failed));
+      return;
+    }
+    toast(sentToWords(got, failed), failed.length ? { error: true } : undefined);
+    draftSpent.current = true;
+    closeDialog();
   };
   /** Start ▾ › Save as an idea in Your list instead: nothing starts. */
   const keepAsIdea = async () => {
@@ -2368,6 +2401,7 @@ export function NewSessionDialog() {
             busy={keeping || error === "Creating…"}
             sendTo={sendTo}
             sendToAgent={sendToAgent}
+            sendAlso={sendAlso}
             unknownName={badName}
             hint={hint}
             many={sendTo || badName ? undefined : many}

@@ -59,6 +59,9 @@ _AUTOPILOT_INTERVAL = 5.0
 #: Floor between two actions on one session, so a stage that has not yet caught
 #: up cannot cause a double-push.
 _AUTOPILOT_ACTION_COOLDOWN = 15.0
+#: Steps one pass may take on one session back to back, each only after the
+#: one before is known to have succeeded (``autopilot.may_go_on``).
+_AUTOPILOT_CHAIN = 4
 #: Per-step wall clock. Expiry HALTS with a reason — it never silently retries.
 _AUTOPILOT_DEADLINES = {
     "agent": 5400.0,  # 90min: an agent working a whole ticket
@@ -458,8 +461,12 @@ def _autopilot_observe(title: str):
     return rec, inst, wt, _autopilot_snapshot(inst, title, wt, stage)
 
 
-async def _autopilot_step(title: str) -> None:
+async def _autopilot_step(title: str) -> bool:
     """One autopilot decision for a single session. Never raises.
+
+    Returns True only when it acted and the outcome is known to be a success
+    (a push the route took, a PR that opened): then the pass steps the same
+    session again at once instead of five seconds later.
 
     Async so the action half can ``await`` the existing route coroutines; every
     blocking probe happens inside :func:`_autopilot_observe`'s worker thread.
@@ -469,17 +476,17 @@ async def _autopilot_step(title: str) -> None:
     if _input_hold.reason(title):
         # Moving between devices: no commit, push or note meanwhile (the move
         # would see the work change and stay here); the next pass goes on.
-        return
+        return False
     seen = await asyncio.to_thread(_autopilot_observe, title)
     if seen is None:
-        return
+        return False
     rec, inst, wt, snap = seen
     if getattr(inst, "PeerShare", ""):
         # Never ship a shared folder (the arming routes refuse it too).
         await asyncio.to_thread(
             _autopilot_halt, title, "autopilot is off for shared-folder sessions"
         )
-        return
+        return False
     now = snap["now"]
     action, detail = _autopilot.next_action(rec, snap)
     action, detail = _check_trust_says(action, detail, snap)
@@ -509,11 +516,11 @@ async def _autopilot_step(title: str) -> None:
         snap = {**snap, "limited": True}
     if action == "wait":
         await asyncio.to_thread(_autopilot_wait, title, rec, snap, detail, now)
-        return
+        return False
     if action == "done":
         await asyncio.to_thread(_autopilot_draft_for_approval, title, wt, rec)
         await asyncio.to_thread(_autopilot_finish, title)
-        return
+        return False
     if action == "stop":
         if detail.get("unfixed"):
             await asyncio.to_thread(
@@ -522,7 +529,7 @@ async def _autopilot_step(title: str) -> None:
                 detail.get("reason") or "stopped",
                 _UNFIXED,
             )
-            return
+            return False
         if detail.get("fix") == "precommit":
             # The hook's own output, read NOW — the failed commit's lines are
             # still the last thing in the shell pane — so the note can quote
@@ -545,17 +552,21 @@ async def _autopilot_step(title: str) -> None:
                 _autopilot.hand_to_agent, title, detail, snap.get("head") or "", now
             )
             await asyncio.to_thread(_emit_autopilot, title)
-            return
+            return False
         await asyncio.to_thread(
             _autopilot_halt,
             title,
             detail.get("reason") or "stopped",
             _TOLD_AGENT if told else "",
         )
-        return
-    if now - float(rec.get("acted_at") or 0.0) < _AUTOPILOT_ACTION_COOLDOWN:
-        return
-    await _autopilot_act(title, wt, rec, snap, action, detail)
+        return False
+    if now - float(
+        rec.get("acted_at") or 0.0
+    ) < _AUTOPILOT_ACTION_COOLDOWN and not _autopilot.may_go_on(rec, action, snap):
+        return False
+    # True: the step is known to have succeeded, and the pass looks again at
+    # once (the next step need not wait for the next pass).
+    return bool(await _autopilot_act(title, wt, rec, snap, action, detail))
 
 
 #: An autopilot run's note while ladder step 4 holds it (core.turn_pause).
@@ -831,7 +842,13 @@ async def _autopilot_act(title, wt, rec, snap, action, detail) -> None:
     """
     srv = _server()
     now = snap["now"]
-    fields = {"acted_at": now, "step_since": now}
+    fields = {
+        "acted_at": now,
+        "step_since": now,
+        "acted": action,
+        "acted_ok": False,
+        "acted_head": str(snap.get("head") or ""),
+    }
     # Per-verb attempt cap. Without it a push the remote keeps refusing (protected
     # branch, non-fast-forward, an auth prompt) was re-typed every 15s forever: the
     # stage never moves, so next_action keeps saying "push", and acting re-stamps
@@ -866,6 +883,7 @@ async def _autopilot_act(title, wt, rec, snap, action, detail) -> None:
                 await asyncio.to_thread(_autopilot_halt, title, _resp_error(resp))
                 return
             fields["step"] = "push"
+            fields["acted_ok"] = True  # the route pushed it: known
         elif action == "make_pr":
             base = detail.get("base") or ""
             pr_args = {"base": base} if base else {}
@@ -889,6 +907,7 @@ async def _autopilot_act(title, wt, rec, snap, action, detail) -> None:
                 )
                 return
             fields["step"] = "pr"
+            fields["acted_ok"] = True  # the PR opened: known
             # A configured base this repository lacks was passed over: say so
             # once, as the stop's receipt, not as a failure.
             fields["base_note"] = str(body.get("base_note") or "")
@@ -937,6 +956,7 @@ async def _autopilot_act(title, wt, rec, snap, action, detail) -> None:
         return
     _autopilot.update(title, **fields)
     await asyncio.to_thread(_emit_autopilot, title)
+    return bool(fields["acted_ok"])
 
 
 def _pending_commit_message(wt: str) -> str:
@@ -1199,10 +1219,15 @@ async def _autopilot_pass() -> None:
         return  # a flock with nothing armed costs one file read
     await asyncio.to_thread(_autopilot.prune, list(_server().ENGINE.instances.keys()))
     for title in titles:
-        try:
-            await _autopilot_step(title)
-        except Exception:  # noqa: BLE001 — one bad chain can't stop the pass
-            pass
+        # A step known to have succeeded is followed at once by the next
+        # (push → PR → done), each looked at afresh; bounded, so one chain
+        # cannot hold the pass.
+        for _ in range(_AUTOPILOT_CHAIN):
+            try:
+                if not await _autopilot_step(title):
+                    break
+            except Exception:  # noqa: BLE001 — one bad chain can't stop the pass
+                break
 
 
 async def _autopilot_loop() -> None:

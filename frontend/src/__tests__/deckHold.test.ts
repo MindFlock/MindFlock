@@ -92,7 +92,7 @@ describe("the top card is held", () => {
   it("the deck applies both rules", () => {
     const view = squash(code("components/decisions/DecisionsView.tsx"));
     expect(view).toContain("const deck = useMemo(() => holdTop(natural, holdKey), [natural, holdKey]);");
-    expect(view).toContain("if (decides(c.cmd) && tooSoon(topChange.current.at)) return;");
+    expect(view).toContain("if (decides(c.cmd) && tooSoon(topChange.current.at)) return notYet(");
     // The time of the change is taken in render, before any key can arrive.
     expect(view).toContain("if (topChange.current.key !== topKey) topChange.current = { key: topKey, at: topKey ? Date.now() : 0 };");
     expect(view).toContain('id="dc-new-ahead" role="status" aria-live="polite"');

@@ -7,6 +7,7 @@ import { queryClient } from "../state/queries";
 import type { Config } from "../api/types";
 import { copyText } from "./clipboard";
 import { confirmPop } from "./errorPop";
+import { answerToastId } from "./answerToast";
 import { toast } from "./toast";
 import {
   PR_FALLBACK_HINT,
@@ -600,7 +601,9 @@ export function followAutopilot(
     const url = String(run.url || "") || inst.pr_url || "";
     if (url) {
       try {
-        offerUrl(url, "PR opened for " + title);
+        // The answer that shipped it keeps one toast (lib/answerToast):
+        // this updates it rather than adding a second "PR opened".
+        offerUrl(url, "PR opened for " + title, answerToastId(title));
       } catch {
         /* a blocked/absent window must not break the loop */
       }

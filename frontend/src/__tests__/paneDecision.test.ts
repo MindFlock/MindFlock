@@ -222,6 +222,6 @@ describe("what retires from the tile", () => {
     const src = code("components/AnswerStrip.tsx");
     expect(src).toContain('export const RETIRED_VARIANT: AnswerVariant = "rail";');
     expect(src).toMatch(/const waiting = !retired && activity === "clarify";/);
-    expect(src).toMatch(/const keyPick = \(key: string\) => !retired && /);
+    expect(src).toMatch(/const keyPick = \(key: string\) => \{\s*if \(retired\) return false;/);
   });
 });
