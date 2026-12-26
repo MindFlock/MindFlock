@@ -4,10 +4,10 @@
  * kind's order, the filter, the cards (catalogCards), the arrows over the
  * grids (gridMove), a saved stop's ⋯ (cardMenu), what a card's drag carries —
  * and StopCatalogBody (round 14: the floating palette's whole body, and the
- * All blocks… Modal's): Blocks and Multi-step as grids of cards, a filter,
+ * All blocks… dialog's): Blocks and Multi-step as grids of cards, a filter,
  * cards draggable with their chip's MIME, a click or a double-click placing
  * once, an Add, the arrows / Enter, the ⋯'s Rename / Takes off… / Delete /
- * Reset / On the shelf; StopCatalog, the Modal around it, dialog-sized and
+ * Reset / On the shelf; StopCatalog, the ui/Dialog around it, size L and
  * letting a drag through. */
 
 import { createElement } from "react";
@@ -207,10 +207,15 @@ describe("a saved-stop card's ⋯ (cardMenu)", () => {
 describe("StopCatalog", () => {
   const html = render({ onAdd() {} });
 
-  it("a Modal dialog titled All stops, its filter focused, a Close", () => {
-    expect(html).toMatch(/^<div id="sky-catalog" role="dialog" aria-modal="true" aria-labelledby="sky-catalog-title" tabindex="-1" class="modal sky-catalog-modal">/);
-    expect(html).toContain('<h2 id="sky-catalog-title">All stops</h2>');
-    expect(html).toContain('<button type="button" class="fl-icon-btn sky-catalog-close" aria-label="Close" title="Close (Esc)">×</button>');
+  it("a ui/Dialog (L) titled All stops with its purpose line, its filter focused, the ×", () => {
+    expect(html).toMatch(/^<div class="sky-dialog-island" style="display:contents"><div class="ui-dlg-layer" id="sky-catalog"><div class="ui-dlg-scrim" aria-hidden="true"><\/div><div class="ui-dlg ui-dlg-l sky-catalog" role="dialog" aria-modal="true" aria-labelledby="[^"]+" aria-describedby="[^"]+" tabindex="-1">/);
+    expect(html).toMatch(/<h2 id="[^"]+" class="ui-dlg-title">All stops<\/h2><p id="[^"]+" class="ui-dlg-purpose">Drag a stop to where it goes, or click it to add it\.<\/p>/);
+    expect(html).toContain('<button type="button" class="ui-dlg-x" aria-label="Close" title="Close · Esc">');
+    // The filter heads the body; no title or close button of its own.
+    expect(html).toContain('<div class="ui-dlg-body"><div class="sky-catalog-in"><div class="sky-catalog-head"><input class="fl-input sky-catalog-filter"');
+    expect(html).not.toContain("sky-catalog-close");
+    // Drag only (no onAdd): the purpose says so.
+    expect(render()).toMatch(/class="ui-dlg-purpose">Drag a stop to where it goes\.<\/p>/);
     expect(html).toMatch(/<input class="fl-input sky-catalog-filter" type="text" placeholder="Filter stops…" aria-label="Filter stops" aria-controls="sky-catalog-list" aria-activedescendant="sky-catalog-row-0"/);
     // The focus, without scrolling anything (the palette floats in the sky).
     const src = code("components/flights/StopCatalog.tsx");
@@ -220,7 +225,10 @@ describe("StopCatalog", () => {
 
   it("round 14: dialog-sized, not the window — the board shows around it; the cards in a grid as wide as it holds", () => {
     const css = cssOf("components/flights/StopCatalog.css");
-    expect(css).toMatch(/\.sky-catalog \{[^}]*width: min\(920px, 70vw\);[^}]*height: min\(680px, 72vh\);/);
+    // Its width is ui/Dialog's L (800); the height is its own.
+    expect(html).toContain('class="ui-dlg ui-dlg-l sky-catalog"');
+    expect(css).toMatch(/\.sky-catalog \{[^}]*height: min\(680px, 72vh\);/);
+    expect(css).not.toMatch(/\.sky-catalog \{[^}]*(width|background|border|padding):/);
     expect(css).not.toContain("92vw");
     expect(css).toMatch(/\.sky-catalog-grid \{\s*display: grid;\s*grid-template-columns: repeat\(auto-fill, minmax\(230px, 1fr\)\);/);
     expect(html.match(/<div class="sky-catalog-grid">/g)).toHaveLength(2);
@@ -312,20 +320,25 @@ describe("StopCatalog", () => {
     expect(src).toContain("onClick={(e) => mine(e) && cd.onClick(e)}");
     expect(src).toContain("onDoubleClick={(e) => mine(e) && cd.onDoubleClick()}");
     expect(src).toContain("const mine = (e: MouseEvent) => !!onAdd && !naming && !asking && !inner(e.target);");
-    expect(src).toContain('closest?.("button, input, summary, .vf-menu, .set-confirm")');
+    expect(src).toContain('closest?.("button, input, summary, .vf-menu")');
     // A drag drops a waiting click.
     expect(src).toMatch(/const onDragStart = \(e: DragEvent, key: string, data: Array<\[string, string\]>\) => \{\s*clicks\.current\.get\(key\)\?\.cancel\(\);/);
-    // A key typed in the catalog stays there (Escape still reaches the Modal).
-    expect(src).toContain('onKeyDown={(e) => e.key === "Escape" || e.stopPropagation()}');
+    // A key typed in the catalog stays there: the dialog answers Esc and Tab,
+    // its island stops the rest before the Overview.
+    expect(src).toMatch(/<DialogIsland>\s*<Dialog\s+size="L"\s+id="sky-catalog"/);
   });
 
-  it("the ⋯ acts through the plan routes: Rename on the card (PlanNameField → savePlan), Reset, Delete asked on the card", () => {
+  it("the ⋯ acts through the plan routes: Rename on the card (PlanNameField → savePlan), Reset, Delete asked in a ui/Confirm", () => {
     const src = code("components/flights/StopCatalog.tsx");
     expect(src).toContain("<PlanNameField plan={plan} plans={plans} onDone={() => setRenaming(\"\")} />");
     expect(src).toContain("await savePlan({ ...plan, name: c.name });");
     expect(src).toContain("await resetPlan(plan.id);");
     expect(src).toContain("await deletePlan(plan.id);");
-    expect(src).toMatch(/<InlineConfirm\s+title=\{"Delete “" \+ plan\.name \+ "”\?"\}/);
+    expect(src).toMatch(
+      /\{doomed && \([\s\S]{0,160}?<DialogIsland>\s*<Confirm\s+title=\{"Delete the saved route “" \+ doomed\.name \+ "”\?"\}\s+body="It leaves the catalog and the shelf\. Stops already on the Overview stay\."\s+verb="Delete route"\s+destructive\s+busy=\{busy\}\s+onConfirm=\{\(\) => void remove\(doomed\)\}\s+onCancel=\{\(\) => setDeleting\(""\)\}/
+    );
+    expect(src).toContain('const doomed = deleting ? plans.find((p) => p.id === deleting) : undefined;');
+    expect(src).not.toContain("InlineConfirm");
     expect(src).toContain('else if (it.key === "takeoff") setTakeoff(plan);');
     expect(src).toContain("{takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}");
     // Esc answers an open delete question before it closes the catalog.
@@ -335,15 +348,16 @@ describe("StopCatalog", () => {
     expect(src).toContain("draggable={!naming && !asking}");
   });
 
-  it("a drag goes through: the Modal turns see-through a tick after dragstart; a drop that landed closes it", () => {
+  it("a drag goes through: the dialog turns see-through a tick after dragstart; a drop that landed closes it", () => {
     const src = code("components/flights/StopCatalog.tsx");
     expect(src).toContain("if (onDrag) setTimeout(() => onDrag(true, false), 0);");
     expect(src).toContain('const onDragEnd = (e: DragEvent) => onDrag?.(false, !!e.dataTransfer && e.dataTransfer.dropEffect !== "none");');
-    expect(src).toMatch(/className=\{"sky-catalog-modal" \+ \(dragging \? " is-dragging" : ""\)\}/);
+    expect(src).toMatch(/className=\{"sky-catalog" \+ \(dragging \? " is-dragging" : ""\)\}/);
     expect(src).toMatch(/onDrag=\{\(on, landed\) => \{\s*setDragging\(on\);\s*if \(!on && landed\) onClose\(\);/);
     const css = cssOf("components/flights/StopCatalog.css");
-    expect(css).toMatch(/\.modal\.sky-catalog-modal\.is-dragging \{\s*background: transparent;\s*pointer-events: none;\s*\}/);
-    expect(css).toMatch(/\.sky-catalog-modal\.is-dragging \.sky-catalog \{\s*opacity: 0\.35;/);
+    expect(css).toMatch(/\.ui-dlg-layer:has\(> \.sky-catalog\.is-dragging\) \{\s*pointer-events: none;\s*\}/);
+    expect(css).toMatch(/\.ui-dlg-layer:has\(> \.sky-catalog\.is-dragging\) > \.ui-dlg-scrim \{\s*background: transparent;/);
+    expect(css).toMatch(/\.sky-catalog\.is-dragging \{\s*opacity: 0\.35;/);
   });
 
   it("no native dialogs", () => {

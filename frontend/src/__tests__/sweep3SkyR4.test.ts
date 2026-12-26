@@ -46,11 +46,22 @@ describe("#16 removals that ask", () => {
 
   it("the words: the stop the route is at, and a finished route's stop (it clears the whole route)", () => {
     expect(removeAskWords("remove", "Commit")).toEqual({
-      title: "Remove “Commit”?",
+      title: "Remove the stop “Commit”?",
       body: "The route is at it right now: it pauses before what follows. Undo puts it back.",
-      confirm: "Remove",
+      confirm: "Remove stop",
     });
-    expect(removeAskWords("clear", "Commit")).toEqual({ title: "Clear the finished route?", body: "Its record goes.", confirm: "Clear" });
+    expect(removeAskWords("remove", "Ship it", true)).toEqual({
+      title: "Remove the group “Ship it”?",
+      body: "The route is at it right now: it pauses before what follows. Undo puts it back.",
+      confirm: "Remove group",
+    });
+    expect(removeAskWords("clear", "Commit")).toEqual({ title: "Clear the finished route?", body: "Its record goes. The session stays.", confirm: "Clear route" });
+    // Asked in a ui/Confirm, red (Enter never removes), opened from the line
+    // in an island.
+    const s = code("components/flights/useSessionLine.tsx");
+    expect(s).toMatch(/<Confirm\s+title=\{words\.title\}\s+body=\{words\.body\}\s+verb=\{words\.confirm\}\s+destructive\s+busy=\{busy\}/);
+    expect(s).toContain("const removeAskNode: ReactNode = removeAsk && !removeAsk.inDialog ? <DialogIsland>{askNode(removeAsk)}</DialogIsland> : null;");
+    expect(s).not.toContain("InlineConfirm");
   });
 
   it("the dialog's Remove, a group's Remove and a sub-step's 🗑 go through requestRemove, asked inside the dialog", () => {

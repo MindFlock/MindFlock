@@ -1,38 +1,17 @@
-/* The Sky guide (SkyGuide.tsx): a wide card, the section list on the left,
+/* The Sky guide (SkyGuide.tsx): a wide dialog, the section list on the left,
    the section on the right scrolling on its own. The sketches draw in
    currentColor and the theme tokens, so both themes work. */
 
-.sky-guide {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  width: 880px;
-  max-width: 96vw;
+/* The frame is ui/Dialog's (L); the guide fills it edge to edge, a fixed
+   height so paging through sections doesn't make it jump. */
+.sky-guide-dlg {
   height: 600px;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
+}
+
+.sky-guide-dlg > .ui-dlg-body {
+  padding: 0;
+  border-top: 1px solid var(--border);
   overflow: hidden;
-}
-
-.sky-guide-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sky-guide-head h2 {
-  margin: 0;
-  margin-right: auto;
-  font-size: 16px;
-}
-
-/* Close: the quiet tier (.fl-icon-btn), a bigger glyph. */
-.sky-guide-head .sky-guide-x {
-  font-size: 20px;
-  line-height: 1;
 }
 
 .sky-guide-body {
@@ -355,6 +334,13 @@
 .tour-menu button:hover,
 .tour-menu button:focus-visible {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Full screen on a narrow window, like every dialog. */
+@media (max-width: 600px) {
+  .sky-guide-dlg {
+    height: 100%;
+  }
 }
 
 @media (max-width: 640px) {

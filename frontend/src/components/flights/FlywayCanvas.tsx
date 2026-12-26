@@ -83,7 +83,8 @@ import { refreshInstances } from "../../state/queries";
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { riskTitle } from "../../lib/stopRisk";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { DialogIsland } from "./DialogIsland";
 import {
   birdAction,
   canHalt,
@@ -1516,40 +1517,33 @@ export function FlywayCanvas(p: FlywayCanvasProps) {
           />
         )}
         {rewind && rewindNode && (
-          <div
-            className="fl-rewind"
-            style={{ left: rewind.x, top: rewind.y }}
-            data-no-drag
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              setRewind(null);
-              boxRefs.current[rewind.id]?.focus();
-            }}
-          >
-            <InlineConfirm
+          <DialogIsland>
+            <Confirm
               title={"Rewind to “" + rewindNode.title + "”?"}
               body={
                 "The worktree goes back to " +
                 (rewindNode.receipt ? "where it was " + rewindNode.receipt : "this checkpoint") +
                 " — work since then is lost unless it was committed somewhere else — and the route goes on from the stop after it."
               }
-              confirmLabel="Rewind"
+              verb="Rewind"
+              destructive
               busy={rewind.busy}
               onConfirm={() => void doRewind()}
               onCancel={() => {
+                const id = rewind.id;
                 setRewind(null);
-                boxRefs.current[rewind.id]?.focus();
+                // Once the question is gone (it hands focus back as it goes,
+                // and the menu that opened it is gone too): the box.
+                setTimeout(() => boxRefs.current[id]?.focus(), 0);
               }}
-            />
-            {rewind.error && (
-              <p className="fl-rewind-error" role="alert">
-                {rewind.error}
-              </p>
-            )}
-          </div>
+            >
+              {rewind.error && (
+                <p className="fl-rewind-error" role="alert">
+                  {rewind.error}
+                </p>
+              )}
+            </Confirm>
+          </DialogIsland>
         )}
       </div>
     </div>

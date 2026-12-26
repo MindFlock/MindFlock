@@ -817,18 +817,6 @@
   zoom: calc(1 / var(--sky-near));
 }
 
-/* Delete on the line or its session's box (round 12): the close question,
-   inline, under the bar (as a grounded line's Remove asks). */
-.skl-close-confirm {
-  padding: 0 0 8px;
-}
-
-/* "Save as a route…": the name field, a name's width (not the bar's). */
-.skl-save-route input {
-  width: 16em;
-  max-width: 100%;
-}
-
 /* The line takes the focus (a press on its bar) so Delete lands on it; the
    pointer's focus draws no ring, the keyboard's does. Round 17: only the
    colour, at the lowest weight, so a selected or hovered line pressed on
@@ -1181,8 +1169,7 @@
 
 .skl-frame > .skl-chain-wrap,
 .skl-frame > .skl-ruler,
-.skl-frame > .skl-cards,
-.skl-frame > .skl-close-confirm {
+.skl-frame > .skl-cards {
   position: relative;
   z-index: 1;
 }

@@ -131,14 +131,18 @@ describe("a saved stop's menu", () => {
     expect(savedMenuItems(MINE)[4].danger).toBe(true);
   });
 
-  it("is right-click (or the context-menu key); acts through the plan routes; Delete confirms inline, never a native dialog", () => {
+  it("is right-click (or the context-menu key); acts through the plan routes; Delete asks in a ui/Confirm, never a native dialog", () => {
     const src = code("components/flights/StopShelf.tsx");
     expect(src).toContain("onContextMenu: menuAt,");
     expect(src).toContain('if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;');
     expect(src).toContain('else if (key === "reset") await resetSavedRoute(plan);');
     expect(src).toContain("await deletePlan(deleting.id);");
     expect(code("components/flights/StopCatalog.tsx")).toContain("await savePlan({ ...plan, name: c.name });");
-    expect(src).toContain("<InlineConfirm");
+    expect(src).not.toContain("InlineConfirm");
+    expect(src).toMatch(
+      /<DialogIsland>\s*<Confirm\s+title=\{"Delete the saved route “" \+ deleting\.name \+ "”\?"\}\s+body="It leaves the shelf\. Stops already on the Overview stay\."\s+verb="Delete route"\s+destructive\s+busy=\{busy\}/
+    );
+    expect(src).toContain("{acts.confirm}");
     expect(src).toContain("<TakeoffDialog plan={takeoff}");
     expect(src).not.toMatch(/\bwindow\.(prompt|alert|confirm)\(|\bprompt\(/);
   });

@@ -28,11 +28,9 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { BEHAVIORS_ID, flightDiagram, verifyStopOf, withBehaviors } = await import("../lib/flightDiagram");
-const { BEHAVIORS_GAP, NODE_H, NODE_W, PITCH_X, chainColor, chainGraph } = await import("../lib/skyGraph");
+const { BEHAVIORS_GAP, NODE_W, PITCH_X, chainColor, chainGraph } = await import("../lib/skyGraph");
 const { behaviorSummary } = await import("../lib/behaviors");
 const {
-  BH_ASK_H,
-  BH_ASK_W,
   BH_CARD_MAX_H,
   BH_CARD_MIN_H,
   BH_CARD_W,
@@ -199,11 +197,13 @@ describe("the chain lays it out (lib/skyGraph)", () => {
     expect(shut.nodes.find((n) => n.id === "stop:s2")!.x - shut.nodes.find((n) => n.id === "stop:s1")!.x).toBe(PITCH_X);
   });
 
-  it("the card's box grows with its rows, within a cap; the delete question is small", () => {
+  it("the card's box grows with its rows, within a cap; the delete question is a dialog, so the tile keeps its size", () => {
     expect(behaviorsCardBox(plan({ steps: [] }))).toEqual({ w: BH_CARD_W, h: BH_CARD_MIN_H });
     expect(behaviorsCardBox(plan({ steps: Array.from({ length: 30 }, (_, i) => tstep("t" + i, "x")) })).h).toBe(BH_CARD_MAX_H);
-    expect(BH_ASK_W).toBeLessThan(BH_CARD_W);
-    expect(BH_ASK_H).toBeGreaterThan(NODE_H);
+    const src = code("components/flights/SkyChain.tsx");
+    expect(src).toContain('const host = mode === "card" && plan ? d.nodes.find((n) => !!n.behaviors) : undefined;');
+    expect(src).toContain("return { ...stops, [host.id]: behaviorsCardBox(plan) };");
+    expect(src).not.toContain("BH_ASK");
     expect(NODE_W).toBeLessThan(BH_CARD_W);
   });
 });
@@ -314,6 +314,13 @@ describe("a click opens the card in the tile's place", () => {
     expect(src).toContain("<BehaviorsCard plan={plan} onClose={close} flightStep={flightStep(n)} />");
     expect(src).not.toMatch(/\.take\(\)/);
     expect(src).toContain('label: "Delete these behaviors"');
+    // Delete asks in a ui/Confirm (red: Enter never deletes), drawn with the
+    // menus, in an island.
+    expect(src).toContain('if (mode !== "card" || !plan || !n.behaviors) return null;');
+    expect(src).toMatch(
+      /mode === "ask" && plan \? \(\s*<DialogIsland>\s*<Confirm\s+title=\{"Delete the behaviors of “" \+ title \+ "”\?"\}\s+body=\{"What “" \+ title \+ "” should do in real use, and every answer to it, go for good\."\}\s+verb="Delete behaviors"\s+keepLabel="Keep them"\s+destructive\s+busy=\{busy\}/
+    );
+    expect(src).not.toContain("InlineConfirm");
   });
 
   const plans = [plan(), plan({ id: "other", title: "other", branch: "feature/x" }), plan({ id: "due", title: "due", state: "due" })];

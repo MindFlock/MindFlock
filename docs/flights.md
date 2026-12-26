@@ -3591,9 +3591,9 @@ next fetch. Now:
 > (`StopForm`), `lib/flightDiagram.ts`, `lib/stopEditing.ts`; tests in
 > `__tests__/stopDialog.test.ts` and `__tests__/stopGroups.test.ts`.
 
-**The dialog (`StopDialog`).** Every box on a session's line edits in a `Modal`
-(`#stop-dialog`, rendered into `document.body` so the Overview's zoom transform can't
-carry the backdrop), never the inline inspector. `FlywayCanvas` gained
+**The dialog (`StopDialog`).** Every box on a session's line edits in a dialog
+(a ui/Dialog M since T-025, `#stop-dialog`, rendered into `document.body` so the Overview's zoom transform can't
+carry the scrim), never the inline inspector. `FlywayCanvas` gained
 `onEdit?(n)`: ✎ on the toolbar, Enter / Space on a focused box, a double-click
 and the menu's Edit call it, while a click only selects (`onSelect`). A host
 without `onEdit` (the flyway editor) keeps the old behaviour (everything calls
@@ -4089,7 +4089,7 @@ the Overview's selection is on a box that is not the session itself.
   shelf and its catalog, a grounded line, the Incoming work lane, selection, the
   tools, the zoom, the ⋯ menu — one plain sentence each, with targets that
   exist on an empty space too (`""` centres the card when a target is missing).
-- `SkyGuide` (a `Modal`, `components/flights/SkyGuide.tsx`): the long-form
+- `SkyGuide` (a ui/Dialog L since T-025, `components/flights/SkyGuide.tsx`): the long-form
   tutorial — sections with a small inline SVG sketch each: What the Overview is ·
   Lines and boxes · Stops and saved stops · The bird · Halt points and Remove ·
   Grounded stops · Selection · Tools and the keyboard · The Incoming work lane ·
@@ -4295,8 +4295,8 @@ sits after every line in the page. `tours.test.ts` pins the fourteen first
 selectors and that no later step names `view-sky`; the tour-length rule
 allows the Overview up to fifteen.
 
-**The guide** (`components/flights/SkyGuide.tsx` + `.css`): a wide `Modal`
-(`#sky-guide`, `.sky-guide-modal`, portalled) with the section list on the
+**The guide** (`components/flights/SkyGuide.tsx` + `.css`): a wide ui/Dialog
+(L, `#sky-guide`, `.sky-guide-dlg`, portalled) with the section list on the
 left and the section on the right, each with an inline SVG sketch (built
 from three small parts — a box, a bar, the bird — in `currentColor` and the
 theme tokens). Exports:
@@ -5148,10 +5148,27 @@ palette-only owner still reaches the TakeoffDialog). `onDrag(on, landed)` and
 card (`reveal`, from the rects over the list's own scale — `scrollIntoView`
 would also scroll the Overview the palette floats in).
 
-**`StopCatalog`** is now a thin Modal around the body (the shelf's fallback):
+**`StopCatalog`** is now a thin dialog around the body (the shelf's fallback):
 `min(920px, 70vw) × min(680px, 72vh)` instead of 92vw × 86vh, so the board
 shows around it; the drag-through (`.is-dragging`), drop-closes and Esc-answers-
 the-question rules are as before, through `onDrag` / `escRef`.
+
+**T-025: one frame.** The Overview's dialogs are ui/Dialog and its "are you
+sure" questions ui/Confirm (SPEC §4.7): `StopDialog` (M; Remove / Duplicate /
+a remedy in a row at the body's foot, Cancel and Save the footer, no footer
+when read-only), `StopCatalog` (L, `#sky-catalog`; while a card drags the
+layer lets the pointer through and the panel fades), `SkyGuide` (L) and
+"Save as a route" (`SaveRouteAsk`, S). Every question that sat inline under a
+control is a ui/Confirm opened by the same state — Stop the route, Remove a
+stop the route is at, Clear a finished route, Close a running session, the
+selection's Remove, Rewind to here, Delete a saved route (shelf and catalog),
+Delete behaviors, Discard your changes — titled with the name, answered
+**Keep it** (or Keep it running / Keep them) and the verb, red with no Enter
+when it destroys something. Each one opened from inside the Overview sits in
+a `DialogIsland` (`components/flights/DialogIsland.tsx`): the dialog draws in
+a portal, but React bubbles its presses and keys up the tree it was rendered
+in, so the island stops them before they reach a line's drag, the marquee or
+the canvas's Delete.
 
 **Click or double-click, once** (`lib/clickOrDouble.ts`): `clickOrDouble(place,
 {delay = 250, pair = 500}) → {onClick, onDoubleClick, cancel}`. A click arms a
