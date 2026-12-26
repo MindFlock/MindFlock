@@ -2607,6 +2607,7 @@ _SNAPSHOT_PROBE_KEYS = (
     "pr_merged",
     "failed_step",
     "failed_hook",
+    "failed_at",
     "merge_state",
     "tokens",
     "tokens_in",
@@ -6060,7 +6061,9 @@ def _provider_plans(prov) -> bool:
         return False
 
 
-async def _once_per_request(scope: str, payload: Optional[dict], run) -> JSONResponse:
+async def _once_per_request(
+    scope: str, payload: Optional[dict], run, request: Optional[Request] = None
+) -> JSONResponse:
     """Run ``run()`` (→ a JSONResponse) at most once per ``request_id``.
 
     A body with ``request_id`` (any printable string ≤ 128 chars, chosen by
@@ -6080,12 +6083,29 @@ async def _once_per_request(scope: str, payload: Optional[dict], run) -> JSONRes
             },
             status_code=400,
         )
-    got = _spawn_intent.receipt_begin(scope, rid)
+    # A placed create's receipt is kept on disk with who sent it
+    # (core.spawn_intent, docs/placement.md "Never twice, never lost").
+    who = _remote_origin.link_of(request) if request is not None else None
+    got = _spawn_intent.receipt_begin(
+        scope,
+        rid,
+        meta={"title": (payload or {}).get("title"), **(who or {})},
+    )
     if got is not None and got[0] == "done":
         body = dict(got[2]) if isinstance(got[2], dict) else {"result": got[2]}
         body["replayed"] = True
         body["request_id"] = rid
         return JSONResponse(body, status_code=got[1])
+    if got is not None and got[0] == "cancelled":
+        return JSONResponse(
+            {
+                "error": "request %s was cancelled by the device that sent it — "
+                "nothing is started" % rid,
+                "cancelled": True,
+                "request_id": rid,
+            },
+            status_code=409,
+        )
     if got is not None:
         return JSONResponse(
             {
@@ -6181,6 +6201,7 @@ async def create_instance(payload: dict, request: Request) -> JSONResponse:
             # this device's own browser/CLI/agents.
             link=_remote_origin.link_of(request),
         ),
+        request,
     )
 
 
@@ -13839,6 +13860,10 @@ app.include_router(_unattended_routes.router)
 from backend.web.routes import decisions as _decisions_routes  # noqa: E402
 
 app.include_router(_decisions_routes.router)
+# The iPhone app's card answer and widget summary: routes/phone_app.py (T-153).
+from backend.web.routes import phone_app as _phone_app_routes  # noqa: E402
+
+app.include_router(_phone_app_routes.router)
 # The Ask-me answer for a switch at a usage limit (core.limit_switch).
 from backend.web.routes import limit_switch as _limit_switch_routes  # noqa: E402
 

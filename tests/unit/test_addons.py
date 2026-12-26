@@ -33,6 +33,7 @@ def test_manifest_lists_migrated_addons():
         "connections",
         "templates",
         "notify",
+        "notify_app",
         "traffic",
         "fleet",
         "onboarding",
@@ -44,8 +45,9 @@ def test_manifest_lists_migrated_addons():
     # "connections" addon is API-only (its list renders inline in the Settings →
     # Connections screen), so it has no frontend descriptor; nor has "fleet"
     # (Settings → Your devices reads /api/fleet directly); nor has "followup"
-    # (the To-do window holds the follow-ups).
-    api_only = {"connections", "fleet", "onboarding", "followup"}
+    # (the To-do window holds the follow-ups), nor "notify_app" (its rows are in
+    # Settings).
+    api_only = {"connections", "fleet", "onboarding", "followup", "notify_app"}
     for a in data["addons"]:
         if a["id"] in api_only:
             assert a["frontend"] == [], a["id"]
@@ -183,7 +185,8 @@ def test_notify_config_route_serves_rules():
         # ``default_enabled`` flag is NOT exposed.
         # ``also`` (optional): more event shapes the rule matches — the
         # browser channel needs it to mirror the server's matching.
-        # ``enabled`` is This computer's switch, ``phone`` the push's; with
+        # ``enabled`` is This computer's switch, ``phone`` the push's,
+        # ``app`` the iPhone app's; with
         # ``group`` and ``default_on`` for Settings' matrix (T-065).
         assert set(rule) - {"also"} == {
             "id",
@@ -196,6 +199,7 @@ def test_notify_config_route_serves_rules():
             "body",
             "enabled",
             "phone",
+            "app",
             "group",
             "default_on",
         }

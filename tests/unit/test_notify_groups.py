@@ -156,7 +156,7 @@ def test_a_rule_switch_without_a_channel_still_sets_both():
 # --------------------------------------------------------------------------- #
 # One channel at a time
 # --------------------------------------------------------------------------- #
-def test_one_channel_off_is_a_channel_entry_and_both_off_is_a_plain_mute():
+def test_one_channel_off_is_a_channel_entry_and_all_off_is_a_plain_mute():
     r = client.post(
         "/api/notify/rules/needs_input", json={"channel": "phone", "enabled": False}
     )
@@ -167,20 +167,33 @@ def test_one_channel_off_is_a_channel_entry_and_both_off_is_a_plain_mute():
     r = client.post(
         "/api/notify/rules/needs_input", json={"channel": "computer", "enabled": False}
     )
-    assert _states(r.json()["rules"])["needs_input"] == (False, False)
+    rule = next(x for x in r.json()["rules"] if x["id"] == "needs_input")
+    # The iPhone app's channel is still on: the rule's own switch with it.
+    assert (rule["enabled"], rule["phone"], rule["app"]) == (False, False, True)
+    S.invalidate()
+    muted = S.load_settings().notifications.muted_rules
+    assert "needs_input" not in muted
+    assert {"needs_input@computer", "needs_input@phone"} <= set(muted)
+
+    r = client.post(
+        "/api/notify/rules/needs_input", json={"channel": "app", "enabled": False}
+    )
+    rule = next(x for x in r.json()["rules"] if x["id"] == "needs_input")
+    assert (rule["enabled"], rule["phone"], rule["app"]) == (False, False, False)
     S.invalidate()
     muted = S.load_settings().notifications.muted_rules
     assert "needs_input" in muted
     assert not [m for m in muted if m.startswith("needs_input@")]
 
-    # The phone back on: the rule is on again, off for this computer only.
+    # The phone back on: the rule is on again, off for the other two only.
     r = client.post(
         "/api/notify/rules/needs_input", json={"channel": "phone", "enabled": True}
     )
     assert _states(r.json()["rules"])["needs_input"] == (False, True)
     S.invalidate()
     muted = S.load_settings().notifications.muted_rules
-    assert "needs_input" not in muted and "needs_input@computer" in muted
+    assert "needs_input" not in muted
+    assert {"needs_input@computer", "needs_input@app"} <= set(muted)
 
 
 def test_a_default_off_rule_on_for_the_phone_only():

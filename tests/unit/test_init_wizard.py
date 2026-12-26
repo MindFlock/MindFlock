@@ -61,6 +61,12 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def own_machine(plain_linux):
+    """A plain Linux box: on WSL ``init --steps`` ends on the Windows drive
+    repair notice (``wsl_drvfs.notice_lines``) instead of its next line."""
+
+
+@pytest.fixture(autouse=True)
 def no_plan(monkeypatch):
     """The first-run plan reads fleet, Tailscale and gh state from the machine,
     and the devices question probes the tailnet: both off by default here
@@ -183,7 +189,16 @@ def uvicorn_spy(monkeypatch):
     monkeypatch.setattr(run, "_port_squatter", lambda host, port: "")
     monkeypatch.setenv("CS_WEB_MODE", "")
     monkeypatch.setenv("UVICORN_PORT", "")
-    return calls
+    before = set(threading.enumerate())
+    yield calls
+    # main() prints the steps from a daemon thread (run.py ``_preflight``),
+    # whose first PATH probe runs a login shell. One still running after its test
+    # calls the NEXT test's patched init_wizard.report, which then sees two
+    # reports. Wait for this test's own to end (this test's patches still
+    # hold here; teardown undoes them after).
+    for t in set(threading.enumerate()) - before:
+        if t.name.endswith("(_preflight)"):
+            t.join(timeout=30)
 
 
 @pytest.fixture()

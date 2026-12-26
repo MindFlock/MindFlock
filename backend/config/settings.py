@@ -1939,6 +1939,13 @@ class NotificationSettings:
     question rows, the needs-input push). Off by default — the owner wants
     only real prompts (a permission, a plan approval, Claude's question
     menu) to raise a Question; a closing "Should I also…?" is not one.
+    ``app_push``: notifications to the MindFlock iPhone app through the push
+    relay (relay/CONTRACT.md §6; owner decision 69: on by default, a plain
+    off switch). Off means this computer starts no request to the relay.
+    ``app_push_relay``: the push relay's base URL. Empty by default: no relay
+    is hosted yet, and with none nothing is ever called
+    (``MINDFLOCK_PUSH_RELAY`` overrides). Both are this computer's own, never
+    synced (:mod:`backend.web.core.push_sender` reads and checks them).
     """
 
     muted_rules: List[str] = field(default_factory=list)
@@ -1951,6 +1958,8 @@ class NotificationSettings:
     ntfy_agent_words: bool = True
     ask_popup: bool = True
     prose_questions: bool = False
+    app_push: bool = True
+    app_push_relay: str = ""
 
     def to_dict(self) -> dict:
         out: dict = {}
@@ -1974,6 +1983,10 @@ class NotificationSettings:
             out["ask_popup"] = False
         if self.prose_questions:
             out["prose_questions"] = True
+        if not self.app_push:
+            out["app_push"] = False
+        if self.app_push_relay:
+            out["app_push_relay"] = self.app_push_relay
         return out
 
     @classmethod
@@ -1989,6 +2002,8 @@ class NotificationSettings:
             ntfy_agent_words=bool(d.get("ntfy_agent_words", True)),
             ask_popup=bool(d.get("ask_popup", True)),
             prose_questions=bool(d.get("prose_questions", False)),
+            app_push=d.get("app_push", True) is not False,
+            app_push_relay=str(d.get("app_push_relay", "") or "").strip()[:2048],
         )
 
 

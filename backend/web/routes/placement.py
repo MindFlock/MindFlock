@@ -17,8 +17,16 @@ session handoff route (docs/placement.md; docs/web-api.md "Placement").
   questions and every device's switches; ``POST /api/placement/takes/{device}``
   ``{answer: yes|no}`` answers one (owner only).
 
+* ``GET  /api/placement/unsettled`` — automatic starts sent to another
+  device that did not say whether it started them (each with its one
+  sentence); ``POST /api/placement/unsettled/{id}/here`` — Start it here.
+* ``GET  /api/placement/requests/{id}`` / ``POST …/{id}/cancel`` — (receiver)
+  what this device says about a create another device placed here by its
+  request id, and cancelling it (the sending device only).
+
 Moving running sessions has its own routes (routes/placement_moves.py).
-Background (off under pytest): the report exchange.
+Background (off under pytest): the report exchange, and settling the starts
+waiting on another device's answer.
 """
 
 from __future__ import annotations
@@ -27,7 +35,7 @@ import asyncio
 import contextlib
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from backend.web.core import auth as _auth
@@ -48,6 +56,7 @@ async def _lifespan(_app):
     _apply.set_loop(asyncio.get_running_loop())
     if not _restart._under_pytest():
         tasks.append(asyncio.create_task(_exchange.loop()))
+        tasks.append(asyncio.create_task(_apply.settle_loop()))
     try:
         yield
     finally:
@@ -212,3 +221,103 @@ async def get_repo_key(path: str = "") -> JSONResponse:
 @router.get("/api/placement/log")
 async def get_log(limit: int = 100, session: str = "") -> JSONResponse:
     return JSONResponse({"rows": await asyncio.to_thread(_log.rows, limit, session)})
+
+
+# --------------------------------------------------------------------------- #
+# One start, never twice (docs/placement.md "Never twice, never lost")
+# --------------------------------------------------------------------------- #
+def _guest_refusal(request: Request) -> Optional[JSONResponse]:
+    from backend.web.core import guests as _guests
+
+    if _guests.scope_guest(request) is not None:
+        return JSONResponse(
+            {"error": "not for a guest link", "code": "guest"}, status_code=403
+        )
+    return None
+
+
+def _own_only(request: Request) -> Optional[JSONResponse]:
+    """This device's own UI, CLI and agents: never a guest, never another
+    device over the link."""
+    from backend.web.core import remote as _remote
+
+    refused = _guest_refusal(request)
+    if refused is not None:
+        return refused
+    if _remote.from_remote(request):
+        return JSONResponse(
+            {"error": "only this device decides its own starts", "code": "remote"},
+            status_code=403,
+        )
+    return None
+
+
+@router.get("/api/placement/unsettled")
+async def get_unsettled(request: Request) -> JSONResponse:
+    """The automatic starts waiting to hear whether another device started
+    them: ``{items: [{id, device, label, title, task, since, sentence,
+    actions}]}``."""
+    from backend.web.core import placement_apply as _apply
+
+    refused = _guest_refusal(request)
+    if refused is not None:
+        return refused
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    try:
+        items = await asyncio.to_thread(_apply.unsettled)
+    except StoreUnreadable as err:
+        # The one sentence that names the file (core.spawn_intent).
+        return JSONResponse({"error": str(err), "items": []}, status_code=503)
+    return JSONResponse({"items": items})
+
+
+@router.post("/api/placement/unsettled/{rid}/here")
+async def post_unsettled_here(rid: str, request: Request) -> JSONResponse:
+    """Start it here: a person decides a waiting start runs on this
+    computer. Its device is told to cancel the create when it answers."""
+    from backend.web.core import placement_apply as _apply
+
+    refused = _own_only(request)
+    if refused is not None:
+        return refused
+    from backend.web.core.spawn_intent import StoreUnreadable
+
+    try:
+        status, body = await _apply.start_here(rid)
+    except StoreUnreadable as err:
+        return JSONResponse({"error": str(err)}, status_code=503)
+    return JSONResponse(body, status_code=status)
+
+
+def _who(request: Request) -> Optional[dict]:
+    from backend.web.core import remote as _remote
+    from backend.web.core import remote_origin as _remote_origin
+
+    return _remote_origin.caller(request) if _remote.from_remote(request) else None
+
+
+@router.get("/api/placement/requests/{rid}")
+async def get_request(rid: str, request: Request) -> JSONResponse:
+    """(receiver) ``{request_id, state, title?}``: started, in_progress,
+    never_seen or cancelled. The device that sent it, or this device."""
+    from backend.web.core import placement_apply as _apply
+
+    refused = _guest_refusal(request)
+    if refused is not None:
+        return refused
+    status, body = await asyncio.to_thread(_apply.received_status, rid, _who(request))
+    return JSONResponse(body, status_code=status)
+
+
+@router.post("/api/placement/requests/{rid}/cancel")
+async def post_request_cancel(rid: str, request: Request) -> JSONResponse:
+    """(receiver) Cancel a placed create that never started here: a create
+    with that id arriving later is refused. Answers the state after it."""
+    from backend.web.core import placement_apply as _apply
+
+    refused = _guest_refusal(request)
+    if refused is not None:
+        return refused
+    status, body = await asyncio.to_thread(_apply.received_cancel, rid, _who(request))
+    return JSONResponse(body, status_code=status)

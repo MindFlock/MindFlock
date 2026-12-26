@@ -320,6 +320,39 @@ jobs:
           path: tests/e2e/_artifacts
           if-no-files-found: ignore
 
+  phone-page:
+    # The phone page (/m) in headless Chrome: its review cards, tap targets
+    # and voice loop. These need playwright-core from frontend/node_modules,
+    # which the Python matrix does not install, so there they skip; this job
+    # is where they run.
+    name: phone page (headless Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Sync dependencies
+        run: uv sync --group web --group dev
+      # -rs: a skip here means the browser or playwright-core is missing.
+      - name: Run the phone page checks
+        run: |
+          MF_CHROME="$(command -v google-chrome || command -v google-chrome-stable)" \
+            uv run pytest -q -rs -p no:cacheprovider \
+            tests/unit/test_mobile_review.py \
+            tests/unit/test_mobile_sweep_targets.py \
+            tests/unit/test_mobile_voice_browser.py
+
   cold-install:
     name: cold install + quickstart (bare container)
     runs-on: ubuntu-latest

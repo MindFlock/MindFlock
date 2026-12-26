@@ -670,7 +670,7 @@ def checks_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
             if step
             else "Its pre-commit failed, so the commit did not happen"
         )
-        since = D._num(row.get("activity_since"))
+        since = D._num(row.get("failed_at")) or D._num(row.get("activity_since"))
         key = "checks:%s@%s:pre:%s" % (title, since, step)
         look = step and "Look at: the pre-commit step “%s”" % step
     else:

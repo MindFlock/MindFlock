@@ -243,7 +243,9 @@ def test_a_failed_scheduled_run_is_a_needs_you_card_unless_bell_only(home, monke
 
     monkeypatch.setattr(events, "sessions_snapshot", lambda: [])
     monkeypatch.setattr(
-        outbox, "outbox", lambda which="all": {"groups": {"waiting": [_unattended()]}}
+        outbox,
+        "outbox",
+        lambda which="all", **_kw: {"groups": {"waiting": [_unattended()]}},
     )
     kinds = lambda: [c.get("kind") for c in D.decisions()]  # noqa: E731
     assert "scheduled_failure" in kinds()

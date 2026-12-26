@@ -428,7 +428,7 @@ def build(
                     "run": _run_ref(run, None),
                     "kind": "budget",
                     "reason": "%s hit $%.2f" % (run["name"], run["budget_usd"]),
-                    "since": float(run.get("updated_at") or 0.0),
+                    "since": _runs.asked_since(run),
                     "preview": None,
                     "actions": list(WAITING_ACTIONS["budget"]),
                 }
@@ -593,7 +593,7 @@ def _run_ask(run: dict, now: float = 0.0) -> Optional[dict]:
         "key": "run::%s::%s" % (run["id"], state),
         "title": lead,
         "run": _run_ref(run, None),
-        "since": float(run.get("updated_at") or 0.0),
+        "since": _runs.asked_since(run),
     }
     gone = _runs.lead_gone(run, now) if now else ""
     if gone:
@@ -795,9 +795,11 @@ def _helper_row(h: dict) -> dict:
     }
 
 
-def outbox(group: str = "all") -> dict:
+def outbox(group: str = "all", *, gaps: Optional[List[str]] = None) -> dict:
     """``GET /api/outbox``: :func:`build` over the live rows, runs, autopilot
-    store and Verify plans."""
+    store and Verify plans. ``gaps``: when a list, the name of each source
+    that could not be read is added to it (``flights``, ``helpers``,
+    ``todos``, ``unattended``): the waiting group then lacks its rows."""
     from backend.web import server as srv
     from backend.web.core import autopilot as _autopilot
     from backend.web.core import events as _events
@@ -826,6 +828,7 @@ def outbox(group: str = "all") -> dict:
 
         flights = _flights.list_flights(include_finished=False)
     except Exception:  # noqa: BLE001 — the bell never fails on the flights store
+        _gap(gaps, "flights")
         flights = []
     return build(
         rows,
@@ -836,34 +839,42 @@ def outbox(group: str = "all") -> dict:
         group=group or "all",
         verify=_verify,
         flights=flights,
-        helpers=_helpers(),
-        unattended=_open_unattended(),
-        todos=_todos_for_person(),
+        helpers=_helpers(gaps),
+        unattended=_open_unattended(gaps),
+        todos=_todos_for_person(gaps),
     )
 
 
-def _helpers() -> List[dict]:
+def _gap(gaps: Optional[List[str]], name: str) -> None:
+    if gaps is not None and name not in gaps:
+        gaps.append(name)
+
+
+def _helpers(gaps: Optional[List[str]] = None) -> List[dict]:
     try:
         from backend.web.core import self_watch as _self_watch
 
         return _self_watch.asks()
     except Exception:  # noqa: BLE001 — the bell never fails on the watch
+        _gap(gaps, "helpers")
         return []
 
 
-def _todos_for_person() -> List[dict]:
+def _todos_for_person(gaps: Optional[List[str]] = None) -> List[dict]:
     try:
         from backend.web.addons.todo import store as _todo_store
 
         return _todo_store.for_person()
     except Exception:  # noqa: BLE001 — the bell never fails on the to-do list
+        _gap(gaps, "todos")
         return []
 
 
-def _open_unattended() -> List[dict]:
+def _open_unattended(gaps: Optional[List[str]] = None) -> List[dict]:
     try:
         from backend.web.core import unattended as _unattended
 
         return _unattended.items()
     except Exception:  # noqa: BLE001 — the bell never fails on this store
+        _gap(gaps, "unattended")
         return []

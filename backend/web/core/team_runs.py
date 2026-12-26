@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import hashlib
 import json
 import os
 import random
@@ -696,6 +697,9 @@ def _normalize(d) -> dict:
         # --- bookkeeping ---
         "rev": max(0, _i(d.get("rev"))),
         "updated_at": _f(d.get("updated_at")),
+        # What it asks a person now, and since when (:func:`_ask_mark`).
+        "ask_mark": _s(d.get("ask_mark"))[:200],
+        "asked_at": _f(d.get("asked_at")),
         "finished_at": _f(d.get("finished_at")),
         "waiting_for_usage": bool(d.get("waiting_for_usage")),
         "waiting_for_memory": bool(d.get("waiting_for_memory")),
@@ -715,17 +719,55 @@ def load(run_id: str) -> Optional[dict]:
     return _normalize(raw) if raw is not None else None
 
 
+def _ask_mark(run: dict) -> str:
+    """What the run can be waiting on a person for, as one string: its state,
+    a pause and why, the budget, the plan proposed, the check, the release, a
+    lead that is gone, stray changes. A worker's cost or progress is not in
+    it, so ``asked_at`` (its card's time and id) stands while they move."""
+    plan, sf = run.get("plan") or {}, run.get("sf") or {}
+    raw = json.dumps(
+        [
+            run["state"],
+            run["paused"],
+            run["pause_reason"],
+            run["budget_usd"],
+            plan.get("state"),
+            plan.get("round"),
+            plan.get("proposed_at"),
+            (run.get("check") or {}).get("state"),
+            (run.get("release") or {}).get("state"),
+            bool((run.get("lead") or {}).get("missing_since")),
+            sf.get("stray"),
+            sf.get("stray_commits"),
+        ]
+    )
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def asked_since(run: dict) -> float:
+    """When what the run asks a person now was first so (a run saved before
+    this was kept: its last save)."""
+    return float(run.get("asked_at") or run.get("updated_at") or 0.0)
+
+
 def save(run: dict, now: Optional[float] = None) -> dict:
     """Persist ``run`` atomically (bumps ``rev``); returns the stored copy."""
     ts = float(now if now is not None else time.time())
     with _LOCK:
         out = _normalize(run)
         out["rev"] = int(run.get("rev") or 0) + 1
+        mark = _ask_mark(out)
+        if mark != out["ask_mark"]:
+            # A run saved before the mark was kept goes on as it was shown.
+            known = out["ask_mark"] or not out["rev"] > 1
+            out["asked_at"] = ts if known else out["updated_at"] or ts
+            out["ask_mark"] = mark
         out["updated_at"] = ts
         _write_json(_path(out["id"]), out)
         _INDEX["at"] = 0.0
     run["rev"] = out["rev"]
     run["updated_at"] = ts
+    run["ask_mark"], run["asked_at"] = out["ask_mark"], out["asked_at"]
     return copy.deepcopy(out)
 
 
@@ -787,8 +829,12 @@ def edit(run_id: str):
             save(run)
 
 
+#: Stamped by :func:`save` itself, never a change of their own.
+_SAVED_BY_SAVE = ("rev", "updated_at", "ask_mark", "asked_at")
+
+
 def _fingerprint(run: dict) -> str:
-    body = {k: v for k, v in run.items() if k not in ("rev", "updated_at")}
+    body = {k: v for k, v in run.items() if k not in _SAVED_BY_SAVE}
     return json.dumps(body, sort_keys=True, default=str)
 
 

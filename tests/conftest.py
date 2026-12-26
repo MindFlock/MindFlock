@@ -598,6 +598,19 @@ def trust_all(monkeypatch):
     monkeypatch.setattr(setup_trust, "gate", lambda *a, **k: None)
 
 
+@pytest.fixture
+def plain_linux(monkeypatch):
+    """This machine is a plain Linux box, whatever the suite runs on. On a WSL
+    laptop ``backend.osenv`` says ``wsl``, and an install, ``init --steps`` or
+    ``update`` then adds the Windows drive repair notice
+    (``backend.wsl_drvfs``) to what it prints and runs: a test that pins that
+    output fails there and passes in CI. The notice's own tests fake WSL
+    themselves (tests/unit/test_wsl_drvfs.py)."""
+    from backend import osenv
+
+    monkeypatch.setattr(osenv, "_detect", lambda: "linux")
+
+
 @pytest.fixture(autouse=True)
 def _no_real_checkout_fetch(monkeypatch, tmp_path_factory):
     """A suite run from a development checkout reports ``kind: editable``, so
