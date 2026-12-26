@@ -6481,6 +6481,7 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | `GET /api/decisions` | the cards to answer |
   | `POST /api/decisions/{id}/{op}` | answering a card with one of its own choices |
   | `POST /api/mobile/phones/{id}/revoke` | signing itself out (only its own id) |
+  | `POST /api/mobile/push/registered`, `POST /api/mobile/push/none` | its word about its own notifications (no text) |
   | `GET /api/mobile/phones` | Paired phones (which one is this phone) |
   | `GET /api/instances` | the session list |
   | `GET /api/instances/{title}/{conversation,history,output,dialog,keys,diff,voice,code-map/live}` | reading one session of this computer (never `device::title`) |

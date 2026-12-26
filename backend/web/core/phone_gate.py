@@ -138,6 +138,11 @@ ANSWER_ONLY_ALLOWED = (
         r"/api/mobile/phones/[^/]+/revoke",
         "sign itself out (the route allows only its own id)",
     ),
+    (
+        "POST",
+        r"/api/mobile/push/(?:registered|none)",
+        "its word about its own notifications (no text; its own pairing only)",
+    ),
     ("GET", r"/api/mobile/phones", "the Paired phones sheet (never a credential)"),
     ("GET", r"/api/instances", "the session list the page draws"),
     (

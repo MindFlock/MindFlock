@@ -67,6 +67,23 @@ def test_it_lives_beside_phones_json_with_mode_0600(store):
     assert set(doc) == {"v", "phones"} and set(doc["phones"]) == {"p1"}
 
 
+def test_a_store_that_cannot_be_read_now_is_never_overwritten(store, monkeypatch):
+    _add("p1")
+    before = open(pp.path(), "rb").read()
+    real = open
+
+    def busy(p, *a, **kw):
+        if str(p) == str(pp.path()):
+            raise OSError(24, "Too many open files")
+        return real(p, *a, **kw)
+
+    monkeypatch.setattr("builtins.open", busy)
+    with pytest.raises(OSError):
+        _add("p2")
+    monkeypatch.undo()
+    assert real(str(store), "rb").read() == before
+
+
 def test_an_env_path_wins(tmp_path, monkeypatch):
     monkeypatch.setenv("MINDFLOCK_PHONE_PUSH_FILE", str(tmp_path / "x" / "push.json"))
     _add()

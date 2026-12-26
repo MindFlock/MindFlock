@@ -549,10 +549,6 @@ def test_one_phones_word_never_touches_another_phones_record():
     assert pp.get(b.json()["phone_id"]) == before
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="phone_gate.ANSWER_ONLY_ALLOWED needs the two push routes (outside T-151's fence)",
-)
 def test_an_answer_only_phone_may_call_the_push_routes():
     r, _p, _u = _pair_push()
     j = r.json()

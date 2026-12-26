@@ -1369,7 +1369,7 @@ async def pair(request: Request) -> JSONResponse:
         return _no_store(resp)
     import asyncio
 
-    push_fields = _keep_push(decision, phone["id"])
+    push_fields = await asyncio.to_thread(_keep_push, decision, phone["id"])
 
     def facts() -> dict:  # tailscale and key files: off the event loop
         return {

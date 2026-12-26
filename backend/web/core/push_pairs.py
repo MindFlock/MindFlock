@@ -294,6 +294,12 @@ def _change(fn: Callable[[Dict[str, PushPair]], object]):
 
     p = path()
     with _LOCK, title_store.file_lock(p):
+        if os.path.exists(p):
+            # A file that is there but can't be read now (no free handle, a
+            # lost permission) is not an empty store: writing would drop
+            # every phone's keys. A damaged one reads, and is replaced.
+            with open(p, "rb"):
+                pass
         _CACHE["sig"] = None  # another process may have written: re-read now
         before = _load()
         phones = copy.deepcopy(before)
