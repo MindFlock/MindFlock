@@ -409,7 +409,16 @@ var MindFlockKeys = (function () {
     if (!sheet) return;
     if (ui.hooks.closeSheet) ui.hooks.closeSheet(sheet); else sheet.classList.add("hidden");
   }
-  function paintEditor() {
+  // After Move earlier (-1) / Move later (1): the arrow of the moved key to
+  // focus (0 earlier, 1 later). The same one while it still works; at an end
+  // it is disabled, so the other one (as Customize does on the desktop).
+  function arrowAfterMove(index, count, dir) {
+    if (dir < 0) return index <= 0 ? 1 : 0;
+    return index >= count - 1 ? 0 : 1;
+  }
+  // moved: -1 or 1 when a Move arrow repainted the list, "show" for Hide /
+  // Show: focus follows the key to the button that repainted it.
+  function paintEditor(moved) {
     var list = document.getElementById("keys-edit-list");
     if (!list) return;
     list.textContent = "";
@@ -424,12 +433,12 @@ var MindFlockKeys = (function () {
       row.appendChild(cap);
       var what = el("span", "ke-name", k.name + (k.mod ? " (tap: next key; tap twice: stays down)" : ""));
       row.appendChild(what);
-      row.appendChild(btn("ke-btn", "↑", "Move " + k.name + " earlier", function () { ui.editId = id; save(move(ui.layout, id, -1)); paintEditor(); }));
-      row.appendChild(btn("ke-btn", "↓", "Move " + k.name + " later", function () { ui.editId = id; save(move(ui.layout, id, 1)); paintEditor(); }));
+      row.appendChild(btn("ke-btn", "↑", "Move " + k.name + " earlier", function () { ui.editId = id; save(move(ui.layout, id, -1)); paintEditor(-1); }));
+      row.appendChild(btn("ke-btn", "↓", "Move " + k.name + " later", function () { ui.editId = id; save(move(ui.layout, id, 1)); paintEditor(1); }));
       var show = btn("ke-btn ke-show", L.hidden[id] ? "Show" : "Hide", (L.hidden[id] ? "Show " : "Hide ") + k.name, function () {
         ui.editId = id;
         save(setHidden(ui.layout, id, !ui.layout.hidden[id]));
-        paintEditor();
+        paintEditor("show");
       });
       row.appendChild(show);
       if (L.custom[id]) row.appendChild(btn("ke-btn ke-del", "Remove", "Remove " + k.name, function () { save(removeCustom(ui.layout, id)); paintEditor(); }));
@@ -441,8 +450,19 @@ var MindFlockKeys = (function () {
     if (smart) smart.checked = L.smart !== false;
     // Keep the key just moved in view (a long list scrolls).
     if (ui.editId) {
-      var moved = list.querySelector('.ke-row[data-key="' + ui.editId + '"]');
-      if (moved && moved.scrollIntoView) moved.scrollIntoView({ block: "nearest" });
+      var row = list.querySelector('.ke-row[data-key="' + ui.editId + '"]');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+      // The arrow just pressed was repainted away: focus the moved key's arrow
+      // that still works, so the next press moves it again.
+      if (row && (moved === -1 || moved === 1)) {
+        var at = L.order.indexOf(ui.editId);
+        var arrow = row.querySelectorAll(".ke-btn")[arrowAfterMove(at, L.order.length, moved)];
+        if (arrow && arrow.focus) arrow.focus();
+      } else if (row && moved === "show") {
+        // Hide / Show repainted too: focus stays on the key's (renamed) button.
+        var toggle = row.querySelector(".ke-show");
+        if (toggle && toggle.focus) toggle.focus();
+      }
     }
   }
   function addFromForm() {
@@ -607,7 +627,7 @@ var MindFlockKeys = (function () {
 
   return {
     STORE: STORE, LOCK_MS: LOCK_MS, BUILTIN: BUILTIN, DEFAULT_SHOWN: DEFAULT_SHOWN,
-    defaults: defaults, normalize: normalize, shown: shown, move: move, setHidden: setHidden,
+    defaults: defaults, normalize: normalize, shown: shown, move: move, arrowAfterMove: arrowAfterMove, setHidden: setHidden,
     addCustom: addCustom, removeCustom: removeCustom, keyInfo: keyInfo,
     comboSeq: comboSeq, modSeq: modSeq, modsStart: modsStart, tapMod: tapMod, release: release,
     seqFor: seqFor, typed: typed,

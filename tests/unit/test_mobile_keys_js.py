@@ -232,3 +232,19 @@ def test_stop_is_not_repeated_over_the_bars_own_esc():
             f"K.smartView({json.dumps(DIALOG_MAP)}, {{activity: 'clarify'}}, K.barSeqs(K.defaults()))"
         )
     ] == ["Yes", "No"]
+
+
+def test_edit_keys_focus_follows_the_moved_key_to_an_arrow_that_still_works():
+    """Move earlier / Move later repaint the list; focus goes to the moved
+    key's same arrow, or to its other arrow once that one is disabled (the
+    key reached an end), as Customize does on the desktop."""
+    # (index after the move, number of keys, direction) -> arrow to focus
+    assert run("K.arrowAfterMove(3, 8, -1)") == 0  # still room: same arrow
+    assert run("K.arrowAfterMove(3, 8, 1)") == 1
+    assert run("K.arrowAfterMove(0, 8, -1)") == 1  # now first: Move later
+    assert run("K.arrowAfterMove(7, 8, 1)") == 0  # now last: Move earlier
+    src = KEYS.read_text()
+    paint = src.split("function paintEditor(")[1].split("\n  function ")[0]
+    assert "arrowAfterMove(" in paint and ".focus(" in paint
+    assert 'save(move(ui.layout, id, -1)); paintEditor(-1)' in src
+    assert 'save(move(ui.layout, id, 1)); paintEditor(1)' in src
