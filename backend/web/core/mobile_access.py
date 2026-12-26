@@ -871,14 +871,19 @@ def _add_phone(
     now: float,
     kind: str = "browser",
     name: str = "",
+    evicted: Optional[list] = None,
 ) -> dict:
     """Record a new phone (call under the lock); the longest unseen goes when
-    the store is full. Returns its public record."""
+    the store is full (its id appended to ``evicted``, whose push record the
+    caller forgets once the store is saved: :func:`_forget_push`). Returns
+    its public record."""
     while len(phones) >= MAX_PHONES:
         stale = min(
             phones, key=lambda k: phones[k]["last_seen"] or phones[k]["created"]
         )
         del phones[stale]
+        if evicted is not None:
+            evicted.append(stale)
     pid = _secrets.token_hex(6)
     phones[pid] = {
         "name": clean_phone_name(name) or phone_name(user_agent),
@@ -894,6 +899,74 @@ def _add_phone(
     return _public_phone(pid, phones[pid])
 
 
+def _forget_push(pids) -> None:
+    """Phones that are no longer paired lose their push record in the same
+    action (:func:`backend.web.core.push_pairs.delete`, which hands a record
+    with keys to the unregister hook once). Call with no lock held."""
+    if not pids:
+        return
+    from backend.web.core import push_pairs as _push_pairs
+
+    for pid in pids:
+        _push_pairs.delete(pid)
+
+
+def spend_ticket(ticket: str, now: Optional[float] = None) -> Optional[dict]:
+    """Retire ``ticket`` for good and return ``{"push_secret": bytes|None}``,
+    or None when it is unknown, spent or expired. One call wins a ticket:
+    a second (concurrent or later) gets None. Its push secret stays
+    reachable (:func:`push_secret_for`) until the ticket would have expired.
+    The pair call spends the ticket BEFORE it checks the push proof, so a
+    refused attempt has used the code up (no guessing at one code)."""
+    if not ticket or len(str(ticket)) > 128:
+        return None
+    now = _time.time() if now is None else now
+    with _PHONES_LOCK:
+        t = _TICKETS.pop(_digest(ticket), None)
+        if t is None or t["expires"] <= now:
+            return None
+        if t.get("push_secret") is not None:
+            _SPENT_PUSH[_digest(ticket)] = {
+                "push_secret": t["push_secret"],
+                "expires": t["expires"],
+            }
+            while len(_SPENT_PUSH) > MAX_TICKETS:
+                oldest = min(_SPENT_PUSH, key=lambda k: _SPENT_PUSH[k]["expires"])
+                del _SPENT_PUSH[oldest]
+        return {"push_secret": t.get("push_secret")}
+
+
+def add_ticket_phone(
+    user_agent: str = "",
+    now: Optional[float] = None,
+    *,
+    kind: str = "browser",
+    name: str = "",
+):
+    """Record a phone that spent a ticket (:func:`spend_ticket`) and make
+    its credential: ``(credential, phone)``, or None when the store can't be
+    written."""
+    now = _time.time() if now is None else now
+    evicted: list = []
+    with _PHONES_LOCK:
+        phones = dict(_load_phones())
+        credential = _secrets.token_urlsafe(32)
+        phone = _add_phone(
+            phones,
+            credential,
+            user_agent,
+            "ticket",
+            now,
+            kind=kind,
+            name=name,
+            evicted=evicted,
+        )
+        if not _save_phones(phones):
+            return None
+    _forget_push(evicted)
+    return credential, phone
+
+
 def redeem_ticket(
     ticket: str,
     user_agent: str = "",
@@ -907,29 +980,10 @@ def redeem_ticket(
     way — a second open of the same link gets nothing. ``kind`` / ``name``:
     what the pair call (:mod:`backend.web.core.mobile_pair`) says the phone
     is; a browser link leaves them to the User-Agent."""
-    if not ticket or len(str(ticket)) > 128:
-        return None
     now = _time.time() if now is None else now
-    with _PHONES_LOCK:
-        t = _TICKETS.pop(_digest(ticket), None)
-        if t is None or t["expires"] <= now:
-            return None
-        phones = dict(_load_phones())
-        credential = _secrets.token_urlsafe(32)
-        phone = _add_phone(
-            phones, credential, user_agent, "ticket", now, kind=kind, name=name
-        )
-        if not _save_phones(phones):
-            return None
-        if t.get("push_secret") is not None:
-            _SPENT_PUSH[_digest(ticket)] = {
-                "push_secret": t["push_secret"],
-                "expires": t["expires"],
-            }
-            while len(_SPENT_PUSH) > MAX_TICKETS:
-                oldest = min(_SPENT_PUSH, key=lambda k: _SPENT_PUSH[k]["expires"])
-                del _SPENT_PUSH[oldest]
-        return credential, phone
+    if spend_ticket(ticket, now) is None:
+        return None
+    return add_ticket_phone(user_agent, now, kind=kind, name=name)
 
 
 def adopt_old_link(user_agent: str = "", now: Optional[float] = None):
@@ -937,13 +991,17 @@ def adopt_old_link(user_agent: str = "", now: Optional[float] = None):
     ``/m?token=`` link) onto a credential of its own: ``(credential,
     phone)``, or None when the store can't be written."""
     now = _time.time() if now is None else now
+    evicted: list = []
     with _PHONES_LOCK:
         phones = dict(_load_phones())
         credential = _secrets.token_urlsafe(32)
-        phone = _add_phone(phones, credential, user_agent, "old-link", now)
+        phone = _add_phone(
+            phones, credential, user_agent, "old-link", now, evicted=evicted
+        )
         if not _save_phones(phones):
             return None
-        return credential, phone
+    _forget_push(evicted)
+    return credential, phone
 
 
 def _phone_id_for(credential: str, phones: dict) -> Optional[str]:
@@ -1086,9 +1144,17 @@ def _word_for(rec: dict) -> str:
 def revoke_phone(pid: str, now: Optional[float] = None) -> bool:
     """Forget phone ``pid``: its credential stops working on its next
     request, and that request is told the phone was signed out
-    (:func:`signed_out_word`). The other phones are untouched. False when
-    unknown/unsaved."""
+    (:func:`signed_out_word`). The other phones are untouched. Its push
+    record goes in the same action (:func:`_forget_push`: the unregister
+    hook once, then the keys). False when unknown/unsaved."""
     now = _time.time() if now is None else now
+    if not _revoke_phone(pid, now):
+        return False
+    _forget_push([pid])
+    return True
+
+
+def _revoke_phone(pid: str, now: float) -> bool:
     with _PHONES_LOCK:
         phones = dict(_load_phones())
         if pid not in phones:

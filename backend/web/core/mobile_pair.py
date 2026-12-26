@@ -31,6 +31,15 @@ computer beyond the paired-phone store in :mod:`backend.web.core.mobile_access`
   computer, addresses, identity}`` in the body and keeps the credential in
   its Keychain; a browser (``mode: "cookie"``) gets it only as an
   ``HttpOnly`` cookie, never in the body. ``Cache-Control: no-store``.
+  The app's push fields (``phone_uid``, ``push_public_key``,
+  ``push_key_proof``, ``push_contract``) go through relay/CONTRACT.md
+  §2.7's table (:func:`backend.web.core.push_e2e.computer_pair`) after the
+  ticket is spent and before any credential exists: a proof that does not
+  match the QR is 403 ``{"error": "pair_refused"}`` and makes nothing; row
+  9's keys go to :mod:`backend.web.core.push_pairs`, replacing a pairing
+  with the same checked ``phone_uid``.
+* **``POST /api/mobile/push/registered``, ``/push/none``**: a paired
+  phone's own word about push (§4.1, §2.7), for itself only.
 * **``GET /api/mobile/hello?nonce=…``** (:func:`hello`): the identity
   challenge. The identity key signs ``"mfphone-hello-v2\\n" + host + "\\n" +
   nonce + "\\n" + N`` and each of the N https origins with its length
@@ -86,6 +95,8 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from backend.web.core import auth as _auth
 from backend.web.core import mobile_access as _ma
+from backend.web.core import push_e2e as _push_e2e
+from backend.web.core import push_pairs as _push_pairs
 
 #: Context strings of the two things the identity key signs for phones.
 HELLO_CONTEXT = b"mfphone-hello-v2\n"
@@ -1321,8 +1332,27 @@ async def pair(request: Request) -> JSONResponse:
     name = body.get("name") if mode == "app" else ""
     if name is not None and not isinstance(name, str):
         return JSONResponse({"error": "name must be text"}, status_code=400)
-    got = _ma.redeem_ticket(
-        ticket,
+    # The ticket is spent first, whatever comes next: one call wins it, and
+    # a refused push proof has used the code up (no guessing at one code).
+    spent = _ma.spend_ticket(ticket)
+    if spent is None:
+        return _no_store(
+            JSONResponse({"error": SPENT_LINE, "spent": True}, status_code=410)
+        )
+    # relay/CONTRACT.md §2.7, before any credential exists. Only the app does
+    # push; the /pair page in a browser sends the ticket alone.
+    decision = (
+        _push_e2e.computer_pair(spent.get("push_secret"), body)
+        if mode == "app"
+        else None
+    )
+    if decision is not None and decision.outcome == _push_e2e.REFUSE:
+        return _no_store(
+            JSONResponse(
+                dict(_push_e2e.PAIR_REFUSED), status_code=_push_e2e.PAIR_REFUSED_STATUS
+            )
+        )
+    got = _ma.add_ticket_phone(
         request.headers.get("user-agent", ""),
         kind="app" if mode == "app" else "browser",
         name=name or "",
@@ -1339,6 +1369,8 @@ async def pair(request: Request) -> JSONResponse:
         return _no_store(resp)
     import asyncio
 
+    push_fields = _keep_push(decision, phone["id"])
+
     def facts() -> dict:  # tailscale and key files: off the event loop
         return {
             "computer": {"name": _computer_name()},
@@ -1347,19 +1379,52 @@ async def pair(request: Request) -> JSONResponse:
         }
 
     about = await asyncio.to_thread(facts)
-    return _no_store(
-        JSONResponse(
-            {
-                "ok": True,
-                "phone_id": phone["id"],
-                "phone": public,
-                "credential": credential,
-                "cookie": {"name": _auth.cookie_name_for(credential)},
-                **about,
-                "can_type": phone["can_type"],
-            }
-        )
+    resp = JSONResponse(
+        {
+            "ok": True,
+            "phone_id": phone["id"],
+            "phone": public,
+            "credential": credential,
+            "cookie": {"name": _auth.cookie_name_for(credential)},
+            **about,
+            "can_type": phone["can_type"],
+            **push_fields,
+        }
     )
+    switch = _push_pairs.header_value()
+    if switch is not None:
+        resp.headers[_push_pairs.HEADER] = switch
+    return _no_store(resp)
+
+
+def _keep_push(decision, phone_id: str) -> dict:
+    """The push fields of the pair answer for ``decision`` (§2.7), after
+    keeping what it made: row 9's keys in :mod:`push_pairs` (replacing, and
+    signing out, any pairing with the same checked ``phone_uid``: §2.9), the
+    version message for rows 4 and 6. Keys that can't be saved turn the
+    answer into the no-push one: never a key the computer does not hold."""
+    if decision is None:
+        return {}
+    if decision.outcome != _push_e2e.PUSH:
+        if decision.message:
+            _push_pairs.note_version(phone_id)
+        return dict(decision.answer)
+    try:
+        _rec, replaced = _push_pairs.add(
+            phone_id,
+            phone_uid=decision.phone_uid,
+            private=decision.private,
+            keys=decision.keys,
+        )
+    except Exception as err:  # noqa: BLE001
+        _push_pairs._log(
+            "phone push: keys for a new pairing not saved (%v); paired without push",
+            type(err).__name__,
+        )
+        return _push_e2e.no_push_answer()
+    for old in replaced:
+        _ma.revoke_phone(old.phone_id)  # its record is gone: no second hook
+    return dict(decision.answer)
 
 
 @router.get("/api/mobile/hello")
@@ -1402,6 +1467,91 @@ def hello(request: Request, nonce: str = "") -> JSONResponse:
             }
         )
     )
+
+
+#: Bodies of the two push routes are tiny.
+MAX_PUSH_BODY = 1024
+PUSH_REASONS = ("version", "no_key")
+_NOT_A_PHONE = "only a paired phone may say this, for itself"
+
+
+def _calling_phone(request: Request) -> str:
+    """The id of the paired phone whose own credential (Bearer or cookie)
+    made this request, as the auth gate's phone branch noted it; ``""`` for
+    anyone else (the person at the computer, a guest, another device, a
+    request relayed by another MindFlock)."""
+    if _relayed(request):
+        return ""
+    state = request.scope.get("state")
+    pid = state.get("phone") if isinstance(state, dict) else None
+    return str(pid) if pid else ""
+
+
+async def _push_body(request: Request):
+    raw = await _read_capped(request, MAX_PUSH_BODY)
+    if raw is None:
+        return None, JSONResponse({"error": "too large"}, status_code=413)
+    try:
+        body = json.loads(raw.decode("utf-8") or "{}")
+    except (ValueError, UnicodeDecodeError):
+        body = None
+    if not isinstance(body, dict):
+        return None, JSONResponse({"error": "send a JSON object"}, status_code=400)
+    return body, None
+
+
+@router.post("/api/mobile/push/registered")
+async def push_registered(request: Request) -> JSONResponse:
+    """The phone's word after every relay register answered 200
+    (relay/CONTRACT.md §4.1): ``{"proven": true|false}`` → ``{"ok": true}``.
+    Ends a hold after a 410 and restarts the 30 days; ``false`` also makes
+    a proving ``clear`` due at once. Safe to repeat. 400 a malformed body,
+    403 not a paired phone's own credential, 409 ``code: "no_push"`` when
+    this pairing has no push keys here (the phone stops telling it)."""
+    pid = _calling_phone(request)
+    if not pid:
+        return JSONResponse({"error": _NOT_A_PHONE}, status_code=403)
+    body, bad = await _push_body(request)
+    if bad is not None:
+        return bad
+    proven = body.get("proven")
+    if not isinstance(proven, bool):
+        return JSONResponse({"error": "proven must be true or false"}, status_code=400)
+    try:
+        rec = _push_pairs.registered(pid, proven)
+    except OSError:
+        return JSONResponse({"error": "could not save; try again"}, status_code=503)
+    if rec is None:
+        return JSONResponse(
+            {"error": "this pairing has no notifications here", "code": "no_push"},
+            status_code=409,
+        )
+    _push_pairs.call_word(pid)
+    return JSONResponse({"ok": True})
+
+
+@router.post("/api/mobile/push/none")
+async def push_none(request: Request) -> JSONResponse:
+    """The phone says "no push" for this pairing (relay/CONTRACT.md §2.7):
+    ``{"reason": "version" | "no_key"}`` → ``{"ok": true}``, also when there
+    were no keys. Deletes the pairing's push keys and token; the pairing
+    itself stays signed in. ``version`` also makes the computer show the
+    version message. 400 a malformed body, 403 not a paired phone's own
+    credential."""
+    pid = _calling_phone(request)
+    if not pid:
+        return JSONResponse({"error": _NOT_A_PHONE}, status_code=403)
+    body, bad = await _push_body(request)
+    if bad is not None:
+        return bad
+    reason = body.get("reason")
+    if reason not in PUSH_REASONS:
+        return JSONResponse({"error": "reason is version or no_key"}, status_code=400)
+    try:
+        _push_pairs.no_push(pid, reason)
+    except OSError:
+        return JSONResponse({"error": "could not save; try again"}, status_code=503)
+    return JSONResponse({"ok": True})
 
 
 def signs_itself_out(scope, pid: str) -> bool:

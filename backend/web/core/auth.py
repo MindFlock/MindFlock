@@ -1213,6 +1213,35 @@ def request_person(request) -> str:
         return ""
 
 
+def _with_push_switch(scope, phone: dict, send):
+    """``send`` that adds ``X-MindFlock-Push: on|off`` to the answer's head
+    when this is an HTTP request from a paired phone of kind ``app``: every
+    answer, refusals and streams too (relay/CONTRACT.md §6.4). The switch is
+    read as the head goes out (:func:`push_pairs.header_value`, no file
+    read). Never on a websocket, a browser phone or anyone else: ``send``
+    comes back as it was."""
+    if scope.get("type") != "http" or phone.get("kind") != "app":
+        return send
+    from backend.web.core import push_pairs as _push_pairs
+
+    name = _push_pairs.HEADER.lower().encode("latin-1")
+
+    async def with_switch(message) -> None:
+        if message.get("type") == "http.response.start":
+            value = _push_pairs.header_value()
+            if value is not None:
+                head = [
+                    (k, v)
+                    for k, v in (message.get("headers") or [])
+                    if k.lower() != name
+                ]
+                head.append((name, value.encode("latin-1")))
+                message = dict(message, headers=head)
+        await send(message)
+
+    return with_switch
+
+
 class AuthMiddleware:
     """Pure-ASGI gate covering HTTP and websocket scopes alike."""
 
@@ -1301,6 +1330,7 @@ class AuthMiddleware:
             if phone is not None:
                 from backend.web.core import phone_gate as _phone_gate
 
+                send = _with_push_switch(scope, phone, send)
                 await _phone_gate.serve_phone(self.app, phone, scope, receive, send)
                 return
             await self.app(scope, receive, send)
@@ -1324,6 +1354,7 @@ class AuthMiddleware:
         if phone is not None:
             from backend.web.core import phone_gate as _phone_gate
 
+            send = _with_push_switch(scope, phone, send)
             await _phone_gate.serve_phone(self.app, phone, scope, receive, send)
             return
 

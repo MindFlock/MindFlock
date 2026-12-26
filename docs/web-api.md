@@ -5060,7 +5060,9 @@ ask: {state: ""|"asking"|"failed", at, until, error}, theirs_unsupported, link_i
 | POST | `/api/mobile/phones/{id}/rename` | `{name}` (≤ 40 chars) → `{ok, phone}`. 400 empty name, 403 not the person at a browser holding this computer's own sign-in (a paired phone renames no phone, its own included), 404 unknown |
 | POST | `/api/mobile/phones/{id}/revoke` | Signs that phone out alone: its credential fails on its next request, which is answered **401** `{error: "This iPhone was signed out", signed_out: true}` ("This phone" for one that isn't an iPhone or iPad; a page saying so for a browser navigation, and its cookie is cleared), and every WebSocket it holds is closed on its next frame (4401, the same words as the close reason). → `{ok}`. The person at a browser holding this computer's own sign-in, or a paired phone signing **itself** out; **403** for a phone naming another phone, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 404 unknown |
 | POST | `/api/mobile/phones/{id}/typing` | `{can_type: true\|false}`: the phone may type, or only answer ("answer only", see [Paired phones](#paired-phones)) → `{ok, phone}`. It takes effect on the phone's open WebSockets too, on their next frame. The person at a browser holding this computer's own sign-in only: **403** for the phone itself, a bearer call, a relayed call or a request without a browser's `Sec-Fetch-Site`; 400 a non-boolean; 404 unknown |
-| POST | `/api/mobile/pair` | **Public while phone pairing is on.** `{ticket, name?, mode?}` trades a pairing link's ticket for the phone's own sign-in. `mode: "app"` (default; the iPhone app) → `{ok, phone_id, phone: {id, name, kind}, credential, cookie: {name}, computer: {name}, addresses: [https origin], plain_http: [{origin, https: false, credential: false}], credential_rule, identity: {alg, pub, fingerprint, tls_key} \| null, can_type}`: `addresses` lists only https origins; the tailnet name and address over plain http are listed apart in `plain_http`, marked as places the credential is never sent (see [Paired phones](#paired-phones), *Where the credential may go*). `mode: "cookie"` (the `/pair` page's web path) sets the credential as the `HttpOnly` keyed cookie and answers `{ok, phone, next: "/m"}` with no credential in the body. `Cache-Control: no-store`. **400** malformed body or ticket, **403** relayed, **409** `{pairing: false}` while this computer doesn't take phone sign-ins, **410** `{spent: true}` a spent, expired or unknown ticket, **413** a body over 4 KB (a `Content-Length` over it is refused before the body is read, and the body is read with that cap), **429** more than 10 calls a minute from one address (`Retry-After`). See [Paired phones](#paired-phones) |
+| POST | `/api/mobile/pair` | **Public while phone pairing is on.** `{ticket, name?, mode?}` trades a pairing link's ticket for the phone's own sign-in. `mode: "app"` (default; the iPhone app) → `{ok, phone_id, phone: {id, name, kind}, credential, cookie: {name}, computer: {name}, addresses: [https origin], plain_http: [{origin, https: false, credential: false}], credential_rule, identity: {alg, pub, fingerprint, tls_key} \| null, can_type}`: `addresses` lists only https origins; the tailnet name and address over plain http are listed apart in `plain_http`, marked as places the credential is never sent (see [Paired phones](#paired-phones), *Where the credential may go*). `mode: "cookie"` (the `/pair` page's web path) sets the credential as the `HttpOnly` keyed cookie and answers `{ok, phone, next: "/m"}` with no credential in the body. `Cache-Control: no-store`. With push (the app only): the request may add `phone_uid`, `push_public_key`, `push_key_proof`, `push_contract`, and the answer then adds `push_public_key`, `push_key_proof`, `push_contract: 3`, or exactly `push_contract: 3` + `push: "none"`, or nothing (see [Paired phones](#paired-phones), *Push keys*); the app's `200` carries `X-MindFlock-Push`. **400** malformed body or ticket, **403** relayed, **403** exactly `{"error": "pair_refused"}` when the phone's push key, uid or proof does not match the QR (the ticket is spent, nothing else is made), **409** `{pairing: false}` while this computer doesn't take phone sign-ins, **410** `{spent: true}` a spent, expired or unknown ticket, **413** a body over 4 KB (a `Content-Length` over it is refused before the body is read, and the body is read with that cap), **429** more than 10 calls a minute from one address (`Retry-After`). See [Paired phones](#paired-phones) |
+| POST | `/api/mobile/push/registered` | A paired phone's own credential only, for itself (`relay/CONTRACT.md` §4.1): `{"proven": true\|false}` after every relay register answered `200` → `{ok: true}`, safe to repeat. Ends a hold after a `410`, restarts the 30 quiet days; `false` also sets "needs proving" with its `clear` due at once, then the sender is told (`push_pairs.on_word`). **409** `{error, code: "no_push"}` when this pairing has no push keys here (the phone stops telling it), **400** a missing or non-boolean `proven`, **403** anyone but a paired phone |
+| POST | `/api/mobile/push/none` | A paired phone's own credential only, for itself (§2.7): `{"reason": "version" \| "no_key"}` → `{ok: true}`, also when there were no keys. Deletes this pairing's push keys and sender token (no unregister: the phone never registered); the pairing stays signed in. `version` also makes the computer keep the version message for this phone. **400** another reason, **403** anyone but a paired phone |
 | GET | `/api/mobile/hello` | **Public while phone pairing is on.** `?nonce=<16–128 of A-Z a-z 0-9 - _>` → `{v: 2, host, nonce, computer, identity, addresses, plain_http, credential_rule, sig}`: `sig` is the identity's Ed25519 signature (base64) over `"mfphone-hello-v2\n" + host + "\n" + nonce + "\n" + N`, then `"\n" + len + ":" + origin` for each of the N https origins in `addresses` (`len` the origin's length in bytes, in decimal): the count and lengths make a dropped, added or run-together origin a different message, and v1 signatures never verify as v2; `host` is the `Host` the request was sent to. The https origins are only `tailscale serve`'s entry MindFlock itself serves (port 443 on this node's name, `/` proxied to this server's port, read from `serve status --json`; a shared link's service never counts). **An empty https list means no address may get the credential**: the app sends it to none and tells the person to turn on Make reachable. The app checks the signature against the fingerprint stored at pairing. A hello proves who signed, not that the channel is safe: it never makes a plain-http address a place to send the credential. 400 a bad nonce, **429** more than 30 a minute from one address or 120 a minute in all, 503 identity unavailable (the keys are made when a pairing code is made, or at start-up with pairing on: never by this call; a 503 runs no tailscale command) |
 | GET | `/api/mobile/https` | `{on, url, error, kind}`: whether `tailscale serve` gives this computer's phone page https (`kind`: `gate`, `missing`, `name`, `busy`, `funnel`, `certs`, `operator`, `other` when it couldn't) |
 | POST | `/api/mobile/https` | Turn https for the phone on now (what Make reachable does with its save) → the state as GET. The person at a browser who may change settings only (403 otherwise); 409 while tailscale mode is off |
@@ -6376,8 +6378,8 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   forwarding, `Tailscale-*`, proxy or `x-mindflock-remote` header, not
   through the device tunnel; a cookie with the own token from elsewhere is
   not enough). Otherwise the link has two parts as before. The pair call
-  ignores push fields in its body for now (the key exchange is a later
-  change); the server's start-up banner never carries the secret.
+  checks the phone's push key against it (*Push keys*, below); the
+  server's start-up banner never carries the secret.
 - A ticket lives in memory only,
   works once and dies after 10 minutes (a QR asked for again within the
   ticket's last 60 s gets a fresh one; at most 20 live). The server's
@@ -6398,6 +6400,57 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   routes do their slow work (tailscale's status, the identity) only after
   the throttle and the nonce check, off the event loop, and the address
   list is kept for 5 s.
+- **Push keys** (`relay/CONTRACT.md` §2.6–§2.9, T-151). The app's pair
+  request may add `phone_uid` (32 lowercase hex, the phone's own id, sent
+  with or without push), `push_public_key` (X25519, 64 lowercase hex),
+  `push_key_proof` (HMAC-SHA256 with the QR's push secret over
+  `"mindflock-push/v2|phone key|" ‖ key ‖ uid`, 64 hex) and
+  `push_contract: 3`. The ticket is spent first, so a refused attempt has
+  used the code up and two calls with one ticket pair one phone; then the
+  checks run in the contract's order, before any credential exists
+  (`core/push_e2e.py`, `computer_pair`):
+  1. no push secret for the code (a ticket made without one): a request
+     with push fields is answered `push_contract: 3, push: "none"`, one
+     without gets no push field;
+  2. no push field in the request (any of `push_public_key`,
+     `push_key_proof`, `push_contract`, `push`; `phone_uid` alone is not
+     one): **today's answer, byte for byte**;
+  3. `push_contract` missing or not the JSON number `3`: paired without
+     push, answered `push_contract: 3, push: "none"`; the computer keeps the
+     version message for this phone (`push_pairs`, `version_message`);
+  4. the key, the uid or the proof missing, malformed or not matching the
+     QR's secret (or a key whose shared secret would be all zero): **403**
+     with exactly `{"error": "pair_refused"}`: no phone, no credential, no
+     key, no cookie;
+  5. otherwise the computer makes its own key pair, derives the pairing's
+     lock key and sender token, keeps them, and the answer adds
+     `push_public_key`, `push_key_proof` (over `"mindflock-push/v2|computer
+     key|" ‖ its key ‖ the phone's key`) and `push_contract: 3`. If the keys
+     can't be saved the answer is the no-push one instead.
+
+  Only in 5, where the proof covered the uid, does a pairing with a
+  `phone_uid` another pairing holds replace it: the old push record is
+  deleted, its unregister handed to the sender (`push_pairs.on_unregister`)
+  and the old phone signed out as Settings does it. Every other case keeps
+  both pairings. The browser's `mode: "cookie"` ignores push fields.
+  The keys live in `<config dir>/phone_push.json` (`core/push_pairs.py`,
+  beside `phones.json`, mode 0600, atomic, one record per phone id, an
+  inter-process lock around every change), never in `settings.json`, a log,
+  an event or an answer; a damaged file is said in the log without its
+  content and its phones stay paired without push. Signing a phone out
+  (Settings, itself, replaced in 5, or forgotten when 50 are paired) deletes
+  its record in the same call, after handing it to the unregister hook
+  once. `POST /api/mobile/push/registered` and `/push/none` are the phone's
+  words about push; every HTTP answer to an app phone carries
+  `X-MindFlock-Push` (below).
+- **`X-MindFlock-Push: on | off`** is on every HTTP answer to a paired
+  phone of kind `app`, errors, refusals and streams too, and on the app's
+  pair answer (`200`): `on` only while the relay switch is on and this
+  computer knows a relay address (`push_pairs.switch_on`, read as each
+  answer's head goes out, no file read). Never on a websocket, to a browser
+  phone, a guest, another device or the person at the computer. No header
+  means an older computer: the phone reads it as no news, never as off.
+  Until the relay sender ships no address is configured, so it says `off`.
 - **Each phone is listed and revoked alone** (`/api/mobile/phones`, the
   phone's ⋯ → Paired phones). Renaming a phone, or signing out another, is
   for the person at the computer; a phone may only sign itself out: the

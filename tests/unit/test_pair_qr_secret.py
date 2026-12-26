@@ -16,6 +16,7 @@ from __future__ import annotations
 import collections
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -375,8 +376,33 @@ def test_the_start_up_banner_never_carries_the_secret(gate, monkeypatch):
     assert entry["push_secret"].hex() not in seen[0]
 
 
-# --- rule 4: the pair call ignores push fields, logs nothing ---------------------- #
-def test_the_pair_call_ignores_push_fields_and_answers_as_before(gate):
+# --- rule 4: the pair call checks push fields before it pairs (T-151) ------------ #
+def _proved(secret_hex: str, uid: bytes = b"\x2a" * 16) -> dict:
+    """A phone's push fields with a real proof for ``secret_hex`` (§2.6.2)."""
+    import hashlib
+    import hmac
+
+    from backend.web.core import push_e2e
+
+    pub = push_e2e.public_bytes(push_e2e.new_private())
+    mac = hmac.new(
+        bytes.fromhex(secret_hex),
+        b"mindflock-push/v2|phone key|" + pub + uid,
+        hashlib.sha256,
+    ).hexdigest()
+    return {
+        "phone_uid": uid.hex(),
+        "push_public_key": pub.hex(),
+        "push_key_proof": mac,
+        "push_contract": 3,
+    }
+
+
+def test_the_pair_call_refuses_push_fields_that_do_not_match_the_qr(gate):
+    """Until T-151 the pair call ignored push fields; now a key and proof
+    that do not match the QR's secret refuse the whole pairing (relay/
+    CONTRACT.md §2.7 row 7): 403 with exactly ``{"error": "pair_refused"}``,
+    no credential, nothing echoed."""
     ticket, _fp, secret = _parts(_qr(_here()))
     pub, proof = "ab" * 32, "cd" * 32
     r = TestClient(app).post(
@@ -384,15 +410,16 @@ def test_the_pair_call_ignores_push_fields_and_answers_as_before(gate):
         json={
             "ticket": ticket,
             "name": "Ethan's iPhone",
+            "phone_uid": "2a" * 16,
             "push_public_key": pub,
             "push_key_proof": proof,
             "push_contract": 3,
         },
         headers={"user-agent": APP_UA},
     )
-    assert r.status_code == 200, r.text
-    j = r.json()
-    assert not {k for k in j if k.startswith("push")}
+    assert r.status_code == 403, r.text
+    assert r.content == b'{"error":"pair_refused"}'
+    assert ma.list_phones() == []
     assert pub not in r.text and proof not in r.text and secret not in r.text
 
 
@@ -409,10 +436,11 @@ def test_the_secret_is_in_no_log_store_or_other_answer(gate, store, caplog):
     answers.append(r.text)
     r = TestClient(app).post(
         "/api/mobile/pair",
-        json={"ticket": ticket, "push_public_key": "ab" * 32, "push_contract": 3},
+        json={"ticket": ticket, **_proved(secret)},
         headers={"user-agent": APP_UA},
     )
     assert r.status_code == 200
+    assert r.json()["push_contract"] == 3 and "push_key_proof" in r.json()
     answers.append(r.text)
     cred = r.json()["credential"]
     r = here.get("/api/mobile/phones", headers=BROWSER)
@@ -428,7 +456,10 @@ def test_the_secret_is_in_no_log_store_or_other_answer(gate, store, caplog):
     answers.append(r.text)
     for text in answers:
         assert secret not in text and secret.upper() not in text
-    files = [store, settings_path()]
+    from backend.web.core import push_pairs
+
+    files = [store, settings_path(), push_pairs.path()]
+    assert os.path.exists(push_pairs.path())  # the pairing's keys are there
     for path in files:
         try:
             data = open(path, "rb").read()
