@@ -91,9 +91,9 @@ describe("one toast look: lib/toast calls become ui/Toast items", () => {
     expect(store.shown()).toEqual([]);
   });
 
-  it("EventToasts mounts the one stack, installs the look, and draws its toasts through it", () => {
+  it("EventToasts installs the look and draws its toasts through the one stack (in the corner stack)", () => {
     expect(EVENT_TOASTS_SRC).toContain("useEffect(() => installToastLook(), []);");
-    expect(EVENT_TOASTS_SRC).toContain("<ToastStack />");
+    expect(EVENT_TOASTS_SRC).not.toContain("<ToastStack");
     // The dedupe is kept: 30 s per session+state, the same key replacing its toast.
     expect(EVENT_TOASTS_SRC).toContain("if (now - (notifyAt.get(key) || 0) < 30000) return;");
     expect(EVENT_TOASTS_SRC).toContain('say(msg, { ...opts, id: "ev:" + key });');

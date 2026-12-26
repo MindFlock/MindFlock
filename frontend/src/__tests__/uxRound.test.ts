@@ -224,7 +224,7 @@ describe("undo toasts, favicon dot, no maximize", () => {
 });
 
 describe("New-session dialog progressive disclosure", () => {
-  it("shows Works in on the form and folds the rest under More options", () => {
+  it("shows Works in on the form and folds the rest under its fold (named for what it holds)", () => {
     const fold = normCode("components/dialogs/newSession/WorkspaceFold.tsx");
     // WorksInGroup, drawn by New as scope "new": #new-in-place, #new-worktree.
     expect(has(fold, 'scope="new"')).toBe(true);
@@ -233,7 +233,7 @@ describe("New-session dialog progressive disclosure", () => {
     expect(has(fold, 'id="new-init-repo"')).toBe(true); // git init lives here
     const dlg = normCode("components/dialogs/NewSessionDialog.tsx");
     expect(has(dlg, 'id="new-advanced" className="nf-advanced"')).toBe(true);
-    expect(dlg).toContain("More options");
+    expect(dlg).toContain("{FOLD_WORDS}");
   });
 
   it("picks the agent from the configured providers, with a Manage link to Coding CLI", () => {

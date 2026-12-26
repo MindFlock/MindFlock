@@ -8,6 +8,7 @@
 
 import type { FlightPlan } from "../../../lib/flights";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL } from "../../routes/RoutePicker";
+import { pageWords } from "../../../words";
 
 export const NEW_TITLE = "New session";
 export const NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
@@ -17,8 +18,16 @@ export const SEND_PURPOSE = "The name at the front says who gets it. No new sess
  * `@name` (T-176) extend it when they land. */
 export const BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
 export const BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
-/** The Route row's label: what a route is, the first time it is met. */
-export const ROUTE_SAYS = "The steps after the agent is done: tests, a review, a PR";
+/** The Route row's label: what a route is, the first time it is met. One
+ * definition everywhere (first-time judge, finding 8): the words table's,
+ * the one About this page says on Routes, after its "Route" label ("A list
+ * of stops a session goes through by itself: write the code, …"). */
+export const ROUTE_SAYS = routeDefinition();
+
+export function routeDefinition(): string {
+  const said = pageWords("routes").for.replace(/^A route is\s+/i, "");
+  return said.charAt(0).toUpperCase() + said.slice(1);
+}
 
 /** A route's name for people: Just the agent, a saved route's name, else its id. */
 export function routeName(id: string | null | undefined, plans: readonly Pick<FlightPlan, "id" | "name">[] | null | undefined): string {

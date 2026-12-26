@@ -20,6 +20,11 @@ import { MemoryPopAt } from "./usage/OverallMemory";
 import type { MemoryReading, SlotJob, SlotsReading } from "../api/types";
 import { FREE_MEMORY_HINT, SLOW_SESSIONS_LINE } from "../lib/memorySlow";
 import { Icon } from "../icons";
+import { memoryConfirmDeps, sleptLine } from "../lib/memoryConfirm";
+import { toast } from "../lib/toast";
+import { refreshInstances } from "../state/queries";
+import { sleepOffer, sleepOfferWords } from "./usage/memoryActs";
+import { useActSessions } from "./usage/useMemoryActs";
 
 const GB = 1024 ** 3;
 const RANK: Record<string, number> = { ok: 0, unknown: 0, low: 1, critical: 2 };
@@ -33,7 +38,7 @@ function gb(n?: number): string {
  * macOS (the snapshot has `available_source` only there): it sizes its swap
  * files to what it has swapped, so "swap 86% used" is routine, not a sign.
  * Exported for tests. */
-export function memoryDetail(m: MemoryReading): string {
+export function memoryDetail(m: MemoryReading, omitStall = false): string {
   const bits = [gb(m.available) + " free of " + gb(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
   const swapTotal = m.swap_total || 0;
   if (swapTotal > 0 && m.available_source == null) {
@@ -41,7 +46,7 @@ export function memoryDetail(m: MemoryReading): string {
     if (used >= 0.25) bits.push("swap " + Math.round(used * 100) + "% used");
   }
   const stall = m.psi?.some_avg60 || 0;
-  if (stall >= 5) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+  if (stall >= 5 && !omitStall) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
   return bits.join(" · ");
 }
 
@@ -79,6 +84,13 @@ export function windowsDetail(m: MemoryReading): string {
   return bits.join(" · ");
 }
 
+/** The notice's head, in the words table's name for the state ("Memory:
+ * tight", SPEC §13.1, §17.4): "Memory is tight", "Memory is very tight —
+ * agents may be killed", or Windows' own when it is what reads short. */
+export function noticeHead(critical: boolean, windows: boolean): string {
+  return (windows ? "Windows memory is " : "Memory is ") + (critical ? "very tight" : "tight");
+}
+
 /** Who a slot job is: its session, else its folder, else its pid. */
 function jobName(j: SlotJob): string {
   if (j.session) return j.session;
@@ -109,6 +121,10 @@ export function MemoryNotice() {
   // "See what's using it": the Memory popover, at this button.
   const seeRef = useRef<HTMLButtonElement | null>(null);
   const [popHere, setPopHere] = useState(false);
+  const [sleeping, setSleeping] = useState(false);
+  // "Put 3 idle agents to sleep · frees about 1.2 GB" (finding 6): the fix
+  // the notice names, as its first button.
+  const acts = useActSessions();
   const rank = RANK[data?.level || "ok"] ?? 0;
   const shown = !!data && !isError && rank > 0 && !(hiddenAt && rank <= hiddenAt);
   // Only while the card is up: the slots are context for low memory.
@@ -119,16 +135,20 @@ export function MemoryNotice() {
   if (!shown && popHere) setPopHere(false);
   if (!data || !shown) return null;
   const heavy = slotsLine(slots);
+  const offer = sleepOfferWords(sleepOffer(acts));
 
   const critical = data.level === "critical";
   const windows = windowsIsShort(data);
   const reason = memoryReason(data);
+  // The reason is said once: the server's sentence names the stall, so the
+  // numbers line leaves it out.
+  const detail = windows ? windowsDetail(data) : memoryDetail(data, /stall/i.test(reason));
   return (
     <div id="memory-notice" role="status" className={critical ? "critical" : ""}>
       <div className="mn-head">
-        <Icon name="st-failed" size={14} /> {windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")}
+        <Icon name="st-failed" size={14} /> {noticeHead(critical, windows)}
       </div>
-      <div className="mn-detail">{windows ? windowsDetail(data) : memoryDetail(data)}</div>
+      <div className="mn-detail">{detail}</div>
       {reason && <div className="mn-detail mn-why">{reason}</div>}
       {heavy && <div className="mn-detail mn-slots">{heavy}</div>}
       <div className="mn-detail mn-slow">
@@ -142,6 +162,28 @@ export function MemoryNotice() {
         {critical ? " Agents may be killed soon." : ""}
       </div>
       <div className="mn-foot">
+        {offer && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm mn-sleep"
+            disabled={sleeping}
+            title="Their conversations are kept; each wakes on your next message"
+            onClick={() => {
+              setSleeping(true);
+              void memoryConfirmDeps
+                .sleepIdle()
+                .then((a) => toast(sleptLine(a)))
+                .catch((err) => toast("Couldn't put them to sleep: " + (err as Error).message))
+                .finally(() => {
+                  setSleeping(false);
+                  void refreshInstances();
+                });
+            }}
+          >
+            {offer.label}
+            {offer.frees && <span className="mn-frees"> · {offer.frees}</span>}
+          </button>
+        )}
         <button
           type="button"
           ref={seeRef}

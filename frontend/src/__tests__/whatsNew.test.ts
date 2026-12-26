@@ -206,8 +206,8 @@ describe("wiring", () => {
     // e2e test_a_failed_stop_halts_the_route…: the pop covered a row's Done.
     const view = code("components/whatsNew/WhatsNew.tsx");
     expect(view).toContain('const deciding = useUi((s) => s.view === "decisions");');
-    expect(view).toContain('otherOpen: touring || deciding || (!!dialog && dialog !== "ask"),');
-    expect(view).toContain("}, [pending, touring, deciding, dialog]);");
+    expect(view).toContain('otherOpen: touring || deciding || (!!dialog && dialog !== "ask") || !quietMoment(false),');
+    expect(view).toContain("}, [pending, touring, deciding, dialog, typingTick]);");
   });
 });
 

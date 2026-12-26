@@ -1411,11 +1411,26 @@ memory cannot be read still shows the CPU gauge on its own. While a session on
 another of your computers is focused, the gauge reads that computer's CPU and its
 tooltip names it, like Mem's.
 
+**The corner stack** (`components/corner/CornerStack.tsx`, rules in
+`lib/cornerStack.ts`). Everything that floats at the bottom right is one
+column, nearest the corner first: the corner card (a question from a
+session you can't see; it places itself and takes one of the places), then
+the warnings (the connection, memory, a long command), then the toasts (an
+Undo first) and the welcome card. At most two show at once. The column is
+never drawn over a card (the Needs you card, a pane's compact card, the
+corner card), the Not now line, Routes' row buttons or anything marked
+`data-corner-clear`: it rises to the lowest place clear of them, under the
+two top bars, and a panel with no place or no room waits, unseen, and
+shows when one frees. A waiting toast's timer holds, so an Undo is up for
+its full time once it shows. The stack sits under the dialog layer, so a
+dialog is never covered (first-time judge, finding 7).
+
 **Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
 actions in `lib/longCommands.ts`) — a command an agent started that has run
 past `general.long_command_minutes` (default 10) while still using CPU or disk
 (`backend/web/core/long_commands.py`). Three places say so: a card at the
-bottom right, stacked above the memory notice (`#machine-notices`), with one
+bottom right, above the memory notice in the one corner stack (see "The
+corner stack" below), with one
 line per command — its session (click to show it), the command, how long and
 what it uses ("21 min · 98% CPU", "waiting on disk") — and **Stop it** /
 **Leave it**; an amber clock chip on the session's rail row (**⏱ 21m**, or
@@ -2127,6 +2142,13 @@ notice — one compact row — says *3 offline after a crash* with **▶ Restart
 all** (**▶ Restart** for one) and ×; the full sentence (*3 sessions stayed
 offline after a crash, so they use no memory. Start the ones you need.*) is its
 tooltip and accessible name, and low memory is a short *memory low* tag.
+
+**One notices line.** The rail's notices (the wait line *Agent limit reached
+— new agents wait*, the offline notice or strip, and the Customize tip) are
+one line: alone, a notice is its own compact row; from two up they fold into
+*▸ 2 notices · Agents wait to start · Agents offline*, a button that opens
+their rows (`sidebar/RailNotices.tsx`). They stacked three blocks over the
+sessions before (first-time judge, finding 7).
 
 **Restart all.** From two Offline rows up, a strip above the list reads *N
 agents offline · Restart all*: `POST /api/server/revive-all` with exactly
@@ -6715,11 +6737,15 @@ your work). After the first-run card's **Start**, the **one welcome** sits in
 the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
 the place and shape of an ask): **Your first bird is flying** — *Claude Code
 is working on health-endpoint. Keep working: Needs you tells you when it
-wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *This
-is the only tour. Every page has “About this page” at the right end of the lower bar.* It
+wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *Help ›
+Show me around starts this tour again. Every page has “About this page” at
+the right end of the lower bar.* It
 never takes the keyboard (nothing in it is focused, no trap, no page-wide
 keys; `Esc` closes it only from inside), and it is not drawn under 600 px.
-Every close marks it seen (the synced `prefs.welcome_tour`). Afterwards it
+Every close marks it seen (the synced `prefs.welcome_tour`); a reload is not
+a close, so Start's card comes back until it is answered (this browser's
+`mf_welcome_pending`). **Help › Show me around (1 min)** starts the tour at
+any time (not on a guest link). Afterwards the card
 opens only when asked: **Show the welcome again** in Settings → General →
 Help, the palette, and the **Welcome** button on the **?** shortcuts sheet;
 asked for later it names the focused session.
@@ -6782,7 +6808,8 @@ the dialog, switching the view, picking the tab), whether tips are on or not.
 The rules:
 
 - At most one tip on screen, and at most one appearance every 4 hours.
-- Nothing in the first minute after the page loads, and nothing before you
+- Nothing in the first three minutes after the page loads (`lib/quietMoment`,
+  the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
 - Never over a dialog, a popover or a tour, never while a terminal or a text
   box had keys in the last 8 seconds, and never in a hidden tab, a pop-out

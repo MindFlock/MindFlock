@@ -32,7 +32,9 @@ import { useEffect, useLayoutEffect } from "react";
 import { usePagesChunk } from "../../lib/pagesChunk";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
-import { useFlightPlans } from "../../state/queries";
+import { queryClient, useFlightPlans } from "../../state/queries";
+import type { Instance } from "../../api/types";
+import { focusRunning, onARoute, setRoutesPicker } from "../../lib/routesPick";
 import { BarButton } from "../bars/BarItem";
 import { FOLD, registerBarItem, type BarItemProps, type BarContext } from "../bars/registry";
 import type { MenuItem } from "../ui/Menu";
@@ -136,6 +138,16 @@ export function openRoutes(tab?: RoutesTab, opts: { id?: string; title?: string 
   if (tab) useRoutesTab.setState(tab === "saved" ? { tab, savedId: opts.id ?? useRoutesTab.getState().savedId } : { tab });
   ui.setView("routes");
 }
+
+/** A session picked in the sidebar while Saved or Running is open
+ * (lib/routesPick): on a route, Running by itself opens on its row. */
+setRoutesPicker((title) => {
+  const inst = (queryClient.getQueryData<Instance[]>(["instances"]) || []).find((i) => i.title === title);
+  if (!onARoute(inst)) return false;
+  useRoutesTab.setState({ tab: "running" });
+  focusRunning(title);
+  return true;
+});
 
 // ---- the tabs in the lower bar ----------------------------------------------
 

@@ -135,6 +135,8 @@
 
 .ui-dlg-foot {
   display: flex;
+  flex-wrap: wrap; /* a long verb goes under the others, never over the edge */
+  justify-content: flex-end;
   align-items: center;
   gap: var(--s2);
   padding: var(--s3) var(--s4);

@@ -187,10 +187,10 @@ describe("Join your flock (the first run on a second computer)", () => {
     expect(GATE_SRC).toContain("const open = (due === true || holding) && closed === null;");
   });
 
-  it("step 1's footer has a bordered Join your flock… left of Continue", () => {
-    expect(FIRSTRUN_SRC).toMatch(/\{step === 1 \? \(\s+<Button size="lg" className="fr-join-open"[\s\S]{0,100}?>\s+Join your flock…/);
+  it("step 1's footer has a bordered Join your flock… left of Continue, said for whom first (SPEC §13.1.2)", () => {
+    expect(FIRSTRUN_SRC).toMatch(/<Button size="lg" className="fr-join-open"[\s\S]{0,200}?>\s+Join your flock…/);
     const t = text(renderToStaticMarkup(createElement(FirstRun, { initialStep: 1, onStep: noop, onClose: noop, inline: true })));
-    expect(t).toMatch(/Skip setup Join your flock… Continue Enter$/);
+    expect(t).toMatch(/Skip setup Already use MindFlock on another computer\? Join your flock… Continue Enter$/);
   });
 
   it("asks for one code, says where to find it, and keeps Join off until it is a code", () => {

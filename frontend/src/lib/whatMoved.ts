@@ -145,14 +145,18 @@ export interface MovedTurn {
   listLoaded: boolean;
   /** The corner card shows a question that waits on you. */
   questionUp: boolean;
+  /** Not while the person types, nor in their first minutes
+   * (lib/quietMoment; first-time judge, finding 7). Left out: quiet. */
+  quiet?: boolean;
 }
 
 /** May a due What moved open now? Never over a question that waits (the
  * corner card), Needs you, What's new, a dialog, a menu or a tour; and not
  * before the list of what waits is in, so it cannot open a moment before a
- * question would have shown. */
+ * question would have shown; never while the person types or in their first
+ * minutes (it came 30–60 s in, over the work: first-time judge, finding 7). */
 export function movedMayOpen(q: MovedTurn): boolean {
-  return q.listLoaded && !q.questionUp && !q.otherOpen && !q.whatsNewOpen && !q.deciding;
+  return q.quiet !== false && q.listLoaded && !q.questionUp && !q.otherOpen && !q.whatsNewOpen && !q.deciding;
 }
 
 /** What 1.0 says for a saved key whose action is gone. Steer was ↑ on a

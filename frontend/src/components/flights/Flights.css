@@ -582,6 +582,11 @@ a.fl-waiting-ref:hover {
   font-size: 12px;
 }
 
+/* "Its run on Routes": the same session on Running by itself, beside it. */
+.fl-open-running {
+  font-size: 12px;
+}
+
 .fl-flyway-cards {
   display: flex;
   flex-direction: column;

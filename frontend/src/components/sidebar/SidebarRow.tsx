@@ -1,6 +1,7 @@
 /** One session row (ports app.js section 9's _createSidebarRow /
  * _updateSidebarRow / _instActionsHtml / _rowAction). */
 
+import { railPick } from "../../lib/routesPick";
 import { withHubDrop } from "../hub/hubDrop";
 import {
   memo,
@@ -797,7 +798,9 @@ export const SidebarRow = memo(function SidebarRow({
    * keyboard, and a narrow window's drawer closes the way it does when the
    * pick changes (App closes it on a selection CHANGE only). */
   const reselect = () => {
-    selectSession(title);
+    // On Routes the pick shows the session's run, or its terminal
+    // (lib/routesPick); elsewhere it selects it.
+    railPick(title);
     const ui = useUi.getState();
     if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
   };

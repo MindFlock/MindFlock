@@ -173,6 +173,15 @@
   flex: 1;
 }
 
+/* "Already use MindFlock on another computer?" before Join your flock…:
+   muted, and it wraps rather than squeeze the buttons. */
+.fr-join-ask {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: right;
+}
+
 @keyframes fr-rise {
   from {
     opacity: 0;

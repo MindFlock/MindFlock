@@ -30,12 +30,15 @@ import { ChipPicker } from "../ui/ChipPicker";
 import type { PickerItem } from "../ui/Picker";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { routeLineOfPlan } from "../../lib/routeLine";
+import { routeDoes } from "../../lib/routeDoes";
 import { useFlightKinds, useFlightPlans } from "../../state/queries";
 import "./routePicker.css";
 
 /** The first chip: the agent works and nothing runs after it. */
 export const JUST_THE_AGENT = "none";
 export const JUST_THE_AGENT_LABEL = "Just the agent";
+/** What Just the agent does, said like a route's "What it does". */
+export const JUST_THE_AGENT_DOES = "The agent works; nothing runs after it.";
 /** At most this many starred routes are chips: they take the digits 1–9
  * (backend flights.MAX_STARRED). */
 export const MAX_CHIPS = 9;
@@ -77,11 +80,13 @@ export function routePickerItems(
   const off = (id: string) => (why ? why(id) || undefined : undefined);
   const chips: PickerItem[] = [
     { id: JUST_THE_AGENT, label: JUST_THE_AGENT_LABEL, digit: 0, detail: "Nothing runs after the agent", disabled: off(JUST_THE_AGENT) },
-    ...starred.map((p, i) => ({ id: p.id, label: p.name, digit: i + 1, detail: stops(p), keywords: [p.id], disabled: off(p.id) })),
+    ...starred.map((p, i) => ({ id: p.id, label: p.name, digit: i + 1, detail: stops(p), sub: routeDoes(p), keywords: [p.id], disabled: off(p.id) })),
   ];
   const more: PickerItem[] = (plans ?? [])
     .filter((p) => !inChips.has(p.id))
-    .map((p) => ({ id: p.id, label: p.name, icon: "route" as IconName, detail: stops(p), keywords: [p.id], disabled: off(p.id) }));
+    // Under each name, what the route does ("Pull request", "Bot PR" and
+    // "Open a PR" read the same as names: first-time judge, finding 8).
+    .map((p) => ({ id: p.id, label: p.name, icon: "route" as IconName, detail: stops(p), sub: routeDoes(p), keywords: [p.id], disabled: off(p.id) }));
   return { chips, more };
 }
 

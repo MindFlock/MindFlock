@@ -27,8 +27,10 @@ describe("a click on the selected row re-selects it", () => {
     expect(row).not.toContain("Click again to rename");
     // The row click ends in reselect(), selected or not…
     expect(has(fn("components/sidebar/SidebarRow.tsx", "SidebarRow"), "reselect();")).toBe(true);
-    // …which focuses the terminal and closes a narrow window's drawer.
-    expect(has(row, "selectSession(title); const ui = useUi.getState(); if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();")).toBe(true);
+    // …which focuses the terminal (on Routes: the session's run, or its
+    // terminal — lib/routesPick, finding 3) and closes a narrow window's
+    // drawer.
+    expect(has(row, "railPick(title); const ui = useUi.getState(); if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();")).toBe(true);
     expect(has(row, 'if (k === "rename") { e.preventDefault(); startRename(); return; }')).toBe(true);
   });
 });

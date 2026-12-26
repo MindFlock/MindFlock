@@ -30,6 +30,10 @@ import { SessChip, StatusChip } from "./ReadyToCheckGroup";
 import type { ReviewCard, ReviewClaim, ReviewStep, ReviewVerdict } from "./types";
 import { Icon } from "../../../icons";
 
+/** A claim with no proof, said plainly ("claim only" read as jargon to a
+ * newcomer: first-time judge, finding 9). */
+export const NO_PROOF = "Not checked: only the agent says so";
+
 export interface CheckCardDetailProps {
   id: string;
   onClose?(): void;
@@ -319,7 +323,7 @@ function ClaimRow({ claim, checking, busy, onCheck }: { claim: ReviewClaim; chec
         <div className="rv-claim-text">{claim.text}</div>
         {e.result === "none" ? (
           <div className="rv-claim-proof">
-            <span className="rv-dim">no proof — claim only</span>
+            <span className="rv-dim">{NO_PROOF}</span>
             <button type="button" className={btnClass("secondary", "sm")} disabled={checking || busy} onClick={onCheck}>
               {checking ? "Agent checking…" : "Have an agent check"}
             </button>

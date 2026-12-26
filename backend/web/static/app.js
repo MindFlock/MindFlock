@@ -24953,6 +24953,9 @@ function stateWord$1(id) {
 function actionWord(id) {
 	return ACTIONS[id].word;
 }
+function actionConsequence(id) {
+	return ACTIONS[id].consequence || "";
+}
 var PAGE_IDS = words_default.pages.map((p) => p.id);
 var PAGES = byId(words_default.pages);
 function pageWords(id) {
@@ -29181,6 +29184,40 @@ function agentBlockedLine(b) {
 	return b.why === "missing" ? "Failed: " + b.name + " isn't installed" : "Not signed in";
 }
 //#endregion
+//#region src/lib/quietMoment.ts
+var PAGE_LOADED_AT = Date.now();
+var FIRST_MINUTES_MS = 18e4;
+var TYPING_QUIET_MS = 8e3;
+var lastTypedAt = 0;
+var listening = false;
+function isTypingTarget(t) {
+	const el = t;
+	if (!el || typeof el.closest !== "function") return false;
+	if (el.closest(".xterm")) return true;
+	const tag = el.tagName;
+	return tag === "INPUT" || tag === "TEXTAREA" || !!el.isContentEditable;
+}
+function listenForTyping() {
+	if (listening || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+	listening = true;
+	document.addEventListener("keydown", (e) => {
+		if (isTypingTarget(e.target)) lastTypedAt = Date.now();
+	}, true);
+}
+function notQuietWhy(c, news) {
+	if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
+	if (news && c.now - c.loadedAt < FIRST_MINUTES_MS) return "first minutes";
+	return "";
+}
+function quietMoment(news, now = Date.now()) {
+	listenForTyping();
+	return notQuietWhy({
+		now,
+		loadedAt: PAGE_LOADED_AT,
+		lastTypedAt
+	}, news) === "";
+}
+//#endregion
 //#region src/lib/featureTips.ts
 var FEATURE_TIPS = [
 	{
@@ -29253,11 +29290,10 @@ var FEATURE_TIPS = [
 		used: (w) => w.openDialog === "shortcuts"
 	}
 ];
-var QUIET_AFTER_LOAD_MS = 6e4;
+var QUIET_AFTER_LOAD_MS = FIRST_MINUTES_MS;
 var TIP_GAP_MS = 144e5;
 var TIP_VISIBLE_MS = 4e4;
 var MAX_SHOWS = 3;
-var TYPING_QUIET_MS = 8e3;
 var TIPS_PROGRESS_KEY = "mf_feature_tips";
 var EMPTY_PROGRESS = {
 	used: [],
@@ -31161,12 +31197,12 @@ function doorStart(door, hasWaiting) {
 		target: door.target
 	};
 }
-var picker = null;
+var picker$1 = null;
 function setDecisionsPicker(fn) {
-	picker = fn;
+	picker$1 = fn;
 }
 function pickInDecisions(title) {
-	return picker ? picker(title) : "open";
+	return picker$1 ? picker$1(title) : "open";
 }
 //#endregion
 //#region src/lib/stageWatch.ts
@@ -40107,6 +40143,7 @@ function pickerRank(item, q) {
 	if (name.split(/[\s\-_/.·]+/).some((w) => w.startsWith(s))) return 1;
 	if (name.includes(s)) return 2;
 	if (item.id.toLowerCase().includes(s) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(s))) return 3;
+	if (item.sub && item.sub.toLowerCase().includes(s)) return 4;
 	return -1;
 }
 function filterPicker(items, q) {
@@ -40295,9 +40332,12 @@ function PickerList(props) {
 					size: 14
 				}) : null)
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "mf-mrow-label",
-				children: it.label
+				children: [it.label, it.sub ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mf-mrow-sub2",
+					children: it.sub
+				}) : null]
 			}),
 			right ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "mf-mrow-detail",
@@ -40325,9 +40365,13 @@ function PickerList(props) {
 		}, "u-label"));
 		if (e.kind === "item") {
 			const checked = e.item.id === value;
-			body.push(row(i, itemContent(e.item, void 0, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : ""), {
+			body.push(row(i, itemContent(e.item, void 0, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : "") + (e.item.sub ? " has-sub" : ""), {
 				"aria-disabled": e.item.disabled ? true : void 0,
-				"aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", "),
+				"aria-label": [
+					e.item.label,
+					e.item.disabled ?? e.item.detail,
+					e.item.sub
+				].filter(Boolean).join(", "),
 				title: e.item.title
 			}));
 		} else if (e.kind === "unusable") body.push(row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", {
@@ -40366,7 +40410,7 @@ function PickerList(props) {
 		})] }), " ui-picker-action"));
 	});
 	const nothing = !entries.some((e) => e.kind === "item" || e.kind === "unusable" || e.kind === "expand");
-	const width = Math.min(340, Math.max(260, props.minWidth ?? 0));
+	const width = props.items.some((it) => it.sub) ? 340 : Math.min(340, Math.max(260, props.minWidth ?? 0));
 	return inLayer(/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref: surface,
 		className: "mf-float mf-menu ui-picker-menu",
@@ -41701,8 +41745,8 @@ function memoryRowTone(level) {
 function levelWords(level, gate) {
 	switch (level) {
 		case "ok": return gate ? gaugeOkWords(gate) : "OK — room to spare";
-		case "low": return "Low — new agents wait";
-		case "critical": return "Critical — close something";
+		case "low": return "Tight — little is free, so new agents wait";
+		case "critical": return "Very tight — agents may be killed; sleep or close some";
 		default: return "Not measured";
 	}
 }
@@ -41739,7 +41783,7 @@ function memoryPopModel(detail, fallback, aliases = {}, ctx = {}) {
 		machine.push(["Windows", host + " (" + pct + "%)"]);
 	}
 	machine.push([
-		"Pressure",
+		"Memory",
 		(hostIsCause(m) ? "Windows: " : "") + levelWords(m.level, ctx.gate),
 		"wrap"
 	]);
@@ -46822,222 +46866,6 @@ function SelfMemorySection({ open }) {
 	] });
 }
 //#endregion
-//#region src/lib/deviceGauges.ts
-function namespaceDetail(detail, device) {
-	if (!detail) return null;
-	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
-		...s,
-		title: `${device}::${s.title}`
-	} : s) : detail.sessions;
-	return {
-		...detail,
-		sessions
-	};
-}
-function useDeviceMemoryDetail(device, enabled = true) {
-	return useQuery({
-		queryKey: ["device-memory-detail", device],
-		queryFn: () => api(devicePath(device || "", "/api/memory")),
-		refetchInterval: 15e3,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceMemory(device, enabled = true) {
-	return useQuery({
-		queryKey: ["device-system-memory", device],
-		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
-		refetchInterval: 15e3,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceMemoryHistory(device, enabled) {
-	return useQuery({
-		queryKey: [
-			"device-memory-history",
-			device,
-			60
-		],
-		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
-		refetchInterval: 6e4,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-//#endregion
-//#region src/components/usage/OverallMemory.tsx
-var SPARK_W = 200;
-var SPARK_H = 28;
-function BarRows({ rows, onPick }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: "mem-pop-list",
-		children: rows.map((r) => {
-			const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "mem-pop-name",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mem-pop-label",
-						children: r.label
-					}), r.sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mem-pop-sub",
-						children: r.sub
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-pop-bar",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-pop-num",
-					children: r.value
-				})
-			] });
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: onPick && r.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "mem-pop-row mem-pop-pick",
-				title: r.tip,
-				onClick: (ev) => {
-					ev.stopPropagation();
-					onPick(r.title);
-				},
-				children: inner
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mem-pop-row",
-				title: r.tip,
-				children: inner
-			}) }, r.key);
-		})
-	});
-}
-function useMemoryPopData(open, detailOn, device = null) {
-	const aliases = useUi((s) => s.aliases);
-	const dk = device?.key ?? null;
-	const localQ = useMemoryDetail(detailOn && !dk);
-	const { data: localReading } = useMemory();
-	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
-	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
-	const detailQ = dk ? remoteQ : localQ;
-	const reading = dk ? remoteReading : localReading;
-	const detail = (0, import_react.useMemo)(() => {
-		if (detailQ.isError) return null;
-		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
-	}, [
-		detailQ.isError,
-		detailQ.data,
-		dk
-	]);
-	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
-	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
-	const hist = dk ? remoteHist : localHist;
-	const failed = !!dk && detailQ.isError;
-	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
-	const ctx = (0, import_react.useMemo)(() => ({
-		gate: gateWhy(reading?.gate),
-		reasons: memoryReasons(reading)
-	}), [reading]);
-	return {
-		detailQ,
-		machine,
-		ctx,
-		model: (0, import_react.useMemo)(() => open ? memoryPopModel(detail, machine, aliases, ctx) : null, [
-			open,
-			detail,
-			machine,
-			aliases,
-			ctx
-		]),
-		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
-		failed,
-		reading
-	};
-}
-function pickSession(t) {
-	selectSession(t);
-	const ui = useUi.getState();
-	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
-}
-function MemoryPopBody({ model, spark, onPick, where }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
-			children: where || "This machine"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
-		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemorySpark, { spark }),
-		model.sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "Sessions"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, {
-			rows: model.sessions,
-			onPick
-		})] }),
-		model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "Outside MindFlock"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
-		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true }),
-		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherDevicesSection, { open: true }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
-	] });
-}
-function MemoryDetails() {
-	const { model, spark } = useMemoryPopData(true, true);
-	if (!model) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mem-details",
-		children: [
-			spark && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemorySpark, { spark }),
-			model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "usage-pop-head mem-pop-sec",
-				children: "Outside MindFlock"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true })
-		]
-	});
-}
-function MemorySpark({ spark }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mem-spark",
-		title: "Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-			viewBox: `0 0 ${SPARK_W} ${SPARK_H}`,
-			preserveAspectRatio: "none",
-			role: "img",
-			"aria-label": "Memory in use over the last hour",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
-				points: spark.points,
-				fill: "none",
-				vectorEffect: "non-scaling-stroke"
-			})
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mem-spark-cap",
-			children: "last hour"
-		})]
-	});
-}
-function MemoryPopAt({ anchor, className, onClose }) {
-	const { model, spark } = useMemoryPopData(true, true);
-	if (!model) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-		anchor,
-		className,
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
-			model,
-			spark,
-			onPick: (t) => {
-				pickSession(t);
-				onClose();
-			}
-		})
-	});
-}
-//#endregion
 //#region src/lib/wake.ts
 async function wakeSession(title) {
 	const before = (queryClient.getQueryData(["instances"]) || []).find((r) => r.title === title)?.sleeping ?? null;
@@ -47108,6 +46936,6283 @@ function vetoOf(e) {
 	return body && typeof body.veto === "string" ? body.veto : "";
 }
 //#endregion
+//#region src/lib/joinFlock.ts
+var ADD_TITLE = "Add a computer";
+var GOOD_FOR = "Good for 10 minutes";
+var WAITING = "Waiting for the other computer…";
+var NOT_INSTALLED = "Not installed there yet? This installs MindFlock and joins:";
+var TAKES_QUESTION = "Can it take sessions when this computer runs short of memory or CPU?";
+var TAKES_LATER = "You can change this in Settings › Your computers.";
+var JOIN_TITLE = "Join your flock";
+var JOIN_LEAD = "Your projects, routes and settings come along from your other computer.";
+var JOIN_HINT = "Find the code on your other computer: Settings › Your computers › Add a computer.";
+var LOGINS_STAY = "A browser opens. Logins never travel between computers, so each one signs in once.";
+var PEER_NOT_COMPUTER = "That's an invite from another person. It links you to them (People), not to your computers.";
+function joinCommand(code) {
+	return "mindflock join " + code;
+}
+var ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+function normalizeCode$1(text) {
+	return text.replace(/[\s-]+/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0").replace(/U/g, "V");
+}
+function formatTyped(text) {
+	const n = normalizeCode$1(text).split("").filter((c) => ALPHABET.includes(c)).join("").slice(0, 8);
+	return n.length > 4 ? n.slice(0, 4) + "-" + n.slice(4) : n;
+}
+function codeKind(text) {
+	if (/mfp[12]:[a-z2-7]+-[a-z2-7]{4}/i.test(text)) return "peer";
+	const words = text.trim().split(/\s+/);
+	const n = normalizeCode$1(words.length > 1 ? words[words.length - 1] : text);
+	return n.length === 8 && [...n].every((c) => ALPHABET.includes(c)) ? "device" : "";
+}
+function codeToSend(text) {
+	if (codeKind(text) !== "device") return "";
+	const words = text.trim().split(/\s+/);
+	return formatTyped(words.length > 1 ? words[words.length - 1] : text);
+}
+function errorLine(message) {
+	const t = message.trim().replace(/\s+—\s+/g, ". ");
+	if (!t) return "That didn't work. Check the code and try it again.";
+	const s = t.charAt(0).toUpperCase() + t.slice(1);
+	return /[.!?]$/.test(s) ? s : s + ".";
+}
+function n(count, word) {
+	return count + " " + word + (count === 1 ? "" : "s");
+}
+var NOT_YET = "Your projects, routes and settings haven't come along yet: press Sync now in Settings › Your computers.";
+function cameAlong(along, synced = true) {
+	if (!synced) return NOT_YET;
+	const parts = [];
+	if (along?.projects) parts.push(n(along.projects, "project"));
+	if (along?.routes) parts.push(n(along.routes, "route"));
+	if (!parts.length) return "Your settings came along.";
+	return parts.join(", ") + " and your settings came along.";
+}
+function joinedSince(st, since) {
+	if (!st) return null;
+	const live = new Set((st.members || []).map((m) => m.key));
+	return (st.admitted || []).filter((a) => a.at >= since - 1 && live.has(a.device)).sort((a, b) => b.at - a.at)[0] || null;
+}
+function joinable(candidates) {
+	return candidates.filter((c) => c.reachable && !c.member && (c.fleet_proto || 0) >= 1);
+}
+//#endregion
+//#region src/components/devices/AddComputer.tsx
+var isOpen = false;
+var listeners$14 = /* @__PURE__ */ new Set();
+function setOpen(v) {
+	if (isOpen === v) return;
+	isOpen = v;
+	listeners$14.forEach((l) => l());
+}
+function openAddComputer() {
+	setOpen(true);
+}
+function useAddComputerOpen() {
+	return (0, import_react.useSyncExternalStore)((l) => {
+		listeners$14.add(l);
+		return () => listeners$14.delete(l);
+	}, () => isOpen, () => isOpen);
+}
+function AddComputerHost() {
+	return useAddComputerOpen() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddComputer, { onClose: () => setOpen(false) }) : null;
+}
+var WAIT_POLL_MS = 2e3;
+function AddComputer({ onClose, inline }) {
+	const [invite, setInvite] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)("");
+	const [joined, setJoined] = (0, import_react.useState)(null);
+	const [copied, setCopied] = (0, import_react.useState)("");
+	const [line, setLine] = (0, import_react.useState)("");
+	const [nowSec, setNowSec] = (0, import_react.useState)(() => Date.now() / 1e3);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const joinedRef = (0, import_react.useRef)(false);
+	const makeCode = (0, import_react.useCallback)(async () => {
+		setError("");
+		setInvite(null);
+		setLine("");
+		try {
+			setInvite(await api("/api/fleet/invite", { json: {} }));
+		} catch (e) {
+			setError(e instanceof ApiError || e instanceof Error ? e.message : "Couldn't make a code.");
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		makeCode();
+	}, [makeCode]);
+	(0, import_react.useEffect)(() => {
+		if (!invite) return;
+		let live = true;
+		api("/api/fleet/bootstrap", { json: { code: invite.code } }).then((b) => live && setLine(String(b?.line || ""))).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [invite]);
+	const since = invite ? invite.expires_at - 600 : 0;
+	const expired = !!invite && nowSec >= invite.expires_at;
+	(0, import_react.useEffect)(() => {
+		if (!invite || joined || expired) return;
+		let live = true;
+		const look = async () => {
+			if (document.hidden) return;
+			try {
+				const st = await api("/api/fleet");
+				const hit = live ? joinedSince(st, since) : null;
+				if (hit) {
+					joinedRef.current = true;
+					setJoined({
+						device: hit.device,
+						host: hit.host || hit.device
+					});
+				}
+			} catch {}
+		};
+		const t = window.setInterval(() => {
+			setNowSec(Date.now() / 1e3);
+			look();
+		}, WAIT_POLL_MS);
+		return () => {
+			live = false;
+			window.clearInterval(t);
+		};
+	}, [
+		invite,
+		joined,
+		expired,
+		since
+	]);
+	(0, import_react.useEffect)(() => () => {
+		if (!joinedRef.current) api("/api/fleet/invite", { method: "DELETE" }).catch(() => {});
+	}, []);
+	const copy = async (what, text) => {
+		if (await copyText(text)) {
+			setCopied(what);
+			window.setTimeout(() => setCopied((c) => c === what ? "" : c), 1500);
+		}
+	};
+	const answer = async (yes) => {
+		if (!joined || saving) return;
+		setSaving(true);
+		const device = joined.device;
+		try {
+			await api("/api/placement/takes/" + encodeURIComponent(device), { json: { answer: yes ? "yes" : "no" } });
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 404) await placementApi.saveSettings({ targets: { [device]: { takes: yes } } }).catch(() => {});
+		}
+		setSaving(false);
+		onClose();
+	};
+	if (joined) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "addc",
+		title: ADD_TITLE,
+		onCancel: () => void answer(false),
+		cancelLabel: "Not now",
+		verb: {
+			label: "Yes, it can",
+			onRun: () => void answer(true),
+			disabled: saving,
+			noEnter: true
+		},
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "addc-body",
+			"data-phase": "joined",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "addc-p",
+					id: "addc-joined",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [joined.host, " joined."] })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box addc-q",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "addc-ok",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 14
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-qline",
+						children: TAKES_QUESTION
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-muted",
+						children: TAKES_LATER
+					})] })]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-what",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Yes, it can:" }),
+						" when this computer runs short, sessions move to ",
+						joined.host,
+						" at their next pause."
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Not now:" }), " it runs only what you start or move there."] })]
+				})
+			]
+		})
+	}, "joined");
+	const local = invite?.warning === "local_only";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "addc",
+		title: ADD_TITLE,
+		onCancel: onClose,
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "addc-body",
+			"data-phase": "code",
+			children: [error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "addc-box addc-col",
+				role: "alert",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-p",
+					children: ["Couldn't make a code: ", error]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					onClick: () => void makeCode(),
+					children: "Make a code"
+				}) })]
+			}) : !invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "addc-muted",
+				"aria-busy": "true",
+				children: "Making a code…"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-p",
+					children: [
+						"On the other computer, open MindFlock and choose ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Join your flock" }),
+						", or run",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "addc-cmd",
+							children: joinCommand(invite.code)
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "addc-grow",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "addc-code",
+							id: "addc-code",
+							"aria-label": "The code",
+							children: invite.code
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "addc-muted",
+							children: expired ? "This code ran out." : GOOD_FOR
+						})]
+					}), expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						onClick: () => void makeCode(),
+						children: "Make a new code"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						icon: copied === "code" ? "check" : "copy",
+						onClick: () => void copy("code", joinCommand(invite.code)),
+						children: copied === "code" ? "Copied" : "Copy"
+					})]
+				}),
+				local ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box addc-col",
+					role: "status",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-p",
+						children: "Your other computers can't reach this one yet: it only listens on this computer. Make it reachable first, in Settings › Your computers."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						onClick: () => openSettings("devices"),
+						children: "Open Your computers"
+					}) })]
+				}) : null,
+				line && !expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-what",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "addc-row",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "addc-grow",
+							children: NOT_INSTALLED
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							icon: copied === "line" ? "check" : "copy",
+							onClick: () => void copy("line", line),
+							children: copied === "line" ? "Copied" : "Copy"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "addc-line",
+						children: line.replace(" | ", " \\\n  | ")
+					})]
+				}) : null,
+				!expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-wait",
+					role: "status",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "btn-spin",
+							"aria-hidden": "true"
+						}),
+						" ",
+						WAITING
+					]
+				}) : null
+			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "addc-links",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					variant: "quiet",
+					size: "sm",
+					title: "For a server with no screen",
+					onClick: () => {
+						onClose();
+						openSettings("devicessh");
+					},
+					children: ["Add over SSH… ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "addc-muted",
+						children: "for a server with no screen"
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					size: "sm",
+					onClick: () => {
+						onClose();
+						openSettings("mobile");
+					},
+					children: "Your phone…"
+				})]
+			})]
+		})
+	});
+}
+//#endregion
+//#region src/components/devices/MoveToMenu.tsx
+var BRING_BACK = actionWord("bring-back");
+var MOVE_TO = actionWord("move").replace(/\s*›$/, "");
+function hardReason(excluded) {
+	const e = String(excluded || "").trim();
+	if (!e) return {
+		why: "",
+		note: ""
+	};
+	let m = /^has no checkout of (.+)$/.exec(e);
+	if (m) return {
+		why: "",
+		note: `${m[1]} isn't there yet · it is copied over first`
+	};
+	if (/^takes no automatic placements$/.test(e)) return {
+		why: "",
+		note: ""
+	};
+	if (/^is offline or not answering$/.test(e)) return {
+		why: "not connected",
+		note: ""
+	};
+	m = /^(\S+) is not signed in there$/.exec(e);
+	if (m) return {
+		why: `${agentName(m[1])} isn't signed in there`,
+		note: ""
+	};
+	m = /^(\S+) is not installed there$/.exec(e);
+	if (m) return {
+		why: `${agentName(m[1])} isn't installed there`,
+		note: ""
+	};
+	if (/^runs an older MindFlock/.test(e)) return {
+		why: "runs an older MindFlock",
+		note: ""
+	};
+	if (/^is not one of your linked (devices|computers)$/.test(e)) return {
+		why: "not one of your computers",
+		note: ""
+	};
+	m = /^can't take it: (.+)$/.exec(e);
+	if (m) return {
+		why: m[1],
+		note: ""
+	};
+	return {
+		why: e.replace(/^is /, ""),
+		note: ""
+	};
+}
+function moveTargets(o) {
+	const cands = new Map((o.decision?.candidates || []).map((c) => [c.device, c]));
+	return o.computers.filter((c) => c.key !== o.on).map((c) => {
+		const cand = cands.get(c.key);
+		const rule = hardReason(cand?.excluded);
+		const power = c.report?.power;
+		const why = !c.connected ? "not connected" : rule.why ? rule.why : power?.on_battery ? "on battery" : c.report?.headroom?.room_for === 0 ? "no room" : "";
+		const always = c.alwaysOn || !!cand?.always_on;
+		return {
+			key: c.key,
+			name: c.name,
+			room: c.connected ? [c.free, always ? "always on" : ""].filter(Boolean).join(" · ") : "",
+			why,
+			note: why ? "" : rule.note
+		};
+	});
+}
+function staysHereNote(inst) {
+	const ports = (inst?.listening || []).map((p) => p.port).filter((p) => Number.isFinite(p));
+	if (!ports.length) return "";
+	return `Its dev server on ${ports.slice(0, 2).map((p) => ":" + p).join(" and ")} stops here. Start it again there.`;
+}
+var useMoves = create((set) => ({
+	lines: {},
+	put: (line) => set((s) => ({ lines: {
+		...s.lines,
+		[line.title]: line
+	} })),
+	drop: (title) => set((s) => {
+		if (!s.lines[title]) return s;
+		const lines = { ...s.lines };
+		delete lines[title];
+		return { lines };
+	})
+}));
+var PENDING_MS$2 = 15e3;
+function serverLine(inst) {
+	const w = inst?.move?.wait;
+	if (!w || !inst?.title) return null;
+	return {
+		title: inst.title,
+		device: w.device,
+		label: w.label || w.device,
+		stage: w.stage,
+		at: (w.at || 0) * 1e3,
+		error: w.error || void 0,
+		ask: w.ask || void 0,
+		server: true,
+		cancel: w.cancel !== false,
+		cancelWhy: w.cancel_why || void 0,
+		held: w.held || void 0
+	};
+}
+function lineFor(inst, local, now = Date.now()) {
+	if (local?.back) return local;
+	const srv = serverLine(inst);
+	if (srv) return srv;
+	if (!local) return null;
+	if (local.stage === "failed" || now - local.at < PENDING_MS$2) return local;
+	return null;
+}
+function isPinned(inst) {
+	return !!inst?.move?.pinned;
+}
+function moveLineWords(line) {
+	if (!line) return null;
+	const to = line.label || line.device;
+	if (line.stage === "waiting") return {
+		text: `To ${to} at its next pause`,
+		title: `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.` + (line.held ? ` Waiting now: ${line.held}.` : ""),
+		cancel: line.cancel !== false,
+		anyway: false
+	};
+	if (line.stage === "moving") return {
+		text: `${stateWord$1("moving")} to ${to}…`,
+		title: `${stateWord$1("moving")} to ${to}. Its branch and uncommitted files go first and are checked there; if anything fails it stays where it was.` + (line.cancelWhy ? " " + line.cancelWhy : ""),
+		cancel: !!line.server && !line.back && line.cancel === true,
+		anyway: false
+	};
+	if (line.ask) return {
+		text: line.ask,
+		title: line.ask,
+		cancel: true,
+		anyway: true
+	};
+	const why = (line.error || "it could not be reached").replace(/\.$/, "");
+	const text = line.back ? `Couldn't bring it back: ${why}. Still on ${line.from || "the other computer"}.` : `Couldn't move to ${to}: ${why}. Still here.`;
+	return {
+		text,
+		title: text,
+		cancel: false,
+		anyway: false
+	};
+}
+function rows() {
+	return queryClient.getQueryData(["instances"]) || [];
+}
+function refreshMoves$1() {
+	queryClient.invalidateQueries({ queryKey: ["placement-moves"] });
+}
+function patchRow(title, move) {
+	if (move !== void 0) queryClient.setQueryData(["instances"], (old) => old ? old.map((r) => r.title === title ? {
+		...r,
+		move
+	} : r) : old);
+	refreshInstances();
+}
+function enc$2(title) {
+	return encodeURIComponent(title);
+}
+function requestMove(title, device, label) {
+	if (isRemote({ title })) return;
+	const line = {
+		title,
+		device,
+		label,
+		stage: "waiting",
+		at: Date.now()
+	};
+	useMoves.getState().put(line);
+	api(`/api/instances/${enc$2(title)}/move-to`, { json: {
+		device,
+		label
+	} }).then((r) => {
+		patchRow(title, r?.move);
+		if (useMoves.getState().lines[title]?.at === line.at) useMoves.getState().drop(title);
+	}, (e) => {
+		if (useMoves.getState().lines[title]?.at !== line.at) return;
+		const b = e instanceof ApiError ? e.body || {} : {};
+		useMoves.getState().put({
+			...line,
+			stage: "failed",
+			error: shortError(b.error || errMsg(e), title, label || device)
+		});
+	});
+}
+function cancelMove(title) {
+	const local = useMoves.getState().lines[title];
+	if (local && !local.back) useMoves.getState().drop(title);
+	if (local?.back) return;
+	api(`/api/instances/${enc$2(title)}/move-to/cancel`, { method: "POST" }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
+}
+function moveAnyway(title) {
+	const local = useMoves.getState().lines[title];
+	if (local?.back && local.ask) {
+		const inst = rows().find((r) => r.title === title);
+		if (inst) bringBack$1(inst, true);
+		return;
+	}
+	api(`/api/instances/${enc$2(title)}/move-to/anyway`, { method: "POST" }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
+}
+function setNeverMove(title, on) {
+	if (isRemote({ title })) return;
+	api(`/api/instances/${enc$2(title)}/never-move`, { json: { pinned: on } }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
+}
+function shortError(msg, title, where = "") {
+	let m = String(msg || "").trim();
+	const name = displayName(title);
+	for (const t of [title, name]) if (t && m.startsWith(t + " ")) {
+		m = m.slice(t.length + 1);
+		break;
+	}
+	m = m.replace(/^can't move now: /, "").replace(/ — (try again|move it|it stays here).*$/, "");
+	if (where && m.startsWith(where + " ")) m = "it " + m.slice(where.length + 1);
+	return m || "it could not be reached";
+}
+function moveOf(inst, moves) {
+	if (!inst || !isRemote(inst)) return null;
+	const title = String(inst.title || "");
+	const name = title.includes("::") ? title.slice(title.indexOf("::") + 2) : title;
+	const dev = inst.device || (title.includes("::") ? title.slice(0, title.indexOf("::")) : "");
+	return (moves || []).find((m) => m.state === "done" && (m.namespaced === title || m.device === dev && m.remote_title === name)) || null;
+}
+async function bringBack$1(inst, uncheckedOk = false) {
+	const moves = (queryClient.getQueryData(["placement-moves"]) || {}).moves;
+	let rec = moveOf(inst, moves);
+	if (!rec) try {
+		const fresh = (await api("/api/placement/moves")).moves || [];
+		queryClient.setQueryData(["placement-moves"], { moves: fresh });
+		rec = moveOf(inst, fresh);
+	} catch {
+		rec = null;
+	}
+	const here = selfName(queryClient.getQueryData(["devices"]));
+	const from = inst.device_label || inst.device || "the other computer";
+	const line = {
+		title: inst.title,
+		device: "",
+		label: here,
+		stage: "moving",
+		back: true,
+		at: Date.now(),
+		from
+	};
+	useMoves.getState().put(line);
+	if (!rec?.id) {
+		useMoves.getState().put({
+			...line,
+			stage: "failed",
+			error: "this computer has no record of moving it there"
+		});
+		watch();
+		return;
+	}
+	try {
+		await placementApi.undo(rec.id, uncheckedOk);
+		useMoves.getState().drop(inst.title);
+		refreshMoves$1();
+		refreshInstances();
+	} catch (e) {
+		const ask = uncheckedAsk(e);
+		const b = e instanceof ApiError ? e.body || {} : {};
+		useMoves.getState().put({
+			...line,
+			stage: "failed",
+			ask: ask || void 0,
+			error: ask ? void 0 : shortError(b.error || errMsg(e), inst.title),
+			seen: String(inst.activity || "")
+		});
+		watch();
+	}
+}
+var unwatch = null;
+function watch() {
+	if (unwatch) return;
+	const tick = () => {
+		const lines = useMoves.getState().lines;
+		const titles = Object.keys(lines).filter((t) => lines[t].back && lines[t].stage === "failed");
+		if (!titles.length) {
+			unwatch?.();
+			unwatch = null;
+			return;
+		}
+		const all = rows();
+		if (!all.length) return;
+		for (const t of titles) {
+			const line = lines[t];
+			const inst = all.find((r) => r.title === t);
+			if (!inst || !line.ask && line.seen !== void 0 && String(inst.activity || "") !== line.seen) useMoves.getState().drop(t);
+		}
+	};
+	unwatch = queryClient.getQueryCache().subscribe((ev) => {
+		if (ev.type === "updated" && ev.query.queryKey[0] === "instances") tick();
+	});
+}
+function useMoveLine(inst) {
+	return lineFor(inst, useMoves((s) => inst?.title ? s.lines[inst.title] ?? null : null));
+}
+function movedLine$1(rec, where, branch) {
+	if (!rec) return "";
+	const parts = [];
+	if (branch) parts.push(branch);
+	const n = (rec.changed || []).length;
+	if (n) parts.push(n === 1 ? "1 uncommitted file" : `${n} uncommitted files`);
+	const conv = rec.conversation === "continued" ? "the conversation" : rec.conversation === "summary" ? "a summary of the conversation" : "a brief of where it stood";
+	const list = parts.length ? parts.join(", ") + " and " + conv : conv;
+	return `Moved to ${where}${rec.auto ? " to free memory" : ""} with ${list}.`;
+}
+var DECIDE_KEY = "placement-move-decide";
+function decideBody(inst) {
+	return {
+		prompt: inst.task || "",
+		repo_path: inst.path || "",
+		program: inst.program || "",
+		background: true
+	};
+}
+function useMoveData(on, inst) {
+	const title = inst?.title || "";
+	useQuery({
+		queryKey: ["placement-devices", "move-to"],
+		queryFn: () => placementApi.devices(),
+		enabled: on,
+		staleTime: 15e3,
+		retry: false
+	});
+	useQuery({
+		queryKey: ["placement-takes"],
+		queryFn: () => api("/api/placement/takes"),
+		enabled: on,
+		staleTime: 3e4,
+		retry: false
+	});
+	useQuery({
+		queryKey: ["placement-moves"],
+		queryFn: () => api("/api/placement/moves"),
+		enabled: on,
+		staleTime: 1e4,
+		retry: false
+	});
+	useQuery({
+		queryKey: [DECIDE_KEY, title],
+		queryFn: () => placementApi.decide(decideBody(inst || {})),
+		enabled: on && !!title && !isRemote(inst || {}),
+		staleTime: 15e3,
+		retry: false
+	});
+	useDevices();
+}
+function useMoveRecords(on) {
+	return useQuery({
+		queryKey: ["placement-moves"],
+		queryFn: () => api("/api/placement/moves"),
+		enabled: on,
+		staleTime: 1e4,
+		refetchInterval: on ? 3e4 : false,
+		retry: false
+	}).data?.moves || [];
+}
+function cachedComputers() {
+	return otherComputers(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
+}
+function cachedTargets(inst) {
+	const decision = queryClient.getQueryData([DECIDE_KEY, inst.title || ""]) ?? null;
+	return moveTargets({
+		computers: cachedComputers(),
+		decision,
+		on: inst.device || void 0
+	});
+}
+function addComputer() {
+	return {
+		id: "add-computer",
+		label: "Add a computer…",
+		icon: "plus",
+		onSelect: openAddComputer
+	};
+}
+function targetRow(t, pick, current, pinned) {
+	return {
+		id: "move-to:" + t.key,
+		label: t.name,
+		icon: "device",
+		checked: current ? true : void 0,
+		detail: current ? current === "moving" ? stateWord$1("moving").toLowerCase() + " now" : "at its next pause" : t.room || void 0,
+		sub: pinned ? void 0 : t.note || void 0,
+		disabled: pinned ? "unpin it first" : t.why || void 0,
+		onSelect: () => pick(t)
+	};
+}
+var STAYS_HERE = "Stays on this computer · you pinned it";
+var NEVER_MOVE = "Never move this one";
+function moveToEntries(o) {
+	const out = [];
+	const remote = isRemote(o.inst);
+	const pinned = isPinned(o.inst);
+	const line = o.line && !o.line.back ? o.line : null;
+	const live = line && (line.stage === "waiting" || line.stage === "moving") ? line : null;
+	if (live) {
+		if (moveLineWords(live)?.cancel) out.push({
+			id: "move-cancel",
+			label: "Cancel the move",
+			icon: "x",
+			onSelect: o.onCancel
+		});
+		else if (live.stage === "moving") out.push({
+			id: "move-cancel",
+			label: "Cancel the move",
+			icon: "x",
+			disabled: live.cancelWhy ? "too late: it is closing here" : "it is under way"
+		});
+		out.push({ kind: "group" });
+	}
+	if (remote) {
+		const where = o.inst.device_label || o.inst.device || "the other computer";
+		out.push(o.canBringBack ? {
+			id: "bring-back",
+			label: BRING_BACK + " to " + o.here,
+			icon: "undo",
+			onSelect: o.onBringBack
+		} : {
+			id: "bring-back",
+			label: BRING_BACK + " to " + o.here,
+			icon: "undo",
+			disabled: "move it from " + where
+		});
+		out.push({ kind: "group" });
+		out.push(addComputer());
+		return out;
+	}
+	if (pinned) out.push({
+		kind: "group",
+		label: STAYS_HERE,
+		wrap: true
+	});
+	else {
+		const note = staysHereNote(o.inst);
+		if (note) out.push({
+			kind: "group",
+			label: note,
+			wrap: true
+		});
+	}
+	if (!o.targets.length) out.push({
+		id: "move-none",
+		label: "No other computer yet",
+		icon: "device",
+		disabled: "add one first"
+	});
+	for (const t of o.targets) out.push(targetRow(t, o.onMove, live && live.device === t.key ? live.stage : false, pinned));
+	out.push({ kind: "group" });
+	if (o.onPin) {
+		const pin = o.onPin;
+		out.push({
+			id: "never-move",
+			label: NEVER_MOVE,
+			icon: "pin",
+			checked: pinned,
+			onSelect: () => pin(!pinned)
+		});
+		out.push({ kind: "group" });
+	}
+	out.push(addComputer());
+	return out;
+}
+function moveToSubmenu(inst) {
+	const devices = queryClient.getQueryData(["devices"]);
+	const moves = (queryClient.getQueryData(["placement-moves"]) || {}).moves;
+	const title = inst.title || "";
+	const row = rows().find((r) => r.title === title) || inst;
+	const line = lineFor(row, useMoves.getState().lines[title] ?? null);
+	return moveToEntries({
+		inst: row,
+		targets: cachedTargets(row),
+		line,
+		here: selfName(devices),
+		canBringBack: !!moveOf(row, moves),
+		onMove: (t) => requestMove(title, t.key, t.name),
+		onCancel: () => cancelMove(title),
+		onBringBack: () => void bringBack$1(row),
+		onPin: (on) => setNeverMove(title, on)
+	});
+}
+function moveManyEntries(titles, onDone) {
+	const all = rows();
+	const local = titles.filter((t) => !isRemote({ title: t }));
+	const shared = local.filter((t) => all.find((r) => r.title === t)?.peer_share);
+	const mine = local.filter((t) => !shared.includes(t) && !isPinned(all.find((r) => r.title === t)));
+	const targets = moveTargets({ computers: cachedComputers() });
+	const out = [];
+	if (!mine.length) {
+		const one = local.length === 1;
+		const whyNone = !shared.length ? one ? "you pinned it here" : "you pinned them here" : shared.length < local.length ? "pinned here, or in a shared folder" : one ? "it is in a shared folder" : "they are in shared folders";
+		out.push(local.length ? {
+			id: "move-none",
+			label: "Nothing here to move",
+			disabled: whyNone
+		} : {
+			id: "move-none",
+			label: "Nothing here to move",
+			disabled: "they run on other computers"
+		});
+		return out;
+	}
+	if (!targets.length) out.push({
+		id: "move-none",
+		label: "No other computer yet",
+		icon: "device",
+		disabled: "add one first"
+	});
+	for (const t of targets) out.push({
+		...targetRow(t, () => {
+			for (const title of mine) requestMove(title, t.key, t.name);
+			onDone?.();
+		}),
+		id: "move-many:" + t.key
+	});
+	out.push({ kind: "group" });
+	out.push(addComputer());
+	return out;
+}
+function moveManyHead(n) {
+	return n === 1 ? "Move 1 session to" : `Move ${n} sessions to`;
+}
+function MoveRowLine({ line }) {
+	const w = moveLineWords(line);
+	if (!w) return null;
+	const stop = (e) => e.stopPropagation();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "lineage closing-line move-line" + (line.stage === "failed" ? " is-failed" : ""),
+		title: w.title,
+		role: "status",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "move-line-text",
+				children: w.text
+			}),
+			w.anyway && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "move-line-act",
+				children: [" · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "closing-keep linklike",
+					title: "Move it even so: what couldn't be checked is allowed",
+					onMouseDown: stop,
+					onDoubleClick: stop,
+					onClick: (e) => {
+						e.stopPropagation();
+						moveAnyway(line.title);
+					},
+					children: "Move anyway"
+				})]
+			}),
+			w.cancel && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "move-line-act",
+				children: [" · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "closing-keep linklike",
+					title: "Cancel the move. It stays " + (line.back ? "on " + (line.from || "the other computer") : "here"),
+					onMouseDown: stop,
+					onDoubleClick: stop,
+					onClick: (e) => {
+						e.stopPropagation();
+						cancelMove(line.title);
+					},
+					children: "Cancel"
+				})]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/usage/memoryActs.ts
+function sleepOffer(sessions) {
+	const idle = sessions.filter((s) => s.sleepable);
+	return {
+		titles: idle.map((s) => s.title),
+		mb: idle.reduce((n, s) => n + (s.mb > 0 ? s.mb : 0), 0)
+	};
+}
+var WORTH_SAYING_MB = 100;
+function sleepOfferWords(o) {
+	const n = o.titles.length;
+	if (!n) return null;
+	return {
+		label: "Put " + (n === 1 ? "1 idle agent" : n + " idle agents") + " to sleep",
+		frees: o.mb >= WORTH_SAYING_MB ? "frees about " + fmtMb(o.mb) : ""
+	};
+}
+function roomyComputer(targets) {
+	const t = targets.find((x) => !x.why);
+	return t ? {
+		key: t.key,
+		name: t.name,
+		room: t.room
+	} : null;
+}
+function rowActs(s, target) {
+	if (!s) return {
+		sleep: false,
+		move: null
+	};
+	return {
+		sleep: s.sleepable,
+		move: s.movable && target ? target : null
+	};
+}
+function moveWords(t) {
+	return "Move to " + t.name;
+}
+//#endregion
+//#region src/lib/peer.ts
+var CODE_RE = /mfp[12]:[a-z2-7]+-[a-z2-7]{4}/i;
+function codeCandidates(text) {
+	const t = text || "";
+	try {
+		return [t, decodeURIComponent(t)];
+	} catch {
+		return [t];
+	}
+}
+function isPeerCode(text) {
+	return codeCandidates(text).some((t) => CODE_RE.test(t));
+}
+function extractPeerCode(text) {
+	for (const t of codeCandidates(text)) {
+		const m = CODE_RE.exec(t);
+		if (m) return m[0].toLowerCase();
+	}
+	return "";
+}
+function inviteMessage(inv) {
+	const rest = inv.message || inv.code;
+	const opens = inv.sessions?.length ? "It opens my sessions " + sessionListText(inv.sessions) + " — they show up on your rail as soon as you join.\n\n" : "";
+	if (!inv.url || rest.includes(inv.url)) return opens + rest;
+	return "Open this link to join me in MindFlock: " + inv.url + "\n\n" + opens + rest;
+}
+function andList$1(items) {
+	if (items.length <= 1) return items[0] || "";
+	return items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
+}
+function sessionListText(sessions) {
+	return andList$1(sessions.map((s) => `${s.title} (${s.mode === "gated" ? "gated" : "full"})`));
+}
+function inviteOpensText(sessions) {
+	if (!sessions?.length) return "Opens no sessions — you just connect, and share later from their card.";
+	return "Opens: " + sessions.map((s) => `${s.title} (${s.mode})`).join(", ") + " — they appear on their rail the moment they join.";
+}
+function joinedText(name, sessions, errors, repaired = false) {
+	const failed = new Set((errors || []).map((e) => e.title));
+	const open = (sessions || []).filter((s) => !failed.has(s.title)).map((s) => s.title);
+	const head = `${name} ${repaired ? "reconnected" : "joined"}`;
+	if (!open.length) return head;
+	return `${head} — ${andList$1(open)} ${open.length === 1 ? "is" : "are"} open to them`;
+}
+function connectedText(name, theirs) {
+	const head = `You're connected to ${name}`;
+	if (!theirs.length) return head;
+	return `${head} — ${sessionListText(theirs.map((t) => ({
+		title: t.name || t.title,
+		mode: t.mode
+	})))} ${theirs.length === 1 ? "is" : "are"} on your rail`;
+}
+function shareErrorText(e) {
+	return `Couldn't open ${e.title}: ${e.error}`;
+}
+function reconnectKind(text) {
+	const t = (text || "").trim();
+	if (!t) return null;
+	if (isPeerCode(t)) return "invite";
+	if (/^wss:\/\/[^\s]+$/i.test(t)) return "address";
+	if (/^(\[[0-9a-f:.]+\]|[A-Za-z0-9.-]+):[0-9]{1,5}$/.test(t)) return "address";
+	return null;
+}
+function newOpId() {
+	return "op" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+}
+function joinPeerCode(code, opId) {
+	return api("/api/peer/join", { json: {
+		code: (code || "").trim(),
+		...opId ? { op_id: opId } : {}
+	} });
+}
+function fmtSecondsLeft(seconds) {
+	const s = Math.max(0, Math.floor(seconds));
+	return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function inviteExpiryText(secondsLeft) {
+	return secondsLeft > 0 ? "Expires in " + fmtSecondsLeft(secondsLeft) : "Expired — create a new one";
+}
+function roleText(role) {
+	return role === "listener" ? "You invited them" : "You joined them";
+}
+function carrierText(carrier) {
+	if (carrier === "relay") return "through the relay";
+	if (carrier === "tcp") return "directly (same network or Tailscale)";
+	return "";
+}
+var PEER_SCREEN = "peer";
+function peerChip(inst) {
+	if (!inst.peer_share) return null;
+	const w = inst.peer_with || null;
+	const name = String(w?.name || "").trim();
+	const connected = w ? !!w.connected : null;
+	const label = name ? "Shared with " + name : "Shared";
+	const state = connected === null ? "" : connected ? " — connected" : " — offline";
+	return {
+		label,
+		connected,
+		title: (name ? "A shared folder with " + name : "A shared folder") + state + ". It runs in a sandbox: ship, push, the terminal and the IDE are off — use Bring work home in People."
+	};
+}
+function peerEventNote(event, data) {
+	const d = data || {};
+	const name = String(d.peer_name || "").trim() || "Your peer";
+	switch (event) {
+		case "peer.link_added": {
+			const sas = String(d.sas || "");
+			const tail = sas ? " — compare safety number " + sas : "";
+			const text = (d.role === "dialer" ? (d.repaired ? "Reconnected to " : "Connected to ") + name : d.repaired ? name + " reconnected" : name + " joined") + tail;
+			return {
+				text,
+				cls: "n-done",
+				toast: d.role === "dialer" ? "" : text
+			};
+		}
+		case "peer.link_removed": {
+			if (d.by !== "peer") return null;
+			const kept = String(d.kept_folder || "").trim();
+			const text = kept ? name + " unlinked — your shared folder is kept at " + kept : name + " unlinked";
+			return {
+				text,
+				cls: "n-info",
+				toast: text
+			};
+		}
+		case "peer.state": {
+			if (!d.sas_changed) return null;
+			const text = "New safety number after reconnecting — confirm it with " + name + " again";
+			return {
+				text,
+				cls: "n-warn",
+				toast: text
+			};
+		}
+		case "peer.message": {
+			const text = d.stored === false ? name + " sent a message (your shared agent has it too)" : name + " sent you a message";
+			const preview = clip$4(String(d.text_head || d.text || "").replace(/\s+/g, " ").trim(), 200);
+			return {
+				text: preview ? text + ": " + preview : text,
+				cls: "n-info",
+				toast: name + " sent you a message"
+			};
+		}
+		case "peer.relay_changed": {
+			const peers = Array.isArray(d.peers) ? d.peers.map(String).filter(Boolean) : [];
+			const text = "Your relay address changed — send " + (peers.length ? peers.join(", ") : "the people you invited") + " a fresh invite to reconnect";
+			return {
+				text,
+				cls: "n-warn",
+				toast: text
+			};
+		}
+		case "peer.joint_proposed": {
+			const text = name + " proposes a joint task — accept in People";
+			const brief = String(d.brief || "").trim();
+			return {
+				text: brief ? text + ": " + clip$4(brief, 80) : text,
+				cls: "n-info",
+				toast: text
+			};
+		}
+		case "peer.joint_contract":
+			if (d.kind !== "proposal" || !d.open) return null;
+			if (d.by === "peer") {
+				const text = name + "'s agent proposes a contract change";
+				return {
+					text,
+					cls: "n-info",
+					toast: text
+				};
+			}
+			if (d.by === "agent") return {
+				text: "",
+				cls: "n-info",
+				toast: "Your agent proposes a contract change — review it in People"
+			};
+			return null;
+		case "peer.joint_state": {
+			if (d.by !== "peer") return null;
+			const state = String(d.state || "");
+			const text = state === "active" ? name + " accepted the joint task" : state === "done" ? name + " marked the joint task done" : state === "cancelled" ? name + " cancelled the joint task" : "";
+			if (!text) return null;
+			return {
+				text,
+				cls: state === "cancelled" ? "n-warn" : "n-done",
+				toast: text
+			};
+		}
+		case "peer.joint_check": {
+			if (!d.notify) return null;
+			const text = String(d.text || "").trim() || name + "'s joint check: " + String(d.verdict || "");
+			return {
+				text,
+				cls: d.verdict === "failed" ? "n-warn" : "n-done",
+				toast: text
+			};
+		}
+		case "peer.mirror_updated": {
+			const text = name + "'s work updated " + mirrorBranchText(d.branch) + " in " + repoText(d);
+			return {
+				text,
+				cls: "n-done",
+				toast: text
+			};
+		}
+		case "peer.mirror_failed": {
+			const err = String(d.error || "").trim();
+			return {
+				text: "Couldn't mirror " + name + "'s work into " + repoText(d) + (err ? ": " + err : ""),
+				cls: "n-warn",
+				toast: "Couldn't mirror " + name + "'s work into " + repoText(d)
+			};
+		}
+		default: return null;
+	}
+}
+function clip$4(s, n) {
+	return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+}
+function baseName$2(path) {
+	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
+	return parts[parts.length - 1] || String(path || "");
+}
+function repoText(d) {
+	return String(d.repo_name || "").trim() || baseName$2(String(d.repo_path || "")) || "your repo";
+}
+function mirrorBranchText(branch) {
+	return String(branch || "").trim() || "its peer/ branch";
+}
+var PEER_LIVE_EVENTS = [
+	"peer.link_added",
+	"peer.link_removed",
+	"peer.state",
+	"peer.message",
+	"peer.relay_changed",
+	"peer.joint_proposed",
+	"peer.joint_state",
+	"peer.joint_contract",
+	"peer.mirror_updated",
+	"peer.mirror_failed"
+];
+var PEER_NEWS_EVENTS = [
+	"peer.link_added",
+	"peer.link_removed",
+	"peer.state",
+	"peer.message",
+	"peer.relay_changed",
+	"peer.joint_proposed",
+	"peer.joint_state",
+	"peer.joint_contract",
+	"peer.mirror_updated",
+	"peer.mirror_failed",
+	"peer.joint_check"
+];
+function jointPhase(joint) {
+	if (!joint) return "none";
+	if (joint.state === "active") return "active";
+	if (joint.state === "proposed") return joint.proposed_by === "peer" ? "proposed-by-peer" : "proposed-by-me";
+	return "ended";
+}
+var CONTRACT_TEMPLATE = [
+	"## What we're building",
+	"",
+	"",
+	"## Interfaces between the halves",
+	"",
+	"",
+	"## Who owns what",
+	"",
+	"",
+	"## Done means",
+	""
+].join("\n");
+function openProposals(joint) {
+	return (joint?.proposals || []).filter((p) => p.state === "open");
+}
+function jointPath(linkId, tail = "") {
+	return "/api/peer/links/" + encodeURIComponent(linkId) + "/joint" + tail;
+}
+function defaultMirrorBranch(peerName) {
+	return "peer/" + ((peerName || "work").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "work");
+}
+function isoSeconds(iso) {
+	return iso ? Date.parse(iso) / 1e3 : NaN;
+}
+function mirrorStatusText(m, peerName, now = Date.now() / 1e3) {
+	const where = m.branch + " in " + baseName$2(m.repo_path);
+	if (!m.enabled) return "Mirror is off.";
+	if (m.updating) return "Mirroring " + peerName + "'s work into " + where + " — updating now…";
+	const t = isoSeconds(m.last_at);
+	if (!m.last_head || !Number.isFinite(t)) return "Mirroring " + peerName + "'s work into " + where + " — waiting for their first change.";
+	const ago = relTime(t, { now });
+	return "Mirroring " + peerName + "'s work into " + where + " — last updated " + ago + " (" + m.last_head.slice(0, 7) + ").";
+}
+function contractLineDiff(before, after) {
+	const a = String(before || "").replace(/\r\n?/g, "\n").split("\n");
+	const b = String(after || "").replace(/\r\n?/g, "\n").split("\n");
+	const n = a.length;
+	const m = b.length;
+	const lcs = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+	for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+	const out = [];
+	let i = 0;
+	let j = 0;
+	while (i < n || j < m) if (i < n && j < m && a[i] === b[j]) {
+		i++;
+		j++;
+	} else if (j < m && (i >= n || lcs[i][j + 1] > lcs[i + 1][j])) {
+		if (b[j].trim()) out.push({
+			op: "+",
+			text: b[j]
+		});
+		j++;
+	} else {
+		if (a[i].trim()) out.push({
+			op: "-",
+			text: a[i]
+		});
+		i++;
+	}
+	return out;
+}
+function isPeerSender(from) {
+	return String(from || "").startsWith("peer:");
+}
+function isCutOffInvite(text) {
+	return /mfp[12]:/i.test(text || "") && !isPeerCode(text);
+}
+function exportDoneText(r, repo) {
+	if (r?.commits === 0) return "Nothing new to bring home yet";
+	const branch = r?.branch || "the branch";
+	const where = baseName$2(r?.repo_path || r?.target || repo);
+	const n = r?.commits;
+	const count = typeof n === "number" ? " (" + n + (n === 1 ? " commit)" : " commits)") : "";
+	return "Brought home as " + branch + " in " + where + count;
+}
+function exportErrorText(raw) {
+	const orig = String(raw || "").trim();
+	let m = orig;
+	while (/^export failed:\s*/i.test(m)) m = m.replace(/^export failed:\s*/i, "");
+	const lower = m.toLowerCase();
+	let why = m;
+	if (/target_repo|not a git repository|is not a directory|bad target repo/.test(lower)) why = "that folder isn't a git repository — pick your repo";
+	else if (lower.includes("branch not updated")) why = "the branch didn't move — pick the repo you shared from (it must share history with the shared folder)";
+	else if (lower.includes("inside the peer")) why = "that folder is the shared copy itself — pick your own repo";
+	else if (lower.includes("checked out in the target")) why = m.replace(/in the target/, "in that repo") + " — switch branches there first";
+	else if (m === orig && /^[A-Z]/.test(m)) return /[.!?]$/.test(m) ? m : m + ".";
+	why = why.replace(/[.\s]+$/, "");
+	return "Couldn't bring work home: " + (why || "something went wrong") + ".";
+}
+function disableConfirmText(links) {
+	const names = links.map((l) => l.peer_name || "your peer");
+	const who = names.length <= 1 ? names[0] || "everyone" : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+	const open = links.filter((l) => l.share_open ?? l.shared).length;
+	const pause = open ? " and pause " + open + (open === 1 ? " shared session" : " shared sessions") : "";
+	return "Disconnect from " + who + pause + "?";
+}
+function shareClosed(link) {
+	return !!link.shared && link.share_open === false;
+}
+function listenText(listen) {
+	if (!listen) return "direct connections closed";
+	if (listen.bound) return "direct connections open at " + listen.bound;
+	if (listen.bound === null) return "direct connections closed";
+	return "direct connections " + (listen.listening ? "open" : "closed") + " (" + listen.host + ":" + listen.port + ")";
+}
+function viewerGateText(peerName) {
+	return "Confirm the safety number with " + peerName + " in People first — then their screen, files and changes show here.";
+}
+function isPeerShareRow(row) {
+	if (row.peer_share) return true;
+	return /^peer-[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{6}(?:-\d+)?$/.test(String(row.title || ""));
+}
+var SAS_SEEN_KEY = "mf_peer_sas_seen";
+var SAS_NEW_KEY = "mf_peer_sas_new";
+function readMap(key) {
+	try {
+		const v = JSON.parse(localStorage.getItem(key) || "{}");
+		return v && typeof v === "object" ? v : {};
+	} catch {
+		return {};
+	}
+}
+function writeMap(key, map) {
+	try {
+		localStorage.setItem(key, JSON.stringify(map));
+	} catch {}
+}
+function rememberSas(linkId, sas) {
+	const seen = readMap(SAS_SEEN_KEY);
+	const fresh = readMap(SAS_NEW_KEY);
+	if (linkId in fresh) {
+		delete fresh[linkId];
+		writeMap(SAS_NEW_KEY, fresh);
+	}
+	if (seen[linkId] === sas) return;
+	seen[linkId] = sas;
+	writeMap(SAS_SEEN_KEY, seen);
+}
+function noteSasChanged(linkId, sas) {
+	if (!linkId) return;
+	const fresh = readMap(SAS_NEW_KEY);
+	fresh[linkId] = sas || "?";
+	writeMap(SAS_NEW_KEY, fresh);
+}
+function sasChanged(link) {
+	if (link.sas_verified !== false) return false;
+	const announced = readMap(SAS_NEW_KEY)[link.link_id];
+	if (announced && (announced === "?" || announced === link.sas)) return true;
+	const before = readMap(SAS_SEEN_KEY)[link.link_id];
+	return !!before && before !== link.sas;
+}
+function syncedText(ok, r, peerName) {
+	return r && r.synced === false ? ok + " — will sync when " + peerName + " reconnects" : ok;
+}
+//#endregion
+//#region src/lib/devicesAnywhere.ts
+var ANYWHERE_LABEL = "Reach my computers from anywhere (no Tailscale needed)";
+var ANYWHERE_HINT = "Your computers find each other through a private, encrypted tunnel and your own GitHub (a private repo holds their addresses, encrypted with your computers' key). Nothing to install or sign up for. Tailscale, when it's there, is still used first. New — off by default.";
+var FAR_ADD_LABEL = "It isn't on my network";
+var FAR_ADD_HINT = "For a computer without Tailscale, anywhere: a long one-time code it pastes. Works through this computer's private tunnel.";
+var FAR_TURN_ON_TITLE = "Turn on “Reach my computers from anywhere” here?";
+var FAR_TURN_ON_BODY = "The new computer reaches this one through a private, encrypted tunnel (Cloudflare carries it but can't read it). It stays on afterwards so your computers keep finding each other — turn it off any time under the switch above.";
+var FAR_REACHABLE_LABEL = "Let my computers reach this computer from anywhere";
+var FAR_REACHABLE_HINT = "Turns on “Reach my computers from anywhere” on this computer — needed unless both computers use Tailscale. Leave it ticked unless you know you don't want it.";
+var FAR_CONFIRM_TITLE = "Only join if this code came from your own computer.";
+function farConfirmBody(c, reach) {
+	const parts = [c.text, c.safety_text];
+	if (c.leave_text) parts.push(c.leave_text);
+	if (reach) parts.push("It also turns on remote control and “Reach my computers from anywhere” here.");
+	return parts.filter(Boolean).join(" ");
+}
+function farConfirmLabel(c) {
+	return c.other_group ? "Leave that group and join" : "It's my computer — join";
+}
+function farSafetyLine(inv) {
+	return inv.safety ? "Safety number " + inv.safety + " — the new computer shows the same before it joins." : "";
+}
+function extractDeviceCode(text) {
+	const m = /mfd1:[a-z2-7]+-[a-z2-7]{4}/i.exec(String(text || "").slice(0, 4096));
+	return m ? m[0].toLowerCase() : "";
+}
+function farInviteLine(inv, nowS) {
+	const left = Math.max(0, Math.round(inv.expires_at - nowS));
+	const m = Math.floor(left / 60);
+	const s = String(left % 60).padStart(2, "0");
+	return left > 0 ? `Works once · expires in ${m}:${s}` : "This code expired — make a new one";
+}
+function anywhereLine(st) {
+	if (!st) return "";
+	if (!st.on) return "Off";
+	const n = st.via_tunnel?.length || 0;
+	if (st.state === "on" && n > 0) return `${st.text} · ${n === 1 ? "1 computer" : `${n} computers`} reached this way`;
+	return st.text;
+}
+function anywhereWarn(st) {
+	return !!st && st.on && (st.state === "failed" || st.state === "needs_github");
+}
+function anywherePollMs(st) {
+	if (st && st.on && (st.state === "starting" || st.state === "on" && !st.published_at)) return 2e3;
+	return 15e3;
+}
+//#endregion
+//#region src/lib/fleet.ts
+var CODE_ALPHABET = ["0123456789", "ABCDEFGHJKMNPQRSTVWXYZ"].join("");
+function normalizeCode(s) {
+	return (s || "").toUpperCase().replace(/[\s-]+/g, "").replace(/[IL]/g, "1").replace(/O/g, "0").replace(/U/g, "V");
+}
+function formatCode(s) {
+	const n = normalizeCode(s);
+	return n.length === 8 ? n.slice(0, 4) + "-" + n.slice(4) : n;
+}
+function plausibleCode(s) {
+	const n = normalizeCode(s);
+	return n.length === 8 && [...n].every((ch) => CODE_ALPHABET.includes(ch));
+}
+function fmtCountdown(expiresAt, nowSec = Date.now() / 1e3) {
+	const left = Math.max(0, Math.floor(expiresAt - nowSec));
+	return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+}
+function liveInvite(st, nowSec = Date.now() / 1e3) {
+	const live = (st?.invites || []).filter((i) => i.expires_at > nowSec);
+	return live.length ? live.reduce((a, b) => b.expires_at > a.expires_at ? b : a) : null;
+}
+function memberStatus(m, selfVersion, selfCommit = "") {
+	if (m.self) return "this computer";
+	if (m.error) return m.error;
+	if (!m.reachable) return m.reason || (m.last_seen ? "offline · last seen " + relTime(m.last_seen) : "offline");
+	if (!m.same_fleet) return "hasn't picked up the change yet";
+	if (selfVersion && m.version && m.version !== selfVersion) return "runs " + m.version + " — this one runs " + selfVersion + "; update both to the same version";
+	if (selfCommit && m.commit && m.commit !== selfCommit) return "runs a different build of " + (m.version || "MindFlock") + "; update both to the same release";
+	return "online";
+}
+function cmpVersion(a, b) {
+	const parse = (v) => String(v || "").trim().replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
+	const pa = parse(a);
+	const pb = parse(b);
+	for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+		const d = (pa[i] || 0) - (pb[i] || 0);
+		if (d) return d;
+	}
+	return 0;
+}
+function memberUpdateBlocker(m) {
+	if (m.install === "editable") return "dev checkout — updates come from git there";
+	if (m.install === "other") return "not installed by install.sh — update it there";
+	return "";
+}
+function memberUpdateChips(m, latest) {
+	const chips = [];
+	const blocker = memberUpdateBlocker(m);
+	if (blocker) chips.push({
+		text: blocker,
+		warn: false
+	});
+	else if (latest && m.version && (m.self || m.reachable) && cmpVersion(latest, m.version) > 0) chips.push({
+		text: "v" + latest + " available",
+		warn: true
+	});
+	if (m.shell_version && m.version && cmpVersion(m.version, m.shell_version) > 0) chips.push({
+		text: "desktop app v" + m.shell_version + " updates on its next launch",
+		warn: false
+	});
+	return chips;
+}
+function devicesBehind(members, latest) {
+	if (!latest) return [];
+	return (members || []).filter((m) => (m.self || m.reachable) && !!m.version && cmpVersion(latest, m.version) > 0);
+}
+function updateAllLine(members, latest) {
+	const behind = devicesBehind(members, latest);
+	if (!behind.length) return "";
+	const updatable = behind.filter((m) => !memberUpdateBlocker(m));
+	const n = behind.length;
+	let line = "MindFlock v" + latest + " is out — " + n + " of your computers " + (n === 1 ? "is" : "are") + " behind.";
+	if (updatable.length < n) line += " " + (n - updatable.length) + " can't be updated from here (see " + (n - updatable.length === 1 ? "its row" : "their rows") + ").";
+	return line;
+}
+var ROLLOUT_STEP_WORDS = {
+	queued: "waiting",
+	updating: "updating…",
+	restarting: "restarting…",
+	done: "updated",
+	current: "up to date",
+	skipped: "skipped",
+	failed: "failed",
+	not_started: "not started"
+};
+function rolloutRowText(r) {
+	const name = (r.host || r.key) + (r.self ? " (this computer)" : "");
+	const word = ROLLOUT_STEP_WORDS[r.step] || r.step;
+	return name + ": " + word + (r.detail ? " — " + r.detail : "");
+}
+function rolloutLine(u) {
+	if (!u || u.state === "idle") return "";
+	const v = "v" + (u.version || u.tag.replace(/^v/i, ""));
+	if (u.state === "running") return "Updating your computers to " + v + ", one at a time…";
+	if (u.state === "halted") return "Stopped updating your computers: " + (u.error || "a computer failed") + ".";
+	const skipped = (u.members || []).filter((r) => r.step === "skipped").length;
+	return "Your computers are on " + v + (skipped ? " — " + skipped + " skipped (see below)." : ".");
+}
+function updateToastWanted(data, desktop) {
+	if (!desktop) return true;
+	const behind = (data || {}).behind;
+	return Array.isArray(behind) && behind.length > 0;
+}
+function updateNote(data) {
+	const d = data || {};
+	const latest = String(d.latest || "");
+	if (!latest) return null;
+	const behind = Array.isArray(d.behind) ? d.behind : [];
+	const count = Number(d.count) || behind.length + (d.here ? 1 : 0);
+	const text = String(d.detail || "") || "MindFlock v" + latest + " is out" + (behind.length ? " — " + count + " of your computers are behind" : "");
+	if (behind.length) return {
+		text,
+		screen: "devices",
+		toast: text + " — Update them in Settings → Your computers"
+	};
+	return {
+		text,
+		screen: "advanced",
+		toast: text + " — Update in Settings → Advanced"
+	};
+}
+function candidateBlocker(c) {
+	if (!c.reachable) return c.reason || "offline";
+	if (!c.fleet_proto) return "update MindFlock on " + (c.host || c.device) + " to add it";
+	return "";
+}
+function candidateNote(c) {
+	const bits = [];
+	if (c.version) bits.push(c.version);
+	if (c.in_fleet && !c.same_fleet) bits.push("already one of another set of computers");
+	if (c.has_token) bits.push("paired");
+	return bits.join(" · ");
+}
+function joinLine(j) {
+	if (!j) return "";
+	const host = j.host || j.device;
+	switch (j.state) {
+		case "waiting": return "Waiting for approval on " + host + (j.code ? " — code " + j.code : "");
+		case "joining": return "Joining " + host + "…";
+		case "finishing": return "Joined " + host + ". Finishing setup — reaching it through its private tunnel and bringing over its settings…";
+		case "joined": return "Joined " + host + "." + (j.note ? " " + j.note : "");
+		case "denied": return host + " said no.";
+		case "expired": return "The request to " + host + " expired — ask again.";
+		case "error": return j.error || "Couldn't join " + host + ".";
+		default: return "";
+	}
+}
+function syncDeviceLine(d) {
+	if (d.error) return d.error;
+	if (!d.syncing) return "sync is off there";
+	if (!d.last_sync) return "waiting for the first sync";
+	return "in sync · " + relTime(d.last_sync);
+}
+function syncLabel(path, sync) {
+	const hit = sync?.syncable?.find((s) => s.path === path)?.label;
+	if (hit) return hit;
+	const hash = path.indexOf("#");
+	if (hash > 0) {
+		const base = path.slice(0, hash);
+		const id = path.slice(hash + 1);
+		return (sync?.syncable?.find((s) => s.path === base)?.label || base) + ": " + id;
+	}
+	return path;
+}
+function pinChoices(sync) {
+	const pinned = new Set(sync?.pinned || []);
+	const groups = /* @__PURE__ */ new Map();
+	for (const s of sync?.syncable || []) {
+		if (pinned.has(s.path)) continue;
+		const g = s.group || "Other";
+		if (!groups.has(g)) groups.set(g, []);
+		groups.get(g).push({
+			path: s.path,
+			label: s.label || s.path
+		});
+	}
+	return [...groups].map(([group, items]) => ({
+		group,
+		items
+	}));
+}
+function sentence(s) {
+	return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+var SYNC_PAUSED_NOTE = "Settings sync paused on this computer — its settings look reset, so nothing was sent. Choose what to keep in Settings → Your computers.";
+function deviceEventNote(event, data) {
+	const d = data || {};
+	const host = String(d.host || d.device || "A computer");
+	const code = String(d.code || "");
+	switch (event) {
+		case "device.join_requested": {
+			const via = d.via ? String(d.via_host || d.via) : "";
+			return {
+				text: String(d.detail || "") || host + " wants to join" + (code ? " · code " + code : ""),
+				cls: "n-warn",
+				toast: host + " wants to join your computers" + (via ? " (asked " + via + ")" : "") + (code ? " — code " + code : "")
+			};
+		}
+		case "device.joined": {
+			const detail = String(d.detail || "");
+			if (d.via) {
+				const via = String(d.via);
+				return {
+					text: /^joined /.test(detail) ? "This computer " + detail : /^added /.test(detail) ? "This computer was " + detail : detail || "This computer joined " + via + "'s computers",
+					cls: "n-done",
+					toast: ""
+				};
+			}
+			return {
+				text: detail || host + " joined your computers",
+				cls: "n-done",
+				toast: host + " joined your computers"
+			};
+		}
+		case "device.removed": return {
+			text: sentence(String(d.detail || "")) || host + " is no longer one of your computers",
+			cls: "n-info",
+			toast: ""
+		};
+		case "device.pair_unfinished": {
+			const text = String(d.detail || "") || "A pairing code was used but the join didn't finish. If that wasn't you, change your computers' key now.";
+			return {
+				text,
+				cls: "n-warn",
+				toast: text
+			};
+		}
+		case "settings.sync_paused": return {
+			text: SYNC_PAUSED_NOTE,
+			cls: "n-warn",
+			toast: SYNC_PAUSED_NOTE
+		};
+		default: return null;
+	}
+}
+function joinSettingsNote(host) {
+	if (!host) return "This computer takes the other computer's shared settings where it has them; your own stay where it has none.";
+	return "This computer takes " + host + "'s shared settings where " + host + " has them; your own stay where it has none.";
+}
+function addPairedNote(host) {
+	return (host || "The other computer") + " takes this computer's shared settings where this one has them; its own stay where this one has none.";
+}
+function joinableCandidates(candidates) {
+	return (candidates || []).filter((c) => !c.member);
+}
+function pasteJoinBody(text, candidates, openFor) {
+	const t = (text || "").trim();
+	if (!t) return {
+		body: null,
+		error: ""
+	};
+	if (!plausibleCode(t)) return {
+		body: { text: t },
+		error: ""
+	};
+	const joinable = joinableCandidates(candidates).filter((c) => !candidateBlocker(c));
+	const device = (openFor && joinable.some((c) => c.device === openFor) ? openFor : "") || (joinable.length === 1 ? joinable[0].device : "");
+	if (device) return {
+		body: {
+			text: t,
+			device
+		},
+		error: ""
+	};
+	return {
+		body: null,
+		error: joinable.length ? "That's just a code — use Enter code next to the computer that showed it, or paste the whole command." : "No other MindFlock can be joined right now — make sure it's running, then Refresh."
+	};
+}
+function admitToast(name, ok, syncError) {
+	const err = typeof syncError === "string" ? syncError.trim() : "";
+	return err ? name + " is one of your computers, but settings sync didn't start here: " + err : ok;
+}
+function tailnetAdvice(host) {
+	return "If " + (host || "it") + " was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from computers that are offline now.";
+}
+function removeConfirmText(host) {
+	return host + " stops getting settings sync, sign-in and ticket claims from your other computers: every computer still with you gets a new key (one that's offline right now gets it when it's back). Its own sessions and settings stay on it. " + tailnetAdvice(host);
+}
+var ROTATE_TOKENS_LABEL = "Also replace every computer's access token (do this if it was lost or stolen — your phone will need to scan the QR again)";
+function removedToast$1(host, r, rotateAsked) {
+	const bits = ["Removed " + host];
+	const missed = r?.missed || [];
+	if (missed.length) {
+		const many = missed.length > 1;
+		bits.push(missed.join(", ") + (many ? " were offline — they get" : " was offline — it gets") + " the new key when " + (many ? "they're" : "it's") + " back");
+	}
+	if (rotateAsked) {
+		const failed = r?.rotate_failed || [];
+		if (failed.length) bits.push("couldn't replace the access token on " + failed.join(", ") + " — do it there in Security");
+		else bits.push("access tokens replaced");
+	} else bits.push("access tokens it already has still work");
+	return bits.join(" — ") + ". " + tailnetAdvice(host);
+}
+function clockTime(ts, nowSec = Date.now() / 1e3) {
+	const d = /* @__PURE__ */ new Date(ts * 1e3);
+	const n = /* @__PURE__ */ new Date(nowSec * 1e3);
+	const hm = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
+	if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return hm;
+	return [
+		"Jan",
+		"Feb",
+		"Mar",
+		"Apr",
+		"May",
+		"Jun",
+		"Jul",
+		"Aug",
+		"Sep",
+		"Oct",
+		"Nov",
+		"Dec"
+	][d.getMonth()] + " " + d.getDate() + ", " + hm;
+}
+var REMOVED_SHOWN_S = 1209600;
+function isLeave(r) {
+	return r.left === true || !!r.removed_by && r.removed_by === r.key;
+}
+function removalLines(st, nowSec = Date.now() / 1e3) {
+	const me = st?.self?.key || "";
+	const hostOf = (key, fallback) => key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || st?.removed?.find((r) => r.key === key)?.host || fallback || key;
+	return (st?.removed || []).filter((r) => r && r.key && r.removed_by && r.removed_by !== me && !isLeave(r)).map((r) => ({
+		r,
+		at: Number(r.removed_at ?? r.at ?? 0)
+	})).filter(({ at }) => Number.isFinite(at) && at > 0 && nowSec - at < REMOVED_SHOWN_S).sort((a, b) => b.at - a.at).map(({ r, at }) => {
+		const by = hostOf(r.removed_by, r.removed_by_host);
+		const what = r.key === me ? "this computer" : r.host || r.key;
+		const when = clockTime(at, nowSec);
+		return {
+			key: r.key,
+			text: by + " removed " + what + (when.includes(",") ? " on " : " at ") + when + " — if that wasn't you, remove " + by + " from your tailnet"
+		};
+	});
+}
+function leftLines(st, nowSec = Date.now() / 1e3) {
+	const me = st?.self?.key || "";
+	return (st?.removed || []).filter((r) => r && r.key && r.key !== me && isLeave(r)).map((r) => ({
+		r,
+		at: Number(r.removed_at ?? r.at ?? 0)
+	})).filter(({ at }) => Number.isFinite(at) && at > 0 && nowSec - at < REMOVED_SHOWN_S).sort((a, b) => b.at - a.at).map(({ r, at }) => {
+		const when = clockTime(at, nowSec);
+		return {
+			key: r.key,
+			text: (r.host || r.key) + " left your computers" + (when.includes(",") ? " on " : " at ") + when
+		};
+	});
+}
+function readmittedLines(st) {
+	const me = st?.self?.key || "";
+	const hostOf = (key, fallback) => key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || fallback || key;
+	return (st?.readmitted_elsewhere || []).filter((r) => r && r.key).map((r) => {
+		const host = r.host || r.key;
+		const by = r.by ? hostOf(r.by, r.by_host) : "another of your computers";
+		return {
+			key: r.key,
+			host,
+			text: host + " was added back on " + by + ", but it's still removed on this computer — it gets no settings sync, sign-in or ticket claims from here until you allow it."
+		};
+	});
+}
+function keyConflicts(members) {
+	return (members || []).filter((m) => !m.self && (m.key_conflict === true || /different key for your (devices|computers)/i.test(m.error || "")));
+}
+function rotatedToast(r) {
+	const rekeyed = r?.rekeyed || r?.fleet?.rekeyed || [];
+	const missed = r?.missed || r?.fleet?.missed || [];
+	const rotated = r?.rotated || r?.fleet?.rotated;
+	const failed = r?.rotate_failed || r?.fleet?.rotate_failed || [];
+	const bits = ["Access token regenerated — scan the QR again on your phone; other browsers sign in again"];
+	if (rekeyed.length) bits.push("new key sent to " + rekeyed.join(", "));
+	if (missed.length) bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new key when back online");
+	if (rotated) {
+		if (rotated.length) bits.push("access token replaced on " + rotated.join(", "));
+		const byHand = [...failed, ...missed.filter((k) => !failed.includes(k))];
+		if (byHand.length) bits.push("regenerate the access token on " + byHand.join(", ") + " too (Security there) — " + (byHand.length > 1 ? "theirs still work" : "its old one still works"));
+	}
+	if (r?.fleet_error) bits.push(r.fleet_error);
+	return bits.join(" · ");
+}
+var SYNC_RESUME = {
+	theirs: {
+		keep: "theirs",
+		label: "Use my other computers' settings"
+	},
+	mine: {
+		keep: "mine",
+		label: "Keep this computer's"
+	}
+};
+function automationLine(members) {
+	if ((members || []).length < 2) return null;
+	const known = members.filter((m) => typeof m.automation === "boolean");
+	if (!known.length) return null;
+	const on = known.filter((m) => m.automation);
+	const runner = on.length === 1 ? on[0] : null;
+	const here = !!runner?.self;
+	if (here) return {
+		runner,
+		here,
+		text: "This computer runs PR review and issue handling for all your computers. To move them, choose Run here in Settings → Your computers on the computer that should run them.",
+		canMove: false
+	};
+	if (runner) return {
+		runner,
+		here,
+		text: (runner.host || runner.key) + " runs PR review and issue handling for all your computers — your repos and ticket sources are shared, but only one computer reviews PRs and picks up issues.",
+		canMove: true
+	};
+	return {
+		runner: null,
+		here: false,
+		text: automationHint(members),
+		canMove: true
+	};
+}
+function automationHint(members) {
+	const known = members.filter((m) => typeof m.automation === "boolean");
+	if (known.length < 2) return "";
+	const on = known.filter((m) => m.automation);
+	if (on.length === 1) return "";
+	if (!on.length) return "None of your computers runs PR review and issue handling — choose Run here on the one that should.";
+	return on.map((m) => m.host || m.key).join(" and ") + " all run PR review and issue handling, so the same PRs get reviewed more than once — choose Run here on the one that should keep it.";
+}
+function unpinReplaces(path, sync) {
+	const hash = path.indexOf("#");
+	if (hash <= 0 || path.slice(0, hash) !== "ticketing.sources") return "";
+	const id = path.slice(hash + 1);
+	const from = sync?.joined_from || "";
+	const leader = sync?.separate?.[path] || (from ? sync?.devices?.find((d) => d.key === from)?.label || from : "");
+	return "This replaces this computer's “" + id + "” (and its token) with " + (leader ? leader + "'s" : "the one your other computers have under that id") + ". To keep both, give one of them a different id in Settings → Tickets instead.";
+}
+function routeCode(text) {
+	const t = (text || "").trim().slice(0, 4096);
+	const peer = extractPeerCode(t);
+	if (peer) return {
+		kind: "peer",
+		code: peer,
+		device: ""
+	};
+	const far = extractDeviceCode(t);
+	if (far) return {
+		kind: "anywhere",
+		code: far,
+		device: ""
+	};
+	let tokens = t.split(/\s+/).filter(Boolean);
+	if (tokens.slice(0, 3).map((x) => x.toLowerCase()).join(" ") === "mindflock devices join") tokens = tokens.slice(3);
+	if (tokens.length >= 2 && /^[a-z0-9][a-z0-9-]{0,62}$/.test(tokens[0].toLowerCase())) {
+		const rest = tokens.slice(1).join("");
+		if (plausibleCode(rest)) return {
+			kind: "device",
+			code: formatCode(rest),
+			device: tokens[0].toLowerCase()
+		};
+	}
+	const bare = tokens.join("");
+	if (plausibleCode(bare)) return {
+		kind: "device",
+		code: formatCode(bare),
+		device: ""
+	};
+	return {
+		kind: "",
+		code: "",
+		device: ""
+	};
+}
+var BIND_ALL_WHY = {
+	all: "you asked for every interface",
+	unbindable: "Tailscale's addresses can't be bound here",
+	"no-tailnet": "Tailscale wasn't running when it started"
+};
+function thisDeviceLine(st) {
+	if (st.listening === void 0 || st.listening === "") return "";
+	const name = st.self.host || st.self.key;
+	const port = st.self.port || 8765;
+	const where = st.self.ip ? st.self.ip + ":" + port : "port " + port;
+	if (st.self_reachable === false) return name + " only listens on this computer (127.0.0.1) — your other computers and your phone can't reach it.";
+	const gate = " · access gate " + (st.gate_on ? "on" : "off");
+	const why = BIND_ALL_WHY[st.bind || ""];
+	if (why) return name + " listens on every interface (port " + port + ", " + why + ") — your LAN can reach it too, not only your tailnet" + gate;
+	return name + " listens on your tailnet (" + where + ")" + gate;
+}
+var MAKE_REACHABLE_TEXT = "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other computers and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
+function matchText(match) {
+	if (!match) return "";
+	const bits = [];
+	if (match.reachable) bits.push("reachable on Tailscale");
+	if (match.shared_link) bits.push("phone link “" + match.shared_link + "”");
+	return bits.length ? "Match your other computers: " + bits.join(" + ") : "";
+}
+function phoneLinkLine(pl) {
+	if (!pl || !pl.name) return null;
+	const hosting = pl.hosts.filter((h) => h.state === "hosting").map((h) => h.host || h.key);
+	const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " awaiting approval");
+	const off = pl.hosts.filter((h) => h.state === "off").map((h) => (h.host || h.key) + " not hosting");
+	const unknown = pl.hosts.filter((h) => h.state === "unknown").map((h) => (h.host || h.key) + " ?");
+	const parts = [
+		hosting.length ? "hosted by " + hosting.join(", ") : "no computer hosts it yet",
+		...waiting,
+		...off,
+		...unknown
+	];
+	const self = pl.hosts.find((h) => h.self);
+	return {
+		text: "Phone link “" + pl.name + "”: " + parts.join(" · "),
+		hostHere: !!self && self.state === "off"
+	};
+}
+function admitLine(a) {
+	if (a.state === "finishing") {
+		const n = a.host || a.device;
+		return n + " joined. It can reach this computer already; this one reaches " + n + " once it saves its address — that needs GitHub sign-in on " + n + " (settings sync usually brings it; if not: Settings → GitHub there).";
+	}
+	if (a.state !== "unreachable_joiner") return "";
+	const h = a.host || a.device;
+	return "Joined, but " + h + " isn't reachable from here" + (a.reason ? " — " + a.reason : "") + ". On " + h + ": Settings → Your computers → Make reachable.";
+}
+function joinedToast(j) {
+	const host = j.host || j.device;
+	if (j.note) return {
+		text: "Joined " + host + ". " + j.note,
+		offerReach: false
+	};
+	if (j.self_reachable === false) return {
+		text: "Joined " + host + " — but your other computers can't reach this one yet. Click to make it reachable.",
+		offerReach: true
+	};
+	return {
+		text: "Joined " + host + " — your settings now follow your other computers",
+		offerReach: false
+	};
+}
+function requestNote(r) {
+	const who = r.host || r.device;
+	const asked = r.via ? " It asked " + (r.via_host || r.via) + "; approving here answers there." : "";
+	return "Check the same code shows on " + who + "." + asked;
+}
+function sidebarDeviceNote(d, sessions) {
+	if (!d.reachable) return {
+		note: "MindFlock not reachable on that computer",
+		action: null
+	};
+	if (!d.member && (d.fleet_proto || 0) >= 1) return {
+		note: "Not one of your computers yet" + (!d.remote_control ? " — joining turns remote control on" : ""),
+		action: "add"
+	};
+	if (!d.remote_control) return {
+		note: "remote control is off on that computer",
+		action: null
+	};
+	if (d.needs_token) return {
+		note: "needs that computer's access token",
+		action: "connect"
+	};
+	if (d.error) return {
+		note: String(d.error),
+		action: null
+	};
+	if (d.connected && sessions === 0) return {
+		note: "no sessions",
+		action: null
+	};
+	return {
+		note: "",
+		action: null
+	};
+}
+function approvableRequest(event, data) {
+	if (event !== "device.join_requested" || !data) return null;
+	const id = String(data.id || "");
+	if (!/^[0-9a-f]{16}$/.test(id)) return null;
+	return {
+		id,
+		via: String(data.via || ""),
+		code: String(data.code || ""),
+		host: String(data.host || data.device || "A computer")
+	};
+}
+//#endregion
+//#region src/lib/peerActions.ts
+var PEER_JOIN_EVENT = "mf-peer-join";
+var pending$3 = null;
+function takePendingPeerJoin() {
+	const p = pending$3;
+	pending$3 = null;
+	return p;
+}
+function openJoinWithCode(code = "") {
+	pending$3 = { code };
+	openSettings(PEER_SCREEN);
+	document.dispatchEvent(new CustomEvent(PEER_JOIN_EVENT, { detail: { code } }));
+}
+//#endregion
+//#region src/lib/deviceActions.ts
+var DEVICES_FOCUS_EVENT = "mf-devices-focus";
+var pending$2 = null;
+function takePendingDevicesFocus() {
+	const p = pending$2;
+	pending$2 = null;
+	return p;
+}
+function openDevicesFor(focus = {}) {
+	pending$2 = focus;
+	openSettings("devices");
+	document.dispatchEvent(new CustomEvent(DEVICES_FOCUS_EVENT, { detail: focus }));
+}
+async function joinPeerInvite(code) {
+	toast("Joining…", { duration: 4e3 });
+	try {
+		const link = await joinPeerCode(code);
+		toast((link.reconnected ? "Reconnected to " : "Paired with ") + (link.peer_name || "your peer") + (link.sas ? " — compare the safety number " + link.sas + " with them" : ""), { duration: 1e4 });
+		openSettings(PEER_SCREEN);
+		return true;
+	} catch (e) {
+		toast(e instanceof Error ? e.message : String(e), { duration: 8e3 });
+		openJoinWithCode(code);
+		return false;
+	}
+}
+function routePastedCode(text) {
+	const r = routeCode(text);
+	if (r.kind === "peer") {
+		joinPeerInvite(r.code);
+		return "peer";
+	}
+	if (r.kind === "device" || r.kind === "anywhere") {
+		openDevicesFor({ paste: text.trim() });
+		return "device";
+	}
+	return "";
+}
+async function approveJoinRequest(r) {
+	try {
+		const res = await api("/api/fleet/requests/" + encodeURIComponent(r.id) + "/approve", { json: {
+			via: r.via || "",
+			code: r.code || ""
+		} });
+		toast((r.host || "The computer") + " is joining your computers" + (res?.sync_error ? " — but settings sync didn't start here: " + res.sync_error : ""), { duration: 6e3 });
+		return true;
+	} catch (e) {
+		toast(e instanceof Error ? e.message : String(e), { duration: 6e3 });
+		return false;
+	}
+}
+//#endregion
+//#region src/components/ui/Confirm.tsx
+var KEEP_IT = "Keep it";
+function Confirm({ title, body, verb, onConfirm, onCancel, destructive, keepLabel = KEEP_IT, children, initialFocus, inline, busy, disabled, id, panelId, role = "alertdialog", quiet, noEnter }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "S",
+		className: "ui-confirm",
+		title,
+		purpose: body,
+		onCancel,
+		cancelLabel: keepLabel,
+		verb: {
+			label: verb,
+			onRun: onConfirm,
+			danger: destructive,
+			noEnter: destructive || noEnter,
+			busy,
+			disabled
+		},
+		initialFocus,
+		inline,
+		id,
+		panelId,
+		role,
+		quiet,
+		children
+	});
+}
+//#endregion
+//#region src/lib/guestFocus.ts
+var focus = {};
+var following = null;
+var listeners$13 = /* @__PURE__ */ new Set();
+var bridged$5 = false;
+function notify$1() {
+	for (const l of listeners$13) l();
+}
+function guestName(label) {
+	return (label || "").trim() || "Guest";
+}
+function focusFromLinks(prev, links) {
+	const next = {};
+	for (const f of Object.values(prev)) if (isPeerFocus(f.link)) next[f.link] = f;
+	for (const l of links || []) {
+		if (!l?.id || !l.focus?.title) continue;
+		next[l.id] = {
+			link: l.id,
+			label: l.name || l.label || "",
+			title: l.focus.title,
+			ts: Number(l.focus.ts) || 0
+		};
+	}
+	return Object.keys(next).length === Object.keys(prev).length && Object.values(next).every((f) => {
+		const p = prev[f.link];
+		return !!p && p.title === f.title && p.label === f.label && p.ts === f.ts;
+	}) ? prev : next;
+}
+function feedGuestFocus(links) {
+	const next = focusFromLinks(focus, links);
+	if (next === focus) return;
+	focus = next;
+	if (following && !focus[following]) following = null;
+	notify$1();
+}
+function isPeerFocus(link) {
+	return link.startsWith("peer:");
+}
+function applyFocusEvent(env, opts = {}) {
+	const d = env?.data || {};
+	const link = String(d.link || "");
+	if (link && d.left) {
+		if (!focus[link]) return "";
+		const { [link]: _gone, ...rest } = focus;
+		focus = rest;
+		if (following === link) following = null;
+		notify$1();
+		return "";
+	}
+	const title = String(d.title || env?.session || "");
+	if (!link || !title) return "";
+	focus = {
+		...focus,
+		[link]: {
+			link,
+			label: String(d.label || ""),
+			title,
+			ts: Number(env.ts) || Date.now() / 1e3
+		}
+	};
+	notify$1();
+	if (opts.replay) return "";
+	if (following === link) selectSession(title, {
+		noKeyboard: true,
+		stay: true
+	});
+	return d.joined ? `${guestName(String(d.label || ""))} joined — on ${displayName(title)}` : "";
+}
+function installGuestFocusEvents() {
+	const ev = window.mindflock?.events;
+	if (bridged$5 || !ev) return;
+	bridged$5 = true;
+	ev.subscribe("guest.focus_changed", (env) => {
+		if (typeof ev.isReplay === "function" && ev.isReplay(env)) {
+			if (isPeerFocus(String(env.data?.link || ""))) applyFocusEvent(env, { replay: true });
+			return;
+		}
+		const say = applyFocusEvent(env);
+		if (say) toast(say);
+	});
+}
+function toggleFollow(link) {
+	following = following === link ? null : link;
+	const f = following ? focus[following] : null;
+	if (f) selectSession(f.title, { noKeyboard: true });
+	notify$1();
+	return following === link;
+}
+function subscribe$3(l) {
+	listeners$13.add(l);
+	return () => listeners$13.delete(l);
+}
+var snap$2 = {
+	focus,
+	following
+};
+function snapshot$1() {
+	if (snap$2.focus !== focus || snap$2.following !== following) snap$2 = {
+		focus,
+		following
+	};
+	return snap$2;
+}
+function useGuestFocus() {
+	return (0, import_react.useSyncExternalStore)(subscribe$3, snapshot$1, snapshot$1);
+}
+//#endregion
+//#region src/components/grid/visiblePoll.ts
+function pollWhileVisible(run, ms, doc = typeof document === "undefined" ? void 0 : document) {
+	const tick = () => {
+		if (doc?.hidden) return;
+		run();
+	};
+	const t = setInterval(tick, ms);
+	const onVis = () => {
+		if (!doc?.hidden) run();
+	};
+	doc?.addEventListener("visibilitychange", onVis);
+	return () => {
+		clearInterval(t);
+		doc?.removeEventListener("visibilitychange", onVis);
+	};
+}
+//#endregion
+//#region src/lib/gateOn.ts
+var GATE_ON_NOTE = "Access gate on. Your other computers sign in with your computers' key, so they keep working; a phone signs in again by scanning the QR in Settings → Your phone.";
+async function turnGateOn(call = api) {
+	const t = await call("/api/settings/auth-token");
+	if (t?.token) await call("/api/auth", { json: { token: t.token } });
+	await call("/api/settings", { json: { general: { auth_mode: "on" } } });
+}
+//#endregion
+//#region src/lib/githubConnect.ts
+var OPEN_CONNECT_GITHUB_EVENT = "mf:open-connect-github";
+function openConnectGitHub() {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(OPEN_CONNECT_GITHUB_EVENT));
+}
+function describeConnectionTest(r) {
+	if (!r) return {
+		ok: false,
+		msg: "no answer from the server"
+	};
+	const source = String(r.token_source || "none");
+	if (source === "none" || !r.login) return {
+		ok: false,
+		msg: r.user_error || r.detail || "no GitHub token available"
+	};
+	const bits = ["@" + r.login + " via " + source];
+	if (r.repo) {
+		if (r.repo_ok) bits.push(r.repo + " reachable (" + (r.can_push ? "can push" : "read-only") + ")");
+		else bits.push(r.repo + ": " + (r.repo_error || "not reachable"));
+	} else bits.push("no repository configured yet to check");
+	if (r.gh_installed) bits.push(r.gh_authenticated ? "gh signed in" : "gh installed, not signed in");
+	return {
+		ok: !!r.ok,
+		msg: bits.join(" · ")
+	};
+}
+//#endregion
+//#region src/lib/quietSession.ts
+var isQuiet = (r) => !!r?.quiet;
+async function unquietSession(title) {
+	await instApi(title, "/unquiet", { method: "POST" });
+	patchInstance(title, { quiet: false });
+	refreshInstances();
+}
+async function openQuietSession(title) {
+	if (!title) return false;
+	try {
+		await unquietSession(title);
+	} catch (err) {
+		errorPop("Couldn't open the session", errMsg(err));
+		return false;
+	}
+	selectSession(title);
+	return true;
+}
+function openSession$1(title) {
+	if (isQuiet(instances$2().find((i) => i.title === title))) {
+		openQuietSession(title);
+		return;
+	}
+	selectSession(title);
+}
+//#endregion
+//#region \0vite/preload-helper.js
+var scriptRel = "modulepreload";
+var assetsURL = function(dep) {
+	return "/" + dep;
+};
+var seen = {};
+var isCssPreloadUrl = function isCssPreloadUrl(url) {
+	return url.pathname.endsWith(".css");
+};
+var preloadOnce = function preloadOnce(seen, href, preload) {
+	if (href in seen) return seen[href];
+	const promise = preload();
+	if (!promise) {
+		seen[href] = void 0;
+		return;
+	}
+	const preloadPromise = promise.then(() => {
+		seen[href] = void 0;
+	}, (err) => {
+		seen[href] = void 0;
+		throw err;
+	});
+	seen[href] = preloadPromise;
+	return preloadPromise;
+};
+var __vitePreload = function preload(baseModule, deps, importerUrl) {
+	let promise = Promise.resolve();
+	if (deps && deps.length > 0) {
+		let preloadedHrefs;
+		const cspNonceMeta = document.querySelector("meta[property=csp-nonce]");
+		const cspNonce = cspNonceMeta?.nonce || cspNonceMeta?.getAttribute("nonce");
+		function allSettled(promises) {
+			return Promise.all(promises.map((p) => Promise.resolve(p).then((value) => ({
+				status: "fulfilled",
+				value
+			}), (reason) => ({
+				status: "rejected",
+				reason
+			}))));
+		}
+		function importMetaResolve(specifier) {
+			if (import.meta.resolve) return new URL(import.meta.resolve(specifier));
+			return new URL(specifier, import.meta.url);
+		}
+		promise = allSettled(deps.map((depString) => {
+			depString = assetsURL(depString, importerUrl);
+			const dep = importMetaResolve(depString);
+			const isCss = isCssPreloadUrl(dep);
+			return preloadOnce(seen, dep.href, () => {
+				if (preloadedHrefs === void 0) {
+					preloadedHrefs = {
+						all: /* @__PURE__ */ new Set(),
+						styles: /* @__PURE__ */ new Set()
+					};
+					const links = document.getElementsByTagName("link");
+					for (let i = links.length - 1; i >= 0; i--) {
+						const link = links[i];
+						preloadedHrefs.all.add(link.href);
+						if (link.rel === "stylesheet") preloadedHrefs.styles.add(link.href);
+					}
+				}
+				if ((isCss ? preloadedHrefs.styles : preloadedHrefs.all).has(dep.href)) return;
+				const link = document.createElement("link");
+				link.rel = isCss ? "stylesheet" : scriptRel;
+				if (!isCss) link.as = "script";
+				link.crossOrigin = "";
+				link.href = dep.href;
+				if (cspNonce) link.setAttribute("nonce", cspNonce);
+				document.head.appendChild(link);
+				if (isCss) return new Promise((res, rej) => {
+					const handleSettle = (e) => {
+						link.removeEventListener("load", handleSettle);
+						link.removeEventListener("error", handleSettle);
+						if (e.type === "error") rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
+						else res(e);
+					};
+					link.addEventListener("load", handleSettle);
+					link.addEventListener("error", handleSettle);
+				});
+			});
+		}).filter((p) => p !== void 0));
+	}
+	function handlePreloadError(err) {
+		const e = new Event("vite:preloadError", { cancelable: true });
+		e.payload = err;
+		window.dispatchEvent(e);
+		if (!e.defaultPrevented) throw err;
+	}
+	return promise.then((res) => {
+		for (const item of res || []) {
+			if (item.status !== "rejected") continue;
+			handlePreloadError(item.reason);
+		}
+		return baseModule().catch(handlePreloadError);
+	});
+};
+//#endregion
+//#region src/extensions/host.ts
+var HOST_API_VERSION = 2;
+var records = /* @__PURE__ */ new Map();
+var known = /* @__PURE__ */ new Map();
+var synced = false;
+var epochCounter = 0;
+var version$1 = 0;
+var listeners$12 = /* @__PURE__ */ new Set();
+function subscribeHost(cb) {
+	listeners$12.add(cb);
+	return () => {
+		listeners$12.delete(cb);
+	};
+}
+function hostVersion() {
+	return version$1;
+}
+function bump() {
+	version$1++;
+	for (const cb of listeners$12) cb();
+}
+function buildTarget(extId, surfaceId, ref) {
+	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
+}
+function parseTarget(target) {
+	const a = target.indexOf(":");
+	if (a < 0) return {
+		extId: target,
+		surfaceId: ""
+	};
+	const b = target.indexOf(":", a + 1);
+	if (b < 0) return {
+		extId: target.slice(0, a),
+		surfaceId: target.slice(a + 1)
+	};
+	return {
+		extId: target.slice(0, a),
+		surfaceId: target.slice(a + 1, b),
+		ref: target.slice(b + 1)
+	};
+}
+function extError(extId, msg, err) {
+	if (err !== void 0) console.error("[extension " + extId + "] " + msg, err);
+	else console.error("[extension " + extId + "] " + msg);
+}
+function errText$5(err) {
+	return String(err?.message || err);
+}
+function getRecord(ext) {
+	let rec = records.get(ext.id);
+	if (!rec) {
+		rec = {
+			ext,
+			status: "idle",
+			commands: /* @__PURE__ */ new Map(),
+			surfaces: /* @__PURE__ */ new Map(),
+			disposables: [],
+			panes: /* @__PURE__ */ new Map(),
+			embeds: /* @__PURE__ */ new Map(),
+			refCounters: /* @__PURE__ */ new Map()
+		};
+		records.set(ext.id, rec);
+	}
+	return rec;
+}
+function syncExtensions(list) {
+	const before = synced ? [...known.keys()].sort().join("\n") : null;
+	known = new Map(list.filter((e) => e.enabled).map((e) => [e.id, e]));
+	synced = true;
+	for (const id of [...records.keys()]) if (!known.has(id)) deactivateExtension(id);
+	for (const [id, rec] of records) {
+		const ext = known.get(id);
+		if (ext) rec.ext = ext;
+	}
+	if (before !== [...known.keys()].sort().join("\n")) bump();
+}
+function injectStylesheet(rec, spec) {
+	if (rec.style || typeof document === "undefined") return;
+	const dir = spec.module.slice(0, spec.module.lastIndexOf("/") + 1);
+	const el = document.createElement("style");
+	el.dataset.mfx = rec.ext.id;
+	el.textContent = "@import url(\"" + dir + "style.css\") layer(components);";
+	document.head.appendChild(el);
+	rec.style = el;
+}
+function activateExtension(ext) {
+	const rec = getRecord(ext);
+	if (rec.activation) return rec.activation;
+	if (rec.status === "error") return Promise.resolve();
+	rec.status = "loading";
+	bump();
+	rec.activation = (async () => {
+		try {
+			const spec = ext.extension;
+			if ((spec.api_version || 1) > HOST_API_VERSION) throw new Error("needs host API level " + spec.api_version + " (this app provides 2)");
+			if (spec.stylesheet) injectStylesheet(rec, spec);
+			const url = rec.retries ? spec.module + "?retry=" + rec.retries : spec.module;
+			const entry = (await __vitePreload(() => import(
+				/* @vite-ignore */
+				url
+), []))?.default ?? window.mindflockExtensions?.[ext.id];
+			if (!entry || typeof entry.activate !== "function") throw new Error("module exports no activate()");
+			const apiObj = rec.api ?? (rec.api = makeApi(ext));
+			rec.status = "active";
+			rec.activating = true;
+			try {
+				await entry.activate(apiObj);
+			} finally {
+				rec.activating = false;
+			}
+			bump();
+		} catch (err) {
+			rec.status = "error";
+			rec.error = errText$5(err);
+			extError(ext.id, "activation failed", err);
+			toast("Extension " + (ext.label || ext.id) + " failed: " + rec.error);
+			drainRegistrations(rec);
+			bump();
+		}
+	})();
+	return rec.activation;
+}
+function drainRegistrations(rec) {
+	for (const d of rec.disposables.splice(0)) try {
+		d.dispose();
+	} catch (err) {
+		extError(rec.ext.id, "dispose failed", err);
+	}
+	rec.commands.clear();
+	rec.surfaces.clear();
+}
+function deactivateExtension(extId) {
+	const rec = records.get(extId);
+	if (!rec) return;
+	records.delete(extId);
+	drainRegistrations(rec);
+	for (const [key, runtime] of rec.panes) {
+		disposeRuntime(extId, runtime);
+		useUi.getState().closeExtPane(key);
+	}
+	rec.panes.clear();
+	for (const runtime of rec.embeds.values()) disposeRuntime(extId, runtime);
+	rec.embeds.clear();
+	if (rec.dialog) {
+		const s = useUi.getState();
+		if (s.openDialog === "extension" && s.dialogTarget === rec.dialog.target) s.closeDialog();
+		disposeRuntime(extId, rec.dialog);
+		rec.dialog = void 0;
+	}
+	rec.style?.remove();
+	bump();
+}
+function routeCommand(commandId, view) {
+	if (view.registered) return { kind: "handler" };
+	const cmd = view.spec.commands.find((c) => c.id === commandId);
+	if (cmd?.surface) {
+		const surface = view.spec.surfaces.find((s) => s.id === cmd.surface);
+		if (surface) return surface.kind === "dialog" ? {
+			kind: "dialog",
+			surfaceId: surface.id,
+			ref: cmd.ref || void 0
+		} : {
+			kind: "pane",
+			surfaceId: surface.id,
+			ref: cmd.ref || void 0
+		};
+	}
+	if (view.status === "idle" || view.status === "loading") return { kind: "activate" };
+	return { kind: "unknown" };
+}
+var moved = /* @__PURE__ */ new Map();
+function moveCommand(commandId, run) {
+	moved.set(commandId, run);
+}
+async function runCommand(extId, commandId, ...args) {
+	const move = moved.get(commandId);
+	if (move) {
+		move();
+		return;
+	}
+	const ext = known.get(extId);
+	if (!ext) {
+		extError(extId, "runCommand: unknown or disabled extension");
+		return;
+	}
+	const rec = getRecord(ext);
+	const invoke = () => {
+		const handler = rec.commands.get(commandId);
+		if (!handler) return false;
+		try {
+			handler(...args);
+		} catch (err) {
+			extError(extId, "command " + commandId + " failed", err);
+			toast("Extension " + (ext.label || extId) + ": " + commandId + " failed");
+		}
+		return true;
+	};
+	const route = routeCommand(commandId, {
+		registered: rec.commands.has(commandId),
+		status: rec.status,
+		spec: ext.extension
+	});
+	switch (route.kind) {
+		case "handler":
+			invoke();
+			return;
+		case "dialog":
+			openExtDialog(extId, route.surfaceId, route.ref);
+			return;
+		case "pane":
+			openExtPane(extId, route.surfaceId, { ref: route.ref });
+			return;
+		case "activate":
+			if (rec.activating) {
+				extError(extId, "command " + commandId + " ran during activate() before being registered");
+				return;
+			}
+			await activateExtension(ext);
+			if (!invoke() && rec.status === "active") {
+				extError(extId, "command " + commandId + " is not registered");
+				toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
+			}
+			return;
+		default:
+			extError(extId, "command " + commandId + " is not registered");
+			if (rec.status === "active") toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
+	}
+}
+function extensionEnabled(extId) {
+	return known.has(extId);
+}
+function extensionsSynced() {
+	return synced;
+}
+function extensionOffText(label) {
+	return "The " + label + " extension is turned off (Settings → Extensions)";
+}
+function runAppExtCommand(extId, commandId, label, say = (msg) => toast(msg)) {
+	if (!extensionEnabled(extId)) {
+		say(extensionOffText(label));
+		return false;
+	}
+	runCommand(extId, commandId);
+	return true;
+}
+function makeSurfaceEl(extId) {
+	const el = document.createElement("div");
+	el.className = "ext-surface mfx-" + extId;
+	return el;
+}
+function openExtPane(extId, surfaceId, opts) {
+	const ext = known.get(extId);
+	if (!ext) {
+		extError(extId, "openPane: unknown or disabled extension");
+		return "";
+	}
+	const rec = getRecord(ext);
+	const surface = ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane");
+	if (!surface) {
+		extError(extId, "openPane: no pane surface " + JSON.stringify(surfaceId));
+		return "";
+	}
+	let ref = opts?.ref;
+	if (surface.multi) {
+		if (!ref) {
+			const n = (rec.refCounters.get(surfaceId) || 0) + 1;
+			rec.refCounters.set(surfaceId, n);
+			ref = "#" + n;
+		}
+	} else if (ref) {
+		extError(extId, "openPane: surface " + surfaceId + " is single-instance — ref not allowed");
+		return "";
+	}
+	const key = buildTarget(extId, surfaceId, ref);
+	const title = opts?.title || surface.title || ext.label;
+	if (!rec.panes.has(key)) rec.panes.set(key, {
+		kind: "pane",
+		el: makeSurfaceEl(extId),
+		surfaceId,
+		ref,
+		ctx: opts?.ctx,
+		started: false,
+		epoch: ++epochCounter
+	});
+	useUi.getState().openExtPane(key, title);
+	const ui = useUi.getState();
+	if (ui.openDialog === "extension" && ui.dialogTarget && parseTarget(ui.dialogTarget).extId === extId) ui.closeDialog();
+	activateExtension(ext);
+	bump();
+	return key;
+}
+function closeExtPane(extId, surfaceId, ref) {
+	if (((known.get(extId) || records.get(extId)?.ext)?.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane"))?.multi && !ref) {
+		extError(extId, "closePane: surface " + surfaceId + " is multi-instance — a ref is required");
+		return;
+	}
+	closeExtPaneByKey(buildTarget(extId, surfaceId, ref));
+}
+function closeExtPaneByKey(key) {
+	const { extId } = parseTarget(key);
+	const rec = records.get(extId);
+	const runtime = rec?.panes.get(key);
+	if (rec && runtime) {
+		rec.panes.delete(key);
+		disposeRuntime(extId, runtime);
+	}
+	useUi.getState().closeExtPane(key);
+	bump();
+}
+function openExtDialog(extId, surfaceId, ref, ctx) {
+	const ext = known.get(extId);
+	if (!ext) {
+		extError(extId, "openDialog: unknown or disabled extension");
+		return;
+	}
+	const rec = getRecord(ext);
+	const surface = surfaceId ? ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "dialog") : ext.extension.surfaces.find((s) => s.kind === "dialog");
+	if (!surface) {
+		extError(extId, "openDialog: no dialog surface" + (surfaceId ? " " + JSON.stringify(surfaceId) : ""));
+		return;
+	}
+	const target = buildTarget(extId, surface.id, ref);
+	ensureDialogRuntime(rec, target, surface.id, ref, ctx);
+	useUi.getState().openDialogFor("extension", target);
+	activateExtension(ext);
+	bump();
+}
+function ensureDialogRuntime(rec, target, surfaceId, ref, ctx) {
+	if (rec.dialog && rec.dialog.target !== target) {
+		disposeRuntime(rec.ext.id, rec.dialog);
+		rec.dialog = void 0;
+	}
+	if (!rec.dialog) {
+		const surface = rec.ext.extension.surfaces.find((s) => s.id === surfaceId);
+		rec.dialog = {
+			kind: "dialog",
+			target,
+			el: makeSurfaceEl(rec.ext.id),
+			surfaceId,
+			ref,
+			ctx,
+			started: false,
+			epoch: ++epochCounter,
+			title: surface?.title || rec.ext.label
+		};
+	}
+}
+function closeExtDialog(extId) {
+	const s = useUi.getState();
+	if (s.openDialog !== "extension" || !s.dialogTarget) return;
+	if (parseTarget(s.dialogTarget).extId !== extId) return;
+	s.closeDialog();
+}
+function releaseDialogTarget(target) {
+	const { extId } = parseTarget(target);
+	const rec = records.get(extId);
+	if (rec?.dialog && rec.dialog.target === target) {
+		disposeRuntime(extId, rec.dialog);
+		rec.dialog = void 0;
+		bump();
+	}
+}
+function liveRuntime(extId, key, kind) {
+	const rec = records.get(extId);
+	if (!rec) return void 0;
+	if (kind === "pane") return rec.panes.get(key);
+	if (kind === "embed") return rec.embeds.get(key);
+	return rec.dialog?.target === key ? rec.dialog : void 0;
+}
+function mountExtPane(key, host) {
+	const { extId } = parseTarget(key);
+	const rec = records.get(extId);
+	const runtime = rec?.panes.get(key);
+	if (!rec || !runtime) return () => {};
+	host.appendChild(runtime.el);
+	startRuntime(rec, key, runtime);
+	return () => {
+		runtime.el.remove();
+		records.get(extId)?.panes.get(key)?.el.remove();
+	};
+}
+function mountExtDialog(target, host) {
+	const { extId, surfaceId, ref } = parseTarget(target);
+	const ext = known.get(extId);
+	if (!ext) return () => {};
+	const rec = getRecord(ext);
+	ensureDialogRuntime(rec, target, surfaceId, ref);
+	const runtime = rec.dialog;
+	host.appendChild(runtime.el);
+	activateExtension(ext);
+	startRuntime(rec, target, runtime);
+	return () => {
+		runtime.el.remove();
+	};
+}
+var embedCounter = 0;
+function mountExtEmbed(extId, surfaceId, host, ctx, onClose) {
+	const ext = known.get(extId);
+	const none = {
+		key: "",
+		dispose() {}
+	};
+	if (!ext) return none;
+	if (!ext.extension.surfaces.some((s) => s.id === surfaceId)) {
+		extError(extId, "embed: no surface " + JSON.stringify(surfaceId));
+		return none;
+	}
+	const rec = getRecord(ext);
+	const key = buildTarget(extId, surfaceId, "embed#" + ++embedCounter);
+	const runtime = {
+		kind: "embed",
+		el: makeSurfaceEl(extId),
+		surfaceId,
+		ctx,
+		started: false,
+		epoch: ++epochCounter
+	};
+	if (onClose) embedClosers.set(key, onClose);
+	rec.embeds.set(key, runtime);
+	host.appendChild(runtime.el);
+	activateExtension(ext);
+	startRuntime(rec, key, runtime);
+	bump();
+	return {
+		key,
+		dispose() {
+			embedClosers.delete(key);
+			const live = records.get(extId);
+			const r = live?.embeds.get(key);
+			if (live && r) {
+				live.embeds.delete(key);
+				disposeRuntime(extId, r);
+			}
+			runtime.el.remove();
+			bump();
+		}
+	};
+}
+var embedClosers = /* @__PURE__ */ new Map();
+function retryExtSurface(key, kind) {
+	const { extId } = parseTarget(key);
+	const ext = known.get(extId);
+	const rec = records.get(extId);
+	if (!ext || !rec || rec.activating) return;
+	rec.ext = ext;
+	const runtime = liveRuntime(extId, key, kind);
+	if (!runtime) return;
+	if (runtime.started || runtime.error) {
+		const fresh = {
+			kind: runtime.kind,
+			el: makeSurfaceEl(extId),
+			surfaceId: runtime.surfaceId,
+			ref: runtime.ref,
+			ctx: runtime.ctx,
+			started: false,
+			epoch: ++epochCounter,
+			title: runtime.title
+		};
+		if (kind === "pane") rec.panes.set(key, fresh);
+		else if (kind === "embed") rec.embeds.set(key, fresh);
+		else rec.dialog = {
+			...fresh,
+			kind: "dialog",
+			target: key
+		};
+		runtime.el.replaceWith(fresh.el);
+		disposeRuntime(extId, runtime);
+	}
+	if (rec.status === "error") {
+		rec.status = "idle";
+		rec.error = void 0;
+		rec.activation = void 0;
+		rec.retries = (rec.retries || 0) + 1;
+	}
+	activateExtension(ext);
+	const waiting = [
+		...rec.panes.entries(),
+		...rec.embeds.entries(),
+		...rec.dialog ? [[rec.dialog.target, rec.dialog]] : []
+	];
+	for (const [k, r] of waiting) if (!r.started && !r.error && !r.disposed) startRuntime(rec, k, r);
+	bump();
+}
+async function startRuntime(rec, key, runtime) {
+	if (runtime.started || runtime.disposed) return;
+	const token = runtime.epoch;
+	await activateExtension(rec.ext);
+	const live = liveRuntime(rec.ext.id, key, runtime.kind);
+	if (!live || live.epoch !== token) {
+		disposeRuntime(rec.ext.id, runtime);
+		return;
+	}
+	const liveRec = records.get(rec.ext.id);
+	if (!liveRec || liveRec.status !== "active") {
+		bump();
+		return;
+	}
+	if (runtime.started) return;
+	const renderer = liveRec.surfaces.get(runtime.surfaceId);
+	if (!renderer) {
+		runtime.error = "surface " + JSON.stringify(runtime.surfaceId) + " was never registered";
+		extError(rec.ext.id, runtime.error);
+		bump();
+		return;
+	}
+	runtime.started = true;
+	try {
+		runtime.cleanup = renderer(makeSurfaceHost(liveRec, key, runtime));
+	} catch (err) {
+		runtime.error = errText$5(err);
+		extError(rec.ext.id, "surface " + runtime.surfaceId + " failed to render", err);
+	}
+	bump();
+}
+function makeSurfaceHost(rec, key, runtime) {
+	return {
+		el: runtime.el,
+		surfaceId: runtime.surfaceId,
+		ref: runtime.ref,
+		ctx: runtime.ctx,
+		setTitle(title) {
+			if (runtime.kind === "embed") return;
+			if (runtime.kind === "pane") useUi.getState().retitleExtPane(key, title);
+			else {
+				runtime.title = title;
+				bump();
+			}
+		},
+		close() {
+			if (runtime.kind === "embed") embedClosers.get(key)?.();
+			else if (runtime.kind === "pane") closeExtPaneByKey(key);
+			else closeExtDialog(rec.ext.id);
+		}
+	};
+}
+function disposeRuntime(extId, runtime) {
+	if (runtime.disposed) return;
+	runtime.disposed = true;
+	if (runtime.cleanup) try {
+		runtime.cleanup.dispose();
+	} catch (err) {
+		extError(extId, "surface " + runtime.surfaceId + " dispose failed", err);
+	}
+	runtime.cleanup = void 0;
+	runtime.el.remove();
+}
+var NOOP_DISPOSABLE = { dispose() {} };
+function registerCommand(extId, commandId, handler) {
+	const rec = records.get(extId);
+	if (!rec) return NOOP_DISPOSABLE;
+	if (!commandId.startsWith(extId + ".")) {
+		extError(extId, "commands.register: " + commandId + " must carry the " + extId + ". prefix");
+		return NOOP_DISPOSABLE;
+	}
+	rec.commands.set(commandId, handler);
+	const d = { dispose() {
+		if (rec.commands.get(commandId) === handler) rec.commands.delete(commandId);
+	} };
+	rec.disposables.push(d);
+	return d;
+}
+function registerSurface(extId, surfaceId, renderer) {
+	const rec = records.get(extId);
+	if (!rec) return NOOP_DISPOSABLE;
+	rec.surfaces.set(surfaceId, renderer);
+	const d = { dispose() {
+		if (rec.surfaces.get(surfaceId) === renderer) rec.surfaces.delete(surfaceId);
+	} };
+	rec.disposables.push(d);
+	for (const [key, runtime] of rec.panes) if (runtime.surfaceId === surfaceId && !runtime.started && runtime.el.isConnected) {
+		runtime.error = void 0;
+		startRuntime(rec, key, runtime);
+	}
+	if (rec.dialog && rec.dialog.surfaceId === surfaceId && !rec.dialog.started && rec.dialog.el.isConnected) {
+		rec.dialog.error = void 0;
+		startRuntime(rec, rec.dialog.target, rec.dialog);
+	}
+	bump();
+	return d;
+}
+function makeStorage(extId) {
+	const prefix = "mfx:" + extId + ":";
+	return {
+		get(key, fallback) {
+			try {
+				const raw = localStorage.getItem(prefix + key);
+				return raw === null ? fallback : JSON.parse(raw);
+			} catch {
+				return fallback;
+			}
+		},
+		set(key, value) {
+			try {
+				localStorage.setItem(prefix + key, JSON.stringify(value));
+			} catch {}
+		}
+	};
+}
+function deepFreeze(obj) {
+	if (obj && typeof obj === "object" && !Object.isFrozen(obj)) {
+		Object.freeze(obj);
+		for (const v of Object.values(obj)) deepFreeze(v);
+	}
+	return obj;
+}
+function focusSessionByTitle(title, deps = {
+	titles: () => instances$2().map((i) => i.title),
+	select: (t) => openSession$1(t)
+}) {
+	if (typeof title !== "string" || !title) return false;
+	if (!deps.titles().includes(title)) return false;
+	deps.select(title);
+	return true;
+}
+function focusedSessionTitle() {
+	return useUi.getState().focused || null;
+}
+function makeApi(ext) {
+	const extId = ext.id;
+	const apiObj = {
+		id: extId,
+		apiVersion: HOST_API_VERSION,
+		manifest: deepFreeze(structuredClone(ext.extension)),
+		ui: {
+			registerSurface: (surfaceId, renderer) => registerSurface(extId, surfaceId, renderer),
+			openDialog: (surfaceId, ref, ctx) => openExtDialog(extId, surfaceId, ref, ctx),
+			closeDialog: () => closeExtDialog(extId),
+			openPane: (surfaceId, opts) => openExtPane(extId, surfaceId, opts),
+			closePane: (surfaceId, ref) => closeExtPane(extId, surfaceId, ref),
+			toast: (msg, opts) => toast(msg, { duration: opts?.duration }),
+			focusSession: (title) => focusSessionByTitle(title),
+			focusedSession: () => focusedSessionTitle()
+		},
+		commands: {
+			register: (commandId, handler) => registerCommand(extId, commandId, handler),
+			run: (commandId, ...args) => {
+				if (!commandId.startsWith(extId + ".")) {
+					extError(extId, "commands.run: " + commandId + " is not this extension's command");
+					return Promise.resolve();
+				}
+				return runCommand(extId, commandId, ...args);
+			}
+		},
+		request: (path, opts) => api(path, opts),
+		storage: makeStorage(extId),
+		log: { error: (msg, err) => extError(extId, msg, err) }
+	};
+	const mf = window.mindflock;
+	if (mf?.events) apiObj.events = mf.events;
+	if (typeof mf?.sessions === "function") apiObj.sessions = mf.sessions;
+	Object.freeze(apiObj.ui);
+	Object.freeze(apiObj.commands);
+	Object.freeze(apiObj.storage);
+	Object.freeze(apiObj.log);
+	Object.freeze(apiObj);
+	return apiObj;
+}
+function surfaceView(extId, runtime) {
+	const label = known.get(extId)?.label || extId;
+	const rec = records.get(extId);
+	if (!rec || !runtime || runtime.disposed) return {
+		status: "error",
+		error: "this window's extension is gone",
+		label
+	};
+	if (rec.status === "error") return {
+		status: "error",
+		error: rec.error,
+		label,
+		title: runtime.title
+	};
+	if (runtime.error) return {
+		status: "error",
+		error: runtime.error,
+		label,
+		title: runtime.title
+	};
+	if (!runtime.started) return {
+		status: "loading",
+		label,
+		title: runtime.title
+	};
+	return {
+		status: "ready",
+		label,
+		title: runtime.title
+	};
+}
+function extPaneView(key) {
+	const { extId } = parseTarget(key);
+	return surfaceView(extId, records.get(extId)?.panes.get(key));
+}
+function extDialogView(target) {
+	const { extId } = parseTarget(target);
+	const rec = records.get(extId);
+	return surfaceView(extId, rec?.dialog?.target === target ? rec.dialog : void 0);
+}
+function extEmbedView(key) {
+	const { extId } = parseTarget(key);
+	return surfaceView(extId, records.get(extId)?.embeds.get(key));
+}
+function extActivationError(extId) {
+	const rec = records.get(extId);
+	return rec?.status === "error" ? rec.error || "activation failed" : void 0;
+}
+//#endregion
+//#region src/components/dialogs/AgentSignIn.tsx
+function useEscapeFirst(layerId, onEscape) {
+	const fn = (0, import_react.useRef)(onEscape);
+	fn.current = onEscape;
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+			const layer = document.getElementById(layerId);
+			if (!layer || !(e.target instanceof Node) || !layer.contains(e.target)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			fn.current();
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [layerId]);
+}
+function signInTarget(c) {
+	if (!c || c.id !== "agent-auth" || c.status !== "warn") return null;
+	if (!c.cmd || !c.provider) return null;
+	return c.provider;
+}
+function agentDisplayName(name) {
+	return name ? agentName(name) : name;
+}
+function signInSteps(provider) {
+	if (provider === "claude") return [
+		"Pick a text style (any is fine) and press Enter.",
+		"Choose how to log in — usually your Claude account.",
+		"Open the link it shows, sign in, and paste the code back here if asked."
+	];
+	return ["Answer " + agentDisplayName(provider) + "'s prompts in the terminal below.", "If it shows a link, open it in your browser and sign in."];
+}
+function termStateText(state) {
+	switch (state) {
+		case "streaming": return "";
+		case "connecting": return "Opening the terminal…";
+		case "starting": return "Starting…";
+		case "reconnecting": return "Reconnecting…";
+		case "disconnected": return "The terminal closed.";
+		default: return "";
+	}
+}
+var SIGNIN_POLL_MS = 3e3;
+function identityLine(id) {
+	if (!id) return "";
+	return [id.email, id.plan].filter(Boolean).join(" · ");
+}
+function isSignedIn(a) {
+	return !!a && (a.signed_in === true || !!a.identity);
+}
+function loginLanded(before, now) {
+	if (!isSignedIn(now)) return false;
+	if (!isSignedIn(before)) return true;
+	return (now?.identity?.email || "") !== (before?.identity?.email || "");
+}
+function sameAccountText(labels) {
+	return "That's the same account as " + labels.join(" and ") + ", so it adds no room. Sign in with a different one.";
+}
+async function readAccountLogin(profile) {
+	return (await api("/api/connections/accounts"))?.profiles?.[profile] ?? null;
+}
+function useAccountLoginWatch(profile, active = true) {
+	const [landed, setLanded] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		setLanded(null);
+		if (!profile || !active) return;
+		let live = true;
+		let before;
+		const check = async () => {
+			try {
+				const now = await readAccountLogin(profile);
+				if (!live) return;
+				if (before === void 0) {
+					before = now;
+					return;
+				}
+				if (loginLanded(before, now)) {
+					setLanded(now);
+					window.clearInterval(t);
+				}
+			} catch {}
+		};
+		check();
+		const t = window.setInterval(check, SIGNIN_POLL_MS);
+		return () => {
+			live = false;
+			window.clearInterval(t);
+		};
+	}, [profile, active]);
+	return landed;
+}
+function useLoginWatch(provider, profile, active = true) {
+	const [signedIn, setSignedIn] = (0, import_react.useState)(false);
+	const account = useAccountLoginWatch(profile, active);
+	(0, import_react.useEffect)(() => {
+		if (profile || !active) return;
+		let live = true;
+		const t = window.setInterval(async () => {
+			try {
+				const d = await api("/api/setup");
+				if (!live) return;
+				if ((d?.logins || []).some((l) => l.name === provider && l.logged_in === true)) {
+					setSignedIn(true);
+					window.clearInterval(t);
+				}
+			} catch {}
+		}, SIGNIN_POLL_MS);
+		return () => {
+			live = false;
+			window.clearInterval(t);
+		};
+	}, [
+		provider,
+		profile,
+		active
+	]);
+	return profile ? !!account : signedIn;
+}
+function loginTerminalPath(provider, profile) {
+	const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
+	return "/api/providers/" + encodeURIComponent(provider) + "/login-terminal" + query;
+}
+function loginClosePath(provider, profile, discard = false) {
+	const params = new URLSearchParams();
+	if (profile) params.set("profile", profile);
+	if (discard && profile) params.set("discard", "1");
+	const query = params.toString() ? "?" + params.toString() : "";
+	return "/api/providers/" + encodeURIComponent(provider) + "/login-close" + query;
+}
+async function closeLoginTerminal(provider, profile, discard = false) {
+	try {
+		return await api(loginClosePath(provider, profile, discard), { method: "POST" });
+	} catch {
+		return null;
+	}
+}
+async function signInLink(provider, profile) {
+	const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
+	try {
+		return (await api("/api/providers/" + encodeURIComponent(provider) + "/login-link" + query))?.url || "";
+	} catch {
+		return "";
+	}
+}
+function SignInWindow({ provider, profile, onClose }) {
+	const hostRef = (0, import_react.useRef)(null);
+	const state = useWsTerm(hostRef, loginTerminalPath(provider, profile), true);
+	const closeRef = (0, import_react.useRef)(onClose);
+	closeRef.current = onClose;
+	const account = useAccountLoginWatch(profile);
+	const ambient = useLoginWatch(provider, void 0, !profile);
+	const signedIn = profile ? !!account : ambient;
+	const who = identityLine(account?.identity);
+	const same = account?.same_account_as || [];
+	const close = async () => {
+		await closeLoginTerminal(provider, profile);
+		closeRef.current();
+	};
+	const status = same.length ? sameAccountText(same) : signedIn ? who ? "Signed in as " + who + ". You can close this window." : "Signed in. You can close this window." : state === "disconnected" ? "The terminal closed. If you didn't finish, close this and try again." : termStateText(state);
+	useEscapeFirst("signin-dialog", () => void close());
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
+		id: "signin-dialog",
+		className: "prov-login-panel",
+		title: "Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : ""),
+		purpose: "The agent's own sign-in runs in the terminal below. Closing this window ends it.",
+		onCancel: () => void close(),
+		verb: {
+			id: "signin-close",
+			label: "Done",
+			onRun: () => void close(),
+			disabled: !signedIn,
+			title: signedIn ? void 0 : "Sign in through the terminal first"
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: signedIn && !same.length ? "signin-ok" : "muted",
+				id: "signin-status",
+				role: "status",
+				children: [signedIn && !same.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 12
+				}), " "] }), status]
+			}),
+			!signedIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "signin-steps muted",
+				id: "signin-steps",
+				children: signInSteps(provider).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, t))
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "prov-login-term login-term-dark",
+				ref: hostRef
+			})
+		]
+	});
+}
+function AgentSignIn({ provider, profile, label, onDone, className, dataTour, primary }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: (primary ? "btn btn-primary" : "btn btn-secondary") + " agent-signin-btn" + (className ? " " + className : ""),
+		"data-tour": dataTour,
+		onClick: (e) => {
+			e.stopPropagation();
+			setOpen(true);
+		},
+		children: label || "Sign in to " + agentDisplayName(provider)
+	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInWindow, {
+		provider,
+		profile,
+		onClose: () => {
+			setOpen(false);
+			notifyConnectionsChanged();
+			onDone();
+		}
+	})] });
+}
+//#endregion
+//#region src/components/setup/useSetup.ts
+var SETUP_KEY = ["setup"];
+function useSetup(enabled = true) {
+	return useQuery({
+		queryKey: SETUP_KEY,
+		queryFn: () => api("/api/setup"),
+		staleTime: 3e4,
+		enabled
+	});
+}
+async function refreshSetup(reprobe = false) {
+	if (!reprobe) {
+		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
+		return;
+	}
+	try {
+		const d = await api("/api/setup?refresh=1");
+		queryClient.setQueryData(SETUP_KEY, d);
+	} catch {
+		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
+	}
+}
+async function skipSetupStep(step, undo = false) {
+	const r = await api("/api/setup/" + encodeURIComponent(step) + (undo ? "/unskip" : "/skip"), { method: "POST" });
+	queryClient.setQueryData(SETUP_KEY, (old) => old ? {
+		...old,
+		steps: r.steps,
+		summary: r.summary
+	} : old);
+}
+async function chooseSetupAgent(provider) {
+	const d = await api("/api/setup/agent", { json: { provider } });
+	queryClient.setQueryData(SETUP_KEY, d);
+}
+//#endregion
+//#region src/components/setup/setupModel.ts
+var STEP_ORDER = [
+	"tools",
+	"agent_login",
+	"repo",
+	"github",
+	"tracker",
+	"phone"
+];
+var STEP_TITLES = {
+	tools: "Install Claude Code",
+	agent_login: "Sign in to your agent",
+	repo: "Start your first agent",
+	github: "Connect GitHub",
+	tracker: "Connect your tracker",
+	phone: "Use it from your phone"
+};
+var REQUIRED_STEPS = [
+	"tools",
+	"agent_login",
+	"repo"
+];
+var STEP_GROUP = {
+	tools: "start",
+	agent_login: "start",
+	repo: "start",
+	github: "connect",
+	tracker: "connect",
+	phone: "later"
+};
+function stepGroup(step) {
+	const g = step.group;
+	if (g === "start" || g === "connect" || g === "later") return g;
+	return STEP_GROUP[step.id] || "later";
+}
+var STATUS_ICON = {
+	done: "check",
+	skipped: "chev-r",
+	todo: "dot"
+};
+function orderedSteps(status) {
+	const by = new Map((status?.steps || []).map((s) => [s.id, s]));
+	return STEP_ORDER.map((id) => by.get(id) || {
+		id,
+		title: STEP_TITLES[id],
+		required: REQUIRED_STEPS.includes(id),
+		group: STEP_GROUP[id],
+		done: false,
+		at: null,
+		skipped: false,
+		status: "todo"
+	});
+}
+function showSetupCard(opts) {
+	if (opts.sessions !== 0) return false;
+	if (opts.status?.first_run?.done) return false;
+	if (opts.status) return !opts.status.summary.required_done;
+	return opts.onboarded === false;
+}
+function agentWorked(instances) {
+	return (instances || []).some((i) => i.activity === "working");
+}
+function showSetupChip(opts) {
+	if (!opts.status) return false;
+	if (opts.status.summary.complete) return false;
+	if (opts.worked && setupCount(opts.status, true).optional === 0) return false;
+	return !showSetupCard(opts);
+}
+function setupCount(status, worked = false) {
+	const steps = orderedSteps(status);
+	const req = steps.filter((x) => REQUIRED_STEPS.includes(x.id));
+	const done = worked ? req.length : req.filter((x) => x.done).length;
+	const optional = steps.filter((x) => stepGroup(x) === "connect" && !x.done && !x.skipped).length;
+	return {
+		done,
+		total: req.length,
+		optional: done === req.length ? optional : 0
+	};
+}
+var FINISH_AGENT = {
+	id: "agent",
+	label: "Get your agent ready",
+	sub: "Install it, sign in, start it on a task",
+	word: "your agent",
+	icon: "agent",
+	counted: true
+};
+var FINISH_ITEMS = [
+	{
+		id: "github",
+		label: "Connect GitHub",
+		sub: "Open pull requests and watch checks",
+		word: "GitHub",
+		icon: "pr",
+		counted: true
+	},
+	{
+		id: "tracker",
+		label: "Connect your tracker",
+		sub: "Tickets start work by themselves",
+		word: "your tracker",
+		icon: "incoming",
+		counted: true
+	},
+	{
+		id: "phone",
+		label: "Your phone",
+		sub: "Answer your agents from anywhere",
+		word: "phone",
+		icon: "phone",
+		counted: true
+	},
+	{
+		id: "notifications",
+		label: "Notifications",
+		sub: "A nudge when a session needs you",
+		word: "notifications",
+		icon: "bell",
+		counted: false
+	},
+	{
+		id: "voice",
+		label: "Voice",
+		sub: "Talk to your sessions",
+		word: "voice",
+		icon: "mic",
+		counted: false
+	},
+	{
+		id: "people",
+		label: "People",
+		sub: "Work with someone else's flock",
+		word: "people",
+		icon: "shared",
+		counted: false
+	},
+	{
+		id: "computer",
+		label: "Another computer",
+		sub: "Sessions can move there",
+		word: "another computer",
+		icon: "device",
+		counted: false
+	}
+];
+var FINISH_LATER_WORDS = "When you want them";
+function requiredLeft(status, worked = false) {
+	if (!status || worked) return false;
+	const fr = status.first_run;
+	if (fr?.done && !fr.skipped) return false;
+	return orderedSteps(status).some((s) => REQUIRED_STEPS.includes(s.id) && !s.done);
+}
+function finishItems(status, facts = {}, worked = false) {
+	const steps = new Map(orderedSteps(status).map((s) => [s.id, s]));
+	const out = [];
+	if (requiredLeft(status, worked)) {
+		const next = orderedSteps(status).find((s) => REQUIRED_STEPS.includes(s.id) && !s.done);
+		out.push({
+			...FINISH_AGENT,
+			sub: next?.title || FINISH_AGENT.sub,
+			state: "todo"
+		});
+	}
+	for (const def of FINISH_ITEMS) {
+		const step = steps.get(def.id);
+		let state;
+		if (step) state = step.done ? "done" : step.skipped ? "skipped" : "todo";
+		else state = facts[def.id] ? "done" : "todo";
+		out.push({
+			...def,
+			state
+		});
+	}
+	return out;
+}
+function setupLeft(status, worked = false) {
+	return finishItems(status, {}, worked).filter((x) => x.counted && x.state === "todo").length;
+}
+function chipLabel(status, worked = false) {
+	if (!status?.summary) return "Finish setting up";
+	return "Finish setting up · " + setupLeft(status, worked);
+}
+function finishWords(status, worked = false) {
+	return finishItems(status, {}, worked).filter((x) => x.counted && x.state === "todo").map((x) => x.word).join(", ");
+}
+function finishLine(status, worked = false) {
+	if (!status?.summary) return null;
+	const left = setupLeft(status, worked);
+	if (left <= 0) return null;
+	const words = finishWords(status, worked);
+	return {
+		title: "Finish setting up · " + left + " left",
+		sub: words.charAt(0).toUpperCase() + words.slice(1)
+	};
+}
+function finishProgress(status, worked = false) {
+	const counted = finishItems(status, {}, worked).filter((x) => x.counted);
+	if (!counted.length) return 1;
+	return counted.filter((x) => x.state !== "todo").length / counted.length;
+}
+function showFinish(opts) {
+	if (!opts.status?.summary || opts.dismissed) return false;
+	return setupLeft(opts.status, !!opts.worked) > 0;
+}
+var FINISH_HIDDEN_KEY = "mindflock.finishSetup.hidden";
+var NUDGE_ASKED_KEY = "mindflock.finishSetup.nudgeAsked";
+var NUDGE_TITLE = "A session needs you";
+var NUDGE_WORDS = "Want a nudge when this happens?";
+var NUDGE_ACTION = "Turn on notifications";
+var NUDGE_BUTTON = "Turn on";
+var NUDGE_VIEWS = ["decisions"];
+function shouldNudge(opts) {
+	if (opts.view !== void 0 && (!NUDGE_VIEWS.includes(opts.view) || !!opts.dialog)) return false;
+	return opts.needs > 0 && opts.notif === "off" && !opts.asked;
+}
+function stepNumber(id) {
+	const i = STEP_ORDER.filter((s) => STEP_GROUP[s] !== "later").indexOf(id);
+	return i < 0 ? "" : "①②③④⑤⑥⑦⑧⑨".charAt(i);
+}
+function nextStepId(status) {
+	if (!status) return "tools";
+	return status.summary.next || "";
+}
+var EXTRA_CHECKS = /* @__PURE__ */ new Set([
+	"tailscale",
+	"bwrap",
+	"cloudflared",
+	"devices-anywhere",
+	"local-model",
+	"cache-seeds",
+	"tailnet-mtu",
+	"clipboard",
+	"gh"
+]);
+function isRequiredCheck(c) {
+	if (typeof c.required === "boolean") return c.required;
+	return !EXTRA_CHECKS.has(String(c.id || ""));
+}
+function checkLabel(c) {
+	const id = String(c.id || "");
+	if (id === "agent-cli" && c.provider) return `agent (${c.provider})`;
+	if (id === "agent-auth" && c.provider) return `agent sign-in (${c.provider})`;
+	return c.label || id;
+}
+function asksGitIdentity(c) {
+	return c.id === "git-identity" && (c.status === "warn" || c.status === "fail");
+}
+function requiredChecks(checks) {
+	return (checks || []).filter(isRequiredCheck);
+}
+function isEssentialCheck(c) {
+	const id = String(c.id || "");
+	if (!isRequiredCheck(c)) return false;
+	if (id.startsWith("agent-auth")) return false;
+	return c.status === "fail" || c.status === "warn";
+}
+function stepProblems(checks) {
+	return (checks || []).filter((c) => isEssentialCheck(c) && !c.install);
+}
+function consumeSetupIntent(loc = window.location, hist = window.history) {
+	const params = new URLSearchParams(loc.search);
+	const v = params.get("setup");
+	if (v !== "1" && v !== "install") return false;
+	params.delete("setup");
+	const q = params.toString();
+	try {
+		hist.replaceState(null, "", loc.pathname + (q ? "?" + q : "") + loc.hash);
+	} catch {}
+	return true;
+}
+//#endregion
+//#region src/components/settings/screens/Connections.tsx
+var CONNECTIONS_CHANGED_EVENT = "mf:connections-changed";
+function notifyConnectionsChanged() {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent(CONNECTIONS_CHANGED_EVENT));
+}
+var REFRESH_MS = 3e4;
+var PILL_TEXT = {
+	connected: "Connected",
+	needs_attention: "Needs attention",
+	off: "Off"
+};
+function rowStatus$1(c) {
+	const s = c.status || "";
+	if (s === "connected" || s === "needs_attention" || s === "off") return s;
+	if (s === "attention") return "needs_attention";
+	return "off";
+}
+var KIND_LABELS = {
+	agent: "Agents",
+	github: "GitHub",
+	tracker: "Ticket trackers",
+	devices: "Computers and people",
+	mcp: "Agent orchestration",
+	database: "Databases",
+	notifications: "Notifications",
+	extension: "Extensions",
+	system: "System"
+};
+function groupRows$1(rows) {
+	const out = [];
+	const at = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		const kind = r.kind || "other";
+		let i = at.get(kind);
+		if (i === void 0) {
+			i = out.length;
+			at.set(kind, i);
+			out.push({
+				kind,
+				label: KIND_LABELS[kind] || kind.charAt(0).toUpperCase() + kind.slice(1),
+				rows: []
+			});
+		}
+		out[i].rows.push(r);
+	}
+	return out;
+}
+var extras = (c) => c;
+function rowName$1(c) {
+	const provider = extras(c).provider;
+	if (c.kind === "agent" && provider) return "Agent · " + agentName(provider);
+	if (c.kind === "agent" && c.name.startsWith("Coding agent · ")) return "Agent · " + c.name.slice(15);
+	if (c.kind === "tracker" && c.id === "ticketing") return "Ticket tracker";
+	return c.name;
+}
+function isCoreRow(c) {
+	return c.kind === "agent" && !!c.default || c.kind === "github" || c.kind === "tracker";
+}
+function isOtherAgent(c) {
+	return c.kind === "agent" && !c.default && !!extras(c).provider;
+}
+function otherAgentsView(others) {
+	const here = others.filter((c) => c.status !== "off");
+	return {
+		here,
+		installable: others.length - here.length
+	};
+}
+function installableLine(n) {
+	return n === 1 ? "1 more agent can be installed." : n + " more agents can be installed.";
+}
+function splitRows(rows) {
+	return {
+		core: rows.filter(isCoreRow),
+		otherAgents: rows.filter((c) => !isCoreRow(c) && isOtherAgent(c)),
+		rest: rows.filter((c) => !isCoreRow(c) && !isOtherAgent(c))
+	};
+}
+function signInUnknown(c) {
+	return /can't be checked/i.test(c.detail || "");
+}
+function shownStatus(c, result) {
+	let status = rowStatus$1(c);
+	if (c.kind === "agent" && result) status = result.ok ? "connected" : status === "off" ? "off" : "needs_attention";
+	if (isOtherAgent(c)) {
+		if (status === "off") return {
+			status,
+			pill: "Not installed",
+			tone: "neutral"
+		};
+		if (status === "needs_attention") return {
+			status,
+			pill: "Not set up",
+			tone: "neutral"
+		};
+		if (signInUnknown(c) && !result) return {
+			status,
+			pill: "Installed",
+			tone: "neutral"
+		};
+	} else if (c.kind === "agent" && status === "connected" && signInUnknown(c) && !result) return {
+		status,
+		pill: "Installed",
+		tone: "neutral"
+	};
+	else if (c.kind === "extension" && status === "connected") return {
+		status,
+		pill: "Loaded",
+		tone: status
+	};
+	return {
+		status,
+		pill: PILL_TEXT[status],
+		tone: status
+	};
+}
+function plainDetail$1(c) {
+	const d = c.detail || "";
+	if (c.kind === "agent" && extras(c).provider) {
+		if (/^signed in/i.test(d)) return extras(c).account ? "Signed in as " + extras(c).account : "Signed in";
+		if (/^no sign-in needed/i.test(d)) return "No sign-in needed";
+		if (/can't be checked/i.test(d)) return "Installed. MindFlock can't check its sign-in from here.";
+		if (/not signed in/i.test(d)) return "Installed, not signed in";
+		if (/^not installed/i.test(d)) return "Not on this computer yet. Install it, then press Check again.";
+		return d;
+	}
+	if (c.kind === "github") {
+		const status = rowStatus$1(c);
+		const at = d.indexOf("PR review");
+		const pr = at >= 0 ? d.slice(at) : "";
+		const head = (at >= 0 ? d.slice(0, at) : d).replace(/\s*·\s*$/, "").trim();
+		if (status === "off") return "Not connected. Agents can't open pull requests yet.";
+		if (status === "needs_attention") return "Connected, but the last check failed" + (head ? ": " + head : ".");
+		return "Connected" + (extras(c).account ? " as @" + extras(c).account : "") + (pr && !/no repos/i.test(pr) ? " · " + pr : "");
+	}
+	if (c.kind === "tracker" && c.id === "ticketing") return "Not set up. Bring in tickets from Shortcut, Jira, Linear, Asana or GitHub Issues.";
+	return d || c.purpose || "";
+}
+var STATE_ICON = {
+	connected: "st-landed",
+	needs_attention: "st-asks"
+};
+var AGENT_CHECKS = /* @__PURE__ */ new Set(["agent-cli", "agent-auth"]);
+function healthSummary(core, checks = []) {
+	const n = {
+		connected: 0,
+		needs_attention: 0,
+		off: 0
+	};
+	for (const r of core) n[rowStatus$1(r)] += 1;
+	const missing = checks.filter((c) => c.status === "fail" && isRequiredCheck(c) && !AGENT_CHECKS.has(String(c.id || ""))).length;
+	const need = n.needs_attention + missing;
+	return {
+		text: `${n.connected} connected · ${need} ${need === 1 ? "needs" : "need"} attention` + (n.off ? ` · ${n.off} not set up` : ""),
+		need,
+		connected: n.connected,
+		off: n.off
+	};
+}
+function describeTestResult(res, ms) {
+	const r = res && typeof res === "object" ? res : {};
+	const agent = describeAgentTest(r, ms);
+	if (agent) return agent;
+	const str = (v) => typeof v === "string" ? v.trim() : "";
+	const sub = (k) => {
+		const v = r[k];
+		return v && typeof v === "object" ? str(v.detail) : "";
+	};
+	const ok = r.ok === true;
+	const cliOk = !!r.cli && typeof r.cli === "object" && r.cli.status === "ok";
+	return {
+		ok,
+		text: str(r.detail) || str(r.message) || str(r.error) || str(r.server) || (ok ? sub("auth") || sub("cli") : cliOk ? sub("auth") || sub("cli") : sub("cli") || sub("auth")) || (ok ? "Works" : "Failed")
+	};
+}
+function answeredIn(ms) {
+	const s = Math.max(0, ms) / 1e3;
+	return "answered in " + (s < 10 ? s.toFixed(1) : String(Math.round(s))) + " s";
+}
+function describeAgentTest(r, ms) {
+	const cli = r.cli && typeof r.cli === "object" ? r.cli : null;
+	if (!cli) return null;
+	const str = (v) => typeof v === "string" ? v.trim() : "";
+	const ok = r.ok === true;
+	const bits = [];
+	if (cli.status === "ok") {
+		const path = str(cli.detail).split(" — ")[0];
+		if (path) bits.push("found at " + path);
+	}
+	const line = str(r.detail);
+	if (line) bits.push(bits.length ? line.charAt(0).toLowerCase() + line.slice(1) : line);
+	if (typeof ms === "number" && ok) bits.push(answeredIn(ms));
+	const text = bits.join(" · ");
+	if (!text) return null;
+	return {
+		ok,
+		text: text.charAt(0).toUpperCase() + text.slice(1)
+	};
+}
+async function runTest(t) {
+	const t0 = Date.now();
+	try {
+		return describeTestResult(await api(t.endpoint, {
+			method: t.method || "POST",
+			json: t.body
+		}), Date.now() - t0);
+	} catch (err) {
+		return {
+			ok: false,
+			text: err instanceof Error ? err.message : String(err)
+		};
+	}
+}
+function configureAction(c, gotoScreen) {
+	if (c.configure_dialog === "connect-github") return openConnectGitHub;
+	if (c.settings_screen) return () => gotoScreen(c.settings_screen);
+	return null;
+}
+function actionHandler(a, deps) {
+	switch (a.kind) {
+		case "screen": return () => deps.gotoScreen(a.target);
+		case "copy": return () => void copyCommand(a.target);
+		case "route": return () => window.open(a.target, "_blank", "noopener");
+		case "dialog":
+			if (a.target === "connect-github") return openConnectGitHub;
+			if (a.target === "intake") return () => deps.openDialogFor("intake", (a.tab || "tickets") + (a.source_id ? ":" + a.source_id : ""));
+			if (a.target === "db-explorer") return () => {
+				deps.closeDialog();
+				runCommand("dbclient", "dbclient.explorer");
+			};
+			return null;
+	}
+	return null;
+}
+async function copyCommand(cmd) {
+	toast(await copyText(cmd) ? "Copied" : "Could not copy — select the command and copy it by hand");
+}
+function agentStage(c) {
+	if (c.kind !== "agent" || !extras(c).provider) return null;
+	if (/^not installed/i.test(c.detail || "")) return "install";
+	if (c.action?.kind === "dialog" && c.action.target === "agent-sign-in") return "signin";
+	return "test";
+}
+function AgentInstall({ provider, fallback }) {
+	const { data: doctor } = useDoctor();
+	const steps = doctor?.install?.steps || [];
+	const done = () => {
+		reprobeDoctor().catch(() => void 0);
+		refreshSetup(true);
+		notifyConnectionsChanged();
+	};
+	if (steps.some((st) => st.id === "agent-cli")) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "conn-install",
+		"data-provider": provider,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
+			steps,
+			onDone: done
+		})
+	});
+	if (!fallback) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "conn-fix",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fallback }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: "btn btn-secondary conn-copy",
+			onClick: () => void copyCommand(fallback),
+			children: "Copy"
+		})]
+	});
+}
+function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNext = false }) {
+	const shown = shownStatus(c, result);
+	const status = shown.status;
+	const a = c.action;
+	const stage = agentStage(c);
+	const install = a?.kind === "dialog" && a.target === "agent-install" && a.provider ? a.provider : "";
+	const fixCmd = status !== "connected" && c.kind !== "github" && stage !== "signin" && !install ? c.fix_command || "" : "";
+	const copyIsFix = a?.kind === "copy" && (!fixCmd || a.target === fixCmd);
+	const handler = a && !copyIsFix && a.target !== "agent-sign-in" && a.target !== "agent-install" ? actionHandler(a, deps) : null;
+	const legacy = a === void 0 ? configureAction(c, deps.gotoScreen) : null;
+	const showTest = !!c.test && !!onTest && !(c.kind === "github" && status === "off") && (stage === null || stage === "test" || stage === "install");
+	const testLabel = stage === "install" ? testing ? "Checking…" : "Check again" : testing ? "Testing…" : "Test";
+	const githubOnButton = c.kind === "github" && !!handler && !tourNext;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "conn-row",
+		"data-conn": c.id,
+		"data-status": status,
+		"data-tour": c.kind === "github" && !githubOnButton ? "settings-github" : void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "conn-main",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "conn-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "conn-name",
+							children: rowName$1(c)
+						}), c.default && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "conn-badge",
+							children: "default"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "conn-detail muted",
+						title: c.detail || void 0,
+						children: plainDetail$1(c)
+					}),
+					install ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentInstall, {
+						provider: install,
+						fallback: c.fix_command || ""
+					}) : fixCmd || copyIsFix && a ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "conn-fix",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fixCmd || a.target }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-secondary conn-copy",
+							onClick: () => void copyCommand(fixCmd || a.target),
+							children: "Copy"
+						})]
+					}) : status !== "connected" && c.fix && c.kind !== "github" && stage !== "signin" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "conn-fix muted",
+						children: c.fix
+					}) : null,
+					result && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "conn-test-result " + (result.ok ? "ok" : "bad"),
+						role: "status",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: result.ok ? "check" : "st-failed",
+								size: 12
+							}),
+							" ",
+							result.ok && result.text === plainDetail$1(c) ? "Checked just now" : result.text
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "conn-state",
+				children: [STATE_ICON[shown.tone] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: STATE_ICON[shown.tone],
+					size: 12,
+					className: "conn-ico conn-ico-" + shown.tone
+				}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "conn-pill conn-" + shown.tone,
+					children: shown.pill
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "conn-actions",
+				children: [
+					showTest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-secondary conn-test",
+						disabled: testing,
+						onClick: onTest,
+						children: testLabel
+					}),
+					a?.kind === "dialog" && a.target === "agent-sign-in" && a.provider ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentSignIn, {
+						provider: a.provider,
+						profile: a.profile,
+						label: a.label || "Sign in",
+						onDone: onChanged,
+						dataTour: tourNext ? "setup-next" : void 0,
+						primary: tourNext
+					}) : null,
+					handler && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: tourNext ? "btn btn-primary conn-configure" : "btn btn-secondary conn-configure",
+						"data-tour": tourNext ? "setup-next" : githubOnButton ? "settings-github" : void 0,
+						onClick: handler,
+						children: a.label
+					}),
+					legacy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-secondary conn-configure",
+						onClick: legacy,
+						children: "Configure"
+					}),
+					c.docs && status !== "connected" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
+						className: "conn-docs",
+						href: c.docs,
+						target: "_blank",
+						rel: "noopener noreferrer",
+						children: ["Docs ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})]
+					})
+				]
+			})
+		]
+	});
+}
+function Connections({ gotoScreen }) {
+	const [conns, setConns] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)("");
+	const [results, setResults] = (0, import_react.useState)({});
+	const [testing, setTesting] = (0, import_react.useState)({});
+	const openDialogFor = useUi((s) => s.openDialogFor);
+	const closeDialog = useUi((s) => s.closeDialog);
+	const alive = (0, import_react.useRef)(true);
+	const load = (0, import_react.useCallback)(async (refresh) => {
+		try {
+			const data = await api("/api/connections" + (refresh ? "?refresh=1" : ""));
+			if (!alive.current) return;
+			setConns(data?.connections || []);
+			setError("");
+		} catch {
+			if (alive.current) setError("Could not load connections.");
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		alive.current = true;
+		load(true);
+		const timer = window.setInterval(() => {
+			if (document.hidden) return;
+			load(false);
+		}, REFRESH_MS);
+		const onChanged = () => void load(true);
+		window.addEventListener(CONNECTIONS_CHANGED_EVENT, onChanged);
+		return () => {
+			alive.current = false;
+			window.clearInterval(timer);
+			window.removeEventListener(CONNECTIONS_CHANGED_EVENT, onChanged);
+		};
+	}, [load]);
+	const test = async (c) => {
+		if (!c.test) return;
+		setTesting((t) => ({
+			...t,
+			[c.id]: true
+		}));
+		const out = await runTest(c.test);
+		if (!alive.current) return;
+		setTesting((t) => ({
+			...t,
+			[c.id]: false
+		}));
+		setResults((r) => ({
+			...r,
+			[c.id]: out
+		}));
+		load(true);
+	};
+	const deps = {
+		gotoScreen,
+		openDialogFor,
+		closeDialog
+	};
+	const { core, otherAgents, rest } = conns ? splitRows(conns) : {
+		core: [],
+		otherAgents: [],
+		rest: []
+	};
+	const more = groupRows$1(rest);
+	const { here: otherHere, installable } = otherAgentsView(otherAgents);
+	const shownCore = core.slice(0, CORE_ROWS);
+	const foldedCore = core.slice(CORE_ROWS);
+	const renderRow = (c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnectionRowView, {
+		c,
+		deps,
+		result: results[c.id],
+		testing: testing[c.id],
+		onTest: () => void test(c),
+		onChanged: () => void load(true)
+	}, c.id || c.name);
+	const renderGroup = (g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "conn-group",
+		"data-kind": g.kind,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+			className: "conn-group-title",
+			children: g.label
+		}), g.rows.map(renderRow)]
+	}, g.kind);
+	const foldCount = foldedCore.length + otherHere.length + rest.length;
+	const foldWhat = [
+		foldedCore.length ? "More trackers" : "",
+		otherHere.length ? "Other agents" : "",
+		...more.map((g) => g.label)
+	].filter(Boolean).join(", ");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HealthSummary, { core: conns ? core : null }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		id: "health-connections",
+		className: "health-conns",
+		title: "What MindFlock talks to",
+		action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			id: "connections-incoming-door",
+			title: "Tickets, PRs and issues come in through Incoming",
+			onClick: () => deps.openDialogFor("intake", "tickets"),
+			children: "Connect a tracker ›"
+		}),
+		more: foldCount ? {
+			count: foldCount,
+			summary: foldWhat,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "connections-advanced",
+				className: "conn-fold",
+				children: [
+					foldedCore.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "conn-group",
+						"data-kind": "core-more",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+							className: "conn-group-title",
+							children: "More trackers"
+						}), foldedCore.map(renderRow)]
+					}) : null,
+					otherHere.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+						className: "conn-group",
+						"data-kind": "other-agents",
+						id: "connections-other-agents",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+								className: "conn-group-title",
+								children: `Other agents on this computer (${otherHere.length})`
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "set-hint conn-group-hint",
+								children: "Only if you want to try another agent. Nothing here needs fixing."
+							}),
+							otherHere.map(renderRow)
+						]
+					}) : null,
+					more.map(renderGroup)
+				]
+			})
+		} : void 0,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "settings-connections-list",
+			className: "conn-list",
+			children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error conn-note",
+				children: error
+			}) : conns === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint conn-note",
+				children: "Checking…"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [shownCore.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
+				className: "conn-group",
+				"data-kind": "core",
+				id: "connections-core",
+				children: shownCore.map(renderRow)
+			}) : null, installable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-hint conn-note",
+				id: "connections-installable",
+				children: [
+					installableLine(installable),
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						"data-goto-screen": "coding",
+						onClick: () => deps.gotoScreen("coding"),
+						children: "Set one up in Agents ›"
+					})
+				]
+			}) : null] })
+		})
+	})] });
+}
+var CORE_ROWS = 6;
+function HealthSummary({ core }) {
+	const { data: doctor } = useDoctor();
+	const steps = doctor?.install?.steps || [];
+	const sum = core ? healthSummary(core, doctor?.checks || []) : null;
+	const done = () => {
+		reprobeDoctor().catch(() => void 0);
+		refreshSetup(true);
+		notifyConnectionsChanged();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "health-summary",
+		id: "health-summary",
+		"data-need": sum ? sum.need : void 0,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "set-hint conn-summary",
+			"data-tour": "settings-status",
+			children: [sum ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: sum.need ? "st-asks" : "st-landed",
+				size: 14,
+				className: "conn-ico conn-ico-" + (sum.need ? "needs_attention" : "connected")
+			}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				id: "settings-connections-summary",
+				children: sum ? sum.text : "Checking…"
+			})]
+		}), steps.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "health-install",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
+				steps,
+				onDone: done
+			})
+		}) : null]
+	});
+}
+//#endregion
+//#region src/components/dialogs/InstallTerminal.tsx
+var useInstallWindow = create((set) => ({
+	open: false,
+	set: (open) => set({ open })
+}));
+var INSTALL_SLOW_S = 90;
+var TERM_CLOSE_GRACE_MS = 3e3;
+function terminalFailed(state, exit, sawRun, closedForMs) {
+	if (state !== "disconnected" || exit !== null) return false;
+	return !sawRun || closedForMs >= TERM_CLOSE_GRACE_MS;
+}
+function fmtElapsed(secs) {
+	const s = Math.max(0, Math.floor(secs));
+	return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function manualCommands(steps) {
+	return (steps || []).map((s) => String(s.cmd || "").trim()).filter(Boolean).join("\n");
+}
+function elapsedSince(st, seenAt, nowMs) {
+	return (nowMs - (st?.started_at ? st.started_at * 1e3 : seenAt)) / 1e3;
+}
+function ManualFallback({ cmds, lead }) {
+	if (!cmds) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "install-manual",
+		id: "install-manual",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: lead }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+				className: "install-cmd",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: cmds })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn btn-secondary",
+				onClick: async () => {
+					if (await copyText(cmds)) toast("Copied — paste it into a terminal");
+				},
+				children: "Copy"
+			})
+		]
+	});
+}
+function installedAgent(steps) {
+	const agent = steps.find((s) => s.id === "agent-cli");
+	const m = agent ? /\(([^)]+)\)\s*$/.exec(agent.label) : null;
+	return m ? m[1] : "";
+}
+function installedMessage(steps) {
+	const agent = installedAgent(steps);
+	return agent ? agentName(agent) + " installed — Next: Sign in" : "Everything is installed";
+}
+function installSummary(steps) {
+	return stepNames(steps).join(", ");
+}
+function stepNames(steps) {
+	const out = [];
+	for (const s of steps) if (s.id === "packages") out.push(...s.label.replace(/^system packages: /, "").split(", "));
+	else if (s.id === "homebrew") out.push("Homebrew");
+	else {
+		const m = /\(([^)]+)\)\s*$/.exec(s.label);
+		out.push(m && /-cli$/.test(s.id) ? agentName(m[1]) : s.label);
+	}
+	return out.filter(Boolean);
+}
+function installProgress(steps, secs) {
+	const agent = installedAgent(steps);
+	const others = stepNames(steps).filter((n) => !agent || n !== agentName(agent));
+	const what = agent && !others.length ? "Downloading " + agentName(agent) : "Installing " + stepNames(steps).join(", ");
+	const tail = asksForPassword(steps) ? " — type your password if asked" : " — can take a few minutes";
+	return (steps.length ? what : "Installing") + "… " + fmtElapsed(secs) + tail;
+}
+function installButtonLabel(steps) {
+	const names = stepNames(steps);
+	if (!names.length || names.length > 3) return "Install everything missing";
+	return "Install " + names.join(" + ");
+}
+function asksForPassword(steps) {
+	return steps.some((s) => s.id === "packages" || s.id === "homebrew" || /(^|[\s;&|(])sudo\s/.test(s.cmd || ""));
+}
+function InstallWindow({ steps, onClose, onDone, onSignIn }) {
+	const hostRef = (0, import_react.useRef)(null);
+	const state = useWsTerm(hostRef, "/api/doctor/install-terminal", true);
+	const [exit, setExit] = (0, import_react.useState)(null);
+	const [run, setRun] = (0, import_react.useState)(null);
+	const [now, setNow] = (0, import_react.useState)(() => Date.now());
+	const seenAt = (0, import_react.useRef)(Date.now());
+	const [cmds] = (0, import_react.useState)(() => manualCommands(steps));
+	const [planned] = (0, import_react.useState)(() => steps || []);
+	const doneRef = (0, import_react.useRef)(onDone);
+	doneRef.current = onDone;
+	const [closedAt, setClosedAt] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		setClosedAt(state === "disconnected" ? Date.now() : null);
+	}, [state]);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		let fired = false;
+		let sawRunning = false;
+		const poll = async () => {
+			setNow(Date.now());
+			try {
+				const s = await api("/api/doctor/install-state");
+				if (!live) return;
+				if (s.running) {
+					sawRunning = true;
+					setRun(s);
+				}
+				if (!sawRunning || s.exit_code === null || s.exit_code === void 0) return;
+				setExit(s.exit_code);
+				if (!fired) {
+					fired = true;
+					doneRef.current();
+				}
+			} catch {}
+		};
+		const t = setInterval(poll, 1e3);
+		return () => {
+			live = false;
+			clearInterval(t);
+		};
+	}, []);
+	const close = async () => {
+		try {
+			if (!(await api("/api/doctor/install-close", { method: "POST" })).closed) toast("Still installing — it keeps going in the background");
+		} catch {}
+		onClose();
+	};
+	const secs = exit === null ? elapsedSince(run, seenAt.current, now) : 0;
+	const slow = exit === null && secs >= INSTALL_SLOW_S;
+	const noTerm = terminalFailed(state, exit, run !== null, closedAt === null ? 0 : now - closedAt);
+	const agent = installedAgent(planned);
+	const status = exit === 0 ? installedMessage(planned) : exit !== null ? "Some steps failed — scroll up to see which" : noTerm ? run ? "The terminal closed." : "Couldn't open the terminal." : state === "streaming" ? installProgress(planned, secs) : termStateText(state);
+	useEscapeFirst("install-dialog", () => void close());
+	const next = exit !== 0 ? void 0 : agent ? {
+		id: "install-signin",
+		label: "Sign in to " + agentName(agent),
+		onRun: () => onSignIn(agent)
+	} : {
+		id: "install-done",
+		label: "Done",
+		onRun: () => void close()
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "L",
+		id: "install-dialog",
+		className: "prov-login-panel",
+		title: "Install missing tools",
+		purpose: "The installer runs in the terminal below. It keeps going if you close this window.",
+		onCancel: () => void close(),
+		verb: next,
+		noCancel: true,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: exit === 0 ? "signin-ok" : "muted",
+				id: "install-status",
+				role: "status",
+				children: [
+					exit === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}),
+					exit !== null && exit !== 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-failed",
+						size: 12
+					}), " "] }),
+					status
+				]
+			}),
+			(slow || noTerm || exit !== null && exit !== 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
+				cmds,
+				lead: noTerm ? "Run this in your own terminal instead:" : slow ? "Taking a while — it may be stuck on the network. It keeps trying; or run this in your own terminal:" : "Didn't finish. Run this in your own terminal instead:"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "prov-login-term login-term-dark",
+				ref: hostRef
+			})
+		]
+	});
+}
+function useRunningInstall(active, onFinished) {
+	const [run, setRun] = (0, import_react.useState)(null);
+	const [now, setNow] = (0, import_react.useState)(() => Date.now());
+	const seenAt = (0, import_react.useRef)(Date.now());
+	const fin = (0, import_react.useRef)(onFinished);
+	fin.current = onFinished;
+	(0, import_react.useEffect)(() => {
+		if (!active) return;
+		let live = true;
+		let t = null;
+		let wasRunning = false;
+		const poll = async () => {
+			try {
+				const s = await api("/api/doctor/install-state");
+				if (!live) return;
+				setNow(Date.now());
+				if (s.running) {
+					wasRunning = true;
+					setRun(s);
+					t = setTimeout(poll, 2e3);
+				} else {
+					setRun(null);
+					if (wasRunning) fin.current();
+				}
+			} catch {}
+		};
+		poll();
+		return () => {
+			live = false;
+			if (t) clearTimeout(t);
+		};
+	}, [active]);
+	return run ? elapsedSince(run, seenAt.current, now) : null;
+}
+function InstallMissing({ steps, onDone, tourNext = false }) {
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [signIn, setSignIn] = (0, import_react.useState)("");
+	const setWindowOpen = useInstallWindow((st) => st.set);
+	(0, import_react.useEffect)(() => {
+		setWindowOpen(open || !!signIn);
+	}, [
+		open,
+		signIn,
+		setWindowOpen
+	]);
+	(0, import_react.useEffect)(() => () => setWindowOpen(false), [setWindowOpen]);
+	const runningFor = useRunningInstall(!open && !!steps?.length, onDone);
+	const window_ = (open || signIn) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallWindow, {
+		steps,
+		onClose: () => setOpen(false),
+		onDone,
+		onSignIn: (p) => {
+			setOpen(false);
+			setSignIn(p);
+		}
+	}), signIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInWindow, {
+		provider: signIn,
+		onClose: () => {
+			setSignIn("");
+			notifyConnectionsChanged();
+			onDone();
+		}
+	})] });
+	if (!steps || !steps.length) return window_ || null;
+	if (runningFor !== null) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "doctor-install",
+		id: "doctor-install",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "install-running",
+				children: ["Installing… ", fmtElapsed(runningFor)]
+			}),
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "btn btn-secondary",
+				id: "doctor-install-show",
+				onClick: () => setOpen(true),
+				children: "Show"
+			}),
+			runningFor >= INSTALL_SLOW_S && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
+				cmds: manualCommands(steps),
+				lead: "Taking a while? Run this in your own terminal instead:"
+			}),
+			window_
+		]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "doctor-install",
+		id: "doctor-install",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: tourNext ? "btn btn-primary" : "btn btn-secondary",
+				id: "doctor-install-btn",
+				"data-tour": tourNext ? "setup-next" : void 0,
+				onClick: () => setOpen(true),
+				children: installButtonLabel(steps)
+			}),
+			(stepNames(steps).length > 3 || asksForPassword(steps)) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "set-hint",
+				children: [
+					" ",
+					stepNames(steps).length > 3 ? installSummary(steps) : "",
+					asksForPassword(steps) ? (stepNames(steps).length > 3 ? " — " : "") + "asks for your password once" : ""
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+				className: "install-manual-fold",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Or run it yourself" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
+					cmds: manualCommands(steps),
+					lead: "Paste this into a terminal on this computer:"
+				})]
+			}),
+			window_
+		]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/peer/useAct.ts
+function errText$4(e) {
+	return e instanceof Error ? e.message : String(e);
+}
+function useAct(reload) {
+	const [busy, setBusy] = (0, import_react.useState)("");
+	const [err, setErr] = (0, import_react.useState)("");
+	const act = async (what, fn, ok) => {
+		setBusy(what);
+		setErr("");
+		let done = false;
+		try {
+			const r = await fn();
+			done = true;
+			const text = typeof ok === "function" ? ok(r) : ok;
+			if (text) toast(text);
+		} catch (e) {
+			setErr(errText$4(e));
+		}
+		setBusy("");
+		reload();
+		return done;
+	};
+	return {
+		busy,
+		err,
+		setErr,
+		act
+	};
+}
+//#endregion
+//#region src/components/settings/screens/peer/GuestLinks.tsx
+function guestLinkLine(l) {
+	const who = l.name || l.label || "Guest · not opened yet";
+	const n = l.sessions.length;
+	return `${who} · ${n} session${n === 1 ? "" : "s"}: ${l.sessions.join(", ")}`;
+}
+function tunnelLine(t, links) {
+	if (!t) return "";
+	if (t.state === "up") return "Public link up — anyone with a link reaches these sessions from anywhere.";
+	if (t.state === "starting") return "Starting the public link… (Cloudflare is minting its address)";
+	if (t.state === "failed") return t.error || "The public link could not be started.";
+	if (!t.installed) return "The public link needs cloudflared on this computer (free, no account).";
+	return links > 0 ? "Public link off." : "";
+}
+function killedText(revoked) {
+	return revoked === 0 ? "Guest access cut — public link closed." : `Guest access cut — ${revoked} link${revoked === 1 ? "" : "s"} revoked, public link closed.`;
+}
+function GuestLinks() {
+	const { data: config } = useConfig();
+	const { data: instances } = useInstances();
+	const [links, setLinks] = (0, import_react.useState)(null);
+	const [tunnel, setTunnel] = (0, import_react.useState)(null);
+	const [gateOn, setGateOn] = (0, import_react.useState)(null);
+	const [picked, setPicked] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [err, setErr] = (0, import_react.useState)("");
+	const [made, setMade] = (0, import_react.useState)(null);
+	const [install, setInstall] = (0, import_react.useState)([]);
+	const [understood, setUnderstood] = (0, import_react.useState)(false);
+	const [pickOpen, setPickOpen] = (0, import_react.useState)(false);
+	const [confirmRevoke, setConfirmRevoke] = (0, import_react.useState)(null);
+	const sessions = (0, import_react.useMemo)(() => (instances || []).filter((i) => !i.device && !i.hidden_by && !i.pending && !i.locked && !i.parent), [instances]);
+	const ack = (on) => {
+		setUnderstood(on);
+		setPickOpen(on);
+	};
+	const cancelPick = () => {
+		setPickOpen(false);
+		setUnderstood(false);
+	};
+	const load = (0, import_react.useCallback)(async () => {
+		try {
+			const r = await api("/api/guests");
+			setLinks(r.links || []);
+			setTunnel(r.tunnel || null);
+			setGateOn(!!r.gate_on);
+			setErr("");
+		} catch (e) {
+			setErr(errText$4(e));
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		load();
+	}, [load]);
+	const starting = tunnel?.state === "starting";
+	(0, import_react.useEffect)(() => {
+		if (!starting) return;
+		const t = setInterval(() => {
+			if (document.hidden) return;
+			load();
+		}, 2e3);
+		return () => clearInterval(t);
+	}, [starting, load]);
+	const needsInstall = !!tunnel && !tunnel.installed && (links?.length || 0) > 0;
+	(0, import_react.useEffect)(() => {
+		if (!needsInstall) {
+			setInstall([]);
+			return;
+		}
+		let live = true;
+		reprobeDoctor().then((d) => live && setInstall(d.install?.steps || [])).catch(() => live && setInstall([]));
+		return () => {
+			live = false;
+		};
+	}, [needsInstall]);
+	const toggle = (title) => setPicked((prev) => {
+		const next = new Set(prev);
+		if (next.has(title)) next.delete(title);
+		else next.add(title);
+		return next;
+	});
+	const create = async () => {
+		setBusy(true);
+		setErr("");
+		try {
+			const row = await api("/api/guests", { json: {
+				label: "",
+				sessions: sessions.map((s) => s.title).filter((t) => picked.has(t))
+			} });
+			setMade(row.id);
+			setPicked(/* @__PURE__ */ new Set());
+			setPickOpen(false);
+			setUnderstood(false);
+			await load();
+			if (row.url) toast(await copyText(row.url) ? "Guest link copied — send it to them" : "Guest link made — press Copy to send it");
+			else if (row.tunnel?.installed === false) toast("Guest link made — install cloudflared below to get its public address");
+			else toast("Guest link made — its public address appears in a few seconds");
+		} catch (e) {
+			setErr(errText$4(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const revoke = async (id) => {
+		setBusy(true);
+		try {
+			await api("/api/guests/" + encodeURIComponent(id), { method: "DELETE" });
+			setConfirmRevoke(null);
+			if (made === id) setMade(null);
+			await load();
+			toast("Guest link revoked");
+		} catch (e) {
+			setErr(errText$4(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const kill = async () => {
+		setBusy(true);
+		try {
+			const r = await api("/api/guests/tunnel", { method: "DELETE" });
+			setMade(null);
+			await load();
+			toast(killedText(r.revoked || 0));
+		} catch (e) {
+			setErr(errText$4(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const retryTunnel = async () => {
+		setBusy(true);
+		setErr("");
+		try {
+			setTunnel(await api("/api/guests/tunnel", { json: {} }));
+			await load();
+		} catch (e) {
+			setErr(errText$4(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const gate = async () => {
+		setBusy(true);
+		setErr("");
+		try {
+			await turnGateOn();
+			toast(GATE_ON_NOTE);
+			await refreshConfig();
+			await load();
+		} catch (e) {
+			setErr(errText$4(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const copy = (l) => {
+		if (!l.url) {
+			toast("No public address yet — wait for the public link, or copy the on-your-network link");
+			return;
+		}
+		copyText(l.url).then((ok) => toast(ok ? "Guest link copied — send it to them" : "Copy failed"));
+	};
+	const copyLocal = (l) => void copyText(l.local_url).then((ok) => toast(ok ? "On-your-network link copied" : "Copy failed"));
+	const localLive = (l) => l.local_live !== false;
+	const off = gateOn === false || gateOn === null && config?.auth_enabled === false;
+	const live = (links?.length || 0) > 0 || tunnel?.state === "up" || tunnel?.state === "starting";
+	const madeRow = made ? links?.find((l) => l.id === made) || null : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "peer-guests",
+		id: "peer-guests",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "set-subtitle",
+				children: "Let someone into a few of your sessions"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-hint",
+				children: "No second MindFlock needed: they open the link in a browser — from anywhere, it goes through a Cloudflare tunnel to this computer — and type into the sessions you pick, under the names you gave them. Workers come with the session that started them. They see those sessions and nothing else."
+			}),
+			live && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "peer-row peer-guest-kill",
+				id: "peer-guests-kill",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "set-hint",
+					children: [tunnelLine(tunnel, links?.length || 0), tunnel?.state === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						disabled: busy,
+						onClick: () => void retryTunnel(),
+						children: "Try again"
+					})] })]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "btn btn-danger",
+					id: "peer-guests-kill-btn",
+					disabled: busy,
+					title: "Revoke every guest link and close the public address — open guest terminals close at once",
+					onClick: () => void kill(),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "stop",
+						size: 12
+					}), " Kill the connection"]
+				})]
+			}),
+			off ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "peer-row",
+				id: "peer-guests-gate",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "A guest link only limits anything while every visitor needs a token — turn the access gate on first."
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-secondary",
+					id: "peer-guests-gate-on",
+					disabled: busy,
+					onClick: () => void gate(),
+					children: busy ? "Turning on…" : "Turn the gate on"
+				})]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "peer-guest-make",
+				id: "peer-guests-make",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "peer-danger peer-guest-warn",
+					id: "peer-guests-warn",
+					role: "alert",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "This gives another person access to your computer, from anywhere on the internet." }),
+						" In those sessions they type at your agent and your shell: they can read and change the files in that worktree, run commands as you, and spend your agent's credits. Only send a link to someone you would hand your keyboard to, and press ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Kill the connection" }),
+						" when you're done."
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "peer-guest-ack",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							id: "peer-guests-ack",
+							checked: understood,
+							onChange: (e) => ack(e.target.checked)
+						}),
+						" ",
+						"I understand this lets them act on my machine — pick the sessions"
+					]
+				})]
+			}),
+			pickOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+				size: "M",
+				id: "peer-guests-pick",
+				panelId: "peer-guests-pick-form",
+				title: "Which sessions?",
+				purpose: "The guest works in the sessions you tick, under the names you see here.",
+				onCancel: cancelPick,
+				cancelId: "peer-guests-cancel",
+				dirty: picked.size > 0,
+				verb: {
+					id: "peer-guests-create",
+					label: busy ? "Making…" : "Make a link",
+					onRun: () => {
+						if (picked.size > 0 && understood) create();
+					},
+					disabled: busy || picked.size === 0 || !understood,
+					busy,
+					title: picked.size === 0 ? "Tick at least one session" : void 0
+				},
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "set-hint",
+					children: "Workers aren't listed — they always come with the session that started them, whether they exist now or get spawned later. They pick their own name when they open the link; that's the pill you'll see them as."
+				}), sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-hint",
+					children: "Start a session first — a link opens sessions that exist."
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+					className: "peer-guest-pick",
+					children: sessions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: picked.has(s.title),
+							onChange: () => toggle(s.title),
+							"data-session": s.title
+						}),
+						" ",
+						displayName(s.title),
+						s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "set-hint",
+							children: [" · ", s.branch]
+						}) : null
+					] }) }, s.title))
+				})]
+			}),
+			needsInstall && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "peer-needs",
+				id: "peer-guests-install",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "set-hint",
+					children: [
+						"To reach someone on another network this computer needs ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "cloudflared" }),
+						" (free, no account; MindFlock never downloads it for you). Install it and the public address appears by itself."
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
+					steps: install,
+					onDone: () => void retryTunnel()
+				})]
+			}),
+			madeRow && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "peer-invite",
+				id: "peer-guests-made",
+				children: [
+					madeRow.url ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+						readOnly: true,
+						rows: 2,
+						value: madeRow.url,
+						onClick: (e) => e.target.select()
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "set-hint",
+						id: "peer-guests-made-wait",
+						children: tunnel?.state === "starting" ? "Its public address appears here in a few seconds…" : "No public address yet — see above."
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "set-row",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn btn-secondary",
+								id: "peer-guests-copy",
+								disabled: !madeRow.url,
+								onClick: () => copy(madeRow),
+								children: "Copy link"
+							}),
+							localLive(madeRow) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn btn-secondary",
+								onClick: () => copyLocal(madeRow),
+								children: "Copy on-your-network link"
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn btn-secondary",
+								id: "peer-guests-local-reach",
+								title: "MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your computers first.",
+								onClick: () => openSettings("devices"),
+								children: "On-your-network link: Make reachable first"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "btn btn-secondary",
+								onClick: () => setMade(null),
+								children: "Done"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "set-hint",
+						children: [guestLinkLine(madeRow), ". On a phone the same link opens the phone page. Anyone with the link is in — send it to the one person it's for. The address changes when this server restarts; copy it again from here."]
+					})
+				]
+			}),
+			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error",
+				id: "peer-guests-error",
+				children: err
+			}),
+			links && links.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "peer-guest-links",
+				id: "peer-guests-list",
+				children: links.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+					"data-guest": l.id,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-hint",
+							children: guestLinkLine(l)
+						}),
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-secondary",
+							disabled: busy,
+							onClick: () => copy(l),
+							children: "Copy"
+						}),
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-ghost btn-sm btn-broken",
+							disabled: busy || confirmRevoke === l.id,
+							onClick: () => setConfirmRevoke(l.id),
+							children: "Revoke…"
+						}),
+						confirmRevoke === l.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+							id: "peer-guests-revoke-confirm",
+							title: "Revoke the guest link for " + (l.name || l.label || "a guest not in yet") + "?",
+							body: "Whoever has it loses access. Your sessions stay as they are; make a new link to let them back in.",
+							verb: busy ? "Revoking…" : "Revoke link",
+							busy,
+							destructive: true,
+							onConfirm: () => void revoke(l.id),
+							onCancel: () => setConfirmRevoke(null)
+						})
+					]
+				}, l.id))
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/sidebar/PeopleGroups.tsx
+function GroupMenu(props) {
+	const m = useMenuTrigger();
+	if (!props.entries.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		...m.triggerProps,
+		className: "dev-more" + (m.open ? " open" : "") + (props.flagged ? " has-action" : ""),
+		title: props.title || "More for " + props.label,
+		"aria-label": "More for " + props.label,
+		onClick: (e) => {
+			e.stopPropagation();
+			m.triggerProps.onClick();
+		},
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "more",
+			size: 14
+		})
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: props.label,
+		entries: props.entries,
+		head: props.head,
+		align: "end"
+	})] });
+}
+function deviceMenuEntries(o) {
+	const out = [];
+	if (o.action) out.push({
+		id: "connect",
+		label: o.action === "add" ? "Add to my computers…" : "Connect…",
+		icon: o.action === "add" ? "plus" : "device",
+		onSelect: o.onAction
+	});
+	else if (o.note) out.push({
+		id: "devices",
+		label: "Your computers…",
+		icon: "device",
+		onSelect: o.onAction
+	});
+	if (o.canDisconnect) out.push({
+		id: "disconnect",
+		label: "Disconnect…",
+		danger: true,
+		onSelect: o.onDisconnect
+	});
+	return out;
+}
+function sharesWithYou(l) {
+	return !!l.connected && !!l.their_share?.shared;
+}
+function shareRowWords(l) {
+	const running = l.their_share?.agent === "running";
+	return {
+		name: l.peer_name + "’s session",
+		line: (running ? "Running" : "Stopped") + " · their screen, files and changes",
+		running,
+		title: "Watch " + l.peer_name + "’s shared session — their screen, files and changes"
+	};
+}
+function personMenuEntries(l) {
+	const out = [];
+	out.push({
+		id: "watch",
+		label: "Watch their session",
+		icon: "terminal",
+		disabled: sharesWithYou(l) ? void 0 : l.connected ? "they share none now" : "not connected",
+		onSelect: () => useUi.getState().openDialogFor("peer-session", l.link_id)
+	});
+	out.push({
+		id: "people",
+		label: "People settings…",
+		icon: "gear",
+		onSelect: () => openSettings("peer")
+	});
+	return out;
+}
+function PersonShareRow({ link }) {
+	const w = shareRowWords(link);
+	const open = () => useUi.getState().openDialogFor("peer-session", link.link_id);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+		className: "inst person-share",
+		"data-link": link.link_id,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "inst-row",
+			role: "button",
+			tabIndex: 0,
+			title: w.title,
+			"aria-label": w.name + ", " + w.line,
+			onClick: open,
+			onKeyDown: (e) => {
+				if (e.key === "Enter" || e.key === " ") {
+					e.preventDefault();
+					open();
+				}
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "idx",
+					"aria-hidden": "true"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "row-status",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: w.running ? "st-working" : "st-idle",
+						size: 18
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "meta",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "title",
+						children: w.name
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "row-l2",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "lineage",
+						children: w.line
+					})
+				})
+			]
+		})
+	});
+}
+function usePeerLinkMap() {
+	const links = usePeerLinks().data?.links || [];
+	return new Map(links.map((l) => [l.link_id, l]));
+}
+function useSharesWithYou() {
+	const links = usePeerLinks().data?.links || [];
+	return new Map(links.filter(sharesWithYou).map((l) => [l.link_id, l]));
+}
+function SharedPeople({ drawn }) {
+	const shares = useSharesWithYou();
+	const collapsed = useUi((s) => s.collapsedDevices);
+	const toggle = useUi((s) => s.toggleDeviceCollapsed);
+	const people = [...shares.values()].filter((l) => !drawn.has(l.link_id));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: people.map((l) => {
+		const key = "person:" + l.link_id;
+		const folded = collapsed.has(key);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "device-group person-group",
+			"data-device": key,
+			title: "Shared by " + l.peer_name + " over a peer link",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "dev-toggle",
+				"aria-expanded": !folded,
+				"aria-label": l.peer_name + ", 1 session",
+				onClick: () => toggle(key),
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-caret",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: folded ? "chev-r" : "chev-d",
+							size: 12
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer-dot",
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-name",
+						children: l.peer_name
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-counts",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count",
+							children: "1"
+						})
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
+				label: l.peer_name,
+				entries: personMenuEntries(l)
+			})]
+		}), !folded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PersonShareRow, { link: l })] }, key);
+	}) });
+}
+var GUESTS_ITEM_ID = "bottom.guests";
+var POLL_MS$5 = 1e4;
+function guestLinksText(links, tunnel) {
+	if (links > 0) return links === 1 ? "1 guest link" : links + " guest links";
+	if (tunnel?.state === "up") return "Public link up";
+	if (tunnel?.state === "starting") return "Public link starting…";
+	return "";
+}
+function tunnelWords(tunnel) {
+	if (tunnel?.state === "up") return "public link up";
+	if (tunnel?.state === "starting") return "public link starting…";
+	return "on your network";
+}
+function guestRowWords(g) {
+	return {
+		who: g.name || (g.label ? g.label + " · not opened yet" : "Not opened yet"),
+		opens: g.sessions.length ? "Opens " + g.sessions.join(", ") : "Opens no session"
+	};
+}
+function GuestLinksItem() {
+	const { data: config } = useConfig();
+	const [links, setLinks] = (0, import_react.useState)([]);
+	const [tunnel, setTunnel] = (0, import_react.useState)(null);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [anchor, setAnchor] = (0, import_react.useState)(null);
+	const owner = !!config && !config.guest;
+	(0, import_react.useEffect)(() => {
+		if (!owner) return;
+		let live = true;
+		installGuestFocusEvents();
+		const tick = () => api("/api/guests").then((r) => {
+			if (!live) return;
+			setLinks(r.links || []);
+			setTunnel(r.tunnel || null);
+			feedGuestFocus(r.links || []);
+		}).catch(() => {});
+		tick();
+		const stop = pollWhileVisible(() => void tick(), POLL_MS$5);
+		return () => {
+			live = false;
+			stop();
+		};
+	}, [owner]);
+	const text = owner ? guestLinksText(links.length, tunnel) : "";
+	(0, import_react.useEffect)(() => {
+		if (!text) setAnchor(null);
+	}, [text]);
+	if (!text) return null;
+	const endAll = async () => {
+		setBusy(true);
+		try {
+			const r = await api("/api/guests/tunnel", { method: "DELETE" });
+			setLinks([]);
+			setTunnel(null);
+			setAnchor(null);
+			toast(killedText(r.revoked || 0));
+		} catch (e) {
+			errorPop("End guest links failed", errMsg(e));
+		} finally {
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarButton, {
+		label: "Guest links: who can open your sessions from a link",
+		icon: "shared",
+		active: !!anchor,
+		className: "mf-guests-item",
+		onClick: (el) => setAnchor((a) => a || !el ? null : el),
+		children: text
+	}), anchor && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
+		title: "Guest links",
+		status: tunnelWords(tunnel),
+		anchor: { el: anchor },
+		side: "top",
+		align: "end",
+		width: 320,
+		footer: [{
+			id: "manage",
+			label: "Make or manage links…",
+			icon: "gear",
+			onSelect: () => openSettings("peer")
+		}],
+		onClose: () => setAnchor(null),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mf-guests-pop",
+			id: "guest-links-pop",
+			children: [links.map((g) => {
+				const w = guestRowWords(g);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					label: w.who,
+					help: w.opens
+				}, g.id);
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "End every link",
+				help: "Open guest pages close at once",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "danger",
+					size: "sm",
+					id: "guest-end-all",
+					disabled: busy,
+					title: "End every guest link and close the public address — open guest terminals close at once",
+					onClick: () => void endAll(),
+					children: "End all"
+				})
+			})]
+		})
+	})] });
+}
+registerBarItem({
+	id: GUESTS_ITEM_ID,
+	bar: "bottom",
+	zone: "right",
+	order: 60,
+	label: "Guest links",
+	render: GuestLinksItem
+});
+//#endregion
+//#region src/lib/familyFold.ts
+function hideFoldedFamilies(list, folded, keep) {
+	const isFolded = typeof folded === "function" ? folded : (t) => folded.has(t);
+	if (typeof folded !== "function" && !folded.size) return list;
+	const parentOf = parentMap(list);
+	const onRail = new Set(list.filter((e) => e.inst && !e.inst.device).map((e) => e.inst.title));
+	const hidden = (title) => {
+		const seen = /* @__PURE__ */ new Set([title]);
+		let p = parentOf.get(title);
+		while (p && onRail.has(p) && !seen.has(p)) {
+			if (isFolded(p)) return true;
+			seen.add(p);
+			p = parentOf.get(p);
+		}
+		return false;
+	};
+	const out = list.filter((e) => !e.inst || e.inst.device || e.inst.title === keep || !hidden(e.inst.title));
+	return out.length === list.length ? list : out;
+}
+function parentMap(list) {
+	const m = /* @__PURE__ */ new Map();
+	for (const e of list) if (e.inst && !e.inst.device && e.inst.parent) m.set(e.inst.title, e.inst.parent);
+	return m;
+}
+var OPEN_UP_TO = 4;
+function isFamilyFolded(parent, opened, workers, folded) {
+	if (opened.has(parent)) return false;
+	if (workers === void 0) return true;
+	if (folded?.has(parent)) return true;
+	return workers > OPEN_UP_TO;
+}
+function workerCounts(list) {
+	const out = /* @__PURE__ */ new Map();
+	for (const e of list) {
+		const p = e.inst?.parent;
+		if (e.inst && p && p !== e.inst.title) out.set(p, (out.get(p) || 0) + 1);
+	}
+	return out;
+}
+function familyMarks(list, opened, needsYou, foldedSet) {
+	const parentOf = parentMap(list);
+	const onRail = new Set(list.filter((e) => e.inst && !e.inst.device).map((e) => e.inst.title));
+	const out = /* @__PURE__ */ new Map();
+	const markOf = (p) => {
+		let m = out.get(p);
+		if (!m) out.set(p, m = {
+			workers: 0,
+			hidden: [],
+			needs: [],
+			folded: isFamilyFolded(p, opened)
+		});
+		return m;
+	};
+	for (const e of list) {
+		const t = e.inst && !e.inst.device ? e.inst.title : "";
+		const direct = t ? parentOf.get(t) : void 0;
+		if (!t || !direct || !onRail.has(direct)) continue;
+		markOf(direct).workers += 1;
+		const seen = /* @__PURE__ */ new Set([t]);
+		for (let p = direct; p && onRail.has(p) && !seen.has(p); p = parentOf.get(p)) {
+			seen.add(p);
+			const m = markOf(p);
+			m.hidden.push(t);
+			if (needsYou.has(t)) m.needs.push(t);
+		}
+	}
+	if (foldedSet) for (const [p, m] of out) m.folded = isFamilyFolded(p, opened, m.workers, foldedSet);
+	return out;
+}
+function workersText(n) {
+	return n + (n === 1 ? " worker" : " workers");
+}
+function needsText(n) {
+	return n + (n === 1 ? " needs you" : " need you");
+}
+var FAMILY_OPEN_KEY = "mf_familyopen";
+function loadOpened() {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(FAMILY_OPEN_KEY);
+		const v = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveOpened(s) {
+	if (isPopoutWindow()) return;
+	try {
+		localStorage.setItem(FAMILY_OPEN_KEY, JSON.stringify([...s]));
+	} catch {}
+}
+var FAMILY_FOLDED_KEY = "mf_familyfolded";
+function loadSet(key) {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+		const v = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveSet(key, s) {
+	if (isPopoutWindow()) return;
+	try {
+		localStorage.setItem(key, JSON.stringify([...s]));
+	} catch {}
+}
+var useFamilyOpen = create((set, get) => ({
+	opened: loadOpened(),
+	folded: loadSet(FAMILY_FOLDED_KEY),
+	toggle: (parent, workers) => {
+		const { opened, folded } = get();
+		const nowFolded = isFamilyFolded(parent, opened, workers, folded);
+		const o = new Set(opened);
+		const f = new Set(folded);
+		if (nowFolded) {
+			o.add(parent);
+			f.delete(parent);
+		} else {
+			o.delete(parent);
+			if (workers !== void 0) f.add(parent);
+		}
+		saveOpened(o);
+		saveSet(FAMILY_FOLDED_KEY, f);
+		set({
+			opened: o,
+			folded: f
+		});
+	},
+	rename: (from, to) => {
+		const { opened, folded } = get();
+		if (!opened.has(from) && !folded.has(from)) return;
+		const move = (cur) => {
+			if (!cur.has(from)) return cur;
+			const next = new Set(cur);
+			next.delete(from);
+			next.add(to);
+			return next;
+		};
+		const o = move(opened);
+		const f = move(folded);
+		saveOpened(o);
+		if (f !== folded) saveSet(FAMILY_FOLDED_KEY, f);
+		set({
+			opened: o,
+			folded: f
+		});
+	}
+}));
+//#endregion
+//#region src/components/sidebar/railPin.ts
+function foldFamilies(list, opened, focused, needs, folded) {
+	const plain = list.map((e) => ({
+		key: e.key,
+		inst: e.inst ? {
+			title: e.inst.title,
+			parent: e.inst.parent
+		} : void 0,
+		e
+	}));
+	const counts = folded ? workerCounts(plain) : null;
+	const kept = hideFoldedFamilies(plain, (p) => isFamilyFolded(p, opened, counts ? counts.get(p) || 0 : void 0, folded), focused);
+	const keep = new Set(kept.map((x) => x.key));
+	const out = list.filter((e) => keep.has(e.key) || !!e.inst && needs.has(e.key));
+	return out.length === list.length ? list : out;
+}
+function familyMarksOf(list, opened, needs, folded) {
+	return familyMarks(list.map((e) => ({
+		key: e.key,
+		inst: e.inst ? {
+			title: e.inst.title,
+			parent: e.inst.parent
+		} : void 0
+	})), opened, needs, folded);
+}
+function remoteKids(rows) {
+	const byDevice = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		if (!r.device) continue;
+		if (!byDevice.has(r.device)) byDevice.set(r.device, /* @__PURE__ */ new Set());
+		byDevice.get(r.device).add(r.title);
+	}
+	const out = /* @__PURE__ */ new Map();
+	for (const r of rows) {
+		const p = r.parent || "";
+		if (!r.device || !p || p === r.title || !byDevice.get(r.device)?.has(p)) continue;
+		if (!out.has(p)) out.set(p, []);
+		out.get(p).push(r);
+	}
+	return out;
+}
+function pinsFor(mode, needs, o) {
+	if (mode === "needs_you" || mode === "fleet" || o.sectionFolded) return needs;
+	const out = /* @__PURE__ */ new Set();
+	for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
+	return out;
+}
+function pinNeedsYou(list, needs) {
+	const byKey = new Map(list.map((e) => [e.key, e]));
+	const parentOf = (e) => {
+		const p = e.inst?.parent || "";
+		return p && p !== e.key && byKey.has(p) ? p : "";
+	};
+	const lift = /* @__PURE__ */ new Set();
+	for (const e of list) {
+		if (!e.inst || !needs.has(e.key)) continue;
+		lift.add(e.key);
+		const seen = /* @__PURE__ */ new Set([e.key]);
+		for (let p = parentOf(e); p && !seen.has(p); p = parentOf(byKey.get(p))) {
+			seen.add(p);
+			lift.add(p);
+		}
+	}
+	if (!lift.size) return {
+		pinned: [],
+		rest: list
+	};
+	for (let grew = true; grew;) {
+		grew = false;
+		for (const e of list) {
+			const p = parentOf(e);
+			if (e.inst && p && lift.has(p) && !lift.has(e.key)) {
+				lift.add(e.key);
+				grew = true;
+			}
+		}
+	}
+	const topOf = (e) => {
+		const seen = /* @__PURE__ */ new Set([e.key]);
+		let at = e;
+		for (let p = parentOf(at); p && lift.has(p) && !seen.has(p); p = parentOf(at)) {
+			seen.add(p);
+			at = byKey.get(p);
+		}
+		return at.key;
+	};
+	const kidsOf = /* @__PURE__ */ new Map();
+	const roots = [];
+	for (const e of list) {
+		if (!lift.has(e.key)) continue;
+		const top = topOf(e);
+		if (!roots.includes(top)) roots.push(top);
+		const p = parentOf(e);
+		if (p && lift.has(p) && e.key !== top) {
+			if (!kidsOf.has(p)) kidsOf.set(p, []);
+			kidsOf.get(p).push(e);
+		}
+	}
+	const pinned = [];
+	const walk = (key, seen) => {
+		if (seen.has(key)) return;
+		seen.add(key);
+		pinned.push(byKey.get(key));
+		for (const k of kidsOf.get(key) || []) walk(k.key, seen);
+	};
+	const seen = /* @__PURE__ */ new Set();
+	for (const r of roots) walk(r, seen);
+	return {
+		pinned,
+		rest: list.filter((e) => !seen.has(e.key))
+	};
+}
+var QUIET_FOLD_MIN_ROWS = 8;
+var QUIET_FOLD_MIN_QUIET = 3;
+function foldQuiet(list, opts) {
+	if ((opts.total ?? list.length) < QUIET_FOLD_MIN_ROWS) return {
+		list,
+		quiet: 0
+	};
+	const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
+	const quiet = list.filter(foldable);
+	if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
+		list,
+		quiet: 0
+	};
+	if (opts.open) return {
+		list,
+		quiet: quiet.length
+	};
+	const gone = new Set(quiet.map((e) => e.key));
+	return {
+		list: list.filter((e) => !gone.has(e.key)),
+		quiet: quiet.length
+	};
+}
+function quietText(n, open) {
+	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
+}
+function deviceTitle(host, self) {
+	if (self) {
+		const h = String(host || "").trim();
+		return h ? "This computer (" + h + ")" : "This computer";
+	}
+	return String(host || "").trim() || "Another computer";
+}
+function deviceCounts$1(total, needs) {
+	return {
+		total: String(total),
+		needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : ""
+	};
+}
+function farNeedsText(f) {
+	const n = f.titles.length;
+	return n + (n === 1 ? " needs you" : " need you") + " on " + f.label;
+}
+function farNeedsTip(f, nameOf) {
+	return f.titles.map(nameOf).join(", ") + " on " + f.label + " — out of sight in the list. Click to show.";
+}
+function farName(title, aliases) {
+	if (aliases[title]) return aliases[title];
+	const at = title.lastIndexOf("::");
+	return at >= 0 ? title.slice(at + 2) : title;
+}
+var QUIET_OPEN_KEY = "mf_quietopen";
+function loadQuietOpen() {
+	try {
+		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(QUIET_OPEN_KEY);
+		const v = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+	} catch {
+		return /* @__PURE__ */ new Set();
+	}
+}
+function saveQuietOpen(s) {
+	try {
+		localStorage.setItem(QUIET_OPEN_KEY, JSON.stringify([...s]));
+	} catch {}
+}
+var RAIL_EMPTY_TEXT = "No sessions yet — New (Alt+N) starts one.";
+function railEmptyClosedWords(n) {
+	return {
+		lead: n + " closed: ",
+		one: "Reopen",
+		many: "Reopen…",
+		tail: "Or New (Alt+N) starts one."
+	};
+}
+//#endregion
+//#region src/components/grid/tearOff.ts
+var useTearDrag = create((set) => ({
+	active: null,
+	set: (active) => set({ active })
+}));
+var NO_TRAIL = {
+	left: false,
+	lastX: null,
+	lastY: null
+};
+function dragEndedOutside(end, win, trail = NO_TRAIL) {
+	if (end.dropEffect !== "none") return null;
+	const zero = !end.screenX && !end.screenY;
+	const x = zero ? trail.lastX : end.screenX;
+	const y = zero ? trail.lastY : end.screenY;
+	const known = x != null && y != null;
+	if (known && (x < win.screenX || y < win.screenY || x >= win.screenX + win.outerWidth || y >= win.screenY + win.outerHeight)) return {
+		x,
+		y
+	};
+	if (zero && trail.left) return known ? {
+		x,
+		y
+	} : {};
+	return null;
+}
+function trackDrag(edge) {
+	if (edge) useTearDrag.getState().set(edge);
+	const trail = {
+		left: false,
+		lastX: null,
+		lastY: null
+	};
+	const at = (ev) => {
+		if (ev.screenX || ev.screenY) {
+			trail.lastX = ev.screenX;
+			trail.lastY = ev.screenY;
+		}
+	};
+	const onDrag = (ev) => at(ev);
+	const onOver = (ev) => {
+		trail.left = false;
+		at(ev);
+	};
+	const onLeave = (ev) => {
+		if (!ev.relatedTarget) trail.left = true;
+	};
+	document.addEventListener("drag", onDrag, true);
+	document.addEventListener("dragover", onOver, true);
+	document.addEventListener("dragleave", onLeave, true);
+	let done = false;
+	return { end(ev) {
+		if (!done) {
+			done = true;
+			if (edge && useTearDrag.getState().active === edge) useTearDrag.getState().set(null);
+			document.removeEventListener("drag", onDrag, true);
+			document.removeEventListener("dragover", onOver, true);
+			document.removeEventListener("dragleave", onLeave, true);
+		}
+		return dragEndedOutside(ev, window, trail);
+	} };
+}
+function tearOffPlacement(pt, grabX, size) {
+	const at = {};
+	if (pt.x != null && pt.y != null) {
+		at.x = Math.round(pt.x - Math.max(0, grabX));
+		at.y = Math.round(pt.y - 12);
+	}
+	if (size && size.width > 0 && size.height > 0) {
+		at.width = Math.round(size.width);
+		at.height = Math.round(size.height);
+	}
+	return at;
+}
+//#endregion
+//#region src/components/sidebar/rowDnd.ts
+var ROW_MIME$1 = "application/x-mf-row";
+var tear$1 = null;
+function rowDndProps(key, cbs, draggable = true) {
+	return {
+		draggable,
+		onDragStart: (ev) => {
+			ev.dataTransfer.setData(ROW_MIME$1, key);
+			ev.dataTransfer.setData("text/plain", key);
+			ev.dataTransfer.effectAllowed = "move";
+			cbs.onDragState(key);
+			tear$1 = null;
+			if (cbs.onTearOff) {
+				const rect = ev.currentTarget.getBoundingClientRect();
+				const grabX = Math.min(ev.clientX - rect.left, 80);
+				const tearOff = cbs.onTearOff;
+				tear$1 = {
+					key,
+					track: trackDrag({
+						label: cbs.tearLabel || key,
+						drop: (pt) => tearOff(pt, grabX)
+					}),
+					grabX
+				};
+			}
+		},
+		onDragEnd: (ev) => {
+			cbs.onDragState(null);
+			cbs.onDropCue(key, null);
+			const t = tear$1;
+			tear$1 = null;
+			if (!t || t.key !== key) return;
+			const out = t.track.end({
+				dropEffect: ev.dataTransfer.dropEffect,
+				screenX: ev.screenX,
+				screenY: ev.screenY
+			});
+			if (out) cbs.onTearOff?.(out, t.grabX);
+		},
+		onDragOver: (ev) => {
+			if (!ev.dataTransfer.types.includes(ROW_MIME$1)) return;
+			ev.preventDefault();
+			const rect = ev.currentTarget.getBoundingClientRect();
+			cbs.onDropCue(key, ev.clientY - rect.top < rect.height / 2 ? "above" : "below");
+		},
+		onDragLeave: (ev) => {
+			if (!ev.currentTarget.contains(ev.relatedTarget)) cbs.onDropCue(key, null);
+		},
+		onDrop: (ev) => {
+			if (!ev.dataTransfer.types.includes(ROW_MIME$1)) return;
+			ev.preventDefault();
+			const rect = ev.currentTarget.getBoundingClientRect();
+			cbs.onDropRow(ev.dataTransfer.getData(ROW_MIME$1), key, ev.clientY - rect.top < rect.height / 2);
+			cbs.onDropCue(key, null);
+		}
+	};
+}
+//#endregion
+//#region src/components/sidebar/DeviceGroups.tsx
+function dropMarks(targets) {
+	const out = /* @__PURE__ */ new Map();
+	for (const t of targets) out.set(t.key, t.why ? {
+		can: false,
+		info: t.why
+	} : {
+		can: true,
+		info: t.room || "can take it"
+	});
+	return out;
+}
+function draggedSession(dragging) {
+	if (!dragging || dragging.startsWith("\0") || isRemote({ title: dragging })) return "";
+	return dragging;
+}
+function useDropMarks(dragging, insts) {
+	const title = draggedSession(dragging);
+	const inst = title ? insts.find((i) => i.title === title) ?? null : null;
+	useMoveData(!!inst, inst);
+	if (!inst) return {
+		marks: /* @__PURE__ */ new Map(),
+		targets: []
+	};
+	const decision = queryClient.getQueryData(["placement-move-decide", inst.title]) ?? null;
+	const targets = moveTargets({
+		computers: cachedComputers(),
+		decision
+	});
+	return {
+		marks: dropMarks(targets),
+		targets
+	};
+}
+function dropTitles(title, selected) {
+	return (selected.has(title) ? [title, ...[...selected].filter((t) => t !== title)] : [title]).filter((t) => !isRemote({ title: t }) && !t.startsWith("\0"));
+}
+function useDropLine(mark, onDrop, key) {
+	const [over, setOver] = (0, import_react.useState)(false);
+	const depth = (0, import_react.useRef)(0);
+	if (!mark) {
+		depth.current = 0;
+		return {
+			className: "",
+			title: "",
+			handlers: {}
+		};
+	}
+	const ours = (ev) => mark.can && ev.dataTransfer.types.includes(ROW_MIME$1);
+	return {
+		className: " is-drop" + (mark.can ? "" : " is-cant") + (over ? " is-over" : ""),
+		title: mark.info,
+		handlers: {
+			onDragEnter: (ev) => {
+				if (!ours(ev)) return;
+				depth.current += 1;
+				if (!over) setOver(true);
+			},
+			onDragOver: (ev) => {
+				if (!mark.can) return;
+				if (!ev.dataTransfer.types.includes(ROW_MIME$1)) return;
+				ev.preventDefault();
+				ev.dataTransfer.dropEffect = "move";
+				if (!over) setOver(true);
+			},
+			onDragLeave: (ev) => {
+				if (!ours(ev)) return;
+				depth.current = Math.max(0, depth.current - 1);
+				if (depth.current === 0) setOver(false);
+			},
+			onDrop: (ev) => {
+				depth.current = 0;
+				setOver(false);
+				if (!mark.can || !ev.dataTransfer.types.includes(ROW_MIME$1)) return;
+				ev.preventDefault();
+				const title = ev.dataTransfer.getData(ROW_MIME$1);
+				if (title && key) (onDrop || dropOn(key))(title);
+			}
+		}
+	};
+}
+function dropOn(key) {
+	return (title) => {
+		const name = cachedComputers().find((c) => c.key === key)?.name || key;
+		const s = useUi.getState();
+		for (const t of dropTitles(title, s.bulkSelected)) requestMove(t, key, name);
+	};
+}
+function DropLines({ targets, marks, drawn }) {
+	const shown = targets.filter((t) => !drawn.has(t.key));
+	if (!shown.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DropLine, {
+		target: t,
+		mark: marks.get(t.key)
+	}, t.key)) });
+}
+function DropLine({ target, mark }) {
+	const d = useDropLine(mark, void 0, target.key);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
+		className: "device-group drop-line" + d.className,
+		"data-device": target.key,
+		"data-drop": target.key,
+		title: d.title,
+		"aria-label": target.name + ", " + mark.info,
+		...d.handlers,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "dev-toggle",
+			"aria-hidden": "true",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-caret",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "device",
+						size: 12
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-name",
+					children: target.name
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-dropinfo",
+					children: mark.info
+				})
+			]
+		})
+	});
+}
+function idleHere(insts) {
+	return insts.filter((i) => !isRemote(i)).filter((i) => deriveSessionState(i).state === "idle").map((i) => i.title);
+}
+function sleepableHere(insts) {
+	const asleep = new Set(insts.filter((i) => i.sleeping).map((i) => i.title));
+	return idleHere(insts).filter((t) => !asleep.has(t));
+}
+function sessionsMenuEntries(idle, hasOthers, sleepable = idle) {
+	const none = idle.length ? void 0 : "none is idle";
+	const noneAwake = none ?? (sleepable.length ? void 0 : "they are asleep already");
+	const out = [];
+	if (hasOthers) out.push({
+		id: "move-idle",
+		label: MOVE_TO.replace(/^Move/, "Move idle sessions"),
+		icon: "k-move",
+		disabled: none,
+		submenu: none ? void 0 : moveManyEntries(idle)
+	});
+	out.push({
+		id: "sleep-idle",
+		label: "Sleep idle sessions",
+		icon: "moon",
+		disabled: noneAwake,
+		detail: sleepable.length ? String(sleepable.length) : void 0,
+		onSelect: () => sleepable.forEach((t) => void sleepSession(t))
+	});
+	return out;
+}
+function DeviceHeader(props) {
+	const [armed, setArmed] = (0, import_react.useState)(false);
+	const disconnect = async () => {
+		setArmed(false);
+		try {
+			await api(`/api/devices/${encodeURIComponent(props.devKey)}/disconnect`, { method: "POST" });
+			toast("Disconnected " + props.label);
+			refreshInstances();
+		} catch (err) {
+			toast("Disconnect failed: " + err.message);
+		}
+	};
+	const counts = deviceCounts$1(props.count ?? 0, props.needs || 0);
+	const jump = !!props.needs && props.needsScope !== void 0 && !props.offline && !props.drop;
+	const own = props.menu ?? deviceMenuEntries({
+		note: props.note,
+		action: props.action,
+		canDisconnect: props.showForget,
+		onAction: () => openDevicesFor({ device: props.devKey }),
+		onDisconnect: () => setArmed(true)
+	});
+	const entries = props.sessionsMenu?.length ? [...props.sessionsMenu, ...own.length ? [{ kind: "group" }, ...own] : []] : own;
+	const dropProps = useDropLine(props.drop, void 0, props.devKey);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+		className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "") + dropProps.className,
+		title: props.drop ? dropProps.title : props.title + (counts.needs ? "  ·  " + counts.needs : ""),
+		"data-device": props.devKey,
+		...dropProps.handlers,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "dev-toggle",
+				"aria-expanded": !props.collapsed,
+				"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
+				onClick: props.onToggle,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-caret",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: props.collapsed ? "chev-r" : "chev-d",
+							size: 12
+						})
+					}),
+					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-name",
+						children: props.label
+					}),
+					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer",
+						title: `Shared by ${props.peer} over a peer link`,
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "device",
+							size: 12
+						})
+					}),
+					props.drop ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-dropinfo",
+						children: props.drop.info
+					}) : null,
+					jump ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-counts",
+						"aria-hidden": "true",
+						title: counts.needs || void 0,
+						children: props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count off",
+							children: props.offline
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count",
+							children: counts.total
+						})
+					})
+				]
+			}),
+			jump ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "dev-counts dev-count-jump",
+				title: counts.needs + " — open Needs you for " + props.label,
+				"aria-label": counts.needs + " on " + props.label + ". Open Needs you for this computer",
+				onClick: () => useUi.getState().openDecisions({ scope: { device: props.needsScope } }),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-count",
+					children: counts.total
+				})
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
+				label: props.label,
+				entries,
+				head: props.note ? {
+					icon: "device",
+					title: props.label,
+					sub: props.note
+				} : void 0,
+				flagged: !!props.action,
+				title: props.note ? props.note + " — more" : void 0
+			})
+		]
+	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+		id: "device-forget-confirm",
+		title: "Disconnect " + props.label + "?",
+		body: "This forgets its token: its sessions leave this list until you pair it again. Their work stays on that computer.",
+		verb: "Disconnect",
+		destructive: true,
+		onCancel: () => setArmed(false),
+		onConfirm: () => void disconnect()
+	})] });
+}
+function MoveManyButton({ titles, disabled, onDone }) {
+	const m = useMenuTrigger();
+	useMoveData(m.open);
+	const mine = titles.filter((t) => !isRemote({ title: t }));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		...m.triggerProps,
+		title: mine.length ? "Move them to another of your computers. Each goes at its own next pause" : "They run on other computers: move them from there",
+		disabled: disabled || !mine.length,
+		children: [
+			MOVE_TO,
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-d",
+				size: 12
+			})
+		]
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: moveManyHead(mine.length),
+		head: {
+			icon: "k-move",
+			title: moveManyHead(mine.length)
+		},
+		entries: moveManyEntries(mine, onDone)
+	})] });
+}
+//#endregion
+//#region src/components/usage/useMemoryActs.ts
+function useActSessions() {
+	const insts = useInstances().data;
+	return (0, import_react.useMemo)(() => {
+		const rows = insts || [];
+		const sleepable = new Set(sleepableHere(rows));
+		return rows.map((i) => ({
+			title: i.title,
+			sleepable: sleepable.has(i.title),
+			movable: !isRemote(i) && !isPinned(i) && !i.sleeping,
+			mb: memoryReading(i.memory)?.mb || 0
+		}));
+	}, [insts]);
+}
+function useRoomyComputer(on) {
+	useMoveData(on);
+	if (!on) return null;
+	return roomyComputer(moveTargets({ computers: cachedComputers() }));
+}
+//#endregion
+//#region src/lib/deviceGauges.ts
+function namespaceDetail(detail, device) {
+	if (!detail) return null;
+	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
+		...s,
+		title: `${device}::${s.title}`
+	} : s) : detail.sessions;
+	return {
+		...detail,
+		sessions
+	};
+}
+function useDeviceMemoryDetail(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-memory-detail", device],
+		queryFn: () => api(devicePath(device || "", "/api/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemory(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-system-memory", device],
+		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemoryHistory(device, enabled) {
+	return useQuery({
+		queryKey: [
+			"device-memory-history",
+			device,
+			60
+		],
+		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
+		refetchInterval: 6e4,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+//#endregion
+//#region src/components/usage/OverallMemory.tsx
+var SPARK_W = 200;
+var SPARK_H = 28;
+function BarRows({ rows, onPick, actsFor }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "mem-pop-list",
+		children: rows.map((r) => {
+			const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "mem-pop-name",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-label",
+						children: r.label
+					}), r.sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-sub",
+						children: r.sub
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-pop-bar",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-pop-num",
+					children: r.value
+				})
+			] });
+			const acts = actsFor && r.title ? actsFor(r.title) : null;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [onPick && r.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "mem-pop-row mem-pop-pick",
+				title: r.tip,
+				onClick: (ev) => {
+					ev.stopPropagation();
+					onPick(r.title);
+				},
+				children: inner
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mem-pop-row",
+				title: r.tip,
+				children: inner
+			}), acts && (acts.sleep || acts.move) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowActButtons, {
+				title: r.title,
+				acts
+			})] }, r.key);
+		})
+	});
+}
+function RowActButtons({ title, acts }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "mem-pop-acts",
+		children: [acts.sleep && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: btnClass("secondary", "sm") + " mem-pop-sleep",
+			title: actionConsequence("sleep"),
+			onClick: (ev) => {
+				ev.stopPropagation();
+				sleepSession(title);
+			},
+			children: actionWord("sleep")
+		}), acts.move && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			type: "button",
+			className: btnClass("secondary", "sm") + " mem-pop-move",
+			title: (acts.move.room ? acts.move.name + ": " + acts.move.room + ". " : "") + "It goes at its next pause, with its branch and changes.",
+			onClick: (ev) => {
+				ev.stopPropagation();
+				requestMove(title, acts.move.key, acts.move.name);
+			},
+			children: moveWords(acts.move)
+		})]
+	});
+}
+function useMemoryPopData(open, detailOn, device = null) {
+	const aliases = useUi((s) => s.aliases);
+	const dk = device?.key ?? null;
+	const localQ = useMemoryDetail(detailOn && !dk);
+	const { data: localReading } = useMemory();
+	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
+	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
+	const detailQ = dk ? remoteQ : localQ;
+	const reading = dk ? remoteReading : localReading;
+	const detail = (0, import_react.useMemo)(() => {
+		if (detailQ.isError) return null;
+		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
+	}, [
+		detailQ.isError,
+		detailQ.data,
+		dk
+	]);
+	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
+	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
+	const hist = dk ? remoteHist : localHist;
+	const failed = !!dk && detailQ.isError;
+	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
+	const ctx = (0, import_react.useMemo)(() => ({
+		gate: gateWhy(reading?.gate),
+		reasons: memoryReasons(reading)
+	}), [reading]);
+	return {
+		detailQ,
+		machine,
+		ctx,
+		model: (0, import_react.useMemo)(() => open ? memoryPopModel(detail, machine, aliases, ctx) : null, [
+			open,
+			detail,
+			machine,
+			aliases,
+			ctx
+		]),
+		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
+		failed,
+		reading
+	};
+}
+function pickSession(t) {
+	selectSession(t);
+	const ui = useUi.getState();
+	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
+}
+function MemoryPopBody({ model, spark, onPick, where, actsFor }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
+			children: where || "This machine"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
+		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemorySpark, { spark }),
+		model.sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "Sessions"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, {
+			rows: model.sessions,
+			onPick,
+			actsFor
+		})] }),
+		model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "Outside MindFlock"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
+		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true }),
+		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherDevicesSection, { open: true }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
+	] });
+}
+function MemoryDetails() {
+	const { model, spark } = useMemoryPopData(true, true);
+	if (!model) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mem-details",
+		children: [
+			spark && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemorySpark, { spark }),
+			model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-pop-head mem-pop-sec",
+				children: "Outside MindFlock"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true })
+		]
+	});
+}
+function MemorySpark({ spark }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mem-spark",
+		title: "Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+			viewBox: `0 0 ${SPARK_W} ${SPARK_H}`,
+			preserveAspectRatio: "none",
+			role: "img",
+			"aria-label": "Memory in use over the last hour",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
+				points: spark.points,
+				fill: "none",
+				vectorEffect: "non-scaling-stroke"
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mem-spark-cap",
+			children: "last hour"
+		})]
+	});
+}
+function MemoryPopAt({ anchor, className, onClose }) {
+	const { model, spark } = useMemoryPopData(true, true);
+	const sessions = useActSessions();
+	const target = useRoomyComputer(true);
+	const byTitle = (0, import_react.useMemo)(() => new Map(sessions.map((s) => [s.title, s])), [sessions]);
+	if (!model) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+		anchor,
+		className,
+		onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
+			model,
+			spark,
+			actsFor: (t) => rowActs(byTitle.get(t), target),
+			onPick: (t) => {
+				pickSession(t);
+				onClose();
+			}
+		})
+	});
+}
+//#endregion
 //#region src/components/bars/items/memory/MemoryPopover.tsx
 var POPOVER_WIDTH = 380;
 function useMemoryEpisode(enabled) {
@@ -47136,12 +53241,12 @@ function hereSession(inst) {
 		state: st === "working" ? "working" : st === "idle" && inst.status !== "paused" ? "idle" : "other"
 	};
 }
-function refreshMoves$1() {
+function refreshMoves() {
 	queryClient.invalidateQueries({ queryKey: ["placement-moves"] });
 	queryClient.invalidateQueries({ queryKey: ["placement-proposals"] });
 }
 async function moveTo(title, device) {
-	const run = (ok) => placementApi.handoff(title, device, ok).then(refreshMoves$1);
+	const run = (ok) => placementApi.handoff(title, device, ok).then(refreshMoves);
 	try {
 		await run(false);
 	} catch (e) {
@@ -47166,7 +53271,7 @@ async function dontMove(id) {
 	} catch (e) {
 		toast("Couldn't set it aside: " + errMsg(e), { error: true });
 	}
-	refreshMoves$1();
+	refreshMoves();
 }
 function Meters({ list, parts }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -47937,9 +54042,9 @@ function watchSessionPorts(title) {
 }
 //#endregion
 //#region src/lib/flightsApi.ts
-var enc$2 = encodeURIComponent;
-var flightPath = (id, rest = "") => "/api/flights/" + enc$2(id) + rest;
-var stepPath = (id, step, verb) => flightPath(id, "/steps/" + enc$2(step) + "/" + verb);
+var enc$1 = encodeURIComponent;
+var flightPath = (id, rest = "") => "/api/flights/" + enc$1(id) + rest;
+var stepPath = (id, step, verb) => flightPath(id, "/steps/" + enc$1(step) + "/" + verb);
 async function fetchFlights(all = false) {
 	return (await api("/api/flights" + (all ? "?all=1" : "")))?.flights || [];
 }
@@ -47994,7 +54099,7 @@ async function stepDone(flightId, stepId, note = "") {
 	}
 }
 function stepFix(flightId, stepId) {
-	return flightAction("Let the agent fix it", flightPath(flightId, "/steps/" + enc$2(stepId) + "/op/fix"), {}, "Handed to the agent — the stop runs again after its fix");
+	return flightAction("Let the agent fix it", flightPath(flightId, "/steps/" + enc$1(stepId) + "/op/fix"), {}, "Handed to the agent — the stop runs again after its fix");
 }
 function stepSkip(flightId, stepId) {
 	return flightAction("Skip", stepPath(flightId, stepId, "skip"));
@@ -48029,7 +54134,7 @@ async function setStartOn(flightId, startOn) {
 }
 async function setHalt(flightId, stepId, halt) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: { halt }
 		});
@@ -48203,11 +54308,11 @@ async function savePlanResult(plan) {
 	}
 }
 async function deletePlan(id) {
-	await api("/api/flights/plans/" + enc$2(id), { method: "DELETE" });
+	await api("/api/flights/plans/" + enc$1(id), { method: "DELETE" });
 	refreshFlights();
 }
 async function resetPlan(id) {
-	const d = await api("/api/flights/plans/" + enc$2(id) + "/reset", { method: "POST" });
+	const d = await api("/api/flights/plans/" + enc$1(id) + "/reset", { method: "POST" });
 	refreshFlights();
 	return d.plan;
 }
@@ -48258,7 +54363,7 @@ function tackOnParallel(flightId, step, withSid, at) {
 }
 async function patchParallel(flightId, stepId, body) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: body
 		});
@@ -48297,7 +54402,7 @@ function isSaveResult(v) {
 }
 async function saveStop(flightId, stepId, patch) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: patch
 		});
@@ -48310,7 +54415,7 @@ async function saveStop(flightId, stepId, patch) {
 }
 async function patchStop(flightId, stepId, patch) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), {
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), {
 			method: "PATCH",
 			json: patch
 		});
@@ -48324,7 +54429,7 @@ async function patchStop(flightId, stepId, patch) {
 }
 async function dropStop(flightId, stepId) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId)), { method: "DELETE" });
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId)), { method: "DELETE" });
 		return true;
 	} catch (err) {
 		errorPop("Removing the stop failed", errMsg(err));
@@ -48335,7 +54440,7 @@ async function dropStop(flightId, stepId) {
 	}
 }
 function moveStop(flightId, stepId, at) {
-	return flightAction("Moving the stop", flightPath(flightId, "/steps/" + enc$2(stepId) + "/move"), { at });
+	return flightAction("Moving the stop", flightPath(flightId, "/steps/" + enc$1(stepId) + "/move"), { at });
 }
 function tackOnPlan(flightId, planId, at) {
 	return flightAction("Adding the stop", flightPath(flightId, "/steps"), {
@@ -48363,11 +54468,11 @@ function ungroupStops(flightId, groupId) {
 	return flightAction("Ungrouping", flightPath(flightId, "/ungroup"), { group: groupId });
 }
 function patchStopGroup(flightId, stepId, group) {
-	return flightAction("Saving the stop", flightPath(flightId, "/steps/" + enc$2(stepId)), { group });
+	return flightAction("Saving the stop", flightPath(flightId, "/steps/" + enc$1(stepId)), { group });
 }
 async function dropGroup(flightId, stepId) {
 	try {
-		await api(flightPath(flightId, "/steps/" + enc$2(stepId) + "?group=1"), { method: "DELETE" });
+		await api(flightPath(flightId, "/steps/" + enc$1(stepId) + "?group=1"), { method: "DELETE" });
 		return true;
 	} catch (err) {
 		errorPop("Removing the stop failed", errMsg(err));
@@ -48443,7 +54548,7 @@ async function saveStopPositions(flightId, positions) {
 }
 async function splitOffChain(flightId, stepId, pos) {
 	try {
-		return (await api(flightPath(flightId, "/steps/" + enc$2(stepId) + "/split_off"), { json: pos ? { pos } : {} }))?.chain || null;
+		return (await api(flightPath(flightId, "/steps/" + enc$1(stepId) + "/split_off"), { json: pos ? { pos } : {} }))?.chain || null;
 	} catch (err) {
 		errorPop("Splitting the route failed", errMsg(err));
 		return null;
@@ -48812,34 +54917,6 @@ function StopMenu(p) {
 			onClose: close,
 			className: "fl-stopmenu"
 		})]
-	});
-}
-//#endregion
-//#region src/components/ui/Confirm.tsx
-var KEEP_IT = "Keep it";
-function Confirm({ title, body, verb, onConfirm, onCancel, destructive, keepLabel = KEEP_IT, children, initialFocus, inline, busy, disabled, id, panelId, role = "alertdialog", quiet }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
-		size: "S",
-		className: "ui-confirm",
-		title,
-		purpose: body,
-		onCancel,
-		cancelLabel: keepLabel,
-		verb: {
-			label: verb,
-			onRun: onConfirm,
-			danger: destructive,
-			noEnter: destructive,
-			busy,
-			disabled
-		},
-		initialFocus,
-		inline,
-		id,
-		panelId,
-		role,
-		quiet,
-		children
 	});
 }
 //#endregion
@@ -51512,7 +57589,7 @@ function stopSentence(step, fallback = "halt", body = "", kinds) {
 }
 //#endregion
 //#region src/lib/flightDiagram.ts
-var clip$4 = (s, n = 34) => {
+var clip$3 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -51530,7 +57607,7 @@ function stopSummary(step) {
 	switch (step.kind) {
 		case "agent": {
 			const p = String(c.prompt ?? "").trim();
-			return (p ? "“" + clip$4(p, 28) + "”" : "works its turn") + (c.fresh ? " · new session" : "");
+			return (p ? "“" + clip$3(p, 28) + "”" : "works its turn") + (c.fresh ? " · new session" : "");
 		}
 		case "ship": {
 			const lane = normalizeLane(String(c.lane ?? "push")) || "push";
@@ -51542,7 +57619,7 @@ function stopSummary(step) {
 			const items = youItems(step);
 			if (items.length) return items.length + (items.length === 1 ? " item" : " items") + " to tick";
 			const t = String(c.text ?? "").trim();
-			return t ? clip$4(t) : YOU_WAITS;
+			return t ? clip$3(t) : YOU_WAITS;
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
@@ -51553,7 +57630,7 @@ function stopSummary(step) {
 		case "checks": return "up to " + num$6(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
-			return cmd ? clip$4(cmd, 30) : "no command yet";
+			return cmd ? clip$3(cmd, 30) : "no command yet";
 		}
 		case "ticket": {
 			const st = String(c.state ?? "").trim();
@@ -51561,7 +57638,7 @@ function stopSummary(step) {
 		}
 		case "notify": {
 			const t = String(c.text ?? "").trim();
-			return t ? clip$4(t) : "a ping";
+			return t ? clip$3(t) : "a ping";
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
@@ -51573,7 +57650,7 @@ function stopSummary(step) {
 			const until = String(c.until ?? "").trim();
 			const every = num$6(c.every_seconds, 0) > 0 ? num$6(c.every_seconds, 0) : Math.max(0, num$6(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
-			if (until) parts.push("until " + clip$4(until, 22));
+			if (until) parts.push("until " + clip$3(until, 22));
 			if (every) parts.push("every " + durationWord(every));
 			if (c.fresh) parts.push("fresh context");
 			return parts.filter(Boolean).join(" · ");
@@ -51615,14 +57692,14 @@ function loopLine(step, rec) {
 	const m = loopMark(step, rec);
 	const run = Math.max(1, m.runs + 1);
 	const until = String(step.config?.until ?? "").trim();
-	const counter = m.times > 0 ? "run " + run + " of " + m.times : "run " + run + (until ? " — until " + clip$4(until, 22) : "");
+	const counter = m.times > 0 ? "run " + run + " of " + m.times : "run " + run + (until ? " — until " + clip$3(until, 22) : "");
 	const note = String(rec?.note ?? "").replace(/\s+/g, " ").trim();
 	if (!note) return counter;
 	if (/usage limit|the limit/i.test(note)) return "waiting on the limit";
 	const next = /^next run in\s+(.+)$/i.exec(note);
 	if (next) return counter + " · next in " + next[1];
-	if (/^run \d/i.test(note)) return clip$4(note, 40);
-	return counter + " · " + clip$4(note, 28);
+	if (/^run \d/i.test(note)) return clip$3(note, 40);
+	return counter + " · " + clip$3(note, 28);
 }
 function loopEdges(line, head) {
 	const stops = line.filter((n) => n.row === "main" && n.kind === "stop" && n.step);
@@ -51750,7 +57827,7 @@ function loopIdlePill(m, via) {
 	const pace = loopPace(via);
 	if (m.times > 0) return "repeat ×" + m.times + pace;
 	const until = String(via?.step?.config?.until ?? "").trim();
-	return (until ? "until " + clip$4(until, 18) : "until stopped") + pace;
+	return (until ? "until " + clip$3(until, 18) : "until stopped") + pace;
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
@@ -51762,7 +57839,7 @@ function loopCaption(m, via) {
 	if (m.state === "pending" && m.runs === 0) return "";
 	const until = String(via?.step?.config?.until ?? "").trim();
 	const pace = loopPace(via);
-	if (until) return "until " + clip$4(until, 18) + pace;
+	if (until) return "until " + clip$3(until, 18) + pace;
 	return pace ? pace.slice(3) : m.times > 0 ? "" : "until stopped";
 }
 function fixOf(detail) {
@@ -51798,7 +57875,7 @@ function fixingWord(m, fix) {
 }
 function returnLabel(m) {
 	const f = m.fix;
-	if (m.shown === "fixing" && f) return (f.reason ? clip$4(f.reason, 40) + " · " : "") + fixingWord(m, f);
+	if (m.shown === "fixing" && f) return (f.reason ? clip$3(f.reason, 40) + " · " : "") + fixingWord(m, f);
 	if (m.shown === "fixed" && f) return "fixed after " + f.rounds + (f.rounds === 1 ? " round" : " rounds");
 	if (m.shown === "halted" && f) return "halted after " + f.rounds + (f.rounds === 1 ? " round" : " rounds");
 	return m.case;
@@ -52017,7 +58094,7 @@ function taskSummary(step, subject) {
 	return "gives the agent " + (k === "ticket" ? "the ticket" : k === "issue" ? "the issue" : k === "pr" ? "the pull request" : "its task") + (c.fresh ? " · new session" : "");
 }
 function liveNote(note) {
-	return clip$4(String(note ?? ""), 60);
+	return clip$3(String(note ?? ""), 60);
 }
 function looksOf(s, kinds) {
 	const out = {};
@@ -52042,7 +58119,7 @@ function leftWord(secs) {
 function receiptOf(detail) {
 	const r = detail?.receipt;
 	if (typeof r !== "string" && typeof r !== "number") return "";
-	return clip$4(String(r).replace(/\s+/g, " ").trim(), 80);
+	return clip$3(String(r).replace(/\s+/g, " ").trim(), 80);
 }
 function flightDiagram(f, kinds) {
 	const { line, loops } = liftLoops(flightStops(f, kinds));
@@ -52265,7 +58342,7 @@ function sessionDiagram(rows, title, opts = {}) {
 				kind: "rung",
 				row: "main",
 				title: LANE_LABEL[r.lane],
-				sub: "route" + (r.state === "current" && row.autopilot?.note ? " · " + clip$4(row.autopilot.note, 24) : ""),
+				sub: "route" + (r.state === "current" && row.autopilot?.note ? " · " + clip$3(row.autopilot.note, 24) : ""),
 				state: r.state,
 				icon: "ship",
 				reason: r.state === "halted" ? reason : ""
@@ -52479,7 +58556,7 @@ function groupNode(id, g, run) {
 		kind: "group",
 		row: "main",
 		title: g.name,
-		sub: flying ? flying.title : total + (total === 1 ? " stop: " : " stops: ") + clip$4(titles, 40),
+		sub: flying ? flying.title : total + (total === 1 ? " stop: " : " stops: ") + clip$3(titles, 40),
 		state,
 		icon: "group",
 		perch: flying?.perch,
@@ -52773,7 +58850,7 @@ function branchesOf(title, kids, line, fl, full) {
 			kind: "branch",
 			row: "branch",
 			title: windowName(k.title),
-			sub: inner || (entry?.report ? clip$4(String(entry.report)) : k.last_report?.summary ? clip$4(k.last_report.summary) : ""),
+			sub: inner || (entry?.report ? clip$3(String(entry.report)) : k.last_report?.summary ? clip$3(k.last_report.summary) : ""),
 			state: BRANCH_NODE_STATE[state],
 			icon: "session",
 			session: k.title,
@@ -55931,7 +62008,7 @@ function foldTone(tones) {
 	if (tones.length && tones.every((t) => t === "done" || t === "skipped")) return tones.includes("done") ? "done" : "skipped";
 	return "future";
 }
-var clip$3 = (s, n) => {
+var clip$2 = (s, n) => {
 	const t = String(s ?? "").replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
@@ -55945,7 +62022,7 @@ function stopOf(n, f, loops) {
 	const paused = state === "paused";
 	const receipt = n.receipt || receiptOf(rec?.detail);
 	const note = liveNote(rec?.note);
-	const status = tone === "attn" ? paused ? "paused" : "needs you" : tone === "danger" && current ? clip$3(receipt || "failed", 24) : tone === "working" ? clip$3(note, 24) : tone === "skipped" ? "skipped" : "";
+	const status = tone === "attn" ? paused ? "paused" : "needs you" : tone === "danger" && current ? clip$2(receipt || "failed", 24) : tone === "working" ? clip$2(note, 24) : tone === "skipped" ? "skipped" : "";
 	const loop = lp?.loop || n.loop;
 	return {
 		key: n.id,
@@ -56087,7 +62164,7 @@ function routeLineOfRow(row) {
 			tone,
 			current: at,
 			word,
-			status: at ? curTone === "attn" ? row.state === "paused" ? "paused" : "needs you" : curTone === "danger" ? "failed" : clip$3(row.step?.note || "", 24) : "",
+			status: at ? curTone === "attn" ? row.state === "paused" ? "paused" : "needs you" : curTone === "danger" ? "failed" : clip$2(row.step?.note || "", 24) : "",
 			detail: at ? row.step?.note || "" : "",
 			reason: at ? row.reason || "" : "",
 			receipt: "",
@@ -56662,354 +62739,6 @@ registerBarItem({
 	}
 });
 //#endregion
-//#region src/lib/joinFlock.ts
-var ADD_TITLE = "Add a computer";
-var GOOD_FOR = "Good for 10 minutes";
-var WAITING = "Waiting for the other computer…";
-var NOT_INSTALLED = "Not installed there yet? This installs MindFlock and joins:";
-var TAKES_QUESTION = "Can it take sessions when this computer runs short of memory or CPU?";
-var TAKES_LATER = "You can change this in Settings › Your computers.";
-var JOIN_TITLE = "Join your flock";
-var JOIN_LEAD = "Your projects, routes and settings come along from your other computer.";
-var JOIN_HINT = "Find the code on your other computer: Settings › Your computers › Add a computer.";
-var LOGINS_STAY = "A browser opens. Logins never travel between computers, so each one signs in once.";
-var PEER_NOT_COMPUTER = "That's an invite from another person. It links you to them (People), not to your computers.";
-function joinCommand(code) {
-	return "mindflock join " + code;
-}
-var ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-function normalizeCode$1(text) {
-	return text.replace(/[\s-]+/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0").replace(/U/g, "V");
-}
-function formatTyped(text) {
-	const n = normalizeCode$1(text).split("").filter((c) => ALPHABET.includes(c)).join("").slice(0, 8);
-	return n.length > 4 ? n.slice(0, 4) + "-" + n.slice(4) : n;
-}
-function codeKind(text) {
-	if (/mfp[12]:[a-z2-7]+-[a-z2-7]{4}/i.test(text)) return "peer";
-	const words = text.trim().split(/\s+/);
-	const n = normalizeCode$1(words.length > 1 ? words[words.length - 1] : text);
-	return n.length === 8 && [...n].every((c) => ALPHABET.includes(c)) ? "device" : "";
-}
-function codeToSend(text) {
-	if (codeKind(text) !== "device") return "";
-	const words = text.trim().split(/\s+/);
-	return formatTyped(words.length > 1 ? words[words.length - 1] : text);
-}
-function errorLine(message) {
-	const t = message.trim().replace(/\s+—\s+/g, ". ");
-	if (!t) return "That didn't work. Check the code and try it again.";
-	const s = t.charAt(0).toUpperCase() + t.slice(1);
-	return /[.!?]$/.test(s) ? s : s + ".";
-}
-function n(count, word) {
-	return count + " " + word + (count === 1 ? "" : "s");
-}
-var NOT_YET = "Your projects, routes and settings haven't come along yet: press Sync now in Settings › Your computers.";
-function cameAlong(along, synced = true) {
-	if (!synced) return NOT_YET;
-	const parts = [];
-	if (along?.projects) parts.push(n(along.projects, "project"));
-	if (along?.routes) parts.push(n(along.routes, "route"));
-	if (!parts.length) return "Your settings came along.";
-	return parts.join(", ") + " and your settings came along.";
-}
-function joinedSince(st, since) {
-	if (!st) return null;
-	const live = new Set((st.members || []).map((m) => m.key));
-	return (st.admitted || []).filter((a) => a.at >= since - 1 && live.has(a.device)).sort((a, b) => b.at - a.at)[0] || null;
-}
-function joinable(candidates) {
-	return candidates.filter((c) => c.reachable && !c.member && (c.fleet_proto || 0) >= 1);
-}
-//#endregion
-//#region src/components/devices/AddComputer.tsx
-var isOpen = false;
-var listeners$14 = /* @__PURE__ */ new Set();
-function setOpen(v) {
-	if (isOpen === v) return;
-	isOpen = v;
-	listeners$14.forEach((l) => l());
-}
-function openAddComputer() {
-	setOpen(true);
-}
-function useAddComputerOpen() {
-	return (0, import_react.useSyncExternalStore)((l) => {
-		listeners$14.add(l);
-		return () => listeners$14.delete(l);
-	}, () => isOpen, () => isOpen);
-}
-function AddComputerHost() {
-	return useAddComputerOpen() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddComputer, { onClose: () => setOpen(false) }) : null;
-}
-var WAIT_POLL_MS = 2e3;
-function AddComputer({ onClose, inline }) {
-	const [invite, setInvite] = (0, import_react.useState)(null);
-	const [error, setError] = (0, import_react.useState)("");
-	const [joined, setJoined] = (0, import_react.useState)(null);
-	const [copied, setCopied] = (0, import_react.useState)("");
-	const [line, setLine] = (0, import_react.useState)("");
-	const [nowSec, setNowSec] = (0, import_react.useState)(() => Date.now() / 1e3);
-	const [saving, setSaving] = (0, import_react.useState)(false);
-	const joinedRef = (0, import_react.useRef)(false);
-	const makeCode = (0, import_react.useCallback)(async () => {
-		setError("");
-		setInvite(null);
-		setLine("");
-		try {
-			setInvite(await api("/api/fleet/invite", { json: {} }));
-		} catch (e) {
-			setError(e instanceof ApiError || e instanceof Error ? e.message : "Couldn't make a code.");
-		}
-	}, []);
-	(0, import_react.useEffect)(() => {
-		makeCode();
-	}, [makeCode]);
-	(0, import_react.useEffect)(() => {
-		if (!invite) return;
-		let live = true;
-		api("/api/fleet/bootstrap", { json: { code: invite.code } }).then((b) => live && setLine(String(b?.line || ""))).catch(() => {});
-		return () => {
-			live = false;
-		};
-	}, [invite]);
-	const since = invite ? invite.expires_at - 600 : 0;
-	const expired = !!invite && nowSec >= invite.expires_at;
-	(0, import_react.useEffect)(() => {
-		if (!invite || joined || expired) return;
-		let live = true;
-		const look = async () => {
-			if (document.hidden) return;
-			try {
-				const st = await api("/api/fleet");
-				const hit = live ? joinedSince(st, since) : null;
-				if (hit) {
-					joinedRef.current = true;
-					setJoined({
-						device: hit.device,
-						host: hit.host || hit.device
-					});
-				}
-			} catch {}
-		};
-		const t = window.setInterval(() => {
-			setNowSec(Date.now() / 1e3);
-			look();
-		}, WAIT_POLL_MS);
-		return () => {
-			live = false;
-			window.clearInterval(t);
-		};
-	}, [
-		invite,
-		joined,
-		expired,
-		since
-	]);
-	(0, import_react.useEffect)(() => () => {
-		if (!joinedRef.current) api("/api/fleet/invite", { method: "DELETE" }).catch(() => {});
-	}, []);
-	const copy = async (what, text) => {
-		if (await copyText(text)) {
-			setCopied(what);
-			window.setTimeout(() => setCopied((c) => c === what ? "" : c), 1500);
-		}
-	};
-	const answer = async (yes) => {
-		if (!joined || saving) return;
-		setSaving(true);
-		const device = joined.device;
-		try {
-			await api("/api/placement/takes/" + encodeURIComponent(device), { json: { answer: yes ? "yes" : "no" } });
-		} catch (e) {
-			if (e instanceof ApiError && e.status === 404) await placementApi.saveSettings({ targets: { [device]: { takes: yes } } }).catch(() => {});
-		}
-		setSaving(false);
-		onClose();
-	};
-	if (joined) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
-		size: "M",
-		className: "addc",
-		title: ADD_TITLE,
-		onCancel: () => void answer(false),
-		cancelLabel: "Not now",
-		verb: {
-			label: "Yes, it can",
-			onRun: () => void answer(true),
-			disabled: saving,
-			noEnter: true
-		},
-		inline,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "addc-body",
-			"data-phase": "joined",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "addc-p",
-					id: "addc-joined",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [joined.host, " joined."] })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "addc-box addc-q",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "addc-ok",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "check",
-							size: 14
-						})
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "addc-qline",
-						children: TAKES_QUESTION
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "addc-muted",
-						children: TAKES_LATER
-					})] })]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "addc-what",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Yes, it can:" }),
-						" when this computer runs short, sessions move to ",
-						joined.host,
-						" at their next pause."
-					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Not now:" }), " it runs only what you start or move there."] })]
-				})
-			]
-		})
-	}, "joined");
-	const local = invite?.warning === "local_only";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
-		size: "M",
-		className: "addc",
-		title: ADD_TITLE,
-		onCancel: onClose,
-		inline,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "addc-body",
-			"data-phase": "code",
-			children: [error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "addc-box addc-col",
-				role: "alert",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "addc-p",
-					children: ["Couldn't make a code: ", error]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					onClick: () => void makeCode(),
-					children: "Make a code"
-				}) })]
-			}) : !invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "addc-muted",
-				"aria-busy": "true",
-				children: "Making a code…"
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "addc-p",
-					children: [
-						"On the other computer, open MindFlock and choose ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Join your flock" }),
-						", or run",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-							className: "addc-cmd",
-							children: joinCommand(invite.code)
-						})
-					]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "addc-box",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "addc-grow",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "addc-code",
-							id: "addc-code",
-							"aria-label": "The code",
-							children: invite.code
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "addc-muted",
-							children: expired ? "This code ran out." : GOOD_FOR
-						})]
-					}), expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						onClick: () => void makeCode(),
-						children: "Make a new code"
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						icon: copied === "code" ? "check" : "copy",
-						onClick: () => void copy("code", joinCommand(invite.code)),
-						children: copied === "code" ? "Copied" : "Copy"
-					})]
-				}),
-				local ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "addc-box addc-col",
-					role: "status",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "addc-p",
-						children: "Your other computers can't reach this one yet: it only listens on this computer. Make it reachable first, in Settings › Your computers."
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						onClick: () => openSettings("devices"),
-						children: "Open Your computers"
-					}) })]
-				}) : null,
-				line && !expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "addc-what",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "addc-row",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "addc-grow",
-							children: NOT_INSTALLED
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-							size: "sm",
-							icon: copied === "line" ? "check" : "copy",
-							onClick: () => void copy("line", line),
-							children: copied === "line" ? "Copied" : "Copy"
-						})]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-						className: "addc-line",
-						children: line.replace(" | ", " \\\n  | ")
-					})]
-				}) : null,
-				!expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "addc-wait",
-					role: "status",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "btn-spin",
-							"aria-hidden": "true"
-						}),
-						" ",
-						WAITING
-					]
-				}) : null
-			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "addc-links",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-					variant: "quiet",
-					size: "sm",
-					title: "For a server with no screen",
-					onClick: () => {
-						onClose();
-						openSettings("devicessh");
-					},
-					children: ["Add over SSH… ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "addc-muted",
-						children: "for a server with no screen"
-					})]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					variant: "quiet",
-					size: "sm",
-					onClick: () => {
-						onClose();
-						openSettings("mobile");
-					},
-					children: "Your phone…"
-				})]
-			})]
-		})
-	});
-}
-//#endregion
 //#region src/components/bars/items/devices/DevicesItem.tsx
 var DEVICES_ITEM_ID = "bottom.devices";
 function DevicesItem() {
@@ -57359,835 +63088,6 @@ function badgeRefreshOn(extId, eventName) {
 }
 function badgePath(badge) {
 	return typeof badge === "string" && badge.startsWith("/") && !badge.startsWith("//") ? badge : null;
-}
-//#endregion
-//#region src/lib/quietSession.ts
-var isQuiet = (r) => !!r?.quiet;
-async function unquietSession(title) {
-	await instApi(title, "/unquiet", { method: "POST" });
-	patchInstance(title, { quiet: false });
-	refreshInstances();
-}
-async function openQuietSession(title) {
-	if (!title) return false;
-	try {
-		await unquietSession(title);
-	} catch (err) {
-		errorPop("Couldn't open the session", errMsg(err));
-		return false;
-	}
-	selectSession(title);
-	return true;
-}
-function openSession$1(title) {
-	if (isQuiet(instances$2().find((i) => i.title === title))) {
-		openQuietSession(title);
-		return;
-	}
-	selectSession(title);
-}
-//#endregion
-//#region \0vite/preload-helper.js
-var scriptRel = "modulepreload";
-var assetsURL = function(dep) {
-	return "/" + dep;
-};
-var seen = {};
-var isCssPreloadUrl = function isCssPreloadUrl(url) {
-	return url.pathname.endsWith(".css");
-};
-var preloadOnce = function preloadOnce(seen, href, preload) {
-	if (href in seen) return seen[href];
-	const promise = preload();
-	if (!promise) {
-		seen[href] = void 0;
-		return;
-	}
-	const preloadPromise = promise.then(() => {
-		seen[href] = void 0;
-	}, (err) => {
-		seen[href] = void 0;
-		throw err;
-	});
-	seen[href] = preloadPromise;
-	return preloadPromise;
-};
-var __vitePreload = function preload(baseModule, deps, importerUrl) {
-	let promise = Promise.resolve();
-	if (deps && deps.length > 0) {
-		let preloadedHrefs;
-		const cspNonceMeta = document.querySelector("meta[property=csp-nonce]");
-		const cspNonce = cspNonceMeta?.nonce || cspNonceMeta?.getAttribute("nonce");
-		function allSettled(promises) {
-			return Promise.all(promises.map((p) => Promise.resolve(p).then((value) => ({
-				status: "fulfilled",
-				value
-			}), (reason) => ({
-				status: "rejected",
-				reason
-			}))));
-		}
-		function importMetaResolve(specifier) {
-			if (import.meta.resolve) return new URL(import.meta.resolve(specifier));
-			return new URL(specifier, import.meta.url);
-		}
-		promise = allSettled(deps.map((depString) => {
-			depString = assetsURL(depString, importerUrl);
-			const dep = importMetaResolve(depString);
-			const isCss = isCssPreloadUrl(dep);
-			return preloadOnce(seen, dep.href, () => {
-				if (preloadedHrefs === void 0) {
-					preloadedHrefs = {
-						all: /* @__PURE__ */ new Set(),
-						styles: /* @__PURE__ */ new Set()
-					};
-					const links = document.getElementsByTagName("link");
-					for (let i = links.length - 1; i >= 0; i--) {
-						const link = links[i];
-						preloadedHrefs.all.add(link.href);
-						if (link.rel === "stylesheet") preloadedHrefs.styles.add(link.href);
-					}
-				}
-				if ((isCss ? preloadedHrefs.styles : preloadedHrefs.all).has(dep.href)) return;
-				const link = document.createElement("link");
-				link.rel = isCss ? "stylesheet" : scriptRel;
-				if (!isCss) link.as = "script";
-				link.crossOrigin = "";
-				link.href = dep.href;
-				if (cspNonce) link.setAttribute("nonce", cspNonce);
-				document.head.appendChild(link);
-				if (isCss) return new Promise((res, rej) => {
-					const handleSettle = (e) => {
-						link.removeEventListener("load", handleSettle);
-						link.removeEventListener("error", handleSettle);
-						if (e.type === "error") rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
-						else res(e);
-					};
-					link.addEventListener("load", handleSettle);
-					link.addEventListener("error", handleSettle);
-				});
-			});
-		}).filter((p) => p !== void 0));
-	}
-	function handlePreloadError(err) {
-		const e = new Event("vite:preloadError", { cancelable: true });
-		e.payload = err;
-		window.dispatchEvent(e);
-		if (!e.defaultPrevented) throw err;
-	}
-	return promise.then((res) => {
-		for (const item of res || []) {
-			if (item.status !== "rejected") continue;
-			handlePreloadError(item.reason);
-		}
-		return baseModule().catch(handlePreloadError);
-	});
-};
-//#endregion
-//#region src/extensions/host.ts
-var HOST_API_VERSION = 2;
-var records = /* @__PURE__ */ new Map();
-var known = /* @__PURE__ */ new Map();
-var synced = false;
-var epochCounter = 0;
-var version$1 = 0;
-var listeners$13 = /* @__PURE__ */ new Set();
-function subscribeHost(cb) {
-	listeners$13.add(cb);
-	return () => {
-		listeners$13.delete(cb);
-	};
-}
-function hostVersion() {
-	return version$1;
-}
-function bump() {
-	version$1++;
-	for (const cb of listeners$13) cb();
-}
-function buildTarget(extId, surfaceId, ref) {
-	return extId + ":" + surfaceId + (ref ? ":" + ref : "");
-}
-function parseTarget(target) {
-	const a = target.indexOf(":");
-	if (a < 0) return {
-		extId: target,
-		surfaceId: ""
-	};
-	const b = target.indexOf(":", a + 1);
-	if (b < 0) return {
-		extId: target.slice(0, a),
-		surfaceId: target.slice(a + 1)
-	};
-	return {
-		extId: target.slice(0, a),
-		surfaceId: target.slice(a + 1, b),
-		ref: target.slice(b + 1)
-	};
-}
-function extError(extId, msg, err) {
-	if (err !== void 0) console.error("[extension " + extId + "] " + msg, err);
-	else console.error("[extension " + extId + "] " + msg);
-}
-function errText$5(err) {
-	return String(err?.message || err);
-}
-function getRecord(ext) {
-	let rec = records.get(ext.id);
-	if (!rec) {
-		rec = {
-			ext,
-			status: "idle",
-			commands: /* @__PURE__ */ new Map(),
-			surfaces: /* @__PURE__ */ new Map(),
-			disposables: [],
-			panes: /* @__PURE__ */ new Map(),
-			embeds: /* @__PURE__ */ new Map(),
-			refCounters: /* @__PURE__ */ new Map()
-		};
-		records.set(ext.id, rec);
-	}
-	return rec;
-}
-function syncExtensions(list) {
-	const before = synced ? [...known.keys()].sort().join("\n") : null;
-	known = new Map(list.filter((e) => e.enabled).map((e) => [e.id, e]));
-	synced = true;
-	for (const id of [...records.keys()]) if (!known.has(id)) deactivateExtension(id);
-	for (const [id, rec] of records) {
-		const ext = known.get(id);
-		if (ext) rec.ext = ext;
-	}
-	if (before !== [...known.keys()].sort().join("\n")) bump();
-}
-function injectStylesheet(rec, spec) {
-	if (rec.style || typeof document === "undefined") return;
-	const dir = spec.module.slice(0, spec.module.lastIndexOf("/") + 1);
-	const el = document.createElement("style");
-	el.dataset.mfx = rec.ext.id;
-	el.textContent = "@import url(\"" + dir + "style.css\") layer(components);";
-	document.head.appendChild(el);
-	rec.style = el;
-}
-function activateExtension(ext) {
-	const rec = getRecord(ext);
-	if (rec.activation) return rec.activation;
-	if (rec.status === "error") return Promise.resolve();
-	rec.status = "loading";
-	bump();
-	rec.activation = (async () => {
-		try {
-			const spec = ext.extension;
-			if ((spec.api_version || 1) > HOST_API_VERSION) throw new Error("needs host API level " + spec.api_version + " (this app provides 2)");
-			if (spec.stylesheet) injectStylesheet(rec, spec);
-			const url = rec.retries ? spec.module + "?retry=" + rec.retries : spec.module;
-			const entry = (await __vitePreload(() => import(
-				/* @vite-ignore */
-				url
-), []))?.default ?? window.mindflockExtensions?.[ext.id];
-			if (!entry || typeof entry.activate !== "function") throw new Error("module exports no activate()");
-			const apiObj = rec.api ?? (rec.api = makeApi(ext));
-			rec.status = "active";
-			rec.activating = true;
-			try {
-				await entry.activate(apiObj);
-			} finally {
-				rec.activating = false;
-			}
-			bump();
-		} catch (err) {
-			rec.status = "error";
-			rec.error = errText$5(err);
-			extError(ext.id, "activation failed", err);
-			toast("Extension " + (ext.label || ext.id) + " failed: " + rec.error);
-			drainRegistrations(rec);
-			bump();
-		}
-	})();
-	return rec.activation;
-}
-function drainRegistrations(rec) {
-	for (const d of rec.disposables.splice(0)) try {
-		d.dispose();
-	} catch (err) {
-		extError(rec.ext.id, "dispose failed", err);
-	}
-	rec.commands.clear();
-	rec.surfaces.clear();
-}
-function deactivateExtension(extId) {
-	const rec = records.get(extId);
-	if (!rec) return;
-	records.delete(extId);
-	drainRegistrations(rec);
-	for (const [key, runtime] of rec.panes) {
-		disposeRuntime(extId, runtime);
-		useUi.getState().closeExtPane(key);
-	}
-	rec.panes.clear();
-	for (const runtime of rec.embeds.values()) disposeRuntime(extId, runtime);
-	rec.embeds.clear();
-	if (rec.dialog) {
-		const s = useUi.getState();
-		if (s.openDialog === "extension" && s.dialogTarget === rec.dialog.target) s.closeDialog();
-		disposeRuntime(extId, rec.dialog);
-		rec.dialog = void 0;
-	}
-	rec.style?.remove();
-	bump();
-}
-function routeCommand(commandId, view) {
-	if (view.registered) return { kind: "handler" };
-	const cmd = view.spec.commands.find((c) => c.id === commandId);
-	if (cmd?.surface) {
-		const surface = view.spec.surfaces.find((s) => s.id === cmd.surface);
-		if (surface) return surface.kind === "dialog" ? {
-			kind: "dialog",
-			surfaceId: surface.id,
-			ref: cmd.ref || void 0
-		} : {
-			kind: "pane",
-			surfaceId: surface.id,
-			ref: cmd.ref || void 0
-		};
-	}
-	if (view.status === "idle" || view.status === "loading") return { kind: "activate" };
-	return { kind: "unknown" };
-}
-var moved = /* @__PURE__ */ new Map();
-function moveCommand(commandId, run) {
-	moved.set(commandId, run);
-}
-async function runCommand(extId, commandId, ...args) {
-	const move = moved.get(commandId);
-	if (move) {
-		move();
-		return;
-	}
-	const ext = known.get(extId);
-	if (!ext) {
-		extError(extId, "runCommand: unknown or disabled extension");
-		return;
-	}
-	const rec = getRecord(ext);
-	const invoke = () => {
-		const handler = rec.commands.get(commandId);
-		if (!handler) return false;
-		try {
-			handler(...args);
-		} catch (err) {
-			extError(extId, "command " + commandId + " failed", err);
-			toast("Extension " + (ext.label || extId) + ": " + commandId + " failed");
-		}
-		return true;
-	};
-	const route = routeCommand(commandId, {
-		registered: rec.commands.has(commandId),
-		status: rec.status,
-		spec: ext.extension
-	});
-	switch (route.kind) {
-		case "handler":
-			invoke();
-			return;
-		case "dialog":
-			openExtDialog(extId, route.surfaceId, route.ref);
-			return;
-		case "pane":
-			openExtPane(extId, route.surfaceId, { ref: route.ref });
-			return;
-		case "activate":
-			if (rec.activating) {
-				extError(extId, "command " + commandId + " ran during activate() before being registered");
-				return;
-			}
-			await activateExtension(ext);
-			if (!invoke() && rec.status === "active") {
-				extError(extId, "command " + commandId + " is not registered");
-				toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
-			}
-			return;
-		default:
-			extError(extId, "command " + commandId + " is not registered");
-			if (rec.status === "active") toast("Extension " + (ext.label || extId) + ": unknown command " + commandId);
-	}
-}
-function extensionEnabled(extId) {
-	return known.has(extId);
-}
-function extensionsSynced() {
-	return synced;
-}
-function extensionOffText(label) {
-	return "The " + label + " extension is turned off (Settings → Extensions)";
-}
-function runAppExtCommand(extId, commandId, label, say = (msg) => toast(msg)) {
-	if (!extensionEnabled(extId)) {
-		say(extensionOffText(label));
-		return false;
-	}
-	runCommand(extId, commandId);
-	return true;
-}
-function makeSurfaceEl(extId) {
-	const el = document.createElement("div");
-	el.className = "ext-surface mfx-" + extId;
-	return el;
-}
-function openExtPane(extId, surfaceId, opts) {
-	const ext = known.get(extId);
-	if (!ext) {
-		extError(extId, "openPane: unknown or disabled extension");
-		return "";
-	}
-	const rec = getRecord(ext);
-	const surface = ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane");
-	if (!surface) {
-		extError(extId, "openPane: no pane surface " + JSON.stringify(surfaceId));
-		return "";
-	}
-	let ref = opts?.ref;
-	if (surface.multi) {
-		if (!ref) {
-			const n = (rec.refCounters.get(surfaceId) || 0) + 1;
-			rec.refCounters.set(surfaceId, n);
-			ref = "#" + n;
-		}
-	} else if (ref) {
-		extError(extId, "openPane: surface " + surfaceId + " is single-instance — ref not allowed");
-		return "";
-	}
-	const key = buildTarget(extId, surfaceId, ref);
-	const title = opts?.title || surface.title || ext.label;
-	if (!rec.panes.has(key)) rec.panes.set(key, {
-		kind: "pane",
-		el: makeSurfaceEl(extId),
-		surfaceId,
-		ref,
-		ctx: opts?.ctx,
-		started: false,
-		epoch: ++epochCounter
-	});
-	useUi.getState().openExtPane(key, title);
-	const ui = useUi.getState();
-	if (ui.openDialog === "extension" && ui.dialogTarget && parseTarget(ui.dialogTarget).extId === extId) ui.closeDialog();
-	activateExtension(ext);
-	bump();
-	return key;
-}
-function closeExtPane(extId, surfaceId, ref) {
-	if (((known.get(extId) || records.get(extId)?.ext)?.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "pane"))?.multi && !ref) {
-		extError(extId, "closePane: surface " + surfaceId + " is multi-instance — a ref is required");
-		return;
-	}
-	closeExtPaneByKey(buildTarget(extId, surfaceId, ref));
-}
-function closeExtPaneByKey(key) {
-	const { extId } = parseTarget(key);
-	const rec = records.get(extId);
-	const runtime = rec?.panes.get(key);
-	if (rec && runtime) {
-		rec.panes.delete(key);
-		disposeRuntime(extId, runtime);
-	}
-	useUi.getState().closeExtPane(key);
-	bump();
-}
-function openExtDialog(extId, surfaceId, ref, ctx) {
-	const ext = known.get(extId);
-	if (!ext) {
-		extError(extId, "openDialog: unknown or disabled extension");
-		return;
-	}
-	const rec = getRecord(ext);
-	const surface = surfaceId ? ext.extension.surfaces.find((s) => s.id === surfaceId && s.kind === "dialog") : ext.extension.surfaces.find((s) => s.kind === "dialog");
-	if (!surface) {
-		extError(extId, "openDialog: no dialog surface" + (surfaceId ? " " + JSON.stringify(surfaceId) : ""));
-		return;
-	}
-	const target = buildTarget(extId, surface.id, ref);
-	ensureDialogRuntime(rec, target, surface.id, ref, ctx);
-	useUi.getState().openDialogFor("extension", target);
-	activateExtension(ext);
-	bump();
-}
-function ensureDialogRuntime(rec, target, surfaceId, ref, ctx) {
-	if (rec.dialog && rec.dialog.target !== target) {
-		disposeRuntime(rec.ext.id, rec.dialog);
-		rec.dialog = void 0;
-	}
-	if (!rec.dialog) {
-		const surface = rec.ext.extension.surfaces.find((s) => s.id === surfaceId);
-		rec.dialog = {
-			kind: "dialog",
-			target,
-			el: makeSurfaceEl(rec.ext.id),
-			surfaceId,
-			ref,
-			ctx,
-			started: false,
-			epoch: ++epochCounter,
-			title: surface?.title || rec.ext.label
-		};
-	}
-}
-function closeExtDialog(extId) {
-	const s = useUi.getState();
-	if (s.openDialog !== "extension" || !s.dialogTarget) return;
-	if (parseTarget(s.dialogTarget).extId !== extId) return;
-	s.closeDialog();
-}
-function releaseDialogTarget(target) {
-	const { extId } = parseTarget(target);
-	const rec = records.get(extId);
-	if (rec?.dialog && rec.dialog.target === target) {
-		disposeRuntime(extId, rec.dialog);
-		rec.dialog = void 0;
-		bump();
-	}
-}
-function liveRuntime(extId, key, kind) {
-	const rec = records.get(extId);
-	if (!rec) return void 0;
-	if (kind === "pane") return rec.panes.get(key);
-	if (kind === "embed") return rec.embeds.get(key);
-	return rec.dialog?.target === key ? rec.dialog : void 0;
-}
-function mountExtPane(key, host) {
-	const { extId } = parseTarget(key);
-	const rec = records.get(extId);
-	const runtime = rec?.panes.get(key);
-	if (!rec || !runtime) return () => {};
-	host.appendChild(runtime.el);
-	startRuntime(rec, key, runtime);
-	return () => {
-		runtime.el.remove();
-		records.get(extId)?.panes.get(key)?.el.remove();
-	};
-}
-function mountExtDialog(target, host) {
-	const { extId, surfaceId, ref } = parseTarget(target);
-	const ext = known.get(extId);
-	if (!ext) return () => {};
-	const rec = getRecord(ext);
-	ensureDialogRuntime(rec, target, surfaceId, ref);
-	const runtime = rec.dialog;
-	host.appendChild(runtime.el);
-	activateExtension(ext);
-	startRuntime(rec, target, runtime);
-	return () => {
-		runtime.el.remove();
-	};
-}
-var embedCounter = 0;
-function mountExtEmbed(extId, surfaceId, host, ctx, onClose) {
-	const ext = known.get(extId);
-	const none = {
-		key: "",
-		dispose() {}
-	};
-	if (!ext) return none;
-	if (!ext.extension.surfaces.some((s) => s.id === surfaceId)) {
-		extError(extId, "embed: no surface " + JSON.stringify(surfaceId));
-		return none;
-	}
-	const rec = getRecord(ext);
-	const key = buildTarget(extId, surfaceId, "embed#" + ++embedCounter);
-	const runtime = {
-		kind: "embed",
-		el: makeSurfaceEl(extId),
-		surfaceId,
-		ctx,
-		started: false,
-		epoch: ++epochCounter
-	};
-	if (onClose) embedClosers.set(key, onClose);
-	rec.embeds.set(key, runtime);
-	host.appendChild(runtime.el);
-	activateExtension(ext);
-	startRuntime(rec, key, runtime);
-	bump();
-	return {
-		key,
-		dispose() {
-			embedClosers.delete(key);
-			const live = records.get(extId);
-			const r = live?.embeds.get(key);
-			if (live && r) {
-				live.embeds.delete(key);
-				disposeRuntime(extId, r);
-			}
-			runtime.el.remove();
-			bump();
-		}
-	};
-}
-var embedClosers = /* @__PURE__ */ new Map();
-function retryExtSurface(key, kind) {
-	const { extId } = parseTarget(key);
-	const ext = known.get(extId);
-	const rec = records.get(extId);
-	if (!ext || !rec || rec.activating) return;
-	rec.ext = ext;
-	const runtime = liveRuntime(extId, key, kind);
-	if (!runtime) return;
-	if (runtime.started || runtime.error) {
-		const fresh = {
-			kind: runtime.kind,
-			el: makeSurfaceEl(extId),
-			surfaceId: runtime.surfaceId,
-			ref: runtime.ref,
-			ctx: runtime.ctx,
-			started: false,
-			epoch: ++epochCounter,
-			title: runtime.title
-		};
-		if (kind === "pane") rec.panes.set(key, fresh);
-		else if (kind === "embed") rec.embeds.set(key, fresh);
-		else rec.dialog = {
-			...fresh,
-			kind: "dialog",
-			target: key
-		};
-		runtime.el.replaceWith(fresh.el);
-		disposeRuntime(extId, runtime);
-	}
-	if (rec.status === "error") {
-		rec.status = "idle";
-		rec.error = void 0;
-		rec.activation = void 0;
-		rec.retries = (rec.retries || 0) + 1;
-	}
-	activateExtension(ext);
-	const waiting = [
-		...rec.panes.entries(),
-		...rec.embeds.entries(),
-		...rec.dialog ? [[rec.dialog.target, rec.dialog]] : []
-	];
-	for (const [k, r] of waiting) if (!r.started && !r.error && !r.disposed) startRuntime(rec, k, r);
-	bump();
-}
-async function startRuntime(rec, key, runtime) {
-	if (runtime.started || runtime.disposed) return;
-	const token = runtime.epoch;
-	await activateExtension(rec.ext);
-	const live = liveRuntime(rec.ext.id, key, runtime.kind);
-	if (!live || live.epoch !== token) {
-		disposeRuntime(rec.ext.id, runtime);
-		return;
-	}
-	const liveRec = records.get(rec.ext.id);
-	if (!liveRec || liveRec.status !== "active") {
-		bump();
-		return;
-	}
-	if (runtime.started) return;
-	const renderer = liveRec.surfaces.get(runtime.surfaceId);
-	if (!renderer) {
-		runtime.error = "surface " + JSON.stringify(runtime.surfaceId) + " was never registered";
-		extError(rec.ext.id, runtime.error);
-		bump();
-		return;
-	}
-	runtime.started = true;
-	try {
-		runtime.cleanup = renderer(makeSurfaceHost(liveRec, key, runtime));
-	} catch (err) {
-		runtime.error = errText$5(err);
-		extError(rec.ext.id, "surface " + runtime.surfaceId + " failed to render", err);
-	}
-	bump();
-}
-function makeSurfaceHost(rec, key, runtime) {
-	return {
-		el: runtime.el,
-		surfaceId: runtime.surfaceId,
-		ref: runtime.ref,
-		ctx: runtime.ctx,
-		setTitle(title) {
-			if (runtime.kind === "embed") return;
-			if (runtime.kind === "pane") useUi.getState().retitleExtPane(key, title);
-			else {
-				runtime.title = title;
-				bump();
-			}
-		},
-		close() {
-			if (runtime.kind === "embed") embedClosers.get(key)?.();
-			else if (runtime.kind === "pane") closeExtPaneByKey(key);
-			else closeExtDialog(rec.ext.id);
-		}
-	};
-}
-function disposeRuntime(extId, runtime) {
-	if (runtime.disposed) return;
-	runtime.disposed = true;
-	if (runtime.cleanup) try {
-		runtime.cleanup.dispose();
-	} catch (err) {
-		extError(extId, "surface " + runtime.surfaceId + " dispose failed", err);
-	}
-	runtime.cleanup = void 0;
-	runtime.el.remove();
-}
-var NOOP_DISPOSABLE = { dispose() {} };
-function registerCommand(extId, commandId, handler) {
-	const rec = records.get(extId);
-	if (!rec) return NOOP_DISPOSABLE;
-	if (!commandId.startsWith(extId + ".")) {
-		extError(extId, "commands.register: " + commandId + " must carry the " + extId + ". prefix");
-		return NOOP_DISPOSABLE;
-	}
-	rec.commands.set(commandId, handler);
-	const d = { dispose() {
-		if (rec.commands.get(commandId) === handler) rec.commands.delete(commandId);
-	} };
-	rec.disposables.push(d);
-	return d;
-}
-function registerSurface(extId, surfaceId, renderer) {
-	const rec = records.get(extId);
-	if (!rec) return NOOP_DISPOSABLE;
-	rec.surfaces.set(surfaceId, renderer);
-	const d = { dispose() {
-		if (rec.surfaces.get(surfaceId) === renderer) rec.surfaces.delete(surfaceId);
-	} };
-	rec.disposables.push(d);
-	for (const [key, runtime] of rec.panes) if (runtime.surfaceId === surfaceId && !runtime.started && runtime.el.isConnected) {
-		runtime.error = void 0;
-		startRuntime(rec, key, runtime);
-	}
-	if (rec.dialog && rec.dialog.surfaceId === surfaceId && !rec.dialog.started && rec.dialog.el.isConnected) {
-		rec.dialog.error = void 0;
-		startRuntime(rec, rec.dialog.target, rec.dialog);
-	}
-	bump();
-	return d;
-}
-function makeStorage(extId) {
-	const prefix = "mfx:" + extId + ":";
-	return {
-		get(key, fallback) {
-			try {
-				const raw = localStorage.getItem(prefix + key);
-				return raw === null ? fallback : JSON.parse(raw);
-			} catch {
-				return fallback;
-			}
-		},
-		set(key, value) {
-			try {
-				localStorage.setItem(prefix + key, JSON.stringify(value));
-			} catch {}
-		}
-	};
-}
-function deepFreeze(obj) {
-	if (obj && typeof obj === "object" && !Object.isFrozen(obj)) {
-		Object.freeze(obj);
-		for (const v of Object.values(obj)) deepFreeze(v);
-	}
-	return obj;
-}
-function focusSessionByTitle(title, deps = {
-	titles: () => instances$2().map((i) => i.title),
-	select: (t) => openSession$1(t)
-}) {
-	if (typeof title !== "string" || !title) return false;
-	if (!deps.titles().includes(title)) return false;
-	deps.select(title);
-	return true;
-}
-function focusedSessionTitle() {
-	return useUi.getState().focused || null;
-}
-function makeApi(ext) {
-	const extId = ext.id;
-	const apiObj = {
-		id: extId,
-		apiVersion: HOST_API_VERSION,
-		manifest: deepFreeze(structuredClone(ext.extension)),
-		ui: {
-			registerSurface: (surfaceId, renderer) => registerSurface(extId, surfaceId, renderer),
-			openDialog: (surfaceId, ref, ctx) => openExtDialog(extId, surfaceId, ref, ctx),
-			closeDialog: () => closeExtDialog(extId),
-			openPane: (surfaceId, opts) => openExtPane(extId, surfaceId, opts),
-			closePane: (surfaceId, ref) => closeExtPane(extId, surfaceId, ref),
-			toast: (msg, opts) => toast(msg, { duration: opts?.duration }),
-			focusSession: (title) => focusSessionByTitle(title),
-			focusedSession: () => focusedSessionTitle()
-		},
-		commands: {
-			register: (commandId, handler) => registerCommand(extId, commandId, handler),
-			run: (commandId, ...args) => {
-				if (!commandId.startsWith(extId + ".")) {
-					extError(extId, "commands.run: " + commandId + " is not this extension's command");
-					return Promise.resolve();
-				}
-				return runCommand(extId, commandId, ...args);
-			}
-		},
-		request: (path, opts) => api(path, opts),
-		storage: makeStorage(extId),
-		log: { error: (msg, err) => extError(extId, msg, err) }
-	};
-	const mf = window.mindflock;
-	if (mf?.events) apiObj.events = mf.events;
-	if (typeof mf?.sessions === "function") apiObj.sessions = mf.sessions;
-	Object.freeze(apiObj.ui);
-	Object.freeze(apiObj.commands);
-	Object.freeze(apiObj.storage);
-	Object.freeze(apiObj.log);
-	Object.freeze(apiObj);
-	return apiObj;
-}
-function surfaceView(extId, runtime) {
-	const label = known.get(extId)?.label || extId;
-	const rec = records.get(extId);
-	if (!rec || !runtime || runtime.disposed) return {
-		status: "error",
-		error: "this window's extension is gone",
-		label
-	};
-	if (rec.status === "error") return {
-		status: "error",
-		error: rec.error,
-		label,
-		title: runtime.title
-	};
-	if (runtime.error) return {
-		status: "error",
-		error: runtime.error,
-		label,
-		title: runtime.title
-	};
-	if (!runtime.started) return {
-		status: "loading",
-		label,
-		title: runtime.title
-	};
-	return {
-		status: "ready",
-		label,
-		title: runtime.title
-	};
-}
-function extPaneView(key) {
-	const { extId } = parseTarget(key);
-	return surfaceView(extId, records.get(extId)?.panes.get(key));
-}
-function extDialogView(target) {
-	const { extId } = parseTarget(target);
-	const rec = records.get(extId);
-	return surfaceView(extId, rec?.dialog?.target === target ? rec.dialog : void 0);
-}
-function extEmbedView(key) {
-	const { extId } = parseTarget(key);
-	return surfaceView(extId, records.get(extId)?.embeds.get(key));
-}
-function extActivationError(extId) {
-	const rec = records.get(extId);
-	return rec?.status === "error" ? rec.error || "activation failed" : void 0;
 }
 //#endregion
 //#region src/lib/todoExt.ts
@@ -59617,7 +64517,7 @@ function ExtensionBar({ extId }) {
 }
 //#endregion
 //#region src/components/customize/CustomizeRow.tsx
-var ROW_MIME$1 = "application/x-mf-customize-row";
+var ROW_MIME = "application/x-mf-customize-row";
 function moveFocusTarget(focused, first, last) {
 	if (focused === "up" && first && !last) return "down";
 	if (focused === "down" && last && !first) return "up";
@@ -59643,7 +64543,7 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 		className: "cz-row" + (on ? "" : " is-off") + (over ? " drop-over" : ""),
 		"data-item": id,
 		onDragOver: (e) => {
-			if (!e.dataTransfer.types.includes(ROW_MIME$1 + "/" + list)) return;
+			if (!e.dataTransfer.types.includes(ROW_MIME + "/" + list)) return;
 			e.preventDefault();
 			e.dataTransfer.dropEffect = "move";
 			setOver(true);
@@ -59651,7 +64551,7 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 		onDragLeave: () => setOver(false),
 		onDrop: (e) => {
 			setOver(false);
-			const dragged = e.dataTransfer.getData(ROW_MIME$1 + "/" + list);
+			const dragged = e.dataTransfer.getData(ROW_MIME + "/" + list);
 			if (!dragged) return;
 			e.preventDefault();
 			if (dragged !== id) onDropBefore(dragged);
@@ -59663,7 +64563,7 @@ function CustomizeRow({ id, list, label, note, on, locked, lockedWhy, onToggle, 
 				title: "Drag to reorder",
 				"aria-hidden": "true",
 				onDragStart: (e) => {
-					e.dataTransfer.setData(ROW_MIME$1 + "/" + list, id);
+					e.dataTransfer.setData(ROW_MIME + "/" + list, id);
 					e.dataTransfer.effectAllowed = "move";
 				},
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
@@ -62515,11 +67415,11 @@ var BUILTIN_PRESETS = [
 		prompt: "Refactor the code you touch for clarity and simplicity WITHOUT changing behavior. Keep the public API stable and keep all tests green."
 	},
 	{
-		name: "Push the plan: a thirtieth of the time",
+		name: "Find what blocks a much faster plan",
 		prompt: "Building is about ten times cheaper than it was; my review time and our users' attention are not. Take the plan (or your own estimate) for this work and divide every estimate by 30: three months becomes three days, three weeks becomes tomorrow. Do not shrink the goal to fit our current pace. Then list everything that would stop us from hitting that date, sorted into three groups: (1) real constraints, which take time however fast the build is; (2) inherited steps, which exist only because building used to be slow, and which we could drop; (3) missing checks, where nothing can yet tell us whether the work is right. For each missing check, say what you would build first to close it. Treat the new date as an experiment, not a promise. Change no code yet."
 	},
 	{
-		name: "What would a new team build?",
+		name: "Ask how a new team would build this",
 		prompt: "Read this project first. Then imagine a two-person team starting today with the newest AI tools and going after the same users. Where would they begin? What would they choose not to build at all? What do our users put up with today (workarounds, exports, manual steps) that they would remove? Be bold: do not limit the answer to what we have already planned. Finish with which of these we could build in two weeks, and what would stop us. Change no code yet."
 	},
 	{
@@ -62783,436 +67683,6 @@ function installPrefsSync() {
 	});
 }
 //#endregion
-//#region src/lib/peer.ts
-var CODE_RE = /mfp[12]:[a-z2-7]+-[a-z2-7]{4}/i;
-function codeCandidates(text) {
-	const t = text || "";
-	try {
-		return [t, decodeURIComponent(t)];
-	} catch {
-		return [t];
-	}
-}
-function isPeerCode(text) {
-	return codeCandidates(text).some((t) => CODE_RE.test(t));
-}
-function extractPeerCode(text) {
-	for (const t of codeCandidates(text)) {
-		const m = CODE_RE.exec(t);
-		if (m) return m[0].toLowerCase();
-	}
-	return "";
-}
-function inviteMessage(inv) {
-	const rest = inv.message || inv.code;
-	const opens = inv.sessions?.length ? "It opens my sessions " + sessionListText(inv.sessions) + " — they show up on your rail as soon as you join.\n\n" : "";
-	if (!inv.url || rest.includes(inv.url)) return opens + rest;
-	return "Open this link to join me in MindFlock: " + inv.url + "\n\n" + opens + rest;
-}
-function andList$1(items) {
-	if (items.length <= 1) return items[0] || "";
-	return items.slice(0, -1).join(", ") + " and " + items[items.length - 1];
-}
-function sessionListText(sessions) {
-	return andList$1(sessions.map((s) => `${s.title} (${s.mode === "gated" ? "gated" : "full"})`));
-}
-function inviteOpensText(sessions) {
-	if (!sessions?.length) return "Opens no sessions — you just connect, and share later from their card.";
-	return "Opens: " + sessions.map((s) => `${s.title} (${s.mode})`).join(", ") + " — they appear on their rail the moment they join.";
-}
-function joinedText(name, sessions, errors, repaired = false) {
-	const failed = new Set((errors || []).map((e) => e.title));
-	const open = (sessions || []).filter((s) => !failed.has(s.title)).map((s) => s.title);
-	const head = `${name} ${repaired ? "reconnected" : "joined"}`;
-	if (!open.length) return head;
-	return `${head} — ${andList$1(open)} ${open.length === 1 ? "is" : "are"} open to them`;
-}
-function connectedText(name, theirs) {
-	const head = `You're connected to ${name}`;
-	if (!theirs.length) return head;
-	return `${head} — ${sessionListText(theirs.map((t) => ({
-		title: t.name || t.title,
-		mode: t.mode
-	})))} ${theirs.length === 1 ? "is" : "are"} on your rail`;
-}
-function shareErrorText(e) {
-	return `Couldn't open ${e.title}: ${e.error}`;
-}
-function reconnectKind(text) {
-	const t = (text || "").trim();
-	if (!t) return null;
-	if (isPeerCode(t)) return "invite";
-	if (/^wss:\/\/[^\s]+$/i.test(t)) return "address";
-	if (/^(\[[0-9a-f:.]+\]|[A-Za-z0-9.-]+):[0-9]{1,5}$/.test(t)) return "address";
-	return null;
-}
-function newOpId() {
-	return "op" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-}
-function joinPeerCode(code, opId) {
-	return api("/api/peer/join", { json: {
-		code: (code || "").trim(),
-		...opId ? { op_id: opId } : {}
-	} });
-}
-function fmtSecondsLeft(seconds) {
-	const s = Math.max(0, Math.floor(seconds));
-	return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-}
-function inviteExpiryText(secondsLeft) {
-	return secondsLeft > 0 ? "Expires in " + fmtSecondsLeft(secondsLeft) : "Expired — create a new one";
-}
-function roleText(role) {
-	return role === "listener" ? "You invited them" : "You joined them";
-}
-function carrierText(carrier) {
-	if (carrier === "relay") return "through the relay";
-	if (carrier === "tcp") return "directly (same network or Tailscale)";
-	return "";
-}
-var PEER_SCREEN = "peer";
-function peerChip(inst) {
-	if (!inst.peer_share) return null;
-	const w = inst.peer_with || null;
-	const name = String(w?.name || "").trim();
-	const connected = w ? !!w.connected : null;
-	const label = name ? "Shared with " + name : "Shared";
-	const state = connected === null ? "" : connected ? " — connected" : " — offline";
-	return {
-		label,
-		connected,
-		title: (name ? "A shared folder with " + name : "A shared folder") + state + ". It runs in a sandbox: ship, push, the terminal and the IDE are off — use Bring work home in People."
-	};
-}
-function peerEventNote(event, data) {
-	const d = data || {};
-	const name = String(d.peer_name || "").trim() || "Your peer";
-	switch (event) {
-		case "peer.link_added": {
-			const sas = String(d.sas || "");
-			const tail = sas ? " — compare safety number " + sas : "";
-			const text = (d.role === "dialer" ? (d.repaired ? "Reconnected to " : "Connected to ") + name : d.repaired ? name + " reconnected" : name + " joined") + tail;
-			return {
-				text,
-				cls: "n-done",
-				toast: d.role === "dialer" ? "" : text
-			};
-		}
-		case "peer.link_removed": {
-			if (d.by !== "peer") return null;
-			const kept = String(d.kept_folder || "").trim();
-			const text = kept ? name + " unlinked — your shared folder is kept at " + kept : name + " unlinked";
-			return {
-				text,
-				cls: "n-info",
-				toast: text
-			};
-		}
-		case "peer.state": {
-			if (!d.sas_changed) return null;
-			const text = "New safety number after reconnecting — confirm it with " + name + " again";
-			return {
-				text,
-				cls: "n-warn",
-				toast: text
-			};
-		}
-		case "peer.message": {
-			const text = d.stored === false ? name + " sent a message (your shared agent has it too)" : name + " sent you a message";
-			const preview = clip$2(String(d.text_head || d.text || "").replace(/\s+/g, " ").trim(), 200);
-			return {
-				text: preview ? text + ": " + preview : text,
-				cls: "n-info",
-				toast: name + " sent you a message"
-			};
-		}
-		case "peer.relay_changed": {
-			const peers = Array.isArray(d.peers) ? d.peers.map(String).filter(Boolean) : [];
-			const text = "Your relay address changed — send " + (peers.length ? peers.join(", ") : "the people you invited") + " a fresh invite to reconnect";
-			return {
-				text,
-				cls: "n-warn",
-				toast: text
-			};
-		}
-		case "peer.joint_proposed": {
-			const text = name + " proposes a joint task — accept in People";
-			const brief = String(d.brief || "").trim();
-			return {
-				text: brief ? text + ": " + clip$2(brief, 80) : text,
-				cls: "n-info",
-				toast: text
-			};
-		}
-		case "peer.joint_contract":
-			if (d.kind !== "proposal" || !d.open) return null;
-			if (d.by === "peer") {
-				const text = name + "'s agent proposes a contract change";
-				return {
-					text,
-					cls: "n-info",
-					toast: text
-				};
-			}
-			if (d.by === "agent") return {
-				text: "",
-				cls: "n-info",
-				toast: "Your agent proposes a contract change — review it in People"
-			};
-			return null;
-		case "peer.joint_state": {
-			if (d.by !== "peer") return null;
-			const state = String(d.state || "");
-			const text = state === "active" ? name + " accepted the joint task" : state === "done" ? name + " marked the joint task done" : state === "cancelled" ? name + " cancelled the joint task" : "";
-			if (!text) return null;
-			return {
-				text,
-				cls: state === "cancelled" ? "n-warn" : "n-done",
-				toast: text
-			};
-		}
-		case "peer.joint_check": {
-			if (!d.notify) return null;
-			const text = String(d.text || "").trim() || name + "'s joint check: " + String(d.verdict || "");
-			return {
-				text,
-				cls: d.verdict === "failed" ? "n-warn" : "n-done",
-				toast: text
-			};
-		}
-		case "peer.mirror_updated": {
-			const text = name + "'s work updated " + mirrorBranchText(d.branch) + " in " + repoText(d);
-			return {
-				text,
-				cls: "n-done",
-				toast: text
-			};
-		}
-		case "peer.mirror_failed": {
-			const err = String(d.error || "").trim();
-			return {
-				text: "Couldn't mirror " + name + "'s work into " + repoText(d) + (err ? ": " + err : ""),
-				cls: "n-warn",
-				toast: "Couldn't mirror " + name + "'s work into " + repoText(d)
-			};
-		}
-		default: return null;
-	}
-}
-function clip$2(s, n) {
-	return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
-}
-function baseName$2(path) {
-	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
-	return parts[parts.length - 1] || String(path || "");
-}
-function repoText(d) {
-	return String(d.repo_name || "").trim() || baseName$2(String(d.repo_path || "")) || "your repo";
-}
-function mirrorBranchText(branch) {
-	return String(branch || "").trim() || "its peer/ branch";
-}
-var PEER_LIVE_EVENTS = [
-	"peer.link_added",
-	"peer.link_removed",
-	"peer.state",
-	"peer.message",
-	"peer.relay_changed",
-	"peer.joint_proposed",
-	"peer.joint_state",
-	"peer.joint_contract",
-	"peer.mirror_updated",
-	"peer.mirror_failed"
-];
-var PEER_NEWS_EVENTS = [
-	"peer.link_added",
-	"peer.link_removed",
-	"peer.state",
-	"peer.message",
-	"peer.relay_changed",
-	"peer.joint_proposed",
-	"peer.joint_state",
-	"peer.joint_contract",
-	"peer.mirror_updated",
-	"peer.mirror_failed",
-	"peer.joint_check"
-];
-function jointPhase(joint) {
-	if (!joint) return "none";
-	if (joint.state === "active") return "active";
-	if (joint.state === "proposed") return joint.proposed_by === "peer" ? "proposed-by-peer" : "proposed-by-me";
-	return "ended";
-}
-var CONTRACT_TEMPLATE = [
-	"## What we're building",
-	"",
-	"",
-	"## Interfaces between the halves",
-	"",
-	"",
-	"## Who owns what",
-	"",
-	"",
-	"## Done means",
-	""
-].join("\n");
-function openProposals(joint) {
-	return (joint?.proposals || []).filter((p) => p.state === "open");
-}
-function jointPath(linkId, tail = "") {
-	return "/api/peer/links/" + encodeURIComponent(linkId) + "/joint" + tail;
-}
-function defaultMirrorBranch(peerName) {
-	return "peer/" + ((peerName || "work").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "work");
-}
-function isoSeconds(iso) {
-	return iso ? Date.parse(iso) / 1e3 : NaN;
-}
-function mirrorStatusText(m, peerName, now = Date.now() / 1e3) {
-	const where = m.branch + " in " + baseName$2(m.repo_path);
-	if (!m.enabled) return "Mirror is off.";
-	if (m.updating) return "Mirroring " + peerName + "'s work into " + where + " — updating now…";
-	const t = isoSeconds(m.last_at);
-	if (!m.last_head || !Number.isFinite(t)) return "Mirroring " + peerName + "'s work into " + where + " — waiting for their first change.";
-	const ago = relTime(t, { now });
-	return "Mirroring " + peerName + "'s work into " + where + " — last updated " + ago + " (" + m.last_head.slice(0, 7) + ").";
-}
-function contractLineDiff(before, after) {
-	const a = String(before || "").replace(/\r\n?/g, "\n").split("\n");
-	const b = String(after || "").replace(/\r\n?/g, "\n").split("\n");
-	const n = a.length;
-	const m = b.length;
-	const lcs = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
-	for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-	const out = [];
-	let i = 0;
-	let j = 0;
-	while (i < n || j < m) if (i < n && j < m && a[i] === b[j]) {
-		i++;
-		j++;
-	} else if (j < m && (i >= n || lcs[i][j + 1] > lcs[i + 1][j])) {
-		if (b[j].trim()) out.push({
-			op: "+",
-			text: b[j]
-		});
-		j++;
-	} else {
-		if (a[i].trim()) out.push({
-			op: "-",
-			text: a[i]
-		});
-		i++;
-	}
-	return out;
-}
-function isPeerSender(from) {
-	return String(from || "").startsWith("peer:");
-}
-function isCutOffInvite(text) {
-	return /mfp[12]:/i.test(text || "") && !isPeerCode(text);
-}
-function exportDoneText(r, repo) {
-	if (r?.commits === 0) return "Nothing new to bring home yet";
-	const branch = r?.branch || "the branch";
-	const where = baseName$2(r?.repo_path || r?.target || repo);
-	const n = r?.commits;
-	const count = typeof n === "number" ? " (" + n + (n === 1 ? " commit)" : " commits)") : "";
-	return "Brought home as " + branch + " in " + where + count;
-}
-function exportErrorText(raw) {
-	const orig = String(raw || "").trim();
-	let m = orig;
-	while (/^export failed:\s*/i.test(m)) m = m.replace(/^export failed:\s*/i, "");
-	const lower = m.toLowerCase();
-	let why = m;
-	if (/target_repo|not a git repository|is not a directory|bad target repo/.test(lower)) why = "that folder isn't a git repository — pick your repo";
-	else if (lower.includes("branch not updated")) why = "the branch didn't move — pick the repo you shared from (it must share history with the shared folder)";
-	else if (lower.includes("inside the peer")) why = "that folder is the shared copy itself — pick your own repo";
-	else if (lower.includes("checked out in the target")) why = m.replace(/in the target/, "in that repo") + " — switch branches there first";
-	else if (m === orig && /^[A-Z]/.test(m)) return /[.!?]$/.test(m) ? m : m + ".";
-	why = why.replace(/[.\s]+$/, "");
-	return "Couldn't bring work home: " + (why || "something went wrong") + ".";
-}
-function disableConfirmText(links) {
-	const names = links.map((l) => l.peer_name || "your peer");
-	const who = names.length <= 1 ? names[0] || "everyone" : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
-	const open = links.filter((l) => l.share_open ?? l.shared).length;
-	const pause = open ? " and pause " + open + (open === 1 ? " shared session" : " shared sessions") : "";
-	return "Disconnect from " + who + pause + "?";
-}
-function shareClosed(link) {
-	return !!link.shared && link.share_open === false;
-}
-function listenText(listen) {
-	if (!listen) return "direct connections closed";
-	if (listen.bound) return "direct connections open at " + listen.bound;
-	if (listen.bound === null) return "direct connections closed";
-	return "direct connections " + (listen.listening ? "open" : "closed") + " (" + listen.host + ":" + listen.port + ")";
-}
-function viewerGateText(peerName) {
-	return "Confirm the safety number with " + peerName + " in People first — then their screen, files and changes show here.";
-}
-function isPeerShareRow(row) {
-	if (row.peer_share) return true;
-	return /^peer-[a-z0-9]+(?:-[a-z0-9]+)*-[0-9a-f]{6}(?:-\d+)?$/.test(String(row.title || ""));
-}
-var SAS_SEEN_KEY = "mf_peer_sas_seen";
-var SAS_NEW_KEY = "mf_peer_sas_new";
-function readMap(key) {
-	try {
-		const v = JSON.parse(localStorage.getItem(key) || "{}");
-		return v && typeof v === "object" ? v : {};
-	} catch {
-		return {};
-	}
-}
-function writeMap(key, map) {
-	try {
-		localStorage.setItem(key, JSON.stringify(map));
-	} catch {}
-}
-function rememberSas(linkId, sas) {
-	const seen = readMap(SAS_SEEN_KEY);
-	const fresh = readMap(SAS_NEW_KEY);
-	if (linkId in fresh) {
-		delete fresh[linkId];
-		writeMap(SAS_NEW_KEY, fresh);
-	}
-	if (seen[linkId] === sas) return;
-	seen[linkId] = sas;
-	writeMap(SAS_SEEN_KEY, seen);
-}
-function noteSasChanged(linkId, sas) {
-	if (!linkId) return;
-	const fresh = readMap(SAS_NEW_KEY);
-	fresh[linkId] = sas || "?";
-	writeMap(SAS_NEW_KEY, fresh);
-}
-function sasChanged(link) {
-	if (link.sas_verified !== false) return false;
-	const announced = readMap(SAS_NEW_KEY)[link.link_id];
-	if (announced && (announced === "?" || announced === link.sas)) return true;
-	const before = readMap(SAS_SEEN_KEY)[link.link_id];
-	return !!before && before !== link.sas;
-}
-function syncedText(ok, r, peerName) {
-	return r && r.synced === false ? ok + " — will sync when " + peerName + " reconnects" : ok;
-}
-//#endregion
-//#region src/lib/peerActions.ts
-var PEER_JOIN_EVENT = "mf-peer-join";
-var pending$3 = null;
-function takePendingPeerJoin() {
-	const p = pending$3;
-	pending$3 = null;
-	return p;
-}
-function openJoinWithCode(code = "") {
-	pending$3 = { code };
-	openSettings(PEER_SCREEN);
-	document.dispatchEvent(new CustomEvent(PEER_JOIN_EVENT, { detail: { code } }));
-}
-//#endregion
 //#region src/lib/joinLink.ts
 var EXACT_CODE_RE = /^mfp[12]:[a-z2-7]+-[a-z2-7]{4}$/;
 function joinCodeFromLocation(href) {
@@ -63308,11 +67778,403 @@ function installPopoutWindow() {
 	});
 }
 //#endregion
+//#region src/components/ui/toastRoom.ts
+var ANSWER_BUTTONS = ".dc-yes, .dc-no, .dcc-yes, .dcc-no, .corner-yes, .corner-no";
+var ROOM = 8;
+function touches(zone, b) {
+	return b.right > b.left && b.bottom > b.top && b.left < zone.right + ROOM && b.right > zone.left - ROOM && b.top < zone.bottom + ROOM && b.bottom > zone.top - ROOM;
+}
+function toastRoom(toasts, buttons, viewH) {
+	if (!toasts.length) return null;
+	const hit = buttons.filter((b) => toasts.some((t) => touches(t, b)));
+	if (!hit.length) return null;
+	const top = Math.min(...toasts.map((t) => t.top));
+	const bottom = Math.max(...toasts.map((t) => t.bottom));
+	const above = Math.min(...hit.map((b) => b.top)) - ROOM;
+	const lifted = (t) => ({
+		left: t.left,
+		right: t.right,
+		top: t.top - (bottom - above),
+		bottom: t.bottom - (bottom - above)
+	});
+	if (above - (bottom - top) < ROOM || buttons.some((b) => toasts.some((t) => touches(lifted(t), b)))) return "top";
+	return Math.round(viewH - above);
+}
+//#endregion
+//#region src/lib/cornerStack.ts
+var CORNER_MAX = 2;
+var CORNER_ORDER = [
+	"connection",
+	"memory",
+	"long-command",
+	"toasts",
+	"welcome"
+];
+var CORNER_KEEP_CLEAR = ".corner-card, .dc-card, .dcc, #dc-later, .rl-acts, .rl-row button, .re-row-more, [data-corner-clear]";
+var TOP_ROOM = 88;
+function cornerFoot(h, w, keep, v) {
+	const left = v.vw - v.right - w;
+	const right = v.vw - v.right;
+	const beside = keep.filter((b) => b.right > b.left && b.bottom > b.top && b.left < right + ROOM && b.right > left - ROOM);
+	const feet = [v.base, ...beside.map((b) => Math.ceil(v.vh - b.top + ROOM))].filter((f) => f >= v.base).sort((a, b) => a - b);
+	for (const foot of feet) {
+		const box = {
+			left,
+			right,
+			bottom: v.vh - foot,
+			top: v.vh - foot - h
+		};
+		if (box.top < TOP_ROOM) return null;
+		if (!beside.some((b) => touches(box, b))) return foot;
+	}
+	return null;
+}
+function cornerPlan(wants, keep, v) {
+	const order = (id) => CORNER_ORDER.indexOf(id);
+	const sorted = wants.filter((w) => w.h > 0).sort((a, b) => order(a.id) - order(b.id));
+	const shown = [];
+	let bottom = v.base;
+	for (const want of sorted) {
+		if (shown.length + v.taken >= CORNER_MAX) break;
+		const next = [...shown, want];
+		const foot = cornerFoot(next.reduce((s, x) => s + x.h, 0) + v.gap * (next.length - 1), Math.max(...next.map((x) => x.w)), keep, v);
+		if (foot === null) continue;
+		shown.push(want);
+		bottom = foot;
+	}
+	return {
+		shown: shown.map((s) => s.id),
+		bottom
+	};
+}
+//#endregion
+//#region src/components/corner/CornerStack.tsx
+var ShownCtx = (0, import_react.createContext)(true);
+function useCornerShown() {
+	return (0, import_react.useContext)(ShownCtx);
+}
+var useBeforePaint$2 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
+var LOOK_MS$1 = 250;
+function px(v) {
+	const n = parseFloat(v);
+	return Number.isFinite(n) ? n : 0;
+}
+function CornerStack({ slots }) {
+	const ref = (0, import_react.useRef)(null);
+	const [shown, setShown] = (0, import_react.useState)([]);
+	const [bottom, setBottom] = (0, import_react.useState)(null);
+	const shownKey = (0, import_react.useRef)("");
+	useBeforePaint$2(() => {
+		const host = ref.current;
+		if (!host || typeof window === "undefined") return;
+		let frame = 0;
+		const place = () => {
+			frame = 0;
+			const wants = Array.from(host.querySelectorAll(":scope > [data-slot]")).map((el) => {
+				const panel = el.firstElementChild;
+				const h = panel && panel.childElementCount + (panel.textContent || "").trim().length > 0 ? el.offsetHeight : 0;
+				return {
+					id: el.dataset.slot,
+					h,
+					w: el.offsetWidth
+				};
+			});
+			const css = getComputedStyle(host);
+			const keep = Array.from(document.querySelectorAll(CORNER_KEEP_CLEAR)).filter((el) => !host.contains(el)).map((el) => el.getBoundingClientRect());
+			const taken = document.querySelector(".corner-card") ? 1 : 0;
+			const plan = cornerPlan(wants, keep, {
+				vw: window.innerWidth,
+				vh: window.innerHeight,
+				right: px(css.right),
+				base: px(css.getPropertyValue("--corner-base")) || 48,
+				gap: px(css.rowGap) || 8,
+				taken
+			});
+			const key = plan.shown.join(",");
+			if (key !== shownKey.current) {
+				shownKey.current = key;
+				setShown(plan.shown);
+			}
+			setBottom(plan.shown.length ? plan.bottom : null);
+		};
+		const soon = () => {
+			if (!frame) frame = requestAnimationFrame(place);
+		};
+		place();
+		const seen = new MutationObserver(soon);
+		seen.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: [
+				"class",
+				"hidden",
+				"data-size",
+				"data-place",
+				"data-open"
+			]
+		});
+		const iv = window.setInterval(soon, LOOK_MS$1);
+		window.addEventListener("resize", soon);
+		window.addEventListener("scroll", soon, true);
+		return () => {
+			if (frame) cancelAnimationFrame(frame);
+			seen.disconnect();
+			window.clearInterval(iv);
+			window.removeEventListener("resize", soon);
+			window.removeEventListener("scroll", soon, true);
+		};
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref,
+		id: "corner-stack",
+		className: "corner-stack",
+		style: bottom !== null ? { bottom: bottom + "px" } : void 0,
+		children: CORNER_ORDER.filter((id) => slots[id] !== void 0).map((id) => {
+			const on = shown.includes(id);
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "corner-slot",
+				"data-slot": id,
+				"data-waiting": on ? void 0 : "true",
+				"aria-hidden": on ? void 0 : true,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShownCtx.Provider, {
+					value: on,
+					children: slots[id]
+				})
+			}, id);
+		})
+	});
+}
+//#endregion
+//#region src/components/ui/Toast.tsx
+var TOAST_MAX = 3;
+var TOAST_MS = 4e3;
+var TOAST_ACTION_MS = 8e3;
+function placeToast(shown, item, max = TOAST_MAX) {
+	if (shown.length < max) return {
+		shown: [...shown, item],
+		folded: null
+	};
+	return {
+		shown: [...shown],
+		folded: item
+	};
+}
+function toastDuration(item) {
+	return item.duration ?? (item.action ? TOAST_ACTION_MS : TOAST_MS);
+}
+function createToastStore(max = TOAST_MAX) {
+	let shown = [];
+	let folded = [];
+	let seq = 0;
+	const listeners = /* @__PURE__ */ new Set();
+	const foldListeners = /* @__PURE__ */ new Set();
+	const emit = () => listeners.forEach((fn) => fn());
+	return {
+		show(input) {
+			const item = {
+				...input,
+				id: input.id ?? "toast-" + ++seq
+			};
+			if (shown.some((t) => t.id === item.id)) {
+				shown = shown.map((t) => t.id === item.id ? item : t);
+				emit();
+				return item.id;
+			}
+			const next = placeToast(shown, item, max);
+			shown = next.shown;
+			if (next.folded) {
+				folded = [...folded, next.folded];
+				foldListeners.forEach((fn) => fn(next.folded));
+			}
+			emit();
+			return item.id;
+		},
+		dismiss(id) {
+			if (!shown.some((t) => t.id === id)) return;
+			shown = shown.filter((t) => t.id !== id);
+			emit();
+		},
+		shown: () => shown,
+		folded: () => folded,
+		onFold(fn) {
+			foldListeners.add(fn);
+			return () => foldListeners.delete(fn);
+		},
+		clearFolded() {
+			if (!folded.length) return;
+			folded = [];
+			emit();
+		},
+		subscribe(fn) {
+			listeners.add(fn);
+			return () => listeners.delete(fn);
+		}
+	};
+}
+var toastStore = createToastStore();
+function useToasts(store = toastStore) {
+	return {
+		shown: (0, import_react.useSyncExternalStore)(store.subscribe, store.shown, store.shown),
+		folded: (0, import_react.useSyncExternalStore)(store.subscribe, store.folded, store.folded)
+	};
+}
+function Toast({ item, onDismiss }) {
+	const onScreen = useCornerShown();
+	const ms = toastDuration(item);
+	const left = (0, import_react.useRef)(ms);
+	const since = (0, import_react.useRef)(0);
+	const timer = (0, import_react.useRef)(null);
+	const held = (0, import_react.useRef)({
+		pointer: false,
+		focus: false,
+		wait: !onScreen
+	});
+	const dismiss = (0, import_react.useRef)(onDismiss);
+	dismiss.current = onDismiss;
+	const stop = () => {
+		if (timer.current) clearTimeout(timer.current);
+		timer.current = null;
+	};
+	const start = () => {
+		stop();
+		since.current = Date.now();
+		timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
+	};
+	const hold = (what, on) => {
+		const was = held.current.pointer || held.current.focus || held.current.wait;
+		held.current[what] = on;
+		const now = held.current.pointer || held.current.focus || held.current.wait;
+		if (now && !was) {
+			left.current -= Date.now() - since.current;
+			stop();
+		} else if (!now && was) start();
+	};
+	(0, import_react.useEffect)(() => {
+		left.current = ms;
+		if (!held.current.wait) start();
+		return stop;
+	}, [item]);
+	(0, import_react.useEffect)(() => {
+		hold("wait", !onScreen);
+	}, [onScreen]);
+	const alert = item.icon === "st-failed" || item.icon === "st-offline";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "ui-toast" + (item.action ? " has-action" : ""),
+		role: alert ? "alert" : "status",
+		onPointerEnter: () => hold("pointer", true),
+		onPointerLeave: () => hold("pointer", false),
+		onFocus: () => hold("focus", true),
+		onBlur: (e) => {
+			if (!e.currentTarget.contains(e.relatedTarget)) hold("focus", false);
+		},
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: item.icon ?? "check",
+				size: 16,
+				className: "ui-toast-icon"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+				className: "ui-toast-title",
+				children: item.title
+			}),
+			item.action ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				variant: "ghost",
+				size: "sm",
+				className: "ui-toast-action",
+				"aria-label": item.action.label + ": " + item.title,
+				onClick: () => {
+					item.action.onRun();
+					onDismiss();
+				},
+				children: item.action.label
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "ui-toast-x",
+				"aria-label": "Dismiss",
+				title: "Dismiss",
+				onClick: onDismiss,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "x",
+					size: 12
+				})
+			}),
+			item.message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ui-toast-msg",
+				children: item.message
+			}) : null,
+			item.action ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ui-toast-timer",
+				"aria-hidden": "true",
+				style: { animationDuration: ms + "ms" }
+			}) : null
+		]
+	});
+}
+var ROOM_LOOK_MS = 100;
+var useBeforePaint$1 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
+function useToastRoom(ref, count, off = false) {
+	useBeforePaint$1(() => {
+		const el = ref.current;
+		if (!el || off) return;
+		const place = () => {
+			const answers = document.querySelectorAll(ANSWER_BUTTONS);
+			if (el.style.top || el.style.bottom) {
+				el.style.top = "";
+				el.style.bottom = "";
+			}
+			if (!el.childElementCount || !answers.length) return;
+			const at = toastRoom(Array.from(el.children).map((c) => c.getBoundingClientRect()), Array.from(answers).map((b) => b.getBoundingClientRect()), window.innerHeight);
+			if (at === "top") {
+				el.style.top = "var(--s3)";
+				el.style.bottom = "auto";
+			} else if (at !== null) el.style.bottom = at + "px";
+		};
+		place();
+		if (!count) return;
+		const iv = window.setInterval(place, ROOM_LOOK_MS);
+		const seen = new MutationObserver(place);
+		seen.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributes: true,
+			attributeFilter: [
+				"class",
+				"hidden",
+				"data-size",
+				"data-place"
+			]
+		});
+		window.addEventListener("resize", place);
+		return () => {
+			window.clearInterval(iv);
+			seen.disconnect();
+			window.removeEventListener("resize", place);
+		};
+	});
+}
+function ToastStack({ store = toastStore, inCorner = false }) {
+	const { shown } = useToasts(store);
+	const ref = (0, import_react.useRef)(null);
+	useToastRoom(ref, inCorner ? 0 : shown.length, inCorner);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref,
+		className: "ui-toasts",
+		role: "region",
+		"aria-label": "Notices",
+		children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toast, {
+			item: t,
+			onDismiss: () => store.dismiss(t.id)
+		}, t.id))
+	});
+}
+//#endregion
 //#region src/lib/codemapSeen.ts
 var KEY$4 = "mf_codemap_seen";
 var MAX_TITLES = 200;
 var cache$2 = null;
-var listeners$12 = /* @__PURE__ */ new Set();
+var listeners$11 = /* @__PURE__ */ new Set();
 function load$1() {
 	if (cache$2) return cache$2;
 	try {
@@ -63347,7 +68209,7 @@ function markCodemapSeen(title, ts) {
 	try {
 		localStorage.setItem(KEY$4, JSON.stringify(next));
 	} catch {}
-	listeners$12.forEach((l) => l());
+	listeners$11.forEach((l) => l());
 }
 function renameCodemapSeen(from, to) {
 	const cur = load$1();
@@ -63359,11 +68221,11 @@ function renameCodemapSeen(from, to) {
 	try {
 		localStorage.setItem(KEY$4, JSON.stringify(next));
 	} catch {}
-	listeners$12.forEach((l) => l());
+	listeners$11.forEach((l) => l());
 }
 function subscribeCodemapSeen(cb) {
-	listeners$12.add(cb);
-	return () => listeners$12.delete(cb);
+	listeners$11.add(cb);
+	return () => listeners$11.delete(cb);
 }
 function redZoneChip(rz, seenAt) {
 	if (!rz) return null;
@@ -63494,162 +68356,12 @@ function saveNodePos(chain, spots) {
 	} catch {}
 }
 //#endregion
-//#region src/lib/familyFold.ts
-function hideFoldedFamilies(list, folded, keep) {
-	const isFolded = typeof folded === "function" ? folded : (t) => folded.has(t);
-	if (typeof folded !== "function" && !folded.size) return list;
-	const parentOf = parentMap(list);
-	const onRail = new Set(list.filter((e) => e.inst && !e.inst.device).map((e) => e.inst.title));
-	const hidden = (title) => {
-		const seen = /* @__PURE__ */ new Set([title]);
-		let p = parentOf.get(title);
-		while (p && onRail.has(p) && !seen.has(p)) {
-			if (isFolded(p)) return true;
-			seen.add(p);
-			p = parentOf.get(p);
-		}
-		return false;
-	};
-	const out = list.filter((e) => !e.inst || e.inst.device || e.inst.title === keep || !hidden(e.inst.title));
-	return out.length === list.length ? list : out;
-}
-function parentMap(list) {
-	const m = /* @__PURE__ */ new Map();
-	for (const e of list) if (e.inst && !e.inst.device && e.inst.parent) m.set(e.inst.title, e.inst.parent);
-	return m;
-}
-var OPEN_UP_TO = 4;
-function isFamilyFolded(parent, opened, workers, folded) {
-	if (opened.has(parent)) return false;
-	if (workers === void 0) return true;
-	if (folded?.has(parent)) return true;
-	return workers > OPEN_UP_TO;
-}
-function workerCounts(list) {
-	const out = /* @__PURE__ */ new Map();
-	for (const e of list) {
-		const p = e.inst?.parent;
-		if (e.inst && p && p !== e.inst.title) out.set(p, (out.get(p) || 0) + 1);
-	}
-	return out;
-}
-function familyMarks(list, opened, needsYou, foldedSet) {
-	const parentOf = parentMap(list);
-	const onRail = new Set(list.filter((e) => e.inst && !e.inst.device).map((e) => e.inst.title));
-	const out = /* @__PURE__ */ new Map();
-	const markOf = (p) => {
-		let m = out.get(p);
-		if (!m) out.set(p, m = {
-			workers: 0,
-			hidden: [],
-			needs: [],
-			folded: isFamilyFolded(p, opened)
-		});
-		return m;
-	};
-	for (const e of list) {
-		const t = e.inst && !e.inst.device ? e.inst.title : "";
-		const direct = t ? parentOf.get(t) : void 0;
-		if (!t || !direct || !onRail.has(direct)) continue;
-		markOf(direct).workers += 1;
-		const seen = /* @__PURE__ */ new Set([t]);
-		for (let p = direct; p && onRail.has(p) && !seen.has(p); p = parentOf.get(p)) {
-			seen.add(p);
-			const m = markOf(p);
-			m.hidden.push(t);
-			if (needsYou.has(t)) m.needs.push(t);
-		}
-	}
-	if (foldedSet) for (const [p, m] of out) m.folded = isFamilyFolded(p, opened, m.workers, foldedSet);
-	return out;
-}
-function workersText(n) {
-	return n + (n === 1 ? " worker" : " workers");
-}
-function needsText(n) {
-	return n + (n === 1 ? " needs you" : " need you");
-}
-var FAMILY_OPEN_KEY = "mf_familyopen";
-function loadOpened() {
-	try {
-		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(FAMILY_OPEN_KEY);
-		const v = raw ? JSON.parse(raw) : [];
-		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
-	} catch {
-		return /* @__PURE__ */ new Set();
-	}
-}
-function saveOpened(s) {
-	if (isPopoutWindow()) return;
-	try {
-		localStorage.setItem(FAMILY_OPEN_KEY, JSON.stringify([...s]));
-	} catch {}
-}
-var FAMILY_FOLDED_KEY = "mf_familyfolded";
-function loadSet(key) {
-	try {
-		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(key);
-		const v = raw ? JSON.parse(raw) : [];
-		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
-	} catch {
-		return /* @__PURE__ */ new Set();
-	}
-}
-function saveSet(key, s) {
-	if (isPopoutWindow()) return;
-	try {
-		localStorage.setItem(key, JSON.stringify([...s]));
-	} catch {}
-}
-var useFamilyOpen = create((set, get) => ({
-	opened: loadOpened(),
-	folded: loadSet(FAMILY_FOLDED_KEY),
-	toggle: (parent, workers) => {
-		const { opened, folded } = get();
-		const nowFolded = isFamilyFolded(parent, opened, workers, folded);
-		const o = new Set(opened);
-		const f = new Set(folded);
-		if (nowFolded) {
-			o.add(parent);
-			f.delete(parent);
-		} else {
-			o.delete(parent);
-			if (workers !== void 0) f.add(parent);
-		}
-		saveOpened(o);
-		saveSet(FAMILY_FOLDED_KEY, f);
-		set({
-			opened: o,
-			folded: f
-		});
-	},
-	rename: (from, to) => {
-		const { opened, folded } = get();
-		if (!opened.has(from) && !folded.has(from)) return;
-		const move = (cur) => {
-			if (!cur.has(from)) return cur;
-			const next = new Set(cur);
-			next.delete(from);
-			next.add(to);
-			return next;
-		};
-		const o = move(opened);
-		const f = move(folded);
-		saveOpened(o);
-		if (f !== folded) saveSet(FAMILY_FOLDED_KEY, f);
-		set({
-			opened: o,
-			folded: f
-		});
-	}
-}));
-//#endregion
 //#region src/lib/renameSession.ts
 var VERIFY = "\0verify:";
-var listeners$11 = /* @__PURE__ */ new Set();
+var listeners$10 = /* @__PURE__ */ new Set();
 function onSessionRenamed(fn) {
-	listeners$11.add(fn);
-	return () => listeners$11.delete(fn);
+	listeners$10.add(fn);
+	return () => listeners$10.delete(fn);
 }
 function renameMapKey(m, from, to, opts = {}) {
 	if (m.has(from)) {
@@ -63756,7 +68468,7 @@ function moveSessionTitle(from, to) {
 			parent: r.parent === from ? to : r.parent
 		} : r);
 	});
-	for (const fn of listeners$11) try {
+	for (const fn of listeners$10) try {
 		fn(from, to);
 	} catch {}
 }
@@ -63861,81 +68573,6 @@ function onSessionRenamedEvent(env, replay = false) {
 	pullAliases().catch(() => {});
 }
 //#endregion
-//#region src/components/grid/tearOff.ts
-var useTearDrag = create((set) => ({
-	active: null,
-	set: (active) => set({ active })
-}));
-var NO_TRAIL = {
-	left: false,
-	lastX: null,
-	lastY: null
-};
-function dragEndedOutside(end, win, trail = NO_TRAIL) {
-	if (end.dropEffect !== "none") return null;
-	const zero = !end.screenX && !end.screenY;
-	const x = zero ? trail.lastX : end.screenX;
-	const y = zero ? trail.lastY : end.screenY;
-	const known = x != null && y != null;
-	if (known && (x < win.screenX || y < win.screenY || x >= win.screenX + win.outerWidth || y >= win.screenY + win.outerHeight)) return {
-		x,
-		y
-	};
-	if (zero && trail.left) return known ? {
-		x,
-		y
-	} : {};
-	return null;
-}
-function trackDrag(edge) {
-	if (edge) useTearDrag.getState().set(edge);
-	const trail = {
-		left: false,
-		lastX: null,
-		lastY: null
-	};
-	const at = (ev) => {
-		if (ev.screenX || ev.screenY) {
-			trail.lastX = ev.screenX;
-			trail.lastY = ev.screenY;
-		}
-	};
-	const onDrag = (ev) => at(ev);
-	const onOver = (ev) => {
-		trail.left = false;
-		at(ev);
-	};
-	const onLeave = (ev) => {
-		if (!ev.relatedTarget) trail.left = true;
-	};
-	document.addEventListener("drag", onDrag, true);
-	document.addEventListener("dragover", onOver, true);
-	document.addEventListener("dragleave", onLeave, true);
-	let done = false;
-	return { end(ev) {
-		if (!done) {
-			done = true;
-			if (edge && useTearDrag.getState().active === edge) useTearDrag.getState().set(null);
-			document.removeEventListener("drag", onDrag, true);
-			document.removeEventListener("dragover", onOver, true);
-			document.removeEventListener("dragleave", onLeave, true);
-		}
-		return dragEndedOutside(ev, window, trail);
-	} };
-}
-function tearOffPlacement(pt, grabX, size) {
-	const at = {};
-	if (pt.x != null && pt.y != null) {
-		at.x = Math.round(pt.x - Math.max(0, grabX));
-		at.y = Math.round(pt.y - 12);
-	}
-	if (size && size.width > 0 && size.height > 0) {
-		at.width = Math.round(size.width);
-		at.height = Math.round(size.height);
-	}
-	return at;
-}
-//#endregion
 //#region src/components/grid/TearOffEdge.tsx
 function TearOffEdge() {
 	const active = useTearDrag((s) => s.active);
@@ -63987,7 +68624,7 @@ function TearOffEdge() {
 //#endregion
 //#region src/components/grid/viewTear.ts
 var VIEW_DRAG_MIME = "application/x-mf-view";
-var tear$1 = null;
+var tear = null;
 function viewTearProps(v) {
 	if (!viewPopoutSupported() || isViewPoppedOut(v)) return {};
 	return {
@@ -63998,7 +68635,7 @@ function viewTearProps(v) {
 			ev.dataTransfer.effectAllowed = "move";
 			const r = ev.currentTarget.getBoundingClientRect();
 			const grabX = Math.min(Math.max(0, ev.clientX - r.left), 80);
-			tear$1 = {
+			tear = {
 				v,
 				track: trackDrag({
 					label: VIEW_LABEL[v],
@@ -64008,8 +68645,8 @@ function viewTearProps(v) {
 			};
 		},
 		onDragEnd: (ev) => {
-			const t = tear$1;
-			tear$1 = null;
+			const t = tear;
+			tear = null;
 			if (!t || t.v !== v) return;
 			const out = t.track.end({
 				dropEffect: ev.dataTransfer.dropEffect,
@@ -64768,11 +69405,11 @@ async function fetchList$2() {
 		return null;
 	}
 }
-var bridged$5 = false;
+var bridged$4 = false;
 function bridgeEvents$1() {
 	const ev = typeof window === "undefined" ? void 0 : window.mindflock?.events;
-	if (bridged$5 || !ev) return;
-	bridged$5 = true;
+	if (bridged$4 || !ev) return;
+	bridged$4 = true;
 	ev.subscribe("decisions.changed", (env) => {
 		const cur = queryClient.getQueryData(ONE_LIST_KEY);
 		if (cur) queryClient.setQueryData(ONE_LIST_KEY, withEventCounts(cur, env.data));
@@ -65439,11 +70076,11 @@ async function fetchCards() {
 function refreshReviewCards() {
 	return queryClient.invalidateQueries({ queryKey: REVIEW_KEY });
 }
-var bridged$4 = false;
+var bridged$3 = false;
 function bridgeReviewEvents() {
 	const ev = window.mindflock?.events;
-	if (bridged$4 || !ev) return;
-	bridged$4 = true;
+	if (bridged$3 || !ev) return;
+	bridged$3 = true;
 	ev.subscribe("todo.review", () => void refreshReviewCards());
 	ev.onStatus?.((s) => {
 		if (s === "connected") refreshReviewCards();
@@ -68790,23 +73427,6 @@ function keyHints(face) {
 	return out;
 }
 //#endregion
-//#region src/components/grid/visiblePoll.ts
-function pollWhileVisible(run, ms, doc = typeof document === "undefined" ? void 0 : document) {
-	const tick = () => {
-		if (doc?.hidden) return;
-		run();
-	};
-	const t = setInterval(tick, ms);
-	const onVis = () => {
-		if (!doc?.hidden) run();
-	};
-	doc?.addEventListener("visibilitychange", onVis);
-	return () => {
-		clearInterval(t);
-		doc?.removeEventListener("visibilitychange", onVis);
-	};
-}
-//#endregion
 //#region src/components/AnswerStrip.tsx
 var RETIRED_VARIANT = "rail";
 var ANSWER_RECHECK_MS = 3e3;
@@ -70243,633 +74863,6 @@ function MovedHint({ id, onOpen, className }) {
 	});
 }
 //#endregion
-//#region src/lib/devicesAnywhere.ts
-var ANYWHERE_LABEL = "Reach my computers from anywhere (no Tailscale needed)";
-var ANYWHERE_HINT = "Your computers find each other through a private, encrypted tunnel and your own GitHub (a private repo holds their addresses, encrypted with your computers' key). Nothing to install or sign up for. Tailscale, when it's there, is still used first. New — off by default.";
-var FAR_ADD_LABEL = "It isn't on my network";
-var FAR_ADD_HINT = "For a computer without Tailscale, anywhere: a long one-time code it pastes. Works through this computer's private tunnel.";
-var FAR_TURN_ON_TITLE = "Turn on “Reach my computers from anywhere” here?";
-var FAR_TURN_ON_BODY = "The new computer reaches this one through a private, encrypted tunnel (Cloudflare carries it but can't read it). It stays on afterwards so your computers keep finding each other — turn it off any time under the switch above.";
-var FAR_REACHABLE_LABEL = "Let my computers reach this computer from anywhere";
-var FAR_REACHABLE_HINT = "Turns on “Reach my computers from anywhere” on this computer — needed unless both computers use Tailscale. Leave it ticked unless you know you don't want it.";
-var FAR_CONFIRM_TITLE = "Only join if this code came from your own computer.";
-function farConfirmBody(c, reach) {
-	const parts = [c.text, c.safety_text];
-	if (c.leave_text) parts.push(c.leave_text);
-	if (reach) parts.push("It also turns on remote control and “Reach my computers from anywhere” here.");
-	return parts.filter(Boolean).join(" ");
-}
-function farConfirmLabel(c) {
-	return c.other_group ? "Leave that group and join" : "It's my computer — join";
-}
-function farSafetyLine(inv) {
-	return inv.safety ? "Safety number " + inv.safety + " — the new computer shows the same before it joins." : "";
-}
-function extractDeviceCode(text) {
-	const m = /mfd1:[a-z2-7]+-[a-z2-7]{4}/i.exec(String(text || "").slice(0, 4096));
-	return m ? m[0].toLowerCase() : "";
-}
-function farInviteLine(inv, nowS) {
-	const left = Math.max(0, Math.round(inv.expires_at - nowS));
-	const m = Math.floor(left / 60);
-	const s = String(left % 60).padStart(2, "0");
-	return left > 0 ? `Works once · expires in ${m}:${s}` : "This code expired — make a new one";
-}
-function anywhereLine(st) {
-	if (!st) return "";
-	if (!st.on) return "Off";
-	const n = st.via_tunnel?.length || 0;
-	if (st.state === "on" && n > 0) return `${st.text} · ${n === 1 ? "1 computer" : `${n} computers`} reached this way`;
-	return st.text;
-}
-function anywhereWarn(st) {
-	return !!st && st.on && (st.state === "failed" || st.state === "needs_github");
-}
-function anywherePollMs(st) {
-	if (st && st.on && (st.state === "starting" || st.state === "on" && !st.published_at)) return 2e3;
-	return 15e3;
-}
-//#endregion
-//#region src/lib/fleet.ts
-var CODE_ALPHABET = ["0123456789", "ABCDEFGHJKMNPQRSTVWXYZ"].join("");
-function normalizeCode(s) {
-	return (s || "").toUpperCase().replace(/[\s-]+/g, "").replace(/[IL]/g, "1").replace(/O/g, "0").replace(/U/g, "V");
-}
-function formatCode(s) {
-	const n = normalizeCode(s);
-	return n.length === 8 ? n.slice(0, 4) + "-" + n.slice(4) : n;
-}
-function plausibleCode(s) {
-	const n = normalizeCode(s);
-	return n.length === 8 && [...n].every((ch) => CODE_ALPHABET.includes(ch));
-}
-function fmtCountdown(expiresAt, nowSec = Date.now() / 1e3) {
-	const left = Math.max(0, Math.floor(expiresAt - nowSec));
-	return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-}
-function liveInvite(st, nowSec = Date.now() / 1e3) {
-	const live = (st?.invites || []).filter((i) => i.expires_at > nowSec);
-	return live.length ? live.reduce((a, b) => b.expires_at > a.expires_at ? b : a) : null;
-}
-function memberStatus(m, selfVersion, selfCommit = "") {
-	if (m.self) return "this computer";
-	if (m.error) return m.error;
-	if (!m.reachable) return m.reason || (m.last_seen ? "offline · last seen " + relTime(m.last_seen) : "offline");
-	if (!m.same_fleet) return "hasn't picked up the change yet";
-	if (selfVersion && m.version && m.version !== selfVersion) return "runs " + m.version + " — this one runs " + selfVersion + "; update both to the same version";
-	if (selfCommit && m.commit && m.commit !== selfCommit) return "runs a different build of " + (m.version || "MindFlock") + "; update both to the same release";
-	return "online";
-}
-function cmpVersion(a, b) {
-	const parse = (v) => String(v || "").trim().replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
-	const pa = parse(a);
-	const pb = parse(b);
-	for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-		const d = (pa[i] || 0) - (pb[i] || 0);
-		if (d) return d;
-	}
-	return 0;
-}
-function memberUpdateBlocker(m) {
-	if (m.install === "editable") return "dev checkout — updates come from git there";
-	if (m.install === "other") return "not installed by install.sh — update it there";
-	return "";
-}
-function memberUpdateChips(m, latest) {
-	const chips = [];
-	const blocker = memberUpdateBlocker(m);
-	if (blocker) chips.push({
-		text: blocker,
-		warn: false
-	});
-	else if (latest && m.version && (m.self || m.reachable) && cmpVersion(latest, m.version) > 0) chips.push({
-		text: "v" + latest + " available",
-		warn: true
-	});
-	if (m.shell_version && m.version && cmpVersion(m.version, m.shell_version) > 0) chips.push({
-		text: "desktop app v" + m.shell_version + " updates on its next launch",
-		warn: false
-	});
-	return chips;
-}
-function devicesBehind(members, latest) {
-	if (!latest) return [];
-	return (members || []).filter((m) => (m.self || m.reachable) && !!m.version && cmpVersion(latest, m.version) > 0);
-}
-function updateAllLine(members, latest) {
-	const behind = devicesBehind(members, latest);
-	if (!behind.length) return "";
-	const updatable = behind.filter((m) => !memberUpdateBlocker(m));
-	const n = behind.length;
-	let line = "MindFlock v" + latest + " is out — " + n + " of your computers " + (n === 1 ? "is" : "are") + " behind.";
-	if (updatable.length < n) line += " " + (n - updatable.length) + " can't be updated from here (see " + (n - updatable.length === 1 ? "its row" : "their rows") + ").";
-	return line;
-}
-var ROLLOUT_STEP_WORDS = {
-	queued: "waiting",
-	updating: "updating…",
-	restarting: "restarting…",
-	done: "updated",
-	current: "up to date",
-	skipped: "skipped",
-	failed: "failed",
-	not_started: "not started"
-};
-function rolloutRowText(r) {
-	const name = (r.host || r.key) + (r.self ? " (this computer)" : "");
-	const word = ROLLOUT_STEP_WORDS[r.step] || r.step;
-	return name + ": " + word + (r.detail ? " — " + r.detail : "");
-}
-function rolloutLine(u) {
-	if (!u || u.state === "idle") return "";
-	const v = "v" + (u.version || u.tag.replace(/^v/i, ""));
-	if (u.state === "running") return "Updating your computers to " + v + ", one at a time…";
-	if (u.state === "halted") return "Stopped updating your computers: " + (u.error || "a computer failed") + ".";
-	const skipped = (u.members || []).filter((r) => r.step === "skipped").length;
-	return "Your computers are on " + v + (skipped ? " — " + skipped + " skipped (see below)." : ".");
-}
-function updateToastWanted(data, desktop) {
-	if (!desktop) return true;
-	const behind = (data || {}).behind;
-	return Array.isArray(behind) && behind.length > 0;
-}
-function updateNote(data) {
-	const d = data || {};
-	const latest = String(d.latest || "");
-	if (!latest) return null;
-	const behind = Array.isArray(d.behind) ? d.behind : [];
-	const count = Number(d.count) || behind.length + (d.here ? 1 : 0);
-	const text = String(d.detail || "") || "MindFlock v" + latest + " is out" + (behind.length ? " — " + count + " of your computers are behind" : "");
-	if (behind.length) return {
-		text,
-		screen: "devices",
-		toast: text + " — Update them in Settings → Your computers"
-	};
-	return {
-		text,
-		screen: "advanced",
-		toast: text + " — Update in Settings → Advanced"
-	};
-}
-function candidateBlocker(c) {
-	if (!c.reachable) return c.reason || "offline";
-	if (!c.fleet_proto) return "update MindFlock on " + (c.host || c.device) + " to add it";
-	return "";
-}
-function candidateNote(c) {
-	const bits = [];
-	if (c.version) bits.push(c.version);
-	if (c.in_fleet && !c.same_fleet) bits.push("already one of another set of computers");
-	if (c.has_token) bits.push("paired");
-	return bits.join(" · ");
-}
-function joinLine(j) {
-	if (!j) return "";
-	const host = j.host || j.device;
-	switch (j.state) {
-		case "waiting": return "Waiting for approval on " + host + (j.code ? " — code " + j.code : "");
-		case "joining": return "Joining " + host + "…";
-		case "finishing": return "Joined " + host + ". Finishing setup — reaching it through its private tunnel and bringing over its settings…";
-		case "joined": return "Joined " + host + "." + (j.note ? " " + j.note : "");
-		case "denied": return host + " said no.";
-		case "expired": return "The request to " + host + " expired — ask again.";
-		case "error": return j.error || "Couldn't join " + host + ".";
-		default: return "";
-	}
-}
-function syncDeviceLine(d) {
-	if (d.error) return d.error;
-	if (!d.syncing) return "sync is off there";
-	if (!d.last_sync) return "waiting for the first sync";
-	return "in sync · " + relTime(d.last_sync);
-}
-function syncLabel(path, sync) {
-	const hit = sync?.syncable?.find((s) => s.path === path)?.label;
-	if (hit) return hit;
-	const hash = path.indexOf("#");
-	if (hash > 0) {
-		const base = path.slice(0, hash);
-		const id = path.slice(hash + 1);
-		return (sync?.syncable?.find((s) => s.path === base)?.label || base) + ": " + id;
-	}
-	return path;
-}
-function pinChoices(sync) {
-	const pinned = new Set(sync?.pinned || []);
-	const groups = /* @__PURE__ */ new Map();
-	for (const s of sync?.syncable || []) {
-		if (pinned.has(s.path)) continue;
-		const g = s.group || "Other";
-		if (!groups.has(g)) groups.set(g, []);
-		groups.get(g).push({
-			path: s.path,
-			label: s.label || s.path
-		});
-	}
-	return [...groups].map(([group, items]) => ({
-		group,
-		items
-	}));
-}
-function sentence(s) {
-	return s ? s[0].toUpperCase() + s.slice(1) : s;
-}
-var SYNC_PAUSED_NOTE = "Settings sync paused on this computer — its settings look reset, so nothing was sent. Choose what to keep in Settings → Your computers.";
-function deviceEventNote(event, data) {
-	const d = data || {};
-	const host = String(d.host || d.device || "A computer");
-	const code = String(d.code || "");
-	switch (event) {
-		case "device.join_requested": {
-			const via = d.via ? String(d.via_host || d.via) : "";
-			return {
-				text: String(d.detail || "") || host + " wants to join" + (code ? " · code " + code : ""),
-				cls: "n-warn",
-				toast: host + " wants to join your computers" + (via ? " (asked " + via + ")" : "") + (code ? " — code " + code : "")
-			};
-		}
-		case "device.joined": {
-			const detail = String(d.detail || "");
-			if (d.via) {
-				const via = String(d.via);
-				return {
-					text: /^joined /.test(detail) ? "This computer " + detail : /^added /.test(detail) ? "This computer was " + detail : detail || "This computer joined " + via + "'s computers",
-					cls: "n-done",
-					toast: ""
-				};
-			}
-			return {
-				text: detail || host + " joined your computers",
-				cls: "n-done",
-				toast: host + " joined your computers"
-			};
-		}
-		case "device.removed": return {
-			text: sentence(String(d.detail || "")) || host + " is no longer one of your computers",
-			cls: "n-info",
-			toast: ""
-		};
-		case "device.pair_unfinished": {
-			const text = String(d.detail || "") || "A pairing code was used but the join didn't finish. If that wasn't you, change your computers' key now.";
-			return {
-				text,
-				cls: "n-warn",
-				toast: text
-			};
-		}
-		case "settings.sync_paused": return {
-			text: SYNC_PAUSED_NOTE,
-			cls: "n-warn",
-			toast: SYNC_PAUSED_NOTE
-		};
-		default: return null;
-	}
-}
-function joinSettingsNote(host) {
-	if (!host) return "This computer takes the other computer's shared settings where it has them; your own stay where it has none.";
-	return "This computer takes " + host + "'s shared settings where " + host + " has them; your own stay where it has none.";
-}
-function addPairedNote(host) {
-	return (host || "The other computer") + " takes this computer's shared settings where this one has them; its own stay where this one has none.";
-}
-function joinableCandidates(candidates) {
-	return (candidates || []).filter((c) => !c.member);
-}
-function pasteJoinBody(text, candidates, openFor) {
-	const t = (text || "").trim();
-	if (!t) return {
-		body: null,
-		error: ""
-	};
-	if (!plausibleCode(t)) return {
-		body: { text: t },
-		error: ""
-	};
-	const joinable = joinableCandidates(candidates).filter((c) => !candidateBlocker(c));
-	const device = (openFor && joinable.some((c) => c.device === openFor) ? openFor : "") || (joinable.length === 1 ? joinable[0].device : "");
-	if (device) return {
-		body: {
-			text: t,
-			device
-		},
-		error: ""
-	};
-	return {
-		body: null,
-		error: joinable.length ? "That's just a code — use Enter code next to the computer that showed it, or paste the whole command." : "No other MindFlock can be joined right now — make sure it's running, then Refresh."
-	};
-}
-function admitToast(name, ok, syncError) {
-	const err = typeof syncError === "string" ? syncError.trim() : "";
-	return err ? name + " is one of your computers, but settings sync didn't start here: " + err : ok;
-}
-function tailnetAdvice(host) {
-	return "If " + (host || "it") + " was lost or stolen, also remove it from your tailnet in the Tailscale admin console — that cuts it off everywhere at once, even from computers that are offline now.";
-}
-function removeConfirmText(host) {
-	return host + " stops getting settings sync, sign-in and ticket claims from your other computers: every computer still with you gets a new key (one that's offline right now gets it when it's back). Its own sessions and settings stay on it. " + tailnetAdvice(host);
-}
-var ROTATE_TOKENS_LABEL = "Also replace every computer's access token (do this if it was lost or stolen — your phone will need to scan the QR again)";
-function removedToast$1(host, r, rotateAsked) {
-	const bits = ["Removed " + host];
-	const missed = r?.missed || [];
-	if (missed.length) {
-		const many = missed.length > 1;
-		bits.push(missed.join(", ") + (many ? " were offline — they get" : " was offline — it gets") + " the new key when " + (many ? "they're" : "it's") + " back");
-	}
-	if (rotateAsked) {
-		const failed = r?.rotate_failed || [];
-		if (failed.length) bits.push("couldn't replace the access token on " + failed.join(", ") + " — do it there in Security");
-		else bits.push("access tokens replaced");
-	} else bits.push("access tokens it already has still work");
-	return bits.join(" — ") + ". " + tailnetAdvice(host);
-}
-function clockTime(ts, nowSec = Date.now() / 1e3) {
-	const d = /* @__PURE__ */ new Date(ts * 1e3);
-	const n = /* @__PURE__ */ new Date(nowSec * 1e3);
-	const hm = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
-	if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return hm;
-	return [
-		"Jan",
-		"Feb",
-		"Mar",
-		"Apr",
-		"May",
-		"Jun",
-		"Jul",
-		"Aug",
-		"Sep",
-		"Oct",
-		"Nov",
-		"Dec"
-	][d.getMonth()] + " " + d.getDate() + ", " + hm;
-}
-var REMOVED_SHOWN_S = 1209600;
-function isLeave(r) {
-	return r.left === true || !!r.removed_by && r.removed_by === r.key;
-}
-function removalLines(st, nowSec = Date.now() / 1e3) {
-	const me = st?.self?.key || "";
-	const hostOf = (key, fallback) => key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || st?.removed?.find((r) => r.key === key)?.host || fallback || key;
-	return (st?.removed || []).filter((r) => r && r.key && r.removed_by && r.removed_by !== me && !isLeave(r)).map((r) => ({
-		r,
-		at: Number(r.removed_at ?? r.at ?? 0)
-	})).filter(({ at }) => Number.isFinite(at) && at > 0 && nowSec - at < REMOVED_SHOWN_S).sort((a, b) => b.at - a.at).map(({ r, at }) => {
-		const by = hostOf(r.removed_by, r.removed_by_host);
-		const what = r.key === me ? "this computer" : r.host || r.key;
-		const when = clockTime(at, nowSec);
-		return {
-			key: r.key,
-			text: by + " removed " + what + (when.includes(",") ? " on " : " at ") + when + " — if that wasn't you, remove " + by + " from your tailnet"
-		};
-	});
-}
-function leftLines(st, nowSec = Date.now() / 1e3) {
-	const me = st?.self?.key || "";
-	return (st?.removed || []).filter((r) => r && r.key && r.key !== me && isLeave(r)).map((r) => ({
-		r,
-		at: Number(r.removed_at ?? r.at ?? 0)
-	})).filter(({ at }) => Number.isFinite(at) && at > 0 && nowSec - at < REMOVED_SHOWN_S).sort((a, b) => b.at - a.at).map(({ r, at }) => {
-		const when = clockTime(at, nowSec);
-		return {
-			key: r.key,
-			text: (r.host || r.key) + " left your computers" + (when.includes(",") ? " on " : " at ") + when
-		};
-	});
-}
-function readmittedLines(st) {
-	const me = st?.self?.key || "";
-	const hostOf = (key, fallback) => key === me ? "this computer" : st?.members?.find((m) => m.key === key)?.host || fallback || key;
-	return (st?.readmitted_elsewhere || []).filter((r) => r && r.key).map((r) => {
-		const host = r.host || r.key;
-		const by = r.by ? hostOf(r.by, r.by_host) : "another of your computers";
-		return {
-			key: r.key,
-			host,
-			text: host + " was added back on " + by + ", but it's still removed on this computer — it gets no settings sync, sign-in or ticket claims from here until you allow it."
-		};
-	});
-}
-function keyConflicts(members) {
-	return (members || []).filter((m) => !m.self && (m.key_conflict === true || /different key for your (devices|computers)/i.test(m.error || "")));
-}
-function rotatedToast(r) {
-	const rekeyed = r?.rekeyed || r?.fleet?.rekeyed || [];
-	const missed = r?.missed || r?.fleet?.missed || [];
-	const rotated = r?.rotated || r?.fleet?.rotated;
-	const failed = r?.rotate_failed || r?.fleet?.rotate_failed || [];
-	const bits = ["Access token regenerated — scan the QR again on your phone; other browsers sign in again"];
-	if (rekeyed.length) bits.push("new key sent to " + rekeyed.join(", "));
-	if (missed.length) bits.push(missed.join(", ") + (missed.length > 1 ? " get" : " gets") + " the new key when back online");
-	if (rotated) {
-		if (rotated.length) bits.push("access token replaced on " + rotated.join(", "));
-		const byHand = [...failed, ...missed.filter((k) => !failed.includes(k))];
-		if (byHand.length) bits.push("regenerate the access token on " + byHand.join(", ") + " too (Security there) — " + (byHand.length > 1 ? "theirs still work" : "its old one still works"));
-	}
-	if (r?.fleet_error) bits.push(r.fleet_error);
-	return bits.join(" · ");
-}
-var SYNC_RESUME = {
-	theirs: {
-		keep: "theirs",
-		label: "Use my other computers' settings"
-	},
-	mine: {
-		keep: "mine",
-		label: "Keep this computer's"
-	}
-};
-function automationLine(members) {
-	if ((members || []).length < 2) return null;
-	const known = members.filter((m) => typeof m.automation === "boolean");
-	if (!known.length) return null;
-	const on = known.filter((m) => m.automation);
-	const runner = on.length === 1 ? on[0] : null;
-	const here = !!runner?.self;
-	if (here) return {
-		runner,
-		here,
-		text: "This computer runs PR review and issue handling for all your computers. To move them, choose Run here in Settings → Your computers on the computer that should run them.",
-		canMove: false
-	};
-	if (runner) return {
-		runner,
-		here,
-		text: (runner.host || runner.key) + " runs PR review and issue handling for all your computers — your repos and ticket sources are shared, but only one computer reviews PRs and picks up issues.",
-		canMove: true
-	};
-	return {
-		runner: null,
-		here: false,
-		text: automationHint(members),
-		canMove: true
-	};
-}
-function automationHint(members) {
-	const known = members.filter((m) => typeof m.automation === "boolean");
-	if (known.length < 2) return "";
-	const on = known.filter((m) => m.automation);
-	if (on.length === 1) return "";
-	if (!on.length) return "None of your computers runs PR review and issue handling — choose Run here on the one that should.";
-	return on.map((m) => m.host || m.key).join(" and ") + " all run PR review and issue handling, so the same PRs get reviewed more than once — choose Run here on the one that should keep it.";
-}
-function unpinReplaces(path, sync) {
-	const hash = path.indexOf("#");
-	if (hash <= 0 || path.slice(0, hash) !== "ticketing.sources") return "";
-	const id = path.slice(hash + 1);
-	const from = sync?.joined_from || "";
-	const leader = sync?.separate?.[path] || (from ? sync?.devices?.find((d) => d.key === from)?.label || from : "");
-	return "This replaces this computer's “" + id + "” (and its token) with " + (leader ? leader + "'s" : "the one your other computers have under that id") + ". To keep both, give one of them a different id in Settings → Tickets instead.";
-}
-function routeCode(text) {
-	const t = (text || "").trim().slice(0, 4096);
-	const peer = extractPeerCode(t);
-	if (peer) return {
-		kind: "peer",
-		code: peer,
-		device: ""
-	};
-	const far = extractDeviceCode(t);
-	if (far) return {
-		kind: "anywhere",
-		code: far,
-		device: ""
-	};
-	let tokens = t.split(/\s+/).filter(Boolean);
-	if (tokens.slice(0, 3).map((x) => x.toLowerCase()).join(" ") === "mindflock devices join") tokens = tokens.slice(3);
-	if (tokens.length >= 2 && /^[a-z0-9][a-z0-9-]{0,62}$/.test(tokens[0].toLowerCase())) {
-		const rest = tokens.slice(1).join("");
-		if (plausibleCode(rest)) return {
-			kind: "device",
-			code: formatCode(rest),
-			device: tokens[0].toLowerCase()
-		};
-	}
-	const bare = tokens.join("");
-	if (plausibleCode(bare)) return {
-		kind: "device",
-		code: formatCode(bare),
-		device: ""
-	};
-	return {
-		kind: "",
-		code: "",
-		device: ""
-	};
-}
-var BIND_ALL_WHY = {
-	all: "you asked for every interface",
-	unbindable: "Tailscale's addresses can't be bound here",
-	"no-tailnet": "Tailscale wasn't running when it started"
-};
-function thisDeviceLine(st) {
-	if (st.listening === void 0 || st.listening === "") return "";
-	const name = st.self.host || st.self.key;
-	const port = st.self.port || 8765;
-	const where = st.self.ip ? st.self.ip + ":" + port : "port " + port;
-	if (st.self_reachable === false) return name + " only listens on this computer (127.0.0.1) — your other computers and your phone can't reach it.";
-	const gate = " · access gate " + (st.gate_on ? "on" : "off");
-	const why = BIND_ALL_WHY[st.bind || ""];
-	if (why) return name + " listens on every interface (port " + port + ", " + why + ") — your LAN can reach it too, not only your tailnet" + gate;
-	return name + " listens on your tailnet (" + where + ")" + gate;
-}
-var MAKE_REACHABLE_TEXT = "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other computers and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
-function matchText(match) {
-	if (!match) return "";
-	const bits = [];
-	if (match.reachable) bits.push("reachable on Tailscale");
-	if (match.shared_link) bits.push("phone link “" + match.shared_link + "”");
-	return bits.length ? "Match your other computers: " + bits.join(" + ") : "";
-}
-function phoneLinkLine(pl) {
-	if (!pl || !pl.name) return null;
-	const hosting = pl.hosts.filter((h) => h.state === "hosting").map((h) => h.host || h.key);
-	const waiting = pl.hosts.filter((h) => h.state === "waiting").map((h) => (h.host || h.key) + " awaiting approval");
-	const off = pl.hosts.filter((h) => h.state === "off").map((h) => (h.host || h.key) + " not hosting");
-	const unknown = pl.hosts.filter((h) => h.state === "unknown").map((h) => (h.host || h.key) + " ?");
-	const parts = [
-		hosting.length ? "hosted by " + hosting.join(", ") : "no computer hosts it yet",
-		...waiting,
-		...off,
-		...unknown
-	];
-	const self = pl.hosts.find((h) => h.self);
-	return {
-		text: "Phone link “" + pl.name + "”: " + parts.join(" · "),
-		hostHere: !!self && self.state === "off"
-	};
-}
-function admitLine(a) {
-	if (a.state === "finishing") {
-		const n = a.host || a.device;
-		return n + " joined. It can reach this computer already; this one reaches " + n + " once it saves its address — that needs GitHub sign-in on " + n + " (settings sync usually brings it; if not: Settings → GitHub there).";
-	}
-	if (a.state !== "unreachable_joiner") return "";
-	const h = a.host || a.device;
-	return "Joined, but " + h + " isn't reachable from here" + (a.reason ? " — " + a.reason : "") + ". On " + h + ": Settings → Your computers → Make reachable.";
-}
-function joinedToast(j) {
-	const host = j.host || j.device;
-	if (j.note) return {
-		text: "Joined " + host + ". " + j.note,
-		offerReach: false
-	};
-	if (j.self_reachable === false) return {
-		text: "Joined " + host + " — but your other computers can't reach this one yet. Click to make it reachable.",
-		offerReach: true
-	};
-	return {
-		text: "Joined " + host + " — your settings now follow your other computers",
-		offerReach: false
-	};
-}
-function requestNote(r) {
-	const who = r.host || r.device;
-	const asked = r.via ? " It asked " + (r.via_host || r.via) + "; approving here answers there." : "";
-	return "Check the same code shows on " + who + "." + asked;
-}
-function sidebarDeviceNote(d, sessions) {
-	if (!d.reachable) return {
-		note: "MindFlock not reachable on that computer",
-		action: null
-	};
-	if (!d.member && (d.fleet_proto || 0) >= 1) return {
-		note: "Not one of your computers yet" + (!d.remote_control ? " — joining turns remote control on" : ""),
-		action: "add"
-	};
-	if (!d.remote_control) return {
-		note: "remote control is off on that computer",
-		action: null
-	};
-	if (d.needs_token) return {
-		note: "needs that computer's access token",
-		action: "connect"
-	};
-	if (d.error) return {
-		note: String(d.error),
-		action: null
-	};
-	if (d.connected && sessions === 0) return {
-		note: "no sessions",
-		action: null
-	};
-	return {
-		note: "",
-		action: null
-	};
-}
-function approvableRequest(event, data) {
-	if (event !== "device.join_requested" || !data) return null;
-	const id = String(data.id || "");
-	if (!/^[0-9a-f]{16}$/.test(id)) return null;
-	return {
-		id,
-		via: String(data.via || ""),
-		code: String(data.code || ""),
-		host: String(data.host || data.device || "A computer")
-	};
-}
-//#endregion
 //#region src/lib/whatsNew.ts
 function parseVersion(raw) {
 	const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec((raw || "").trim());
@@ -71069,12 +75062,12 @@ function whatsNewCovers(releases, to, from) {
 //#region src/lib/updateRestart.ts
 var EXPECT_MAX_MS = 27e5;
 var BACK_WAIT_MS = 18e4;
-var POLL_MS$5 = 2e3;
+var POLL_MS$4 = 2e3;
 var expected = null;
 var dropped = false;
-var listeners$10 = /* @__PURE__ */ new Set();
+var listeners$9 = /* @__PURE__ */ new Set();
 function emit$2() {
-	for (const l of listeners$10) l();
+	for (const l of listeners$9) l();
 }
 function expectUpdateRestart(version, since = Date.now()) {
 	const v = String(version || "").replace(/^v/i, "");
@@ -71096,12 +75089,12 @@ function clearUpdateRestart() {
 function updateRestartExpected(now = Date.now()) {
 	return expected && now - expected.since <= EXPECT_MAX_MS ? expected : null;
 }
-function subscribe$3(l) {
-	listeners$10.add(l);
-	return () => listeners$10.delete(l);
+function subscribe$2(l) {
+	listeners$9.add(l);
+	return () => listeners$9.delete(l);
 }
 function useUpdateRestart() {
-	return (0, import_react.useSyncExternalStore)(subscribe$3, () => updateRestartExpected(), () => null);
+	return (0, import_react.useSyncExternalStore)(subscribe$2, () => updateRestartExpected(), () => null);
 }
 var poll$1 = null;
 function stopPoll() {
@@ -71128,7 +75121,7 @@ function watchForNewBuild() {
 		if (restartLanded(c)) return reload();
 		if (c.state === "failed" || c.state === "rolled_back") return clearUpdateRestart();
 		stopPoll();
-	}, POLL_MS$5);
+	}, POLL_MS$4);
 }
 function installUpdateRecovery(ev) {
 	return ev.onStatus((s) => {
@@ -71214,7 +75207,7 @@ function followOldServerRun() {
 			clearUpdateRestart();
 			toast(runFailText(st), { error: true });
 		}
-	}, POLL_MS$5);
+	}, POLL_MS$4);
 }
 //#endregion
 //#region src/lib/whatMoved.ts
@@ -71290,7 +75283,7 @@ function movedIsTheNews(updatedFrom0x, entries) {
 	return updatedFrom0x && entries.every((r) => compareVersions(r.version, NOTES_AFTER_MOVED) < 0);
 }
 function movedMayOpen(q) {
-	return q.listLoaded && !q.questionUp && !q.otherOpen && !q.whatsNewOpen && !q.deciding;
+	return q.quiet !== false && q.listLoaded && !q.questionUp && !q.otherOpen && !q.whatsNewOpen && !q.deciding;
 }
 var REMOVED_ACTION = { steer: {
 	name: "Steer",
@@ -72036,58 +76029,6 @@ function openWhatsNew() {
 	useWhatsNew.getState().open(entries);
 }
 //#endregion
-//#region src/lib/deviceActions.ts
-var DEVICES_FOCUS_EVENT = "mf-devices-focus";
-var pending$2 = null;
-function takePendingDevicesFocus() {
-	const p = pending$2;
-	pending$2 = null;
-	return p;
-}
-function openDevicesFor(focus = {}) {
-	pending$2 = focus;
-	openSettings("devices");
-	document.dispatchEvent(new CustomEvent(DEVICES_FOCUS_EVENT, { detail: focus }));
-}
-async function joinPeerInvite(code) {
-	toast("Joining…", { duration: 4e3 });
-	try {
-		const link = await joinPeerCode(code);
-		toast((link.reconnected ? "Reconnected to " : "Paired with ") + (link.peer_name || "your peer") + (link.sas ? " — compare the safety number " + link.sas + " with them" : ""), { duration: 1e4 });
-		openSettings(PEER_SCREEN);
-		return true;
-	} catch (e) {
-		toast(e instanceof Error ? e.message : String(e), { duration: 8e3 });
-		openJoinWithCode(code);
-		return false;
-	}
-}
-function routePastedCode(text) {
-	const r = routeCode(text);
-	if (r.kind === "peer") {
-		joinPeerInvite(r.code);
-		return "peer";
-	}
-	if (r.kind === "device" || r.kind === "anywhere") {
-		openDevicesFor({ paste: text.trim() });
-		return "device";
-	}
-	return "";
-}
-async function approveJoinRequest(r) {
-	try {
-		const res = await api("/api/fleet/requests/" + encodeURIComponent(r.id) + "/approve", { json: {
-			via: r.via || "",
-			code: r.code || ""
-		} });
-		toast((r.host || "The computer") + " is joining your computers" + (res?.sync_error ? " — but settings sync didn't start here: " + res.sync_error : ""), { duration: 6e3 });
-		return true;
-	} catch (e) {
-		toast(e instanceof Error ? e.message : String(e), { duration: 6e3 });
-		return false;
-	}
-}
-//#endregion
 //#region src/lib/peerSessions.ts
 function isPeerRow(i) {
 	return !!i && !!i.remote_peer;
@@ -72597,7 +76538,7 @@ function quietToastFor(event, d) {
 function moveBack(id, done) {
 	return moveWithAsk((ok) => placementApi.undo(id, ok), done, "Couldn't move it back: ");
 }
-async function bringBack$1(undo) {
+async function bringBack(undo) {
 	for (const u of undo) if (u?.id) await moveBack(String(u.id), "Bringing " + (u.title || "it") + " back…");
 }
 function quietBellRow(env) {
@@ -72623,7 +76564,7 @@ function quietBellRow(env) {
 			};
 			if (undo.some((u) => u?.id)) row.action = {
 				label: "Bring it back",
-				run: () => void bringBack$1(undo)
+				run: () => void bringBack(undo)
 			};
 			return row;
 		}
@@ -74457,7 +78398,7 @@ function pushFailedNote(session, data) {
 var BIRD_TITLE = "Your first bird is flying";
 var GOT_IT = "Got it";
 var SHOW_ME_AROUND = "Show me around (1 min)";
-var ONLY_TOUR = "This is the only tour. Every page has “About this page” at the right end of the lower bar.";
+var ONLY_TOUR = "Help › Show me around starts this tour again. Every page has “About this page” at the right end of the lower bar.";
 var SHOW_WELCOME_AGAIN = "Show the welcome again";
 function landingLine(agent, title) {
 	return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
@@ -74466,6 +78407,7 @@ var NO_SESSION_LINE = FIRST_RUN_WELCOME_LINE + " Needs you tells you when it wan
 var useWelcomeAbout = create(() => ({ about: null }));
 function showWelcome(about) {
 	useWelcomeAbout.setState({ about: about ?? null });
+	if (about) setPending(about);
 	const ui = useUi.getState();
 	if (ui.coachTour) ui.closeCoachTour();
 	ui.openTour();
@@ -74489,6 +78431,30 @@ function settleWhatsNewForNewcomer(running) {
 	saveSeen(seen);
 	useWhatsNew.setState({ seen });
 }
+var PENDING_KEY = "mf_welcome_pending";
+function setPending(about) {
+	try {
+		localStorage.setItem(PENDING_KEY, JSON.stringify(about));
+	} catch {}
+}
+function pendingWelcome() {
+	try {
+		const raw = localStorage.getItem(PENDING_KEY);
+		if (!raw) return null;
+		const v = JSON.parse(raw);
+		return typeof v?.agent === "string" && typeof v?.title === "string" ? {
+			agent: v.agent,
+			title: v.title
+		} : null;
+	} catch {
+		return null;
+	}
+}
+function clearPending() {
+	try {
+		localStorage.removeItem(PENDING_KEY);
+	} catch {}
+}
 function useSeenOnClose() {
 	const open = useUi((s) => s.tourOpen);
 	const [wasOpen, setWasOpen] = (0, import_react.useState)(false);
@@ -74496,12 +78462,25 @@ function useSeenOnClose() {
 		if (open) setWasOpen(true);
 		else if (wasOpen) {
 			setWasOpen(false);
+			clearPending();
 			useUi.getState().markWelcomeTourSeen();
 		}
 	}, [open, wasOpen]);
 }
+function useBackUnanswered() {
+	(0, import_react.useEffect)(() => {
+		const about = pendingWelcome();
+		if (!about) return;
+		if (useUi.getState().welcomeTourSeen) {
+			clearPending();
+			return;
+		}
+		if (!useUi.getState().tourOpen) showWelcome(about);
+	}, []);
+}
 function WelcomeTour() {
 	useSeenOnClose();
+	useBackUnanswered();
 	if (!useUi((s) => s.tourOpen)) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LiveWelcomeCard, {});
 }
@@ -76076,6 +80055,7 @@ function useAutoWhatsNew() {
 	const [pulled, setPulled] = (0, import_react.useState)(false);
 	const [pending, setPending] = (0, import_react.useState)(null);
 	const decided = (0, import_react.useRef)(false);
+	const [typingTick, setTypingTick] = (0, import_react.useState)(0);
 	(0, import_react.useEffect)(() => {
 		let live = true;
 		firstPrefsPull.then(() => live && setPulled(true));
@@ -76157,9 +80137,15 @@ function useAutoWhatsNew() {
 			whatsNew: "due",
 			askOpen: dialog === "ask",
 			askWaiting: false,
-			otherOpen: touring || deciding || !!dialog && dialog !== "ask",
+			otherOpen: touring || deciding || !!dialog && dialog !== "ask" || !quietMoment(false),
 			sinceLoadMs: 0
-		}) !== "whats-new") return;
+		}) !== "whats-new") {
+			if (!quietMoment(false)) {
+				const t = window.setTimeout(() => setTypingTick((n) => n + 1), 2e3);
+				return () => window.clearTimeout(t);
+			}
+			return;
+		}
 		st.open(pending);
 		useWhatsNew.setState({ auto: "done" });
 		setPending(null);
@@ -76167,7 +80153,8 @@ function useAutoWhatsNew() {
 		pending,
 		touring,
 		deciding,
-		dialog
+		dialog,
+		typingTick
 	]);
 }
 function FeatureRow({ f }) {
@@ -76319,12 +80306,12 @@ function pickDraft(drafts, want) {
 	}
 	return drafts[0] || null;
 }
-var bridged$3 = false;
+var bridged$2 = false;
 function bridgeFeedbackEvents() {
-	if (bridged$3) return;
+	if (bridged$2) return;
 	const ev = typeof window !== "undefined" ? window.mindflock?.events : void 0;
 	if (!ev) return;
-	bridged$3 = true;
+	bridged$2 = true;
 	ev.subscribe("feedback.draft", (env) => {
 		const d = env.data || {};
 		if (useFeedbackUi.getState().open) return;
@@ -78366,7 +82353,7 @@ function slowLevel(prev, level, dtMs) {
 }
 var HEARING_HOLD_MS = 700;
 var STALE_MS = 250;
-var POLL_MS$4 = 85;
+var POLL_MS$3 = 85;
 function noiseFloor(floor, rms) {
 	return floor === 0 ? rms : Math.min(rms, floor * 1.05 + .001);
 }
@@ -78420,7 +82407,7 @@ function paint() {
 function frame(t) {
 	raf = 0;
 	const now = Date.now();
-	if (poll && now - lastPoll >= POLL_MS$4) {
+	if (poll && now - lastPoll >= POLL_MS$3) {
 		lastPoll = now;
 		meterFeed(poll(), now);
 	}
@@ -78673,7 +82660,7 @@ function wordsFrom(raw, fallback) {
 var defaults = BUILTIN_VOICE_WORDS;
 var current$2 = BUILTIN_VOICE_WORDS;
 var version = 0;
-var listeners$9 = /* @__PURE__ */ new Set();
+var listeners$8 = /* @__PURE__ */ new Set();
 function voiceWords() {
 	return current$2;
 }
@@ -78687,11 +82674,11 @@ function setVoiceWords(words, wordsDefault) {
 	defaults = d;
 	current$2 = w;
 	version++;
-	for (const fn of [...listeners$9]) fn(w);
+	for (const fn of [...listeners$8]) fn(w);
 }
 function onVoiceWords(fn) {
-	listeners$9.add(fn);
-	return () => void listeners$9.delete(fn);
+	listeners$8.add(fn);
+	return () => void listeners$8.delete(fn);
 }
 function applyVoiceView(j) {
 	const v = j && typeof j === "object" ? j : {};
@@ -82359,7 +86346,7 @@ var ROUTE_KINDS = /* @__PURE__ */ new Set([
 	"commands",
 	"assistant"
 ]);
-var PENDING_MS$2 = 3e4;
+var PENDING_MS$1 = 3e4;
 var PendingChoice = class {
 	now;
 	held = null;
@@ -82367,7 +86354,7 @@ var PendingChoice = class {
 		this.now = now;
 	}
 	take() {
-		if (this.held && this.now() - this.held.at > PENDING_MS$2) this.held = null;
+		if (this.held && this.now() - this.held.at > PENDING_MS$1) this.held = null;
 		return this.held ? this.held.data : null;
 	}
 	keep(r) {
@@ -85584,7 +89571,7 @@ var micState = {
 	caption: "",
 	unsure: ""
 };
-var listeners$8 = /* @__PURE__ */ new Set();
+var listeners$7 = /* @__PURE__ */ new Set();
 function publishMicState(patch) {
 	const next = {
 		...micState,
@@ -85592,15 +89579,15 @@ function publishMicState(patch) {
 	};
 	if (next.listening === micState.listening && next.title === micState.title && next.caption === micState.caption && next.unsure === micState.unsure) return;
 	micState = next;
-	listeners$8.forEach((l) => l());
+	listeners$7.forEach((l) => l());
 }
 function getMicState() {
 	return micState;
 }
 function subscribeMicState(cb) {
-	listeners$8.add(cb);
+	listeners$7.add(cb);
 	return () => {
-		listeners$8.delete(cb);
+		listeners$7.delete(cb);
 	};
 }
 //#endregion
@@ -87618,248 +91605,6 @@ function TopBarMic() {
 	] });
 }
 //#endregion
-//#region src/components/ui/toastRoom.ts
-var ANSWER_BUTTONS = ".dc-yes, .dc-no, .dcc-yes, .dcc-no, .corner-yes, .corner-no";
-var ROOM = 8;
-function touches(zone, b) {
-	return b.right > b.left && b.bottom > b.top && b.left < zone.right + ROOM && b.right > zone.left - ROOM && b.top < zone.bottom + ROOM && b.bottom > zone.top - ROOM;
-}
-function toastRoom(toasts, buttons, viewH) {
-	if (!toasts.length) return null;
-	const hit = buttons.filter((b) => toasts.some((t) => touches(t, b)));
-	if (!hit.length) return null;
-	const top = Math.min(...toasts.map((t) => t.top));
-	const bottom = Math.max(...toasts.map((t) => t.bottom));
-	const above = Math.min(...hit.map((b) => b.top)) - ROOM;
-	const lifted = (t) => ({
-		left: t.left,
-		right: t.right,
-		top: t.top - (bottom - above),
-		bottom: t.bottom - (bottom - above)
-	});
-	if (above - (bottom - top) < ROOM || buttons.some((b) => toasts.some((t) => touches(lifted(t), b)))) return "top";
-	return Math.round(viewH - above);
-}
-//#endregion
-//#region src/components/ui/Toast.tsx
-var TOAST_MAX = 3;
-var TOAST_MS = 4e3;
-var TOAST_ACTION_MS = 8e3;
-function placeToast(shown, item, max = TOAST_MAX) {
-	if (shown.length < max) return {
-		shown: [...shown, item],
-		folded: null
-	};
-	return {
-		shown: [...shown],
-		folded: item
-	};
-}
-function toastDuration(item) {
-	return item.duration ?? (item.action ? TOAST_ACTION_MS : TOAST_MS);
-}
-function createToastStore(max = TOAST_MAX) {
-	let shown = [];
-	let folded = [];
-	let seq = 0;
-	const listeners = /* @__PURE__ */ new Set();
-	const foldListeners = /* @__PURE__ */ new Set();
-	const emit = () => listeners.forEach((fn) => fn());
-	return {
-		show(input) {
-			const item = {
-				...input,
-				id: input.id ?? "toast-" + ++seq
-			};
-			if (shown.some((t) => t.id === item.id)) {
-				shown = shown.map((t) => t.id === item.id ? item : t);
-				emit();
-				return item.id;
-			}
-			const next = placeToast(shown, item, max);
-			shown = next.shown;
-			if (next.folded) {
-				folded = [...folded, next.folded];
-				foldListeners.forEach((fn) => fn(next.folded));
-			}
-			emit();
-			return item.id;
-		},
-		dismiss(id) {
-			if (!shown.some((t) => t.id === id)) return;
-			shown = shown.filter((t) => t.id !== id);
-			emit();
-		},
-		shown: () => shown,
-		folded: () => folded,
-		onFold(fn) {
-			foldListeners.add(fn);
-			return () => foldListeners.delete(fn);
-		},
-		clearFolded() {
-			if (!folded.length) return;
-			folded = [];
-			emit();
-		},
-		subscribe(fn) {
-			listeners.add(fn);
-			return () => listeners.delete(fn);
-		}
-	};
-}
-var toastStore = createToastStore();
-function useToasts(store = toastStore) {
-	return {
-		shown: (0, import_react.useSyncExternalStore)(store.subscribe, store.shown, store.shown),
-		folded: (0, import_react.useSyncExternalStore)(store.subscribe, store.folded, store.folded)
-	};
-}
-function Toast({ item, onDismiss }) {
-	const ms = toastDuration(item);
-	const left = (0, import_react.useRef)(ms);
-	const since = (0, import_react.useRef)(0);
-	const timer = (0, import_react.useRef)(null);
-	const held = (0, import_react.useRef)({
-		pointer: false,
-		focus: false
-	});
-	const dismiss = (0, import_react.useRef)(onDismiss);
-	dismiss.current = onDismiss;
-	const stop = () => {
-		if (timer.current) clearTimeout(timer.current);
-		timer.current = null;
-	};
-	const start = () => {
-		stop();
-		since.current = Date.now();
-		timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
-	};
-	const hold = (what, on) => {
-		const was = held.current.pointer || held.current.focus;
-		held.current[what] = on;
-		const now = held.current.pointer || held.current.focus;
-		if (now && !was) {
-			left.current -= Date.now() - since.current;
-			stop();
-		} else if (!now && was) start();
-	};
-	(0, import_react.useEffect)(() => {
-		left.current = ms;
-		start();
-		return stop;
-	}, [item]);
-	const alert = item.icon === "st-failed" || item.icon === "st-offline";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ui-toast" + (item.action ? " has-action" : ""),
-		role: alert ? "alert" : "status",
-		onPointerEnter: () => hold("pointer", true),
-		onPointerLeave: () => hold("pointer", false),
-		onFocus: () => hold("focus", true),
-		onBlur: (e) => {
-			if (!e.currentTarget.contains(e.relatedTarget)) hold("focus", false);
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: item.icon ?? "check",
-				size: 16,
-				className: "ui-toast-icon"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
-				className: "ui-toast-title",
-				children: item.title
-			}),
-			item.action ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				variant: "ghost",
-				size: "sm",
-				className: "ui-toast-action",
-				"aria-label": item.action.label + ": " + item.title,
-				onClick: () => {
-					item.action.onRun();
-					onDismiss();
-				},
-				children: item.action.label
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "ui-toast-x",
-				"aria-label": "Dismiss",
-				title: "Dismiss",
-				onClick: onDismiss,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: "x",
-					size: 12
-				})
-			}),
-			item.message ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ui-toast-msg",
-				children: item.message
-			}) : null,
-			item.action ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ui-toast-timer",
-				"aria-hidden": "true",
-				style: { animationDuration: ms + "ms" }
-			}) : null
-		]
-	});
-}
-var ROOM_LOOK_MS = 100;
-var useBeforePaint$1 = typeof window === "undefined" ? import_react.useEffect : import_react.useLayoutEffect;
-function useToastRoom(ref, count) {
-	useBeforePaint$1(() => {
-		const el = ref.current;
-		if (!el) return;
-		const place = () => {
-			const answers = document.querySelectorAll(ANSWER_BUTTONS);
-			if (el.style.top || el.style.bottom) {
-				el.style.top = "";
-				el.style.bottom = "";
-			}
-			if (!el.childElementCount || !answers.length) return;
-			const at = toastRoom(Array.from(el.children).map((c) => c.getBoundingClientRect()), Array.from(answers).map((b) => b.getBoundingClientRect()), window.innerHeight);
-			if (at === "top") {
-				el.style.top = "var(--s3)";
-				el.style.bottom = "auto";
-			} else if (at !== null) el.style.bottom = at + "px";
-		};
-		place();
-		if (!count) return;
-		const iv = window.setInterval(place, ROOM_LOOK_MS);
-		const seen = new MutationObserver(place);
-		seen.observe(document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: [
-				"class",
-				"hidden",
-				"data-size",
-				"data-place"
-			]
-		});
-		window.addEventListener("resize", place);
-		return () => {
-			window.clearInterval(iv);
-			seen.disconnect();
-			window.removeEventListener("resize", place);
-		};
-	});
-}
-function ToastStack({ store = toastStore }) {
-	const { shown } = useToasts(store);
-	const ref = (0, import_react.useRef)(null);
-	useToastRoom(ref, shown.length);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		ref,
-		className: "ui-toasts",
-		role: "region",
-		"aria-label": "Notices",
-		children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toast, {
-			item: t,
-			onDismiss: () => store.dismiss(t.id)
-		}, t.id))
-	});
-}
-//#endregion
 //#region src/lib/toastLook.ts
 function splitLine(msg) {
 	const text = String(msg || "");
@@ -88639,7 +92384,7 @@ var arr = (v) => Array.isArray(v) ? v : [];
 var num$2 = (v, d = 0) => typeof v === "number" && isFinite(v) ? v : d;
 var str = (v, d = "") => typeof v === "string" ? v : v == null ? d : String(v);
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var enc$1 = encodeURIComponent;
+var enc = encodeURIComponent;
 function normSym(v) {
 	const o = obj(v);
 	return {
@@ -88695,10 +92440,10 @@ function normFileView(v) {
 	};
 }
 async function fetchFileView(title, path) {
-	return normFileView(await instApi(title, "/code-map/file?path=" + enc$1(path)));
+	return normFileView(await instApi(title, "/code-map/file?path=" + enc(path)));
 }
 async function searchCode(title, q) {
-	return arr(obj(await instApi(title, "/code-map/search?q=" + enc$1(q))).items).map((v) => {
+	return arr(obj(await instApi(title, "/code-map/search?q=" + enc(q))).items).map((v) => {
 		const o = obj(v);
 		return {
 			path: str(o.path),
@@ -88710,7 +92455,7 @@ async function searchCode(title, q) {
 	});
 }
 function fetchSnapshot(title, fp) {
-	return instApi(title, "/code-map" + (fp ? "?fp=" + enc$1(fp) : ""));
+	return instApi(title, "/code-map" + (fp ? "?fp=" + enc(fp) : ""));
 }
 function fetchLive(title, since) {
 	return instApi(title, "/code-map/live?since=" + since);
@@ -88734,10 +92479,10 @@ function previewZone(title, pattern, kind) {
 	} });
 }
 function removeZone(title, id) {
-	return instApi(title, "/red-zones/" + enc$1(id), { method: "DELETE" });
+	return instApi(title, "/red-zones/" + enc(id), { method: "DELETE" });
 }
 function waiveZone(title, id, waived) {
-	return instApi(title, "/red-zones/" + enc$1(id) + "/waive", { json: { waived } });
+	return instApi(title, "/red-zones/" + enc(id) + "/waive", { json: { waived } });
 }
 function allowPath(title, path) {
 	return instApi(title, "/red-zones/allow", { json: { path } });
@@ -88756,7 +92501,7 @@ function normCompanions(v) {
 	};
 }
 async function fetchCompanions(repoId) {
-	return normCompanions(await api("/api/red-zones/companions?repo_id=" + enc$1(repoId)));
+	return normCompanions(await api("/api/red-zones/companions?repo_id=" + enc(repoId)));
 }
 async function saveCompanions(repoId, companions, label = "") {
 	return normCompanions(await api("/api/red-zones/companions", {
@@ -89019,7 +92764,7 @@ function redZoneToast(env, name) {
 }
 function EventToasts() {
 	(0, import_react.useEffect)(() => installToastLook(), []);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [isPopoutWindow() ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MainWindowToasts, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToastStack, {})] });
+	return isPopoutWindow() ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MainWindowToasts, {});
 }
 function MainWindowToasts() {
 	useTitleBadge();
@@ -89928,9 +93673,9 @@ function searchRows(q, res, busy) {
 	}));
 }
 var current$1 = null;
-var listeners$7 = /* @__PURE__ */ new Set();
+var listeners$6 = /* @__PURE__ */ new Set();
 function emit$1() {
-	for (const l of listeners$7) l();
+	for (const l of listeners$6) l();
 }
 var CONTINUE_LABEL = "Continue in a new session";
 var CONTINUE_TITLE = "Start a new session that picks this one up: it begins with a prompt holding the task, what was done, what is still open and the files it changed (you can edit it first)";
@@ -89944,8 +93689,8 @@ function closePastSession() {
 }
 function usePastSession() {
 	return (0, import_react.useSyncExternalStore)((l) => {
-		listeners$7.add(l);
-		return () => listeners$7.delete(l);
+		listeners$6.add(l);
+		return () => listeners$6.delete(l);
 	}, () => current$1, () => null);
 }
 //#endregion
@@ -89955,7 +93700,7 @@ var SCOPE_WORDS = {
 	browser: "This browser",
 	synced: "All computers"
 };
-var FOLD_WORDS = "More options";
+var FOLD_WORDS$1 = "More options";
 var SEARCH_LIMIT = 50;
 var SCHEMA_KEY = ["settings-schema"];
 function fetchSettingsSchema(opts = {}) {
@@ -90028,7 +93773,7 @@ function scopeChip(schema, def, always = false) {
 function whereLine(schema, def) {
 	const parts = [sectionOf(schema, def)?.label ?? def.section];
 	if (def.card && def.card !== parts[0]) parts.push(def.card);
-	if (def.fold) parts.push(FOLD_WORDS);
+	if (def.fold) parts.push(FOLD_WORDS$1);
 	return parts.join(" · ");
 }
 function changedSettings(schema) {
@@ -90356,7 +94101,7 @@ function ChipPicker(props) {
 							"aria-keyshortcuts": d !== void 0 ? String(d) : void 0,
 							tabIndex: i === stop ? 0 : -1,
 							disabled: disabled || !!c.disabled,
-							title: c.disabled ?? c.detail,
+							title: c.disabled ?? ([c.detail, c.sub].filter(Boolean).join(" · ") || void 0),
 							className: chipClass({ selected: on }),
 							onClick: () => choose(i),
 							children: [
@@ -90436,9 +94181,66 @@ function ChipPicker(props) {
 	});
 }
 //#endregion
+//#region src/lib/routeDoes.ts
+var DOES = {
+	agent: "works",
+	test: "runs the tests",
+	review: "gets a second opinion",
+	reviews: "answers the PR's reviews",
+	checks: "waits for green CI",
+	you: "waits for you to look it over",
+	verify: "has an agent try it like a person",
+	notify: "tells you",
+	screenshot: "takes screenshots",
+	preview: "starts a preview",
+	sync: "catches up with main",
+	land: "finishes the branch",
+	ticket: "updates the ticket"
+};
+var SHIP = {
+	commit: "commits",
+	push: "pushes the branch",
+	pr: "opens a PR",
+	merge: "merges when green"
+};
+function thirdPerson(verb) {
+	const w = verb.toLowerCase();
+	if (/(s|sh|ch|x|z|o)$/.test(w)) return w + "es";
+	if (/[^aeiou]y$/.test(w)) return w.slice(0, -1) + "ies";
+	return w + "s";
+}
+function stopPhrase(step) {
+	if (step.kind === "ship") {
+		const lane = String(step.config?.lane || "");
+		if (SHIP[lane]) return SHIP[lane];
+	}
+	if (DOES[step.kind]) return DOES[step.kind];
+	const words = (step.title || step.kind).trim().split(/\s+/);
+	if (!words[0]) return "";
+	return [thirdPerson(words[0]), ...words.slice(1).map((w) => /.[A-Z]|\d/.test(w) ? w : w.toLowerCase())].join(" ");
+}
+function andList(xs) {
+	if (xs.length <= 1) return xs.join("");
+	return xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+}
+var cap$1 = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+function routeDoes(plan) {
+	const own = (plan.description || "").trim();
+	if (own) return own;
+	const phrases = [];
+	for (const s of plan.steps) {
+		const p = stopPhrase(s);
+		if (p && !phrases.includes(p)) phrases.push(p);
+	}
+	if (!phrases.length) return "No stops yet.";
+	const asks = (plan.needs_you || "").trim().replace(/\.$/, "");
+	return cap$1(andList(phrases)) + "." + (asks ? " " + cap$1(asks) + "." : "");
+}
+//#endregion
 //#region src/components/routes/RoutePicker.tsx
 var JUST_THE_AGENT = "none";
 var JUST_THE_AGENT_LABEL = "Just the agent";
+var JUST_THE_AGENT_DOES = "The agent works; nothing runs after it.";
 var MAX_CHIPS = 9;
 function starredRoutes(plans) {
 	return (plans ?? []).filter((p) => p.starred).sort((a, b) => (a.order || 10) - (b.order || 10) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)).slice(0, MAX_CHIPS);
@@ -90463,6 +94265,7 @@ function routePickerItems(plans, kinds, why) {
 			label: p.name,
 			digit: i + 1,
 			detail: stops(p),
+			sub: routeDoes(p),
 			keywords: [p.id],
 			disabled: off(p.id)
 		}))],
@@ -90471,6 +94274,7 @@ function routePickerItems(plans, kinds, why) {
 			label: p.name,
 			icon: "route",
 			detail: stops(p),
+			sub: routeDoes(p),
 			keywords: [p.id],
 			disabled: off(p.id)
 		}))
@@ -90842,7 +94646,7 @@ function WorkBoxView(props) {
 		]
 	});
 }
-function errText$4(err) {
+function errText$3(err) {
 	return err instanceof Error ? err.message : String(err);
 }
 function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
@@ -90948,7 +94752,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 					plan_id: route
 				} });
 			} catch (err) {
-				toast(`Started ${title}, but its route didn't start: ${errText$4(err)}`, { error: true });
+				toast(`Started ${title}, but its route didn't start: ${errText$3(err)}`, { error: true });
 			}
 			toast(title ? "Started " + title : "Started a new session");
 			finish({
@@ -90966,7 +94770,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 				});
 				return;
 			}
-			setError("Couldn't start it: " + errText$4(err));
+			setError("Couldn't start it: " + errText$3(err));
 		}
 	}, [
 		data,
@@ -90986,7 +94790,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 			});
 		} catch (err) {
 			setBusy(false);
-			setError("Couldn't save it: " + errText$4(err));
+			setError("Couldn't save it: " + errText$3(err));
 		}
 	}, [
 		text,
@@ -91014,7 +94818,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 			});
 		} catch (err) {
 			setBusy(false);
-			setError("Couldn't schedule it: " + errText$4(err));
+			setError("Couldn't schedule it: " + errText$3(err));
 		}
 	}, [
 		data,
@@ -91604,10 +95408,60 @@ function exactName(text, rows) {
 	if (!t) return null;
 	return rows.find((r) => r.name.toLowerCase() === t || r.title.toLowerCase() === t) ?? null;
 }
-function boxMode(text, names) {
+function boxMode(text, names, closed = []) {
 	if (!String(text || "").trim()) return "empty";
 	if (exactName(text, names)) return "name";
+	if (exactName(text, closed)) return "closed";
 	return splitThoughts(text).length >= 2 ? "many" : "one";
+}
+function closedRows(list, open, nameOf = (t) => t) {
+	if (!Array.isArray(list)) return [];
+	const openTitles = new Set(open.map((o) => o.title));
+	const when = (v) => {
+		const n = typeof v === "number" ? v : Date.parse(String(v ?? ""));
+		return isNaN(n) ? 0 : n;
+	};
+	const best = /* @__PURE__ */ new Map();
+	for (const e of list) {
+		const title = typeof e?.title === "string" ? e.title : "";
+		if (!title || openTitles.has(title) || typeof e.id !== "string") continue;
+		const row = {
+			id: e.id,
+			title,
+			name: nameOf(title) || title,
+			exists: e.exists !== false,
+			closedAt: when(e.closed_at)
+		};
+		const had = best.get(title);
+		if (!had || row.closedAt > had.closedAt) best.set(title, row);
+	}
+	return [...best.values()].sort((a, b) => b.closedAt - a.closedAt);
+}
+function findClosed(text, rows) {
+	const q = String(text || "").trim().toLowerCase();
+	if (!q) return [];
+	const holds = (r) => r.name.toLowerCase().includes(q) || r.title.toLowerCase().includes(q);
+	const starts = (r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q);
+	const hits = rows.filter(holds);
+	return [...hits.filter(starts), ...hits.filter((r) => !starts(r))];
+}
+function clearClosed(text, rows, openNames) {
+	const q = String(text || "").trim().toLowerCase();
+	if (!q) return null;
+	const exact = exactName(text, rows);
+	if (exact) return exact;
+	if (openNames.some((o) => o.name.toLowerCase().startsWith(q) || o.title.toLowerCase().startsWith(q))) return null;
+	const starts = rows.filter((r) => r.name.toLowerCase().startsWith(q) || r.title.toLowerCase().startsWith(q));
+	return starts.length === 1 ? starts[0] : null;
+}
+function reopenRowWords(r) {
+	return r.exists ? {
+		label: "Reopen " + r.name,
+		sub: "Closed · Enter brings it back where it was"
+	} : {
+		label: "Reopen " + r.name + "…",
+		sub: "Closed, and its folder is gone · opens Recently closed"
+	};
 }
 var FIND_WORDS = 2;
 function looksLikeFind(text) {
@@ -91737,7 +95591,7 @@ function Empty({ title, line, icon, flock, action, className }) {
 }
 //#endregion
 //#region src/components/work/RecentlySent.tsx
-function errText$3(err) {
+function errText$2(err) {
 	return err instanceof Error ? err.message : "Couldn't reach MindFlock. Try again.";
 }
 function otherSessions(without) {
@@ -91760,7 +95614,7 @@ function RecentlySent({ onAgain, onOpen }) {
 			setError("");
 		}).catch((err) => {
 			setItems((xs) => xs ?? []);
-			setError(errText$3(err));
+			setError(errText$2(err));
 		});
 	}, []);
 	(0, import_react.useEffect)(load, [load]);
@@ -91770,14 +95624,14 @@ function RecentlySent({ onAgain, onOpen }) {
 			setAskFirstState((await setAskFirst(on)).ask_first);
 		} catch (err) {
 			setAskFirstState(!on);
-			setError(errText$3(err));
+			setError(errText$2(err));
 		}
 	};
 	const clear = async () => {
 		try {
 			setItems((await clearSent()).items);
 		} catch (err) {
-			setError(errText$3(err));
+			setError(errText$2(err));
 		}
 	};
 	const correct = (item, s) => sendLater({
@@ -92625,6 +96479,21 @@ var SESSIONS_MAX = 4;
 var COMMANDS_MAX = 6;
 var SETTINGS_MAX = 3;
 var ROUTES_MAX = 3;
+var CLOSED_MAX = 3;
+function reopenRow(r) {
+	const w = reopenRowWords(r);
+	return {
+		key: "reopen:" + r.id,
+		kind: "reopen",
+		label: w.label,
+		sub: w.sub,
+		icon: "restart",
+		run: () => r.exists ? void reopenFromList({
+			id: r.id,
+			title: r.title
+		}) : useUi.getState().openDialogFor("recent")
+	};
+}
 function fromAction(a, kind, i) {
 	return {
 		key: kind + ":" + a.label + ":" + i,
@@ -92713,7 +96582,20 @@ function TopBox({ host }) {
 		return m;
 	}, [sessions]);
 	const names = (0, import_react.useMemo)(() => [...nameToTitle.keys()], [nameToTitle]);
-	const mode = guest ? text.trim() ? "one" : "empty" : boxMode(text, sessions);
+	const { data: closedList } = useQuery({
+		queryKey: ["recently-closed"],
+		queryFn: () => api("/api/recently-closed"),
+		staleTime: 3e4,
+		retry: false,
+		enabled: open && !guest
+	});
+	const closed = (0, import_react.useMemo)(() => open && !guest ? closedRows(closedList, sessions, displayName) : [], [
+		open,
+		guest,
+		closedList,
+		sessions
+	]);
+	const mode = guest ? text.trim() ? "one" : "empty" : boxMode(text, sessions, closed);
 	const many = mode === "many" && !onePlace;
 	const actions = (0, import_react.useMemo)(() => open ? buildPaletteActions({
 		config,
@@ -92916,6 +96798,7 @@ function TopBox({ host }) {
 			return out;
 		}
 		const hit = mode === "name" ? exactName(text, sessions) : null;
+		const closedHit = mode === "closed" ? exactName(text, closed) : null;
 		let lead = null;
 		const ranked = rankActions(actions, q).filter((a) => !a.label.startsWith("Focus: "));
 		const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
@@ -92926,14 +96809,19 @@ function TopBox({ host }) {
 			hint: void 0
 		}));
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-		if (!hit && (guest || looksLikeFind(text))) {
+		if (!hit && !closedHit && (guest || looksLikeFind(text))) {
 			const strongSetting = settings[0]?.strong || searchSettings(q, 1).find((e) => {
 				const s = settingsMatchScore(e, q.toLowerCase());
 				return s >= 0 && s <= 4;
 			});
 			const nameStarts = foundSessions.find((r) => r.name.toLowerCase().startsWith(q.toLowerCase()));
+			const closedLead = guest ? null : clearClosed(text, closed, sessions);
 			if (nameStarts) lead = {
 				...sessionRow(nameStarts, 0, manyDevices),
+				kind: "lead"
+			};
+			else if (closedLead) lead = {
+				...reopenRow(closedLead),
 				kind: "lead"
 			};
 			else if (ranked.length && commandHolds(q, ranked[0].label) && !ranked[0].outward) lead = {
@@ -92957,6 +96845,11 @@ function TopBox({ host }) {
 				state: hit.state,
 				run: () => selectSession(hit.title, { open: true })
 			}]
+		});
+		else if (closedHit) out.push({
+			id: "open",
+			label: "Closed session",
+			rows: [reopenRow(closedHit)]
 		});
 		else if (lead) out.push({
 			id: "lead",
@@ -92994,6 +96887,12 @@ function TopBox({ host }) {
 			id: "sessions",
 			label: "Sessions",
 			rows: sessionRows
+		});
+		const closedFound = guest ? [] : findClosed(q, closed).filter((r) => r.id !== closedHit?.id && !(lead && lead.key === "reopen:" + r.id)).slice(0, CLOSED_MAX).map(reopenRow);
+		if (closedFound.length) out.push({
+			id: "closed",
+			label: "Recently closed",
+			rows: closedFound
 		});
 		const commandRows = [];
 		const code = paletteCode(q);
@@ -93065,7 +96964,8 @@ function TopBox({ host }) {
 		searched,
 		searching,
 		findText,
-		settingsSchema
+		settingsSchema,
+		closed
 	]);
 	const rows = (0, import_react.useMemo)(() => sections.flatMap((s) => s.rows), [sections]);
 	(0, import_react.useEffect)(() => {
@@ -93871,7 +97771,6 @@ function CoachTourHost() {
 }
 //#endregion
 //#region src/components/tips/FeatureTips.tsx
-var PAGE_LOADED_AT = Date.now();
 var TICK_MS = 4e3;
 function watchOf() {
 	const s = useUi.getState();
@@ -93897,13 +97796,6 @@ function anchorEl(selector) {
 	if (r.width < 4 || r.height < 4) return null;
 	if (r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) return null;
 	return el;
-}
-function isTypingTarget(t) {
-	const el = t;
-	if (!el || typeof el.closest !== "function") return false;
-	if (el.closest(".xterm")) return true;
-	const tag = el.tagName;
-	return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
 }
 var TRY = {
 	phone: () => openSettings("mobile"),
@@ -94090,2306 +97982,6 @@ function FeatureTips() {
 		})]
 	}), document.body);
 }
-//#endregion
-//#region src/lib/guestFocus.ts
-var focus = {};
-var following = null;
-var listeners$6 = /* @__PURE__ */ new Set();
-var bridged$2 = false;
-function notify$1() {
-	for (const l of listeners$6) l();
-}
-function guestName(label) {
-	return (label || "").trim() || "Guest";
-}
-function focusFromLinks(prev, links) {
-	const next = {};
-	for (const f of Object.values(prev)) if (isPeerFocus(f.link)) next[f.link] = f;
-	for (const l of links || []) {
-		if (!l?.id || !l.focus?.title) continue;
-		next[l.id] = {
-			link: l.id,
-			label: l.name || l.label || "",
-			title: l.focus.title,
-			ts: Number(l.focus.ts) || 0
-		};
-	}
-	return Object.keys(next).length === Object.keys(prev).length && Object.values(next).every((f) => {
-		const p = prev[f.link];
-		return !!p && p.title === f.title && p.label === f.label && p.ts === f.ts;
-	}) ? prev : next;
-}
-function feedGuestFocus(links) {
-	const next = focusFromLinks(focus, links);
-	if (next === focus) return;
-	focus = next;
-	if (following && !focus[following]) following = null;
-	notify$1();
-}
-function isPeerFocus(link) {
-	return link.startsWith("peer:");
-}
-function applyFocusEvent(env, opts = {}) {
-	const d = env?.data || {};
-	const link = String(d.link || "");
-	if (link && d.left) {
-		if (!focus[link]) return "";
-		const { [link]: _gone, ...rest } = focus;
-		focus = rest;
-		if (following === link) following = null;
-		notify$1();
-		return "";
-	}
-	const title = String(d.title || env?.session || "");
-	if (!link || !title) return "";
-	focus = {
-		...focus,
-		[link]: {
-			link,
-			label: String(d.label || ""),
-			title,
-			ts: Number(env.ts) || Date.now() / 1e3
-		}
-	};
-	notify$1();
-	if (opts.replay) return "";
-	if (following === link) selectSession(title, {
-		noKeyboard: true,
-		stay: true
-	});
-	return d.joined ? `${guestName(String(d.label || ""))} joined — on ${displayName(title)}` : "";
-}
-function installGuestFocusEvents() {
-	const ev = window.mindflock?.events;
-	if (bridged$2 || !ev) return;
-	bridged$2 = true;
-	ev.subscribe("guest.focus_changed", (env) => {
-		if (typeof ev.isReplay === "function" && ev.isReplay(env)) {
-			if (isPeerFocus(String(env.data?.link || ""))) applyFocusEvent(env, { replay: true });
-			return;
-		}
-		const say = applyFocusEvent(env);
-		if (say) toast(say);
-	});
-}
-function toggleFollow(link) {
-	following = following === link ? null : link;
-	const f = following ? focus[following] : null;
-	if (f) selectSession(f.title, { noKeyboard: true });
-	notify$1();
-	return following === link;
-}
-function subscribe$2(l) {
-	listeners$6.add(l);
-	return () => listeners$6.delete(l);
-}
-var snap$2 = {
-	focus,
-	following
-};
-function snapshot$1() {
-	if (snap$2.focus !== focus || snap$2.following !== following) snap$2 = {
-		focus,
-		following
-	};
-	return snap$2;
-}
-function useGuestFocus() {
-	return (0, import_react.useSyncExternalStore)(subscribe$2, snapshot$1, snapshot$1);
-}
-//#endregion
-//#region src/lib/gateOn.ts
-var GATE_ON_NOTE = "Access gate on. Your other computers sign in with your computers' key, so they keep working; a phone signs in again by scanning the QR in Settings → Your phone.";
-async function turnGateOn(call = api) {
-	const t = await call("/api/settings/auth-token");
-	if (t?.token) await call("/api/auth", { json: { token: t.token } });
-	await call("/api/settings", { json: { general: { auth_mode: "on" } } });
-}
-//#endregion
-//#region src/lib/githubConnect.ts
-var OPEN_CONNECT_GITHUB_EVENT = "mf:open-connect-github";
-function openConnectGitHub() {
-	if (typeof window === "undefined") return;
-	window.dispatchEvent(new CustomEvent(OPEN_CONNECT_GITHUB_EVENT));
-}
-function describeConnectionTest(r) {
-	if (!r) return {
-		ok: false,
-		msg: "no answer from the server"
-	};
-	const source = String(r.token_source || "none");
-	if (source === "none" || !r.login) return {
-		ok: false,
-		msg: r.user_error || r.detail || "no GitHub token available"
-	};
-	const bits = ["@" + r.login + " via " + source];
-	if (r.repo) {
-		if (r.repo_ok) bits.push(r.repo + " reachable (" + (r.can_push ? "can push" : "read-only") + ")");
-		else bits.push(r.repo + ": " + (r.repo_error || "not reachable"));
-	} else bits.push("no repository configured yet to check");
-	if (r.gh_installed) bits.push(r.gh_authenticated ? "gh signed in" : "gh installed, not signed in");
-	return {
-		ok: !!r.ok,
-		msg: bits.join(" · ")
-	};
-}
-//#endregion
-//#region src/components/dialogs/AgentSignIn.tsx
-function useEscapeFirst(layerId, onEscape) {
-	const fn = (0, import_react.useRef)(onEscape);
-	fn.current = onEscape;
-	(0, import_react.useEffect)(() => {
-		const onKey = (e) => {
-			if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
-			const layer = document.getElementById(layerId);
-			if (!layer || !(e.target instanceof Node) || !layer.contains(e.target)) return;
-			e.preventDefault();
-			e.stopPropagation();
-			fn.current();
-		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, [layerId]);
-}
-function signInTarget(c) {
-	if (!c || c.id !== "agent-auth" || c.status !== "warn") return null;
-	if (!c.cmd || !c.provider) return null;
-	return c.provider;
-}
-function agentDisplayName(name) {
-	return name ? agentName(name) : name;
-}
-function signInSteps(provider) {
-	if (provider === "claude") return [
-		"Pick a text style (any is fine) and press Enter.",
-		"Choose how to log in — usually your Claude account.",
-		"Open the link it shows, sign in, and paste the code back here if asked."
-	];
-	return ["Answer " + agentDisplayName(provider) + "'s prompts in the terminal below.", "If it shows a link, open it in your browser and sign in."];
-}
-function termStateText(state) {
-	switch (state) {
-		case "streaming": return "";
-		case "connecting": return "Opening the terminal…";
-		case "starting": return "Starting…";
-		case "reconnecting": return "Reconnecting…";
-		case "disconnected": return "The terminal closed.";
-		default: return "";
-	}
-}
-var SIGNIN_POLL_MS = 3e3;
-function identityLine(id) {
-	if (!id) return "";
-	return [id.email, id.plan].filter(Boolean).join(" · ");
-}
-function isSignedIn(a) {
-	return !!a && (a.signed_in === true || !!a.identity);
-}
-function loginLanded(before, now) {
-	if (!isSignedIn(now)) return false;
-	if (!isSignedIn(before)) return true;
-	return (now?.identity?.email || "") !== (before?.identity?.email || "");
-}
-function sameAccountText(labels) {
-	return "That's the same account as " + labels.join(" and ") + ", so it adds no room. Sign in with a different one.";
-}
-async function readAccountLogin(profile) {
-	return (await api("/api/connections/accounts"))?.profiles?.[profile] ?? null;
-}
-function useAccountLoginWatch(profile, active = true) {
-	const [landed, setLanded] = (0, import_react.useState)(null);
-	(0, import_react.useEffect)(() => {
-		setLanded(null);
-		if (!profile || !active) return;
-		let live = true;
-		let before;
-		const check = async () => {
-			try {
-				const now = await readAccountLogin(profile);
-				if (!live) return;
-				if (before === void 0) {
-					before = now;
-					return;
-				}
-				if (loginLanded(before, now)) {
-					setLanded(now);
-					window.clearInterval(t);
-				}
-			} catch {}
-		};
-		check();
-		const t = window.setInterval(check, SIGNIN_POLL_MS);
-		return () => {
-			live = false;
-			window.clearInterval(t);
-		};
-	}, [profile, active]);
-	return landed;
-}
-function useLoginWatch(provider, profile, active = true) {
-	const [signedIn, setSignedIn] = (0, import_react.useState)(false);
-	const account = useAccountLoginWatch(profile, active);
-	(0, import_react.useEffect)(() => {
-		if (profile || !active) return;
-		let live = true;
-		const t = window.setInterval(async () => {
-			try {
-				const d = await api("/api/setup");
-				if (!live) return;
-				if ((d?.logins || []).some((l) => l.name === provider && l.logged_in === true)) {
-					setSignedIn(true);
-					window.clearInterval(t);
-				}
-			} catch {}
-		}, SIGNIN_POLL_MS);
-		return () => {
-			live = false;
-			window.clearInterval(t);
-		};
-	}, [
-		provider,
-		profile,
-		active
-	]);
-	return profile ? !!account : signedIn;
-}
-function loginTerminalPath(provider, profile) {
-	const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
-	return "/api/providers/" + encodeURIComponent(provider) + "/login-terminal" + query;
-}
-function loginClosePath(provider, profile, discard = false) {
-	const params = new URLSearchParams();
-	if (profile) params.set("profile", profile);
-	if (discard && profile) params.set("discard", "1");
-	const query = params.toString() ? "?" + params.toString() : "";
-	return "/api/providers/" + encodeURIComponent(provider) + "/login-close" + query;
-}
-async function closeLoginTerminal(provider, profile, discard = false) {
-	try {
-		return await api(loginClosePath(provider, profile, discard), { method: "POST" });
-	} catch {
-		return null;
-	}
-}
-async function signInLink(provider, profile) {
-	const query = profile ? "?profile=" + encodeURIComponent(profile) : "";
-	try {
-		return (await api("/api/providers/" + encodeURIComponent(provider) + "/login-link" + query))?.url || "";
-	} catch {
-		return "";
-	}
-}
-function SignInWindow({ provider, profile, onClose }) {
-	const hostRef = (0, import_react.useRef)(null);
-	const state = useWsTerm(hostRef, loginTerminalPath(provider, profile), true);
-	const closeRef = (0, import_react.useRef)(onClose);
-	closeRef.current = onClose;
-	const account = useAccountLoginWatch(profile);
-	const ambient = useLoginWatch(provider, void 0, !profile);
-	const signedIn = profile ? !!account : ambient;
-	const who = identityLine(account?.identity);
-	const same = account?.same_account_as || [];
-	const close = async () => {
-		await closeLoginTerminal(provider, profile);
-		closeRef.current();
-	};
-	const status = same.length ? sameAccountText(same) : signedIn ? who ? "Signed in as " + who + ". You can close this window." : "Signed in. You can close this window." : state === "disconnected" ? "The terminal closed. If you didn't finish, close this and try again." : termStateText(state);
-	useEscapeFirst("signin-dialog", () => void close());
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
-		size: "L",
-		id: "signin-dialog",
-		className: "prov-login-panel",
-		title: "Sign in to " + agentDisplayName(provider) + (profile ? " (" + profile + ")" : ""),
-		purpose: "The agent's own sign-in runs in the terminal below. Closing this window ends it.",
-		onCancel: () => void close(),
-		verb: {
-			id: "signin-close",
-			label: "Done",
-			onRun: () => void close(),
-			disabled: !signedIn,
-			title: signedIn ? void 0 : "Sign in through the terminal first"
-		},
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: signedIn && !same.length ? "signin-ok" : "muted",
-				id: "signin-status",
-				role: "status",
-				children: [signedIn && !same.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: "check",
-					size: 12
-				}), " "] }), status]
-			}),
-			!signedIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-				className: "signin-steps muted",
-				id: "signin-steps",
-				children: signInSteps(provider).map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: t }, t))
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "prov-login-term login-term-dark",
-				ref: hostRef
-			})
-		]
-	});
-}
-function AgentSignIn({ provider, profile, label, onDone, className, dataTour, primary }) {
-	const [open, setOpen] = (0, import_react.useState)(false);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: (primary ? "btn btn-primary" : "btn btn-secondary") + " agent-signin-btn" + (className ? " " + className : ""),
-		"data-tour": dataTour,
-		onClick: (e) => {
-			e.stopPropagation();
-			setOpen(true);
-		},
-		children: label || "Sign in to " + agentDisplayName(provider)
-	}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInWindow, {
-		provider,
-		profile,
-		onClose: () => {
-			setOpen(false);
-			notifyConnectionsChanged();
-			onDone();
-		}
-	})] });
-}
-//#endregion
-//#region src/components/setup/useSetup.ts
-var SETUP_KEY = ["setup"];
-function useSetup(enabled = true) {
-	return useQuery({
-		queryKey: SETUP_KEY,
-		queryFn: () => api("/api/setup"),
-		staleTime: 3e4,
-		enabled
-	});
-}
-async function refreshSetup(reprobe = false) {
-	if (!reprobe) {
-		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
-		return;
-	}
-	try {
-		const d = await api("/api/setup?refresh=1");
-		queryClient.setQueryData(SETUP_KEY, d);
-	} catch {
-		await queryClient.invalidateQueries({ queryKey: SETUP_KEY });
-	}
-}
-async function skipSetupStep(step, undo = false) {
-	const r = await api("/api/setup/" + encodeURIComponent(step) + (undo ? "/unskip" : "/skip"), { method: "POST" });
-	queryClient.setQueryData(SETUP_KEY, (old) => old ? {
-		...old,
-		steps: r.steps,
-		summary: r.summary
-	} : old);
-}
-async function chooseSetupAgent(provider) {
-	const d = await api("/api/setup/agent", { json: { provider } });
-	queryClient.setQueryData(SETUP_KEY, d);
-}
-//#endregion
-//#region src/components/setup/setupModel.ts
-var STEP_ORDER = [
-	"tools",
-	"agent_login",
-	"repo",
-	"github",
-	"tracker",
-	"phone"
-];
-var STEP_TITLES = {
-	tools: "Install Claude Code",
-	agent_login: "Sign in to your agent",
-	repo: "Start your first agent",
-	github: "Connect GitHub",
-	tracker: "Connect your tracker",
-	phone: "Use it from your phone"
-};
-var REQUIRED_STEPS = [
-	"tools",
-	"agent_login",
-	"repo"
-];
-var STEP_GROUP = {
-	tools: "start",
-	agent_login: "start",
-	repo: "start",
-	github: "connect",
-	tracker: "connect",
-	phone: "later"
-};
-function stepGroup(step) {
-	const g = step.group;
-	if (g === "start" || g === "connect" || g === "later") return g;
-	return STEP_GROUP[step.id] || "later";
-}
-var STATUS_ICON = {
-	done: "check",
-	skipped: "chev-r",
-	todo: "dot"
-};
-function orderedSteps(status) {
-	const by = new Map((status?.steps || []).map((s) => [s.id, s]));
-	return STEP_ORDER.map((id) => by.get(id) || {
-		id,
-		title: STEP_TITLES[id],
-		required: REQUIRED_STEPS.includes(id),
-		group: STEP_GROUP[id],
-		done: false,
-		at: null,
-		skipped: false,
-		status: "todo"
-	});
-}
-function showSetupCard(opts) {
-	if (opts.sessions !== 0) return false;
-	if (opts.status?.first_run?.done) return false;
-	if (opts.status) return !opts.status.summary.required_done;
-	return opts.onboarded === false;
-}
-function agentWorked(instances) {
-	return (instances || []).some((i) => i.activity === "working");
-}
-function showSetupChip(opts) {
-	if (!opts.status) return false;
-	if (opts.status.summary.complete) return false;
-	if (opts.worked && setupCount(opts.status, true).optional === 0) return false;
-	return !showSetupCard(opts);
-}
-function setupCount(status, worked = false) {
-	const steps = orderedSteps(status);
-	const req = steps.filter((x) => REQUIRED_STEPS.includes(x.id));
-	const done = worked ? req.length : req.filter((x) => x.done).length;
-	const optional = steps.filter((x) => stepGroup(x) === "connect" && !x.done && !x.skipped).length;
-	return {
-		done,
-		total: req.length,
-		optional: done === req.length ? optional : 0
-	};
-}
-var FINISH_AGENT = {
-	id: "agent",
-	label: "Get your agent ready",
-	sub: "Install it, sign in, start it on a task",
-	word: "your agent",
-	icon: "agent",
-	counted: true
-};
-var FINISH_ITEMS = [
-	{
-		id: "github",
-		label: "Connect GitHub",
-		sub: "Open pull requests and watch checks",
-		word: "GitHub",
-		icon: "pr",
-		counted: true
-	},
-	{
-		id: "tracker",
-		label: "Connect your tracker",
-		sub: "Tickets start work by themselves",
-		word: "your tracker",
-		icon: "incoming",
-		counted: true
-	},
-	{
-		id: "phone",
-		label: "Your phone",
-		sub: "Answer your agents from anywhere",
-		word: "phone",
-		icon: "phone",
-		counted: true
-	},
-	{
-		id: "notifications",
-		label: "Notifications",
-		sub: "A nudge when a session needs you",
-		word: "notifications",
-		icon: "bell",
-		counted: false
-	},
-	{
-		id: "voice",
-		label: "Voice",
-		sub: "Talk to your sessions",
-		word: "voice",
-		icon: "mic",
-		counted: false
-	},
-	{
-		id: "people",
-		label: "People",
-		sub: "Work with someone else's flock",
-		word: "people",
-		icon: "shared",
-		counted: false
-	},
-	{
-		id: "computer",
-		label: "Another computer",
-		sub: "Sessions can move there",
-		word: "another computer",
-		icon: "device",
-		counted: false
-	}
-];
-var FINISH_LATER_WORDS = "When you want them";
-function requiredLeft(status, worked = false) {
-	if (!status || worked) return false;
-	const fr = status.first_run;
-	if (fr?.done && !fr.skipped) return false;
-	return orderedSteps(status).some((s) => REQUIRED_STEPS.includes(s.id) && !s.done);
-}
-function finishItems(status, facts = {}, worked = false) {
-	const steps = new Map(orderedSteps(status).map((s) => [s.id, s]));
-	const out = [];
-	if (requiredLeft(status, worked)) {
-		const next = orderedSteps(status).find((s) => REQUIRED_STEPS.includes(s.id) && !s.done);
-		out.push({
-			...FINISH_AGENT,
-			sub: next?.title || FINISH_AGENT.sub,
-			state: "todo"
-		});
-	}
-	for (const def of FINISH_ITEMS) {
-		const step = steps.get(def.id);
-		let state;
-		if (step) state = step.done ? "done" : step.skipped ? "skipped" : "todo";
-		else state = facts[def.id] ? "done" : "todo";
-		out.push({
-			...def,
-			state
-		});
-	}
-	return out;
-}
-function setupLeft(status, worked = false) {
-	return finishItems(status, {}, worked).filter((x) => x.counted && x.state === "todo").length;
-}
-function chipLabel(status, worked = false) {
-	if (!status?.summary) return "Finish setting up";
-	return "Finish setting up · " + setupLeft(status, worked);
-}
-function finishWords(status, worked = false) {
-	return finishItems(status, {}, worked).filter((x) => x.counted && x.state === "todo").map((x) => x.word).join(", ");
-}
-function finishLine(status, worked = false) {
-	if (!status?.summary) return null;
-	const left = setupLeft(status, worked);
-	if (left <= 0) return null;
-	const words = finishWords(status, worked);
-	return {
-		title: "Finish setting up · " + left + " left",
-		sub: words.charAt(0).toUpperCase() + words.slice(1)
-	};
-}
-function finishProgress(status, worked = false) {
-	const counted = finishItems(status, {}, worked).filter((x) => x.counted);
-	if (!counted.length) return 1;
-	return counted.filter((x) => x.state !== "todo").length / counted.length;
-}
-function showFinish(opts) {
-	if (!opts.status?.summary || opts.dismissed) return false;
-	return setupLeft(opts.status, !!opts.worked) > 0;
-}
-var FINISH_HIDDEN_KEY = "mindflock.finishSetup.hidden";
-var NUDGE_ASKED_KEY = "mindflock.finishSetup.nudgeAsked";
-var NUDGE_TITLE = "A session needs you";
-var NUDGE_WORDS = "Want a nudge when this happens?";
-var NUDGE_ACTION = "Turn on notifications";
-var NUDGE_BUTTON = "Turn on";
-var NUDGE_VIEWS = ["decisions"];
-function shouldNudge(opts) {
-	if (opts.view !== void 0 && (!NUDGE_VIEWS.includes(opts.view) || !!opts.dialog)) return false;
-	return opts.needs > 0 && opts.notif === "off" && !opts.asked;
-}
-function stepNumber(id) {
-	const i = STEP_ORDER.filter((s) => STEP_GROUP[s] !== "later").indexOf(id);
-	return i < 0 ? "" : "①②③④⑤⑥⑦⑧⑨".charAt(i);
-}
-function nextStepId(status) {
-	if (!status) return "tools";
-	return status.summary.next || "";
-}
-var EXTRA_CHECKS = /* @__PURE__ */ new Set([
-	"tailscale",
-	"bwrap",
-	"cloudflared",
-	"devices-anywhere",
-	"local-model",
-	"cache-seeds",
-	"tailnet-mtu",
-	"clipboard",
-	"gh"
-]);
-function isRequiredCheck(c) {
-	if (typeof c.required === "boolean") return c.required;
-	return !EXTRA_CHECKS.has(String(c.id || ""));
-}
-function checkLabel(c) {
-	const id = String(c.id || "");
-	if (id === "agent-cli" && c.provider) return `agent (${c.provider})`;
-	if (id === "agent-auth" && c.provider) return `agent sign-in (${c.provider})`;
-	return c.label || id;
-}
-function asksGitIdentity(c) {
-	return c.id === "git-identity" && (c.status === "warn" || c.status === "fail");
-}
-function requiredChecks(checks) {
-	return (checks || []).filter(isRequiredCheck);
-}
-function isEssentialCheck(c) {
-	const id = String(c.id || "");
-	if (!isRequiredCheck(c)) return false;
-	if (id.startsWith("agent-auth")) return false;
-	return c.status === "fail" || c.status === "warn";
-}
-function stepProblems(checks) {
-	return (checks || []).filter((c) => isEssentialCheck(c) && !c.install);
-}
-function consumeSetupIntent(loc = window.location, hist = window.history) {
-	const params = new URLSearchParams(loc.search);
-	const v = params.get("setup");
-	if (v !== "1" && v !== "install") return false;
-	params.delete("setup");
-	const q = params.toString();
-	try {
-		hist.replaceState(null, "", loc.pathname + (q ? "?" + q : "") + loc.hash);
-	} catch {}
-	return true;
-}
-//#endregion
-//#region src/components/settings/screens/Connections.tsx
-var CONNECTIONS_CHANGED_EVENT = "mf:connections-changed";
-function notifyConnectionsChanged() {
-	if (typeof window === "undefined") return;
-	window.dispatchEvent(new CustomEvent(CONNECTIONS_CHANGED_EVENT));
-}
-var REFRESH_MS = 3e4;
-var PILL_TEXT = {
-	connected: "Connected",
-	needs_attention: "Needs attention",
-	off: "Off"
-};
-function rowStatus$1(c) {
-	const s = c.status || "";
-	if (s === "connected" || s === "needs_attention" || s === "off") return s;
-	if (s === "attention") return "needs_attention";
-	return "off";
-}
-var KIND_LABELS = {
-	agent: "Agents",
-	github: "GitHub",
-	tracker: "Ticket trackers",
-	devices: "Computers and people",
-	mcp: "Agent orchestration",
-	database: "Databases",
-	notifications: "Notifications",
-	extension: "Extensions",
-	system: "System"
-};
-function groupRows$1(rows) {
-	const out = [];
-	const at = /* @__PURE__ */ new Map();
-	for (const r of rows) {
-		const kind = r.kind || "other";
-		let i = at.get(kind);
-		if (i === void 0) {
-			i = out.length;
-			at.set(kind, i);
-			out.push({
-				kind,
-				label: KIND_LABELS[kind] || kind.charAt(0).toUpperCase() + kind.slice(1),
-				rows: []
-			});
-		}
-		out[i].rows.push(r);
-	}
-	return out;
-}
-var extras = (c) => c;
-function rowName$1(c) {
-	const provider = extras(c).provider;
-	if (c.kind === "agent" && provider) return "Agent · " + agentName(provider);
-	if (c.kind === "agent" && c.name.startsWith("Coding agent · ")) return "Agent · " + c.name.slice(15);
-	if (c.kind === "tracker" && c.id === "ticketing") return "Ticket tracker";
-	return c.name;
-}
-function isCoreRow(c) {
-	return c.kind === "agent" && !!c.default || c.kind === "github" || c.kind === "tracker";
-}
-function isOtherAgent(c) {
-	return c.kind === "agent" && !c.default && !!extras(c).provider;
-}
-function otherAgentsView(others) {
-	const here = others.filter((c) => c.status !== "off");
-	return {
-		here,
-		installable: others.length - here.length
-	};
-}
-function installableLine(n) {
-	return n === 1 ? "1 more agent can be installed." : n + " more agents can be installed.";
-}
-function splitRows(rows) {
-	return {
-		core: rows.filter(isCoreRow),
-		otherAgents: rows.filter((c) => !isCoreRow(c) && isOtherAgent(c)),
-		rest: rows.filter((c) => !isCoreRow(c) && !isOtherAgent(c))
-	};
-}
-function signInUnknown(c) {
-	return /can't be checked/i.test(c.detail || "");
-}
-function shownStatus(c, result) {
-	let status = rowStatus$1(c);
-	if (c.kind === "agent" && result) status = result.ok ? "connected" : status === "off" ? "off" : "needs_attention";
-	if (isOtherAgent(c)) {
-		if (status === "off") return {
-			status,
-			pill: "Not installed",
-			tone: "neutral"
-		};
-		if (status === "needs_attention") return {
-			status,
-			pill: "Not set up",
-			tone: "neutral"
-		};
-		if (signInUnknown(c) && !result) return {
-			status,
-			pill: "Installed",
-			tone: "neutral"
-		};
-	} else if (c.kind === "agent" && status === "connected" && signInUnknown(c) && !result) return {
-		status,
-		pill: "Installed",
-		tone: "neutral"
-	};
-	else if (c.kind === "extension" && status === "connected") return {
-		status,
-		pill: "Loaded",
-		tone: status
-	};
-	return {
-		status,
-		pill: PILL_TEXT[status],
-		tone: status
-	};
-}
-function plainDetail$1(c) {
-	const d = c.detail || "";
-	if (c.kind === "agent" && extras(c).provider) {
-		if (/^signed in/i.test(d)) return extras(c).account ? "Signed in as " + extras(c).account : "Signed in";
-		if (/^no sign-in needed/i.test(d)) return "No sign-in needed";
-		if (/can't be checked/i.test(d)) return "Installed. MindFlock can't check its sign-in from here.";
-		if (/not signed in/i.test(d)) return "Installed, not signed in";
-		if (/^not installed/i.test(d)) return "Not on this computer yet. Install it, then press Check again.";
-		return d;
-	}
-	if (c.kind === "github") {
-		const status = rowStatus$1(c);
-		const at = d.indexOf("PR review");
-		const pr = at >= 0 ? d.slice(at) : "";
-		const head = (at >= 0 ? d.slice(0, at) : d).replace(/\s*·\s*$/, "").trim();
-		if (status === "off") return "Not connected. Agents can't open pull requests yet.";
-		if (status === "needs_attention") return "Connected, but the last check failed" + (head ? ": " + head : ".");
-		return "Connected" + (extras(c).account ? " as @" + extras(c).account : "") + (pr && !/no repos/i.test(pr) ? " · " + pr : "");
-	}
-	if (c.kind === "tracker" && c.id === "ticketing") return "Not set up. Bring in tickets from Shortcut, Jira, Linear, Asana or GitHub Issues.";
-	return d || c.purpose || "";
-}
-var STATE_ICON = {
-	connected: "st-landed",
-	needs_attention: "st-asks"
-};
-var AGENT_CHECKS = /* @__PURE__ */ new Set(["agent-cli", "agent-auth"]);
-function healthSummary(core, checks = []) {
-	const n = {
-		connected: 0,
-		needs_attention: 0,
-		off: 0
-	};
-	for (const r of core) n[rowStatus$1(r)] += 1;
-	const missing = checks.filter((c) => c.status === "fail" && isRequiredCheck(c) && !AGENT_CHECKS.has(String(c.id || ""))).length;
-	const need = n.needs_attention + missing;
-	return {
-		text: `${n.connected} connected · ${need} ${need === 1 ? "needs" : "need"} attention` + (n.off ? ` · ${n.off} not set up` : ""),
-		need,
-		connected: n.connected,
-		off: n.off
-	};
-}
-function describeTestResult(res, ms) {
-	const r = res && typeof res === "object" ? res : {};
-	const agent = describeAgentTest(r, ms);
-	if (agent) return agent;
-	const str = (v) => typeof v === "string" ? v.trim() : "";
-	const sub = (k) => {
-		const v = r[k];
-		return v && typeof v === "object" ? str(v.detail) : "";
-	};
-	const ok = r.ok === true;
-	const cliOk = !!r.cli && typeof r.cli === "object" && r.cli.status === "ok";
-	return {
-		ok,
-		text: str(r.detail) || str(r.message) || str(r.error) || str(r.server) || (ok ? sub("auth") || sub("cli") : cliOk ? sub("auth") || sub("cli") : sub("cli") || sub("auth")) || (ok ? "Works" : "Failed")
-	};
-}
-function answeredIn(ms) {
-	const s = Math.max(0, ms) / 1e3;
-	return "answered in " + (s < 10 ? s.toFixed(1) : String(Math.round(s))) + " s";
-}
-function describeAgentTest(r, ms) {
-	const cli = r.cli && typeof r.cli === "object" ? r.cli : null;
-	if (!cli) return null;
-	const str = (v) => typeof v === "string" ? v.trim() : "";
-	const ok = r.ok === true;
-	const bits = [];
-	if (cli.status === "ok") {
-		const path = str(cli.detail).split(" — ")[0];
-		if (path) bits.push("found at " + path);
-	}
-	const line = str(r.detail);
-	if (line) bits.push(bits.length ? line.charAt(0).toLowerCase() + line.slice(1) : line);
-	if (typeof ms === "number" && ok) bits.push(answeredIn(ms));
-	const text = bits.join(" · ");
-	if (!text) return null;
-	return {
-		ok,
-		text: text.charAt(0).toUpperCase() + text.slice(1)
-	};
-}
-async function runTest(t) {
-	const t0 = Date.now();
-	try {
-		return describeTestResult(await api(t.endpoint, {
-			method: t.method || "POST",
-			json: t.body
-		}), Date.now() - t0);
-	} catch (err) {
-		return {
-			ok: false,
-			text: err instanceof Error ? err.message : String(err)
-		};
-	}
-}
-function configureAction(c, gotoScreen) {
-	if (c.configure_dialog === "connect-github") return openConnectGitHub;
-	if (c.settings_screen) return () => gotoScreen(c.settings_screen);
-	return null;
-}
-function actionHandler(a, deps) {
-	switch (a.kind) {
-		case "screen": return () => deps.gotoScreen(a.target);
-		case "copy": return () => void copyCommand(a.target);
-		case "route": return () => window.open(a.target, "_blank", "noopener");
-		case "dialog":
-			if (a.target === "connect-github") return openConnectGitHub;
-			if (a.target === "intake") return () => deps.openDialogFor("intake", (a.tab || "tickets") + (a.source_id ? ":" + a.source_id : ""));
-			if (a.target === "db-explorer") return () => {
-				deps.closeDialog();
-				runCommand("dbclient", "dbclient.explorer");
-			};
-			return null;
-	}
-	return null;
-}
-async function copyCommand(cmd) {
-	toast(await copyText(cmd) ? "Copied" : "Could not copy — select the command and copy it by hand");
-}
-function agentStage(c) {
-	if (c.kind !== "agent" || !extras(c).provider) return null;
-	if (/^not installed/i.test(c.detail || "")) return "install";
-	if (c.action?.kind === "dialog" && c.action.target === "agent-sign-in") return "signin";
-	return "test";
-}
-function AgentInstall({ provider, fallback }) {
-	const { data: doctor } = useDoctor();
-	const steps = doctor?.install?.steps || [];
-	const done = () => {
-		reprobeDoctor().catch(() => void 0);
-		refreshSetup(true);
-		notifyConnectionsChanged();
-	};
-	if (steps.some((st) => st.id === "agent-cli")) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "conn-install",
-		"data-provider": provider,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
-			steps,
-			onDone: done
-		})
-	});
-	if (!fallback) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "conn-fix",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fallback }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-			type: "button",
-			className: "btn btn-secondary conn-copy",
-			onClick: () => void copyCommand(fallback),
-			children: "Copy"
-		})]
-	});
-}
-function ConnectionRowView({ c, deps, result, testing, onTest, onChanged, tourNext = false }) {
-	const shown = shownStatus(c, result);
-	const status = shown.status;
-	const a = c.action;
-	const stage = agentStage(c);
-	const install = a?.kind === "dialog" && a.target === "agent-install" && a.provider ? a.provider : "";
-	const fixCmd = status !== "connected" && c.kind !== "github" && stage !== "signin" && !install ? c.fix_command || "" : "";
-	const copyIsFix = a?.kind === "copy" && (!fixCmd || a.target === fixCmd);
-	const handler = a && !copyIsFix && a.target !== "agent-sign-in" && a.target !== "agent-install" ? actionHandler(a, deps) : null;
-	const legacy = a === void 0 ? configureAction(c, deps.gotoScreen) : null;
-	const showTest = !!c.test && !!onTest && !(c.kind === "github" && status === "off") && (stage === null || stage === "test" || stage === "install");
-	const testLabel = stage === "install" ? testing ? "Checking…" : "Check again" : testing ? "Testing…" : "Test";
-	const githubOnButton = c.kind === "github" && !!handler && !tourNext;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "conn-row",
-		"data-conn": c.id,
-		"data-status": status,
-		"data-tour": c.kind === "github" && !githubOnButton ? "settings-github" : void 0,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "conn-main",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "conn-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "conn-name",
-							children: rowName$1(c)
-						}), c.default && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "conn-badge",
-							children: "default"
-						})]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "conn-detail muted",
-						title: c.detail || void 0,
-						children: plainDetail$1(c)
-					}),
-					install ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentInstall, {
-						provider: install,
-						fallback: c.fix_command || ""
-					}) : fixCmd || copyIsFix && a ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "conn-fix",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: fixCmd || a.target }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-secondary conn-copy",
-							onClick: () => void copyCommand(fixCmd || a.target),
-							children: "Copy"
-						})]
-					}) : status !== "connected" && c.fix && c.kind !== "github" && stage !== "signin" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "conn-fix muted",
-						children: c.fix
-					}) : null,
-					result && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "conn-test-result " + (result.ok ? "ok" : "bad"),
-						role: "status",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: result.ok ? "check" : "st-failed",
-								size: 12
-							}),
-							" ",
-							result.ok && result.text === plainDetail$1(c) ? "Checked just now" : result.text
-						]
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "conn-state",
-				children: [STATE_ICON[shown.tone] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: STATE_ICON[shown.tone],
-					size: 12,
-					className: "conn-ico conn-ico-" + shown.tone
-				}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "conn-pill conn-" + shown.tone,
-					children: shown.pill
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "conn-actions",
-				children: [
-					showTest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-secondary conn-test",
-						disabled: testing,
-						onClick: onTest,
-						children: testLabel
-					}),
-					a?.kind === "dialog" && a.target === "agent-sign-in" && a.provider ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentSignIn, {
-						provider: a.provider,
-						profile: a.profile,
-						label: a.label || "Sign in",
-						onDone: onChanged,
-						dataTour: tourNext ? "setup-next" : void 0,
-						primary: tourNext
-					}) : null,
-					handler && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: tourNext ? "btn btn-primary conn-configure" : "btn btn-secondary conn-configure",
-						"data-tour": tourNext ? "setup-next" : githubOnButton ? "settings-github" : void 0,
-						onClick: handler,
-						children: a.label
-					}),
-					legacy && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-secondary conn-configure",
-						onClick: legacy,
-						children: "Configure"
-					}),
-					c.docs && status !== "connected" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("a", {
-						className: "conn-docs",
-						href: c.docs,
-						target: "_blank",
-						rel: "noopener noreferrer",
-						children: ["Docs ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "external",
-							size: 12
-						})]
-					})
-				]
-			})
-		]
-	});
-}
-function Connections({ gotoScreen }) {
-	const [conns, setConns] = (0, import_react.useState)(null);
-	const [error, setError] = (0, import_react.useState)("");
-	const [results, setResults] = (0, import_react.useState)({});
-	const [testing, setTesting] = (0, import_react.useState)({});
-	const openDialogFor = useUi((s) => s.openDialogFor);
-	const closeDialog = useUi((s) => s.closeDialog);
-	const alive = (0, import_react.useRef)(true);
-	const load = (0, import_react.useCallback)(async (refresh) => {
-		try {
-			const data = await api("/api/connections" + (refresh ? "?refresh=1" : ""));
-			if (!alive.current) return;
-			setConns(data?.connections || []);
-			setError("");
-		} catch {
-			if (alive.current) setError("Could not load connections.");
-		}
-	}, []);
-	(0, import_react.useEffect)(() => {
-		alive.current = true;
-		load(true);
-		const timer = window.setInterval(() => {
-			if (document.hidden) return;
-			load(false);
-		}, REFRESH_MS);
-		const onChanged = () => void load(true);
-		window.addEventListener(CONNECTIONS_CHANGED_EVENT, onChanged);
-		return () => {
-			alive.current = false;
-			window.clearInterval(timer);
-			window.removeEventListener(CONNECTIONS_CHANGED_EVENT, onChanged);
-		};
-	}, [load]);
-	const test = async (c) => {
-		if (!c.test) return;
-		setTesting((t) => ({
-			...t,
-			[c.id]: true
-		}));
-		const out = await runTest(c.test);
-		if (!alive.current) return;
-		setTesting((t) => ({
-			...t,
-			[c.id]: false
-		}));
-		setResults((r) => ({
-			...r,
-			[c.id]: out
-		}));
-		load(true);
-	};
-	const deps = {
-		gotoScreen,
-		openDialogFor,
-		closeDialog
-	};
-	const { core, otherAgents, rest } = conns ? splitRows(conns) : {
-		core: [],
-		otherAgents: [],
-		rest: []
-	};
-	const more = groupRows$1(rest);
-	const { here: otherHere, installable } = otherAgentsView(otherAgents);
-	const shownCore = core.slice(0, CORE_ROWS);
-	const foldedCore = core.slice(CORE_ROWS);
-	const renderRow = (c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnectionRowView, {
-		c,
-		deps,
-		result: results[c.id],
-		testing: testing[c.id],
-		onTest: () => void test(c),
-		onChanged: () => void load(true)
-	}, c.id || c.name);
-	const renderGroup = (g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-		className: "conn-group",
-		"data-kind": g.kind,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-			className: "conn-group-title",
-			children: g.label
-		}), g.rows.map(renderRow)]
-	}, g.kind);
-	const foldCount = foldedCore.length + otherHere.length + rest.length;
-	const foldWhat = [
-		foldedCore.length ? "More trackers" : "",
-		otherHere.length ? "Other agents" : "",
-		...more.map((g) => g.label)
-	].filter(Boolean).join(", ");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HealthSummary, { core: conns ? core : null }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		id: "health-connections",
-		className: "health-conns",
-		title: "What MindFlock talks to",
-		action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			id: "connections-incoming-door",
-			title: "Tickets, PRs and issues come in through Incoming",
-			onClick: () => deps.openDialogFor("intake", "tickets"),
-			children: "Connect a tracker ›"
-		}),
-		more: foldCount ? {
-			count: foldCount,
-			summary: foldWhat,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				id: "connections-advanced",
-				className: "conn-fold",
-				children: [
-					foldedCore.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "conn-group",
-						"data-kind": "core-more",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-							className: "conn-group-title",
-							children: "More trackers"
-						}), foldedCore.map(renderRow)]
-					}) : null,
-					otherHere.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-						className: "conn-group",
-						"data-kind": "other-agents",
-						id: "connections-other-agents",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-								className: "conn-group-title",
-								children: `Other agents on this computer (${otherHere.length})`
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "set-hint conn-group-hint",
-								children: "Only if you want to try another agent. Nothing here needs fixing."
-							}),
-							otherHere.map(renderRow)
-						]
-					}) : null,
-					more.map(renderGroup)
-				]
-			})
-		} : void 0,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "settings-connections-list",
-			className: "conn-list",
-			children: error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "error conn-note",
-				children: error
-			}) : conns === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "set-hint conn-note",
-				children: "Checking…"
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [shownCore.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("section", {
-				className: "conn-group",
-				"data-kind": "core",
-				id: "connections-core",
-				children: shownCore.map(renderRow)
-			}) : null, installable ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "set-hint conn-note",
-				id: "connections-installable",
-				children: [
-					installableLine(installable),
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "linklike",
-						"data-goto-screen": "coding",
-						onClick: () => deps.gotoScreen("coding"),
-						children: "Set one up in Agents ›"
-					})
-				]
-			}) : null] })
-		})
-	})] });
-}
-var CORE_ROWS = 6;
-function HealthSummary({ core }) {
-	const { data: doctor } = useDoctor();
-	const steps = doctor?.install?.steps || [];
-	const sum = core ? healthSummary(core, doctor?.checks || []) : null;
-	const done = () => {
-		reprobeDoctor().catch(() => void 0);
-		refreshSetup(true);
-		notifyConnectionsChanged();
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "health-summary",
-		id: "health-summary",
-		"data-need": sum ? sum.need : void 0,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-			className: "set-hint conn-summary",
-			"data-tour": "settings-status",
-			children: [sum ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: sum.need ? "st-asks" : "st-landed",
-				size: 14,
-				className: "conn-ico conn-ico-" + (sum.need ? "needs_attention" : "connected")
-			}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				id: "settings-connections-summary",
-				children: sum ? sum.text : "Checking…"
-			})]
-		}), steps.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "health-install",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
-				steps,
-				onDone: done
-			})
-		}) : null]
-	});
-}
-//#endregion
-//#region src/components/dialogs/InstallTerminal.tsx
-var useInstallWindow = create((set) => ({
-	open: false,
-	set: (open) => set({ open })
-}));
-var INSTALL_SLOW_S = 90;
-var TERM_CLOSE_GRACE_MS = 3e3;
-function terminalFailed(state, exit, sawRun, closedForMs) {
-	if (state !== "disconnected" || exit !== null) return false;
-	return !sawRun || closedForMs >= TERM_CLOSE_GRACE_MS;
-}
-function fmtElapsed(secs) {
-	const s = Math.max(0, Math.floor(secs));
-	return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-}
-function manualCommands(steps) {
-	return (steps || []).map((s) => String(s.cmd || "").trim()).filter(Boolean).join("\n");
-}
-function elapsedSince(st, seenAt, nowMs) {
-	return (nowMs - (st?.started_at ? st.started_at * 1e3 : seenAt)) / 1e3;
-}
-function ManualFallback({ cmds, lead }) {
-	if (!cmds) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "install-manual",
-		id: "install-manual",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: lead }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-				className: "install-cmd",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: cmds })
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-secondary",
-				onClick: async () => {
-					if (await copyText(cmds)) toast("Copied — paste it into a terminal");
-				},
-				children: "Copy"
-			})
-		]
-	});
-}
-function installedAgent(steps) {
-	const agent = steps.find((s) => s.id === "agent-cli");
-	const m = agent ? /\(([^)]+)\)\s*$/.exec(agent.label) : null;
-	return m ? m[1] : "";
-}
-function installedMessage(steps) {
-	const agent = installedAgent(steps);
-	return agent ? agentName(agent) + " installed — Next: Sign in" : "Everything is installed";
-}
-function installSummary(steps) {
-	return stepNames(steps).join(", ");
-}
-function stepNames(steps) {
-	const out = [];
-	for (const s of steps) if (s.id === "packages") out.push(...s.label.replace(/^system packages: /, "").split(", "));
-	else if (s.id === "homebrew") out.push("Homebrew");
-	else {
-		const m = /\(([^)]+)\)\s*$/.exec(s.label);
-		out.push(m && /-cli$/.test(s.id) ? agentName(m[1]) : s.label);
-	}
-	return out.filter(Boolean);
-}
-function installProgress(steps, secs) {
-	const agent = installedAgent(steps);
-	const others = stepNames(steps).filter((n) => !agent || n !== agentName(agent));
-	const what = agent && !others.length ? "Downloading " + agentName(agent) : "Installing " + stepNames(steps).join(", ");
-	const tail = asksForPassword(steps) ? " — type your password if asked" : " — can take a few minutes";
-	return (steps.length ? what : "Installing") + "… " + fmtElapsed(secs) + tail;
-}
-function installButtonLabel(steps) {
-	const names = stepNames(steps);
-	if (!names.length || names.length > 3) return "Install everything missing";
-	return "Install " + names.join(" + ");
-}
-function asksForPassword(steps) {
-	return steps.some((s) => s.id === "packages" || s.id === "homebrew" || /(^|[\s;&|(])sudo\s/.test(s.cmd || ""));
-}
-function InstallWindow({ steps, onClose, onDone, onSignIn }) {
-	const hostRef = (0, import_react.useRef)(null);
-	const state = useWsTerm(hostRef, "/api/doctor/install-terminal", true);
-	const [exit, setExit] = (0, import_react.useState)(null);
-	const [run, setRun] = (0, import_react.useState)(null);
-	const [now, setNow] = (0, import_react.useState)(() => Date.now());
-	const seenAt = (0, import_react.useRef)(Date.now());
-	const [cmds] = (0, import_react.useState)(() => manualCommands(steps));
-	const [planned] = (0, import_react.useState)(() => steps || []);
-	const doneRef = (0, import_react.useRef)(onDone);
-	doneRef.current = onDone;
-	const [closedAt, setClosedAt] = (0, import_react.useState)(null);
-	(0, import_react.useEffect)(() => {
-		setClosedAt(state === "disconnected" ? Date.now() : null);
-	}, [state]);
-	(0, import_react.useEffect)(() => {
-		let live = true;
-		let fired = false;
-		let sawRunning = false;
-		const poll = async () => {
-			setNow(Date.now());
-			try {
-				const s = await api("/api/doctor/install-state");
-				if (!live) return;
-				if (s.running) {
-					sawRunning = true;
-					setRun(s);
-				}
-				if (!sawRunning || s.exit_code === null || s.exit_code === void 0) return;
-				setExit(s.exit_code);
-				if (!fired) {
-					fired = true;
-					doneRef.current();
-				}
-			} catch {}
-		};
-		const t = setInterval(poll, 1e3);
-		return () => {
-			live = false;
-			clearInterval(t);
-		};
-	}, []);
-	const close = async () => {
-		try {
-			if (!(await api("/api/doctor/install-close", { method: "POST" })).closed) toast("Still installing — it keeps going in the background");
-		} catch {}
-		onClose();
-	};
-	const secs = exit === null ? elapsedSince(run, seenAt.current, now) : 0;
-	const slow = exit === null && secs >= INSTALL_SLOW_S;
-	const noTerm = terminalFailed(state, exit, run !== null, closedAt === null ? 0 : now - closedAt);
-	const agent = installedAgent(planned);
-	const status = exit === 0 ? installedMessage(planned) : exit !== null ? "Some steps failed — scroll up to see which" : noTerm ? run ? "The terminal closed." : "Couldn't open the terminal." : state === "streaming" ? installProgress(planned, secs) : termStateText(state);
-	useEscapeFirst("install-dialog", () => void close());
-	const next = exit !== 0 ? void 0 : agent ? {
-		id: "install-signin",
-		label: "Sign in to " + agentName(agent),
-		onRun: () => onSignIn(agent)
-	} : {
-		id: "install-done",
-		label: "Done",
-		onRun: () => void close()
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
-		size: "L",
-		id: "install-dialog",
-		className: "prov-login-panel",
-		title: "Install missing tools",
-		purpose: "The installer runs in the terminal below. It keeps going if you close this window.",
-		onCancel: () => void close(),
-		verb: next,
-		noCancel: true,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: exit === 0 ? "signin-ok" : "muted",
-				id: "install-status",
-				role: "status",
-				children: [
-					exit === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "check",
-						size: 12
-					}),
-					exit !== null && exit !== 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "st-failed",
-						size: 12
-					}), " "] }),
-					status
-				]
-			}),
-			(slow || noTerm || exit !== null && exit !== 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
-				cmds,
-				lead: noTerm ? "Run this in your own terminal instead:" : slow ? "Taking a while — it may be stuck on the network. It keeps trying; or run this in your own terminal:" : "Didn't finish. Run this in your own terminal instead:"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "prov-login-term login-term-dark",
-				ref: hostRef
-			})
-		]
-	});
-}
-function useRunningInstall(active, onFinished) {
-	const [run, setRun] = (0, import_react.useState)(null);
-	const [now, setNow] = (0, import_react.useState)(() => Date.now());
-	const seenAt = (0, import_react.useRef)(Date.now());
-	const fin = (0, import_react.useRef)(onFinished);
-	fin.current = onFinished;
-	(0, import_react.useEffect)(() => {
-		if (!active) return;
-		let live = true;
-		let t = null;
-		let wasRunning = false;
-		const poll = async () => {
-			try {
-				const s = await api("/api/doctor/install-state");
-				if (!live) return;
-				setNow(Date.now());
-				if (s.running) {
-					wasRunning = true;
-					setRun(s);
-					t = setTimeout(poll, 2e3);
-				} else {
-					setRun(null);
-					if (wasRunning) fin.current();
-				}
-			} catch {}
-		};
-		poll();
-		return () => {
-			live = false;
-			if (t) clearTimeout(t);
-		};
-	}, [active]);
-	return run ? elapsedSince(run, seenAt.current, now) : null;
-}
-function InstallMissing({ steps, onDone, tourNext = false }) {
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [signIn, setSignIn] = (0, import_react.useState)("");
-	const setWindowOpen = useInstallWindow((st) => st.set);
-	(0, import_react.useEffect)(() => {
-		setWindowOpen(open || !!signIn);
-	}, [
-		open,
-		signIn,
-		setWindowOpen
-	]);
-	(0, import_react.useEffect)(() => () => setWindowOpen(false), [setWindowOpen]);
-	const runningFor = useRunningInstall(!open && !!steps?.length, onDone);
-	const window_ = (open || signIn) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallWindow, {
-		steps,
-		onClose: () => setOpen(false),
-		onDone,
-		onSignIn: (p) => {
-			setOpen(false);
-			setSignIn(p);
-		}
-	}), signIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInWindow, {
-		provider: signIn,
-		onClose: () => {
-			setSignIn("");
-			notifyConnectionsChanged();
-			onDone();
-		}
-	})] });
-	if (!steps || !steps.length) return window_ || null;
-	if (runningFor !== null) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "doctor-install",
-		id: "doctor-install",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "install-running",
-				children: ["Installing… ", fmtElapsed(runningFor)]
-			}),
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-secondary",
-				id: "doctor-install-show",
-				onClick: () => setOpen(true),
-				children: "Show"
-			}),
-			runningFor >= INSTALL_SLOW_S && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
-				cmds: manualCommands(steps),
-				lead: "Taking a while? Run this in your own terminal instead:"
-			}),
-			window_
-		]
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "doctor-install",
-		id: "doctor-install",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: tourNext ? "btn btn-primary" : "btn btn-secondary",
-				id: "doctor-install-btn",
-				"data-tour": tourNext ? "setup-next" : void 0,
-				onClick: () => setOpen(true),
-				children: installButtonLabel(steps)
-			}),
-			(stepNames(steps).length > 3 || asksForPassword(steps)) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint",
-				children: [
-					" ",
-					stepNames(steps).length > 3 ? installSummary(steps) : "",
-					asksForPassword(steps) ? (stepNames(steps).length > 3 ? " — " : "") + "asks for your password once" : ""
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-				className: "install-manual-fold",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { children: "Or run it yourself" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManualFallback, {
-					cmds: manualCommands(steps),
-					lead: "Paste this into a terminal on this computer:"
-				})]
-			}),
-			window_
-		]
-	});
-}
-//#endregion
-//#region src/components/settings/screens/peer/useAct.ts
-function errText$2(e) {
-	return e instanceof Error ? e.message : String(e);
-}
-function useAct(reload) {
-	const [busy, setBusy] = (0, import_react.useState)("");
-	const [err, setErr] = (0, import_react.useState)("");
-	const act = async (what, fn, ok) => {
-		setBusy(what);
-		setErr("");
-		let done = false;
-		try {
-			const r = await fn();
-			done = true;
-			const text = typeof ok === "function" ? ok(r) : ok;
-			if (text) toast(text);
-		} catch (e) {
-			setErr(errText$2(e));
-		}
-		setBusy("");
-		reload();
-		return done;
-	};
-	return {
-		busy,
-		err,
-		setErr,
-		act
-	};
-}
-//#endregion
-//#region src/components/settings/screens/peer/GuestLinks.tsx
-function guestLinkLine(l) {
-	const who = l.name || l.label || "Guest · not opened yet";
-	const n = l.sessions.length;
-	return `${who} · ${n} session${n === 1 ? "" : "s"}: ${l.sessions.join(", ")}`;
-}
-function tunnelLine(t, links) {
-	if (!t) return "";
-	if (t.state === "up") return "Public link up — anyone with a link reaches these sessions from anywhere.";
-	if (t.state === "starting") return "Starting the public link… (Cloudflare is minting its address)";
-	if (t.state === "failed") return t.error || "The public link could not be started.";
-	if (!t.installed) return "The public link needs cloudflared on this computer (free, no account).";
-	return links > 0 ? "Public link off." : "";
-}
-function killedText(revoked) {
-	return revoked === 0 ? "Guest access cut — public link closed." : `Guest access cut — ${revoked} link${revoked === 1 ? "" : "s"} revoked, public link closed.`;
-}
-function GuestLinks() {
-	const { data: config } = useConfig();
-	const { data: instances } = useInstances();
-	const [links, setLinks] = (0, import_react.useState)(null);
-	const [tunnel, setTunnel] = (0, import_react.useState)(null);
-	const [gateOn, setGateOn] = (0, import_react.useState)(null);
-	const [picked, setPicked] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [err, setErr] = (0, import_react.useState)("");
-	const [made, setMade] = (0, import_react.useState)(null);
-	const [install, setInstall] = (0, import_react.useState)([]);
-	const [understood, setUnderstood] = (0, import_react.useState)(false);
-	const [pickOpen, setPickOpen] = (0, import_react.useState)(false);
-	const [confirmRevoke, setConfirmRevoke] = (0, import_react.useState)(null);
-	const sessions = (0, import_react.useMemo)(() => (instances || []).filter((i) => !i.device && !i.hidden_by && !i.pending && !i.locked && !i.parent), [instances]);
-	const ack = (on) => {
-		setUnderstood(on);
-		setPickOpen(on);
-	};
-	const cancelPick = () => {
-		setPickOpen(false);
-		setUnderstood(false);
-	};
-	const load = (0, import_react.useCallback)(async () => {
-		try {
-			const r = await api("/api/guests");
-			setLinks(r.links || []);
-			setTunnel(r.tunnel || null);
-			setGateOn(!!r.gate_on);
-			setErr("");
-		} catch (e) {
-			setErr(errText$2(e));
-		}
-	}, []);
-	(0, import_react.useEffect)(() => {
-		load();
-	}, [load]);
-	const starting = tunnel?.state === "starting";
-	(0, import_react.useEffect)(() => {
-		if (!starting) return;
-		const t = setInterval(() => {
-			if (document.hidden) return;
-			load();
-		}, 2e3);
-		return () => clearInterval(t);
-	}, [starting, load]);
-	const needsInstall = !!tunnel && !tunnel.installed && (links?.length || 0) > 0;
-	(0, import_react.useEffect)(() => {
-		if (!needsInstall) {
-			setInstall([]);
-			return;
-		}
-		let live = true;
-		reprobeDoctor().then((d) => live && setInstall(d.install?.steps || [])).catch(() => live && setInstall([]));
-		return () => {
-			live = false;
-		};
-	}, [needsInstall]);
-	const toggle = (title) => setPicked((prev) => {
-		const next = new Set(prev);
-		if (next.has(title)) next.delete(title);
-		else next.add(title);
-		return next;
-	});
-	const create = async () => {
-		setBusy(true);
-		setErr("");
-		try {
-			const row = await api("/api/guests", { json: {
-				label: "",
-				sessions: sessions.map((s) => s.title).filter((t) => picked.has(t))
-			} });
-			setMade(row.id);
-			setPicked(/* @__PURE__ */ new Set());
-			setPickOpen(false);
-			setUnderstood(false);
-			await load();
-			if (row.url) toast(await copyText(row.url) ? "Guest link copied — send it to them" : "Guest link made — press Copy to send it");
-			else if (row.tunnel?.installed === false) toast("Guest link made — install cloudflared below to get its public address");
-			else toast("Guest link made — its public address appears in a few seconds");
-		} catch (e) {
-			setErr(errText$2(e));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const revoke = async (id) => {
-		setBusy(true);
-		try {
-			await api("/api/guests/" + encodeURIComponent(id), { method: "DELETE" });
-			setConfirmRevoke(null);
-			if (made === id) setMade(null);
-			await load();
-			toast("Guest link revoked");
-		} catch (e) {
-			setErr(errText$2(e));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const kill = async () => {
-		setBusy(true);
-		try {
-			const r = await api("/api/guests/tunnel", { method: "DELETE" });
-			setMade(null);
-			await load();
-			toast(killedText(r.revoked || 0));
-		} catch (e) {
-			setErr(errText$2(e));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const retryTunnel = async () => {
-		setBusy(true);
-		setErr("");
-		try {
-			setTunnel(await api("/api/guests/tunnel", { json: {} }));
-			await load();
-		} catch (e) {
-			setErr(errText$2(e));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const gate = async () => {
-		setBusy(true);
-		setErr("");
-		try {
-			await turnGateOn();
-			toast(GATE_ON_NOTE);
-			await refreshConfig();
-			await load();
-		} catch (e) {
-			setErr(errText$2(e));
-		} finally {
-			setBusy(false);
-		}
-	};
-	const copy = (l) => {
-		if (!l.url) {
-			toast("No public address yet — wait for the public link, or copy the on-your-network link");
-			return;
-		}
-		copyText(l.url).then((ok) => toast(ok ? "Guest link copied — send it to them" : "Copy failed"));
-	};
-	const copyLocal = (l) => void copyText(l.local_url).then((ok) => toast(ok ? "On-your-network link copied" : "Copy failed"));
-	const localLive = (l) => l.local_live !== false;
-	const off = gateOn === false || gateOn === null && config?.auth_enabled === false;
-	const live = (links?.length || 0) > 0 || tunnel?.state === "up" || tunnel?.state === "starting";
-	const madeRow = made ? links?.find((l) => l.id === made) || null : null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "peer-guests",
-		id: "peer-guests",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-				className: "set-subtitle",
-				children: "Let someone into a few of your sessions"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "set-hint",
-				children: "No second MindFlock needed: they open the link in a browser — from anywhere, it goes through a Cloudflare tunnel to this computer — and type into the sessions you pick, under the names you gave them. Workers come with the session that started them. They see those sessions and nothing else."
-			}),
-			live && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "peer-row peer-guest-kill",
-				id: "peer-guests-kill",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "set-hint",
-					children: [tunnelLine(tunnel, links?.length || 0), tunnel?.state === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "linklike",
-						disabled: busy,
-						onClick: () => void retryTunnel(),
-						children: "Try again"
-					})] })]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "btn btn-danger",
-					id: "peer-guests-kill-btn",
-					disabled: busy,
-					title: "Revoke every guest link and close the public address — open guest terminals close at once",
-					onClick: () => void kill(),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "stop",
-						size: 12
-					}), " Kill the connection"]
-				})]
-			}),
-			off ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "peer-row",
-				id: "peer-guests-gate",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: "A guest link only limits anything while every visitor needs a token — turn the access gate on first."
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-secondary",
-					id: "peer-guests-gate-on",
-					disabled: busy,
-					onClick: () => void gate(),
-					children: busy ? "Turning on…" : "Turn the gate on"
-				})]
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "peer-guest-make",
-				id: "peer-guests-make",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "peer-danger peer-guest-warn",
-					id: "peer-guests-warn",
-					role: "alert",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "This gives another person access to your computer, from anywhere on the internet." }),
-						" In those sessions they type at your agent and your shell: they can read and change the files in that worktree, run commands as you, and spend your agent's credits. Only send a link to someone you would hand your keyboard to, and press ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("em", { children: "Kill the connection" }),
-						" when you're done."
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "peer-guest-ack",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "checkbox",
-							id: "peer-guests-ack",
-							checked: understood,
-							onChange: (e) => ack(e.target.checked)
-						}),
-						" ",
-						"I understand this lets them act on my machine — pick the sessions"
-					]
-				})]
-			}),
-			pickOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
-				size: "M",
-				id: "peer-guests-pick",
-				panelId: "peer-guests-pick-form",
-				title: "Which sessions?",
-				purpose: "The guest works in the sessions you tick, under the names you see here.",
-				onCancel: cancelPick,
-				cancelId: "peer-guests-cancel",
-				dirty: picked.size > 0,
-				verb: {
-					id: "peer-guests-create",
-					label: busy ? "Making…" : "Make a link",
-					onRun: () => {
-						if (picked.size > 0 && understood) create();
-					},
-					disabled: busy || picked.size === 0 || !understood,
-					busy,
-					title: picked.size === 0 ? "Tick at least one session" : void 0
-				},
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-					className: "set-hint",
-					children: "Workers aren't listed — they always come with the session that started them, whether they exist now or get spawned later. They pick their own name when they open the link; that's the pill you'll see them as."
-				}), sessions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-hint",
-					children: "Start a session first — a link opens sessions that exist."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-					className: "peer-guest-pick",
-					children: sessions.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "checkbox",
-							checked: picked.has(s.title),
-							onChange: () => toggle(s.title),
-							"data-session": s.title
-						}),
-						" ",
-						displayName(s.title),
-						s.branch && s.branch !== s.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-hint",
-							children: [" · ", s.branch]
-						}) : null
-					] }) }, s.title))
-				})]
-			}),
-			needsInstall && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "peer-needs",
-				id: "peer-guests-install",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "set-hint",
-					children: [
-						"To reach someone on another network this computer needs ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "cloudflared" }),
-						" (free, no account; MindFlock never downloads it for you). Install it and the public address appears by itself."
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InstallMissing, {
-					steps: install,
-					onDone: () => void retryTunnel()
-				})]
-			}),
-			madeRow && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "peer-invite",
-				id: "peer-guests-made",
-				children: [
-					madeRow.url ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-						readOnly: true,
-						rows: 2,
-						value: madeRow.url,
-						onClick: (e) => e.target.select()
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "set-hint",
-						id: "peer-guests-made-wait",
-						children: tunnel?.state === "starting" ? "Its public address appears here in a few seconds…" : "No public address yet — see above."
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "set-row",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								id: "peer-guests-copy",
-								disabled: !madeRow.url,
-								onClick: () => copy(madeRow),
-								children: "Copy link"
-							}),
-							localLive(madeRow) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								onClick: () => copyLocal(madeRow),
-								children: "Copy on-your-network link"
-							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								id: "peer-guests-local-reach",
-								title: "MindFlock only listens on this computer, so an on-your-network link wouldn't open for anyone else. Make it reachable in Your computers first.",
-								onClick: () => openSettings("devices"),
-								children: "On-your-network link: Make reachable first"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-secondary",
-								onClick: () => setMade(null),
-								children: "Done"
-							})
-						]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "set-hint",
-						children: [guestLinkLine(madeRow), ". On a phone the same link opens the phone page. Anyone with the link is in — send it to the one person it's for. The address changes when this server restarts; copy it again from here."]
-					})
-				]
-			}),
-			err && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "error",
-				id: "peer-guests-error",
-				children: err
-			}),
-			links && links.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-				className: "peer-guest-links",
-				id: "peer-guests-list",
-				children: links.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-					"data-guest": l.id,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: guestLinkLine(l)
-						}),
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-secondary",
-							disabled: busy,
-							onClick: () => copy(l),
-							children: "Copy"
-						}),
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "btn btn-ghost btn-sm btn-broken",
-							disabled: busy || confirmRevoke === l.id,
-							onClick: () => setConfirmRevoke(l.id),
-							children: "Revoke…"
-						}),
-						confirmRevoke === l.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
-							id: "peer-guests-revoke-confirm",
-							title: "Revoke the guest link for " + (l.name || l.label || "a guest not in yet") + "?",
-							body: "Whoever has it loses access. Your sessions stay as they are; make a new link to let them back in.",
-							verb: busy ? "Revoking…" : "Revoke link",
-							busy,
-							destructive: true,
-							onConfirm: () => void revoke(l.id),
-							onCancel: () => setConfirmRevoke(null)
-						})
-					]
-				}, l.id))
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/sidebar/PeopleGroups.tsx
-function GroupMenu(props) {
-	const m = useMenuTrigger();
-	if (!props.entries.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		...m.triggerProps,
-		className: "dev-more" + (m.open ? " open" : "") + (props.flagged ? " has-action" : ""),
-		title: props.title || "More for " + props.label,
-		"aria-label": "More for " + props.label,
-		onClick: (e) => {
-			e.stopPropagation();
-			m.triggerProps.onClick();
-		},
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-			name: "more",
-			size: 14
-		})
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		label: props.label,
-		entries: props.entries,
-		head: props.head,
-		align: "end"
-	})] });
-}
-function deviceMenuEntries(o) {
-	const out = [];
-	if (o.action) out.push({
-		id: "connect",
-		label: o.action === "add" ? "Add to my computers…" : "Connect…",
-		icon: o.action === "add" ? "plus" : "device",
-		onSelect: o.onAction
-	});
-	else if (o.note) out.push({
-		id: "devices",
-		label: "Your computers…",
-		icon: "device",
-		onSelect: o.onAction
-	});
-	if (o.canDisconnect) out.push({
-		id: "disconnect",
-		label: "Disconnect…",
-		danger: true,
-		onSelect: o.onDisconnect
-	});
-	return out;
-}
-function sharesWithYou(l) {
-	return !!l.connected && !!l.their_share?.shared;
-}
-function shareRowWords(l) {
-	const running = l.their_share?.agent === "running";
-	return {
-		name: l.peer_name + "’s session",
-		line: (running ? "Running" : "Stopped") + " · their screen, files and changes",
-		running,
-		title: "Watch " + l.peer_name + "’s shared session — their screen, files and changes"
-	};
-}
-function personMenuEntries(l) {
-	const out = [];
-	out.push({
-		id: "watch",
-		label: "Watch their session",
-		icon: "terminal",
-		disabled: sharesWithYou(l) ? void 0 : l.connected ? "they share none now" : "not connected",
-		onSelect: () => useUi.getState().openDialogFor("peer-session", l.link_id)
-	});
-	out.push({
-		id: "people",
-		label: "People settings…",
-		icon: "gear",
-		onSelect: () => openSettings("peer")
-	});
-	return out;
-}
-function PersonShareRow({ link }) {
-	const w = shareRowWords(link);
-	const open = () => useUi.getState().openDialogFor("peer-session", link.link_id);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-		className: "inst person-share",
-		"data-link": link.link_id,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "inst-row",
-			role: "button",
-			tabIndex: 0,
-			title: w.title,
-			"aria-label": w.name + ", " + w.line,
-			onClick: open,
-			onKeyDown: (e) => {
-				if (e.key === "Enter" || e.key === " ") {
-					e.preventDefault();
-					open();
-				}
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "idx",
-					"aria-hidden": "true"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "row-status",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: w.running ? "st-working" : "st-idle",
-						size: 18
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "meta",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "title",
-						children: w.name
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "row-l2",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "lineage",
-						children: w.line
-					})
-				})
-			]
-		})
-	});
-}
-function usePeerLinkMap() {
-	const links = usePeerLinks().data?.links || [];
-	return new Map(links.map((l) => [l.link_id, l]));
-}
-function useSharesWithYou() {
-	const links = usePeerLinks().data?.links || [];
-	return new Map(links.filter(sharesWithYou).map((l) => [l.link_id, l]));
-}
-function SharedPeople({ drawn }) {
-	const shares = useSharesWithYou();
-	const collapsed = useUi((s) => s.collapsedDevices);
-	const toggle = useUi((s) => s.toggleDeviceCollapsed);
-	const people = [...shares.values()].filter((l) => !drawn.has(l.link_id));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: people.map((l) => {
-		const key = "person:" + l.link_id;
-		const folded = collapsed.has(key);
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-			className: "device-group person-group",
-			"data-device": key,
-			title: "Shared by " + l.peer_name + " over a peer link",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "dev-toggle",
-				"aria-expanded": !folded,
-				"aria-label": l.peer_name + ", 1 session",
-				onClick: () => toggle(key),
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-caret",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: folded ? "chev-r" : "chev-d",
-							size: 12
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-peer-dot",
-						"aria-hidden": "true"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-name",
-						children: l.peer_name
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-counts",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-count",
-							children: "1"
-						})
-					})
-				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
-				label: l.peer_name,
-				entries: personMenuEntries(l)
-			})]
-		}), !folded && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PersonShareRow, { link: l })] }, key);
-	}) });
-}
-var GUESTS_ITEM_ID = "bottom.guests";
-var POLL_MS$3 = 1e4;
-function guestLinksText(links, tunnel) {
-	if (links > 0) return links === 1 ? "1 guest link" : links + " guest links";
-	if (tunnel?.state === "up") return "Public link up";
-	if (tunnel?.state === "starting") return "Public link starting…";
-	return "";
-}
-function tunnelWords(tunnel) {
-	if (tunnel?.state === "up") return "public link up";
-	if (tunnel?.state === "starting") return "public link starting…";
-	return "on your network";
-}
-function guestRowWords(g) {
-	return {
-		who: g.name || (g.label ? g.label + " · not opened yet" : "Not opened yet"),
-		opens: g.sessions.length ? "Opens " + g.sessions.join(", ") : "Opens no session"
-	};
-}
-function GuestLinksItem() {
-	const { data: config } = useConfig();
-	const [links, setLinks] = (0, import_react.useState)([]);
-	const [tunnel, setTunnel] = (0, import_react.useState)(null);
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [anchor, setAnchor] = (0, import_react.useState)(null);
-	const owner = !!config && !config.guest;
-	(0, import_react.useEffect)(() => {
-		if (!owner) return;
-		let live = true;
-		installGuestFocusEvents();
-		const tick = () => api("/api/guests").then((r) => {
-			if (!live) return;
-			setLinks(r.links || []);
-			setTunnel(r.tunnel || null);
-			feedGuestFocus(r.links || []);
-		}).catch(() => {});
-		tick();
-		const stop = pollWhileVisible(() => void tick(), POLL_MS$3);
-		return () => {
-			live = false;
-			stop();
-		};
-	}, [owner]);
-	const text = owner ? guestLinksText(links.length, tunnel) : "";
-	(0, import_react.useEffect)(() => {
-		if (!text) setAnchor(null);
-	}, [text]);
-	if (!text) return null;
-	const endAll = async () => {
-		setBusy(true);
-		try {
-			const r = await api("/api/guests/tunnel", { method: "DELETE" });
-			setLinks([]);
-			setTunnel(null);
-			setAnchor(null);
-			toast(killedText(r.revoked || 0));
-		} catch (e) {
-			errorPop("End guest links failed", errMsg(e));
-		} finally {
-			setBusy(false);
-		}
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarButton, {
-		label: "Guest links: who can open your sessions from a link",
-		icon: "shared",
-		active: !!anchor,
-		className: "mf-guests-item",
-		onClick: (el) => setAnchor((a) => a || !el ? null : el),
-		children: text
-	}), anchor && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Popover, {
-		title: "Guest links",
-		status: tunnelWords(tunnel),
-		anchor: { el: anchor },
-		side: "top",
-		align: "end",
-		width: 320,
-		footer: [{
-			id: "manage",
-			label: "Make or manage links…",
-			icon: "gear",
-			onSelect: () => openSettings("peer")
-		}],
-		onClose: () => setAnchor(null),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mf-guests-pop",
-			id: "guest-links-pop",
-			children: [links.map((g) => {
-				const w = guestRowWords(g);
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-					label: w.who,
-					help: w.opens
-				}, g.id);
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "End every link",
-				help: "Open guest pages close at once",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					variant: "danger",
-					size: "sm",
-					id: "guest-end-all",
-					disabled: busy,
-					title: "End every guest link and close the public address — open guest terminals close at once",
-					onClick: () => void endAll(),
-					children: "End all"
-				})
-			})]
-		})
-	})] });
-}
-registerBarItem({
-	id: GUESTS_ITEM_ID,
-	bar: "bottom",
-	zone: "right",
-	order: 60,
-	label: "Guest links",
-	render: GuestLinksItem
-});
 //#endregion
 //#region src/components/bars/items/memory/MemoryItem.tsx
 var MEMORY_ITEM_ID = "bottom.memory";
@@ -96670,6 +98262,12 @@ function helpEntries(s, a) {
 			icon: "external",
 			onSelect: a.docs
 		},
+		...s.guest ? [] : [{
+			id: "tour",
+			label: SHOW_ME_AROUND,
+			icon: "play",
+			onSelect: a.tour
+		}],
 		{
 			id: "whats-new",
 			label: whatsNewLabel(s.version),
@@ -96790,6 +98388,7 @@ function HelpMenu() {
 	}, {
 		shortcuts: () => useUi.getState().openDialogFor("shortcuts"),
 		docs: () => openInBrowser(docsUrl()),
+		tour: () => showMeAround(),
 		whatsNew: () => openWhatsNew(),
 		ask: () => openAskHelp(),
 		report: () => openReportProblem(),
@@ -97123,6 +98722,7 @@ function TopBar() {
 	const showMic = useBarItemShown("upper.mic");
 	const showHelp = useBarItemShown("upper.help");
 	const showVersion = useBarItemShown(VERSION_ITEM_ID);
+	const whatsNewTip = whatsNewLabel(engineVersion(useDoctor().data?.version));
 	const showScheduled = useBarItemShown(SCHEDULED_ITEM_ID);
 	const showIdeas = useBarItemShown(IDEAS_ITEM_ID);
 	const barMenu = useBarMenu("upper");
@@ -97164,7 +98764,7 @@ function TopBar() {
 				className: "tb-side tb-side-l",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-						label: "What's new in 1.0",
+						label: whatsNewTip,
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							id: "brand-logo-btn",
@@ -97871,7 +99471,7 @@ var RANK = {
 function gb(n) {
 	return ((n || 0) / GB).toFixed(1) + " GB";
 }
-function memoryDetail(m) {
+function memoryDetail(m, omitStall = false) {
 	const bits = [gb(m.available) + " free of " + gb(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
 	const swapTotal = m.swap_total || 0;
 	if (swapTotal > 0 && m.available_source == null) {
@@ -97879,7 +99479,7 @@ function memoryDetail(m) {
 		if (used >= .25) bits.push("swap " + Math.round(used * 100) + "% used");
 	}
 	const stall = m.psi?.some_avg60 || 0;
-	if (stall >= 5) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+	if (stall >= 5 && !omitStall) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
 	return bits.join(" · ");
 }
 function memoryReason(m) {
@@ -97898,6 +99498,9 @@ function windowsDetail(m) {
 	if ((h.guest_reusable || 0) >= .1 * GB) bits.push("WSL can reuse " + gb(h.guest_reusable) + " it already holds");
 	if (m.total) bits.push("WSL holds " + gb(m.available) + " it isn't using");
 	return bits.join(" · ");
+}
+function noticeHead(critical, windows) {
+	return (windows ? "Windows memory is " : "Memory is ") + (critical ? "very tight" : "tight");
 }
 function jobName(j) {
 	if (j.session) return j.session;
@@ -97920,6 +99523,8 @@ function MemoryNotice() {
 	const [hiddenAt, setHiddenAt] = (0, import_react.useState)(0);
 	const seeRef = (0, import_react.useRef)(null);
 	const [popHere, setPopHere] = (0, import_react.useState)(false);
+	const [sleeping, setSleeping] = (0, import_react.useState)(false);
+	const acts = useActSessions();
 	const rank = RANK[data?.level || "ok"] ?? 0;
 	const shown = !!data && !isError && rank > 0 && !(hiddenAt && rank <= hiddenAt);
 	const { data: slots } = useSlots(shown);
@@ -97927,9 +99532,11 @@ function MemoryNotice() {
 	if (!shown && popHere) setPopHere(false);
 	if (!data || !shown) return null;
 	const heavy = slotsLine(slots);
+	const offer = sleepOfferWords(sleepOffer(acts));
 	const critical = data.level === "critical";
 	const windows = windowsIsShort(data);
 	const reason = memoryReason(data);
+	const detail = windows ? windowsDetail(data) : memoryDetail(data, /stall/i.test(reason));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "memory-notice",
 		role: "status",
@@ -97943,12 +99550,12 @@ function MemoryNotice() {
 						size: 14
 					}),
 					" ",
-					windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")
+					noticeHead(critical, windows)
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "mn-detail",
-				children: windows ? windowsDetail(data) : memoryDetail(data)
+				children: detail
 			}),
 			reason && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "mn-detail mn-why",
@@ -97973,22 +99580,42 @@ function MemoryNotice() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "mn-foot",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					ref: seeRef,
-					className: "btn btn-secondary btn-sm mn-see",
-					title: "Sessions and other processes, biggest first",
-					onClick: (ev) => {
-						ev.stopPropagation();
-						setPopHere((o) => !o);
-					},
-					children: "See what's using it"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-ghost btn-sm mn-btn",
-					onClick: () => setHiddenAt(rank),
-					children: "Hide"
-				})]
+				children: [
+					offer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "btn btn-primary btn-sm mn-sleep",
+						disabled: sleeping,
+						title: "Their conversations are kept; each wakes on your next message",
+						onClick: () => {
+							setSleeping(true);
+							memoryConfirmDeps.sleepIdle().then((a) => toast(sleptLine(a))).catch((err) => toast("Couldn't put them to sleep: " + err.message)).finally(() => {
+								setSleeping(false);
+								refreshInstances();
+							});
+						},
+						children: [offer.label, offer.frees && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "mn-frees",
+							children: [" · ", offer.frees]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						ref: seeRef,
+						className: "btn btn-secondary btn-sm mn-see",
+						title: "Sessions and other processes, biggest first",
+						onClick: (ev) => {
+							ev.stopPropagation();
+							setPopHere((o) => !o);
+						},
+						children: "See what's using it"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-ghost btn-sm mn-btn",
+						onClick: () => setHiddenAt(rank),
+						children: "Hide"
+					})
+				]
 			}),
 			popHere && seeRef.current && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopAt, {
 				anchor: seeRef.current,
@@ -98247,7 +99874,7 @@ function holdingLine(g) {
 }
 //#endregion
 //#region src/components/sidebar/MemoryWaitBar.tsx
-function MemoryWaitBar() {
+function useMemoryWaitBar() {
 	const { data } = useMemory();
 	const g = data?.gate;
 	const line = holdingLine(g);
@@ -98271,6 +99898,250 @@ function MemoryWaitBar() {
 			onClick: () => void startWaiting(next.title),
 			children: "Start next anyway"
 		})]
+	});
+}
+//#endregion
+//#region src/components/sidebar/OfflineBar.tsx
+function sweepToast(r, offline) {
+	const revived = r.revived?.length || 0;
+	const continued = r.continued?.length || 0;
+	const skipped = r.skipped || {};
+	const mine = offline.filter((t) => skipped[t] !== void 0);
+	const queued = new Set(r.waiting || []);
+	const memory = mine.filter((t) => skipped[t] === "low memory" && !queued.has(t)).length;
+	const waits = mine.filter((t) => queued.has(t)).length;
+	let line = revived ? "Started " + revived + (revived === 1 ? " agent" : " agents") : "No agents started";
+	if (continued) line += " — " + continued + " told to continue where " + (continued === 1 ? "it" : "they") + " left off";
+	if (waits) line += "; " + waits + " waiting for memory — " + (waits === 1 ? "it starts" : "they start") + (waits === 1 ? " by itself" : " by themselves") + " once there is room";
+	if (memory) line += "; " + memory + " not started: memory is low";
+	const other = mine.filter((t) => skipped[t] !== "low memory");
+	if (other.length) {
+		const why = Array.from(new Set(other.map((t) => skipped[t]))).join(", ");
+		line += "; " + other.length + " couldn't start (" + why + ")";
+	}
+	return line;
+}
+function offlineRows(instances, logins) {
+	return instances.filter((i) => {
+		if (i.device || i.pending || i.sleeping || missingAgent$1(i, logins)) return false;
+		const ss = deriveSessionState(i);
+		return ss.state === "offline" && ss.restartable && i.status !== "paused";
+	});
+}
+function missingAgent$1(i, logins) {
+	return !!agentMissing(i, logins, "offline");
+}
+var LOW_MEMORY_LINE = "Memory is low — starting them all may fill it again.";
+var DISMISS_KEY = "mf.heldNotice.dismissed";
+function readDismissed() {
+	try {
+		return localStorage.getItem(DISMISS_KEY) || "";
+	} catch {
+		return "";
+	}
+}
+function writeDismissed(v) {
+	try {
+		localStorage.setItem(DISMISS_KEY, v);
+	} catch {}
+}
+function useOfflineBar() {
+	const { data: instances = [] } = useInstances();
+	const memory = useMemory().data;
+	const logins = useSetup().data?.logins;
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [dismissed, setDismissed] = (0, import_react.useState)(readDismissed);
+	const offline = offlineRows(instances, logins);
+	const held = heldRows(instances, (i) => missingAgent$1(i, logins));
+	const heldKey = heldNoticeKey(held);
+	const notice = held.length > 0 && !heldNoticeHidden(dismissed, heldKey);
+	if (!notice && offline.length < 2 && !busy) return null;
+	const titles = offline.map((i) => i.title);
+	const low = memory?.level === "low" || memory?.level === "critical";
+	const run = async () => {
+		if (busy) return;
+		setBusy(true);
+		try {
+			const r = await withMemoryConfirm(titles.length + " offline agent" + (titles.length === 1 ? "" : "s"), (anyway) => api("/api/server/revive-all", {
+				method: "POST",
+				json: anyway ? {
+					titles,
+					start_anyway: true
+				} : { titles }
+			}), (a) => toast(sleptLine(a)));
+			for (const t of r.revived || []) forceActivity(t, "idle");
+			toast(sweepToast(r, titles));
+		} catch (e) {
+			if (isMemoryCancel(e)) return;
+			toast("Couldn't start the offline agents — " + errMsg(e));
+		} finally {
+			setBusy(false);
+			refreshInstances();
+		}
+	};
+	const many = titles.length !== 1;
+	const startAll = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+		type: "button",
+		className: "ob-btn",
+		disabled: busy || !titles.length,
+		title: "Restart " + (many ? "every offline agent, two at a time," : "the offline agent,") + " resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
+		onClick: () => void run(),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "play",
+				size: 12
+			}),
+			" ",
+			many ? "Restart all" : "Restart"
+		]
+	});
+	const lowLine = low ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "ob-low",
+		role: "note",
+		title: LOW_MEMORY_LINE,
+		"aria-label": LOW_MEMORY_LINE,
+		children: "memory low"
+	}) : null;
+	const tip = (line) => line + (low ? "\n" + LOW_MEMORY_LINE : "");
+	if (notice) {
+		const sentence = heldNoticeText(held.length);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			id: "offline-bar",
+			className: "ob-held",
+			role: "status",
+			"aria-label": sentence,
+			title: tip(sentence),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ob-text",
+					children: busy ? "Restarting…" : held.length + " offline after a crash"
+				}),
+				lowLine,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "ob-acts",
+					children: [startAll, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "ob-x",
+						title: "Hide this notice — the sessions stay offline until you press Restart",
+						"aria-label": "Hide this notice",
+						onClick: () => {
+							writeDismissed(heldKey);
+							setDismissed(heldKey);
+						},
+						children: "×"
+					})]
+				})
+			]
+		});
+	}
+	const count = offline.length + " agents offline";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "offline-bar",
+		role: "group",
+		"aria-label": "Offline agents",
+		title: tip(count),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ob-count",
+				children: busy ? "Restarting…" : offline.length + " offline"
+			}),
+			lowLine,
+			startAll
+		]
+	});
+}
+//#endregion
+//#region src/components/sidebar/RailNotices.tsx
+var TIP_ID = "customize";
+var TIP_WORDS = "More sidebar bars, like Prompts, are under Customize.";
+function noticesLine(n) {
+	return n === 1 ? "1 notice" : n + " notices";
+}
+function foldsNotices(n) {
+	return n >= 2;
+}
+function TipRow() {
+	const dismissHint = useUi((s) => s.dismissHint);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rn-tip",
+		role: "note",
+		title: TIP_WORDS,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "idea",
+				size: 12
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "rn-tip-text",
+				children: TIP_WORDS
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "rn-x",
+				"aria-label": "Dismiss hint",
+				title: "Dismiss this hint",
+				onClick: () => dismissHint(TIP_ID),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "x",
+					size: 12
+				})
+			})
+		]
+	});
+}
+function RailNotices({ tip }) {
+	const wait = useMemoryWaitBar();
+	const offline = useOfflineBar();
+	const hintsOn = useUi((s) => s.hintsEnabled);
+	const tipGone = useUi((s) => s.dismissedHints.has(TIP_ID));
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const rows = [];
+	if (wait) rows.push({
+		id: "wait",
+		node: wait,
+		words: "Agents wait to start"
+	});
+	if (offline) rows.push({
+		id: "offline",
+		node: offline,
+		words: "Agents offline"
+	});
+	if (tip && hintsOn && !tipGone) rows.push({
+		id: "tip",
+		node: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TipRow, {}),
+		words: "A tip"
+	});
+	if (!rows.length) return null;
+	if (!foldsNotices(rows.length)) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "rail-notices",
+		children: rows[0].node
+	});
+	const line = noticesLine(rows.length);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "rail-notices",
+		"data-open": open ? "true" : void 0,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+			type: "button",
+			className: "rn-fold",
+			id: "rail-notices-fold",
+			"aria-expanded": open,
+			title: rows.map((r) => r.words).join(" · "),
+			onClick: () => setOpen(!open),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: open ? "chev-d" : "chev-r",
+					size: 12
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "rn-fold-n",
+					children: line
+				}),
+				!open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "rn-fold-what",
+					children: ["· ", rows.map((r) => r.words).join(" · ")]
+				})
+			]
+		}), open && rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: r.node }, r.id))]
 	});
 }
 //#endregion
@@ -98639,6 +100510,40 @@ function sortFavorites(rows, nameOf = displayName) {
 	return [...rows].sort((a, b) => rank[a.state] - rank[b.state] || nameOf(a.title).localeCompare(nameOf(b.title)));
 }
 //#endregion
+//#region src/lib/routesPick.ts
+function onARoute(inst) {
+	if (!inst) return false;
+	const row = inst.flight || null;
+	if (row && isShown$1(row)) return true;
+	const lane = normalizeLane(inst.lane?.target || "");
+	return !!lane && lane !== "leave" && (!inst.lane?.owner || inst.lane.owner === inst.title);
+}
+var picker = null;
+function setRoutesPicker(fn) {
+	picker = fn;
+}
+var useRunningFocus = create(() => ({
+	title: "",
+	n: 0
+}));
+function focusRunning(title) {
+	useRunningFocus.setState((s) => ({
+		title,
+		n: s.n + 1
+	}));
+}
+function railPick(title) {
+	const ui = useUi.getState();
+	if (ui.view === "routes" && !isPopoutWindow()) {
+		if (picker && picker(title)) {
+			selectSession(title, { noKeyboard: true });
+			return;
+		}
+		ui.setView("grid");
+	}
+	selectSession(title);
+}
+//#endregion
 //#region src/components/hub/hubDrop.ts
 var isHub = (ev) => Array.from(ev.dataTransfer?.types || []).includes(HUB_MIME);
 function withHubDrop(title, dnd, enabled = true) {
@@ -98663,64 +100568,6 @@ function withHubDrop(title, dnd, enabled = true) {
 			ev.currentTarget.classList.remove("hub-drop-target");
 			const items = dragItems(ev.dataTransfer);
 			if (items.length) putInPrompt(title, items, "", { focus: true });
-		}
-	};
-}
-//#endregion
-//#region src/components/sidebar/rowDnd.ts
-var ROW_MIME = "application/x-mf-row";
-var tear = null;
-function rowDndProps(key, cbs, draggable = true) {
-	return {
-		draggable,
-		onDragStart: (ev) => {
-			ev.dataTransfer.setData(ROW_MIME, key);
-			ev.dataTransfer.setData("text/plain", key);
-			ev.dataTransfer.effectAllowed = "move";
-			cbs.onDragState(key);
-			tear = null;
-			if (cbs.onTearOff) {
-				const rect = ev.currentTarget.getBoundingClientRect();
-				const grabX = Math.min(ev.clientX - rect.left, 80);
-				const tearOff = cbs.onTearOff;
-				tear = {
-					key,
-					track: trackDrag({
-						label: cbs.tearLabel || key,
-						drop: (pt) => tearOff(pt, grabX)
-					}),
-					grabX
-				};
-			}
-		},
-		onDragEnd: (ev) => {
-			cbs.onDragState(null);
-			cbs.onDropCue(key, null);
-			const t = tear;
-			tear = null;
-			if (!t || t.key !== key) return;
-			const out = t.track.end({
-				dropEffect: ev.dataTransfer.dropEffect,
-				screenX: ev.screenX,
-				screenY: ev.screenY
-			});
-			if (out) cbs.onTearOff?.(out, t.grabX);
-		},
-		onDragOver: (ev) => {
-			if (!ev.dataTransfer.types.includes(ROW_MIME)) return;
-			ev.preventDefault();
-			const rect = ev.currentTarget.getBoundingClientRect();
-			cbs.onDropCue(key, ev.clientY - rect.top < rect.height / 2 ? "above" : "below");
-		},
-		onDragLeave: (ev) => {
-			if (!ev.currentTarget.contains(ev.relatedTarget)) cbs.onDropCue(key, null);
-		},
-		onDrop: (ev) => {
-			if (!ev.dataTransfer.types.includes(ROW_MIME)) return;
-			ev.preventDefault();
-			const rect = ev.currentTarget.getBoundingClientRect();
-			cbs.onDropRow(ev.dataTransfer.getData(ROW_MIME), key, ev.clientY - rect.top < rect.height / 2);
-			cbs.onDropCue(key, null);
 		}
 	};
 }
@@ -99336,11 +101183,14 @@ function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, on
 				tile,
 				busy: !!installing
 			}, tile.name) : null
-		] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		] }), consentShown(tile) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "fr-agent-consent",
 			children: CONSENT_LINE
-		})]
+		}) : null]
 	});
+}
+function consentShown(tile) {
+	return !!tile && !isInstalled(tile);
 }
 function needsSignIn(t) {
 	return t.state === "sign-in" || t.state === "missing" || t.state === "installing";
@@ -100978,577 +102828,6 @@ function TeamChips({ workers, nameOf, onOpen, stateOf = workerState }) {
 	});
 }
 //#endregion
-//#region src/components/devices/MoveToMenu.tsx
-var BRING_BACK = actionWord("bring-back");
-var MOVE_TO = actionWord("move").replace(/\s*›$/, "");
-function hardReason(excluded) {
-	const e = String(excluded || "").trim();
-	if (!e) return {
-		why: "",
-		note: ""
-	};
-	let m = /^has no checkout of (.+)$/.exec(e);
-	if (m) return {
-		why: "",
-		note: `${m[1]} isn't there yet · it is copied over first`
-	};
-	if (/^takes no automatic placements$/.test(e)) return {
-		why: "",
-		note: ""
-	};
-	if (/^is offline or not answering$/.test(e)) return {
-		why: "not connected",
-		note: ""
-	};
-	m = /^(\S+) is not signed in there$/.exec(e);
-	if (m) return {
-		why: `${agentName(m[1])} isn't signed in there`,
-		note: ""
-	};
-	m = /^(\S+) is not installed there$/.exec(e);
-	if (m) return {
-		why: `${agentName(m[1])} isn't installed there`,
-		note: ""
-	};
-	if (/^runs an older MindFlock/.test(e)) return {
-		why: "runs an older MindFlock",
-		note: ""
-	};
-	if (/^is not one of your linked (devices|computers)$/.test(e)) return {
-		why: "not one of your computers",
-		note: ""
-	};
-	m = /^can't take it: (.+)$/.exec(e);
-	if (m) return {
-		why: m[1],
-		note: ""
-	};
-	return {
-		why: e.replace(/^is /, ""),
-		note: ""
-	};
-}
-function moveTargets(o) {
-	const cands = new Map((o.decision?.candidates || []).map((c) => [c.device, c]));
-	return o.computers.filter((c) => c.key !== o.on).map((c) => {
-		const cand = cands.get(c.key);
-		const rule = hardReason(cand?.excluded);
-		const power = c.report?.power;
-		const why = !c.connected ? "not connected" : rule.why ? rule.why : power?.on_battery ? "on battery" : c.report?.headroom?.room_for === 0 ? "no room" : "";
-		const always = c.alwaysOn || !!cand?.always_on;
-		return {
-			key: c.key,
-			name: c.name,
-			room: c.connected ? [c.free, always ? "always on" : ""].filter(Boolean).join(" · ") : "",
-			why,
-			note: why ? "" : rule.note
-		};
-	});
-}
-function staysHereNote(inst) {
-	const ports = (inst?.listening || []).map((p) => p.port).filter((p) => Number.isFinite(p));
-	if (!ports.length) return "";
-	return `Its dev server on ${ports.slice(0, 2).map((p) => ":" + p).join(" and ")} stops here. Start it again there.`;
-}
-var useMoves = create((set) => ({
-	lines: {},
-	put: (line) => set((s) => ({ lines: {
-		...s.lines,
-		[line.title]: line
-	} })),
-	drop: (title) => set((s) => {
-		if (!s.lines[title]) return s;
-		const lines = { ...s.lines };
-		delete lines[title];
-		return { lines };
-	})
-}));
-var PENDING_MS$1 = 15e3;
-function serverLine(inst) {
-	const w = inst?.move?.wait;
-	if (!w || !inst?.title) return null;
-	return {
-		title: inst.title,
-		device: w.device,
-		label: w.label || w.device,
-		stage: w.stage,
-		at: (w.at || 0) * 1e3,
-		error: w.error || void 0,
-		ask: w.ask || void 0,
-		server: true,
-		cancel: w.cancel !== false,
-		cancelWhy: w.cancel_why || void 0,
-		held: w.held || void 0
-	};
-}
-function lineFor(inst, local, now = Date.now()) {
-	if (local?.back) return local;
-	const srv = serverLine(inst);
-	if (srv) return srv;
-	if (!local) return null;
-	if (local.stage === "failed" || now - local.at < PENDING_MS$1) return local;
-	return null;
-}
-function isPinned(inst) {
-	return !!inst?.move?.pinned;
-}
-function moveLineWords(line) {
-	if (!line) return null;
-	const to = line.label || line.device;
-	if (line.stage === "waiting") return {
-		text: `To ${to} at its next pause`,
-		title: `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.` + (line.held ? ` Waiting now: ${line.held}.` : ""),
-		cancel: line.cancel !== false,
-		anyway: false
-	};
-	if (line.stage === "moving") return {
-		text: `${stateWord$1("moving")} to ${to}…`,
-		title: `${stateWord$1("moving")} to ${to}. Its branch and uncommitted files go first and are checked there; if anything fails it stays where it was.` + (line.cancelWhy ? " " + line.cancelWhy : ""),
-		cancel: !!line.server && !line.back && line.cancel === true,
-		anyway: false
-	};
-	if (line.ask) return {
-		text: line.ask,
-		title: line.ask,
-		cancel: true,
-		anyway: true
-	};
-	const why = (line.error || "it could not be reached").replace(/\.$/, "");
-	const text = line.back ? `Couldn't bring it back: ${why}. Still on ${line.from || "the other computer"}.` : `Couldn't move to ${to}: ${why}. Still here.`;
-	return {
-		text,
-		title: text,
-		cancel: false,
-		anyway: false
-	};
-}
-function rows() {
-	return queryClient.getQueryData(["instances"]) || [];
-}
-function refreshMoves() {
-	queryClient.invalidateQueries({ queryKey: ["placement-moves"] });
-}
-function patchRow(title, move) {
-	if (move !== void 0) queryClient.setQueryData(["instances"], (old) => old ? old.map((r) => r.title === title ? {
-		...r,
-		move
-	} : r) : old);
-	refreshInstances();
-}
-function enc(title) {
-	return encodeURIComponent(title);
-}
-function requestMove(title, device, label) {
-	if (isRemote({ title })) return;
-	const line = {
-		title,
-		device,
-		label,
-		stage: "waiting",
-		at: Date.now()
-	};
-	useMoves.getState().put(line);
-	api(`/api/instances/${enc(title)}/move-to`, { json: {
-		device,
-		label
-	} }).then((r) => {
-		patchRow(title, r?.move);
-		if (useMoves.getState().lines[title]?.at === line.at) useMoves.getState().drop(title);
-	}, (e) => {
-		if (useMoves.getState().lines[title]?.at !== line.at) return;
-		const b = e instanceof ApiError ? e.body || {} : {};
-		useMoves.getState().put({
-			...line,
-			stage: "failed",
-			error: shortError(b.error || errMsg(e), title, label || device)
-		});
-	});
-}
-function cancelMove(title) {
-	const local = useMoves.getState().lines[title];
-	if (local && !local.back) useMoves.getState().drop(title);
-	if (local?.back) return;
-	api(`/api/instances/${enc(title)}/move-to/cancel`, { method: "POST" }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
-}
-function moveAnyway(title) {
-	const local = useMoves.getState().lines[title];
-	if (local?.back && local.ask) {
-		const inst = rows().find((r) => r.title === title);
-		if (inst) bringBack(inst, true);
-		return;
-	}
-	api(`/api/instances/${enc(title)}/move-to/anyway`, { method: "POST" }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
-}
-function setNeverMove(title, on) {
-	if (isRemote({ title })) return;
-	api(`/api/instances/${enc(title)}/never-move`, { json: { pinned: on } }).then((r) => patchRow(title, r?.move), () => patchRow(title, void 0));
-}
-function shortError(msg, title, where = "") {
-	let m = String(msg || "").trim();
-	const name = displayName(title);
-	for (const t of [title, name]) if (t && m.startsWith(t + " ")) {
-		m = m.slice(t.length + 1);
-		break;
-	}
-	m = m.replace(/^can't move now: /, "").replace(/ — (try again|move it|it stays here).*$/, "");
-	if (where && m.startsWith(where + " ")) m = "it " + m.slice(where.length + 1);
-	return m || "it could not be reached";
-}
-function moveOf(inst, moves) {
-	if (!inst || !isRemote(inst)) return null;
-	const title = String(inst.title || "");
-	const name = title.includes("::") ? title.slice(title.indexOf("::") + 2) : title;
-	const dev = inst.device || (title.includes("::") ? title.slice(0, title.indexOf("::")) : "");
-	return (moves || []).find((m) => m.state === "done" && (m.namespaced === title || m.device === dev && m.remote_title === name)) || null;
-}
-async function bringBack(inst, uncheckedOk = false) {
-	const moves = (queryClient.getQueryData(["placement-moves"]) || {}).moves;
-	let rec = moveOf(inst, moves);
-	if (!rec) try {
-		const fresh = (await api("/api/placement/moves")).moves || [];
-		queryClient.setQueryData(["placement-moves"], { moves: fresh });
-		rec = moveOf(inst, fresh);
-	} catch {
-		rec = null;
-	}
-	const here = selfName(queryClient.getQueryData(["devices"]));
-	const from = inst.device_label || inst.device || "the other computer";
-	const line = {
-		title: inst.title,
-		device: "",
-		label: here,
-		stage: "moving",
-		back: true,
-		at: Date.now(),
-		from
-	};
-	useMoves.getState().put(line);
-	if (!rec?.id) {
-		useMoves.getState().put({
-			...line,
-			stage: "failed",
-			error: "this computer has no record of moving it there"
-		});
-		watch();
-		return;
-	}
-	try {
-		await placementApi.undo(rec.id, uncheckedOk);
-		useMoves.getState().drop(inst.title);
-		refreshMoves();
-		refreshInstances();
-	} catch (e) {
-		const ask = uncheckedAsk(e);
-		const b = e instanceof ApiError ? e.body || {} : {};
-		useMoves.getState().put({
-			...line,
-			stage: "failed",
-			ask: ask || void 0,
-			error: ask ? void 0 : shortError(b.error || errMsg(e), inst.title),
-			seen: String(inst.activity || "")
-		});
-		watch();
-	}
-}
-var unwatch = null;
-function watch() {
-	if (unwatch) return;
-	const tick = () => {
-		const lines = useMoves.getState().lines;
-		const titles = Object.keys(lines).filter((t) => lines[t].back && lines[t].stage === "failed");
-		if (!titles.length) {
-			unwatch?.();
-			unwatch = null;
-			return;
-		}
-		const all = rows();
-		if (!all.length) return;
-		for (const t of titles) {
-			const line = lines[t];
-			const inst = all.find((r) => r.title === t);
-			if (!inst || !line.ask && line.seen !== void 0 && String(inst.activity || "") !== line.seen) useMoves.getState().drop(t);
-		}
-	};
-	unwatch = queryClient.getQueryCache().subscribe((ev) => {
-		if (ev.type === "updated" && ev.query.queryKey[0] === "instances") tick();
-	});
-}
-function useMoveLine(inst) {
-	return lineFor(inst, useMoves((s) => inst?.title ? s.lines[inst.title] ?? null : null));
-}
-function movedLine$1(rec, where, branch) {
-	if (!rec) return "";
-	const parts = [];
-	if (branch) parts.push(branch);
-	const n = (rec.changed || []).length;
-	if (n) parts.push(n === 1 ? "1 uncommitted file" : `${n} uncommitted files`);
-	const conv = rec.conversation === "continued" ? "the conversation" : rec.conversation === "summary" ? "a summary of the conversation" : "a brief of where it stood";
-	const list = parts.length ? parts.join(", ") + " and " + conv : conv;
-	return `Moved to ${where}${rec.auto ? " to free memory" : ""} with ${list}.`;
-}
-var DECIDE_KEY = "placement-move-decide";
-function decideBody(inst) {
-	return {
-		prompt: inst.task || "",
-		repo_path: inst.path || "",
-		program: inst.program || "",
-		background: true
-	};
-}
-function useMoveData(on, inst) {
-	const title = inst?.title || "";
-	useQuery({
-		queryKey: ["placement-devices", "move-to"],
-		queryFn: () => placementApi.devices(),
-		enabled: on,
-		staleTime: 15e3,
-		retry: false
-	});
-	useQuery({
-		queryKey: ["placement-takes"],
-		queryFn: () => api("/api/placement/takes"),
-		enabled: on,
-		staleTime: 3e4,
-		retry: false
-	});
-	useQuery({
-		queryKey: ["placement-moves"],
-		queryFn: () => api("/api/placement/moves"),
-		enabled: on,
-		staleTime: 1e4,
-		retry: false
-	});
-	useQuery({
-		queryKey: [DECIDE_KEY, title],
-		queryFn: () => placementApi.decide(decideBody(inst || {})),
-		enabled: on && !!title && !isRemote(inst || {}),
-		staleTime: 15e3,
-		retry: false
-	});
-	useDevices();
-}
-function useMoveRecords(on) {
-	return useQuery({
-		queryKey: ["placement-moves"],
-		queryFn: () => api("/api/placement/moves"),
-		enabled: on,
-		staleTime: 1e4,
-		refetchInterval: on ? 3e4 : false,
-		retry: false
-	}).data?.moves || [];
-}
-function cachedComputers() {
-	return otherComputers(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
-}
-function cachedTargets(inst) {
-	const decision = queryClient.getQueryData([DECIDE_KEY, inst.title || ""]) ?? null;
-	return moveTargets({
-		computers: cachedComputers(),
-		decision,
-		on: inst.device || void 0
-	});
-}
-function addComputer() {
-	return {
-		id: "add-computer",
-		label: "Add a computer…",
-		icon: "plus",
-		onSelect: openAddComputer
-	};
-}
-function targetRow(t, pick, current, pinned) {
-	return {
-		id: "move-to:" + t.key,
-		label: t.name,
-		icon: "device",
-		checked: current ? true : void 0,
-		detail: current ? current === "moving" ? stateWord$1("moving").toLowerCase() + " now" : "at its next pause" : t.room || void 0,
-		sub: pinned ? void 0 : t.note || void 0,
-		disabled: pinned ? "unpin it first" : t.why || void 0,
-		onSelect: () => pick(t)
-	};
-}
-var STAYS_HERE = "Stays on this computer · you pinned it";
-var NEVER_MOVE = "Never move this one";
-function moveToEntries(o) {
-	const out = [];
-	const remote = isRemote(o.inst);
-	const pinned = isPinned(o.inst);
-	const line = o.line && !o.line.back ? o.line : null;
-	const live = line && (line.stage === "waiting" || line.stage === "moving") ? line : null;
-	if (live) {
-		if (moveLineWords(live)?.cancel) out.push({
-			id: "move-cancel",
-			label: "Cancel the move",
-			icon: "x",
-			onSelect: o.onCancel
-		});
-		else if (live.stage === "moving") out.push({
-			id: "move-cancel",
-			label: "Cancel the move",
-			icon: "x",
-			disabled: live.cancelWhy ? "too late: it is closing here" : "it is under way"
-		});
-		out.push({ kind: "group" });
-	}
-	if (remote) {
-		const where = o.inst.device_label || o.inst.device || "the other computer";
-		out.push(o.canBringBack ? {
-			id: "bring-back",
-			label: BRING_BACK + " to " + o.here,
-			icon: "undo",
-			onSelect: o.onBringBack
-		} : {
-			id: "bring-back",
-			label: BRING_BACK + " to " + o.here,
-			icon: "undo",
-			disabled: "move it from " + where
-		});
-		out.push({ kind: "group" });
-		out.push(addComputer());
-		return out;
-	}
-	if (pinned) out.push({
-		kind: "group",
-		label: STAYS_HERE,
-		wrap: true
-	});
-	else {
-		const note = staysHereNote(o.inst);
-		if (note) out.push({
-			kind: "group",
-			label: note,
-			wrap: true
-		});
-	}
-	if (!o.targets.length) out.push({
-		id: "move-none",
-		label: "No other computer yet",
-		icon: "device",
-		disabled: "add one first"
-	});
-	for (const t of o.targets) out.push(targetRow(t, o.onMove, live && live.device === t.key ? live.stage : false, pinned));
-	out.push({ kind: "group" });
-	if (o.onPin) {
-		const pin = o.onPin;
-		out.push({
-			id: "never-move",
-			label: NEVER_MOVE,
-			icon: "pin",
-			checked: pinned,
-			onSelect: () => pin(!pinned)
-		});
-		out.push({ kind: "group" });
-	}
-	out.push(addComputer());
-	return out;
-}
-function moveToSubmenu(inst) {
-	const devices = queryClient.getQueryData(["devices"]);
-	const moves = (queryClient.getQueryData(["placement-moves"]) || {}).moves;
-	const title = inst.title || "";
-	const row = rows().find((r) => r.title === title) || inst;
-	const line = lineFor(row, useMoves.getState().lines[title] ?? null);
-	return moveToEntries({
-		inst: row,
-		targets: cachedTargets(row),
-		line,
-		here: selfName(devices),
-		canBringBack: !!moveOf(row, moves),
-		onMove: (t) => requestMove(title, t.key, t.name),
-		onCancel: () => cancelMove(title),
-		onBringBack: () => void bringBack(row),
-		onPin: (on) => setNeverMove(title, on)
-	});
-}
-function moveManyEntries(titles, onDone) {
-	const all = rows();
-	const local = titles.filter((t) => !isRemote({ title: t }));
-	const shared = local.filter((t) => all.find((r) => r.title === t)?.peer_share);
-	const mine = local.filter((t) => !shared.includes(t) && !isPinned(all.find((r) => r.title === t)));
-	const targets = moveTargets({ computers: cachedComputers() });
-	const out = [];
-	if (!mine.length) {
-		const one = local.length === 1;
-		const whyNone = !shared.length ? one ? "you pinned it here" : "you pinned them here" : shared.length < local.length ? "pinned here, or in a shared folder" : one ? "it is in a shared folder" : "they are in shared folders";
-		out.push(local.length ? {
-			id: "move-none",
-			label: "Nothing here to move",
-			disabled: whyNone
-		} : {
-			id: "move-none",
-			label: "Nothing here to move",
-			disabled: "they run on other computers"
-		});
-		return out;
-	}
-	if (!targets.length) out.push({
-		id: "move-none",
-		label: "No other computer yet",
-		icon: "device",
-		disabled: "add one first"
-	});
-	for (const t of targets) out.push({
-		...targetRow(t, () => {
-			for (const title of mine) requestMove(title, t.key, t.name);
-			onDone?.();
-		}),
-		id: "move-many:" + t.key
-	});
-	out.push({ kind: "group" });
-	out.push(addComputer());
-	return out;
-}
-function moveManyHead(n) {
-	return n === 1 ? "Move 1 session to" : `Move ${n} sessions to`;
-}
-function MoveRowLine({ line }) {
-	const w = moveLineWords(line);
-	if (!w) return null;
-	const stop = (e) => e.stopPropagation();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "lineage closing-line move-line" + (line.stage === "failed" ? " is-failed" : ""),
-		title: w.title,
-		role: "status",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "move-line-text",
-				children: w.text
-			}),
-			w.anyway && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "move-line-act",
-				children: [" · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "closing-keep linklike",
-					title: "Move it even so: what couldn't be checked is allowed",
-					onMouseDown: stop,
-					onDoubleClick: stop,
-					onClick: (e) => {
-						e.stopPropagation();
-						moveAnyway(line.title);
-					},
-					children: "Move anyway"
-				})]
-			}),
-			w.cancel && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "move-line-act",
-				children: [" · ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "closing-keep linklike",
-					title: "Cancel the move. It stays " + (line.back ? "on " + (line.from || "the other computer") : "here"),
-					onMouseDown: stop,
-					onDoubleClick: stop,
-					onClick: (e) => {
-						e.stopPropagation();
-						cancelMove(line.title);
-					},
-					children: "Cancel"
-				})]
-			})
-		]
-	});
-}
-//#endregion
 //#region src/lib/comeBack.ts
 var COME_BACK_KEY = ["placement-come-back"];
 function useComeBack(enabled = true) {
@@ -101628,7 +102907,7 @@ function DeviceChip({ inst, device }) {
 		} : null,
 		canBringBack: !!rec,
 		onCancel: () => cancelMove(inst.title),
-		onBringBack: () => void bringBack(inst),
+		onBringBack: () => void bringBack$1(inst),
 		moveTo: remote ? void 0 : moveToSubmenu(inst)
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -101674,7 +102953,7 @@ function ComeBackLink({ inst }) {
 		title: "This computer has had room for 15 minutes. " + BRING_BACK + " " + inst.title + " here",
 		onClick: (e) => {
 			e.stopPropagation();
-			bringBack(inst);
+			bringBack$1(inst);
 		},
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
@@ -102347,482 +103626,6 @@ function withPrReviewItem(model, inst) {
 			};
 		})
 	};
-}
-//#endregion
-//#region src/components/sidebar/railPin.ts
-function foldFamilies(list, opened, focused, needs, folded) {
-	const plain = list.map((e) => ({
-		key: e.key,
-		inst: e.inst ? {
-			title: e.inst.title,
-			parent: e.inst.parent
-		} : void 0,
-		e
-	}));
-	const counts = folded ? workerCounts(plain) : null;
-	const kept = hideFoldedFamilies(plain, (p) => isFamilyFolded(p, opened, counts ? counts.get(p) || 0 : void 0, folded), focused);
-	const keep = new Set(kept.map((x) => x.key));
-	const out = list.filter((e) => keep.has(e.key) || !!e.inst && needs.has(e.key));
-	return out.length === list.length ? list : out;
-}
-function familyMarksOf(list, opened, needs, folded) {
-	return familyMarks(list.map((e) => ({
-		key: e.key,
-		inst: e.inst ? {
-			title: e.inst.title,
-			parent: e.inst.parent
-		} : void 0
-	})), opened, needs, folded);
-}
-function remoteKids(rows) {
-	const byDevice = /* @__PURE__ */ new Map();
-	for (const r of rows) {
-		if (!r.device) continue;
-		if (!byDevice.has(r.device)) byDevice.set(r.device, /* @__PURE__ */ new Set());
-		byDevice.get(r.device).add(r.title);
-	}
-	const out = /* @__PURE__ */ new Map();
-	for (const r of rows) {
-		const p = r.parent || "";
-		if (!r.device || !p || p === r.title || !byDevice.get(r.device)?.has(p)) continue;
-		if (!out.has(p)) out.set(p, []);
-		out.get(p).push(r);
-	}
-	return out;
-}
-function pinsFor(mode, needs, o) {
-	if (mode === "needs_you" || mode === "fleet" || o.sectionFolded) return needs;
-	const out = /* @__PURE__ */ new Set();
-	for (const k of needs) if (o.inFoldedGroup(k)) out.add(k);
-	return out;
-}
-function pinNeedsYou(list, needs) {
-	const byKey = new Map(list.map((e) => [e.key, e]));
-	const parentOf = (e) => {
-		const p = e.inst?.parent || "";
-		return p && p !== e.key && byKey.has(p) ? p : "";
-	};
-	const lift = /* @__PURE__ */ new Set();
-	for (const e of list) {
-		if (!e.inst || !needs.has(e.key)) continue;
-		lift.add(e.key);
-		const seen = /* @__PURE__ */ new Set([e.key]);
-		for (let p = parentOf(e); p && !seen.has(p); p = parentOf(byKey.get(p))) {
-			seen.add(p);
-			lift.add(p);
-		}
-	}
-	if (!lift.size) return {
-		pinned: [],
-		rest: list
-	};
-	for (let grew = true; grew;) {
-		grew = false;
-		for (const e of list) {
-			const p = parentOf(e);
-			if (e.inst && p && lift.has(p) && !lift.has(e.key)) {
-				lift.add(e.key);
-				grew = true;
-			}
-		}
-	}
-	const topOf = (e) => {
-		const seen = /* @__PURE__ */ new Set([e.key]);
-		let at = e;
-		for (let p = parentOf(at); p && lift.has(p) && !seen.has(p); p = parentOf(at)) {
-			seen.add(p);
-			at = byKey.get(p);
-		}
-		return at.key;
-	};
-	const kidsOf = /* @__PURE__ */ new Map();
-	const roots = [];
-	for (const e of list) {
-		if (!lift.has(e.key)) continue;
-		const top = topOf(e);
-		if (!roots.includes(top)) roots.push(top);
-		const p = parentOf(e);
-		if (p && lift.has(p) && e.key !== top) {
-			if (!kidsOf.has(p)) kidsOf.set(p, []);
-			kidsOf.get(p).push(e);
-		}
-	}
-	const pinned = [];
-	const walk = (key, seen) => {
-		if (seen.has(key)) return;
-		seen.add(key);
-		pinned.push(byKey.get(key));
-		for (const k of kidsOf.get(key) || []) walk(k.key, seen);
-	};
-	const seen = /* @__PURE__ */ new Set();
-	for (const r of roots) walk(r, seen);
-	return {
-		pinned,
-		rest: list.filter((e) => !seen.has(e.key))
-	};
-}
-var QUIET_FOLD_MIN_ROWS = 8;
-var QUIET_FOLD_MIN_QUIET = 3;
-function foldQuiet(list, opts) {
-	if ((opts.total ?? list.length) < QUIET_FOLD_MIN_ROWS) return {
-		list,
-		quiet: 0
-	};
-	const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
-	const quiet = list.filter(foldable);
-	if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
-		list,
-		quiet: 0
-	};
-	if (opts.open) return {
-		list,
-		quiet: quiet.length
-	};
-	const gone = new Set(quiet.map((e) => e.key));
-	return {
-		list: list.filter((e) => !gone.has(e.key)),
-		quiet: quiet.length
-	};
-}
-function quietText(n, open) {
-	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
-}
-function deviceTitle(host, self) {
-	if (self) {
-		const h = String(host || "").trim();
-		return h ? "This computer (" + h + ")" : "This computer";
-	}
-	return String(host || "").trim() || "Another computer";
-}
-function deviceCounts$1(total, needs) {
-	return {
-		total: String(total),
-		needs: needs > 0 ? needs + (needs === 1 ? " needs you" : " need you") : ""
-	};
-}
-function farNeedsText(f) {
-	const n = f.titles.length;
-	return n + (n === 1 ? " needs you" : " need you") + " on " + f.label;
-}
-function farNeedsTip(f, nameOf) {
-	return f.titles.map(nameOf).join(", ") + " on " + f.label + " — out of sight in the list. Click to show.";
-}
-function farName(title, aliases) {
-	if (aliases[title]) return aliases[title];
-	const at = title.lastIndexOf("::");
-	return at >= 0 ? title.slice(at + 2) : title;
-}
-var QUIET_OPEN_KEY = "mf_quietopen";
-function loadQuietOpen() {
-	try {
-		const raw = typeof localStorage === "undefined" ? null : localStorage.getItem(QUIET_OPEN_KEY);
-		const v = raw ? JSON.parse(raw) : [];
-		return new Set(Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
-	} catch {
-		return /* @__PURE__ */ new Set();
-	}
-}
-function saveQuietOpen(s) {
-	try {
-		localStorage.setItem(QUIET_OPEN_KEY, JSON.stringify([...s]));
-	} catch {}
-}
-var RAIL_EMPTY_TEXT = "No sessions yet — New (Alt+N) starts one.";
-//#endregion
-//#region src/components/sidebar/DeviceGroups.tsx
-function dropMarks(targets) {
-	const out = /* @__PURE__ */ new Map();
-	for (const t of targets) out.set(t.key, t.why ? {
-		can: false,
-		info: t.why
-	} : {
-		can: true,
-		info: t.room || "can take it"
-	});
-	return out;
-}
-function draggedSession(dragging) {
-	if (!dragging || dragging.startsWith("\0") || isRemote({ title: dragging })) return "";
-	return dragging;
-}
-function useDropMarks(dragging, insts) {
-	const title = draggedSession(dragging);
-	const inst = title ? insts.find((i) => i.title === title) ?? null : null;
-	useMoveData(!!inst, inst);
-	if (!inst) return {
-		marks: /* @__PURE__ */ new Map(),
-		targets: []
-	};
-	const decision = queryClient.getQueryData(["placement-move-decide", inst.title]) ?? null;
-	const targets = moveTargets({
-		computers: cachedComputers(),
-		decision
-	});
-	return {
-		marks: dropMarks(targets),
-		targets
-	};
-}
-function dropTitles(title, selected) {
-	return (selected.has(title) ? [title, ...[...selected].filter((t) => t !== title)] : [title]).filter((t) => !isRemote({ title: t }) && !t.startsWith("\0"));
-}
-function useDropLine(mark, onDrop, key) {
-	const [over, setOver] = (0, import_react.useState)(false);
-	const depth = (0, import_react.useRef)(0);
-	if (!mark) {
-		depth.current = 0;
-		return {
-			className: "",
-			title: "",
-			handlers: {}
-		};
-	}
-	const ours = (ev) => mark.can && ev.dataTransfer.types.includes(ROW_MIME);
-	return {
-		className: " is-drop" + (mark.can ? "" : " is-cant") + (over ? " is-over" : ""),
-		title: mark.info,
-		handlers: {
-			onDragEnter: (ev) => {
-				if (!ours(ev)) return;
-				depth.current += 1;
-				if (!over) setOver(true);
-			},
-			onDragOver: (ev) => {
-				if (!mark.can) return;
-				if (!ev.dataTransfer.types.includes(ROW_MIME)) return;
-				ev.preventDefault();
-				ev.dataTransfer.dropEffect = "move";
-				if (!over) setOver(true);
-			},
-			onDragLeave: (ev) => {
-				if (!ours(ev)) return;
-				depth.current = Math.max(0, depth.current - 1);
-				if (depth.current === 0) setOver(false);
-			},
-			onDrop: (ev) => {
-				depth.current = 0;
-				setOver(false);
-				if (!mark.can || !ev.dataTransfer.types.includes(ROW_MIME)) return;
-				ev.preventDefault();
-				const title = ev.dataTransfer.getData(ROW_MIME);
-				if (title && key) (onDrop || dropOn(key))(title);
-			}
-		}
-	};
-}
-function dropOn(key) {
-	return (title) => {
-		const name = cachedComputers().find((c) => c.key === key)?.name || key;
-		const s = useUi.getState();
-		for (const t of dropTitles(title, s.bulkSelected)) requestMove(t, key, name);
-	};
-}
-function DropLines({ targets, marks, drawn }) {
-	const shown = targets.filter((t) => !drawn.has(t.key));
-	if (!shown.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DropLine, {
-		target: t,
-		mark: marks.get(t.key)
-	}, t.key)) });
-}
-function DropLine({ target, mark }) {
-	const d = useDropLine(mark, void 0, target.key);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", {
-		className: "device-group drop-line" + d.className,
-		"data-device": target.key,
-		"data-drop": target.key,
-		title: d.title,
-		"aria-label": target.name + ", " + mark.info,
-		...d.handlers,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "dev-toggle",
-			"aria-hidden": "true",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-caret",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "device",
-						size: 12
-					})
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-name",
-					children: target.name
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-dropinfo",
-					children: mark.info
-				})
-			]
-		})
-	});
-}
-function idleHere(insts) {
-	return insts.filter((i) => !isRemote(i)).filter((i) => deriveSessionState(i).state === "idle").map((i) => i.title);
-}
-function sleepableHere(insts) {
-	const asleep = new Set(insts.filter((i) => i.sleeping).map((i) => i.title));
-	return idleHere(insts).filter((t) => !asleep.has(t));
-}
-function sessionsMenuEntries(idle, hasOthers, sleepable = idle) {
-	const none = idle.length ? void 0 : "none is idle";
-	const noneAwake = none ?? (sleepable.length ? void 0 : "they are asleep already");
-	const out = [];
-	if (hasOthers) out.push({
-		id: "move-idle",
-		label: MOVE_TO.replace(/^Move/, "Move idle sessions"),
-		icon: "k-move",
-		disabled: none,
-		submenu: none ? void 0 : moveManyEntries(idle)
-	});
-	out.push({
-		id: "sleep-idle",
-		label: "Sleep idle sessions",
-		icon: "moon",
-		disabled: noneAwake,
-		detail: sleepable.length ? String(sleepable.length) : void 0,
-		onSelect: () => sleepable.forEach((t) => void sleepSession(t))
-	});
-	return out;
-}
-function DeviceHeader(props) {
-	const [armed, setArmed] = (0, import_react.useState)(false);
-	const disconnect = async () => {
-		setArmed(false);
-		try {
-			await api(`/api/devices/${encodeURIComponent(props.devKey)}/disconnect`, { method: "POST" });
-			toast("Disconnected " + props.label);
-			refreshInstances();
-		} catch (err) {
-			toast("Disconnect failed: " + err.message);
-		}
-	};
-	const counts = deviceCounts$1(props.count ?? 0, props.needs || 0);
-	const jump = !!props.needs && props.needsScope !== void 0 && !props.offline && !props.drop;
-	const own = props.menu ?? deviceMenuEntries({
-		note: props.note,
-		action: props.action,
-		canDisconnect: props.showForget,
-		onAction: () => openDevicesFor({ device: props.devKey }),
-		onDisconnect: () => setArmed(true)
-	});
-	const entries = props.sessionsMenu?.length ? [...props.sessionsMenu, ...own.length ? [{ kind: "group" }, ...own] : []] : own;
-	const dropProps = useDropLine(props.drop, void 0, props.devKey);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-		className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "") + dropProps.className,
-		title: props.drop ? dropProps.title : props.title + (counts.needs ? "  ·  " + counts.needs : ""),
-		"data-device": props.devKey,
-		...dropProps.handlers,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "dev-toggle",
-				"aria-expanded": !props.collapsed,
-				"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
-				onClick: props.onToggle,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-caret",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: props.collapsed ? "chev-r" : "chev-d",
-							size: 12
-						})
-					}),
-					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
-						"aria-hidden": "true"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-name",
-						children: props.label
-					}),
-					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-peer",
-						title: `Shared by ${props.peer} over a peer link`,
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "device",
-							size: 12
-						})
-					}),
-					props.drop ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-dropinfo",
-						children: props.drop.info
-					}) : null,
-					jump ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-counts",
-						"aria-hidden": "true",
-						title: counts.needs || void 0,
-						children: props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-count off",
-							children: props.offline
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "dev-count",
-							children: counts.total
-						})
-					})
-				]
-			}),
-			jump ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "dev-counts dev-count-jump",
-				title: counts.needs + " — open Needs you for " + props.label,
-				"aria-label": counts.needs + " on " + props.label + ". Open Needs you for this computer",
-				onClick: () => useUi.getState().openDecisions({ scope: { device: props.needsScope } }),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-count",
-					children: counts.total
-				})
-			}) : null,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
-				label: props.label,
-				entries,
-				head: props.note ? {
-					icon: "device",
-					title: props.label,
-					sub: props.note
-				} : void 0,
-				flagged: !!props.action,
-				title: props.note ? props.note + " — more" : void 0
-			})
-		]
-	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
-		id: "device-forget-confirm",
-		title: "Disconnect " + props.label + "?",
-		body: "This forgets its token: its sessions leave this list until you pair it again. Their work stays on that computer.",
-		verb: "Disconnect",
-		destructive: true,
-		onCancel: () => setArmed(false),
-		onConfirm: () => void disconnect()
-	})] });
-}
-function MoveManyButton({ titles, disabled, onDone }) {
-	const m = useMenuTrigger();
-	useMoveData(m.open);
-	const mine = titles.filter((t) => !isRemote({ title: t }));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		...m.triggerProps,
-		title: mine.length ? "Move them to another of your computers. Each goes at its own next pause" : "They run on other computers: move them from there",
-		disabled: disabled || !mine.length,
-		children: [
-			MOVE_TO,
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "chev-d",
-				size: 12
-			})
-		]
-	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-		...m.menuProps,
-		label: moveManyHead(mine.length),
-		head: {
-			icon: "k-move",
-			title: moveManyHead(mine.length)
-		},
-		entries: moveManyEntries(mine, onDone)
-	})] });
 }
 //#endregion
 //#region src/components/sidebar/SelectionBar.tsx
@@ -108719,7 +109522,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		setEditing(true);
 	};
 	const reselect = () => {
-		selectSession(title);
+		railPick(title);
 		const ui = useUi.getState();
 		if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
 	};
@@ -110249,156 +111052,6 @@ function SidebarResizer() {
 	});
 }
 //#endregion
-//#region src/components/sidebar/OfflineBar.tsx
-function sweepToast(r, offline) {
-	const revived = r.revived?.length || 0;
-	const continued = r.continued?.length || 0;
-	const skipped = r.skipped || {};
-	const mine = offline.filter((t) => skipped[t] !== void 0);
-	const queued = new Set(r.waiting || []);
-	const memory = mine.filter((t) => skipped[t] === "low memory" && !queued.has(t)).length;
-	const waits = mine.filter((t) => queued.has(t)).length;
-	let line = revived ? "Started " + revived + (revived === 1 ? " agent" : " agents") : "No agents started";
-	if (continued) line += " — " + continued + " told to continue where " + (continued === 1 ? "it" : "they") + " left off";
-	if (waits) line += "; " + waits + " waiting for memory — " + (waits === 1 ? "it starts" : "they start") + (waits === 1 ? " by itself" : " by themselves") + " once there is room";
-	if (memory) line += "; " + memory + " not started: memory is low";
-	const other = mine.filter((t) => skipped[t] !== "low memory");
-	if (other.length) {
-		const why = Array.from(new Set(other.map((t) => skipped[t]))).join(", ");
-		line += "; " + other.length + " couldn't start (" + why + ")";
-	}
-	return line;
-}
-function offlineRows(instances, logins) {
-	return instances.filter((i) => {
-		if (i.device || i.pending || i.sleeping || missingAgent$1(i, logins)) return false;
-		const ss = deriveSessionState(i);
-		return ss.state === "offline" && ss.restartable && i.status !== "paused";
-	});
-}
-function missingAgent$1(i, logins) {
-	return !!agentMissing(i, logins, "offline");
-}
-var LOW_MEMORY_LINE = "Memory is low — starting them all may fill it again.";
-var DISMISS_KEY = "mf.heldNotice.dismissed";
-function readDismissed() {
-	try {
-		return localStorage.getItem(DISMISS_KEY) || "";
-	} catch {
-		return "";
-	}
-}
-function writeDismissed(v) {
-	try {
-		localStorage.setItem(DISMISS_KEY, v);
-	} catch {}
-}
-function OfflineBar() {
-	const { data: instances = [] } = useInstances();
-	const memory = useMemory().data;
-	const logins = useSetup().data?.logins;
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [dismissed, setDismissed] = (0, import_react.useState)(readDismissed);
-	const offline = offlineRows(instances, logins);
-	const held = heldRows(instances, (i) => missingAgent$1(i, logins));
-	const heldKey = heldNoticeKey(held);
-	const notice = held.length > 0 && !heldNoticeHidden(dismissed, heldKey);
-	if (!notice && offline.length < 2 && !busy) return null;
-	const titles = offline.map((i) => i.title);
-	const low = memory?.level === "low" || memory?.level === "critical";
-	const run = async () => {
-		if (busy) return;
-		setBusy(true);
-		try {
-			const r = await withMemoryConfirm(titles.length + " offline agent" + (titles.length === 1 ? "" : "s"), (anyway) => api("/api/server/revive-all", {
-				method: "POST",
-				json: anyway ? {
-					titles,
-					start_anyway: true
-				} : { titles }
-			}), (a) => toast(sleptLine(a)));
-			for (const t of r.revived || []) forceActivity(t, "idle");
-			toast(sweepToast(r, titles));
-		} catch (e) {
-			if (isMemoryCancel(e)) return;
-			toast("Couldn't start the offline agents — " + errMsg(e));
-		} finally {
-			setBusy(false);
-			refreshInstances();
-		}
-	};
-	const many = titles.length !== 1;
-	const startAll = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-		type: "button",
-		className: "ob-btn",
-		disabled: busy || !titles.length,
-		title: "Restart " + (many ? "every offline agent, two at a time," : "the offline agent,") + " resuming its conversation; an agent that died mid-task is told to continue where it left off." + (low ? " Memory is low: it asks first, and starts that can't fit yet wait for memory." : ""),
-		onClick: () => void run(),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-				name: "play",
-				size: 12
-			}),
-			" ",
-			many ? "Restart all" : "Restart"
-		]
-	});
-	const lowLine = low ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "ob-low",
-		role: "note",
-		title: LOW_MEMORY_LINE,
-		"aria-label": LOW_MEMORY_LINE,
-		children: "memory low"
-	}) : null;
-	const tip = (line) => line + (low ? "\n" + LOW_MEMORY_LINE : "");
-	if (notice) {
-		const sentence = heldNoticeText(held.length);
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "offline-bar",
-			className: "ob-held",
-			role: "status",
-			"aria-label": sentence,
-			title: tip(sentence),
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "ob-text",
-					children: busy ? "Restarting…" : held.length + " offline after a crash"
-				}),
-				lowLine,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "ob-acts",
-					children: [startAll, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "ob-x",
-						title: "Hide this notice — the sessions stay offline until you press Restart",
-						"aria-label": "Hide this notice",
-						onClick: () => {
-							writeDismissed(heldKey);
-							setDismissed(heldKey);
-						},
-						children: "×"
-					})]
-				})
-			]
-		});
-	}
-	const count = offline.length + " agents offline";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "offline-bar",
-		role: "group",
-		"aria-label": "Offline agents",
-		title: tip(count),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "ob-count",
-				children: busy ? "Restarting…" : offline.length + " offline"
-			}),
-			lowLine,
-			startAll
-		]
-	});
-}
-//#endregion
 //#region src/components/sidebar/Selection.tsx
 var SELECTABLE_ROW = "li.inst[data-title]:not(.window-row):not(.is-pending):not(.peer-gone)";
 function isSelectClick(e) {
@@ -111246,6 +111899,10 @@ function FooterCustomize() {
 //#endregion
 //#region src/components/sidebar/SidebarFooter.tsx
 var RECENT_TIP = "Recently closed: reopen a session or clear what it left (Ctrl+Shift+T reopens the last)";
+var RECENT_WORD = "Closed";
+function recentLabel(n) {
+	return "Recently closed: " + n + (n === 1 ? " session" : " sessions");
+}
 var FAVORITES_TIP = "Favorites: the sessions you starred";
 function SidebarFooter({ closedCount, favCount, setupChip, children }) {
 	const openDialogFor = useUi((s) => s.openDialogFor);
@@ -111257,16 +111914,26 @@ function SidebarFooter({ closedCount, favCount, setupChip, children }) {
 				closedCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
 					label: RECENT_TIP,
 					kbd: "Ctrl+Shift+T",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						id: "recent-btn",
-						className: btnClass("ghost", "sm") + " foot-icon",
-						"aria-label": "Recently closed",
+						className: btnClass("ghost", "sm") + " foot-icon foot-closed",
+						"aria-label": recentLabel(closedCount),
 						onClick: () => openDialogFor("recent"),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "restart",
-							size: 14
-						})
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "restart",
+								size: 14
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "foot-closed-word",
+								children: RECENT_WORD
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "foot-closed-n",
+								children: closedCount
+							})
+						]
 					})
 				}),
 				favCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
@@ -111291,6 +111958,38 @@ function SidebarFooter({ closedCount, favCount, setupChip, children }) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FooterCustomize, {})
 			]
 		})]
+	});
+}
+//#endregion
+//#region src/components/sidebar/RailEmpty.tsx
+function RailEmpty({ closed }) {
+	const openDialogFor = useUi((s) => s.openDialogFor);
+	const rows = closedRows(closed, []);
+	if (!rows.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "rail-empty",
+		id: "rail-empty",
+		children: RAIL_EMPTY_TEXT
+	});
+	const w = railEmptyClosedWords(rows.length);
+	const only = rows.length === 1 && rows[0].exists ? rows[0] : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "rail-empty",
+		id: "rail-empty",
+		children: [
+			w.lead,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "rail-empty-reopen",
+				className: btnClass("secondary", "sm") + " rail-empty-reopen",
+				onClick: () => only ? void reopenFromList({
+					id: only.id,
+					title: only.title
+				}) : openDialogFor("recent"),
+				children: only ? w.one : w.many
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("br", {}),
+			w.tail
+		]
 	});
 }
 //#endregion
@@ -112813,51 +113512,6 @@ function SetupDialog() {
 	});
 }
 //#endregion
-//#region src/components/onboarding/Hint.tsx
-function Hint({ id, children, action, className }) {
-	const enabled = useUi((s) => s.hintsEnabled);
-	const dismissed = useUi((s) => s.dismissedHints.has(id));
-	const dismissHint = useUi((s) => s.dismissHint);
-	if (!enabled || dismissed) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "hint" + (className ? " " + className : ""),
-		role: "note",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "hint-icon",
-				"aria-hidden": "true",
-				children: "💡"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "hint-body",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "hint-text",
-					children
-				}), action && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-primary btn-sm hint-action",
-					onClick: () => {
-						action.onClick();
-						dismissHint(id);
-					},
-					children: action.label
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "hint-dismiss",
-				title: "Dismiss this hint",
-				"aria-label": "Dismiss hint",
-				onClick: () => dismissHint(id),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: "x",
-					size: 12
-				})
-			})
-		]
-	});
-}
-//#endregion
 //#region src/components/setup/SetupChip.tsx
 var HIDDEN_EVENT = "mf:finish-setup-hidden";
 function readFlag(key) {
@@ -114025,8 +114679,7 @@ function Sidebar({ onOpenChat }) {
 						sessions: allListed,
 						shown: listed.length
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryWaitBar, {}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OfflineBar, {}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailNotices, { tip: !calm }),
 					config?.guest && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "guest-note",
 						id: "guest-note",
@@ -114124,11 +114777,7 @@ function Sidebar({ onOpenChat }) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SharedPeople, { drawn: new Set(peers.map((g) => g.link)) })
 						]
 					}),
-					instancesRead && instances.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "rail-empty",
-						id: "rail-empty",
-						children: RAIL_EMPTY_TEXT
-					}),
+					instancesRead && instances.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RailEmpty, { closed }),
 					farNeeds.map((f) => {
 						const words = farNeedsText(f);
 						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -114153,11 +114802,11 @@ function Sidebar({ onOpenChat }) {
 				]
 			}),
 			toolsBelow.map(barSlot),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(SidebarFooter, {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SidebarFooter, {
 				closedCount,
 				favCount,
 				setupChip: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetupChip, {}),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "foot-row foot-setup",
 					children: doctorWarn.failing && !doctorWarn.dismissed && !firstRunCard && !setupChip && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						id: "doctor-warn",
@@ -114189,17 +114838,7 @@ function Sidebar({ onOpenChat }) {
 							})
 						]
 					})
-				}), !calm && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Hint, {
-					id: "customize",
-					className: "hint-footer",
-					children: [
-						"More sidebar bars — like ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Prompts" }),
-						" — are under ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Customize" }),
-						"."
-					]
-				})]
+				})
 			})
 		]
 	});
@@ -121866,7 +122505,11 @@ var SEND_TITLE = "Send to a session";
 var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
 var BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
 var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
-var ROUTE_SAYS = "The steps after the agent is done: tests, a review, a PR";
+var ROUTE_SAYS = routeDefinition();
+function routeDefinition() {
+	const said = pageWords("routes").for.replace(/^A route is\s+/i, "");
+	return said.charAt(0).toUpperCase() + said.slice(1);
+}
 function routeName(id, plans) {
 	const r = String(id || "").trim();
 	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
@@ -127836,60 +128479,6 @@ function StepBoxes({ plan, kinds }) {
 }
 //#endregion
 //#region src/components/routes/RouteSide.tsx
-var DOES = {
-	agent: "works",
-	test: "runs the tests",
-	review: "gets a second opinion",
-	reviews: "answers the PR's reviews",
-	checks: "waits for green CI",
-	you: "waits for you to look it over",
-	verify: "has an agent try it like a person",
-	notify: "tells you",
-	screenshot: "takes screenshots",
-	preview: "starts a preview",
-	sync: "catches up with main",
-	land: "finishes the branch",
-	ticket: "updates the ticket"
-};
-var SHIP = {
-	commit: "commits",
-	push: "pushes the branch",
-	pr: "opens a PR",
-	merge: "merges when green"
-};
-function thirdPerson(verb) {
-	const w = verb.toLowerCase();
-	if (/(s|sh|ch|x|z|o)$/.test(w)) return w + "es";
-	if (/[^aeiou]y$/.test(w)) return w.slice(0, -1) + "ies";
-	return w + "s";
-}
-function stopPhrase(step) {
-	if (step.kind === "ship") {
-		const lane = String(step.config?.lane || "");
-		if (SHIP[lane]) return SHIP[lane];
-	}
-	if (DOES[step.kind]) return DOES[step.kind];
-	const words = (step.title || step.kind).trim().split(/\s+/);
-	if (!words[0]) return "";
-	return [thirdPerson(words[0]), ...words.slice(1).map((w) => /.[A-Z]|\d/.test(w) ? w : w.toLowerCase())].join(" ");
-}
-function andList(xs) {
-	if (xs.length <= 1) return xs.join("");
-	return xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
-}
-var cap$1 = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-function routeDoes(plan) {
-	const own = (plan.description || "").trim();
-	if (own) return own;
-	const phrases = [];
-	for (const s of plan.steps) {
-		const p = stopPhrase(s);
-		if (p && !phrases.includes(p)) phrases.push(p);
-	}
-	if (!phrases.length) return "No stops yet.";
-	const asks = (plan.needs_you || "").trim().replace(/\.$/, "");
-	return cap$1(andList(phrases)) + "." + (asks ? " " + cap$1(asks) + "." : "");
-}
 function usedByLines(plan, opts) {
 	const out = [];
 	if (opts.defaultRoute && opts.defaultRoute === plan.id) out.push({
@@ -128927,7 +129516,7 @@ function SavedRoutes({ picked, onPick }) {
 				}) : !isLoading && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
 					icon: "route",
 					title: "No saved routes yet",
-					line: "A route is the list of stops a session goes through after its agent is done."
+					line: pageWords("routes").for
 				})
 			}),
 			plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteSide, { plan }),
@@ -130979,8 +131568,13 @@ async function editRouteOf(flightId, fallback) {
 	} catch {
 		planId = "";
 	}
-	const plans = queryClient.getQueryData(["flight-plans"]);
-	if (planId && (!plans || plans.some((p) => p.id === planId))) openRoutes("saved", { id: planId });
+	let plans = queryClient.getQueryData(["flight-plans"]);
+	if (!plans && planId) try {
+		plans = (await api("/api/flights/plans"))?.plans || [];
+	} catch {
+		plans = null;
+	}
+	if (planId && plans && plans.some((p) => p.id === planId)) openRoutes("saved", { id: planId });
 	else fallback();
 }
 var OPEN_EVENT = "mf-route-switch";
@@ -131012,11 +131606,12 @@ function switchEntries(p, pick, openMore) {
 	const { chips, more } = routePickerItems(p.plans, p.kinds);
 	const cur = currentId(p.current, p.plans);
 	const now = onItNow(p.current?.line || null);
-	const row = (id, label, detail, digit) => {
+	const row = (id, label, detail, digit, sub) => {
 		const on = id === cur;
 		return {
 			id: "route-" + id,
 			label,
+			sub,
 			icon: id === JUST_THE_AGENT ? "stop-agent" : "route",
 			checked: on ? true : void 0,
 			detail: on ? id === JUST_THE_AGENT ? "now" : now : detail,
@@ -131024,7 +131619,7 @@ function switchEntries(p, pick, openMore) {
 			onSelect: on ? void 0 : () => pick(id)
 		};
 	};
-	const out = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? void 0 : c.detail, c.digit));
+	const out = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? void 0 : c.detail, c.digit, c.id === JUST_THE_AGENT ? JUST_THE_AGENT_DOES : c.sub));
 	if (cur !== JUST_THE_AGENT && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, void 0));
 	const rest = more.filter((m) => m.id !== cur);
 	if (rest.length) out.push({
@@ -141457,6 +142052,10 @@ function stoppedToast(r) {
 function stopAllTitle(n) {
 	return "Stop all " + n + "?";
 }
+function pickedRow(rows, title) {
+	const mine = rows.filter((r) => r.title === title || r.title.split("::").pop() === title);
+	return mine.find((r) => r.group === "route") || mine[0] || null;
+}
 function itemFor(row, items) {
 	const same = items.filter((i) => i.title === row.title || i.title === row.title.split("::").pop());
 	if (same.length <= 1) return same[0] || null;
@@ -141639,6 +142238,22 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 	const n = liveCount(rows);
 	const firstCard = groups.needs.find((x) => x.card)?.title || "";
 	const parts = data?.parts;
+	const focus = useRunningFocus();
+	(0, import_react.useEffect)(() => {
+		if (!focus.title || data === void 0) return;
+		const title = focus.title;
+		useRunningFocus.setState({ title: "" });
+		const row = pickedRow(rows, title);
+		if (!row) {
+			if (given === void 0) {
+				useUi.getState().setView("grid");
+				openFlightTab(title);
+			}
+			return;
+		}
+		if (row.group === "route" && row.state === "running" && itemFor(row, items)) setOpen(row.id);
+		setTimeout(() => document.querySelector(`[data-row="${CSS.escape(row.id)}"], li[data-session="${CSS.escape(title)}"]`)?.scrollIntoView?.({ block: "nearest" }), 0);
+	}, [focus.n, data === void 0]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "rp-col rp-running rl rbi",
 		"aria-label": "Running by itself",
@@ -141797,6 +142412,12 @@ function openRoutes(tab, opts = {}) {
 	} : { tab });
 	ui.setView("routes");
 }
+setRoutesPicker((title) => {
+	if (!onARoute((queryClient.getQueryData(["instances"]) || []).find((i) => i.title === title))) return false;
+	useRoutesTab.setState({ tab: "running" });
+	focusRunning(title);
+	return true;
+});
 function useTabCounts() {
 	const { data: plans } = useFlightPlans();
 	const { data: unattended } = useUnattended();
@@ -144761,7 +145382,7 @@ function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }) {
 		})]
 	}) });
 }
-var NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Canvas, then More › Save as a route.";
+var NO_SAVED_ROUTES = "No saved routes yet — a route is a list of stops a session goes through by itself; build one on the Canvas, then More › Save as a route.";
 function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }) {
 	const kinds = useFlightKinds().data;
 	const plans = useFlightPlans().data;
@@ -150440,6 +151061,11 @@ function FlywayCard({ plan, kinds, onFly, onStartAt, busy }) {
 		]
 	});
 }
+var RUN_LINK = "Its run on Routes";
+function openRunOf(title) {
+	openRoutes("running");
+	focusRunning(title);
+}
 function SessionFlight({ inst, active = true }) {
 	const title = inst.title;
 	const rows = useInstances().data || [];
@@ -150468,47 +151094,57 @@ function SessionFlight({ inst, active = true }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "fl-session-head",
-				children: [flight ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: flight.plan_name }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				children: [
+					flight ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: flight.plan_name }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "muted",
+							children: [
+								prog.done,
+								"/",
+								prog.total,
+								" stops",
+								flight.state === "paused" ? " · paused" : flight.state === "halted" ? " · halted" : flight.state === "waiting_you" ? " · your step" : ""
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedNote, {
+							note: owedNoteOf(flight),
+							groups: owedGroups(flight.owed)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlightMenu, {
+							flight,
+							onCancelAsk: cancel.ask,
+							openSession: false
+						})
+					] }) : landed ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: landed.plan_name }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "muted",
+							children: "finished"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlyAgain, { flight: landed })
+					] }) : diagram.mode === "ladder" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: ROUTE_LABEL[laneChoice(row).lane] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "muted",
-						children: [
-							prog.done,
-							"/",
-							prog.total,
-							" stops",
-							flight.state === "paused" ? " · paused" : flight.state === "halted" ? " · halted" : flight.state === "waiting_you" ? " · your step" : ""
-						]
+						children: "route · tack a stop on and the route takes over its stops"
+					})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "No route yet" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "tack a stop onto the route, or run a saved route below"
+					})] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike fl-open-sky",
+						title: "Show this session's route on the Canvas, with the bird where it is",
+						onClick: () => showInSky(title),
+						children: "Show on the canvas"
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OwedNote, {
-						note: owedNoteOf(flight),
-						groups: owedGroups(flight.owed)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlightMenu, {
-						flight,
-						onCancelAsk: cancel.ask,
-						openSession: false
+					flight && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike fl-open-running",
+						title: "This session's run on Routes › Running by itself, its row open",
+						onClick: () => openRunOf(title),
+						children: RUN_LINK
 					})
-				] }) : landed ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: landed.plan_name }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: "finished"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlyAgain, { flight: landed })
-				] }) : diagram.mode === "ladder" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: ROUTE_LABEL[laneChoice(row).lane] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "muted",
-					children: "route · tack a stop on and the route takes over its stops"
-				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "No route yet" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "muted",
-					children: "tack a stop onto the route, or run a saved route below"
-				})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike fl-open-sky",
-					title: "Show this session's route on the Canvas, with the bird where it is",
-					onClick: () => showInSky(title),
-					children: "Show on the canvas"
-				})]
+				]
 			}),
 			cancel.node,
 			!flight && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -154998,6 +155634,7 @@ function folderErrorText(msg, from) {
 }
 //#endregion
 //#region src/components/dialogs/NewSessionDialog.tsx
+var FOLD_WORDS = "Name, model, templates and more";
 function NewSessionDialog() {
 	const open = useUi((s) => s.openDialog === "new-session");
 	const scheduleFirst = useUi((s) => s.openDialog === "new-session" && s.dialogTarget === "schedule");
@@ -155774,14 +156411,13 @@ function NewSessionDialog() {
 	const agentSignedOut = !device && !agentMissing && !!signedOut[canonAgent(program)];
 	const moreBits = [];
 	if (title.trim()) moreBits.push("named " + title.trim());
-	if (route !== "none") moreBits.push("route " + routeName(route, plans.data));
 	if (splitOn) moreBits.push("split into workers");
 	if (provisionOn) moreBits.push("provisioned");
 	if (baseBranch) moreBits.push("from " + baseBranch);
 	if (planFirst && planOk) moreBits.push("plan first");
 	if (launchArgs.trim()) moreBits.push("flags");
 	if (profileModel) moreBits.unshift("model " + profileModel);
-	const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, route, templates";
+	const moreSummary = moreBits.join(" · ");
 	const gitOn = config?.caps?.git !== false && !general;
 	const prOk = !!device || hasPrSupport(config?.caps);
 	const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
@@ -156811,6 +157447,55 @@ function NewSessionDialog() {
 								initRepo,
 								setInitRepo
 							}),
+							gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								id: "new-ft-row",
+								className: "rt-row rt-row-top",
+								"data-caps": "git",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "rt-label",
+									children: "Route"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rt-ctl",
+									children: [splitOn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LaneRoutePicker, {
+										id: "new-lane-form",
+										label: "Route",
+										value: draft.lane,
+										onChange: (l) => setRoute(routeOfLane(l)),
+										disabledReason: Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										id: "new-lane-form",
+										className: "lane-route-picker",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
+											label: "Route",
+											value: route,
+											onChange: (id) => setRoute(id),
+											plans: plans.data,
+											kinds: kinds.data,
+											why: (id) => routeWhy(id) || (laneOfRoute(id) ? laneWhy(laneOfRoute(id)) : "")
+										})
+									}), !prOk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "nf-opt-help muted",
+										id: "new-ft-github",
+										title: prWhy,
+										children: [
+											"Open a PR and Merge when green need GitHub — connect it in",
+											" ",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												className: "linklike",
+												id: "new-ft-github-connect",
+												title: "Open Settings → Connections (what you typed here stays)",
+												onClick: () => {
+													closeDialog();
+													openSettings("connections");
+												},
+												children: "Settings → Connections"
+											}),
+											"."
+										]
+									})]
+								})]
+							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
 								id: "new-advanced",
 								className: "nf-advanced",
@@ -156823,11 +157508,11 @@ function NewSessionDialog() {
 										block: "start"
 									});
 								},
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: ["More options", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", { children: [FOLD_WORDS, moreSummary ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "nf-fold-sum",
 									id: "new-advanced-sum",
 									children: ["— ", moreSummary]
-								})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								}) : null] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "nf-advanced-body",
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TemplatesStrip, {
@@ -156869,55 +157554,6 @@ function NewSessionDialog() {
 											value: title,
 											onChange: (e) => setTitle(e.target.value)
 										})] }),
-										gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											id: "new-ft-row",
-											className: "rt-row rt-row-top",
-											"data-caps": "git",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "rt-label",
-												children: "Route"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "rt-ctl",
-												children: [splitOn ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LaneRoutePicker, {
-													id: "new-lane-form",
-													label: "Route",
-													value: draft.lane,
-													onChange: (l) => setRoute(routeOfLane(l)),
-													disabledReason: Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))
-												}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-													id: "new-lane-form",
-													className: "lane-route-picker",
-													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
-														label: "Route",
-														value: route,
-														onChange: (id) => setRoute(id),
-														plans: plans.data,
-														kinds: kinds.data,
-														why: (id) => routeWhy(id) || (laneOfRoute(id) ? laneWhy(laneOfRoute(id)) : "")
-													})
-												}), !prOk && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-													className: "nf-opt-help muted",
-													id: "new-ft-github",
-													title: prWhy,
-													children: [
-														"Open a PR and Merge when green need GitHub — connect it in",
-														" ",
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-															type: "button",
-															className: "linklike",
-															id: "new-ft-github-connect",
-															title: "Open Settings → Connections (what you typed here stays)",
-															onClick: () => {
-																closeDialog();
-																openSettings("connections");
-															},
-															children: "Settings → Connections"
-														}),
-														"."
-													]
-												})]
-											})]
-										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SaveTemplateRow, { saveTpl: {
 											name: saveTplName,
 											setName: setSaveTplName,
@@ -157743,7 +158379,7 @@ function MessageThread(props) {
 			setMsgs(r.messages || []);
 			setErr("");
 			if (r.unread) api(base + "/messages/read", { json: {} }).catch(() => void 0);
-		}).catch((e) => live && setErr(errText$2(e)));
+		}).catch((e) => live && setErr(errText$4(e)));
 		return () => {
 			live = false;
 		};
@@ -157769,7 +158405,7 @@ function MessageThread(props) {
 			if (!r.delivered) toast(`${peerName} isn't taking messages right now — it's in your log`);
 			setBump((b) => b + 1);
 		} catch (e) {
-			setErr("Couldn't send: " + errText$2(e));
+			setErr("Couldn't send: " + errText$4(e));
 		}
 		setSending(false);
 	};
@@ -160338,24 +160974,28 @@ function CornerCard() {
 }
 //#endregion
 //#region src/components/dialogs/MemoryLowDialog.tsx
+var SLEEP_FIRST = "Put idle agents to sleep first";
+var START_ANYWAY = "Start anyway";
 function MemoryLowDialog() {
 	const p = (0, import_react.useSyncExternalStore)(subscribeMemoryConfirm, currentMemoryConfirm, currentMemoryConfirm);
 	if (!p) return null;
 	const critical = p.body.level === "critical";
+	const start = () => p.resolve("start");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		id: "memory-confirm",
 		panelId: "memory-confirm-card",
 		role: "alertdialog",
-		title: (critical ? "Memory is critically low. Start " : "Memory is low. Start ") + p.what + "?",
+		title: (critical ? "Memory is very tight. Start " : "Memory is tight. Start ") + p.what + "?",
 		body: p.body.message,
-		verb: "Start anyway",
-		destructive: critical,
+		verb: p.canSleep ? SLEEP_FIRST : START_ANYWAY,
+		destructive: !p.canSleep && critical,
+		noEnter: !p.canSleep,
 		keepLabel: "Don't start",
-		onConfirm: () => p.resolve("start"),
+		onConfirm: p.canSleep ? () => p.resolve("sleep") : start,
 		onCancel: () => p.resolve("cancel"),
 		quiet: p.canSleep ? {
-			label: "Put idle agents to sleep first",
-			onClick: () => p.resolve("sleep")
+			label: START_ANYWAY,
+			onClick: start
 		} : void 0,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "mc-what",
@@ -164319,7 +164959,8 @@ function useMovedTurn() {
 			whatsNewOpen,
 			deciding,
 			listLoaded: !!list || tick >= LIST_WAIT_TICKS,
-			questionUp: cornerCard.up()
+			questionUp: cornerCard.up(),
+			quiet: quietMoment(true)
 		})) useWhatsNew.setState({ moved: "shown" });
 	}, [
 		stage,
@@ -167887,6 +168528,7 @@ function ReadyToCheckList({ cards, selectedId, onSelect }) {
 }
 //#endregion
 //#region src/components/todo/review/CheckCardDetail.tsx
+var NO_PROOF = "Not checked: only the agent says so";
 function CheckCardDetail(p) {
 	const q = useReviewQuery();
 	const sessions = useInstances();
@@ -168239,7 +168881,7 @@ function ClaimRow({ claim, checking, busy, onCheck }) {
 					className: "rv-claim-proof",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "rv-dim",
-						children: "no proof — claim only"
+						children: NO_PROOF
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: btnClass("secondary", "sm"),
@@ -176133,11 +176775,13 @@ function App() {
 	const skyOut = popped.has("sky");
 	const deckOut = popped.has("todo");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			id: "machine-notices",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandNotice, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {})]
-		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CornerStack, { slots: {
+			connection: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ConnBanner, {}),
+			memory: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryNotice, {}),
+			"long-command": /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LongCommandNotice, {}),
+			toasts: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ToastStack, { inCorner: true }),
+			welcome: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WelcomeTour, {})
+		} }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StateNotice, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBar, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LowerBar, {}),
@@ -176180,7 +176824,6 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(TopBox, { host }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DispatchPanel, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShortcutsSheet, {}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WelcomeTour, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FirstRunGate, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhatsNew, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WhatMoved, {}),
@@ -176641,4 +177284,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { ChainPanels as $, pinFairShare as $a, hostVersion as $c, enterRunsVerb as $d, useInstances as $f, micDiagnostics as $i, PALETTE_W as $l, runChip as $n, requestNote as $o, toneClass as $p, openTarget as $r, isoSeconds as $s, useWaiting as $t, BehaviorsCard as $u, planScope as A, loadSent as Aa, sameCombo as Ac, tackOnSteps as Ad, Card as Af, cleanupModeOf as Ai, FULL_DETAIL_LODS as Al, addedToRouteText as An, automationLine as Ao, effectiveViewMode as Ap, agentDisplayName as Ar, saveProseQuestions as As, isStopNode as At, linePerched as Au, SkyLine as B, GRID_LINE as Ba, doorLine as Bc, credChips as Bd, refreshTraffic as Bf, logLine as Bi, LANDING_KEY as Bl, groundedIdOf as Bn, leftLines as Bo, inShell as Bp, openConnectGitHub as Br, PEER_LIVE_EVENTS as Bs, select as Bt, renameSkyLine as Bu, isTestPath as C, phraseError as Ca, keyOverridesSnapshot as Cc, stepFix as Cd, Kbd as Cf, waiveZone as Ci, askOffers as Cl, savedChainLabel as Cn, vLabel as Co, copyText as Cp, notifyConnectionsChanged as Cr, farInviteLine as Cs, MARQUEE_MIN as Ct, groundedLanding as Cu, nextStepText as D, wordsFrom as Da, resetChordOverride as Dc, tackOnNew as Dd, Row$1 as Df, agoText as Di, BLOCK_W as Dl, ChipRow as Dn, addPairedNote as Do, openSettings as Dp, SETUP_KEY as Dr, setCardWordSet as Ds, clickSelect as Dt, intakeSize as Du, nextStep as E, wakeName as Ea, resetAllOverrides as Ec, tackOn as Ed, Field as Ef, STATE_LABEL as Ei, BLOCK_H as El, kindName as En, SYNC_RESUME as Eo, DEFAULT_SETTINGS_SCREEN as Ep, isRequiredCheck as Er, WORD_SET_LABELS as Es, addSelection as Et, intakeFrame as Eu, zoneAddTell as F, showWelcome as Fa, openRoutesView as Fc, resetWord as Fd, refreshAuthProfiles as Ff, groupItems as Fi, INTAKE_MIN_H as Fl, editedPlanOf as Fn, joinLine as Fo, deriveSessionState as Fp, sameAccountText as Fr, markCodemapSeen as Fs, pruneSelection as Ft, objectFrame as Fu, orderedPlans as G, STOP_TEST as Ga, ASK_WORKERS_KEYS as Gc, placementApi as Gd, useDevices as Gf, scanNote as Gi, NEW_SESSION_MIME as Gl, isFreeRun as Gn, pasteJoinBody as Go, apiRaw as Gp, findTarget as Gr, defaultMirrorBranch as Gs, undoAt as Gt, skyIsNarrow as Gu, legibleFit as H, OVERVIEW_EMPTY_DETAIL as Ha, inDoorOrder as Hc, logLine$1 as Hd, reprobeDoctor as Hf, needsPersonText as Hi, LANDING_MIN as Hl, groundedShown as Hn, matchText as Ho, create as Hp, turnGateOn as Hr, carrierText as Hs, selectionEmpty as Ht, sameCamera as Hu, zoneDoc as I, FIRST_RUN_QUESTIONS as Ia, reducedMotion$2 as Ic, weekOf as Id, refreshConfig as If, humanBytes as Ii, INTAKE_MIN_W as Il, editorLabel as In, joinSettingsNote as Io, viewPopoutSupported as Ip, signInLink as Ir, serverNow as Is, rectFrom as It, paletteFrame as Iu, optimistic as J, VISION_PARTS as Ja, FLOCK_KEYS as Jc, agentPickerItem as Jd, useFlightKinds as Jf, splitDismissed as Ji, NOTE_MIN as Jl, lastRunWords as Jn, plausibleCode as Jo, PICKED_STARTS_ON as Jp, RoutePicker as Jr, exportErrorText as Js, LEGACY_SCREEN_TABS as Jt, tidySkyLayout as Ju, shelfPlanFor as K, VIEWS_LINE as Ka, DEFAULT_WORKERS_MODEL as Kc, powerLine as Kd, useDoctor as Kf, sessionLabel as Ki, NOTE_H as Kl, isGroundedKey as Kn, phoneLinkLine as Ko, instApi as Kp, JUST_THE_AGENT as Kr, disableConfirmText as Ks, openRoutes as Kt, skyLineTitles as Ku, MessageThread as L, FIRST_RUN_STEPS as La, registerSkyHost as Lc, useNow as Ld, refreshExtensions as Lf, isUnchecked as Li, INTAKE_OPEN_W as Ll, editorTitle as Ln, joinableCandidates as Lo, experimentOn as Lp, signInSteps as Lr, PEER_JOIN_EVENT as Ls, removableBox as Lt, patchSkyLine as Lu, scopeRequests as M, SkyGuide as Ma, setKeyCombos as Mc, USAGE_HOT as Md, InfoTip as Mf, confirmText as Mi, INTAKE_KEY as Ml, chainRunFor as Mn, candidateNote as Mo, findPlan as Mp, identityLine as Mr, useProseQuestions as Ms, mergeTargetAt as Mt, lodFor as Mu, sessionsOnWorktree as N, SkyGuideButton as Na, setRebindCapturing as Nc, fiveHourOf as Nd, fetchSettingsDoc as Nf, failSentence as Ni, INTAKE_MAX_H as Nl, defaultChanged as Nn, fmtCountdown as No, openBehaviors as Np, loginClosePath as Nr, viewTearProps as Ns, nodeById as Nt, menuSpot as Nu, peeksOf as O, MIC_CONSTRAINTS as Oa, resetKeyOverride as Oc, tackOnParallel as Od, RowExtrasContext as Of, atRiskLine as Oi, CAM_EASE_MS as Ol, TextField as On, admitLine as Oo, showSettingsPlace as Op, useSetup as Or, ONE_LIST_KEY as Os, deleteFor as Ot, lerpCamera as Ou, snapStale as P, SHOW_WELCOME_AGAIN as Pa, subscribeKeymap as Pc, poolsOf as Pd, queryClient as Pf, groupFreesText as Pi, INTAKE_MAX_W as Pl, defaultStepFor as Pn, formatCode as Po, useBehaviorsFocus as Pp, loginTerminalPath as Pr, onSessionRenamed as Ps, planeToScreen as Pt, nearLines as Pu, withoutSteps as Q, readinessLine as Qa, extActivationError as Qc, ModalPortal as Qd, useGithubStatus as Qf, whyLine as Qi, PALETTE_MIN as Ql, readRouteEdits as Qn, removedToast$1 as Qo, newStep as Qp, openSettingRow as Qr, isCutOffInvite as Qs, openDefaultEditor as Qt, OverflowMenu as Qu, SkySelectionBar as R, FIRST_RUN_WELCOME as Ra, addsText as Rc, otherComputers as Rd, refreshInstances as Rf, kindLabel$1 as Ri, INTAKE_W as Rl, groundedDiagram as Rn, joinedToast as Ro, useExperiment as Rp, termStateText as Rr, takePendingPeerJoin as Rs, saveSkyTool as Rt, pickThisSession as Ru, isGreenDeny as S, normPhrase as Sa, hasOverrides as Sc, stepDone as Sd, Picker as Sf, setExempt as Si, sessionDiagram as Sl, onShelf as Sn, updateStateLine as So, useOutbox as Sp, Connections as Sr, farConfirmLabel as Ss, undoAction as St, fitSelection as Su, liveAllowState as T, wakeError as Ta, overlayOpen as Tc, stepSkip as Td, Segment as Tf, KIND_ONE as Ti, flightAsk as Tl, StopPalette as Tn, ROTATE_TOKENS_LABEL as To, withMemoryConfirm as Tp, checkLabel as Tr, WORD_SETS as Ts, SKY_TOOLS as Tt, inSky as Tu, NEW_ROUTE_STARTS_ON as U, OVERVIEW_EMPTY_LEAD as Ua, openDoor as Uc, moveWithAsk as Ud, useAuthProfiles as Uf, nextPassText as Ui, LANDING_W as Ul, handoffLinks as Un, memberStatus as Uo, ApiError as Up, CoachTour as Ur, connectedText as Us, stopSelection as Ut, screenBoxCovers as Uu, atGlance as V, OVERVIEW_EMPTY_ACTION as Va, doorName as Vc, gpuLine as Vd, refreshUsage as Vf, needsConfirm as Vi, LANDING_MAX as Vl, groundedKey as Vn, liveInvite as Vo, isDevShell as Vp, GATE_ON_NOTE as Vr, baseName$2 as Vs, selectLines as Vt, rightColumn as Vu, inspectorDef as W, SKY_LINE as Wa, opensInReports as Wc, peerHeadline as Wd, useConfig as Wf, removedText as Wi, LINES_LEFT as Wl, isDefaultEditor as Wn, memberUpdateChips as Wo, api as Wp, TOUR_REVEAL as Wr, contractLineDiff as Ws, toggleLine as Wt, skyDrawerOpen as Wu, stopToOpen as X, hasSyncedAgentStep as Xa, needsYouTitles as Xc, Popover as Xd, useFlights as Xf, uncheckedConfirm as Xi, PALETTE_H as Xl, perchWhy as Xn, removalLines as Xo, canFixStep as Xp, DRILL_EVENT as Xr, inviteMessage as Xs, RepoEditor as Xt, withLiveFlights as Xu, optimisticDelete as Y, clampStep as Ya, Appearance as Yc, revealInSettings as Yd, useFlightPlans as Yf, summaryLine as Yi, NOTE_W as Yl, needsSession as Yn, readmittedLines as Yo, STOP_MIME as Yp, StateChip$1 as Yr, inviteExpiryText as Ys, AddRepoFlow as Yt, toPlane as Yu, withSteps as Z, needsIdentity as Za, useNeedsYou as Zc, Dialog as Zd, useGithubConnected as Zf, usedAgo as Zi, PALETTE_MAX as Zl, planToSave as Zn, removeConfirmText as Zo, isShown$1 as Zp, landOnHit as Zr, inviteOpensText as Zs, IntakeLane as Zt, zoomAt as Zu, exemptSet as _, PRONOUNCE_MAX_CHARS as _a, chordShadowedBy as _c, saveStop as _d, SettingsCtx as _f, fetchSnapshot as _i, drawnCanvas as _l, FinishSetupCount as _n, restartLanded as _o, nextNeedingYou as _p, loadAgentRows as _r, FAR_TURN_ON_TITLE as _s, sessionDragData as _t, estimateLine as _u, birdSprite as a, wakeSwitchLabel as aa, mirrorStatusText as ac, DEFAULT_SESSION as ad, Button as af, scopeChip as ai, Bird as al, QueryClientContext as am, IDEAS_PATH as an, sharePeerSession as ao, instances$2 as ap, NODE_H as ar, syncLabel as as, useChainRegistry as at, SKY_MARGIN as au, guardPill as b, PHRASE_KINDS as ba, defaultCombosFor as bc, startFlightOn as bd, flashSaved as bf, removeZone as bi, loopSlotAfter as bl, takeAccountsIntent as bn, updateButtonLabel as bo, planName as bp, useAct as br, anywhereWarn as bs, popUndo as bt, fitCamera as bu, KIND_GLYPH as c, DEFAULT_VOICE_CFG as ca, reconnectKind as cc, deleteFlight as cd, ChoiceControl as cf, searchStatusText as ci, SPRITE_W$1 as cl, require_jsx_runtime as cm, useClickOrDouble as cn, withdrawPeerSession as co, popOutView as cp, JointCheck as cr, updateAllLine as cs, useTourHooks as ct, ZOOM_MIN as cu, blastFrom as d, loadVoicePrefs as da, sasChanged as dc, getIntakeDefault as dd, SettingSwitchRow as df, buildSheet as di, motionReduced as dl, PathField as dn, takePendingDevicesFocus as do, useWsTerm as dp, AgentFlagsField as dr, FAR_ADD_HINT as ds, stopTileBoxes as dt, catalogFrame as du, talkHotkey as ea, joinPeerCode as ec, flightChip as ed, trapTab as ef, searchIndex as ei, subscribeHost as el, stateWord$1 as em, AutomationSwitch as en, MODE_CHOICES as eo, usePeerLinks as ep, savedStopOrder as er, rolloutLine as es, SkyWires as et, PLACE_GAP as eu, blastRows as f, localVoice as fa, shareClosed as fc, moveStop as fd, SettingTextRow as ff, addZone as fi, watchMotion as fl, titleFromPrompt as fn, openWhatsNew as fo, humanSize as fp, CodingCli as fr, FAR_ADD_LABEL as fs, TileIcon as ft, centerOn as fu, effectiveTests as g, PRONOUNCE_MAX as ga, chordKeyFor as gc, savePlan as gd, SettingField as gf, fetchLive as gi, collapseGroups as gl, CodeTreeRow as gn, installPath as go, behaviorSummary as gp, agentRowFor as gr, FAR_TURN_ON_BODY as gs, StopShelf as gt, easeOut as gu, currentBreaches as h, voiceAudioCtx as ha, CHORDS as hc, renameFlight as hd, SECRET_MASK as hf, fetchFileView as hi, birdPerch as hl, setCapped as hn, UPDATE_MODES as ho, useHubUi as hp, AgentCard as hr, FAR_REACHABLE_LABEL as hs, SaveRouteAsk as ht, closeSkyWindows as hu, Flock as i, wakeSwitchHint as ia, listenText as ic, fetchVerifyRepos as id, useMenuTrigger as if, fetchSettingsSchema as ii, useCancelAsk as il, useQuery as im, IDEAS_KEY as in, mineLine as io, useUsage as ip, BIRD_LANE as ir, syncDeviceLine as is, useChainEntry as it, SKY_GAP as iu, reverseIndex as j, setAskFirst as ja, setChordKey as jc, ungroupStops as jd, Icon as jf, collectedText as ji, GROUNDED_HIDDEN_LINE as jl, buildingRoute as jn, candidateBlocker as jo, useUi as jp, closeLoginTerminal as jr, useAskPopup as js, loadSkyTool as jt, loadSkyLayout as ju, planProgress as k, startWavRecording as ka, restoreKeyOverrides as kc, tackOnPlan as kd, Chip as kf, canRemove as ki, FLYWAY_MIME as kl, ROUTE_EDITS_KEY as kn, admitToast as ko, displayName as kp, SignInWindow as kr, saveAskPopup as ks, gestureFor as kt, lineLayout as ku, anchoredZonePath as l, REPLIES_CHOICES as la, rememberSas as lc, dropGroup as ld, SettingChoiceRow as lf, setSearchEnabled as li, StopIcon as ll, require_react_dom as lm, useCardWordSet as ln, DEVICES_FOCUS_EVENT as lo, selectSession as lp, COME_BACK_KEY as lr, ANYWHERE_HINT as ls, groupByDevice as lt, assignSpots as lu, classifyPath as m, saveVoicePrefs as ma, syncedText as mc, patchStopGroup as md, storedOn as mf, askPlan as mi, atHaltPoint as ml, tokenize as mn, expectUpdateRestart as mo, useHub as mp, StepAgent as mr, FAR_REACHABLE_HINT as ms, useChainMenu as mt, clearRightColumn as mu, SkyDrawer as n, onWakeStatus as na, jointPath as nc, Confirm as nd, Tooltip as nf, SEARCH_LIMIT as ni, useAddComputerOpen as nl, relTime as nm, WorkGroup as nn, fetchPeerSessions as no, useTestPlans as np, sourcePlanId as nr, rotatedToast as ns, HEAD as nt, ROUTE_FIT_MIN as nu, tinted as o, lastSettingsScreen as oa, newOpId as oc, attachGrounded as od, btnClass as of, withBrowserValues as oi, HINGE$1 as ol, QueryClientProvider as om, StopCatalogBody as on, shareableSessions as oo, moveErrorText as op, PITCH_X as or, thisDeviceLine as os, useNodeMoves as ot, SKY_MODES$1 as ou, changedUnder as p, onVoicePrefs as pa, shareErrorText as pc, patchStop as pd, savedAt as pf, allowPath as pi, startSavedRoute as pl, joinTokens as pn, clearUpdateRestart as po, refreshHub as pp, MANAGE_KEY as pr, FAR_CONFIRM_TITLE as ps, pillAimer as pt, clampZoom as pu, StopDialog as q, VISION_BREATH as qa, DEFAULT_WORKERS_TEMPLATE as qc, AgentLogo as qd, useExtensions as qf, sizeText as qi, NOTE_MAX as ql, isRemoveKey as qn, pinChoices as qo, toast as qp, JUST_THE_AGENT_LABEL as qr, exportDoneText as qs, Modal as qt, spotNear as qu, FolderBrowser as r, wakeStatus as ra, jointPhase as rc, askBehaviorsForBranch as rd, Menu as rf, changedSettings as ri, liveBoxParts as rl, agentName as rm, useAutosave as rn, isPeerRow as ro, useTraffic as rp, triggerHeadFor as rr, routeCode as rs, runWireIntent as rt, SKY_DRAWER_KEY as ru, JoinFlock as s, rememberSettingsScreen as sa, openProposals as sc, controlFlight as sd, setExperiment as sf, searchStatus as si, SPRITE_H$1 as sl, useQueryClient as sm, TakeoffDialog as sn, theirsLine as so, moveRefusal as sp, chainGraph as sr, unpinReplaces as ss, useSkyWiring as st, ZOOM_MAX as su, DrawerBandTab as t, useVoiceWords as ta, joinedText as tc, headChip as td, useModalFocus as tf, SCHEMA_KEY as ti, openAddComputer as tl, errMsg as tm, HeadAction as tn, canShare as to, useSettingsDoc as tp, savedWords as tr, rolloutRowText as ts, handoffWires as tt, QUICK_ADD_SIZE as tu, autoMode as u, dictHint as ua, roleText as uc, dropStop as ud, SettingNumberRow as uf, browserOrder as ui, prefersReducedMotion as ul, require_react as um, NewSessionBlock as un, joinPeerInvite as uo, windowName as up, useComeBack as ur, ANYWHERE_LABEL as us, SkyChain as ut, boundsOf as uu, feedState as v, normalizePronounce as va, comboLabel as vc, setHalt as vd, useSettings as vf, goPlan as vi, findNode as vl, FinishSetupRow as vn, runFailText as vo, orphanPlans as vp, GuestLinks as vr, anywhereLine as vs, useShelfPick as vt, fillWidth as vu, keepOutWarn as w, quoted as wa, keymapVersion as wc, stepRetry as wd, Switch as wf, CLEANUP_MODES as wi, askRetries as wl, toggleShelf as wn, MAKE_REACHABLE_TEXT as wo, isMemoryCancel as wp, runTest as wr, farSafetyLine as ws, NO_SELECTION as wt, grownOver as wu, isGreen as x, applyVoiceView as xa, getKeyOverride as xc, startGrounded as xd, noteTouched as xf, searchCode as xi, loopStepTo as xl, catalogMatch as xn, updateModeOf as xo, useNotifyConfig as xp, InstallMissing as xr, farConfirmBody as xs, pushUndo as xt, fitRoute as xu, findPattern as y, BUILTIN_VOICE_WORDS as ya, comboProblem as yc, setIntakeDefault as yd, useSettingsModel as yf, previewZone as yi, firstStepOf as yl, CheckRow as yn, updateAvailable as yo, planForSession as yp, errText$2 as yr, anywherePollMs as ys, popRedo as yt, firstFit as yu, moveSelectedStops as z, FIRST_RUN_WELCOME_LINE as za, doorIcon as zc, capsHeadline as zd, refreshProviders as zf, ledgerRowFacts as zi, LANDING_H as zl, groundedFlights as zn, keyConflicts as zo, useExperiments as zp, useAccountLoginWatch as zr, CONTRACT_TEMPLATE as zs, screenToPlane as zt, pinnedPositions as zu };
+export { ChainPanels as $, ONE_LIST_KEY as $a, moveStop as $c, enterRunsVerb as $d, useInstances as $f, quoted as $i, MAKE_REACHABLE_TEXT as $l, runChip as $n, motionReduced as $o, toneClass as $p, CLEANUP_MODES as $r, catalogFrame as $s, useWaiting as $t, farSafetyLine as $u, planScope as A, canShare as Aa, sameCamera as Ac, openAddComputer as Ad, Card as Af, useVoiceWords as Ai, SignInWindow as Al, addedToRouteText as An, registerSkyHost as Ao, effectiveViewMode as Ap, SCHEMA_KEY as Ar, LANDING_MIN as As, isStopNode as At, rolloutRowText as Au, SkyLine as B, expectUpdateRestart as Ba, OverflowMenu as Bc, credChips as Bd, refreshTraffic as Bf, loadVoicePrefs as Bi, useAccountLoginWatch as Bl, groundedIdOf as Bn, DEFAULT_WORKERS_TEMPLATE as Bo, inShell as Bp, buildSheet as Br, PALETTE_MIN as Bs, select as Bt, FAR_ADD_HINT as Bu, isTestPath as C, VISION_PARTS as Ca, objectFrame as Cc, reconnectKind as Cd, Kbd as Cf, splitDismissed as Ci, Connections as Cl, savedChainLabel as Cn, sameCombo as Co, copyText as Cp, RoutePicker as Cr, INTAKE_MIN_H as Cs, MARQUEE_MIN as Ct, plausibleCode as Cu, nextStepText as D, readinessLine as Da, pinnedPositions as Dc, shareClosed as Dd, Row$1 as Df, whyLine as Di, isRequiredCheck as Dl, ChipRow as Dn, subscribeKeymap as Do, openSettings as Dp, openSettingRow as Dr, LANDING_H as Ds, clickSelect as Dt, removedToast$1 as Du, nextStep as E, needsIdentity as Ea, pickThisSession as Ec, sasChanged as Ed, Field as Ef, usedAgo as Ei, checkLabel as El, kindName as En, setRebindCapturing as Eo, DEFAULT_SETTINGS_SCREEN as Ep, landOnHit as Er, INTAKE_W as Es, addSelection as Et, removeConfirmText as Eu, zoneAddTell as F, shareableSessions as Fa, spotNear as Fc, resetWord as Fd, refreshAuthProfiles as Ff, lastSettingsScreen as Fi, loginTerminalPath as Fl, editedPlanOf as Fn, inDoorOrder as Fo, deriveSessionState as Fp, withBrowserValues as Fr, NOTE_MAX as Fs, pruneSelection as Ft, thisDeviceLine as Fu, orderedPlans as G, updateAvailable as Ga, fetchVerifyRepos as Gc, placementApi as Gd, useDevices as Gf, PRONOUNCE_MAX as Gi, GATE_ON_NOTE as Gl, isFreeRun as Gn, liveBoxParts as Go, apiRaw as Gp, fetchLive as Gr, SKY_DRAWER_KEY as Gs, undoAt as Gt, FAR_TURN_ON_BODY as Gu, legibleFit as H, installPath as Ha, flightChip as Hc, logLine$1 as Hd, reprobeDoctor as Hf, onVoicePrefs as Hi, hostVersion as Hl, groundedShown as Hn, Appearance as Ho, create as Hp, allowPath as Hr, PLACE_GAP as Hs, selectionEmpty as Ht, FAR_CONFIRM_TITLE as Hu, zoneDoc as I, theirsLine as Ia, tidySkyLayout as Ic, weekOf as Id, refreshConfig as If, rememberSettingsScreen as Ii, sameAccountText as Il, editorLabel as In, openDoor as Io, viewPopoutSupported as Ip, searchStatus as Ir, NOTE_MIN as Is, rectFrom as It, unpinReplaces as Iu, optimistic as J, updateStateLine as Ja, controlFlight as Jc, agentPickerItem as Jd, useFlightKinds as Jf, BUILTIN_VOICE_WORDS as Ji, DEVICES_FOCUS_EVENT as Jl, lastRunWords as Jn, HINGE$1 as Jo, PICKED_STARTS_ON as Jp, previewZone as Jr, SKY_MODES$1 as Js, LEGACY_SCREEN_TABS as Jt, anywherePollMs as Ju, shelfPlanFor as K, updateButtonLabel as Ka, DEFAULT_SESSION as Kc, powerLine as Kd, useDoctor as Kf, PRONOUNCE_MAX_CHARS as Ki, turnGateOn as Kl, isGroundedKey as Kn, useCancelAsk as Ko, instApi as Kp, fetchSnapshot as Kr, SKY_GAP as Ks, openRoutes as Kt, FAR_TURN_ON_TITLE as Ku, MessageThread as L, withdrawPeerSession as La, toPlane as Lc, useNow as Ld, refreshExtensions as Lf, DEFAULT_VOICE_CFG as Li, signInLink as Ll, editorTitle as Ln, opensInReports as Lo, experimentOn as Lp, searchStatusText as Lr, NOTE_W as Ls, removableBox as Lt, updateAllLine as Lu, scopeRequests as M, isPeerRow as Ma, skyDrawerOpen as Mc, USAGE_HOT as Md, InfoTip as Mf, wakeStatus as Mi, closeLoginTerminal as Ml, chainRunFor as Mn, doorIcon as Mo, findPlan as Mp, changedSettings as Mr, LINES_LEFT as Ms, mergeTargetAt as Mt, routeCode as Mu, sessionsOnWorktree as N, mineLine as Na, skyIsNarrow as Nc, fiveHourOf as Nd, fetchSettingsDoc as Nf, wakeSwitchHint as Ni, identityLine as Nl, defaultChanged as Nn, doorLine as No, openBehaviors as Np, fetchSettingsSchema as Nr, NEW_SESSION_MIME as Ns, nodeById as Nt, syncDeviceLine as Nu, peeksOf as O, pinFairShare as Oa, renameSkyLine as Oc, shareErrorText as Od, RowExtrasContext as Of, micDiagnostics as Oi, SETUP_KEY as Ol, TextField as On, openRoutesView as Oo, showSettingsPlace as Op, openTarget as Or, LANDING_KEY as Os, deleteFor as Ot, requestNote as Ou, snapStale as P, sharePeerSession as Pa, skyLineTitles as Pc, poolsOf as Pd, queryClient as Pf, wakeSwitchLabel as Pi, loginClosePath as Pl, defaultStepFor as Pn, doorName as Po, useBehaviorsFocus as Pp, scopeChip as Pr, NOTE_H as Ps, planeToScreen as Pt, syncLabel as Pu, withoutSteps as Q, setCardWordSet as Qa, getIntakeDefault as Qc, ModalPortal as Qd, useGithubStatus as Qf, phraseError as Qi, takePendingPeerJoin as Ql, readRouteEdits as Qn, prefersReducedMotion as Qo, newStep as Qp, waiveZone as Qr, boundsOf as Qs, openDefaultEditor as Qt, farInviteLine as Qu, SkySelectionBar as R, openWhatsNew as Ra, withLiveFlights as Rc, otherComputers as Rd, refreshInstances as Rf, REPLIES_CHOICES as Ri, signInSteps as Rl, groundedDiagram as Rn, ASK_WORKERS_KEYS as Ro, useExperiment as Rp, setSearchEnabled as Rr, PALETTE_H as Rs, saveSkyTool as Rt, ANYWHERE_HINT as Ru, isGreenDeny as S, VISION_BREATH as Sa, nearLines as Sc, openProposals as Sd, Picker as Sf, sizeText as Si, InstallMissing as Sl, onShelf as Sn, restoreKeyOverrides as So, useOutbox as Sp, JUST_THE_AGENT_LABEL as Sr, INTAKE_MAX_W as Ss, undoAction as St, pinChoices as Su, liveAllowState as T, hasSyncedAgentStep as Ta, patchSkyLine as Tc, roleText as Td, Segment as Tf, uncheckedConfirm as Ti, runTest as Tl, StopPalette as Tn, setKeyCombos as To, withMemoryConfirm as Tp, DRILL_EVENT as Tr, INTAKE_OPEN_W as Ts, SKY_TOOLS as Tt, removalLines as Tu, NEW_ROUTE_STARTS_ON as U, restartLanded as Ua, headChip as Uc, moveWithAsk as Ud, useAuthProfiles as Uf, saveVoicePrefs as Ui, subscribeHost as Ul, handoffLinks as Un, needsYouTitles as Uo, ApiError as Up, askPlan as Ur, QUICK_ADD_SIZE as Us, stopSelection as Ut, FAR_REACHABLE_HINT as Uu, atGlance as V, UPDATE_MODES as Va, BehaviorsCard as Vc, gpuLine as Vd, refreshUsage as Vf, localVoice as Vi, extActivationError as Vl, groundedKey as Vn, FLOCK_KEYS as Vo, isDevShell as Vp, addZone as Vr, PALETTE_W as Vs, selectLines as Vt, FAR_ADD_LABEL as Vu, inspectorDef as W, runFailText as Wa, askBehaviorsForBranch as Wc, peerHeadline as Wd, useConfig as Wf, voiceAudioCtx as Wi, openConnectGitHub as Wl, isDefaultEditor as Wn, useNeedsYou as Wo, api as Wp, fetchFileView as Wr, ROUTE_FIT_MIN as Ws, toggleLine as Wt, FAR_REACHABLE_LABEL as Wu, stopToOpen as X, WORD_SETS as Xa, dropGroup as Xc, Popover as Xd, useFlights as Xf, applyVoiceView as Xi, takePendingDevicesFocus as Xl, perchWhy as Xn, SPRITE_W$1 as Xo, canFixStep as Xp, searchCode as Xr, ZOOM_MIN as Xs, RepoEditor as Xt, farConfirmBody as Xu, optimisticDelete as Y, vLabel as Ya, deleteFlight as Yc, revealInSettings as Yd, useFlightPlans as Yf, PHRASE_KINDS as Yi, joinPeerInvite as Yl, needsSession as Yn, SPRITE_H$1 as Yo, STOP_MIME as Yp, removeZone as Yr, ZOOM_MAX as Ys, AddRepoFlow as Yt, anywhereWarn as Yu, withSteps as Z, WORD_SET_LABELS as Za, dropStop as Zc, Dialog as Zd, useGithubConnected as Zf, normPhrase as Zi, PEER_JOIN_EVENT as Zl, planToSave as Zn, StopIcon as Zo, isShown$1 as Zp, setExempt as Zr, assignSpots as Zs, IntakeLane as Zt, farConfirmLabel as Zu, exemptSet as _, OVERVIEW_EMPTY_DETAIL as _a, lineLayout as _c, jointPath as _d, SettingsCtx as _f, needsPersonText as _i, tackOnSteps as _l, FinishSetupCount as _n, keymapVersion as _o, nextNeedingYou as _p, loadAgentRows as _r, FLYWAY_MIME as _s, sessionDragData as _t, matchText as _u, birdSprite as a, loadSent as aa, estimateLine as ac, contractLineDiff as ad, Button as af, cleanupModeOf as ai, setHalt as al, QueryClientContext as am, IDEAS_PATH as an, onSessionRenamed as ao, instances$2 as ap, NODE_H as ar, drawnCanvas as as, useChainRegistry as at, automationLine as au, guardPill as b, STOP_TEST as ba, lodFor as bc, mirrorStatusText as bd, flashSaved as bf, scanNote as bi, errText$4 as bl, takeAccountsIntent as bn, resetChordOverride as bo, planName as bp, findTarget as br, INTAKE_KEY as bs, popUndo as bt, pasteJoinBody as bu, KIND_GLYPH as c, SkyGuideButton as ca, fitCamera as cc, exportDoneText as cd, ChoiceControl as cf, failSentence as ci, startGrounded as cl, require_jsx_runtime as cm, useClickOrDouble as cn, CHORDS as co, popOutView as cp, JointCheck as cr, loopSlotAfter as cs, useTourHooks as ct, fmtCountdown as cu, blastFrom as d, FIRST_RUN_QUESTIONS as da, groundedLanding as dc, inviteMessage as dd, SettingSwitchRow as df, humanBytes as di, stepRetry as dl, PathField as dn, comboLabel as do, useWsTerm as dp, AgentFlagsField as dr, askOffers as ds, stopTileBoxes as dt, joinSettingsNote as du, wakeError as ea, centerOn as ec, CONTRACT_TEMPLATE as ed, trapTab as ef, KIND_ONE as ei, patchStop as el, stateWord$1 as em, AutomationSwitch as en, saveAskPopup as eo, usePeerLinks as ep, savedStopOrder as er, watchMotion as es, SkyWires as et, ROTATE_TOKENS_LABEL as eu, blastRows as f, FIRST_RUN_STEPS as fa, grownOver as fc, inviteOpensText as fd, SettingTextRow as ff, isUnchecked as fi, stepSkip as fl, titleFromPrompt as fn, comboProblem as fo, humanSize as fp, CodingCli as fr, askRetries as fs, TileIcon as ft, joinableCandidates as fu, effectiveTests as g, OVERVIEW_EMPTY_ACTION as ga, lerpCamera as gc, joinedText as gd, SettingField as gf, needsConfirm as gi, tackOnPlan as gl, CodeTreeRow as gn, keyOverridesSnapshot as go, behaviorSummary as gp, agentRowFor as gr, CAM_EASE_MS as gs, StopShelf as gt, liveInvite as gu, currentBreaches as h, GRID_LINE as ha, intakeSize as hc, joinPeerCode as hd, SECRET_MASK as hf, logLine as hi, tackOnParallel as hl, setCapped as hn, hasOverrides as ho, useHubUi as hp, AgentCard as hr, BLOCK_W as hs, SaveRouteAsk as ht, leftLines as hu, Flock as i, startWavRecording as ia, easeOut as ic, connectedText as id, useMenuTrigger as if, canRemove as ii, saveStop as il, useQuery as im, IDEAS_KEY as in, viewTearProps as io, useUsage as ip, BIRD_LANE as ir, collapseGroups as is, useChainEntry as it, admitToast as iu, reverseIndex as j, fetchPeerSessions as ja, screenBoxCovers as jc, useAddComputerOpen as jd, Icon as jf, onWakeStatus as ji, agentDisplayName as jl, buildingRoute as jn, addsText as jo, useUi as jp, SEARCH_LIMIT as jr, LANDING_W as js, loadSkyTool as jt, rotatedToast as ju, planProgress as k, MODE_CHOICES as ka, rightColumn as kc, syncedText as kd, Chip as kf, talkHotkey as ki, useSetup as kl, ROUTE_EDITS_KEY as kn, reducedMotion$2 as ko, displayName as kp, searchIndex as kr, LANDING_MAX as ks, gestureFor as kt, rolloutLine as ku, anchoredZonePath as l, SHOW_WELCOME_AGAIN as la, fitRoute as lc, exportErrorText as ld, SettingChoiceRow as lf, groupFreesText as li, stepDone as ll, require_react_dom as lm, useCardWordSet as ln, chordKeyFor as lo, selectSession as lp, COME_BACK_KEY as lr, loopStepTo as ls, groupByDevice as lt, formatCode as lu, classifyPath as m, FIRST_RUN_WELCOME_LINE as ma, intakeFrame as mc, isoSeconds as md, storedOn as mf, ledgerRowFacts as mi, tackOnNew as ml, tokenize as mn, getKeyOverride as mo, useHub as mp, StepAgent as mr, BLOCK_H as ms, useChainMenu as mt, keyConflicts as mu, SkyDrawer as n, wordsFrom as na, clearRightColumn as nc, baseName$2 as nd, Tooltip as nf, agoText as ni, renameFlight as nl, relTime as nm, WorkGroup as nn, useAskPopup as no, useTestPlans as np, sourcePlanId as nr, atHaltPoint as ns, HEAD as nt, addPairedNote as nu, tinted as o, setAskFirst as oa, fillWidth as oc, defaultMirrorBranch as od, btnClass as of, collectedText as oi, setIntakeDefault as ol, QueryClientProvider as om, StopCatalogBody as on, markCodemapSeen as oo, moveErrorText as op, PITCH_X as or, findNode as os, useNodeMoves as ot, candidateBlocker as ou, changedUnder as p, FIRST_RUN_WELCOME as pa, inSky as pc, isCutOffInvite as pd, savedAt as pf, kindLabel$1 as pi, tackOn as pl, joinTokens as pn, defaultCombosFor as po, refreshHub as pp, MANAGE_KEY as pr, flightAsk as ps, pillAimer as pt, joinedToast as pu, StopDialog as q, updateModeOf as qa, attachGrounded as qc, AgentLogo as qd, useExtensions as qf, normalizePronounce as qi, Confirm as ql, isRemoveKey as qn, Bird as qo, toast as qp, goPlan as qr, SKY_MARGIN as qs, Modal as qt, anywhereLine as qu, FolderBrowser as r, MIC_CONSTRAINTS as ra, closeSkyWindows as rc, carrierText as rd, Menu as rf, atRiskLine as ri, savePlan as rl, agentName as rm, useAutosave as rn, useProseQuestions as ro, useTraffic as rp, triggerHeadFor as rr, birdPerch as rs, runWireIntent as rt, admitLine as ru, JoinFlock as s, SkyGuide as sa, firstFit as sc, disableConfirmText as sd, setExperiment as sf, confirmText as si, startFlightOn as sl, useQueryClient as sm, TakeoffDialog as sn, serverNow as so, moveRefusal as sp, chainGraph as sr, firstStepOf as ss, useSkyWiring as st, candidateNote as su, DrawerBandTab as t, wakeName as ta, clampZoom as tc, PEER_LIVE_EVENTS as td, useModalFocus as tf, STATE_LABEL as ti, patchStopGroup as tl, errMsg as tm, HeadAction as tn, saveProseQuestions as to, useSettingsDoc as tp, savedWords as tr, startSavedRoute as ts, handoffWires as tt, SYNC_RESUME as tu, autoMode as u, showWelcome as ua, fitSelection as uc, inviteExpiryText as ud, SettingNumberRow as uf, groupItems as ui, stepFix as ul, require_react as um, NewSessionBlock as un, chordShadowedBy as uo, windowName as up, useComeBack as ur, sessionDiagram as us, SkyChain as ut, joinLine as uu, feedState as v, OVERVIEW_EMPTY_LEAD as va, linePerched as vc, jointPhase as vd, useSettings as vf, nextPassText as vi, ungroupStops as vl, FinishSetupRow as vn, overlayOpen as vo, orphanPlans as vp, CoachTour as vr, FULL_DETAIL_LODS as vs, useShelfPick as vt, memberStatus as vu, keepOutWarn as w, clampStep as wa, paletteFrame as wc, rememberSas as wd, Switch as wf, summaryLine as wi, notifyConnectionsChanged as wl, toggleShelf as wn, setChordKey as wo, isMemoryCancel as wp, StateChip$1 as wr, INTAKE_MIN_W as ws, NO_SELECTION as wt, readmittedLines as wu, isGreen as x, VIEWS_LINE as xa, menuSpot as xc, newOpId as xd, noteTouched as xf, sessionLabel as xi, useAct as xl, catalogMatch as xn, resetKeyOverride as xo, useNotifyConfig as xp, JUST_THE_AGENT as xr, INTAKE_MAX_H as xs, pushUndo as xt, phoneLinkLine as xu, findPattern as y, SKY_LINE as ya, loadSkyLayout as yc, listenText as yd, useSettingsModel as yf, removedText as yi, GuestLinks as yl, CheckRow as yn, resetAllOverrides as yo, planForSession as yp, TOUR_REVEAL as yr, GROUNDED_HIDDEN_LINE as ys, popRedo as yt, memberUpdateChips as yu, moveSelectedStops as z, clearUpdateRestart as za, zoomAt as zc, capsHeadline as zd, refreshProviders as zf, dictHint as zi, termStateText as zl, groundedFlights as zn, DEFAULT_WORKERS_MODEL as zo, useExperiments as zp, browserOrder as zr, PALETTE_MAX as zs, screenToPlane as zt, ANYWHERE_LABEL as zu };

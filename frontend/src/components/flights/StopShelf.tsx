@@ -470,7 +470,9 @@ export interface StopShelfProps {
 
 /** The shelf with no saved route at all: what one is, in one sentence, and
  * the one button that starts one (a first stop on the Sky to build from). */
-export const NO_SAVED_ROUTES = "No saved routes yet — a route is the row of stops a piece of work goes through; build one on the Canvas, then More › Save as a route.";
+/** One definition of a route everywhere (the words table's, About this
+ * page on Routes; first-time judge, finding 8). */
+export const NO_SAVED_ROUTES = "No saved routes yet — a route is a list of stops a session goes through by itself; build one on the Canvas, then More › Save as a route.";
 
 export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFold, onPlace, onFloat, onCatalog, onEditPlan }: StopShelfProps): JSX.Element {
   const kinds = useFlightKinds().data;

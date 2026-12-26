@@ -55,9 +55,11 @@ export const BUILTIN_PRESETS: Preset[] = [
       "changing behavior. Keep the public API stable and keep all tests green.",
   },
   // Four for pushing a plan: ask for more than feels safe, then find out
-  // what would really stop it (docs/web-ui.md "Saved prompts").
+  // what would really stop it (docs/web-ui.md "Saved prompts"). Each name
+  // says what the prompt asks for, so a newcomer can read the list
+  // (first-time judge, finding 9).
   {
-    name: "Push the plan: a thirtieth of the time",
+    name: "Find what blocks a much faster plan",
     prompt:
       "Building is about ten times cheaper than it was; my review time and " +
       "our users' attention are not. Take the plan (or your own estimate) for " +
@@ -72,7 +74,7 @@ export const BUILTIN_PRESETS: Preset[] = [
       "the new date as an experiment, not a promise. Change no code yet.",
   },
   {
-    name: "What would a new team build?",
+    name: "Ask how a new team would build this",
     prompt:
       "Read this project first. Then imagine a two-person team starting today " +
       "with the newest AI tools and going after the same users. Where would " +

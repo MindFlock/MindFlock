@@ -50,6 +50,12 @@ import StepTask from "./StepTask";
 import "./firstRun.css";
 import { motionReduced } from "../../lib/motion";
 
+/** The words before Join your flock… on step 1: who it is for (SPEC
+ * §13.1.2 "Already use MindFlock on another computer? Join your flock"). */
+export const JOIN_ASK = "Already use MindFlock on another computer?";
+/** Its tooltip: what joining does. */
+export const JOIN_TIP = "Type the code from your other computer; its projects, routes and settings come along";
+
 /** The flock behind the card: a loose few dozen, light enough that the card
  * stays the thing to read. */
 export const FIRST_RUN_FLOCK = { areaPerBird: 36000, min: 11, max: 40, alpha: 0.55 } as const;
@@ -292,9 +298,16 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
             </Button>
             <span className="fr-grow" />
             {step === 1 ? (
-              <Button size="lg" className="fr-join-open" onClick={() => setJoining(true)} disabled={busy}>
-                Join your flock…
-              </Button>
+              <>
+                {/* What Join does, said before it (SPEC §13.1.2; first-time
+                    judge, finding 9: the label alone gave no hint). */}
+                <span className="fr-join-ask" id="fr-join-ask">
+                  {JOIN_ASK}
+                </span>
+                <Button size="lg" className="fr-join-open" aria-describedby="fr-join-ask" title={JOIN_TIP} onClick={() => setJoining(true)} disabled={busy}>
+                  Join your flock…
+                </Button>
+              </>
             ) : null}
             <Button
               variant="primary"

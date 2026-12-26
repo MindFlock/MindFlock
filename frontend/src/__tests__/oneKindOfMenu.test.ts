@@ -148,3 +148,10 @@ describe("every list of agents shows their logos", () => {
     expect(src("components/ui/form.css")).toMatch(/\.ui-picker-search input:focus-visible \{\s*outline: none !important;/);
   });
 });
+
+describe("nothing hangs over an edge", () => {
+  it("a dialog's buttons wrap; a list whose rows carry a sentence opens at full width", () => {
+    expect(src("components/ui/dialog.css")).toMatch(/\.ui-dlg-foot \{[^}]*flex-wrap: wrap/);
+    expect(code("components/ui/Picker.tsx")).toContain("props.items.some((it) => it.sub) ? 340 :");
+  });
+});

@@ -24,6 +24,12 @@ export interface SidebarFooterProps {
 
 /** The tooltip words of the two icon buttons. */
 export const RECENT_TIP = "Recently closed: reopen a session or clear what it left (Ctrl+Shift+T reopens the last)";
+/** The Recently closed button's word and count, so it is found without
+ * knowing the icon (first-time judge, finding 2): "Closed 2". */
+export const RECENT_WORD = "Closed";
+export function recentLabel(n: number): string {
+  return "Recently closed: " + n + (n === 1 ? " session" : " sessions");
+}
 export const FAVORITES_TIP = "Favorites: the sessions you starred";
 
 export function SidebarFooter({ closedCount, favCount, setupChip, children }: SidebarFooterProps) {
@@ -37,11 +43,13 @@ export function SidebarFooter({ closedCount, favCount, setupChip, children }: Si
             <button
               type="button"
               id="recent-btn"
-              className={btnClass("ghost", "sm") + " foot-icon"}
-              aria-label="Recently closed"
+              className={btnClass("ghost", "sm") + " foot-icon foot-closed"}
+              aria-label={recentLabel(closedCount)}
               onClick={() => openDialogFor("recent")}
             >
               <Icon name="restart" size={14} />
+              <span className="foot-closed-word">{RECENT_WORD}</span>
+              <span className="foot-closed-n">{closedCount}</span>
             </button>
           </Tooltip>
         )}
