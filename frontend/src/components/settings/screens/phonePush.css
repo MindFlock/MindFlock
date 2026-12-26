@@ -9,6 +9,13 @@
   text-align: right;
 }
 
+/* A phone's whole sentence (the version message, its last problem) under
+   its row, at the row's inset, read in full. */
+.phone-push-phone > .phone-push-note {
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--ui-row-pad-y);
+}
+
 .phone-push-sees {
   padding: var(--s3) var(--ui-row-pad-x);
   border-top: 1px solid var(--hair);

@@ -73,16 +73,17 @@ export function pushSetUp(s: PushStatus | null): boolean {
   return !!s && (s.relay_set || !!s.relay_problem);
 }
 
-/** The words for one phone: the version message, its last problem, or when
- * a notification last went. `rel` turns epoch seconds into "5 minutes ago".
- * Before an address is set (`setUp` false) only the version message: a
- * phone's state means nothing while nothing can be sent. */
-export function phonePushLine(p: PushPhone, rel: (ts: number) => string, setUp = true): string {
-  if (p.version_message) return VERSION_MESSAGE;
-  if (!setUp) return "";
-  if (p.last_problem) return p.last_problem;
-  if (p.last_ok_at) return "Last notification sent " + rel(p.last_ok_at);
-  return "No notification sent yet";
+/** The words for one phone: `help`, its row's one short line (when a
+ * notification last went), and `note`, a whole sentence shown in full
+ * under the row (the version message, or its last problem). `rel` turns
+ * epoch seconds into "5 minutes ago". Before an address is set (`setUp`
+ * false) only the version message: a phone's state means nothing while
+ * nothing can be sent. */
+export function phonePushWords(p: PushPhone, rel: (ts: number) => string, setUp = true): { help: string; note: string } {
+  if (p.version_message) return { help: "Not getting notifications", note: VERSION_MESSAGE };
+  if (!setUp) return { help: "", note: "" };
+  const help = p.last_ok_at ? "Last notification sent " + rel(p.last_ok_at) : p.push ? "No notification sent yet" : "Not getting notifications";
+  return { help, note: p.last_problem };
 }
 
 /** relay/mindflock_relay/e2e.py MSG_VERSION, the words CONTRACT §2.7 gives

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useState, type KeyboardEvent } from "react";
 import { listPhones, type PairedPhone } from "../../../api/phones";
 import {
   getPushStatus,
-  phonePushLine,
+  phonePushWords,
   pushSetUp,
   pushStateLine,
   RELAY_SEES,
@@ -164,39 +164,39 @@ function PhoneRow({ phone, status, onTested }: { phone: PushPhone; status: PushS
   const [err, setErr] = useState("");
   const blocked = testBlocked(status, phone);
   const words = testResultWords(result, err);
+  const { help, note } = phonePushWords(phone, (ts) => lastSeenText(ts, nowS()), pushSetUp(status));
   return (
-    <Row
-      id={"phone-push-" + phone.phone_id}
-      label={phone.name || "iPhone"}
-      help={phonePushLine(phone, (ts) => lastSeenText(ts, nowS()), pushSetUp(status))}
-    >
-      {words ? (
-        <span className={"phone-push-result" + (result?.ok ? " is-ok" : "")} role="status">
-          {words}
-        </span>
-      ) : null}
-      {phone.push ? (
-        <Button
-          size="sm"
-          className="phone-push-test"
-          disabled={testing || !!blocked}
-          title={blocked || "One harmless notification to this phone"}
-          onClick={async () => {
-            setTesting(true);
-            setResult(null);
-            setErr("");
-            try {
-              setResult(await sendPushTest(phone.phone_id));
-            } catch (e) {
-              setErr((e as Error).message || "It didn't go.");
-            }
-            setTesting(false);
-            onTested();
-          }}
-        >
-          {testing ? "Sending…" : "Send a test"}
-        </Button>
-      ) : null}
-    </Row>
+    <div className="phone-push-phone">
+      <Row id={"phone-push-" + phone.phone_id} label={phone.name || "iPhone"} help={help || undefined}>
+        {words ? (
+          <span className={"phone-push-result" + (result?.ok ? " is-ok" : "")} role="status">
+            {words}
+          </span>
+        ) : null}
+        {phone.push ? (
+          <Button
+            size="sm"
+            className="phone-push-test"
+            disabled={testing || !!blocked}
+            title={blocked || "One harmless notification to this phone"}
+            onClick={async () => {
+              setTesting(true);
+              setResult(null);
+              setErr("");
+              try {
+                setResult(await sendPushTest(phone.phone_id));
+              } catch (e) {
+                setErr((e as Error).message || "It didn't go.");
+              }
+              setTesting(false);
+              onTested();
+            }}
+          >
+            {testing ? "Sending…" : "Send a test"}
+          </Button>
+        ) : null}
+      </Row>
+      {note ? <p className="set-hint phone-push-note">{note}</p> : null}
+    </div>
   );
 }

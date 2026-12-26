@@ -26,6 +26,13 @@
   font-size: var(--fs-sm);
 }
 
+/* The line under the matrix naming the cards no rule covers: the card's
+   width, so it stays as short on screen as it is in words. */
+#notif-app-norule {
+  max-width: none;
+  margin: 0;
+}
+
 /* The iPhone app's column makes three. */
 .notif-mx-head.has-app {
   grid-template-columns: minmax(0, 1fr) var(--notif-col) var(--notif-col) var(--notif-col);
@@ -166,5 +173,15 @@
 
   #notif-phone .ui-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Three columns leave a group's name too little room: its switches go
+     under it, at the right, so each still sits under its column's name. */
+  .notif-mx-row.has-app.ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notif-mx-row.has-app .ui-row-ctl {
+    justify-self: end;
   }
 }

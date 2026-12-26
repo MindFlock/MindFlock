@@ -67,14 +67,15 @@ export const NO_RULE_KINDS: ReadonlyArray<[string, string]> = [
   ["ready_for_pr", "ready for a PR"],
   ["branch_moved", "branch moved"],
   ["checks", "checks"],
-  ["pr_checks", "PR checks"],
-  ["share_history", "share history"],
-  ["memory_move", "move a session"],
-  ["device_takes", "may a computer take sessions"],
+  ["pr_checks", "checks"],
+  ["share_history", "shared history"],
+  ["memory_move", "moves"],
+  ["device_takes", "moves"],
 ];
 
-/** That line. */
-export const NO_RULE_LINE = "No switch here for these cards; the iPhone app gets them while it is on: " + NO_RULE_KINDS.map(([, w]) => w).join(", ") + ".";
+/** That line: each word once (a PR's checks are checks too; a computer
+ * asking to take sessions is about moves). */
+export const NO_RULE_LINE = "No switch here; the iPhone app gets these while on: " + [...new Set(NO_RULE_KINDS.map(([, w]) => w))].join(", ") + ".";
 
 /** The 8 groups in screen order: the server's ids and labels (a label the
  * server sends wins), and one line on what each holds. */
