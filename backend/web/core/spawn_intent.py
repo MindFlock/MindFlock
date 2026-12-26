@@ -266,6 +266,8 @@ def _reset_receipts_for_tests() -> None:
 import os as _os
 import uuid as _uuid
 
+import contextvars as _contextvars
+
 PLACE_PREFIX = "place-"
 PLACE_KEEP_S = 30 * 86400.0
 PLACE_MAX = 500
@@ -273,6 +275,18 @@ PLACE_MAX = 500
 #: server restarted while the create ran) is not running any more.
 _BOOT = _uuid.uuid4().hex
 _PLACE_LOCK = _threading.Lock()
+#: The placement request whose create runs in this task now (set by
+#: :func:`receipt_begin` when it lets a create run): session_create notes the
+#: title the session was really created under on it (:func:`place_made`).
+_PLACE_NOW: "_contextvars.ContextVar[str]" = _contextvars.ContextVar(
+    "placement_request_now", default=""
+)
+
+
+class StoreUnreadable(OSError):
+    """A placement store that is there but can't be read now (no free file
+    handle, a lost permission, a damaged file). It is not an empty store:
+    nothing is written over it, and what it would answer is "not known"."""
 
 
 def new_place_id() -> str:
@@ -297,15 +311,20 @@ def place_path() -> str:
 
 
 def _place_load() -> dict:
+    """The receipts. A missing file is no receipts; any other read error
+    raises :class:`StoreUnreadable` (writing over it would forget every
+    receipt, and a forgotten one reads as "never seen")."""
     import json as _json
 
     try:
         with open(place_path(), "r", encoding="utf-8") as f:
             data = _json.load(f)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as err:
+        raise StoreUnreadable("placement requests can't be read: %s" % err) from err
     if not isinstance(data, dict):
-        return {}
+        raise StoreUnreadable("placement requests can't be read: not an object")
     return {k: v for k, v in data.items() if is_place_id(k) and isinstance(v, dict)}
 
 
@@ -345,12 +364,14 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
                 return ("cancelled", 0, None)
             if not _place_orphaned(rec, now):
                 return ("running", 0, None)
-            if _exists_here(str(rec.get("title") or "")):
+            made = str(rec.get("made") or "")
+            if made and _exists_here(made):
                 # An earlier try made it before it failed: never a second.
-                title = str(rec.get("title"))
-                rec.update(at=now, state="done", status=202, body={"title": title})
+                rec.update(
+                    at=now, state="done", status=202, body={"title": made}, title=made
+                )
                 _place_save(data)
-                return ("done", 202, {"title": title})
+                return ("done", 202, {"title": made})
         m = meta or {}
         data[request_id] = {
             "at": now,
@@ -361,10 +382,33 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
             "verified": bool(m.get("verified")),
         }
         _place_save(data)
+        _PLACE_NOW.set(request_id)
         return None
 
 
+def place_made(title: str) -> None:
+    """The create of the placement request running in this task registered
+    its session as ``title`` (session_create, right after the engine holds
+    it). Only this title says the request made a session here: the name the
+    request asked for may be an older session's, or be cleaned on the way
+    ("feature/sc-1/x" → "feature-sc-1-x"). No request running: nothing.
+    Never raises: the create goes on whatever happens here."""
+    rid = _PLACE_NOW.get()
+    if not rid or not title:
+        return
+    try:
+        with _PLACE_LOCK:
+            data = _place_load()
+            rec = data.get(rid)
+            if rec is not None and rec.get("state") == "running":
+                rec["made"] = str(title)[:200]
+                _place_save(data)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _place_finish(request_id: str, status: int, body, now: float) -> None:
+    _PLACE_NOW.set("")
     if int(status) >= 500:
         # A server error proves nothing (the create may have made the
         # session before it failed): kept, answered by whether it exists.
@@ -400,6 +444,7 @@ def _place_drop(request_id: str) -> None:
     the session before that, so the record is not forgotten: it is marked
     as no longer running (``boot`` of no process), and is then answered by
     whether its session exists here (an orphan, :func:`place_record`)."""
+    _PLACE_NOW.set("")
     with _PLACE_LOCK:
         data = _place_load()
         rec = data.get(request_id)
@@ -492,9 +537,10 @@ def place_rename(old: str, new: str) -> None:
         data = _place_load()
         hit = False
         for rec in data.values():
-            if rec.get("title") == old:
-                rec["title"] = new
-                hit = True
+            for k in ("title", "made"):
+                if rec.get(k) == old:
+                    rec[k] = new
+                    hit = True
             body = rec.get("body")
             if isinstance(body, dict) and body.get("title") == old:
                 body["title"] = new
