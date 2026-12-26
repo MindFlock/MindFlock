@@ -395,6 +395,91 @@ def norm(name: str, titles: List[str]) -> str:
     return n
 
 
+#: ``--fake-tickets``: Incoming with tickets, without a tracker. The browser
+#: is answered these two reads (the server is never given a source, so it
+#: never polls one and nothing leaves the computer).
+FAKE_SOURCE = {
+    "id": "acme",
+    "provider": "linear",
+    "label": "Acme tracker",
+    "project": "ACME",
+    "workflow_state": "Todo",
+}
+
+
+def fake_tickets() -> Dict[str, Any]:
+    """A listing as ``GET /api/tickets`` answers it: two buckets, five
+    tickets (one already started, one a teammate holds, one not eligible)."""
+    rows = [
+        ("ACME-101", "Password reset email never arrives", "Todo", {}),
+        ("ACME-102", "Export the billing report as CSV", "Todo", {}),
+        (
+            "ACME-103",
+            "Dark mode toggle forgets its setting",
+            "In Progress",
+            {"has_session": True, "session": "acme-103"},
+        ),
+        (
+            "ACME-104",
+            "Search index drops accented names",
+            "Todo",
+            {"claimed_by": {"name": "Sam", "why": "assigned to Sam"}},
+        ),
+        (
+            "ACME-105",
+            "Upgrade the date library",
+            "Backlog",
+            {"eligible": False, "reasons": ["not in the Todo state"]},
+        ),
+    ]
+    tickets = []
+    for i, (tid, name, bucket, extra) in enumerate(rows):
+        t = {
+            "source": "acme",
+            "source_label": "Acme tracker",
+            "id": tid,
+            "slug": tid.lower(),
+            "name": name,
+            "url": "https://tracker.invalid/" + tid,
+            "created_at": "2026-12-2%dT09:00:00Z" % (i + 1),
+            "session": tid.lower(),
+            "bucket": bucket,
+            "has_session": False,
+            "eligible": True,
+            "reasons": [],
+            "mine": True,
+            "merge_ready": False,
+        }
+        t.update(extra)
+        tickets.append(t)
+    return {
+        "sources": ["acme"],
+        "source_labels": {"acme": "Acme tracker"},
+        "buckets": ["Todo", "In Progress", "Backlog"],
+        "bucket_meta": {},
+        "done_buckets": [],
+        "ingest_states": {"acme": "Todo"},
+        "tickets": tickets,
+        "errors": [],
+        "stale": False,
+        "source_status": {
+            "acme": {"connect_error": None, "last_test_ok": True, "last_test_at": None}
+        },
+    }
+
+
+def fake_answer(method: str, path: str) -> Optional[Dict[str, Any]]:
+    """What ``--fake-tickets`` answers for a request, or None to let it go."""
+    if method != "GET":
+        return None
+    bare = path.split("?")[0]
+    if bare == "/api/tickets":
+        return fake_tickets()
+    if bare == "/api/settings/ticketing/sources":
+        return {"sources": [dict(FAKE_SOURCE)]}
+    return None
+
+
 class Crawl:
     def __init__(self, base: str, args, titles: List[str], out: Dict[str, Any]):
         self.base = base.rstrip("/")
@@ -444,6 +529,14 @@ class Crawl:
                 self.stopped.append("off-origin " + url[:100])
                 return r.abort()
             path = url[len(self.base) :]
+            if getattr(self.a, "fake_tickets", False):
+                fake = fake_answer(r.request.method, path)
+                if fake is not None:
+                    return r.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(fake),
+                    )
             if r.request.method != "GET" and OUTWARD.search(path):
                 self.stopped.append(r.request.method + " " + path.split("?")[0])
                 return r.abort()
@@ -1036,7 +1129,10 @@ class Crawl:
                         )
                 if old.get("outcome") == "navigated":
                     vid = "nav:" + old["detail"].split("?")[0]
-                    if vid not in self.views_seen:
+                    if (
+                        vid not in self.views_seen
+                        and len(self.views_seen) + len(queue) < self.a.max_views
+                    ):
                         queue.append(
                             {
                                 "id": vid,
@@ -1311,6 +1407,12 @@ def main(argv=None) -> int:
         help="the last pass alone: press only the controls that open more"
         " controls (menus, dialogs, tabs) to reach the destructive ones, then"
         " press those, their confirm step and a toast's Undo",
+    )
+    ap.add_argument(
+        "--fake-tickets",
+        action="store_true",
+        help="Incoming with five tickets on one source, answered in the browser"
+        " (no tracker is configured or reached)",
     )
     ap.add_argument("--learn-ms", type=int, default=300)
     ap.add_argument("--busy-ms", type=int, default=4000)
