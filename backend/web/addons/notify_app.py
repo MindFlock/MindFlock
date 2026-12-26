@@ -67,6 +67,8 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
+import json
 import math
 import os
 import threading
@@ -149,8 +151,15 @@ RULE_OF: Dict[str, Optional[str]] = {
 
 #: A card must stay in the list this long before it is pushed (seconds).
 SETTLE_S = 5.0
-#: How often the list is looked at again while a card settles or is held.
+#: How often the list is looked at again while part of it can't be read.
 RECHECK_S = 15.0
+#: How often a card held back by a desktop in use is looked at again.
+HOLD_RECHECK_S = 30.0
+#: A clear is tried at most this many times; the waits between tries.
+CLEAR_TRIES = 3
+CLEAR_SPACING = (60.0, 300.0)
+#: How long "no phone has push keys" spares an event its look (seconds).
+PHONES_RECHECK_S = 60.0
 #: A look at least this often while any phone has push keys (a changed
 #: question the list's own fingerprint does not see).
 HEARTBEAT_S = 60.0
@@ -285,6 +294,32 @@ class _Quiet:
         return float(_n.DEFER_MAX_S)
 
 
+def question(card: dict) -> str:
+    """A digest of what ``card`` asks: its session (or subject), kind,
+    headline and its Yes and No. The same question under another id (a
+    restart numbers asks anew) has the same digest."""
+    from backend.web.core import card_answer as _ca
+
+    raw = json.dumps(
+        [
+            _session_of(card) or str(card.get("subject") or ""),
+            str(card.get("kind") or ""),
+            str(card.get("headline") or ""),
+            _ca.plain_op(card, "yes"),
+            _ca.plain_op(card, "no"),
+        ],
+        separators=(",", ":"),
+    )
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _mark_seen(rec: push_pairs.PushPair, cid: str, aid: str) -> None:
+    rec.seen.pop(cid, None)
+    rec.seen[cid] = aid
+    while len(rec.seen) > push_pairs.MAX_SEEN:
+        rec.seen.pop(next(iter(rec.seen)))
+
+
 class AppChannel:
     """Which cards are pushed to which phone, and when (module docs).
 
@@ -318,8 +353,18 @@ class AppChannel:
         self._held: Dict[str, float] = {}
         #: answer ids never pushed (looked at, or held too long).
         self._dropped: Set[str] = set()
-        #: (phone, card id, answer id) with a call on its way.
-        self._flight: Set[Tuple[str, str, str]] = set()
+        #: answer ids this process saw in a list (a card that leaves and was
+        #: never seen here was pushed before a restart).
+        self._here: Set[str] = set()
+        #: the answer ids of the newest list (None: none read yet).
+        self._current: Optional[Set[str]] = None
+        #: (phone, answer id) -> when its clear may be tried again.
+        self._clear_at: Dict[Tuple[str, str], float] = {}
+        #: whether any phone had push keys at the last look, and when.
+        self._phones: Optional[bool] = None
+        self._phones_at = 0.0
+        #: keys of the calls handed to a lane and not run yet.
+        self._flight: Set[Tuple[str, ...]] = set()
         #: phone -> when its last push with a sound went (monotonic).
         self._loud_at: Dict[str, float] = {}
         self._queued = False
@@ -353,9 +398,17 @@ class AppChannel:
         self.look()
 
     def on_event(self, envelope: dict) -> None:
-        """``decisions.changed``: the list changed. Tiny: hands off."""
+        """``decisions.changed``: the list changed. Tiny: no store read, no
+        file, no lock but this channel's own (never held across a call); a
+        look on a lane of its own. Nothing while the last look found no
+        phone with push keys, for :data:`PHONES_RECHECK_S`."""
         try:
-            if any(r.push for r in push_pairs.all().values()):
+            with self._lock:
+                none = (
+                    self._phones is False
+                    and self._mono() - self._phones_at < PHONES_RECHECK_S
+                )
+            if not none:
                 self.poke()
         except Exception:  # noqa: BLE001 - a subscriber never breaks an emit
             pass
@@ -364,9 +417,9 @@ class AppChannel:
 
     def look(self, cards: Optional[List[dict]] = None, gaps=()) -> int:
         """Bring every phone in line with the card list: push what settled,
-        clear what left. Returns how many calls were handed over. Costs a
-        store read when no phone has push keys, and nothing more while the
-        switch is off.
+        clear what left. Returns how many relay calls were handed over.
+        Costs a store read when no phone has push keys, and nothing more
+        while the switch is off (but marking the phones ``backlog`` once).
 
         ``gaps``: the parts of the list that could not be read (the
         ``cards`` source may also answer ``(cards, gaps)``). While there are
@@ -377,25 +430,38 @@ class AppChannel:
         from backend.web.core import card_answer as _ca
 
         phones = {p: r for p, r in push_pairs.all().items() if r.push}
-        if not phones or not self.sender.is_on():
+        now = self._mono()
+        with self._lock:
+            self._phones, self._phones_at = bool(phones), now
+        if not phones:
+            return 0
+        if not self.sender.is_on():
+            if not self.sender.switch_now():
+                self._note_off(phones)  # §6.3: what waits now never goes
             return 0
         if cards is None:
             got = self._cards()
             cards, gaps = got if isinstance(got, tuple) else (got, ())
         whole = not gaps
-        now, wall = self._mono(), self._clock()
-        with self._lock:
-            self._last_look = now
+        wall = self._clock()
         by_id = {str(c.get("id") or ""): c for c in cards}
         aids = {_ca.answer_id(c): c for c in cards}
         ready: List[Tuple[str, str, dict]] = []  # (answer id, relay kind, card)
-        waiting = False
+        fit: Dict[str, Tuple[str, dict]] = {}  # may be pushed: (kind, card)
+        wake: List[float] = []
         with self._lock:
+            self._last_look = now
+            self._current = set(aids)
             if whole:
                 for d in (self._first, self._held):
                     for k in [k for k in d if k not in aids]:
                         del d[k]
                 self._dropped &= set(aids)
+                known = {a for r in phones.values() for a in r.cards.values()}
+                self._here &= set(aids) | known
+                for k in [k for k in self._clear_at if k[1] not in known]:
+                    if not any(k[1] in r.clears for r in phones.values()):
+                        del self._clear_at[k]
             for aid, card in aids.items():
                 kind = _ca.relay_kind(card)
                 if kind is None:
@@ -403,9 +469,11 @@ class AppChannel:
                 rule = rule_of(str(card.get("kind") or ""))
                 if rule is not None and not self._quiet.rule_on(rule):
                     continue
+                if aid not in self._dropped:
+                    fit[aid] = (kind, card)
                 first = self._first.setdefault(aid, now)
                 if now - first < SETTLE_S:
-                    waiting = True
+                    wake.append(SETTLE_S - (now - first))
                     continue
                 if aid in self._dropped:
                     continue
@@ -418,54 +486,150 @@ class AppChannel:
                     if now - held > self._quiet.hold_max():
                         self._dropped.add(aid)
                     else:
-                        waiting = True
+                        wake.append(HOLD_RECHECK_S)
                     continue
                 self._held.pop(aid, None)
                 ready.append((aid, kind, card))
+            here = set(self._here)
+            self._here.update(aids)
         badge = _badge(cards) if whole else None
         computer = self._computer()
         n = 0
         for pid, rec in phones.items():
+            batch, again = self._plan(
+                pid, rec, by_id, aids, ready, fit, whole, badge, computer, now, here
+            )
+            wake.extend(again)
+            n += self._hand(pid, batch)
+        if not whole:
+            wake.append(RECHECK_S)  # the part that could not be read may answer
+        if wake:
+            self._arm(max(0.0, min(wake)))
+        return n
+
+    def _note_off(self, phones: Dict[str, push_pairs.PushPair]) -> None:
+        """The switch is off: every phone with keys gets ``backlog`` (once)."""
+        for pid, rec in phones.items():
+            if rec.backlog:
+                continue
             token = rec.sender_token
-            batch: List[Tuple[Tuple[str, str, str], Callable[[], None]]] = []
-            for cid, old in list(rec.cards.items()):
-                card = by_id.get(cid)
-                if card is not None and _ca.answer_id(card) == old:
+
+            def fn(r, token=token):
+                if r.push and r.sender_token == token:
+                    r.backlog = True
+
+            try:
+                push_pairs.update(pid, fn)
+            except OSError as err:
+                push_sender._log(
+                    "push channel: phone %s not marked (%s)", pid, type(err).__name__
+                )
+
+    def _plan(
+        self, pid, rec, by_id, aids, ready, fit, whole, badge, computer, now, here
+    ):
+        """One phone's calls of this look, in order: the backlog marked (the
+        switch was off), the cards that left retired, the clears owed, the
+        same questions replaced, the new cards pushed. Returns ``(batch,
+        seconds until a clear may be tried again)``."""
+        from backend.web.core import card_answer as _ca
+
+        token = rec.sender_token
+        batch: List[Tuple[Tuple[str, ...], Callable[[], None], bool]] = []
+        again: List[float] = []
+        catching = rec.backlog
+        if catching:
+            if not whole:
+                return [], [RECHECK_S]  # a card not read now would go as new
+            marks = {
+                str(c.get("id") or ""): aid
+                for aid, c in aids.items()
+                if rec.cards.get(str(c.get("id") or "")) != aid
+            }
+            job = functools.partial(self._mark, pid, token, marks)
+            batch.append(((pid, "mark"), job, False))
+        leaving = {
+            cid: old
+            for cid, old in rec.cards.items()
+            if (cid in by_id and _ca.answer_id(by_id[cid]) != old)
+            or (cid not in by_id and whole)
+        }
+        if leaving:
+            job = functools.partial(self._retire, pid, token, dict(leaving))
+            batch.append(((pid, "retire") + tuple(sorted(leaving)), job, False))
+        owed = dict(rec.clears)
+        for old in leaving.values():
+            owed.setdefault(old, 0)
+        for old, tries in owed.items():
+            if old in aids:
+                continue  # asked again: not cleared while it is asked
+            with self._lock:
+                at = self._clear_at.get((pid, old), 0.0)
+            if tries > 0 and at > now:
+                again.append(at - now)
+                continue
+            job = functools.partial(self._clear, pid, token, old, badge)
+            batch.append(((pid, "clear", old), job, True))
+        if catching:
+            return batch, again
+        # The same question under a new id (a restart numbers asks anew):
+        # the notification is replaced at once and quietly, never rung again.
+        used: Set[str] = set()
+        only: List[Optional[bool]] = [None]
+
+        def note(card):
+            if only[0] is None:
+                only[0] = self._answer_only(pid)
+            return note_card(card, answer_only=only[0], computer=computer)
+
+        for cid, old in leaving.items():
+            digest = rec.asks.get(cid)
+            if not digest or old in here:
+                continue  # seen asked in this process: really answered
+            for aid, (kind, card) in fit.items():
+                ncid = str(card.get("id") or "")
+                if aid in used or rec.cards.get(ncid) == aid:
                     continue
-                if card is None and not whole:
-                    continue  # maybe in the part that could not be read
-                job = functools.partial(self._clear, pid, token, cid, old, badge)
-                batch.append(((pid, cid, old), job))
-            only = None
-            for aid, kind, card in ready:
-                cid = str(card.get("id") or "")
-                if rec.cards.get(cid) == aid:
+                if rec.seen.get(ncid) == aid or question(card) != digest:
                     continue
-                with self._lock:
-                    if (pid, cid, aid) in self._flight:
-                        continue  # on its way already (its sound counted)
-                if only is None:
-                    only = self._answer_only(pid)
-                note = note_card(card, answer_only=only, computer=computer)
+                used.add(aid)
                 job = functools.partial(
                     self._push,
                     pid,
                     token,
-                    cid,
+                    ncid,
                     aid,
                     kind,
-                    note,
+                    note(card),
                     badge,
                     _session_of(card) or None,
-                    not self._take_loud(pid, now),
+                    True,
+                    digest,
                 )
-                batch.append(((pid, cid, aid), job))
-            n += self._hand(pid, batch)
-        if waiting:
-            self._arm(min(SETTLE_S, RECHECK_S))
-        elif not whole:
-            self._arm(RECHECK_S)  # the part that could not be read may answer
-        return n
+                batch.append(((pid, "push", aid), job, True))
+                break
+        for aid, kind, card in ready:
+            cid = str(card.get("id") or "")
+            if aid in used or rec.cards.get(cid) == aid or rec.seen.get(cid) == aid:
+                continue
+            with self._lock:
+                if (pid, "push", aid) in self._flight:
+                    continue  # on its way already (its sound counted)
+            job = functools.partial(
+                self._push,
+                pid,
+                token,
+                cid,
+                aid,
+                kind,
+                note(card),
+                badge,
+                _session_of(card) or None,
+                not self._take_loud(pid, now),
+                question(card),
+            )
+            batch.append(((pid, "push", aid), job, True))
+        return batch, again
 
     def _take_loud(self, pid: str, now: float) -> bool:
         with self._lock:
@@ -476,19 +640,21 @@ class AppChannel:
             return True
 
     def _hand(self, pid: str, batch) -> int:
-        """One phone's calls of this look, as ONE job on its lane, in order
-        (a burst never overflows the lane's waiting line). Returns how many
-        calls were handed over; one already on its way is not again."""
+        """One phone's jobs of this look, as ONE job on its lane, in order
+        (a burst never overflows the lane's waiting line). Before each, a
+        stop (the server ends) ends the batch. Returns how many relay calls
+        were handed over; one already on its way is not again."""
         with self._lock:
-            batch = [(key, job) for key, job in batch if key not in self._flight]
-            self._flight.update(key for key, _ in batch)
+            batch = [b for b in batch if b[0] not in self._flight]
+            self._flight.update(b[0] for b in batch)
         if not batch:
             return 0
 
         def run():
-            for key, job in batch:
+            for key, job, _call in batch:
                 try:
-                    job()
+                    if not (self._stop.is_set() or self.sender.stopped()):
+                        job()
                 except Exception as err:  # noqa: BLE001 - the next call still goes
                     push_sender._log(
                         "push channel: a call for phone %s failed (%s)",
@@ -500,42 +666,132 @@ class AppChannel:
                         self._flight.discard(key)
 
         if self.sender.submit(pid, run):
-            return len(batch)
+            return sum(1 for b in batch if b[2])
         with self._lock:
-            self._flight.difference_update(key for key, _ in batch)
+            self._flight.difference_update(b[0] for b in batch)
         return 0
 
-    def _push(self, pid, token, cid, aid, kind, note, badge, thread, quiet) -> None:
-        R = push_sender.Result
-        a = self.sender.card_now(
-            pid, kind, note, badge=badge, thread=thread, quiet=quiet
-        )
-        # Sent, or dropped for good (a 429 drops the push, CONTRACT §4; a
-        # held phone or one that can never fit it): never again. No answer
-        # (network, 5xx) or the switch off meanwhile: the next look tries.
-        if a.result not in (R.SENT, R.RATE_LIMITED, R.GONE, R.INVALID):
-            return
+    def _asked(self, aid: str) -> Optional[bool]:
+        """Whether ``aid`` is in the newest list (None: no list read yet)."""
+        with self._lock:
+            cur = self._current
+        return None if cur is None else aid in cur
+
+    def _update(self, pid: str, fn) -> bool:
+        try:
+            push_pairs.update(pid, fn)
+            return True
+        except OSError as err:
+            push_sender._log(
+                "push channel: phone %s not saved (%s)", pid, type(err).__name__
+            )
+            return False
+
+    def _mark(self, pid, token, marks) -> None:
+        """The switch was off: what is in the list now is never pushed
+        (CONTRACT §6.3); only new cards go."""
 
         def fn(r):
             if r.push and r.sender_token == token:
-                r.cards.pop(cid, None)
-                r.cards[cid] = aid
-                while len(r.cards) > push_pairs.MAX_CARDS:
-                    r.cards.pop(next(iter(r.cards)))
+                for cid, aid in marks.items():
+                    if r.cards.get(cid) != aid:
+                        _mark_seen(r, cid, aid)
+                r.backlog = False
 
-        push_pairs.update(pid, fn)
+        self._update(pid, fn)
 
-    def _clear(self, pid, token, cid, old, badge) -> None:
-        R = push_sender.Result
-        a = self.sender.card_now(pid, "clear", {"id": old}, badge=badge)
-        if a.result in (R.OFF, R.FAILED, R.BUSY, R.TIMEOUT):
-            return  # the next look tries again
+    def _retire(self, pid, token, leaving) -> None:
+        """Cards that left (or ask something new): their clears are owed,
+        and the old ids are never pushed again."""
 
         def fn(r):
-            if r.sender_token == token and r.cards.get(cid) == old:
-                del r.cards[cid]
+            if not (r.push and r.sender_token == token):
+                return
+            for cid, old in leaving.items():
+                if r.cards.get(cid) == old:
+                    del r.cards[cid]
+                    r.asks.pop(cid, None)
+                    r.clears.setdefault(old, 0)
+                    _mark_seen(r, cid, old)
+            while len(r.clears) > push_pairs.MAX_CARDS:
+                r.clears.pop(next(iter(r.clears)))
 
-        push_pairs.update(pid, fn)
+        self._update(pid, fn)
+
+    def _push(self, pid, token, cid, aid, kind, note, badge, thread, quiet, digest):
+        """One card to one phone: recorded on disk first, then sent, whatever
+        the answer: a card is never pushed twice to one phone (CONTRACT §4,
+        §4.6: drop, never retry). Nothing goes when the record can't be
+        saved, when the card was answered meanwhile, or when the phone has
+        :data:`push_pairs.MAX_CARDS` already (the card is then never
+        pushed)."""
+        if self._asked(aid) is False:
+            return
+        claimed = [False]
+
+        def fn(r):
+            if not (r.push and r.sender_token == token):
+                return
+            if r.cards.get(cid) == aid or r.seen.get(cid) == aid:
+                return
+            if len(r.cards) >= push_pairs.MAX_CARDS:
+                _mark_seen(r, cid, aid)
+                return
+            old = r.cards.get(cid)
+            if old is not None:
+                r.clears.setdefault(old, 0)
+            r.cards[cid] = aid
+            r.asks[cid] = digest
+            claimed[0] = True
+
+        if not self._update(pid, fn) or not claimed[0]:
+            return
+        self.sender.card_now(pid, kind, note, badge=badge, thread=thread, quiet=quiet)
+
+    def _clear(self, pid, token, old, badge) -> None:
+        """One try of a clear owed (at most :data:`CLEAR_TRIES`, spaced by
+        :data:`CLEAR_SPACING`), counted on disk before the call. Done when
+        the relay took it, the phone has no keys or is held, or the tries
+        are spent."""
+        R = push_sender.Result
+        if self._asked(old):
+            return
+        cur = push_pairs.get(pid)
+        wall = self.sender.clock()
+        if cur is not None and push_sender._paused(cur, wall):
+            wait = cur.quiet_until - wall  # a 429's pause: no try spent
+            with self._lock:
+                self._clear_at[(pid, old)] = self._mono() + wait
+            self._arm(wait)
+            return
+        tries = [0]
+
+        def claim(r):
+            if r.push and r.sender_token == token and old in r.clears:
+                if r.clears[old] >= CLEAR_TRIES:
+                    del r.clears[old]  # given up
+                    return
+                r.clears[old] += 1
+                tries[0] = r.clears[old]
+
+        if not self._update(pid, claim) or not tries[0]:
+            return
+        a = self.sender.card_now(pid, "clear", {"id": old}, badge=badge)
+        if a.result in (R.SENT, R.NO_PUSH, R.GONE, R.INVALID) or (
+            tries[0] >= CLEAR_TRIES
+        ):
+
+            def done(r):
+                r.clears.pop(old, None)
+
+            self._update(pid, done)
+            with self._lock:
+                self._clear_at.pop((pid, old), None)
+            return
+        wait = CLEAR_SPACING[min(tries[0], len(CLEAR_SPACING)) - 1]
+        with self._lock:
+            self._clear_at[(pid, old)] = self._mono() + wait
+        self._arm(wait)
 
     # -- the timer ---------------------------------------------------------------------
 
@@ -545,7 +801,10 @@ class AppChannel:
 
     def start(self, every: float = 1.0) -> None:
         """The channel's own timer: a look when one was asked for
-        (settling, held back) and every :data:`HEARTBEAT_S`. Idempotent."""
+        (settling, held back, a clear to try again) and every
+        :data:`HEARTBEAT_S` while the switch is on. Between, each wake is a
+        comparison in memory: while off or with no relay address it reads
+        no file but settings.json's ``stat`` once a minute. Idempotent."""
         with self._lock:
             if self._timer is not None and self._timer.is_alive():
                 return
@@ -561,11 +820,12 @@ class AppChannel:
             try:
                 now = self._mono()
                 with self._lock:
-                    wake = self._wake_at
-                    due = now >= wake or now - self._last_look >= HEARTBEAT_S
-                    if due:
+                    asked = now >= self._wake_at
+                    beat = now - self._last_look >= HEARTBEAT_S
+                    if asked or beat:
                         self._wake_at = float("inf")
-                if due and any(r.push for r in push_pairs.all().values()):
+                        self._last_look = now
+                if asked or (beat and self.sender.switch_now()):
                     self.poke()
             except Exception:  # noqa: BLE001 - the timer never dies
                 pass
@@ -647,7 +907,9 @@ class NotifyAppAddon(Addon):
             ch = channel()
             ch.watch()
             ch.start()
-            _phone_follow.follows().watch()
+            fo = _phone_follow.follows()
+            fo.watch()
+            fo.start()
             self._started = True
 
     async def on_shutdown(self, ctx: AppContext) -> None:
@@ -655,10 +917,12 @@ class NotifyAppAddon(Addon):
             from backend.web.core import phone_follow as _phone_follow
 
             self._started = False
-            _phone_follow.follows().unwatch()
+            fo = _phone_follow.follows()
+            fo.unwatch()
             ch = channel()
             ch.unwatch()
             await asyncio.to_thread(ch.stop)
+            await asyncio.to_thread(fo.stop)
             await asyncio.to_thread(push_sender.sender().stop, 1.0)
 
     def _build_router(self) -> APIRouter:

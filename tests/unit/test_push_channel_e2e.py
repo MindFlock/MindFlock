@@ -242,11 +242,19 @@ def test_the_switch_off_in_the_middle(relay, sender, clock, board):
     sent = sorted(
         (t, k, a.open(k, c)["card"]["id"]) for t, k, c in notes(relay, DEVICE)[1:]
     )
+    # The review opened while off is never pushed (§6.3: only new cards).
     assert sent == [
-        ("alert", "k-review", CA.answer_id(review)),
         ("background", "clear", ""),  # switching on: the proof, at once (§6)
         ("background", "clear", CA.answer_id(perm)),
     ]
+    later = _one("question")  # new since the switch went on: it goes
+    board["cards"] = [review, later]
+    mono.t += 60
+    look(ch, sender, mono)
+    (last,) = notes(relay, DEVICE)[1 + len(sent) :]
+    assert last[1] == "k-question" and a.open(last[1], last[2])["card"]["id"] == (
+        CA.answer_id(later)
+    )
 
 
 def test_a_followed_session_through_the_route(relay, sender, clock, monkeypatch):

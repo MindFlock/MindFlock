@@ -482,7 +482,7 @@ def test_twenty_cards_at_once_are_twenty_notes_and_one_sound():
 # --- the switch and the relay's answers ---------------------------------------------------------
 
 
-def test_switch_off_nothing_is_sealed_and_on_again_it_catches_up():
+def test_switch_off_nothing_is_sealed_and_on_again_only_new_cards_go():
     rig = Rig(phones=("p1",))
     a = card(1)
     rig.cards = [a]
@@ -493,12 +493,20 @@ def test_switch_off_nothing_is_sealed_and_on_again_it_catches_up():
     rig.cards = [b]  # a answered, b opened, while off
     rig.look()
     assert rig.script.requests == [] and rig.looked == 2  # not even read
+    assert pp.get("p1").backlog is True
     rig.switch.on = True
     rig.look()
+    # a's notification is cleared; b, there while off, is never pushed (§6.3).
     got = sorted((m["kind"], m["card"]["id"]) for _, m in rig.sent())
-    assert got == sorted(
-        [("clear", CA.answer_id(a)), ("k-permission", CA.answer_id(b))]
-    )
+    assert got == [("clear", CA.answer_id(a))]
+    assert pp.get("p1").backlog is False
+    rig.mono.t += 600
+    rig.look()
+    assert rig.sent() == []
+    c = card(3)  # new since the switch went on: it goes
+    rig.cards = [b, c]
+    rig.look()
+    assert [m["card"]["id"] for _, m in rig.sent()] == [CA.answer_id(c)]
 
 
 def test_no_phone_with_keys_costs_nothing():
@@ -507,23 +515,93 @@ def test_no_phone_with_keys_costs_nothing():
     assert rig.look() == 0 and rig.looked == 0
 
 
-def test_no_answer_is_tried_again_and_a_429_drops_the_push(monkeypatch):
+@pytest.mark.parametrize(
+    "said",
+    [
+        TimeoutError("read"),
+        OSError("down"),
+        502,
+        503,
+        500,
+        408,
+        (404, b'{"error":"not_registered"}'),
+        (429, b'{"error":"rate_limited"}', {"Retry-After": "60"}),
+        202,
+    ],
+)
+def test_a_card_is_pushed_once_whatever_the_answer(said):
     rig = Rig(phones=("p1",))
-    rig.script.answers = [OSError("down")]
+    rig.script.answers = [said] * 100
     rig.cards = [card(1)]
     rig.look()
-    assert len(rig.sent()) == 1 and pp.get("p1").cards == {}
+    for _ in range(60):  # an hour of looks
+        rig.mono.t += 60
+        rig.look(settle=False)
+    assert len(rig.sent()) == 1  # recorded before the call: dropped, never again
+    assert pp.get("p1").cards == {card(1)["id"]: CA.answer_id(card(1))}
+
+
+def test_a_card_whose_record_cant_be_saved_is_not_sent(monkeypatch):
+    rig = Rig(phones=("p1",))
+    rig.cards = [card(1)]
+
+    def full(_phones):
+        raise OSError(28, "No space left")
+
+    with monkeypatch.context() as m:
+        m.setattr(pp, "_write", full)
+        rig.look()
+        for _ in range(10):
+            rig.mono.t += 60
+            rig.look(settle=False)
+        assert rig.sent() == []
+    rig.mono.t += 60
+    rig.look(settle=False)  # the disk has room again: once
+    assert len(rig.sent()) == 1
     rig.mono.t += 60
     rig.look(settle=False)
-    assert len(rig.sent()) == 1 and len(pp.get("p1").cards) == 1
-    rig.script.answers = [(429, b'{"error":"slow","code":"rate_limited"}')]
-    rig.cards.append(card(2))
+    assert rig.sent() == []
+
+
+def test_a_clear_is_tried_at_most_three_times_spaced():
+    rig = Rig(phones=("p1",))
+    c = card(1)
+    rig.cards = [c]
     rig.look()
-    assert len(rig.sent()) == 1
-    assert pp.get("p1").cards[card(2)["id"]] == CA.answer_id(card(2))  # dropped
+    rig.sent()
+    rig.cards = []
+    rig.script.answers = [OSError("down")] * 10
+    tries = []
+    for _ in range(40):  # 20 minutes of looks, every 30 s
+        rig.look(settle=False)
+        tries += [rig.mono.t for _ in rig.sent()]
+        rig.mono.t += 30
+    t0 = tries[0]
+    assert [t - t0 for t in tries] == [0, NA.CLEAR_SPACING[0], 360]
+    assert pp.get("p1").clears == {}  # given up
+    assert pp.get("p1").cards == {}
 
 
-def test_a_clear_with_no_answer_is_tried_again():
+def test_a_429_pause_spends_no_clear_try():
+    rig = Rig(phones=("p1",))
+    c = card(1)
+    rig.cards = [c]
+    rig.look()
+    rig.sent()
+    pp.update("p1", lambda r: setattr(r, "quiet_until", rig.sender.clock() + 900))
+    rig.cards = []
+    for _ in range(30):  # 15 minutes inside the pause
+        rig.look(settle=False)
+        assert rig.sent() == []
+        rig.mono.t += 30
+    assert pp.get("p1").clears == {CA.answer_id(c): 0}  # owed, no try spent
+    rig.sender.clock.advance(901)
+    rig.look(settle=False)
+    assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
+    assert pp.get("p1").clears == {}
+
+
+def test_a_clear_answered_is_done_and_one_with_no_answer_goes_again_later():
     rig = Rig(phones=("p1",))
     c = card(1)
     rig.cards = [c]
@@ -533,10 +611,14 @@ def test_a_clear_with_no_answer_is_tried_again():
     rig.script.answers = [OSError("down")]
     rig.look(settle=False)
     assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
-    assert pp.get("p1").cards == {c["id"]: CA.answer_id(c)}  # still owed
+    assert pp.get("p1").clears == {CA.answer_id(c): 1}  # still owed
+    rig.look(settle=False)
+    assert rig.sent() == []  # not yet: spaced
+    rig.mono.t += NA.CLEAR_SPACING[0]
     rig.look(settle=False)
     assert [m["card"] for _, m in rig.sent()] == [{"id": CA.answer_id(c)}]
-    assert pp.get("p1").cards == {}
+    assert pp.get("p1").clears == {}
+    rig.mono.t += 600
     rig.look(settle=False)
     assert rig.sent() == []
 
