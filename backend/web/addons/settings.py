@@ -477,6 +477,15 @@ def _provider_view(p) -> dict:
                 "idle_pattern": cfg.idle_pattern,
             }
         )
+    else:
+        # An agent written in Python (Claude Code) keeps its "doesn't ask"
+        # flag in its launcher; the first run and New offer it from here.
+        try:
+            flag = str(p.launcher_spec().skip_perms_flag or "")
+        except Exception:  # noqa: BLE001 — no launcher: no such flag
+            flag = ""
+        if flag:
+            view["skip_perms_flag"] = flag
     # Per-provider binary override currently in effect (settings/env), if any.
     view["binary_override"] = provider_config.binary_override(p.name)
     # Whether the Map can show this CLI's plan and send it "Go" — the New

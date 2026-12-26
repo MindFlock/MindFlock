@@ -352,3 +352,15 @@ class TestProviderLaunchWarning:
         # Built-ins carry an install command instead — that's the useful answer
         # for them, and two competing hints on one row is noise.
         assert rows["claude"]["launch_hint"] == ""
+
+
+def test_the_manage_view_carries_an_agents_doesnt_ask_flag():
+    """Claude Code is written in Python (no TOML): the first run's "doesn't
+    ask" switch still needs its flag; an agent without one sends none."""
+    from backend import providers
+    from backend.web.addons.settings import _provider_view
+
+    claude = _provider_view(providers.get("claude"))
+    assert claude["skip_perms_flag"] == "--dangerously-skip-permissions"
+    assert "command" not in claude  # still not an editable config
+    assert not _provider_view(providers.get("goose")).get("skip_perms_flag")

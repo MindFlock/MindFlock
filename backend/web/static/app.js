@@ -25493,10 +25493,12 @@ function legacyFlightsRoute(target) {
 	};
 }
 function extrasFormOf(s) {
+	const usageSkip = Number(s?.usage_skip) || 0;
 	return {
 		precheck: s?.precheck?.command || "",
 		precheckTimeout: Number(s?.precheck?.timeout_s) || 0,
-		spread: s?.spread === true
+		spread: s?.spread === true,
+		...usageSkip > 0 ? { usageSkip } : {}
 	};
 }
 function extrasOf$1(f) {
@@ -25507,6 +25509,7 @@ function extrasOf$1(f) {
 		timeout_s: f.precheckTimeout
 	} : { command };
 	if (f.spread && f.days !== "once") out.spread = true;
+	if (f.usageSkip && f.usageSkip > 0) out.usage_skip = f.usageSkip;
 	return out;
 }
 function whenFormOf(s) {
@@ -41065,6 +41068,7 @@ function withScheduleFlags(t, patch, nowSec = Date.now() / 1e3) {
 	};
 	if (!sched.paused) delete sched.paused;
 	if (!sched.skip_until || sched.skip_until <= nowSec) delete sched.skip_until;
+	if (!sched.usage_skip) delete sched.usage_skip;
 	return {
 		...t,
 		schedule: sched
@@ -41296,6 +41300,7 @@ function useScheduleStatus() {
 		if (bus) for (const name of [
 			"template.run_started",
 			"template.run_failed",
+			"template.usage_skipped",
 			"run.unattended_failed",
 			"run.unattended_cleared"
 		]) offs.push(bus.subscribe(name, (env) => {
@@ -152837,6 +152842,21 @@ function planWithSkip(f, until, nowSec = Date.now() / 1e3) {
 		}
 	};
 }
+function planWithUsageSkip(f, pct) {
+	const sched = { ...f.trigger.schedule || {} };
+	if (pct > 0) sched.usage_skip = pct;
+	else delete sched.usage_skip;
+	return {
+		...f,
+		trigger: {
+			...f.trigger,
+			schedule: sched
+		}
+	};
+}
+function usageSkipSaid(name, pct) {
+	return pct > 0 ? `“${name}” skips a scheduled run when its account is over ${pct}% — Run now still starts` : `“${name}” runs on schedule whatever the usage`;
+}
 function editRouteStarts(id) {
 	focusStartsOf(id);
 	const ui = useUi.getState();
@@ -153178,6 +153198,7 @@ function useSchedule(target) {
 		flagging,
 		onPause: (name, paused) => void flag(name, { paused }, paused ? `Paused “${name}” — it starts nothing until you resume it` : `Resumed “${name}”`),
 		onSkip: (name, until) => void flag(name, { skip_until: until }, until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`),
+		onUsageSkip: (name, pct) => void flag(name, { usage_skip: pct }, usageSkipSaid(name, pct)),
 		runs,
 		jobUsage,
 		running,
@@ -153253,6 +153274,7 @@ function useSchedule(target) {
 			}
 		}), paused ? `Paused “${f.name}” — it starts nothing until you resume it` : `Resumed “${f.name}”`),
 		onSkipPlan: (f, until) => void flagPlan(f, (b) => planWithSkip(b, until), until ? `“${f.name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${f.name}” runs next time as usual`),
+		onUsageSkipPlan: (f, pct) => void flagPlan(f, (b) => planWithUsageSkip(b, pct), usageSkipSaid(f.name, pct)),
 		planDelete,
 		onAskDeletePlan: (f) => {
 			if (!f) return setPlanDelete(null);
@@ -153387,6 +153409,7 @@ function lastResult(info, now = /* @__PURE__ */ new Date()) {
 		text: "Not run yet"
 	};
 }
+var USAGE_SKIP_DEFAULT = 80;
 function timerMenu(t, info, acts, now = /* @__PURE__ */ new Date()) {
 	const paused = !!(t.schedule?.paused || info.paused);
 	const skipping = !paused && info.skipping_at ? info.skipping_at : 0;
@@ -153420,6 +153443,18 @@ function timerMenu(t, info, acts, now = /* @__PURE__ */ new Date()) {
 		disabled: acts.busy ? "saving…" : void 0,
 		onSelect: () => acts.onPause(!paused)
 	});
+	const usageSkip = Number(t.schedule?.usage_skip) || 0;
+	if (acts.onUsageSkip && !info.once_done) {
+		const set = acts.onUsageSkip;
+		out.push({
+			id: "usage-skip",
+			label: "Skip when usage is over " + (usageSkip || USAGE_SKIP_DEFAULT) + "%",
+			checked: usageSkip > 0,
+			sub: usageSkip > 0 ? "A scheduled run waits for the next time when its account is that full" : void 0,
+			disabled: acts.busy ? "saving…" : void 0,
+			onSelect: () => set(usageSkip > 0 ? 0 : USAGE_SKIP_DEFAULT)
+		});
+	}
 	if (acts.onEdit) out.push({
 		id: "edit",
 		label: "Edit…",
@@ -153712,6 +153747,7 @@ function ScheduledTabView(p) {
 			onSchedule: () => p.onEditPlan?.(e.f),
 			onSkip: (until) => p.onSkipPlan?.(e.f, until),
 			onPause: (v) => p.onPausePlan?.(e.f, v),
+			onUsageSkip: p.onUsageSkipPlan ? (pct) => p.onUsageSkipPlan?.(e.f, pct) : void 0,
 			onDelete: builtin ? null : () => p.onAskDeletePlan?.(e.f),
 			busy: p.planFlagging === e.f.id
 		} : {
@@ -153721,6 +153757,7 @@ function ScheduledTabView(p) {
 			}),
 			onSkip: (until) => p.onSkip?.(t.name, until),
 			onPause: (v) => p.onPause?.(t.name, v),
+			onUsageSkip: p.onUsageSkip ? (pct) => p.onUsageSkip?.(t.name, pct) : void 0,
 			onEdit: () => p.dispatch({
 				t: "edit",
 				name: t.name
