@@ -178,7 +178,7 @@ export function OptimizerBody({ data, rangeLabel, only }: { data: OptSummary; ra
   return (
     <>
       <div className="rpt-h-row">
-        <h3 className="rpt-h">Usage Optimizer</h3>
+        <h3 className="rpt-h">Usage report</h3>
         <span className="rpt-muted">{(one ? one.label + " · " : "") + "last " + rangeLabel + " · sampled every minute"}</span>
       </div>
       <section className="rpt-card rpt-opt-head">

@@ -59,7 +59,7 @@ const EXT_NOTES: Record<string, BarNote> = {
   // is also called "Usage", and two "Usage" rows that both read "From an
   // extension" left no way to tell it from the top bar's gauge.
   "ext:optimizer": {
-    text: "Usage Optimizer extension — how much of each plan window you use, and what to do about it",
+    text: "Usage report extension — how much of each plan window you use, and what to do about it",
     link: { label: "Settings → Extensions", dialog: "settings", target: "extensions" },
   },
   "ext:workflow": {
