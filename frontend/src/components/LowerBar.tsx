@@ -177,18 +177,22 @@ function ViewTab({ t, iconOnly }: { t: TabSpec; iconOnly: boolean }) {
   );
 }
 
-/** The choices of Terminals ▾ (Panes on screen). */
+/** The choices of Terminals ▾ (Panes on screen, SPEC §5.1 [88]): Auto
+ * draws four panes at most (grid/layout AUTO_MAX); 6 and 9 stay as a
+ * choice you make, marked as the small panes they are. */
 export const PANE_CHOICES: ReadonlyArray<{ value: ViewMode; label: string; detail?: string }> = [
-  { value: "auto", label: "Auto" },
-  { value: "1" as ViewMode, label: "1" },
+  { value: "auto", label: "Auto", detail: "up to 4" },
+  { value: "1", label: "1" },
   { value: "2", label: "2" },
+  { value: "3", label: "3" },
   { value: "4", label: "4" },
+  { value: "6", label: "6", detail: "small panes" },
   { value: "9", label: "9", detail: "small panes" },
 ];
 
 /** Terminals' layout, in a tooltip: what each choice does. */
 export const LAYOUT_TITLE =
-  "Panes on screen: Auto grows with sessions; 1, 2, 4 or 9 show only the top N panes, the rest stay running but hidden until reordered into the top slots";
+  "Panes on screen: Auto shows up to 4, the session you are in and the ones that wait on you longest; 1 to 9 show that many. The rest keep running, and the sidebar lists them all";
 
 /** Panes on screen as menu rows (the ▾ beside Terminals). Pure. */
 export function paneEntries(on: ViewMode, choose: (v: ViewMode) => void): MenuItem[] {

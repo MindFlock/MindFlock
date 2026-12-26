@@ -31,14 +31,14 @@ import type { SkyMode } from "../lib/skyLayout";
 import type { DeckReturn } from "../lib/decisionsPick";
 import { legacyFlightsRoute } from "../lib/flights";
 import { noteFocusedSession } from "../lib/sessionState";
-import { normRailSort, type RailSortMode } from "../lib/railSort";
+import type { RailSort } from "../components/sidebar/order";
 import { loadTipsProgress, rearm as rearmTipsProgress, saveTipsProgress } from "../lib/featureTips";
 // A cycle (behaviorsFocus reads this store), safe because each side only
 // calls the other inside an action, never at module load.
 import { openBehaviors } from "../lib/behaviorsFocus";
 import { dropOldDeckMode } from "../lib/deckMode";
 
-export type ViewMode = "auto" | "2" | "4" | "9";
+export type ViewMode = "auto" | "1" | "2" | "3" | "4" | "6" | "9";
 
 /** The main area's views (lib/viewMode.ts): the grid of panes; the Routes
  * page (components/routes/RoutesPage.tsx), whose Saved and Running tabs are
@@ -68,6 +68,14 @@ const loadSkyMode = (): SkyMode => {
   const m = load<string>("mf_sky_view", "one", false);
   return m === "all" || m === "mine" || m === "perched" ? m : "one";
 };
+
+/** The saved sort choice (components/sidebar/order `normSort`, written out:
+ * order.ts reads a row's state, which imports this store back). Nothing
+ * saved is the fleet order; 0.24's "manual" and "needs_you" stay as saved. */
+function loadRailSort(): RailSort {
+  const v = load<string | null>("mf_rail_sort", null, false);
+  return v === "name" || v === "project" || v === "manual" || v === "needs_you" ? v : "fleet";
+}
 
 /** Sidebar width bounds (px).
  *
@@ -291,11 +299,19 @@ interface UiState {
   /** User drag order of sidebar rows (stable; selection never reorders).
    * Holds session titles AND window sentinels — one rail, one order. */
   order: string[];
-  /** How the rail orders its rows (lib/railSort): "manual" (the default — the
-   * drag order above) or "needs_you" (Needs you first: by class, the drag
-   * order inside each class). Panes and the Sky never follow it. */
-  railSort: RailSortMode;
-  setRailSort(mode: RailSortMode): void;
+  /** How the rail orders its rows (components/sidebar/order): "fleet" (the
+   * default — what waits on you first, the longest wait first), "name" or
+   * "project"; a saved 0.24 choice stays itself: "manual" (the drag order
+   * above) or "needs_you" (lib/railSort: by class, the drag order inside
+   * each class). Panes and the Sky never follow it. */
+  railSort: RailSort;
+  setRailSort(mode: RailSort): void;
+  /** This computer's session titles (and window keys), most urgent first,
+   * as calm as the rail (components/sidebar/order fleetStep), whatever the
+   * sort choice. Published by the Sidebar; Auto's panes read it (the
+   * focused one and the three most urgent, grid/layout). Transient. */
+  urgentOrder: string[];
+  setUrgentOrder(keys: string[]): void;
   /** The rail's rows exactly as rendered and numbered (display order, with
    * device grouping, collapse and the filter applied) — session titles and
    * window sentinels. Published by the Sidebar after each render; the
@@ -653,7 +669,8 @@ export const useUi = create<UiState>((set, get) => ({
   sidebarHidden: load<string>("cs_sidebar", "", false) === "hidden",
   sidebarWidth: clampSidebarWidth(load<number>("mf_sidebar_w", SIDEBAR_DEFAULT_W)),
   order: load<string[]>("cs_order", []),
-  railSort: normRailSort(load<string>("mf_rail_sort", "manual", false)),
+  railSort: loadRailSort(),
+  urgentOrder: [],
   railOrder: [],
   mru: load<string[]>("cs_mru", []),
   filter: "",
@@ -826,6 +843,11 @@ export const useUi = create<UiState>((set, get) => ({
   setRailSort: (mode) => {
     save("mf_rail_sort", mode, false);
     set({ railSort: mode });
+  },
+  setUrgentOrder: (keys) => {
+    const cur = get().urgentOrder;
+    if (cur.length === keys.length && cur.every((k, i) => k === keys[i])) return;
+    set({ urgentOrder: keys });
   },
   setRailOrder: (keys) => {
     const cur = get().railOrder;

@@ -24,6 +24,11 @@ import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
 import { useRailSort } from "./useRailSort";
+import { cardsByRow, fleetOrder, namedOrder, placeOf, URGENCY, useFleetOrder, useTyping, type Place } from "./order";
+import { samePlaces, useRowPlaces } from "./Since";
+import { useOneList } from "../../lib/oneList";
+import { repoName } from "../../lib/waiting";
+import { sessionLabel } from "../../lib/sessionLabel";
 import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
 import type { NeedsYouKind } from "../../lib/needsYou";
 import { SidebarResizer } from "./SidebarResizer";
@@ -377,8 +382,8 @@ export function Sidebar({ onOpenChat }: Props) {
   const instByTitle = useMemo(() => new Map(allRows.map((i) => [i.title, i])), [allRows]);
   const [overList, setOverList] = useState(false);
   const [keysInList, setKeysInList] = useState(false);
-  const railKeys = useRailSort({
-    mode: ui.railSort,
+  const legacyKeys = useRailSort({
+    mode: ui.railSort === "needs_you" ? "needs_you" : "manual",
     keys: manualKeys,
     parentOf: (k) => parentOf.get(k),
     classOf: (k): RailClass => {
@@ -387,9 +392,62 @@ export function Sidebar({ onOpenChat }: Props) {
     },
     frozen: overList || keysInList || !!dragging,
   });
+  // The fleet order (./order, SPEC §5.2, T-182): what waits on you first,
+  // the longest wait first. "Waits on you" is the server's one Needs you
+  // list (lib/oneList): a session's card there gives its group and since
+  // when; every other row ranks by the urgency and since its server stamped.
+  // Calm like the above, and also while a person types anywhere. Computed
+  // whatever the choice: Auto's panes take the most urgent from it.
+  const oneList = useOneList();
+  const cardOf = useMemo(() => cardsByRow(oneList?.cards), [oneList]);
+  const places = useMemo(() => {
+    const m = new Map<string, Place>();
+    for (const [k, inst] of instByTitle) m.set(k, placeOf(inst, cardOf.get(k), !!oneList));
+    return m;
+  }, [instByTitle, cardOf, oneList]);
+  const typing = useTyping();
+  const fleet = useFleetOrder({
+    keys: manualKeys,
+    parentOf: (k) => parentOf.get(k),
+    place: (k) => places.get(k),
+    frozen: overList || keysInList || !!dragging || typing,
+  });
+  // By name / By project: a fixed order, families filed under their lead.
+  const namedKeys = useMemo(() => {
+    if (ui.railSort !== "name" && ui.railSort !== "project") return manualKeys;
+    const nameOf = (k: string) => {
+      const inst = instByTitle.get(k);
+      if (!inst) return "";
+      const shown = (inst as Instance & { display_title?: string }).display_title || inst.title;
+      return ui.aliases[k] || sessionLabel(shown, inst.branch || "").text;
+    };
+    const projectOf = (k: string) => repoName(instByTitle.get(k));
+    return namedOrder(manualKeys, (k) => parentOf.get(k), nameOf, ui.railSort === "project" ? projectOf : undefined);
+  }, [ui.railSort, ui.aliases, manualKeys, instByTitle, parentOf]);
+  const railKeys =
+    ui.railSort === "fleet" ? fleet.keys : ui.railSort === "name" || ui.railSort === "project" ? namedKeys : legacyKeys;
+  // Each row's place, for its since when (./Since), and this computer's
+  // order by urgency, for Auto's panes (grid/layout).
+  useEffect(() => {
+    const st = useRowPlaces.getState();
+    if (!samePlaces(st.places, places)) st.set(places);
+  }, [places]);
+  // Each session by its own place, not its family's: a lead's idle worker
+  // is not urgent because a sibling asks.
+  const urgentSig = JSON.stringify(
+    fleetOrder(
+      fleet.keys.filter((k) => !instByTitle.get(k)?.device),
+      () => undefined,
+      (k) => fleet.applied.get(k)
+    )
+  );
+  useEffect(() => {
+    useUi.getState().setUrgentOrder(JSON.parse(urgentSig));
+  }, [urgentSig]);
   // A session in a window of its own is not on screen HERE (its row says
   // where it is instead — SidebarRow's ⧉).
   const popped = usePoppedOut();
+  const urgentOrder = useUi((s) => s.urgentOrder);
   const onScreen = useMemo(
     () =>
       new Set(
@@ -400,9 +458,11 @@ export function Sidebar({ onOpenChat }: Props) {
           mru: ui.mru,
           order: ui.order,
           poppedOut: popped,
+          focused: ui.focused,
+          urgent: urgentOrder,
         }).map((i) => i.title)
       ),
-    [instances, ui.hidden, ui.viewMode, ui.narrow, ui.mru, ui.order, popped]
+    [instances, ui.hidden, ui.viewMode, ui.narrow, ui.mru, ui.order, popped, ui.focused, urgentOrder]
   );
 
   // Device grouping (lib/railDevices): a header per device — this one first,
@@ -455,7 +515,11 @@ export function Sidebar({ onOpenChat }: Props) {
   // the rail either way (the folds read `needsSet`, not this).
   const pinHeld = useRef<Set<string>>(needsSet);
   if (!(overList || keysInList || dragging)) pinHeld.current = needsSet;
-  const pinSet = pinHeld.current;
+  // Under the fleet order: the rows it sorted as waiting on you, stopped or
+  // to check — the one list's, as calm as the order itself.
+  const fleetPinSig = JSON.stringify(fleet.keys.filter((k) => (fleet.applied.get(k)?.rank ?? URGENCY.idle) <= URGENCY.check));
+  const fleetPins = useMemo(() => new Set<string>(JSON.parse(fleetPinSig)), [fleetPinSig]);
+  const pinSet = ui.railSort === "fleet" ? fleetPins : pinHeld.current;
   // The quiet fold never takes a row that needs you or is still pinned.
   const unquiet = useMemo(() => new Set([...needsSet, ...pinSet]), [needsSet, pinSet]);
   // Workers fold under their parent by default (lib/familyFold), on this

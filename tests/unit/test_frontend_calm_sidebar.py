@@ -524,17 +524,22 @@ def test_the_assistant_bar_no_longer_takes_a_dialog_opener():
     assert "barContent(key, { onOpenChat })" in _code("components/sidebar/Sidebar.tsx")
 
 
-def test_the_view_buttons_offer_the_five_modes():
+def test_the_view_buttons_offer_the_seven_modes():
     lower = _code("components/LowerBar.tsx")
-    # Five pane counts behind Terminals ▾, nothing else in that menu.
+    # Seven pane counts behind Terminals ▾, nothing else in that menu (SPEC
+    # §5.1, OD-88, T-182): Auto draws four at most; 6 and 9 are small panes.
     for choice in (
-        '{ value: "auto", label: "Auto" },',
-        '{ value: "1" as ViewMode, label: "1" },',
+        '{ value: "auto", label: "Auto", detail: "up to 4" },',
+        '{ value: "1", label: "1" },',
         '{ value: "2", label: "2" },',
+        '{ value: "3", label: "3" },',
         '{ value: "4", label: "4" },',
+        '{ value: "6", label: "6", detail: "small panes" },',
         '{ value: "9", label: "9", detail: "small panes" },',
     ):
         assert choice in lower
+    choices = lower[lower.index("PANE_CHOICES") :]
+    assert choices[: choices.index("];")].count('{ value: "') == 7
     # The views are tabs with words (SPEC §5.1); folded short, icons only,
     # with the name as the aria-label.
     assert 'role="tab"' in lower

@@ -326,14 +326,16 @@ function renderRail(list: Instance[], runs: RunInfo[]) {
 
 describe("Sidebar: run groups never renumber the rail", () => {
   beforeEach(() => {
-    useUi.setState({ order: ["a", "solo", "b", "c", "d"], filter: "", hidden: new Set(), collapsedRuns: new Set() });
+    // The drag order (a saved 0.24 "manual"): these pin grouping and
+    // numbering, not the fleet order (the default since T-182: fleetOrder.test).
+    useUi.setState({ railSort: "manual", order: ["a", "solo", "b", "c", "d"], filter: "", hidden: new Set(), collapsedRuns: new Set() });
   });
 
   it("numbers rows 1..N in the rendered sequence — the sequence railOrder publishes", () => {
     const list = SIX();
     const r = renderRail(list, [runInfo()]);
     const rows = r.filter((x) => x.cls.startsWith("inst") && !x.cls.includes("run-queued"));
-    // "d" needs you, but the order is Manual (the default): it stays in its
+    // "d" needs you, but the order is Manual (saved): it stays in its
     // group, in its slot (2026-12-15: "Manual must mean manual").
     expect(rows.map((x) => x.title)).toEqual(["a", "b", "c", "d", "solo"]);
     expect(rows.map((x) => x.idx)).toEqual(["1", "2", "3", "4", "5"]);

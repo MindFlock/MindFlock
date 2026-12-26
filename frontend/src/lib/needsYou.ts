@@ -481,8 +481,9 @@ export function nextNeedsYou(order: string[], current: string | null | undefined
 }
 
 /** The list's sessions right now, from the caches the bell itself reads —
- * in the bell's order, or under the rail's "Needs you first" (lib/railSort)
- * in the order the rail shows them, so Ctrl+K N walks down the screen. */
+ * in the bell's order, or under any rail order but the drag order (the
+ * fleet order by default, components/sidebar/order) in the order the rail
+ * shows them, so Ctrl+K N walks down the screen. */
 export function needsYouNow(): string[] {
   const rows = queryClient.getQueryData<Instance[]>(["instances"]) || [];
   const outbox = queryClient.getQueryData<OutboxResponse | null>(["outbox"]);
@@ -490,7 +491,7 @@ export function needsYouNow(): string[] {
   const plans = queryClient.getQueryData<TestPlansResponse>(["test-plans"]);
   const titles = needsYouTitles(rows, outbox?.groups?.waiting, flights, plans?.plans);
   const ui = useUi.getState();
-  return ui.railSort === "needs_you" ? inRailOrder(titles, ui.railOrder) : titles;
+  return ui.railSort !== "manual" ? inRailOrder(titles, ui.railOrder) : titles;
 }
 
 /** Ctrl+K N: select the next session that needs you, and say which of how
