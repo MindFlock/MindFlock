@@ -55,7 +55,7 @@ describe("saved scrollback row", () => {
     // The row kit keeps it at general.save_scrollback, unset reading as on.
     expect(src).toMatch(/group="general"\s+field="save_scrollback"\s+dflt=\{true\}/);
     // Keep awake is Health › This computer's now (ThisComputer.tsx draws it).
-    expect(src).toContain("<KeepAwakeRow />");
-    expect(code("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows />");
+    expect(src).toContain('<KeepAwakeRow chips={envChip("general.keep_awake")} />');
+    expect(code("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows envChip={envChip} />");
   });
 });
