@@ -64,6 +64,9 @@ export interface DialogProps {
   verb?: DialogVerb;
   /** Defaults to "Cancel". A Confirm says "Keep it". */
   cancelLabel?: string;
+  /** A dialog that only tells (What moved): the verb is its one button and
+   * there is nothing to cancel; the × and Esc still call `onCancel`. */
+  noCancel?: boolean;
   quiet?: DialogQuiet;
   /** What takes focus when the dialog opens. Default: the first field in the
    * body, else the dialog itself (so Enter runs the verb). */
@@ -181,6 +184,7 @@ export function Dialog({
   onCancel,
   verb,
   cancelLabel = "Cancel",
+  noCancel,
   quiet,
   initialFocus,
   className,
@@ -261,9 +265,11 @@ export function Dialog({
               <span className="ui-dlg-spacer" />
               {verb ? (
                 <>
-                  <Button variant="secondary" className="ui-dlg-cancel" onClick={onCancel}>
-                    {cancelLabel}
-                  </Button>
+                  {noCancel ? null : (
+                    <Button variant="secondary" className="ui-dlg-cancel" onClick={onCancel}>
+                      {cancelLabel}
+                    </Button>
+                  )}
                   <Button
                     variant={verb.danger ? "danger" : "primary"}
                     className="ui-dlg-verb"

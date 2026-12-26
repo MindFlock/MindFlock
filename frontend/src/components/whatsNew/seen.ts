@@ -67,6 +67,11 @@ interface WhatsNewState {
    * the screen to be free), or done. The ask pop-up queues behind it
    * (lib/whatsNew popupTurn). */
   auto: "deciding" | "due" | "done";
+  /** What moved (SPEC §14.4, components/onboarding/WhatMoved): "none" for
+   * somebody who did not update from 0.x, "due" while it waits for a free
+   * screen, "shown" while open, "done" once closed. Its decision is made
+   * with What's new's, at page load, and takes What's new's turn. */
+  moved: "none" | "due" | "shown" | "done";
   open(entries: WhatsNewRelease[]): void;
   close(): void;
 }
@@ -76,6 +81,7 @@ export const useWhatsNew = create<WhatsNewState>((set) => ({
   running: "",
   seen: null,
   auto: "deciding",
+  moved: "none",
   open: (entries) => set({ shown: entries }),
   close: () => set({ shown: null }),
 }));

@@ -30,6 +30,7 @@ import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
 import { agentName } from "../../lib/agentNames";
 import { isReleaseVersion, laterVersion } from "../../lib/whatsNew";
+import { seenFloor } from "../../lib/whatMoved";
 import { FIRST_RUN_WELCOME_LINE } from "../../lib/onboarding";
 import { readLocalSeen, saveSeen, useWhatsNew } from "../whatsNew/seen";
 import { Button } from "../ui/Button";
@@ -88,11 +89,13 @@ export function welcomeLine(about: WelcomeAbout | null, sessions: readonly { tit
 // --- What's new for a newcomer (kept from the old welcome) --------------------
 
 /** The What's new version a newcomer's first welcome settles on: the
- * version they just installed (never lower than one already seen), so What's
- * new doesn't then list every release up to it as news. `null` = nothing to
- * record (a source tree, or the version isn't known). */
+ * version they just installed (never lower than one already seen, nor than
+ * 1.0.0: a 0.x seen version is how What moved knows somebody updating from
+ * 0.x, lib/whatMoved seenFloor), so What's new doesn't then list every
+ * release up to it as news. `null` = nothing to record (a source tree, or the
+ * version isn't known). */
 export function newcomerSeen(running: string | null | undefined, seen: string | null | undefined): string | null {
-  return isReleaseVersion(running) ? laterVersion(running, seen) : null;
+  return isReleaseVersion(running) ? seenFloor(running, seen) : null;
 }
 
 /** Record that a newcomer has nothing new to read (see newcomerSeen). What's
