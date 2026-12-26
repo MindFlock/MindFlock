@@ -11,9 +11,9 @@
  * release notes…" over a card the desktop headed "Finished: … — does it
  * look right?", while the desktop said "2 working · 1 queued" and 100%. */
 
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import FLOCK_JS from "../../../backend/web/static/mobile-flock.js?raw";
+import STACK_JS from "../../../backend/web/static/mobile-stack.js?raw";
 import FIXTURE from "../words/parity.fixture.json";
 import STATES_FIXTURE from "../words/states.fixture.json";
 import { GROUPS } from "../words";
@@ -24,12 +24,18 @@ import { SERVER_KINDS, serverKeysFor } from "../lib/outwardKeys";
 import { groupOfBand, type ServerCard } from "../lib/oneList";
 import type { DecisionCard, DecisionKind } from "../lib/decisions";
 
-const STATIC = resolve(__dirname, "../../../backend/web/static");
-const req = createRequire(import.meta.url);
+/** A phone file as the page runs it: its own text, whose last line hands
+ * its module over (`module.exports = …`). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const FL: any = req(resolve(STATIC, "mobile-flock.js"));
+function phoneModule(src: string): any {
+  const module = { exports: {} as unknown };
+  new Function("module", src)(module);
+  return module.exports;
+}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const STACK: any = req(resolve(STATIC, "mobile-stack.js"));
+const FL: any = phoneModule(FLOCK_JS);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const STACK: any = phoneModule(STACK_JS);
 
 const CARDS = FIXTURE.cards as unknown as ServerCard[];
 const NOW = FIXTURE.now;
