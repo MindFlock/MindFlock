@@ -139,6 +139,7 @@ def test_event_names_vocabulary_is_complete():
         "template.run_started",
         "template.run_failed",
         "template.run_skipped",
+        "template.usage_skipped",
         "run.unattended_failed",
         "run.unattended_cleared",
         "decisions.changed",

@@ -43,6 +43,10 @@ export type SubjectKind = "ticket" | "pr" | "issue" | "schedule" | "manual";
 export interface ScheduleExtras {
   precheck?: { command: string; timeout_s?: number };
   spread?: boolean;
+  /** "Skip when usage is over" (Run now ▾): a scheduled run whose account is
+   * at this percent of its 5-hour window, or at its limit, is skipped. Absent
+   * = off (a 0.24 schedule). */
+  usage_skip?: number;
 }
 
 export type FlightSchedule = (
@@ -946,23 +950,29 @@ export interface WhenForm {
   precheck: string;
   precheckTimeout: number;
   spread: boolean;
+  /** "Skip when usage is over", in percent; absent or 0 = off. No field edits
+   * it (Run now ▾ does): it rides along so a save keeps it. */
+  usageSkip?: number;
 }
 
 /** A form's precheck / spread fields, seeded from a stored schedule. */
-export function extrasFormOf(s: ScheduleExtras | null | undefined): Pick<WhenForm, "precheck" | "precheckTimeout" | "spread"> {
+export function extrasFormOf(s: ScheduleExtras | null | undefined): Pick<WhenForm, "precheck" | "precheckTimeout" | "spread" | "usageSkip"> {
+  const usageSkip = Number(s?.usage_skip) || 0;
   return {
     precheck: s?.precheck?.command || "",
     precheckTimeout: Number(s?.precheck?.timeout_s) || 0,
     spread: s?.spread === true,
+    ...(usageSkip > 0 ? { usageSkip } : {}),
   };
 }
 
 /** The extras a form saves (only what is set: an unset one stays absent). */
-export function extrasOf(f: Pick<WhenForm, "days" | "precheck" | "precheckTimeout" | "spread">): ScheduleExtras {
+export function extrasOf(f: Pick<WhenForm, "days" | "precheck" | "precheckTimeout" | "spread" | "usageSkip">): ScheduleExtras {
   const out: ScheduleExtras = {};
   const command = f.precheck.trim();
   if (command) out.precheck = f.precheckTimeout ? { command, timeout_s: f.precheckTimeout } : { command };
   if (f.spread && f.days !== "once") out.spread = true;
+  if (f.usageSkip && f.usageSkip > 0) out.usage_skip = f.usageSkip;
   return out;
 }
 

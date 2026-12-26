@@ -386,6 +386,22 @@ export function planWithSkip(f: FlightPlan, until: number, nowSec: number = Date
   return { ...f, trigger: { ...f.trigger, schedule: sched as unknown as FlightSchedule } };
 }
 
+/** The plan with its schedule's Skip when usage is over set to `pct` (0 =
+ * off: the key goes, the shape a 0.24 schedule has). */
+export function planWithUsageSkip(f: FlightPlan, pct: number): FlightPlan {
+  const sched = { ...(f.trigger.schedule || {}) } as Record<string, unknown>;
+  if (pct > 0) sched.usage_skip = pct;
+  else delete sched.usage_skip;
+  return { ...f, trigger: { ...f.trigger, schedule: sched as unknown as FlightSchedule } };
+}
+
+/** The toast after Skip when usage is over is turned on or off. */
+export function usageSkipSaid(name: string, pct: number): string {
+  return pct > 0
+    ? `“${name}” skips a scheduled run when its account is over ${pct}% — Run now still starts`
+    : `“${name}” runs on schedule whatever the usage`;
+}
+
 /** The plan with the compact row's schedule: its cadence; a Skip next held
  * only while the cadence is the same one it was set for. null = the fields
  * don't name a schedule yet. */
@@ -401,6 +417,8 @@ export function planWithWhen(f: FlightPlan, when: WhenFields): FlightPlan | null
   const same = !!old && cadence(scheduleOfWhen(whenFormOf(old))) === cadence(next);
   const sched = { ...next } as Record<string, unknown>;
   if (same && old?.skip_until) sched.skip_until = old.skip_until;
+  // No field edits Skip when usage is over (Run now ▾ does): a save keeps it.
+  if (!sched.usage_skip && old?.usage_skip) sched.usage_skip = old.usage_skip;
   return { ...f, trigger: { ...f.trigger, schedule: sched as unknown as FlightSchedule } };
 }
 
@@ -460,6 +478,8 @@ export interface ScheduleViewProps {
   onPause?: (name: string, paused: boolean) => void;
   /** A card's Skip next (the slot's epoch) / Undo skip (0). */
   onSkip?: (name: string, until: number) => void;
+  /** A card's Skip when usage is over (the percent; 0 = off). */
+  onUsageSkip?: (name: string, pct: number) => void;
   /** The template whose Pause / Skip is being saved. */
   flagging?: string;
   /** The editor's folder chips (GET /api/repos/suggest) and $HOME. */
@@ -502,6 +522,8 @@ export interface ScheduleViewProps {
   onPausePlan?: (plan: ScheduledFlyway, paused: boolean) => void;
   /** A plan card's Skip next (the slot's epoch) / Undo skip (0). */
   onSkipPlan?: (plan: ScheduledFlyway, until: number) => void;
+  /** A plan card's Skip when usage is over (the percent; 0 = off). */
+  onUsageSkipPlan?: (plan: ScheduledFlyway, pct: number) => void;
   /** The plan whose Pause / Skip is being saved. */
   planFlagging?: string;
   /** A plan card's folder row (Run now with no repository). */
@@ -827,7 +849,7 @@ export function useSchedule(target: string | null): ScheduleViewProps {
   // Pause / Resume / Skip next / Undo skip: the whole template POSTed with
   // its schedule's switch flipped, then the run rows re-read (the next run
   // moves).
-  const flag = async (name: string, patch: { paused?: boolean; skip_until?: number }, said: string) => {
+  const flag = async (name: string, patch: { paused?: boolean; skip_until?: number; usage_skip?: number }, said: string) => {
     const t = templates.find((x) => x.name === name);
     if (!t) return;
     setFlagging(name);
@@ -919,6 +941,7 @@ export function useSchedule(target: string | null): ScheduleViewProps {
         until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`
       )
     ,
+    onUsageSkip: (name, pct) => void flag(name, { usage_skip: pct }, usageSkipSaid(name, pct)),
     runs,
     jobUsage,
     running,
@@ -989,6 +1012,7 @@ export function useSchedule(target: string | null): ScheduleViewProps {
         until ? `“${f.name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${f.name}” runs next time as usual`
       )
     ,
+    onUsageSkipPlan: (f, pct) => void flagPlan(f, (b) => planWithUsageSkip(b, pct), usageSkipSaid(f.name, pct)),
     planDelete,
     onAskDeletePlan: (f) => {
       if (!f) return setPlanDelete(null);

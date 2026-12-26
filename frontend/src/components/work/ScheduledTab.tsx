@@ -229,6 +229,8 @@ type RowActs = {
   onSchedule(): void;
   onSkip(until: number): void;
   onPause(paused: boolean): void;
+  /** Skip when usage is over: the percent to skip at (0 = off). */
+  onUsageSkip?: (pct: number) => void;
   /** Edit… — the whole setup (a route has its Starts row instead). */
   onEdit?: () => void;
   /** null: it can't be deleted (a built-in route) — with why. */
@@ -236,8 +238,13 @@ type RowActs = {
   busy: boolean;
 };
 
+/** "Skip when usage is over" turned on without a number (SPEC §8.4.2 [80%];
+ * the server's USAGE_SKIP_DEFAULT). */
+export const USAGE_SKIP_DEFAULT = 80;
+
 /** Run now ▾'s menu for a row on a timer (SPEC §8.4.2): Edit schedule…,
- * Skip next / Undo skip, Pause / Resume, Edit…, Delete. Pure, for the test. */
+ * Skip next / Undo skip, Pause / Resume, Skip when usage is over, Edit…,
+ * Delete. Pure, for the test. */
 export function timerMenu(t: Template, info: TemplateRunInfo, acts: RowActs, now: Date = new Date()): MenuEntry[] {
   const paused = !!(t.schedule?.paused || info.paused);
   const skipping = !paused && info.skipping_at ? info.skipping_at : 0;
@@ -251,6 +258,19 @@ export function timerMenu(t: Template, info: TemplateRunInfo, acts: RowActs, now
   // A spent one-off has nothing left to pause: Edit schedule… runs it again.
   if (paused || !info.once_done)
     out.push({ id: "pause", label: paused ? "Resume" : "Pause", icon: paused ? "play" : "pause", disabled: acts.busy ? "saving…" : undefined, onSelect: () => acts.onPause(!paused) });
+  // A scheduled run only: Run now, pressed by a person, never skips.
+  const usageSkip = Number(t.schedule?.usage_skip) || 0;
+  if (acts.onUsageSkip && !info.once_done) {
+    const set = acts.onUsageSkip;
+    out.push({
+      id: "usage-skip",
+      label: "Skip when usage is over " + (usageSkip || USAGE_SKIP_DEFAULT) + "%",
+      checked: usageSkip > 0,
+      sub: usageSkip > 0 ? "A scheduled run waits for the next time when its account is that full" : undefined,
+      disabled: acts.busy ? "saving…" : undefined,
+      onSelect: () => set(usageSkip > 0 ? 0 : USAGE_SKIP_DEFAULT),
+    });
+  }
   if (acts.onEdit) out.push({ id: "edit", label: "Edit…", icon: "edit", detail: "folder, agent, task", onSelect: acts.onEdit });
   out.push({ kind: "group" });
   out.push(
@@ -535,6 +555,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           onSchedule: () => p.onEditPlan?.(e.f),
           onSkip: (until) => p.onSkipPlan?.(e.f, until),
           onPause: (v) => p.onPausePlan?.(e.f, v),
+          onUsageSkip: p.onUsageSkipPlan ? (pct) => p.onUsageSkipPlan?.(e.f, pct) : undefined,
           onDelete: builtin ? null : () => p.onAskDeletePlan?.(e.f),
           busy: p.planFlagging === e.f.id,
         }
@@ -542,6 +563,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
           onSchedule: () => p.dispatch({ t: "schedule", name: t.name }),
           onSkip: (until) => p.onSkip?.(t.name, until),
           onPause: (v) => p.onPause?.(t.name, v),
+          onUsageSkip: p.onUsageSkip ? (pct) => p.onUsageSkip?.(t.name, pct) : undefined,
           onEdit: () => p.dispatch({ t: "edit", name: t.name }),
           onDelete: () => p.dispatch({ t: "ask-delete", name: t.name }),
           busy: p.flagging === t.name,
