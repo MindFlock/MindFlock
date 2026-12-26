@@ -36,7 +36,7 @@ function el(id) {
 el('restart-wsl').textContent = 'Restart WSL'
 const logkeys = []
 const m = html.match(/class="logkey"/g) || []
-for (let i = 0; i < m.length; i++) logkeys.push({ textContent: 'Ctrl+Shift+L' })
+for (let i = 0; i < m.length; i++) logkeys.push({ textContent: 'Ctrl+Shift+O' })
 let now = 0
 const timers = []
 function setTimeout(fn, ms) { const t = { at: now + ms, fn }; timers.push(t); return t }
@@ -112,16 +112,16 @@ def _run(
 
 
 def test_every_logs_shortcut_is_marked_for_the_platform_swap():
-    keys = re.findall(r"<code[^>]*>(?:Ctrl|Cmd)\+Shift\+L</code>", _HTML)
+    keys = re.findall(r"<code[^>]*>(?:Ctrl|Cmd)\+Shift\+O</code>", _HTML)
     assert len(keys) >= 3
     assert all('class="logkey"' in k for k in keys)
 
 
 def test_a_mac_reads_cmd_and_windows_reads_ctrl():
-    assert set(_run(platform="darwin")["keys"]) == {"Cmd+Shift+L"}
-    assert set(_run(platform="win32")["keys"]) == {"Ctrl+Shift+L"}
+    assert set(_run(platform="darwin")["keys"]) == {"Cmd+Shift+O"}
+    assert set(_run(platform="win32")["keys"]) == {"Ctrl+Shift+O"}
     # No shell bridge (a plain browser): navigator decides.
-    assert set(_run(platform="", nav="MacIntel")["keys"]) == {"Cmd+Shift+L"}
+    assert set(_run(platform="", nav="MacIntel")["keys"]) == {"Cmd+Shift+O"}
 
 
 def test_the_armed_restart_question_stands_down_after_a_few_seconds():

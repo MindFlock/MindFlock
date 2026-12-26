@@ -135,3 +135,31 @@
 .mf-usage-flash {
   color: var(--text);
 }
+
+/* ---- Usage history's table (U2): each span, its cost and four kinds ---------- */
+
+.mf-usage-history th {
+  padding: 2px 0;
+  font-weight: var(--fw-regular, 400);
+  color: var(--muted);
+  text-align: left;
+  vertical-align: bottom;
+}
+.mf-usage-history thead th {
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+.mf-usage-history thead th.num {
+  text-align: right;
+  padding-left: var(--s2);
+}
+.mf-usage-history tbody th {
+  white-space: nowrap;
+}
+.mf-usage-history td.num {
+  padding-left: var(--s2);
+}
+.mf-usage-history td.mf-usage-history-none {
+  color: var(--muted);
+  font-family: inherit;
+}

@@ -243,3 +243,37 @@ body:has(#topbar) {
     display: none;
   }
 }
+
+/* Under 600 px (SPEC §5.1 "Narrow windows"; parity T18). + New, the top box,
+   the bell, ⋯ More, Help and Settings never fold, so the rest shrinks to make
+   room for them: the hairline goes, + New keeps its + (its name stays in the
+   tooltip and the aria label), the side paddings narrow, and the top box
+   gives way down to its icon. Checked at 390 and 320 px. */
+@media (max-width: 599px) {
+  #topbar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(36px, 540px) minmax(max-content, 1fr);
+  }
+  #topbar .tb-side-l {
+    padding-left: var(--s1);
+  }
+  #topbar .tb-side-r {
+    padding-right: var(--s1);
+  }
+  #topbar .tb-side {
+    gap: 0;
+  }
+  #topbar .tb-hair {
+    display: none;
+  }
+  #topbar .tb-new {
+    width: var(--button-h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  #topbar .tb-new-word {
+    display: none;
+  }
+  #topbar .tb-box {
+    padding: 0 var(--s1);
+  }
+}

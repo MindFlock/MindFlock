@@ -167,7 +167,10 @@ export function Keyboard(_p: ScreenProps) {
     const chips: string[] = [];
     if (meta?.custom) chips.push("changed");
     if (b.desktopOnly) chips.push("Desktop app");
-    const keys = (
+    // An action with no key yet (its default is none: Canvas) says so.
+    const keys = !keysLabel ? (
+      <span className="kb-combos kb-nokey">No key</span>
+    ) : (
       <span className="kb-combos">
         {b.combos.map(({ combo, desktop }, ci) => (
           <span key={ci} className="kb-combo">

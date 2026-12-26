@@ -1,18 +1,14 @@
-/** The gauges in the top bar (usage/TopGauges, usage/Gauge): the agent's
- * usage, the CPU and the memory moved out of the rail's footer to the top
- * bar's right end (the owner, 2026-12-14: "things we always want to see").
+/** The machine and usage readings once drawn as top-bar gauges. The gauges
+ * themselves (TopGauges, Gauge, OverallUsage) are gone: SPEC §5.1 puts usage
+ * and memory in the bottom bar, and their contents live in its Usage and
+ * This computer popovers (U2, U5).
  *
- * Pinned here: each gauge's label / meter / number / tone from the existing
- * models; the markup and its narrow steps; that they sit in the bar's drag
- * tail, counted by its fit and clear of the desktop window buttons; that the
- * popover drops DOWN from them (and scrolls when it is taller than the room);
- * and that the rail's footer no longer draws them. */
+ * Pinned here: each reading's label / share / number / tone from the
+ * existing models; that neither the upper bar nor the rail draws a gauge;
+ * and that a usage popover drops DOWN from its anchor (and scrolls when it is
+ * taller than the room). */
 
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Gauge, meterWidth } from "../components/usage/Gauge";
-import { gaugeOn } from "../components/usage/TopGauges";
 import { windowGauge } from "../components/usage/usageModel";
 import { memoryGauge, type MachineMemory } from "../components/usage/memoryModel";
 import { cpuGauge, cpuLine } from "../components/usage/cpuModel";
@@ -62,34 +58,6 @@ describe("each gauge's reading", () => {
     expect(cpuGauge(mac)).toMatchObject({ label: "CPU", share: null, value: "overloaded", tone: "crit" });
     const calm = cpuLine({ level: "ok", load: [0.4, 0.3, 0.2], cores: 8 } as never)!;
     expect(cpuGauge(calm).value).toBe("ok");
-  });
-});
-
-describe("the gauge's markup", () => {
-  const view = { label: "Claude", share: 0.42, value: "42%", tone: "warn" as const, title: "Claude usage: 58% left" };
-
-  it("a label, a meter and the number; its whole reading in the tooltip", () => {
-    const html = renderToStaticMarkup(createElement(Gauge, { id: "overall-usage", view, onClick: () => {} }));
-    expect(html).toMatch(/^<button id="overall-usage" type="button" class="tb-gauge tg-warn" title="Claude usage: 58% left" aria-label="Claude usage: 58% left">/);
-    expect(html).toContain('<span class="tg-dot" aria-hidden="true"></span><span class="tg-label">Claude</span>');
-    expect(html).toContain('<span class="tg-meter" aria-hidden="true"><span style="width:42%"></span></span>');
-    expect(html).toContain('<span class="tg-num">42%</span>');
-    expect(meterWidth(1.4)).toBe("100%");
-    expect(meterWidth(-1)).toBe("0%");
-  });
-
-  it("without a click it is a status, and no meter without a share", () => {
-    const html = renderToStaticMarkup(createElement(Gauge, { id: "overall-cpu", view: { ...view, share: null, tone: "" } }));
-    expect(html).toMatch(/^<span id="overall-cpu" class="tb-gauge" title="[^"]*" role="status"/);
-    expect(html).not.toContain("tg-meter");
-  });
-
-  it("is on unless Customize hid it, or the calm first hour does", () => {
-    const hidden = new Set<string>(["memory"]);
-    expect(gaugeOn("usage", { hidden, calm: false, explicit: false })).toBe(true);
-    expect(gaugeOn("memory", { hidden, calm: false, explicit: false })).toBe(false);
-    expect(gaugeOn("usage", { hidden: new Set(), calm: true, explicit: false })).toBe(false);
-    expect(gaugeOn("usage", { hidden: new Set(), calm: true, explicit: true })).toBe(true);
   });
 });
 

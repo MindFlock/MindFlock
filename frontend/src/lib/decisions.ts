@@ -795,6 +795,20 @@ export function todoCard(w: OutboxWaiting): DecisionCard {
   };
 }
 
+/** A team run paused at its budget: its Yes resumes it with twice the
+ * budget it hit ("<run> hit $5.00"), as the server's own card does
+ * (backend core/decisions, kind budget); no amount in the row: it resumes as
+ * it is. */
+export function raiseRun(runId: string, name: string, reason: string): DecisionAction {
+  const hit = /\$([0-9]+(?:\.[0-9]+)?)/.exec(reason);
+  const usd = hit ? Math.round(parseFloat(hit[1]) * 2 * 100) / 100 : 0;
+  return {
+    label: "Raise the budget",
+    op: { op: "extra", act: "raise_run", id: runId, name, usd },
+    why: usd ? "Resumes the run with a $" + usd.toFixed(2) + " budget" : "Resumes the run",
+  };
+}
+
 function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   const runId = w.run?.id || "";
   const task = w.run?.task || inst?.run?.task || "";
@@ -828,7 +842,9 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
       diff: diffOf(inst),
     },
     approve: budget
-      ? off("Approve", "Choose the new budget on the run’s card — it resumes the run")
+      ? runId
+        ? raiseRun(runId, name, w.reason || "")
+        : off("Raise the budget", "This row has no team run to act on")
       : primary
         ? { label: primary.label, op: { op: "wait", key: primary.key }, why: primary.title }
         : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),

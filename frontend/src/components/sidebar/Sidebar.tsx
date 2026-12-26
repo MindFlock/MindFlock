@@ -976,6 +976,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     label={deviceTitle(devices?.self?.host || "", true)}
                     count={localRows.length}
                     needs={localNeeds}
+                    needsScope=""
                     collapsed={local.collapsed}
                     title={"This computer" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
@@ -1008,6 +1009,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           count={offline ? null : devRows.length}
                           offline={offline}
                           needs={needsCount(devRows.map((i) => i.title), needsSet)}
+                          needsScope={dkey}
                           collapsed={sec.collapsed}
                           title={
                             dev.host +

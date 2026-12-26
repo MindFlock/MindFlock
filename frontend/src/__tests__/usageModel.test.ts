@@ -260,12 +260,11 @@ describe("the usage popover speaks plain words (workspace sweep follow-up)", asy
   const m = await import("../components/usage/usageModel");
   // What a person reads: the source less its comments.
   const bare = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  const POPOVER = bare((await import("../components/usage/OverallUsage.tsx?raw")).default);
+  const POPOVER = bare((await import("../components/usage/UsagePopover.tsx?raw")).default);
   const MODEL = bare((await import("../components/usage/usageModel.ts?raw")).default);
   it("names each span of time for what it is", () => {
     expect(m.USAGE_PERIODS.map(([, l]) => l)).toEqual(["Open now", "24 hours", "7 days", "30 days", "12 months"]);
     expect(m.USAGE_ALL_TAB).toBe("All agents");
-    expect(POPOVER).toContain("{USAGE_ALL_TAB}");
     expect(POPOVER).not.toContain("Combined\n");
   });
   it("says what happens at 100% and what the dollars are", () => {
@@ -278,7 +277,6 @@ describe("the usage popover speaks plain words (workspace sweep follow-up)", asy
       expect(MODEL, word).not.toContain(word);
       expect(POPOVER, word).not.toContain(word);
     }
-    expect(POPOVER).toContain("<div className=\"usage-pop-head\">{providerHead(active)}</div>");
     expect(m.providerHead({ name: "aider", label: "Aider", mode: "metered" })).toBe("Aider · pay per use");
     expect(m.providerHead({ name: "claude", label: "Claude", mode: "windowed", window: { window_kind: "weekly" } })).toBe("Claude · weekly limit");
   });

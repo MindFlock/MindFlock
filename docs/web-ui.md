@@ -281,8 +281,13 @@ switching… ›** (Settings › Accounts). Opening it asks `GET
 /api/usage?refresh=1`, the only call that reads each account. On a narrow
 window the session facts fold to the branch alone and usage keeps one agent.
 Each optional item is a tick under the bar's right-click **Show in the bar**.
-Usage and memory used to be gauges at the top bar's right end
-(`usage/TopGauges.tsx`); they moved here so nothing lives in two bars.
+Usage and memory used to be gauges at the top bar's right end; they moved
+here so nothing lives in two bars, and the gauge code went with them.
+**Usage history** is one table: Open now, 24 hours, 7 days, 30 days and 12
+months, each with its cost and the four kinds of tokens (Sent, Written,
+Re-read, Saved to cache). **This computer** ends in a **Details** fold: the
+last-hour graph, Outside MindFlock and MindFlock itself, calm or short, read
+only while it is open (`usage/OverallMemory.tsx` `MemoryDetails`).
 
 For a while (Overview rounds 4–7) Incoming work, Verify and Schedule were tabs of one
 **Flights** dialog behind one top-bar button. The owner didn't love menus
@@ -1245,13 +1250,12 @@ A lighter one, or one already slowed, keeps the row's chip and nothing else
 minutes. Linux only (the watch reads `/proc`): a Mac or native Windows
 server never lists a long command, so none shows for it.
 
-**Mem gauge** (`usage/OverallMemory.tsx`, model in `usage/memoryModel.ts`,
-`memoryGauge`) — no longer drawn in a bar (the bottom bar's memory item opens
-its popover); the Usage gauge's twin with the same popover shell: **Mem 9.8/19.5 GB** (in use = total − available, binary GB) with a
-small used/total meter; the tooltip has the full sentence. Neutral normally, **amber** while the machine's level is *low* and **red** at
-*critical* (the levels the memory notice and the launch gate act on). It reads
-`GET /api/memory` every 15 s (`useMemoryDetail`); the gauge is always on
-screen. The popover lists, top to bottom: **This machine** (in use,
+**The Memory popover** (`usage/OverallMemory.tsx`, model in
+`usage/memoryModel.ts`) — the low-memory notice's **See what's using it**
+opens it at the button (the top-bar gauge that first drew it is gone; the
+bottom bar's Computers › This computer holds the same numbers, with its
+Details fold). It reads `GET /api/memory` every 15 s while open
+(`useMemoryDetail`). It lists, top to bottom: **This machine** (in use,
 swap if any is used, and the pressure in words), a last-hour sparkline of memory in
 use against the machine's total (`GET /api/memory/history`, plain SVG, fetched
 only while open), **Sessions** biggest first, each with its number and a bar

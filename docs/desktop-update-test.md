@@ -18,7 +18,7 @@ update code, N-1 must be the first release that contains it.
   `https://github.com/MindFlock/MindFlock/releases/tag/v<N-1>` and
   `…/tag/v<N>`. Take the installer from the **N-1 tag page**; the front-page
   download button always gives N.
-- The app's log: press **Ctrl+Shift+L** (Cmd+Shift+L on a Mac) in the app,
+- The app's log: press **Ctrl+Shift+O** (Cmd+Shift+O on a Mac) in the app,
   or open `%APPDATA%\MindFlock\logs\main.log` /
   `~/Library/Application Support/MindFlock/logs/main.log`.
 

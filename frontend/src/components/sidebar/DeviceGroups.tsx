@@ -229,6 +229,9 @@ export function DeviceHeader(props: {
   offline?: string;
   /** How many of its sessions need you; 0 draws nothing. */
   needs?: number;
+  /** The Needs you scope of this computer ("" = this one; a peer's group
+   * has none). With needs above 0 its count is a button to that list (S19). */
+  needsScope?: string;
   collapsed: boolean;
   title: string;
   showForget: boolean;
@@ -268,6 +271,8 @@ export function DeviceHeader(props: {
     }
   };
   const counts = deviceCounts(props.count ?? 0, props.needs || 0);
+  // The count opens Needs you for this computer while some need you.
+  const jump = !!props.needs && props.needsScope !== undefined && !props.offline && !props.drop;
   // The ⋯ (./PeopleGroups GroupMenu, on ui/Menu): a person's rows, or the
   // computer's — its note as the head, Add to my devices… / Connect…, and
   // Disconnect…, which asks on the strip below.
@@ -293,7 +298,7 @@ export function DeviceHeader(props: {
           (props.needs ? " has-needs" : "") +
           dropProps.className
         }
-        title={props.drop ? dropProps.title : props.title}
+        title={props.drop ? dropProps.title : props.title + (counts.needs ? "  ·  " + counts.needs : "")}
         data-device={props.devKey}
         {...dropProps.handlers}
       >
@@ -324,17 +329,31 @@ export function DeviceHeader(props: {
             </span>
           )}
           {props.drop ? <span className="dev-dropinfo">{props.drop.info}</span> : null}
-          <span className="dev-counts" aria-hidden="true">
-            {props.offline ? (
-              <span className="dev-count off">{props.offline}</span>
-            ) : (
-              <span className="dev-count">{counts.total}</span>
-            )}
-          </span>
+          {jump ? null : (
+            <span className="dev-counts" aria-hidden="true" title={counts.needs || undefined}>
+              {props.offline ? (
+                <span className="dev-count off">{props.offline}</span>
+              ) : (
+                <span className="dev-count">{counts.total}</span>
+              )}
+            </span>
+          )}
         </button>
-        {/* No needs-you count here (SPEC §5.2: a group label is a muted
-            name and its session count, no box): the rows' icons say it, and
-            Needs you holds the list. */}
+        {/* No needs-you number on the label (SPEC §5.2: a muted name and its
+            session count, no box): the count says it in its tooltip, and
+            while some need you the count opens Needs you for this computer
+            (SPEC §12.2 S19). */}
+        {jump ? (
+          <button
+            type="button"
+            className="dev-counts dev-count-jump"
+            title={counts.needs + " — open Needs you for " + props.label}
+            aria-label={counts.needs + " on " + props.label + ". Open Needs you for this computer"}
+            onClick={() => useUi.getState().openDecisions({ scope: { device: props.needsScope } })}
+          >
+            <span className="dev-count">{counts.total}</span>
+          </button>
+        ) : null}
         <GroupMenu
           label={props.label}
           entries={entries}

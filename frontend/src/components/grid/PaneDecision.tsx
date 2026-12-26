@@ -51,7 +51,7 @@ import { DecisionCard } from "../decisions/DecisionCard";
 import { openSession } from "../outbox/WaitingRow";
 import { useReviewQuery } from "../todo/review/data";
 import { useOneList } from "../../lib/oneList";
-import { overlapsOf, withOverlap } from "../decisions/kinds/extra";
+import { keepsCard, overlapsOf, withOverlap } from "../decisions/kinds/extra";
 import "./PaneDecision.css";
 
 /** How long an answer given anywhere keeps its card off the tile while the
@@ -196,7 +196,7 @@ export function runOnTile(card: Card, r: FaceRun, text: string, word: string, x:
     case "route":
       return decide(card, "approve", text, x, { op: "flight", verb: r.verb }, word);
     case "op":
-      return decide(card, "approve", text, x, r.op, word);
+      return decide(card, "approve", text, x, r.op, word, keepsCard(r.op));
     case "canvas":
       return card.title ? useUi.getState().showSky(card.title) : undefined;
   }

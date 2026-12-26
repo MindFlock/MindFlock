@@ -506,7 +506,7 @@ no console to watch when something breaks. Two logs capture everything:
 
 - **App (Electron main process)** — `%APPDATA%\MindFlock\logs\main.log`
   (rotates to `main.log.1` past 2 MB). Tees `console.*`, renderer errors, failed
-  loads, and renderer/main crashes. **Press `Ctrl+Shift+L` in the app** to open
+  loads, and renderer/main crashes. **Press `Ctrl+Shift+O` in the app** to open
   this folder.
 - **WSL server startup** — `~/.mindflock/desktop-server.log` inside WSL
   (appended, capped at 2 MB, each boot banner-stamped). Captures the server's
