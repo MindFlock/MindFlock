@@ -20,7 +20,11 @@ describe("the New dialog has no tabs (decision 87, SPEC §8.4.1)", () => {
     // Ticket strip and its pane retired with T-051.
     expect(DIALOG).not.toContain("nf-tabs");
     expect(DIALOG).not.toContain("data-new-tab");
-    expect(DIALOG).not.toContain("<NewTicketPane");
+    // Filing a ticket is Start ▾'s "File it as a ticket…" (ledger I19): its
+    // own dialog over New, holding the box's words, never a tab of New.
+    expect(DIALOG.match(/<NewTicketPane/g)).toHaveLength(1);
+    expect(DIALOG).toContain('<Dialog size="M" title="File it as a ticket"');
+    expect(DIALOG).toContain("<NewTicketPane brief={ticketBrief} onClose={() => setTicketBrief(null)} />");
     expect(DIALOG).not.toContain('id="new-ticket-form"');
     expect(cssRule(CSS, ".nf-head .nf-tabs .nf-tab")).toBe("");
     expect(cssRule(CSS, ".nf-head .nf-tabs .nf-tab.active")).toBe("");

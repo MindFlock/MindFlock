@@ -72,7 +72,10 @@ class TestNewDialog:
         assert "shownTab" not in code
         assert "NEW_TABS" not in code
         assert "nf-tabs" not in code
-        assert "<NewTicketPane" not in code
+        # Filing a ticket is Start ▾'s "File it as a ticket…" (T-166, ledger
+        # I19): its own dialog over New, holding the box's words, not a tab.
+        assert code.count("<NewTicketPane") == 1
+        assert '<Dialog size="M" title="File it as a ticket"' in code
         assert "<NewWorkHead" in code
 
     def test_page_one_start_reads_for_one_session_and_starts_a_list(self):

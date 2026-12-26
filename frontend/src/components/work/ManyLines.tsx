@@ -173,6 +173,9 @@ export type ManyLinesState = {
   choose(c: ManyChoice): void;
   /** The box's onPaste: a pasted prompt defaults to one session. */
   onPaste(e: ClipboardEvent<HTMLTextAreaElement>): void;
+  /** Words put in by a button (saved text, a shared file): they belong to
+   * the task already there, so the box defaults to one session. */
+  keepOne(): void;
 };
 
 /** The choice the person sees before Start: their click, else what the
@@ -199,6 +202,7 @@ export function useManyLines(text: string, off = false): ManyLinesState {
     const got = e.clipboardData?.getData("text/plain") || e.clipboardData?.getData("text") || "";
     if (pastedAsOne(got)) setPastedOne(true);
   }, []);
+  const keepOne = useCallback(() => setPastedOne(true), []);
   return {
     tasks,
     lines: lineCount(text),
@@ -207,6 +211,7 @@ export function useManyLines(text: string, off = false): ManyLinesState {
     many: shown && choice === "many",
     choose: setPicked,
     onPaste,
+    keepOne,
   };
 }
 

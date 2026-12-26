@@ -44,6 +44,11 @@ import { api } from "../../api/client";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { NewWorkHead, NewWorkWindow, type RecentSent } from "../work/NewWorkWindow";
 import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
+import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
+import { NewTicketPane } from "./NewTicketPane";
+import { Dialog } from "../ui/Dialog";
+import { hereSession } from "../bars/items/memory/MemoryPopover";
+import { memoryConfirmDeps, sleptLine } from "../../lib/memoryConfirm";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
 import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
@@ -1349,6 +1354,25 @@ export function NewSessionDialog() {
   const readRoom = useCallback(() => dapi<{ room?: number | null }>("/api/memory/capacity"), [dapi]);
   const manyRoom = useRoom(open && many.shown, readRoom);
   const manyRequest = useRef({ key: "", id: "" });
+  // What 0.24's New kept on its first screen (work/SavedSetups): Save this
+  // setup's name (null: closed), File it as a ticket's brief (null: closed),
+  // and the Where chip's "Start here after sleeping idle sessions", which
+  // starts once this computer is the one chosen.
+  const [setupName, setSetupName] = useState<string | null>(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [ticketBrief, setTicketBrief] = useState<string | null>(null);
+  const startAfterSleep = useRef(false);
+  const startNowRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!startAfterSleep.current || device || auto) return;
+    startAfterSleep.current = false;
+    startNowRef.current();
+  }, [device, auto]);
+  useEffect(() => {
+    if (open) return;
+    setSetupName(null);
+    setTicketBrief(null);
+  }, [open]);
 
   if (!open) return null;
 
@@ -1863,6 +1887,7 @@ export function NewSessionDialog() {
     }
     submit({ prompt: text });
   };
+  startNowRef.current = startNow;
   /** `@api-auth …`: typed into that session (queued if it is busy). */
   const sendToSession = async (target: string, words: string) => {
     if (!words) {
@@ -1983,6 +2008,9 @@ export function NewSessionDialog() {
     label: general ? "General, no project" : leafName(folderPath) || "Pick a folder",
     title: general ? "No folder, no git: ask or do anything on this computer" : folderPath,
     entries: [
+      // "No project" first (0.24's General, ledger W4): no folder, no git.
+      { id: "general", label: "No project", detail: "no folder, no git", icon: "terminal" as const, checked: general, onSelect: () => pickPlace({ kind: "general", path: "", label: GENERAL_SAYS, why: "", guessed: false }) },
+      { kind: "group" as const },
       ...suggestions.slice(0, 8).map((f) => ({
         id: f.path,
         label: f.name || leafName(f.path),
@@ -1994,7 +2022,6 @@ export function NewSessionDialog() {
         ? [{ id: folderPath, label: leafName(folderPath), detail: homeRelative(folderPath, homePath), checked: true }]
         : []),
       { kind: "group" as const },
-      { id: "general", label: GENERAL_SAYS, icon: "terminal" as const, checked: general, onSelect: () => pickPlace({ kind: "general", path: "", label: GENERAL_SAYS, why: "", guessed: false }) },
       {
         id: "other",
         label: "Another folder…",
@@ -2005,6 +2032,83 @@ export function NewSessionDialog() {
         },
       },
     ] as MenuEntry[],
+  };
+  /** This computer's idle sessions (awake, waiting for a task): what "Start
+   * here after sleeping idle sessions" puts to sleep first (0.24's "Sleep
+   * idle agents first", ledger D5). */
+  const idleHere = (liveRows || []).filter((r) => !r.title.includes("::") && hereSession(r).state === "idle").map((r) => r.title);
+  const sleepThenStart = async () => {
+    // The server's own "idle and unwatched" (the memory question's "Put
+    // idle agents to sleep first"), then the start, here.
+    try {
+      toast(sleptLine(await memoryConfirmDeps.sleepIdle()));
+    } catch (err) {
+      setError("Couldn't put idle sessions to sleep: " + errMsg(err));
+      return;
+    }
+    if (!device && !auto) {
+      startNow();
+      return;
+    }
+    startAfterSleep.current = true;
+    setAutoPicked(false);
+    setDevicePick("");
+  };
+  /** Saved setups ▾: a template into New (its agent, folder, route), its
+   * task into the box. */
+  const pickSetup = (t: Template) => {
+    fillFromTemplate(t);
+    // Its folder is this start's folder (not a guess, and not No project);
+    // a setup without one keeps the folder New has.
+    if (t.repo_path) {
+      placePicked.current = true;
+      setGeneral(false);
+    }
+    if (t.prompt) setDescribe(t.prompt);
+    setError("");
+    window.setTimeout(() => describeRef.current?.focus(), 0);
+  };
+  const setupTemplates = device ? templates : templatesNow();
+  const setupProblem =
+    setupName === null
+      ? ""
+      : setupNameProblem(setupName, setupTemplates) || (!folderPath && !general && !describe.trim() ? "Pick a folder or write a task first." : "");
+  /** Start ▾ › Save this setup…: the chips, the folder, the task and the
+   * route's lane, kept as a template (the store Templates and 0.24 use). */
+  const saveSetup = async () => {
+    if (setupName === null || setupProblem || setupBusy) return;
+    const lane = laneOfRoute(route);
+    const body = templateFromForm(
+      {
+        name: setupName.trim(),
+        program: canonAgent(program),
+        repoPath: general ? "" : folderPath,
+        prompt: describe.trim(),
+        inPlace: inPlace && !laneNeedsWorktree,
+        provision: provisionOn,
+        strategy,
+        initRepo,
+        lane: lane || draft.lane,
+        askFirst: draft.askFirst,
+      },
+      setupTemplates
+    );
+    setSetupBusy(true);
+    try {
+      if (device) {
+        const d = await dapi<{ templates?: Template[] }>("/api/templates", { json: body });
+        setTemplates(d.templates || []);
+      } else {
+        setTemplates(await saveTemplate(body as unknown as Template));
+      }
+      setActiveTemplate(String(body.name));
+      setSetupName(null);
+      toast("Saved setup “" + body.name + "”: it is under Saved setups next time");
+    } catch (err) {
+      setError("Couldn't save the setup: " + errMsg(err));
+    } finally {
+      setSetupBusy(false);
+    }
   };
   const computerChip =
     startable.length > 0 || autoActive
@@ -2032,6 +2136,18 @@ export function NewSessionDialog() {
                 setDevicePick(d.device);
               },
             })),
+            ...(idleHere.length
+              ? [
+                  { kind: "group" as const },
+                  {
+                    id: "sleep-start",
+                    label: "Start here after sleeping idle sessions",
+                    icon: "moon" as const,
+                    disabled: describe.trim() ? undefined : "write the task first",
+                    onSelect: () => void sleepThenStart(),
+                  },
+                ]
+              : []),
           ] as MenuEntry[],
         }
       : null;
@@ -2182,6 +2298,7 @@ export function NewSessionDialog() {
         }}
       >
         {oneScreen ? (
+          <>
           <NewWorkWindow
             titleId="new-dialog-title"
             text={describe}
@@ -2199,6 +2316,21 @@ export function NewSessionDialog() {
             many={sendTo || badName ? undefined : many}
             manyNames={manyNames}
             manyRoom={manyRoom}
+            setups={
+              <SavedSetupsChip
+                templates={setupTemplates}
+                active={activeTemplate}
+                onPick={pickSetup}
+                onManage={() => useUi.getState().openDialogFor("templates", templatesTarget({ fromNew: true, schedule: null }))}
+              />
+            }
+            boxTools={<BoxTools boxRef={describeRef} text={describe} setText={setDescribe} saved={savedPresets} onInserted={many.keepOne} />}
+            keepMore={keepEntries({ onSaveSetup: () => setSetupName(""), onFileTicket: () => setTicketBrief(describe.trim()), several: manyOn })}
+            below={
+              setupName !== null ? (
+                <SaveSetupRow name={setupName} setName={setSetupName} problem={setupProblem} busy={setupBusy} onSave={() => void saveSetup()} onCancel={() => setSetupName(null)} />
+              ) : null
+            }
             onSendInstead={(t) => {
               setDescribe(sendInsteadText(t, describe));
               describeRef.current?.focus();
@@ -2233,6 +2365,12 @@ export function NewSessionDialog() {
             onSchedule={(sc) => void keepScheduled(sc)}
             scheduleFirst={scheduleFirst}
           />
+          {ticketBrief !== null ? (
+            <Dialog size="M" title="File it as a ticket" purpose="Your words become the ticket's brief, written into the tracker you pick." onCancel={() => setTicketBrief(null)}>
+              <NewTicketPane brief={ticketBrief} onClose={() => setTicketBrief(null)} />
+            </Dialog>
+          ) : null}
+          </>
         ) : (
         <>
         <NewHead onClose={closeDialog} />

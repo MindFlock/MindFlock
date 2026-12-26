@@ -23,6 +23,10 @@
  * sessions", the button "Start 3 sessions ↵" and Start ▾ keeps them as
  * ideas or timers, one per line.
  *
+ * What 0.24's New could do stays here (work/SavedSetups, T-166): Saved
+ * setups ▾ in the chips row, saved text and shared files at the box's
+ * right end, and Start ▾'s "Save this setup…" and "File it as a ticket…".
+ *
  * With `@name` at the front the box sends instead: the title says "Send to
  * a session", the chips and the route hide (they do not apply) and the
  * button says "Send to api-auth".
@@ -157,6 +161,14 @@ export type NewWorkWindowProps = {
   manyNames?: readonly string[];
   /** This computer's room for more sessions now (null: no limit known). */
   manyRoom?: number | null;
+  /** Saved setups ▾, in the chips row after the agent and account. */
+  setups?: ReactNode;
+  /** The small buttons at the box's right end (saved text, shared files). */
+  boxTools?: ReactNode;
+  /** More rows for Start's split ▾ (Save this setup…, File it as a ticket…). */
+  keepMore?: MenuEntry[];
+  /** A row under the box (Save this setup's name). */
+  below?: ReactNode;
   onSendInstead(title: string): void;
   agent: ChipSpec & { program: string };
   account: ChipSpec | null;
@@ -236,9 +248,12 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           onPaste={p.many?.onPaste}
           onKeyDown={onKey}
         />
-        <p className="nw-boxhint" id="new-box-hint">
-          {BOX_HINT}
-        </p>
+        <div className="nw-boxfoot">
+          <p className="nw-boxhint" id="new-box-hint">
+            {BOX_HINT}
+          </p>
+          {!sending && p.boxTools}
+        </div>
         {sending ? (
           <div className="nw-hintline" id="new-sendto">
             <Icon name="send" size={14} />
@@ -290,6 +305,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
                 entries={p.agent.entries}
               />
               {p.account && <ChipMenu id="new-account-chip" label={p.account.label} icon="account" title={p.account.title} menuLabel="Account" entries={p.account.entries} />}
+              {p.setups}
               <span className="nw-grow" />
               <ChipMenu id="new-folder-chip" label={p.folder.label} icon={p.folder.general ? "terminal" : "branch"} title={p.folder.title} menuLabel="Project folder" entries={p.folder.entries} />
               {p.computer && <ChipMenu id="new-computer-chip" label={p.computer.label} icon="device" title={p.computer.title} menuLabel="Computer" entries={p.computer.entries} />}
@@ -349,6 +365,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             </Button>
           </div>
         )}
+        {!sending && p.below}
         {p.error ? (
           <p className="nw-error" id="new-error" role="alert">
             {p.error}
@@ -385,6 +402,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             entries={[
               { id: "idea", label: several ? "Save them as ideas in Your list instead" : "Save as an idea in Your list instead", icon: "idea", onSelect: p.onIdea },
               { id: "schedule", label: several ? "Schedule them instead…" : "Schedule it instead…", icon: "schedule", onSelect: () => setSched(DEFAULT_SCHEDULE) },
+              ...(p.keepMore || []),
             ]}
           />
         )}

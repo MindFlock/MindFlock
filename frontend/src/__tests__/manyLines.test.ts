@@ -120,7 +120,7 @@ describe("the words", () => {
 
 const state = (text: string, choice: "many" | "one" = "many"): ManyLinesState => {
   const tasks = lineTasks(text);
-  return { tasks, lines: lineCount(text), shown: tasks.length >= 2, choice, many: tasks.length >= 2 && choice === "many", choose: () => {}, onPaste: () => {} };
+  return { tasks, lines: lineCount(text), shown: tasks.length >= 2, choice, many: tasks.length >= 2 && choice === "many", choose: () => {}, onPaste: () => {}, keepOne: () => {} };
 };
 
 describe("the block under the box", () => {
