@@ -89,7 +89,8 @@ import { useOneList } from "../../lib/oneList";
 import { overlapsOf, overlapWords } from "../decisions/kinds/extra";
 import { TaskLine } from "./TaskLine";
 import { Since, sinceAria, useRowPlace } from "./Since";
-import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
+import { isFamilyFolded, needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
+import { TeamChips } from "./TeamChips";
 import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
@@ -501,7 +502,9 @@ export const SidebarRow = memo(function SidebarRow({
   // "3 workers" opens or folds them, and while folded a gold mark counts the
   // workers that need you (the bell's list) — click it to open the first.
   // The roll-up stays beside it, so a folded family still says how it goes.
-  const folded = useFamilyOpen((s) => !s.opened.has(title));
+  // Open at four workers or fewer, folded past that, the person's choice
+  // kept per team (SPEC §5.2.2).
+  const folded = useFamilyOpen((s) => isFamilyFolded(title, s.opened, kids.length, s.folded));
   const foldNeeds = folded && fold ? fold.needs : [];
   const foldBtn =
     kids.length && !pending ? (
@@ -516,7 +519,7 @@ export const SidebarRow = memo(function SidebarRow({
               : `Fold its ${workersText(kids.length)} away — they keep running`
           }
           onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => act(() => useFamilyOpen.getState().toggle(title), e)}
+          onClick={(e) => act(() => useFamilyOpen.getState().toggle(title, kids.length), e)}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <span className="fold-caret" aria-hidden="true">
@@ -550,7 +553,7 @@ export const SidebarRow = memo(function SidebarRow({
           aria-expanded={!folded}
           aria-label={(folded ? "Show its " : "Fold away its ") + workersText(kids.length)}
           onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => act(() => useFamilyOpen.getState().toggle(title), e)}
+          onClick={(e) => act(() => useFamilyOpen.getState().toggle(title, kids.length), e)}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           <Icon name="flock" size={12} />
@@ -1321,8 +1324,12 @@ export const SidebarRow = memo(function SidebarRow({
           )}
           {/* The state word, when Layout turns it on: the icon's own word. */}
           {showWord && !editing && status.word && <span className="row-word">{status.word}</span>}
-          {/* A lead's flock: how many workers, and the fold that tucks them
-              away (lib/familyFold). Their states are in the hover card. */}
+          {/* A lead's team chips (./TeamChips, SPEC §5.2.2): its workers by
+              state, worst first, each chip opening the first worker in it;
+              then the flock count and the fold arrow (lib/familyFold). */}
+          {kids.length > 0 && !pending && !editing && (
+            <TeamChips workers={kids} nameOf={nameOf} onOpen={(t, e) => act(() => selectSession(t), e)} />
+          )}
           {flockBtn}
           <span className="row-end">
             {/* How long it has been going, when Layout turns it on. */}

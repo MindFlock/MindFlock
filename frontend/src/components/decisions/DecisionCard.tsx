@@ -54,6 +54,7 @@ import { alsoSentOf, NoteForm } from "./NoteForm";
 import { yesMenu } from "./kinds/extra";
 import { ShipMessage } from "./kinds/ShipMessage";
 import "./Decisions.css";
+import { inTeamWords } from "../sidebar/TeamChips";
 import "./DecisionCard.css";
 
 export type CardSize = "full" | "compact";
@@ -128,6 +129,15 @@ export function cardAgent(card: Pick<Card, "title" | "device">, instances: reado
   const want = card.device ? card.device + "::" + card.title : card.title;
   const inst = instances.find((i) => i.title === want) || (card.device ? undefined : instances.find((i) => i.title === card.title));
   return inst?.provider || inst?.program || "";
+}
+
+/** The lead a worker's card names in its head ("· in orchestrator's team",
+ * SPEC §5.2.2): its row's parent, when that parent is open. */
+function leadOf(card: Pick<Card, "title" | "device">, instances: readonly Instance[] | undefined): string {
+  if (!card.title || !instances) return "";
+  const want = card.device ? card.device + "::" + card.title : card.title;
+  const parent = instances.find((i) => i.title === want)?.parent || "";
+  return parent && instances.some((i) => i.title === parent) ? parent : "";
 }
 
 /** Who the card is about, as the head writes it. */
@@ -366,6 +376,7 @@ function FullCard(p: DecisionCardProps) {
   const presence = card.presence || "up";
   const ago = agoWords(card.since, p.now ?? Date.now());
   const agent = cardAgent(card, p.instances);
+  const lead = leadOf(card, p.instances);
   // The agent's own question, whole, under the headline — never in a fold.
   // (A permission prompt's bare "Do you want to proceed?" adds nothing.)
   const asked = (card.prep.question || "").trim();
@@ -426,6 +437,7 @@ function FullCard(p: DecisionCardProps) {
             · {ago}
           </span>
         )}
+        {lead && <span className="dc-ago">· {inTeamWords(windowName(lead))}</span>}
         <span className="dc-sp" />
         <MoreButton items={moreItems} onPress={f.press} who={whoWords(card)} />
       </header>
@@ -577,6 +589,7 @@ function CompactCard(p: DecisionCardProps) {
               {who}
             </button>
             {ago && <span className="dc-ago">· {ago}</span>}
+            {leadOf(card, p.instances) && <span className="dc-ago">· {inTeamWords(windowName(leadOf(card, p.instances)))}</span>}
           </header>
         )}
         <span className="dcc-glyph" data-tone={face.tone}>
