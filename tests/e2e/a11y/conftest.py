@@ -16,9 +16,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 import pytest
@@ -73,7 +73,6 @@ def fleet():
     run_dir = Path(tempfile.mkdtemp(prefix="mfa11y-run-", dir=parent))
     sb = Sandbox(scenario=SCENARIO, scratch_parent=parent, run_dir=run_dir)
     atexit.register(sb.stop)
-    t0 = time.time()
     sb.start(timeout=90)
     try:
         made = scenarios.seed(sb, SCENARIO)
@@ -99,7 +98,6 @@ def fleet():
                 "whats_new_seen": seen_floor(version),
             },
         )
-        sb.booted_in = time.time() - t0
         yield sb
     finally:
         try:
@@ -108,6 +106,8 @@ def fleet():
         except OSError:
             pass
         sb.stop()
+        # The sandbox removes its scratch home; its run folder (a lock) is ours.
+        shutil.rmtree(run_dir, ignore_errors=True)
 
 
 @pytest.fixture
