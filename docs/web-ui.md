@@ -228,7 +228,7 @@ MindFlock eases it by itself, gentlest first (Settings › Your computers ›
 
 Open `/m` on your phone (Settings › Your phone shows a code to scan). Home
 shows how many sessions need you, with **Go through them**, then Working,
-Waiting to start and Quiet. The box at the bottom works like the top box. A
+Waits and Quiet. The box at the bottom works like the top box. A
 session opens on its **Terminal**; **Reader** shows the conversation as text;
 **Shell** and **Diff** are there too. The phone's ⋯ › Experimental ›
 **Classic layout** brings back the 0.24 page.
@@ -2032,7 +2032,7 @@ painted red.
 | Ready to check | neutral | nobody | no | **Ready to check** — finished, with an open check card (`ready_to_check`) |
 | Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Overview's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
 | Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
-| Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
+| Waits · account limit | blue | nobody | no | **Waits · account limit, resumes HH:MM** when the window is known |
 | Offline | red | you | yes | **Agent closed** — the chip is a **↻ Restart** button |
 | Verifying | violet, pulsing | the agent | no | **Verifying** — its own agent is checking its work; the tooltip says how far (*Checking its work: 3 of 5 steps done*) |
 | Needs you (verify) | gold | you | yes | **Confirm verified** — the agent did its steps and a person's are left; the tooltip lists them. **Verify failed** / **Verify blocked** in red, the tooltip listing what failed or why. The chip opens the session's Agent tab, whose [verify row](#verify) has the buttons |
@@ -2040,7 +2040,7 @@ painted red.
 
 Precedence: a missing folder (**Missing**) and a paused session (**Paused**)
 first, then a provisioning one (**Starting**), then a sleeping one
-(**Sleeping**, grey: its agent was stopped on purpose to free memory, so its
+(**Asleep**, grey: its agent was stopped on purpose to free memory, so its
 `offline` reading is not Offline) — none waits on anyone; then a
 failed setup (prompts are held whatever the agent is doing); then the live
 activity (`clarify` → Question, then **Verifying** in place of `working` or
@@ -2164,7 +2164,7 @@ server too.
 **After the computer was off, sessions are asleep; after a crash, offline
 until you start them.** By default a session whose agent went down with the
 computer (no exit marker or a hang-up, and memory read fine until the end)
-comes back **Sleeping** — *Asleep since 08:59 — the computer was turned off or
+comes back **Asleep** — *Asleep since 08:59 — the computer was turned off or
 restarted* — and wakes, resuming its conversation, when you open it or send it
 something; nothing else starts it, and it rings no bell. One that was cut off
 mid-task is asked to continue where it left off when it wakes. A session whose
@@ -2173,7 +2173,7 @@ memory in distress — is held offline (above), so a crash can't refill the
 memory that just ran out; one notification says how many (*N sessions stayed
 offline after the restart — press Start on the ones you need.*). Opening a
 grid of sleepers wakes them one at a time as memory allows: a pane whose turn
-has not come says **Waiting for memory** with **Start anyway**. Settings →
+has not come says **Waits · memory** with **Start anyway**. Settings →
 General → **Bring agents back by themselves after a shutdown or crash**
 (`general.revive_on_start`, **off by default**)
 opts in to the old behaviour: once the server has booted (past its 30 s quiet
@@ -2194,7 +2194,7 @@ with nothing queued or waiting for it for `general.sleep_idle_minutes` (45 by
 default; 5 while memory is low) is put to sleep: its CLI and MCP servers stop,
 giving back the ~0.8 GB an open window holds, and the session, worktree and
 conversation stay (see [session-engine.md](session-engine.md#sleeping-agents)).
-The row reads **Sleeping**: a muted dot and a quiet chip whose **Wake** action
+The row reads **Asleep**: a muted dot and a quiet chip whose **Wake** action
 appears on hover (`POST /api/instances/{title}/wake`; it toasts *Waking
 <name>…*). Its tooltip says since when, why (idle, or memory was low) and
 roughly how much memory it gave back. A sleeping row is not Offline: it is
@@ -10521,7 +10521,7 @@ labels above the inputs.
   relaunches, in the background after it boots, every session whose agent was
   running when it went down (see [One session state](#one-session-state)),
   and an agent the system killed for memory once memory recovers. Off (the
-  default) brings them back **Sleeping** after a plain shutdown (opening one
+  default) brings them back **Asleep** after a plain shutdown (opening one
   wakes it) and holds them **Agent closed** after a crash until you press
   **Start**.
 - **Agent orchestration → Close finished sub-sessions automatically**
@@ -10539,7 +10539,7 @@ labels above the inputs.
   **45** when empty, **0 = never**) — how long an agent must have sat idle,
   its turn over, unwatched and with nothing waiting for it, before its CLI and
   MCP servers are stopped to free their memory (the row then reads
-  **Sleeping**; opening it or sending it anything wakes it). While memory is
+  **Asleep**; opening it or sending it anything wakes it). While memory is
   low, 5 minutes (never longer than the value set). Per computer: never synced.
 - **General → Take a break** (`mf_break_on` / `mf_break_every`, **off by
   default**) — one switch whose whole description is the sentence it configures:
@@ -11994,7 +11994,7 @@ layout below; the session screen, the sheets and ⋯ are the Flock layout's.
   ("First: docs-refresh: …") and **Go through them**. The pill, the block and
   the session screen's back badge print that one count and nothing the page
   counts itself; until the server has answered they show no number.
-- **Working**, **Waiting to start**, **Quiet**: rows like the desktop
+- **Working**, **Waits**, **Quiet**: rows like the desktop
   sidebar's, the status icon on the left, the name, the route dots on the
   right, line 2 the task. A row shows no state word and no running time: the
   word is the icon's label, and a long press opens the session's ⋯, whose
@@ -12518,7 +12518,7 @@ plan, a card under the header lists the plan and offers **Go** and **Go — only
 the planned files** (the Map's own `code-map/live` and `code-map/go`). The words and tones are the rail's one
 state table ([One session state](#one-session-state)) copied into
 `mobile.js` `SESSION_STATES`: *Starting*, *Working*, *Question* / *Pre-commit
-failed* / *Checks failing* / *Setup failed*, *Idle*, *Waiting on limit*
+failed* / *Checks failing* / *Setup failed*, *Idle*, *Waits · account limit*
 (*, resumes HH:MM*), *Offline*, plus *Paused*, *Missing* and *Sleeping* (with
 a **Wake** action in its sheet) outside the table, and Verify's *Verifying* /
 *Confirm verified* / *Verify failed* / *Verify blocked* / *Verified*;

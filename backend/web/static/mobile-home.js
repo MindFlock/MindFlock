@@ -530,7 +530,7 @@ var MindFlockHome = (function () {
     // With them, the starts waiting to hear from another computer whether it
     // began them (mobile-work.js): each opens to its Start it here.
     var N0 = work();
-    group(list, "Waiting to start", waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);
+    group(list, "Waits" /*w:state.waiting*/, waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);
     group(list, "Quiet", quiet);
     // T-092: Notices (a session that moved to another computer, sessions that
     // continued on another account), mobile-work.js's group.

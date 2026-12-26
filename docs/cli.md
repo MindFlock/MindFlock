@@ -1119,7 +1119,7 @@ confirm (under `new`); `resume --start-anyway` starts them regardless.
 **Sleep** frees an idle agent's memory now: `sleep` calls `POST
 /api/instances/{title}/sleep`, which stops the agent CLI and its MCP servers
 and keeps the session, worktree and conversation — the row reads
-**Sleeping** ([session-engine.md](session-engine.md#sleeping-agents)). It is
+**Asleep** ([session-engine.md](session-engine.md#sleeping-agents)). It is
 refused (stderr, exit 1, the other titles still run) while the agent is
 mid-turn or on a dialog, runs a background job, has something queued or a
 message waiting, belongs to a busy team run or family, can't resume, or has a

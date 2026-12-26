@@ -150,8 +150,8 @@ export function askWordKey(inst: AskingRow | null | undefined): "permission" | "
 }
 
 /** Which word of the table a session's state is, or null when it is one of
- * the rarer states that keep their own words (Starting, Waiting on limit,
- * Sleeping, Setup failed, Verify failed…). */
+ * the rarer states that keep their own words (Starting, Waits · account limit,
+ * Asleep, Setup failed, Verify failed…). */
 export function stateWordKey(ss: Pick<SessionState, "state" | "reason" | "end"> & { label?: string }, inst?: AskingRow | null): StateWordKey | null {
   if (ss.state === "needs_you") {
     switch (ss.reason) {
@@ -216,8 +216,9 @@ export function chipSaidWords(
   else if (key === "offline") out.push("offline");
   else if (key === "permission" || key === "question") out.push("needs you", "needs your answer", "question");
   if (ss.state === "limit") out.push("usage limit — waiting", "usage limit", "waiting on limit");
-  if (ss.waiting || (ss.state === "starting" && /^waiting\b/i.test(ss.label))) out.push("waiting");
-  if (/^sleeping$/i.test(ss.label)) out.push("sleeping");
+  // The table's Waits and Asleep, and the words a row said before them.
+  if (ss.waiting || (ss.state === "starting" && /^(waiting|waits)\b/i.test(ss.label))) out.push("waiting", "waits");
+  if (/^(sleeping|asleep)$/i.test(ss.label)) out.push("sleeping", "asleep");
   return out.filter(Boolean);
 }
 

@@ -13,6 +13,8 @@
  *   stateWord("offline")   // "Agent closed": the tooltip, aria and phone word
  *   stateCli("offline")    // "closed": the CLI's STATE column and --json
  *   actionWord("run-again") // "Run it again"
+ *   waitWord("limit")      // "Waits · account limit"
+ *   pressureWord("memory") // "Memory tight"
  */
 
 import TABLE from "./words.json";
@@ -44,6 +46,14 @@ export type ActionId =
 
 /** A group of Needs you (SPEC §6.4, §17.1). */
 export type GroupId = "waiting" | "stopped" | "check" | "yours";
+
+/** Why a session waits (SPEC §17.1 `waiting`): its word is the state's word,
+ * then the reason, "Waits · account limit". Short enough for a Canvas lane
+ * head and a rail chip. */
+export type WaitId = "limit" | "memory" | "slot" | "warming" | "spacing" | "queue" | "turn" | "drive";
+
+/** A computer that runs short (SPEC §13.1, OD-63): one name per kind. */
+export type PressureId = "memory" | "cpu";
 
 /** The status icons a state draws (icons/names `StateIconName`). */
 export type StateIcon = "st-working" | "st-asks" | "st-review" | "st-paused" | "st-failed" | "st-offline" | "st-waiting" | "st-idle" | "st-landed";
@@ -82,6 +92,22 @@ export interface GroupEntry {
   band: string;
 }
 
+export interface WaitEntry {
+  id: WaitId;
+  /** The reason after the state's word: "account limit". */
+  why: string;
+  means: string;
+}
+
+export interface PressureEntry {
+  id: PressureId;
+  /** The bottom bar's, the rail's and the corner card's word: "Memory tight". */
+  word: string;
+  /** In a sentence or a list: "memory tight". */
+  short: string;
+  means: string;
+}
+
 export interface BannedWord {
   not: string;
   say: string;
@@ -97,10 +123,24 @@ export const STATES = byId(TABLE.states as StateEntry[]) as Readonly<Record<Stat
 export const ACTIONS = byId(TABLE.actions as ActionEntry[]) as Readonly<Record<ActionId, ActionEntry>>;
 export const GROUPS = byId(TABLE.groups as GroupEntry[]) as Readonly<Record<GroupId, GroupEntry>>;
 export const BANNED: readonly BannedWord[] = TABLE.banned;
+export const WAITS = byId(TABLE.waits as WaitEntry[]) as Readonly<Record<WaitId, WaitEntry>>;
+export const PRESSURE = byId(TABLE.pressure as PressureEntry[]) as Readonly<Record<PressureId, PressureEntry>>;
 
 /** The state's word on the web and the phone ("Agent closed"). */
 export function stateWord(id: StateId): string {
   return STATES[id].word;
+}
+
+/** The word of a session that waits, with why: "Waits · account limit". The
+ * state's word always comes first, so a chip, a lane head and the phone
+ * read the same state (round 9 judge, finding 4). */
+export function waitWord(id: WaitId): string {
+  return STATES.waiting.word + " · " + WAITS[id].why;
+}
+
+/** The word of a computer that runs short: "Memory tight", "CPU busy". */
+export function pressureWord(id: PressureId): string {
+  return PRESSURE[id].word;
 }
 
 /** The state's word in the CLI ("closed"). */

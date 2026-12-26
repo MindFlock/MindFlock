@@ -1174,11 +1174,11 @@
   //                         Checks failing · Setup failed
   //   idle       neutral    Idle
   //   idle       writing    Writing… (a prompt typed and left unsent, `draft`)
-  //   limit      waiting    Waiting on limit[, resumes HH:MM]
+  //   limit      waiting    Waits · account limit[, resumes HH:MM]
   //   offline    broken     Agent closed (actions: Restart)
   //
   // Three rows sit outside the table, as on the rail: "Paused", "Missing" and
-  // "Sleeping" (an agent stopped on purpose, idle, to free memory — opening
+  // the table's "Asleep" (an agent stopped on purpose, idle, to free memory — opening
   // it or sending it anything wakes it) — none is a state of a running AGENT. No debounce here: the phone reads one
   // 4s poll, not the desktop's event stream.
   var SESSION_STATES = {
@@ -1186,7 +1186,7 @@
     working:   { tone: "working",   label: "Working" /*w:state.working*/ },
     needs_you: { tone: "attention", label: "Asks you" /*w:state.asks*/ },
     idle:      { tone: "neutral",   label: "Idle" /*w:state.idle*/ },
-    limit:     { tone: "waiting",   label: "Waiting on limit" },
+    limit:     { tone: "waiting",   label: "Waits · account limit" /*w:wait.limit*/ },
     offline:   { tone: "broken",    label: "Agent closed" /*w:state.offline*/ },
   };
   var REASON_LABEL = {
@@ -1339,6 +1339,25 @@
     return !!fl && !!fl.id && fl.state === "halted";
   }
 
+  // Why an automatic start waits (backend core/launch_gate.py `why`), in the
+  // desktop's words (lib/waitWhy waitChip): the table's state word first,
+  // then why. An older server sends no why: memory, as there.
+  var WAIT_CHIP = {
+    memory: "Waits · memory" /*w:wait.memory*/,
+    warming: "Waits · agents starting" /*w:wait.warming*/,
+    spacing: "Waits · a few seconds" /*w:wait.spacing*/,
+    cap: "Waits · free slot" /*w:wait.slot*/,
+    queue: "Waits · in line" /*w:wait.queue*/,
+    restart: "Waits · in line" /*w:wait.queue*/,
+    drive: "Waits · the drive" /*w:wait.drive*/,
+  };
+  function waitChip(w) {
+    var why = w && WAIT_CHIP[w.why] ? w.why : "memory";
+    var ahead = Math.max(0, (Number(w && w.position) || 1) - 1);
+    if (why === "queue" && ahead) return "Waits" /*w:state.waiting*/ + " · " + ahead + " ahead";
+    return WAIT_CHIP[why];
+  }
+
   function sessionState(inst) {
     if (inst.workspace_missing)
       return st("offline", { label: "Missing", hint: "Workspace directory no longer exists — delete this session" });
@@ -1346,11 +1365,13 @@
       return st("idle", { label: "Paused", tone: "muted", hint: "Session paused" });
     // Its automatic start waits in the launch gate's queue (backend
     // core/launch_gate.py): it starts by itself once memory allows.
-    if (inst.waiting_for_memory)
-      return st("starting", { label: "Waiting for memory", tone: "muted",
-                              hint: "Waiting for memory" +
+    if (inst.waiting_for_memory) {
+      var wchip = waitChip(inst.waiting_for_memory);
+      return st("starting", { label: wchip, tone: "muted",
+                              hint: wchip +
                                 (inst.waiting_for_memory.reason ? " — " + inst.waiting_for_memory.reason : "") +
-                                ". It starts by itself once there is room." });
+                                ". It starts by itself when its turn comes." });
+    }
     if (inst.pending || inst.status === "loading")
       return st("starting", { hint: "Provisioning workspace" });
     // Its agent could not START (backend core/start_guard; the rail's
@@ -1368,7 +1389,7 @@
       return st("starting", { label: "Trying again", tone: "muted", hint: ashint });
     }
     if (inst.sleeping)
-      return st("idle", { label: "Sleeping", tone: "muted",
+      return st("idle", { label: "Asleep" /*w:state.asleep*/, tone: "muted",
                           hint: (inst.sleeping.reason === "shutdown"
                                   ? "Asleep since the computer was turned off"
                                   : "Asleep to free memory") +
@@ -4976,7 +4997,7 @@
     var name = inst ? rowName(inst) : (r.name || "It");
     if (!inst) return { ok: false, msg: "Couldn't " + w.verb + " " + name + ": it is no longer open." };
     if (inst.waiting_for_memory)
-      return { ok: true, msg: "Waiting for memory: " + name + " starts by itself once there is room." };
+      return { ok: true, msg: waitChip(inst.waiting_for_memory) + ": " + name + " starts by itself when its turn comes." };
     var down = inst.activity === "offline" || !!inst.sleeping || inst.status === "loading";
     if (!down) {
       var msg = w.did + " " + name + ". " + w.back + (inst.activity === "working" ? " and working" : "");

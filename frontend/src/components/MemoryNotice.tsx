@@ -20,6 +20,7 @@ import { MemoryPopAt } from "./usage/OverallMemory";
 import type { MemoryReading, SlotJob, SlotsReading } from "../api/types";
 import { FREE_MEMORY_HINT, SLOW_SESSIONS_LINE } from "../lib/memorySlow";
 import { Icon } from "../icons";
+import { pressureWord } from "../words";
 
 const GB = 1024 ** 3;
 const RANK: Record<string, number> = { ok: 0, unknown: 0, low: 1, critical: 2 };
@@ -79,6 +80,15 @@ export function windowsDetail(m: MemoryReading): string {
   return bits.join(" · ");
 }
 
+/** The card's head: the one name of this state (words.json `pressure`,
+ * OD-63), the same as the sidebar's bar and the bottom bar's item; "Memory
+ * tight" was also "Memory is running low" and "Memory low" before.
+ * Exported for tests. */
+export function memoryHead(windows: boolean): string {
+  // Critical is the card's red and its "Agents may be killed soon." line.
+  return pressureWord("memory") + (windows ? " on Windows" : "");
+}
+
 /** Who a slot job is: its session, else its folder, else its pid. */
 function jobName(j: SlotJob): string {
   if (j.session) return j.session;
@@ -126,7 +136,7 @@ export function MemoryNotice() {
   return (
     <div id="memory-notice" role="status" className={critical ? "critical" : ""}>
       <div className="mn-head">
-        <Icon name="st-failed" size={14} /> {windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")}
+        <Icon name="st-failed" size={14} /> {memoryHead(windows)}
       </div>
       <div className="mn-detail">{windows ? windowsDetail(data) : memoryDetail(data)}</div>
       {reason && <div className="mn-detail mn-why">{reason}</div>}

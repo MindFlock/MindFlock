@@ -538,8 +538,9 @@ def test_the_home_leads_with_what_needs_you_then_working_and_quiet():
         "First: docs-refresh: Rewrote the getting-started guide",
         "Go through them",
     ]
-    # Working, Waiting to start, Quiet: the one that needs you is in the block.
-    assert got["heads"] == ["Working", "Waiting to start", "Quiet"]
+    # Working, Waits, Quiet: the one that needs you is in the block. The
+    # table's words (judge finding 4: it said "Waiting to start").
+    assert got["heads"] == ["Working", "Waits", "Quiet"]
     assert [r["title"] for r in got["rows"]] == [
         "api-auth",
         "usage",

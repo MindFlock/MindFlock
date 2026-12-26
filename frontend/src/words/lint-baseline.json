@@ -1,7 +1,11 @@
 {
   "about": "Strays that were in the tree when the table landed (T-171), counted per file. A file may hold this many and no more; move them to the table, then run scripts/check_words.py --update-baseline to shrink this list.",
   "counts": {
+    "backend/web/static/mobile-work.js": {
+      "form:Waiting=waiting": 1
+    },
     "backend/web/static/mobile.js": {
+      "form:Waiting=waiting": 1,
       "not:waiting for you": 1,
       "state:Paused": 1,
       "state:Working": 2
@@ -34,16 +38,23 @@
     "frontend/src/components/decisions/DecisionCard.tsx": {
       "state:Failed": 1
     },
+    "frontend/src/components/devices/MoveToMenu.tsx": {
+      "form:Waiting=waiting": 1
+    },
     "frontend/src/components/dialogs/RedZonesDialog.tsx": {
       "not:the Map": 1
     },
     "frontend/src/components/dialogs/TemplatesDialog.tsx": {
       "state:Paused": 1
     },
+    "frontend/src/components/dialogs/newSession/FooterActions.tsx": {
+      "form:Waiting=waiting": 1
+    },
     "frontend/src/components/dialogs/newSession/PromptFold.tsx": {
       "not:the Map": 1
     },
     "frontend/src/components/dialogs/verify.ts": {
+      "form:Waiting=waiting": 1,
       "state:Failed": 1
     },
     "frontend/src/components/flights/BehaviorsBoard.tsx": {
@@ -51,9 +62,6 @@
     },
     "frontend/src/components/flights/FlightStrip.tsx": {
       "state:Paused": 1
-    },
-    "frontend/src/components/flights/SkyChain.tsx": {
-      "state:Asleep": 1
     },
     "frontend/src/components/flights/StopDialog.tsx": {
       "state:Failed": 1
@@ -75,8 +83,14 @@
     "frontend/src/components/grid/PausedBody.tsx": {
       "state:Paused": 1
     },
+    "frontend/src/components/grid/ThreadTab.tsx": {
+      "form:Waiting=waiting": 1
+    },
     "frontend/src/components/grid/codemap/BirdIndex.tsx": {
       "state:Working": 1
+    },
+    "frontend/src/components/ideas/ideaWords.ts": {
+      "form:Waiting=waiting": 1
     },
     "frontend/src/components/intake/vocab.ts": {
       "not:Intake": 1
@@ -107,19 +121,33 @@
       "not:Mem": 1
     },
     "frontend/src/components/settings/screens/TailscaleCard.tsx": {
+      "form:Waiting=waiting": 1,
       "not:This device": 1
+    },
+    "frontend/src/components/settings/screens/accounts/AddAccount.tsx": {
+      "form:Waiting=waiting": 1
+    },
+    "frontend/src/components/settings/screens/accounts/remoteSignInModel.ts": {
+      "form:Waiting=waiting": 1
     },
     "frontend/src/components/settings/screens/peer/GuestLinks.tsx": {
       "not:Kill": 2
     },
+    "frontend/src/components/setup/SetupApproval.tsx": {
+      "form:Waiting=waiting": 2
+    },
     "frontend/src/components/sidebar/SidebarHead.tsx": {
       "state:Working": 1
+    },
+    "frontend/src/components/sidebar/UnsettledStarts.tsx": {
+      "form:Waiting=waiting": 1
     },
     "frontend/src/components/tidy/TidyView.tsx": {
       "state:Asleep": 1,
       "state:Idle": 1
     },
     "frontend/src/components/todo/BlockingRow.tsx": {
+      "form:Waiting=waiting": 3,
       "not:Halted": 1
     },
     "frontend/src/components/todo/TodoDialog.tsx": {
@@ -134,9 +162,16 @@
     "frontend/src/components/usage/memoryModel.ts": {
       "not:Mem": 1
     },
+    "frontend/src/icons/names.ts": {
+      "form:Waiting=waiting": 1
+    },
     "frontend/src/lib/decisions.ts": {
+      "form:Waiting=waiting": 1,
       "not:Ready to check": 1,
       "state:Agent closed": 1
+    },
+    "frontend/src/lib/fleet.ts": {
+      "form:Waiting=waiting": 1
     },
     "frontend/src/lib/flightDiagram.ts": {
       "not:Halted": 1,
@@ -145,6 +180,9 @@
     },
     "frontend/src/lib/groundedLines.ts": {
       "state:Paused": 1
+    },
+    "frontend/src/lib/joinFlock.ts": {
+      "form:Waiting=waiting": 1
     },
     "frontend/src/lib/lineTime.ts": {
       "not:Halted": 1
@@ -160,6 +198,9 @@
     "frontend/src/lib/quietNews.ts": {
       "not:Move it back": 1
     },
+    "frontend/src/lib/railChip.ts": {
+      "form:Waiting=waiting": 1
+    },
     "frontend/src/lib/renameSession.ts": {
       "not:the Overview": 2
     },
@@ -172,6 +213,9 @@
       "state:Asleep": 1,
       "state:Paused": 1
     },
+    "frontend/src/lib/splitRun.ts": {
+      "form:Waiting=waiting": 2
+    },
     "frontend/src/lib/stage.ts": {
       "state:Paused": 1
     },
@@ -180,6 +224,7 @@
       "state:Waits": 1
     },
     "frontend/src/lib/tileState.ts": {
+      "form:Waiting=waiting": 2,
       "state:Asleep": 1,
       "state:Failed": 2,
       "state:Moving": 2,

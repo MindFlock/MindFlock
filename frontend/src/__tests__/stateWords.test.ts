@@ -73,7 +73,7 @@ describe("the words table", () => {
       label: "Setup failed",
       tone: "attention",
     });
-    expect(chipOf({ state: "limit", label: "Waiting on limit", tone: "waiting" })).toMatchObject({ key: null, tone: "quiet" });
+    expect(chipOf({ state: "limit", label: "Waits · account limit", tone: "waiting" })).toMatchObject({ key: null, tone: "quiet" });
     expect(chipOf({ state: "idle", label: "Stopped by you", tone: "neutral", end: "stopped" })).toMatchObject({ key: null });
   });
 });
@@ -133,7 +133,7 @@ describe("a sub-line never repeats the chip's state (withoutChipWords)", () => {
     expect(withoutChipWords("working · 32m", working)).toBe("32m");
     expect(withoutChipWords("→ PR · working 12m", working)).toBe("→ PR · 12m");
     expect(withoutChipWords("↳ api · working · 6m", working)).toBe("↳ api · 6m");
-    const held = chipSaidWords({ state: "starting", label: "Waiting for memory", tone: "muted", waiting: true }, "Waiting for memory");
+    const held = chipSaidWords({ state: "starting", label: "Waits · memory", tone: "muted", waiting: true }, "Waits · memory");
     expect(withoutChipWords("New worker · waiting 3m · 2nd in line", held)).toBe("New worker · 3m · 2nd in line");
   });
 
@@ -143,14 +143,14 @@ describe("a sub-line never repeats the chip's state (withoutChipWords)", () => {
     expect(withoutChipWords("✗ blocked", idle)).toBe("✗ blocked");
     // Different state words from the chip's stay whole.
     expect(withoutChipWords("working · 32m", idle)).toBe("working · 32m");
-    const held = chipSaidWords({ state: "starting", label: "Waiting", tone: "muted" }, "Waiting");
+    const held = chipSaidWords({ state: "starting", label: "Waits · its turn", tone: "muted" }, "Waits · its turn");
     expect(withoutChipWords("waiting · 2 workers before it", held)).toBe("2 workers before it");
   });
 
   it("nothing left → empty, so the row draws no sub-line", () => {
     expect(withoutChipWords("? needs you · question", asks)).toBe("");
     expect(withoutChipWords("working", working)).toBe("");
-    const lim = chipSaidWords({ state: "limit", label: "Waiting on limit", tone: "waiting" }, "Waiting on limit");
+    const lim = chipSaidWords({ state: "limit", label: "Waits · account limit", tone: "waiting" }, "Waits · account limit");
     expect(withoutChipWords("usage limit — waiting", lim)).toBe("");
   });
 

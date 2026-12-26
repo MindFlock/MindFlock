@@ -11,7 +11,11 @@ import { Icon } from "../../../../icons";
 import { BarButton } from "../../BarItem";
 import { registerBarItem, type BarPopoverProps } from "../../registry";
 import { fleetCounts, fleetItemText, fleetItemTitle, fleetStateRows, type FleetCounts } from "./fleetItemModel";
+import { stateWord } from "../../../../words";
 import "./fleet.css";
+
+/** The head of the starts that wait: the table's word first. */
+const WAITS_TO_START = stateWord("waiting") + " to start";
 
 export const FLEET_ITEM_ID = "bottom.fleet";
 
@@ -45,8 +49,8 @@ export function FleetPopoverBody({ counts, close }: { counts: FleetCounts; close
         ))}
       </ul>
       {counts.waiting.length > 0 && (
-        <section className="mf-agents-wait" aria-label="Waiting to start">
-          <div className="mf-agents-head">Waiting to start</div>
+        <section className="mf-agents-wait" aria-label={WAITS_TO_START}>
+          <div className="mf-agents-head">{WAITS_TO_START}</div>
           <ul>
             {counts.waiting.map((w) => (
               <li key={w.kind + ":" + (w.title || w.name)} data-kind={w.kind}>

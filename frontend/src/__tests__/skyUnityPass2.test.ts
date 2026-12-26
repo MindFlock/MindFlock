@@ -29,7 +29,7 @@ describe("M8: the agent tile names the step it is on", () => {
     expect(agentStep(row({ activity: "working" }))).toBe("Working");
     expect(agentStep(row({ activity: "clarify" }), null, "Asks you")).toBe("Asks you");
     expect(agentStep(row({ activity: "clarify" }), null, "Asks you")).toBe("Asks you");
-    expect(agentStep(row({ activity: "limit" }))).toBe("At its usage limit");
+    expect(agentStep(row({ activity: "limit" }))).toBe("Waits · account limit");
     expect(agentStep(row({ activity: "offline" }))).toBe("Agent closed");
     expect(agentStep(row({ sleeping: { since: 1, reason: "idle" } as Instance["sleeping"] }))).toBe("Asleep");
     expect(agentStep(row({ activity: "idle" }))).toBe("Idle");

@@ -89,7 +89,7 @@ describe("the launch gate's drive wait", () => {
   it("is a why of its own, with words everywhere, and never says memory", () => {
     expect(WAIT_WHYS).toContain("drive");
     expect(aboutMemory("drive")).toBe(false);
-    expect(waitChip("drive")).toBe("Waiting for the drive");
+    expect(waitChip("drive")).toBe("Waits · the drive");
     for (const words of [waitClears("drive"), holdHead("drive"), runWaitLine("drive"), gaugeOkWords("drive"), runWaitBadge("drive").title]) {
       expect(words).toBeTruthy();
       expect(words.toLowerCase()).not.toContain("memory");

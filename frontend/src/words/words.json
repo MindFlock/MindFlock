@@ -7,9 +7,9 @@
     { "id": "review", "word": "Review it", "cli": "review", "icon": "st-review", "group": "check", "means": "it finished and there is work to check" },
     { "id": "failed", "word": "Failed", "cli": "failed", "icon": "st-failed", "group": "stopped", "means": "a stop failed and it will not go on by itself" },
     { "id": "offline", "word": "Agent closed", "cli": "closed", "icon": "st-offline", "group": "stopped", "means": "the agent process ended; it will not start by itself" },
-    { "id": "waiting", "word": "Waits", "cli": "waits", "icon": "st-waiting", "group": null, "means": "it will start or go on by itself (account reset, memory, its turn)" },
+    { "id": "waiting", "word": "Waits", "cli": "waits", "icon": "st-waiting", "group": null, "means": "it will start or go on by itself (account reset, memory, its turn)", "handwritten": ["Waiting"] },
     { "id": "idle", "word": "Idle", "cli": "idle", "icon": "st-idle", "group": null, "means": "nothing to do; your turn if you want one" },
-    { "id": "asleep", "word": "Asleep", "cli": "asleep", "icon": "st-waiting", "group": null, "means": "idle and put to sleep; wakes on your next message" },
+    { "id": "asleep", "word": "Asleep", "cli": "asleep", "icon": "st-waiting", "group": null, "means": "idle and put to sleep; wakes on your next message", "handwritten": ["Sleeping"] },
     { "id": "landed", "word": "Landed", "cli": "landed", "icon": "st-landed", "group": null, "means": "its work is merged or closed out" },
     { "id": "moving", "word": "Moving", "cli": "moving", "icon": "st-waiting", "group": null, "means": "on its way to another computer" }
   ],
@@ -18,6 +18,20 @@
     { "id": "stopped", "word": "Stopped or failing", "short": "stopped", "band": "trouble" },
     { "id": "check", "word": "To check", "short": "to check", "band": "to_check" },
     { "id": "yours", "word": "From your list", "short": "from your list", "band": "yours" }
+  ],
+  "waits": [
+    { "id": "limit", "why": "account limit", "means": "its account hit its usage limit; it goes on when the window resets" },
+    { "id": "memory", "why": "memory", "means": "its start waits until this computer has memory for one more agent" },
+    { "id": "slot", "why": "free slot", "means": "the agent limit is reached; it starts when a running agent finishes or sleeps" },
+    { "id": "warming", "why": "agents starting", "means": "other agents are still starting; it starts once they settle" },
+    { "id": "spacing", "why": "a few seconds", "means": "automatic starts are spaced out; it starts in a few seconds" },
+    { "id": "queue", "why": "in line", "means": "it starts after the ones ahead of it" },
+    { "id": "turn", "why": "its turn", "means": "a worker that starts when the workers before it finish" },
+    { "id": "drive", "why": "the drive", "means": "a drive agents read at start isn't answering; it starts once it does" }
+  ],
+  "pressure": [
+    { "id": "memory", "word": "Memory tight", "short": "memory tight", "means": "this computer runs short of memory: new starts wait, idle sessions sleep, some move" },
+    { "id": "cpu", "word": "CPU busy", "short": "CPU busy", "means": "this computer runs short of CPU: new starts wait, some sessions move" }
   ],
   "actions": [
     { "id": "new", "word": "New", "key": "Alt+N", "consequence": "Starts a session on its own branch", "cli": "mindflock new [--from FILE]", "note": "one line of FILE per session" },

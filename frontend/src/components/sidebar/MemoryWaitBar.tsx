@@ -22,7 +22,7 @@ export function MemoryWaitBar() {
   const tip =
     (reason ? reason + "\n" : "") +
     (next ? "Next: " + displayName(next.title) + ". " + waitClears(why) + ". " : "") +
-    "Waiting agents start one at a time.";
+    "They start one at a time.";
   return (
     <div id="memory-wait-bar" role="status" aria-label="Agents waiting to start">
       <span className="mw-text" title={tip}>

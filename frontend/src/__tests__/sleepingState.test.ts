@@ -97,7 +97,7 @@ const chip = (html: string) => /<(span|button)[^>]*class="stagechip ([^"]*)"[^>]
 describe("deriveSessionState — a sleeping agent", () => {
   it("is Sleeping: calm, not in the bell, no Restart — though its activity reads offline", () => {
     const ss = deriveSessionState(row({ activity: "offline", sleeping: asleep }), { now: NOW, activity: "offline" });
-    expect(ss.label).toBe("Sleeping");
+    expect(ss.label).toBe("Asleep");
     expect(ss.state).toBe("idle");
     expect(ss.tone).toBe("muted");
     expect(ss.inBell).toBe(false);
@@ -122,7 +122,7 @@ describe("deriveSessionState — a sleeping agent", () => {
   it("after a shutdown: says the computer was off, and whether it will be asked to continue", () => {
     const off = { since: NOW / 1000 - 120, reason: "shutdown", freed_mb: 0 };
     const ss = deriveSessionState(row({ activity: "offline", sleeping: off }), { now: NOW });
-    expect(ss.label).toBe("Sleeping");
+    expect(ss.label).toBe("Asleep");
     expect(ss.inBell).toBe(false);
     expect(ss.restartable).toBe(false);
     expect(ss.hint).toContain("the computer was turned off or restarted");
@@ -140,7 +140,7 @@ describe("deriveSessionState — a sleeping agent", () => {
 
   it("the chip keeps its own word, not the ship stage", () => {
     const c = chipState(row({ activity: "offline", stage: "committed", sleeping: asleep }));
-    expect(c.label).toBe("Sleeping");
+    expect(c.label).toBe("Asleep");
     expect(c.cls).toContain("s-sleeping");
     expect(c.cls).toContain("tone-muted");
   });
@@ -156,7 +156,7 @@ describe("the rail row", () => {
     const c = chip(html)!;
     expect(c[1]).toBe("button");
     expect(c[2]).toContain("chip-wake");
-    expect(c[3]).toContain("Sleeping");
+    expect(c[3]).toContain("Asleep");
     expect(c[3]).toContain("Wake");
     expect(c[3]).not.toContain("Restart");
   });
@@ -263,9 +263,9 @@ describe("a waiting row", () => {
     const html = render(row({ waiting_for_memory: w }));
     expect(html).toContain("waitmem-line");
     expect(html).toContain("Restart · waiting 3m · 2nd in line");
-    expect(html).toContain("Waiting for a free agent slot");
+    expect(html).toContain("Waits · free slot");
     expect(html).toContain("Start anyway");
     expect(html).toContain("Stop waiting");
-    expect(html).not.toMatch(/Waiting for memory/);
+    expect(html).not.toMatch(/Waits · memory/);
   });
 });

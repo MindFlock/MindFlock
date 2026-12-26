@@ -35,6 +35,7 @@ import { isLive, youItems, type Flight, type StepKindDef } from "../../lib/fligh
 import { verifyOf, verifyWord, type SessionTone } from "../../lib/sessionState";
 import { STATE_WORDS, toneOf } from "../../lib/stateWords";
 import { railChipWords } from "../../lib/railChip";
+import { stateWord, waitWord } from "../../words";
 import { stateChipClass } from "../ui/StateChip";
 import { behaviorSummary, nextNeedingYou, planForSession } from "../../lib/behaviors";
 import { findPlan, useBehaviorsFocus, type BehaviorsTarget } from "../../lib/behaviorsFocus";
@@ -171,14 +172,14 @@ export function agentStep(
   const working = main.find((n) => n.state === "current" && AGENT_STOP_ICONS.has(n.icon));
   if (working) return working.title;
   if (!row) return "Agent";
-  if (row.sleeping || row.status === "paused") return "Asleep";
+  if (row.sleeping || row.status === "paused") return stateWord("asleep");
   switch (row.activity) {
     case "working":
       return STATE_WORDS.working.label;
     case "clarify":
       return chip === STATE_WORDS.permission.label ? STATE_WORDS.permission.label : STATE_WORDS.question.label;
     case "limit":
-      return "At its usage limit";
+      return waitWord("limit");
     case "offline":
       return STATE_WORDS.offline.label;
     default:

@@ -2,7 +2,7 @@
  * asks first while memory is low (lib/memoryConfirm — the app's own dialog,
  * since Electron has no window.confirm), a session whose automatic start is
  * queued reads "Waiting for memory" with Start anyway, and the rail says
- * "Memory low — new agents wait" while the gate holds anything. */
+ * "Memory tight — new agents wait" while the gate holds anything. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -221,7 +221,7 @@ describe("Waiting for memory", () => {
       projected_level: "low",
       ...over,
     });
-    expect(holdingLine(g({}))).toBe("Memory low — new agents wait (2 waiting)");
+    expect(holdingLine(g({}))).toBe("Memory tight — new agents wait (2 waiting)");
     expect(holdingLine(g({ reason: "16 agents are running; automatic starts stop at 16 on this machine" }))).toBe(
       "Agent limit reached — new agents wait (2 waiting)"
     );
@@ -242,7 +242,7 @@ describe("Waiting for memory", () => {
       why,
       ...over,
     });
-    expect(holdingLine(g("memory"))).toBe("Memory low — new agents wait (1 waiting)");
+    expect(holdingLine(g("memory"))).toBe("Memory tight — new agents wait (1 waiting)");
     expect(holdingLine(g("warming"))).toBe("Agents still starting — new agents wait (1 waiting)");
     expect(holdingLine(g("cap"))).toBe("Agent limit reached — new agents wait (1 waiting)");
     expect(holdingLine(g("spacing"))).toBe("Starting agents one at a time (1 waiting)");
@@ -257,17 +257,17 @@ describe("Waiting for memory", () => {
     const now = 1_000_000 * 1000;
     const row = (over: Partial<LaunchWait>) =>
       deriveSessionState({ title: "w", status: "running", waiting_for_memory: wait({ since: 1_000_000 - 180, ...over }) } as Partial<Instance>, { now });
-    expect(row({ why: "memory" }).label).toBe("Waiting for memory");
-    expect(row({ why: "warming" }).label).toBe("Waiting — other agents are still starting");
-    expect(row({ why: "spacing" }).label).toBe("Starting shortly");
-    expect(row({ why: "cap" }).label).toBe("Waiting for a free agent slot");
-    expect(row({ why: "queue", position: 3 }).label).toBe("Queued — 2 ahead");
-    expect(row({ why: "restart" }).label).toBe("Queued");
+    expect(row({ why: "memory" }).label).toBe("Waits · memory");
+    expect(row({ why: "warming" }).label).toBe("Waits · agents starting");
+    expect(row({ why: "spacing" }).label).toBe("Waits · a few seconds");
+    expect(row({ why: "cap" }).label).toBe("Waits · free slot");
+    expect(row({ why: "queue", position: 3 }).label).toBe("Waits · 2 ahead");
+    expect(row({ why: "restart" }).label).toBe("Waits · in line");
     // An older server: no why, read from the reason.
     expect(row({ reason: "16 agents are running; automatic starts stop at 16 on this machine" }).label).toBe(
-      "Waiting for a free agent slot"
+      "Waits · free slot"
     );
-    expect(row({ reason: "the last agent started 4s ago; automatic starts are 20s apart" }).label).toBe("Starting shortly");
+    expect(row({ reason: "the last agent started 4s ago; automatic starts are 20s apart" }).label).toBe("Waits · a few seconds");
     const hint = row({ why: "cap", position: 2, reason: "" }).hint || "";
     expect(hint).toContain("New worker · waiting 3m · 2nd in line");
     expect(hint).not.toMatch(/memory/i);
