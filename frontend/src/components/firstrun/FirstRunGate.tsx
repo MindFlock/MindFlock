@@ -15,8 +15,9 @@
  * on the Canvas on for the new install (decision 15): an updater never sees
  * this card, so they keep their own setting. */
 
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
+import { usePagesChunk } from "../../lib/pagesChunk";
 import type { SetupStatus } from "../../api/types";
 import { takeFirstRunHandoff } from "../../lib/firstRunHandoff";
 import { useJoinHold } from "./JoinFlock";
@@ -27,9 +28,8 @@ import { useUi } from "../../state/store";
 import { settleWhatsNewForNewcomer } from "../onboarding/WelcomeTour";
 import { SETUP_KEY, useSetup } from "../setup/useSetup";
 
-/** The card itself loads on first open, with the other pages that do
- * (lazyPages.ts): an updater never sees it. */
-const FirstRun = lazy(() => import("../../lazyPages").then((m) => ({ default: m.FirstRun })));
+/* The card itself loads on first open, with the other pages that do
+ * (lazyPages.ts, lib/pagesChunk): an updater never fetches it. */
 
 /** The Canvas's flock key (state/store `skyBirds`). */
 const SKY_FLOCK_KEY = "mf_sky_flock";
@@ -146,10 +146,10 @@ export function FirstRunGate() {
     else if (handoff.step && handoff.step > stored) void saveFirstRun({ step: handoff.step });
   }, [open, handoff, stored, onClose]);
 
-  if (!open || !status?.first_run || handoff.skipped) return null;
-  return (
-    <Suspense fallback={null}>
-      <FirstRun initialStep={Math.max(status.first_run.step, handoff.step ?? 1)} onStep={onStep} onClose={onClose} />
-    </Suspense>
-  );
+  const showing = open && !!status?.first_run && !handoff.skipped;
+  const pages = usePagesChunk(showing);
+  if (!showing || !status?.first_run) return null;
+  if (!pages) return null; // the chunk is on its way (lib/pagesChunk)
+  const { FirstRun } = pages;
+  return <FirstRun initialStep={Math.max(status.first_run.step, handoff.step ?? 1)} onStep={onStep} onClose={onClose} />;
 }

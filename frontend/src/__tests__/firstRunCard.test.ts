@@ -179,9 +179,9 @@ describe("on first open, in the one lazy chunk", () => {
     expect(APP_SRC).toContain('import { FirstRunGate } from "./components/firstrun/FirstRunGate";');
     expect(APP_SRC).toContain("<FirstRunGate />");
     expect(APP_SRC).not.toMatch(/from "\.\/components\/firstrun\/FirstRun"/);
-    expect(GATE_SRC).toContain('lazy(() => import("../../lazyPages").then((m) => ({ default: m.FirstRun })))');
+    expect(GATE_SRC).toContain("const pages = usePagesChunk(showing);");
     expect(GATE_SRC).not.toMatch(/import FirstRun from/);
-    expect(GATE_SRC).toMatch(/<Suspense fallback=\{null\}>\s*<FirstRun /);
+    expect(GATE_SRC).toMatch(/const \{ FirstRun \} = pages;\s*return <FirstRun /);
     expect(LAZY_SRC).toContain('export { default as FirstRun } from "./components/firstrun/FirstRun";');
   });
 

@@ -38,6 +38,7 @@ import { DispatchPanel } from "./components/dispatch/Dispatch";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
 import { SettingsSlot } from "./components/settings/SettingsSlot";
+import { installPageWarming } from "./lib/pagesChunk";
 import { IncomingPage } from "./components/work/IncomingTab";
 import { CustomizeDialog } from "./components/customize/CustomizeDialog";
 import { PromptsDialog } from "./components/dialogs/PromptsDialog";
@@ -113,6 +114,9 @@ export default function App() {
   // welcome card (WelcomeTour) opens when the first-run card starts the first
   // session, and again only when asked (the palette, the ? sheet, Settings →
   // General → Help). Nothing else opens by itself (SPEC §10.3).
+  // The pages that load on first open start loading when the pointer or the
+  // keyboard reaches one of their doors (lib/pagesChunk).
+  useEffect(installPageWarming, []);
   // Seed the server's alias mirror once per load: renames made before the
   // mirror existed live only in this browser's localStorage, and ntfy pushes
   // are formatted server-side. Merge-only on the server, so this cannot erase

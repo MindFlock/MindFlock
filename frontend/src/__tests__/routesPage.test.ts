@@ -198,7 +198,8 @@ describe("the page", () => {
 
   it("the Canvas is today's Overview, fetched when its tab is first opened", () => {
     const page = code("components/routes/RoutesPage.tsx");
-    expect(page).toContain('lazy(() => import("../../lazyPages").then((m) => ({ default: m.SkyView })))');
+    expect(page).toContain("const pages = usePagesChunk(true);");
+    expect(page).toContain("const { SkyView } = pages;");
     // Nothing but the lazy entry imports SkyView, so its code is in the chunk
     // of pages that load on first open (lazyPages.ts).
     expect(code("lazyPages.ts")).toContain('export { SkyView } from "./components/flights/SkyView";');

@@ -28,7 +28,8 @@
  * Canvas's own window already speak. Which of Saved and Running the `routes`
  * view shows is this module's `useRoutesTab`. */
 
-import { Suspense, lazy, useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
+import { usePagesChunk } from "../../lib/pagesChunk";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
 import { useFlightPlans } from "../../state/queries";
@@ -224,18 +225,15 @@ registerBarItem({
 
 // ---- the Canvas -----------------------------------------------------------------
 
-/** Today's Overview, fetched the first time it is shown: its code is a chunk
- * of its own (SPEC §7.2; the network panel shows it arrive on the tab). */
-const LazySky = lazy(() => import("../../lazyPages").then((m) => ({ default: m.SkyView })));
-
 /** The Canvas: the Overview as it was, prefs and all. Also the Canvas's own
- * window (popout/ViewApp). */
+ * window (popout/ViewApp). Its code comes with the pages that load on first
+ * open (lazyPages.ts, lib/pagesChunk; SPEC §7.2): the network panel shows
+ * the chunk arrive on the first visit. */
 export function CanvasView() {
-  return (
-    <Suspense fallback={<div className="rp-canvas-wait" aria-busy="true" aria-label="Opening the Canvas" />}>
-      <LazySky />
-    </Suspense>
-  );
+  const pages = usePagesChunk(true);
+  if (!pages) return <div className="rp-canvas-wait" aria-busy="true" aria-label="Opening the Canvas" />;
+  const { SkyView } = pages;
+  return <SkyView />;
 }
 
 // ---- Saved --------------------------------------------------------------------

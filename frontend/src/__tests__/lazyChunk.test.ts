@@ -13,9 +13,9 @@ import { code, codeFilesWith } from "./sourceText";
 const FILES = codeFilesWith("").filter((p) => !p.startsWith("__tests__/"));
 const HAVE = new Set(FILES);
 
-/** Runtime dynamic imports: `() => import("x")` / `await import("x")`; a
- * type position (`import("./m").Type`) is not one. */
-const DYNAMIC = /(?:=>\s*|await\s+)import\(\s*"([^"]+)"\s*\)/g;
+/** Runtime dynamic imports (`import("x")`, `.then` after it or not); a type
+ * position (`import("./m").Type`) is not one. */
+const DYNAMIC = /\bimport\(\s*"([^"]+)"\s*\)(?!\s*\.(?!then\b|catch\b|finally\b)[A-Za-z_$])/g;
 function resolve(from: string, spec: string): string | null {
   const parts = from.split("/").slice(0, -1);
   for (const seg of spec.split("/")) {
@@ -40,12 +40,35 @@ describe("the one lazy chunk", () => {
       }
     }
     expect(strays).toEqual([]);
-    // The doors this build has: Settings, the Canvas, the Code map, the first run.
-    expect(doors.sort()).toEqual([
-      "components/firstrun/FirstRunGate.tsx",
-      "components/grid/CodeMapSlot.tsx",
-      "components/routes/RoutesPage.tsx",
-      "components/settings/SettingsSlot.tsx",
-    ]);
+    // One loader (lib/pagesChunk); the doors ask it.
+    expect(doors.sort()).toEqual(["lib/pagesChunk.ts"]);
+  });
+
+  it("the doors draw their page the moment the chunk is in: no React.lazy, no Suspense", () => {
+    // React holds a Suspense boundary's content back for up to 300 ms after
+    // its fallback showed: every first open cost a third of a second.
+    for (const [door, pin] of [
+      ["components/settings/SettingsSlot.tsx", "usePagesChunk(open || ever)"],
+      ["components/routes/RoutesPage.tsx", "usePagesChunk(true)"],
+      ["components/grid/CodeMapSlot.tsx", "usePagesChunk(ever || active)"],
+      ["components/firstrun/FirstRunGate.tsx", "usePagesChunk(showing)"],
+    ]) {
+      const c = code(door);
+      expect(c, door).toContain(pin);
+      expect(c, door).not.toMatch(/\blazy\(|<Suspense\b/);
+    }
   });
 });
+
+describe("warming the chunk", () => {
+  it("the app installs it once, and it fetches nothing before a door is near", () => {
+    expect(code("App.tsx")).toContain("useEffect(installPageWarming, []);");
+    const warm = code("lib/pagesChunk.ts");
+    expect(warm).toMatch(/document\.addEventListener\("pointerover", near, \{ passive: true \}\)/);
+    expect(warm).toMatch(/document\.addEventListener\("focusin", near\)/);
+    // One fetch, in loadPages(), which only a door or `near` calls: none at load.
+    expect(warm.match(/= import\("\.\.\/lazyPages"\)/g)).toHaveLength(1);
+    expect(warm).toContain("if (t && typeof t.closest === \"function\" && t.closest(DOORS)) void loadPages().catch(() => {});");
+  });
+});
+

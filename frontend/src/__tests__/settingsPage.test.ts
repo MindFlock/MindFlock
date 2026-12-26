@@ -245,7 +245,8 @@ describe("the page", () => {
     // (lazyPages.ts); App never imports the page itself.
     expect(app).not.toMatch(/from "\.\/components\/settings\/SettingsPage"/);
     const slot = src("components/settings/SettingsSlot.tsx");
-    expect(slot).toContain('lazy(() => import("../../lazyPages").then((m) => ({ default: m.SettingsPage })))');
+    expect(slot).toContain("const pages = usePagesChunk(open || ever);");
+    expect(slot).toContain("const { SettingsPage } = pages;");
     expect(slot).toMatch(/if \(!open && !ever\) return null;/);
   });
 
