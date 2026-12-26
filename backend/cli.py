@@ -198,7 +198,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     init_p = sub.add_parser(
         "init",
-        help="guided first-run setup: install the tools, sign in to your agent, pick a project folder",
+        help="guided first run: pick your agent and how much it asks, a project and a first task, then start it",
     )
     init_p.add_argument(
         "--yes",
