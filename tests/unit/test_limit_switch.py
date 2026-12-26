@@ -9,7 +9,9 @@ written here.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import os
 import threading
 import time
 import types
@@ -1641,3 +1643,341 @@ def test_the_pool_pick_follows_a_rename_and_is_forgotten_with_the_session(srv):
     assert ls._pins() == {"api-auth-2": "personal"}
     ls._tidy(srv)  # "api-auth-2" is not in the engine
     assert ls._pins() == {}
+
+
+# --------------------------------------------------------------------------- #
+# third read of #584: the switch side
+# --------------------------------------------------------------------------- #
+# 1. a person's pin is never switched without asking
+def test_a_persons_pin_in_a_mixed_batch_stays_the_persons(srv):
+    """An unpinned session opens the card, a person-pinned one joins it: the
+    Yes carries each out as its own, so the person's pin stays a person's
+    and its next limit asks again."""
+    _accounts(srv.tmp, "personal", "work", "spare")
+    ap.set_pool("claude", {"reserve_id": ""})
+    srv.add("aaa", driven=False)  # the pool's pick, driven by hand: asked
+    bbb = srv.add("bbb", pool_pin=False)  # a person's pin: asked
+    srv.at_limit("aaa", "bbb")
+    assert ls.tick(srv, NOW) == []
+    [card] = ls.cards(NOW)
+    assert card["subject"] == "aaa and bbb"
+    ls.answer(card["_acts"]["yes"][0]["path"].split("/")[3], "yes")
+    assert sorted(ls.tick(srv, NOW + 5)) == ["aaa", "bbb"]
+    assert ls.last_switch("aaa")["person_pin"] is False
+    assert ls.last_switch("bbb")["person_pin"] is True
+    assert ls._pinned_by_person(bbb, "bbb")
+    srv.act("bbb", "idle")
+    ls.tick(srv, NOW + 40)
+    srv.act("bbb", "working")
+    ls.tick(srv, NOW + 60)
+    calls = len(srv.calls)
+    srv.at_limit("bbb")
+    assert ls.tick(srv, NOW + 100) == []
+    assert len(srv.calls) == calls  # never moved to Spare by itself
+    assert [c["subject"] for c in ls.cards(NOW + 100)] == ["bbb"]
+
+
+def _real_route(monkeypatch, inst):
+    from backend.web import server
+
+    name = tmux.to_mindflock_tmux_name(inst.Title)
+    monkeypatch.setattr(server, "_moving_refusal", lambda t: None)
+    monkeypatch.setattr(server, "_inst_or_404", lambda t: (inst, None))
+    monkeypatch.setattr(server, "ENGINE", types.SimpleNamespace(save=lambda: None))
+    monkeypatch.setattr(server, "_kill_agent_session", lambda t: None)
+    monkeypatch.setattr(server, "_ensure_agent_session", lambda i, t: (name, None))
+    return server
+
+
+def test_an_account_chosen_on_the_chip_is_the_persons_even_the_pools_own(
+    srv, monkeypatch
+):
+    """Picking another account and then the one the pool had chosen: still
+    the person's pin (the route says so, whatever the id)."""
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("rt")  # the pool picked Personal at the start
+    assert not ls._pinned_by_person(inst, "rt")
+    server = _real_route(monkeypatch, inst)
+    asyncio.run(server.set_instance_profile("rt", {"profile_id": "work"}))
+    asyncio.run(server.set_instance_profile("rt", {"profile_id": "personal"}))
+    assert inst.ProfileId == "personal"
+    assert ls._pinned_by_person(inst, "rt")
+    srv.launched[tmux.to_mindflock_tmux_name("rt")] = "personal"
+    srv.at_limit("rt")
+    assert ls.tick(srv, NOW) == [] and srv.calls == []
+    assert [c["subject"] for c in ls.cards(NOW)] == ["rt"]
+
+
+def test_the_switchs_own_route_call_is_not_a_persons_choice(srv, monkeypatch):
+    """The switch relaunches through the same route; that call keeps
+    MindFlock's pin (the route's note is skipped for it)."""
+    _accounts(srv.tmp, "personal", "work", "spare")
+    ap.set_pool("claude", {"reserve_id": ""})
+    fake = srv.set_instance_profile
+
+    async def route(title, body):  # the real route's note, then the fake
+        ls.note_person_pin(title)
+        return await fake(title, body)
+
+    monkeypatch.setattr(srv, "set_instance_profile", route)
+    inst = srv.add("a")
+    srv.at_limit("a")
+    assert ls.tick(srv, NOW) == ["a"]
+    assert inst.ProfileId == "work" and not ls._pinned_by_person(inst, "a")
+    assert ls.last_switch("a")["person_pin"] is False
+
+
+def test_a_person_choosing_the_account_mid_switch_stops_it(srv, monkeypatch):
+    """A switch decided but not relaunched yet (the route failed once):
+    the person's own pick of an account wins; nothing relaunches onto the
+    switch's account afterwards."""
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("a")
+    srv.at_limit("a")
+    srv.route_status = 500
+    ls.tick(srv, NOW)
+    assert ls.last_switch("a")["stage"] == "decided"
+    srv.route_status = 200
+    ls.note_person_pin("a", now=NOW + 1)  # the chip: Personal again
+    inst.ProfileId = "personal"
+    calls = len(srv.calls)
+    ls.tick(srv, NOW + 40)
+    assert len(srv.calls) == calls and srv.relaunched == []
+    assert not ls.in_flight("a")
+    assert ls.last_switch("a")["typed"] is False
+
+
+# 2. a person typing first never loses the summary
+def test_a_person_typing_first_after_a_summary_switch_keeps_the_summary(
+    srv, monkeypatch
+):
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(
+        ph, "carry_transcript", lambda *a: {"ok": False, "reason": "no folder"}
+    )
+    srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    assert ls.last_switch("a")["how"] == "summary"
+    srv._HUMAN_INPUT_AT = {"a": NOW + 3}  # the person typed before the line
+    srv.act("a", "idle")
+    ls.tick(srv, NOW + 60)
+    ls.tick(srv, NOW + 90)
+    rec = ls.last_switch("a")
+    assert rec["stage"] == "done" and rec["typed"] is False and rec["parked"]
+    assert _typed_to(srv, "a") == []  # nothing typed under the person
+    items = pq.get_state("a")["items"]
+    parked = [i for i in items if "SUMMARY OF a" in i["text"]]
+    assert len(parked) == 1 and items[0] is parked[0]  # once, first
+    assert parked[0]["carries"] is True
+
+
+def test_a_parked_line_carries_the_conversation(srv):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    srv.act("a", "working")  # never ready for the line: parked
+    ls.tick(srv, NOW + 60 + ls.TYPE_GIVE_UP_S)
+    [first, *_] = pq.get_state("a")["items"]
+    assert LINE in first["text"] and first["carries"] is True
+
+
+# 7. the journal: one lock, fetched again by id, never typed twice
+@contextlib.contextmanager
+def _locked_elsewhere():
+    """Another process holds the journal's file lock."""
+    from backend import compat
+
+    fd = os.open(str(ls._store_path()) + ".lock", os.O_CREAT | os.O_RDWR, 0o644)
+    compat.flock(fd, compat.LOCK_EX)
+    try:
+        yield
+    finally:
+        os.close(fd)
+
+
+def test_a_write_by_another_process_while_typing_never_types_twice(srv, monkeypatch):
+    """Probed by the reader: another server rewrites the journal while this
+    one types, and a reader reloads it; the stage must still reach done."""
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("a")
+    srv.add("b", driven=False, pool_pin=False)
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    srv.act("a", "idle")
+    real = srv._send_to_agent
+
+    def send(*a, **k):
+        p = ls._store_path()
+        doc = json.loads(p.read_text())
+        doc["pins"]["b"] = "work"  # the other server's create of "b"
+        tmp = str(p) + ".x"
+        with open(tmp, "w") as f:
+            f.write(json.dumps(doc) + " ")
+        os.replace(tmp, p)
+        ls.in_flight("a")  # any poll reloads the document
+        return real(*a, **k)
+
+    monkeypatch.setattr(srv, "_send_to_agent", send)
+    ls.tick(srv, NOW + 30)
+    monkeypatch.setattr(srv, "_send_to_agent", real)
+    assert ls.last_switch("a")["stage"] == "done"
+    assert ls._pins()["b"] == "work"  # the other write is kept
+    ls.tick(srv, NOW + 60)  # a short turn ended between passes
+    assert len(_typed_to(srv, "a")) == 1
+
+
+def test_a_held_journal_lock_never_loses_the_stage_nor_types_twice(srv, monkeypatch):
+    monkeypatch.setattr(ls, "LOCK_WAIT_S", 0.05, raising=False)
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    srv.act("a", "idle")
+    with _locked_elsewhere():
+        t0 = time.monotonic()
+        ls.tick(srv, NOW + 30)
+        assert time.monotonic() - t0 < 2.0
+    # Nothing is typed before its stage could be written.
+    assert _typed_to(srv, "a") == [] and ls.last_switch("a")["stage"] == "relaunched"
+    real = srv._send_to_agent
+    held = []
+
+    def send(*a, **k):  # the lock is taken again before "done" is written
+        cm = _locked_elsewhere()
+        cm.__enter__()
+        held.append(cm)
+        return real(*a, **k)
+
+    monkeypatch.setattr(srv, "_send_to_agent", send)
+    ls.tick(srv, NOW + 35)
+    held[0].__exit__(None, None, None)
+    monkeypatch.setattr(srv, "_send_to_agent", real)
+    assert len(_typed_to(srv, "a")) == 1
+    assert ls.last_switch("a")["stage"] == "typing"  # not written yet
+    ls.tick(srv, NOW + 40)  # idle again: written, never typed again
+    assert len(_typed_to(srv, "a")) == 1
+    rec = ls.last_switch("a")
+    assert rec["stage"] == "done" and rec["typed"] is True
+
+
+def test_a_pool_pick_noted_under_a_held_lock_never_waits_and_is_kept(srv, monkeypatch):
+    monkeypatch.setattr(ls, "LOCK_WAIT_S", 0.05, raising=False)
+    _accounts(srv.tmp, "personal", "work")
+    with _locked_elsewhere():
+        t0 = time.monotonic()
+        srv.add("a")  # the pool's pick, noted from the create (event loop)
+        assert time.monotonic() - t0 < 0.5
+        assert ls._pins() == {}
+        srv.at_limit("a")
+        assert ls.tick(srv, NOW) == []  # the pass waits for the note
+    assert ls.tick(srv, NOW + 1) == ["a"]  # the pool's pick may switch
+    assert ls._pins() == {"a": "personal"}
+
+
+def test_an_answer_reads_the_journal_afresh_under_the_lock(srv):
+    """A write by another process this one has not noticed (its stamp
+    looked the same) is never overwritten by an answer."""
+    card = _ask(srv)
+    bid = card["_acts"]["yes"][0]["path"].split("/")[3]
+    p = ls._store_path()
+    doc = json.loads(p.read_text())
+    doc["switches"]["zzz"] = {"id": "x1", "stage": "relaunched", "to": "work"}
+    p.write_text(json.dumps(doc))
+    ls._SEEN[0] = ls._stamp(p)  # as if this process had read it already
+    ls.answer(bid, "yes")
+    assert json.loads(p.read_text())["switches"]["zzz"]["stage"] == "relaunched"
+
+
+# 8. the lease is renewed before each act
+def test_a_lease_lost_before_the_relaunch_does_nothing(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("a")
+    srv.at_limit("a")
+    answers = iter([True])  # the pass starts holding it, then loses it
+    monkeypatch.setattr(ls, "_hold_lease", lambda: next(answers, False))
+    ls.tick(srv, NOW)
+    assert srv.calls == [] and srv.relaunched == [] and srv.events == []
+    assert ls.last_switch("a")["stage"] == "decided"  # the holder carries it on
+
+
+def test_a_lease_lost_before_the_line_types_nothing(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    srv.act("a", "idle")
+    answers = iter([True])
+    monkeypatch.setattr(ls, "_hold_lease", lambda: next(answers, False))
+    ls.tick(srv, NOW + 30)
+    assert _typed_to(srv, "a") == []
+    assert ls.last_switch("a")["stage"] == "relaunched"
+
+
+# 9. a move's hold: the switch does nothing until it ends
+def test_a_move_hold_between_the_saved_pin_and_the_relaunch(srv):
+    from backend.web.core import input_hold as ih
+
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("a")
+    srv.at_limit("a")
+    srv.relaunch_error = "x"
+    srv.route_status = 500
+    ls.tick(srv, NOW)
+    inst.ProfileId = "work"  # the real route saved the pin first
+    assert ls.last_switch("a")["stage"] == "decided"
+    srv.relaunch_error = None
+    srv.route_status = 200
+    ih.hold("a", "moving")
+    try:
+        ls.tick(srv, NOW + 31)
+        assert srv.relaunched == [] and ls.last_switch("a")["stage"] == "decided"
+        assert ls.in_flight("a")  # what the move asks: it does not start
+    finally:
+        ih.release("a")
+    ls.tick(srv, NOW + 62)
+    assert srv.relaunched == ["a"]
+    assert ls.last_switch("a")["stage"] == "relaunched"
+
+
+def test_a_move_hold_keeps_the_line_back_until_it_ends(srv):
+    from backend.web.core import input_hold as ih
+
+    _accounts(srv.tmp, "personal", "work")
+    srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    srv.act("a", "idle")
+    ih.hold("a", "moving")
+    try:
+        ls.tick(srv, NOW + 30)
+        ls.tick(srv, NOW + 30 + ls.TYPE_GIVE_UP_S)  # not parked either
+        assert _typed_to(srv, "a") == [] and pq.get_state("a")["items"][0]["text"] == (
+            "next step"
+        )
+        assert ls.last_switch("a")["stage"] == "relaunched"
+    finally:
+        ih.release("a")
+    # Past the give-up by then: the line is parked once, never lost.
+    ls.tick(srv, NOW + 40 + ls.TYPE_GIVE_UP_S)
+    ls.tick(srv, NOW + 70 + ls.TYPE_GIVE_UP_S)
+    assert _typed_to(srv, "a") == [] and ls.last_switch("a")["parked"] is True
+    texts = [i["text"] for i in pq.get_state("a")["items"]]
+    assert sum(LINE in t for t in texts) == 1
+
+
+def test_a_session_closed_with_a_summary_untyped_says_so(srv, monkeypatch):
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(
+        ph, "carry_transcript", lambda *a: {"ok": False, "reason": "no folder"}
+    )
+    srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    said = []
+    monkeypatch.setattr(ls, "_info", lambda fmt, *a: said.append(fmt % a))
+    del srv.ENGINE.instances["a"]
+    ls.tick(srv, NOW + 30)
+    assert ls.last_switch("a") is None
+    assert any("a left this device" in s and "dropped" in s for s in said)

@@ -347,7 +347,7 @@ def _queue_continue(srv, title: str) -> bool:
             return True
         if st["items"] and not st["enabled"]:
             return False
-        prompt_queue.enqueue(title, CONTINUE_AFTER_FAULT, index=0)
+        prompt_queue.enqueue(title, CONTINUE_AFTER_FAULT, index=0, carries=True)
     except Exception as err:  # noqa: BLE001
         _info("turn guard %s: could not queue the continue: %v", title, err)
         return False

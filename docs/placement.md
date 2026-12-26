@@ -968,7 +968,7 @@ by itself. A person typing into a session is never held.
   such as a build in your own terminal, pauses nothing and says nothing:
   pausing MindFlock's turns would not ease it. A CPU pause lasts at most
   10 minutes; then turns go on, and the CPU does not pause them again until
-  it has read not busy. Every turn that was running when the pause began
+  it has read not busy for 2 minutes without a break. Every turn that was running when the pause began
   has finished by then, so a CPU still busy is busy with other work. The
   two causes engage and end on their own rules; the pause stands while
   either holds, and its cause is memory whenever memory holds it.
@@ -991,11 +991,16 @@ by itself. A person typing into a session is never held.
   paused the drain sends the **first `person` item, past the automatic
   ones ahead of it**, one per settled turn; those keep their order and go
   after the release, once each. Outside a pause the queue's order is
-  unchanged. Two things still go before it: a **continue line** ahead of it
-  (a line MindFlock types to carry an interrupted conversation on, such as
-  the account switch's parked line with its summary, or a revived turn's
-  "continue": text that starts with MindFlock's note) is sent first, so the
-  person's text never lands in a conversation that has not been carried on;
+  unchanged. Two things still go before it: the items ahead of it that
+  **carry the conversation on** are sent first, in their order (the queue
+  item's `carries` flag, set where the item is made: the account switch's
+  parked line with its summary, a revived or faulted turn's "continue", a
+  moved session's first line, a new session's first task prompt; never read
+  from the text), so the person's text never lands in a conversation that
+  has not been carried on. An item stored before the flag existed counts as
+  not carrying. A `/send` to a sleeping agent, which puts the person's text
+  first in the queue, puts it after the items at the front that carry the
+  conversation on;
   and whatever holds the whole queue holds it too (a worker order's park, a
   switch whose continue line is not typed yet, a move between devices, an
   orchestrator waiting on its workers, a person at the keys). **Send now** on
@@ -1037,7 +1042,11 @@ by itself. A person typing into a session is never held.
   standing pause began, when each waiting session began to wait (so "· 12
   min" reads the same after a restart, and the session is not announced
   again) and the CPU clocks (a CPU pause's 10 minutes, and whether this
-  busy stretch already spent them; the same for starts, below). A server
+  busy stretch already spent them; the same for starts, below). A first
+  reading of *unknown* changes neither clock, and only *not busy* for 2
+  minutes without a break ends a spent stretch (a machine that measures the
+  load reads *ok* for its first minute after a restart however busy it is).
+  A server
   that starts while it stands and still reads critical (or busy, for CPU)
   keeps the pause at once, so no queue drains into a critical machine
   during a new 2-minute count; any other first reading ends it.
@@ -1077,10 +1086,10 @@ the first reading that is not busy:
 
 | Step | For CPU |
 |---|---|
-| 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits. At most 10 min (`PAUSE_MAX`) from the first start it held in a busy stretch: then starts go on and the CPU holds none again until it has read not busy. The launch gate's cap, budget and spacing still pace them, so the release does not launch everything at once, and a start held for memory waits as before. The clock is the turn pause's own (`turn_pause.cpu_starts_hold`, kept in `turn_pause.json` across a restart; `gate.cpu.starts`: `{since, waited_s, max_s, spent}`) |
+| 1 New starts wait | busy for 30 s: automatic starts queue in the launch gate with `why: "cpu"`, "Waits for CPU" (`label` on the queued record), and try another device first as any queued start does. Checked right after memory, so a start short of both waits for memory. A person's own start never waits. At most 10 min (`PAUSE_MAX`) from the first start it held in a busy stretch: then starts go on and the CPU holds none again until it has read not busy for 2 min without a break (`NOT_BUSY_CLEAR`; *unknown* changes nothing). The launch gate's cap, budget and spacing still pace them, so the release does not launch everything at once, and a start held for memory waits as before. The clock is the turn pause's own (`turn_pause.cpu_starts_hold`, kept in `turn_pause.json` across a restart; `gate.cpu.starts`: `{since, waited_s, max_s, spent}`) |
 | 2 Idle sessions sleep | **never for CPU**: an idle session uses no CPU, and sleeping it frees memory, not CPU. The shield sheds only on memory, and the sleep sweep's shorter wait is for low memory only |
 | 3 Move a session | busy for 3 min (`placement_offload.SUSTAIN`) **and** MindFlock's sessions are a meaningful part of the load (below): one proposal (or one move, when moving is on) for the movable session that used the most CPU, measured over its whole process tree since the last look (`cpu_level.sample`; fair-share's rate where it has one). A session is a candidate only when measured at half a core or more (`CANDIDATE_MIN_CORES`); one not measured never is. Once you say no to a CPU proposal, no other is made for CPU until the episode ends. The never-move rules and the target rules hold as for memory, so a person with one device, or no device that takes sessions, never gets a proposal |
-| 4 Pause new turns | busy for 5 min, 2 min after step 3 last started a move, **and** MindFlock's sessions are a meaningful part of the load; at most 10 min (`PAUSE_MAX`), then not again until the CPU has read not busy: see "Pause new turns". A person typing is never held |
+| 4 Pause new turns | busy for 5 min, 2 min after step 3 last started a move, **and** MindFlock's sessions are a meaningful part of the load; at most 10 min (`PAUSE_MAX`), then not again until the CPU has read not busy for 2 min: see "Pause new turns". A person typing is never held |
 
 **MindFlock's share of the load** (`cpu_level.ours`, in `gate.cpu.ours`).
 A laptop runs builds and test suites on purpose, and a full-core build keeps

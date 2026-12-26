@@ -93,24 +93,45 @@ naming the new account (:func:`_launched_on`; a stored pin proves nothing);
 one that keeps failing is given up after :data:`RELAUNCH_TRIES` tries (the
 session waits for its limit like any other). Two servers on one config
 directory never both switch: :func:`tick` runs only in the one holding the
-:data:`LEASE` (``sleep.hold_lease``, as the model downshift does); the other
-does nothing and never writes the journal from its pass. The journal is
-re-read whenever another process replaced it. The continue line is never
-dropped: one that can't be typed within :data:`TYPE_GIVE_UP_S` goes first in
-the session's prompt queue, summary and all.
+:data:`LEASE` (``sleep.hold_lease``, as the model downshift does), renewed
+before each relaunch and each typed line (a lease lost meanwhile: nothing
+is done); the other does nothing and never writes the journal from its
+pass. Every change to the journal is a read-modify-write under one file
+lock that processes share (``limit_switch.json.lock``, :func:`_txn`): the
+document is read afresh under it and a switch record is fetched again by
+session and id before each write, so another process's write is never
+undone and a stage is never written onto a record that moved on. A lock not
+taken within :data:`LOCK_WAIT_S` skips that step for this pass (the pass
+runs on the drain's thread, never the event loop); a note from the event
+loop (:func:`note_pool_pin`, :func:`note_person_pin`) never waits: it is
+kept in memory and written first by the next pass. A line this process
+typed (or parked) is never typed again, even when its ``done`` could not be
+written at once. The continue line is never dropped: one that can't be
+typed within :data:`TYPE_GIVE_UP_S` goes first in the session's prompt
+queue, summary and all (as a ``carries`` item: core.prompt_queue).
+
+A session that a move holds (``input_hold.reason``, also one held between
+the saved pin and the relaunch) is left alone: no relaunch, no line, no
+park, until the hold ends; then the switch goes on where it stood. A move
+asks :func:`in_flight` and does not start while it is true. A session that
+leaves this device anyway with a switch open (it was closed or deleted) has
+its record dropped with it; if a summary had not been typed yet, a log line
+says that it was dropped.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import datetime as _dt
 import json
 import os
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
 from backend import log
 
@@ -123,6 +144,7 @@ __all__ = [
     "cards",
     "answer",
     "last_switch",
+    "note_person_pin",
     "rename_session",
 ]
 
@@ -174,6 +196,9 @@ LEASE_TTL_S = 60.0
 #: and gets the Ask-me card (the owner's default until he answers; review of
 #: #584). False lets such a pin switch like any other.
 PERSON_PIN_ASKS = True
+#: How long a journal write waits for another process's file lock (s). Past
+#: it the step that needed the write is not taken this pass.
+LOCK_WAIT_S = 0.5
 
 _LOCK = threading.RLock()
 _DOC: Dict[str, dict] = {}
@@ -181,6 +206,27 @@ _LOADED = [False]
 #: The journal file as this process last read or wrote it (inode, mtime,
 #: size): another stamp means another process replaced it, so it is re-read.
 _SEEN: List[Optional[Tuple[int, int, int]]] = [None]
+#: This thread's depth inside :func:`_txn` (nested writes share one lock).
+_TL = threading.local()
+#: Notes that could not take the lock at once (:func:`_note`): written, in
+#: order, by the next write that does.
+_PENDING: List[Callable[[dict], None]] = []
+_PENDING_LOCK = threading.Lock()
+#: title -> what this process did for the switch with that id but could not
+#: journal yet: {"id", "do": "typed" | "parked" | "relaunched", ...}. Never
+#: done twice: the next pass only writes it down.
+_ACTED: Dict[str, dict] = {}
+#: Set while the switch calls the profile route itself (:func:`_route_switch`):
+#: any other call of that route is a person's choice (:func:`note_person_pin`).
+_SWITCHING: contextvars.ContextVar = contextvars.ContextVar(
+    "limit_switch_route", default=""
+)
+
+
+class _Busy(Exception):
+    """The journal's file lock was not taken within :data:`LOCK_WAIT_S`."""
+
+
 #: Start times of recent switches (pacing).
 _PACE: List[float] = []
 #: (agent, from) -> (batch id, opened at): sessions switched together.
@@ -235,14 +281,20 @@ def _stamp(path: Optional[Path]) -> Optional[Tuple[int, int, int]]:
     return (st.st_ino, st.st_mtime_ns, st.st_size)
 
 
-def _load() -> dict:
+def _load(force: bool = False) -> dict:
     """``{"switches": {title: record}, "batches": {id: batch}, "pins":
     {title: profile id}}``: loaded once, and again whenever another process
     (a second server on this config directory: its answer route, a rename)
-    replaced the file since this one last read or wrote it."""
+    replaced the file since this one last read or wrote it, or when
+    ``force`` (a write, under the file lock: :func:`_txn`). Inside a write
+    of this thread it is the document that write holds."""
     with _LOCK:
+        if getattr(_TL, "depth", 0) and not force:
+            return _DOC
         path = _store_path()
-        if _LOADED[0]:
+        if force:
+            _LOADED[0] = False
+        elif _LOADED[0]:
             stamp = _stamp(path)
             if stamp is not None and stamp != _SEEN[0]:
                 _LOADED[0] = False
@@ -263,27 +315,164 @@ def _load() -> dict:
         return _DOC
 
 
+def _body() -> str:
+    return json.dumps(
+        {
+            "switches": _DOC.get("switches", {}),
+            "batches": _DOC.get("batches", {}),
+            "pins": _DOC.get("pins", {}),
+        },
+        indent=1,
+        sort_keys=True,
+    )
+
+
 def _save() -> None:
+    """Write the document as this process holds it. Only from inside
+    :func:`_txn` (under the file lock)."""
     path = _store_path()
     if path is None:
         return
     with _LOCK:
-        body = json.dumps(
-            {
-                "switches": _DOC.get("switches", {}),
-                "batches": _DOC.get("batches", {}),
-                "pins": _DOC.get("pins", {}),
-            },
-            indent=1,
-            sort_keys=True,
-        )
         try:
             from backend.fsutil import atomic_write_text
 
-            atomic_write_text(path, body)
+            atomic_write_text(path, _body())
             _SEEN[0] = _stamp(path)
         except Exception:  # noqa: BLE001 — memory still holds it
             pass
+
+
+def _lock_file(path: Optional[Path], wait: float) -> Optional[int]:
+    """Take the journal's inter-process lock (an advisory ``flock`` on
+    ``<journal>.lock`` through :mod:`backend.compat`, as
+    ``title_store.file_lock``, but waiting at most ``wait`` seconds) → its
+    fd, or None when there is no file to lock (best effort, as there).
+    Raises :class:`_Busy` when another process holds it past ``wait``."""
+    if path is None:
+        return None
+    from backend import compat
+
+    lock = str(path) + ".lock"
+    try:
+        os.makedirs(os.path.dirname(lock) or ".", exist_ok=True)
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o644)
+    except OSError:
+        return None
+    deadline = time.monotonic() + max(0.0, float(wait))
+    while True:
+        try:
+            compat.flock(fd, compat.LOCK_EX | compat.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                raise _Busy(lock)
+            time.sleep(0.02)
+        except OSError:
+            os.close(fd)
+            return None
+
+
+@contextmanager
+def _txn(wait: Optional[float] = None) -> Iterator[dict]:
+    """One read-modify-write of the journal: the file lock processes share
+    (:func:`_lock_file`), a fresh read, the notes still waiting
+    (:data:`_PENDING`), the caller's change, and a write when anything
+    changed. Nested calls in one thread share the outer one. Raises
+    :class:`_Busy` (nothing read, nothing written) when the lock is not
+    taken within ``wait`` (default :data:`LOCK_WAIT_S`). Never called while
+    :data:`_LOCK` is held by the caller (the file lock comes first)."""
+    if getattr(_TL, "depth", 0):
+        _TL.depth += 1
+        try:
+            yield _DOC
+        finally:
+            _TL.depth -= 1
+        return
+    fd = _lock_file(_store_path(), LOCK_WAIT_S if wait is None else wait)
+    try:
+        with _LOCK:
+            _TL.depth = 1
+            ok = False
+            try:
+                _load(force=True)
+                before = _body()
+                with _PENDING_LOCK:
+                    notes = list(_PENDING)
+                    _PENDING.clear()
+                for fn in notes:
+                    try:
+                        fn(_DOC)
+                    except Exception:  # noqa: BLE001 — one bad note
+                        pass
+                yield _DOC
+                if _body() != before:
+                    _save()
+                ok = True
+            finally:
+                _TL.depth = 0
+                if not ok:
+                    _LOADED[0] = False  # half a change: read the file again
+    finally:
+        if fd is not None:
+            os.close(fd)  # releases the flock
+
+
+def _note(fn: Callable[[dict], None], wait: Optional[float] = 0.0) -> bool:
+    """Apply ``fn`` (a change to the document) under the lock now when it can
+    be taken within ``wait``, else keep it for the next write (from the
+    pass: :func:`tick` writes waiting notes before it acts). ``wait`` None:
+    :data:`LOCK_WAIT_S`. True when written now. Never raises."""
+    try:
+        with _txn(wait) as doc:
+            fn(doc)
+        return True
+    except _Busy:
+        with _PENDING_LOCK:
+            _PENDING.append(fn)
+        return False
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _put(
+    title: str,
+    rec: dict,
+    changes: Optional[dict] = None,
+    pop: Tuple[str, ...] = (),
+    stages: Optional[Tuple[str, ...]] = None,
+) -> bool:
+    """Write ``changes`` (and drop ``pop``) on ``title``'s switch record,
+    fetched again under the lock by session and by ``rec``'s id: another
+    process may have written the file meanwhile. ``stages``: the stages the
+    caller acted on; a record that moved on is not written. On success
+    ``rec`` becomes a copy of the stored record. False (nothing written)
+    when the record is gone, another switch's, or in another stage; raises
+    :class:`_Busy` when the lock is not taken in time."""
+    with _txn() as doc:
+        cur = doc["switches"].get(title)
+        if not isinstance(cur, dict) or cur.get("id") != rec.get("id"):
+            return False
+        if stages is not None and cur.get("stage") not in stages:
+            return False
+        cur.update(changes or {})
+        for k in pop:
+            cur.pop(k, None)
+        fresh = dict(cur)
+    rec.clear()
+    rec.update(fresh)
+    return True
+
+
+def _drop(title: str, rec: dict) -> bool:
+    """Remove ``title``'s switch record if it is still ``rec``'s (by id)."""
+    with _txn() as doc:
+        cur = doc["switches"].get(title)
+        if not isinstance(cur, dict) or cur.get("id") != rec.get("id"):
+            return False
+        doc["switches"].pop(title, None)
+    return True
 
 
 def _switches() -> dict:
@@ -306,37 +495,42 @@ def _reset_for_tests() -> None:
         _PACE.clear()
         _BATCH.clear()
         _WAITS.clear()
+        _ACTED.clear()
+    with _PENDING_LOCK:
+        _PENDING.clear()
 
 
 def rename_session(old: str, new: str) -> None:
     """A renamed session keeps its switch record and its place in a batch."""
-    with _LOCK:
-        changed = False
-        sw = _switches()
+
+    def move(doc: dict) -> None:
+        sw = doc["switches"]
         if old in sw:
             sw[new] = sw.pop(old)
-            changed = True
-        for b in _batches().values():
+        for b in doc["batches"].values():
             titles = b.get("titles") or {}
             if old in titles:
                 titles[new] = titles.pop(old)
-                changed = True
-        if old in _pins():
-            _pins()[new] = _pins().pop(old)
-            changed = True
+        if old in doc["pins"]:
+            doc["pins"][new] = doc["pins"].pop(old)
+
+    with _LOCK:
         if old in _WAITS:
             _WAITS[new] = _WAITS.pop(old)
-        if changed:
-            _save()
+        if old in _ACTED:
+            _ACTED[new] = _ACTED.pop(old)
+    _note(move)  # never waits: a held lock defers it to the next pass
 
 
 # --------------------------------------------------------------------------- #
 # what other parts read
 # --------------------------------------------------------------------------- #
 def in_flight(title: str) -> bool:
-    """A switch of ``title`` is under way (relaunched, its continue line not
-    typed yet): the queue drain, the limit watch and the mail lane leave the
-    session alone meanwhile. A dict read; never raises."""
+    """A switch of ``title`` is under way (decided, relaunched, its continue
+    line not typed or parked yet): the queue drain, the limit watch and the
+    mail lane leave the session alone meanwhile, and a move between devices
+    does not start (it would take the session away from its switch). A
+    dict read; never raises."""
     try:
         rec = _switches().get(title)
     except Exception:  # noqa: BLE001
@@ -509,23 +703,59 @@ def _launched_on(title: str) -> Optional[str]:
 def note_pool_pin(title: str, profile_id: str) -> None:
     """The agent's pool picked ``profile_id`` for ``title`` when it started
     (core.session_create.pool_account): a pin MindFlock saved, not a
-    person's, so it may switch at a limit. Never raises."""
+    person's, so it may switch at a limit. Never waits for the journal's
+    lock (it may run on the event loop): a held lock defers it to the next
+    pass, which writes it before it acts. Never raises."""
     if not title or not profile_id:
         return
-    try:
-        with _LOCK:
-            _pins()[title] = str(profile_id)
-        _save()
-    except Exception:  # noqa: BLE001 — unrecorded reads as a person's pin
-        pass
+    pid = str(profile_id)
+
+    def pin(doc: dict) -> None:
+        doc["pins"][title] = pid
+
+    _note(pin)
+
+
+def note_person_pin(title: str, now: Optional[float] = None) -> None:
+    """The profile route chose ``title``'s account, called by anything but
+    this switch (:func:`_route_switch`; the pool's pick at the start never
+    goes through it): it is a person's pin from then on, even when it names
+    the account the pool or a switch had chosen. MindFlock's own pin is
+    forgotten, the session's switch record says ``person_pin``, the session
+    leaves any open Ask-me question (its account is no longer the one asked
+    about), and a switch under way stops at its next step
+    (``person_chose``; :func:`_person_took_over`). Never waits for the lock;
+    never raises."""
+    if not title or _SWITCHING.get() == title:
+        return
+    at = time.time() if now is None else float(now)
+
+    def chose(doc: dict) -> None:
+        doc["pins"].pop(title, None)
+        rec = doc["switches"].get(title)
+        if isinstance(rec, dict):
+            rec["person_pin"] = True
+            if rec.get("stage") in ("decided", "relaunched", "typing"):
+                rec["person_chose"] = at
+        for bid, b in list(doc["batches"].items()):
+            titles = b.get("titles") or {}
+            st = titles.get(title)
+            if isinstance(st, dict) and not st.get("answer"):
+                titles.pop(title, None)
+                if not titles:
+                    doc["batches"].pop(bid, None)
+
+    _note(chose)
 
 
 def _pinned_by_person(inst, title: str) -> bool:
     """Whether a PERSON pinned ``title`` to its account: it has a pin of its
     own (not "follow the app's default account"), and MindFlock did not save
     it, neither by a switch (the journal's ``to``, unless that switch was one
-    a person said Yes to for a person's pin) nor as the pool's pick at the
-    start (:func:`note_pool_pin`). An unknown pin counts as a person's."""
+    a person said Yes to for a person's pin, or a person chose the account
+    since: :func:`note_person_pin`) nor as the pool's pick at the start
+    (:func:`note_pool_pin`, forgotten once a person chooses). An unknown pin
+    counts as a person's."""
     raw = str(getattr(inst, "ProfileId", "") or "").strip()
     if not raw:
         return False
@@ -743,6 +973,16 @@ def tick(
         srv = _server()
     now = time.time() if now is None else float(now)
     started: List[str] = []
+    with _PENDING_LOCK:
+        waiting = bool(_PENDING)
+    if waiting:
+        # Notes from the event loop (a pool's pick, a person's choice of
+        # account) first: nothing is decided on a journal without them.
+        try:
+            with _txn():
+                pass
+        except _Busy:
+            return []
     try:
         for title in list(_switches()):
             try:
@@ -767,33 +1007,50 @@ def tick(
 
 def _tidy(srv) -> None:
     """Forget sessions that are gone; drop a wait sentence once the session
-    no longer sits at its limit."""
+    no longer sits at its limit. A session that left with a summary not yet
+    typed (closed, deleted, or gone to another device) says so in the log:
+    the summary goes with its record."""
     try:
         live = set(srv.ENGINE.instances)
     except Exception:  # noqa: BLE001
         return
-    changed = False
-    with _LOCK:
-        for t in [t for t in _switches() if t not in live]:
-            _switches().pop(t, None)
-            changed = True
-        for t in [t for t in _pins() if t not in live]:
-            _pins().pop(t, None)
-            changed = True
-        for bid, b in list(_batches().items()):
-            titles = b.get("titles") or {}
-            for t in [t for t in titles if t not in live]:
-                titles.pop(t, None)
-                changed = True
-            if not titles:
-                _batches().pop(bid, None)
-                changed = True
+    gone_sw = [t for t in _switches() if t not in live]
+    gone_pins = [t for t in _pins() if t not in live]
+    gone_batch = any(
+        t not in live for b in _batches().values() for t in (b.get("titles") or {})
+    )
+    if gone_sw or gone_pins or gone_batch:
+        dropped: List[str] = []
+        try:
+            with _txn() as doc:
+                for t in [t for t in doc["switches"] if t not in live]:
+                    rec = doc["switches"].pop(t, None) or {}
+                    if rec.get("summary") and (
+                        rec.get("stage") != "done" or not rec.get("parked")
+                    ):
+                        dropped.append(t)
+                for t in [t for t in doc["pins"] if t not in live]:
+                    doc["pins"].pop(t, None)
+                for bid, b in list(doc["batches"].items()):
+                    titles = b.get("titles") or {}
+                    for t in [t for t in titles if t not in live]:
+                        titles.pop(t, None)
+                    if not titles:
+                        doc["batches"].pop(bid, None)
+        except _Busy:
+            dropped = []
+        for t in dropped:
+            _ACTED.pop(t, None)
+            _info(
+                "limit-switch: %s left this device before its switch typed the "
+                "summary of the earlier conversation; that summary is dropped "
+                "with it",
+                t,
+            )
     for t in list(_WAITS):
         act = _snapshot_activity(srv, t)
         if t not in live or (act is not None and act != "limit"):
             _set_wait(t, "")
-    if changed:
-        _save()
 
 
 def _consider(srv, title: str, now: float) -> bool:
@@ -953,25 +1210,36 @@ def _start(srv, inst, title: str, plan: dict, now: float, batch: str) -> bool:
             )
             return False
         reason = reason or SUMMARY_REASON
+    rec = dict(
+        plan,
+        id=uuid.uuid4().hex[:12],
+        stage="decided",
+        at=now,
+        how=how,
+        reason=reason,
+        summary=summary,
+        thread=tid,
+        batch=batch or _batch_id(plan["agent"], plan["from"], now),
+        worked=False,
+        tried_at=now,
+        tries=0,
+        announced=False,
+        fallback=False,
+    )
+    try:
+        with _txn() as doc:
+            cur = doc["switches"].get(title)
+            if isinstance(cur, dict) and cur.get("stage") in (
+                "decided",
+                "relaunched",
+                "typing",
+            ):
+                return False  # another pass (or process) started one
+            doc["switches"][title] = dict(rec)
+    except _Busy:
+        return False  # the next pass decides again
     with _LOCK:
         _PACE.append(now)
-        rec = dict(
-            plan,
-            id=uuid.uuid4().hex[:12],
-            stage="decided",
-            at=now,
-            how=how,
-            reason=reason,
-            summary=summary,
-            thread=tid,
-            batch=batch or _batch_id(plan["agent"], plan["from"], now),
-            worked=False,
-            tried_at=now,
-            announced=False,
-            fallback=False,
-        )
-        _switches()[title] = rec
-    _save()
     _relaunch(srv, inst, title, rec, now)
     return True
 
@@ -986,11 +1254,16 @@ def _summary(inst) -> str:
 
 
 def _route_switch(srv, title: str, body: dict) -> Tuple[int, dict]:
-    """The account chip's own path, in-process: ``(status, answer)``."""
+    """The account chip's own path, in-process: ``(status, answer)``. Marked
+    as the switch's own call (:data:`_SWITCHING`), so the route does not
+    count it as a person's choice (:func:`note_person_pin`)."""
+    token = _SWITCHING.set(title)
     try:
         resp = asyncio.run(srv.set_instance_profile(title, body))
     except Exception as err:  # noqa: BLE001
         return 500, {"error": str(err)}
+    finally:
+        _SWITCHING.reset(token)
     status = int(getattr(resp, "status_code", 200) or 200)
     try:
         data = json.loads(bytes(getattr(resp, "body", b"") or b"{}").decode("utf-8"))
@@ -999,13 +1272,44 @@ def _route_switch(srv, title: str, body: dict) -> Tuple[int, dict]:
     return status, data if isinstance(data, dict) else {}
 
 
+def _held(title: str) -> bool:
+    """A move (or anything else) holds the session's input
+    (``input_hold.reason``): the switch does nothing to it meanwhile."""
+    try:
+        from backend.web.core import input_hold as _input_hold
+
+        return bool(_input_hold.reason(title))
+    except Exception:  # noqa: BLE001 — unsure: held
+        return True
+
+
+def _may_act(title: str, rec: dict, for_person: bool = False) -> bool:
+    """Right before the switch acts on the session (a relaunch, a typed or
+    parked line): this server still holds the lease (renewed now), the
+    session is not held, and no person chose its account since (unless the
+    act is the one that hands the session to them: ``for_person``)."""
+    if not _hold_lease():
+        return False  # another server took over: it carries the switch on
+    if _held(title):
+        return False
+    return for_person or not rec.get("person_chose")
+
+
 def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
     """Relaunch the agent on ``rec["to"]``: the profile route for a pin that
-    is not saved yet, a plain relaunch for one saved before a restart."""
+    is not saved yet, a plain relaunch for one saved before a restart.
+    The try is written first (fetched again by id: nothing is done for a
+    record that moved on), and the lease renewed: a lease lost, a held
+    session or a person's choice of account means nothing is done."""
     from backend.providers import auth_profiles as ap
 
-    rec["tried_at"] = now
-    rec["tries"] = int(rec.get("tries") or 0) + 1
+    if not _may_act(title, rec):
+        return
+    tries = int(rec.get("tries") or 0) + 1
+    if not _put(title, rec, {"tried_at": now, "tries": tries}, stages=("decided",)):
+        return
+    if rec.get("person_chose"):
+        return
     pin_saved = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "") == (
         "" if rec["to"] == ap.AMBIENT_ID else rec["to"]
     )
@@ -1038,9 +1342,10 @@ def _relaunch(srv, inst, title: str, rec: dict, now: float) -> None:
         _relaunch_failed(title, rec, now, str(data.get("error") or ""))
         return
     if status >= 400:
-        with _LOCK:
-            _switches().pop(title, None)
-        _save()
+        try:
+            _drop(title, rec)
+        except _Busy:
+            pass  # the next pass tries again; nothing was relaunched
         _set_wait(
             title,
             "Couldn't switch it to %s: %s"
@@ -1058,12 +1363,15 @@ def _relaunch_failed(title: str, rec: dict, now: float, err: str) -> None:
     sentence says why, and the same limit never starts it again."""
     _info("limit-switch: %s: relaunch failed (%s)", title, err)
     if int(rec.get("tries") or 0) < RELAUNCH_TRIES:
-        _save()
+        return  # the try is written already
+    if not _put(
+        title,
+        rec,
+        {"stage": "done", "typed": False, "typed_at": now, "gave_up": True},
+        pop=("summary",),
+        stages=("decided",),
+    ):
         return
-    with _LOCK:
-        rec.update(stage="done", typed=False, typed_at=now, gave_up=True)
-        rec.pop("summary", None)
-    _save()
     _info("limit-switch: %s: given up after %d tries", title, rec["tries"])
     to = rec.get("to_label") or rec.get("to") or ""
     if rec.get("fallback"):
@@ -1084,16 +1392,20 @@ def _relaunched(srv, title: str, rec: dict, now: float) -> None:
     qd._LIMIT_STATE.pop(title, None)  # the old account's hold is not this one's
     qd._LIMIT_RESET.pop(title, None)
     qd.note_launched(title, now)
-    with _LOCK:
-        rec["stage"] = "relaunched"
-        rec["relaunched_at"] = now
+    _ACTED[title] = {"id": rec.get("id"), "do": "relaunched", "at": now}
+    announce = not rec.get("announced")
+    if not _put(
+        title,
+        rec,
+        {"stage": "relaunched", "relaunched_at": now, "announced": True},
+        stages=("decided",),
+    ):
+        _ACTED.pop(title, None)  # the record moved on: nothing to write
+        return
+    _ACTED.pop(title, None)
     _set_wait(title, "")
-    if not rec.get("announced"):
-        rec["announced"] = True
-        _save()
+    if announce:
         _announce(title, rec)
-    else:
-        _save()
     _info("limit-switch: %s %s -> %s (%s)", title, rec["from"], rec["to"], rec["how"])
 
 
@@ -1125,14 +1437,41 @@ def _announce(title: str, rec: dict) -> None:
 
 
 def _advance(srv, title: str, now: float) -> None:
-    """Move one journalled switch along (also after a restart)."""
+    """Move one journalled switch along (also after a restart). Nothing is
+    done while a move holds the session (:func:`_held`): the switch goes on
+    where it stood once the hold ends."""
     rec = _switches().get(title)
     if not isinstance(rec, dict):
         return
+    rec = dict(rec)  # a copy: every write fetches the record again (_put)
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
         return  # _tidy forgets it
+    acted = _ACTED.get(title)
+    if acted and acted.get("id") != rec.get("id"):
+        _ACTED.pop(title, None)
+        acted = None
     stage = rec.get("stage")
+    if acted and stage in ("decided", "relaunched", "typing"):
+        # Done already by this process, not journalled yet (the lock was
+        # busy): write it down, never do it again.
+        if acted["do"] == "relaunched" and stage == "decided":
+            _relaunched(srv, title, rec, float(acted["at"]))
+        elif acted["do"] in ("typed", "parked"):
+            _done(
+                title,
+                rec,
+                float(acted["at"]),
+                typed=acted["do"] == "typed",
+                keep_summary=bool(acted.get("keep_summary")),
+                extra=acted.get("extra"),
+            )
+        return
+    if _held(title):
+        return  # a move holds it: nothing until the hold ends
+    if stage in ("decided", "relaunched", "typing") and rec.get("person_chose"):
+        _person_took_over(title, rec, now)
+        return
     if stage == "decided":
         # Cut short (a restart, a relaunch that failed): the agent already
         # runs on the new account → finish; else relaunch it, at most every
@@ -1151,9 +1490,21 @@ def _advance(srv, title: str, now: float) -> None:
         return
     if stage == "done":
         if not rec.get("worked") and _snapshot_activity(srv, title) == "working":
-            rec["worked"] = True
-            _save()
+            _put(title, rec, {"worked": True}, stages=("done",))
         _watch_refusal(srv, inst, title, rec, now)
+
+
+def _person_took_over(title: str, rec: dict, now: float) -> None:
+    """A person drives the session now (they typed into the new conversation
+    before the line went in, or chose its account themselves): the switch
+    types nothing under them. A summary is never dropped: it is parked
+    first in the prompt queue (:func:`_park_line`), so the new conversation
+    still gets it once, after the person's turn. A resumed conversation has
+    nothing to add: the switch just ends."""
+    if rec.get("how") == "summary" and rec.get("summary"):
+        _park_line(title, rec, now, for_person=True)
+        return
+    _done(title, rec, now, typed=False)
 
 
 def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
@@ -1161,7 +1512,7 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
     name = _tmux_name(title)
     act = _snapshot_activity(srv, title)
     if rec.get("stage") == "typing" and act == "working":
-        _done(rec, now, typed=True)  # it went in before a restart
+        _done(title, rec, now, typed=True)  # it went in before a restart
         return
     since = float(rec.get("relaunched_at") or rec.get("at") or now)
     if act == "limit" and not _limit_since(inst, title, since):
@@ -1173,9 +1524,10 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
     typed_by_person = _typed_by_person(srv, title)
     if rec.get("stage") == "relaunched" and typed_by_person > since:
         # The person gave it a turn of their own after the relaunch: they
-        # drive it now, nothing to add. (A "working" reading alone proves
-        # nothing: a resuming CLI can read busy while it loads.)
-        _done(rec, now, typed=False)
+        # drive it now. (A "working" reading alone proves nothing: a
+        # resuming CLI can read busy while it loads.) A summary still goes
+        # in, once, after their turn (parked first in the queue).
+        _person_took_over(title, rec, now)
         return
     if _paused_for_memory(title, rec, now):
         return  # the line is a turn MindFlock starts by itself: it waits
@@ -1202,12 +1554,15 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         return
     if qd._dialog_on_screen(inst, name):
         return  # a question from the CLI: the person answers it
-    rec["stage"] = "typing"
-    _save()
+    if not _may_act(title, rec):
+        return
+    if not _put(title, rec, {"stage": "typing"}, stages=("relaunched", "typing")):
+        return  # it moved on meanwhile (another process wrote it)
     if srv._send_to_agent(name, continue_text(rec), submit=True):
+        _ACTED[title] = {"id": rec.get("id"), "do": "typed", "at": now}
         q["armed"] = False
         q["sent_at"] = now
-        _done(rec, now, typed=True)
+        _done(title, rec, now, typed=True)
 
 
 def _limit_since(inst, title: str, since: float) -> bool:
@@ -1229,25 +1584,39 @@ def _limit_since(inst, title: str, since: float) -> bool:
         return False
 
 
-def _park_line(title: str, rec: dict, now: float) -> None:
-    """The continue line could not be typed within :data:`TYPE_GIVE_UP_S`
-    (not counting a pause): it is never dropped. It goes FIRST in the
-    session's prompt queue, summary and all, so the queue drain types it once
-    the agent is ready (its own idle, dialog and pause checks) and before any
-    other queued prompt or message: the next prompt never lands in a new
-    conversation without the summary. (A queued prompt switches the queue on,
-    unless a worker order holds it.) A queue that can't take it (full) keeps
-    the summary on the record and leaves a wait sentence."""
+def _park_line(title: str, rec: dict, now: float, for_person: bool = False) -> None:
+    """The continue line is not typed by the switch (not within
+    :data:`TYPE_GIVE_UP_S`, not counting a pause; or a person took the
+    session over before it went in): it is never dropped. It goes FIRST in
+    the session's prompt queue, summary and all, marked as carrying the
+    conversation (``carries``: core.prompt_queue), so the queue drain types
+    it once the agent is ready (its own idle, dialog and pause checks) and
+    before any other queued prompt or message, and while new turns are
+    paused it still goes before a person's queued text: the next prompt
+    never lands in a new conversation without the summary. (A queued prompt
+    switches the queue on, unless a worker order holds it.) A queue that
+    can't take it (full) keeps the summary on the record and leaves a wait
+    sentence."""
     from backend.web.core import prompt_queue as _pq
 
+    if not _may_act(title, rec, for_person=for_person):
+        return
     try:
-        _pq.enqueue(title, continue_text(rec), index=0)
+        _pq.enqueue(title, continue_text(rec), index=0, carries=True)
         parked = True
     except Exception as err:  # noqa: BLE001 — the queue is full, say
         parked = False
         _info("limit-switch: %s: continue line not queued (%s)", title, err)
-    rec["parked"] = parked
-    _done(rec, now, typed=False, keep_summary=not parked)
+    if parked:
+        _ACTED[title] = {
+            "id": rec.get("id"),
+            "do": "parked",
+            "at": now,
+            "extra": {"parked": True},
+        }
+    _done(
+        title, rec, now, typed=False, keep_summary=not parked, extra={"parked": parked}
+    )
     if not parked:
         _set_wait(
             title,
@@ -1258,9 +1627,10 @@ def _park_line(title: str, rec: dict, now: float) -> None:
 
 def _paused_for_memory(title: str, rec: dict, now: float) -> bool:
     """Whether new turns are paused (core.turn_pause: memory or CPU) so the
-    continue line must wait. The time it waits is added to
-    ``paused_s``, which :data:`TYPE_GIVE_UP_S` does not count: a pause longer
-    than the give-up never costs the line. Never raises."""
+    continue line must wait. When the wait began is journalled
+    (``paused_at``); at the release its length is added to ``paused_s``,
+    which :data:`TYPE_GIVE_UP_S` does not count: a pause longer than the
+    give-up never costs the line. Never raises but :class:`_Busy`."""
     try:
         from backend.web.core import turn_pause as _turn_pause
 
@@ -1268,18 +1638,19 @@ def _paused_for_memory(title: str, rec: dict, now: float) -> bool:
     except Exception:  # noqa: BLE001 — unsure: not paused
         held = False
     start = rec.get("paused_at")
-    if start is not None:
-        rec["paused_s"] = float(rec.get("paused_s") or 0.0) + max(
-            0.0, now - float(start)
-        )
     if held:
-        rec["paused_at"] = now
         if start is None:
-            _save()
+            _put(title, rec, {"paused_at": now}, stages=("relaunched", "typing"))
         return True
     if start is not None:
-        rec.pop("paused_at", None)
-        _save()
+        waited = float(rec.get("paused_s") or 0.0) + max(0.0, now - float(start))
+        _put(
+            title,
+            rec,
+            {"paused_s": waited},
+            pop=("paused_at",),
+            stages=("relaunched", "typing"),
+        )
         try:
             from backend.web.core import turn_pause as _turn_pause
 
@@ -1289,17 +1660,29 @@ def _paused_for_memory(title: str, rec: dict, now: float) -> bool:
     return False
 
 
-def _done(rec: dict, now: float, typed: bool, keep_summary: bool = False) -> None:
-    with _LOCK:
-        rec["stage"] = "done"
-        rec["typed"] = bool(typed)
-        rec["typed_at"] = now
-        # The refusal watch looks at the turn this line starts, afresh.
-        rec.pop("turn_seen", None)
-        rec.pop("watch_over", None)
-        if not keep_summary:
-            rec.pop("summary", None)
-    _save()
+def _done(
+    title: str,
+    rec: dict,
+    now: float,
+    typed: bool,
+    keep_summary: bool = False,
+    extra: Optional[dict] = None,
+) -> bool:
+    """Journal the switch as done (fetched again by id). When the lock is
+    busy, what this process did stays in :data:`_ACTED` and the next pass
+    writes it, never doing it again. True when written."""
+    changes = {"stage": "done", "typed": bool(typed), "typed_at": now}
+    changes.update(extra or {})
+    # The refusal watch looks at the turn this line starts, afresh.
+    pop = ("turn_seen", "watch_over") + (() if keep_summary else ("summary",))
+    try:
+        ok = _put(
+            title, rec, changes, pop=pop, stages=("decided", "relaunched", "typing")
+        )
+    except _Busy:
+        return False
+    _ACTED.pop(title, None)
+    return ok
 
 
 def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
@@ -1341,8 +1724,8 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
         return
     act = _snapshot_activity(srv, title)
     if act == "working" and not rec.get("turn_seen"):
-        rec["turn_seen"] = True
-        _save()
+        if not _put(title, rec, {"turn_seen": True}, stages=("done",)):
+            return
     try:
         from backend import providers
 
@@ -1358,15 +1741,19 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
     if cause != "refused":
         if not rec.get("retried"):
             _info("limit-switch: %s: first turn failed (%s): again", title, fail)
-            with _LOCK:
-                rec.update(
-                    stage="relaunched",
-                    relaunched_at=now,
-                    retried=True,
-                    retry_at=now + RETRY_S,
-                    paused_s=0.0,
-                )
-            _save()
+            _put(
+                title,
+                rec,
+                {
+                    "stage": "relaunched",
+                    "relaunched_at": now,
+                    "retried": True,
+                    "retry_at": now + RETRY_S,
+                    "paused_s": 0.0,
+                },
+                pop=("paused_at",),
+                stages=("done",),
+            )
             return
         if cause == "transient":
             _end_watch(title, rec, "a passing fault twice")
@@ -1376,19 +1763,26 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
     summary = _summary(inst)
     if not summary:
         return
+    if not _may_act(title, rec):
+        return
+    if not _put(
+        title,
+        rec,
+        {
+            "stage": "decided",
+            "how": "summary",
+            "reason": SUMMARY_REASON,
+            "summary": summary,
+            "fallback": True,
+            "worked": False,
+            "tried_at": now,
+            "tries": 1,
+        },
+        stages=("done",),
+    ):
+        return
     with _LOCK:
         _PACE.append(now)
-        rec.update(
-            stage="decided",
-            how="summary",
-            reason=SUMMARY_REASON,
-            summary=summary,
-            fallback=True,
-            worked=False,
-            tried_at=now,
-            tries=1,
-        )
-    _save()
     status, data = _route_switch(
         srv, title, {"profile_id": _pin_value(rec["to"]), "fresh_thread": True}
     )
@@ -1399,9 +1793,8 @@ def _watch_refusal(srv, inst, title: str, rec: dict, now: float) -> None:
 
 
 def _end_watch(title: str, rec: dict, why: str) -> None:
-    with _LOCK:
-        rec["watch_over"] = True
-    _save()
+    if not _put(title, rec, {"watch_over": True}, stages=("done",)):
+        return
     _info("limit-switch: %s: refusal watch over (%s)", title, why)
 
 
@@ -1430,24 +1823,37 @@ def _fallback_gates(srv, inst, title: str, now: float) -> bool:
 # --------------------------------------------------------------------------- #
 def _join_batch(title: str, plan: dict, now: float, sentence: str = "") -> None:
     """Put ``title`` on the open question for its account's limit, or open a
-    new one. ``sentence``: what the session shows meanwhile (default: it
-    waits for the answer)."""
-    with _LOCK:
-        for b in _batches().values():
-            if (
-                b.get("agent") == plan["agent"]
-                and b.get("from") == plan["from"]
-                and b.get("to") == plan["to"]
-                and any(not v.get("answer") for v in (b.get("titles") or {}).values())
-            ):
-                b["titles"][title] = {"answer": "", "at": now}
-                break
-        else:
-            bid = uuid.uuid4().hex[:12]
-            _batches()[bid] = dict(
-                plan, id=bid, since=now, titles={title: {"answer": "", "at": now}}
-            )
-    _save()
+    new one. Each session in it keeps its own ``person_pin`` and
+    ``automatic`` (the plan's): one batch can hold a person-pinned session
+    and one MindFlock pinned, and a Yes carries each out as its own.
+    ``sentence``: what the session shows meanwhile (default: it waits for
+    the answer)."""
+    entry = {
+        "answer": "",
+        "at": now,
+        "person_pin": bool(plan.get("person_pin")),
+        "automatic": bool(plan.get("automatic")),
+    }
+    try:
+        with _txn() as doc:
+            for b in doc["batches"].values():
+                if (
+                    b.get("agent") == plan["agent"]
+                    and b.get("from") == plan["from"]
+                    and b.get("to") == plan["to"]
+                    and any(
+                        not v.get("answer") for v in (b.get("titles") or {}).values()
+                    )
+                ):
+                    b["titles"][title] = dict(entry)
+                    break
+            else:
+                bid = uuid.uuid4().hex[:12]
+                doc["batches"][bid] = dict(
+                    plan, id=bid, since=now, titles={title: dict(entry)}
+                )
+    except _Busy:
+        return  # not asked yet: the next pass considers it again
     _set_wait(
         title,
         sentence
@@ -1464,18 +1870,24 @@ def _join_batch(title: str, plan: dict, now: float, sentence: str = "") -> None:
 
 def _answered_batches(srv, now: float, started: List[str]) -> None:
     """Carry out answers: Yes switches each answered session (gates again,
-    pacing applies); a session no longer at that limit leaves the batch."""
+    pacing applies) with its OWN ``person_pin`` and ``automatic`` (a batch
+    from before they were kept per session: the batch's); a session no
+    longer at that limit leaves the batch. Read from a copy; the sessions
+    that leave are removed under the lock afterwards."""
     from backend.providers import profile_home as ph
 
-    changed = False
-    for bid, b in list(_batches().items()):
-        titles = b.get("titles") or {}
-        for title, st in list(titles.items()):
+    leave: List[Tuple[str, str]] = []
+    for bid, b in [(k, dict(v)) for k, v in list(_batches().items())]:
+        titles = dict(b.get("titles") or {})
+        for title, st in titles.items():
+            st = st if isinstance(st, dict) else {}
             inst = srv.ENGINE.instances.get(title)
             act = _snapshot_activity(srv, title)
             if inst is None or (act is not None and act != "limit"):
-                titles.pop(title, None)  # the limit is over (or the session)
-                changed = True
+                leave.append((bid, title))  # the limit is over (or the session)
+                continue
+            if in_flight(title):
+                leave.append((bid, title))  # switched already
                 continue
             if st.get("answer") == "no":
                 _set_wait(
@@ -1489,41 +1901,41 @@ def _answered_batches(srv, now: float, started: List[str]) -> None:
                 continue  # just restarted: the hold is not read yet
             if not _local_and_free(srv, inst, title):
                 continue
+            automatic = bool(st.get("automatic", b.get("automatic")))
             target = ph.limit_swap_target(
                 getattr(inst, "Program", "") or b["agent"],
                 b["from"],
                 now=now,
-                automatic=bool(b.get("automatic")),
+                automatic=automatic,
             )
             if target.get("profile_id") != b.get("to"):
                 # The answer was for another account: it no longer holds.
-                titles.pop(title, None)
-                changed = True
+                leave.append((bid, title))
                 if not target.get("profile_id"):
                     _set_wait(title, _no_target_sentence(target, now))
                 continue
             plan = {
                 k: b.get(k)
-                for k in (
-                    "agent",
-                    "from",
-                    "from_label",
-                    "to",
-                    "to_label",
-                    "reset_at",
-                    "automatic",
-                    "person_pin",
-                )
+                for k in ("agent", "from", "from_label", "to", "to_label", "reset_at")
             }
+            plan["automatic"] = automatic
+            plan["person_pin"] = bool(st.get("person_pin", b.get("person_pin")))
             if _try_switch(srv, inst, title, plan, now, batch=bid):
-                titles.pop(title, None)
-                changed = True
+                leave.append((bid, title))
                 started.append(title)
-        if not titles:
-            _batches().pop(bid, None)
-            changed = True
-    if changed:
-        _save()
+    if not leave:
+        return
+    try:
+        with _txn() as doc:
+            for bid, title in leave:
+                b = doc["batches"].get(bid)
+                if not isinstance(b, dict):
+                    continue
+                (b.get("titles") or {}).pop(title, None)
+                if not b.get("titles"):
+                    doc["batches"].pop(bid, None)
+    except _Busy:
+        pass  # the next pass removes them (a switched session is in flight)
 
 
 def _open_titles(b: dict) -> List[str]:
@@ -1613,26 +2025,33 @@ def answer(
     """The person's answer for the sessions of ``titles`` in batch
     ``batch_id`` (all its open ones when None). ``op`` is ``yes`` or ``no``.
     Returns ``{"ok", "titles"}``; raises KeyError for a batch with nothing
-    open, ValueError for another op."""
+    open, ValueError for another op. Written under the journal's lock (a
+    held lock: by the next pass, which writes it before it acts)."""
     if op not in ("yes", "no"):
         raise ValueError("the answer is yes or no")
     now = time.time() if now is None else float(now)
-    with _LOCK:
-        b = _batches().get(batch_id)
-        if not b:
-            raise KeyError(batch_id)
-        open_ = set(_open_titles(b))
-        pick = open_ if titles is None else open_ & {str(t) for t in titles}
-        if not pick:
-            raise KeyError(batch_id)
+    b = _batches().get(batch_id)
+    if not b:
+        raise KeyError(batch_id)
+    open_ = set(_open_titles(b))
+    pick = open_ if titles is None else open_ & {str(t) for t in titles}
+    if not pick:
+        raise KeyError(batch_id)
+    from_label, reset_at = b.get("from_label") or "", b.get("reset_at")
+
+    def record(doc: dict) -> None:
+        cur = doc["batches"].get(batch_id)
+        if not isinstance(cur, dict):
+            return
         for t in pick:
-            b["titles"][t] = {"answer": op, "at": now}
-    _save()
+            st = (cur.get("titles") or {}).get(t)
+            if isinstance(st, dict) and not st.get("answer"):
+                st.update(answer=op, at=now)
+
+    _note(record, wait=None)
     for t in pick:
         if op == "no":
-            _set_wait(
-                t, wait_sentence(b.get("from_label") or "", b.get("reset_at"), now)
-            )
+            _set_wait(t, wait_sentence(from_label, reset_at, now))
     try:
         from backend.web.core import decisions as _d
 

@@ -9363,6 +9363,9 @@ def _deliver_to_sleeper(
             title,
             text,
             index=0 if boot else None,
+            # A person's text goes first, but after a line that carries the
+            # conversation on (a summary, a first task prompt).
+            behind_carries=bool(boot),
             **_say_kw(say, person=boot and not auto),
         )
     except ValueError as qerr:
@@ -11909,6 +11912,11 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
             {"ok": True, "profile_id": profile_id, "note": "", "unchanged": True}
         )
 
+    # Chosen by anything but the limit switch itself: a person's pin from now
+    # on, even when it names the account the pool picked (core.limit_switch).
+    from backend.web.core import limit_switch as _limit_switch
+
+    _limit_switch.note_person_pin(title)
     inst.ProfileId = profile_id
     inst.ProfileModel = profile_model
     await asyncio.to_thread(ENGINE.save)
