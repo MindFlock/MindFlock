@@ -4485,6 +4485,11 @@ def usage_windows(refresh: int = 0) -> JSONResponse:
             out["pools"] = account_pools(refresh=bool(refresh))
         except Exception:  # noqa: BLE001 — enrichment only
             out["pools"] = {}
+        # The last day's switches at a limit (core.limit_switch.recent): the
+        # Usage popover's Today, the bar's flash, the tile's chip.
+        from backend.web.core import limit_switch as _ls
+
+        out["switches"] = _ls.recent()
         return JSONResponse(out)
     except Exception:  # noqa: BLE001 — history is optional; never 500 the UI
         return JSONResponse({})
