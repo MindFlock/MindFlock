@@ -64,7 +64,11 @@ def test_home_folds_it_with_todo_into_the_summary_line():
 def test_refreshes_with_home_and_on_the_event():
     js = MOBILE.read_text()
     home = js[js.index("  function flockHome(") : js.index("  var FLOCK_CLEARED_MS")]
-    assert "window.MindFlockHomeReview.refresh();" in home
+    # Read after every poll of the list, beside Home's other parts.
+    side = js[js.index("  function flockSideReads(") :][:900]
+    assert "window.MindFlockHomeReview.refresh();" in side
+    poll = js[js.index("  function poll(") :]
+    assert "    flockSideReads();" in poll[: poll.index("  function schedulePoll(")]
     # A note being typed holds Home's redraw.
     assert "window.MindFlockHomeReview.holding()" in home
     on_event = js[js.index("  voice.onEvent = function (f) {") :][:600]
