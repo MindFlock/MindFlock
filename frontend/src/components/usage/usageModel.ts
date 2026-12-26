@@ -423,6 +423,40 @@ export function periodRows(
   ];
 }
 
+/** What the sessions open now used, summed (the "Open now" span): their
+ * cost and their four kinds of tokens. */
+export function openNowAgg(
+  instances: ReadonlyArray<{ tokens_cost?: number | null; tokens_in?: number | null; tokens?: number | null; tokens_cache_read?: number | null; tokens_cache_write?: number | null }>,
+): UsageAgg {
+  const a: UsageAgg = { ...ZERO_AGG };
+  for (const i of instances) {
+    a.cost += i.tokens_cost || 0;
+    a.in += i.tokens_in || 0;
+    a.out += i.tokens || 0;
+    a.cache_read += i.tokens_cache_read || 0;
+    a.cache_write += i.tokens_cache_write || 0;
+  }
+  return a;
+}
+
+/** Usage history's table (SPEC §5.5.1, §12.2 U2): one row per span (Open
+ * now, 24 hours, 7 days, 30 days, 12 months), each with its cost and the four
+ * kinds of tokens: sent, written, re-read from cache, saved to cache. A span
+ * with nothing recorded says so. Pure. */
+export const HISTORY_COLUMNS = ["Cost", "Sent", "Written", "Re-read", "Saved to cache"] as const;
+export interface HistoryRow {
+  span: string;
+  /** null: nothing recorded for this span yet. */
+  cells: string[] | null;
+}
+export function historyRows(open: UsageAgg | null, periods: PeriodTotals | null | undefined): HistoryRow[] {
+  return USAGE_PERIODS.map(([k, span]) => {
+    const t = k === "session" ? open : periods && periods[k];
+    if (!t || (k === "session" && !t.cost && !t.in && !t.out && !t.cache_read && !t.cache_write)) return { span, cells: null };
+    return { span, cells: ["~" + fmtUsd(t.cost || 0), fmtTokens(t.in || 0), fmtTokens(t.out || 0), fmtTokens(t.cache_read || 0), fmtTokens(t.cache_write || 0)] };
+  });
+}
+
 /** One compact "remaining" line for a provider in the combined view. */
 export function providerSummaryRow(p: UsageProviderEntry): UsageRowData {
   if (p.mode === "windowed") {

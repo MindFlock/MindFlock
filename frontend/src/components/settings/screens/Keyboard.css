@@ -58,3 +58,9 @@
 .kb-row .ui-kbd.kbd-desktop {
   opacity: 0.6;
 }
+
+/* An action with no key yet (Canvas): quiet words where the keys go. */
+.kb-nokey {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}

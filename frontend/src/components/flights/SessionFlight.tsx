@@ -160,7 +160,7 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
           title="Switch to the Overview on this session's route, with the bird where it is"
           onClick={() => showInSky(title)}
         >
-          Open in the Overview
+          Show on the canvas
         </button>
       </div>
       {cancel.node}

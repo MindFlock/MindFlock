@@ -31,7 +31,7 @@ import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
-import { overlapCards } from "./kinds/extra";
+import { keepsCard, overlapCards } from "./kinds/extra";
 import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useAnsweredCards, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -770,7 +770,7 @@ function Deck({
       case "route":
         return decide(card, "approve", text, "right", { op: "flight", verb: r.verb }, word);
       case "op":
-        return decide(card, "approve", text, "right", r.op, word);
+        return decide(card, "approve", text, "right", r.op, word, keepsCard(r.op));
       case "canvas":
         // Routes › Canvas, at this session (the canvas's old "What needs
         // you" drawer jumped the other way).

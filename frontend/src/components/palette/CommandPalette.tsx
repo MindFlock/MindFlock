@@ -288,7 +288,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   }
   acts.push({
     label: "Saved routes…",
-    hint: "on the Overview's shelf",
+    hint: "in Routes › Saved",
     keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan sky",
     run: () => ui.showFlyways(),
   });

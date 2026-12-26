@@ -349,9 +349,9 @@ export function TopBar() {
         </Tooltip>
         <span className="tb-hair" aria-hidden="true" />
         <Tooltip label="New session" kbd={barKey("new")}>
-          <button id="new-btn" type="button" className={btnClass("primary", "sm") + " tb-new"} onClick={() => newSession()}>
+          <button id="new-btn" type="button" className={btnClass("primary", "sm") + " tb-new"} aria-label="New session" onClick={() => newSession()}>
             <Icon name="plus" size={14} />
-            New
+            <span className="tb-new-word">New</span>
           </button>
         </Tooltip>
         <span className="tb-drag" aria-hidden="true" />

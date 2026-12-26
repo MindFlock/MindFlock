@@ -44,3 +44,25 @@
 #sidebar .device-group.is-drop .dev-more {
   display: none;
 }
+
+/* S19: while some of a computer's sessions need you, its session count is a
+   button to Needs you for that computer (its tooltip says how many). It
+   reads exactly like the count it replaces. */
+#sidebar .device-group .dev-count-jump {
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+#sidebar .device-group .dev-count-jump:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+#sidebar .device-group .dev-count-jump:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

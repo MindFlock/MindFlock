@@ -24,7 +24,6 @@ vi.mock("../api/client", async (orig) => ({
 const { hudSig } = await import("../components/grid/codemap/treeCtl");
 const { listState } = await import("../components/grid/codemap/SearchBox");
 const { escapeRefocus } = await import("../components/usage/UsagePopover");
-const { memoryRowShown } = await import("../components/usage/OverallMemory");
 const { restoreCommand } = await import("../components/StateNotice");
 const { actionCtx } = await import("../lib/sessionActionTable");
 const { sessionMenu } = await import("../lib/sessionMenu");
@@ -158,31 +157,14 @@ describe("#31 the pane header page of Customize is findable", () => {
 });
 
 describe("#32 the low-memory notice opens the Memory popover", () => {
-  it("asks the top bar's Mem gauge through the store", () => {
-    const before = useUi.getState().memoryPopAsk;
-    useUi.getState().askMemoryPop();
-    expect(useUi.getState().memoryPopAsk).toBe(before + 1);
-    const row = norm(code("components/usage/OverallMemory.tsx"));
-    expect(row).toContain("const ask = useUi((s) => s.memoryPopAsk);");
-    expect(row).toContain("setAnchor(btnRef.current);");
-  });
-
-  it("uses the row only when it is on screen, else its own popover", () => {
-    const el = (offsetParent: object | null, device = "") =>
-      ({ offsetParent, getAttribute: (n: string) => (n === "data-device" && device ? device : null) }) as unknown as HTMLElement;
-    const shown = el({});
-    const hidden = el(null);
-    // The Mem gauge is in the top bar: a hidden rail no longer matters.
-    expect(memoryRowShown(shown)).toBe(true);
-    // reading another device's memory: not this machine's gauge to open
-    expect(memoryRowShown(el({}, "ml-rig-2023-1"))).toBe(false);
-    expect(memoryRowShown(hidden)).toBe(false);
-    expect(memoryRowShown(null)).toBe(false);
+  it("opens it at its own button: the top bar's gauges are gone (SPEC §5.1)", () => {
     const notice = norm(code("components/MemoryNotice.tsx"));
     expect(notice).toContain("See what&apos;s using it");
-    expect(notice).toContain('if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop(); else setPopHere((o) => !o);');
+    expect(notice).toContain("ev.stopPropagation(); setPopHere((o) => !o);");
     expect(notice).toContain("<MemoryPopAt anchor={seeRef.current}");
-    // the fallback pop rides above the notice it rises from
+    expect(notice).not.toContain("askMemoryPop");
+    expect("askMemoryPop" in useUi.getState()).toBe(false);
+    // the pop rides above the notice it rises from
     expect(norm(code("components/usage/usage.css"))).toContain(".usage-pop.mem-pop-over-notice { z-index: 4000; }");
   });
 });

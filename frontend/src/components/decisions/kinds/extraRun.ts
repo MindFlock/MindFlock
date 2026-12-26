@@ -8,6 +8,8 @@ import { sendAnswer } from "../../../lib/ask";
 import { rebaseRemoteAndPush } from "../../../lib/sessionActions";
 import { fixChecks } from "../../../lib/prChecks";
 import { budgetSelf } from "../../../lib/selfMemory";
+import { postCheck } from "../../todo/review/data";
+import { raiseBudget, runAction, runPath } from "../../../lib/runsApi";
 import { allowanceMb, type ExtraOp } from "./extra";
 
 /** Carry one out (lib/decisionsRun `runDecision`). `text`: the note's words. */
@@ -38,6 +40,11 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
       await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: {} });
       return true;
     }
+    case "raise_run":
+      return op.usd > 0 ? await raiseBudget(op.id, op.usd, op.name) : await runAction("Resume", runPath(op.id, "/resume"), {}, (op.name || "The team run") + " resumed");
+    case "agent_check":
+      await postCheck(op.id);
+      return true;
     case "helper_budget": {
       const mb = allowanceMb(text);
       if (!mb) return false;

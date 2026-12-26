@@ -114,7 +114,7 @@ export const YOUR_LIST = "Your list";
 /** The bell's one line pointing there: "3 need you → Decisions" — n is
  * lib/needsYou's count. */
 export function waitingLine(n: number): string {
-  return needYouWords(n) + " → Decisions";
+  return needYouWords(n) + " → Needs you";
 }
 
 /** The top bar's Decisions item: ONE count — what needs you now (attention,

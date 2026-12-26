@@ -336,7 +336,7 @@ describe("the pane's Flight tab: the session diagram", () => {
     expect(html).toContain('class="fl-mini-box fl-perch"');
     expect(html).toContain(">Describe stops</button>");
     // Its line in the Sky, one press away; no bird while the session idles.
-    expect(html).toMatch(/class="linklike fl-open-sky"[^>]*>Open in the Overview<\/button>/);
+    expect(html).toMatch(/class="linklike fl-open-sky"[^>]*>Show on the canvas<\/button>/);
     expect(html).not.toContain("fl-bird-marker");
   });
 

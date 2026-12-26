@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { useInstances, useUsage } from "../../state/queries";
 import { useNow } from "../../lib/useNow";
-import { fmtTokens, fmtUsd } from "../../lib/format";
+import { fmtUsd } from "../../lib/format";
 import { openSettings } from "../../lib/openSettings";
 import { openReports } from "../reports/address";
 import { fetchJobUsage, scheduledJobRows } from "../../lib/jobUsage";
@@ -36,10 +36,15 @@ import {
   USAGE_NOTE,
   USAGE_NOTE_ACCOUNTS,
   USAGE_NOTE_PLAN,
-  USAGE_PERIODS,
+  HISTORY_COLUMNS,
+  USAGE_LABEL,
+  historyRows,
   isPlanMode,
+  openNowAgg,
   usageProviders,
   yearEstimateNote,
+  type HistoryRow,
+  type UsageAgg,
   type UsageRowData,
 } from "./usageModel";
 import "../bars/items/usage/usagePopover.css";
@@ -300,15 +305,12 @@ export function UsagePopoverBody({ agents, ideas, today = [] }: { agents: UsageA
   );
 }
 
-/** Usage history: what each span cost, all agents together, then the last
- * 24 hours by agent (the old top-bar popover's tables, short). */
-export function UsageHistoryBody({ usage }: { usage: UsageAnswer | null | undefined }) {
+/** Usage history: what each span cost and its four kinds of tokens, all
+ * agents together (U2), then the last 24 hours by agent and by account.
+ * `open`: what the sessions open now used (the Open now row). */
+export function UsageHistoryBody({ usage, open = null }: { usage: UsageAnswer | null | undefined; open?: UsageAgg | null }) {
   const plan = isPlanMode(usage);
-  const spans = USAGE_PERIODS.filter(([k]) => k !== "session") as ReadonlyArray<readonly ["day" | "week" | "month" | "year", string]>;
-  const rows: UsageRowData[] = spans.map(([k, label]) => {
-    const t = usage?.[k];
-    return [label, t ? "~" + fmtUsd(t.cost || 0) + " · " + fmtTokens((t.in || 0) + (t.out || 0)) + " tokens" : "nothing yet"];
-  });
+  const rows = historyRows(open, usage);
   const byAgent: UsageRowData[] = usageProviders(usage).map((p) => [shortAgent(p.name, p.label), "~" + fmtUsd(p.periods?.day?.cost || 0)]);
   // What each account spent in the last 24 hours (the old top-bar popover's
   // "By account" table, retired here): an agent with two or more accounts.
@@ -323,7 +325,7 @@ export function UsageHistoryBody({ usage }: { usage: UsageAnswer | null | undefi
   const note = yearEstimateNote("year", usage?.year_estimated_before);
   return (
     <div className="mf-usage-pop">
-      <UsagePopTable rows={rows} />
+      <HistoryTable rows={rows} plan={plan} />
       {byAgent.length > 1 && (
         <>
           <div className="mf-usage-sec">Last 24 hours by agent</div>
@@ -342,6 +344,45 @@ export function UsageHistoryBody({ usage }: { usage: UsageAnswer | null | undefi
     </div>
   );
 }
+
+/** The spans × (cost and the four kinds of tokens). */
+export function HistoryTable({ rows, plan }: { rows: HistoryRow[]; plan: boolean }) {
+  return (
+    <table className="usage-pop-tbl mf-usage-history">
+      <thead>
+        <tr>
+          <th scope="col" aria-label="Span" />
+          {HISTORY_COLUMNS.map((c, i) => (
+            <th key={c} scope="col" className="num" title={i === 0 ? (plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost) : HISTORY_TIPS[i - 1]}>
+              {c}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.span}>
+            <th scope="row">{r.span}</th>
+            {r.cells ? (
+              r.cells.map((v, i) => (
+                <td key={i} className="num">
+                  {v}
+                </td>
+              ))
+            ) : (
+              <td className="num mf-usage-history-none" colSpan={HISTORY_COLUMNS.length}>
+                nothing yet
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Each kind's tooltip: its full name (usageModel USAGE_LABEL). */
+const HISTORY_TIPS = [USAGE_LABEL.in, USAGE_LABEL.out, USAGE_LABEL.cacheRead, USAGE_LABEL.cacheWrite];
 
 function ScheduledCostBody() {
   const q = useQuery({ queryKey: ["job-usage"], queryFn: fetchJobUsage, staleTime: 30_000, retry: false });
@@ -381,7 +422,7 @@ export function useUsagePopoverFrame({ close }: { close: () => void }): BarPopov
     return {
       title: view === "history" ? "Usage history" : "What scheduled runs cost",
       action: { icon: "chev-l", label: "Back to Usage", onClick: () => setView("main") },
-      children: view === "history" ? <UsageHistoryBody usage={usage} /> : <ScheduledCostBody />,
+      children: view === "history" ? <UsageHistoryBody usage={usage} open={openNowAgg(rows || [])} /> : <ScheduledCostBody />,
     };
   }
   return {

@@ -16,8 +16,7 @@
 
 import { useRef, useState } from "react";
 import { useMemory, useSlots } from "../state/queries";
-import { useUi } from "../state/store";
-import { MemoryPopAt, memoryRowShown } from "./usage/OverallMemory";
+import { MemoryPopAt } from "./usage/OverallMemory";
 import type { MemoryReading, SlotJob, SlotsReading } from "../api/types";
 import { FREE_MEMORY_HINT, SLOW_SESSIONS_LINE } from "../lib/memorySlow";
 import { Icon } from "../icons";
@@ -107,8 +106,7 @@ export function MemoryNotice() {
   const { data, isError } = useMemory();
   // The level the user hid it at; 0 = not hidden.
   const [hiddenAt, setHiddenAt] = useState(0);
-  // "See what's using it" with the sidebar's Memory row off screen: the same
-  // popover, at this button.
+  // "See what's using it": the Memory popover, at this button.
   const seeRef = useRef<HTMLButtonElement | null>(null);
   const [popHere, setPopHere] = useState(false);
   const rank = RANK[data?.level || "ok"] ?? 0;
@@ -152,9 +150,7 @@ export function MemoryNotice() {
           onClick={(ev) => {
             // the popover's outside-click close must not see this click
             ev.stopPropagation();
-            const ui = useUi.getState();
-            if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop();
-            else setPopHere((o) => !o);
+            setPopHere((o) => !o);
           }}
         >
           See what&apos;s using it
