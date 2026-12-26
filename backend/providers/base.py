@@ -826,6 +826,12 @@ class BaseProvider:
         folder and declares no carry would resume nothing."""
         return False
 
+    def device_carry(self):
+        """The module that carries this CLI's conversation to another of the
+        person's devices (its ``conversation_*`` functions, used by
+        ``core.session_handoff``), or None: a move continues from a summary."""
+        return None
+
     def carry_workdir(self, old: str, new: str) -> None:
         """Carry the CLI's per-DIRECTORY state from ``old`` to ``new`` after
         the engine moved a session's workspace there (``MoveWorkspace``), so
@@ -1012,7 +1018,11 @@ class BaseProvider:
         """How the session's last turn ended on an error, in the CLI's own
         words, while that is still the newest thing it did: ``{"kind":
         "limit" | "auth" | "billing" | "error", "error", "ts", "message",
-        "details", "profile"}``. ``since``: the tmux incarnation's start.
+        "details", "profile", "cause"}``; ``cause`` is ``refused`` when the
+        turn's own words show the vendor refused the conversation itself (a
+        conversation continued from another account), ``transient`` for a
+        passing fault (overloaded, the network), else "" (the provider owns
+        these patterns). ``since``: the tmux incarnation's start.
         Default None: the CLI reports no such thing (Claude does, through its
         ``StopFailure`` hook — :mod:`claude_signals`)."""
         return None

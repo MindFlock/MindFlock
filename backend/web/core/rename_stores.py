@@ -353,6 +353,14 @@ def _ideas(old: str, new: str) -> None:
     m.rename_session(old, new)
 
 
+def _limit_switch(old: str, new: str) -> None:
+    """A switch at a usage limit under way keeps its journal record and its
+    place on an Ask-me card (core.limit_switch)."""
+    from backend.web.core import limit_switch as m
+
+    m.rename_session(old, new)
+
+
 def _job_usage(old: str, new: str) -> None:
     """Scheduled job runs: a measured run keeps naming its sessions, so an
     open run never closes early as "gone" (core.job_usage)."""
@@ -732,6 +740,7 @@ def install() -> None:
     register("couldn't do", _couldnt_do, files=("couldnt_do.json",))
     register("ideas", _ideas, files=("ideas.json",))
     register("job usage", _job_usage, files=("job_usage.json",))
+    register("limit switch", _limit_switch, files=("limit_switch.json",))
     register("router", _router, files=("router.json",))
     register("worker order", _worker_order, files=("worker_order.json",))
     register("guest links", _guests, files=("guest_links.json",))

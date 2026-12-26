@@ -405,6 +405,96 @@ class TestProposalsExpire:
 
 
 # --------------------------------------------------------------------------- #
+# "Gone" only from a session list that is known (lead's #580 item 6)
+# --------------------------------------------------------------------------- #
+_REAL_SESSION_GONE = O._session_gone
+
+
+class TestGoneNeedsAKnownSessionList:
+    """``expire`` drops a proposal whose session is not in the engine. An
+    engine whose saved sessions could not be read (state.json unreadable at
+    boot) starts with an empty list: that is "unknown", and so is an empty
+    list before this process has seen a session at all. Neither drops a
+    proposal; only the age rule does."""
+
+    @pytest.fixture
+    def engine(self, monkeypatch):
+        monkeypatch.setattr(O, "_session_gone", _REAL_SESSION_GONE)
+        eng = SimpleNamespace(instances={}, instances_loaded=True)
+        monkeypatch.setattr(Hd, "_srv", lambda: SimpleNamespace(ENGINE=eng))
+        return eng
+
+    def _propose(self, title, at=None):
+        return O._propose(
+            title,
+            {"device": "rig", "label": "rig"},
+            "this computer is short on memory",
+            time.time() if at is None else at,
+        )["id"]
+
+    def _open(self):
+        with O._LOCK:
+            return sorted(p["title"] for p in O._PROPOSALS.values())
+
+    def test_an_empty_list_at_boot_drops_nothing(self, engine):
+        self._propose("suite")
+        assert O.expire() == 0 and self._open() == ["suite"]
+        # The list is known once it holds a session: now suite is gone.
+        engine.instances["other"] = object()
+        assert O.expire() == 1 and self._open() == []
+        # From then on an empty list is real: every session was closed.
+        engine.instances.clear()
+        self._propose("later")
+        assert O.expire() == 1 and self._open() == []
+
+    def test_an_unread_list_drops_nothing_even_with_sessions(self, engine):
+        engine.instances_loaded = False
+        engine.instances["other"] = object()
+        self._propose("suite")
+        assert O.expire() == 0 and self._open() == ["suite"]
+
+    def test_the_age_rule_still_holds_on_an_unknown_list(self, engine):
+        engine.instances_loaded = False
+        self._propose("suite", at=time.time() - O.COOLDOWN - 1)
+        assert O.expire() == 1 and self._open() == []
+
+    def test_a_restart_with_an_empty_list_keeps_the_written_proposals(
+        self, tmp_path, engine
+    ):
+        self._propose("suite")
+        M.save_offload()  # written down, as consider() does
+        _restart()  # a new process: nothing in memory, nothing seen yet
+        assert [p["title"] for p in O.proposals()] == ["suite"]
+        assert [p["title"] for p in _file(tmp_path)["proposals"].values()] == ["suite"]
+
+    def test_the_engine_says_whether_it_read_its_sessions(self, tmp_path, monkeypatch):
+        from backend.web.core import engine as E
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+
+        class _State:
+            tombstones: dict = {}
+
+            def __init__(self, raw):
+                self.raw = raw
+
+            def GetInstances(self):
+                if isinstance(self.raw, Exception):
+                    raise self.raw
+                return self.raw
+
+        for raw, loaded in (
+            ("[]", True),
+            (b"[]", True),
+            ("{not json", False),
+            (OSError("unreadable"), False),
+        ):
+            monkeypatch.setattr(E.config, "LoadState", lambda raw=raw: _State(raw))
+            eng = E.Engine()
+            assert eng.instances == {} and eng.instances_loaded is loaded, raw
+
+
+# --------------------------------------------------------------------------- #
 # The file
 # --------------------------------------------------------------------------- #
 class TestTheFile:

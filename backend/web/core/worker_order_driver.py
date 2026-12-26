@@ -508,7 +508,10 @@ def on_create(
     if text:
         try:
             srv._prompt_queue.set_flags(title, enabled=False, held=True)
-            srv._prompt_queue.enqueue(title, text)
+            # Its first task (or a moved copy's brief): it carries the
+            # session's context, so a turn pause sends it before a person's
+            # queued text (core.prompt_queue ``carries``).
+            srv._prompt_queue.enqueue(title, text, carries=True)
             parked = True
         except Exception:  # noqa: BLE001 — the route seeds it instead
             try:

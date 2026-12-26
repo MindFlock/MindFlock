@@ -1435,6 +1435,82 @@ def _launch_verdict(flight: dict, obs: dict, action: dict, now: float) -> dict:
     return _memory_wait(what, str(launch.get("why") or ""), since, now, {})
 
 
+#: Stops whose start begins work on this computer (an agent turn, a command,
+#: a worker): while ladder step 4 pauses new turns (core.turn_pause) their
+#: ``run`` waits. The others (a timer, a person, a note, the way to main
+#: through the lane, which autopilot holds) go on.
+_PAUSED_KINDS = frozenset(
+    {
+        "agent",
+        "split",
+        "command",
+        "reviews",
+        "verify",
+        "review",
+        "test",
+        "screenshot",
+        "preview",
+        "judge",
+    }
+)
+#: The note a stop shows while it waits for memory.
+MEMORY_PAUSE_NOTE = (
+    "Waits for memory: this computer is critically short, so new turns "
+    "wait until memory eases"
+)
+#: The same while it waits for the CPU (core.cpu_level, T-146).
+CPU_PAUSE_NOTE = (
+    "Waits for CPU: this computer's CPU has been busy for minutes, so new "
+    "turns wait until it eases"
+)
+
+
+def _pause_note(why: str) -> str:
+    return CPU_PAUSE_NOTE if why == "cpu" else MEMORY_PAUSE_NOTE
+
+
+def _memory_pause_verdict(flight: dict, obs: dict, action: dict, now: float) -> dict:
+    """Ladder step 4 (core.turn_pause; docs/placement.md "Pause new
+    turns"): while memory stays critical, a stop that would START work
+    (``run`` of a :data:`_PAUSED_KINDS` stop: the route's next step, a
+    re-ask) waits instead, with the note "Waits for memory: …" (and
+    ``detail.waits`` "memory" once it has started); a stop already
+    waiting on its session's queue says it waits for memory (the queue's own
+    hold, core.queue_driver). The run is decided again on the next pass, so
+    once memory eases the stop starts exactly once. Any other action passes,
+    and a stop that waited for memory loses the mark on its next wait."""
+    from backend.web.core import turn_pause as _tp
+
+    step = _flights._current(flight)
+    if step is None:
+        return action
+    ss = flight["step_states"].get(step["id"]) or {}
+    marked = (ss.get("detail") or {}).get("waits") in _tp.REASONS
+    title = str(flight.get("session") or "")
+    kind = action.get("action")
+    if kind == "run" and step["kind"] in _PAUSED_KINDS:
+        if _tp.hold(title or "route %s" % flight.get("id"), "route", now):
+            why = _tp.cause() or _tp.REASON
+            out = {"action": "wait", "note": _pause_note(why)}
+            if ss.get("state") != "pending":
+                # A stop still ahead keeps an empty detail (it can still be
+                # edited); its note says why it waits.
+                out["detail"] = {"waits": why}
+            return out
+        return action
+    if kind != "wait":
+        return action
+    sess = obs.get("session") or {}
+    paused = _tp.waiting(title) if title and sess.get("queue_pending") else None
+    if paused is not None:
+        why = str(paused.get("why") or _tp.REASON)
+        detail = dict(action.get("detail") or {}, waits=why)
+        return dict(action, note=_pause_note(why), detail=detail)
+    if marked:
+        return dict(action, detail=dict(action.get("detail") or {}, waits=None))
+    return action
+
+
 async def _guard_obs(flight: dict, sess: dict, now: float, obs: dict) -> None:
     """``obs["guard"][sid]``: what each done guard step before the cursor
     (``Kind.guard``, a budget watching the flight) observes this pass, for
@@ -3009,6 +3085,9 @@ async def _step_member(
     try:
         obs = await observe(view, now)
         action = _launch_verdict(view, obs, _flights.next_action(view, obs, now), now)
+        # Off the loop: asking whether turns are paused may take a reading
+        # (memory, CPU, every session's process tree; core.turn_pause).
+        action = await asyncio.to_thread(_memory_pause_verdict, view, obs, action, now)
     except asyncio.CancelledError:
         raise
     except Exception as err:  # noqa: BLE001 — said on the stop, never only logged

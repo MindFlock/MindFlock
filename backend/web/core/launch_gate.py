@@ -75,7 +75,9 @@ Two kinds of caller:
   no room), ``"warming"`` (it would read low once the agents still starting
   have grown), ``"cap"`` (the live-agent cap), ``"spacing"`` (the stagger),
   ``"queue"`` (others are ahead of it), ``"restart"`` (it came back after
-  a restart and has not been judged again yet) or ``"drive"`` (a drive agent
+  a restart and has not been judged again yet), ``"cpu"`` (the ladder's CPU
+  level, core.cpu_level, has read busy for 30 s: "Waits for CPU"; checked
+  right after memory, so memory wins when both are short) or ``"drive"`` (a drive agent
   CLIs read at start is not answering: :func:`backend.web.core.start_guard.
   drive_hold`, at most a minute). ``reason`` is the sentence.
 
@@ -207,7 +209,23 @@ CPU_IDLE_PSI = 10.0
 #: stagger) only with room for at least this many sessions in the budget.
 LOW_ADMIT_ROOM = 3
 #: What can hold a queued automatic start (a record's ``why``).
-WHYS = ("memory", "warming", "cap", "spacing", "queue", "restart", "placed", "drive")
+WHYS = (
+    "memory",
+    "warming",
+    "cap",
+    "spacing",
+    "queue",
+    "restart",
+    "placed",
+    "drive",
+    "cpu",
+)
+#: What a queued start's row says for each ``why`` that has words of its own.
+WHY_LABELS = {
+    "memory": "Waits for memory",
+    "warming": "Waits for memory",
+    "cpu": "Waits for CPU",
+}
 #: Queued launches past which a new automatic one is refused (``MINDFLOCK_LAUNCH_QUEUE_MAX``).
 DEFAULT_QUEUE_MAX = 32
 #: How often the drainer re-reads while something waits.
@@ -1113,7 +1131,9 @@ def decide(
     """Whether a launch may start now → ``{"decision", "reason", "why",
     "level", "assess"}``. ``why`` names what holds an automatic start:
     ``"memory"`` (the level now), ``"warming"`` (the level once the agents
-    still starting have grown), ``"cap"``, ``"spacing"``; ``""`` on go.
+    still starting have grown), ``"cpu"`` (ladder step 1 for CPU:
+    core.cpu_level busy for :data:`cpu_level.STARTS_WAIT_AFTER`; after the
+    memory check, so memory wins), ``"cap"``, ``"spacing"``; ``""`` on go.
 
     ``kind="auto"``: ``"go"`` or ``"wait"`` (memory low/critical now or once
     the warming agents grow; the live cap reached; or within
@@ -1152,6 +1172,12 @@ def decide(
             reason=_memory_reason(a),
             why="memory" if a["level"] in ("low", "critical") else "warming",
         )
+        return out
+    # Ladder step 1 for CPU (SPEC §13.1, T-146): busy for 30 s holds
+    # automatic starts ("Waits for CPU"). Never a person's (returned above).
+    cpu_wait = _cpu_wait(now)
+    if cpu_wait:
+        out.update(decision="wait", why="cpu", reason=cpu_wait)
         return out
     # A drive an agent CLI reads at start is not answering (core.start_guard
     # saw a retryable start failure on it in the last minute, and its newest
@@ -1195,6 +1221,17 @@ def decide(
             reason += " while the CPU is overloaded"
         out.update(decision="wait", why="spacing", reason=reason)
     return out
+
+
+def _cpu_wait(now: float) -> str:
+    """core.cpu_level.starts_wait: "" unless the CPU has read busy long
+    enough for automatic starts to wait. Never raises (unknown = go)."""
+    try:
+        from backend.web.core import cpu_level as _cpu_level
+
+        return _cpu_level.starts_wait(now)
+    except Exception:  # noqa: BLE001 — a hint, never a reason to refuse
+        return ""
 
 
 def room(now: Optional[float] = None) -> Optional[int]:
@@ -1324,6 +1361,7 @@ def _public(it: dict, position: int) -> dict:
         "since": it["since"],
         "reason": it.get("reason", ""),
         "why": it.get("why", ""),
+        "label": WHY_LABELS.get(it.get("why", ""), ""),
         "position": position,
         "creates": bool(it.get("creates")),
     }
@@ -1359,6 +1397,8 @@ def _wait_line(title: str, kind: str, why: str, reason: str) -> str:
         return "%s waits for memory (%s): %s" % (title, kind, reason)
     if why == "warming":
         return "%s waits for memory (warming, %s): %s" % (title, kind, reason)
+    if why == "cpu":
+        return "%s waits for CPU (%s): %s" % (title, kind, reason)
     return "%s waits (%s, %s): %s" % (title, why or "queue", kind, reason)
 
 
@@ -1775,22 +1815,27 @@ def cancel(title: str) -> bool:
 
 
 def _moved_out(title: str) -> bool:
-    """Whether ``title`` is being moved to another device right now (its
-    input is held, core.input_hold, and it is not a copy arriving here,
-    which may launch held): its launch would be refused with
-    ``MOVING_REFUSED``, so it keeps its place in the queue instead (T-102).
-    A move that is done takes it off (``placement_handoff._consume_carried``
-    cancels it); one that rolls back finds it still waiting. False when
-    that can't be read: :func:`_finish` puts such a start back anyway."""
+    """Whether ``title``'s input is held for a move between devices
+    (core.input_hold) — the ONE predicate the gate uses on both sides:
+    :func:`drain_once` never admits such a start, and :func:`_finish` puts a
+    start refused with ``MOVING_REFUSED`` back at the head only while it
+    still holds (else behind the others). Every launch path that answers
+    ``MOVING_REFUSED`` does so only while the input is held
+    (``agent_sessions`` for a hold that is not a received copy's empty
+    launch, ``sleep.ensure_awake`` for any hold), so a held start is
+    skipped, not tried; a received copy whose empty launch would pass waits
+    too, until its release — the gate never starts a copy that is still
+    being received. A move that is done takes it off
+    (``placement_handoff._consume_carried`` cancels it); one that rolls back
+    finds it still waiting. False when the hold can't be read: the launch
+    then reads the same hold (and fails the same way, or not at all)."""
     try:
         from backend.web.core import input_hold as _input_hold
 
-        if not _input_hold.reason(title):
-            return False
-        from backend.web.core import placement_handoff as _handoff
-
-        return not _handoff.receiving(title)
-    except Exception:  # noqa: BLE001 — fail open; _finish re-queues
+        return bool(_input_hold.reason(title))
+    except (
+        Exception
+    ):  # noqa: BLE001 — fail open; _finish never re-queues it at the head
         return False
 
 
@@ -1832,7 +1877,9 @@ def _finish(it: dict) -> Optional[str]:
     """Run an in-flight launch and settle it → its error, or None. A failed
     launch takes its admission back (:func:`unnote_start`), then the item
     leaves the in-flight list and the disk — or, refused only because its
-    session is being moved out, goes back to the head of the queue."""
+    session is being moved out, goes back to the queue: at the head while
+    :func:`_moved_out` holds (so it is skipped, not retried), else behind
+    the others."""
     try:
         err = it["launch"]() or None
     except Exception as exc:  # noqa: BLE001 — one bad launch never stops the queue
@@ -1840,14 +1887,21 @@ def _finish(it: dict) -> Optional[str]:
     if err:
         unnote_start(it["title"])
     moving = _moving_refused(err)
+    # Read outside _LOCK (the hold's sweepers reach the handoff module,
+    # which cancels starts under _LOCK). The same predicate drain_once skips
+    # by: while it holds, the start keeps its place at the head and is never
+    # tried; if it does not (the hold just ended, or a launch path refused
+    # for a reason the predicate does not see) it goes behind the others,
+    # so a start that keeps being refused can never block the ones behind.
+    held = moving and _moved_out(it["title"])
     done = it.get("done")
     with _LOCK:
         # Refused because a move began between its admission and its launch
-        # (core.input_hold): it goes back to the head of the queue, not away
-        # — unless it was cancelled meanwhile (the move is done; it lives
-        # there). Read under the lock :func:`cancel` sets it under, so a
-        # cancel lands either before this (not put back) or after it (finds
-        # it queued and takes it off).
+        # (core.input_hold): it goes back to the queue, not away — unless it
+        # was cancelled meanwhile (the move is done; it lives there). Read
+        # under the lock :func:`cancel` sets it under, so a cancel lands
+        # either before this (not put back) or after it (finds it queued and
+        # takes it off).
         back = moving and not it.get("cancelled")
         if not back:
             _record(it["title"], err is None, err or "")
@@ -1860,7 +1914,11 @@ def _finish(it: dict) -> Optional[str]:
             # A copy: whoever waits on this in-flight one still reads its
             # outcome (``done``, ``error``).
             skip = ("inflight", "tmux", "done", "error", "cancelled")
-            _QUEUE.insert(0, {k: v for k, v in it.items() if k not in skip})
+            copy = {k: v for k, v in it.items() if k not in skip}
+            if held:
+                _QUEUE.insert(0, copy)
+            else:
+                _QUEUE.append(copy)
     if back:
         _log("%s waits: %s", it["title"], err)
     elif err:
@@ -1932,7 +1990,7 @@ def drain_once(now: Optional[float] = None, *, wait: bool = True) -> Optional[st
         last = _LAST_AUTO["at"]
         titles = [x["title"] for x in _QUEUE]
     verdict = decide("auto", now=now, fresh=True)
-    # Read outside _LOCK (it asks core.input_hold and the handoff module).
+    # Read outside _LOCK (core.input_hold's sweepers reach the handoff module).
     away = (
         {t for t in titles if _moved_out(t)} if verdict["decision"] == "go" else set()
     )
@@ -2546,7 +2604,9 @@ def rename(old: str, new: str) -> None:
 def status() -> dict:
     """For the UI (``GET /api/system/memory`` → ``gate``): ``{"holding",
     "queued": [...], "reason", "why", "starting", "live", "cap", "warming",
-    "projected_available", "projected_level", "room", "session_mb"}``.
+    "projected_available", "projected_level", "room", "session_mb",
+    "turns", "cpu"}`` (``turns``: core.turn_pause.status, ladder step 4;
+    ``cpu``: core.cpu_level.status, the ladder's CPU level).
     ``holding`` is true while anything waits; ``reason`` / ``why`` are the
     head's; ``starting`` the titles admitted and still launching. Never
     raises."""
@@ -2571,7 +2631,30 @@ def status() -> dict:
         # Starts the queue refused in the last hour (core.spawn_intent):
         # nothing an automatic start was for is dropped without a trace.
         "refused": refused(time.time() - 3600.0),
+        # Ladder step 4 (core.turn_pause): whether new turns are paused for
+        # memory or CPU, since when, and which sessions wait.
+        "turns": _turns_status(),
+        # The ladder's CPU level (core.cpu_level), next to memory's.
+        "cpu": _cpu_status(),
     }
+
+
+def _turns_status() -> dict:
+    try:
+        from backend.web.core import turn_pause as _turn_pause
+
+        return _turn_pause.status()
+    except Exception:  # noqa: BLE001 — a status read never raises
+        return {"paused": False, "since": None, "waiting": []}
+
+
+def _cpu_status() -> dict:
+    try:
+        from backend.web.core import cpu_level as _cpu_level
+
+        return _cpu_level.status()
+    except Exception:  # noqa: BLE001 — a status read never raises
+        return {"level": "unknown", "since": None, "busy_for": 0.0, "sessions": []}
 
 
 def _reset_for_tests() -> None:

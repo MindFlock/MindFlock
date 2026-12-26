@@ -270,10 +270,12 @@ def _agent_account(name: str) -> str:
     import json
     from pathlib import Path
 
+    from backend.providers import profile_home
+
     paths = []
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    cfg = profile_home.own_home_env("claude")
     if cfg:
-        paths.append(Path(cfg) / ".claude.json")
+        paths.append(Path(cfg).expanduser() / ".claude.json")
     paths.append(Path.home() / ".claude.json")
     for path in paths:
         try:
@@ -1358,6 +1360,7 @@ def save_account_homes(body: dict) -> JSONResponse:
         return JSONResponse(
             {"error": "share_history must be true or false"}, status_code=400
         )
+    results: dict = {}
     try:
         if "limit_swap" in body:
             ph.set_limit_swap_mode(str(body.get("limit_swap") or ""))
@@ -1373,14 +1376,18 @@ def save_account_homes(body: dict) -> JSONResponse:
             res = ph.set_folder_share_history(
                 pid, str(body.get("share_history_folder") or "")
             )
+            results[pid] = res
             if not res.get("ok") and res.get("reason"):
                 view = account_homes_view()
                 view["warning"] = res["reason"]
                 return JSONResponse(view)
         if "share_history" in body and body.get("agent"):
             # The pool's question answered (or the switch flipped) by agent.
-            ph.set_pool_share_history(
-                str(body.get("agent") or ""), body["share_history"]
+            results.update(
+                ph.set_pool_share_history(
+                    str(body.get("agent") or ""), body["share_history"]
+                )
+                or {}
             )
         elif "share_history" in body:
             pid = str(body.get("profile_id") or "").strip()
@@ -1391,6 +1398,7 @@ def save_account_homes(body: dict) -> JSONResponse:
                 )
             ph.set_share_history(pid, body["share_history"])
             res = ph.ensure(prof, person=True)
+            results[pid] = res
             if not res.get("ok") and res.get("reason"):
                 view = account_homes_view()
                 view["warning"] = res["reason"]
@@ -1399,7 +1407,33 @@ def save_account_homes(body: dict) -> JSONResponse:
         return JSONResponse({"error": str(err)}, status_code=400)
     except OSError as err:
         return JSONResponse({"error": str(err)}, status_code=500)
-    return JSONResponse(account_homes_view())
+    view = account_homes_view()
+    waits = _history_waits(results)
+    if waits:
+        # Saved, but some history did not move yet: say who holds it up, so a
+        # Yes never reads as done when it is not (core.history_sweep retries).
+        view["history_busy"] = {pid: why for pid, _label, why in waits}
+        view["warning"] = " ".join(
+            "%s's history %s; MindFlock tries again every minute."
+            % (label, why[:1].lower() + why[1:])
+            for _pid, label, why in waits
+        )
+    return JSONResponse(view)
+
+
+def _history_waits(results: dict) -> list:
+    """``[(profile_id, label, reason)]`` of the accounts whose history step
+    an ``ensure`` result says waits for a session (``"history": "busy"``)."""
+    from backend.providers import auth_profiles as ap
+
+    out = []
+    for pid, res in (results or {}).items():
+        if not isinstance(res, dict) or res.get("history") != "busy":
+            continue
+        prof = ap.get_profile(pid)
+        label = prof.display_label() if prof is not None else pid
+        out.append((pid, label, str(res.get("reason") or "")))
+    return out
 
 
 class ConnectionsAddon(Addon):

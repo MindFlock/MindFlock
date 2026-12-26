@@ -1056,6 +1056,17 @@ def test_review_refusals(fake):
     assert code == 409 and "team run" in body["error"]
 
 
+def test_a_held_workers_task_carries_its_context(fake):
+    """Third read of #584: the parked first task is marked ``carries``, so a
+    turn pause sends it before a person's text queued for that worker."""
+    repo = _repo(str(fake.tmp / "r"))
+    fake.ENGINE.instances["orch"] = _Inst("orch", repo)
+    _spawn(fake, "w1", "orch", repo, {})
+    _spawn(fake, "w2", "orch", repo, {"after": ["w1"]})
+    [task] = prompt_queue.get_state("w2")["items"]
+    assert task["carries"] is True
+
+
 def test_enqueue_many_respects_held():
     prompt_queue.enqueue("w", "task")
     prompt_queue.set_flags("w", enabled=False, held=True)

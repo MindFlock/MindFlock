@@ -75,6 +75,8 @@ from mfpreview.sandbox import (  # noqa: E402
 REPO_URL = "https://github.com/acme/demo.git"
 REPO_KEY = "github.com/acme/demo"
 LAPTOP, MINI = "laptop", "mac-mini"
+#: placement.SLOW_MS: over this the link costs a device points for Auto.
+SLOW_LINK_MS = 300
 IPS = {LAPTOP: "127.0.0.1", MINI: "127.0.0.2"}
 
 
@@ -716,9 +718,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                 for p in (devs or {}).get("peers", [])
                 if p.get("ok") and p.get("report")
             ]
-            return devs if peers and devs.get("active") else None
+            # The first answers of two servers still booting take a second or
+            # more. Auto counts that as a slow link and (rightly) keeps a
+            # session here, so wait until the link reads as what it is.
+            fast = peers and (peers[0].get("rtt_ms") or 0) <= SLOW_LINK_MS
+            return devs if fast and devs.get("active") else None
 
-        devs = wait("the laptop to see the mac-mini's report", linked, 120, 2)
+        devs = wait("the mac-mini's report over a settled link", linked, 120, 2)
         peer = devs["peers"][0]
         r.step(
             "1. reports exchanged over the device link",

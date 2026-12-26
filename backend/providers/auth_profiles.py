@@ -54,6 +54,7 @@ __all__ = [
     "OPENROUTER_BASE_URL",
     "AuthProfileConfig",
     "load_profiles",
+    "load_profiles_checked",
     "get_profile",
     "default_profile_id",
     "effective_profile_id",
@@ -73,6 +74,7 @@ __all__ = [
     "pool",
     "pools",
     "set_pool",
+    "stamp_new_pools",
     "probe_openrouter",
 ]
 
@@ -167,6 +169,23 @@ def load_profiles() -> List[AuthProfileConfig]:
     group = _settings_profiles()
     if group is None:
         return []
+    return [_from_settings(p) for p in group.profiles if p.id]
+
+
+def load_profiles_checked() -> Optional[List[AuthProfileConfig]]:
+    """Every configured profile, ``[]`` when there are none, or None when
+    ``settings.json`` exists but cannot be read (:func:`load_profiles` reads
+    that as ``[]``). For a caller that must not take "could not read" for
+    "no accounts". Never raises."""
+    profiles = load_profiles()
+    if profiles:
+        return profiles
+    try:
+        from backend.config import settings as _settings
+
+        group = _settings.load_settings_strict().auth_profiles
+    except Exception:  # noqa: BLE001 — unreadable: the caller cannot tell
+        return None
     return [_from_settings(p) for p in group.profiles if p.id]
 
 
@@ -648,6 +667,103 @@ def _legacy_on_limit() -> str:
     return {"off": "wait", "ask": "ask", "auto": "switch"}.get(str(raw or ""), "")
 
 
+#: ``on_limit`` of a pool that a second account makes from now on (stamped
+#: on it by :func:`stamp_new_pools`); and of a pool that was already there
+#: before pools had this setting (an updater's), whose owner never chose
+#: automatic switching (SPEC §14.3): stamped on the first profiles save by
+#: this version, read the same while nothing is stored.
+NEW_POOL_ON_LIMIT = "switch"
+OLDER_POOL_ON_LIMIT = "wait"
+
+
+def _account_count(profiles: list, agent: str) -> int:
+    """How many ``account`` profiles of ``agent`` the stored list (dicts, as
+    settings.json holds them) has."""
+    n = 0
+    for p in profiles or ():
+        if not isinstance(p, dict) or not p.get("id"):
+            continue
+        kind = str(p.get("kind") or "account").strip().lower()
+        prov = str(p.get("provider") or "").strip().lower() or "claude"
+        if kind == "account" and prov == agent:
+            n += 1
+    return n
+
+
+def _own_home_seen(agent: str) -> bool:
+    """For stamping only: whether the agent's own login may be in use here.
+    True when :func:`_own_login_present` says so, and also when the agent's
+    own home folder exists at all (the CLI ran here once, with a login this
+    check may not see: kept outside the credential file, say). Erring toward
+    True keeps an updater's pool on "wait"; a new install still gets
+    "switch", only on its first account instead of its second."""
+    if _own_login_present(agent):
+        return True
+    try:
+        from . import profile_home as ph
+
+        spec = ph.spec_for(agent)
+        return spec is not None and os.path.isdir(ph.real_home(spec))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def stamp_new_pools(before: list, after: list, group: dict) -> dict:
+    """Record each pool's default ``on_limit`` in the settings group dict
+    ``group`` (``auth_profiles`` as stored; changed in place and returned),
+    on a save of the profiles list from ``before`` to ``after``.
+
+    Only a pool with neither a choice (``on_limit``) nor a stamp
+    (``new_pool_on_limit``) is looked at, for every pool agent on every save:
+
+    * it already was a pool before this save (two or more accounts, its own
+      login counting when :func:`_own_home_seen`): an older version made it,
+      so :data:`OLDER_POOL_ON_LIMIT` is stamped. That records for good that it
+      existed: removing an account and adding it back, or a later save whose
+      own-login check reads differently, never turns it into a new pool;
+    * this save makes it a pool (fewer than two before, two or more after):
+      :data:`NEW_POOL_ON_LIMIT` is stamped.
+
+    The stamp lives in settings.json, so it survives restarts. A pool never
+    saved by this version has nothing stored and reads
+    :data:`OLDER_POOL_ON_LIMIT`. Never raises: a profiles save must not fail
+    over this."""
+    try:
+        pools = group.get("pools")
+        pools = dict(pools) if isinstance(pools, dict) else {}
+        changed = False
+        for agent in POOL_AGENTS:
+            was = _account_count(before, agent)
+            now = _account_count(after, agent)
+            if not was and not now:
+                continue
+            cur = pools.get(agent)
+            cur = dict(cur) if isinstance(cur, dict) else {}
+            if cur.get("on_limit") or cur.get("new_pool_on_limit"):
+                continue
+            placed = set()
+            for key in ("order", "left_out"):
+                if isinstance(cur.get(key), list):
+                    placed |= {x for x in cur[key] if isinstance(x, str)}
+            if isinstance(cur.get("reserve_id"), str):
+                placed.add(cur["reserve_id"])
+            own = 1 if AMBIENT_ID in placed or _own_home_seen(agent) else 0
+            if was + own >= 2:
+                stamp = OLDER_POOL_ON_LIMIT
+            elif now + own >= 2:
+                stamp = NEW_POOL_ON_LIMIT
+            else:
+                continue
+            cur["new_pool_on_limit"] = stamp
+            pools[agent] = cur
+            changed = True
+        if changed:
+            group["pools"] = pools
+    except Exception:  # noqa: BLE001
+        pass
+    return group
+
+
 def pool(agent: str) -> Optional[dict]:
     """``agent``'s pool with every default resolved, or None for an agent
     without pools. Never raises.
@@ -655,7 +771,13 @@ def pool(agent: str) -> Optional[dict]:
     ``order`` is the stored order with unknown ids dropped and new accounts
     added at the end. ``reserve_id`` is the account kept for sessions you
     start ("" = none; ``reserve_default`` says it was not chosen).
-    ``on_limit`` falls back to the old limit-swap option, then ``switch``.
+    ``on_limit`` is the person's choice; else the old limit-swap option
+    (``off`` → ``wait``, ``ask`` → ``ask``, ``auto`` → ``switch``), which they
+    also chose; else the default stamped by :func:`stamp_new_pools`:
+    ``switch`` on a pool a second account made from this version on, ``wait``
+    on one that was already there (an updater's); ``wait`` too on a pool with
+    no stamp (nobody gets automatic switching they did not choose). ``on_limit_default`` is true when the value
+    is that default rather than a choice. A choice is never rewritten.
     """
     members = pool_members(agent)
     if not members:
@@ -685,6 +807,9 @@ def pool(agent: str) -> Optional[dict]:
 
     policy = stored.policy if stored else ""
     on_limit = stored.on_limit if stored else ""
+    if on_limit not in _s.POOL_ON_LIMIT:
+        on_limit = _legacy_on_limit()
+    stamp = getattr(stored, "new_pool_on_limit", "") if stored else ""
     all_out = stored.all_out if stored else ""
     pct = stored.early_pct if stored else 90
     return {
@@ -695,9 +820,10 @@ def pool(agent: str) -> Optional[dict]:
         "reserve_id": reserve,
         "reserve_default": raw_reserve is None,
         "early_pct": pct if isinstance(pct, int) and 1 <= pct <= 100 else 90,
-        "on_limit": (on_limit if on_limit in _s.POOL_ON_LIMIT else "")
-        or _legacy_on_limit()
-        or "switch",
+        "on_limit": on_limit
+        or (stamp if stamp in _s.POOL_ON_LIMIT else "")
+        or OLDER_POOL_ON_LIMIT,
+        "on_limit_default": not on_limit,
         "all_out": all_out if all_out in _s.POOL_ALL_OUT else "wait",
         "left_out": left_out,
         **_pool_history(name),

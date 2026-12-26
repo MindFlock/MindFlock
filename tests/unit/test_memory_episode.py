@@ -233,6 +233,16 @@ def _m(title, label="mac-mini"):
         ),
         ({"held": ["n"]}, "Memory was tight: kept 1 new start waiting"),
         ({"held": ["n", "o"]}, "Memory was tight: kept 2 new starts waiting"),
+        ({"paused": ["a"]}, "Memory was tight: paused new turns in 1 session"),
+        (
+            {"paused": ["a", "b"]},
+            "Memory was tight: paused new turns in 2 sessions",
+        ),
+        (
+            {"slept": ["x"], "held": ["n"], "paused": ["a", "b"]},
+            "Memory was tight: put 1 idle session to sleep, kept 1 new start "
+            "waiting and paused new turns in 2 sessions",
+        ),
         ({"failed": [_m("a")]}, "Memory was tight: couldn't move a to mac-mini"),
         (
             {"failed": [_m("a"), _m("b")]},

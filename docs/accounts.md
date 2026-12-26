@@ -135,19 +135,28 @@ relaunch. Swapping back reopens the conversation you left; a first swap to an
 identity has nothing to restore and starts fresh. The chip's toast says which
 of the two happened. Copies of a session inherit its profile.
 
-While a pool shares conversation history (the default, see "Accounts in a
-pool share conversation history" below), every account's conversations live
-in your own login's history, so `claude --resume` under any of them lists
-them all and a resumed conversation continues on the plan of whichever
-account resumed it. The hot-swap still restores each identity's
-own last thread; carrying the open conversation across a swap is not built.
+Which conversation comes along depends on who swaps:
+
+- **The account chip** (your own swap) never carries the open
+  conversation. It reopens the incoming account's own last thread in this
+  session, or starts a new conversation when it has none, and copies
+  nothing. While a pool shares conversation history (the default, see
+  "Accounts in a pool share conversation history" below), every account's
+  conversations live in your own login's history, so `claude --resume`
+  under any of them lists them all and a resumed conversation continues on
+  the plan of whichever account resumed it.
+- **A switch at a usage limit** (below, "Switching at a limit") carries the
+  open conversation to the next account. Where both accounts read one
+  history folder there is nothing to copy; otherwise the one transcript is
+  copied first (`carry_transcript`, below).
 
 ## A second account feels like the first
 
 A CLI account's config dir used to start empty: no skills, agents, commands,
 plugins, settings, `CLAUDE.md` or MCP servers. Now every account dir is set up
 as a view of your own CLI home (`~/.claude`, `~/.codex`, or the server's
-`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`). This happens each time a session starts
+`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME` unless that names an account's folder:
+see "Your own home" below). This happens each time a session starts
 on the account and before its sign-in. An account made before this existed is
 set up the first time it is used. When nothing has changed the check costs a
 few file stats.
@@ -235,22 +244,37 @@ when the switch changes.
   kept in its `.mindflock-history-own/` folder for turning sharing off.
 - **Not while an agent writes under the account.** While any agent this
   server runs was **launched** on that account and its process is still
-  there (running, or asleep with its process still there) the move waits
-  for a later start, so a line written mid-move cannot start a second file.
+  there (running, or asleep with its process still there) the move waits,
+  so a line written mid-move cannot start a second file.
   What counts is the account the live process was started on, not the one
   its session's setting names today: changing the default account or a
   session's pin takes effect only at its next launch. Every launch notes
   the account on its tmux session (the session option `@mindflock-profile`,
   `id:<account>`, or `id:` for your own login; the agent sessions, their
-  relaunches and the Assistant). An agent whose tmux session has no such
-  note (started before MindFlock noted it) counts as using **every**
-  account until it is relaunched, and so does one whose tmux does not
-  answer. A process that cannot see the engine (not the server) does not
-  move anything either. A `claude` or `codex` you run by hand against an
-  account's folder is not seen: close it before you say yes. A "busy"
-  answer is reused for 30 seconds (`profile_home.BUSY_KEEP`), so launches
-  while an account is busy do not ask tmux about every session each time;
-  your own yes or switch always asks again.
+  relaunches, the Assistant, and the **Sign in** window, which runs the CLI
+  in the account's folder too). A sign-in window holds its account only
+  while a program besides its shell runs in it: the sign-in CLI, or the CLI
+  you start again there to check the login. After the login the window
+  stays open on a shell, with the result on screen, and holds nothing.
+  An agent whose tmux session has no such note (every session that was alive when you updated MindFlock) counts as
+  using **every** account until it is closed or relaunched, and so does one
+  whose tmux does not answer. A process that cannot see the engine (not
+  the server) does not move anything either. A `claude` or `codex` you run
+  by hand against an account's folder is not seen: close it before you say
+  yes. A "busy" answer is reused for 30 seconds (`profile_home.BUSY_KEEP`),
+  so launches while an account is busy do not ask tmux about every session
+  each time; your own yes or switch always asks again.
+- **A wait says who.** Your yes is saved at once, even while the move
+  waits. The answer to it names the sessions holding the account up, in
+  the save's `warning` (*Work's history waits for api-auth and flaky-ci to
+  close or restart; MindFlock tries again every minute.*) and per account
+  in `history_busy`; the Accounts view (`GET /api/connections/accounts`)
+  keeps the same sentence in each account's `history_busy` while an entry
+  reads `busy`. The server tries the waiting move again every 60 seconds
+  (`core/history_sweep.py`), as well as at each start on the account, and
+  moves nothing while any holder is still there. When nothing waits, a
+  pass reads only the account list and one small state file per account:
+  no tmux call, no write.
 - **Across filesystems** (your home and the MindFlock folder on different
   disks) each file is copied to a temporary name next to its place, synced
   to disk, renamed into place, and only then removed from the account. A
@@ -263,11 +287,39 @@ when the switch changes.
   tries again. Your own yes or switch waits as long as it takes. If a step
   fails part way, what the earlier steps did is still written to the
   account's `.mindflock-home.json`.
-- **Your own home is the one MindFlock was started with** (`$CLAUDE_CONFIG_DIR`
-  / `$CODEX_HOME`, else `~/.claude` / `~/.codex`). If that is an account's
-  folder, or anything under `~/.mindflock/accounts/` (a server started from
-  inside an account's session), nothing is shared or moved and the entries
-  read `refused`, with `history_refusal` saying why.
+- **Your own home** is the one MindFlock was started with
+  (`$CLAUDE_CONFIG_DIR` / `$CODEX_HOME`), else `~/.claude` / `~/.codex`
+  (`profile_home.own_home`). Everything that means your own login asks
+  that one helper: each account's links, settings and MCP servers, your own
+  login's side of a carried transcript, the usage meter's login, its
+  statusline readings, the conversation folder of a session on your own
+  login, the model it saves as default.
+  A variable that names an account's folder, or anything inside one (under
+  `~/.mindflock/accounts/`, or inside an account's own `config_dir`), is
+  what a server started from inside an account's session inherits. It is
+  not your own home: `~/.claude` / `~/.codex` is used instead. A session on
+  your own login gets no home variable from MindFlock, so it would run in
+  whatever the server has; at boot the server therefore takes such a
+  variable out of its own environment (`profile_home.settle_inherited_homes`,
+  noted in `MINDFLOCK_INHERITED_CLAUDE_CONFIG_DIR` /
+  `MINDFLOCK_INHERITED_CODEX_HOME`), so what it starts from then on runs in
+  `~/.claude` / `~/.codex`. A tmux server that was already running with the
+  variable still hands it to every new session, and MindFlock cannot see
+  that, so **no history is shared while the server was started this way**:
+  the history entries read `refused`, and `history_refusal` says why (*MindFlock
+  was started with $CLAUDE_CONFIG_DIR set to …, the folder of Work; …
+  history is not shared until MindFlock is started without it.*). Start
+  MindFlock from a plain terminal to share history. The account whose
+  folder the variable names is left as it is (its `reason` says so), since
+  MindFlock cannot tell a session's inheritance from a custom home that is
+  also registered as an account.
+  A custom home that is not an account's folder is kept, and so is a
+  variable while `settings.json` cannot be read (MindFlock cannot tell
+  whose folder it is then, so history is not shared until it can). Folders
+  are compared with links resolved and, on Windows and macOS, without regard
+  to case. If `~/.claude` itself is an account's folder (its `config_dir`),
+  nothing is shared or moved: the entries read `refused`, with
+  `history_refusal` saying why.
 - **A link you made yourself is yours**: a history entry that is already a
   link somewhere else is left alone.
 - **Turning sharing off** gives each account a folder of its own again, with
@@ -286,26 +338,37 @@ when the switch changes.
   joined before MindFlock kept that copy starts afresh. History that a
   merge set aside and never linked (MindFlock stopped part way) is put back
   in place.
-- **With sharing off**, a switch copies the one transcript it needs:
-  `profile_home.carry_transcript(agent, from_id, to_id, session_id,
-  workdir)`. Claude: `projects/<folder>/<id>.jsonl`; Codex: the rollout under
-  `sessions/`. Only that file is copied, never a login and never the rest
-  of the history. If the other account already has a longer copy, nothing is
-  copied; if both copies went on separately, the other account's is kept
-  beside it as `<id>.jsonl.kept-1`. With sharing on it does nothing.
+- **When two accounts do not read one folder** (sharing off or pending,
+  an account whose move still waits for a session, a folder this computer
+  could not link), a switch at a usage limit copies the one transcript it
+  needs before it resumes: `profile_home.carry_transcript(agent, from_id,
+  to_id, session_id, workdir)`. Claude: `projects/<folder>/<id>.jsonl`;
+  Codex: the rollout under `sessions/`. Only that file is copied, never a
+  login and never the rest of the history. If the other account already
+  has a longer copy, nothing is copied; if both copies went on separately,
+  the other account's is kept beside it as `<id>.jsonl.kept-1`. Where both
+  accounts read one folder it copies nothing. The account chip never calls
+  it (see "Which profile a session runs under").
+- **To another device**, a moved Claude session's transcript (with its
+  todos and file history) is placed under the config dir of the account its
+  copy runs as there, the same keep-both rule applying (docs/placement.md,
+  "The conversation"). If that device signs in to a different Claude
+  account, it is the unproven case below.
 - **Windows:** a symlink there needs Developer Mode or an elevated shell, so
   a history folder is linked with a directory junction instead, which needs
   neither. The prompt-history file cannot be a junction; without symlinks it
   stays the account's own. Where neither link can be made, nothing is moved:
   the account keeps its own history, the Accounts screen shows the entry as
-  `unlinkable`, and switches copy the one transcript as with sharing off.
+  `unlinkable`, and a switch at a usage limit copies the one transcript as
+  with sharing off.
 - `GET /api/connections/accounts` shows each history entry as `linked`,
   `merging`, `busy`, `waiting` (for your yes), `stuck` (a merge stopped with
   the account's folder and its set-aside `<entry>.mf-merging` copy both
   there: look at both, nothing finishes it by itself), `refused`,
   `unlinkable`, `own` or `pending`; per account `share_history_state`
-  (`on`, `off`, `pending`), `history_waiting` (`pool`, `folder` or `""`) and
-  `history_refusal`; and `history_kept` counts the kept files. Transcripts in the shared folder count under your
+  (`on`, `off`, `pending`), `history_waiting` (`pool`, `folder` or `""`),
+  `history_refusal` and `history_busy` (who holds a `busy` entry up, or
+  `""`); and `history_kept` counts the kept files. Transcripts in the shared folder count under your
   own login in the "By account" usage split.
 
 Whether the vendor accepts a conversation started on one account and
@@ -391,10 +454,43 @@ and neither do the pools that name them.
 | `policy` | `in_order` takes the next account down the list; `spread` takes the one with the most room | `in_order` |
 | `reserve_id` | The account **kept for sessions you start**: automatic work never uses it. `""` keeps none | the last account, in a pool of 3 or more; none in a pool of 2 |
 | `early_pct` | New sessions start on the next account once the current one reaches this % of its 5-hour window | `90` |
-| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset | `switch`, or what you set in the old hidden limit-swap option (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
+| `on_limit` | When an account hits its limit: `switch` (switch and continue), `ask`, or `wait` for the reset (see "Switching at a limit") | `switch` for a new pool, `wait` for a pool you already had before this version (see "The default when an account hits its limit" below). What you set in the old machine-wide limit-swap option counts as your choice (`off` → `wait`, `ask` → `ask`, `auto` → `switch`) |
 | `all_out` | When every account is out: `wait`, or `offer` another agent | `wait` |
 | `left_out` | Accounts **left out of rotation** | none |
 | `share_history` | The accounts share conversation history on this computer (see above). Kept per computer in `profile_home.json`, not in `settings.json`. Reads `true` only while sharing is really on; `share_history_state` says `on`, `off` or `pending` (an account's own history waits for your yes). Setting it `true` is that yes | `true` |
+
+### The default when an account hits its limit
+
+Nobody gets automatic switching they did not choose. `on_limit` resolves in
+this order:
+
+1. your choice (`PUT …/pools/{agent}` with `on_limit`), never rewritten;
+2. the old machine-wide limit-swap option, if you ever set it (also a choice);
+3. the default stamped on the pool, `new_pool_on_limit` in `settings.json`
+   (`auth_profiles.set_pool` keeps it, a restart reads it). Every save of the
+   accounts list looks at each pool with neither a choice nor a stamp; your
+   own login counts as an account when it is signed in, placed in the order,
+   or the CLI's own home folder (`~/.claude`, `~/.codex`) exists at all:
+   - it already had two or more accounts before this save: a pool you had
+     before this version, so `wait` is stored. That records for good that it
+     existed: removing an account and adding it back, or adding a third,
+     never makes it a new pool;
+   - this save brings it from fewer than two accounts to two or more: a new
+     pool, so `switch` is stored;
+4. `wait` for a pool with no stamp (one this version never saved).
+
+The pool view says which it is: `on_limit_default` is `true` when the value
+is the default (3 or 4) and `false` when it is a choice (1 or 2). A single
+account, or no pool, behaves as before: nothing switches. The stamp is
+written by `auth_profiles.stamp_new_pools`, called from
+`settings.set_auth_profiles` (every way of adding an account goes through it:
+the Accounts screen, `mindflock accounts add`, the API). A pool made by this
+version keeps `switch` when you remove accounts and add them back. Two cases
+are still read as new: an updater with exactly one account and no own login
+(and no `~/.claude` or `~/.codex`) who adds a second, which the spec counts
+as a new pool; and an own login kept outside the CLI's home folder (its
+`CLAUDE_CONFIG_DIR` or `CODEX_HOME` set only in your shell, not the
+server's), with that folder missing.
 
 `GET /api/settings/auth-profiles/pools` returns every pool with the defaults
 filled in. `PUT /api/settings/auth-profiles/pools/{agent}` changes the fields
@@ -434,10 +530,230 @@ that says why, for example:
 - *Couldn't check the other accounts, so this session waits on Personal.*
 
 With more than one cause it says one sentence per cause. The chooser only
-answers: it never signs in or out, renews a login or moves a session. The
-usage-limit hold in `backend/web/core` does not call it yet, so the
-Accounts screen still hides the old limit-swap option
-(`limit_swap_wired: false`).
+answers: it never signs in or out, renews a login or moves a session.
+
+### Switching at a limit
+
+`backend/web/core/limit_switch.py` acts on the chooser's answer, from the
+prompt queue's drain pass (every 5 seconds, right after the usage-limit hold
+has read each limited session). By the pool's `on_limit`:
+
+- **`switch`**: the session's agent is relaunched on the account the
+  chooser names, through the account chip's own path
+  (`POST /api/instances/{title}/profile` with `keep_thread: true`), and the
+  conversation resumes there. Once the agent is back at its prompt one line
+  is typed, starting with the terminal line *⟳ Continued on Work (Personal
+  hit its limit)*, then the usual continuation (check whether the last
+  action completed; do not repeat it; carry on). The spent account is marked
+  cooling until its reset (`mark_cooling`), and `session.account_switched`
+  is emitted: the app shows the line as a flash in the terminal and one bell
+  entry per batch, never a toast. At most 2 switches start per 10 seconds
+  across all sessions.
+- **`ask`**: one card on the needs-you list for the sessions that hit that
+  account's limit together: *Personal hit its limit. Continue api-auth and
+  flaky-ci on Work?* with **Continue on Work** and **Wait for Personal**.
+  The answer covers only the sessions the card showed; a session that hits
+  the limit later makes it a new question. If the account the card named is
+  no longer free when you answer Yes, nothing moves and the session says why.
+- **`wait`**: nothing moves. The session's queue shows when the account
+  resets: *Waits for Personal's limit to reset at 3:40 pm.*
+
+When the chooser names no account, the session waits and shows the
+chooser's sentence (*Every Claude account is at its limit: Personal and
+Work. It carries on by itself at 3:40 pm.*).
+
+**The conversation.** Before it resumes, the switch makes the transcript
+readable on the next account (`carry_transcript`): where both accounts read
+one history folder nothing is copied; otherwise (sharing `off` or
+`pending`, or `on` with an account whose move still waits for a session or
+whose folder could not be linked) the one transcript is copied first. A
+transcript that cannot be carried, whatever the sharing state, is never
+resumed half there: `carry_transcript` answers `ok` where both accounts read
+one folder, so a failure even with sharing `on` means the next account
+cannot read it. The session
+starts a new conversation on the next account from a summary of the old one
+(the hand-off prompt, `session_handoff.for_session`), and the typed line
+says so (*Couldn't make the conversation readable on Work; it starts fresh
+with a summary.*). With no summary either, the session waits. A continued
+conversation the vendor refuses on its first turn (it may refuse a
+conversation from another organization, spike T-008) starts again, once,
+from the summary on the same account (see "A first turn that fails" below).
+How an agent continues on another account is the provider's to say, not
+the switch's: `profile_home.HomeSpec.switch_continues` is `resume` (Claude
+Code), `summary` (Codex, with its `switch_note`), or empty (the session
+waits on its account: *… can't carry this conversation to another account
+yet, so this session waits on Personal.*).
+**Codex** never takes its conversation to another account: a raw
+rollout is expected to be refused under another organization (spike T-008
+B0b: its earlier reasoning is bound to the organization), and a copy without
+the reasoning is not proven with real accounts (owner experiment E3). A
+Codex session switches by starting a **new conversation** on the next
+account from the summary, and the typed line says so and why (*Continued
+from a summary: Codex can't take a conversation to another account (its
+earlier reasoning works only on the account that made it), so it starts a
+new conversation.*). It never resumes "the newest rollout" (`resume --last`
+would open the folder's newest one: with history shared, the other
+account's raw conversation): the switch marks the session to start fresh
+(`thread_markers.starts_fresh`) until its new conversation is recorded.
+With no summary, or in a prepared workspace (its launcher resumes the
+newest conversation by itself), it waits and says so.
+
+**When it acts at all.** Only when every one of these holds:
+
+- the agent has a pool of two or more accounts on this computer (with one
+  account, or none, nothing changes at all: no switch, no sentence, no
+  cooling mark);
+- the session was launched on one of that pool's accounts (a session on an
+  API key or OpenRouter account is left alone);
+- the session runs on this computer, is started and not paused, asleep,
+  moving or a shared-folder session, and sits on MindFlock's own usage-limit
+  hold with its activity at `limit`, read fresh right before acting, so
+  never under a turn in progress;
+- for `switch`, MindFlock drives it: it has something of its own to run for
+  the session: a queued prompt (the queue on and not held by a worker
+  order), a route on it that is running, autopilot on, or a turn it already
+  holds for the session while new turns are paused. *Resume when usage
+  resets* (`general.resume_on_usage_reset`) does not count: it is on for
+  every session by default. A session you drive by hand is never relaunched
+  under you, where an unsent draft would be lost. It waits with the reset
+  sentence (*Waits for Personal's limit to reset at 3:40 pm.*) and the
+  needs-you list offers the switch on the same card as `ask`; **Continue on
+  Work** switches it;
+- for `switch`, its account is not one **a person pinned it to**. A pin
+  MindFlock saved itself may move on: the account a switch put it on, or
+  the pool's pick when the session started with no account chosen (noted in
+  the journal's `pins`). Any other pin, an unknown one included (a session
+  from before this version), counts as yours: the session waits with the
+  reset sentence and the needs-you card offers the switch. An account chosen
+  any other way (the account chip, or anything else that calls the profile
+  route but the switch itself) is yours from then on, even when it is the
+  account the pool or a switch had picked. The route writes that choice to
+  the journal before it changes anything; when it can't within 2 seconds
+  (another server holds the journal's lock), it changes nothing and answers
+  *MindFlock couldn't record this choice just now. Try again in a moment.*,
+  so a choice MindFlock never recorded can't be switched away after a
+  restart. Choosing an account takes the session off every card, answered
+  or not: a Yes you gave before is not carried out on the account you left.
+  A Yes is also dropped when the session is no longer on the account the
+  card asked about, however that changed. A switch under way for that
+  session stops (its summary, if it had one, still goes in through the
+  queue, unless the session left the account the switch went to: see
+  below). After your Yes it stays yours: its next limit asks again. One card
+  can hold sessions of both kinds: each keeps its own answer to "a person
+  pinned it", so a Yes never turns your pin into MindFlock's. A session with
+  no pin of its own (it follows the default account) is not pinned. This is
+  the default until the owner decides (`PERSON_PIN_ASKS`); a `wait` pool
+  still only waits;
+- the limit is the whole account's: when the newest notice on its screen
+  names one model (*your Fable limit resets …*), the model downshift steps
+  it down first (SPEC §13.2) and nothing switches;
+- nobody typed into its terminal in the last 45 seconds (the same hold the
+  mail lane keeps);
+- it is a fresh limit: the session did a turn since its last switch, so a
+  limit reading left over from before the relaunch is not a second limit;
+- new turns are not paused (ladder step 4, `turn_pause`: memory or CPU).
+  Only a new switch, or carrying out a Yes, waits for the pause to end.
+
+The account it was launched on (the tmux note `@mindflock-profile`) is the
+one that hit the limit, not whatever its setting names today. The automatic
+switch treats an agent-spawned session as automatic work (it never takes the
+account kept for sessions you start); a session you started may.
+
+Every step is written to `~/.mindflock/limit_switch.json` (per session:
+decided, relaunched, typing, done), so a server restart in the middle
+finishes the switch it was doing and never starts the same one again. Each
+write is made under one file lock that processes share
+(`limit_switch.json.lock`): the journal is read afresh under it and the
+session's record is fetched again by its id, so a write by another server
+(an answer, a pool's pick, a rename) is never undone and a typed line is
+never typed again. A lock that is not free within half a second skips that
+step until the next pass; a note made on the server's event loop (the pool's
+pick at a start, a rename) never waits for it and is written first by the
+next pass, on every server, also one that does not switch. A note kept only
+in memory is lost by a restart; losing a pool's pick only makes that
+session ask instead of switch. An answer on a card is written before the
+answer says ok: when the lock stays busy for half a second the card answers
+*MindFlock couldn't save that answer just now. Try again in a moment.*
+(503), nothing is recorded and the card stays. A
+relaunch counts only when the agent's tmux session carries the launch note
+`@mindflock-profile` naming the new account: the profile route saves the pin
+first, so a pin that names the new account proves nothing when the agent
+did not come back. Two servers on one config directory never both switch:
+the pass runs only in the one holding the `limit-switch` lease (the same
+`sleep.hold_lease` the model downshift and the sleep sweep use), renewed
+right before each relaunch and each typed line, and a server that lost it
+meanwhile does nothing; the other
+does nothing and never writes the journal from its pass, and each re-reads
+the journal when the other replaced it (an answer given on the other
+server's card counts). While
+a switch is under way the queue, the limit watch and the mail lane leave
+that session alone, so the continue line goes in first, and a move between
+devices does not start (`limit_switch.in_flight`). A session a move already
+holds (also one held between the saved pin and the relaunch) is not
+relaunched, typed into or parked meanwhile: the switch goes on where it
+stood once the hold ends. A session closed with a switch open loses the
+record with it; a summary not yet typed is dropped then, and the log says
+so. A limit reading
+taken from the screen meanwhile does not hold the line back (the relaunched
+agent may redraw the old account's banner); only the agent's own report of
+a limit (Claude's `StopFailure`) newer than the relaunch does. A switch already
+under way goes on through a pause of new turns (memory or CPU): it keeps
+its record, and its continue line waits like any turn MindFlock starts by
+itself and goes in after the release; the paused time does not count. The
+line is never dropped. After 10 minutes (not counting a pause) without a
+prompt it can go into (the agent reads busy, a dialog stays up), it goes
+**first in the session's prompt queue**, the summary with it, and the queue
+types it once the agent is ready, before any other queued prompt. That
+switches the queue on, as any queued prompt does, unless a worker order
+holds it. The parked line is marked as carrying the conversation
+(`carries`), so while new turns are paused it still goes before a person's
+queued text. If you type into the new conversation before the line goes
+in, nothing is typed under you: a resumed conversation needs nothing more,
+and a summary is parked the same way, so the new conversation still gets
+it once, after your turn. If the session is no longer on the account a
+switch by summary went to (you chose another, most often the one it came
+from), the switch ends without its line: *Continued on Work… it starts
+fresh with a summary* would be untrue there, and the account chip gave
+that account its own conversation back (each account's last conversation
+in a window is kept, and a swap restores it). The log says so. If the relaunch itself keeps failing, the switch stops after 4
+tries, 30 seconds apart: the session says *Couldn't restart it on Work.
+Waits for Personal's limit to reset at 3:40 pm.*, behaves like any session
+at its limit, and that limit never starts the switch again.
+
+**A first turn that fails.** After a continued (not summarised) switch, the
+first turn may fail with an error that is neither a limit nor a login. The
+provider reads why from the turn's own words (Claude's `StopFailure` error
+and details, `claude_signals.failure_cause`):
+
+- a passing fault first (*overloaded*, a 5xx, a timeout, the network),
+  whatever code it quotes (*503 upstream: 403* is a passing fault);
+- **refused**: words about the organization or the conversation (*another
+  organization*, a 403 or `permission_error` that names the organization or
+  the conversation). The vendor refused the conversation, so it starts
+  again from the summary on the same account, once. A bare 403 names no
+  cause (*400 messages.403: image too large* is not a refusal either);
+- anything else, a bare 403 included: the continue line is typed once more
+  after 30 seconds. If that turn also fails, a refusal or a cause the
+  provider can't name moves it to the summary. A passing fault never does:
+  the session keeps its conversation.
+
+This watch covers only the first turn after the continue line. It ends when
+that turn ends without a failure, when another prompt goes in after it, as
+soon as you type into the session, or after 10 minutes; a later failure is
+not the switch's business. The summary restart relaunches the agent, so it
+waits for what a switch waits for: nobody typing, no turn in progress, new
+turns not paused, no CLI dialog on screen.
+
+The Ask-me answer (`POST /api/limit-switch/{batch}/{op}`) is this device's
+own: a guest link and a request over the device link get 403. An
+answer-only phone answers the card through `/api/decisions` and reaches no
+switch, carry or placement route directly.
+`profile_home.LIMIT_SWAP_WIRED = False` turns all of it off; with it on the
+Accounts screen shows the old machine-wide option (*When a session hits its
+limit*), which pools without an `on_limit` of their own follow. When unset it
+reads what those pools do by default: `auto` when one of them switches (or
+there is no pool yet, since a new pool switches), else `off` (an updater's
+pool waits).
 
 ## Where the credentials go
 

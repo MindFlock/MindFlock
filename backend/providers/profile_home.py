@@ -111,6 +111,10 @@ __all__ = [
     "LIMIT_SWAP_MODES",
     "spec_for",
     "real_home",
+    "own_home",
+    "own_home_env",
+    "inherited_home",
+    "settle_inherited_homes",
     "ensure",
     "home_status",
     "SHARE_HISTORY_LINE",
@@ -178,14 +182,16 @@ HISTORY_CARD_KIND = "share_history"
 _OFF_ENV = "MINDFLOCK_PROFILE_HOME"
 
 #: What happens when a session on an account hits its usage limit while
-#: another account of the same CLI has room: nothing (default), offer the move
-#: as a needs-you entry, or move it without asking.
+#: another account of the same CLI has room: nothing, offer the move as a
+#: needs-you entry, or move it without asking. Unset, each pool keeps its own
+#: default (``auth_profiles.pool``).
 LIMIT_SWAP_MODES = ("off", "ask", "auto")
 
 #: Whether the usage-limit hold in ``backend/web/core`` asks
-#: :func:`limit_swap_target` yet. Until it does the Accounts screen hides the
-#: option rather than show a setting that changes nothing.
-LIMIT_SWAP_WIRED = False
+#: :func:`limit_swap_target`: it does (``core.limit_switch``, T-113), by each
+#: pool's ``on_limit``, so the Accounts screen shows the option. False turns
+#: the switching off entirely (and hides the option again).
+LIMIT_SWAP_WIRED = True
 
 #: A reading older than this says nothing about whether an account is spent.
 _READING_FRESH_S = 30 * 60
@@ -223,15 +229,26 @@ class HomeSpec:
     refresh_path: Tuple[str, ...] = ()
     #: Labels for the UI, per entry name (default: the name itself).
     labels: Dict[str, str] = field(default_factory=dict)
+    #: How a session continues on another account of the pool at a usage
+    #: limit (core.limit_switch): ``resume`` (the next account resumes the
+    #: same conversation), ``summary`` (only a new conversation from a
+    #: summary; ``switch_note`` says why), "" (it waits on its account).
+    switch_continues: str = ""
+    switch_note: str = ""
 
 
 def _claude_state_source() -> str:
-    try:
-        from .claude_mcp import user_config_path
-
-        return user_config_path()
-    except Exception:  # noqa: BLE001
-        return os.path.join(os.path.expanduser("~"), ".claude.json")
+    """The ``.claude.json`` of the person's own home (its MCP servers): the
+    one inside the own home when that is set by ``$CLAUDE_CONFIG_DIR``, else
+    ``~/.claude.json`` (:func:`own_home_env`: an inherited variable that
+    names an account's folder is not used)."""
+    override = (os.environ.get("MINDFLOCK_CLAUDE_JSON") or "").strip()
+    if override:
+        return override
+    env = own_home_env("claude")
+    if env:
+        return os.path.join(os.path.expanduser(env), ".claude.json")
+    return os.path.join(os.path.expanduser("~"), ".claude.json")
 
 
 #: Claude Code — what it reads from ``CLAUDE_CONFIG_DIR`` per
@@ -295,6 +312,7 @@ CLAUDE = HomeSpec(
         ".claude.json": "MCP servers",
         "history.jsonl": "prompt history",
     },
+    switch_continues="resume",
 )
 
 #: Codex — user config in ``CODEX_HOME`` per the codex-rs source
@@ -335,6 +353,16 @@ CODEX = HomeSpec(
     credential_file="auth.json",
     refresh_path=("tokens", "refresh_token"),
     labels={"config.toml": "config", "history.jsonl": "prompt history"},
+    # Spike T-008 B0b: a rollout resends the earlier turns' encrypted
+    # reasoning, which another organization refuses
+    # ("invalid_encrypted_content"); a copy without it is unproven with real
+    # accounts (owner experiment E3).
+    switch_continues="summary",
+    switch_note=(
+        "Continued from a summary: Codex can't take a conversation to another "
+        "account (its earlier reasoning works only on the account that made "
+        "it), so it starts a new conversation."
+    ),
 )
 
 SPECS: Dict[str, HomeSpec] = {s.provider: s for s in (CLAUDE, CODEX)}
@@ -368,11 +396,145 @@ def _off() -> bool:
     return os.environ.get(_OFF_ENV, "").strip().lower() in ("0", "false", "off", "no")
 
 
+#: Where :func:`settle_inherited_homes` notes a home variable it took out
+#: (``MINDFLOCK_INHERITED_CLAUDE_CONFIG_DIR``): an environment variable, so
+#: the pipeline child and a re-exec'd server know it too and keep refusing
+#: the history (:func:`inherited_home`).
+_INHERITED_ENV = "MINDFLOCK_INHERITED_%s"
+
+
 def real_home(spec: HomeSpec) -> str:
-    """The real home the CLI uses when no profile applies: the server's own
-    ``$CLAUDE_CONFIG_DIR`` / ``$CODEX_HOME``, else the default under ``~``."""
+    """The person's own CLI home, used when no profile applies: the server's
+    own ``$CLAUDE_CONFIG_DIR`` / ``$CODEX_HOME``, else the default under
+    ``~``. A variable that names an account's folder, or anything inside one
+    (a server started from inside a session on that account inherits it), is
+    not the person's own home: the default is used instead, and
+    :func:`settle_inherited_homes` takes the variable out of the server's
+    environment at boot so the own login's sessions run there too. A custom
+    home that is not an account's folder is kept."""
+    default = os.path.expanduser(spec.default_home)
     env = (os.environ.get(spec.env_var) or "").strip()
-    return os.path.expanduser(env) if env else os.path.expanduser(spec.default_home)
+    if not env:
+        return default
+    path = os.path.expanduser(env)
+    return default if _in_account_folder(path) else path
+
+
+def own_home(provider: str) -> str:
+    """The single answer to "which folder does the person's own login use"
+    for ``provider`` (claude, codex): :func:`real_home`. Every reader that
+    means the own login asks this, never the raw variable. ``""`` for a CLI
+    without a home plan. Never raises."""
+    spec = spec_for(provider)
+    if spec is None:
+        return ""
+    try:
+        return real_home(spec)
+    except Exception:  # noqa: BLE001
+        return os.path.expanduser(spec.default_home)
+
+
+def own_home_env(provider: str) -> str:
+    """The value the own login's home variable has: the server's
+    ``$CLAUDE_CONFIG_DIR`` / ``$CODEX_HOME`` as set, or ``""`` when it is
+    unset or names an account's folder (the CLI's default then; for Claude
+    that also means ``~/.claude.json``, not one inside the folder). For a
+    reader that tells "set" from "default" the way the CLI does. Never
+    raises."""
+    spec = spec_for(provider)
+    if spec is None:
+        return ""
+    env = (os.environ.get(spec.env_var) or "").strip()
+    if not env:
+        return ""
+    try:
+        return "" if _in_account_folder(os.path.expanduser(env)) else env
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def inherited_home(spec: HomeSpec) -> str:
+    """The home variable this server was started with when it names an
+    account's folder, or cannot be told apart from one (the account list is
+    unreadable), else ``""``. While this is set it is not certain where the
+    own login's sessions write (a tmux server that was started with the
+    variable hands it to every new session), so the history is not shared
+    (:func:`_history_home_refusal`)."""
+    noted = (os.environ.get(_INHERITED_ENV % spec.env_var) or "").strip()
+    if noted:
+        return noted
+    env = (os.environ.get(spec.env_var) or "").strip()
+    if env and _in_account_folder(os.path.expanduser(env)):
+        return os.path.expanduser(env)
+    return ""
+
+
+def settle_inherited_homes() -> Dict[str, str]:
+    """At server boot: take an inherited ``$CLAUDE_CONFIG_DIR`` /
+    ``$CODEX_HOME`` that names an account's folder out of this process's
+    environment, so what it starts for the own login (a plain-PTY session,
+    a tmux server it starts, a sign-in window, the pipeline child) runs in
+    the own home :func:`real_home` names, not in that account's folder. A
+    custom home that is not an account's folder stays; so does a variable
+    when the account list cannot be read (unsure: kept, and the history
+    refuses). Returns ``{variable: path}`` of what was taken out."""
+    out: Dict[str, str] = {}
+    for spec in SPECS.values():
+        env = (os.environ.get(spec.env_var) or "").strip()
+        if not env:
+            continue
+        path = os.path.expanduser(env)
+        if _account_folder_of(path):
+            os.environ.pop(spec.env_var, None)
+            os.environ[_INHERITED_ENV % spec.env_var] = path
+            out[spec.env_var] = path
+    return out
+
+
+def _norm_path(path: str) -> str:
+    """``path`` resolved for comparing folders: links and ``~`` resolved,
+    case folded where the file system usually ignores it (Windows, macOS),
+    as :func:`backend.config.home_guard._inside` compares."""
+    p = os.path.normcase(os.path.realpath(os.path.expanduser(path)))
+    return p.casefold() if sys.platform == "darwin" else p
+
+
+def _path_inside(path: str, root: str) -> bool:
+    p, r = _norm_path(path), _norm_path(root)
+    return p == r or p.startswith(r.rstrip(os.sep) + os.sep)
+
+
+def _account_folder_of(path: str) -> Optional[str]:
+    """Whose folder ``path`` is, or lies inside: the account's label
+    (``"an account"`` for MindFlock's own ``accounts/`` folder with no
+    profile behind it), ``""`` for none, or None when the account list
+    cannot be read (unsure)."""
+    from . import auth_profiles as ap
+
+    profiles = ap.load_profiles_checked()
+    if profiles is not None:
+        for p in profiles:
+            if p.kind == "account" and _path_inside(path, ap.account_dir(p)):
+                return p.display_label()
+    try:
+        from backend.config.config import GetConfigDir
+
+        if _path_inside(path, os.path.join(GetConfigDir(), "accounts")):
+            return "an account"
+    except Exception:  # noqa: BLE001
+        pass
+    return None if profiles is None else ""
+
+
+def _in_account_folder(path: str) -> bool:
+    """Whether ``path`` is an account's folder or inside one: anything under
+    MindFlock's ``accounts/`` folder, or the folder of an ``account`` profile
+    (its explicit ``config_dir`` included) or a path nested in it. Unsure
+    (``settings.json`` exists but cannot be read) counts as yes."""
+    try:
+        return _account_folder_of(path) != ""
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def _same_or_nested(a: str, b: str) -> bool:
@@ -790,8 +952,28 @@ def set_share_history(profile_id: str, on: bool) -> None:
 
 
 def limit_swap_mode() -> str:
-    mode = str(_load_options().get("limit_swap") or "off")
-    return mode if mode in LIMIT_SWAP_MODES else "off"
+    """The old machine-wide limit-swap option as the Accounts screen shows it.
+    Unset reads what the pools with no ``on_limit`` of their own do then
+    (``auth_profiles.pool``'s default): ``auto`` when any of them switches,
+    or when there is no pool yet (a new pool switches); else ``off`` (an
+    updater's pool waits). So the screen never shows "off" over a pool that
+    switches, nor "auto" over one that only waits."""
+    mode = str(_load_options().get("limit_swap") or "")
+    if mode in LIMIT_SWAP_MODES:
+        return mode
+    try:
+        from . import auth_profiles as ap
+
+        defaults = [
+            p["on_limit"]
+            for p in ap.pools().values()
+            if p.get("on_limit_default") and len(p.get("order") or []) >= 2
+        ]
+    except Exception:  # noqa: BLE001
+        defaults = []
+    if not defaults or "switch" in defaults:
+        return "auto"
+    return "off"
 
 
 def set_limit_swap_mode(mode: str) -> None:
@@ -858,7 +1040,10 @@ def ensure(profile, now: Optional[float] = None, person: bool = False) -> dict:
     ``{"ok": bool, "reason": str, "changed": [names]}`` (plus ``"history":
     "later"`` when another merge held the history step past
     :data:`LAUNCH_HISTORY_WAIT`: nothing of the history moved, the next
-    launch tries again). ``person``: a person's switch (the share card, the
+    launch tries again; or ``"history": "busy"`` with ``ok`` true and the
+    ``reason`` naming the sessions that hold the account, when a history
+    step waits for them: core.history_sweep retries it every minute).
+    ``person``: a person's switch (the share card, the
     pool's on/off), which waits for a running merge and probes the sessions
     fresh instead of reusing a recent busy answer."""
     try:
@@ -881,7 +1066,10 @@ def _profile_dirs(profile) -> Tuple[Optional[HomeSpec], str, str, str]:
         return None, "", "", "no provisioning plan for %s" % profile.resolved_provider()
     home = real_home(spec)
     prof_dir = ap.account_dir(profile)
-    return spec, home, prof_dir, _guard_refusal(spec, home, prof_dir)
+    refusal = _account_home_refusal(spec, prof_dir) or _guard_refusal(
+        spec, home, prof_dir
+    )
+    return spec, home, prof_dir, refusal
 
 
 def _ensure(profile, person: bool = False) -> dict:
@@ -915,6 +1103,10 @@ def _ensure(profile, person: bool = False) -> dict:
         out = {"ok": True, "reason": "", "changed": changed}
         if later:
             out["history"] = "later"
+        elif state.get("history_busy"):
+            # Nothing failed, but the history waits: say for whom.
+            out["history"] = "busy"
+            out["reason"] = state["history_busy"]
         return out
 
 
@@ -1409,8 +1601,9 @@ _session_source: Callable[[str], Optional[List[dict]]] = _engine_sessions
 
 def _engine_agents() -> Optional[List[dict]]:
     """``[{"title", "tmux"}]`` of EVERY agent this server runs, whatever
-    account its setting names today: each engine session, and the Assistant.
-    None when this process holds no engine (it cannot tell)."""
+    account its setting names today: each engine session, the Assistant, and
+    each open sign-in window of a pooled CLI (:data:`_login_source`). None
+    when this process holds no engine (it cannot tell)."""
     srv = sys.modules.get("backend.web.server")
     engine = getattr(srv, "ENGINE", None) if srv is not None else None
     insts = getattr(engine, "instances", None) if engine is not None else None
@@ -1431,8 +1624,23 @@ def _engine_agents() -> Optional[List[dict]]:
     name = getattr(assistant, "ASSIST_TMUX", "") if assistant is not None else ""
     if name:
         out.append({"title": "Assistant", "tmux": str(name)})
-    return out
+    return out + _login_source()
 
+
+def _live_logins() -> List[dict]:
+    """The open sign-in windows (``provider_login.live_logins``): a CLI
+    signing in writes under the account's folder too. If they cannot be
+    listed, one unknown entry holds every account."""
+    try:
+        from backend.web.core import provider_login
+
+        return provider_login.live_logins()
+    except Exception:  # noqa: BLE001
+        return [{"title": "a sign-in window", "tmux": ""}]
+
+
+#: Who answers "which sign-in windows are open". Tests replace it.
+_login_source: Callable[[], List[dict]] = _live_logins
 
 #: Who answers "which agents run on this computer": the engine. Tests
 #: replace it.
@@ -1524,37 +1732,45 @@ def _busy_reason(profile_id: str, fresh: bool = False) -> str:
 
 
 def _probe_busy(profile_id: str) -> str:
-    # A sign-in terminal runs the account's CLI in its folder like any
-    # agent, but it is no engine session: asked about by itself.
-    if _signin_source(profile_id):
-        return "a sign-in for it is open"
+    """:func:`_busy_reason`'s probe, in plain words that name the sessions
+    holding the account up: *Waits for api-auth and flaky-ci to close or
+    restart*. An agent entry may say how it runs itself (``"ran_as"``: a
+    sign-in window without tmux); every other one is asked through tmux."""
     agents = _agent_source()
     if agents is None:
-        return "cannot see which sessions use this account from here"
+        return (
+            "Waits for a start from the server: this process cannot see which "
+            "sessions run on this account"
+        )
     live: List[str] = []
     unknown: List[str] = []
     for a in agents:
-        tm = a.get("tmux", "")
-        if not _session_live(tm):
-            continue
-        ran_as = _launch_profile(tm)
+        title = a.get("title") or "a session"
+        if "ran_as" in a:
+            ran_as = a.get("ran_as")
+        else:
+            tm = a.get("tmux", "")
+            if not _session_live(tm):
+                continue
+            ran_as = _launch_profile(tm)
         if ran_as is None:
-            unknown.append(a.get("title") or "?")
+            unknown.append(title)
         elif ran_as == profile_id:
-            live.append(a.get("title") or "?")
-
-    def names(titles: List[str]) -> str:
-        more = " and %d more" % (len(titles) - 3) if len(titles) > 3 else ""
-        return ", ".join("'%s'" % t for t in titles[:3]) + more
-
-    if live:
-        return "in use by %s" % names(live)
+            live.append(title)
+    holders = live + [t for t in unknown if t not in live]
+    if not holders:
+        return ""
+    shown = holders[:3]
+    if len(holders) > 3:
+        shown.append("%d more" % (len(holders) - 3))
+    text = "Waits for %s to close or restart" % _names(shown)
+    if unknown and not live:
+        who = "it was" if len(unknown) == 1 else "each was"
+    elif unknown:
+        who = "%s was" % _names(unknown) if len(unknown) <= 2 else "some of them were"
     if unknown:
-        return (
-            "%s may be using it (MindFlock cannot tell which account it was started on)"
-            % names(unknown)
-        )
-    return ""
+        text += " (MindFlock cannot tell which account %s started on)" % who
+    return text
 
 
 def _thread_ids(tmux_name: str, profile_id: str) -> List[str]:
@@ -1575,33 +1791,69 @@ def _thread_ids(tmux_name: str, profile_id: str) -> List[str]:
 
 def _history_home_refusal(spec: HomeSpec, home: str) -> str:
     """Why ``home`` must not be used as the pool's shared history, or
-    ``""``. The real home is whatever ``$CLAUDE_CONFIG_DIR`` /
-    ``$CODEX_HOME`` the server inherited: a server started from inside a
-    session on an account would otherwise take THAT account's folder for the
-    person's own and merge the others into it."""
-    from . import auth_profiles as ap
-
-    rh = os.path.realpath(home)
-    why = (
-        "$%s points at an account's folder (%s), not your own login: "
-        "history is not shared from there" % (spec.env_var, home)
-    )
-    try:
-        from backend.config.config import GetConfigDir
-
-        accounts = os.path.realpath(os.path.join(GetConfigDir(), "accounts"))
-        if rh == accounts or rh.startswith(accounts + os.sep):
-            return why
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        profiles = ap.load_profiles()
-    except Exception:  # noqa: BLE001
-        return "cannot read the account list"
-    for p in profiles:
-        if p.kind == "account" and os.path.realpath(ap.account_dir(p)) == rh:
-            return why
+    ``""``. While the server was started with a home variable that names an
+    account's folder (:func:`inherited_home`) it is not certain where the own
+    login's sessions write, so nothing is shared. A home that IS an account's
+    folder (an account whose ``config_dir`` is the CLI's default home) is
+    refused too, so the other accounts are never merged into an account's
+    own history; so is any home while the account list cannot be read."""
+    inherited = inherited_home(spec)
+    if inherited:
+        return _inherited_sentence(spec, inherited) + (
+            " Sessions on your own login may write there instead of %s, so "
+            "history is not shared until MindFlock is started without it."
+            % _tilde(home)
+        )
+    whose = _account_folder_of(home)
+    if whose is None:
+        return (
+            "MindFlock could not read its account list (settings.json), so "
+            "history is not shared until it can."
+        )
+    if whose:
+        return (
+            "%s is the folder of %s, not your own login: history is not "
+            "shared from there." % (_tilde(home), whose)
+        )
     return ""
+
+
+def _inherited_sentence(spec: HomeSpec, path: str) -> str:
+    """ "MindFlock was started with $CLAUDE_CONFIG_DIR set to …, the folder of
+    Work (…)." for an inherited home variable."""
+    whose = _account_folder_of(path)
+    if whose is None:
+        what = "which may be an account's folder (the account list could not be read)"
+    else:
+        what = "the folder of %s" % (whose or "an account")
+    return (
+        "MindFlock was started with $%s set to %s, %s; a server started from "
+        "inside a session on an account inherits it." % (spec.env_var, path, what)
+    )
+
+
+def _account_home_refusal(spec: HomeSpec, prof_dir: str) -> str:
+    """Why this account's folder is left alone: the server was started with
+    its home variable naming this very folder (or one inside it), which is
+    either a session's inheritance or a custom home that is also registered
+    as an account. MindFlock cannot tell which, so it changes nothing there
+    and says so; ``""`` otherwise."""
+    inherited = inherited_home(spec)
+    if not inherited or not _path_inside(inherited, prof_dir):
+        return ""
+    return _inherited_sentence(spec, inherited) + (
+        " MindFlock leaves this folder as it is and uses %s as your own "
+        "login's home. Start MindFlock without $%s (or remove this account if "
+        "that folder is your own home) to set it up."
+        % (spec.default_home, spec.env_var)
+    )
+
+
+def _tilde(path: str) -> str:
+    home = os.path.expanduser("~")
+    if path == home or path.startswith(home + os.sep):
+        return "~" + path[len(home) :]
+    return path
 
 
 class _HistoryLater(Exception):
@@ -1676,6 +1928,9 @@ def _ensure_histories(
     switch (under :class:`_history_guard`). Returns the names changed.
     ``fresh``: probe the sessions now, never reuse a recent busy answer."""
     marks = state.setdefault("history", {})
+    # Why an entry reads "busy" (the sessions holding it), kept beside the
+    # marks for the Accounts screen; set again below while one still waits.
+    state.pop("history_busy", None)
     refusal = _history_home_refusal(spec, home)
     if refusal:
         for name in spec.history:
@@ -1691,6 +1946,8 @@ def _ensure_histories(
     def busy() -> str:
         if not busy_memo:
             busy_memo.append(_busy_reason(profile.id, fresh=fresh))
+            if busy_memo[0]:
+                state["history_busy"] = busy_memo[0]
         return busy_memo[0]
 
     if _pool_choice(opts, spec.provider) is False:
@@ -1741,6 +1998,34 @@ def _ensure_histories(
         if _ensure_history(name, os.path.join(home, name), prof_dir, marks, busy):
             changed.append(name)
     return changed
+
+
+def busy_accounts() -> list:
+    """The CLI-account profiles with a history entry left ``busy`` (a merge,
+    or turning sharing off, waits for the sessions holding the account).
+    Reads one small state file per account; never asks tmux."""
+    from . import auth_profiles as ap
+
+    out = []
+    for p in ap.load_profiles():
+        if p.kind != "account" or spec_for(p.resolved_provider()) is None:
+            continue
+        marks = _load_state(ap.account_dir(p)).get("history")
+        if isinstance(marks, dict) and "busy" in marks.values():
+            out.append(p)
+    return out
+
+
+def retry_busy_histories() -> Dict[str, dict]:
+    """Try the waiting history steps again (core.history_sweep, every
+    minute): :func:`ensure` for each of :func:`busy_accounts`, which probes
+    the holders and moves nothing while any of them is live. Returns
+    ``{profile_id: ensure result}``; ``{}`` (and no tmux call) when nothing
+    waits. Never raises."""
+    try:
+        return {p.id: ensure(p) for p in busy_accounts()}
+    except Exception:  # noqa: BLE001 — a sweep must not die
+        return {}
 
 
 def _carry_session_transcripts(spec: HomeSpec, profile_id: str) -> None:
@@ -2221,6 +2506,7 @@ def _home_status(profile) -> dict:
         "share_history_state": "off",
         "history_waiting": "",
         "history_refusal": "",
+        "history_busy": "",
         "entries": [],
         "never": list(spec.never),
         "signed_in": has_login(profile),
@@ -2247,6 +2533,13 @@ def _home_status(profile) -> dict:
     home_refusal = _history_home_refusal(spec, home)
     out["history_waiting"] = waiting
     out["history_refusal"] = home_refusal
+    # Who holds a "busy" entry, as the last provisioning (a launch, the
+    # person's switch, or the retry sweep) found it: never probed here.
+    out["history_busy"] = (
+        str(state.get("history_busy") or "")
+        if any(v == "busy" for v in (state.get("history") or {}).values())
+        else ""
+    )
     state["_live"] = {"refused": bool(home_refusal), "waiting": bool(waiting)}
     rows = []
     for kind, names in (
@@ -2556,7 +2849,7 @@ def same_account_as(profile, profiles=None) -> List[str]:
 
 def _signing_in(profile_id: str) -> bool:
     """Whether a sign-in terminal for this account is open (its CLI runs in
-    the account's folder). Unsure counts as no: the agents' check follows."""
+    the account's folder). Unsure counts as no: :func:`_probe_busy` follows."""
     try:
         from backend.web.core import provider_login
 
@@ -2625,7 +2918,9 @@ def discard_new_account(profile_id: str) -> dict:
         }
     if ap.default_profile_id() == pid:
         return {"discarded": False, "reason": "it is the default for new sessions"}
-    busy = _probe_busy(pid)
+    # Deleting the folder is stricter than _probe_busy: any open sign-in
+    # window counts, also one whose login is over and that sits on its shell.
+    busy = "a sign-in for it is open" if _signin_source(pid) else _probe_busy(pid)
     if busy:
         return {"discarded": False, "reason": busy}
     pinned = _session_source(pid)

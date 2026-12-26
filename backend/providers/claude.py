@@ -10,6 +10,7 @@ providers.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import threading
 
@@ -444,8 +445,8 @@ class ClaudeProvider(BaseProvider):
         SAVES the model there as the default for every new session ("Set
         model to Opus 5.5 and saved as your default for new sessions"). The
         downshift puts the person's own default back. The config dir is the
-        session's account profile's, else ``$CLAUDE_CONFIG_DIR``, else
-        ``~/.claude``."""
+        session's account profile's, else the own login's
+        (``profile_home.own_home``)."""
         root = ""
         try:
             from . import auth_profiles as _ap
@@ -457,9 +458,9 @@ class ClaudeProvider(BaseProvider):
         except Exception:  # noqa: BLE001
             root = ""
         if not root:
-            root = os.environ.get(
-                "CLAUDE_CONFIG_DIR", ""
-            ).strip() or os.path.expanduser("~/.claude")
+            from . import profile_home
+
+            root = profile_home.own_home("claude")
         return os.path.join(root, "settings.json")
 
     # --- connection: install + login -------------------------------------- #
@@ -499,8 +500,12 @@ class ClaudeProvider(BaseProvider):
         import os
         from pathlib import Path
 
+        from . import profile_home
+
         candidates = []
-        cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+        # The own login's home: an inherited variable that names an
+        # account's folder is that account's login, not this one.
+        cfg = profile_home.own_home_env("claude")
         if cfg:
             candidates += [Path(cfg) / ".claude.json", Path(cfg) / ".credentials.json"]
         home = Path.home()
@@ -535,7 +540,17 @@ class ClaudeProvider(BaseProvider):
             seed = seed_prompt_expr(ctx.session_name, ctx.prompt)
             resume = ctx.resume
             thread_id = ""
-            if resume and ctx.session_name:
+            moved_in = moved_conversation(ctx.session_name) if ctx.session_name else ""
+            if moved_in:
+                # A session moved here from another device whose transcript
+                # was placed for this folder (T-103): its FIRST launch here
+                # already continues that conversation (and says so, for the
+                # receiving side: core.session_handoff.continued_text).
+                resume, thread_id = True, moved_in
+                from . import carried
+
+                carried.mark_launched(ctx.session_name, _MOVED_SUFFIX)
+            elif resume and ctx.session_name:
                 # Resume THIS window's own conversation (recorded by the
                 # activity hooks) — --continue alone grabs the directory's
                 # newest thread, wrong when siblings share the workdir.
@@ -911,10 +926,19 @@ class ClaudeProvider(BaseProvider):
         # dir, where `--resume <id>` / `--continue` look.
         return True
 
+    def device_carry(self):
+        # This module's conversation_* functions (core.session_handoff).
+        import sys
+
+        return sys.modules[__name__]
+
     def carry_workdir(self, old: str, new: str) -> None:
-        # Transcripts live per folder (projects/<slug of cwd>/<id>.jsonl) and
-        # `--resume <id>` only looks in the current folder's: copy them over.
-        # Trust and hooks need no carrying — the relaunch re-pins both.
+        # Transcripts live per folder (projects/<slug of cwd>/<id>.jsonl).
+        # Claude Code 2.1.357 finds `--resume <id>` under another folder's
+        # slug too (docs/notes/spike-resume.md, A0a), but it appends to the
+        # file it found, and MindFlock's own readers look the transcript up
+        # by the CURRENT folder's slug: copy them over. Trust and hooks need
+        # no carrying — the relaunch re-pins both.
         carry_project_dirs(old, new)
 
     # --- red-zone guard --------------------------------------------------- #
@@ -1166,8 +1190,37 @@ def _map_agents_entry(e: dict) -> Optional[str]:
     return None
 
 
-def _agents_state_map() -> dict:
+#: The same cache per config dir other than the ambient login's (a probe
+#: asked with ``CLAUDE_CONFIG_DIR``: Claude Code lists only the sessions of
+#: its own config dir). The ambient one stays :data:`_agents_cache`.
+_agents_caches_by_dir: dict = {}
+
+
+def _agents_cache_for(config_dir: str) -> dict:
+    """(with ``_agents_lock`` held) The cache of ``config_dir``'s list:
+    :data:`_agents_cache` for ``""`` (the ambient login), else its own."""
+    if not config_dir:
+        return _agents_cache
+    cache = _agents_caches_by_dir.get(config_dir)
+    if cache is None:
+        cache = {
+            "at": float("-inf"),
+            "map": {},
+            "good": {},
+            "good_at": float("-inf"),
+            "inflight": False,
+        }
+        _agents_caches_by_dir[config_dir] = cache
+    return cache
+
+
+def _agents_state_map(config_dir: str = "") -> dict:
     """``{claude_session_uuid: state}`` from ``claude agents --json``, TTL-cached.
+
+    ``config_dir``: ask the list of the sessions launched with that
+    ``CLAUDE_CONFIG_DIR`` (Claude Code lists only its own config dir's),
+    cached apart; ``""`` = the ambient login, run with the server's own
+    environment exactly as before.
 
     Never raises; returns ``{}`` when disabled, when the binary is missing/old,
     or on any error — the caller then uses the hook marker. The subprocess runs
@@ -1177,19 +1230,21 @@ def _agents_state_map() -> dict:
         return {}
     import time
 
+    config_dir = str(config_dir or "")
     now = time.time()
     with _agents_lock:
-        if now - _agents_cache["at"] <= _agents_json_ttl():
-            return _agents_cache["map"]
+        cache = _agents_cache_for(config_dir)
+        if now - cache["at"] <= _agents_json_ttl():
+            return cache["map"]
         # A probe is already outstanding (it may run up to the 8s timeout, well
         # past the 2s TTL): serve the stale cached map rather than spawning
         # another concurrent subprocess. ``.get`` tolerates a partial cache dict.
-        if _agents_cache.get("inflight"):
-            return _agents_cache["map"]
+        if cache.get("inflight"):
+            return cache["map"]
         # Claim this refresh; concurrent pollers use the (slightly stale) cached
         # map until it lands, rather than each spawning the binary.
-        _agents_cache["at"] = now
-        _agents_cache["inflight"] = True
+        cache["at"] = now
+        cache["inflight"] = True
     m: dict = {}
     ok = False
     try:
@@ -1197,7 +1252,10 @@ def _agents_state_map() -> dict:
         import subprocess
 
         argv = ["claude", "agents", "--json"]
-        if helper_skip_reason(argv):
+        extra: dict = {}
+        if config_dir:
+            extra["env"] = dict(os.environ, CLAUDE_CONFIG_DIR=config_dir)
+        if helper_skip_reason(argv, env=extra.get("env")):
             # The login is about to expire: a failed probe (the last good map
             # for its grace, then the hook marker) rather than a renewal.
             raise RuntimeError("helper run skipped")
@@ -1206,6 +1264,7 @@ def _agents_state_map() -> dict:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=_AGENTS_JSON_TIMEOUT,
+            **extra,
         )
         if cp.returncode == 0:
             arr = json.loads(cp.stdout.decode("utf-8", "replace") or "[]")
@@ -1223,28 +1282,29 @@ def _agents_state_map() -> dict:
         m = {}
     now2 = time.time()
     with _agents_lock:
+        cache = _agents_cache_for(config_dir)
         # The probe is done (success, failure, or timeout — the except above is
         # total) — release the in-flight claim so the NEXT expiry can re-probe.
-        _agents_cache["inflight"] = False
+        cache["inflight"] = False
         # Re-stamp the attempt time to when the (possibly slow) probe FINISHED so
         # a binary that runs near its timeout isn't re-spawned on the very next
         # poll — one probe per TTL, measured from completion, not claim.
-        _agents_cache["at"] = now2
+        cache["at"] = now2
         if ok:
-            _agents_cache["map"] = m
-            _agents_cache["good"] = m
-            _agents_cache["good_at"] = now2
+            cache["map"] = m
+            cache["good"] = m
+            cache["good_at"] = now2
             return m
         # Probe failed: reuse the last good live map for a grace window instead
         # of wiping it (which would flip every live session to marker-fallback).
         # ``.get`` defaults keep a hand-constructed/partial cache dict from
         # raising here (the module global always carries these keys).
-        good = _agents_cache.get("good") or {}
-        good_at = _agents_cache.get("good_at", float("-inf"))
+        good = cache.get("good") or {}
+        good_at = cache.get("good_at", float("-inf"))
         if good and (now2 - good_at) < _AGENTS_JSON_GRACE:
-            _agents_cache["map"] = good
+            cache["map"] = good
             return good
-        _agents_cache["map"] = {}
+        cache["map"] = {}
         return {}
 
 
@@ -1346,10 +1406,12 @@ def _claude_user_config_paths():
     override = os.environ.get("MINDFLOCK_CLAUDE_JSON")
     if override:
         return [override]
+    from . import profile_home
+
     paths = []
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    cfg = profile_home.own_home_env("claude")
     if cfg:
-        paths.append(os.path.join(cfg, ".claude.json"))
+        paths.append(os.path.join(os.path.expanduser(cfg), ".claude.json"))
     home = os.path.join(os.path.expanduser("~"), ".claude.json")
     if home not in paths:
         paths.append(home)
@@ -1568,6 +1630,295 @@ def carry_project_dirs(old: str, new: str) -> None:
 
             if log.ErrorLog is not None:
                 log.ErrorLog.Printf("carry %s -> %s failed: %v", proj, dst, err)
+
+
+# --------------------------------------------------------------------------- #
+# Carrying a conversation to another device (T-103, docs/placement.md)
+# --------------------------------------------------------------------------- #
+# Where one conversation's files live under a config dir, and where they go
+# under the target's: the CLI-specific half of a move. The engine and the web
+# core (``core.session_handoff``) only move the files these name.
+#
+# - ``transcript/<id>.jsonl``  ↔  ``projects/<slug of the workdir>/<id>.jsonl``
+#   (the spike, A0: place it under the NEW folder's slug, then
+#   ``--resume <id>`` continues it there);
+# - ``todos/<id>-<…>.json``    ↔  ``todos/<id>-<…>.json``;
+# - ``file-history/<id>/<…>``  ↔  ``file-history/<id>/<…>`` (the rewind
+#   history; the conversation resumes without it, so it is optional).
+#
+# A login file is never one of them, whatever its folder: the names below
+# are refused on both sides.
+
+#: Login and account files of Claude Code: never part of a moved conversation.
+CONVERSATION_NEVER = frozenset(
+    {".credentials.json", ".claude.json", "claude.json", "auth.json"}
+)
+#: How deep the file-history folder of one conversation is walked.
+_FILE_HISTORY_DEPTH = 4
+#: A plain file or folder name inside the carried folders (a full match,
+#: and :func:`carried.portable`: see :func:`_name_ok`).
+_CONVERSATION_NAME = re.compile(r"[A-Za-z0-9_@+=-][A-Za-z0-9._@+=-]{0,199}")
+
+
+def valid_conversation_id(session_id: str) -> bool:
+    """A conversation id as Claude Code writes it (a UUID); anything else is
+    refused, so an id can never be a path (:func:`carried.valid_id`)."""
+    from . import carried
+
+    return carried.valid_id(session_id)
+
+
+def _name_ok(name) -> bool:
+    """One file or folder name of a carried conversation: the name shape in
+    full, writable on any of the person's computers (no Windows device
+    name, no trailing dot or space), never a login file."""
+    from . import carried
+
+    return (
+        isinstance(name, str)
+        and _CONVERSATION_NAME.fullmatch(name) is not None
+        and carried.portable(name)
+        and name.lower() not in CONVERSATION_NEVER
+    )
+
+
+def conversation_matches(program: str) -> bool:
+    """Whether ``program`` runs Claude Code (not a wrapper)."""
+    return ClaudeProvider().matches(program)
+
+
+def conversation_config_dir(profile_id: str = "") -> str:
+    """The config dir a Claude launch of a session with ``profile_id`` reads
+    (its account's dir, else the own login's home, ``profile_home.own_home``):
+    the same answer the launch's auth overlay gives, read without provisioning
+    anything. ``""`` when it can't be told."""
+    env: dict = {}
+    try:
+        from . import auth_profiles
+
+        prof = auth_profiles.get_profile(
+            auth_profiles.effective_profile_id(profile_id or "")
+        )
+        env, _args = auth_profiles.overlay_for("claude", prof)
+    except Exception:  # noqa: BLE001 — no profile layer: the ambient home
+        env = {}
+    if env.get("CLAUDE_CONFIG_DIR"):
+        return os.path.expanduser(env["CLAUDE_CONFIG_DIR"])
+    from . import profile_home
+
+    return profile_home.own_home("claude")
+
+
+def _plain_file(path: str) -> bool:
+    import stat as _stat
+
+    try:
+        return _stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def conversation_files(config_dir: str, workdir: str, session_id: str) -> list:
+    """``[(kind, wire path, absolute path)]`` of conversation ``session_id``
+    under ``config_dir``: its transcript first (``workdir``'s slug, else any
+    folder's), then its todos and file history. Regular files only (a link
+    is never followed), never a login file. ``[]`` without a transcript."""
+    if not config_dir or not valid_conversation_id(session_id):
+        return []
+    want = session_id + ".jsonl"
+    projects = os.path.join(config_dir, "projects")
+    transcript = ""
+    if workdir:
+        p = os.path.join(projects, _project_slug(workdir), want)
+        if _plain_file(p) and not os.path.islink(os.path.dirname(p)):
+            transcript = p
+    if not transcript:
+        try:
+            slugs = sorted(os.listdir(projects))
+        except OSError:
+            slugs = []
+        for s in slugs:
+            p = os.path.join(projects, s, want)
+            if _plain_file(p) and not os.path.islink(os.path.dirname(p)):
+                transcript = p
+                break
+    if not transcript:
+        return []
+    out = [("transcript", "transcript/" + want, transcript)]
+    todos = os.path.join(config_dir, "todos")
+    try:
+        names = sorted(os.listdir(todos)) if not os.path.islink(todos) else []
+    except OSError:
+        names = []
+    for n in names:
+        if (
+            n.startswith(session_id + "-")
+            and n.endswith(".json")
+            and _name_ok(n)
+            and _plain_file(os.path.join(todos, n))
+        ):
+            out.append(("todos", "todos/" + n, os.path.join(todos, n)))
+    hist = os.path.join(config_dir, "file-history", session_id)
+    if os.path.isdir(hist) and not os.path.islink(hist):
+        for d, dirs, files in os.walk(hist, followlinks=False):
+            rel_dir = os.path.relpath(d, hist)
+            depth = 0 if rel_dir == "." else rel_dir.count(os.sep) + 1
+            dirs[:] = sorted(
+                x
+                for x in dirs
+                if depth < _FILE_HISTORY_DEPTH
+                and _name_ok(x)
+                and not os.path.islink(os.path.join(d, x))
+            )
+            for f in sorted(files):
+                full = os.path.join(d, f)
+                if not _name_ok(f) or not _plain_file(full):
+                    continue
+                rel = os.path.relpath(full, hist).replace(os.sep, "/")
+                out.append(
+                    ("file-history", "file-history/%s/%s" % (session_id, rel), full)
+                )
+    return out
+
+
+def conversation_dest(config_dir: str, workdir: str, session_id: str, wire: str):
+    """``(history folder, destination)`` for a carried file's wire path
+    under the TARGET's ``config_dir``, the transcript at ``workdir``'s slug —
+    or None when the name is not one :func:`conversation_files` makes (a
+    ``..``, an absolute path, another conversation's file, a login file,
+    an odd character): names come from another device."""
+    if (
+        not config_dir
+        or not workdir
+        or not valid_conversation_id(session_id)
+        or not isinstance(wire, str)
+        or "\\" in wire
+        or wire.startswith("/")
+    ):
+        return None
+    parts = wire.split("/")
+    if any(not p or p in (".", "..") for p in parts):
+        return None
+    if any(p.lower() in CONVERSATION_NEVER for p in parts):
+        return None
+    if parts[0] == "transcript":
+        if parts[1:] != [session_id + ".jsonl"]:
+            return None
+        root = os.path.join(config_dir, "projects")
+        return root, os.path.join(root, _project_slug(workdir), parts[1])
+    if parts[0] == "todos":
+        if (
+            len(parts) != 2
+            or not _name_ok(parts[1])
+            or not parts[1].startswith(session_id + "-")
+            or not parts[1].endswith(".json")
+        ):
+            return None
+        root = os.path.join(config_dir, "todos")
+        return root, os.path.join(root, parts[1])
+    if parts[0] == "file-history":
+        rest = parts[2:]
+        if (
+            len(parts) < 3
+            or parts[1] != session_id
+            or len(rest) > _FILE_HISTORY_DEPTH + 1
+            or not all(_name_ok(p) for p in rest)
+        ):
+            return None
+        root = os.path.join(config_dir, "file-history")
+        return root, os.path.join(root, session_id, *rest)
+    return None
+
+
+#: The suffix of the per-session file beside the thread markers that names
+#: the conversation a session MOVED here continues
+#: (``core.session_handoff.receive_conversation`` placed its transcript;
+#: :mod:`backend.providers.carried`). On disk, so a restart between the
+#: placement and the first launch still resumes it.
+_MOVED_SUFFIX = ".claude-moved"
+
+
+def expect_moved_conversation(session_name: str, thread_id: str) -> None:
+    """The launches of ``session_name`` here resume ``thread_id`` while it
+    is the session's current thread, until the move is released (Claude
+    Code tells the model about the new folder itself, spike A0)."""
+    from . import carried
+
+    carried.expect(session_name, thread_id, _MOVED_SUFFIX)
+
+
+def forget_moved_conversation(session_name: str) -> None:
+    from . import carried
+
+    carried.forget(session_name, _MOVED_SUFFIX)
+
+
+def moved_conversation(session_name: str) -> str:
+    from . import carried
+
+    return carried.current(session_name, _MOVED_SUFFIX)
+
+
+def moved_resumed(session_name: str) -> str:
+    """The carried conversation's id once a launch command that resumes it
+    was built (:func:`carried.mark_launched`), else ``""``. Not proof that
+    the agent resumed it: :func:`moved_resume_seen` is."""
+    from . import carried
+
+    return carried.launched(session_name, _MOVED_SUFFIX)
+
+
+def launched_config_dir(session_name: str, profile_id: Optional[str] = None) -> str:
+    """The ``CLAUDE_CONFIG_DIR`` the agent in tmux session ``session_name``
+    was launched with: the account its launch record names
+    (``auth_profiles.LAUNCH_RECORD_OPTION``, read by
+    ``profile_home._launch_profile``), or, with no record, the stored
+    profile ``profile_id`` of the session (None: unknown). Its dir is what
+    the launch's own overlay sets (``auth_profiles.overlay_for``); ``""``
+    for the ambient login, which launches with the server's own
+    environment. Never raises."""
+    try:
+        from . import auth_profiles as ap
+        from . import profile_home
+
+        launched = profile_home._launch_profile(session_name)
+        if launched is None:
+            if profile_id is None:
+                return ""
+            launched = ap.effective_profile_id(profile_id)
+        if not launched or launched == ap.AMBIENT_ID:
+            return ""
+        prof = ap.get_profile(launched)
+        if prof is None:
+            return ""
+        env, _args = ap.overlay_for("claude", prof)
+        cfg = str(env.get("CLAUDE_CONFIG_DIR") or "").strip()
+        return os.path.expanduser(cfg) if cfg else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def moved_resume_seen(
+    session_name: str, thread_id: str, profile_id: Optional[str] = None
+) -> bool:
+    """The runtime proof that the agent launched for a moved session is IN
+    the carried conversation: Claude Code's own list of its live sessions
+    (``claude agents --json``, :func:`_agents_state_map`) names that
+    conversation id. ``--resume <id>`` keeps the id (spike A0), and a resume
+    that finds no transcript exits ("No conversation found", spike A0), so a
+    live session with that id is the resumed one. The list is asked with
+    the config dir the agent was launched with
+    (:func:`launched_config_dir`; ``profile_id``: the copy's stored
+    profile, used when its tmux session has no launch record): Claude Code
+    lists only its own config dir's sessions. False while it is not listed
+    (not yet, not at all, the list unavailable). Never raises."""
+    try:
+        if not thread_id:
+            return False
+        cfg = launched_config_dir(session_name, profile_id)
+        return thread_id in (_agents_state_map(cfg) if cfg else _agents_state_map())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _claude_project_dirs(workdir: str):
@@ -2337,15 +2688,15 @@ _MIN_TOKEN_LIFE_S = 10 * 60
 
 def _claude_host_credentials() -> Optional[bytes]:
     """The host's claude login as ``.credentials.json`` bytes: the file
-    (``$CLAUDE_CONFIG_DIR`` or ``~/.claude``), else — on macOS — the login
+    (the own login's home, ``profile_home.own_home``), else — on macOS — the login
     keychain entry, read with ``/usr/bin/security`` (which the entry's ACL
     trusts, so it never prompts). None when neither has one."""
     import subprocess
     import sys
 
-    cfg = os.environ.get("CLAUDE_CONFIG_DIR", "").strip() or os.path.expanduser(
-        "~/.claude"
-    )
+    from . import profile_home
+
+    cfg = profile_home.own_home("claude")
     try:
         with open(os.path.join(cfg, ".credentials.json"), "rb") as fh:
             raw = fh.read(_MAX_CREDENTIAL + 1)
@@ -2645,7 +2996,9 @@ def _claude_minimal_json(work: str) -> bytes:
 
     src = os.environ.get("MINDFLOCK_CLAUDE_JSON", "").strip()
     if not src:
-        cfg = os.environ.get("CLAUDE_CONFIG_DIR", "").strip()
+        from . import profile_home
+
+        cfg = os.path.expanduser(profile_home.own_home_env("claude"))
         src = (
             os.path.join(cfg, ".claude.json")
             if cfg
