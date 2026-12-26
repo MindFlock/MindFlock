@@ -45,6 +45,7 @@ import { CommitDialog } from "./components/dialogs/CommitDialog";
 import { PeerSessionViewer } from "./components/PeerSessionViewer";
 import { MakePrDialog } from "./components/dialogs/MakePrDialog";
 import { AskDialog } from "./components/dialogs/AskDialog";
+import { CornerCard } from "./components/decisions/CornerCard";
 import { MemoryConfirm } from "./components/MemoryConfirm";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { RenameDialog } from "./components/dialogs/RenameDialog";
@@ -420,8 +421,11 @@ export default function App() {
       <AssistantAgentDialog />
       <RedZonesDialog />
       <ExtensionDialog />
-      {/* A session asking you something: opens by itself (lib/ask.ts). */}
+      {/* A session asking you something: the pop-up opens only when asked
+          for; an ask you can't see is the corner card, which never takes
+          focus (SPEC §6.6.1). */}
       <AskDialog />
+      <CornerCard />
       {/* "Memory is low": a person's start asks first (lib/memoryConfirm). */}
       <MemoryConfirm />
       {/* The people on a session talking (lib/chat.ts): pops up by itself. */}

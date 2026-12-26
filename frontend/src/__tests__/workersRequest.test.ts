@@ -301,9 +301,10 @@ describe("the pane control and the settings", () => {
     expect(ORCH_SRC).toContain("Workers request");
     expect(ORCH_SRC).toContain("Workers model");
     // The Workers card (SPEC §9.3): the switch, the three limits and the
-    // auto-close switch open; the request, the model and the model downshift
-    // switch (lib/modelDownshift) in its More options.
-    expect(ORCH_SRC).toMatch(/children: \(\s*<>\s*<WorkersRows \/>\s*<ModelDownshiftRow \/>/);
+    // auto-close switch open; the request and the model in its More options.
+    // The model downshift switch moved to Accounts & limits › Spending (T-073).
+    expect(ORCH_SRC).toMatch(/children: <WorkersRows \/>,/);
+    expect(ORCH_SRC).not.toContain("ModelDownshiftRow");
     expect(ORCH_SRC).toMatch(
       /<AgentMcpRows \/>\s*<CapRow cap="max_children"[^>]*\/>\s*<CapRow cap="max_spawned"[^>]*\/>\s*<CapRow\s+cap="max_spawn_depth"[\s\S]*?\/>\s*<AutoCloseRows \/>/
     );

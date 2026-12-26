@@ -476,7 +476,8 @@ describe("the keyboard", () => {
   const k = (key: string, extra: Record<string, boolean> = {}) => deckKey({ key, ...extra });
   it("Y is yes, N is no, J or ↓ is not now, K or ↑ is back", () => {
     expect(k("y")).toEqual({ cmd: "approve" });
-    expect(k("Y", { shiftKey: true })).toEqual({ cmd: "approve" });
+    // Shift+Y is still Yes, marked: the one key a clean outward Yes takes (T-179).
+    expect(k("Y", { shiftKey: true })).toEqual({ cmd: "approve", shift: true });
     expect(k("n")).toEqual({ cmd: "reject" });
     expect(k("j")).toEqual({ cmd: "later" });
     expect(k("ArrowDown")).toEqual({ cmd: "later" });

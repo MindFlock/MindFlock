@@ -33,7 +33,7 @@ import { Card } from "../../ui/Card";
 import { Picker } from "../../ui/Picker";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
-import { SettingNumberRow, SettingSwitchRow, SettingTextRow, storedOn } from "../rows";
+import { SettingNumberRow, SettingTextRow, storedOn } from "../rows";
 import { GuardHooks } from "./GuardHooks";
 import { SharedMcpServers } from "./SharedMcpServers";
 import "./agents.css";
@@ -46,14 +46,9 @@ export function AgentOrchestration(_: ScreenProps) {
         sub="Sessions a session starts for parts of its task"
         id="orch-workers-card"
         more={{
-          summary: "Where each prompt goes, the workers request and model, model switching",
-          count: 4,
-          children: (
-            <>
-              <WorkersRows />
-              <ModelDownshiftRow />
-            </>
-          ),
+          summary: "Where each prompt goes, the workers request and model",
+          count: 3,
+          children: <WorkersRows />,
         }}
       >
         <AgentMcpRows />
@@ -163,34 +158,6 @@ function WorkersRows() {
 export const AUTO_CLOSE_LABEL = "Close finished workers by themselves";
 export const AUTO_CLOSE_NOTE =
   "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged, or pushed or in an open PR (its parent session then carries the PR). It stays in Recently closed.";
-
-export const MODEL_DOWNSHIFT_LABEL = "Switch to the next model when one runs out";
-
-/** One model spent while the plan has room (backend core/model_downshift.py):
- * ON by default (unset reads as on, `general.model_downshift`). A session
- * whose newest notice is "your Fable limit resets Nov 30" is switched to the
- * next model down (`/model opus`) and told to carry on. */
-function ModelDownshiftRow() {
-  return (
-    <SettingSwitchRow
-      id="orch-model-downshift"
-      group="general"
-      field="model_downshift"
-      dflt={true}
-      label={
-        <>
-          {MODEL_DOWNSHIFT_LABEL}
-          <InfoTip>
-            When a session runs out of one model while your plan still has room (Claude: “your Fable limit resets…”),
-            MindFlock switches it to the next one down (Fable → Opus → Sonnet → Haiku) and tells it to carry on, so the
-            work doesn't stop.
-          </InfoTip>
-        </>
-      }
-      help="Fable → Opus → Sonnet → Haiku, so the work doesn't stop"
-    />
-  );
-}
 
 /** Finished workers close themselves (backend core/auto_close.py): ON by
  * default (unset reads as on, `general.auto_close_children`), after

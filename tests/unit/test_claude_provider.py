@@ -1210,6 +1210,70 @@ def test_pre_trust_claude_config_dir_also_seeded(tmp_path, monkeypatch):
         assert data["projects"][real]["hasTrustDialogAccepted"] is True
 
 
+def _linked_worktree(tmp_path):
+    """A real repo and a real linked worktree of it."""
+    import subprocess
+
+    repo, wt = tmp_path / "repo", tmp_path / "linked"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    subprocess.run([*git, "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        [*git, "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "x"], check=True
+    )
+    subprocess.run(
+        [*git, "-C", str(repo), "worktree", "add", "-q", "-b", "wt", str(wt)],
+        check=True,
+    )
+    return repo, wt
+
+
+def test_pre_trust_covers_the_repo_a_worktree_belongs_to(trust_env, tmp_path):
+    import os
+    import shutil
+
+    from backend.providers.claude import remove_trust_entry
+
+    _, cfg = trust_env
+    repo, wt = _linked_worktree(tmp_path)
+    pre_trust_workdir(str(wt))
+    projects = json.loads(cfg.read_text())["projects"]
+    assert projects == {
+        os.path.realpath(p): {"hasTrustDialogAccepted": True}
+        for p in (str(wt), str(repo))
+    }
+    # Deleting the session's folder leaves the repo trusted.
+    shutil.rmtree(wt)
+    remove_trust_entry(str(wt))
+    assert list(json.loads(cfg.read_text())["projects"]) == [
+        os.path.realpath(str(repo))
+    ]
+
+
+def test_pre_trust_ignores_a_git_file_the_repo_does_not_name_back(trust_env, tmp_path):
+    import os
+
+    wt, cfg = trust_env
+    _, linked = _linked_worktree(tmp_path)
+    (wt / ".git").write_text((linked / ".git").read_text())  # a crafted copy
+    pre_trust_workdir(str(wt))
+    assert list(json.loads(cfg.read_text())["projects"]) == [os.path.realpath(str(wt))]
+
+
+def test_pre_trust_never_covers_the_home_folder(trust_env, tmp_path, monkeypatch):
+    import os
+
+    _, cfg = trust_env
+    repo, wt = _linked_worktree(tmp_path)
+    for home in (repo, repo / "me"):
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        cfg.unlink(missing_ok=True)
+        pre_trust_workdir(str(wt))
+        assert list(json.loads(cfg.read_text())["projects"]) == [
+            os.path.realpath(str(wt))
+        ]
+
+
 # --------------------------------------------------------------------------- #
 # remove_trust_entry (G3): GC the projects entry pre_trust_workdir seeded when
 # the worktree is deleted. Fully mocked via MINDFLOCK_CLAUDE_JSON (trust_env);

@@ -142,9 +142,15 @@ describe("wiring", () => {
     expect(ADD).toContain('"/api/settings/auth-profiles/pools/" + encodeURIComponent(agent)');
   });
 
-  it("Accounts opens it; its own form is for keys", () => {
+  it("Accounts opens it from each agent's card; its own form is for keys", () => {
     expect(SCREEN).toContain('id="acct-add-signin"');
-    expect(SCREEN).toContain("<AddAccount");
-    expect(SCREEN).toContain('KINDS.filter((k) => k.id !== "account")');
+    expect(SCREEN).toContain("<AddAccount agent={adding || undefined}");
+    expect(src("components/settings/screens/accounts/PoolCard.tsx")).toContain("onClick={() => onAdd(agent)}");
+    const keys = src("components/settings/screens/accounts/ApiKeysCard.tsx");
+    expect(keys).toContain("kind: source");
+    const model = src("components/settings/screens/accounts/accountsModel.ts");
+    const sources = model.slice(model.indexOf("export const KEY_SOURCES"), model.indexOf("] as const;", model.indexOf("export const KEY_SOURCES")));
+    expect(sources).toContain('value: "api_key"');
+    expect(sources).not.toContain('value: "account"');
   });
 });

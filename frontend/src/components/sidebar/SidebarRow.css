@@ -1370,6 +1370,14 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--muted);
 }
 
+/* Another live session changed one of its files (T-178): the merge glyph,
+   amber as the Diff tab's "also changed by". */
+.inst .overlap-mark {
+  flex: none;
+  display: inline-flex;
+  color: var(--attn-text);
+}
+
 /* Appearance › Layout's optional row items (off by default, T-162): the
    state word after the name, and the running time before the route dots. */
 /* The state word gives way first. The row wraps, and a wrapping row breaks

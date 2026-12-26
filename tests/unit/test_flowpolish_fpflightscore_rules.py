@@ -87,7 +87,7 @@ def test_retry_works_on_a_verify_parked_blocked():
         NOW + 60,
     )
     assert out["action"] == "you" and out["detail"]["ask"] == "blocked"
-    assert "Retry" in out["detail"]["items"][0]
+    assert "press Run it again" in out["detail"]["items"][0]
     f = F.apply(f, out, NOW + 60)
     assert f["state"] == "waiting_you"
     F.op_retry(f, "s1", now=NOW + 70)
@@ -301,7 +301,7 @@ def test_edit_a_failed_stop_then_retry_runs_the_new_options():
     )
     assert f["step_states"]["s1"]["state"] == "pending"
     assert f["history"][-1]["event"] == "edited"
-    assert "next Retry" in f["history"][-1]["note"]
+    assert "runs as edited at the next go" in f["history"][-1]["note"]
     F.op_retry(f, "s1", now=NOW + 3)
     a = F.next_action(f, {"session": sess()}, NOW + 4)
     assert a["action"] == "run"
@@ -315,7 +315,7 @@ def test_edit_a_failure_handed_to_the_person_halts_it_for_retry():
     f = F.apply(f, a, NOW + 1)
     assert f["state"] == "waiting_you"
     F.op_edit_step(f, "s1", {"config": {"command": "true"}}, now=NOW + 2)
-    assert f["state"] == "halted" and "press Retry" in f["reason"]
+    assert f["state"] == "halted" and "press Run it again" in f["reason"]
     F.op_retry(f, "s1", now=NOW + 3)
     assert f["state"] == "running"
 
@@ -337,7 +337,7 @@ def test_verify_unreadable_check_parks_blocked_at_once():
     )
     assert out["action"] == "you" and out["detail"]["ask"] == "blocked"
     assert out["note"] == (
-        "the check couldn't be read: disk full — Retry to verify again, or Skip"
+        "the check couldn't be read: disk full — press Run it again, or Skip"
     )
     f = F.apply(f, out, NOW + 5)
     F.op_retry(f, "s1", now=NOW + 6)
@@ -350,7 +350,9 @@ def test_verify_record_gone_fails_with_retry():
         f, {"session": sess(), "verify": {"plan_gone": "tp_1"}}, NOW + 5
     )
     assert out["action"] == "fail"
-    assert out["reason"] == "the check's record is gone — Retry starts a new one"
+    assert (
+        out["reason"] == "the check's record is gone — press Run it again for a new one"
+    )
 
 
 def test_verify_empty_obs_still_waits_for_the_check():
@@ -535,7 +537,9 @@ def test_ship_busy_and_turned_off_say_what_to_do():
     f = run_step(fly(step("ship", lane="push")))
     out = F.next_action(f, {"session": sess(), "autopilot": None}, NOW + 5)
     assert out["action"] == "fail"
-    assert "Goes as far as" not in out["reason"] and "Retry" in out["reason"]
+    assert (
+        "Goes as far as" not in out["reason"] and "press Run it again" in out["reason"]
+    )
 
 
 # --------------------------------------------------------------------------- #

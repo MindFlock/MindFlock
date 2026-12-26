@@ -508,7 +508,7 @@ def test_the_home_leads_with_what_needs_you_then_working_and_quiet():
         f"global.fetch = (u) => Promise.resolve({{ ok: true, json: () => Promise.resolve(u === '/api/decisions' ? {json.dumps(decisions)} : {{ providers: [{{ name: 'claude', label: 'Claude', mode: 'windowed', window: {{ session: {{ percent_used: 42 }} }} }}] }}) }});\n"
         "H.refresh(true);\n"
         "setTimeout(() => {\n"
-        f"  H.paint({{ loaded: true, settling: false, localNeed: 1, rows: {json.dumps(ROWS)}, incoming: null }});\n"
+        f"  H.paint({{ loaded: true, settling: false, rows: {json.dumps(ROWS)}, incoming: null }});\n"
         "  const rows = all(list, cls('v1-row'));\n"
         "  rows[0].fire('click');\n"
         "  const out = {\n"
@@ -526,7 +526,7 @@ def test_the_home_leads_with_what_needs_you_then_working_and_quiet():
         "}, 20);\n"
     )
     # The head: the loop as three pills (the need-you one amber) and the
-    # status line, from the server's count, not the page's own (1).
+    # status line, from the server's count (the page counts nothing).
     # Two on a route: api-auth, and docs (in the block, not a row).
     assert got["loop"] == ["Incoming", "2 on routes", "5 need you"]
     assert got["hot"] == ["5 need you"]
@@ -578,9 +578,15 @@ def test_go_through_them_and_the_pills_open_their_lists():
         "const loop = new Node('nav'), status = new Node('div'), list = new Node('div');\n"
         "const drawn = [], incoming = [];\n"
         "H.mount({ loop, status, list }, { needs: (box) => { drawn.push('needs'); box.appendChild(new Node('div')); }, incoming: () => incoming.push(1) });\n"
-        f"const m = {{ loaded: true, settling: false, localNeed: 2, rows: {json.dumps(ROWS)}, incoming: null }};\n"
+        f"const m = {{ loaded: true, settling: false, rows: {json.dumps(ROWS)}, incoming: null }};\n"
         "H.paint(m);\n"
         "const out = {};\n"
+        # No answer from the server yet: no number anywhere, no Go button.
+        "out.before = { pill: all(loop, (n) => n.getAttribute('data-pill') === 'needs')[0].textContent,\n"
+        "  go: all(list, cls('v1-go')).length, ghost: all(list, cls('v1-block'))[0].className };\n"
+        "H.take({ count: 2, counts: { blocked: 2 }, parts: '2 waiting', cards: [] });\n"
+        "H.paint(m, true);\n"
+        "out.pill = all(loop, (n) => n.getAttribute('data-pill') === 'needs')[0].textContent;\n"
         "all(list, cls('v1-go'))[0].fire('click');\n"
         "out.afterGo = { view: H.view(), drawn: drawn.slice(), head: all(list, cls('v1-group-head')).map((h) => h.textContent) };\n"
         "all(list, cls('v1-back'))[0].fire('click');\n"
@@ -594,7 +600,13 @@ def test_go_through_them_and_the_pills_open_their_lists():
         "all(loop, (n) => n.getAttribute('data-pill') === 'needs')[0].fire('click');\n"
         "process.stdout.write(JSON.stringify(out));\n"
     )
-    # No server count yet: the page's own until it comes.
+    # The page never shows a number of its own: none until the server's.
+    assert got["before"] == {
+        "pill": "Needs you",
+        "go": 0,
+        "ghost": "v1-block v1-ghost",
+    }
+    assert got["pill"] == "2 need you"
     assert got["afterGo"] == {
         "view": "needs",
         "drawn": ["needs"],

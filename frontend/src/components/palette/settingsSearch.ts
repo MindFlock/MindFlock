@@ -93,6 +93,20 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "plan window", "budgets, resume and sleep", "resume and sleep"],
   },
   {
+    key: "spending",
+    label: "Accounts & limits → Switch to the next model when one runs out",
+    sub: "Fable → Opus → Sonnet → Haiku, so the work doesn't stop",
+    terms: ["model downshift", "downshift", "model fallback", "next model", "out of usage", "model limit", "sonnet", "opus"],
+    anchor: "#accounts-model-downshift",
+  },
+  {
+    key: "accounts",
+    label: "Accounts & limits → When an account hits its limit",
+    sub: "Switch or wait, in order or spread evenly, and the account kept for you",
+    terms: ["usage limit", "hits its limit", "limit swap", "switch account", "rotation", "spread evenly", "in order", "kept account", "reserve", "account order"],
+    anchor: "#accounts-pools",
+  },
+  {
     key: "thiscomputer",
     label: "Health → This computer",
     sub: "Keep it awake, room for new work, MindFlock's helpers, idle agents' memory",
@@ -208,8 +222,8 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#agents-plan-mode",
   },
   {
-    key: "coding",
-    label: "Agents → Keep usage windows warm",
+    key: "spending",
+    label: "Accounts & limits → Keep usage windows warm",
     sub: "A tiny scheduled message, so a fresh usage window starts when you want it",
     terms: ["window refresh", "keep warm", "usage window", "keepalive", "anchor", "5-hour window"],
     anchor: "#wr-row",
@@ -494,6 +508,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     sub: "MindFlock's own logs, to paste into a bug report",
     terms: ["logs", "log", "errors", "debug"],
   },
+  // Health (T-067): what moved into folds or gained a row there.
+  { key: "connections", label: "Health → Install everything missing", sub: "One button on Health's summary installs the tools this computer lacks", terms: ["install everything", "install missing", "missing tools", "dependencies", "tmux", "git"], anchor: "#health-summary" },
+  { key: "connections", label: "Health → Other agents on this computer", sub: "Agent CLIs found here besides your default, with Test", terms: ["other agents", "codex", "gemini", "installed agents", "agent cli"], anchor: "#connections-other-agents" },
+  { key: "connections", label: "Health → More connections", sub: "Devices and people, agent orchestration, databases, phone push, extensions", terms: ["mcp", "database", "databases", "ntfy", "phone push", "orchestration", "devices", "system"], anchor: "#connections-advanced" },
+  { key: "thiscomputer", label: "Health → Agents running at once", sub: "How many agents run at once on this computer; more wait in line", terms: ["agents at once", "how many agents", "max agents", "live agents"], anchor: "#health-agents-at-once" },
+  { key: "thiscomputer", label: "Health → Memory thresholds", sub: "When free memory counts as low or critical, and sleeping sooner then", terms: ["memory threshold", "low memory", "critical memory", "out of memory", "memory pressure", "ram"], anchor: "#health-memory-low" },
+  { key: "logs", label: "Health → First-start report", sub: "What mindflock serve printed the first time it ran", terms: ["first start", "first-start", "serve report", "startup report"], anchor: "#logs-first-start" },
   {
     key: "advanced",
     label: "Updates → Updates",

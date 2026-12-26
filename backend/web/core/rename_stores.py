@@ -160,6 +160,12 @@ def _review_notes(old: str, new: str) -> None:
     m.rename(old, new)
 
 
+def _overlap(old: str, new: str) -> None:
+    from backend.web.core import overlap as m
+
+    m.rename(old, new)
+
+
 def _pr_watch(old: str, new: str) -> None:
     from backend.web.core import pr_watch as m
 
@@ -704,6 +710,7 @@ def install() -> None:
     register("sleep", _sleep, files=("sleeping.json",))
     register("fair_share", _fair_share, files=("fair_share.json",))
     register("pr_watch", _pr_watch, files=("pr_watch.json",))
+    register("overlap orders", _overlap, files=("overlap_orders.json",))
     register("review notes", _review_notes, files=("review_notes.json",))
     register("setup_trust", _setup_trust, files=("setup_trust.json",))
     register("held", _held, files=("held.json",))

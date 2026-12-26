@@ -258,15 +258,13 @@ def test_connections(mf_server, page, open_app):
 
     rows = screen.locator(".conn-row")
     expect(rows.first).to_be_visible(timeout=45_000)
-    # Rows past the everyday ones sit in collapsed folds ("Other agents",
-    # Advanced), and a hidden row's inner_text is "": open every fold so every
-    # row is checked.
-    folds = screen.locator("details")
-    for k in range(folds.count()):
-        fold = folds.nth(k)
-        if fold.get_attribute("open") is None and fold.locator("summary").is_visible():
-            fold.locator("summary").click()
-            expect(fold).to_have_attribute("open", "")
+    # Rows past the everyday ones sit in the card's closed More options fold
+    # (other agents, devices, databases…; ui/Card, T-067), and a hidden row's
+    # inner_text is "": open it so every row is checked.
+    closed = screen.locator("button.ui-card-more[aria-expanded='false']")
+    for _ in range(closed.count()):
+        closed.first.click()
+    expect(closed).to_have_count(0)
     n = rows.count()
     assert n >= 1
     seen = []

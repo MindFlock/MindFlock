@@ -10,7 +10,6 @@
     "backend/web/static/mobile-flock.js": {
       "not:Asks permission": 1,
       "not:Ready to check": 1,
-      "not:Retry": 1,
       "not:Step failed": 1,
       "not:This device": 2,
       "state:Paused": 1
@@ -22,7 +21,6 @@
       "not:Asks permission": 1,
       "not:Awaiting task": 2,
       "not:Decisions": 1,
-      "not:Retry": 4,
       "not:Step failed": 2,
       "not:This device": 2,
       "not:Your devices": 2,
@@ -256,7 +254,6 @@
     },
     "frontend/src/components/settings/SettingsDialog.tsx": {
       "not:New work": 1,
-      "not:This device": 1,
       "not:Your devices": 1
     },
     "frontend/src/components/settings/SettingsPage.tsx": {
@@ -275,17 +272,12 @@
       "not:Your devices": 1
     },
     "frontend/src/components/settings/screens/Devices.tsx": {
-      "not:Add a device": 2,
-      "not:This device": 7,
-      "not:Your devices": 2,
-      "not:this device": 8
+      "not:This device": 6,
+      "not:this device": 4
     },
     "frontend/src/components/settings/screens/DevicesAdvanced.tsx": {
       "not:Your devices": 1,
       "not:this device": 5
-    },
-    "frontend/src/components/settings/screens/DevicesAnywhere.tsx": {
-      "not:Retry": 1
     },
     "frontend/src/components/settings/screens/DevicesFarInvite.tsx": {
       "not:Your devices": 1
@@ -303,12 +295,6 @@
     "frontend/src/components/settings/screens/Ide.tsx": {
       "not:Retry": 1
     },
-    "frontend/src/components/settings/screens/Mobile.tsx": {
-      "not:Retry": 1
-    },
-    "frontend/src/components/settings/screens/PhonePairing.tsx": {
-      "not:Retry": 1
-    },
     "frontend/src/components/settings/screens/Providers.tsx": {
       "not:Retry": 1
     },
@@ -320,13 +306,9 @@
       "not:Retry": 1,
       "not:this device": 5
     },
-    "frontend/src/components/settings/screens/SystemLogs.tsx": {
-      "not:Retry": 1
-    },
     "frontend/src/components/settings/screens/TailscaleCard.tsx": {
       "not:This device": 1,
-      "not:Your devices": 1,
-      "not:this device": 1
+      "not:Your devices": 1
     },
     "frontend/src/components/settings/screens/peer/GuestLinks.tsx": {
       "not:Kill": 2,

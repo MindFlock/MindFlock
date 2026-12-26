@@ -35,6 +35,7 @@ import { ROUTE_LABEL, routeOfLane, type Lane } from "../../lib/autopilot";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
 import { bandOf, decisionCards, titlesToRead, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { runDecision } from "../../lib/decisionsRun";
@@ -337,7 +338,8 @@ type RowProps = {
 function RunRow({ item, inst, open, onToggle, primary, instances, plans }: RowProps) {
   const kinds = useFlightKinds().data;
   const wordSet = useCardWordSet();
-  const face = useMemo(() => (item.card ? cardFace(item.card, wordSet) : null), [item.card, wordSet]);
+  const served = useServerCards();
+  const face = useMemo(() => (item.card ? cardFace(item.card, wordSet, serverKeysFor(item.card, served)) : null), [item.card, wordSet, served]);
   const line = useMemo(() => (item.flight ? routeLineOf({ flight: item.flight, kinds }) : item.row ? routeLineOf({ row: item.row }) : null), [item.flight, item.row, kinds]);
   const lanePlan = item.lane ? (plans || []).find((p) => p.id === routeOfLane(item.lane)) || null : null;
   const chip =

@@ -742,7 +742,9 @@ def plan_tick(
     account ideas start on (:func:`launch_account`) decides on its own
     reading; when that account is not in the pool, the pool's figure
     (:func:`pool_figure`) does. None = could not be read.
-    ``capacity``: the launch gate's (``{"room": n | None, "level", "hint"}``).
+    ``capacity``: the launch gate's (``{"room": n | None, "level", "hint"}``),
+    with ``room_elsewhere``: the device that could take the start when this
+    computer has none (:func:`_capacity_now`).
     ``running``: backlog sessions still busy. ``limited``: a session not on
     a pool account is stopped at a usage limit (it holds every idea).
     ``limited_accounts``: pool account ids a Claude session is stopped at
@@ -831,9 +833,18 @@ def plan_tick(
             _fmt_pct(s["weekly_limit"]),
         )
     cap = capacity if isinstance(capacity, dict) else {}
+    full = cap.get("level") == "critical" or (
+        cap.get("room") is not None and int(cap.get("room") or 0) <= 0
+    )
+    if full and cap.get("room_elsewhere"):
+        # No room here, but a device you let take sessions has room: the
+        # start goes there (core.placement_apply.place_held, SPEC §13.1).
+        return ready[0]["id"], "Starting the next idea on %s: no room here." % (
+            cap["room_elsewhere"]
+        )
     if cap.get("level") == "critical":
         return None, "Waiting: memory is critically low."
-    if cap.get("room") is not None and int(cap.get("room") or 0) <= 0:
+    if full:
         return None, "Waiting: no room for another session right now."
     return ready[0]["id"], "Starting the next idea now."
 
@@ -902,12 +913,28 @@ def _usage_now() -> Optional[dict]:
 
 
 def _capacity_now() -> dict:
+    """The launch gate's capacity; when it has no room here, also
+    ``room_elsewhere``: a device that may take an automatic start now
+    (core.placement_apply.room_elsewhere; never with one computer)."""
     try:
         from backend.web.core import launch_gate
 
-        return launch_gate.capacity()
+        cap = launch_gate.capacity()
     except Exception:  # noqa: BLE001
         return {"room": None}
+    full = cap.get("level") == "critical" or (
+        cap.get("room") is not None and int(cap.get("room") or 0) <= 0
+    )
+    if full:
+        try:
+            from backend.web.core import placement_apply
+
+            other = placement_apply.room_elsewhere()
+        except Exception:  # noqa: BLE001
+            other = ""
+        if other:
+            cap = dict(cap, room_elsewhere=other)
+    return cap
 
 
 def _rows() -> Dict[str, dict]:
@@ -930,6 +957,21 @@ def _live_titles() -> Optional[set]:
         return set(server.ENGINE.instances)
     except Exception:  # noqa: BLE001
         return None
+
+
+def _placed_unknown(title: str) -> bool:
+    """Whether ``title`` is a session a start put on another device
+    (``<device>::<name>``) that may still be there: listed there, or that
+    device's list can't be read now (core.placement_apply.placed_alive).
+    Only a list read without it counts as gone."""
+    try:
+        from backend.web.core import placement_apply, remote
+
+        if not remote.is_remote_title(title):
+            return False
+        return placement_apply.placed_alive(title) is not False
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _gate_waiting(title: str) -> bool:
@@ -1113,7 +1155,7 @@ def reconcile(
                 idea.update(status="waiting", started_at=0.0)
                 changed.append(idea["id"])
                 continue
-            if title in live or gate_waiting(title):
+            if title in live or gate_waiting(title) or _placed_unknown(title):
                 continue
             idea["status"] = "done"
             idea["ended_at"] = now

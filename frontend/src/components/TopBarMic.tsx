@@ -90,7 +90,6 @@ import {
 } from "../lib/voiceAssistant";
 import { fetchDialog } from "../lib/flockActions";
 import { KEYMAP, VOICE_ASSISTANT_EVENT, overlayOpen, shortcutLabels } from "../lib/keymap";
-import { askPopupOn } from "../lib/ask";
 import { placeUnder } from "../lib/menuPlace";
 import { askVoice, getMicState, publishMicState, registerAskMic, type AskVoice } from "../lib/askVoice";
 import {
@@ -793,9 +792,9 @@ export function TopBarMic() {
             tracker.working(env.session);
             questions.delete(env.session);
           } else if (env.new === "idle") ended(env.session, env.data || {}, Number(env.ts) || 0);
-          // A dialog came up: read out (focused session, replies on) — by
-          // the ask pop-up instead when it is on (it reads any session's).
-          else if (env.new === "clarify" && !askPopupOn()) void hands.current?.dialog(env.session);
+          // A dialog came up: read out (focused session, replies on). The
+          // ask pop-up no longer opens by itself to read it (SPEC §6.6.1).
+          else if (env.new === "clarify") void hands.current?.dialog(env.session);
         }),
         ev.subscribe("session.turn_ended", (env) => {
           if (!replay(env)) ended(env.session, env.data || {}, Number(env.ts) || 0);

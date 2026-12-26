@@ -398,6 +398,8 @@
   // the device that owns it has to strip its own prefix back off, which needs
   // to know which device it is: the public hello says.
   var deepLink = new URLSearchParams(location.search).get("s");
+  // &no=1 on that link: the push's No… button (mobile_announce.click_for).
+  var deepNote = !!deepLink && new URLSearchParams(location.search).get("no") === "1";
   var selfDevice = null; // null = not known yet
   function resolveDeepLink(s, titles) {
     if (!s) return null;
@@ -418,7 +420,7 @@
         // session — the link names THIS device's, so take it now.
         var titles = instances.map(function (x) { return x.title; });
         var t = resolveDeepLink(deepLink, titles);
-        if (t && t !== current) select(t);
+        if (t && t !== current && !(deepNote && flock.v1 && window.MindFlockStack)) select(t);
       })
       .catch(function () { selfDevice = ""; });
   }
@@ -1401,7 +1403,7 @@
       var why = haltedWhy(at, hfl.reason);
       return st("needs_you", { reason: "flight_halted", label: REASON_LABEL.flight_halted, tone: "broken", inBell: true,
                                hint: REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
-                                     " — route “" + (hfl.plan_name || "") + "” waits for Retry or Skip under ⋯" });
+                                     " — route “" + (hfl.plan_name || "") + "” waits for Run it again or Skip under ⋯" });
     }
     // The agent checking its own work: its own pill, mid-turn or between
     // steps — a usage limit and a dead terminal still say so below.
@@ -1784,7 +1786,7 @@
     if (fl.state === "halted") {
       // The remedy that usually works leads (lib/flights.ts haltedRemedies):
       // Let the agent fix it on a test, CI or Verify failure, else Retry.
-      var RETRY = { key: "route_retry", label: "Retry", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
+      var RETRY = { key: "route_retry", label: "Run it again", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
       var FIX = { key: "route_fix", label: "Let the agent fix it", hint: "the agent gets the failure, then " + (at || "the stop") + " runs again" };
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
       var failed = fl.failure && fl.failure.text ? fl.failure : null;
@@ -4739,7 +4741,7 @@
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
       actPost(routeAction(inst, fl, verb),
-        verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
+        verb === "retry" ? "Running it again failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
           if (verb === "done" && routeUnread(fl)) return "Counted as passed — the route carries on";
           return verb === "retry" ? (routeUnread(fl) ? "Running " : "Retrying ") + (fl.step.title || "the stop") + (routeUnread(fl) ? " again" : "")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
@@ -13956,6 +13958,8 @@
   // resolve yet (the device prefix waits on /api/remote/hello) gets a few
   // polls; an ask answered meanwhile opens nothing.
   function askDeepLink() {
+    // The push's No… link opens the stack's note sheet instead (flockPolled).
+    if (deepNote && flock.v1 && window.MindFlockStack) { ask.deepDone = true; return; }
     var titles = instances.map(function (x) { return x.title; });
     var t = resolveDeepLink(deepLink, titles);
     if (!t) { if (++ask.deepTries > 3) ask.deepDone = true; return; }
@@ -16032,6 +16036,14 @@
     if (!flock.on) return;
     if (!flock.deepDone && deepLink) {
       var t = resolveDeepLink(deepLink, instances.map(function (x) { return x.title; }));
+      // The push's No… (/m?s=<title>&no=1): that session's card on the
+      // stack with its note sheet open, never a bare No (SPEC §11).
+      if (deepNote && flock.v1 && window.MindFlockStack) {
+        flock.deepDone = true;
+        try { var un = new URL(location.href); un.searchParams.delete("s"); un.searchParams.delete("no"); history.replaceState(history.state, "", un.toString()); } catch (x) {}
+        window.MindFlockStack.open({ session: t || deepLink, note: true });
+        return;
+      }
       if (t) {
         flock.deepDone = true;
         // The link has done its job: a reload or a relaunch starts on Home.
@@ -16451,7 +16463,7 @@
   // A pill that opens a choice ends in "…" (Mark done… opens Done / Skip);
   // the same words at every width.
   var FLOCK_NEEDS_WORDS = {
-    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Retry",
+    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Run it again",
     plan: "Review", broken: "Fix…", checks: "Fix…", behaviors: "Review", ready: "Ship",
   };
   // The session as mobile-flock.js words() reads it: the shared words table
@@ -17198,7 +17210,7 @@
               flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
     }).join("\u0002") + "|" + others.map(function (w) { return [w.key, w.reason, w.text].join("\u0001"); }).join("\u0002") : "";
     H.paint({
-      loaded: listLoaded, settling: settling, localNeed: all.count + others.length, rows: v1rows,
+      loaded: listLoaded, settling: settling, rows: v1rows,
       incoming: null, needsSig: needsSig,
     });
   }
@@ -17724,17 +17736,20 @@
     return card;
   }
 
-  // The back button's badge: how many OTHER sessions need you.
-  function flockBadge(h) {
+  // The back button's badge: how many need you, the server's one count
+  // (GET /api/decisions, read by mobile-home.js needsYouCount): the same
+  // number as the pill and the block, nothing counted here (T-091).
+  function flockBadge() {
     var b = flockEls.badge;
-    if (!b) return;
-    h = h || FL.home(flockRows());
-    var n = h.needs.filter(function (r) { return r.title !== current; }).length + flockOther.rows.length;
+    var H = window.MindFlockHome;
+    if (!b || !H) return;
+    H.refresh();
+    var n = H.needsYouCount(H.decisions()) || 0;
     b.textContent = n ? String(n) : "";
     b.classList.toggle("hidden", !n);
     var back = document.getElementById("back-btn");
-    if (back) back.setAttribute("aria-label", "All sessions" + (n ? ", " + n + (n === 1 ? " other needs" : " others need") + " you" : ""));
-    b.title = n ? n + (n === 1 ? " other session needs" : " other sessions need") + " you" : "";
+    if (back) back.setAttribute("aria-label", "All sessions" + (n ? ", " + n + (n === 1 ? " needs" : " need") + " you" : ""));
+    b.title = n ? n + (n === 1 ? " needs" : " need") + " you" : "";
   }
 
   // Leave the phone page for `url`, once the sheet that was just closed has
@@ -18021,8 +18036,20 @@
         empty: flockEmpty,
         // Incoming has no list on the phone yet: the computer's page has it.
         incoming: function () { flockLeaveTo("/#incoming"); },
-        changed: function () { if (flock.state.screen === "home") flockHome(true); },
+        changed: function () { if (flock.state.screen === "home") flockHome(true); else flockBadge(); },
       });
+      // The stack (mobile-stack.js, T-091): Go through them and the pill.
+      if (window.MindFlockStack) {
+        window.MindFlockStack.mount(document.getElementById("home"), {
+          name: function (t) { return nameOf(t); },
+          open: function (t) { if (instByTitle(t)) select(t); },
+          // A view the phone does not have: the computer's page has it.
+          view: function (v) {
+            var hash = { scheduled: "incoming/scheduled", "your-list": "your-list" }[String(v)];
+            flockLeaveTo("/#" + (hash || "needs-you"));
+          },
+        });
+      }
     }
     flockPaint();
   }
