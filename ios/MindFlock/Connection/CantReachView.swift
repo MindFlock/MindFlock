@@ -171,7 +171,8 @@ struct HeldRow: View {
     static func status(_ item: HeldText, _ name: String) -> String {
         switch item.phase {
         case .held: return "Held · goes when \(name) is back"
-        case .sending: return "Held · was being sent when the connection dropped; checked before anything is sent again"
+        case .sending, .sendingWithID:
+            return "Held · was being sent when the connection dropped; checked before anything is sent again"
         case .unsure: return "Held · may already have been sent; you decide when \(name) is back"
         case .refused(let words): return "Not sent · \(words)"
         }

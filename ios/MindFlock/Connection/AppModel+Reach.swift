@@ -219,7 +219,7 @@ extension AppModel {
         for item in reach.outbox.items(for: c.id) {
             guard let secrets = store.secrets(for: c.id), shell.current == origin else { return }
             switch item.phase {
-            case .sending:
+            case .sending, .sendingWithID:
                 report(await sender.deliver(item, to: origin, credential: secrets.credential, store: reach.outbox), c)
             case .held where !item.isStale(now: Date()) && !reach.undone.contains(item.id):
                 reach.countdown = .init(item: item, until: Date().addingTimeInterval(ReachModel.undoSeconds),

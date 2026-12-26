@@ -157,11 +157,33 @@ When the computer answers again, the app says "Sending your held message to
 message to <computer>." Text held for more than an hour asks "Still send
 this?" first.
 
-`POST /api/dispatch` takes no request id, so "once" is kept this way:
+"Once" is kept by the computer when it can, by the app when it can't. Before
+sending, the app lists the computer's Dispatch messages (`GET /api/dispatch`).
 
-1. Before sending, the app lists the computer's Dispatch messages
-   (`GET /api/dispatch`) and writes the ids it saw to the held file, with the
-   text marked as being sent.
+**A computer that says `request_ids: true`** (docs/web-api.md,
+`POST /api/dispatch`): each held text has its own random id, made when it
+was held and kept in the held file with it. The app writes "being sent" to
+the file, then sends the text with that id as `request_id`. If the answer is
+lost (the app is killed, the network drops), the next time the computer
+answers the app simply sends the same request again. The computer remembers
+the id: a repeat is answered with what the first send became
+(`replayed: true`) and nothing is sent twice, so the app says "Your held
+message had already reached <computer>. It was not sent again."
+
+What can still go wrong with request ids, said plainly:
+
+- The computer remembers its last 500 request ids. If more than 500 other
+  messages carrying ids reached it between the lost answer and the repeat,
+  the repeat is taken as new and sent again.
+- If, at the repeat, the computer no longer says `request_ids: true` (its
+  MindFlock was replaced by an older one), the app doesn't guess: it asks
+  "This may already have been sent. Send it again?"
+
+**A computer that doesn't say it** (an older MindFlock) gets no request id,
+and the app keeps "once" itself:
+
+1. Before sending, the app writes the ids of the messages it listed to the
+   held file, with the text marked as being sent.
 2. It sends. A good answer gives the new message's id, which the app keeps
    and the held text is gone.
 3. If the app is killed, or the answer is lost, between the send and the
@@ -170,7 +192,7 @@ this?" first.
    one the app already counted means it was sent: nothing is sent again.
    If there is no such message, it wasn't sent, and it goes once.
 
-What can still go wrong, said plainly:
+What can still go wrong that way:
 
 - If, in that window, someone sends the **same text** from another device,
   the app counts that message as its own and doesn't send its copy.
@@ -181,8 +203,9 @@ What can still go wrong, said plainly:
 - If the list was cleared after the message landed and there were no
   messages before it, the app can't see that it was sent, and sends it
   again.
-- A computer whose MindFlock has no Dispatch keeps the text held, and says
-  so.
+
+Either way, a computer whose MindFlock has no Dispatch keeps the text held,
+and says so.
 
 A computer that refuses the text (too long, this iPhone may only answer)
 says why, and the held text stays until you discard it.
