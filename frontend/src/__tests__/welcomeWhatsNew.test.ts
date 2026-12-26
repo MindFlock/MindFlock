@@ -24,9 +24,14 @@ const { RELEASES } = await import("../whatsNew/releases");
 
 describe("newcomerSeen", () => {
   it("is the running release, never lower than one already seen", () => {
-    expect(newcomerSeen("0.12.3", null)).toBe("0.12.3");
-    expect(newcomerSeen("0.12.3", "0.11.0")).toBe("0.12.3");
-    expect(newcomerSeen("0.12.3", "0.13.0")).toBe("0.13.0");
+    expect(newcomerSeen("1.2.3", null)).toBe("1.2.3");
+    expect(newcomerSeen("1.2.3", "1.1.0")).toBe("1.2.3");
+    expect(newcomerSeen("1.2.3", "1.3.0")).toBe("1.3.0");
+  });
+
+  it("is never below 1.0.0: a 0.x seen version means somebody updating from 0.x (What moved)", () => {
+    expect(newcomerSeen("0.12.3", null)).toBe("1.0.0");
+    expect(newcomerSeen("0.12.3", "0.11.0")).toBe("1.0.0");
   });
 
   it("records nothing for a source tree or an unknown version", () => {
@@ -46,11 +51,12 @@ describe("settleWhatsNewForNewcomer", () => {
     const running = "0.12.3";
     expect(planWhatsNew({ releases: RELEASES, running, lastSeen: null, onboarded: true }).pop).toBe(true);
 
+    // Recorded at the 1.0.0 floor (lib/whatMoved seenFloor): never a 0.x.
     settleWhatsNewForNewcomer(running);
-    expect(storage.get(WHATS_NEW_LS)).toBe(running);
-    expect(posted).toContainEqual({ [WHATS_NEW_PREF]: running });
-    expect(useWhatsNew.getState().seen).toBe(running);
-    expect(planWhatsNew({ releases: RELEASES, running, lastSeen: running, onboarded: true }).pop).toBe(false);
+    expect(storage.get(WHATS_NEW_LS)).toBe("1.0.0");
+    expect(posted).toContainEqual({ [WHATS_NEW_PREF]: "1.0.0" });
+    expect(useWhatsNew.getState().seen).toBe("1.0.0");
+    expect(planWhatsNew({ releases: RELEASES, running, lastSeen: "1.0.0", onboarded: true }).pop).toBe(false);
   });
 
   it("does nothing without a release version", () => {
