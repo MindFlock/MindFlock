@@ -58,6 +58,12 @@ export interface ServerCard {
   /** What it is about: "session:<title>", "todo:<id>", "unattended:<key>",
    * else "card:<id>". */
   ref: string;
+  /** Its Yes: `outward` (sends work out: never plain Y) and `careful` (no
+   * key at all) are the server's, never guessed here (lib/outwardKeys). */
+  yes?: { label: string; effect: string; op: string; outward?: boolean; careful?: boolean } | null;
+  no?: { label: string; effect: string; op: string; note_required?: boolean } | null;
+  look_at?: { text: string } | null;
+  extras?: Array<{ label: string; op: string; key?: string; outward?: boolean }>;
 }
 
 export interface OneGroup {

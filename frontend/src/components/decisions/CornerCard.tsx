@@ -1,0 +1,376 @@
+/** The corner card — an ask from a session you can't see, that never takes
+ * your typing (SPEC §6.6.1, OD-83, T-179).
+ *
+ * When a session that is not on screen waits on you (its card is in the
+ * server's Waiting on you group, its pane is not in the grid, and Needs you
+ * is not the open view), one card shows at the bottom right, above the
+ * bottom bar: the agent's logo, the session, "asks you · 2 min ago", the
+ * headline, the look-at line, the card's two buttons, and a foot that says
+ * how to answer with keys plus "11 more in Needs you".
+ *
+ *  - It NEVER takes focus when it appears: Y, N, Enter and Space go where
+ *    they went before. A click on the card or Alt+A goes to it: an accent
+ *    ring, its buttons show their keys, and Esc returns focus to where it
+ *    was. A click on a button answers at once (a click is deliberate), but
+ *    never inside the guard right after the card appeared or changed
+ *    (lib/askGuard).
+ *  - Its Yes follows the server's key rule (lib/outwardKeys): an outward Yes
+ *    is never plain Y — Shift+Y on a clean card, no key on a careful one.
+ *  - One at a time: a second ask grows the foot's count. ✕ is Later: the
+ *    card stays in Needs you and comes back here only when the question
+ *    changes (a new card id).
+ *  - Never over Needs you, a dialog or a menu you opened, or a narrow
+ *    window; and never over the pane that has the keyboard: then it sits
+ *    at the top right.
+ *  - Off with Settings › Notifications "Show a card when asked"
+ *    (`notifications.ask_popup`, lib/ask `useAskPopup`): asks then show only
+ *    in panes, the count and the bell.
+ *
+ * It answers through `POST /api/decisions/{id}/{op}`, the endpoint every
+ * surface uses (it writes the answer to Your answers). A No that needs a
+ * note opens the card in Needs you, where the note form is. */
+
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { api } from "../../api/client";
+import { cornerCard, useAskPopup } from "../../lib/ask";
+import { guarded, isGoToAsk } from "../../lib/askGuard";
+import { agoWords } from "../../lib/cardFace";
+import { errMsg } from "../../lib/format";
+import { overlayOpen } from "../../lib/keymap";
+import { noteAnswered, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { CAREFUL_LINE, keysOf, NO_KEY, OUTWARD_LINE, SHIFT_Y } from "../../lib/outwardKeys";
+import { toast } from "../../lib/toast";
+import { useUi } from "../../state/store";
+import { Icon } from "../../icons";
+import { AgentLogo } from "../ui/AgentLogo";
+import { btnClass } from "../ui/Button";
+import { Kbd } from "../ui/Kbd";
+import "./CornerCard.css";
+
+// --- Words -------------------------------------------------------------------------
+
+export const CORNER_FOOT = "Your typing stays where it was. Click this card or press Alt+A to answer with keys.";
+export const CORNER_FOOT_ARMED = "Y and N answer now. Esc goes back to your work.";
+export const CORNER_FOOT_ARMED_SHIFT = "Shift+Y and N answer now. Esc goes back to your work.";
+export const CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key. Esc goes back to your work.";
+export const CORNER_LATER = "Later. It stays in Needs you and does not come back here unless the question changes";
+/** A card with no two answers here (a choice, a prompt MindFlock could not read). */
+export const CORNER_OPEN = "Answer in Needs you";
+
+/** "11 more in Needs you" (the server's one count, less this card). */
+export function moreWords(count: number): string {
+  const n = Math.max(0, Math.floor(count) - 1);
+  return n > 0 ? n + " more in Needs you" : "";
+}
+
+// --- Pure --------------------------------------------------------------------------
+
+/** The ask the corner shows, or null: the first card of Waiting on you (the
+ * server's order: oldest first) of a session that is not on screen, not put
+ * off with Later, not just answered here. */
+export function cornerPick(
+  cards: readonly ServerCard[],
+  ctx: { later: ReadonlySet<string>; answered: ReadonlySet<string>; onScreen: (title: string) => boolean }
+): ServerCard | null {
+  for (const c of cards) {
+    const title = c.session?.title || "";
+    if (c.band !== "blocked" || !title) continue;
+    if (ctx.later.has(c.id) || ctx.answered.has(c.id) || ctx.answered.has(c.ref)) continue;
+    if (ctx.onScreen(title)) continue;
+    return c;
+  }
+  return null;
+}
+
+/** Whether the corner shows nothing at all now. */
+export function cornerHidden(ctx: { on: boolean; view: string; overlay: boolean; narrow: boolean }): boolean {
+  return !ctx.on || ctx.view === "decisions" || ctx.overlay || ctx.narrow;
+}
+
+/** What a key does on the card once you went to it (null: not its key). */
+export type CornerKeyAct = { act: "yes" } | { act: "no" } | { act: "say"; line: string } | { act: "back" };
+export function cornerKey(
+  e: { key: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; repeat?: boolean },
+  card: Pick<ServerCard, "yes" | "no" | "extras">,
+  armed: boolean
+): CornerKeyAct | null {
+  if (!armed || e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.key === "Escape") return { act: "back" };
+  if (e.repeat) return null;
+  const k = e.key.toLowerCase();
+  if (k === "n") return card.no ? { act: "no" } : null;
+  if (k !== "y" || !card.yes) return null;
+  const keys = keysOf(card);
+  // The server's key rule (lib/outwardKeys): no key on a careful Yes; never
+  // plain Y on an outward one, Shift+Y when it is clean.
+  if (keys?.careful) return { act: "say", line: CAREFUL_LINE };
+  if (keys?.outward && !e.shiftKey) return { act: "say", line: OUTWARD_LINE };
+  return { act: "yes" };
+}
+
+/** The key the Yes button shows once you went to the card. */
+export function yesKey(card: Pick<ServerCard, "yes" | "extras">): string {
+  const keys = keysOf(card);
+  if (keys?.careful) return NO_KEY;
+  return keys?.outward ? SHIFT_Y : "Y";
+}
+
+/** The armed foot for this card's Yes. */
+function armedFoot(card: Pick<ServerCard, "yes" | "extras">): string {
+  const k = yesKey(card);
+  return k === NO_KEY ? CORNER_FOOT_ARMED_CLICK : k === SHIFT_Y ? CORNER_FOOT_ARMED_SHIFT : CORNER_FOOT_ARMED;
+}
+
+type Box = { top: number; bottom: number; left: number; right: number };
+/** Whether two boxes overlap (the card over the pane with the keyboard). */
+export function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/** The session's pane is in the grid, on screen. */
+function paneShown(title: string): boolean {
+  if (typeof document === "undefined" || useUi.getState().view !== "grid") return false;
+  const sel = '.pane[data-title="' + (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(title) : title.replace(/"/g, '\\"')) + '"]';
+  const el = document.querySelector(sel) as HTMLElement | null;
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+/** The pane that has the keyboard, if any. */
+function keyboardPane(): HTMLElement | null {
+  const a = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+  return (a?.closest?.(".pane") as HTMLElement | null) || null;
+}
+
+// --- Later, by card id (for this page) ----------------------------------------------
+
+const putOff = new Set<string>();
+
+// --- The card ------------------------------------------------------------------------
+
+/** How often what is on screen is looked at again (a pane opened or closed). */
+const LOOK_MS = 1500;
+
+export function CornerCard() {
+  const on = useAskPopup();
+  const list = useOneList();
+  const count = useOneCount();
+  const view = useUi((s) => s.view);
+  const dialog = useUi((s) => s.openDialog);
+  // Re-read what is on screen when the grid changes, and now and then.
+  useUi((s) => s.gridRows);
+  useUi((s) => s.hidden);
+  useUi((s) => s.focused);
+  const [, setTick] = useState(0);
+  const [later, setLater] = useState<ReadonlySet<string>>(() => new Set(putOff));
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
+  const [armed, setArmed] = useState(false);
+  const [line, setLine] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [place, setPlace] = useState<"bottom" | "top">("bottom");
+  const root = useRef<HTMLElement | null>(null);
+  const backTo = useRef<HTMLElement | null>(null);
+  const shownAt = useRef({ id: "", at: 0 });
+
+  useEffect(() => {
+    const t = window.setInterval(() => setTick((n) => n + 1), LOOK_MS);
+    const onFocus = () => setTick((n) => n + 1);
+    window.addEventListener("focusin", onFocus);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focusin", onFocus);
+    };
+  }, []);
+
+  const narrow = typeof window !== "undefined" && window.innerWidth < 600;
+  const hidden = cornerHidden({ on, view, overlay: !!dialog || overlayOpen(), narrow });
+  const card = hidden ? null : cornerPick(list?.cards || [], { later, answered, onScreen: paneShown });
+  const id = card?.id || "";
+  if (shownAt.current.id !== id) shownAt.current = { id, at: Date.now() };
+
+  // Alt+A goes here while it shows (lib/ask `cornerCard`).
+  useEffect(() => {
+    cornerCard.set(!!id);
+    return () => cornerCard.set(false);
+  }, [id]);
+  // A new card starts unarmed, with nothing said.
+  useEffect(() => {
+    setLine("");
+    if (!id) setArmed(false);
+  }, [id]);
+
+  const arm = () => {
+    if (armed || !root.current) return;
+    const a = document.activeElement as HTMLElement | null;
+    backTo.current = a && !root.current.contains(a) ? a : backTo.current;
+    setArmed(true);
+    root.current.focus({ preventScroll: true });
+  };
+  const disarm = (refocus: boolean) => {
+    setArmed(false);
+    const to = backTo.current;
+    backTo.current = null;
+    if (refocus && to && to.isConnected) to.focus({ preventScroll: true });
+  };
+
+  // Alt+A: window capture, so it works from a terminal too.
+  useEffect(() => {
+    if (!id) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isGoToAsk(e) || useUi.getState().openDialog) return;
+      e.preventDefault();
+      e.stopPropagation();
+      arm();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
+  // Never over the pane that has the keyboard: then at the top right.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const pane = keyboardPane();
+    if (!pane) return setPlace("bottom");
+    const p = pane.getBoundingClientRect();
+    // Where it would sit at the bottom: measured from the window's corner.
+    const r = el.getBoundingClientRect();
+    const h = r.height;
+    const bottomBox = { top: window.innerHeight - h - 48, bottom: window.innerHeight - 48, left: r.left, right: r.right };
+    setPlace(overlaps(bottomBox, p) ? "top" : "bottom");
+  });
+  // The toasts share the corner: they stack above the card while it is up.
+  useLayoutEffect(() => {
+    const el = root.current;
+    const doc = document.documentElement;
+    if (el) doc.style.setProperty("--corner-card-h", Math.ceil(el.getBoundingClientRect().height) + "px");
+    return () => void doc.style.removeProperty("--corner-card-h");
+  });
+
+  if (!card) return null;
+  const title = card.session?.title || "";
+  const yes = card.yes || null;
+  const no = card.no || null;
+  const more = moreWords(count?.count ?? list?.count ?? 0);
+
+  const answer = async (op: "yes" | "no") => {
+    if (busy || guarded(shownAt.current.at)) return;
+    const btn = op === "yes" ? yes : no;
+    if (!btn) return;
+    // A No that hands work back needs its why: the note form is in Needs you.
+    if (op === "no" && no?.note_required) {
+      useUi.getState().openDecisions({ target: title });
+      return;
+    }
+    const refs = [card.ref, card.id];
+    setBusy(true);
+    setAnswered((s) => new Set([...s, card.id]));
+    noteAnswered(refs);
+    if (armed) disarm(true);
+    try {
+      const out = await api<{ ok?: boolean; effect?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: {} });
+      toast(btn.label.replace(/…$/, "") + " — " + title + (out?.effect ? ". " + out.effect : ""));
+    } catch (e) {
+      unnoteAnswered(refs);
+      setAnswered((s) => {
+        const n = new Set(s);
+        n.delete(card.id);
+        return n;
+      });
+      toast("Not sent: " + errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const putAway = () => {
+    putOff.add(card.id);
+    setLater(new Set(putOff));
+    if (armed) disarm(true);
+  };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const a = cornerKey(e, card, armed);
+    if (!a) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (a.act === "back") return disarm(true);
+    if (a.act === "say") return setLine(a.line);
+    if (guarded(shownAt.current.at)) return;
+    void answer(a.act);
+  };
+
+  const look = card.look_at?.text || "";
+  return (
+    <aside
+      ref={root}
+      className="corner-card"
+      data-armed={armed ? "true" : "false"}
+      data-place={place}
+      role="group"
+      aria-label={title + " asks you"}
+      // Never focused by itself: reachable by a click or Alt+A only.
+      tabIndex={-1}
+      onPointerDown={(e) => {
+        if (!(e.target as Element).closest("button")) arm();
+      }}
+      onKeyDown={onKeyDown}
+      onBlur={(e) => {
+        if (armed && !e.currentTarget.contains(e.relatedTarget as Node | null)) setArmed(false);
+      }}
+    >
+      <div className="corner-head">
+        <AgentLogo agent={card.session?.agent || ""} size={16} decorative />
+        <b className="corner-title">{title}</b>
+        <span className="corner-when">asks you · {agoWords(card.since)}</span>
+        <button type="button" className={btnClass("quiet", "sm") + " btn-icon corner-later"} title={CORNER_LATER} aria-label="Later" onClick={putAway}>
+          <Icon name="x" size={12} />
+        </button>
+      </div>
+      <div className="corner-headline">{card.headline}</div>
+      {look && <div className="corner-look">Look at: {look}</div>}
+      <div className="corner-buttons">
+        {!yes && !no ? (
+          <button type="button" className={btnClass("primary", "sm")} onClick={() => useUi.getState().openDecisions({ target: title })}>
+            {CORNER_OPEN}
+          </button>
+        ) : (
+          <>
+            {no && (
+              <button type="button" className={btnClass("secondary", "sm") + " corner-no"} title={no.effect} disabled={busy} onClick={() => void answer("no")}>
+                {no.label}
+                {armed && <Kbd>N</Kbd>}
+              </button>
+            )}
+            {yes && (
+              <button
+                type="button"
+                className={btnClass("primary", "sm") + " corner-yes"}
+                title={yes.effect}
+                disabled={busy}
+                data-outward={yes.outward ? "true" : undefined}
+                data-careful={yes.careful ? "true" : undefined}
+                onClick={() => void answer("yes")}
+              >
+                {yes.label}
+                {armed && (yesKey(card) === NO_KEY ? <span className="corner-nokey">{NO_KEY}</span> : <Kbd>{yesKey(card)}</Kbd>)}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      {line && (
+        <p className="corner-line" role="status">
+          {line}
+        </p>
+      )}
+      <div className="corner-foot">
+        <span>{armed ? armedFoot(card) : CORNER_FOOT}</span>
+        {more && (
+          <button type="button" className={btnClass("quiet", "sm") + " corner-more"} onClick={() => useUi.getState().openDecisions({})}>
+            {more}
+          </button>
+        )}
+      </div>
+    </aside>
+  );
+}

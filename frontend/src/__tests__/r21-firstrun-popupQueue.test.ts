@@ -62,12 +62,12 @@ describe("whatsNewStage", () => {
 });
 
 describe("the wiring", () => {
-  it("the ask pop-up asks popupTurn before opening by itself, and re-tries while it waits", () => {
+  it("the ask pop-up never opens by itself, so it never races What's new (SPEC §6.6.1, T-179)", () => {
     const ask = code("components/dialogs/AskDialog.tsx");
-    expect(ask).toMatch(/popupTurn\(\{\s*whatsNew: whatsNewStage\(useWhatsNew\.getState\(\)\)/);
-    expect(ask).toMatch(/return turn === "ask" \? found : null/);
-    // The interval runs another attempt (a bump alone never re-ran the effect).
-    expect(ask).toMatch(/setInterval\(\(\) => \{[^}]*attempt\(\);/);
+    expect(ask).not.toContain("popupTurn(");
+    expect(ask).not.toContain("askArm.set(false)");
+    // An ask you can't see is the corner card, which takes no focus.
+    expect(code("App.tsx")).toContain("<CornerCard />");
   });
 
   it("What's new opens by itself only on its turn, and marks its stage", () => {

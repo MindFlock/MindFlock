@@ -24,7 +24,8 @@
  * Keys on the focused card: Y yes · N no · E open or close the folds · O
  * open the session · D the diff · R run a failed stop again · 1–n a choice's
  * answers. Y on a card whose Yes sends work out does nothing but say so on
- * the card (lib/cardFace `outward`). The stack's own window-level keys run
+ * the card (lib/outwardKeys): Shift+Y presses it when the card is clean
+ * (the button shows ⇧Y), a careful one has no key ("no key"). The stack's own window-level keys run
  * first and stop the event, so a card in the stack never answers twice.
  *
  * The note form and the "are you sure" step are the parent's when it passes
@@ -38,6 +39,7 @@ import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
 import { agoWords, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { windowName } from "../../lib/windowName";
 import { parseUnifiedDiff } from "../../lib/diff";
@@ -79,6 +81,8 @@ export interface DecisionCardProps {
   returned?: string;
   /** Bumped to shake the card once (a key that can't act). */
   shake?: number;
+  /** A line the parent says on the card (why a key did nothing). */
+  line?: string;
   /** Every fold open (E). Left out: the card keeps it. */
   details?: boolean;
   onDetails?(): void;
@@ -242,9 +246,11 @@ export function cardKeyAct(
   if (!c) return null;
   switch (c.cmd) {
     case "approve":
-      // A key never answers "are you sure", and never sends work out.
+      // A key never answers "are you sure"; plain Y never sends work out,
+      // Shift+Y does on a clean card, nothing on a careful one.
       if (!face.yes || face.yes.off || state.confirming) return { act: "none" };
-      return face.yes.outward ? { act: "say", line: outwardKeyLine(face.yes) } : { act: "press", button: face.yes };
+      if (face.yes.careful || (face.yes.outward && !c.shift)) return { act: "say", line: outwardKeyLine(face.yes) };
+      return { act: "press", button: face.yes };
     case "reject":
       if (state.confirming) return { act: "cancel" };
       return face.no && !face.no.off ? { act: "press", button: face.no } : { act: "none" };
@@ -390,7 +396,7 @@ function FullCard(p: DecisionCardProps) {
       <span className="dc-btn-top">
         <Icon name={yes ? (b.outward ? "push" : "check") : b.note ? "send-back" : "x"} size={14} className="dc-btn-icon" />
         <span className="dc-btn-label">{b.label}</span>
-        {b.key ? <kbd>{b.key}</kbd> : b.outward && yes ? <span className="dc-btn-click">click</span> : null}
+        {b.key ? <kbd>{b.key}</kbd> : yes && b.careful ? <span className="dc-btn-click">{NO_KEY}</span> : yes && b.outward ? <kbd>{SHIFT_Y}</kbd> : null}
       </span>
       <span className="dc-btn-effect">{b.off || b.effect}</span>
     </button>
@@ -474,9 +480,9 @@ function FullCard(p: DecisionCardProps) {
           </div>
         ))}
 
-      {said && (
+      {(said || p.line) && (
         <p className="dc-said" role="status">
-          {said}
+          {said || p.line}
         </p>
       )}
       {f.steering ? (
@@ -611,7 +617,7 @@ function CompactCard(p: DecisionCardProps) {
                           : btnClass("secondary", "sm") + " dcc-yes dc-yes-outline"
                     }
                     disabled={!!yes.off}
-                    title={yes.off || yes.label.replace(/…$/, "") + " → " + yes.effect + (yes.outward ? ". No key: click it" : "")}
+                    title={yes.off || yes.label.replace(/…$/, "") + " → " + yes.effect + (yes.careful ? ". No key: click it" : yes.outward ? ". Plain Y is off: Shift+Y or click it" : "")}
                     data-key={yes.key || undefined}
                     data-outward={yes.outward ? "true" : undefined}
                     onClick={() => f.press(yes)}

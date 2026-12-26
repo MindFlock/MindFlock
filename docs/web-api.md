@@ -3785,8 +3785,16 @@ Card:
   ("Marks it reviewed — nothing ships" when it has none, and the label then
   drops the "ship it" word: "Looks great: mark it reviewed").
 - **`outward`** is true when Yes sends work out of this computer (a push, a
-  PR, a merge, an approval); `careful` marks an approval, and a review whose
-  own check failed (its label then starts "Do it anyway").
+  PR, a merge, an approval); `careful` marks an approval, a Yes that spends
+  money (a budget raise), and a review whose own check failed (its label then
+  starts "Do it anyway"). The client keeps no list of its own: plain Y never
+  presses an `outward` Yes; Shift+Y does when the card is clean (not
+  `careful`); a `careful` Yes has no key and is clicked (SPEC §6.3, OD-99).
+  Every kind says which in `decisions.YES_KEYS` (`plain`, `outward`,
+  `careful`, or `by_card` when the builder decides per card), pinned by
+  `tests/unit/test_yes_keys.py` so a new kind has to choose; a kind not named
+  there gets `careful`. An extra that runs a failed Ship or Ticket stop again
+  is `outward` and has no `R` key.
 - **`note_required`** is true only when the No hands work back to an agent;
   MindFlock's own questions ("Leave it", "Stop the run") take no note. The
   kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory`,
