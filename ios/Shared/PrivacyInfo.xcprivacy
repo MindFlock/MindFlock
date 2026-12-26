@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
+<!--
+  The privacy manifest of the app and of each extension. It lives in Shared/,
+  which the app, the notification service, the widgets and the share
+  extension all build from, so one copy lands in every bundle (Apple asks for
+  one per executable that uses a required-reason API). What each line rests
+  on, checked against the code: docs/ios-privacy.md. tests/unit/test_ios_app_store.py
+  fails if the code starts using a required-reason API this file does not list.
+
+  Required-reason APIs: only UserDefaults, the app's own (.standard): which
+  computer is showing (Shared/ComputerStore.swift), the Face ID timing
+  (MindFlock/Lock/LockController.swift), when each computer last answered
+  (MindFlock/Connection/LastSeen.swift). CA92.1: read and written only by
+  the app (or the extension) itself. No file timestamps, boot time, disk
+  space or keyboard APIs are used.
+
+  Collected (sent off the iPhone and kept by MindFlock, the app's maker, longer
+  than one request): only by the push relay (relay/WHAT-THE-RELAY-SEES.md).
+  - Device ID: Apple's push addresses for this app on this iPhone, kept by
+    the relay up to 30 days after their last use.
+  - Other diagnostic data: the relay's log line per call (which call, the kind
+    of card, the result, how long, the time), kept 14 days, with no address
+    or token in it. Declared to be safe; the owner may decide it is not
+    "about" the user (docs/ios-privacy.md, "App Privacy answers").
+  Neither is linked to a person (there is no account, name or email) and
+  neither is used for tracking. What goes to the person's own computer is not
+  collected: MindFlock, the maker, cannot read it.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeDeviceID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeOtherDiagnosticData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

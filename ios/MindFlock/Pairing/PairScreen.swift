@@ -6,6 +6,7 @@ import SwiftUI
 struct PairScreen: View {
     @EnvironmentObject private var model: AppModel
     let adding: Bool
+    @State private var showingAbout = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.s4) {
@@ -34,11 +35,26 @@ struct PairScreen: View {
                 .buttonStyle(QuietButton())
             Button("Try a demo flock") { model.openDemo() }
                 .buttonStyle(QuietButton())
+            // The privacy policy and the relay's paragraph, before any pairing.
+            Button("About MindFlock") { showingAbout = true }
+                .font(.footnote)
+                .foregroundStyle(Brand.muted)
+                .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, Brand.s5)
         .padding(.vertical, Brand.s4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Brand.background.ignoresSafeArea())
+        .sheet(isPresented: $showingAbout) {
+            NavigationStack {
+                AboutView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showingAbout = false }.foregroundStyle(Brand.text)
+                        }
+                    }
+            }
+        }
     }
 }
 
