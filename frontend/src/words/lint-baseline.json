@@ -236,12 +236,6 @@
     "frontend/src/components/settings/screens/Connections.tsx": {
       "state:Failed": 1
     },
-    "frontend/src/components/settings/screens/DevicesPlacement.tsx": {
-      "not:Keep it here": 1,
-      "not:Move it back": 1,
-      "not:overloaded": 1,
-      "state:Moving": 1
-    },
     "frontend/src/components/settings/screens/General.tsx": {
       "not:Mem": 1
     },
@@ -319,9 +313,6 @@
     },
     "frontend/src/lib/helpPlaces.ts": {
       "not:the Overview": 3
-    },
-    "frontend/src/lib/hub.ts": {
-      "not:this device": 3
     },
     "frontend/src/lib/lineTime.ts": {
       "not:Halted": 1

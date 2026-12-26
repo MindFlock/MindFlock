@@ -3501,7 +3501,7 @@ async def move(
         here = str(
             _remote.self_identity().get("host")
             or _remote.self_identity().get("key")
-            or "the other device"
+            or "the other computer"
         )
         there = str(dev.get("host") or dev["key"])
         kind = _remote.move_kind(reason, auto)
@@ -3694,7 +3694,7 @@ async def move(
             conversation["conversation_reason"] = (
                 conv["reason"]
                 or str(got.get("conversation_reason") or "")
-                or "the other device could not continue it"
+                or "the other computer could not continue it"
             )[:300]
         # 7. nothing reached it meanwhile? Read live, right before the close
         # (after a settle, when set: input already on its way lands first).

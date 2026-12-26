@@ -951,7 +951,9 @@ def _team_card(ctx: _Ctx, w: dict) -> dict:
         if action == "retry" and rid and task:
             acts["yes"] = [_post(tpath + "/retry", {"fresh": False})]
             acts["retry_fresh"] = [_post(tpath + "/retry", {"fresh": True})]
-            extras.append({"label": "Run it again on a fresh branch", "op": "retry_fresh"})
+            extras.append(
+                {"label": "Run it again on a fresh branch", "op": "retry_fresh"}
+            )
         elif action == "retry_check" and rid:
             acts["yes"] = [_post(rpath + "/check")]
         elif action == "cancel_group" and rid:

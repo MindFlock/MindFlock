@@ -5,7 +5,8 @@ text.
 The phone says what the desktop says: the same state words per computer,
 the same This computer lead sentence, the same Move to list with the same
 greyed reasons, and the same request to move (kept by the server until the
-session's next pause, then its safe handoff). An answer-only phone is shown none of it."""
+session's next pause, then its safe handoff). An answer-only phone is shown none of it.
+"""
 
 from __future__ import annotations
 
@@ -457,8 +458,16 @@ def test_several_at_once_leave_pinned_sessions_and_other_computers_sessions():
     assert got == {
         "apply": ["a"],
         "skip": [
-            {"title": "b", "one": "is pinned to this computer", "many": "are pinned to this computer"},
-            {"title": "mini::c", "one": "is on another computer", "many": "are on other computers"},
+            {
+                "title": "b",
+                "one": "is pinned to this computer",
+                "many": "are pinned to this computer",
+            },
+            {
+                "title": "mini::c",
+                "one": "is on another computer",
+                "many": "are on other computers",
+            },
         ],
     }
 
@@ -475,9 +484,12 @@ def test_never_move_this_one_and_the_selection_clearing():
         "if (C.moveMany && W && W.MindFlockSelect && W.MindFlockSelect.clear) W.MindFlockSelect.clear();"
         in src
     )
-    assert "setBulkMode(false)" in (
-        ROOT / "frontend" / "src" / "components" / "sidebar" / "SelectionBar.tsx"
-    ).read_text()
+    assert (
+        "setBulkMode(false)"
+        in (
+            ROOT / "frontend" / "src" / "components" / "sidebar" / "SelectionBar.tsx"
+        ).read_text()
+    )
 
 
 def test_move_to_sits_in_the_sessions_sheet_and_only_for_a_phone_that_may_act():

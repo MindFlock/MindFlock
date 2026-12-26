@@ -580,15 +580,51 @@ def back(w, monkeypatch):
         there=["mini::docs", "mini::api", "mini::mine"],
         undone=[],
         moves=[
-            {"id": "m3", "title": "mine", "state": "done", "auto": False, "namespaced": "mini::mine", "device": "mini"},
-            {"id": "m2", "title": "docs", "state": "done", "auto": True, "namespaced": "mini::docs", "device": "mini"},
-            {"id": "m1", "title": "api", "state": "done", "auto": True, "namespaced": "mini::api", "device": "mini"},
-            {"id": "m0", "title": "gone", "state": "done", "auto": True, "namespaced": "mini::gone", "device": "mini"},
-            {"id": "mx", "title": "x", "state": "rolled_back", "auto": True, "namespaced": "mini::x"},
+            {
+                "id": "m3",
+                "title": "mine",
+                "state": "done",
+                "auto": False,
+                "namespaced": "mini::mine",
+                "device": "mini",
+            },
+            {
+                "id": "m2",
+                "title": "docs",
+                "state": "done",
+                "auto": True,
+                "namespaced": "mini::docs",
+                "device": "mini",
+            },
+            {
+                "id": "m1",
+                "title": "api",
+                "state": "done",
+                "auto": True,
+                "namespaced": "mini::api",
+                "device": "mini",
+            },
+            {
+                "id": "m0",
+                "title": "gone",
+                "state": "done",
+                "auto": True,
+                "namespaced": "mini::gone",
+                "device": "mini",
+            },
+            {
+                "id": "mx",
+                "title": "x",
+                "state": "rolled_back",
+                "auto": True,
+                "namespaced": "mini::x",
+            },
         ],
     )
     monkeypatch.setattr(Ep, "EPISODES", state.eps)
-    monkeypatch.setattr(Rm, "merged_instances", lambda: [{"title": t} for t in state.there])
+    monkeypatch.setattr(
+        Rm, "merged_instances", lambda: [{"title": t} for t in state.there]
+    )
     monkeypatch.setattr(Hd, "moves", lambda: list(state.moves))
 
     async def undo(mid, **kw):
