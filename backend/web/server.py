@@ -227,6 +227,7 @@ from backend.workspace_setup import is_refresher_dirname as _is_refresher_dirnam
 
 # Core modules the monolith was split into (see backend.web/core/).
 from backend.web.core import aliases as _aliases
+from backend.web.core import session_view as _session_view
 from backend.web.core import rename as _rename
 from backend.web.core import unhandled as _unhandled
 from backend.web.core import (
@@ -2761,6 +2762,7 @@ def list_instances(request: Request) -> JSONResponse:
             _aliases.overlay(cached)
             _rename.overlay(cached)
             _flock_overlay(cached)
+            _session_view.overlay(cached)
             return JSONResponse(_guest_rows(request, cached + remote + _pending_rows()))
     queues = _prompt_queue.snapshot()
     by_title = {d.get("title"): d for d in cached}
@@ -2788,6 +2790,7 @@ def list_instances(request: Request) -> JSONResponse:
     _aliases.overlay(snap)
     _rename.overlay(snap)
     _flock_overlay(snap)
+    _session_view.overlay(snap)
     return JSONResponse(_guest_rows(request, snap + remote + _pending_rows()))
 
 
