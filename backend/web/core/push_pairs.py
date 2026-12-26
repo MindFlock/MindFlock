@@ -45,6 +45,14 @@ keys do not parse keeps its proving state but has no keys (``push`` False).
   (the phone, or the pairing, said its notification code is another
   version, §2.7 rows 4 and 5). Such a record may have no keys.
 * ``created``: when the record was made.
+* ``quiet_until``: a ``429`` said to send nothing more to this pairing
+  before this time (wall clock; ``Retry-After``); None: no pause.
+* ``last_ok_at``: when the relay last accepted a ``/v1/send`` (``202``).
+* ``last_problem``: the code of the last thing that went wrong
+  (:data:`backend.web.core.push_sender.PROBLEMS`), ``""`` after a ``202``.
+* ``off_seen``: the sender saw the relay switch off while this pairing had
+  keys; when it next sees it on, the pairing needs proving, due at once
+  (§6), even across a restart.
 
 **The two hooks** the sender (T-153) completes; each is called with no lock
 held, never raises out of here, and must not block (schedule the work):
@@ -107,6 +115,10 @@ class PushPair:
     activities: Dict[str, int] = field(default_factory=dict, repr=False)
     version_message: bool = False
     created: float = 0.0
+    quiet_until: Optional[float] = None
+    last_ok_at: Optional[float] = None
+    last_problem: str = ""
+    off_seen: bool = False
 
     @property
     def push(self) -> bool:
@@ -125,6 +137,7 @@ class PushPair:
         self.private_key, self.aead_key, self.sender_token = b"", b"", ""
         self.activities = {}
         self.gone, self.unproven, self.tried_at, self.retry_in = False, False, None, 0.0
+        self.quiet_until, self.last_problem, self.off_seen = None, "", False
 
     def __str__(self) -> str:  # the same as repr: nothing secret
         return repr(self)
@@ -143,6 +156,10 @@ class PushPair:
             "activities": dict(self.activities),
             "version_message": self.version_message,
             "created": self.created,
+            "quiet_until": self.quiet_until,
+            "last_ok_at": self.last_ok_at,
+            "last_problem": self.last_problem,
+            "off_seen": self.off_seen,
         }
 
 
@@ -182,6 +199,11 @@ def _from_doc(pid: str, doc: dict) -> Tuple[PushPair, bool]:
         }
     rec.version_message = doc.get("version_message") is True
     rec.created = _num(doc.get("created"), 0.0) or 0.0
+    rec.quiet_until = _num(doc.get("quiet_until"))
+    rec.last_ok_at = _num(doc.get("last_ok_at"))
+    problem = doc.get("last_problem")
+    rec.last_problem = problem if isinstance(problem, str) and len(problem) < 40 else ""
+    rec.off_seen = doc.get("off_seen") is True
     if not rec.push:
         rec.drop_keys()
     return rec, damaged
@@ -493,17 +515,23 @@ def has_push(phone_id: str) -> bool:
 
 
 def relay_address() -> str:
-    """The relay's base URL this computer knows. None is configured yet
-    (T-153 adds the setting): always ``""``."""
-    return ""
+    """The relay's base URL this computer knows (the setting
+    ``notifications.app_push_relay`` or ``MINDFLOCK_PUSH_RELAY``), checked;
+    ``""`` when none is set or the one set is refused
+    (:func:`backend.web.core.push_sender.relay_address`)."""
+    from backend.web.core import push_sender
+
+    return push_sender.relay_address()
 
 
 def switch_on() -> bool:
     """The relay switch as every answer to an app phone reports it
     (``X-MindFlock-Push``): on only while the setting is on AND a relay
-    address is known (LANE3-PHONE-API §1). Called on every such answer: must
-    stay cheap (no file read). Until T-153: no address, so False."""
-    return bool(relay_address())
+    address is known (LANE3-PHONE-API §1). Called on every such answer: no
+    file read per call (:func:`backend.web.core.push_sender.switch_on`)."""
+    from backend.web.core import push_sender
+
+    return push_sender.switch_on()
 
 
 #: The header every HTTP answer to a paired phone of kind "app" carries.
@@ -522,14 +550,20 @@ def header_value() -> Optional[str]:
 
 def on_unregister(record: PushPair) -> None:
     """Hook: a pairing with keys ended; send its one ``/v1/unregister`` with
-    ``record.sender_token`` while the switch is on. Does nothing until T-153."""
-    return None
+    ``record.sender_token`` while the switch is on (scheduled, never waited
+    for: :meth:`backend.web.core.push_sender.Sender.unregister`)."""
+    from backend.web.core import push_sender
+
+    push_sender.sender().unregister(record)
 
 
 def on_word(phone_id: str) -> None:
-    """Hook: the phone said it registered; its record is updated. T-153
-    sends the proving ``clear`` if one is due. Does nothing until then."""
-    return None
+    """Hook: the phone said it registered; its record is updated. Sends the
+    proving ``clear`` if one is due (scheduled, never waited for:
+    :meth:`backend.web.core.push_sender.Sender.word`)."""
+    from backend.web.core import push_sender
+
+    push_sender.sender().word(phone_id)
 
 
 def _call_unregister(record: PushPair) -> None:
