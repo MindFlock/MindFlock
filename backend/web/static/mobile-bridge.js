@@ -19,6 +19,10 @@
  *                    (/m?text=…), read once at load. Both fill Dispatch.
  *   follow(title)    the app's Lock Screen follow; without it nothing is
  *                    offered (the page's own notifications stay).
+ *   unfollow()       stops it. The app has no call that says what it
+ *                    follows, so followed() is the session this page last
+ *                    asked it to follow (kept per computer, cleared by a
+ *                    taken unfollow): its ⋯ sheet offers to stop (T-168).
  *   openComputers()  the app's Computers sheet (switch, add, sign out);
  *                    the page's own Your computers sheet is the fallback
  *                    (mobile-computers.js).
@@ -36,6 +40,7 @@ var MindFlockBridge = (function () {
 
   var W = typeof window !== "undefined" ? window : null;
   var BANNER_STORE = "mf_app_banner";
+  var FOLLOW_STORE = "mf_followed";
   var SHARED_MAX = 4000;
   // The page-only haptics: a short buzz where the browser can (an iPhone's
   // Safari cannot; Android's Chrome can).
@@ -190,10 +195,26 @@ var MindFlockBridge = (function () {
     try { return s.on(type, fn) || function () {}; } catch (e) { return function () {}; }
   }
 
-  function follow(title) { return can("follow") ? settle(shell().follow(String(title || ""))) : unsupported(); }
+  function keepFollowed(title) {
+    try {
+      if (title) W.localStorage.setItem(FOLLOW_STORE, title);
+      else W.localStorage.removeItem(FOLLOW_STORE);
+    } catch (e) { /* this visit only */ }
+  }
+  // The session this page asked the app to follow, "" for none (or no app).
+  function followed() {
+    if (!can("follow")) return "";
+    try { return String(W.localStorage.getItem(FOLLOW_STORE) || ""); } catch (e) { return ""; }
+  }
+  function follow(title) {
+    if (!can("follow")) return unsupported();
+    var t = String(title || "");
+    return settle(shell().follow(t)).then(function (r) { if (r.ok) keepFollowed(t); return r; });
+  }
   function unfollow() {
     var s = shell();
-    return can("follow") && typeof s.unfollow === "function" ? settle(s.unfollow()) : unsupported();
+    if (!(can("follow") && typeof s.unfollow === "function")) return unsupported();
+    return settle(s.unfollow()).then(function (r) { if (r.ok) keepFollowed(""); return r; });
   }
   function openComputers() { return can("computers") ? settle(shell().openComputers()) : unsupported(); }
 
@@ -265,8 +286,8 @@ var MindFlockBridge = (function () {
   var CSS = [
     ".mb-banner { display: flex; flex: none; align-items: center; gap: var(--s2); margin: var(--s2) max(var(--s3), env(safe-area-inset-right)) 0 max(var(--s3), env(safe-area-inset-left)); padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-radius: var(--r8); background: var(--panel-2); color: var(--text); font-size: var(--fs-sm); }",
     ".mb-banner-text { flex: 1 1 auto; min-width: 0; color: var(--muted); }",
-    ".mb-banner-open { flex: none; color: var(--text); font-weight: var(--fw-semibold); text-decoration: underline; text-underline-offset: 2px; min-height: 36px; display: inline-flex; align-items: center; }",
-    ".mb-banner-x { flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--r6); background: none; color: var(--muted); font: inherit; font-size: var(--fs-lg); touch-action: manipulation; }",
+    ".mb-banner-open { flex: none; color: var(--text); font-weight: var(--fw-semibold); text-decoration: underline; text-underline-offset: 2px; min-height: 44px; display: inline-flex; align-items: center; }",
+    ".mb-banner-x { flex: none; width: 44px; height: 44px; margin: -4px -6px -4px 0; border: 0; border-radius: var(--r6); background: none; color: var(--muted); font: inherit; font-size: var(--fs-lg); touch-action: manipulation; }",
   ].join("\n");
 
   // The page wires the rest (mobile.js, mobile-dispatch.js); here only the
@@ -285,7 +306,7 @@ var MindFlockBridge = (function () {
 
   return {
     mount: mount, shell: shell, can: can, haptic: haptic, scan: scan,
-    startSpeech: startSpeech, stopSpeech: stopSpeech, on: on, follow: follow, unfollow: unfollow,
+    startSpeech: startSpeech, stopSpeech: stopSpeech, on: on, follow: follow, unfollow: unfollow, followed: followed,
     openComputers: openComputers, appComputer: appComputer, shared: shared,
     // the pure rules, for the tests
     shellOf: shellOf, canIn: canIn, settle: settle, isIOS: isIOS, isStandalone: isStandalone,

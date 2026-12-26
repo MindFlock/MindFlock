@@ -157,7 +157,12 @@ ANSWER_ONLY_ALLOWED = (
         "the person's own tap or key on the page, so an absence ends "
         "(bookkeeping: a time, nothing else)",
     ),
-    ("GET", r"/api/todo", "the to-do sheet"),
+    (
+        "GET",
+        r"/api/todo",
+        "Your list on Home and the list it opens, read only (every change "
+        "to it is refused)",
+    ),
     ("GET", r"/api/todo/review", "the Ready to check cards"),
     ("GET", r"/api/outbox", "what is waiting on you"),
     ("GET", r"/api/mobile-scroll-speed", "the page's scroll speed"),
