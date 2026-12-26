@@ -14005,6 +14005,8 @@
   // else what it is.
   function askLineText(e) {
     var d = ask.entry && ask.entry.key === e.key && ask.dialog ? ask.dialog : null;
+    // A plan waiting for a go: what it wants, as its card says it.
+    if (d && d.plan) return "Wants to start on this plan" + (d.plan.title ? ": " + String(d.plan.title) : "");
     var q = String((d && d.question) || e.text || "").trim();
     if (q) return q;
     return e.kind === "dialog" ? "It's waiting on a prompt." : "It asked you something.";
