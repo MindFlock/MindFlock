@@ -487,7 +487,7 @@ LABELS: Dict[str, str] = {
     "github.issue_agent": "Issue agent",
     "github.repo_settings": "PR review: per-repo settings",
     "github.issue_repo_settings": "Issues: per-repo settings",
-    "github.automation_device": "Device that runs PR review and issues",
+    "github.automation_device": "Computer that runs PR review and issues",
     "github.oauth_client_id": "GitHub sign-in app (OAuth client id)",
     "engine.skip_permissions": "Skip permission prompts",
     "engine.agent": "Ticket agent",
@@ -1549,7 +1549,7 @@ def _scan_locked(
             "cleared": len(cleared),
             "held": held,
             "detail": PAUSED + " — choose whose settings to keep in Settings "
-            "→ Your devices",
+            "→ Your computers",
         }
     if force:
         data["paused"] = None
@@ -1645,7 +1645,7 @@ def _defer(unit: str, value: object) -> bool:
     _deferred[unit] = {
         "path": unit,
         "value": value,
-        "reason": "%s isn't installed on this device" % value.strip(),
+        "reason": "%s isn't installed on this computer" % value.strip(),
     }
     return True
 
@@ -1686,7 +1686,7 @@ def _device_label(key: str) -> str:
     for dev in _fleet_devices():
         if dev.get("key") == key:
             return str(dev.get("host") or key)
-    return key or "another device"
+    return key or "another computer"
 
 
 def _note_clocks(rstamps: Dict[str, object], ahead: Dict[str, float]) -> None:
@@ -2102,7 +2102,7 @@ async def enable(start_from: str = "", *, seed: bool = False) -> dict:
 
     _remember_loop()
     if not _in_fleet():
-        raise LookupError("join your other devices first (Settings → Your devices)")
+        raise LookupError("join your other computers first (Settings → Your computers)")
     me = _self_key()
     if not start_from or start_from == me:
         try:
@@ -2116,7 +2116,7 @@ async def enable(start_from: str = "", *, seed: bool = False) -> dict:
     dev = next((d for d in _fleet_devices() if d.get("key") == start_from), None)
     if dev is None:
         raise LookupError(
-            "%s isn't one of your devices, or it's offline right now" % start_from
+            "%s isn't one of your computers, or it's offline right now" % start_from
         )
     label = dev.get("host") or start_from
     status, body = await _remote.get_json(dev, EXPORT_PATH, timeout=10.0)
@@ -2127,7 +2127,7 @@ async def enable(start_from: str = "", *, seed: bool = False) -> dict:
     if body.get("protocol") != PROTOCOL:
         raise LookupError("update MindFlock on %s to sync settings" % label)
     if not _payload_ok(body):
-        raise LookupError("%s is in a different group of devices" % label)
+        raise LookupError("%s is in a different group of computers" % label)
     try:
         adopted, sig_before = await asyncio.to_thread(_adopt_all, body, start_from)
     except _settings.SettingsUnreadable as err:
@@ -2370,9 +2370,10 @@ def _refused_text(label: str, body) -> str:
     if same and theirs is not None and theirs < mine:
         return "%s hasn't picked up the latest key yet — it will shortly" % label
     if same and theirs is not None and theirs > mine:
-        return "%s has a newer key — this device missed a change" % label
-    return "%s refused this device's key — it may have been removed; ask to rejoin" % (
-        label
+        return "%s has a newer key — this computer missed a change" % label
+    return (
+        "%s refused this computer's key — it may have been removed; ask to rejoin"
+        % label
     )
 
 
@@ -2402,13 +2403,13 @@ async def sync_once() -> List[str]:
             "error": "",
         }
         if status == 404:
-            entry["error"] = "that device's MindFlock is too old to sync settings"
+            entry["error"] = "that computer's MindFlock is too old to sync settings"
         elif status == 503:
             why = body.get("error") if isinstance(body, dict) else ""
             if why == PAUSED:
                 entry["error"] = (
                     "%s paused sync — its settings look reset; answer it in "
-                    "Settings → Your devices there" % label
+                    "Settings → Your computers there" % label
                 )
             else:
                 entry["error"] = (
@@ -2423,7 +2424,7 @@ async def sync_once() -> List[str]:
             entry["error"] = "update MindFlock on %s to sync settings" % label
         elif not _payload_ok(body):
             entry["ok"] = False
-            entry["error"] = "%s is in a different group of devices" % label
+            entry["error"] = "%s is in a different group of computers" % label
         else:
             got = await asyncio.to_thread(merge, body)
             # The person tie-break reads github.automation_device: settle it
@@ -2489,8 +2490,8 @@ def status() -> dict:
         # Also what a v1 state file (sync on, from before devices were
         # grouped) reads as: off until this device joins the others.
         warnings.append(
-            "Settings sync was on here, but this device isn't one of your devices "
-            "yet — nothing is shared until you join them (Settings → Your devices)."
+            "Settings sync was on here, but this computer isn't one of your computers "
+            "yet — nothing is shared until you join them (Settings → Your computers)."
         )
     if data["enabled"] and in_fleet and _unresolved:
         warnings.append(
@@ -2503,9 +2504,9 @@ def status() -> dict:
             base, key = _split(unit)
             if base == "ticketing.sources" and key is not None:
                 warnings.append(
-                    "“%s” differs between %s and this device — kept separate; "
+                    "“%s” differs between %s and this computer — kept separate; "
                     "give one a different id to sync it"
-                    % (key, data["separate"].get(unit) or "your other device")
+                    % (key, data["separate"].get(unit) or "your other computer")
                 )
         if _idless_sources():
             warnings.append(

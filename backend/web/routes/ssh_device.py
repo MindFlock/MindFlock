@@ -61,7 +61,7 @@ _CHANGES_REMOTE = {"install", "start"}
 async def _refusal(request: Request) -> Optional[JSONResponse]:
     if _remote.from_remote(request) or _auth.tunneled(request.scope):
         return JSONResponse(
-            {"error": "this can only be changed on the device itself"},
+            {"error": "this can only be changed on the computer itself"},
             status_code=403,
         )
     if not await _auth.may_configure(request.scope):
@@ -151,7 +151,7 @@ async def ssh_one(dev_id: str, request: Request) -> JSONResponse:
     try:
         return JSONResponse(_ssh.get(dev_id))
     except _ssh.NotFound:
-        return JSONResponse({"error": "no such device"}, status_code=404)
+        return JSONResponse({"error": "no such computer"}, status_code=404)
 
 
 @router.post("/api/devices/ssh/{dev_id}/step")
@@ -177,7 +177,7 @@ async def ssh_step(dev_id: str, request: Request) -> JSONResponse:
     try:
         return JSONResponse(_ssh.start_step(dev_id, step))
     except _ssh.NotFound:
-        return JSONResponse({"error": "no such device"}, status_code=404)
+        return JSONResponse({"error": "no such computer"}, status_code=404)
     except _ssh.Busy:
         return JSONResponse(
             {"error": "a step is already running for it", "code": "busy"},
@@ -198,4 +198,4 @@ async def ssh_remove(dev_id: str, request: Request) -> JSONResponse:
             await _ssh.remove(dev_id, stop_server=body.get("stop_server") is True)
         )
     except _ssh.NotFound:
-        return JSONResponse({"error": "no such device"}, status_code=404)
+        return JSONResponse({"error": "no such computer"}, status_code=404)

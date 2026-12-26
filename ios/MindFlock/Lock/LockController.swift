@@ -164,6 +164,12 @@ struct SystemAuthenticator: Authenticator {
         }
     }
 
+    /// Runs `then` once the app is unlocked: at once when it isn't locked.
+    /// Nothing a link asks for is fetched or drawn behind the lock.
+    func whenUnlocked(_ then: @escaping () -> Void) {
+        if locked { onUnlock.append(then) } else { then() }
+    }
+
     /// The app is leaving the front (app switcher, Control Center, a call):
     /// cover it before iOS takes the switcher's picture.
     func resigned() {

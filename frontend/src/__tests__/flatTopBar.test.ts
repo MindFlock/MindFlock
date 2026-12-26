@@ -45,7 +45,7 @@ const open = () => [useUi.getState().openDialog, useUi.getState().dialogTarget];
 
 describe("the upper bar is what you do; the lower bar is where you are (SPEC §5.1)", () => {
   it("+ New, the top box, ⋯, ? and Settings — no Flights, Verify, Incoming work or Schedule button on it", () => {
-    const at = ['id="new-btn"', "<TopBoxSlot", "<MoreMenu", '{showHelp && <HelpMenu variant="bar" />}', 'id="settings-btn"'].map((s) => TOPBAR.indexOf(s));
+    const at = ['id="new-btn"', "<TopBoxSlot", "<MoreMenu", '{showHelp && <HelpMenu />}', 'id="settings-btn"'].map((s) => TOPBAR.indexOf(s));
     expect(at.every((x, i) => x > 0 && (i === 0 || x > at[i - 1])), at.join(",")).toBe(true);
     for (const gone of ['id="flights-btn"', 'openDialogFor("flights"', 'id="verify-btn"', 'openDialogFor("verify")', 'id="intake-btn"', 'id="schedule-btn"'])
       expect(TOPBAR, gone).not.toContain(gone);

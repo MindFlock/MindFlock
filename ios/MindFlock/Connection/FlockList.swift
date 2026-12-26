@@ -88,11 +88,13 @@ struct FlockRow: View {
 /// The 18 pt status icon; its word is its label (SPEC §11: no state words on rows).
 struct StatusIcon: View {
     let group: FlockSnapshot.Group
+    /// 18 pt at the default text size; grows with Dynamic Type.
+    @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 18
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 15, weight: .semibold))
-            .frame(width: 18, height: 18)
+            .font(.subheadline.weight(.semibold))
+            .frame(width: side, height: side)
             .foregroundStyle(group == .needs ? Brand.attn : group == .working ? Brand.text : Brand.muted)
             .accessibilityLabel(label)
     }

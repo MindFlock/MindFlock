@@ -140,8 +140,8 @@ export function stalledText(
   if (s.broken) return s.broken;
   if (s.state === "elsewhere")
     return (
-      runsOnText(s.runsOn) + " — " + (s.runsOn || "that device") + " starts " + (many ? "these" : "this one") +
-      " on its own; this computer doesn't (to move them here, choose Run here in Settings → Your devices). You can still start " +
+      runsOnText(s.runsOn) + " — " + (s.runsOn || "that computer") + " starts " + (many ? "these" : "this one") +
+      " on its own; this computer doesn't (to move them here, choose Run here in Settings → Your computers). You can still start " +
       any + " here, with Start."
     );
   if (s.state === "unset")
@@ -153,7 +153,7 @@ export function stalledText(
 }
 
 /** The screen a stalled sentence points at, drawn as a link in it. */
-export const DEVICES_LINK = "Settings → Your devices";
+export const DEVICES_LINK = "Settings → Your computers";
 
 /** `text` cut around the first `link` in it: [before, after], or null when
  * the sentence doesn't name it. */

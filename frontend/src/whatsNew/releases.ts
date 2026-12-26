@@ -114,7 +114,7 @@ export const RELEASES: WhatsNewRelease[] = [
       {
         title: "Your Mac's memory and CPU",
         body:
-          "A Mac now measures its memory and CPU use, so its gauges show real numbers. The Mem popover and Settings, Your devices list your other devices with cores, CPU and free memory, without opening one of their sessions.",
+          "A Mac now measures its memory and CPU use, so its gauges show real numbers. The Mem popover and Settings, Your computers list your other computers with cores, CPU and free memory, without opening one of their sessions.",
       },
     ],
   },
@@ -130,9 +130,9 @@ export const RELEASES: WhatsNewRelease[] = [
           "A scheduled or automatic run that doesn't succeed, or an agent that turns out to be signed out, now tells you: in the bell, in Needs you and on your phone. An agent that can't start for a reason outside its task tries again by itself, and its row has a Try again button.",
       },
       {
-        title: "Routes on your other devices",
+        title: "Routes on your other computers",
         body:
-          "A route waiting on another of your devices can be moved on from this one: Retry, Skip and the other answers on its card work from here.",
+          "A route waiting on another of your computers can be moved on from this one: Retry, Skip and the other answers on its card work from here.",
       },
       {
         title: "MindFlock watches its own memory",
@@ -150,12 +150,12 @@ export const RELEASES: WhatsNewRelease[] = [
     version: "0.20.0",
     date: "2026-12-15",
     big: true,
-    headline: "Sessions on your other devices, and a calmer window",
+    headline: "Sessions on your other computers, and a calmer window",
     features: [
       {
-        title: "Your other devices",
+        title: "Your other computers",
         body:
-          "With more than one device linked, New has a Runs on choice, and a session can move to another device with its branch and its task. A move that is under way says so on the row and can be cancelled until the copy there has started.",
+          "With more than one computer linked, New has a Runs on choice, and a session can move to another computer with its branch and its task. A move that is under way says so on the row and can be cancelled until the copy there has started.",
       },
       {
         title: "One door for what needs you",
@@ -424,7 +424,7 @@ export const RELEASES: WhatsNewRelease[] = [
     version: "0.14.38",
     date: "2026-11-30",
     big: false,
-    headline: "Pick the model, make a folder from your phone, and reach your other devices.",
+    headline: "Pick the model, make a folder from your phone, and reach your other computers.",
     features: [
       {
         title: "Choose a model when you start a session",
@@ -437,14 +437,14 @@ export const RELEASES: WhatsNewRelease[] = [
           "Starting a session on your phone, the folder list now has New folder…: type a name, pick where it goes, and the session starts in it with a fresh git repo.",
       },
       {
-        title: "Workers on every prompt, on any of your devices",
+        title: "Workers on every prompt, on any of your computers",
         body:
-          "Turn Workers on every prompt on or off for a session running on another of your devices, from the same picker, menu and Alt+Shift+G as your own.",
+          "Turn Workers on every prompt on or off for a session running on another of your computers, from the same picker, menu and Alt+Shift+G as your own.",
       },
       {
-        title: "That device's memory and usage",
+        title: "That computer's memory and usage",
         body:
-          "Click a session on another of your devices and the sidebar's Memory and Usage rows show that device's numbers, named for it. Click one of yours to get this machine's back.",
+          "Click a session on another of your computers and the sidebar's Memory and Usage rows show that computer's numbers, named for it. Click one of yours to get this machine's back.",
       },
     ],
   },

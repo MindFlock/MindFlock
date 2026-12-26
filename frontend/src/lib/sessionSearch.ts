@@ -187,7 +187,7 @@ export function searchRows(q: string, res: SearchResponse | null, busy: boolean)
       {
         kind: "enable",
         label: "Search past sessions for “" + query + "”",
-        sub: "Off. Turn on to index the conversations of your sessions on this device (it keeps a copy of their text in a local file).",
+        sub: "Off. Turn on to index the conversations of your sessions on this computer (it keeps a copy of their text in a local file).",
         hint: "turn on here",
         keepOpen: true,
       },

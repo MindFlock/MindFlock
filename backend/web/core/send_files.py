@@ -392,7 +392,7 @@ def collect(
                     403,
                     "never_sent",
                     "%s is never sent: git internals, agent logins, config and "
-                    "transcripts, and credential stores stay on this device" % rel,
+                    "transcripts, and credential stores stay on this computer" % rel,
                 )
             skip(rel, "never sent (git internals, agent login/config or credentials)")
             return False
@@ -404,7 +404,7 @@ def collect(
                     "%s looks like a secret (an env file, key or credential) and "
                     "is not sent by default — leave it out, or pass "
                     "include_secrets=true once the owner allows it (Settings: "
-                    "transfers.allow_secrets on this device)" % rel,
+                    "transfers.allow_secrets on this computer)" % rel,
                 )
             skip(rel, "looks like a secret")
             return False
@@ -466,7 +466,7 @@ def collect(
                         "ignored",
                         "%s is ignored by git (build output or a local file), "
                         "so it is not sent. If the user wants this one file on "
-                        "the other device, they send it themselves" % rel,
+                        "the other computer, they send it themselves" % rel,
                     )
                 ignored_sent.append(rel)
             add(rel, real)
@@ -807,7 +807,7 @@ async def send(
             raise Refusal(
                 403,
                 "secrets_not_allowed",
-                "include_secrets is off on this device: the owner must turn on "
+                "include_secrets is off on this computer: the owner must turn on "
                 "transfers.allow_secrets in Settings first — or send without "
                 "the secret files; nothing was sent",
             )

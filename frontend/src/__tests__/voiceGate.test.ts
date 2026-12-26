@@ -217,7 +217,7 @@ describe("KeyGate: in order, one request at a time, bursts folded", () => {
     expect(g.refused).toMatchObject({
       dialog: false,
       text: "fix the ",
-      line: "Login fix is moving to another device — “fix the” not typed; say it again once the move is done",
+      line: "Login fix is moving to another computer — “fix the” not typed; say it again once the move is done",
     });
   });
 

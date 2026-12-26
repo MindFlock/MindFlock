@@ -334,7 +334,7 @@ describe("UX unity pass 2 (M7, M8): the card reads what the session is for, on w
 
   it("a route from another device wears that device's name on its bar; this device's routes wear none", () => {
     const remote = line([rowOf("me", { device: "ethans-mac-mini", device_label: "Ethan's Mac mini" })]);
-    expect(remote).toMatch(/<span class="skl-device" title="Runs on Ethan&#x27;s Mac mini, another of your devices" data-device="ethans-mac-mini">/);
+    expect(remote).toMatch(/<span class="skl-device" title="Runs on Ethan&#x27;s Mac mini, another of your computers" data-device="ethans-mac-mini">/);
     expect(remote).toContain("Ethan&#x27;s Mac mini</span>");
     expect(line([rowOf("me")])).not.toContain("skl-device");
   });

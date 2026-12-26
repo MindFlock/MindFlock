@@ -102,6 +102,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Where, preset to a computer with room while this one is short (OD-64):
+   the chip says why; its click starts here anyway. */
+.nw-chip.nw-chip-short {
+  max-width: none;
+  border-color: var(--gold);
+}
+.nw-chip-why {
+  color: var(--muted);
+  white-space: nowrap;
+}
 .nw-route {
   display: grid;
   gap: var(--s2);

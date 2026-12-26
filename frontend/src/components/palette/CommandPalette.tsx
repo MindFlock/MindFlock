@@ -173,7 +173,7 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
   acts.push({
     label: "Find a session…",
     hint: "/",
-    keywords: "search filter switch jump go to session name branch task device",
+    keywords: "search filter switch jump go to session name branch task computer device",
     keepOpen: true,
     run: () => usePaletteScope.setState({ scope: "sessions" }),
   });
@@ -371,9 +371,11 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     keywords: "feedback bug issue report idea github problem broken suggest",
     run: () => openFeedback(),
   });
+  // Its keywords keep the old words findable (the screen was "Your devices").
   acts.push({
-    label: "Your devices",
+    label: "Your computers",
     hint: "add a computer you own, or join one; settings sync",
+    keywords: "your devices device devices this device add a device computers" /*w:old*/,
     run: () => openSettings("devices"),
   });
   acts.push({

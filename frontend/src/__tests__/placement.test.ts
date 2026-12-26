@@ -20,7 +20,7 @@ function decision(p: Partial<PlacementDecision>): PlacementDecision {
   return {
     device: "",
     here: true,
-    label: "this device",
+    label: "this computer",
     reason: "",
     why: [],
     needs: {},
@@ -32,7 +32,7 @@ function decision(p: Partial<PlacementDecision>): PlacementDecision {
 
 describe("Runs on = Auto: the line under the picker", () => {
   it("always says something, before and while it decides", () => {
-    expect(autoLine(null)).toBe("Auto — picks the best device when you press Create");
+    expect(autoLine(null)).toBe("Auto — picks the best computer when you press Create");
     expect(autoLine(null, true)).toBe("Auto — choosing…");
   });
 
@@ -47,7 +47,7 @@ describe("Runs on = Auto: the line under the picker", () => {
   });
 
   it("names the device even without a reason", () => {
-    expect(autoLine(decision({ here: true }))).toBe("Auto → this device");
+    expect(autoLine(decision({ here: true }))).toBe("Auto → this computer");
     expect(autoLine(decision({ here: false, device: "mac", label: "Mac mini" }))).toBe("Auto → Mac mini");
   });
 });
@@ -59,13 +59,13 @@ describe("the toast after Create", () => {
   });
 
   it("stays quiet when it stayed here as planned", () => {
-    expect(placedToast(decision({ reason: "Auto → this device: 6 free cores" }))).toBe("");
+    expect(placedToast(decision({ reason: "Auto → this computer: 6 free cores" }))).toBe("");
     expect(placedToast(null)).toBe("");
   });
 
   it("says so when the picked device could not take it", () => {
-    const d = decision({ here: true, fell_back: true, reason: "Auto → this device: Mac mini could not take it (timed out)" });
-    expect(placedToast(d)).toBe("Started here: this device: Mac mini could not take it (timed out)");
+    const d = decision({ here: true, fell_back: true, reason: "Auto → this computer: Mac mini could not take it (timed out)" });
+    expect(placedToast(d)).toBe("Started here: this computer: Mac mini could not take it (timed out)");
   });
 });
 

@@ -68,7 +68,7 @@ The table the README used to carry, plus the pages it did not list.
 | [flights.md](../flights.md) | Routes: the stops work goes through until it is merged, saved routes, and the contract the code is built on |
 | [vocabulary.md](../vocabulary.md) | The words the UI and docs use (session, route, stop, Needs you, Goes as far as) |
 | [ui-rules.md](../ui-rules.md) | Short rules for changing the UI: feedback by duration, honest copy, quiet Cancel, a review rubric |
-| [devices.md](../devices.md) · [devices-anywhere.md](../devices-anywhere.md) | Your devices, your phone and other people; reaching your devices without Tailscale |
+| [devices.md](../devices.md) · [devices-anywhere.md](../devices-anywhere.md) | Your computers, your phone and other people; reaching your computers without Tailscale |
 | [people.md](../people.md) | Who is behind a server's credentials, and what each person may do |
 | [followups.md](../followups.md) | Follow-ups: a change plus the question to check about it later |
 | [epics.md](../epics.md) | A Shortcut epic with one lead agent |

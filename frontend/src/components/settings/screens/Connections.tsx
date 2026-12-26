@@ -80,7 +80,7 @@ export const KIND_LABELS: Record<string, string> = {
   agent: "Agents",
   github: "GitHub",
   tracker: "Ticket trackers",
-  devices: "Devices and people",
+  devices: "Computers and people",
   mcp: "Agent orchestration",
   database: "Databases",
   notifications: "Notifications",

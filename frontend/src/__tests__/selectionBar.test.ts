@@ -161,6 +161,13 @@ describe("each verb says how many it applies to", () => {
     expect(SB.doneLine("Put 1 of them to sleep", a.skip, (t) => t)).toBe("Put 1 of them to sleep · w1 and w2 are working");
   });
 
+  it("the route tip says the route waits for Run while that experiment is on", () => {
+    const rows = [j("a", "idle"), j("b", "idle")];
+    const a = { sleep: SB.sleepApplies(rows), wake: SB.wakeApplies(rows), pause: SB.pauseApplies(rows), route: SB.routeApplies(rows) };
+    expect(SB.barTips(2, a).route).toBe("Each starts that route at its first stop, at once");
+    expect(SB.barTips(2, a, true).route).toBe("Each waits at that route's first stop for you to press Run");
+  });
+
   it("greyed with the reason when none can", () => {
     const rows = [j("a", "working"), j("b", "asks")];
     const a = SB.sleepApplies(rows);
@@ -491,5 +498,30 @@ describe("selecting from the keyboard", () => {
   it("a key on something that is not a row is left alone", () => {
     const { list } = fakeList(["a"]);
     expect(selectionRowKey(list, { matches: () => false } as unknown as Element, k(" "))).toBe(false);
+  });
+});
+
+describe("putting several on a route says what happened", () => {
+  it("started at once: Started", () => {
+    expect(SB.routeManyHead("Ship it", 3, 0, 3)).toBe("Started Ship it on all 3");
+    expect(SB.routeManyHead("Ship it", 1, 0, 1)).toBe("Started Ship it on it");
+    expect(SB.routeManyHead("Ship it", 2, 0, 3)).toBe("Started Ship it on 2 of them");
+  });
+
+  it("waiting for Run: never Started", () => {
+    expect(SB.routeManyHead("Ship it", 0, 3, 3)).toBe("Put all 3 on Ship it. Each waits for you to press Run");
+    expect(SB.routeManyHead("Ship it", 0, 1, 1)).toBe("Put it on Ship it. It waits for you to press Run");
+    expect(SB.routeManyHead("Ship it", 0, 3, 3)).not.toContain("Started");
+  });
+
+  it("some of each: both, counted", () => {
+    expect(SB.routeManyHead("Ship it", 2, 1, 3)).toBe("Started Ship it on 2 of them · 1 waits for you to press Run");
+    expect(SB.routeManyHead("Ship it", 1, 2, 3)).toBe("Started Ship it on 1 of them · 2 wait for you to press Run");
+  });
+
+  it("reads each answer's flight: a ready one waits for Run", () => {
+    const SRC = code("components/sidebar/SelectionBar.tsx");
+    expect(SRC).toContain('if (d?.flight?.state === "ready") waiting += 1;');
+    expect(SRC).toContain("routeManyHead(name, k - waiting, waiting, n)");
   });
 });

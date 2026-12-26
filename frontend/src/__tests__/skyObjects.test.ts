@@ -302,8 +302,8 @@ describe("a device drop target", () => {
       renderToStaticMarkup(createElement(DeviceDock, { devices: [device(), device({ device: "pi", host: "pi" })], dragging, over: "", dropped, keyOf, onDone() {}, targetRef() {} }));
     expect(dock(false)).toBe("");
     const drag = dock(true);
-    expect(drag).toContain('<div class="sky-device-dock is-dragging" role="region" aria-label="Move the session to another device" data-no-drag="true">');
-    expect(drag).toContain("Drop the route on a device to move the session there");
+    expect(drag).toContain('<div class="sky-device-dock is-dragging" role="region" aria-label="Move the session to another computer" data-no-drag="true">');
+    expect(drag).toContain("Drop the route on a computer to move the session there");
     expect([...drag.matchAll(/data-device="([^"]+)"/g)].map((m) => m[1])).toEqual(["mini", "pi"]);
     const asked = dock(false, { "device:pi": "fix-login" });
     expect([...asked.matchAll(/data-device="([^"]+)"/g)].map((m) => m[1])).toEqual(["pi"]);

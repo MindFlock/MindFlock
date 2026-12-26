@@ -372,7 +372,7 @@ def label(rec: Optional[dict]) -> str:
     only by what it claimed says so."""
     if not rec:
         return ""
-    name = str(rec.get("device_name") or rec.get("device") or "another device")
+    name = str(rec.get("device_name") or rec.get("device") or "another computer")
     where = name if rec.get("verified") else "%s (unverified)" % name
     if rec.get("by") == "person":
         return "you, from %s" % where
@@ -613,7 +613,7 @@ def control_refusal(
         return (
             403,
             "not_origin",
-            "%s was not started from another device — only the session that "
+            "%s was not started from another computer — only the session that "
             "started one may control it from there" % title,
         )
     if rec.get("by") != "agent" or not rec.get("session"):
@@ -621,7 +621,7 @@ def control_refusal(
             403,
             "not_origin",
             "%s was started by a person, not by a session — it is controlled "
-            "from its own device" % title,
+            "from its own computer" % title,
         )
     # Exact keys: folding names is for what a person types, never for
     # authorization ("a-b" and "ab" are different devices).
@@ -629,7 +629,7 @@ def control_refusal(
         return (
             403,
             "not_origin",
-            "%s was started from another device, not this one" % title,
+            "%s was started from another computer, not this one" % title,
         )
     if rec.get("verified") and not who.get("verified"):
         return (
@@ -642,7 +642,7 @@ def control_refusal(
         return (
             403,
             "not_origin",
-            "%s was started by another session on that device — only the "
+            "%s was started by another session on that computer — only the "
             "session that started it may control it" % title,
         )
     return None
@@ -655,7 +655,7 @@ R_PERSON = "a person started it"
 R_NOT_IDLE = "not idle"
 R_TYPED_EVER = "a person typed into it"
 R_TODO = "a to-do of its own is open"
-R_FINISHED = "done and idle (started by an agent on another device)"
+R_FINISHED = "done and idle (started by an agent on another computer)"
 
 
 def _open_todo(title: str) -> bool:

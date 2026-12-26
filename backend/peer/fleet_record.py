@@ -109,7 +109,7 @@ def derive(fleet_key: str, fleet_id: str, epoch: int) -> Keys:
     """Every key for ``(fleet_key, fleet_id, epoch)``. Raises ``ValueError``
     outside a fleet (an empty key must never derive anything usable)."""
     if not fleet_key or not fleet_id:
-        raise ValueError("not in a group of devices")
+        raise ValueError("not in a group of computers")
     epoch = int(epoch)
     return Keys(
         fleet_id=str(fleet_id),

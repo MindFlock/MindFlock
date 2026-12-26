@@ -171,7 +171,9 @@ def infer_needs(
 # --------------------------------------------------------------------------- #
 def name_of(c: Dict[str, Any]) -> str:
     rep = c.get("report") or {}
-    return str(rep.get("label") or rep.get("host") or c.get("device") or "this device")
+    return str(
+        rep.get("label") or rep.get("host") or c.get("device") or "this computer"
+    )
 
 
 def has_cred(rep: Dict[str, Any], cred: str) -> bool:
@@ -232,7 +234,7 @@ def constraints(task: Dict[str, Any], c: Dict[str, Any], stays_owner: str = "") 
     dev = str(c.get("device") or "")
     if not here:
         if not c.get("linked", True):
-            return "is not one of your linked devices"
+            return "is not one of your linked computers"
         kept = str(task.get("kept_here") or "")
         if kept:
             return "can't take it: %s" % kept
@@ -250,7 +252,7 @@ def constraints(task: Dict[str, Any], c: Dict[str, Any], stays_owner: str = "") 
     if pin:
         if pin == "here":
             if not here:
-                return "the repo is pinned to the device you start it from"
+                return "the repo is pinned to the computer you start it from"
         elif pin != dev and not (here and pin in ("", dev)):
             return "the repo is pinned to %s" % pin
     if stays_owner and stays_owner != dev:
@@ -426,7 +428,7 @@ def _reason_words(
                 break
     if not parts:
         if win.get("here"):
-            return "no other device does better"
+            return "no other computer does better"
         return "the best fit"
     return ", ".join(parts)
 
@@ -466,9 +468,9 @@ def decide(task: Dict[str, Any], cands: List[Dict[str, Any]]) -> Dict[str, Any]:
         win = here_row or (
             rows[0]
             if rows
-            else {"device": "", "label": "this device", "here": True, "factors": []}
+            else {"device": "", "label": "this computer", "here": True, "factors": []}
         )
-        why = "no device qualifies: " + "; ".join(
+        why = "no computer qualifies: " + "; ".join(
             "%s %s" % (r["label"], r["excluded"]) for r in rows if r["excluded"]
         )
     else:
@@ -489,7 +491,7 @@ def decide(task: Dict[str, Any], cands: List[Dict[str, Any]]) -> Dict[str, Any]:
     kept = str(task.get("kept_here") or "")
     if kept and not blocked and win.get("here"):
         why = kept  # the one reason that decided it
-    label = "this device" if win.get("here") else win["label"]
+    label = "this computer" if win.get("here") else win["label"]
     out = {
         "device": "" if win.get("here") else win["device"],
         "here": bool(win.get("here")),
@@ -630,8 +632,8 @@ _ASKED_HERE = (
     ("only", "it has a fence (red zones) set here"),
     ("keep_out", "it has a fence (red zones) set here"),
     ("playbook", "it runs a playbook from here"),
-    ("launch_args", "it has launch flags for this device"),
-    ("extra_launch_args", "it has launch flags for this device"),
+    ("launch_args", "it has launch flags for this computer"),
+    ("extra_launch_args", "it has launch flags for this computer"),
     ("profile_id", "it uses an account picked here"),
     ("profile_model", "it uses a model picked here"),
 )

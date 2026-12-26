@@ -3843,6 +3843,21 @@ ipcMain.handle('win:is-maximized', (e) => {
   return !!(w && w.isMaximized())
 })
 
+// Help › Report a problem's "Attach a screenshot of this window": the asking
+// window's own page as a PNG data URL (frontend/src/components/help/
+// ReportProblem.tsx). Only when the person ticks the box; the picture goes
+// back to that page and is saved to a file they attach themselves.
+ipcMain.handle('win:capture', async (e) => {
+  const w = senderWindow(e)
+  if (!w) return ''
+  try {
+    const img = await w.webContents.capturePage()
+    return img.isEmpty() ? '' : img.toDataURL()
+  } catch (err) {
+    return ''
+  }
+})
+
 // OS notifications (renderer: frontend/src/lib/desktopNotify.ts). The page
 // asks only while its window isn't focused, for the few things that need the
 // person while MindFlock is minimized: a computer asking to join their

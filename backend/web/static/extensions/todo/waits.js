@@ -364,7 +364,7 @@ export function approveBody(t, now) {
 /** The line for a 403 `person_only`: approve and decline are the person's
  * own, from the page on the device the to-do lives on (a phone or window
  * going through another device gets this). */
-export const PERSON_ONLY_LINE = "Approve this on the device the to-do lives on.";
+export const PERSON_ONLY_LINE = "Approve this on the computer the to-do lives on.";
 
 /** A check refused (409 / a batch row `code: "needs_approval"`): the to-do
  * waits for the person's approval, and only Approve starts an agent on it. */

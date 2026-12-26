@@ -419,7 +419,7 @@ def _load_received() -> None:
             {str(r.get("title") or "") for r in _RECEIVED.values() if _active(r)} - {""}
         )
     for title in held:
-        _input_hold.hold(title, "being handed over from another of your devices")
+        _input_hold.hold(title, "being handed over from another of your computers")
     # A conversation placement a crash stopped half-way is undone from its
     # plan (session_handoff: the old file back, the new one gone).
     from backend.web.core import session_handoff as _handoff_conv
@@ -493,7 +493,7 @@ def _rehold(title: str) -> None:
     with _LOCK:
         still = any(r.get("title") == title and _active(r) for r in _RECEIVED.values())
     if still:
-        _input_hold.hold(title, "being handed over from another of your devices")
+        _input_hold.hold(title, "being handed over from another of your computers")
     else:
         _input_hold.release(title)
 
@@ -542,7 +542,7 @@ def _raise_parked_todo(title: str, sender: str) -> None:
     try:
         from backend.web.addons.todo import store as _todos
 
-        there = sender or "the device it came from"
+        there = sender or "the computer it came from"
         _todos.add_items(
             [
                 {
@@ -591,7 +591,7 @@ def _raise_dropped_todo(hid: str, title: str, sender: str) -> None:
     try:
         from backend.web.addons.todo import store as _todos
 
-        there = sender or "another of your devices"
+        there = sender or "another of your computers"
         name = title or "a session moved here"
         if title:
             # Its "may still be running" To-do (an expired copy) says less.
@@ -612,7 +612,7 @@ def _raise_dropped_todo(hid: str, title: str, sender: str) -> None:
                         % (
                             title or "A session",
                             there,
-                            sender or "that device",
+                            sender or "that computer",
                             there,
                             title or "it",
                         )
@@ -750,7 +750,7 @@ def _sweep_one(hid: str, rec: Dict[str, Any], inst, instances, now: float) -> No
         sender,
         "%s was handed over here but never released: its brief waits in "
         "its queue (parked) — the original may still be running on %s; "
-        "check there before you resume it" % (title, sender or "its device"),
+        "check there before you resume it" % (title, sender or "its computer"),
         hid,
     )
 
@@ -986,7 +986,7 @@ def _settle_orphan(hid: str, rec: Dict[str, Any]) -> None:
         "%s was being handed over when MindFlock restarted here, and its "
         "session did not come back; nothing was closed, because %s. Its brief "
         "waits, parked; the original may still be running on %s"
-        % (title, why, sender or "the device it came from"),
+        % (title, why, sender or "the computer it came from"),
         hid,
     )
 
@@ -1009,10 +1009,10 @@ def _raise_unsure_todo(title: str, sender: str, why: str) -> None:
                         "running on %s."
                         % (
                             title,
-                            sender or "another device",
+                            sender or "another computer",
                             _tmux.to_mindflock_tmux_name(title),
                             why,
-                            sender or "the device it came from",
+                            sender or "the computer it came from",
                         )
                     ),
                     "kind": "needs_you",
@@ -1075,7 +1075,7 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
             str(rec.get("from") or ""),
             "%s was being handed over when MindFlock restarted here, before the "
             "session was saved: its half-made copy was closed; the original "
-            "stays on %s" % (title, rec.get("from") or "the device it came from"),
+            "stays on %s" % (title, rec.get("from") or "the computer it came from"),
             id=hid,
         )
     except Exception:  # noqa: BLE001
@@ -1185,7 +1185,7 @@ def arm_receive(
     )
     with _LOCK:
         _RECEIVED_INST[hid] = inst
-    _input_hold.hold(title, "being handed over from another of your devices")
+    _input_hold.hold(title, "being handed over from another of your computers")
     if in_place:
         st = receive_now(hid, repo_path, handoff)
         if st.get("state") != "applied":
@@ -1317,7 +1317,7 @@ def release(hid: str) -> Dict[str, Any]:
         return {
             "ok": False,
             "code": "cancelled",
-            "error": "a person on this device cancelled the move: its brief "
+            "error": "a person on this computer cancelled the move: its brief "
             "waits here, parked — it does not start by itself",
         }
     ok_states = ("applied", "expired")
@@ -1752,7 +1752,7 @@ def cancel_receiving(title: str) -> Dict[str, Any]:
             if r.get("title") == title and r.get("state") == "closing"
         ]
     if not hids and closing:
-        there = next((x for x in closing if x), "") or "the device it came from"
+        there = next((x for x in closing if x), "") or "the computer it came from"
         return {
             "ok": False,
             "code": "closing",
@@ -1781,7 +1781,7 @@ def cancel_receiving(title: str) -> Dict[str, Any]:
             title,
             sender,
             "you cancelled the move of %s here: its brief waits, parked; the "
-            "original may still be running on %s" % (title, sender or "its device"),
+            "original may still be running on %s" % (title, sender or "its computer"),
             h,
         )
     return {"ok": True, "title": title, "from": sender}
@@ -2207,9 +2207,10 @@ STAYS_WORDS = {
     "switching": "its account is being switched",
     "watched": "it's the one you're looking at",
     "pinned": "you pinned it",
+    "move_asked": "you asked to move it",
     "boot_asleep": "asleep since the computer was turned off",
     "too_much_waiting": "too much waiting for it to carry",
-    "target_refused": "that device can't take it by itself",
+    "target_refused": "that computer can't take it by itself",
 }
 
 
@@ -2299,7 +2300,7 @@ def checks(
     srv = _srv()
     if "::" in title:
         raise Refusal(
-            409, "remote", "%s runs on another device: move it from there" % title
+            409, "remote", "%s runs on another computer: move it from there" % title
         )
     inst = srv.ENGINE.instances.get(title)
     if inst is None:
@@ -2322,7 +2323,7 @@ def checks(
             409,
             "fenced",
             "%s has a fence (red zones, its worker order or its team run) that "
-            "holds only on this device — clear it first, or keep it here" % title,
+            "holds only on this computer — clear it first, or keep it here" % title,
         )
     if fenced is None:
         unknown.append("whether it has a fence (red zones) that holds only here")
@@ -2398,9 +2399,14 @@ def checks(
         raise Refusal(
             409,
             "pinned",
-            "%s's repository is pinned to this device (Settings → Your devices → Placement)"
+            "%s's repository is pinned to this computer (Settings → Your computers → Placement)"
             % title,
         )
+    # "Never move this one" (core.move_wait): no move of any kind; and an
+    # automatic one leaves a session a person already asked to move.
+    from backend.web.core import move_wait as _move_wait
+
+    _move_wait.refuse(title, inst, auto=auto)
     own = _own_folder(inst)
     if auto:
         _never_by_itself(inst, title, own, unknown, dorm)
@@ -2648,7 +2654,7 @@ def _both_exist(dev: dict, there: str, here: str, why: str) -> str:
     """A rollback found the copy there taken over: say plainly that both
     exist and where (the rollback's message, and a To-do here). → that
     sentence."""
-    where = str(dev.get("host") or dev.get("key") or "the other device")
+    where = str(dev.get("host") or dev.get("key") or "the other computer")
     msg = (
         "%s on %s was taken over there (%s), so it was not closed: the session "
         "now exists twice — %s here and %s on %s; close the one you don't want"
@@ -2660,7 +2666,7 @@ def _both_exist(dev: dict, there: str, here: str, why: str) -> str:
         _todos.add_items(
             [
                 {
-                    "text": "%s runs on two devices: here and on %s"
+                    "text": "%s runs on two computers: here and on %s"
                     % (here or there, where),
                     "details": msg,
                     "kind": "needs_you",
@@ -3278,7 +3284,7 @@ def _refuse_target(inst, title: str, dev: dict, run) -> None:
         if c is None:
             why = "has sent no capability report"
         elif not c.get("linked", True):
-            why = "is not one of your linked devices"
+            why = "is not one of your linked computers"
         elif c.get("stale"):
             why = "is offline or not answering"
         else:
@@ -3495,7 +3501,7 @@ async def move(
         here = str(
             _remote.self_identity().get("host")
             or _remote.self_identity().get("key")
-            or "the other device"
+            or "the other computer"
         )
         there = str(dev.get("host") or dev["key"])
         kind = _remote.move_kind(reason, auto)
@@ -3688,7 +3694,7 @@ async def move(
             conversation["conversation_reason"] = (
                 conv["reason"]
                 or str(got.get("conversation_reason") or "")
-                or "the other device could not continue it"
+                or "the other computer could not continue it"
             )[:300]
         # 7. nothing reached it meanwhile? Read live, right before the close
         # (after a settle, when set: input already on its way lands first).
@@ -4126,9 +4132,9 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
             body,
             ask=False,
             code="unchecked_unverified",
-            error="%s can't take Move anyway from this device: the link to it "
+            error="%s can't take Move anyway from this computer: the link to it "
             "isn't verified (a pasted-token link), so it can't tell this is "
-            "the device %s came from. Move %s back from %s itself (it moves "
+            "the computer %s came from. Move %s back from %s itself (it moves "
             "only by hand there)" % (where, m["title"], m["remote_title"], where),
         )
     ok = status == 200 and isinstance(body, dict) and body.get("state") == "done"

@@ -87,7 +87,8 @@ def _function(js: str, name: str) -> str:
 def test_every_route_lives_in_the_fetchers_module(js):
     """One module owns every URL (so a shape change is one edit); the tab and
     its parts only call its functions."""
-    api = _region(js, "src/lib/codemapApi.ts")
+    # The bundler numbers a name another module has too (`enc` -> `enc$4`).
+    api = re.sub(r"\b([A-Za-z]\w*)\$\d+", r"\1", _region(js, "src/lib/codemapApi.ts"))
     for route in (
         '"/code-map" + (fp ? "?fp=" + enc(fp) : "")',
         '"/code-map/live?since=" + since',

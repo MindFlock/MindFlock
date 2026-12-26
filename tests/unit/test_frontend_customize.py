@@ -393,7 +393,7 @@ def test_new_page_two_templates_strip_says_what_a_template_is():
     # schedules, the name fills the form), and the door to the dialog reads
     # "Open Schedule…" — the dialog's own name — rather than an edit-only
     # "Manage…" (or the "All templates…" that opened a dialog titled Schedule).
-    assert '<span title="Your templates — one list on every device">' in src
+    assert '<span title="Your templates — one list on every computer">' in src
     # The marks are the play and schedule icons since T-026, the same two
     # the chip's own buttons draw.
     assert (

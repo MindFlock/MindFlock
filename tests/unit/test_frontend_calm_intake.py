@@ -354,7 +354,7 @@ def test_settings_nav_draws_a_heading_per_group():
     assert '"set-nav-group"' in nav
     assert "SETTINGS_GROUPS.map((g) => {" in nav
     reg = _read(_SETTINGS / "SettingsDialog.tsx")
-    for g in ("You", "Agents", "Work", "Devices & people", "MindFlock"):
+    for g in ("You", "Agents", "Work", "Computers & people", "MindFlock"):
         assert (
             '{ id: "%s", label: "%s" }'
             % (
@@ -362,7 +362,7 @@ def test_settings_nav_draws_a_heading_per_group():
                     "You": "you",
                     "Agents": "agents",
                     "Work": "work",
-                    "Devices & people": "devices",
+                    "Computers & people": "devices",
                     "MindFlock": "mindflock",
                 }[g],
                 g,

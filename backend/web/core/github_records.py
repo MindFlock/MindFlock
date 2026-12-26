@@ -36,8 +36,8 @@ log = logging.getLogger(__name__)
 
 REPO_NAME = "mindflock-devices"
 REPO_DESCRIPTION = (
-    "MindFlock: encrypted addresses of your own devices. Private on purpose. "
-    "To remove, turn off 'Reach my devices from anywhere' on each device first."
+    "MindFlock: encrypted addresses of your own computers. Private on purpose. "
+    "To remove, turn off 'Reach my computers from anywhere' on each computer first."
 )
 API = "https://api.github.com"
 _TIMEOUT_S = 15.0
@@ -51,19 +51,19 @@ PERMISSION_TEXT = (
 )
 NO_TOKEN_TEXT = (
     "Not signed in to GitHub — connect GitHub (Settings → GitHub) so your "
-    "devices can find each other"
+    "computers can find each other"
 )
 PUBLIC_TEXT = (
     "A public repo named %s is in your GitHub account — make it private or "
-    "rename it; your devices only use a private one" % REPO_NAME
+    "rename it; your computers only use a private one" % REPO_NAME
 )
 UNREACHABLE_TEXT = "Couldn't reach GitHub"
 MOVED_TEXT = (
-    "Your %s repo was renamed or moved on GitHub — your devices only use a "
+    "Your %s repo was renamed or moved on GitHub — your computers only use a "
     "private repo of that name in your own account" % REPO_NAME
 )
 NOT_OWNED_TEXT = (
-    "The %s repo GitHub returned isn't one you own — your devices only use a "
+    "The %s repo GitHub returned isn't one you own — your computers only use a "
     "private repo of that name in your own account" % REPO_NAME
 )
 

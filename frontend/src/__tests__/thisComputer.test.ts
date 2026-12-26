@@ -314,10 +314,10 @@ describe("what the buttons do", () => {
     expect(apiMock).toHaveBeenCalledWith("/api/placement/proposals/p1/dismiss", { method: "POST" });
   });
 
-  it("Move to mac-mini starts the same move as the session menu (a live handoff)", async () => {
-    apiMock.mockResolvedValue({ state: "running" });
+  it("Move to mac-mini starts the same move as the session menu (kept by the server until its pause)", async () => {
+    apiMock.mockResolvedValue({ move: { pinned: false, wait: { device: "mini", label: "mac-mini", stage: "waiting", at: 1 } } });
     await moveTo("docs-refresh", "mini");
-    expect(apiMock).toHaveBeenCalledWith("/api/instances/docs-refresh/handoff", { json: { device: "mini" } });
+    expect(apiMock).toHaveBeenCalledWith("/api/instances/docs-refresh/move-to", { json: { device: "mini" } });
   });
 });
 

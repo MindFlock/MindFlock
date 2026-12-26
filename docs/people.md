@@ -1,10 +1,10 @@
 # People
 
 A MindFlock server has always had a credential — one bearer token, plus the
-fleet key your devices share — but nobody behind it. The **person** is that
-somebody: one identity that all of one person's devices share, stamped on what
+fleet key your computers share — but nobody behind it. The **person** is that
+somebody: one identity that all of one person's computers share, stamped on what
 MindFlock does. It is an *identifier*, never a credential. Nothing is ever
-allowed because a request names a person; the bearer token and device pairing
+allowed because a request names a person; the bearer token and computer pairing
 keep gating everything exactly as before.
 
 This is the identity piece. There are no per-person permissions and no hosted
@@ -20,7 +20,7 @@ Settings `person` (`backend/config/settings.py` `PersonSettings`):
 
 | Field | What | Synced |
 |---|---|---|
-| `id` | A UUID (uuid4 on the device that made it), lower-case | agreed, see below |
+| `id` | A UUID (uuid4 on the computer that made it), lower-case | agreed, see below |
 | `name` | How MindFlock names you (`""` = unnamed) | yes |
 | `git_name` | The author name of MindFlock's **own** commits | yes |
 | `git_email` | …and their email (one `@`, no spaces or `<>`) | yes |
@@ -29,22 +29,22 @@ The server makes the id at startup if the store has none, so an existing
 `settings.json` gets one on its first load after upgrading (an unreadable file
 is never saved over). Read and edit it with `GET` / `POST /api/person`
 ([web-api.md](web-api.md#people)); the id can't be set through either route or
-through `POST /api/settings`. Settings → Your devices shows it as the **You**
+through `POST /api/settings`. Settings → Your computers shows it as the **You**
 card (name, git identity, the id small with Copy).
 
-## One id across your devices
+## One id across your computers
 
 Ids are agreed, never edited:
 
-1. **Pairing.** A device that joins another's group — by code, by Ask/Approve,
-   or the one-click add of a device you pasted a token for — adopts the
+1. **Pairing.** A computer that joins another's group — by code, by Ask/Approve,
+   or the one-click add of a computer you pasted a token for — adopts the
    **inviter's** id. The pairing payloads carry the inviter's `person` beside
    the bundle (`bundle_for(...)["person"]`, and `"person"` in the
    `/api/fleet/adopt` body); the joiner takes the id before settings sync
-   starts, and fills its own blank name / git fields from it. So the device
+   starts, and fills its own blank name / git fields from it. So the computer
    that owns the fleet key the others paired to wins. An inviter from before
    people sends none, and nothing changes.
-2. **Settings sync.** Two devices already in one group with different ids
+2. **Settings sync.** Two computers already in one group with different ids
    (both paired before people existed) settle on one the first time they
    sync: the id of the `github.automation_device` when it is one of the two,
    else the lexicographically smaller id. Each export carries
@@ -56,7 +56,7 @@ see [configuration.md](configuration.md)).
 
 ## Where the person shows up
 
-- **Requests between devices.** Every request this device proxies to another
+- **Requests between computers.** Every request this computer proxies to another
   of yours carries `X-MindFlock-Person: <id>` beside the device key
   (`X-MindFlock-Remote`). The receiving server records it on the request state
   (`backend.web.core.auth.request_person(request)` — only when the remote
@@ -69,17 +69,17 @@ see [configuration.md](configuration.md)).
   before people existed and for peer-link sessions (the peer is not you). It
   survives close / reopen and is dropped on delete.
 - **Fleet events.** `device.joined` / `device.removed` events carry `person` beside `device` (not `device.join_requested`: the asking
-  device isn't one of yours yet).
+  computer isn't one of yours yet).
 - **Fleet ticket claims.** `GET /api/tickets/claims` answers
   `{device, person, claims: {<slug>: {kind, since, person}}}`, and each claim
   `fleet_claims.fleet_claims()` returns carries `person`. A claim without one
-  takes the answering device's; a device from before people reads as `""`.
+  takes the answering computer's; a computer from before people reads as `""`.
 - **MCP.** `whoami` returns `person: {id, name}`; `list_sessions` rows carry
   `person` when the session has one, `get_session` returns the full row.
 
 ## Working with other people
 
-Pairing joins one person's own devices. A teammate is somebody else, with
+Pairing joins one person's own computers. A teammate is somebody else, with
 their own MindFlock, and the two are never paired — so what they share goes
 through the things both of you already use.
 
@@ -89,8 +89,8 @@ through the things both of you already use.
   session takes the label off and never un-assigns. Before any start —
   Begin work, the pipeline, team runs, agents — a ticket assigned to someone
   else that carries the label, or sits in a started state, reads as
-  **"<name> is on this"**: refused like "running on <device>", with an
-  **Override** only the owner can press. Paired-device claims are still asked
+  **"<name> is on this"**: refused like "running on <computer>", with an
+  **Override** only the owner can press. Paired-computer claims are still asked
   first. See [ingestion-pipeline.md](ingestion-pipeline.md#shared-claims-a-ticket-someone-else-is-on).
 - **Shared zones — the repo.** The zones you add in the Zones dialog or on
   the Map are stored on this machine and stay local. The ones a team shares
@@ -139,7 +139,7 @@ The simplest way to work with someone: no second MindFlock, no sandbox. They
 open a link in a browser — **from anywhere**: the link is a public address, a
 Cloudflare quick tunnel to this server (`backend/web/core/guest_tunnel.py`,
 the same `cloudflared` peer links use, free, no account) — and type into the
-sessions you picked, on **your** device, at your agent, in your worktree;
+sessions you picked, on **your** computer, at your agent, in your worktree;
 every other session on the rail is crossed out for them.
 
 **This is access to your computer, from the internet.** In those sessions
@@ -190,7 +190,7 @@ What the link holds, exactly (`backend/web/core/guests.py`):
   guest too, now and after any later rename: `GET /api/aliases` is on the
   guest's read-only list (filtered to the link's reach) and a rename is
   `session.renamed` on the bus, which every open page — the owner's other
-  devices, the guest's tab — answers by re-reading the map
+  computers, the guest's tab — answers by re-reading the map
   (`frontend/src/lib/aliasSync.ts`). A guest cannot rename (the POST is
   403; the UI reverts).
 - **Every other session: absent.** `GET /api/instances` lists only what the
@@ -209,12 +209,12 @@ What the link holds, exactly (`backend/web/core/guests.py`):
   `focus` for a fresh page) and a toast says when they arrive. Press the
   pill to **follow** them — your selection then moves with theirs — press
   again to stop. A page silent for 90 s has left (`guests.FOCUS_TTL_S`).
-- **Nothing else.** No creating sessions, no settings, no token, no devices,
+- **Nothing else.** No creating sessions, no settings, no token, no computers,
   no links — a few read-only boot calls (`/api/config` says `guest:
   {label, sessions}`, which is what crosses the rail out) and the speech
   endpoints their own typing needs.
-- **Not a device, not a person.** A guest token is never the access token
-  (rotating yours leaves the links alone) and never the devices' key; it
+- **Not a computer, not a person.** A guest token is never the access token
+  (rotating yours leaves the links alone) and never the computers' key; it
   signs in with its own keyed cookie, never the plain `mf_auth`. Links name
   sessions by title, so a session closed and recreated under the same title
   is open to the link again.
@@ -246,7 +246,7 @@ not in it** — nothing typed there reaches the terminal.
   Shift+Enter is a new line; messages are up to 2000 characters.
 - **Nothing is kept.** The server holds the last 200 messages per session
   in memory (`backend/web/core/chat.py`); a restart or deleting the session
-  forgets them. A chat lives where its session lives — another device's row
+  forgets them. A chat lives where its session lives — another computer's row
   has none here.
 - **Across a peer link, both ways.** When you share a session with a peer
   (People → Share a session), they and you talk in the same little window:
@@ -289,7 +289,7 @@ A session has an **owner**, any number of **viewers**, and at most one
 **driver** — the person whose keystrokes reach it. It is attribution and a
 soft lock that keeps two people from typing into one agent at once, never an
 access control: the token and pairing still gate every request, and anyone
-who can reach a session can take its keyboard. All of one person's devices
+who can reach a session can take its keyboard. All of one person's computers
 share an id, so a person alone with their sessions never meets any of this —
 their laptop and their mac mini are the same driver. A guest link's browser
 is its own person, `guest:<link id>`, named what the guest picked (also when
@@ -302,13 +302,13 @@ the engine's Instance JSON):
 
 | Fact | What | Changes when |
 |---|---|---|
-| `owner` | The person the session belongs to: the `person` stamp it was created with, unless overridden | only `POST /api/instances/{title}/owner {"person"}` — this device's owner (`may_configure`); persisted in `~/.mindflock/session_owner.json`, dropped on delete |
+| `owner` | The person the session belongs to: the `person` stamp it was created with, unless overridden | only `POST /api/instances/{title}/owner {"person"}` — this computer's owner (`may_configure`); persisted in `~/.mindflock/session_owner.json`, dropped on delete |
 | `driver` | The person holding the keyboard, `""` = nobody | see below; in memory (every terminal closes with the server, so a restart starts with nobody driving) |
 | `viewers` | `{person id: {name, device, devices, since, typing}}` — who has a terminal open | a terminal opens / closes, someone starts typing |
 
 All three are on every `/api/instances` row (with `driver_name`, the driver in
 a sentence), refreshed on every poll. A remote row (`<device>::<title>`)
-carries what its own device says, unchanged by the gateway.
+carries what its own computer says, unchanged by the gateway.
 
 **Who drives.**
 
@@ -333,14 +333,14 @@ are never gated — and neither are the server's own typers (the queue drain,
 the limit watcher).
 
 **Presence.** The per-title "a human is at this session" stamp that quiets
-notifications is kept per (title, person, device) underneath; a viewer is
+notifications is kept per (title, person, computer) underneath; a viewer is
 `typing` for 5 s after their last input. Every change emits
 `session.presence_changed` (data: the row fields). The rail draws up to three
 initials dots per session (the driver's ringed; tooltip "Alice (laptop) ·
 driving") and the pane header one control — **Driving** (click to let go) or
 **Watching — take control** — both only once someone besides you is on the
 session. Another person's name doesn't travel between servers yet: they show
-as their device.
+as their computer.
 
 **Agents.** MCP `list_sessions` rows carry `owner`, `driver` and `viewers` when
 set, `get_session` the whole row, and `whoami` says `you_drive` — whether this

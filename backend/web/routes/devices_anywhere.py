@@ -37,7 +37,7 @@ router = APIRouter()
 async def _refusal(request: Request) -> Optional[JSONResponse]:
     if _remote.from_remote(request) or _auth.tunneled(request.scope):
         return JSONResponse(
-            {"error": "this can only be changed on the device itself"},
+            {"error": "this can only be changed on the computer itself"},
             status_code=403,
         )
     if not await _auth.may_configure(request.scope):
@@ -55,7 +55,7 @@ async def _owner_only(request: Request) -> Optional[JSONResponse]:
         ok = False
     if not ok:
         return JSONResponse(
-            {"error": "open this on the device itself"}, status_code=403
+            {"error": "open this on the computer itself"}, status_code=403
         )
     return None
 

@@ -158,7 +158,7 @@ def build(
             + inline(device)
             + ": "
             + inline(details["transcript"], 400)
-            + " (not on this device)"
+            + " (not on this computer)"
         )
     elif details.get("transcript"):
         head.append(
@@ -598,7 +598,7 @@ def _carry_off(prov) -> str:
     try:
         return str(off() or "") if off is not None else ""
     except Exception:  # noqa: BLE001 — unsure: it stays
-        return "its conversation can't move between devices"
+        return "its conversation can't move between computers"
 
 
 def _runs(prov, program: str) -> bool:
@@ -659,7 +659,7 @@ def collect_conversation(inst) -> Dict[str, Any]:
     agent, prov = _carrier(program)
     out["agent"] = agent
     if prov is None:
-        out["reason"] = "this agent's conversation can't move between devices"
+        out["reason"] = "this agent's conversation can't move between computers"
         return out
     off = _carry_off(prov)
     if off:
@@ -686,7 +686,7 @@ def collect_conversation(inst) -> Dict[str, Any]:
         return out
     found = prov.conversation_files(cfg, folder, tid)
     if not found:
-        out["reason"] = "its transcript was not found on this device"
+        out["reason"] = "its transcript was not found on this computer"
         return out
     files: List[dict] = []
     size = 0
@@ -926,7 +926,7 @@ def _inbox_record(transfer: str, sender: str, verified: bool = False) -> Dict[st
         raise _Refused("no transfer named")
     label = _inbox.device_label(str(sender or ""))
     if label == "unknown-device":
-        raise _Refused("the move named no sending device")
+        raise _Refused("the move named no sending computer")
     root = os.path.realpath(_inbox.root())
     for rec in _inbox.list_transfers():
         if rec.get("id") != transfer or rec.get("kind") != "files":
@@ -939,7 +939,7 @@ def _inbox_record(transfer: str, sender: str, verified: bool = False) -> Dict[st
         if path != os.path.join(root, label, transfer):
             break
         return dict(rec, path=path)
-    raise _Refused("the conversation's files are not in this device's inbox")
+    raise _Refused("the conversation's files are not in this computer's inbox")
 
 
 def discard_inbox_copy(conv: Any, sender: str, verified: bool = False) -> None:
@@ -1785,7 +1785,7 @@ def _receive(
     agent = str(conv.get("agent") or "")
     prov = _provider(agent)
     if prov is None:
-        raise _Refused("this device does not continue that agent's conversations")
+        raise _Refused("this computer does not continue that agent's conversations")
     off = _carry_off(prov)
     if off:
         raise _Refused(off)
@@ -1837,7 +1837,7 @@ def _receive(
             raise _Refused("a name that never travels")
         dest = prov.conversation_dest(cfg, wt, sid, wire)
         if dest is None:
-            raise _Refused("a file name from the other device was refused")
+            raise _Refused("a file name from the other computer was refused")
         got = have.get(wire)
         if (
             not isinstance(sha, str)
@@ -1943,7 +1943,7 @@ NO_SIGNAL = "this agent can't show it resumed the conversation before its first 
 #: out (``placement_handoff.status_of``): a good copy is not rolled back for
 #: the proof's sake.
 OUT_OF_TIME = (
-    "the device it came from could not wait longer for its agent here to "
+    "the computer it came from could not wait longer for its agent here to "
     "show it had resumed the conversation"
 )
 #: What the sender's move says meanwhile.

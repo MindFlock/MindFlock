@@ -1851,7 +1851,7 @@ function PaneArrivingStrip({ inst }: { inst: Instance }) {
   const [busy, setBusy] = useState(false);
   const a = arrivingLine(inst);
   if (!a) return null;
-  const from = inst.handoff?.from || "the other device";
+  const from = inst.handoff?.from || "the other computer";
   return (
     <div className="pv-strip is-verifying pane-arriving" role="group" aria-label="Arriving" data-no-drag onMouseDown={(e) => e.stopPropagation()}>
       <div className="pv-row">

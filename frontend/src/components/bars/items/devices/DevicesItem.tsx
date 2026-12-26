@@ -76,7 +76,7 @@ function DevicesPopover({ anchor, onThisComputer, onClose }: { anchor: HTMLEleme
   });
   const rows = computerRows(resp, reading, placement.isError ? null : placement.data);
   return (
-    <Popover title="Devices" anchor={{ el: anchor }} side="top" align="end" width={340} footer={devicesFooter(onThisComputer)} onClose={onClose}>
+    <Popover title="Computers" anchor={{ el: anchor }} side="top" align="end" width={340} footer={devicesFooter(onThisComputer)} onClose={onClose}>
       <DevicesPopoverBody rows={rows} />
     </Popover>
   );
@@ -98,7 +98,7 @@ export function DevicesPopoverBody({ rows }: { rows: ComputerRow[] }) {
           {r.memory ? <div className="mf-devices-line">{r.memory}</div> : null}
           {r.cpu ? <div className="mf-devices-line">{r.cpu}</div> : null}
           {r.takes !== null && (
-            <div className="mf-devices-takes" title={(r.takesWhy ? r.takesWhy + ". " : "") + "Changed in Settings › Your devices."}>
+            <div className="mf-devices-takes" title={(r.takesWhy ? r.takesWhy + ". " : "") + "Changed in Settings › Your computers."}>
               <span>{TAKES_LABEL}</span>
               <Switch checked={r.takes} onChange={() => {}} disabled label={TAKES_LABEL + ": " + r.name} />
             </div>

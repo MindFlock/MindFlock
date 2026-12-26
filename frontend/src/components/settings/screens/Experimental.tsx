@@ -24,7 +24,10 @@
  *   own-ext        backend/web/addons discover_extensions (after a restart)
  *   shell-hooks    backend/web/core/events run_shell_hooks
  *   placement      the New dialog's fit scores, Your computers' device reports
- *   wait-run       routes picked on the Canvas and in a tile (T-184 wires it)
+ *   wait-run       backend flights.picked_start_on: a route picked on the
+ *                  Canvas, in a tile's switch popover or in the selection bar
+ *                  (`start_on: "picked"`) waits ready for Run instead of
+ *                  starting at once; New's own route always starts at once
  *   loops          a session's Queue tab: Loop and "every N min"
  *   engine         the Engine tuning card below
  *   own-window     lib/popout viewPopoutSupported: the Canvas and Needs you

@@ -116,7 +116,7 @@ describe("settings screens", () => {
     const nav = src("components/settings/SettingsNav.tsx");
     expect(nav).toContain('className="set-nav-group"');
     expect(nav).toContain("SETTINGS_GROUPS.map((g) => {");
-    expect(squash(DIALOG)).toContain('{ id: "devices", label: "Devices & people" },');
+    expect(squash(DIALOG)).toContain('{ id: "devices", label: "Computers & people" },');
     expect(src("components/settings/SettingsDialog.css")).toContain(".set-nav-group {");
   });
 

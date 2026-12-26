@@ -825,7 +825,8 @@ identity: the scanners read its transcripts across every config root, including
 each account profile's dir. On top of that, **each Claude account gets its own
 rolling day/week/month/year totals** — the usage ledger attributes every
 transcript to the root it lives under — shown in the cost panel's Claude tab
-("By account") and served in `/api/usage` (`providers[].accounts`). OpenRouter
+(Usage history's "Last 24 hours by account") and served in `/api/usage`
+(`providers[].accounts`). OpenRouter
 profiles report account-level spend live from OpenRouter itself via the Test
 button (`/api/settings/test/openrouter`).
 
@@ -876,6 +877,49 @@ runs never renew a login"). The two checks stay separate because they read
 different things: the usage read looks at one account's access token, the
 helper check at the login a `claude` started now would use, and it also
 skips when that expiry can't be read.
+
+### What the screens show
+
+- **The bottom bar's Usage item**, one per agent pool: the logo and 5-hour %
+  of the account in use. That is the account most of that agent's open
+  sessions run on, or else the one a new session would start on. An account
+  with no reading shows `–` and "no numbers yet" in its tooltip, never 0%.
+  When every account is out it reads `all waiting · 3:40 pm`.
+- **The switch flash.** After an automatic switch at a limit the item shows
+  `⇄ Work` for 10 seconds. Its tooltip reads "4 sessions continued on Work ·
+  Personal back 3:40 pm". No toast. The item learns of a switch from the
+  `session.account_switched` event, and after a reload from `switches` in
+  `GET /api/usage`: the last day's switches that went ahead, one entry per
+  batch, newest first (`limit_switch.recent`). The journal keeps only each
+  session's newest switch, so a session switched twice shows its last one.
+- **The Usage popover** tags each account: *in use · N*, *next* (where a new
+  session starts), *kept for you*, *out until 3:40 pm* or *needs sign-in*.
+  Its **Today** lists the day's switches ("11:02 · 4 sessions continued on
+  Work"). The per-account cost table is in Usage history.
+- **The tile's `@Work` chip.** After a switch its menu reads "Continued on
+  Work at 11:02 · Personal back 3:40 pm". It offers **Move back to Personal**,
+  greyed with the time until Personal resets, then pressable; that move takes
+  the conversation along (`keep_thread`). Moving back at the reset by itself
+  is not built. A choice the server can't record (503 `busy`) or a session
+  mid-move or mid-switch reopens the menu with the server's sentence.
+- **The all-out banner** above the sessions, when every account of an agent
+  in rotation is out (an account with no reading counts as having room). It
+  is calm and neutral, with a muted clock: "Every Claude account is at its
+  limit: Personal, Work and Spare. 4 sessions wait and carry on by themselves
+  at 3:40 pm, when Personal resets." Then the reason that applies: only one
+  account, the others left out of rotation, one needs signing in again.
+  **Move api-auth and flaky-ci to Codex…** shows only when the pool's
+  `all_out` is `offer` and Codex has room by its own reading. It opens a
+  choice of sessions and never runs by itself. Each chosen session is paused,
+  and a Codex session starts in its folder from a summary of its
+  conversation.
+- **Settings › Accounts & limits** shows *When an account hits its limit*
+  (Switch and continue · Ask me · Wait for reset), saying "Not chosen yet"
+  while `on_limit_default` is true, and *When every account is out* (Wait ·
+  Offer Codex). An account's line is its plan and sign-in, never the e-mail
+  address the agent wrote.
+- **On the phone**, a move refused because the session is switching accounts
+  waits, shows the server's sentence and tries again at the next pause.
 
 ### What Ideas, scheduled runs and the work box read
 
@@ -993,6 +1037,6 @@ login.
   session reads as **Not signed in**, the same as the Setup probe's reading,
   once the session row carries `turn_failure`.
 - **Per-account plan usage** (5-hour and week, per pooled account) is served
-  in `/api/usage`'s `pools`; see "Usage per account" above. The Usage popover
-  that shows it is a separate piece of work. The plan-usage pill and the
-  queue's meter check still read the server's own login.
+  in `/api/usage`'s `pools`; see "Usage per account" above. The Usage item
+  and popover show it (see "What the screens show"). The queue's meter check
+  still reads the server's own login.

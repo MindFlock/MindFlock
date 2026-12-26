@@ -11,7 +11,9 @@
  *   Starts by itself               every schedule that is on, every saved
  *                                  route a webhook or a watched branch
  *                                  starts, the ticket pipeline's Auto-start,
- *                                  Ideas while it starts them. Stop.
+ *                                  Ideas while it starts them, each with
+ *                                  what a run costs when runs were measured
+ *                                  (nothing when not). Stop.
  *   Helpers still running          reviewers and verifiers MindFlock started
  *                                  for a stop, with why. Close.
  *
@@ -69,6 +71,11 @@ export type UnattendedRow = {
   what: string;
   next: string;
   sends_out: boolean;
+  /** What one run costs, on a schedule or a self-starting route: "about 3%
+   * of a 5-hour window per run", only from runs the server measured
+   * (core.job_usage); "" (older servers: absent) when nothing was measured,
+   * and then nothing is shown. */
+  cost?: string;
   /** The button's word: End route · Pause · Stop · Close. */
   stop: string;
   can_start: boolean;
@@ -282,6 +289,7 @@ function PlainRow({ row }: { row: UnattendedRow }) {
         <span className="rbi-what">
           {sub && <span className="rbi-sub">{sub}</span>}
           <span className="rbi-line">{line}</span>
+          {row.group === "starts" && row.cost ? <span className="rbi-cost">{row.cost}</span> : null}
           {!stopped && <NextLine row={row} />}
         </span>
         {stopped ? (

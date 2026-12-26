@@ -579,7 +579,7 @@ def test_devices_three_states(quiet):
     r = connections._devices_connection()
     assert (r["id"], r["kind"], r["status"]) == ("devices", "devices", "off")
     assert r["action"] == {
-        "label": "Add a device",
+        "label": "Add a computer",
         "kind": "screen",
         "target": "devices",
     }

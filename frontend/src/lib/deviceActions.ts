@@ -94,8 +94,8 @@ export async function approveJoinRequest(r: { id: string; via?: string; code?: s
       json: { via: r.via || "", code: r.code || "" },
     });
     toast(
-      (r.host || "The device") +
-        " is joining your devices" +
+      (r.host || "The computer") +
+        " is joining your computers" +
         (res?.sync_error ? " — but settings sync didn't start here: " + res.sync_error : ""),
       { duration: 6000 }
     );

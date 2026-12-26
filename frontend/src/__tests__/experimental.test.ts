@@ -191,7 +191,8 @@ describe("each switch is read where its feature lives", () => {
 
   it("placement details: New's fit scores and Your computers' reports", () => {
     expect(code("components/dialogs/NewSessionDialog.tsx")).toContain('const placementDetails = useExperiment("placement");');
-    expect(code("components/settings/screens/DevicesPlacement.tsx")).toMatch(/\{placementDetails && \(\s*<>\s*<ul className="devices-list placement-cards" id="placement-cards">/);
+    // The whole card is Placement details (T-110 put the rest in "When this computer runs short").
+    expect(code("components/settings/screens/DevicesPlacement.tsx")).toContain("if (!placementDetails || !devs || !cfg) return null;");
   });
 
   it("logs as a pane, joint tasks, people blocks, other ways to trust", () => {

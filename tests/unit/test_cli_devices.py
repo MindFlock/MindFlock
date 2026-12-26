@@ -254,13 +254,13 @@ class TestList:
     def test_bare_devices_is_list(self, srv, capsys):
         assert cli.main(["devices"]) == 0
         assert srv.sent("GET") == [("/api/fleet", None)]
-        assert "Your devices (3):" in capsys.readouterr().out
+        assert "Your computers (3):" in capsys.readouterr().out
 
     def test_members_marked(self, srv, capsys):
         cli.main(["devices", "list"])
         out = capsys.readouterr().out
         lines = out.splitlines()
-        me = next(l for l in lines if "Laptop" in l and "this device" in l)
+        me = next(l for l in lines if "Laptop" in l and "this computer" in l)
         assert me.strip().startswith("✓")
         mini = next(l for l in lines if "Mac-Mini" in l)
         assert mini.strip().startswith("✓") and "reachable" in mini
@@ -337,9 +337,9 @@ class TestList:
         )
         assert cli.main(["devices"]) == 0
         out = capsys.readouterr().out
-        assert "isn't joined with your other devices" in out
+        assert "isn't joined with your other computers" in out
         assert "mindflock devices add" in out
-        assert "Your devices (" not in out
+        assert "Your computers (" not in out
 
     def test_json_dumps_the_payload(self, srv, capsys):
         assert cli.main(["devices", "list", "--json"]) == 0
@@ -374,7 +374,7 @@ class TestAdd:
     def test_add_paired_resolves_host_to_device_key(self, srv, capsys):
         assert cli.main(["devices", "add", "work-PC", "-y"]) == 0
         assert srv.sent("POST") == [("/api/fleet/add-paired", {"device": "work-pc"})]
-        assert "added Work-PC to your devices" in capsys.readouterr().out
+        assert "added Work-PC to your computers" in capsys.readouterr().out
 
     def test_add_paired_unknown_name_passed_through(self, srv):
         # The server owns the "no such device" answer.
@@ -431,7 +431,7 @@ class TestAdd:
         srv = FakeServer(monkeypatch, st)
         assert cli.main(["devices", "add", "mac-mini", "-y"]) == 1
         assert srv.sent("POST") == []
-        assert "Mac-Mini is already one of your devices" in capsys.readouterr().err
+        assert "Mac-Mini is already one of your computers" in capsys.readouterr().err
 
 
 # --------------------------------------------------------------------------- #
@@ -468,7 +468,7 @@ class TestJoinWithCode:
         srv = FakeServer(monkeypatch, st)
         assert cli.main(["devices", "join", "-y", "Work-PC", "ABCD-EFGH"]) == 1
         assert srv.sent("POST") == []
-        assert "names 2 devices" in capsys.readouterr().err
+        assert "names 2 computers" in capsys.readouterr().err
 
     def test_error_state_exits_one_with_message(self, srv, capsys):
         srv.posts["/api/fleet/join"] = {
@@ -621,7 +621,7 @@ class TestAnswerRequests:
         srv = FakeServer(monkeypatch, _status(requests=[]))
         assert cli.main(["devices", "deny", "desktop"]) == 1
         assert srv.sent("POST") == []
-        assert "no device is asking to join" in capsys.readouterr().err
+        assert "no computer is asking to join" in capsys.readouterr().err
 
     def test_unknown_needle_lists_who_is_waiting(self, srv, capsys):
         assert cli.main(["devices", "approve", "nas", "--yes"]) == 1
@@ -649,7 +649,7 @@ class TestRemoveLeave:
         assert (
             "If Mac-Mini was lost or stolen, also remove it from your tailnet in "
             "the Tailscale admin console — that cuts it off everywhere at once, "
-            "even from devices that are offline now." in out
+            "even from computers that are offline now." in out
         )
         assert err == ""
 
@@ -678,12 +678,12 @@ class TestRemoveLeave:
         seen = _inputs(monkeypatch, "y")
         srv.posts["/api/fleet/members/laptop/remove"] = {"left": True}
         assert cli.main(["devices", "remove", "Laptop"]) == 0
-        assert seen[0].startswith("Take this computer out of your devices?")
+        assert seen[0].startswith("Take this computer out of your computers?")
         assert "new shared key" not in seen[0]
-        assert "doesn't change your devices' shared key" in seen[0]
+        assert "doesn't change your computers' shared key" in seen[0]
         assert srv.sent("POST") == [("/api/fleet/members/laptop/remove", None)]
         out = capsys.readouterr().out
-        assert "left your devices" in out
+        assert "left your computers" in out
         assert "removed" not in out
 
     def test_remove_answer_left_true_reports_a_leave(self, monkeypatch, capsys):
@@ -695,7 +695,7 @@ class TestRemoveLeave:
         srv.posts["/api/fleet/members/laptop/remove"] = {"left": True}
         assert cli.main(["devices", "remove", "laptop", "-y"]) == 0
         out = capsys.readouterr().out
-        assert "left your devices" in out and "removed laptop" not in out
+        assert "left your computers" in out and "removed laptop" not in out
 
     def test_remove_asks_first(self, srv, monkeypatch, capsys):
         seen = _inputs(monkeypatch, "n")
@@ -707,7 +707,7 @@ class TestRemoveLeave:
         assert cli.main(["devices", "remove", "nas", "--yes"]) == 1
         assert srv.sent("POST") == []
         err = capsys.readouterr().err
-        assert "isn't one of your devices" in err and "mac-mini" in err
+        assert "isn't one of your computers" in err and "mac-mini" in err
 
     def test_leave(self, srv, capsys):
         assert cli.main(["devices", "leave", "--yes"]) == 0
@@ -929,15 +929,15 @@ class TestAutomationShown:
         mini = next(l for l in out.splitlines() if "Mac-Mini" in l)
         assert "runs PR review & issues" in mini
         assert sum("runs PR review & issues" in l for l in out.splitlines()) == 1
-        assert "! " not in out.split("Your devices")[1].split("Code ")[0]
+        assert "! " not in out.split("Your computers")[1].split("Code ")[0]
 
     def test_none_running_warns(self, monkeypatch, capsys):
         FakeServer(monkeypatch, self._st(False, False, False))
         cli.main(["devices"])
         out = capsys.readouterr().out
-        assert "none of your devices runs PR review" in out
+        assert "none of your computers runs PR review" in out
         # There's no "on" switch any more: the runner is moved with Run here.
-        assert "choose Run here (Settings → Your devices)" in out
+        assert "choose Run here (Settings → Your computers)" in out
         assert "turn it on" not in out
 
     def test_several_running_warns(self, monkeypatch, capsys):
@@ -946,7 +946,7 @@ class TestAutomationShown:
         out = capsys.readouterr().out
         assert "Laptop, Mac-Mini all run PR review" in out
         # ...and no "off" switch: point at Run here on the one to keep.
-        assert "choose Run here (Settings → Your devices)" in out
+        assert "choose Run here (Settings → Your computers)" in out
         assert "turn it off" not in out
 
     def test_old_server_without_the_field_says_nothing(self, srv, capsys):
@@ -962,7 +962,7 @@ class TestAutomationShown:
         FakeServer(monkeypatch, self._st(None, True, False))
         cli.main(["devices"])
         out = capsys.readouterr().out
-        assert "none of your devices" not in out and "all run" not in out
+        assert "none of your computers" not in out and "all run" not in out
 
 
 # --------------------------------------------------------------------------- #

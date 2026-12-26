@@ -157,11 +157,33 @@ When the computer answers again, the app says "Sending your held message to
 message to <computer>." Text held for more than an hour asks "Still send
 this?" first.
 
-`POST /api/dispatch` takes no request id, so "once" is kept this way:
+"Once" is kept by the computer when it can, by the app when it can't. Before
+sending, the app lists the computer's Dispatch messages (`GET /api/dispatch`).
 
-1. Before sending, the app lists the computer's Dispatch messages
-   (`GET /api/dispatch`) and writes the ids it saw to the held file, with the
-   text marked as being sent.
+**A computer that says `request_ids: true`** (docs/web-api.md,
+`POST /api/dispatch`): each held text has its own random id, made when it
+was held and kept in the held file with it. The app writes "being sent" to
+the file, then sends the text with that id as `request_id`. If the answer is
+lost (the app is killed, the network drops), the next time the computer
+answers the app simply sends the same request again. The computer remembers
+the id: a repeat is answered with what the first send became
+(`replayed: true`) and nothing is sent twice, so the app says "Your held
+message had already reached <computer>. It was not sent again."
+
+What can still go wrong with request ids, said plainly:
+
+- The computer remembers its last 500 request ids. If more than 500 other
+  messages carrying ids reached it between the lost answer and the repeat,
+  the repeat is taken as new and sent again.
+- If, at the repeat, the computer no longer says `request_ids: true` (its
+  MindFlock was replaced by an older one), the app doesn't guess: it asks
+  "This may already have been sent. Send it again?"
+
+**A computer that doesn't say it** (an older MindFlock) gets no request id,
+and the app keeps "once" itself:
+
+1. Before sending, the app writes the ids of the messages it listed to the
+   held file, with the text marked as being sent.
 2. It sends. A good answer gives the new message's id, which the app keeps
    and the held text is gone.
 3. If the app is killed, or the answer is lost, between the send and the
@@ -170,7 +192,7 @@ this?" first.
    one the app already counted means it was sent: nothing is sent again.
    If there is no such message, it wasn't sent, and it goes once.
 
-What can still go wrong, said plainly:
+What can still go wrong that way:
 
 - If, in that window, someone sends the **same text** from another device,
   the app counts that message as its own and doesn't send its copy.
@@ -181,11 +203,86 @@ What can still go wrong, said plainly:
 - If the list was cleared after the message landed and there were no
   messages before it, the app can't see that it was sent, and sends it
   again.
-- A computer whose MindFlock has no Dispatch keeps the text held, and says
-  so.
+
+Either way, a computer whose MindFlock has no Dispatch keeps the text held,
+and says so.
 
 A computer that refuses the text (too long, this iPhone may only answer)
 says why, and the held text stays until you discard it.
+
+## Widgets
+
+Home Screen: **Need you** (small: the count, the question on top, and when
+the number is from) and **Your flock** (medium: incoming › on routes › need
+you, usage, and any other computer that is off). Lock Screen: the count in a
+circle, and a line above the clock ("3 need you · 2:14 pm"). They show the
+computer the app shows, and a tap opens Needs you.
+
+Every number says when it is from. After 5 minutes it turns grey with a
+clock beside the time, so an old number is never taken for now; a number
+the computer didn't send shows **–**, never 0. The app refreshes them each
+time it talks to the computer; a notification moves the count as it arrives,
+so the widget matches the page within one push.
+
+## Following a session (Live Activity)
+
+On a session's page, ⋯ › **Follow on the Lock Screen** shows it on the Lock
+Screen and in the Dynamic Island: its step ("Step 3 of 5 · Run the tests"),
+the dots of its route, and, when it needs you, its question. One session at a
+time: following another replaces it. Swipe it away on the Lock Screen to
+stop; the computer stops too.
+It needs iOS 17.2 or later, Live Activities allowed for MindFlock (Settings ›
+MindFlock), and notifications set up with that computer; otherwise the page
+doesn't offer it.
+
+## Sharing to Dispatch
+
+In Safari (or any app), Share › **MindFlock** sends a link or text to
+Dispatch. The sheet says where it goes (**To: Dispatch on ethan-laptop**, or
+a choice when several computers are connected), shows what goes, and takes
+an optional line of your own. Nothing is sent until you press **Send to
+Dispatch**. Pictures and files are left out, and the sheet says so.
+
+If the answer is lost on the way, **Send again** is safe with a current
+MindFlock: the computer takes the same thought once. With an older one the
+sheet says to look at Dispatch on the computer instead.
+
+## Siri and Shortcuts
+
+- **"Tell my agents with MindFlock"**: asks what to say, then asks *Send …
+  to Dispatch on ethan-laptop?* before it sends.
+- **"What needs me in MindFlock"**: the count, and the question on top if
+  your Lock Screen setting allows it. When the computer can't be reached, it
+  says the last count and when it was from.
+- **"Open a session in MindFlock"**: opens that session's page. Nothing is
+  sent.
+
+They act on the computer the app shows. Computers › **Lock Screen and Siri**
+lists them.
+
+## Dictation
+
+The Dispatch mic uses the iPhone's own speech recognition, **on the device**:
+nothing you say leaves the iPhone for it. Where your language has no
+on-device recognition, the page uses its own. iOS asks for the microphone and
+speech recognition the first time.
+
+## Links
+
+`mindflock://session/<name>`, `mindflock://needs-you`,
+`mindflock://dispatch?text=…` and `mindflock://computers` open the app at
+that place (after Face ID when it is locked). A link never answers, sends or
+connects by itself: a Dispatch link only fills the box, and a pairing link
+asks first. The full list is in [ios-bridge.md](ios-bridge.md#links-mindflock).
+
+## The Lock Screen setting
+
+Computers › **Lock Screen and Siri** › *Session and headline* (the default)
+or *Only "A session needs you"*. It covers the widgets, the Live Activity,
+notifications and Siri's answer. iOS's **Show Previews** (Settings ›
+Notifications › MindFlock) counts too, and the stricter wins: *Never* hides
+names and headlines like the minimal choice; *When Unlocked* hides them while
+the iPhone is locked.
 
 ## Face ID
 
@@ -246,3 +343,7 @@ load, and neither the demo nor the last-seen view opens a page.
 | <computer> isn't reachable over https yet | Turn on Make reachable on the computer (Settings, Your computers). |
 | This iPhone was signed out of <computer> from the computer | Someone signed it out in the computer's Settings › Your phone. Scan its code to connect again. |
 | Notifications are off for this computer | The code was pasted or opened as a link, or the computer's MindFlock is older. Update it, then scan the code in the app. |
+| A widget shows **–** | The computer didn't send that number, or this iPhone hasn't reached it yet. Open MindFlock. |
+| A widget's number is grey, with a clock | It is from the time shown. Open MindFlock to refresh it. |
+| No Follow on the Lock Screen | It needs iOS 17.2 or later, Live Activities on for MindFlock in Settings, and notifications set up with that computer. |
+| No word back from <computer> (sharing) | **Send again** is safe: the computer takes it once. With an older MindFlock, look at Dispatch on the computer first. |

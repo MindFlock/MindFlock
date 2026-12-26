@@ -205,7 +205,7 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   if ((inst as { moving?: boolean }).moving)
     return make("st-waiting", "Moving the session…", { word: "Moving", tip: ss.hint || "", body: "moving" });
   if (inst.handoff?.receiving) {
-    const from = clean(inst.handoff.from) || "another device";
+    const from = clean(inst.handoff.from) || "another computer";
     return make("st-waiting", "Moving here from " + from + "…", { word: "Moving", body: "moving" });
   }
   if (inst.sleeping)

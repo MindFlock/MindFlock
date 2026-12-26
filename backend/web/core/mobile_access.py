@@ -266,7 +266,7 @@ def _mobile_banner(*, for_log: bool = False) -> str:
         # The fleet-wide link: the same URL whichever device is up, so it's
         # the only one worth a QR. Works in local mode too (tailscale serve
         # fronts 127.0.0.1).
-        lines.append("  │  Shared:     %s   (any of your devices)" % shared)
+        lines.append("  │  Shared:     %s   (any of your computers)" % shared)
         lines.append("  └────────────────────────────────────────────────────────")
         return "\n".join(lines + _banner_signin(srv, shared, for_log, shared=True))
     name, ip = srv._tailscale_info()
@@ -455,7 +455,7 @@ def _mobile_info(
             note = "Local mode — turn on tailscale mode for phone access."
     else:
         name, ip = srv._tailscale_info()
-        own = "This device" if shared_url else "Tailscale"
+        own = "This computer" if shared_url else "Tailscale"
         if name and srv._tailscale_serves_port(port):
             dev_url = "https://%s/m" % name
             urls.append({"label": own, "url": dev_url})

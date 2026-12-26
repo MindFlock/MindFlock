@@ -15,6 +15,14 @@ import WebKit
     func webShellFailed(_ error: Error)
     /// A main-frame answer of 401 from the computer showing.
     func webShellUnauthorized()
+    /// `mfshell.follow(session)` / `unfollow()` (T-158): replies for the page.
+    func webShellFollow(_ session: String) async -> [String: Any]
+    func webShellUnfollow() async -> [String: Any]
+    /// `mfshell.shareIn.take()`: what waits for the Dispatch box, once.
+    func webShellTakeShared() -> [String: Any]
+    /// `mfshell.speech.start` / `stop`: on-device dictation, words as events.
+    func webShellSpeechStart(lang: String?) async -> [String: Any]
+    func webShellSpeechStop() -> [String: Any]
 }
 
 /// The one web view: the computer's own `/m` page, edge to edge.
@@ -185,8 +193,16 @@ import WebKit
         case .openComputers:
             host?.webShellOpenComputers()
             return ["ok": true]
-        case .speechStart, .speechStop, .shareInTake, .follow, .unfollow:
-            return ["ok": false, "error": Bridge.Refusal.unsupported.rawValue]
+        case .follow(let session):
+            return await host?.webShellFollow(session) ?? ["ok": false, "error": Bridge.Refusal.unsupported.rawValue]
+        case .unfollow:
+            return await host?.webShellUnfollow() ?? ["ok": false, "error": Bridge.Refusal.unsupported.rawValue]
+        case .shareInTake:
+            return host?.webShellTakeShared() ?? ["ok": true, "items": []]
+        case .speechStart(let lang):
+            return await host?.webShellSpeechStart(lang: lang) ?? ["ok": false, "error": Bridge.Refusal.unsupported.rawValue]
+        case .speechStop:
+            return host?.webShellSpeechStop() ?? ["ok": true]
         }
     }
 

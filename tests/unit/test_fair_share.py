@@ -938,7 +938,7 @@ def test_a_waiting_ticket_start_stands_down_when_placed(monkeypatch):
 
     monkeypatch.setattr(g, "waiting", lambda title: None)
     monkeypatch.setattr(g, "last_outcome", lambda title: {"error": "placed"})
-    with pytest.raises(RuntimeError, match="another device"):
+    with pytest.raises(RuntimeError, match="another computer"):
         asyncio.run(ts._await_turn("a", threading.Event()))
     assert ts._gate_cancelled("a")  # not kept as a failure here
 

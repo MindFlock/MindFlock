@@ -2,7 +2,7 @@
  * the sidebar foot where a person asks how MindFlock works and gets a short
  * answer from its docs (POST /api/help/ask, backend core/help_ask.py), zero
  * to three "Show me" pointers from the place registry (lib/helpPlaces), or
- * both. Opened from ? Help's first row and the palette; never for a guest.
+ * both. Opened from the palette; never for a guest.
  *
  * This module is only the open/closed state, so the Help menu and the
  * palette can open the pop-up without importing it (and its stylesheets,

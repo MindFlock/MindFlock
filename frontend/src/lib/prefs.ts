@@ -451,7 +451,7 @@ export function noteRefused(fields: PrefField[], resOrErr: unknown = null): void
   const why = refusalReason(resOrErr);
   onRefused(
     fresh,
-    "Your " + what + " are kept in this browser only — this device didn't save them" +
+    "Your " + what + " are kept in this browser only — this computer didn't save them" +
       (why ? ": " + why : ".")
   );
 }

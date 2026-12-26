@@ -616,7 +616,7 @@ export function NotificationsBell() {
   /** What a row is called: its session, or the place it is about. */
   const rowName = (n: Notif): string =>
     n.device && !n.session
-      ? "Devices"
+      ? "Computers"
       : n.peer && !n.session
       ? "People"
       : n.settings && !n.session

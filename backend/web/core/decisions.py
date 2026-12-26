@@ -433,7 +433,7 @@ def _details(
         if fl and fl.get("plan_name"):
             lines.append("Route: " + str(fl["plan_name"]))
         if row.get("device"):
-            lines.append("Device: " + str(row["device"]))
+            lines.append("Computer: " + str(row["device"]))
         run = row.get("run") if isinstance(row.get("run"), dict) else None
         if run and run.get("name"):
             lines.append("Team run: " + str(run["name"]))
@@ -835,12 +835,12 @@ def _ship_card(ctx: _Ctx, w: dict) -> dict:
 
 #: A team run's waiting kinds → (Yes label, its effect, the waiting action).
 _TEAM_YES = {
-    "stuck": ("Retry", "Starts this piece again on its branch", "retry"),
-    "blocked": ("Retry", "Starts this piece again on its branch", "retry"),
-    "ship_halted": ("Retry", "Tries shipping this piece again", "retry"),
-    "restart": ("Retry", "Starts this piece again on its branch", "retry"),
-    "failed": ("Retry", "Starts this piece again on its branch", "retry"),
-    "conflict": ("Retry", "Tries the merge again", "retry"),
+    "stuck": ("Run it again", "Starts this piece again on its branch", "retry"),
+    "blocked": ("Run it again", "Starts this piece again on its branch", "retry"),
+    "ship_halted": ("Run it again", "Tries shipping this piece again", "retry"),
+    "restart": ("Run it again", "Starts this piece again on its branch", "retry"),
+    "failed": ("Run it again", "Starts this piece again on its branch", "retry"),
+    "conflict": ("Run it again", "Tries the merge again", "retry"),
     "check_failed": (
         "Run the check again",
         "Runs the check on the merged branch",
@@ -951,7 +951,9 @@ def _team_card(ctx: _Ctx, w: dict) -> dict:
         if action == "retry" and rid and task:
             acts["yes"] = [_post(tpath + "/retry", {"fresh": False})]
             acts["retry_fresh"] = [_post(tpath + "/retry", {"fresh": True})]
-            extras.append({"label": "Retry on a fresh branch", "op": "retry_fresh"})
+            extras.append(
+                {"label": "Run it again on a fresh branch", "op": "retry_fresh"}
+            )
         elif action == "retry_check" and rid:
             acts["yes"] = [_post(rpath + "/check")]
         elif action == "cancel_group" and rid:

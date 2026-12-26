@@ -6,7 +6,7 @@ The native shell around the phone page (`/m`). What it does for people:
 
 SwiftUI, iOS 17 and later, iPhone only, Swift 5 language mode. No packages:
 everything is Apple's frameworks (SwiftUI, WebKit, AVFoundation, CryptoKit,
-Security, Network).
+Security, Network, WidgetKit, ActivityKit, AppIntents, Speech).
 
 ## Build and test
 
@@ -77,6 +77,12 @@ sharing group. The entitlements are `Config/MindFlock.entitlements` and
 `Config/NotificationService.entitlements`; the app group id doubles as the
 Keychain access group, so no team prefix is written anywhere.
 
+T-158 adds two more extensions, each needing the same app group and Keychain
+sharing group on its own App ID: `<MF_BUNDLE_ID>.Widgets` (widgets and the
+Live Activity; `Config/Widgets.entitlements`) and `<MF_BUNDLE_ID>.Share` (the
+share sheet; `Config/Share.entitlements`). Live Activities need nothing on
+the App ID; `NSSupportsLiveActivities` is in `Config/Info.plist`.
+
 ## Layout
 
 The project uses Xcode's synchronised folders: **every Swift file under
@@ -93,15 +99,23 @@ files appear.
 | `MindFlock/FirstLaunch/` | T-156 | the notifications screen after the first pairing |
 | `MindFlock/Demo/` | T-156 | the demo flock: in memory, no network |
 | `MindFlock/Notifications/` | T-157 | push registration, the notification service and its actions |
-| `MindFlock/Widgets/`, `Share/`, `Intents/` | T-158 | widgets, share sheet, App Intents |
+| `MindFlock/Widgets/` | T-158 | the app's side of the widgets and the Live Activity: the summary, following a session, the Lock Screen setting |
+| `MindFlock/Share/` | T-158 | text a link left for the Dispatch box (`shareIn`) |
+| `MindFlock/Intents/` | T-158 | Siri and Shortcuts: Tell my agents, What needs me?, Open session |
+| `MindFlock/Speech/` | T-158 | on-device dictation for the Dispatch mic |
 | `MindFlock/Resources/` | — | the asset catalog |
-| `Shared/` | T-157 | compiled into the app and the extension: the Keychain store, push keys, sealed notes, the card's notification and its buttons |
+| `Shared/` | T-157, T-158 | compiled into the app and every extension: the Keychain store, push keys, sealed notes, the card's notification and its buttons, the computers and the pairing call, the summary, the Lock Screen setting, sending to Dispatch |
 | `NotificationService/` | T-157 | the notification service extension: opens a sealed note, else shows "An agent needs you" |
+| `Glance/` | T-158 | compiled into the app and the widget extension: the Live Activity's type and drawing rules, the widget views |
+| `WidgetExtension/` | T-158 | the widget extension: Home and Lock Screen widgets, the Live Activity and Dynamic Island |
+| `ShareExtension/` | T-158 | the share extension: the sheet that sends to Dispatch |
+| `ExtensionAssets/` | T-158 | the extensions' copy of the app's colour sets (kept equal by `test_ios_project.py`) |
 | `Config/` | — | the xcconfig, the Info.plists and the entitlements (outside the synced folders on purpose) |
 
 An app extension (the notification service, widgets, share) is its own
 target with its own folder **outside** `MindFlock/` and its own synchronised
-group, as `NotificationService/` is. Code an extension needs goes in
+group, as `NotificationService/`, `WidgetExtension/` and `ShareExtension/`
+are. Code an extension needs goes in
 `Shared/`, which both targets compile. Keychain items live in the shared
 access group. Builds before T-157 wrote them to the app's own group; those
 builds never shipped, and the first launch after installing counts as a
@@ -114,11 +128,20 @@ arrived but the service extension was never started, so a sealed note
 showed the relay's plain words; the extension is checked by the unit tests
 and needs a real iPhone to see.
 
+The widget views are drawn to PNGs, light and dark, at the default and the
+largest text size, by `GlanceShotTests` when a folder is given:
+`TEST_RUNNER_MF_SHOTS=/tmp/mf-shots xcodebuild test ...
+-only-testing:MindFlockTests/GlanceShotTests`.
+
 ## Keys and secrets
 
 - Each computer's sign-in and notification keys are Keychain items
   (`kSecClassGenericPassword`, `AfterFirstUnlockThisDeviceOnly`, never
   synchronised). The record beside them holds nothing secret.
+- The widgets' summary, the Lock Screen setting, the computer shown and
+  the Live Activities' newest states are small files in the app group
+  (`LockedFile`): counts, names and headlines only, as far as the Lock
+  Screen setting shows them; no sign-in or key.
 - The last-seen summary and held Dispatch text are files in Application
   Support (`ProtectedFile`): written whole, protected until the first unlock,
   excluded from backup, deleted with the computer. No terminal, prompt or

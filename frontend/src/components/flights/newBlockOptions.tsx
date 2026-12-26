@@ -186,12 +186,12 @@ export function MoreOptions({
       </div>
       {devices.length > 0 && !forkedFrom && (
         <div className="fl-fld fl-fld-wide">
-          <span className="fl-fld-label">Device</span>
+          <span className="fl-fld-label">Computer</span>
           <ChipRow
             className="sky-new-device"
-            label="Device"
+            label="Computer"
             value={o.device}
-            options={[{ value: "", label: "This device" }, ...devices.map((d) => ({ value: d.device, label: d.label }))]}
+            options={[{ value: "", label: "This computer" }, ...devices.map((d) => ({ value: d.device, label: d.label }))]}
             onChange={(device) => setOptions((p) => ({ ...p, device, profileId: device ? "" : p.profileId, profileModel: device ? "" : p.profileModel, baseBranch: "", baseRemote: false }))}
           />
         </div>
@@ -205,7 +205,7 @@ export function MoreOptions({
 export function ParentPicker({ choices, value, onPick }: { choices: ParentChoice[]; value: string; onPick(c: ParentChoice): void }) {
   const [q, setQ] = useState("");
   const shown = filterParents(choices, q);
-  if (!choices.length) return <p className="sky-new-note sky-new-parents-none">No sessions running on this device to fork from.</p>;
+  if (!choices.length) return <p className="sky-new-note sky-new-parents-none">No sessions running on this computer to fork from.</p>;
   return (
     <div className="sky-new-parents">
       {choices.length > PARENT_FILTER_AT && (

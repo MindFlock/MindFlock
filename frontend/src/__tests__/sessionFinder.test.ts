@@ -75,7 +75,7 @@ describe("findSessions", () => {
   it("m11: names every row's device once more than one is known — \"This device\" for a session here", () => {
     expect(finderManyDevices(ROWS)).toBe(true);
     expect(finderManyDevices(ROWS.filter((r) => r.here))).toBe(false);
-    expect(finderSub(ROWS[0], true)).toBe("This device · feat/reset-password · Add a password reset flow");
+    expect(finderSub(ROWS[0], true)).toBe("This computer · feat/reset-password · Add a password reset flow");
     expect(finderSub(ROWS[2], true)).toBe("laptop · docs/start · Rewrite the getting-started guide");
     // One device: nothing to tell apart.
     expect(finderSub(ROWS[0], false)).toBe("feat/reset-password · Add a password reset flow");
@@ -111,7 +111,7 @@ describe("opening it", () => {
     const at = src.indexOf('key: "/",');
     const entry = src.slice(at, src.indexOf("},\n  {", at));
     expect(entry).toContain('id: "filter"');
-    expect(entry).toContain('help: ["Navigation", "/", "The top box, to find a session — by name, branch, task or device"]');
+    expect(entry).toContain('help: ["Navigation", "/", "The top box, to find a session — by name, branch, task or computer"]');
     expect(entry).toContain("isEditingTarget(document.activeElement)");
     expect(entry).toContain("!overlayOpen()");
     expect(entry).toContain("run: () => openSessionFinder()");

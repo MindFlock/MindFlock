@@ -1,8 +1,12 @@
-/** The "?" keyboard-shortcut sheet: read-only (SPEC §9.3, T-070). Rows come
- * from the live keymap (lib/keymap KEYMAP help entries + CHORDS, your rebinds
- * included) so the sheet can never drift from the real bindings. Changing a
- * key is Settings › Keyboard's (settings/screens/Keyboard.tsx): "Edit in
- * Settings" opens it, and it edits these same rows (buildSheet). */
+/** The keyboard-shortcut sheet: read-only (SPEC §5.7, §9.3; T-070, T-143).
+ * Ctrl+/ (⌘/) opens it from anywhere, "?" only when no terminal has the
+ * keyboard, and Help › Keyboard shortcuts. Three columns: Anywhere · A card
+ * in Needs you · A session (`sheetColumns`). Rows come from the live keymap
+ * (lib/keymap KEYMAP help entries + CHORDS, your rebinds included) and the
+ * card keys from lib/cardFace's DECK_KEYS_HELP, so the sheet can never drift
+ * from the real bindings. Changing a key is Settings › Keyboard's
+ * (settings/screens/Keyboard.tsx): "Change shortcuts…" opens it, and it
+ * edits these same rows (buildSheet). */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUi } from "../../state/store";
@@ -20,6 +24,7 @@ import {
   subscribeKeymap,
 } from "../../lib/keymap";
 import { shownKey } from "../../lib/platform";
+import { DECK_KEYS_HELP } from "../../lib/cardFace";
 import { Icon } from "../../icons";
 
 export const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
@@ -118,6 +123,39 @@ export function buildSheet(): Array<[string, SheetRow[]]> {
   return order.map((g) => [g, rows[g]]);
 }
 
+/** The sheet's three columns (SPEC §5.7). */
+export const SHEET_COLUMNS = ["Anywhere", "A card in Needs you", "A session"] as const;
+
+/** The keys a Needs you card answers to, as rows, from the one sentence the
+ * card view's own help says (lib/cardFace DECK_KEYS_HELP), and its note
+ * (a Yes that sends work out of this computer is never plain Y). */
+export function cardRows(help: string = DECK_KEYS_HELP): { rows: SheetRow[]; note: string } {
+  const text = help.replace(/^Keys:\s*/, "");
+  const cut = text.indexOf(". ");
+  const list = cut < 0 ? text.replace(/\.$/, "") : text.slice(0, cut);
+  const note = cut < 0 ? "" : text.slice(cut + 2).trim();
+  const rows: SheetRow[] = list.split(" · ").map((part) => {
+    const p = part.trim();
+    const sp = p.indexOf(" ");
+    const key = sp < 0 ? p : p.slice(0, sp);
+    const desc = sp < 0 ? "" : p.slice(sp + 1);
+    return [key, desc.charAt(0).toUpperCase() + desc.slice(1), null];
+  });
+  return { rows, note };
+}
+
+/** The live sheet as the three columns: Navigation, View and Dialogs are
+ * Anywhere; the card keys; Focused session is A session. */
+export function sheetColumns(sheet: Array<[string, SheetRow[]]>, help: string = DECK_KEYS_HELP): Array<{ title: string; rows: SheetRow[]; note?: string }> {
+  const by = Object.fromEntries(sheet);
+  const card = cardRows(help);
+  return [
+    { title: SHEET_COLUMNS[0], rows: [...(by["Navigation"] || []), ...(by["View"] || []), ...(by["Dialogs"] || [])] },
+    { title: SHEET_COLUMNS[1], rows: card.rows, note: card.note },
+    { title: SHEET_COLUMNS[2], rows: by["Focused session"] || [] },
+  ];
+}
+
 export function ShortcutsSheet() {
   const open = useUi((s) => s.openDialog === "shortcuts");
   const closeDialog = useUi((s) => s.closeDialog);
@@ -145,7 +183,7 @@ export function ShortcutsSheet() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, closeDialog]);
 
-  const sheet = useMemo(() => (open ? buildSheet() : []), [open, keymapVersion()]);
+  const sheet = useMemo(() => (open ? sheetColumns(buildSheet()) : []), [open, keymapVersion()]);
   // In a browser tab the browser keeps some keys: lead with what works here,
   // and mark the rest as the desktop app's.
   const inBrowser = !inShell();
@@ -171,7 +209,7 @@ export function ShortcutsSheet() {
               openSettings("keyboard");
             }}
           >
-            Edit in Settings
+            Change shortcuts…
           </button>
           <button
             className="btn btn-ghost btn-sm shortcuts-tour"
@@ -194,7 +232,7 @@ export function ShortcutsSheet() {
           </p>
         )}
         <div className="shortcuts-body">
-          {sheet.map(([group, rows]) => (
+          {sheet.map(({ title: group, rows, note }) => (
             <div className="shortcuts-group" key={group}>
               <h4>{group}</h4>
               {rows
@@ -228,6 +266,7 @@ export function ShortcutsSheet() {
                     </span>
                   </div>
                 ))}
+              {note && <p className="shortcuts-note">{note}</p>}
             </div>
           ))}
         </div>

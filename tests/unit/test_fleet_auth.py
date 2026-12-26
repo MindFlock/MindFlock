@@ -123,7 +123,7 @@ def _clean(monkeypatch):
 
 @pytest.fixture
 def authed(monkeypatch, fleet):
-    """Gate on with a known own token; this device is in a fleet."""
+    """Gate on with a known own token; this computer is in a fleet."""
     monkeypatch.setenv("MINDFLOCK_AUTH_TOKEN", TOKEN)
     monkeypatch.delenv("MINDFLOCK_AUTH", raising=False)
     fleet.join()
@@ -414,7 +414,7 @@ def _not_gated(r) -> bool:
         err = r.json().get("error")
     except ValueError:
         return True
-    return err != "remote control is disabled on this device"
+    return err != "remote control is disabled on this computer"
 
 
 def test_public_join_routes_skip_the_gate(authed):
@@ -441,7 +441,7 @@ def test_public_join_routes_skip_the_remote_control_gate(monkeypatch, fleet):
     # Anything else is still refused.
     r = c.post(_POLL + "/approve", headers=hdr)
     assert r.status_code == 403
-    assert r.json()["error"] == "remote control is disabled on this device"
+    assert r.json()["error"] == "remote control is disabled on this computer"
 
 
 # --------------------------------------------------------------------------- #
@@ -959,12 +959,12 @@ def test_device_join_rule_shape_and_fill():
     rule = next(r for r in notify_addon.NOTIFY_RULES if r["id"] == "device_join")
     assert rule == {
         "id": "device_join",
-        "label": "A computer asks to join your devices",
+        "label": "A computer asks to join your computers",
         "description": "Approve it on this computer within 10 minutes.",
         "event": "device.join_requested",
         "old": None,
         "new": None,
-        "title": "Device wants to join",
+        "title": "Computer wants to join",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 4,

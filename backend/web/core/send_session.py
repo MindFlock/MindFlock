@@ -238,7 +238,7 @@ def _no_remote(title: str, facts: dict) -> Refusal:
         400,
         "no_remote",
         "%s's repository has no %s remote to push to — add one (git remote "
-        "add origin <url>) so the other device can fetch the branch, or send "
+        "add origin <url>) so the other computer can fetch the branch, or send "
         "it as a bundle (via: bundle), then send again" % (title, facts["remote"]),
     )
 
@@ -298,7 +298,7 @@ def push(facts: dict) -> dict:
         raise Refusal(
             502,
             "push_failed",
-            msg.strip() + " — nothing was started on the other device",
+            msg.strip() + " — nothing was started on the other computer",
             detail="\n".join(lines[-4:])[:600],
         )
     return {"pushed": True, "already": False}
@@ -513,16 +513,18 @@ def resolve_device(name: str) -> dict:
     """The linked, answering device called ``name``, or a :class:`Refusal`."""
     want = str(name or "").strip()
     if not want:
-        raise Refusal(400, "no_device", "name the device to send it to (list_devices)")
+        raise Refusal(
+            400, "no_device", "name the computer to send it to (list_devices)"
+        )
     if "::" in want or "/" in want:
-        raise Refusal(400, "no_device", "%r is not a device name" % want)
+        raise Refusal(400, "no_device", "%r is not a computer name" % want)
     hits = _remote.match_devices(want)
     if len(hits) > 1:
         names = [_remote.describe_device(d) for d in hits]
         raise Refusal(
             409,
             "ambiguous_device",
-            "%s matches more than one device — did you mean %s? Name it by "
+            "%s matches more than one computer — did you mean %s? Name it by "
             "its key (in brackets)" % (want, " or ".join(names)),
             candidates=[str(d.get("key") or "") for d in hits],
         )
@@ -533,7 +535,7 @@ def resolve_device(name: str) -> dict:
             _remote.name_key(n) for n in (me.get("key"), me.get("host")) if n
         }:
             raise Refusal(
-                400, "same_device", "%s is this device — pick another one" % want
+                400, "same_device", "%s is this computer — pick another one" % want
             )
         names = _device_names()
         close = difflib.get_close_matches(
@@ -546,8 +548,8 @@ def resolve_device(name: str) -> dict:
         raise Refusal(
             404,
             "no_device",
-            "no device named %s%s%s. A device shows up once MindFlock runs "
-            "there and it is one of your devices (Settings → Your devices); "
+            "no computer named %s%s%s. A computer shows up once MindFlock runs "
+            "there and it is one of your computers (Settings → Your computers); "
             "list_devices names them"
             % (
                 want,
@@ -561,9 +563,9 @@ def resolve_device(name: str) -> dict:
         raise Refusal(
             409,
             "not_linked",
-            "%s is on your tailnet but is not one of your devices — add it in "
-            "Settings → Your devices first; a session's work only goes to your "
-            "own linked devices" % _remote.describe_device(dev),
+            "%s is on your tailnet but is not one of your computers — add it in "
+            "Settings → Your computers first; a session's work only goes to your "
+            "own linked computers" % _remote.describe_device(dev),
         )
     if not dev.get("reachable"):
         raise Refusal(
@@ -576,8 +578,8 @@ def resolve_device(name: str) -> dict:
         raise Refusal(
             409,
             "remote_control_off",
-            "%s does not accept sessions from other devices — turn on Settings → "
-            "Your devices → Advanced → Allow remote control there, then send "
+            "%s does not accept sessions from other computers — turn on Settings → "
+            "Your computers → Advanced → Allow remote control there, then send "
             "again" % key,
         )
     if not _remote.is_connected(dev):
@@ -585,7 +587,7 @@ def resolve_device(name: str) -> dict:
             409,
             "not_connected",
             "%s needs pairing again before it takes sessions from here "
-            "(Settings → Your devices)" % key,
+            "(Settings → Your computers)" % key,
         )
     return dev
 
@@ -615,13 +617,13 @@ def _auth_refusal(key: str, status: int) -> Refusal:
             409,
             "remote_control_off",
             "%s refused: remote control is off there — turn on Settings → Your "
-            "devices → Advanced → Allow remote control on it" % key,
+            "computers → Advanced → Allow remote control on it" % key,
         )
     return Refusal(
         409,
         "not_connected",
-        "%s did not accept this device's credential — pair it again in Settings "
-        "→ Your devices" % key,
+        "%s did not accept this computer's credential — pair it again in Settings "
+        "→ Your computers" % key,
     )
 
 

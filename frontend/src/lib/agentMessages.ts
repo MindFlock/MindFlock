@@ -116,10 +116,10 @@ export function lineageMark(
       title:
         (agent
           ? "Started by the agent in “" + origin.session + "” on " + origin.device_name +
-            " (another of your devices) — the session name is as that device reported it. " +
+            " (another of your computers) — the session name is as that computer reported it. " +
             "It reports back there and closes itself once it is done."
-          : "Started by you from " + origin.device_name + " (another of your devices).") +
-        (origin.verified ? "" : "\nThe device was not identified by its tailnet address: it only said so."),
+          : "Started by you from " + origin.device_name + " (another of your computers).") +
+        (origin.verified ? "" : "\nThe computer was not identified by its tailnet address: it only said so."),
       spawned: agent,
     };
   }

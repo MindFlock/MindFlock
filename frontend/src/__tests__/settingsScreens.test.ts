@@ -115,7 +115,7 @@ describe("legacy screen keys route to the renamed screens", () => {
 describe("the nav and the palette use the new names", () => {
   it("nav labels", () => {
     const byKey = Object.fromEntries(LIVE.map((s) => [s.key, s.label]));
-    expect(byKey.devices).toBe("Your devices");
+    expect(byKey.devices).toBe("Your computers");
     expect(byKey.mobile).toBe("Your phone");
     expect(byKey.peer).toBe("People");
     expect(byKey.security).toBe("Access & security");
@@ -129,7 +129,7 @@ describe("the nav and the palette use the new names", () => {
     expect(group("mobile")).toBe("devices");
     expect(group("peer")).toBe("devices");
     expect(group("security")).toBe("devices");
-    expect(NAV).toContain('{ id: "devices", label: "Devices & people" }');
+    expect(NAV).toContain('{ id: "devices", label: "Computers & people" }');
   });
 
   it("Voice is one of You's sections, and no screen carries a mode flag", () => {
@@ -150,7 +150,7 @@ describe("the nav and the palette use the new names", () => {
   });
 
   it("palette entries", () => {
-    expect(PALETTE).toMatch(/label: "Your devices"[\s\S]{0,200}openSettings\("devices"\)/);
+    expect(PALETTE).toMatch(/label: "Your computers"[\s\S]{0,200}openSettings\("devices"\)/);
     expect(PALETTE).toMatch(/label: "Your phone"[\s\S]{0,200}openSettings\("mobile"\)/);
     expect(PALETTE).toMatch(/label: "People…"[\s\S]{0,200}openSettings\("peer"\)/);
     expect(PALETTE).not.toContain("Work with someone");

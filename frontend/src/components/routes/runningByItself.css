@@ -56,6 +56,17 @@
   font-size: var(--fs-sm);
 }
 
+/* What a run costs (a "Starts by itself" row, when runs were measured):
+ * after the when, a dot before it, never coloured. */
+.rbi-cost {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.rbi-cost::before {
+  content: "· ";
+}
+
 .rbi-next {
   flex: none;
   color: var(--muted);

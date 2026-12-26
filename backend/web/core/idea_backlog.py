@@ -770,7 +770,7 @@ def plan_tick(
     if not ready:
         return None, "Waiting: the last start failed; it tries again in a while."
     if not here:
-        where = elsewhere or "your other device"
+        where = elsewhere or "your other computer"
         return None, "Waiting: ideas are started on %s." % where
     if running >= s["max_running"]:
         return None, "Waiting: %d idea%s already running (max %d)." % (

@@ -51,7 +51,7 @@ Installed via ``[project.scripts]``::
     mindflock peer share LINK REPO [--branch B] [--program P]   # share ONE folder
     mindflock peer export LINK TARGET_REPO peer/BRANCH          # bring work home
 
-    mindflock devices             # your devices (settings follow you between them)
+    mindflock devices             # your computers (settings follow you between them)
     mindflock devices add         # …one-time code for a new computer
     mindflock devices join DEV [CODE]  # …join DEV's group (no code = ask, wait for approval)
     mindflock devices cancel      # …stop asking to join
@@ -481,24 +481,24 @@ def _build_parser() -> argparse.ArgumentParser:
     send_ = sub.add_parser(
         "send",
         parents=[server_opts],
-        help="send a session to another of your devices (push, start it there)",
-        description="Carry a session's work to another of your devices: push "
-        "its branch (never a force), start a session on DEVICE on that same "
+        help="send a session to another of your computers (push, start it there)",
+        description="Carry a session's work to another of your computers: push "
+        "its branch (never a force), start a session on COMPUTER on that same "
         "branch in its checkout of the repo, and give it a brief as its first "
         "prompt (what the session was for, its commits, its last reply, your "
         "--note). Only git and the brief travel — no logins, no chat history. "
         "Uncommitted changes are refused: commit first. TITLE may be any "
-        "unambiguous prefix; DEVICE is a name `mindflock devices` lists (its "
+        "unambiguous prefix; COMPUTER is a name `mindflock devices` lists (its "
         "host name or its key; case and punctuation don't matter).",
     )
     send_.add_argument("title", metavar="TITLE")
-    send_.add_argument("device", metavar="DEVICE")
+    send_.add_argument("device", metavar="COMPUTER")
     send_.add_argument("--note", default="", help="what the session should do there")
     send_.add_argument(
         "--via",
         choices=("auto", "git", "bundle"),
         default="auto",
-        help="auto (default): push when DEVICE has a checkout of the repo, "
+        help="auto (default): push when COMPUTER has a checkout of the repo, "
         "else carry the branch as a git bundle; git / bundle force one",
     )
     send_.add_argument(
@@ -514,17 +514,17 @@ def _build_parser() -> argparse.ArgumentParser:
     sendf_ = sub.add_parser(
         "send-files",
         parents=[server_opts],
-        help="send files or folders to another of your devices' inbox",
+        help="send files or folders to another of your computers' inbox",
         description="Send files or folders from a session's worktree to "
-        "another of your devices over the device link. They land in a new "
-        "folder in that device's inbox (<mindflock home>/inbox/<this device>/"
+        "another of your computers over the link between your computers. They land in a new "
+        "folder in that computer's inbox (<mindflock home>/inbox/<this computer>/"
         "<id>/), SHA-256 checked, never run, executable bits removed. "
         "Git-ignored files, symlinks, .git, agent config/logins and secrets "
         "(.env, keys, credentials) are left out and listed. With --note and "
         "no --to-session a session starts there in that folder with the note "
-        "as its task. `mindflock devices` lists DEVICE names.",
+        "as its task. `mindflock devices` lists COMPUTER names.",
     )
-    sendf_.add_argument("device", metavar="DEVICE")
+    sendf_.add_argument("device", metavar="COMPUTER")
     sendf_.add_argument("paths", metavar="PATH", nargs="+")
     sendf_.add_argument(
         "--from",
@@ -536,7 +536,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     sendf_.add_argument("--note", default="", help="what they are for there")
     sendf_.add_argument(
-        "--to-session", default="", help="a session on DEVICE to tell what arrived"
+        "--to-session", default="", help="a session on COMPUTER to tell what arrived"
     )
     sendf_.add_argument(
         "--include-secrets",
@@ -964,12 +964,12 @@ def _build_parser() -> argparse.ArgumentParser:
     join_any = sub.add_parser(
         "join",
         parents=[server_opts],
-        help="paste any code: one of your devices' (XXXX-XXXX) or someone's peer invite (mfp…)",
+        help="paste any code: one of your computers' (XXXX-XXXX) or someone's peer invite (mfp…)",
         description=(
             "One place for every code MindFlock hands out. An 8-character code "
-            "(or the whole `mindflock devices join DEVICE CODE` command) joins "
-            "your devices — the same as `devices join`; a long mfd1: code (from "
-            "Add a device → It isn't on my network) joins your devices through "
+            "(or the whole `mindflock devices join COMPUTER CODE` command) joins "
+            "your computers — the same as `devices join`; a long mfd1: code (from "
+            "Add a computer → It isn't on my network) joins your computers through "
             "the other computer's private tunnel, no Tailscale needed — it asks "
             "first and shows a safety number to compare; an mfp1:/mfp2: invite "
             "pairs with another person — the same as `peer join`. With no CODE "
@@ -988,25 +988,25 @@ def _build_parser() -> argparse.ArgumentParser:
         "--yes",
         "-y",
         action="store_true",
-        help="don't ask first (devices codes; an mfd1: code then joins without "
+        help="don't ask first (codes from your computers; an mfd1: code then joins without "
         "showing its safety number, leaving another group this computer is in "
         "— only for a code you made yourself)",
     )
     join_any.add_argument(
         "--no-anywhere",
         action="store_true",
-        help="mfd1: codes: don't turn on Reach my devices from anywhere here",
+        help="mfd1: codes: don't turn on Reach my computers from anywhere here",
     )
 
     devices = sub.add_parser(
         "devices",
         parents=[server_opts],
-        help="your devices: join your other computers so settings follow you",
+        help="your computers: join the others so settings follow you",
         description=(
             "Group the computers YOU own (found over Tailscale) so settings "
             "sync between them. A new computer joins with a code made on one "
-            "already in the group (`devices add` there, `devices join DEVICE "
-            "CODE` here), or by asking (`devices join DEVICE`) and being "
+            "already in the group (`devices add` there, `devices join COMPUTER "
+            "CODE` here), or by asking (`devices join COMPUTER`) and being "
             "approved there. Needs a running server."
         ),
     )
@@ -1014,7 +1014,7 @@ def _build_parser() -> argparse.ArgumentParser:
     d_list = dev_sub.add_parser(
         "list",
         parents=[server_opts_nested],
-        help="your devices, pending join requests, other computers you could join",
+        help="your computers, pending join requests, other computers you could join",
     )
     d_list.add_argument(
         "--json", action="store_true", dest="as_json", help="raw JSON for scripting"
@@ -1022,27 +1022,27 @@ def _build_parser() -> argparse.ArgumentParser:
     d_add = dev_sub.add_parser(
         "add",
         parents=[server_opts_nested],
-        help="make a one-time code for a new computer (or add DEVICE you paired with a token)",
+        help="make a one-time code for a new computer (or add COMPUTER you paired with a token)",
     )
     d_add.add_argument(
         "device",
         nargs="?",
         default=None,
-        metavar="DEVICE",
-        help="add a device this one already holds an access token for — no code needed",
+        metavar="COMPUTER",
+        help="add a computer this one already holds an access token for — no code needed",
     )
     d_add.add_argument(
         "--yes",
         "-y",
         action="store_true",
-        help="don't ask first (DEVICE takes this computer's shared settings)",
+        help="don't ask first (COMPUTER takes this computer's shared settings)",
     )
     d_join = dev_sub.add_parser(
         "join",
         parents=[server_opts_nested],
-        help="join DEVICE's group: with its CODE, or ask and wait for approval there",
+        help="join COMPUTER's group: with its CODE, or ask and wait for approval there",
     )
-    d_join.add_argument("device", metavar="DEVICE", help="device name (or host)")
+    d_join.add_argument("device", metavar="COMPUTER", help="computer name (or host)")
     # nargs="*" so a code typed with a space ("ABCD EFGH") still arrives whole;
     # the server normalizes spaces/dashes and look-alike letters away.
     d_join.add_argument("code", nargs="*", metavar="CODE", help="XXXX-XXXX")
@@ -1050,20 +1050,20 @@ def _build_parser() -> argparse.ArgumentParser:
         "--yes",
         "-y",
         action="store_true",
-        help="don't ask first (this computer takes DEVICE's shared settings)",
+        help="don't ask first (this computer takes COMPUTER's shared settings)",
     )
     dev_sub.add_parser(
         "cancel",
         parents=[server_opts_nested],
-        help="stop asking to join (the request is withdrawn on the other device too)",
+        help="stop asking to join (the request is withdrawn on the other computer too)",
     )
     for name, verb in (("approve", "let"), ("deny", "refuse")):
         d_ans = dev_sub.add_parser(
             name,
             parents=[server_opts_nested],
-            help="%s a computer asking to join (by device name or request id)" % verb,
+            help="%s a computer asking to join (by computer name or request id)" % verb,
         )
-        d_ans.add_argument("request", metavar="DEVICE|ID")
+        d_ans.add_argument("request", metavar="COMPUTER|ID")
         if name == "approve":
             d_ans.add_argument(
                 "--yes",
@@ -1075,22 +1075,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "remove",
         parents=[server_opts_nested],
         help=(
-            "take DEVICE out of your devices (the others get a new key, and "
-            "every device's access token is replaced)"
+            "take COMPUTER out of your computers (the others get a new key, and "
+            "every computer's access token is replaced)"
         ),
     )
     d_rm.add_argument(
         "device",
-        metavar="DEVICE",
-        help="device name or host (this computer's own name = leave)",
+        metavar="COMPUTER",
+        help="computer name or host (this computer's own name = leave)",
     )
     d_rm.add_argument("--yes", "-y", action="store_true", help="don't ask first")
     d_rm.add_argument(
         "--keep-tokens",
         action="store_true",
         help=(
-            "only re-key the group; keep every device's own access token "
-            "(the removed device keeps any it was given)"
+            "only re-key the group; keep every computer's own access token "
+            "(the removed computer keeps any it was given)"
         ),
     )
     d_boot = dev_sub.add_parser(
@@ -1098,30 +1098,30 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[server_opts_nested],
         help=(
             "print one line that installs MindFlock on a brand-new computer and "
-            "joins it to your devices (pinned to this version); --join runs that here"
+            "joins it to your computers (pinned to this version); --join runs that here"
         ),
     )
     d_boot.add_argument(
         "--join",
-        metavar="'DEVICE CODE'",
+        metavar="'COMPUTER CODE'",
         default=None,
         help=(
             "on the NEW computer (install.sh --join runs this): start the server, "
-            "sign in to Tailscale if needed, and join DEVICE with CODE — or ask "
-            "DEVICE to approve when the code expired meanwhile"
+            "sign in to Tailscale if needed, and join COMPUTER with CODE — or ask "
+            "COMPUTER to approve when the code expired meanwhile"
         ),
     )
     d_leave = dev_sub.add_parser(
         "leave",
         parents=[server_opts_nested],
-        help="take THIS computer out of your devices (settings sync stops)",
+        help="take THIS computer out of your computers (settings sync stops)",
     )
     d_leave.add_argument("--yes", "-y", action="store_true", help="don't ask first")
     d_upd = dev_sub.add_parser(
         "update",
         parents=[server_opts_nested],
         help=(
-            "update MindFlock on every one of your devices, one at a time "
+            "update MindFlock on every one of your computers, one at a time "
             "(this one last); stops at the first that fails"
         ),
     )
@@ -1129,7 +1129,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--tag",
         default=None,
         metavar="vX.Y.Z",
-        help="a published release at or above what each device runs (default: the newest)",
+        help="a published release at or above what each computer runs (default: the newest)",
     )
     d_upd.add_argument("--yes", "-y", action="store_true", help="don't ask first")
     d_ssh = dev_sub.add_parser(
@@ -1223,7 +1223,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--all-devices",
         action="store_true",
         dest="all_devices",
-        help="update every one of your devices (same as `mindflock devices update`)",
+        help="update every one of your computers (same as `mindflock devices update`)",
     )
     upd.add_argument("--yes", "-y", action="store_true", help="don't ask first")
     sub.add_parser(
@@ -1290,12 +1290,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser(
         "token",
-        help="print this machine's access token (what another device or the sign-in page asks for)",
+        help="print this machine's access token (what another computer or the sign-in page asks for)",
         description=(
             "Print the access token this machine's MindFlock server checks: "
             "MINDFLOCK_AUTH_TOKEN when set, else the one persisted in "
             "~/.mindflock/settings.json. Paste it into the sign-in page or "
-            'into another device\'s "Connect" dialog. Exits 1 when no token '
+            'into another computer\'s "Connect" dialog. Exits 1 when no token '
             "has been created yet (the server makes one the first time the "
             "access-token gate is on)."
         ),
@@ -2566,7 +2566,7 @@ def _cmd_search(args: argparse.Namespace) -> int:
 
 
 def _cmd_send(args: argparse.Namespace) -> int:
-    """``send TITLE DEVICE``: ``POST /api/instances/{title}/send-to-device``."""
+    """``send TITLE COMPUTER``: ``POST /api/instances/{title}/send-to-device``."""
     base = client.discover(args.host, args.port)
     title = str(
         _closed_or_raise(base, client.get(base, "/api/instances") or [], args.title)[
@@ -2672,7 +2672,7 @@ def _paths_for_session(paths: List[str], folder: str) -> Tuple[List[str], str]:
 
 
 def _cmd_send_files(args: argparse.Namespace) -> int:
-    """``send-files DEVICE PATH…``: ``POST /api/instances/{title}/send-files``."""
+    """``send-files COMPUTER PATH…``: ``POST /api/instances/{title}/send-files``."""
     base = client.discover(args.host, args.port)
     instances = client.get(base, "/api/instances") or []
     if args.title:
@@ -3007,7 +3007,7 @@ def _cmd_templates(args: argparse.Namespace) -> int:
         )
     )
     if data.get("runs_here") is False and data.get("runs_on"):
-        print("schedules fire on %s (the automation device)" % data["runs_on"])
+        print("schedules fire on %s (the automation computer)" % data["runs_on"])
     return 0
 
 
@@ -3717,10 +3717,10 @@ def _cmd_uninstall(args: argparse.Namespace) -> int:
     # computer (or keep it running their PR review).
     left = uninstall_mod.leave_devices(dry_run=args.dry_run)
     if left["state"] == "would":
-        print("  would leave your devices (%s)" % (", ".join(left["others"]) or "—"))
+        print("  would leave your computers (%s)" % (", ".join(left["others"]) or "—"))
     elif left["state"] == "left":
         print(
-            "  left your devices%s"
+            "  left your computers%s"
             % (" — told " + ", ".join(left["others"]) if left["others"] else "")
         )
     elif left["state"] in ("partial", "failed"):
@@ -3728,7 +3728,7 @@ def _cmd_uninstall(args: argparse.Namespace) -> int:
             left["self"] or "<this computer>"
         )
         msg = "couldn't tell %s that this computer left (%s) — %s" % (
-            ", ".join(left["missed"]) or "your other devices",
+            ", ".join(left["missed"]) or "your other computers",
             "offline" if left["state"] == "partial" else left["error"] or "unreachable",
             fix,
         )
@@ -4226,7 +4226,7 @@ def _cmd_peer(args: argparse.Namespace) -> int:
     return 2
 
 
-#: ``devices join DEVICE`` (no code) polls the request this often. The server
+#: ``devices join COMPUTER`` (no code) polls the request this often. The server
 #: drops a request after 10 minutes, so the client gives up a little later —
 #: by then the server has already said "expired".
 _JOIN_POLL_S = 2.0
@@ -4271,14 +4271,14 @@ def _match_device(rows: List[dict], needle: str, key_field: str) -> Optional[dic
     hits = [r for r in rows if str(r.get("host") or "").lower() == low]
     if len(hits) > 1:
         raise client.ClientError(
-            "%r names %d devices — use the device name: %s"
+            "%r names %d computers — use the computer name: %s"
             % (needle, len(hits), ", ".join(str(r.get(key_field)) for r in hits))
         )
     return hits[0] if hits else None
 
 
 def _pending_request(status: dict, needle: str) -> dict:
-    """A pending join request from its id, device name, host, or a unique id
+    """A pending join request from its id, computer name, host, or a unique id
     prefix — so ``devices approve laptop`` works without copying an id."""
     reqs = [r for r in status.get("requests") or [] if isinstance(r, dict)]
     for r in reqs:
@@ -4291,7 +4291,7 @@ def _pending_request(status: dict, needle: str) -> dict:
     if len(pref) == 1:
         return pref[0]
     if not reqs:
-        raise client.ClientError("no device is asking to join right now")
+        raise client.ClientError("no computer is asking to join right now")
     raise client.ClientError(
         "no pending request matches %r (waiting: %s)"
         % (
@@ -4307,10 +4307,10 @@ def _print_devices(st: dict) -> None:
     me_key = str(me.get("key") or "")
     if st.get("in_fleet"):
         members = [m for m in st.get("members") or [] if isinstance(m, dict)]
-        print("Your devices (%d):" % len(members))
+        print("Your computers (%d):" % len(members))
         for m in members:
             if m.get("self"):
-                glyph, state = "✓", "this device"
+                glyph, state = "✓", "this computer"
             elif not m.get("reachable"):
                 glyph, state = "-", m.get("reason") or "offline"
             elif m.get("same_fleet") is False:
@@ -4335,15 +4335,15 @@ def _print_devices(st: dict) -> None:
         _print_automation_hint(members)
         if st.get("stale_key"):
             print(
-                "! this device's key is out of date (it was removed or re-keyed while "
-                "away) — re-join: mindflock devices join DEVICE"
+                "! this computer's key is out of date (it was removed or re-keyed while "
+                "away) — re-join: mindflock devices join COMPUTER"
             )
     else:
-        print("This computer isn't joined with your other devices yet.")
+        print("This computer isn't joined with your other computers yet.")
     if st.get("self_reachable") is False:
         print(
-            "! your other devices can't reach this one (it only listens on "
-            "127.0.0.1) — Settings → Your devices → Make reachable, or `mindflock "
+            "! your other computers can't reach this one (it only listens on "
+            "127.0.0.1) — Settings → Your computers → Make reachable, or `mindflock "
             "serve tailscale` with the access gate on"
         )
     for a in st.get("admitted") or []:
@@ -4355,7 +4355,7 @@ def _print_devices(st: dict) -> None:
     if st.get("gate_warning"):
         print(
             "! the access-token gate is off while serving beyond localhost — "
-            "turn it on (Settings → Security) before joining devices"
+            "turn it on (Settings → Security) before joining computers"
         )
     for r in st.get("requests") or []:
         print(
@@ -4441,13 +4441,13 @@ def _print_automation_hint(members: List[dict]) -> None:
     on = [str(m.get("host") or m.get("key")) for m in members if m.get("automation")]
     if not on:
         print(
-            "! none of your devices runs PR review & issue handling — choose "
-            "Run here (Settings → Your devices) on the one that should"
+            "! none of your computers runs PR review & issue handling — choose "
+            "Run here (Settings → Your computers) on the one that should"
         )
     elif len(on) > 1:
         print(
             "! %s all run PR review & issue handling — each PR gets reviewed more "
-            "than once; choose Run here (Settings → Your devices) on the one that "
+            "than once; choose Run here (Settings → Your computers) on the one that "
             "should keep it" % ", ".join(on)
         )
 
@@ -4471,9 +4471,9 @@ def _withdraw_join(base: str) -> dict:
 def _report_join(st: dict) -> int:
     """Print how a join ended (a ``join_status()`` dict); exit code."""
     state = st.get("state")
-    host = st.get("host") or st.get("device") or "the other device"
+    host = st.get("host") or st.get("device") or "the other computer"
     if state == "joined":
-        print("joined — this computer is now one of your devices, with %s" % host)
+        print("joined — this computer is now one of your computers, with %s" % host)
         err = st.get("sync_error") or st.get("error")
         if err:
             # The join stands; only turning settings sync on failed.
@@ -4532,9 +4532,9 @@ def _wait_for_join(base: str, host: str) -> int:
 
 
 def _add_paired_note(host: str) -> str:
-    """What ``devices add DEVICE`` does to settings — the other way round from
-    joining: DEVICE adopts this computer's group and starts its settings from
-    here (Devices.tsx says the same beside "Add to my devices")."""
+    """What ``devices add COMPUTER`` does to settings — the other way round from
+    joining: COMPUTER adopts this computer's group and starts its settings from
+    here (Devices.tsx says the same beside "Add to my computers")."""
     return (
         "%s takes this computer's shared settings where this one has them; its "
         "own stay where this one has none." % host
@@ -4548,7 +4548,7 @@ def _tailnet_advice(host: str) -> str:
     return (
         "If %s was lost or stolen, also remove it from your tailnet in the "
         "Tailscale admin console — that cuts it off everywhere at once, even "
-        "from devices that are offline now." % host
+        "from computers that are offline now." % host
     )
 
 
@@ -4556,14 +4556,14 @@ def _leave_devices(base: str, args: argparse.Namespace, path: str) -> int:
     """``devices leave`` (and ``devices remove <this computer>``, which the
     server treats as a leave): no re-key and no token rotation — say so."""
     if not args.yes and not _confirm(
-        "Take this computer out of your devices? Settings stop syncing here. "
-        "(Leaving doesn't change your devices' shared key or any access token — "
-        "remove this computer from another of your devices for that.)"
+        "Take this computer out of your computers? Settings stop syncing here. "
+        "(Leaving doesn't change your computers' shared key or any access token — "
+        "remove this computer from another of your computers for that.)"
     ):
         print("aborted")
         return 1
     client.post(base, path, timeout=60.0)
-    print("left your devices — settings sync is off on this computer")
+    print("left your computers — settings sync is off on this computer")
     return 0
 
 
@@ -4686,7 +4686,7 @@ def _bootstrap_reachable(base: str, args: argparse.Namespace) -> str:
     if st.get("self_reachable") is not False:
         return base
     print(
-        "Making this computer reachable from your other devices "
+        "Making this computer reachable from your other computers "
         "(Tailscale mode + access gate on)…"
     )
     try:
@@ -4695,7 +4695,7 @@ def _bootstrap_reachable(base: str, args: argparse.Namespace) -> str:
         )
     except client.ClientError as err:
         print(
-            "! couldn't (%s) — afterwards: Settings → Your devices → Make reachable"
+            "! couldn't (%s) — afterwards: Settings → Your computers → Make reachable"
             % err,
             file=sys.stderr,
         )
@@ -4719,10 +4719,12 @@ def _bootstrap_reachable(base: str, args: argparse.Namespace) -> str:
 
 
 def _bootstrap_join(base: str, pair: str, args: argparse.Namespace) -> int:
-    """``devices bootstrap --join 'DEVICE CODE'`` on a brand-new computer."""
+    """``devices bootstrap --join 'COMPUTER CODE'`` on a brand-new computer."""
     tokens = (pair or "").split()
     if len(tokens) < 2:
-        raise client.ClientError("--join wants 'DEVICE CODE' (what Add a device shows)")
+        raise client.ClientError(
+            "--join wants 'COMPUTER CODE' (what Add a computer shows)"
+        )
     device, code = tokens[0].lower(), "".join(tokens[1:])
     if not _bootstrap_tailscale(base):
         return 1
@@ -4757,7 +4759,7 @@ def _bootstrap_join(base: str, pair: str, args: argparse.Namespace) -> int:
         return _report_join(res)
     host = res.get("host") or device
     print(
-        "Approve on %s (Settings → Your devices); check it shows code %s  (Ctrl-C to stop asking)"
+        "Approve on %s (Settings → Your computers); check it shows code %s  (Ctrl-C to stop asking)"
         % (host, res.get("code") or "?")
     )
     return _wait_for_join(base, host)
@@ -4775,8 +4777,8 @@ def _print_bootstrap(b: dict) -> None:
     desk = b.get("desktop") or {}
     print(
         "Run that on the new computer (macOS, Linux or WSL): it installs MindFlock "
-        "(%s), signs in to Tailscale if needed, makes itself reachable, and joins your devices.\n"
-        "Desktop app instead: install it from %s, then Settings → Your devices → "
+        "(%s), signs in to Tailscale if needed, makes itself reachable, and joins your computers.\n"
+        "Desktop app instead: install it from %s, then Settings → Your computers → "
         "Paste a code:  %s\n"
         "Single-use code, expires in %s — if it runs out, the new computer asks "
         "this one to approve instead."
@@ -4792,7 +4794,7 @@ def _print_bootstrap(b: dict) -> None:
 
 def _join_anywhere(args: argparse.Namespace, code: str) -> int:
     """``mindflock join mfd1:…`` — the new computer joins through the other
-    one's private tunnel (and turns "Reach my devices from anywhere" on here,
+    one's private tunnel (and turns "Reach my computers from anywhere" on here,
     unless ``--no-anywhere``); waits for the join to finish. The server
     answers 409 ``needs_confirm`` first: what the other computer will be able
     to do, the safety number to compare and — when this one is in another
@@ -4814,7 +4816,7 @@ def _join_anywhere(args: argparse.Namespace, code: str) -> int:
             print(info["leave_text"], file=sys.stderr)
         if reachable:
             print(
-                "It also turns on Reach my devices from anywhere here "
+                "It also turns on Reach my computers from anywhere here "
                 "(--no-anywhere to leave it off).",
                 file=sys.stderr,
             )
@@ -4839,7 +4841,7 @@ def _join_anywhere(args: argparse.Namespace, code: str) -> int:
     state = st.get("state")
     host = st.get("host") or st.get("device") or "your other computer"
     if state == "joined":
-        print("joined %s's devices" % host)
+        print("joined %s's computers" % host)
         if st.get("note"):
             print(st["note"])
         if st.get("error"):
@@ -4869,7 +4871,7 @@ def _read_code() -> str:
 def _cmd_join(args: argparse.Namespace) -> int:
     """``mindflock join CODE`` — route any pasted code by its format
     (:func:`backend.web.core.fleet.classify_code`): a peer invite goes to
-    ``peer join``, one of your devices' codes to ``devices join``."""
+    ``peer join``, one of your computers' codes to ``devices join``."""
     from backend.peer.invite import code_from_text
     from backend.web.core.fleet import classify_code
 
@@ -4893,7 +4895,7 @@ def _cmd_join(args: argparse.Namespace) -> int:
         )
     if hit["kind"] != "device":
         raise client.ClientError(
-            "that isn't a code MindFlock knows — your devices' codes look like "
+            "that isn't a code MindFlock knows — your computers' codes look like "
             "ABCD-EFGH, someone's invite starts with mfp1: or mfp2:"
         )
     device = hit["device"]
@@ -4911,7 +4913,7 @@ def _cmd_join(args: argparse.Namespace) -> int:
         if len(joinable) != 1:
             raise client.ClientError(
                 "which computer showed that code? run: mindflock devices join "
-                "DEVICE %s%s"
+                "COMPUTER %s%s"
                 % (
                     hit["code"],
                     (
@@ -4972,13 +4974,14 @@ def _ssh_wait(base: str, dev_id: str) -> dict:
             return rec
         time.sleep(1.0)
     raise client.ClientError(
-        "still running after %d s — see Settings → Your devices" % int(_SSH_STEP_WAIT_S)
+        "still running after %d s — see Settings → Your computers"
+        % int(_SSH_STEP_WAIT_S)
     )
 
 
 def _cmd_devices_add_ssh(args: argparse.Namespace, base: str) -> int:
     """``mindflock devices add-ssh USER@HOST`` (also ``device add-ssh``): the
-    Settings → Your devices → Add over SSH flow from a terminal. Everything
+    Settings → Your computers → Add over SSH flow from a terminal. Everything
     runs in the server (core.ssh_device); this prints each step's outcome
     and asks before anything is installed or started there."""
     body = {
@@ -5082,7 +5085,7 @@ def _cmd_devices_add_ssh(args: argparse.Namespace, base: str) -> int:
 
 def _cmd_devices(args: argparse.Namespace) -> int:
     """``mindflock devices …`` — thin client over ``/api/fleet`` (Settings →
-    Devices in the UI). The server does the device-to-device talking; the CLI
+    Your computers in the UI). The server does the device-to-device talking; the CLI
     only ever reaches its own server."""
     cmd = args.devices_command or "list"
     if cmd == "bootstrap" and getattr(args, "join", None):
@@ -5114,9 +5117,9 @@ def _cmd_devices(args: argparse.Namespace) -> int:
             if cand and cand.get("member"):
                 # A member whose hello lags the group: adding it again would
                 # reset its settings to this computer's.
-                raise client.ClientError("%s is already one of your devices" % host)
+                raise client.ClientError("%s is already one of your computers" % host)
             if not args.yes and not _confirm(
-                "%s Add %s to your devices?" % (_add_paired_note(host), host)
+                "%s Add %s to your computers?" % (_add_paired_note(host), host)
             ):
                 print("not added")
                 return 1
@@ -5125,7 +5128,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
             res = client.post(
                 base, "/api/fleet/add-paired", {"device": device}, timeout=60.0
             )
-            print("added %s to your devices" % ((cand or {}).get("host") or device))
+            print("added %s to your computers" % ((cand or {}).get("host") or device))
             _sync_error(res)
             return 0
         inv = client.post(base, "/api/fleet/invite") or {}
@@ -5134,19 +5137,19 @@ def _cmd_devices(args: argparse.Namespace) -> int:
             print(
                 "! this computer is local-only (bound to 127.0.0.1): the new one "
                 "can't reach it to use this code. Make it reachable first — "
-                "Settings → Your devices → Make reachable, or `mindflock serve "
+                "Settings → Your computers → Make reachable, or `mindflock serve "
                 "tailscale` with the access gate on.",
                 file=sys.stderr,
             )
         # The code alone on stdout (scriptable); the instructions on stderr.
         print(code)
         print(
-            "On the other computer run:  %s\n(or there: Settings → Your devices → "
+            "On the other computer run:  %s\n(or there: Settings → Your computers → "
             "choose %s → Enter code). Single use, expires in %s."
             % (
                 inv.get("command")
                 or "mindflock devices join %s %s" % (inv.get("device") or "?", code),
-                inv.get("device") or "this device",
+                inv.get("device") or "this computer",
                 _time_left(inv.get("expires_at")),
             ),
             file=sys.stderr,
@@ -5180,7 +5183,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
             return _wait_for_join(base, pending.get("host") or host)
         if not args.yes and not _confirm(
             "This computer takes %s's shared settings where %s has them; your own "
-            "stay where it has none. Join %s's devices?" % (host, host, host)
+            "stay where it has none. Join %s's computers?" % (host, host, host)
         ):
             print("not joined")
             return 1
@@ -5217,7 +5220,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
         if res.get("state") == "joining":
             print(
                 "too late to cancel — %s already approved; the join is finishing"
-                % (res.get("host") or res.get("device") or "the other device"),
+                % (res.get("host") or res.get("device") or "the other computer"),
                 file=sys.stderr,
             )
             return 1
@@ -5230,7 +5233,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
             # The code is the whole defence against approving a stranger who
             # asked at the same moment — make the person look at it.
             if not _confirm(
-                "%s wants to join your devices — code %s. Does %s show the same "
+                "%s wants to join your computers — code %s. Does %s show the same "
                 "code? Approve?" % (who, req.get("code") or "?", who)
             ):
                 print(
@@ -5253,7 +5256,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
         # that, not just one round-trip.
         res = client.post(base, path, body, timeout=60.0)
         print(
-            "approved %s — it joins your devices now" % who
+            "approved %s — it joins your computers now" % who
             if cmd == "approve"
             else "denied %s" % who
         )
@@ -5265,7 +5268,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
         m = _match_device(members, args.device, "key")
         if m is None:
             raise client.ClientError(
-                "%r isn't one of your devices (%s)"
+                "%r isn't one of your computers (%s)"
                 % (args.device, ", ".join(str(x.get("key")) for x in members) or "none")
             )
         who = m.get("host") or m.get("key")
@@ -5280,12 +5283,12 @@ def _cmd_devices(args: argparse.Namespace) -> int:
             )
         rotate = not args.keep_tokens
         if not args.yes and not _confirm(
-            "Remove %s from your devices? It stops getting settings and ticket "
-            "claims, your other devices get a new shared key, and %s %s"
+            "Remove %s from your computers? It stops getting settings and ticket "
+            "claims, your other computers get a new shared key, and %s %s"
             % (
                 who,
                 (
-                    "every device's own access token is replaced (phones and "
+                    "every computer's own access token is replaced (phones and "
                     "other places holding one need the new token)."
                     if rotate
                     else "access tokens it already holds KEEP working "
@@ -5308,7 +5311,7 @@ def _cmd_devices(args: argparse.Namespace) -> int:
         )
         if res.get("left"):
             # Matched by host but it was this computer after all.
-            print("left your devices — settings sync is off on this computer")
+            print("left your computers — settings sync is off on this computer")
             return 0
         print("removed %s" % who)
         if res.get("rekeyed"):

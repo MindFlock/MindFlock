@@ -144,12 +144,12 @@ async def branch(
     if _remote.is_remote_title(title):
         device = title.split(_remote.NS, 1)[0]
         return _refuse(
-            "Branch works on this device's own sessions — open MindFlock on "
+            "Branch works on this computer's own sessions — open MindFlock on "
             "%s to branch it there" % device
         )
     if relayed:
         return _refuse(
-            "Branch works on this device's own sessions — another device can't "
+            "Branch works on this computer's own sessions — another computer can't "
             "branch %s from here" % title
         )
     src, err = srv._inst_or_404(title)

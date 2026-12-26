@@ -13,14 +13,20 @@
  *               ─────────
  *               Add a computer…
  *
- * What the server does (backend core/placement_handoff): a hand move goes
- * only at a turn boundary (a working session is refused, 409
- * `not_at_turn_boundary`), so "at its next pause" is held HERE: the move
- * waits in this window until the session's turn ends, then asks. Cancel
- * before then drops it; nothing was sent. Once it runs it is the server's
- * safe handoff (branch and uncommitted files travel, the tree is checked,
- * a failure rolls back and the session stays), and Bring back is the
- * server's undo of that move.
+ * What the server does (backend core/move_wait, T-188): the move is KEPT
+ * there — session, target, who asked, when — and started at the session's
+ * next pause (never during a turn, over an open question, while its account
+ * is switched, or while someone types into it). It survives a closed window
+ * and a restart, and every window and the phone read the same line from the
+ * row (`move.wait`). Cancel drops it before it starts; while it runs, Cancel
+ * is offered only as long as the session here can still be kept, and the
+ * line says when it is too late. The move itself is the server's safe
+ * handoff (branch and uncommitted files travel, the tree is checked, a
+ * failure rolls back and the session stays), and Bring back is the server's
+ * undo of that move.
+ *
+ * Never move this one: a toggle at the foot of the submenu, a pin saved
+ * with the session; a pinned one's submenu says "Stays on this computer".
  *
  * The conversation: this server sends a brief of where the session stands,
  * not the conversation. A server with T-103 marks a finished move with
@@ -101,7 +107,7 @@ export function hardReason(excluded: string | null | undefined): { why: string; 
   m = /^(\S+) is not installed there$/.exec(e);
   if (m) return { why: `${agentName(m[1])} isn't installed there`, note: "" };
   if (/^runs an older MindFlock/.test(e)) return { why: "runs an older MindFlock", note: "" };
-  if (/^is not one of your linked devices$/.test(e)) return { why: "not one of your computers", note: "" };
+  if (/^is not one of your linked (devices|computers)$/.test(e)) return { why: "not one of your computers", note: "" };
   m = /^can't take it: (.+)$/.exec(e);
   if (m) return { why: m[1], note: "" };
   return { why: e.replace(/^is /, ""), note: "" };
@@ -154,7 +160,7 @@ export function staysHereNote(inst: Partial<Instance> | undefined): string {
   return `Its dev server on ${shown} stops here. Start it again there.`;
 }
 
-// ---- the move in flight (this window) ---------------------------------------
+// ---- the move in flight (kept by the server) --------------------------------
 
 export type MoveStage = "waiting" | "moving" | "failed";
 
@@ -172,12 +178,26 @@ export interface MoveLine {
   ask?: string;
   /** When the move was asked for (ms). */
   at: number;
-  /** failed: the session's activity then; the line goes at the next change. */
+  /** failed (Bring back): the session's activity then; the line goes at
+   * the next change. */
   seen?: string;
   /** The device the session was on (Bring back's "Still on mac-mini"). */
   from?: string;
+  /** The server keeps this move (the row's `move.wait`). */
+  server?: boolean;
+  /** Cancel is offered now (the server says, while it moves: only while
+   * the session here can still be kept). */
+  cancel?: boolean;
+  /** Why Cancel is not offered any more ("too late to cancel"). */
+  cancelWhy?: string;
+  /** Why it still waits ("it is mid-turn"). */
+  held?: string;
 }
 
+/** Lines this window keeps itself: a Bring back under way (the other
+ * computer runs it), a move just asked for until the row carries it, and a
+ * request the server refused. Every other line is the server's, read from
+ * the row (`move.wait`), so every window and the phone show the same. */
 interface MoveState {
   lines: Record<string, MoveLine>;
   put(line: MoveLine): void;
@@ -196,9 +216,48 @@ export const useMoves = create<MoveState>((set) => ({
     }),
 }));
 
+/** A move just asked for shows this long before the row has to carry it. */
+const PENDING_MS = 15_000;
+
+/** The server's line for a row (its `move.wait`), or null. */
+export function serverLine(inst: Partial<Instance> | undefined | null): MoveLine | null {
+  const w = inst?.move?.wait;
+  if (!w || !inst?.title) return null;
+  return {
+    title: inst.title,
+    device: w.device,
+    label: w.label || w.device,
+    stage: w.stage,
+    at: (w.at || 0) * 1000,
+    error: w.error || undefined,
+    ask: w.ask || undefined,
+    server: true,
+    cancel: w.cancel !== false,
+    cancelWhy: w.cancel_why || undefined,
+    held: w.held || undefined,
+  };
+}
+
+/** The line a row shows: a Bring back under way, else the server's, else a
+ * move just asked for (for a moment) or a refused request. Pure. */
+export function lineFor(inst: Partial<Instance> | undefined | null, local: MoveLine | null | undefined, now = Date.now()): MoveLine | null {
+  if (local?.back) return local;
+  const srv = serverLine(inst);
+  if (srv) return srv;
+  if (!local) return null;
+  if (local.stage === "failed" || now - local.at < PENDING_MS) return local;
+  return null;
+}
+
+/** Whether a row is pinned to its computer ("Never move this one"). */
+export function isPinned(inst: Partial<Instance> | undefined | null): boolean {
+  return !!inst?.move?.pinned;
+}
+
 /** The words of a row's line 2 while it moves, or null. `cancel`: the line
- * ends in Cancel (only before the move starts: nothing was sent yet);
- * `anyway`: it ends in Move anyway (the server asked). */
+ * ends in Cancel (before the move starts, and while it runs only as long as
+ * the session here can still be kept); `anyway`: it ends in Move anyway
+ * (the server asked). */
 export function moveLineWords(line: MoveLine | undefined | null): {
   text: string;
   title: string;
@@ -210,15 +269,19 @@ export function moveLineWords(line: MoveLine | undefined | null): {
   if (line.stage === "waiting")
     return {
       text: `To ${to} at its next pause`,
-      title: `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.`,
-      cancel: true,
+      title:
+        `Moves to ${to} at its next pause. It finishes its turn first so nothing is lost.` +
+        (line.held ? ` Waiting now: ${line.held}.` : ""),
+      cancel: line.cancel !== false,
       anyway: false,
     };
   if (line.stage === "moving")
     return {
       text: `${stateWord("moving")} to ${to}…`,
-      title: `${stateWord("moving")} to ${to}. Its branch and uncommitted files go first and are checked there; if anything fails it stays where it was.`,
-      cancel: false,
+      title:
+        `${stateWord("moving")} to ${to}. Its branch and uncommitted files go first and are checked there; if anything fails it stays where it was.` +
+        (line.cancelWhy ? " " + line.cancelWhy : ""),
+      cancel: !!line.server && !line.back && line.cancel === true,
       anyway: false,
     };
   if (line.ask) return { text: line.ask, title: line.ask, cancel: true, anyway: true };
@@ -246,81 +309,77 @@ function refreshMoves() {
   void queryClient.invalidateQueries({ queryKey: ["placement-moves"] });
 }
 
-const RETRY_MS = 5000;
-const tried = new Map<string, number>();
-
-/** Move `title` to `device`: at once when it is at a pause, else at its
- * next pause (the line says so, with Cancel). No dialog, no toast. */
-export function requestMove(title: string, device: string, label: string): void {
-  if (isRemote({ title })) return;
-  tried.delete(title);
-  useMoves.getState().put({ title, device, label, stage: "waiting", at: Date.now() });
-  watch();
-  void fire(title);
+/** Put the server's answer (`{move}`) on the row at once, then read the
+ * rows again: every surface draws the new line without waiting a poll. */
+function patchRow(title: string, move: Instance["move"] | undefined): void {
+  if (move !== undefined)
+    queryClient.setQueryData<Instance[]>(["instances"], (old) =>
+      old ? old.map((r) => (r.title === title ? { ...r, move } : r)) : old
+    );
+  void refreshInstances();
 }
 
-/** Cancel a move that has not started: nothing was sent, nothing changes. */
+function enc(title: string): string {
+  return encodeURIComponent(title);
+}
+
+/** Move `title` to `device` at its next pause (at once when it is at one).
+ * The server keeps the move, so it goes even if this window closes, and
+ * every window and the phone show the same line. No dialog, no toast. */
+export function requestMove(title: string, device: string, label: string): void {
+  if (isRemote({ title })) return;
+  const line: MoveLine = { title, device, label, stage: "waiting", at: Date.now() };
+  useMoves.getState().put(line);
+  void api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/move-to`, { json: { device, label } }).then(
+    (r) => {
+      patchRow(title, r?.move);
+      if (useMoves.getState().lines[title]?.at === line.at) useMoves.getState().drop(title);
+    },
+    (e) => {
+      if (useMoves.getState().lines[title]?.at !== line.at) return;
+      const b = e instanceof ApiError ? ((e.body || {}) as { error?: string }) : {};
+      useMoves.getState().put({ ...line, stage: "failed", error: shortError(b.error || errMsg(e), title, label || device) });
+    }
+  );
+}
+
+/** Cancel a move: dropped before it starts (nothing was sent); stopped while
+ * it runs only as long as the session here can still be kept (the server
+ * then rolls the copy back). Too late, the row's line already says so. */
 export function cancelMove(title: string): void {
-  const line = useMoves.getState().lines[title];
-  if (!line || line.stage === "moving") return;
-  tried.delete(title);
-  useMoves.getState().drop(title);
+  const local = useMoves.getState().lines[title];
+  if (local && !local.back) useMoves.getState().drop(title);
+  if (local?.back) return;
+  void api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/move-to/cancel`, { method: "POST" }).then(
+    (r) => patchRow(title, r?.move),
+    () => patchRow(title, undefined)
+  );
 }
 
 /** Move anyway: the server couldn't check something (a fence, its prompt
  * box) and asked; the person said go. */
 export function moveAnyway(title: string): void {
-  const line = useMoves.getState().lines[title];
-  if (!line || !line.ask) return;
-  if (line.back) {
+  const local = useMoves.getState().lines[title];
+  if (local?.back && local.ask) {
     const inst = rows().find((r) => r.title === title);
     if (inst) void bringBack(inst, true);
     return;
   }
-  useMoves.getState().put({ ...line, stage: "moving", ask: undefined, error: undefined });
-  void run(line, true);
+  void api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/move-to/anyway`, { method: "POST" }).then(
+    (r) => patchRow(title, r?.move),
+    () => patchRow(title, undefined)
+  );
 }
 
-async function fire(title: string): Promise<void> {
-  const line = useMoves.getState().lines[title];
-  if (!line || line.stage !== "waiting") return;
-  const inst = rows().find((r) => r.title === title);
-  if (!inst) return;
-  if (!atPause(inst)) return;
-  const last = tried.get(title) || 0;
-  if (Date.now() - last < RETRY_MS) return;
-  tried.set(title, Date.now());
-  useMoves.getState().put({ ...line, stage: "moving" });
-  await run(line, false);
-}
-
-async function run(line: MoveLine, uncheckedOk: boolean): Promise<void> {
-  const { title, device } = line;
-  const t0 = Date.now() / 1000 - 30;
-  try {
-    const r = await placementApi.handoff(title, device, uncheckedOk);
-    const body = r as { state?: string; code?: string; error?: string };
-    if (body.state === "refused") throw new Error(body.error || body.code || "it was refused");
-    refreshMoves();
-    await settle(line, t0);
-  } catch (e) {
-    if (useMoves.getState().lines[title] !== undefined && useMoves.getState().lines[title].at !== line.at) return;
-    const b = e instanceof ApiError ? ((e.body || {}) as { code?: string; error?: string }) : {};
-    if (b.code === "not_at_turn_boundary") {
-      // Its turn had not ended after all: back to waiting for the pause.
-      useMoves.getState().put({ ...line, stage: "waiting" });
-      return;
-    }
-    const ask = uncheckedAsk(e);
-    const inst = rows().find((x) => x.title === title);
-    useMoves.getState().put({
-      ...line,
-      stage: "failed",
-      ask: ask || undefined,
-      error: ask ? undefined : shortError(b.error || errMsg(e), title, line.label || device),
-      seen: inst ? String(inst.activity || "") : "",
-    });
-  }
+/** Never move this one (a pin saved with the session), or unpin it. A
+ * pinned session is never moved by the ladder, by any automatic placement,
+ * nor by Move to; pinning drops a move that waits for it. */
+export function setNeverMove(title: string, on: boolean): void {
+  if (isRemote({ title })) return;
+  void api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/never-move`, { json: { pinned: on } }).then(
+    (r) => patchRow(title, r?.move),
+    () => patchRow(title, undefined)
+  );
 }
 
 /** The server's reason without the session's own name in front
@@ -338,43 +397,6 @@ export function shortError(msg: string, title: string, where = ""): string {
   // already names the computer).
   if (where && m.startsWith(where + " ")) m = "it " + m.slice(where.length + 1);
   return m || "it could not be reached";
-}
-
-const SETTLE_MS = 2000;
-const SETTLE_MAX = 10 * 60 * 1000;
-
-/** Follow a running move until the server says how it ended: done (the
- * line goes; the row is under the other computer now), or rolled back /
- * refused (the line says why; the session stayed). */
-async function settle(line: MoveLine, since: number): Promise<void> {
-  const end = Date.now() + SETTLE_MAX;
-  while (Date.now() < end) {
-    await new Promise((r) => setTimeout(r, SETTLE_MS));
-    const cur = useMoves.getState().lines[line.title];
-    if (!cur || cur.at !== line.at) return;
-    let list: MoveRecord[] = [];
-    try {
-      list = (await api<{ moves: MoveRecord[] }>("/api/placement/moves")).moves || [];
-    } catch {
-      continue;
-    }
-    queryClient.setQueryData(["placement-moves"], { moves: list });
-    const rec = list.find((m) => m.title === line.title && (m.started || 0) >= since);
-    if (!rec || rec.state === "running") continue;
-    if (rec.state === "done") {
-      useMoves.getState().drop(line.title);
-      void refreshInstances();
-      return;
-    }
-    const inst = rows().find((x) => x.title === line.title);
-    useMoves.getState().put({
-      ...line,
-      stage: "failed",
-      error: shortError(rec.error || "", line.title, line.label || line.device),
-      seen: inst ? String(inst.activity || "") : "",
-    });
-    return;
-  }
 }
 
 /** The finished move that put a remote row where it is (newest first), so
@@ -413,6 +435,7 @@ export async function bringBack(inst: Instance, uncheckedOk = false): Promise<vo
   useMoves.getState().put(line);
   if (!rec?.id) {
     useMoves.getState().put({ ...line, stage: "failed", error: "this computer has no record of moving it there" });
+    watch();
     return;
   }
   try {
@@ -430,19 +453,19 @@ export async function bringBack(inst: Instance, uncheckedOk = false): Promise<vo
       error: ask ? undefined : shortError(b.error || errMsg(e), inst.title),
       seen: String(inst.activity || ""),
     });
+    watch();
   }
 }
 
 let unwatch: (() => void) | null = null;
 
-/** While any move waits or failed: each instances update fires the ones
- * whose session reached its pause, drops the ones whose session is gone,
- * and clears a failure once the session changes. Off when none is left. */
+/** While a Bring back failed here: clear its line once the session
+ * changes, or once it is gone. Off when none is left. */
 function watch(): void {
   if (unwatch) return;
   const tick = () => {
     const lines = useMoves.getState().lines;
-    const titles = Object.keys(lines);
+    const titles = Object.keys(lines).filter((t) => lines[t].back && lines[t].stage === "failed");
     if (!titles.length) {
       unwatch?.();
       unwatch = null;
@@ -453,28 +476,21 @@ function watch(): void {
     for (const t of titles) {
       const line = lines[t];
       const inst = all.find((r) => r.title === t);
-      if (!inst) {
-        if (line.stage !== "moving") useMoves.getState().drop(t);
-        continue;
-      }
-      if (line.stage === "waiting") void fire(t);
-      else if (line.stage === "failed" && !line.ask && line.seen !== undefined && String(inst.activity || "") !== line.seen)
+      if (!inst || (!line.ask && line.seen !== undefined && String(inst.activity || "") !== line.seen))
         useMoves.getState().drop(t);
     }
   };
   const off = queryClient.getQueryCache().subscribe((ev) => {
     if (ev.type === "updated" && ev.query.queryKey[0] === "instances") tick();
   });
-  const timer = setInterval(tick, RETRY_MS);
-  unwatch = () => {
-    off();
-    clearInterval(timer);
-  };
+  unwatch = off;
 }
 
-/** A row's move line (null while it is not moving). */
-export function useMoveLine(title: string): MoveLine | null {
-  return useMoves((s) => s.lines[title] ?? null);
+/** A row's move line (null while it is not moving): the server's, from the
+ * row, or one this window keeps (a Bring back, a request just sent). */
+export function useMoveLine(inst: Partial<Instance> | null | undefined): MoveLine | null {
+  const local = useMoves((s) => (inst?.title ? (s.lines[inst.title] ?? null) : null));
+  return lineFor(inst, local);
 }
 
 // ---- the receipt ------------------------------------------------------------
@@ -587,23 +603,32 @@ function addComputer(): MenuItem {
   return { id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: () => openSettings("devices") };
 }
 
-/** One computer's row. `pick` moves to it. */
-function targetRow(t: MoveTarget, pick: (t: MoveTarget) => void, current?: boolean): MenuItem {
+/** One computer's row. `pick` moves to it. `current`: the computer a move
+ * waits for (or runs to); `pinned`: the session stays here. */
+function targetRow(t: MoveTarget, pick: (t: MoveTarget) => void, current?: MoveStage | false, pinned?: boolean): MenuItem {
   return {
     id: "move-to:" + t.key,
     label: t.name,
     icon: "device",
     checked: current ? true : undefined,
-    detail: current ? "at its next pause" : t.room || undefined,
-    sub: t.note || undefined,
-    disabled: t.why || undefined,
+    detail: current ? (current === "moving" ? stateWord("moving").toLowerCase() + " now" : "at its next pause") : t.room || undefined,
+    sub: pinned ? undefined : t.note || undefined,
+    disabled: pinned ? "unpin it first" : t.why || undefined,
     onSelect: () => pick(t),
   };
 }
 
-/** The Move to submenu of one session: Cancel the move (while one waits),
- * Bring back to this computer (a session that was moved from here), what
- * stops here, the computers, Add a computer…. Pure over its inputs. */
+/** "Stays on this computer": the pinned session's note at the head of its
+ * Move to ›. */
+export const STAYS_HERE = "Stays on this computer · you pinned it";
+/** The pin's toggle row (SPEC §13.1.1). */
+export const NEVER_MOVE = "Never move this one";
+
+/** The Move to submenu of one session: Cancel the move (while it can still
+ * be cancelled), Bring back to this computer (a session that was moved from
+ * here), what stops here, the computers, Never move this one, Add a
+ * computer…. A pinned session leads with "Stays on this computer" and its
+ * computers are greyed until it is unpinned. Pure over its inputs. */
 export function moveToEntries(o: {
   inst: Partial<Instance>;
   targets: MoveTarget[];
@@ -615,11 +640,19 @@ export function moveToEntries(o: {
   onMove(t: MoveTarget): void;
   onCancel(): void;
   onBringBack(): void;
+  /** Never move this one: pin (true) or unpin (false). */
+  onPin?(on: boolean): void;
 }): MenuEntry[] {
   const out: MenuEntry[] = [];
   const remote = isRemote(o.inst);
-  if (o.line && o.line.stage === "waiting") {
-    out.push({ id: "move-cancel", label: "Cancel the move", icon: "x", onSelect: o.onCancel });
+  const pinned = isPinned(o.inst);
+  const line = o.line && !o.line.back ? o.line : null;
+  const live = line && (line.stage === "waiting" || line.stage === "moving") ? line : null;
+  if (live) {
+    const w = moveLineWords(live);
+    if (w?.cancel) out.push({ id: "move-cancel", label: "Cancel the move", icon: "x", onSelect: o.onCancel });
+    else if (live.stage === "moving")
+      out.push({ id: "move-cancel", label: "Cancel the move", icon: "x", disabled: live.cancelWhy ? "too late: it is closing here" : "it is under way" });
     out.push({ kind: "group" });
   }
   if (remote) {
@@ -638,11 +671,19 @@ export function moveToEntries(o: {
     out.push(addComputer());
     return out;
   }
-  const note = staysHereNote(o.inst);
-  if (note) out.push({ kind: "group", label: note, wrap: true });
+  if (pinned) out.push({ kind: "group", label: STAYS_HERE, wrap: true });
+  else {
+    const note = staysHereNote(o.inst);
+    if (note) out.push({ kind: "group", label: note, wrap: true });
+  }
   if (!o.targets.length) out.push({ id: "move-none", label: "No other computer yet", icon: "device", disabled: "add one first" });
-  for (const t of o.targets) out.push(targetRow(t, o.onMove, o.line?.stage === "waiting" && o.line.device === t.key));
+  for (const t of o.targets) out.push(targetRow(t, o.onMove, live && live.device === t.key ? live.stage : false, pinned));
   out.push({ kind: "group" });
+  if (o.onPin) {
+    const pin = o.onPin;
+    out.push({ id: "never-move", label: NEVER_MOVE, icon: "pin", checked: pinned, onSelect: () => pin(!pinned) });
+    out.push({ kind: "group" });
+  }
   out.push(addComputer());
   return out;
 }
@@ -653,16 +694,18 @@ export function moveToSubmenu(inst: Partial<Instance>): MenuEntry[] {
   const devices = queryClient.getQueryData<DevicesResponse>(["devices"]);
   const moves = (queryClient.getQueryData<{ moves: MoveRecord[] }>(["placement-moves"]) || {}).moves;
   const title = inst.title || "";
-  const line = useMoves.getState().lines[title] ?? null;
+  const row = rows().find((r) => r.title === title) || inst;
+  const line = lineFor(row, useMoves.getState().lines[title] ?? null);
   return moveToEntries({
-    inst,
-    targets: cachedTargets(inst),
+    inst: row,
+    targets: cachedTargets(row),
     line,
     here: selfName(devices),
-    canBringBack: !!moveOf(inst, moves),
+    canBringBack: !!moveOf(row, moves),
     onMove: (t) => requestMove(title, t.key, t.name),
     onCancel: () => cancelMove(title),
-    onBringBack: () => void bringBack(inst as Instance),
+    onBringBack: () => void bringBack(row as Instance),
+    onPin: (on) => setNeverMove(title, on),
   });
 }
 
@@ -670,11 +713,18 @@ export function moveToSubmenu(inst: Partial<Instance>): MenuEntry[] {
  * sessions to ›"): one row per computer; one that none of them can go to
  * says why. Each session still moves at its own next pause. */
 export function moveManyEntries(titles: string[], onDone?: () => void): MenuEntry[] {
-  const mine = titles.filter((t) => !isRemote({ title: t }));
+  const all = rows();
+  const local = titles.filter((t) => !isRemote({ title: t }));
+  // A pinned one stays (Never move this one): left out, said when it is all.
+  const mine = local.filter((t) => !isPinned(all.find((r) => r.title === t)));
   const targets = moveTargets({ computers: cachedComputers() });
   const out: MenuEntry[] = [];
   if (!mine.length) {
-    out.push({ id: "move-none", label: "Nothing here to move", disabled: "they run on other computers" });
+    out.push(
+      local.length
+        ? { id: "move-none", label: "Nothing here to move", disabled: local.length === 1 ? "you pinned it here" : "you pinned them here" }
+        : { id: "move-none", label: "Nothing here to move", disabled: "they run on other computers" }
+    );
     return out;
   }
   if (!targets.length) out.push({ id: "move-none", label: "No other computer yet", icon: "device", disabled: "add one first" });

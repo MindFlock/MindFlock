@@ -204,7 +204,7 @@ async def post_takes(
         return JSONResponse({"error": str(err)}, status_code=400)
     except KeyError:
         return JSONResponse(
-            {"error": "MindFlock never asked about that device", "code": "unknown"},
+            {"error": "MindFlock never asked about that computer", "code": "unknown"},
             status_code=404,
         )
     return JSONResponse(got)

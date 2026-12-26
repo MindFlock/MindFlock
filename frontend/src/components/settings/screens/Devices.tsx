@@ -105,6 +105,7 @@ import { DevicesAdvanced } from "./DevicesAdvanced";
 import { DevicesFarInvite } from "./DevicesFarInvite";
 import { DevicesPairAlerts } from "./DevicesPairAlerts";
 import { DevicesPlacement } from "./DevicesPlacement";
+import { MemoryLow } from "./MemoryLow";
 import {
   FAR_CONFIRM_TITLE,
   FAR_REACHABLE_HINT,
@@ -429,7 +430,7 @@ export function Devices(p: ScreenProps) {
     run(
       "run-here",
       () => api("/api/settings", { json: { github: { automation_device: st.self.key } } }),
-      "PR review and issue handling run on this device now"
+      "PR review and issue handling run on this computer now"
     );
   const auto = st.in_fleet ? automationLine(st.members) : null;
   const local = st.self_reachable === false;
@@ -471,7 +472,7 @@ export function Devices(p: ScreenProps) {
   const reachConfirm = reachAsk && (
     <InlineConfirm
       id="devices-reach-confirm"
-      title="Make this device reachable?"
+      title="Make this computer reachable?"
       body={MAKE_REACHABLE_TEXT}
       confirmLabel={reach.busy ? (reach.restarting ? "Restarting…" : "Saving…") : "Make reachable"}
       kind="primary"
@@ -532,9 +533,9 @@ export function Devices(p: ScreenProps) {
           (m.self ? (
             <InlineConfirm
               id="devices-leave-confirm"
-              title="Leave your devices?"
+              title="Leave your computers?"
               body={
-                "This device stops sharing settings, sign-in and ticket claims with the " +
+                "This computer stops sharing settings, sign-in and ticket claims with the " +
                 "others, and settings sync turns off here. Its own settings stay as they are."
               }
               confirmLabel={busy === "leave" ? "Leaving…" : "Leave"}
@@ -546,7 +547,7 @@ export function Devices(p: ScreenProps) {
                     await api("/api/fleet/leave", { method: "POST" });
                     setConfirm(null);
                   },
-                  "This device left your devices"
+                  "This computer left your computers"
                 )
               }
               onCancel={() => setConfirm(null)}
@@ -570,7 +571,7 @@ export function Devices(p: ScreenProps) {
                   {!rotateTokens && (
                     <span className="devices-note warn devices-check-warn">
                       Without it, any access token {m.host || m.key} already holds keeps
-                      working on your other devices.
+                      working on your other computers.
                     </span>
                   )}
                 </>
@@ -637,9 +638,9 @@ export function Devices(p: ScreenProps) {
       {st.gate_warning && (
         <div className="devices-warn" id="devices-gate-warning" role="alert">
           <p>
-            This device's access gate is off and it's reachable on your tailnet — anyone there can
-            control it, and through it your other devices. With the gate on, your other devices
-            keep working (they use your devices' key); a phone signs in again with the QR in Your phone.
+            This computer's access gate is off and it's reachable on your tailnet — anyone there can
+            control it, and through it your other computers. With the gate on, your other computers
+            keep working (they use your computers' key); a phone signs in again with the QR in Your phone.
           </p>
           <div className="devices-actions">
             <button
@@ -661,12 +662,12 @@ export function Devices(p: ScreenProps) {
         <div className="devices-warn" id="devices-stale-key" role="alert">
           <p>
             {conflicts.length
-              ? "This device and " +
+              ? "This computer and " +
                 conflicts.map((m) => m.host || m.key).join(" and ") +
-                " hold different keys for your devices — they were set up apart. Rejoin this one from " +
+                " hold different keys for your computers — they were set up apart. Rejoin this one from " +
                 (conflicts.length > 1 ? "one of them" : "it") +
                 " to make them one group again."
-              : "This device was removed or its device key changed while it was offline. Ask to rejoin."}
+              : "This computer was removed or its key changed while it was offline. Ask to rejoin."}
           </p>
           <div className="devices-actions">
             {/* In a key conflict, rejoin the group that kept its key — the
@@ -693,10 +694,10 @@ export function Devices(p: ScreenProps) {
         <div className="devices-warn" id="devices-key-conflict" role="alert">
           <p>
             {conflicts.map((m) => m.host || m.key).join(" and ")}{" "}
-            {conflicts.length > 1 ? "have" : "has"} a different key for your devices — the two
+            {conflicts.length > 1 ? "have" : "has"} a different key for your computers — the two
             halves were set up apart. Rejoin one from the other: on{" "}
             {conflicts.length > 1 ? "each of them" : conflicts[0].host || conflicts[0].key}, use
-            "Ask {selfHost} to rejoin" in Settings → Your devices.
+            "Ask {selfHost} to rejoin" in Settings → Your computers.
           </p>
         </div>
       )}
@@ -708,8 +709,8 @@ export function Devices(p: ScreenProps) {
             </p>
           ))}
           <p className="devices-note">
-            Your devices all hold the same key, so any of them can remove another. If you didn't
-            make this removal, someone else may be using that device — taking it off your tailnet
+            Your computers all hold the same key, so any of them can remove another. If you didn't
+            make this removal, someone else may be using that computer — taking it off your tailnet
             (Tailscale admin console) cuts it off everywhere at once.
           </p>
         </div>
@@ -728,7 +729,7 @@ export function Devices(p: ScreenProps) {
                   void run(
                     "allow:" + r.key,
                     () => api("/api/fleet/members/" + encodeURIComponent(r.key) + "/allow", { method: "POST" }),
-                    r.host + " is one of your devices here again"
+                    r.host + " is one of your computers here again"
                   )
                 }
               >
@@ -862,7 +863,7 @@ export function Devices(p: ScreenProps) {
                 <div className="devices-row">
                   <span className="devices-name">
                     <span>
-                      <strong>{r.host || r.device}</strong> wants to join your devices
+                      <strong>{r.host || r.device}</strong> wants to join your computers
                     </span>
                     <span className="devices-pin" aria-label={"code " + r.code}>
                       {r.code}
@@ -883,7 +884,7 @@ export function Devices(p: ScreenProps) {
                           { json: { via: r.via || "", code: r.code } }
                         );
                         toast(
-                          admitToast(r.host || r.device, (r.host || r.device) + " is joining your devices", res?.sync_error),
+                          admitToast(r.host || r.device, (r.host || r.device) + " is joining your computers", res?.sync_error),
                           res?.sync_error ? { duration: 8000 } : undefined
                         );
                       })
@@ -976,7 +977,7 @@ export function Devices(p: ScreenProps) {
                 <span className="set-hint devices-hint-warn" id="devices-match-left">
                   Still to do here for the phone link:{" "}
                   {matchLeft.map((m) => m.title + (m.reason ? " (" + m.reason + ")" : "")).join("; ")} — see
-                  One link for all devices, below.
+                  One link for all computers, below.
                 </span>
               )}
             </span>
@@ -988,7 +989,7 @@ export function Devices(p: ScreenProps) {
                 disabled={reach.busy}
                 onClick={() => setMatchAsk(true)}
               >
-                Match my other devices
+                Match my other computers
               </button>
             )}
           </div>
@@ -1000,7 +1001,7 @@ export function Devices(p: ScreenProps) {
             body={
               (st.match?.reachable ? MAKE_REACHABLE_TEXT + " " : "") +
               (st.match?.shared_link
-                ? "This device also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your devices is awake."
+                ? "This computer also answers your phone link “" + st.match.shared_link + "”, so your phone reaches whichever of your computers is awake."
                 : "")
             }
             confirmLabel={reach.busy ? "Applying…" : "Match"}
@@ -1042,7 +1043,7 @@ export function Devices(p: ScreenProps) {
                   void run(
                     "host-here",
                     () => api("/api/settings", { json: { general: { shared_link: st.phone_link?.name || "" } } }),
-                    "This device answers your phone link too — One link for all devices, below, shows what's left"
+                    "This computer answers your phone link too — One link for all computers, below, shows what's left"
                   ).then(() => setLinkRev((n) => n + 1))
                 }
               >
@@ -1134,7 +1135,7 @@ export function Devices(p: ScreenProps) {
                             disabled={!!busy || addFor === c.device}
                             onClick={() => setAddFor(c.device)}
                           >
-                            Add to my devices
+                            Add to my computers
                           </button>
                         )}
                       </span>
@@ -1150,7 +1151,7 @@ export function Devices(p: ScreenProps) {
                   {!blocker && addFor === c.device && (
                     <InlineConfirm
                       id="devices-add-confirm"
-                      title={"Add " + name + " to your devices?"}
+                      title={"Add " + name + " to your computers?"}
                       body={<span data-add-note={c.device}>{addPairedNote(name)}</span>}
                       confirmLabel={busy === "add:" + c.device ? "Adding…" : "Add"}
                       kind="primary"
@@ -1162,7 +1163,7 @@ export function Devices(p: ScreenProps) {
                           });
                           setAddFor(null);
                           toast(
-                            admitToast(name, name + " is one of your devices now", res?.sync_error),
+                            admitToast(name, name + " is one of your computers now", res?.sync_error),
                             res?.sync_error ? { duration: 8000 } : undefined
                           );
                         })
@@ -1198,7 +1199,7 @@ export function Devices(p: ScreenProps) {
                         Join
                       </button>
                       <span className="set-hint">
-                        The code {name} shows under Settings → Your devices → Add a device.
+                        The code {name} shows under Settings → Your computers → Add a computer.
                       </span>
                     </div>
                   )}
@@ -1275,7 +1276,7 @@ export function Devices(p: ScreenProps) {
           {pasted.trim() && (
             <span className="set-hint devices-join-note" id="devices-paste-note">
               {routeCode(pasted).kind === "peer"
-                ? "That's an invite from another person — Join links you to them (People), not to your devices."
+                ? "That's an invite from another person — Join links you to them (People), not to your computers."
                 : routeCode(pasted).kind === "anywhere"
                   ? "A code from one of your computers that isn't on this network: this one joins through its private tunnel. " +
                     joinSettingsNote("")
@@ -1310,9 +1311,11 @@ export function Devices(p: ScreenProps) {
 
       </Card>
 
-      {/* 4. When this computer runs short (SPEC §13.1): T-110 puts the
-          ladder here; until then, the Placement card it replaces. */}
+      {/* 4. When this computer runs short (SPEC §13.1, T-110): the ladder.
+          The Placement card's details stay under Experimental › Placement
+          details (DevicesPlacement draws nothing without it). */}
       <div id="devices-runs-short" data-slot="runs-short">
+        <MemoryLow />
         <DevicesPlacement />
       </div>
       {/* The older ways to trust a computer (behind Experimental's switch,
@@ -1392,8 +1395,8 @@ function SettingsSyncRows(props: {
       {sync.paused && (
         <div className="devices-warn" id="settings-sync-paused" role="alert">
           <p>
-            {sync.paused}. Most of this device's settings went back to their defaults at once — a
-            reset or replaced settings.json, usually — so nothing was sent to your other devices,
+            {sync.paused}. Most of this computer's settings went back to their defaults at once — a
+            reset or replaced settings.json, usually — so nothing was sent to your other computers,
             and nothing comes in from them until you choose. "{SYNC_RESUME.theirs.label}" also
             replaces anything changed here since.
           </p>
@@ -1422,8 +1425,8 @@ function SettingsSyncRows(props: {
                         return r;
                       },
                       k === "theirs"
-                        ? "Settings sync resumed — this device took your other devices' settings"
-                        : "Settings sync resumed — this device's settings now go to the others"
+                        ? "Settings sync resumed — this computer took your other computers' settings"
+                        : "Settings sync resumed — this computer's settings now go to the others"
                     )
                   }
                 >

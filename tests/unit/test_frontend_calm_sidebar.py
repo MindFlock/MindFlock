@@ -296,21 +296,22 @@ def test_the_view_buttons_and_footer_icons_are_back():
     assert "const ownNeeds = needsYouCount(useNeedsYou());" in lower
     assert "vm-sky" not in side
     assert 'id="view-mode-select"' not in side
-    # The shortcut sheet is a row of the foot's ? Help menu (HelpMenu.tsx),
-    # drawn by the footer (SidebarFooter.tsx, T-021) at the end of its tools
-    # row, with no condition around it.
+    # The shortcut sheet is a row of the upper bar's ? Help menu
+    # (components/help/HelpMenu.tsx, SPEC §5.7, OD-61): one Help, one place,
+    # so the footer (SidebarFooter.tsx, T-021) ends its tools row at
+    # Customize, with no ? of its own.
     assert "<SidebarFooter" in side
     foot = _code("components/sidebar/SidebarFooter.tsx")
-    assert 'import { HelpMenu } from "./HelpMenu";' in foot
+    assert "HelpMenu" not in foot
     tools = foot[foot.index('<div className="foot-row foot-tools">') :]
     tools = tools[: tools.index("</div>\n    </footer>")]
-    assert tools.rstrip().endswith("<HelpMenu />")
-    help_menu = _code("components/sidebar/HelpMenu.tsx")
-    assert 'id="help-btn"' in help_menu
-    assert re.search(
-        r'<span className="help-q" aria-hidden="true">\s*\?\s*</span>\{" "\}\s*Help\s',
-        help_menu,
-    )
+    assert tools.rstrip().endswith("<FooterCustomize />")
+    help_menu = _code("components/help/HelpMenu.tsx")
+    assert 'id="tb-help-btn"' in help_menu
+    assert 'label: "Keyboard shortcuts"' in help_menu
+    assert 'shortcuts: () => useUi.getState().openDialogFor("shortcuts"),' in help_menu
+    top = _code("components/TopBar.tsx")
+    assert "{showHelp && <HelpMenu />}" in top
     assert "⌨ Shortcuts" not in side
     assert "⌨ Shortcuts" not in foot
     css = _src("components/sidebar/SidebarRow.css")

@@ -35,7 +35,7 @@ def add_parser(sub, server_opts) -> None:
         parents=[server_opts],
         help="Shared files: files, pictures and snippets every session can use",
         description="Shared files: one place for files, pictures and "
-        "snippets every session on this device can use. Each item has a "
+        "snippets every session on this computer can use. Each item has a "
         "code like file:k7m2 (older ones read hub:k7m2; both work) — type it "
         "in any prompt you send through MindFlock and the agent gets the "
         "item's path. Unpinned items are removed hub.keep_days (14) after "
@@ -110,7 +110,7 @@ def _who(rec: dict) -> str:
     if by == "session":
         return "session %s" % rec.get("by_name", "")
     if by == "device":
-        return "device %s" % rec.get("by_name", "")
+        return "computer %s" % rec.get("by_name", "")
     return {"phone": "your phone"}.get(by or "", "you")
 
 

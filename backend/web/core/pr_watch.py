@@ -659,7 +659,7 @@ def _build_router():
     def _refused(title: str):
         if "::" in title:
             return JSONResponse(
-                {"error": "that session's PR watch is on its own device"},
+                {"error": "that session's PR watch is on its own computer"},
                 status_code=409,
             )
         srv = _server()

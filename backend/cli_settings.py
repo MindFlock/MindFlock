@@ -38,7 +38,7 @@ _RULE_PREFIX = "notifications.rule."
 _SCOPE_WORDS = {
     "computer": "This computer",
     "browser": "This browser",
-    "synced": "All devices",
+    "synced": "All computers",
 }
 
 _TRUE = ("on", "true", "yes", "1", "enabled")

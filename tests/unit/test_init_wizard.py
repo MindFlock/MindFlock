@@ -1181,7 +1181,7 @@ class TestFirstRunPlan:
         assert order[2][0] == "fix"
         out = capsys.readouterr().out
         assert "Another computer on your tailnet runs MindFlock." in out
-        assert "mindflock devices join DEVICE CODE" in out
+        assert "mindflock devices join COMPUTER CODE" in out
 
     def test_no_peer_no_question(self, monkeypatch, tmp_path, capsys):
         order = self._wire(monkeypatch, tmp_path, peer=False)

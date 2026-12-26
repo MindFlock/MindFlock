@@ -1,4 +1,11 @@
-/** Settings → Your devices → Placement (docs/placement.md).
+/** Settings › Your computers › Placement details (docs/placement.md),
+ * shown only with Experimental › Placement details on (SPEC DV9, X22).
+ *
+ * T-110 retired the rest into "When this computer runs short"
+ * (MemoryLow.tsx): moving running sessions off a machine that runs short
+ * (`placement.auto_move`), the moves waiting for a click, and the decision
+ * log ("What moved, and why ›"). What stays here until its 1.0 home exists
+ * (per-repo rules and name and tags: SPEC DV10):
  *
  *  - One card per device: what it can do and how loaded it is now — the
  *    capability report each device publishes: cores, CPU use, memory
@@ -6,34 +13,25 @@
  *    reporting" for a device whose report is missing or stale), GPU and
  *    whether it is on, battery, "you sit here", agents signed in,
  *    credential NAMES, repos checked out, link speed.
- *  - Placement settings for THIS device: Auto for new sessions, moving
- *    running sessions off an overloaded machine (off / ask / on), whether
+ *  - Placement settings for THIS device: Auto for new sessions, whether
  *    this is the device you sit at, a label and tags.
  *  - Per-repo rules: pin to a device, "stays on this device", GPU / heavy /
  *    credential hints.
- *  - Moves waiting for a click, and the decision log (where each session
- *    ran and why), with "Move it back" on a finished move.
  *
  * No native prompt/confirm: the desktop app has neither. */
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "../../../lib/toast";
-import { agentName } from "../../../lib/agentNames";
 import { useExperiment } from "../../../lib/experiments";
 import {
   capsHeadline,
   credChips,
   gpuLine,
-  logLine,
-  movableLine,
-  moveWithAsk,
   peerHeadline,
   placementApi,
   powerLine,
   type CapabilityReport,
-  type MoveProposal,
   type PlacementDevices,
-  type PlacementLogRow,
   type PlacementSettings,
   type RepoRule,
 } from "../../../lib/placement";
@@ -73,7 +71,7 @@ function DeviceCard({
         <span className="devices-name">
           <strong>
             {r?.label || name}
-            {self ? " (this device)" : ""}
+            {self ? " (this computer)" : ""}
           </strong>
           <span className="devices-note devices-load">{headline ?? capsHeadline(r)}</span>
           {note && <span className={"devices-note" + (warn ? " warn" : "")}>{note}</span>}
@@ -140,41 +138,27 @@ export function DevicesPlacement() {
   const placementDetails = useExperiment("placement");
   const [devs, setDevs] = useState<PlacementDevices | null>(null);
   const [cfg, setCfg] = useState<PlacementSettings | null>(null);
-  const [log, setLog] = useState<PlacementLogRow[]>([]);
-  const [props, setProps] = useState<MoveProposal[]>([]);
   const [newKey, setNewKey] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [busy, setBusy] = useState(false);
-  // Which agents can move by themselves (their prompt box can be read).
-  const [movable, setMovable] = useState<{ by_itself: string[]; by_hand: string[] } | null>(null);
-  useEffect(() => {
-    placementApi.movableAgents().then(setMovable, () => setMovable(null));
-  }, []);
-  const movableNote = movableLine(movable, agentName);
 
   const load = useCallback(async () => {
     try {
-      const [d, c, l, p] = await Promise.all([
-        placementApi.devices(),
-        placementApi.settings(),
-        placementApi.log(15).catch(() => ({ rows: [] })),
-        placementApi.proposals().catch(() => ({ proposals: [] })),
-      ]);
+      const [d, c] = await Promise.all([placementApi.devices(), placementApi.settings()]);
       setDevs(d);
       setCfg(c);
       setTagsText((c.tags || []).join(", "));
-      setLog(l.rows || []);
-      setProps(p.proposals || []);
     } catch {
       /* an older server: the section stays empty */
     }
   }, []);
 
   useEffect(() => {
+    if (!placementDetails) return;
     void load();
     const t = setInterval(() => void load(), 15000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, placementDetails]);
 
   const save = async (patch: Record<string, unknown>) => {
     try {
@@ -194,7 +178,7 @@ export function DevicesPlacement() {
     }
   };
 
-  if (!devs || !cfg) return null;
+  if (!placementDetails || !devs || !cfg) return null;
   const deviceKeys = [devs.self.device, ...devs.peers.map((p) => p.device)];
   const repoChoices = [
     ...new Set([
@@ -205,19 +189,17 @@ export function DevicesPlacement() {
 
   return (
     <section className="placement" id="devices-placement">
-      <h3 className="set-section-title">Placement — where new work runs</h3>
+      <h3 className="set-section-title">Placement details — where new work runs</h3>
       <p className="set-hint set-block-hint">
         {devs.active
-          ? "Auto is on: a new session goes to the device that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why."
+          ? "Auto is on: a new session goes to the computer that fits it best — the repo is there, the credentials and GPU it needs, the most free CPU and memory, and not the computer you are using when another can take heavy work. The New dialog says where and why."
           : devs.peers.length
-            ? "Auto waits for another device to answer."
-            : "Auto starts working once a second device is connected."}
+            ? "Auto waits for another computer to answer."
+            : "Auto starts working once a second computer is connected."}
       </p>
 
-      {/* Each computer's report (what it has, what it runs): Settings ›
-          Experimental › Placement details (lib/experiments). */}
-      {placementDetails && (
-        <>
+      {/* Each computer's report (what it has, what it runs). */}
+      <>
           <ul className="devices-list placement-cards" id="placement-cards">
             <DeviceCard name={devs.self.host || devs.self.device} report={devs.self} self />
             {devs.peers.map((p) => (
@@ -239,79 +221,30 @@ export function DevicesPlacement() {
           </ul>
           <div className="devices-actions">
             <button type="button" className="test-btn" id="placement-refresh" disabled={busy} onClick={() => void refresh()}>
-              {busy ? "Asking…" : "Ask the devices again"}
+              {busy ? "Asking…" : "Ask the computers again"}
             </button>
           </div>
-        </>
-      )}
-
-      {props.length > 0 && (
-        <div className="placement-proposals" id="placement-proposals">
-          {props.map((p) => (
-            <div key={p.id} className="set-row placement-proposal">
-              <span className="set-label">
-                Move {p.title} to {p.label || p.device}?
-              </span>
-              <span className="set-hint">{p.reason}</span>
-              <div className="devices-actions">
-                <button
-                  type="button"
-                  className="test-btn"
-                  onClick={() =>
-                    void moveWithAsk(
-                      (ok) => placementApi.accept(p.id, ok),
-                      "Moving " + p.title + "…",
-                      "Couldn't move it: "
-                    ).then(load)
-                  }
-                >
-                  Move it
-                </button>
-                <button type="button" className="test-btn" onClick={() => void placementApi.dismiss(p.id).then(load)}>
-                  Keep it here
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      </>
 
       <label className="set-row" id="placement-auto-row">
         <span className="set-label">Auto for new sessions</span>
         <select value={cfg.auto} onChange={(e) => void save({ auto: e.target.value })}>
-          <option value="on">On — the New dialog, the phone and started work pick a device</option>
+          <option value="on">On — the New dialog, the phone and started work pick a computer</option>
           <option value="off">Off — new sessions start where you start them</option>
         </select>
       </label>
-      <label className="set-row" id="placement-move-row">
-        <span className="set-label">When this computer stays overloaded</span>
-        <span className="set-hint devices-when">
-          A background session nobody has open, between turns, can move to another device: its branch, its uncommitted
-          files and a brief go across; logins never do. You can always move it back.
-        </span>
-        <select value={cfg.auto_move} onChange={(e) => void save({ auto_move: e.target.value })}>
-          <option value="ask">Ask me first (one click)</option>
-          <option value="on">Move it, then tell me (with Move it back)</option>
-          <option value="off">Never move running sessions</option>
-        </select>
-        {movableNote && (
-          <span className="set-hint" id="placement-movable" title={movableNote.title}>
-            {movableNote.text}
-          </span>
-        )}
-      </label>
       <label className="set-row" id="placement-seat-row">
-        <span className="set-label">You sit at this device</span>
+        <span className="set-label">You sit at this computer</span>
         <select value={cfg.seat} onChange={(e) => void save({ seat: e.target.value })}>
           <option value="auto">Work it out (this computer's own window was used lately)</option>
-          <option value="yes">Yes — keep heavy work off it when another device can take it</option>
+          <option value="yes">Yes — keep heavy work off it when another computer can take it</option>
           <option value="no">No</option>
         </select>
       </label>
       <label className="set-row" id="placement-label-row">
         <span className="set-label">Name and tags</span>
         <span className="set-hint devices-when">
-          Tags name what this device can reach, like vpn:corp — a repo can then ask for it.
+          Tags name what this computer can reach, like vpn:corp — a repo can then ask for it.
         </span>
         <span className="placement-inline">
           <input
@@ -341,7 +274,7 @@ export function DevicesPlacement() {
       <div className="set-row placement-rules" id="placement-rules">
         <span className="set-label">Per-repo rules</span>
         <span className="set-hint devices-when">
-          Pin a repo to a device, keep its data on this one, or say what its work needs.
+          Pin a repo to a computer, keep its data on this one, or say what its work needs.
         </span>
         <table className="placement-rule-table">
           <tbody>
@@ -428,35 +361,6 @@ export function DevicesPlacement() {
         </span>
       </div>
 
-      <div className="set-row placement-log" id="placement-log">
-        <span className="set-label">Where sessions ran, and why</span>
-        {log.length === 0 ? (
-          <span className="set-hint">No decisions yet.</span>
-        ) : (
-          <ul className="placement-log-list">
-            {log.map((r, i) => (
-              <li key={i} data-kind={r.kind}>
-                <span className="muted">{ago(r.at)}</span> {logLine(r)}
-                {r.kind === "move.done" && typeof r.id === "string" && (
-                  <button
-                    type="button"
-                    className="test-btn placement-undo"
-                    onClick={() =>
-                      void moveWithAsk(
-                        (ok) => placementApi.undo(String(r.id), ok),
-                        "Moving it back…",
-                        "Couldn't move it back: "
-                      ).then(load)
-                    }
-                  >
-                    Move it back
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
     </section>
   );
 }

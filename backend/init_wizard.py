@@ -581,10 +581,10 @@ def _ask_devices(plan: Optional[dict]) -> str:
     if choice == "join":
         print()
         print(
-            "  On your other computer: Settings → Your devices → Add a device (or run"
+            "  On your other computer: Settings → Your computers → Add a computer (or run"
         )
         print("  mindflock devices bootstrap there). It shows a code; then, here:")
-        print("    mindflock devices join DEVICE CODE")
+        print("    mindflock devices join COMPUTER CODE")
     return choice
 
 

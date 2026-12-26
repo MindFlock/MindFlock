@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { destinationLine, pickDraft, sentLine, type FeedbackDraft } from "../lib/feedback";
 import TOPBAR from "../components/TopBar.tsx?raw";
-import HELP from "../components/sidebar/HelpMenu.tsx?raw";
+import HELP from "../components/help/HelpMenu.tsx?raw";
+import TOPBAR_CSS from "../components/TopBar.css?raw";
 import SIDEBAR from "../components/sidebar/Sidebar.tsx?raw";
 import FOOTER from "../components/sidebar/SidebarFooter.tsx?raw";
 import SIDEBAR_CSS from "../components/sidebar/Sidebar.css?raw";
@@ -51,9 +52,10 @@ describe("feedback", () => {
   });
 });
 
-/** Where the box is opened from: the sidebar foot's "? Help" menu (Linear,
- * Notion and Figma keep Feedback in a Help menu in a bottom corner), never a
- * button beside the version on the top bar. */
+/** Where the box is opened from: the upper bar's ? (SPEC §5.7, OD-61), one
+ * Help in one place; its Report a problem… is the 1.0 report, and an agent's
+ * drafted report keeps a row there while one waits. Never a button beside
+ * the version on the top bar, never a ? at the sidebar foot. */
 describe("? Help", () => {
   it("the top bar has no Feedback button any more", () => {
     expect(TOPBAR).not.toContain("tb-feedback");
@@ -61,47 +63,46 @@ describe("? Help", () => {
     // The logo opens What's new, its tooltip "What's new in 1.0" (SPEC §5.1).
     expect(TOPBAR).toMatch(/<Tooltip label="What's new in 1\.0">\s*<button type="button" id="brand-logo-btn" className="tb-brand" onClick=\{openWhatsNew\}>/);
   });
-  it("sits in the foot's tools row, in place of the Shortcuts link", () => {
-    // The 1.0 footer lives in SidebarFooter (SPEC §5.3): … Customize · Help.
-    expect(FOOTER).toContain("<HelpMenu />");
+  it("is the upper bar's ?, and the sidebar foot has none", () => {
+    expect(TOPBAR).toContain('import { HelpMenu } from "./help/HelpMenu";');
+    expect(TOPBAR).toContain("{showHelp && <HelpMenu />}");
+    expect(FOOTER).not.toContain("HelpMenu");
+    expect(FOOTER).not.toContain('id="help-btn"');
     expect(SIDEBAR + FOOTER).not.toContain('id="shortcuts-btn"');
-    expect(FOOTER.indexOf("<FooterCustomize />")).toBeLessThan(FOOTER.indexOf("<HelpMenu />"));
   });
-  it("holds Send feedback…, Keyboard shortcuts and What's new, in that order — and no made-up Docs link", () => {
-    const at = (label: string) => HELP.indexOf('label: "' + label + '"');
-    expect(at("Send feedback…")).toBeGreaterThan(0);
-    expect(at("Send feedback…")).toBeLessThan(at("Keyboard shortcuts"));
-    expect(at("Keyboard shortcuts")).toBeLessThan(at("What's new"));
-    expect(HELP).not.toMatch(/label: "Docs"/);
-    expect(HELP).not.toMatch(/https?:\/\//);
-    expect(HELP).toContain("run: () => openFeedback(),");
-    expect(HELP).toContain('run: () => useUi.getState().openDialogFor("shortcuts"),');
-    expect(HELP).toContain("run: () => openWhatsNew(),");
-    // A guest has no feedback row (the server refuses a guest).
-    expect(HELP).toContain("!guest && {");
+  it("holds Keyboard shortcuts, Docs, What's new and Report a problem…, in that order", () => {
+    const at = (label: string) => HELP.indexOf(label);
+    expect(at('label: "Keyboard shortcuts"')).toBeGreaterThan(0);
+    expect(at('label: "Keyboard shortcuts"')).toBeLessThan(at('label: "Docs"'));
+    expect(at('label: "Docs"')).toBeLessThan(at("label: whatsNewLabel(s.version)"));
+    expect(at("label: whatsNewLabel(s.version)")).toBeLessThan(at('label: "Report a problem…"'));
+    expect(HELP).toContain('shortcuts: () => useUi.getState().openDialogFor("shortcuts"),');
+    expect(HELP).toContain("whatsNew: () => openWhatsNew(),");
+    expect(HELP).toContain("report: () => openReportProblem(),");
+    expect(HELP).toContain("docs: () => openInBrowser(docsUrl()),");
+    // A guest has no report row (the server refuses a guest).
+    expect(HELP).toContain("if (!s.guest) out.push({ id: \"report\"");
   });
-  it("a drafted report waiting is a calm mark on ? Help and on its row", () => {
+  it("a drafted report waiting is a calm mark on ? Help and a row of its own", () => {
     expect(HELP).toContain("const drafts = useFeedbackDrafts(!guest);");
-    expect(HELP).toContain('className="help-draft-dot"');
-    expect(HELP).toContain('text: drafts === 1 ? "1 draft" : drafts + " drafts", draft: true');
-    expect(SIDEBAR_CSS).toMatch(/#help-btn \.help-draft-dot \{[^}]*background: var\(--accent\)/);
-    expect(SIDEBAR_CSS).not.toMatch(/#help-(btn|menu)[^{]*\{[^}]*var\(--red/);
+    expect(HELP).toContain('{drafts > 0 && <span className="tb-dot" aria-hidden="true" />}');
+    expect(HELP).toContain("drafts: () => openFeedback(),");
+    expect(HELP).toContain('detail: s.drafts === 1 ? "1 draft" : s.drafts + " drafts",');
+    expect(TOPBAR_CSS).not.toMatch(/\.tb-dot \{[^}]*var\(--red/);
     // Re-read when an agent drafts one and when the box closes; never polled.
     expect(LIBFEEDBACK).toContain('ev.subscribe("feedback.draft", () => void queryClient.invalidateQueries({ queryKey: FEEDBACK_KEY }))');
     expect(LIBFEEDBACK).toContain("staleTime: Infinity,");
     expect(LIBFEEDBACK).not.toContain("refetchInterval");
   });
-  it("behaves like the app's menus: keyboard, Esc, upward and unclipped, no window.prompt", () => {
-    // A ui/Menu (T-024): its trigger hook gives the button aria-haspopup and
-    // the arrow keys; the Menu brings roles, Esc, Tab, type-ahead, a portal
-    // and collision-aware placement — upward from the foot.
+  it("behaves like the app's menus: keyboard, Esc, downward from the bar, no window.prompt", () => {
     expect(HELP).toContain("{...m.triggerProps}");
     expect(HELP).toContain("<Menu");
     expect(HELP).toContain('id="help-menu"');
-    expect(HELP).toContain('side="top"');
+    expect(HELP).toContain('side="bottom"');
+    expect(HELP).toContain("width={280}");
     expect(HELP).not.toMatch(/window\.(prompt|confirm|alert)\(/);
-    // Its old bespoke look is gone from the sidebar's sheet.
-    expect(SIDEBAR_CSS).not.toMatch(/#help-menu \{/);
+    // No bespoke look left in the sidebar's sheet.
+    expect(SIDEBAR_CSS).not.toMatch(/#help-(menu|btn)/);
     // A Delete or Ctrl+W pressed in it is about the menu, never the session.
     expect(KEYMAP).toMatch(/POPOVER_IDS = \[[^\]]*"help-menu"/);
   });

@@ -137,8 +137,8 @@ async def forward(
         raise _send.Refusal(
             409,
             "not_linked",
-            "%s is on your tailnet but is not one of your devices — nothing "
-            "is started there" % dev.get("key", "that device"),
+            "%s is on your tailnet but is not one of your computers — nothing "
+            "is started there" % dev.get("key", "that computer"),
         )
     needs = decision.get("needs") or {}
     body = {
@@ -209,7 +209,7 @@ async def place_create(
             decision,
             here=True,
             device="",
-            reason="Auto → this device: %s went offline" % decision.get("label"),
+            reason="Auto → this computer: %s went offline" % decision.get("label"),
         )
         _log.record("place", title, "", decision["reason"], fell_back=True)
         return None, decision
@@ -229,7 +229,7 @@ async def place_create(
             decision,
             here=True,
             device="",
-            reason="Auto → this device: %s could not take it (%s)"
+            reason="Auto → this computer: %s could not take it (%s)"
             % (decision.get("label"), msg[:200]),
             fell_back=True,
         )
@@ -342,7 +342,7 @@ def launch_elsewhere(
                 "place",
                 title,
                 "",
-                "Auto → this device: %s could not take it (%s)"
+                "Auto → this computer: %s could not take it (%s)"
                 % (decision.get("label"), msg[:200]),
                 fell_back=True,
             )
@@ -394,7 +394,7 @@ def held_stays(payload: Dict[str, Any], kind: str) -> str:
     if payload.get("handoff") is not None or payload.get("run_member"):
         return "it starts here or not at all"
     if str(payload.get("from") or "") not in OFFER_FROM:
-        return "only automatic starts go to another device"
+        return "only automatic starts go to another computer"
     return ""
 
 
@@ -568,7 +568,7 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
                 "place",
                 title,
                 "",
-                "Auto → this device: %s (it waits here for room)" % stays,
+                "Auto → this computer: %s (it waits here for room)" % stays,
                 held=True,
             )
         return None
@@ -589,7 +589,7 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
             "place",
             title,
             "",
-            "Auto → this device: %s is not answering (it waits here for room)"
+            "Auto → this computer: %s is not answering (it waits here for room)"
             % decision.get("label"),
             fell_back=True,
             held=True,
@@ -612,7 +612,7 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
             "place",
             title,
             "",
-            "Auto → this device: %s could not take it (%s); it waits here for "
+            "Auto → this computer: %s could not take it (%s); it waits here for "
             "room" % (decision.get("label"), (err.message or err.code)[:200]),
             fell_back=True,
             held=True,
@@ -623,7 +623,7 @@ async def place_held(payload: Dict[str, Any], *, kind: str) -> Optional[JSONResp
             "place",
             title,
             "",
-            "Auto → this device: %s could not take it (%s); it waits here for "
+            "Auto → this computer: %s could not take it (%s); it waits here for "
             "room" % (decision.get("label"), (str(err) or type(err).__name__)[:200]),
             fell_back=True,
             held=True,

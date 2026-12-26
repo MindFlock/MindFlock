@@ -418,8 +418,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
       commandRows.push({
         key: "code",
         kind: "command",
-        label: code.kind === "anywhere" ? "Join your devices with this code" : "Join with " + (code.kind === "peer" ? "invite " : "code ") + code.code,
-        hint: code.kind === "peer" ? "another person · People" : "your devices",
+        label: code.kind === "anywhere" ? "Join your computers with this code" : "Join with " + (code.kind === "peer" ? "invite " : "code ") + code.code,
+        hint: code.kind === "peer" ? "another person · People" : "your computers",
         run: () => void routePastedCode(q),
       });
     ranked
@@ -553,7 +553,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
 
   // --- drawing -------------------------------------------------------------------
   const footState = (batch || sentOn) && !text ? "sent" : many ? "many" : "list";
-  const placeholder = guest ? TOP_BOX_PLACEHOLDER_GUEST : scope === "sessions" ? "Find a session — name, branch, task or device…" : TOP_BOX_PLACEHOLDER;
+  const placeholder = guest ? TOP_BOX_PLACEHOLDER_GUEST : scope === "sessions" ? "Find a session — name, branch, task or computer…" : TOP_BOX_PLACEHOLDER;
   const optId = (r: Row) => "palette-opt-" + rows.indexOf(r);
 
   const drawRow = (r: Row) => {

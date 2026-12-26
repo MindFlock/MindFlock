@@ -123,8 +123,8 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
   display: none;
 }
 
-/* Tools row: session count on the left, ⚙ Customize, and ? Help on the
-   right (status-bar-style help affordance; HelpMenu.tsx). */
+/* Tools row: Recently closed, Favorites and the setup chip on the left,
+   ⚙ Customize on the right (Help is the upper bar's ?, SPEC §5.7). */
 #sidebar-footer .foot-row.foot-tools {
   justify-content: space-between;
 }
@@ -176,44 +176,6 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
 
 #sidebar-footer .foot-link:hover {
   color: var(--text);
-}
-
-/* ? Help (HelpMenu.tsx). The "?" sits in a small ring so it reads as the
-   help glyph, not punctuation. An agent's drafted report waiting to be read
-   is a calm accent dot at its corner — never the red of something failing. */
-#sidebar-footer #help-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-#sidebar-footer #help-btn[aria-expanded="true"] {
-  color: var(--text);
-}
-
-#sidebar-footer #help-btn .help-q {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-size: 8.5px;
-  font-weight: 700;
-}
-
-#sidebar-footer #help-btn .help-draft-dot {
-  position: absolute;
-  top: -3px;
-  left: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--panel);
-  pointer-events: none;
 }
 
 /* "Recently closed (n)" — under the session list, only while there is

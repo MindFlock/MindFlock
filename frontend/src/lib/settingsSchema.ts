@@ -83,7 +83,7 @@ export interface SettingsSchema {
 export const SCOPE_WORDS: Readonly<Record<SettingScope, string>> = {
   computer: "This computer",
   browser: "This browser",
-  synced: "All devices",
+  synced: "All computers",
 };
 
 /** The words of a fold, in the "Section · Card · More options" line. */

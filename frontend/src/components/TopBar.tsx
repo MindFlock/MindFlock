@@ -46,7 +46,7 @@ import { newSession } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
 import { TopBoxField } from "./omnibox/TopBox";
 import { FeatureTips } from "./tips/FeatureTips";
-import { HelpMenu } from "./sidebar/HelpMenu";
+import { HelpMenu } from "./help/HelpMenu";
 import { WindowControls } from "./WindowControls";
 import { registerBarItem } from "./bars/registry";
 import { useBarItemShown, useBarMenu } from "./bars/BarItem";
@@ -79,7 +79,7 @@ registerBarItem({
   order: 30,
   label: "Help",
   optional: true,
-  render: () => <HelpMenu variant="bar" />,
+  render: () => <HelpMenu />,
 });
 
 /** The shortcut a tooltip shows for a keymap id: the live keymap (rebinds
@@ -354,7 +354,7 @@ export function TopBar() {
         {showIdeas && <IdeasItem />}
         <NotificationsBell />
         <MoreMenu light={light} />
-        {showHelp && <HelpMenu variant="bar" />}
+        {showHelp && <HelpMenu />}
         <Tooltip label="Settings" kbd={barKey("settings")}>
           <button
             id="settings-btn"

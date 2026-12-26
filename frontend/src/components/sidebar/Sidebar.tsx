@@ -3,8 +3,8 @@
  * requests, Issues, Verify, Assistant — each hideable in Customize → Sidebar),
  * the addon-bars mount, the Find a session row, bulk bar, device-grouped
  * session list (workers folded under their parents) with its
- * "Recently closed" link, and the footer (view picker + count + Customize
- * + ? Help — feedback, keyboard shortcuts, what's new). */
+ * "Recently closed" link, and the footer (view picker + count + Customize)
+ * (Help is the upper bar's ?, components/help/HelpMenu). */
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -972,7 +972,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     count={localRows.length}
                     needs={localNeeds}
                     collapsed={local.collapsed}
-                    title={"This device" + (devices?.self?.host ? " — " + devices.self.host : "")}
+                    title={"This computer" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
                     sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0)}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
@@ -1008,7 +1008,7 @@ export function Sidebar({ onOpenChat }: Props) {
                             dev.host +
                             (dev.os ? "  ·  " + dev.os : "") +
                             (dev.ip ? "  ·  " + dev.ip : "") +
-                            (d.member ? "  ·  One of your devices — remove it in Settings → Your devices" : "")
+                            (d.member ? "  ·  One of your computers — remove it in Settings → Your computers" : "")
                           }
                           // A member stays connected through the shared device
                           // key, so forgetting its token disconnects nothing.

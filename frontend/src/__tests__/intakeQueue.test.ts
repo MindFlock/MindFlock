@@ -206,7 +206,7 @@ describe("runState", () => {
     // Nothing configured is still "not set up", wherever it would run.
     expect(runState({ ...base, configured: false, runsElsewhere: true })).toBe("unset");
     expect(runsOnText("laptop")).toBe("Runs on laptop");
-    expect(runsOnText("")).toBe("Runs on another of your devices");
+    expect(runsOnText("")).toBe("Runs on another of your computers");
   });
 });
 

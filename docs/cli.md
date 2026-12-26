@@ -513,14 +513,14 @@ What it deliberately will **not** do:
 * run while a server is up (that would tear down worktrees under live
   sessions). `--dry-run` is still allowed then.
 
-It also **leaves "Your devices"** first (best-effort, the way Settings →
-Devices → Leave does): the other devices get this computer's tombstone, so
+It also **leaves "Your computers"** first (best-effort, the way Settings →
+Your computers → Leave does): the other computers get this computer's tombstone, so
 they don't keep an offline row for it forever, and PR review and issue
 handling move off it when it ran them. Members that are offline (or a
 Tailscale that is down) miss it: the command names them and the fix —
 `mindflock devices remove <this computer>` on one of them. With `--purge`
 that is a `warning:` on stderr, since the group's key is deleted with
-`~/.mindflock` and only another device can take this one off its list
+`~/.mindflock` and only another computer can take this one off its list
 afterwards. `--dry-run` only says it would leave.
 
 `--purge` is opt-in because `~/.mindflock` and `~/.mindflock-assistant` hold
@@ -580,7 +580,7 @@ mindflock settings reset cleanup.after_days   # back to the default
 
 `list` prints each setting's id, value and label. A row also notes when it is
 **changed** (with its default), when its scope differs from its section's (the
-same words as the Settings chips: *This computer*, *All devices*, *This
+same words as the Settings chips: *This computer*, *All computers*, *This
 browser*), when an environment variable overrides it, and when it has no
 control in the app (*file only*). `--changed` starts with the count ("7
 settings changed from default") and puts a scope on every row. `--json` prints
@@ -904,10 +904,10 @@ usage limit and a start under way. `SINCE` is how long it has been in that
 state; `NEEDS` is the card's short line while it waits on you. The count line
 comes from `GET /api/decisions` (an older server without it: from the rows).
 `--json` prints the `/api/instances` rows, each with its `state` (the CLI
-word). Under the table, one line per session another of your devices started
+word). Under the table, one line per session another of your computers started
 here says where it came from —
 `  tw-install: from tripwire-send on EthanLaptop2026 · closes in 9 min`
-(see [devices.md](devices.md#sessions-another-device-started-here)).
+(see [devices.md](devices.md#sessions-another-computer-started-here)).
 
 ### The plain verbs: `logs`, `diff`, `wait`, `answer`
 
@@ -1137,32 +1137,32 @@ folder and branch keep their names. Prints `renamed OLD -> NEW`; a name
 another session has, or one a title cannot be, is an error (exit 1). `OLD`
 resolves like `close`.
 
-### `mindflock send TITLE DEVICE [--note TEXT] [--via auto|git|bundle] [--path PATH]…`
+### `mindflock send TITLE COMPUTER [--note TEXT] [--via auto|git|bundle] [--path PATH]…`
 
-Sends a session to another of your devices
+Sends a session to another of your computers
 (`POST /api/instances/{title}/send-to-device`, the MCP's `send_session`):
-pushes its branch (never a force), starts a session on `DEVICE` on that same
+pushes its branch (never a force), starts a session on `COMPUTER` on that same
 branch in its checkout of the repository, and gives it a brief as its first
 prompt — what the session was for, its commits and changed files, its last
-reply, and `--note`. When `DEVICE` has no checkout of the repository (or
+reply, and `--note`. When `COMPUTER` has no checkout of the repository (or
 cannot reach its remote, or there is none) the branch goes instead as a
-standalone git bundle unpacked into a new repository in that device's inbox,
+standalone git bundle unpacked into a new repository in that computer's inbox,
 and the session starts there; `--via git` refuses instead, `--via bundle`
 always bundles, and `--path tripwire` (repeatable) sends only that folder as
 a bundle. Only git and the brief travel: no logins, no chat history, no
-secrets. Prints `sent TITLE -> DEVICE::TITLE (branch B, via git|bundle)`,
+secrets. Prints `sent TITLE -> COMPUTER::TITLE (branch B, via git|bundle)`,
 then the one-line `how`, and any caveat on stderr. Uncommitted changes, a
-device that is asleep or not one of yours, or a refused push is an error
+computer that is asleep or not one of yours, or a refused push is an error
 with the next step (exit 1); nothing is pushed for a refusal found before
-the push. `DEVICE` is a name `mindflock devices` lists — its host name
+the push. `COMPUTER` is a name `mindflock devices` lists — its host name
 (`ML-Rig-2023`) or its key (`ml-rig-2023-1`), case, punctuation and
 spaces-vs-hyphens ignored; `TITLE` resolves like `close`. See
-[devices.md](devices.md#send-a-session-to-another-device).
+[devices.md](devices.md#send-a-session-to-another-computer).
 
 ### `mindflock hub ls|add|get|cp|rm|pin`
 
 Shared files from a terminal (`/api/hub`; [web-ui.md](web-ui.md#shared-files)):
-files, pictures and snippets every session on this device can use. The
+files, pictures and snippets every session on this computer can use. The
 command keeps its first name, `hub` (scripts call it). `REF` is an item's code, `file:k7m2` (the first `hub:k7m2`, or just
 `k7m2`).
 
@@ -1181,17 +1181,17 @@ command keeps its first name, `hub` (scripts call it). `REF` is an item's code, 
 * `mindflock hub rm REF…` — remove (Undo in the app for 10 minutes).
 * `mindflock hub pin REF [--off]` — keep it past the expiry (or stop).
 
-### `mindflock send-files DEVICE PATH… [--from TITLE] [--note TEXT] [--to-session NAME] [--include-secrets] [--include-ignored]`
+### `mindflock send-files COMPUTER PATH… [--from TITLE] [--note TEXT] [--to-session NAME] [--include-secrets] [--include-ignored]`
 
-Sends files or folders from a session's worktree to another of your devices
+Sends files or folders from a session's worktree to another of your computers
 (`POST /api/instances/{title}/send-files`, the MCP's `send_files`). The
 session is `--from TITLE`, else the one whose folder holds the current
 directory. Absolute `PATH`s are used as they are. Without `--from`, a
 relative `PATH` is read from the current directory; with `--from`, from the
 current directory when that is inside the session's folder, else from the
 session's folder (the command says which) — every path must be inside that
-worktree. They land in a new folder in `DEVICE`'s inbox,
-`<mindflock home>/inbox/<this device>/<id>/`, SHA-256 checked, never run,
+worktree. They land in a new folder in `COMPUTER`'s inbox,
+`<mindflock home>/inbox/<this computer>/<id>/`, SHA-256 checked, never run,
 executable bits removed. Git-ignored files (in a folder, a folder git
 ignores as a whole, and a named ignored file alike), symlinks, `.git`,
 agent config/logins and secrets (`.env`, keys, credentials) are left out
@@ -1202,14 +1202,14 @@ from inside the worktree, still never a secret, within the same size
 limits. It asks you to confirm at a terminal ("send … although git ignores
 it? [y/N]") and refuses without one, so a shell an agent runs can't use it;
 the MCP has no such argument.
-`--to-session NAME` tells that session on `DEVICE` what arrived; `--note`
+`--to-session NAME` tells that session on `COMPUTER` what arrived; `--note`
 without it starts a session there in that folder with the note as its task.
-Prints `sent N files from TITLE -> DEVICE:<folder>`, each file's SHA-256
+Prints `sent N files from TITLE -> COMPUTER:<folder>`, each file's SHA-256
 (first 16 hex), the whole transfer's SHA-256, then what was left out, sent
 although ignored, uncommitted or stripped (stderr). A refusal is an error
 with the next step (exit 1); a `--from` session that was just closed says
 "TITLE was closed 3 min ago — reopen it: mindflock reopen TITLE" (`send`
-does the same). See [devices.md](devices.md#send-files-to-another-device).
+does the same). See [devices.md](devices.md#send-files-to-another-computer).
 
 ### `mindflock reopen TITLE`
 
@@ -1220,7 +1220,7 @@ title that is not in Recently closed is an error (exit 1).
 
 ### `mindflock search QUERY… [--limit N] [--newest] [--json]` · `mindflock search --handoff KEY [--full]`
 
-Searches the conversations of this device's sessions, live and closed
+Searches the conversations of this computer's sessions, live and closed
 (`GET /api/session-search`; Claude Code and Codex, user and assistant turns).
 The query takes words (prefix-matched), a `"quoted phrase"` and the filters
 `repo:`, `title:`, `branch:` and `agent:claude|codex`. Each result prints
@@ -1318,7 +1318,7 @@ The templates with their schedule in words (*Every day at 21:00*, *Once on
 Wed 28 Oct at 21:00* — *Ran once on …* once that one run is behind it), the
 next run (*paused* for a paused schedule, *(skipping …)* when Skip next is
 set, *done* for a spent one-off), the autopilot depth
-and the last run (or why it failed / was skipped), plus which device fires
+and the last run (or why it failed / was skipped), plus which computer fires
 schedules when it isn't this one. The same list, with Run now, Pause and Skip
 next, is the web UI's **Schedule** (top bar, `Alt+S`). `--json` prints `GET /api/templates` as is.
 
@@ -1406,7 +1406,7 @@ and `join` turn peer links on):
 | Command | Does |
 |---|---|
 | `peer status` | sandbox availability, identity fingerprint, listener, invites, links |
-| `peer invite [--ttl S] [--advertise HOST] [--reach auto\|tunnel\|direct]` | prints the invite link to send (`<base>/join#<code>` — this device's public tunnel address while guest links have one up, else its tailnet/LAN address), then the one-time `mfp1:…` code (≤ 10 min, single use); with a relay on, an `mfp2:…` code that goes through it. `--reach direct` names this machine (same network or tailnet only) whatever the relay; `tunnel` refuses without one. In `auto`, a tunnel that won't start gives a direct code and says so on stderr |
+| `peer invite [--ttl S] [--advertise HOST] [--reach auto\|tunnel\|direct]` | prints the invite link to send (`<base>/join#<code>` — this computer's public tunnel address while guest links have one up, else its tailnet/LAN address), then the one-time `mfp1:…` code (≤ 10 min, single use); with a relay on, an `mfp2:…` code that goes through it. `--reach direct` names this machine (same network or tailnet only) whatever the relay; `tunnel` refuses without one. In `auto`, a tunnel that won't start gives a direct code and says so on stderr |
 | `peer revoke INVITE` | cancels an unused invite (its id is in `peer status`) |
 | `peer join CODE` | `CODE` is the code, the whole invite message, the invite link (`https://…/join#mfp…`) or `mindflock://join?code=…` — quote a link in the shell (zsh globs the `?`). Pairs, prints the safety number to compare with your peer. A fresh invite from someone you're already linked to reconnects that link (prints `reconnected to …`; the shared folder is kept) |
 | `peer links` | links with their SAS, state and what the peer may do |
@@ -1421,21 +1421,21 @@ and `join` turn peer links on):
 ### `mindflock join CODE`
 
 Paste any code MindFlock hands out; it is routed by its format. One of your
-devices' codes (`XXXX-XXXX`, `DEVICE CODE`, or the whole `mindflock devices
-join DEVICE CODE` line) runs `devices join` — a bare code goes to the one
+computers' codes (`XXXX-XXXX`, `COMPUTER CODE`, or the whole `mindflock devices
+join COMPUTER CODE` line) runs `devices join` — a bare code goes to the one
 computer on your tailnet that can be joined, and with several it asks which
 (`--yes` skips the settings question as there). Someone's peer invite
 (`mfp1:`/`mfp2:`, also inside a pasted message) runs `peer join`. A long
-`mfd1:` code (Settings → Your devices → Add a device → *It isn't on my
-network* on the other computer) joins your devices through that computer's
+`mfd1:` code (Settings → Your computers → Add a computer → *It isn't on my
+network* on the other computer) joins your computers through that computer's
 private tunnel — no Tailscale on either side
-([devices-anywhere.md §7](devices-anywhere.md#7-adding-a-new-device-without-tailscale)):
+([devices-anywhere.md §7](devices-anywhere.md#7-adding-a-new-computer-without-tailscale)):
 first it prints what the code's maker will be able to do here, the safety
 number to compare with the one next to the code on your other computer, and
 (when this computer is in another group) that it leaves it, and asks — `--yes`
-skips that, only for a code you made yourself. It turns on Reach my devices
+skips that, only for a code you made yourself. It turns on Reach my computers
 from anywhere here unless `--no-anywhere`, waits for the join to finish (up
-to 4 minutes), prints `joined <host>'s devices` and any line about what is
+to 4 minutes), prints `joined <host>'s computers` and any line about what is
 left (a missing GitHub sign-in here), and exits 1 with the reason when it
 fails. With no `CODE`, `mindflock join` asks for it without echoing it (or
 reads it from stdin): a code typed as an argument stays in your shell history
@@ -1444,40 +1444,40 @@ look like.
 
 ### `mindflock devices [list|add|join|cancel|approve|deny|remove|leave|update|bootstrap]`
 
-"Your devices" (Settings → Your devices in the app) over `/api/fleet`: group the
+"Your computers" (Settings → Your computers in the app) over `/api/fleet`: group the
 computers **you** own, found over Tailscale, so settings follow you between
 them. The CLI only talks to its own server; that server does the
-device-to-device part. Run these on the computer itself. A request sent from
-another device with the access token is fine, but one relayed by another
+computer-to-computer part. Run these on the computer itself. A request sent from
+another computer with the access token is fine, but one relayed by another
 MindFlock is refused.
 
 | Command | Does |
 |---|---|
-| `devices` / `devices list [--json]` | your devices (`✓` this device / reachable, `-` offline, `!` reachable but in another group; `runs PR review & issues` marks the one that does — a `!` line warns when none or several do), computers asking to join and their codes, live invite codes, an outgoing request still waiting, and the other computers on your tailnet with the command that adds each. A `!` line also says when this device's key is out of date (re-join), when the access-token gate is off while serving beyond localhost (anyone who can reach this computer could then control your other devices through it), when your other devices can't reach this one (it only listens on 127.0.0.1), and when a device you just let in can't be reached from here. An offline member says why (what discovery found: connection refused, timed out, asleep with when Tailscale last saw it), and every other tailnet device that isn't a MindFlock you can join gets its own line with the reason — after a time-out, the tailnet policy lines that open the port are printed too |
-| `devices add` | prints a one-time code (`XXXX-XXXX`, 10 min, single use) on stdout, and on stderr the command to run on the new computer: `mindflock devices join <this device> <code>`. On a local-only computer a `!` line on stderr says the new one can't reach it to use the code — make it reachable first |
-| `devices add DEVICE [--yes]` | adds a device this one already holds an access token for (pasted under Remote control). No code needed. It first asks you to confirm, because it's the other way round from joining: DEVICE takes **this** computer's shared settings where this one has them (its own stay where this one has none); `--yes` skips the question, and answering no prints `not added` and exits 1. Refused for a device that is already one of yours. A `! settings sync:` line on stderr means the device was added but settings sync didn't start here |
-| `devices bootstrap` | makes a fresh code and prints, on stdout, one line for a brand-new computer that has nothing installed: `curl -LsSf …/<ref>/install.sh \| MINDFLOCK_INSTALL_REF=<ref> sh -s -- --join '<this device> <code>'`, where `<ref>` is `v<this device's version>` (`main` from a source checkout) — so the new computer runs the same version and settings sync works at once. On stderr: the desktop-app twin (download the app, paste `<device> <code>` into Settings → Your devices → Paste a code) and how long the code lives |
-| `devices bootstrap --join 'DEVICE CODE'` | the new computer's half (`install.sh --join` runs it): starts the server in the background when none is running (on `--port` / `MINDFLOCK_PORT` when given; its errors in `~/.mindflock/logs/serve.log` — never the startup banner, which carries the access token), signs this computer in to Tailscale when it isn't (prints the sign-in link and waits up to 10 min), makes it reachable when it only listens on 127.0.0.1 (what Settings → Your devices → Make reachable saves: Tailscale mode and the access gate on together, then the server's own restart; `mindflock token` shows the access token), sweeps the tailnet, and joins DEVICE with CODE. When the code expired while the computer was being set up, it asks DEVICE instead and waits for the approval there (compare the 6-digit code) |
-| `devices join DEVICE CODE [--yes]` | joins DEVICE's group with a code made there. It first asks you to confirm, because this computer takes DEVICE's shared settings wherever DEVICE has them (your own stay where it has none); `--yes` skips the question |
-| `devices join DEVICE [--yes]` | asks DEVICE (after the same confirmation), prints `Approve on <host>; check it shows code 123 456`, then waits up to 10 min for an answer (it polls every 2 s). Ctrl-C withdraws the request, on DEVICE too. Run it again while the request is still out and it picks the wait back up |
-| `devices cancel` | stops asking to join, and withdraws the request on the other device. Once that device has approved and the join is under way it's too late; the command says so and exits 1 |
-| `devices approve DEVICE\|ID [--yes]` | lets a computer that asked join — one that asked this computer, or another of your devices (the list says which it asked; the answer goes there, with the code). First it shows the 6-digit code and asks you to confirm that the other screen shows the same one. A `! settings sync:` line on stderr means it joined but settings sync didn't start here |
-| `devices deny DEVICE\|ID` | refuses it |
-| `devices remove DEVICE [--yes] [--keep-tokens]` | takes a device out. The rest get a new key; any that were offline get it automatically when they're back (they are listed). By default every device's own access token is replaced too, so tokens the removed device collected stop working: phones signed in before scan the QR again, and other places that hold a token need the new one. A device whose token couldn't be replaced (an offline one included) is listed on stderr — replace it there in Settings → Security. `--keep-tokens` only re-keys the group. If DEVICE ran PR review and issue handling, they move to this computer. The question and the output also say: if the device was lost or stolen, remove it from your tailnet in the Tailscale admin console too — that cuts it off everywhere at once, even from devices that are offline now. Naming **this** computer is `devices leave` |
-| `devices update [--tag vX.Y.Z] [--yes]` | updates MindFlock on every one of your devices to the newest release (or `--tag`, a published release), **one at a time, this computer last** (`POST /api/fleet/update`). It prints each device's progress as it goes and moves to the next device only once that one's own server answers on the new version; it stops at the first device that fails, rolls back or doesn't come back (exit 1, with why). Devices that are offline, already current, a development checkout, not installed by install.sh, or too old to be updated remotely are skipped with the reason. A desktop app on a device updates itself on its next launch |
-| `devices add-ssh USER@HOST [--dry-run] [--ssh-port N] [--remote-port N] [--yes]` (also `device add-ssh`) | adds a computer you can `ssh` into (Settings → Your devices → Add over SSH; [devices.md](devices.md#add-a-device-over-ssh)). It checks it over ssh (read-only), then for each step that changes that computer — install MindFlock with the documented `install.sh`, start it bound to 127.0.0.1 there — prints the exact command and script and asks first (`--yes` skips the question); then it opens a supervised `ssh -N -L` forward and pairs through it with that computer's own access token, read over ssh (never in argv, never printed). `--dry-run` prints every step's command and runs nothing. Exit 1 with the reason and the command to run by hand (an unaccepted host key, a login that needs a prompt, unreachable, unsupported, install/start failed with the remote output, remote control off there); run it again to resume |
-| `devices leave [--yes]` | takes **this** computer out. If it ran PR review and issue handling for your devices, they move first to the remaining device with the lowest device key. Settings sync stops here, and on its own this computer runs PR review and issue handling itself again. Leaving changes neither your devices' shared key nor any access token — remove this computer from another of your devices for that. A computer that left can join again through any of your devices |
+| `devices` / `devices list [--json]` | your computers (`✓` this computer / reachable, `-` offline, `!` reachable but in another group; `runs PR review & issues` marks the one that does — a `!` line warns when none or several do), computers asking to join and their codes, live invite codes, an outgoing request still waiting, and the other computers on your tailnet with the command that adds each. A `!` line also says when this computer's key is out of date (re-join), when the access-token gate is off while serving beyond localhost (anyone who can reach this computer could then control your other computers through it), when your other computers can't reach this one (it only listens on 127.0.0.1), and when a computer you just let in can't be reached from here. An offline member says why (what discovery found: connection refused, timed out, asleep with when Tailscale last saw it), and every other tailnet device that isn't a MindFlock you can join gets its own line with the reason — after a time-out, the tailnet policy lines that open the port are printed too |
+| `devices add` | prints a one-time code (`XXXX-XXXX`, 10 min, single use) on stdout, and on stderr the command to run on the new computer: `mindflock devices join <this computer> <code>`. On a local-only computer a `!` line on stderr says the new one can't reach it to use the code — make it reachable first |
+| `devices add COMPUTER [--yes]` | adds a computer this one already holds an access token for (pasted under Remote control). No code needed. It first asks you to confirm, because it's the other way round from joining: COMPUTER takes **this** computer's shared settings where this one has them (its own stay where this one has none); `--yes` skips the question, and answering no prints `not added` and exits 1. Refused for a computer that is already one of yours. A `! settings sync:` line on stderr means the computer was added but settings sync didn't start here |
+| `devices bootstrap` | makes a fresh code and prints, on stdout, one line for a brand-new computer that has nothing installed: `curl -LsSf …/<ref>/install.sh \| MINDFLOCK_INSTALL_REF=<ref> sh -s -- --join '<this computer> <code>'`, where `<ref>` is `v<this computer's version>` (`main` from a source checkout) — so the new computer runs the same version and settings sync works at once. On stderr: the desktop-app twin (download the app, paste `<computer> <code>` into Settings → Your computers → Paste a code) and how long the code lives |
+| `devices bootstrap --join 'COMPUTER CODE'` | the new computer's half (`install.sh --join` runs it): starts the server in the background when none is running (on `--port` / `MINDFLOCK_PORT` when given; its errors in `~/.mindflock/logs/serve.log` — never the startup banner, which carries the access token), signs this computer in to Tailscale when it isn't (prints the sign-in link and waits up to 10 min), makes it reachable when it only listens on 127.0.0.1 (what Settings → Your computers → Make reachable saves: Tailscale mode and the access gate on together, then the server's own restart; `mindflock token` shows the access token), sweeps the tailnet, and joins COMPUTER with CODE. When the code expired while the computer was being set up, it asks COMPUTER instead and waits for the approval there (compare the 6-digit code) |
+| `devices join COMPUTER CODE [--yes]` | joins COMPUTER's group with a code made there. It first asks you to confirm, because this computer takes COMPUTER's shared settings wherever COMPUTER has them (your own stay where it has none); `--yes` skips the question |
+| `devices join COMPUTER [--yes]` | asks COMPUTER (after the same confirmation), prints `Approve on <host>; check it shows code 123 456`, then waits up to 10 min for an answer (it polls every 2 s). Ctrl-C withdraws the request, on COMPUTER too. Run it again while the request is still out and it picks the wait back up |
+| `devices cancel` | stops asking to join, and withdraws the request on the other computer. Once that computer has approved and the join is under way it's too late; the command says so and exits 1 |
+| `devices approve COMPUTER\|ID [--yes]` | lets a computer that asked join — one that asked this computer, or another of your computers (the list says which it asked; the answer goes there, with the code). First it shows the 6-digit code and asks you to confirm that the other screen shows the same one. A `! settings sync:` line on stderr means it joined but settings sync didn't start here |
+| `devices deny COMPUTER\|ID` | refuses it |
+| `devices remove COMPUTER [--yes] [--keep-tokens]` | takes a computer out. The rest get a new key; any that were offline get it automatically when they're back (they are listed). By default every computer's own access token is replaced too, so tokens the removed computer collected stop working: phones signed in before scan the QR again, and other places that hold a token need the new one. A computer whose token couldn't be replaced (an offline one included) is listed on stderr — replace it there in Settings → Security. `--keep-tokens` only re-keys the group. If COMPUTER ran PR review and issue handling, they move to this computer. The question and the output also say: if the computer was lost or stolen, remove it from your tailnet in the Tailscale admin console too — that cuts it off everywhere at once, even from computers that are offline now. Naming **this** computer is `devices leave` |
+| `devices update [--tag vX.Y.Z] [--yes]` | updates MindFlock on every one of your computers to the newest release (or `--tag`, a published release), **one at a time, this computer last** (`POST /api/fleet/update`). It prints each computer's progress as it goes and moves to the next computer only once that one's own server answers on the new version; it stops at the first computer that fails, rolls back or doesn't come back (exit 1, with why). Computers that are offline, already current, a development checkout, not installed by install.sh, or too old to be updated remotely are skipped with the reason. A desktop app on a computer updates itself on its next launch |
+| `devices add-ssh USER@HOST [--dry-run] [--ssh-port N] [--remote-port N] [--yes]` (also `device add-ssh`) | adds a computer you can `ssh` into (Settings → Your computers → Add over SSH; [devices.md](devices.md#add-a-computer-over-ssh)). It checks it over ssh (read-only), then for each step that changes that computer — install MindFlock with the documented `install.sh`, start it bound to 127.0.0.1 there — prints the exact command and script and asks first (`--yes` skips the question); then it opens a supervised `ssh -N -L` forward and pairs through it with that computer's own access token, read over ssh (never in argv, never printed). `--dry-run` prints every step's command and runs nothing. Exit 1 with the reason and the command to run by hand (an unaccepted host key, a login that needs a prompt, unreachable, unsupported, install/start failed with the remote output, remote control off there); run it again to resume |
+| `devices leave [--yes]` | takes **this** computer out. If it ran PR review and issue handling for your computers, they move first to the remaining computer with the lowest key. Settings sync stops here, and on its own this computer runs PR review and issue handling itself again. Leaving changes neither your computers' shared key nor any access token — remove this computer from another of your computers for that. A computer that left can join again through any of your computers |
 
-`DEVICE` is the device name (its MagicDNS label) or the host name shown in the
+`COMPUTER` is the computer's name (its MagicDNS label) or the host name shown in the
 list (case-insensitive). For `approve`/`deny`, a request id or a unique prefix
 of one also works. Joining turns on remote control and settings sync on the
-new computer. The device you joined leads the first sync: this computer takes
+new computer. The computer you joined leads the first sync: this computer takes
 its shared settings wherever it has them, and keeps its own where it has none.
-PR review and issue handling run on one of your devices (`runs PR review &
+PR review and issue handling run on one of your computers (`runs PR review &
 issues` in the list; the choice is the synced `github.automation_device`).
 Joining keeps an existing choice; when there is none, they run on the joining
-computer if it already runs them, else on the device it joined. To move them,
-choose **Run here** in Settings → Your devices on the computer that should run
+computer if it already runs them, else on the computer it joined. To move them,
+choose **Run here** in Settings → Your computers on the computer that should run
 them.
 
 ### `mindflock events [--follow]`

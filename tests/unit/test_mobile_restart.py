@@ -268,7 +268,7 @@ def test_restart_on_a_device_that_is_not_connected_says_so(devices):
     c = TestClient(server.app)
     r = c.post("/api/instances/otherbox%3A%3Anightly/revive", json={})
     assert r.status_code == 502
-    assert r.json() == {"error": "device 'otherbox' is not connected"}
+    assert r.json() == {"error": "computer 'otherbox' is not connected"}
     remote._DEVICES["otherbox"] = _device(reachable=False, last_seen=0.0)
     r = c.post("/api/instances/otherbox%3A%3Anightly/revive", json={})
     assert r.status_code == 502
@@ -387,6 +387,7 @@ def test_a_restart_under_way_shows_as_its_progress():
 def test_refusals_in_plain_words():
     out = _phone(
         "[restartWhy(\"device 'otherbox' is not connected\", 502, 'OtherBox'),"
+        " restartWhy(\"computer 'otherbox' is not connected\", 502, 'OtherBox'),"
         " restartWhy(\"device 'otherbox' unreachable: no answer within 60s\", 502, 'OtherBox'),"
         " restartWhy('remote control is disabled on this device', 403, 'OtherBox'),"
         " restartWhy('this device did not accept the sender\\'s credential — pair the two again', 401, 'OtherBox'),"
@@ -400,9 +401,10 @@ def test_refusals_in_plain_words():
     assert out == [
         "OtherBox can't be reached right now. Is it on and online?",
         "OtherBox can't be reached right now. Is it on and online?",
-        "OtherBox doesn't take control from your other devices. Turn on Allow remote control there "
-        "(Settings → Your devices → Advanced).",
-        "OtherBox no longer knows this one. Pair them again in Settings → Your devices.",
+        "OtherBox can't be reached right now. Is it on and online?",
+        "OtherBox doesn't take control from your other computers. Turn on Allow remote control there "
+        "(Settings → Your computers → Advanced).",
+        "OtherBox no longer knows this one. Pair them again in Settings → Your computers.",
         "It is no longer open on OtherBox.",
         "It is no longer open.",
         "It is paused. Resume it from ⋯.",

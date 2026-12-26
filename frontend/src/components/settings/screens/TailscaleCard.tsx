@@ -160,7 +160,7 @@ function WslOptions() {
         <code>networkingMode=mirrored</code> in <code>.wslconfig</code>) can let the Windows node's
         address reach MindFlock, with one device instead of two. Tailscale itself recommends
         installing only on Windows, but MindFlock hasn't been tested that way: other devices may
-        not reach it, and joining Your devices checks the caller's tailnet address.
+        not reach it, and joining Your computers checks the caller's tailnet address.
       </p>
     </div>
   );

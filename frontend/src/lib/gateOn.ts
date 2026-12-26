@@ -18,7 +18,7 @@ type Call = <T = unknown>(path: string, opts?: { json?: unknown }) => Promise<T>
 
 /** What the success toast says happens to the owner's other clients. */
 export const GATE_ON_NOTE =
-  "Access gate on. Your other devices sign in with your devices' key, so they keep working; " +
+  "Access gate on. Your other computers sign in with your computers' key, so they keep working; " +
   "a phone signs in again by scanning the QR in Settings → Your phone.";
 
 /** Sign this browser in, then turn the gate on. Throws (with the server's

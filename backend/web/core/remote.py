@@ -1217,7 +1217,7 @@ async def _fetch_instances(dev: dict) -> None:
                 dev.update(
                     instances=[],
                     instances_ok=False,
-                    error="remote control is off on that device",
+                    error="remote control is off on that computer",
                 )
                 return
             data = await resp.json(content_type=None) if resp.status == 200 else None
@@ -1545,7 +1545,7 @@ async def connect_device(device: str, token: str) -> Tuple[bool, str]:
     """Validate ``token`` against the device and persist it. ``(ok, error)``."""
     dev = _DEVICES.get(device)
     if aiohttp is None or dev is None or not dev.get("reachable"):
-        return False, "device not reachable"
+        return False, "computer not reachable"
     headers = _marker_headers()
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -1559,9 +1559,9 @@ async def connect_device(device: str, token: str) -> Tuple[bool, str]:
             if resp.status == 401:
                 return False, "invalid token"
             if resp.status == 403:
-                return False, "remote control is off on that device"
+                return False, "remote control is off on that computer"
             if resp.status != 200:
-                return False, "device answered HTTP %d" % resp.status
+                return False, "computer answered HTTP %d" % resp.status
             data = await resp.json(content_type=None)
     except Exception as err:  # noqa: BLE001
         return False, plain_error(err)
@@ -1946,7 +1946,7 @@ class RemoteProxyMiddleware:
     async def _reject_not_connected(self, scope, receive, send, device: str) -> None:
         """Tell the caller the target device isn't reachable/paired."""
         await self._reject(
-            scope, receive, send, "device '%s' is not connected" % device, 502
+            scope, receive, send, "computer '%s' is not connected" % device, 502
         )
 
     async def _reject(self, scope, receive, send, message: str, status: int) -> None:
@@ -2029,7 +2029,7 @@ class RemoteProxyMiddleware:
                     else type(err).__name__
                 )
                 await JSONResponse(
-                    {"error": "device '%s' unreachable: %s" % (dev["key"], why)},
+                    {"error": "computer '%s' unreachable: %s" % (dev["key"], why)},
                     status_code=502,
                 )(scope, receive, send)
 

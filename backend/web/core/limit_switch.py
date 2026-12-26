@@ -145,6 +145,7 @@ __all__ = [
     "cards",
     "answer",
     "last_switch",
+    "recent",
     "note_person_pin",
     "rename_session",
 ]
@@ -566,6 +567,62 @@ def last_switch(title: str) -> Optional[dict]:
     """The newest switch of ``title`` (a copy), or None."""
     rec = _switches().get(title)
     return dict(rec) if isinstance(rec, dict) else None
+
+
+#: How far back :func:`recent` looks: a day, so "Today" in the Usage popover
+#: and the tile's chip can read it after a reload.
+RECENT_S = 86400.0
+
+
+def recent(now: Optional[float] = None, within_s: float = RECENT_S) -> List[dict]:
+    """The switches of the last ``within_s`` seconds, one entry per batch,
+    newest first (``GET /api/usage`` serves them as ``switches``): ``{"batch",
+    "agent", "at", "from", "from_label", "to", "to_label", "reset_at",
+    "titles"}``. Only a switch that went ahead counts: its agent was
+    relaunched on the new account (stage ``relaunched``, ``typing`` or
+    ``done``, and not given up). The journal keeps each session's newest
+    switch only, so a session switched twice shows its last one. Labels are
+    the ones the person gave; nothing here names a login. Never raises."""
+    try:
+        now = time.time() if now is None else float(now)
+        out: Dict[str, dict] = {}
+        for title, rec in list(_switches().items()):
+            if not isinstance(rec, dict):
+                continue
+            if rec.get("stage") not in ("relaunched", "typing", "done"):
+                continue
+            if rec.get("gave_up") and not rec.get("worked"):
+                continue
+            try:
+                at = float(rec.get("at") or 0)
+            except (TypeError, ValueError):
+                continue
+            if at <= 0 or now - at > within_s or at - now > 60:
+                continue
+            bid = str(rec.get("batch") or rec.get("id") or title)
+            b = out.get(bid)
+            if b is None:
+                b = out[bid] = {
+                    "batch": bid,
+                    "agent": str(rec.get("agent") or ""),
+                    "at": at,
+                    "from": str(rec.get("from") or ""),
+                    "from_label": str(rec.get("from_label") or ""),
+                    "to": str(rec.get("to") or ""),
+                    "to_label": str(rec.get("to_label") or ""),
+                    "reset_at": rec.get("reset_at"),
+                    "titles": [],
+                }
+            b["at"] = max(b["at"], at)
+            b["titles"].append(str(title))
+        rows = sorted(out.values(), key=lambda b: -b["at"])
+        for b in rows:
+            b["titles"].sort()
+            r = b.get("reset_at")
+            b["reset_at"] = float(r) if isinstance(r, (int, float)) and r > 0 else None
+        return rows
+    except Exception:  # noqa: BLE001
+        return []
 
 
 # --------------------------------------------------------------------------- #
