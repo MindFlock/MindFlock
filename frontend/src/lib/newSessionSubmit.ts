@@ -7,6 +7,7 @@
 
 import { fullPathHint } from "./serverPaths";
 import { withMemoryConfirm } from "./memoryConfirm";
+import { batchProfile } from "./nextWithRoom";
 import { ApiError } from "../api/client";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { Instance } from "../api/types";
@@ -84,6 +85,9 @@ export interface NewSessionSubmitCtx {
   planOk: boolean;
   launchArgs: string;
   profileId: string;
+  /** The account the server picks for one person's start when none is
+   * picked ("Next with room", lib/nextWithRoom); "" = none. */
+  roomProfileId?: string;
   profileModel: string;
   strategy: string;
   inPlace: boolean;
@@ -398,6 +402,9 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     body.from = "new";
     const target = deviceRef.current;
     if (!target && autoRef?.current) body.place = "auto";
+    // Every line on the account one start would get (lib/nextWithRoom).
+    const account = batchProfile(String(body.profile_id || ""), ctx.roomProfileId || "");
+    if (account && !target) body.profile_id = account;
     setError("");
     try {
       const made = await withMemoryConfirm(many.tasks.length + " new agents", (anyway) =>

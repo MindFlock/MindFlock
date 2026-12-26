@@ -49,6 +49,7 @@ import { NewTicketPane } from "./NewTicketPane";
 import { Dialog } from "../ui/Dialog";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine } from "../../lib/memoryConfirm";
+import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
 import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
@@ -1437,13 +1438,16 @@ export function NewSessionDialog() {
   const baseLabel = baseBranch || branches?.current || "";
   /** Why Create must not launch the agent in the field ("" = go ahead). */
   const agentMissing = device ? "" : agentMissingReason(canonAgent(program), installed);
+  // The account the server would start this agent on when none is picked
+  // ("Next with room (Work)", lib/nextWithRoom). Several lines send it.
+  const roomPick = device ? null : roomPickFor(authProfiles, canonAgent(program));
   /** The account this session will run as: the pick, or the app default it
    * inherits. Accounts are this device's; another device signs in with its
    * own, which this form knows nothing about. */
   const effectiveProfile = device
     ? undefined
     : (authProfiles?.profiles || []).find(
-        (p) => p.id === effectiveProfileId(profileId, authProfiles?.default_profile)
+        (p) => p.id === effectiveProfileId(shownProfile(profileId, roomPick), authProfiles?.default_profile)
       );
   /** The agent's Model picker (Fable, Opus…): [] = no picker. */
   const agentModels = agentModelChoices(providers, canonAgent(program), effectiveProfile?.kind || "");
@@ -1609,6 +1613,7 @@ export function NewSessionDialog() {
     planOk,
     launchArgs,
     profileId,
+    roomProfileId: roomPick?.profile_id || "",
     profileModel,
     strategy,
     inPlace,
@@ -1991,16 +1996,17 @@ export function NewSessionDialog() {
     !device && (authProfiles?.profiles || []).length > 0
       ? (() => {
           const profs = authProfiles?.profiles || [];
-          const def = profs.find((p) => p.id === authProfiles?.default_profile);
-          const picked = profs.find((p) => p.id === profileId);
-          const label = "@" + (picked ? picked.label || picked.id : profileId === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room");
+          // "Next with room (Work)" when the server names one and the
+          // person picked none; else as it always read (lib/nextWithRoom).
+          const { label, title, nowOn } = accountFace(profs, authProfiles?.default_profile, profileId, roomPick);
+          const roomRow = (id: string) => (!profileId && roomPick?.profile_id === id ? "next with room" : undefined);
           const entries: MenuEntry[] = [
-            { id: "", label: "The next one with room", detail: def ? "now " + (def.label || def.id) : undefined, checked: !profileId, onSelect: () => setAccount("") },
-            { id: "default", label: "CLI's own login", checked: profileId === "default", onSelect: () => setAccount("default") },
+            { id: "", label: "The next one with room", detail: nowOn ? "now " + nowOn : undefined, checked: !profileId, onSelect: () => setAccount("") },
+            { id: "default", label: "CLI's own login", detail: roomRow("default"), checked: profileId === "default", onSelect: () => setAccount("default") },
             { kind: "group" },
-            ...profs.map((p) => ({ id: p.id, label: p.label || p.id, checked: profileId === p.id, onSelect: () => setAccount(p.id) })),
+            ...profs.map((p) => ({ id: p.id, label: p.label || p.id, detail: roomRow(p.id), checked: profileId === p.id, onSelect: () => setAccount(p.id) })),
           ];
-          return { label, entries, title: "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits" };
+          return { label, entries, title };
         })()
       : null;
   const folderChip = {
