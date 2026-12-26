@@ -330,8 +330,8 @@ describe("one at a time or the list (lib/deckMode)", () => {
     expect(modeHintSeen(store)).toBe(false);
     markModeHintSeen(store);
     expect(modeHintSeen(store)).toBe(true);
-    // It points at the other view: List, from the deck everyone opens on.
-    expect(modeHintWords("cards")).toBe("One card at a time. To see everything on one screen, switch to List here.");
+    // It points at the other view: All at once, from the deck everyone opens on.
+    expect(modeHintWords("cards")).toBe("One card at a time. To see everything on one screen, switch to All at once here.");
     expect(modeHintWords("list")).toContain("For one card at a time, switch here.");
     // A new key: everyone v0.19.0 put on the List is told once where it went.
     expect(kv.has("mf_decisions_mode_hint2")).toBe(true);

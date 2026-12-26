@@ -66,7 +66,11 @@ A tile has:
 groups: **Waiting on you**, **Stopped or failing**, **To check** and **From
 your list**. The lower bar's count is that list's count.
 
-- **One at a time** shows one card. **List** shows them all.
+- **One at a time** shows one card. **All at once** shows them all.
+- The list of everything that waits on you is the one column on the left: it
+  takes the session sidebar's place while Needs you is open, and the sidebar
+  comes back as you had it when you leave. The sidebar button (and its key)
+  hides and shows that list here.
 - Every card has two buttons, and each says what it will do: "Sure, just this
   once · Runs this one command". **Y** presses the main button and **N** the
   other one. **J** is **Not now** and **K** goes back one card. **S** is
@@ -7760,18 +7764,18 @@ box already leads its list (the To-do extension draws it), so the head button
 stays where it is on every tab — one place to look — and on Your list it just
 focuses that box.
 
-**One at a time or List.** **One at a time** (the deck below) is the default,
+**One at a time or All at once.** **One at a time** (the deck below) is the default,
 for everyone. Only a press on the toggle is a choice, and only a choice is
 remembered (`mf_decisions_mode_pick`, `lib/deckMode`). v0.19.0 made List the
 default and wrote `mf_decisions_mode` at boot for everyone — a default, not a
 choice — and the same key on a toggle press, so the two could not be told
 apart: that key, and To-do's older `mf_todo_layout`, are dropped once when the
 app loads (`dropOldDeckMode`), which put everyone back on the deck once; a
-press on **List** from then on is kept. The first open shows a one-time note
+press on **All at once** from then on is kept. The first open shows a one-time note
 under the toggle (`#dc-mode-hint`, *One card at a time. To see everything on
-one screen, switch to List here.*; a new key, `mf_decisions_mode_hint2`, so
+one screen, switch to All at once here.*; a new key, `mf_decisions_mode_hint2`, so
 everyone v0.19.0 put on the List sees it once); ✕ or using the toggle closes
-it. **List** is the same items on one screen
+it. **All at once** is the same items on one screen
 ([Decisions' List and Your list](#decisions-list-and-your-list)).
 
 **Every control is the design system's** (`styles/system.css`): buttons are

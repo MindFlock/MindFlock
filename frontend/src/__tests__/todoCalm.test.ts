@@ -186,7 +186,10 @@ describe("Needs you's head: one place, every capability (T-034)", () => {
     const v = code("components/decisions/DecisionsView.tsx");
     expect(v).toContain('const yourListTabs = listTabs.filter((t) => t.key !== "history");');
     expect(v).toContain('onYourList={() => onPage("todo")}');
-    expect(v).toContain('onAnswers={() => onPage("history")}');
+    // Your answers is reached from the lower bar alone (never also a foot of
+    // the queue: nothing on screen twice).
+    expect(v).not.toContain("onAnswers=");
+    expect(code("components/LowerBar.tsx")).toContain('onClick={() => useUi.getState().openDecisions({ tab: "history" })}>');
     expect(v).toContain('{tab !== "history" && <AddDoor onAdd={addToList} />}');
     // ⋯: a window of its own, your list as a pane.
     expect(html).toMatch(/<details class="todo-menu dc-menu" id="dc-menu">/);

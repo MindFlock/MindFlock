@@ -9,10 +9,15 @@
  *   card    the card (components/decisions/DecisionCard), centred near the
  *           top, Not now and Next under it
  *
- * One at a time / List is the lower bar's middle (lib/deckMode): List gives
- * the queue the width with the same card on its right. Your list (with
- * Couldn't do and Left over as its tabs) and Your answers are the view's
- * other pages, reached from the queue's foot and the lower bar's middle.
+ * One at a time / All at once is the lower bar's middle (lib/deckMode): All
+ * at once gives the queue the width with the same card on its right. Your
+ * list (with Couldn't do and Left over as its tabs) and Your answers are the
+ * view's other pages, reached from the lower bar's middle (never also from a
+ * foot of the queue: nothing on screen twice).
+ *
+ * The queue takes the session sidebar's place (SPEC §5 "One content column":
+ * one 264 px rail per view): App sets body.needs-you-rail while this view
+ * shows on a wide window, and the sidebar comes back as it was on leaving.
  *
  *   Yes       Y · Enter (the filled button) · the button; → for one release
  *   No        N · the button (a No that sends work back asks why); ←
@@ -91,8 +96,7 @@ import { HelpTip } from "../InfoTip";
 import { AddDoor, focusAddBox, ListView, useListTabs, type TodoView } from "../todo/TodoDialog";
 import { deckMode, subscribeDeckMode, type DeckMode } from "../../lib/deckMode";
 import { inScope, scopeWords, startIndex, useScopedWaiting, useWaiting, type WaitScope } from "../../lib/waiting";
-import { needYouWords, pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, todoTally, YOUR_LIST } from "../../lib/todoHub";
-import { useTodoBadge } from "../todo/useTodoBadge";
+import { needYouWords, pinTodoAsPane, setNeedsYouPage, setStackPill, stackPill, YOUR_LIST } from "../../lib/todoHub";
 import { DeviceFilter, deviceCounts, groupCounts, groupOf, partsWords, Queue, stackOrder, type Decided, type Group } from "./Queue";
 import { DECISIONS_PICK_HELP, decisionsPick, doorStart, setDecisionsPicker, type PickSources } from "../../lib/decisionsPick";
 import { useCouldntDo } from "../../lib/couldntDo";
@@ -277,7 +281,6 @@ function Deck({
   scope,
   windowed,
   mode,
-  yourList,
   onPage,
   onDeck,
 }: {
@@ -290,8 +293,6 @@ function Deck({
   windowed: boolean;
   /** List: the queue takes the width, the same card on its right. */
   mode: DeckMode;
-  /** Your list's open to-dos, for the queue's foot. */
-  yourList: number;
   onPage(page: "todo" | "history"): void;
   /** The deck's live cards' sessions and the one on top (the rail follows
    * it; a pick reads what is live). */
@@ -365,6 +366,7 @@ function Deck({
   const [reviving, setReviving] = useState<Reviving[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const narrow = useUi((s) => s.narrow);
+  const sidebarHidden = useUi((s) => s.sidebarHidden);
   const [later, setLater] = useState<string[]>([]);
   const [done, setDone] = useState<Map<string, number>>(new Map());
   const [exit, setExit] = useState<{ key: string; dir: Dir } | null>(null);
@@ -993,8 +995,11 @@ function Deck({
   const answeredHere = useAnsweredCards();
   const serverRows = oneList ? oneList.cards.length : 0;
   // A narrow window has no queue column: the strip is its table of contents.
+  // The column is this view's side column, in the sidebar's place: the top
+  // bar's sidebar button (and its key) hides and shows it here.
   const queue =
     !narrow &&
+    !sidebarHidden &&
     (top || decided.length > 0 || serverRows > 0) &&
     (oneList && oneCount ? (
       <GroupedList
@@ -1011,9 +1016,6 @@ function Deck({
           setLater((l) => l.filter((k) => k !== c.key));
           hold(c);
         }}
-        yourList={yourList}
-        onYourList={() => onPage("todo")}
-        onAnswers={() => onPage("history")}
         filter={<DeviceFilter devices={devices} device={scope?.device} onDevice={(d) => useUi.getState().setDeckScope(d === undefined ? null : { device: d })} />}
       />
     ) : (
@@ -1027,9 +1029,6 @@ function Deck({
         setLater((l) => l.filter((k) => k !== c.key));
         hold(c);
       }}
-      yourList={yourList}
-      onYourList={() => onPage("todo")}
-      onAnswers={() => onPage("history")}
       devices={devices}
       device={scope?.device}
       onDevice={(d) => useUi.getState().setDeckScope(d === undefined ? null : { device: d })}
@@ -1151,8 +1150,8 @@ function pageOf(tab: DeckTab): "stack" | "yours" | "answers" {
 
 /** Where each old tab went (T-034): Needs you is the stack; Your list,
  * Couldn't do and Left over are one page (Your list, with the other two
- * as its tabs); History is Your answers. Reached from the queue's foot,
- * the lower bar's middle, and every door that names a tab. */
+ * as its tabs); History is Your answers. Reached from the lower bar's
+ * middle, and every door that names a tab. */
 export const OLD_TABS: Readonly<Record<string, string>> = {
   "Needs you": "the stack",
   "Your list": "Your list",
@@ -1166,7 +1165,47 @@ export const OLD_TABS: Readonly<Record<string, string>> = {
  * lib/deckMode), and beside it Your list and Your answers. A door (lib/store
  * `openDecisions`) says where to start: a card or a session, a page; a
  * plain door starts at the oldest card of the first group. */
+/** Does focus landing on the view's frame after the key `last` get a ring?
+ * Only when the keyboard itself moved focus there: Tab, Esc out of
+ * something, or a view key (Alt+J opens Needs you: SPEC §15.1, focus always
+ * visible). Never after J, an answer key or a click, when the frame only took
+ * focus because the card in front went (lib/focusHome). Pure. */
+export function viewRing(last: { key: string; altKey?: boolean } | string): boolean {
+  const k = typeof last === "string" ? { key: last } : last;
+  return k.key === "Tab" || k.key === "Escape" || (!!k.altKey && k.key.length === 1);
+}
+
+let ringInstalled = false;
+/** Once per page: keep the frame's data-ring (Decisions.css) to `viewRing`. */
+function installViewRing(): void {
+  if (ringInstalled || typeof window === "undefined") return;
+  ringInstalled = true;
+  let last: { key: string; altKey?: boolean } = { key: "" };
+  const frame = () => document.getElementById("decisions-view");
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      last = { key: e.key, altKey: e.altKey };
+      const f = frame();
+      if (f && document.activeElement === f && !viewRing(last)) f.removeAttribute("data-ring");
+    },
+    true
+  );
+  window.addEventListener("pointerdown", () => void (last = { key: "pointer" }), true);
+  document.addEventListener(
+    "focusin",
+    (e) => {
+      const f = frame();
+      if (!f || e.target !== f) return;
+      if (viewRing(last)) f.setAttribute("data-ring", "");
+      else f.removeAttribute("data-ring");
+    },
+    true
+  );
+}
+
 export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
+  useEffect(installViewRing, []);
   const narrow = useUi((s) => s.narrow);
   const [mode, setModeState] = useState<DeckMode>(() => deckMode());
   const deckStart = useUi((s) => s.deckStart);
@@ -1313,7 +1352,6 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const leave = windowed ? () => {} : () => setView("grid");
   const listTabs = useListTabs();
   const yourListTabs = listTabs.filter((t) => t.key !== "history");
-  const yourList = todoTally(0, useTodoBadge()).open;
   useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
   const extOn = extensionEnabled(TODO_EXT_ID);
   const [keysOpen, setKeysOpen] = useState(keysOpenAtStart);
@@ -1389,10 +1427,10 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
     <HelpTip id="dc-help">
       {"Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. " +
         "Each card has two answers and says what each will do; a Yes that sends work out of this computer has no key: you click it. " +
-        "One at a time or List is in the bar above. " +
+        "One at a time or All at once is in the bar above. " +
         DECK_KEYS_HELP +
         " Enter presses the filled button. " +
-        "Your list (with Couldn’t do and Left over) and Your answers are at the foot of the queue. " +
+        "Your list (with Couldn’t do and Left over) and Your answers are in the bar above. " +
         DECISIONS_PICK_HELP}
     </HelpTip>
   );
@@ -1511,9 +1549,6 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
             setAwayFilter(null);
             useUi.getState().openDecisions({ target: sc.session?.title || "" });
           }}
-          yourList={yourList}
-          onYourList={() => setTab("todo")}
-          onAnswers={() => setTab("history")}
         />
       ) : null;
     return frame(
@@ -1535,7 +1570,6 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       scope={scope}
       windowed={windowed}
       mode={mode}
-      yourList={yourList}
       onPage={(p) => setTab(p)}
       onDeck={onDeck}
     />

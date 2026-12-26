@@ -194,7 +194,7 @@ describe("the list column (GroupedList)", () => {
       ["yours", 1, 1],
     ]);
     const html = renderToStaticMarkup(
-      createElement(GroupedList, { list: l, count, current: ["session:s1"], decided: [], now: NOW * 1000, onPick: () => {}, yourList: 4, onYourList: () => {}, onAnswers: () => {} })
+      createElement(GroupedList, { list: l, count, current: ["session:s1"], decided: [], now: NOW * 1000, onPick: () => {} })
     );
     expect(html).toContain("Everything that waits on you");
     expect(html).toMatch(/id="dc-queue-count"> ?12</);
@@ -202,7 +202,9 @@ describe("the list column (GroupedList)", () => {
     expect((html.match(/class="dc-q-btn"/g) || []).length).toBe(12);
     expect(html).toContain('data-ref="session:s1"');
     expect(html).toMatch(/class="dc-q dc-q-now"[^>]*data-ref="session:s1"/);
-    expect(html).toContain("Your answers");
+    // No foot: Your list and Your answers are the lower bar's alone.
+    expect(html).not.toContain("Your answers");
+    expect(html).not.toContain("dc-queue-foot");
   });
 
   it("a card answered here is struck through where it was, and its group says one fewer", () => {

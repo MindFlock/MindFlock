@@ -10,7 +10,7 @@
  *           screen.
  *   middle  the open view's own controls: Saved · Running by itself ·
  *           Canvas on Routes (registered by components/routes/RoutesPage);
- *           One at a time · List on Needs you (below).
+ *           One at a time · All at once on Needs you (below).
  *   right   the focused session's items and About this page, as their own
  *           tickets register them.
  *
@@ -336,7 +336,7 @@ registerBarItem({
   foldAs: { step: FOLD.viewLabels, to: "short" },
 });
 
-// ---- Needs you's middle: One at a time · List -------------------------------------
+// ---- Needs you's middle: One at a time · All at once -------------------------------
 
 function useDeckMode(): DeckMode {
   const [mode, setMode] = useState<DeckMode>(() => deckMode());
@@ -380,7 +380,7 @@ registerBarItem({
   bar: "lower",
   zone: "middle",
   order: 10,
-  label: "One at a time or List",
+  label: "One at a time or All at once",
   view: "needs-you",
   render: DeckModeItem,
   foldAs: { step: FOLD.lowerMiddle, to: "menu" },
