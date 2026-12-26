@@ -1950,6 +1950,41 @@ where the route is now". Editing a route, starting one, jumping, Run again
 and the agent fix stay on the computer the route runs on. A peer's shared
 session stays read-only. See docs/web-api.md.
 
+### When this computer has no room: the route starts on another one
+
+A route that starts **by itself** (a schedule, a push to main, red checks on
+main, a hook, an Incoming ticket) needs a new session. When this computer is
+short of memory and that session would wait for room, it may start on
+another of your computers instead, **with its route**, as an idea does
+([placement.md](placement.md#a-start-that-carries-its-route)). Only a
+computer you switched on under "Can take sessions", with the project checked
+out and room, takes it. A route you start yourself (Run, Fly now) and a
+route an agent starts stay here.
+
+- The create sent there carries the route as plain data (`route_start`: the
+  route's stops, the stop it starts at, who started it and what it is
+  about). That computer arms the route on the session's name **before** it
+  makes the session, so the session flies it from its first moment.
+- Exactly one computer flies it. This computer arms nothing while it waits
+  to hear: `POST /api/flights/start` (and a schedule's run) answers
+  `{id: "", placed: true, state: "placed", session: "<computer>::<name>",
+  device, reason}` and no route is stored here. If that computer never
+  started it, it is cancelled there (its armed route with it) and the start
+  goes on here, with the route armed here.
+- It stays here, and the decision log says why, when the route needs
+  something only this computer has: a Ticket stop on a ticket ("only this
+  computer signs in to the tracker"), a Call stop with headers (they may
+  hold a secret), a Listen or Someone stop (it waits for a call to this
+  computer), or anything that keeps any start here (a branch picked here,
+  an account picked here, launch flags).
+- An older MindFlock on the other computer is skipped (its report lists no
+  `starts`), and it would refuse the create anyway: never the session
+  without its route.
+- Moving it on afterwards works as for any route on another computer (see
+  above). A scheduled route placed elsewhere does not hold back the next
+  run on this computer: the "previous run still in the air" check reads
+  this computer's routes only.
+
 ## Where it lives
 
 | What | Where |

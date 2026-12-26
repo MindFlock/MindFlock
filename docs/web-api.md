@@ -4878,6 +4878,18 @@ The capability report, scoring, Auto and live handoff are covered in
   hear from mac-mini whether it started this"}`: it is not started here and
   waits in `GET /api/placement/unsettled` until that device answers or a
   person sends `POST /api/placement/unsettled/{id}/here`.
+- A route's own session (a schedule, a trigger, Incoming) and an Incoming
+  ticket's session may start on another computer the same way, carrying
+  their route: the create sent there has `route_start` (the route's stops
+  and where it starts), `plan: "carried:route"` and, for a ticket, `ticket`
+  (its source, id, name and link; never a credential). Only a create placed
+  by one of your computers may carry them (400 `{code: "not_placed"}`
+  otherwise). That computer arms the route before it makes the session and
+  answers `route: {plan, flight, carried: true}`; this computer stores no
+  route, and `POST /api/flights/start` answers `{id: "", placed: true,
+  state: "placed", session: "<computer>::<name>", device, reason}`. The
+  ticket pipeline asks `POST /api/placement/ticket-start` before it waits
+  for room ([placement.md](placement.md#a-start-that-carries-its-route)).
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
   (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).
