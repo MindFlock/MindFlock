@@ -584,7 +584,8 @@ describe("Sidebar: families stay together and numbering follows the rendered ord
     const lap = two.indexOf('<span class="dev-name">laptop</span>');
     expect(self).toBeGreaterThan(-1);
     expect(lap).toBeGreaterThan(self);
-    expect(two.slice(lap)).toMatch(/<span class="dev-count">2<\/span><\/span><\/button>/);
+    // Its count is the way to Needs you for that computer while one waits (S19).
+    expect(two.slice(lap)).toMatch(/class="dev-counts dev-count-jump" title="1 needs you[^"]*"[^>]*><span class="dev-count">2<\/span><\/button>/);
     expect(two).toContain('aria-label="laptop, 2 sessions"');
     // SPEC §5.2: a group label is a muted name and its session count — no
     // needs-you pill (the rows' icons say it; Needs you holds the list).
