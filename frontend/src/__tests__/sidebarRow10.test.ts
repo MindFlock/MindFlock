@@ -189,11 +189,12 @@ describe("the footer", () => {
         createElement(SidebarFooter, { closedCount: closed, favCount: fav, setupChip: chip ? createElement("b", null, "Finish setting up") : null }),
       ),
     );
-  it("Recently closed · Favorites · Finish setting up · Customize · Help, in that order", () => {
+  it("Recently closed · Favorites · Finish setting up · Customize, in that order; Help is the upper bar's (T-143)", () => {
     const h = html(2, 1, true);
-    const at = ['id="recent-btn"', 'id="favorites-btn"', "Finish setting up", "Customize", 'aria-label="Help"'].map((k) => h.indexOf(k));
+    const at = ['id="recent-btn"', 'id="favorites-btn"', "Finish setting up", "Customize"].map((k) => h.indexOf(k));
     expect(at.every((i) => i >= 0), h).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(h).not.toContain('aria-label="Help"');
   });
   it("draws Recently closed and Favorites only when they hold something", () => {
     const h = html(0, 0, false);

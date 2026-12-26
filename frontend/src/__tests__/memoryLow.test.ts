@@ -110,6 +110,6 @@ describe("↩ Bring back on a row (Coming back = Ask me)", () => {
   it("is on the row's second line, where no move line is", () => {
     const row = code("components/sidebar/SidebarRow.tsx");
     expect(row).toContain("{!editing && !moveLine && <ComeBackLink inst={inst} />}");
-    expect(code("components/grid/DeviceChip.tsx")).toMatch(/↩ \{BRING_BACK\}/);
+    expect(code("components/grid/DeviceChip.tsx")).toMatch(/<Icon name="undo" size=\{12\} \/> \{BRING_BACK\}/);
   });
 });

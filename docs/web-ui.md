@@ -4165,7 +4165,7 @@ from anywhere; with Help taken off the bar (right-click › Show in the bar),
 F1 opens the shortcut sheet. The menu (`#help-menu`, a `ui/Menu`, 280 px):
 
 - **Keyboard shortcuts** `Ctrl /` — the shortcut sheet.
-- **Docs ↗** — the docs (`docs/` in the repository) in the browser.
+- **Docs** — the docs (`docs/` in the repository) in the browser.
 - **What's new in 1.0** — this release's notes; for someone who updated from
   0.x it opens as **What moved**.
 - **Report a problem…** — see below. Not shown to a guest.
@@ -4184,7 +4184,7 @@ on the page** shows the exact report. Everything in it is cleaned on the
 server first: tokens and keys of every common shape, passwords, e-mail
 addresses, your home folder and other users' folders, and your sessions'
 names, branches and tasks ([`/api/help/report`](web-api.md#report-a-problem-apihelpreport)).
-MindFlock sends nothing itself: **Open on GitHub ↗** opens the pre-filled
+MindFlock sends nothing itself: **Open on GitHub** opens the pre-filled
 `issues/new` page in your browser, where nothing is filed until you press
 Create; a log too long for a link loses its oldest lines (the page says how
 many). **Save to a file instead** (and, with no network, the only button)
@@ -9710,7 +9710,7 @@ own sentence behind its ⓘ. Notifications has one control per row: the
 always-on bell is a locked, checked switch, not a static *On*. Connections'
 pills are one style — text and outline in the state's colour, no fill — the
 counts are a plain line (*1 connected · 0 need attention · 2 off*), its
-actions are buttons and **Docs ↗**, which goes somewhere, is a link.
+actions are buttons and **Docs**, which goes somewhere, is a link.
 
 **Set-and-forget configuration and diagnostics**, from the top bar's
 **Settings**. With no screen named (the top bar, the palette's **Open

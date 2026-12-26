@@ -10,7 +10,7 @@
  * Every text is cleaned on the server (backend/web/core/diagnostics.py:
  * tokens, keys, passwords, e-mail addresses, home paths and the person's
  * session names, branches and tasks) and shown here, exactly, before
- * anything opens. MindFlock itself sends nothing: "Open on GitHub ↗" opens
+ * anything opens. MindFlock itself sends nothing: "Open on GitHub" opens
  * the pre-filled issues/new page in the browser, where nothing is filed
  * until the person presses Create; with no network (or by choice) the report
  * is written to a file and the dialog says where. A link cannot carry a
@@ -204,7 +204,7 @@ export function ReportProblemDialog({ onClose }: { onClose: () => void }) {
   const canOpen = !!preview && !stale && !busy && !!what.trim();
   const verb = offline
     ? { label: busy ? "Saving…" : "Save to a file", onRun: () => void saveToFile(), disabled: busy || !what.trim() }
-    : { label: busy ? "Opening…" : "Open on GitHub ↗", onRun: () => void openOnGitHub(), disabled: !canOpen };
+    : { label: busy ? "Opening…" : "Open on GitHub", onRun: () => void openOnGitHub(), disabled: !canOpen };
 
   return (
     <Dialog

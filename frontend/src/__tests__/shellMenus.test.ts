@@ -120,7 +120,7 @@ describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
     expect(arrangeMenu(es).map((s) => s.items.map((i) => [i.label, i.shortcut ?? i.detail ?? i.disabled ?? ""]))).toEqual([
       [
         ["Keyboard shortcuts", "Ctrl+/"],
-        ["Docs ↗", ""],
+        ["Docs", ""],
         ["What's new in 1.0", ""],
         ["Report a problem…", ""],
         ["About this page", "Routes"],

@@ -73,8 +73,8 @@ describe("? Help", () => {
   it("holds Keyboard shortcuts, Docs, What's new and Report a problem…, in that order", () => {
     const at = (label: string) => HELP.indexOf(label);
     expect(at('label: "Keyboard shortcuts"')).toBeGreaterThan(0);
-    expect(at('label: "Keyboard shortcuts"')).toBeLessThan(at('label: "Docs ↗"'));
-    expect(at('label: "Docs ↗"')).toBeLessThan(at("label: whatsNewLabel(s.version)"));
+    expect(at('label: "Keyboard shortcuts"')).toBeLessThan(at('label: "Docs"'));
+    expect(at('label: "Docs"')).toBeLessThan(at("label: whatsNewLabel(s.version)"));
     expect(at("label: whatsNewLabel(s.version)")).toBeLessThan(at('label: "Report a problem…"'));
     expect(HELP).toContain('shortcuts: () => useUi.getState().openDialogFor("shortcuts"),');
     expect(HELP).toContain("whatsNew: () => openWhatsNew(),");

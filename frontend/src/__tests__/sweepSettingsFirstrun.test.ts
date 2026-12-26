@@ -249,7 +249,7 @@ describe("Customize and Help", () => {
   it("Help holds SPEC §5.7's rows and no tour: the welcome lives in Settings → General's Help", () => {
     const help = src("components/help/HelpMenu.tsx");
     const rows = help.slice(help.indexOf("export function helpEntries"));
-    const at = ['label: "Keyboard shortcuts"', 'label: "Docs ↗"', "label: whatsNewLabel(s.version)", 'label: "Report a problem…"', 'label: "About this page"'].map((r) => rows.indexOf(r));
+    const at = ['label: "Keyboard shortcuts"', 'label: "Docs"', "label: whatsNewLabel(s.version)", 'label: "Report a problem…"', 'label: "About this page"'].map((r) => rows.indexOf(r));
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(help).not.toMatch(/Replay a (guided )?tour|The welcome and how it works/);

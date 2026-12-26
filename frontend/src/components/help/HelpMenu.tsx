@@ -82,7 +82,7 @@ export function whatsNewLabel(version: string): string {
 export function helpEntries(s: HelpState, a: HelpActions): MenuEntry[] {
   const out: MenuEntry[] = [
     { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", shortcut: s.sheetKey, onSelect: a.shortcuts },
-    { id: "docs", label: "Docs ↗", icon: "external", onSelect: a.docs },
+    { id: "docs", label: "Docs", icon: "external", onSelect: a.docs },
     { id: "whats-new", label: whatsNewLabel(s.version), icon: "update", onSelect: a.whatsNew },
   ];
   if (!s.guest) out.push({ id: "report", label: "Report a problem…", icon: "send", onSelect: a.report });

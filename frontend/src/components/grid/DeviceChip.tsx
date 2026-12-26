@@ -11,6 +11,7 @@
  * The pane's one line after a move ("Moved to mac-mini with feat/x, 3
  * uncommitted files and …") is MovedLine, below. */
 
+import { Icon } from "../../icons";
 import { useRef, useState } from "react";
 import type { Instance } from "../../api/types";
 import { Chip } from "../ui/Chip";
@@ -137,7 +138,7 @@ export function MovedLine({ inst }: { inst: Instance }) {
   );
 }
 
-/** "↩ Bring back" on a row the ladder moved off this computer (SPEC §13.1
+/** "Bring back" on a row the ladder moved off this computer (SPEC §13.1
  * Coming back = Ask me), once this computer has been fine for 15 minutes.
  * A quiet link: the person decides; Automatically brings it back by itself
  * and Never offers nothing here (the chip's menu still has Bring back). */
@@ -148,14 +149,14 @@ export function ComeBackLink({ inst }: { inst: Instance }) {
   return (
     <button
       type="button"
-      className="come-back-link"
+      className="btn btn-ghost btn-sm come-back-link"
       title={"This computer has had room for 15 minutes. " + BRING_BACK + " " + inst.title + " here"}
       onClick={(e) => {
         e.stopPropagation();
         void bringBack(inst);
       }}
     >
-      ↩ {BRING_BACK}
+      <Icon name="undo" size={12} /> {BRING_BACK}
     </button>
   );
 }
