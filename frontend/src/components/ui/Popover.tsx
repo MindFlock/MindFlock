@@ -10,8 +10,9 @@
  * From a bar pill it opens downward under the pill, lined up with its start
  * edge and shifted or flipped to stay on screen (placement.ts). It is a
  * non-modal dialog named by its title: it takes focus when it opens, Tab
- * walks through it, ↑ ↓ move between footer rows, Esc or a press outside
- * closes it, and focus goes back to the pill.
+ * walks through it, ↑ ↓ move between footer rows, Esc, a press outside or a
+ * Tab past either end closes it, and focus goes back to the pill (never to
+ * the page body, where the popover's layer would leave it, SPEC §15.1).
  *
  *   const p = usePopoverTrigger();
  *   <button {...p.triggerProps}>…</button>
@@ -36,6 +37,7 @@ import {
   type Side,
 } from "./placement";
 import { Tooltip } from "./Tooltip";
+import { tabStops } from "./Dialog";
 import "./float.css";
 
 export type PopoverAction = {
@@ -139,6 +141,14 @@ export function PopoverFrame({
   );
 }
 
+/** Whether a Tab leaves the popover: past its last control going forward,
+ * before its first going back (or from the surface itself), or when it has
+ * none. `index` is -1 when focus is on the surface. */
+export function tabLeaves(count: number, index: number, back: boolean): boolean {
+  if (count === 0) return true;
+  return back ? index <= 0 : index === count - 1;
+}
+
 export function Popover(props: PopoverProps) {
   const { title, anchor, onClose, width = 340 } = props;
   const tree = useTreeId();
@@ -176,6 +186,13 @@ export function Popover(props: PopoverProps) {
       aria-modal="false"
       aria-labelledby={titleId}
       tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key !== "Tab" || e.defaultPrevented || !surface.current) return;
+        const items = tabStops(surface.current);
+        if (!tabLeaves(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey)) return;
+        e.preventDefault();
+        onClose("tab");
+      }}
       className={"mf-float mf-pop" + (props.className ? " " + props.className : "")}
       data-side={placement?.side}
       {...{ [FLOAT_TREE_ATTR]: tree }}
