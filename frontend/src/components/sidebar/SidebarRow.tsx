@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -84,6 +85,8 @@ import type { RunDTO } from "../../api/types";
 import { SessionMenu, endingLabel } from "./SessionMenu";
 import { RowMenu, type RowMenuOpen } from "./RowMenu";
 import { MidName } from "./MidName";
+import { useOneList } from "../../lib/oneList";
+import { overlapsOf, overlapWords } from "../decisions/kinds/extra";
 import { TaskLine } from "./TaskLine";
 import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
 import { railChipWords } from "../../lib/railChip";
@@ -688,6 +691,11 @@ export const SidebarRow = memo(function SidebarRow({
   // A session moved here from another computer (`moved`, with this
   // computer's `label`: "on mac-mini · moved for memory").
   const moved = (inst as { moved?: { label?: string } | null }).moved || null;
+  // Another live session changed a file this one changed (T-178): the
+  // server's overlap card names both; the row carries the mark.
+  const oneList = useOneList();
+  const overlapWith = useMemo(() => overlapsOf(oneList).get(inst.title) || [], [oneList, inst.title]);
+  const overlapTip = overlapWith.length ? overlapWords(overlapWith) + ". Whichever is merged second has to be redone on top of the first" : "";
   // On a route: the dots at line 1's right end, from the row's brief.
   const routeRow = inst.flight && inst.flight.id && Number(inst.flight.total) > 0 ? (inst.flight as unknown as FlightRow) : null;
   // Red-zone chip: breaches / an unseen block (red), a guard that isn't holding
@@ -1294,6 +1302,11 @@ export const SidebarRow = memo(function SidebarRow({
           {moved && !editing && (
             <span className="moved-mark" title={moved.label || "Moved here from another computer"}>
               <Icon name="device" size={12} label={moved.label || "Moved here from another computer"} />
+            </span>
+          )}
+          {overlapTip && !editing && (
+            <span className="overlap-mark" data-overlap title={overlapTip}>
+              <Icon name="merge" size={12} label={overlapTip} />
             </span>
           )}
           {/* The state word, when Layout turns it on: the icon's own word. */}

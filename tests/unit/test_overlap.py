@@ -238,6 +238,11 @@ def test_one_card_per_project_in_to_check_names_both_and_the_file(tmp_path):
     }
     assert c["_acts"]["no"] == [D._local("dismiss")]
     assert D.acts(c, "other_first") is not None  # an op the card offers
+    # The list row: the project · "2 sessions change one file".
+    from backend.web.core import needs_you
+
+    assert needs_you.short_of(c) == "2 sessions change one file"
+    assert needs_you.ref_of(c) == "card:" + c["id"]
     assert [x["op"] for x in c["extras"]] == [
         "other_first",
         "open_first",
@@ -397,6 +402,24 @@ def test_the_route_writes_the_order_or_says_gone(client, tmp_path):
     )
     assert r.status_code == 200, r.text
     assert r.json()["order"]["paths"] == ["src/billing/export_csv.py", "src/b.py"]
+
+
+def test_the_list_serves_every_live_overlap_card_or_not(client, tmp_path, monkeypatch):
+    ovs = _ov(tmp_path)
+
+    def build(session=""):
+        OV._LAST[0] = ovs
+        return []
+
+    monkeypatch.setattr(D, "decisions", build)
+    body = client.get("/api/decisions").json()
+    assert body["overlaps"] == [
+        {
+            "path": "src/billing/export_csv.py",
+            "sessions": ["csv-export", "billing-export"],
+        },
+        {"path": "src/b.py", "sessions": ["csv-export", "billing-export"]},
+    ]
 
 
 # --------------------------------------------------------------------------- #

@@ -148,6 +148,9 @@ export interface CardFace {
   more: boolean;
   /** Everything else, in the ⋯ menu. */
   extras: FaceButton[];
+  /** The other answer, as one line under the two buttons ("Or: billing-export
+   * goes first", T-178). */
+  alt?: FaceButton | null;
   /** Amber: it waits on you. Red: something failed. Green: finished work. */
   tone: FaceTone;
 }

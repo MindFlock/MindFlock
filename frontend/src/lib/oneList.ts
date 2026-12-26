@@ -86,7 +86,15 @@ export interface ServerAnswer {
   undone: boolean;
 }
 
+/** A file two live sessions change now (backend core/overlap): card or not. */
+export interface OneOverlap {
+  path: string;
+  sessions: string[];
+}
+
 export interface OneList {
+  /** Every file two live sessions change now (T-178); absent from an older server. */
+  overlaps?: OneOverlap[];
   count: number;
   counts: Record<Band, number>;
   groups: OneGroup[];
@@ -149,6 +157,9 @@ export function parseList(body: unknown): OneList | null {
     head: typeof b.head === "string" ? b.head : headOf(counts),
     parts: typeof b.parts === "string" ? b.parts : partsOf(counts),
     cards: b.cards.filter((c): c is ServerCard => !!c && typeof c === "object" && typeof (c as ServerCard).id === "string"),
+    ...(Array.isArray(b.overlaps)
+      ? { overlaps: b.overlaps.filter((o): o is OneOverlap => !!o && typeof o.path === "string" && Array.isArray(o.sessions)).map((o) => ({ path: o.path, sessions: o.sessions.map(String) })) }
+      : {}),
   };
 }
 
@@ -194,6 +205,8 @@ export function refsOf(card: Matchable): string[] {
   for (const t of card.group?.titles || []) out.push("session:" + t);
   if (card.todo?.id) out.push("todo:" + card.todo.id);
   if (card.key.startsWith("unattended:")) out.push("unattended:" + card.key.slice("unattended:".length).split("@")[0]);
+  // A card the server built and the web draws from its copy (an overlap).
+  if (card.key.startsWith("card:")) out.push(card.key);
   return out;
 }
 

@@ -68,6 +68,7 @@ __all__ = [
     "current",
     "deliver",
     "find",
+    "public",
     "order",
     "orders",
     "rebase_text",
@@ -341,6 +342,14 @@ def current(rows: Iterable[dict], now: Optional[float] = None) -> List[dict]:
 def last() -> List[dict]:
     with _LOCK:
         return list(_LAST[0])
+
+
+def public() -> List[dict]:
+    """The overlaps of the last build as ``GET /api/decisions`` serves them:
+    ``[{path, sessions}]``, whether or not they still have a card (an order
+    or "Leave both" takes the card off; the sidebar mark and the check
+    card's line stay while the overlap does)."""
+    return [{"path": o["path"], "sessions": list(o["sessions"])} for o in last()]
 
 
 # --------------------------------------------------------------------------- #

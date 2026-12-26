@@ -34,6 +34,8 @@ export const KIND_GLYPH: Readonly<Record<DecisionKind, IconName>> = {
   scope: "k-permission",
   branch_moved: "k-ship",
   pr_checks: "k-failed",
+  // T-178: two sessions change one file
+  overlap: "merge",
 };
 
 /** The glyph of each card family (lib/decisions FAMILY_OF), for a surface

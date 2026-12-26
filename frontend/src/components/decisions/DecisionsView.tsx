@@ -31,6 +31,7 @@ import { ReportsLink } from "../reports/HowItsDoing";
 import { IdeasSection } from "../work/IdeasTab";
 import { YourAnswers } from "./History";
 import { GroupedList } from "./GroupedList";
+import { overlapCards } from "./kinds/extra";
 import { groupOfBand, nextInGroup, noteAnswered, ownCardFor, refsOf, serverCardFor, serverOrder, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { logAnswer, markUndone } from "../../lib/answerLog";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -232,7 +233,12 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
     for (const [t] of sigs) out[t] = known[t] ? known[t].d : undefined;
     return out;
   }, [sigs, known]);
-  const cards = useMemo(() => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }), [base, shown, reviews, closed, gone, dismissed]);
+  // Two sessions, one file (T-178): the server's card, drawn from its copy.
+  const server = useOneList()?.cards;
+  const cards = useMemo(
+    () => decisionCards({ ...base, dialogs: shown, reviews, closed, gone, dismissed }).concat(overlapCards(server, gone)),
+    [base, shown, reviews, closed, gone, dismissed, server]
+  );
   return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 

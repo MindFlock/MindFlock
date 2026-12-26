@@ -13,6 +13,12 @@
  *                 (the row's behind: someone pushed to the branch)
  *   pr_checks     The PR's checks failed              Please fix it · Leave it
  *                 (the row's merge_state.checks)
+ *   overlap       Two sessions change one file        csv-export goes first · Leave both
+ *                 (T-178: the server's own card, one per project, drawn from
+ *                 its copy in GET /api/decisions; `overlapCards`. Its
+ *                 answers go through POST /api/decisions/{id}/{op}, and
+ *                 "Or: billing-export goes first" is one line under the
+ *                 two buttons: the face's `alt`)
  *
  * Each answer goes through the endpoint the 0.24 button used. "Rebase and
  * push" sends work out: no key presses it (lib/cardFace `outward`).
@@ -30,12 +36,13 @@ import type { DecisionAction, DecisionCard, DecisionExtra, DecisionFamily, Decis
 import type { CardFace, FaceButton, FaceTone } from "../../../lib/cardFace";
 import type { StateTone } from "../../../lib/stateWords";
 import { deviceOfTitle } from "../../../lib/needsYou";
+import type { OneList, ServerCard } from "../../../lib/oneList";
 import { BUTTON_WORDS } from "../../../lib/buttonWords";
 
 // --- The kinds --------------------------------------------------------------------
 
-export type ExtraKind = "setup" | "budget" | "scope" | "branch_moved" | "pr_checks";
-export const EXTRA_KINDS: readonly ExtraKind[] = ["setup", "budget", "scope", "branch_moved", "pr_checks"];
+export type ExtraKind = "setup" | "budget" | "scope" | "branch_moved" | "pr_checks" | "overlap";
+export const EXTRA_KINDS: readonly ExtraKind[] = ["setup", "budget", "scope", "branch_moved", "pr_checks", "overlap"];
 /** The ones that are news about a session (Stopped or failing); the others
  * are what it waits on you for (Waiting on you). */
 export const EXTRA_TROUBLE: readonly ExtraKind[] = ["branch_moved", "pr_checks"];
@@ -52,6 +59,7 @@ export const EXTRA_FAMILY: Readonly<Record<ExtraKind, DecisionFamily>> = {
   scope: "permission",
   branch_moved: "ship",
   pr_checks: "halted",
+  overlap: "check",
 };
 export const EXTRA_TYPE_WORDS: Readonly<Record<ExtraKind, string>> = {
   setup: "Project setup",
@@ -59,6 +67,7 @@ export const EXTRA_TYPE_WORDS: Readonly<Record<ExtraKind, string>> = {
   scope: "Outside its zone",
   branch_moved: "Branch moved",
   pr_checks: "PR checks",
+  overlap: "Same file",
 };
 export const EXTRA_KIND_WORDS: Readonly<Record<ExtraKind, string>> = {
   setup: "A project's commands waiting for your approval",
@@ -66,6 +75,7 @@ export const EXTRA_KIND_WORDS: Readonly<Record<ExtraKind, string>> = {
   scope: "An edit outside its zone the guard stopped",
   branch_moved: "A branch someone else pushed to",
   pr_checks: "A pull request whose checks failed",
+  overlap: "Two sessions that change the same file",
 };
 export const EXTRA_TONE: Readonly<Record<ExtraKind, FaceTone>> = {
   setup: "attention",
@@ -73,6 +83,7 @@ export const EXTRA_TONE: Readonly<Record<ExtraKind, FaceTone>> = {
   scope: "attention",
   branch_moved: "attention",
   pr_checks: "failed",
+  overlap: "attention",
 };
 
 // --- What the answers do ------------------------------------------------------------
@@ -85,7 +96,9 @@ export type ExtraOp =
   | { op: "extra"; act: "allow_file"; path: string }
   | { op: "extra"; act: "rebase_push" }
   | { op: "extra"; act: "fix_pr_checks" }
-  | { op: "extra"; act: "helper_budget"; id: string; label: string };
+  | { op: "extra"; act: "helper_budget"; id: string; label: string }
+  /** An answer of a card the server built (POST /api/decisions/{id}/{answer}). */
+  | { op: "extra"; act: "card"; id: string; answer: string };
 
 /** "2 GB", "1500", "1.5gb", "800 MB" → megabytes (0: not a size). */
 export function allowanceMb(text: string): number {
@@ -232,6 +245,94 @@ export function prChecksCard(inst: Instance): DecisionCard | null {
   };
 }
 
+// --- Two sessions, one file (T-178) -------------------------------------------------
+
+/** A server card's button, as GET /api/decisions serves it. */
+interface ServerButton {
+  label: string;
+  effect: string;
+  op: string;
+}
+/** The overlap card as the server serves it (backend core/overlap). */
+export type OverlapServerCard = ServerCard & {
+  yes?: ServerButton | null;
+  no?: ServerButton | null;
+  alt?: ServerButton | null;
+  look_at?: { text: string } | null;
+  overlap?: { path: string; paths: string[]; sessions: string[] };
+};
+
+const cardOp = (id: string, answer: string): ExtraOp => ({ op: "extra", act: "card", id, answer });
+
+/** The server's "two sessions change one file" cards as cards of the web's
+ * own (one per project; about no one session: the head names the project).
+ * Keyed "card:<id>", the server card's ref, so the list column, the deck
+ * and the counts are one. */
+export function overlapCards(server: readonly ServerCard[] | null | undefined, dismissed?: ReadonlySet<string> | null): DecisionCard[] {
+  const out: DecisionCard[] = [];
+  for (const raw of server || []) {
+    const c = raw as OverlapServerCard;
+    if (c.kind !== "overlap" || !c.id || !c.yes || !c.no) continue;
+    const key = "card:" + c.id;
+    if (dismissed?.has(key)) continue;
+    const alt = c.alt ? [{ label: c.alt.label, op: cardOp(c.id, c.alt.op), why: c.alt.effect }] : [];
+    out.push({
+      key,
+      kind: "overlap",
+      title: "",
+      device: "",
+      chip: { label: EXTRA_TYPE_WORDS.overlap, tone: "attention" },
+      want: c.headline,
+      reason: c.look_at?.text || "",
+      prep: {},
+      approve: { label: c.yes.label, op: cardOp(c.id, c.yes.op), why: c.yes.effect },
+      reject: { label: c.no.label, op: cardOp(c.id, c.no.op), why: c.no.effect },
+      extras: alt,
+      steer: { label: "", op: null, placeholder: "" },
+      hasDiff: false,
+      since: Number(c.since) || 0,
+      where: { repo: c.subject || "", repoPath: "", branch: "", provider: "" },
+    });
+  }
+  return out;
+}
+
+/** The sessions that change a file another live session of their project
+ * changes: title → the others. From the list's `overlaps` (every live
+ * overlap, also one left with "Leave both" or given an order), else, from
+ * an older server, its overlap cards. */
+export function overlapsOf(list: Pick<OneList, "cards" | "overlaps"> | null | undefined): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const groups = list?.overlaps
+    ? list.overlaps.map((o) => o.sessions)
+    : (list?.cards || []).map((raw) => ((raw as OverlapServerCard).kind === "overlap" ? (raw as OverlapServerCard).overlap?.sessions || [] : []));
+  for (const ts of groups) {
+    for (const t of ts) {
+      const have = out.get(t) || [];
+      out.set(t, [...have, ...ts.filter((x) => x !== t && !have.includes(x))]);
+    }
+  }
+  return out;
+}
+
+/** "billing-export changed the same file": the start of a session's look-at
+ * line on its card in a pane, and the sidebar mark's tooltip. */
+export function overlapWords(others: readonly string[]): string {
+  return others.length ? others.join(", ") + " changed the same file" : "";
+}
+
+/** The cards a session's work is shipped from: where its overlap is said. */
+const SHIPPABLE: readonly DecisionKind[] = ["ready_to_check", "ready_for_pr", "ship"];
+
+/** ``face`` with its look-at line starting "billing-export changed the same
+ * file" when the card ships work another live session also changed (SPEC
+ * §6.1.1: its card in a pane). A new face; the same one when nothing to say. */
+export function withOverlap(card: Pick<DecisionCard, "kind">, face: CardFace, others: readonly string[]): CardFace {
+  const lead = SHIPPABLE.includes(card.kind) ? overlapWords(others) : "";
+  if (!lead || face.lookAt?.code) return face;
+  return { ...face, lookAt: { text: lead + (face.lookAt?.text ? " · " + face.lookAt.text : ""), code: false } };
+}
+
 const BUILDERS: Array<(inst: Instance, dismissed?: ReadonlySet<string> | null) => DecisionCard | null> = [setupCard, budgetCard, scopeCard, branchMovedCard, prChecksCard];
 
 /** The one card of these kinds a session raises (the first of setup,
@@ -289,6 +390,16 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
       face.yes = yes();
       face.no = leave();
       break;
+    case "overlap": {
+      // MindFlock's own question: two one-click answers, no note. The other
+      // order is one line under the two buttons (SPEC §6.1.1).
+      if (card.reason) face.lookAt = { text: card.reason, code: false };
+      face.yes = yes();
+      face.no = leave();
+      const alt = (card.extras || [])[0];
+      if (alt && alt.op) face.alt = { label: alt.label, effect: alt.why || "", key: "", run: { do: "op", op: alt.op } };
+      break;
+    }
   }
   face.extras.push(...more);
   return face;

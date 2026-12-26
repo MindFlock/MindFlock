@@ -5,7 +5,9 @@
   count with its four groups (core.needs_you ``overview``; every badge, the
   bell, the list, the phone and ``mindflock status`` print ``count``).
   ``?session=<title>`` only that session's card (there is at most one at a
-  time; the count stays the whole list's). ``?answers=1`` adds ``answers``:
+  time; the count stays the whole list's). ``overlaps``: ``[{path,
+  sessions}]``, every file two live sessions change now (core.overlap), with
+  a card or not. ``?answers=1`` adds ``answers``:
   Your answers, newest first (core.needs_you).
 * ``POST /api/decisions/answers`` ``{said, card?, ref?, kind?, session?,
   subject?, asked?, outcome?, note?}`` writes down an answer the web gave
@@ -46,6 +48,7 @@ from fastapi.responses import JSONResponse
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
 from backend.web.core import needs_you as _needs_you
+from backend.web.core import overlap as _overlap
 from backend.web.core import phone_gate as _phone_gate
 
 router = APIRouter()
@@ -99,6 +102,8 @@ async def decisions_list(request: Request) -> JSONResponse:
             c for c in cards if ((c.get("session") or {}).get("title") or "") == session
         ]
     out["cards"] = [_decisions.public(c) for c in cards]
+    # Two sessions, one file (core.overlap): every live overlap, card or not.
+    out["overlaps"] = _overlap.public()
     if str(request.query_params.get("answers") or "") not in ("", "0"):
         out["answers"] = await asyncio.to_thread(_needs_you.answers)
     return JSONResponse(out)

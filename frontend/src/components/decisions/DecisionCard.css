@@ -286,3 +286,17 @@
   flex: none;
   font-weight: 400;
 }
+
+/* The other answer, one line under the two buttons: "Or: billing-export
+   goes first" and what it does (T-178, SPEC §6.1.1). */
+.dc-alt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-3, 6px);
+  margin: var(--sp-2, 4px) 0 0;
+  font-size: 12px;
+}
+.dc-alt-effect {
+  color: var(--muted);
+}
