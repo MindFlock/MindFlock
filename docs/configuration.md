@@ -12,6 +12,40 @@ MindFlock reads configuration from four places:
 
 Plus a handful of environment variables.
 
+Most people never edit these files: Settings (the gear, Ctrl+,) shows every
+setting, and **Search settings** finds one by name. Each row's ⋯ › **Copy
+key** copies the key this page uses, and `mindflock settings get|set|list|reset
+<key>` reads and writes it from a terminal. The full list of keys, with each
+one's section, default and scope, is `docs/schemas/settings.registry.json`.
+
+## What 1.0 adds and changes
+
+Keys marked **new** did not exist in 0.24. Keys marked **changed** exist and
+read differently now. "Updating" is what a person who updates from 0.24 gets;
+the update never turns on more than they had
+([Moving to 1.0](moving-to-1.0.md#what-the-update-never-turns-on-by-itself)).
+
+| Key | Mark | Where in Settings | New install | Updating from 0.24 |
+|---|---|---|---|---|
+| `ui.bars` | new | right-click a bar › Show in the bar; Appearance › Optional items | each item's default | each item's default |
+| `ui.row_items` | new | Appearance › Optional items | off | off |
+| `ui.density` | new | Appearance › Density › Row height | `comfortable` | `comfortable` |
+| `ui.terminal_font_size` | new | Appearance › Terminal › Font size | 13 | 13 |
+| `ui.experimental` | new | Experimental | every item off | every item off |
+| `browser.card_words` | new (this browser only) | General › Card buttons | `friendly` | `friendly` |
+| `work.send_ask_first` | new | New work › Sending tasks › Always ask before sending | off | off |
+| `ideas.auto`, `ideas.session_limit`, `ideas.weekly_limit`, `ideas.max_running` | changed: now in Settings | New work › Ideas | `ideas.auto` off | kept as they were |
+| `auth_profiles.pools` | new | Accounts & limits › Accounts | `{}` | `{}` |
+| `auth_profiles.pools.<agent>.on_limit` | new | Accounts & limits › When an account hits its limit | `switch` (Switch and continue) | `wait` (Wait for reset); a 0.24 hidden limit-swap of `ask` or `auto` reads as `ask` |
+| `placement.auto_move` (placement store) | changed | Your computers › When this computer runs short › ③ | Ask me | Ask me (`off` stays Never) |
+| `placement.targets.<computer>.takes` (placement store) | new | Your computers › When this computer runs short › Move them to | off, until Needs you asks once and you say Yes | off, the same |
+| `notifications.rule.todo_review_ready` | changed default | Notifications › What sends one › Work ready to check | on | as it was (off unless you turned it on) |
+| How far "looks good" goes (`carry.json` in the MindFlock home, not settings.json) | new | each project's page › When you say it looks good | commit, push, open PR | as far as each session's route went in 0.24; saved 0.24 per-project defaults are offered on the project's page, never applied by themselves |
+| `prefs.settings_advanced` ("Show all settings") | retired | — | every setting is visible | ignored: every setting is visible |
+
+Birds on the Canvas (Appearance › Motion & comfort) is kept in this browser.
+It is off for everyone until turned on.
+
 ## `.mindflock.toml` — per-repo workspace config
 
 Commit this file to the root of a repo you run sessions on. It is read from
@@ -667,7 +701,7 @@ no Settings screen for it — Settings → Disk cleanup shows how full it is.
 ### Auth profiles (`[auth_profiles]`, settings store only)
 
 Which identity a session's CLI runs as — a second Claude subscription, an API
-key, an OpenRouter key. Configured in Settings → **Accounts** or
+key, an OpenRouter key. Configured in Settings → **Accounts & limits** or
 `mindflock accounts`, stored in `~/.mindflock/settings.json` (mode 0600) and
 masked on every API read. Full guide: [accounts.md](accounts.md).
 
@@ -1253,9 +1287,9 @@ variable (deliberately not a setting); MindFlock never downloads it.
 
 ## Web-exposed settings
 
-Settable from the UI settings dialog (⚙) and persisted server-side:
+Settable from the Settings page (the gear) and persisted server-side:
 
-- **IDE** (`platform.ide_command`, Settings → Advanced) — the editor CLI used to
+- **IDE** (`platform.ide_command`, Settings → Projects & git → Editor) — the editor CLI used to
   open workspaces (default `cursor`; e.g. `code`, `windsurf`, `zed`, or a full
   command like `flatpak run com.visualstudio.code`). Window focus/close and
   auto-adopt work best with VS Code-family editors; resolved by
@@ -1263,8 +1297,8 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
 - **IDE auto-adopt** (`/api/cursor/autoadopt`) — automatically adopt workspaces
   opened in the linked IDE as sessions (requires a VS Code-family editor).
 - **Scroll speed** (`/api/scroll-speed`, `ui.scroll_speed`) — tmux wheel lines
-  per notch, ⅓–3 in thirds, applied live to all sessions (Settings → General,
-  *Terminal scroll speed (desktop)*).
+  per notch, ⅓–3 in thirds, applied live to all sessions (Settings →
+  Appearance → Terminal, *Scroll speed on desktop*).
 - **Phone scroll speed** (`ui.mobile_scroll_speed`, `/api/mobile-scroll-speed`,
   the phone's ⋯ → Scroll speed) — lines the phone's terminal scrolls per row the
   finger drags, whole lines 1–8 (clamped); unset = 3, how the phone felt before
@@ -1282,11 +1316,11 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   item's default; the bars themselves cannot be hidden. Only string ids and
   real booleans are kept. Synced, labelled *Items shown in the bars*.
   Four of these start hidden and are listed again under Settings → Appearance →
-  Layout → *Optional items*: the version beside the logo (`upper.version`),
+  *Optional items*: the version beside the logo (`upper.version`),
   Memory and CPU in the bottom bar while the computer is calm
   (`bottom.memcpu`), and the Scheduled and Ideas buttons (`upper.scheduled`,
   `upper.ideas`).
-- **Optional items on rows** (`ui.row_items`, Settings → Appearance → Layout →
+- **Optional items on rows** (`ui.row_items`, Settings → Appearance →
   *Optional items*) — `{"items": {"state-word": true, "running-time": true}}`:
   the state word ("Asks you", "Failed") and how long the session has been
   running, on each sidebar row. Off until turned on. Synced, labelled
