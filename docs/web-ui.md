@@ -9719,9 +9719,10 @@ A few screens got quieter:
 - **Advanced → Platform (Windows / WSL only)** shows only on Windows/WSL, or
   where a WSL distro or Windows Terminal command is already set.
 - **Extensions** folds *Create an extension* closed.
-- **Security**'s turn-off and **Regenerate**, and **Accounts**' **Remove
-  anyway**, confirm in an inline row with **Cancel**. They used to be browser
-  `confirm()`s, which do nothing in the desktop app.
+- **Security**'s turn-off and **Regenerate** confirm in an inline row with
+  **Cancel**, and **Accounts & limits**' **Remove** / **Remove anyway** in a
+  ui/Confirm. They used to be browser `confirm()`s, which do nothing in the
+  desktop app.
 - **Every save says "✓ Saved" right by the control** — text fields, numbers,
   selects and toggles alike (`savedCue.ts`: the screens pane notes the control
   last changed or left, and the save marks its label for a moment; a toast
@@ -10031,19 +10032,47 @@ labels above the inputs.
   the same rule (`connection`, `message`, `tested_at` on the row) as Incoming work's
   source-card pill. A GitHub Issues source still holding its own token is
   **Needs attention** until it is moved to **Connect**.
-- **Accounts** (screen key `accounts`) — the identities sessions can run as
-  (`GET/PUT /api/settings/auth-profiles`; full guide in
-  [accounts.md](accounts.md)). One card per profile: an `account` kind is a
-  second login of the CLI itself, isolated in its own config dir, and its card
-  has a **Sign in** button that runs the CLI's own login in an in-app terminal
-  scoped to that config dir, with **Copy login command** and the line to type
-  yourself (*In a terminal: <command> — or `mindflock accounts login <id>`*)
-  as the fallback; `api_key` and `openrouter`
-  kinds inject a key at launch, and an OpenRouter card's **Test key**
-  (`POST /api/settings/test/openrouter`) reports the key's real spend and lists
-  the models it can reach, turning its model field into a picker. Keys read back
-  masked, and a save that resends the mask keeps the stored value. One profile
-  can be made the app-wide default for new sessions.
+- **Accounts & limits** (section `accounts`, screen key `accounts`; T-073,
+  SPEC §9.4) — your accounts in order, the room each has, the rules per agent
+  and where the plan went (full guide in [accounts.md](accounts.md)):
+  - **A card per agent pool** (Claude Code, Codex; `GET
+    /api/settings/auth-profiles/pools`). Each account is a row in the pool's
+    order with a position badge, its name and a tag (*kept for you*, *out until
+    3:40 pm*, *needs sign-in*, *left out*), *you@company.com · Team plan ·
+    Signed in* (`GET /api/connections/accounts`), and a 5-hour and a week mini
+    bar each ending in its reset (*72% · 3:40 pm*, *41% · Mon*; `GET
+    /api/usage?refresh=1` → `pools`). Drag a row by its grip, or focus the grip
+    and press ↑ ↓, to move it: one `PUT /api/settings/auth-profiles/pools/<agent>`
+    with the new `order`, the order the usage popover and a new session's
+    account walk read; the profiles list is saved in the same order, so the
+    New dialog's account menu and the pane's account chip show it too. ⋯ has
+    **Rename · Sign in again · Keep for sessions I start · Leave out of
+    rotation · Remove** (the agent's own login can't be renamed or removed).
+    With two accounts or more the rules sit inside the card: *When an account
+    hits its limit* (**Switch** · **Wait for reset**: on this server a switch
+    happens when a new session starts; a running session waits for its reset),
+    *Start new sessions on the next account early* (at [90] % of the 5-hour
+    limit; In order only), *Use accounts* (**In order** · **Spread evenly**),
+    *Keep one account for sessions I start*, and in More options *Share
+    conversations between accounts*. One account: the row, *When it hits its
+    limit, sessions wait and carry on by themselves at the reset.* and **+ Add
+    a second Claude account**, which opens Add an account.
+  - **API keys** — `api_key` and `openrouter` profiles: a row each (*API key ·
+    Claude Code*, *OpenRouter · any agent*), ⋯ **Change key or model · Test
+    key** (OpenRouter: `POST /api/settings/test/openrouter`, its spend and the
+    models it reaches, which turns the model field into a picker) **· Remove**.
+    **Add an API key** asks who it is for first, then where the key is from,
+    its name and the key. Keys read back masked and never show again. More
+    options: *Account new sessions start on* (`default_profile`; *Set by
+    environment* when `$MINDFLOCK_AUTH_PROFILE` pins it).
+  - **Where your plan went today** — a bar per pool of the 5-hour window the
+    accounts in rotation have used, then **Your sessions › Ideas › Scheduled
+    runs › Sending tasks ›**, each opening its place. The server reports each
+    account's share, not which kind of work spent it, so the bar is one part
+    (*All work*) until it does.
+  - **The safety line**, always visible: *Logins are never copied…*
+  - Removing an account asks with a Confirm; when sessions still run on it the
+    server refuses once and the Confirm asks again with **Remove anyway**.
 
   Two surfaces elsewhere depend on this screen, and both stay invisible until a
   profile exists: the **New session** dialog grows an **Account** select (plus a
@@ -10253,7 +10282,8 @@ labels above the inputs.
   back**, **Revive sessions after a restart** and **Put idle agents to sleep
   after** sit in General's Advanced fold (advanced mode) with the plan window
   budget and scroll speed; their keys are unchanged.
-- **Agents → Keep usage windows warm** (under Advanced) — a keepalive that periodically
+- **Accounts & limits › Spending → Keep usage windows warm** (in Agents until
+  T-073) — a keepalive that periodically
   pokes each provider's CLI so usage windows stay warm
   (`GET/POST /api/window-refresh`). Its **Default provider** picker reads
   `GET /api/providers/status` and lists **every** provider, the absent ones
@@ -11605,13 +11635,15 @@ layout below; the session screen, the sheets and ⋯ are the Flock layout's.
   amber while above 0), and the status line **6 working · Claude 42%** (the
   5-hour share of the agent with the least room, read as the desktop's usage
   item reads `GET /api/usage`). Each pill opens its list: *need you* the
-  Needs you list (0.24's cards with their answers, until the stack), *on
-  routes* the sessions on a route with their stop, *Incoming* the computer's
-  Incoming page.
+  stack (below; lit while it is up, a second tap closes it), *on routes* the
+  sessions on a route with their stop, *Incoming* the computer's Incoming
+  page.
 - **The Needs you block:** the count (`GET /api/decisions` `count`, read in
-  one place, `needsYouCount`), its groups ("5 waiting · 3 stopped · 3 to
-  check · 1 from your list"), the first card ("First: docs-refresh: …") and
-  **Go through them**.
+  one place, `needsYouCount`), its groups in the server's words (`parts`:
+  "5 waiting · 3 stopped · 3 to check · 1 from your list"), the first card
+  ("First: docs-refresh: …") and **Go through them**. The pill, the block and
+  the session screen's back badge print that one count and nothing the page
+  counts itself; until the server has answered they show no number.
 - **Working**, **Waiting to start**, **Quiet**: rows like the desktop
   sidebar's, the status icon on the left, the name, the route dots on the
   right, line 2 the task. A row shows no state word and no running time: the
@@ -11624,6 +11656,39 @@ into `mobile.css` and `mobile-home.js` by `scripts/phone_shared.py`
 (`tests/unit/test_phone_shell.py` fails when a stamp is stale); the fonts and
 the agent logos are the shared files under `/fonts/` and `/agents/`. The 1.0
 look is scoped to `html.v1`, so the classic layouts keep 0.24's.
+
+### The stack (Needs you, one card at a time)
+
+**Go through them** or the need-you pill opens the stack
+(`backend/web/static/mobile-stack.js`, SPEC §11, §6.3): the cards of
+`GET /api/decisions`, the same as the desktop's: the head (the agent's logo ·
+the session · "6 min ago" · ⋯ for the card's other answers), the headline,
+Look at, a card to check's checks and overlap lines, the folds (closed;
+Files lists the changed files and a file opens its diff in place), and two
+thumb buttons at the bottom, No left and Yes right, each with its effect
+line. "2 of 7" is the card's place in the server's list, of its count.
+
+- **Swipe →** sends the Yes and the toast says what came of it. A Yes that
+  sends work out of this computer (`yes.outward`: a push, a PR, a merge, a
+  message to another person or computer) is **never** sent by a swipe: the
+  swipe lights the Yes button and says so, and only a tap on it sends. With a
+  failed check (or `careful`) that button is the amber outline, not filled.
+- **Swipe ←** is the No: one that sends work back to an agent opens the note
+  sheet (the keyboard up, the server's own question, "Also sent:" chips for
+  the failed checks that go along, **Send** off until there are words);
+  MindFlock's own questions ("Leave it") go at once.
+- **Swipe ↑ / ↓** (or **Not now · next card**) the next card / the one before;
+  nothing is decided. After an answer the next card is the next one of the
+  same group.
+- **A phone that may only answer** (its pairing has typing off) draws only the
+  answers `core/phone_gate.py` `ANSWER_ONLY_CARD_OPS` lets it make on that
+  kind of card, and one line says what is left for the computer ("Answer
+  “Approve and run” on your computer: it runs commands."). It sends no words:
+  its No goes with the server's fixed note, and the sheet says so. Such a
+  phone may load the stack's script, the agent logos (`/agents/<picture>`)
+  and the fonts (`/fonts/<file>.woff2`), nothing else of those folders.
+- **The push's No…** button opens `/m?s=<session>&no=1`: that session's card
+  on the stack with its note sheet open.
 
 **Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
 or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from

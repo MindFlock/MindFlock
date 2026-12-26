@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Claude no longer stops on "Trust this repository?" in a new repo.** Newer
+  Claude Code asks this about the repo a session's folder belongs to, with
+  "No, exit" selected, and the session looked idle. Starting a session in a
+  repo now trusts that repo for you, and if the question still shows while a
+  session starts, MindFlock answers Yes. The repo stays trusted after the
+  session closes, also when you run `claude` there yourself.
 - **WSL: the drive repair now works on a drive that has gone completely
   dead.** On one machine a `/mnt/c` mount answered an I/O error to every
   request, a look at `/mnt/c` itself included, and no Claude Code session

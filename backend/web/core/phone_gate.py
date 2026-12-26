@@ -114,6 +114,18 @@ ANSWER_ONLY_ALLOWED = (
         r"|vendor/xterm(?:-addon-fit)?\.(?:js|css))",
         "the phone page's own static files (committed build output)",
     ),
+    (
+        "GET",
+        r"/agents/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:svg|png)",
+        "an agent's logo on a card head (the shared files of "
+        "frontend/public/agents); a picture, nothing else of that folder",
+    ),
+    (
+        "GET",
+        r"/fonts/[A-Za-z0-9_-]+\.woff2",
+        "the page's type (the shared files of frontend/public/fonts); "
+        "the font files only",
+    ),
     ("GET", r"/api/decisions", "the decision cards it answers"),
     (
         "POST",
@@ -176,6 +188,11 @@ ANSWER_ONLY_CARD_OPS = {
     "branch_moved": frozenset({"no", "open"}),
     # Fixed words to the agent, or off the list.
     "pr_checks": None,
+    # Two sessions, one file (core.overlap): either order only writes down
+    # who goes first, and later sends the second fixed words to rebase once
+    # the first is merged (no command runs, nothing is merged or pushed, the
+    # files named are the server's); Leave both takes it off the list.
+    "overlap": None,
     # MindFlock's own helper: restart it or leave it; Allow it and Keep
     # restarting it change its memory allowance, a setting.
     "memory": frozenset({"yes", "no"}),

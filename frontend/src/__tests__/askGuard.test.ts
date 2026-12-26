@@ -61,10 +61,11 @@ describe("armed", () => {
 
 describe("the pop-up (AskDialog)", () => {
   const ask = code("components/dialogs/AskDialog.tsx");
-  it("opening by itself disarms it first", () => {
-    const at = ask.indexOf('askArm.set(false)');
-    expect(at).toBeGreaterThan(0);
-    expect(ask.slice(at, at + 200)).toContain('openDialogFor("ask", item.title)');
+  it("never opens by itself: an ask you can't see is the corner card (SPEC §6.6.1, T-179)", () => {
+    expect(ask).not.toContain("askArm.set(false)");
+    expect(ask).not.toContain('openDialogFor("ask", item.title)');
+    expect(ask).not.toContain("askSuppressed(");
+    expect(code("App.tsx")).toContain("<CornerCard />");
   });
   it("takes no focus while not armed", () => {
     expect(ask).toContain("keepFocus={!armed}");

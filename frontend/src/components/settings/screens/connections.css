@@ -157,3 +157,144 @@ a.conn-docs {
 .flags-danger {
   color: var(--red);
 }
+
+/* ---- Settings › Health (T-067): the summary, then each part on a ui/Card,
+   its rows divided by hairlines like ui/Row. Colour only in the status
+   icons (SPEC §4.3): the state words are muted text. ---------------------- */
+
+.health-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0 0 var(--s4);
+}
+.health-summary .conn-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.health-install .doctor-install {
+  margin: 0;
+}
+
+.conn-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  flex: none;
+  white-space: nowrap;
+}
+.conn-ico-connected {
+  color: var(--done);
+}
+.conn-ico-needs_attention {
+  color: var(--attn);
+}
+
+.health-conns .conn-list,
+.health-conns .conn-group,
+.health-conns .conn-fold {
+  gap: 0;
+}
+.health-conns .conn-group + .conn-group {
+  margin-top: 0;
+}
+.health-conns .conn-row {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+  gap: var(--s4);
+}
+.health-conns .conn-row + .conn-row,
+.health-conns .conn-group + .conn-group,
+.health-conns .conn-group + .conn-note,
+.health-conns .conn-fold > .conn-group:first-child {
+  border-top: 1px solid var(--hair);
+}
+.health-conns .conn-name {
+  font-size: var(--fs-md);
+}
+.health-conns .conn-state .conn-pill {
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.health-conns .conn-group-title {
+  margin: 0;
+  padding: var(--s3) var(--ui-row-pad-x) var(--s1);
+}
+.health-conns .conn-group-hint,
+.health-conns .conn-note {
+  margin: 0;
+  padding: var(--s1) var(--ui-row-pad-x) var(--ui-row-pad-y);
+}
+.health-conns .conn-note {
+  padding-top: var(--ui-row-pad-y);
+  max-width: none;
+}
+
+/* Tools on this computer: the doctor's rows as card rows. */
+.health-tools .doctor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.health-tools .doctor-check {
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--fs-sm);
+}
+.health-tools .ui-card > * + .doctor-check,
+.health-tools .doctor-check + .doctor-check,
+.health-tools .health-probes {
+  border-top: 1px solid var(--hair);
+}
+/* The fix is read, not flagged: colour stays on the status icon. */
+.health-tools .doctor-check .doctor-fix,
+.light .health-tools .doctor-check .doctor-fix {
+  color: var(--text);
+}
+.health-tools .health-probes {
+  margin: 0;
+  max-width: none;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+/* System logs: one card — which log, follow it, the buttons, the path and
+   the log itself. */
+.logs-card .logs-toolbar {
+  margin: 0;
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+.logs-card .logs-path {
+  margin: 0;
+  padding: var(--s2) var(--ui-row-pad-x) 0;
+  width: auto;
+}
+.logs-card .logs-load-state {
+  margin: 0;
+  padding: var(--s2) var(--ui-row-pad-x) 0;
+}
+.logs-card .logs-view {
+  margin: var(--s2) var(--ui-row-pad-x) var(--ui-row-pad-x);
+}
+.logs-card > .logs-path,
+.logs-card > .logs-load-state,
+.logs-card .ui-card > .logs-view,
+.logs-card .ui-card > .logs-path,
+.logs-card .ui-card > .logs-load-state {
+  border-top: 0;
+}
+.logs-first-start .logs-view {
+  margin: var(--s2) var(--ui-row-pad-x) var(--ui-row-pad-x);
+}

@@ -33,6 +33,11 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
     case "fix_pr_checks":
       await fixChecks(title);
       return true;
+    case "card": {
+      // The server carries it out (and says no when the card is gone).
+      await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: {} });
+      return true;
+    }
     case "helper_budget": {
       const mb = allowanceMb(text);
       if (!mb) return false;

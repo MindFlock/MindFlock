@@ -730,6 +730,7 @@ class ClaudeProvider(BaseProvider):
             patterns=(
                 "Do you trust the files in this folder?",
                 "Is this a project you created or one you trust?",
+                "Trust this repository?",
                 "new MCP server",
             ),
             keystroke=b"\r",
@@ -1326,6 +1327,12 @@ def install_activity_hooks(workdir: str, session_name: str) -> None:
 # user config as ``projects.<abs-path>.hasTrustDialogAccepted``. MindFlock
 # *creates* the worktree, so it is trusted by construction — seed that flag
 # before launch and the first run never stalls invisibly at the gate.
+#
+# Claude Code 2.1.3xx asks "Trust this repository?" for the repo a worktree
+# belongs to, and keeps the Yes under the MAIN checkout's path. The owner's
+# call (2026-12-25): starting a session in a repo trusts that repo, so its
+# entry is seeded too. It outlives the session, and plain ``claude`` in the
+# repo no longer asks either.
 # --------------------------------------------------------------------------- #
 def _claude_user_config_paths():
     """The ``.claude.json`` user-config file(s) to seed, most specific first.
@@ -1365,9 +1372,10 @@ def _claude_user_config_paths():
 
 
 def pre_trust_workdir(workdir: str) -> None:
-    """Mark ``workdir`` as trusted in Claude Code's user config (F2).
+    """Mark ``workdir``, and the repository it is a worktree of, as trusted in
+    Claude Code's user config (F2).
 
-    Merge, never clobber: only ``projects.<workdir>.hasTrustDialogAccepted``
+    Merge, never clobber: only ``projects.<path>.hasTrustDialogAccepted``
     is added/updated; every other key (and every other project entry) is
     preserved byte-for-byte in JSON terms. An unparseable config is left
     untouched (better a trust prompt than a destroyed user config), and an
@@ -1378,16 +1386,54 @@ def pre_trust_workdir(workdir: str) -> None:
     try:
         if not workdir or not os.path.isdir(workdir):
             return
-        real = os.path.realpath(workdir)
+        folders = [os.path.realpath(workdir)]
+        repo = _main_checkout(folders[0])
+        if repo:
+            folders.append(repo)
         for path in _claude_user_config_paths():
-            _merge_claude_trust(path, real)
+            _merge_claude_trust(path, *folders)
     except Exception:  # noqa: BLE001 — never break a launch over pre-trust
         pass
 
 
-def _merge_claude_trust(path: str, workdir: str) -> None:
-    """Set ``projects[workdir].hasTrustDialogAccepted = true`` in one config
-    file, writing atomically (tmp + rename) so a concurrent Claude never sees
+def _main_checkout(workdir: str) -> str:
+    """The main checkout of the linked git worktree ``workdir``, or ``""``.
+
+    Read from git's own files, without running git. ``""`` for a main
+    checkout, a submodule, a bare repo, and a ``.git`` file git itself did not
+    write: the repo has to name this worktree back, so a crafted folder cannot
+    have some other repo trusted. Never the home folder or a folder above it,
+    which would cover far more than one repo."""
+    import os
+
+    def line(*parts: str) -> str:
+        with open(os.path.join(*parts), encoding="utf-8") as f:
+            return f.readline().strip()
+
+    try:
+        dotgit = os.path.join(workdir, ".git")
+        head = line(dotgit)
+        if not head.startswith("gitdir:"):
+            return ""
+        gdir = os.path.realpath(os.path.join(workdir, head[len("gitdir:") :].strip()))
+        common = os.path.realpath(os.path.join(gdir, line(gdir, "commondir")))
+        back = os.path.realpath(os.path.join(gdir, line(gdir, "gitdir")))
+    except (OSError, ValueError):
+        return ""
+    if back != os.path.realpath(dotgit) or os.path.basename(common) != ".git":
+        return ""
+    if os.path.dirname(gdir) != os.path.join(common, "worktrees"):
+        return ""
+    repo = os.path.dirname(common)
+    home = os.path.realpath(os.path.expanduser("~"))
+    if home == repo or home.startswith(repo.rstrip(os.sep) + os.sep):
+        return ""
+    return repo
+
+
+def _merge_claude_trust(path: str, *folders: str) -> None:
+    """Set ``projects[folder].hasTrustDialogAccepted = true`` for each of
+    ``folders`` in one config file, writing atomically (tmp + rename) so a concurrent Claude never sees
     a half-written file. Skips silently when the existing JSON won't parse."""
     import json
     import os
@@ -1408,13 +1454,17 @@ def _merge_claude_trust(path: str, workdir: str) -> None:
     if not isinstance(projects, dict):
         projects = {}
         data["projects"] = projects
-    entry = projects.get(workdir)
-    if not isinstance(entry, dict):
-        entry = {}
-        projects[workdir] = entry
-    if entry.get("hasTrustDialogAccepted") is True:
+    changed = False
+    for folder in folders:
+        entry = projects.get(folder)
+        if not isinstance(entry, dict):
+            entry = {}
+            projects[folder] = entry
+        if entry.get("hasTrustDialogAccepted") is not True:
+            entry["hasTrustDialogAccepted"] = True
+            changed = True
+    if not changed:
         return  # already trusted — leave the file alone
-    entry["hasTrustDialogAccepted"] = True
     tmp = path + ".mindflock-tmp"
     parent = os.path.dirname(path)
     if parent:

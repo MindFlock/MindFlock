@@ -137,7 +137,7 @@ describe("the queue's groups", () => {
 
   it("the keys are in the help, as one line", () => {
     expect(DECK_KEYS_HELP).toBe(
-      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it."
+      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it."
     );
   });
 });

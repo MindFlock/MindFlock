@@ -25,6 +25,7 @@ vi.mock("../lib/sessionActions", async (orig) => ({ ...(await orig<typeof import
 const { decisionCards, deckKey, bandOf } = await import("../lib/decisions");
 const { cardFace } = await import("../lib/cardFace");
 const { cardKeyAct } = await import("../components/decisions/DecisionCard");
+const { OUTWARD_LINE } = await import("../lib/outwardKeys");
 const { allowanceMb, budgetSuggestion, canvasFits, helperExtras, extraOpButton, noteFills, shipMessage, yesMenu } = await import("../components/decisions/kinds/extra");
 const { runExtraOp } = await import("../components/decisions/kinds/extraRun");
 const { deviceCounts, deviceWord, groupOf } = await import("../components/decisions/Queue");
@@ -122,7 +123,9 @@ describe("The branch moved", () => {
     const f = cardFace(card);
     expect(f.headline).toBe("The branch moved: 2 new commits on origin/feat/api");
     expect(f.yes).toMatchObject({ label: "Rebase and push", outward: true, key: "" });
-    expect(cardKeyAct(Y, card, f)).toEqual({ act: "say", line: "“Rebase and push” sends work out. Click the button to do it — no key does." });
+    expect(cardKeyAct(Y, card, f)).toEqual({ act: "say", line: OUTWARD_LINE });
+    // Clean: Shift+Y presses it (OD-99).
+    expect(cardKeyAct({ ...Y, key: "Y", shiftKey: true }, card, f)).toEqual({ act: "press", button: f.yes });
     expect(f.no).toMatchObject({ label: "Not now…", note: { prefix: "Not now: " } });
     expect(await runExtraOp(card, card.approve.op as never, "")).toBe(true);
     expect(rebase).toHaveBeenCalledWith("api", "origin");

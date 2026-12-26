@@ -193,14 +193,14 @@ describe("the More options fold", () => {
 describe("advanced controls on basic screens are folded", () => {
   const folds: Array<[string, string, RegExp]> = [
     // Folded by default even in advanced mode (r5 settings #8).
-    ["screens/Connections.tsx", "connections-advanced", /<AdvancedFold id="connections-advanced" summary="More connections" defaultOpen=\{false\}>\s*\{more\.map\(renderGroup\)\}/],
-    // "Other agents on this computer" is a plain fold on purpose: visible
-    // (closed) in basic mode too — agentJourney.test.ts pins it.
+    // T-067: the card's own More options fold (ui/Card), closed until opened;
+    // "Other agents on this computer" sits in it too (agentJourney.test.ts).
+    ["screens/Connections.tsx", "connections-advanced", /more=\{\s*foldCount\s*\?\s*\{[\s\S]*?<div id="connections-advanced" className="conn-fold">[\s\S]*?\{more\.map\(renderGroup\)\}/],
   ];
   for (const [file, id, shape] of folds) {
     it(file + " folds its advanced part", () => {
       const text = src("components/settings/" + file);
-      expect(text).toContain('import { AdvancedFold');
+      expect(text).toContain('import { Card } from "../../ui/Card";');
       expect(text, id).toMatch(shape);
     });
   }
@@ -257,7 +257,7 @@ describe("the nav's two layers", () => {
     const c = src("components/settings/screens/Connections.tsx");
     expect(c).toContain('id="connections-incoming-door"');
     expect(c).toContain('onClick={() => deps.openDialogFor("intake", "tickets")}');
-    expect(c).toContain("Tickets, PRs and issues come in through Incoming work —");
+    expect(c).toContain('title="Tickets, PRs and issues come in through Incoming work"');
     expect(c).toContain("Connect a tracker ›");
   });
 });

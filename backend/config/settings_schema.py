@@ -1369,7 +1369,6 @@ _PLACED: Dict[str, _Place] = {
         min=0,
         unit="min",
         fold=True,
-        file_only=True,
     ),
     "general.auto_close_children": _p(
         "agent-teams",
@@ -1419,7 +1418,6 @@ _PLACED: Dict[str, _Place] = {
         max=100,
         unit="%",
         fold=True,
-        file_only=True,
     ),
     "general.memory_critical_pct": _p(
         "health",
@@ -1435,7 +1433,6 @@ _PLACED: Dict[str, _Place] = {
         max=100,
         unit="%",
         fold=True,
-        file_only=True,
     ),
     "general.long_command_minutes": _p(
         "general",

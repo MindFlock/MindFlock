@@ -134,7 +134,9 @@ describe("wired in the stack and the pop-up", () => {
   });
 
   it("over the stack the pop-up shows that ask alone and closes after it — never on to another session", () => {
-    expect(dlg).toMatch(/stackAsk: stackAsk\.get\(\)\?\.title,/);
+    // It never opens by itself any more (T-179), so the stack's own pop-up is
+    // the only one that can be up over Needs you.
+    expect(dlg).not.toContain("askArm.set(false)");
     expect(dlg).toMatch(/if \(overStackRef\.current\) \{\s*stackAsk\.end\(target, "answered"\);\s*useUi\.getState\(\)\.closeDialog\(\);\s*return;\s*\}\s*const next = nextAfter/);
     expect(dlg).toMatch(/if \(overStack\) \{\s*stackAsk\.end\(current\.title, how\);\s*useUi\.getState\(\)\.closeDialog\(\);\s*\}/);
     expect(dlg).toMatch(/count=\{overStack \|\| at < 0 \? 1 : queue\.length\}/);
