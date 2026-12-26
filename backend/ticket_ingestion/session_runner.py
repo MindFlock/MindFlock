@@ -289,6 +289,84 @@ def _decorate_red_zones(prompt: str, program: str, workdirs) -> str:
         return prompt
 
 
+#: How long the pipeline waits for this computer's server to say whether a
+#: ticket may start on another computer (it may ask that computer first).
+_PLACE_ASK_TIMEOUT = 120.0
+
+
+def _ask_placement(ask: dict) -> tuple:
+    """``POST /api/placement/ticket-start`` on THIS computer's server (blocking)
+    → ``(kind, body)``: ``"answer"`` with its JSON; ``"absent"`` when nothing
+    was asked (no server port known, the server not running, an older server
+    without the route); ``"error"`` when the server answered with an error
+    (it finished with the ask); ``"silent"`` when it did not answer in time
+    (it may still be asking another computer)."""
+    port = os.environ.get("MINDFLOCK_SERVER_PORT", "").strip()
+    if not port:
+        return "absent", {}
+    import socket
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(
+        "http://127.0.0.1:%s/api/placement/ticket-start" % port,
+        data=json.dumps(ask).encode("utf-8"),
+        headers=_server_headers(),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=_PLACE_ASK_TIMEOUT) as resp:
+            body = json.loads(resp.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as err:
+        if err.code in (404, 405):
+            return "absent", {}
+        try:
+            body = json.loads(err.read().decode("utf-8") or "{}")
+        except Exception:  # noqa: BLE001
+            body = {}
+        return "error", body if isinstance(body, dict) else {}
+    except urllib.error.URLError as err:
+        if isinstance(err.reason, (socket.timeout, TimeoutError)):
+            return "silent", {}
+        return "absent", {}  # refused: the server is not running
+    except (socket.timeout, TimeoutError):
+        return "silent", {}
+    except (OSError, ValueError):
+        return "silent", {}
+    return ("answer", body) if isinstance(body, dict) else ("error", {})
+
+
+def _branch_here(repo_url: str, branch: str) -> bool:
+    """Whether a local checkout of ``repo_url`` already has ``branch``: work
+    on this computer a start elsewhere would not see. Never raises."""
+    import subprocess
+
+    if not branch:
+        return False
+    for wd in _launch_workdirs(repo_url):
+        if not wd or not os.path.isdir(wd):
+            continue
+        try:
+            rc = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    wd,
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    "refs/heads/" + branch,
+                ],
+                capture_output=True,
+                timeout=10,
+            ).returncode
+        except Exception:  # noqa: BLE001
+            continue
+        if rc == 0:
+            return True
+    return False
+
+
 def _fresh_settings():
     """``settings.json`` as it is on disk NOW. The settings cache is
     per-process and the pipeline is a separate one from the server, so a save
@@ -523,6 +601,11 @@ class SessionRunner:
                 "as part of the ticket context.\n"
             )
 
+        # No room here now: another computer of yours may start it, with its
+        # route (SPEC §13.1 step 1; core.placement_apply.place_ticket).
+        elsewhere = await self._try_elsewhere(story, prompt, recheck)
+        if elsewhere is not None:
+            return elsewhere
         held = await _wait_for_launch_room("ticket %s" % story.slug)
         branch = _branch_name_for(story)
         title = story.slug
@@ -609,6 +692,92 @@ class SessionRunner:
             title,
             title,
         )
+        return branch
+
+    async def _try_elsewhere(self, story, prompt: str, recheck=None) -> str | None:
+        """When this computer has no room for ``story``'s session now, ask this
+        computer's server whether another computer of yours takes it (its
+        placement: only computers that agreed, with the project, and room).
+        → the branch (as :meth:`run` returns it) when it started there — the
+        tracker's write-back (moving the ticket, saying who is on it) is then
+        done HERE, once, since only this computer signs in to the tracker —
+        or None: launch it here as before. Raises :class:`NotLaunched`
+        (nothing recorded: a later scan asks again) while it is not known
+        whether the other computer started it. With room here, one computer,
+        or no server: None, and nothing is asked."""
+        loop = asyncio.get_running_loop()
+        if not await loop.run_in_executor(None, _held_reason):
+            return None
+        title = story.slug
+        await self._check_launchable(title, 0.0, recheck)
+        branch = _branch_name_for(story)
+        issue_repo = _issue_repo(story)
+        subject = {
+            "kind": "issue" if issue_repo else "ticket",
+            "source": issue_repo or source_key_of(story),
+            "id": str(getattr(story, "id", "") or story.slug),
+            "title": str(getattr(story, "name", "") or ""),
+            "url": str(getattr(story, "app_url", "") or ""),
+        }
+        repo_url = str(getattr(story, "repo_url", "") or "")
+        program = self._agent_for(story) or ""
+        workdirs = _launch_workdirs(repo_url)
+        ask = {
+            "title": title,
+            "prompt": prompt,
+            "repo_url": repo_url,
+            "program": program,
+            "branch": branch,
+            "attachments": len(getattr(story, "attachments", None) or []),
+            "branch_here": await loop.run_in_executor(
+                None, _branch_here, repo_url, branch
+            ),
+            "red_zones": _decorate_red_zones(prompt, program, workdirs) != prompt,
+            "plan_id": self._plan_for(subject["kind"], source_key_of(story), subject),
+            "subject": subject,
+            "source": subject["source"],
+            "id": subject["id"],
+            "name": subject["title"],
+            "url": subject["url"],
+        }
+        kind, body = await loop.run_in_executor(None, _ask_placement, ask)
+        if kind == "absent":
+            return None
+        if kind in ("error", "silent") or body.get("unknown"):
+            from backend.web.core import placement_apply as _placement_apply
+
+            seen = (
+                None if body.get("unknown") else _placement_apply.ticket_outcome(title)
+            )
+            if seen:
+                body = {"placed": True, "title": seen}
+            elif seen == "" and kind == "error":
+                return None  # it finished, and sent it nowhere: here
+            else:
+                raise NotLaunched(
+                    "%s — not started here; asked again on the next scan"
+                    % (
+                        body.get("waiting")
+                        or "this computer's MindFlock did not say whether it "
+                        "started on another computer"
+                    )
+                )
+        if not body.get("placed"):
+            if body.get("reason"):
+                logger.info(
+                    "Ticket %s starts on this computer: %s", title, body["reason"]
+                )
+            return None
+        where = str(body.get("title") or "")
+        logger.info(
+            "Ticket %s started on another computer as %s (this one has no room)",
+            title,
+            where,
+        )
+        # The tracker's write-back, once, from the computer that signs in to
+        # it: the session there never touches the tracker.
+        await move_started(story, self.config)
+        await mirror_started(story, self.config, title=where or title)
         return branch
 
     def _stored_titles(self) -> set:
