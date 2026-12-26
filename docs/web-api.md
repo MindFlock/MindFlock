@@ -470,7 +470,12 @@ caller): a retried create with the same id is answered with the first
 create's status and body plus `replayed: true`, and makes no second session;
 a repeat while the first is still running is **409** `{in_progress: true}`.
 Kept 24 h in memory (a restart forgets them); a failed create is not kept, so
-a retry runs again. The same rule holds for `POST
+a retry runs again. An id placement makes (`place-<hex>`, on a create another
+device of yours forwarded) is kept on disk for 30 days instead, with the
+device that sent it, so that device can ask about it and cancel it
+(`/api/placement/requests/{id}`, [placement.md](placement.md#api)); a create
+with a cancelled id is **409** `{cancelled: true}` and starts nothing. The
+same rule holds for `POST
 /api/instances/{title}/messages` (per recipient), and `ship_session` keeps
 its own through `POST /api/receipts/claim` / `POST /api/receipts/finish`
 (`{scope: "ship:<title>", request_id, body? | failed?}` → `{state:
@@ -4610,6 +4615,12 @@ The capability report, scoring, Auto and live handoff are covered in
   since, closing}` on its row (`null` otherwise); while `closing` is true its
   sender's abort is closing it and `POST /api/instances/{title}/handoff/cancel`
   answers 409 `{code: "closing", error}`.
+- An automatic start (Ideas, a schedule) sent to a device that did not
+  answer and did not say whether it started it is answered 202 `{title:
+  "<device>::<name>", unknown: true, placed: false, waiting: "Waiting to
+  hear from mac-mini whether it started this"}`: it is not started here and
+  waits in `GET /api/placement/unsettled` until that device answers or a
+  person sends `POST /api/placement/unsettled/{id}/here`.
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
   (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).

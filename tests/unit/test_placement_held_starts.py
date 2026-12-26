@@ -5,7 +5,8 @@ scheduled start, an Incoming start.
 What is pinned: with one computer nothing changes and nothing is asked; only
 a device switched on to take sessions, with memory ok and room, receives
 one; a refusal or a device that goes away never loses the start and never
-starts it twice; a start aimed at a computer, a worker and a route's own
+starts it twice (a device that does not answer leaves it waiting:
+test_placement_held_once); a start aimed at a computer, a worker and a route's own
 session stay here; the create path answers the device's 202 and queues
 nothing here; the Ideas picker starts an idea when a device has room and
 keeps it "started" while that device can't be read.
@@ -125,6 +126,11 @@ class World:
         monkeypatch.setattr(R, "self_identity", lambda: {"key": "laptop"})
 
         async def get_json(dev, path, timeout=3.0, **kw):
+            if path.startswith("/api/placement/requests/"):
+                # A MindFlock from before request ids (404 there), silent
+                # when its list is (test_placement_held_once models the new).
+                i = min(self.lists, len(self.list_answers) - 1)
+                return (0, None) if self.list_answers[i][0] == 0 else (404, None)
             assert path == "/api/instances", path
             self.lists += 1
             i = min(self.lists - 1, len(self.list_answers) - 1)
@@ -305,21 +311,29 @@ class TestNeverLostNeverTwice:
         assert status == 202 and body["title"] == "mini::tidy-readme"
         assert len(w.posts) == 1, "a create with no answer is never sent again"
 
-    def test_no_answer_and_not_listed_goes_on_here(self, monkeypatch):
+    def test_no_answer_and_not_listed_on_an_older_device_waits(self, monkeypatch):
+        """Not listed is not proof: the create may still arrive, and an
+        older device can't cancel it. It waits (unknown), never starts here
+        silently (test_placement_held_once has the rest)."""
         w = World(monkeypatch)
         w.post_answer = (0, None)
-        assert run(idea_payload()) is None
+        status, body = run(idea_payload())
+        assert status == 202 and body["unknown"] is True
+        assert body["waiting"] == (
+            "Waiting to hear from mac-mini whether it started this"
+        )
         assert len(w.posts) == 1
-        assert L.rows()[-1].get("fell_back") is True
+        assert w.lists == 1 + A.NO_ANSWER_PROBES
 
-    def test_no_answer_and_gone_quiet_goes_on_here(self, monkeypatch):
+    def test_no_answer_and_gone_quiet_waits(self, monkeypatch):
         w = World(monkeypatch)
         w.post_answer = (0, None)
         # The name check before the create answers; every one after does not.
         w.list_answers = [(200, []), (0, None)]
-        assert run(idea_payload()) is None
+        status, body = run(idea_payload())
+        assert status == 202 and body["unknown"] is True
         assert len(w.posts) == 1
-        assert w.lists == 1 + A.NO_ANSWER_PROBES
+        assert [i["device"] for i in A.unsettled()] == ["mini"]
 
     def test_a_device_that_does_not_answer_is_not_sent_the_start(self, monkeypatch):
         w = World(monkeypatch)
