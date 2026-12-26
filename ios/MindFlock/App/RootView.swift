@@ -14,6 +14,9 @@ struct RootView: View {
                 .accessibilityHidden(model.screen != .web)
             overlay
         }
+        .overlay(alignment: .top) {
+            if model.screen == .web { HeldBanner(reach: model.reach).padding(.top, Brand.s6) }
+        }
         .sheet(isPresented: $model.showingComputers) {
             ComputersView().environmentObject(model)
         }
@@ -42,10 +45,20 @@ struct RootView: View {
                 buttons: [.init(label: "Open MindFlock", primary: true) {
                     if let c = model.current { Task { await model.open(c) } }
                 }]))
+        case .notifications(let name):
+            NotificationsScreen(name: name)
         case .message(let m):
             MessageView(message: m)
         case .web:
             if model.pageLoading { WaitingView(line: nil) }
+        case .unreachable(let id):
+            if let c = model.computers.first(where: { $0.id == id }) {
+                CantReachView(reach: model.reach, computer: c)
+            } else {
+                PairScreen(adding: false)
+            }
+        case .demo:
+            DemoView()
         }
     }
 }

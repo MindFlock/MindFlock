@@ -39,6 +39,8 @@
 	<string>$(MF_PUSH_RELAY_URL)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>MindFlock uses the camera to scan the pairing code on your computer.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>MindFlock uses Face ID to unlock, so only you can answer your agents.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MindFlock uses the microphone when you speak to your agents.</string>
 	<key>UIApplicationShortcutItems</key>

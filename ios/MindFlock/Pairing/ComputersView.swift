@@ -36,6 +36,15 @@ struct ComputersView: View {
                     }
                     .listRowBackground(Brand.panel)
                 }
+                Section {
+                    NavigationLink {
+                        LockSettingsView(lock: model.lock)
+                    } label: {
+                        Label(model.lock.methodName, systemImage: "lock")
+                            .foregroundStyle(Brand.text)
+                    }
+                    .listRowBackground(Brand.panel)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Brand.background.ignoresSafeArea())
