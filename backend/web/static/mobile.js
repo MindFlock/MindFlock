@@ -1956,7 +1956,8 @@
       .then(function (r) {
         if (!r.ok) return null;
         return r.json().then(function (list) {
-          if (Array.isArray(list) && window.MindFlockMarks) window.MindFlockMarks.take(r);
+          var M = typeof window !== "undefined" ? window.MindFlockMarks : null;
+          if (Array.isArray(list) && M) M.take(r);
           return list;
         });
       })
@@ -1983,7 +1984,8 @@
         // sheet is selected the tick it shows up, and both of those read the
         // selection.
         claimPending();
-        if (!window.MindFlockMarks || window.MindFlockMarks.due("fleet", approveAt, 0)) pollApprovals();
+        var marks = typeof window !== "undefined" ? window.MindFlockMarks : null;
+        if (!marks || marks.due("fleet", approveAt, 0)) pollApprovals();
         // ...and after claimPending, because the session it just selected is
         // exactly the one that is still provisioning.
         attachWhenReady();

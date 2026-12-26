@@ -611,7 +611,7 @@ def test_mobile_js_router_first_then_the_local_table():
     sel = _fn(js, "voiceRouteSelect")
     assert "select(title);" in sel and "return poll().then(" in sel
     assert "pendingNew = title;" in sel
-    assert 'return fetch("/api/instances")' in _fn(js, "poll")
+    assert 'return fetch("/api/instances?marks=1")' in _fn(js, "poll")
     # The silence clock waits for a route answer like a pending clip.
     assert "voiceListen_.routing" in _fn(js, "voiceListen")
 

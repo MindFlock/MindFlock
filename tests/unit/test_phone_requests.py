@@ -133,7 +133,7 @@ def test_the_harness_stands_in_for_what_flockhome_and_the_page_do():
         MOBILE,
     )
     assert 'fetch("/api/instances?marks=1")' in MOBILE
-    assert "window.MindFlockMarks.take(r)" in MOBILE
+    assert "if (Array.isArray(list) && M) M.take(r);" in MOBILE
     work = (STATIC / "mobile-work.js").read_text(encoding="utf-8")
     assert "if (!S.mounted || document.hidden) return;" in work
 
