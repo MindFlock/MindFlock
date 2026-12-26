@@ -803,6 +803,15 @@ class AppChannel:
             else:
                 old = on_before.get(digest)
                 quiet = bool(old and old not in aids and old not in here)
+                if card.get("kind") in _ca.SAME_ASK:
+                    # The same ask with newer numbers: on the phone, or just
+                    # off it.
+                    quiet = quiet or cid in rec.cards
+                    quiet = quiet or any(
+                        _ca.card_id_of(a) == cid
+                        and any(0 <= wall - t < RETURN_WINDOW_S for t in times)
+                        for a, times in rec.left.items()
+                    )
             job = functools.partial(
                 self._push,
                 pid,

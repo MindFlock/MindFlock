@@ -749,6 +749,78 @@ def test_a_card_that_stays_while_the_agent_works_rings_once(kind):
     assert list(pp.get("p1").cards.values()) == [CA.answer_id(first)]
 
 
+def _spent(cost):
+    row = _row("api", budget={"locked": True, "cost": cost, "limit": 5.0})
+    return D.build([row], [], now=1000.0)[0]
+
+
+def _helper(minutes, mb):
+    """The real words of a helper that is over its allowance during a call."""
+    from backend.web.core import self_watch as SW
+
+    c = {"id": "mcp", "kind": "mcp", "label": "The MCP bridge", "mb": mb}
+    c.update(budget_mb=512, why="holding %d MB" % mb)
+    ask = SW._busy_ask(c, 900.0)
+    ask["reason"] += " (running for %d min)" % minutes
+    w = {
+        "kind": "helper",
+        "key": ask["key"],
+        "since": ask["since"],
+        "reason": ask["reason"],
+        "helper": ask,
+        "actions": ask["actions"],
+    }
+    return D._helper_card(D._Ctx({}, {}, {}, "plain", 1000.0), w)
+
+
+def _move(slept):
+    c = card(9, kind="memory_move", since=900.0)
+    return dict(c, headline="Memory is tight: put %d to sleep so far." % slept)
+
+
+@pytest.mark.parametrize(
+    "built",
+    [
+        lambda i: _spent(5.10 + i * 0.05),
+        lambda i: _helper(i, 900 + i),
+        lambda i: _move(i),
+    ],
+    ids=["budget", "memory", "memory_move"],
+)
+def test_a_number_that_counts_in_the_headline_is_no_new_question(built):
+    rig = Rig(phones=("p1",))
+    rig.cards = [built(0)]
+    rig.look()
+    assert len(rig.sent()) == 1
+    for i in range(1, 7):
+        rig.mono.t += 60
+        rig.cards = [built(i)]
+        assert rig.cards[0]["headline"] != built(0)["headline"]
+        rig.look()
+    assert rig.sent() == []
+
+
+def test_a_budget_whose_yes_names_a_new_limit_is_replaced_without_a_sound():
+    """Yes never approves more than the phone showed: past the next half
+    dollar the note is replaced, quietly, and the old Yes answers nothing."""
+    rig = Rig(phones=("p1",))
+    rig.cards = [_spent(5.2)]
+    rig.look()
+    old = CA.answer_id(rig.cards[0])
+    ((_, first),) = rig.sent()
+    assert not first.get("quiet")
+    for cost in (6.2, 7.2, 8.2):
+        rig.mono.t += 3600
+        rig.cards = [_spent(cost)]
+        rig.look()
+        rig.mono.t += 3600
+        rig.look()
+        new = CA.answer_id(rig.cards[0])
+        assert new != old
+        pushed = [m for _, m in rig.sent() if m["kind"] != "clear"]
+        assert [(m["card"]["id"], m.get("quiet")) for m in pushed] == [(new, True)]
+
+
 def test_switched_on_while_the_list_is_read_loses_no_card():
     """A card in a list that was still being read when the switch went on is
     not from before it."""

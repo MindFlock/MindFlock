@@ -22,7 +22,8 @@ on the same thing (a route stop that parks on you again after a fix,
 ``stop:<flight>:<step>``; a route paused at the same halt point; a pushed
 branch that is ready for a PR again, ``pr:<title>@<branch>``). So the id a phone holds is
 :func:`answer_id`: the card's id, a dot, and 8 hex of what the person was
-shown (when it was asked, but for :data:`SINCE_IS_ACTIVITY`; its headline;
+shown (when it was asked, but for :data:`SINCE_IS_ACTIVITY`; its headline,
+but for :data:`WORDS_COUNT`;
 what Yes and No do). A new question,
 or a Yes that now does something else, changes it, and the answer is 404
 ``gone``: nothing is done. The part before the dot is the card's own id (the
@@ -130,6 +131,18 @@ def card_id_of(any_id: str) -> str:
 #: out of :func:`answer_id`; with it, each turn would ring the phone again.
 SINCE_IS_ACTIVITY = frozenset({"branch_moved", "budget", "pr_checks"})
 
+#: Kinds whose headline holds a number that keeps counting while the card waits
+#: (what the session has spent; how long a helper has been busy, and its size;
+#: what was done about tight memory so far). It is left out of
+#: :func:`answer_id` too: the card's id names the budget, the helper or the
+#: move, and what Yes does stays in.
+WORDS_COUNT = frozenset({"budget", "memory", "memory_move"})
+
+#: Kinds where a new answer id under the same card id is the same ask with
+#: newer numbers (a budget's Yes names a new limit every half dollar): it
+#: replaces the one on the phone without a sound.
+SAME_ASK = SINCE_IS_ACTIVITY | WORDS_COUNT
+
 
 def _shown(card: dict) -> str:
     yes = card.get("yes") if isinstance(card.get("yes"), dict) else {}
@@ -144,7 +157,7 @@ def _shown(card: dict) -> str:
         str(x)
         for x in (
             since,
-            card.get("headline") or "",
+            "" if card.get("kind") in WORDS_COUNT else card.get("headline") or "",
             yes.get("op") or "",
             yes.get("effect") or "",
             bool(yes.get("outward")),
