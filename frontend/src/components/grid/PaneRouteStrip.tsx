@@ -161,8 +161,18 @@ export async function editRouteOf(flightId: string, fallback: () => void): Promi
       planId = "";
     }
   }
-  const plans = queryClient.getQueryData<FlightPlan[] | null>(["flight-plans"]);
-  if (planId && (!plans || plans.some((p) => p.id === planId))) openRoutes("saved", { id: planId });
+  // Only a saved route this session is on opens Saved; with the list not
+  // read yet, read it first (Saved with an unknown id showed its first
+  // route instead: first-time judge, finding 3).
+  let plans = queryClient.getQueryData<FlightPlan[] | null>(["flight-plans"]);
+  if (!plans && planId) {
+    try {
+      plans = (await api<{ plans?: FlightPlan[] }>("/api/flights/plans"))?.plans || [];
+    } catch {
+      plans = null;
+    }
+  }
+  if (planId && plans && plans.some((p) => p.id === planId)) openRoutes("saved", { id: planId });
   else fallback();
 }
 
