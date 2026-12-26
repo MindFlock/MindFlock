@@ -13,6 +13,16 @@ too (for :data:`KEEP_EXPIRED_S`): the gate tells "a hold I set has ended"
 apart from "a brand-new limit" by it, which is what lets the queue carry on
 when the window reopens while the CLI's limit banner is still on screen.
 
+**The real reset times.** :data:`RESETS` is the queue driver's
+``_LIMIT_RESET``: title -> its hold's end when that end is a REAL reset time
+(the pane's or the usage meter's), not the 10-minute fallback. The account
+switch (core.limit_switch) marks the spent account cooling until it. It is
+kept in the same file under ``resets``, and only while it equals the title's
+hold: a hold that is removed or set to another time drops it, so it is
+pruned, renamed and forgotten with its hold. A file without ``resets`` (from
+before) restores the holds as before; an older MindFlock reads the keys it
+knows and ignores this one.
+
 **The pacing.** When an account resets, every session waiting on it would
 carry on in the same pass. :func:`may_start` lets at most :data:`PACE_N` such
 turns start per :data:`PACE_S` seconds across the whole fleet; the rest go on
@@ -44,6 +54,7 @@ from backend.fsutil import atomic_write_json, read_json
 
 __all__ = [
     "HOLDS",
+    "RESETS",
     "PACE_N",
     "PACE_S",
     "REPEAT_S",
@@ -89,20 +100,30 @@ def store_path() -> str:
     return guard(os.path.join(GetConfigDir(), _FILE), "limit holds")
 
 
+_MISSING = object()
+
+
 class _Holds(dict):
-    """``title -> until``: a plain dict to its readers; each change is saved,
-    and removing a title marks it owed a paced start."""
+    """``title -> until``: a plain dict to its readers; each change is saved
+    (setting the time it already holds is no change), removing a title marks
+    it owed a paced start, and removing or changing a hold drops its real
+    reset time (:data:`RESETS`)."""
 
     def __setitem__(self, key, value) -> None:
         with _LOCK:
+            changed = dict.get(self, key, _MISSING) != value
             super().__setitem__(key, value)
-            _OWED.pop(key, None)
-        _save()
+            changed = _OWED.pop(key, None) is not None or changed
+            if key in RESETS and dict.__getitem__(RESETS, key) != value:
+                dict.__delitem__(RESETS, key)
+        if changed:
+            _save()
 
     def __delitem__(self, key) -> None:
         with _LOCK:
             super().__delitem__(key)
             _OWED[key] = time.time()
+            dict.pop(RESETS, key, None)
         _save()
 
     def pop(self, key, *default):
@@ -111,6 +132,7 @@ class _Holds(dict):
             value = super().pop(key, *default)
             if had:
                 _OWED[key] = time.time()
+                dict.pop(RESETS, key, None)
         if had:
             _save()
         return value
@@ -128,11 +150,65 @@ class _Holds(dict):
     def clear(self) -> None:
         with _LOCK:
             super().clear()
+            dict.clear(RESETS)
         _save()
+
+
+class _Resets(dict):
+    """``title -> until``, valid while it equals ``HOLDS[title]``. Saved only
+    when a change alters what the file holds (set it before its hold and the
+    hold's own save writes both)."""
+
+    def _valid(self, key, value) -> bool:
+        return key in HOLDS and dict.__getitem__(HOLDS, key) == value
+
+    def __setitem__(self, key, value) -> None:
+        with _LOCK:
+            old = dict.get(self, key, _MISSING)
+            super().__setitem__(key, value)
+            changed = old != value and (
+                self._valid(key, value) or self._valid(key, old)
+            )
+        if changed:
+            _save()
+
+    def __delitem__(self, key) -> None:
+        with _LOCK:
+            was = self._valid(key, dict.__getitem__(self, key))
+            super().__delitem__(key)
+        if was:
+            _save()
+
+    def pop(self, key, *default):
+        with _LOCK:
+            was = key in self and self._valid(key, dict.__getitem__(self, key))
+            value = super().pop(key, *default)
+        if was:
+            _save()
+        return value
+
+    def setdefault(self, key, default=None):
+        if key in self:
+            return self[key]
+        self[key] = default
+        return default
+
+    def update(self, *args, **kwargs) -> None:
+        for k, v in dict(*args, **kwargs).items():
+            self[k] = v
+
+    def clear(self) -> None:
+        with _LOCK:
+            had = any(self._valid(k, v) for k, v in dict.items(self))
+            super().clear()
+        if had:
+            _save()
 
 
 #: The queue driver's ``_LIMIT_STATE``.
 HOLDS: Dict[str, float] = _Holds()
+#: The queue driver's ``_LIMIT_RESET`` (see the module doc).
+RESETS: Dict[str, float] = _Resets()
 
 
 def _num(v) -> Optional[float]:
@@ -149,10 +225,17 @@ def _save() -> None:
     if not _ARMED:
         return
     with _LOCK:
+        holds = {t: float(u) for t, u in dict.items(HOLDS) if _num(u)}
         doc = {
-            "holds": {t: float(u) for t, u in dict.items(HOLDS) if _num(u)},
+            "holds": holds,
             "owed": dict(_OWED),
             "turns": dict(_TURNS),
+            # A key of its own: an older MindFlock reads the three above.
+            "resets": {
+                t: holds[t]
+                for t, r in dict.items(RESETS)
+                if t in holds and _num(r) == holds[t]
+            },
         }
     try:
         path = store_path()
@@ -193,6 +276,15 @@ def restore(now: Optional[float] = None) -> int:
         for title, until in holds.items():
             if title not in HOLDS:
                 dict.__setitem__(HOLDS, title, until)
+        resets = doc.get("resets")
+        for title, until in (resets.items() if isinstance(resets, dict) else ()):
+            if isinstance(until, bool) or title in RESETS:
+                continue
+            t = _num(until)
+            # Valid only as the hold's own time (after a JSON round trip the
+            # same float): a damaged or stale one is ignored.
+            if t is not None and title in HOLDS and dict.get(HOLDS, title) == t:
+                dict.__setitem__(RESETS, title, t)
         for title, at in _pruned(doc.get("owed"), now, OWED_S).items():
             if title not in HOLDS:
                 _OWED.setdefault(title, at)
@@ -269,9 +361,16 @@ def started(title: str, now: Optional[float] = None, after_limit=False) -> None:
 
 
 def rename_session(old: str, new: str) -> None:
-    """A renamed session keeps its owed start and its last paced turn. (Its
-    hold moves with the queue driver's in-memory dicts.)"""
+    """A renamed session keeps its hold with its real reset time, its owed
+    start and its last paced turn: one move, one save. (The only place a
+    rename moves the queue driver's ``_LIMIT_STATE`` and ``_LIMIT_RESET``;
+    rename_stores does not move them again.)"""
     with _LOCK:
+        if old in HOLDS:
+            dict.__setitem__(HOLDS, new, dict.pop(HOLDS, old))
+            _OWED.pop(new, None)
+        if old in RESETS:
+            dict.__setitem__(RESETS, new, dict.pop(RESETS, old))
         if old in _OWED:
             at = _OWED.pop(old)
             if new not in HOLDS:
@@ -286,6 +385,7 @@ def _reset_for_tests() -> None:
     with _LOCK:
         _ARMED = False
         dict.clear(HOLDS)
+        dict.clear(RESETS)
         _PACE.clear()
         _OWED.clear()
         _TURNS.clear()

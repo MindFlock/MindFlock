@@ -99,7 +99,7 @@ def test_the_file_holds_titles_and_times_only():
     LH.restore(now)
     queue_driver._LIMIT_STATE["api-auth"] = now + 10
     doc = _saved()
-    assert set(doc) == {"holds", "owed", "turns"}
+    assert set(doc) == {"holds", "owed", "turns", "resets"}
     assert all(isinstance(v, float) for part in doc.values() for v in part.values())
 
 
