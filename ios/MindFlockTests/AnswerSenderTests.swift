@@ -13,6 +13,8 @@ final class FakeDecisions: HTTPTransport {
     var answerJSON: [String: Any] = ["ok": true, "outcome": ""]
     var answerFails: URLError?
     var helloFails: URLError?
+    /// Answers given in turn before `answerStatus`/`answerJSON`: status, body, headers.
+    var answerQueue: [(Int, [String: Any], [String: String])] = []
     private(set) var answers: [(URLRequest, [String: Any])] = []
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -27,6 +29,11 @@ final class FakeDecisions: HTTPTransport {
         let body = (request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]) ?? [:]
         answers.append((request, body))
         if let answerFails { throw answerFails }
+        if !answerQueue.isEmpty {
+            let (status, json, headers) = answerQueue.removeFirst()
+            return (try JSONSerialization.data(withJSONObject: json),
+                    HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        }
         return try FakeComputer.json(answerJSON, request, answerStatus)
     }
 
