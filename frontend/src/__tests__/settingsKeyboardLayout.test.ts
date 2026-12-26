@@ -142,7 +142,11 @@ describe('the "?" sheet only reads', () => {
     useUi.setState({ openDialog: null });
     Object.assign(useUi.getInitialState(), useUi.getState());
     expect(m).toContain("Keyboard shortcuts");
-    expect(m).toContain(">Edit in Settings<");
+    expect(m).toContain(">Change shortcuts…<");
+    // Three columns (SPEC §5.7): Anywhere · A card in Needs you · A session.
+    expect(m.indexOf(">Anywhere<")).toBeGreaterThan(0);
+    expect(m.indexOf(">A card in Needs you<")).toBeGreaterThan(m.indexOf(">Anywhere<"));
+    expect(m.indexOf(">A session<")).toBeGreaterThan(m.indexOf(">A card in Needs you<"));
     expect(m).not.toContain("Change keys");
     expect(m).not.toContain('role="button"');
     expect(m).toContain('class="shortcut-row');

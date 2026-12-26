@@ -11,7 +11,7 @@ import LOWERBAR_SRC from "../components/LowerBar.tsx?raw";
 import FILTER_SRC from "../components/sidebar/RailFind.tsx?raw";
 import PANE_SRC from "../components/grid/Pane.tsx?raw";
 import HEAD_SRC from "../components/grid/PaneHead.tsx?raw";
-import HELP_SRC from "../components/sidebar/HelpMenu.tsx?raw";
+import HELP_SRC from "../components/help/HelpMenu.tsx?raw";
 import GRID_SRC from "../components/grid/TerminalGrid.tsx?raw";
 import TIPS_SRC from "../components/tips/FeatureTips.tsx?raw";
 import TIPS_CSS from "../components/tips/FeatureTips.css?raw";
@@ -85,7 +85,7 @@ describe("the tips registry", () => {
       "#intake-btn": LOWERBAR_SRC,
       "#view-routes-btn": LOWERBAR_SRC,
       "#rail-sort-toggle": FILTER_SRC,
-      "#help-btn": HELP_SRC,
+      "#tb-help-btn": HELP_SRC,
     };
     for (const t of T.FEATURE_TIPS) {
       if (t.anchor === '#grid [data-tab="queue"]') {

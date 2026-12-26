@@ -180,7 +180,7 @@ describe("closing records it; Help reopens it", () => {
   });
 
   it("Help's row, the logo and the palette all go through openWhatsNew", () => {
-    expect(code("components/sidebar/HelpMenu.tsx")).toContain("openWhatsNew");
+    expect(code("components/help/HelpMenu.tsx")).toContain("whatsNew: () => openWhatsNew(),");
     expect(code("components/TopBar.tsx")).toContain("openWhatsNew");
   });
 });
@@ -225,7 +225,7 @@ describe("T-185: one less thing in the bar, and the old doors", () => {
       "<TopBoxSlot showMic={showMic} />",
       "<NotificationsBell />",
       "<MoreMenu light={light} />",
-      '{showHelp && <HelpMenu variant="bar" />}',
+      "{showHelp && <HelpMenu />}",
       'id="settings-btn"',
       "<WindowControls />",
     ].map(at);

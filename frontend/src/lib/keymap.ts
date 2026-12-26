@@ -38,6 +38,7 @@ import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./
 import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
 import { onMac } from "./platform";
+import { toggleHelpMenu } from "../components/help/helpUi";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;
@@ -877,14 +878,33 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => openSessionFinder(),
   },
   {
+    // The shortcut sheet (SPEC §5.7, OD-61): Ctrl+/ (⌘/ on a Mac) from
+    // anywhere, a terminal included, as a modifier chord like Ctrl+Space.
+    key: "/",
+    mod: true,
+    id: "sheet",
+    help: ["Navigation", "Ctrl+/ / ?", "This shortcut sheet (? only when no terminal or text field has the keyboard)"],
+    run: () => _host?.toggleShortcuts(),
+  },
+  {
+    // "?" opens it only when no terminal has the keyboard: every agent CLI
+    // already uses "?" for its own shortcuts, so a "?" typed into a focused
+    // pane always reaches the agent. The Sky has its own sheet (SkyView's
+    // "?"): while it is on screen and the focus is on the sky or nowhere,
+    // the app's sheet steps aside for it.
     key: "?",
     shift: "any",
-    id: "sheet",
-    help: ["Navigation", "?", "This shortcut sheet"],
-    // The Sky has its own sheet (SkyView's "?"): while it is on screen and the
-    // focus is on the sky or nowhere, the app's sheet steps aside for it.
-    when: () => !isEditingTarget(document.activeElement) && !skyOwnsSheet(),
+    aliasOf: "sheet",
+    when: () => !typingTarget(document.activeElement) && !terminalFocused() && !skyOwnsSheet(),
     run: () => _host?.toggleShortcuts(),
+  },
+  {
+    // Help (SPEC §5.1 row 8, "Help · F1"): the upper bar's Help menu, from
+    // anywhere; with Help taken off the bar, the shortcut sheet.
+    key: "F1",
+    id: "help",
+    help: ["Navigation", "F1", "Help: shortcuts, the docs, what's new, report a problem, about this page"],
+    run: () => toggleHelpMenu(),
   },
   {
     // Settings (a page, SPEC §9). Ctrl+, (⌘, on a Mac), the key every
