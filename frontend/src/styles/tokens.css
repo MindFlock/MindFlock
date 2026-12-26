@@ -54,7 +54,8 @@
      Each one with the ink that sits on it as a fill, and a -text twin for when
      it is read as words: a dot holds 3:1 on every surface, words need 4.5:1,
      so where the colour alone falls short on some theme's panels the twin
-     leans toward the text colour (red by night; all three by day). */
+     leans toward the text colour (red and green by night; all three by day:
+     green by night held 4.04:1 on Owl's menus, scripts/qa/contrast.py). */
   --attn: #d4a64a;
   --danger: #d9644f;
   --done: #5ea97a;
@@ -63,7 +64,7 @@
   --done-ink: #0b1a10;
   --attn-text: var(--attn);
   --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text));
-  --done-text: var(--done);
+  --done-text: color-mix(in srgb, var(--done) 85%, var(--text));
 
   /* Terminal canvas colours — read by termTheme() so xterm follows the
      surface theme (theme.css html[data-surface=…] blocks override these). */
@@ -89,6 +90,11 @@
   --sidebar-border: var(--border);
   --sidebar-text: var(--text);
   --sidebar-muted: var(--muted);
+  /* The focus ring in the upper bar (styles/regions.css). The ring itself by
+     default; a set whose bar wears a colour of its own sets it to
+     var(--topbar-text) in theme.css, because no accent clears 3:1 against
+     every coloured bar (Bluejay's blue band holds none of them). */
+  --topbar-ring: var(--ring);
 
   /* Unshadowed copies of the app palette. A region rebinds --panel & friends on
      itself, which shadows them for everything nested inside; popovers that are
@@ -98,6 +104,7 @@
   --app-border: var(--border);
   --app-text: var(--text);
   --app-muted: var(--muted);
+  --app-ring: var(--ring);
 
   /* --- Derived surfaces and tints -----------------------------------------
      All of them mixes of the theme's own variables, computed on <html> where
@@ -118,7 +125,13 @@
   --scrim: color-mix(in srgb, #000000 45%, transparent);
   --scrim-blur: 2px;
   --shadow-float: 0 8px 24px color-mix(in srgb, #000000 32%, transparent);
-  --focus-ring: 0 0 0 2px var(--accent);
+  /* The focus ring's colour: the accent, a little toward the text colour so
+     it holds 3:1 on every surface it rings, a lit menu and a raised row
+     included (by night the bare accent fell to 2.5:1 on some sets' menus).
+     30% by night, 5% by day: the least that holds every accent on every set
+     (scripts/qa/contrast.py). */
+  --ring: color-mix(in srgb, var(--accent) 70%, var(--text));
+  --focus-ring: 0 0 0 2px var(--ring);
 
   /* --- Type ---------------------------------------------------------------
        --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
@@ -211,20 +224,22 @@
 
   /* Tone surfaces (styles/tones.css, the StateChip): -text the tone as text,
      -tint a soft band, -edge its line, -chip a StateChip fill, -chip-ink the
-     chip's text. By night the tone itself reads as text, and the tint and chip
-     are the tone at low strength over whatever sits behind them. */
+     chip's text. By night the tint and chip are the tone at low strength over
+     whatever sits behind them, so the chip's ink leans toward the text colour
+     the way it does by day: the tone itself fell to 3.4:1 on a lit menu or a
+     selected row (scripts/qa/contrast.py). */
   --tone-attention-text: var(--attn-text);
   --tone-attention-tint: color-mix(in srgb, var(--attn) 12%, transparent);
   --tone-attention-edge: var(--attn);
   --tone-attention-chip: color-mix(in srgb, var(--attn) 17%, transparent);
-  --tone-attention-chip-ink: var(--attn-text);
+  --tone-attention-chip-ink: color-mix(in srgb, var(--attn) 70%, var(--text));
   --tone-attention-count: var(--attn);
   --tone-attention-count-ink: var(--attn-ink);
   --tone-failed-text: var(--danger-text);
   --tone-failed-tint: color-mix(in srgb, var(--danger) 13%, transparent);
   --tone-failed-edge: var(--danger);
   --tone-failed-chip: color-mix(in srgb, var(--danger) 20%, transparent);
-  --tone-failed-chip-ink: var(--danger-text);
+  --tone-failed-chip-ink: color-mix(in srgb, var(--danger) 45%, var(--text));
   --tone-working-text: var(--text);
   --tone-working-tint: color-mix(in srgb, var(--text) 8%, transparent);
   --tone-working-edge: var(--muted);
@@ -234,7 +249,7 @@
   --tone-quiet-tint: color-mix(in srgb, var(--muted) 10%, transparent);
   --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
   --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
-  --tone-quiet-chip-ink: var(--muted);
+  --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 50%, var(--text));
 
   /* Type: --fs-xs was the 11px step. */
   --fs-xs: var(--fs-micro);
@@ -295,11 +310,16 @@
   --done: #2f7d4f;
   --danger-ink: #ffffff;
   --done-ink: #ffffff;
-  --attn-text: color-mix(in srgb, var(--attn) 70%, var(--text));
+  --attn-text: color-mix(in srgb, var(--attn) 65%, var(--text));
   --danger-text: color-mix(in srgb, var(--danger) 75%, var(--text));
   --done-text: color-mix(in srgb, var(--done) 75%, var(--text));
   /* A float is the white panel itself, lifted by its shadow. */
   --float: var(--panel);
+  --ring: color-mix(in srgb, var(--accent) 95%, var(--text));
+  /* The selection tint by day: 12%, not 16%. At 16% the light amber
+     (#a87410) fell to 2.9:1 on a selected row in every set; at 12% the
+     selected row still reads, and amber holds 3:1 (scripts/qa/contrast.py). */
+  --sel: color-mix(in srgb, var(--accent) 12%, transparent);
   --scrim: color-mix(in srgb, #141828 28%, transparent);
   --shadow-float: 0 8px 24px color-mix(in srgb, #141828 12%, transparent);
   /* Tone surfaces by day: opaque, so their text holds 4.5:1 on them. */

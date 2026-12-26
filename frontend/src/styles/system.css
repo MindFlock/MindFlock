@@ -71,7 +71,7 @@ button.mf-chip {
 }
 
 button.mf-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -106,7 +106,7 @@ button.mf-chip:focus-visible {
 
 .btn:focus-visible,
 .btn-primary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -130,12 +130,16 @@ button.mf-chip:focus-visible {
   min-height: var(--ctl-h-sm);
 }
 
+/* Hover darkens a touch. Brightening put white on violet, blue, red and pink
+   at 4.1:1, and darkening further puts the dark ink of the light-mode green,
+   orange, gold and silver under 4.5:1; 0.97–1.02 holds every accent
+   (scripts/qa/contrast.py measures them all). */
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(0.97);
 }
 
 /* Secondary is the outline tier the app already had as `.test-btn`
-   (dialogs/SetupDialog.css): the raised panel, a border that turns accent on
+   (dialogs/SetupDialog.css): the raised panel, a border that darkens on
    hover, regular weight. `.test-btn` is its older spelling, the same look. */
 .btn.btn-secondary {
   border-color: var(--border);
@@ -144,8 +148,10 @@ button.mf-chip:focus-visible {
   font-weight: var(--fw-regular);
 }
 
+/* A neutral edge, not the accent: the accent has four places only (SPEC
+   §4.3), and a hovered outline button is none of them. */
 .btn.btn-secondary:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--muted);
 }
 
 .btn.btn-ghost {
