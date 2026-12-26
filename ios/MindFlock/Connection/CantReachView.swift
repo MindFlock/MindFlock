@@ -92,6 +92,7 @@ struct CantReachView: View {
                             .foregroundStyle(Brand.text)
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(Brand.muted)
+                            .accessibilityHidden(true)
                     }
                     .padding(Brand.s3)
                     .background(Brand.panel, in: RoundedRectangle(cornerRadius: Brand.radius))
