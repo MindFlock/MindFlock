@@ -87,7 +87,7 @@ describe("the welcome card", () => {
   // starts — no picture modal, and it never claims setup is finished.
   it("is the landing card: the first bird, the only tour, nothing more", () => {
     expect(BIRD_TITLE).toBe("Your first bird is flying");
-    expect(ONLY_TOUR).toMatch(/^This is the only tour\. /);
+    expect(ONLY_TOUR).toMatch(/^Help › Show me around starts this tour again\. /);
     expect([BIRD_TITLE, ONLY_TOUR, NO_SESSION_LINE].join(" ")).not.toMatch(/all set|Welcome to MindFlock|Three steps/i);
   });
 });

@@ -6715,11 +6715,15 @@ your work). After the first-run card's **Start**, the **one welcome** sits in
 the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
 the place and shape of an ask): **Your first bird is flying** — *Claude Code
 is working on health-endpoint. Keep working: Needs you tells you when it
-wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *This
-is the only tour. Every page has “About this page” at the right end of the lower bar.* It
+wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *Help ›
+Show me around starts this tour again. Every page has “About this page” at
+the right end of the lower bar.* It
 never takes the keyboard (nothing in it is focused, no trap, no page-wide
 keys; `Esc` closes it only from inside), and it is not drawn under 600 px.
-Every close marks it seen (the synced `prefs.welcome_tour`). Afterwards it
+Every close marks it seen (the synced `prefs.welcome_tour`); a reload is not
+a close, so Start's card comes back until it is answered (this browser's
+`mf_welcome_pending`). **Help › Show me around (1 min)** starts the tour at
+any time (not on a guest link). Afterwards the card
 opens only when asked: **Show the welcome again** in Settings → General →
 Help, the palette, and the **Welcome** button on the **?** shortcuts sheet;
 asked for later it names the focused session.

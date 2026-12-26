@@ -21,7 +21,10 @@
  * shortcuts sheet (the store's `openTour`). Asked for later, it speaks of the
  * focused session (else the first on the rail), or, with none, says what MindFlock does.
  * Nothing else opens by itself. The open flag is the store's `tourOpen`; every
- * close marks the welcome seen (synced pref `welcome_tour`). Not drawn on a
+ * close marks the welcome seen (synced pref `welcome_tour`). The card Start
+ * opened stays until it is answered: a reload is not an answer, so it comes
+ * back (`mf_welcome_pending`, this browser's), and Help › Show me around
+ * starts the tour at any time (first-time judge, finding 10). Not drawn on a
  * phone-sized window (under 600 px), where the corner is the whole screen. */
 
 import { useEffect, useState, type KeyboardEvent } from "react";
@@ -41,7 +44,7 @@ import "./WelcomeTour.css";
 export const BIRD_TITLE = "Your first bird is flying";
 export const GOT_IT = "Got it";
 export const SHOW_ME_AROUND = "Show me around (1 min)";
-export const ONLY_TOUR = "This is the only tour. Every page has “About this page” at the right end of the lower bar.";
+export const ONLY_TOUR = "Help › Show me around starts this tour again. Every page has “About this page” at the right end of the lower bar.";
 export const SHOW_WELCOME_AGAIN = "Show the welcome again";
 
 /** The card's line for a session: who is working on what. */
@@ -65,6 +68,9 @@ const useWelcomeAbout = create<{ about: WelcomeAbout | null }>(() => ({ about: n
  * again (no argument: it names the focused session). Ends any coach tour. */
 export function showWelcome(about?: WelcomeAbout): void {
   useWelcomeAbout.setState({ about: about ?? null });
+  // Start's card waits for its answer across a reload; one asked for
+  // again is only for now.
+  if (about) setPending(about);
   const ui = useUi.getState();
   if (ui.coachTour) ui.closeCoachTour();
   ui.openTour();
@@ -111,9 +117,43 @@ export function settleWhatsNewForNewcomer(running: string | null | undefined): v
   useWhatsNew.setState({ seen });
 }
 
+// --- Waiting for its answer ------------------------------------------------------
+
+/** This browser's note that Start's card is shown and not yet answered. */
+export const PENDING_KEY = "mf_welcome_pending";
+
+function setPending(about: WelcomeAbout): void {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify(about));
+  } catch {
+    /* private mode: the card is only for this page */
+  }
+}
+
+/** Start's card, when it was shown and never answered (a reload, a crash). */
+export function pendingWelcome(): WelcomeAbout | null {
+  try {
+    const raw = localStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Partial<WelcomeAbout>;
+    return typeof v?.agent === "string" && typeof v?.title === "string" ? { agent: v.agent, title: v.title } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPending(): void {
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* nothing kept */
+  }
+}
+
 // --- The card ------------------------------------------------------------------
 
-/** Seen once it is CLOSED, by any exit (Got it, ×, Show me around, Esc). */
+/** Seen once it is CLOSED, by any exit (Got it, ×, Show me around, Esc): that
+ * is its answer, so it no longer waits. */
 function useSeenOnClose() {
   const open = useUi((s) => s.tourOpen);
   const [wasOpen, setWasOpen] = useState(false);
@@ -121,13 +161,28 @@ function useSeenOnClose() {
     if (open) setWasOpen(true);
     else if (wasOpen) {
       setWasOpen(false);
+      clearPending();
       useUi.getState().markWelcomeTourSeen();
     }
   }, [open, wasOpen]);
 }
 
+/** Back after a reload: Start's card, when it was never answered. */
+function useBackUnanswered() {
+  useEffect(() => {
+    const about = pendingWelcome();
+    if (!about) return;
+    if (useUi.getState().welcomeTourSeen) {
+      clearPending();
+      return;
+    }
+    if (!useUi.getState().tourOpen) showWelcome(about);
+  }, []);
+}
+
 export function WelcomeTour() {
   useSeenOnClose();
+  useBackUnanswered();
   const open = useUi((s) => s.tourOpen);
   if (!open) return null;
   return <LiveWelcomeCard />;

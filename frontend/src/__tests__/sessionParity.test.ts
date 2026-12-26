@@ -382,7 +382,7 @@ describe("the sidebar row", () => {
 });
 
 describe("Help and the bell", () => {
-  const acts = { ask: vi.fn(), shortcuts: noop, docs: noop, whatsNew: noop, report: vi.fn(), about: noop, drafts: vi.fn(), restart: noop, updates: noop };
+  const acts = { ask: vi.fn(), shortcuts: noop, docs: noop, tour: noop, whatsNew: noop, report: vi.fn(), about: noop, drafts: vi.fn(), restart: noop, updates: noop };
   const state = { version: "1.0.0", update: { kind: "current" as const }, page: null, drafts: 0, guest: false };
 
   it("S52: Ask how something works… is Help's first row", () => {

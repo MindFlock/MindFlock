@@ -116,11 +116,11 @@ describe("the one welcome, in the corner", () => {
     renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(W.WelcomeTour)));
   const card = (line: string) => renderToStaticMarkup(createElement(W.WelcomeCard, { line }));
 
-  it("says the exact words: the first bird, Got it, Show me around (1 min), the only tour", () => {
+  it("says the exact words: the first bird, Got it, Show me around (1 min), and where the tour is again", () => {
     expect(W.BIRD_TITLE).toBe("Your first bird is flying");
     expect(W.SHOW_ME_AROUND).toBe("Show me around (1 min)");
     expect(W.GOT_IT).toBe("Got it");
-    expect(W.ONLY_TOUR.startsWith("This is the only tour. Every page has “About this page”")).toBe(true);
+    expect(W.ONLY_TOUR.startsWith("Help › Show me around starts this tour again. Every page has “About this page”")).toBe(true);
     expect(W.landingLine("Claude Code", "health-endpoint")).toBe(
       "Claude Code is working on health-endpoint. Keep working: Needs you tells you when it wants you."
     );
@@ -141,7 +141,7 @@ describe("the one welcome, in the corner", () => {
     expect(html).toContain("Claude Code is working on health-endpoint.");
     expect(html).toContain(">Got it<");
     expect(html).toContain("Show me around (1 min)");
-    expect(html).toContain("This is the only tour.");
+    expect(html).toContain("Help › Show me around starts this tour again.");
     // no focus grab, no trap, no page-wide keys
     expect(WELCOME_SRC).not.toMatch(/autoFocus|\.focus\(|useModalFocus|trapTab|addEventListener\("keydown"/);
     // bottom right over the lower bar, under dialogs and toasts; gone on a phone
