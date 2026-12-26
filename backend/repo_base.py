@@ -290,20 +290,48 @@ def guess_branch(location: str, *, network: bool = True) -> str:
 # --------------------------------------------------------------------------- #
 # settings
 # --------------------------------------------------------------------------- #
+def project_key(location: str) -> str:
+    """The key a repository's own settings use (its project page,
+    ``repository.repo_branches`` / ``repo_routes``): its ``owner/name``, or —
+    for a checkout with no forge remote — the real path of its main checkout
+    (a linked worktree answers its main checkout's), as /api/repos/bases names
+    the project. ``""`` when neither is known; never raises."""
+    try:
+        from backend.session.provisioned import repo_slug_for
+
+        slug = repo_slug_for(location)
+        if slug or not _is_path(location):
+            return slug or ""
+        full = os.path.realpath(os.path.expanduser(location))
+        rc, common = _git_out(
+            full, "rev-parse", "--path-format=absolute", "--git-common-dir"
+        )
+        if rc == 0 and common and os.path.basename(common.rstrip("/")) == ".git":
+            return os.path.realpath(os.path.dirname(common.rstrip("/")))
+        return full
+    except Exception:  # noqa: BLE001 — a settings key, never a fault
+        return ""
+
+
 def configured(location: str, kind: str = "pr", settings=None) -> Tuple[str, str]:
     """``(per-repo branch, flat branch)`` the settings name for ``location``.
 
     ``kind`` "pr": the per-repo PR base (else its base) and the flat
     ``pr_base_branch``. ``kind`` "base": the per-repo base and the flat
     ``base_branch`` (else ``github.base_branch``). No git beyond reading the
-    origin for the slug; never raises."""
+    origin for the slug (and, with none, the checkout's own path); never
+    raises."""
     try:
         from backend.config import settings as _s
         from backend.session.provisioned import repo_slug_for
 
         st = settings if settings is not None else _s.load_settings()
         repo = st.repository
-        per = _s.repo_branches_for(repo_slug_for(location), st)
+        slug = repo_slug_for(location)
+        per = _s.repo_branches_for(slug, st)
+        # A repo with no forge remote: its page keys it by its checkout.
+        if not slug and not any(per):
+            per = _s.repo_branches_for(project_key(location), st)
         if kind == "base":
             flat = repo.base_branch or st.github.base_branch or ""
             return per[0], flat.strip()

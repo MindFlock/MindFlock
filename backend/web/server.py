@@ -5686,6 +5686,29 @@ async def repo_branches(path: str = "") -> JSONResponse:
     return JSONResponse(await asyncio.to_thread(_list_branches, path))
 
 
+@app.get("/api/repos/project")
+async def repo_project(path: str = "") -> JSONResponse:
+    """What a project's page set for the repo in the folder ``path`` (the New
+    dialog's Folder field): ``{"repo": "owner/name" | "<checkout>" | "", "route":
+    "<route id>" | ""}`` — ``route`` is the page's Default route, ``""`` for your
+    default. Same folders as ``/api/repos/branches`` (a forwarded caller never
+    makes git run in an arbitrary folder); anything else answers blanks."""
+    blank = {"repo": "", "route": ""}
+    if not (path or "").strip() or not _branches_path_allowed(path):
+        return JSONResponse(blank)
+
+    def _find() -> dict:
+        from backend import repo_base
+        from backend.config import settings as _settings
+
+        # A repo with no forge remote is keyed by its main checkout's path,
+        # as /api/repos/bases (the projects list) names it.
+        key = repo_base.project_key(os.path.realpath(os.path.expanduser(path)))
+        return {"repo": key, "route": _settings.repo_route_for(key) if key else ""}
+
+    return JSONResponse(await asyncio.to_thread(_find))
+
+
 @app.get("/api/repos/bases")
 async def repo_bases() -> JSONResponse:
     """Settings → Workspace → Per-repo branches: per known repository, the

@@ -7,10 +7,12 @@
  * Above the rows: each repository MindFlock knows about and the branch it
  * will actually use, with why ("main · the repository's default") — a default
  * the repository lacks is passed over (backend/repo_base.py), so the user can
- * see that without configuring anything, and "Set" starts a row for it. */
+ * see that without configuring anything, "Set" starts a row for it, and
+ * "Its page ›" opens the repo's page (Settings › Projects). */
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
+import { showSettingsPlace } from "../../../lib/openSettings";
 import { useSettings } from "../useSettings";
 import { flashSaved } from "../savedCue";
 import { toast } from "../../../lib/toast";
@@ -80,7 +82,17 @@ export function RepoBranches() {
             return (
               <li key={u.repo}>
                 <code>{u.repo}</code> <span className="set-hint">{usedLine(u)}</span>
-                {note && <span className="set-hint ws-repo-note"> — {note}</span>}
+                {note && <span className="set-hint ws-repo-note"> — {note}</span>}{" "}
+                {/* Its page (SPEC §9.3): everything this repo sets apart. */}
+                <button
+                  type="button"
+                  className="linklike"
+                  data-project-page={u.repo}
+                  aria-label={"Open the page of " + u.repo}
+                  onClick={() => showSettingsPlace("projects/" + u.repo)}
+                >
+                  Its page ›
+                </button>
                 {!hasRow && normalizeRepo(u.repo) && (
                   <>
                     {" "}

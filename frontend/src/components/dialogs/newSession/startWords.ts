@@ -39,7 +39,13 @@ export function defaultRouteFor(configured: string | null | undefined, plans: re
 }
 
 /** The end of the Route row's label: whose default is preselected. */
-export function routeWhose(defaultId: string, plans: readonly Pick<FlightPlan, "id" | "name">[] | null | undefined): string {
+export function routeWhose(
+  defaultId: string,
+  plans: readonly Pick<FlightPlan, "id" | "name">[] | null | undefined,
+  project = ""
+): string {
+  // A project's page picked it (Settings › Projects): the project's, not yours.
+  if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default";
   if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
   return routeName(defaultId, plans) + " is your default for new sessions";
 }

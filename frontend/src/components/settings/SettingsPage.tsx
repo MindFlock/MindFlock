@@ -30,9 +30,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { DEFAULT_SETTINGS_SCREEN, showSettingsPlace } from "../../lib/openSettings";
 import { lastSettingsScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
-import { usedLine, usedNote } from "../../lib/repoBranches";
 import { changedSettings, scopeChip, whereLine } from "../../lib/settingsSchema";
-import { normalizeRepo } from "../../lib/repoBranches";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
@@ -54,9 +52,10 @@ import {
   type SettingsPlace,
   type SettingsSectionDef,
 } from "./SettingsDialog";
-import { repoName, SettingsNav, useKnownRepos, useSettingsSchema } from "./SettingsNav";
+import { repoName, SettingsNav, useSettingsSchema } from "./SettingsNav";
 import { noteTouched } from "./savedCue";
-import { SettingsCtx, useSettings, useSettingsModel } from "./useSettings";
+import { SettingsCtx, useSettingsModel } from "./useSettings";
+import { ProjectScreen } from "./screens/Project";
 
 /** Where the page lands for `target`: the place it names, else where you
  * last were, else the default screen. Pure, for the test. */
@@ -184,7 +183,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
 
   let body: React.ReactNode;
   if (place.kind === "changed") body = <ChangedList go={go} sections={sections} />;
-  else if (place.kind === "project") body = <ProjectPage repo={place.repo} go={go} />;
+  else if (place.kind === "project") body = <ProjectPage repo={place.repo} />;
   else if (section && drill) {
     const def = screenDef(drill.screen);
     body = (
@@ -300,40 +299,9 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
   );
 }
 
-/** A project's own settings, from the per-project maps in settings.json
- * (the registry's Projects rows), each found by the repo's name as the map
- * keys it. Pure, for the test. */
-export const PROJECT_MAPS: ReadonlyArray<{ group: string; field: string; label: string; help: string; door: "incoming" | "projects-git" | "" }> = [
-  { group: "github", field: "repo_settings", label: "Pull requests", help: "Minimum age, whose comments to skip, the agent", door: "incoming" },
-  { group: "github", field: "issue_repo_settings", label: "Issues", help: "Minimum age, whose issues to skip, the agent", door: "incoming" },
-  { group: "repository", field: "verify_repo_settings", label: "Verify", help: "Environments, the wait after a deploy, notes", door: "incoming" },
-  { group: "repository", field: "worktree_setup", label: "Worktree setup", help: "What runs in a new copy of this repo", door: "" },
-];
-
-/** The entry for `repo` in a per-project map, matched as typed or as
- * owner/name. */
-export function projectEntry(map: unknown, repo: string): unknown {
-  if (!map || typeof map !== "object") return undefined;
-  const m = map as Record<string, unknown>;
-  if (repo in m) return m[repo];
-  const want = normalizeRepo(repo);
-  const k = Object.keys(m).find((x) => normalizeRepo(x) === want);
-  return k === undefined ? undefined : m[k];
-}
-
-/** A project's page (SPEC §9.3 PROJECTS): where its sessions start and what
- * it sets apart from your defaults today. How far work goes, its default
- * route, agent and where it runs join here as they gain per-project storage
- * (their own tickets). */
-function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
-  const repos = useKnownRepos(true);
-  const s = useSettings();
-  const openDialogFor = useUi((x) => x.openDialogFor);
-  const row = (repos.data || []).find((r) => r.repo === repo);
-  const note = row ? usedNote(row) : "";
-  const own = PROJECT_MAPS.map((m) => ({ m, v: projectEntry(s.get(m.group, m.field), repo) })).filter((x) => x.v !== undefined && x.v !== null);
-  const branchOverride = projectEntry(s.get("repository", "repo_branches"), repo);
-  const changed = own.length + (branchOverride ? 1 : 0);
+/** A project's page (SPEC §9.3 PROJECTS): its head, then its cards
+ * (screens/Project.tsx). */
+function ProjectPage({ repo }: { repo: string }) {
   return (
     <>
       <PageHead
@@ -341,35 +309,7 @@ function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
         title={repoName(repo)}
         lede="This project's own settings. Everything else comes from your defaults."
       />
-      <Card title="Branches" sub={repo}>
-        {row ? (
-          <Row id="project-base" label="New sessions start from" help={note || undefined} chips={branchOverride ? ["Project: " + repoName(repo)] : undefined}>
-            <span className="set-row-value">{usedLine(row)}</span>
-          </Row>
-        ) : (
-          <Row label={repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer."} />
-        )}
-        <Row label="Branches for each project" help="Set in Projects & git">
-          <Button size="sm" variant="quiet" onClick={() => go("projects-git")}>
-            Open Projects & git
-          </Button>
-        </Row>
-      </Card>
-      <Card title="Different from your defaults" sub={changed ? changed + (changed === 1 ? " setting" : " settings") : undefined}>
-        {own.length ? (
-          own.map(({ m }) => (
-            <Row key={m.field} id={"project-" + m.field} label={m.label} help={m.help} chips={["Project: " + repoName(repo)]}>
-              {m.door === "incoming" ? (
-                <Button size="sm" variant="quiet" onClick={() => openDialogFor("intake")}>
-                  Edit in Incoming
-                </Button>
-              ) : null}
-            </Row>
-          ))
-        ) : (
-          <Row label="Nothing else. This project uses your defaults." />
-        )}
-      </Card>
+      <ProjectScreen repo={repo} />
     </>
   );
 }

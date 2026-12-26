@@ -8,7 +8,8 @@
  *                             left: its ring, × hides it to a small count by
  *                             Back (setup/SetupChip FinishSetupRow)
  *   the five groups           a button per section, an icon each
- *   Projects                  one row per repo MindFlock knows
+ *   Projects                  one row per repo MindFlock knows, with "N
+ *                             overrides" when its page sets something
  *   Changed from default · N  the registry's count, opens the list
  *
  * Every section is always listed: there is no basic mode any more (SPEC
@@ -16,7 +17,7 @@
  * `data-section` (the place it opens) and `data-screen` (the first of today's
  * screens it holds, the key older links and tests know). */
 
-import { Fragment } from "react";
+import { Fragment, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import { Icon } from "../../icons";
@@ -25,6 +26,8 @@ import { changedSettings, fetchSettingsSchema, withBrowserValues, type SettingsS
 import { FinishSetupCount, FinishSetupRow } from "../setup/SetupChip";
 import { SETTINGS_GROUPS, type SettingsPlace, type SettingsSectionDef } from "./SettingsDialog";
 import { SettingsSearch } from "./SettingsSearch";
+import { SettingsCtx } from "./useSettings";
+import { overridesWords, projectOverrides } from "./screens/Project";
 
 /** The words of the nav's first row. */
 export const BACK_WORDS = "Back to your flock";
@@ -89,6 +92,9 @@ export function SettingsNav({ sections, place, go, onBack, onSearchPick, open }:
   const schema = useSettingsSchema(open).data;
   const changed = schema ? changedSettings(schema).length : null;
   const at = place.kind === "section" ? place.section : "";
+  // "2 overrides" by a project: what its page sets apart from your defaults.
+  const settings = useContext(SettingsCtx);
+  const overrides = (repo: string) => (settings ? projectOverrides((g, f) => settings.get(g, f), repo).length : 0);
 
   return (
     <nav id="settings-nav" className="set-nav" aria-label="Settings sections">
@@ -163,6 +169,11 @@ export function SettingsNav({ sections, place, go, onBack, onSearchPick, open }:
                 >
                   <Icon name="folder" size={14} />
                   <span className="set-nav-label">{repoName(r.repo)}</span>
+                  {overrides(r.repo) ? (
+                    <span className="set-nav-count" data-overrides={r.repo}>
+                      {overridesWords(overrides(r.repo))}
+                    </span>
+                  ) : null}
                 </button>
               );
             })}

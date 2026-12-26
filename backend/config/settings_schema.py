@@ -559,6 +559,17 @@ _PLACED: Dict[str, _Place] = {
         control="editor",
         surface="project",
     ),
+    "repository.repo_routes": _p(
+        "projects",
+        "Default route",
+        "Default route per project",
+        "The route New picks for one repo, over your default",
+        "project route",
+        "repo route",
+        "default route",
+        control="editor",
+        surface="project",
+    ),
     "repository.live_branch": _p(
         "projects-git",
         "Branches",
@@ -713,7 +724,6 @@ _PLACED: Dict[str, _Place] = {
         "bootstrap",
         control="editor",
         surface="project",
-        file_only=True,
     ),
     # ---- github ----------------------------------------------------------
     "github.token": _p(

@@ -89,8 +89,9 @@ the repo's `owner/name` or by the source checkout's absolute path:
 ```
 
 Its commands run after the repo's own, its files are carried too, and its
-`dependencies` wins. Saved with `POST /api/settings` (`{"repository":
-{"worktree_setup": {…}}}`).
+`dependencies` wins. Edited on the project's page in Settings (Projects ›
+the repo › **Worktree setup**), or saved with `POST /api/settings`
+(`{"repository": {"worktree_setup": {…}}}`).
 
 **Trust: the repository's commands run only once you approved their text.**
 A pull, a fork's PR checked out for review, or an agent's edit in its own
@@ -769,9 +770,19 @@ Notes on individual keys:
   it is plain `git push` over the remote the repo already has.
 - `github.base_branch` — also used by provisioned mode as the base branch
   worktrees fork from (default `main`).
+- `repository.repo_routes` (settings store; Settings → Projects → the repo →
+  **Default route**) — the route New preselects for a session in that repo,
+  over the Default route for new sessions (`repository.default_route`),
+  keyed like `repo_branches` (`owner/name`, or the checkout's path for a repo
+  with no forge remote): `{"acme/beacon": "<route id>"}` (`"none"` = Just the
+  agent). Absent = your default; written only when set. New asks
+  `GET /api/repos/project?path=<folder>` → `{"repo", "route"}` for the folder
+  in its Folder field.
 - `repository.repo_branches` (settings store; Settings → Workspace →
-  **Per-repo branches**) — per-repo overrides of the flock-wide
-  `repository.base_branch` / `repository.pr_base_branch`, keyed by `owner/name`:
+  **Per-repo branches**, and each project's page) — per-repo overrides of the flock-wide
+  `repository.base_branch` / `repository.pr_base_branch`, keyed by `owner/name`
+  (a repo with no forge remote: its main checkout's real path, as its project
+  page names it):
   `{"acme/beacon": {"base_branch": "main", "pr_base_branch": "main"}}`. Where a
   session forks from: the repo's `base_branch` → `MINDFLOCK_BASE_BRANCH` →
   `repository.base_branch` → `github.base_branch` → `main` (ticket and

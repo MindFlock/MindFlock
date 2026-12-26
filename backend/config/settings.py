@@ -933,6 +933,12 @@ class RepositorySettings:
     #: absolute path for a repo with no forge remote. Commands here run after
     #: the repo's own; ``dependencies`` here wins over the repo's.
     worktree_setup: Dict[str, dict] = field(default_factory=dict)
+    #: Per-project "Default route" (Settings › a project's page, SPEC §9.3):
+    #: ``{"owner/name": "<route id>"}``, the route New picks for a session in
+    #: that repo over :attr:`default_route`. Absent = your default. Keyed by
+    #: slug like ``repo_branches``; a route since deleted reads as absent
+    #: (``core.lanes`` / the New dialog check it against the saved routes).
+    repo_routes: Dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         d: dict = {}
@@ -946,6 +952,8 @@ class RepositorySettings:
             d["pr_base_branch"] = self.pr_base_branch
         if self.repo_branches:
             d["repo_branches"] = {k: dict(v) for k, v in self.repo_branches.items()}
+        if self.repo_routes:
+            d["repo_routes"] = dict(self.repo_routes)
         # Blank stays unwritten here too: an emitted "" would pin the empty
         # string and cut the live_branch -> pr_base_branch -> base_branch ->
         # "main" chain off at its first link.
@@ -1016,6 +1024,7 @@ class RepositorySettings:
             base_branch=str(d.get("base_branch", "") or ""),
             pr_base_branch=str(d.get("pr_base_branch", "") or ""),
             repo_branches=_repo_branches(d.get("repo_branches")),
+            repo_routes=_repo_routes(d.get("repo_routes")),
             live_branch=str(d.get("live_branch", "") or ""),
             git_transport=_git_transport(d.get("git_transport")),
             fasttrack_depth=str(d.get("fasttrack_depth", "") or ""),
@@ -3542,6 +3551,38 @@ def _worktree_setup(v: Any) -> Dict[str, dict]:
         if clean:
             out[key] = clean
     return out
+
+
+def _repo_routes(v: Any) -> Dict[str, str]:
+    """Normalize ``repository.repo_routes``: a blank slug or route is dropped
+    (absent = your default), a value that is not text too. Never raises."""
+    if not isinstance(v, dict):
+        return {}
+    out: Dict[str, str] = {}
+    for repo, rid in v.items():
+        key = str(repo or "").strip()
+        val = rid.strip()[:120] if isinstance(rid, str) else ""
+        if key and val:
+            out[key] = val
+    return out
+
+
+def repo_route_for(slug: str, settings: Optional["Settings"] = None) -> str:
+    """The route a project's page picked for repo ``slug`` (``""`` = your
+    default), matched like :func:`repo_branches_for`: case and spacing
+    ignored. Never raises."""
+    want = str(slug or "").strip().lower()
+    if not want:
+        return ""
+    try:
+        st = settings if settings is not None else load_settings()
+        table = st.repository.repo_routes or {}
+    except Exception:  # noqa: BLE001 — a settings fault never blocks New
+        return ""
+    for key, rid in table.items():
+        if str(key).strip().lower() == want:
+            return str(rid or "").strip()
+    return ""
 
 
 #: The keys a ``repository.repo_branches`` block may carry.
