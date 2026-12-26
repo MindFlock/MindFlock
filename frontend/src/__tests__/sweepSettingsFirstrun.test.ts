@@ -19,6 +19,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SETTINGS_SEARCH, searchSettings } from "../components/palette/settingsSearch";
+import { SECTIONS } from "../components/settings/SettingsDialog";
 import { splitProviderRows, type Row } from "../lib/providerRows";
 import { installableLine, otherAgentsView } from "../components/settings/screens/Connections";
 import { NOTIFY_GROUPS, OTHER_GROUP, cellState, groupRules } from "../components/settings/screens/notifyCopy";
@@ -79,7 +80,9 @@ describe("settings search finds a setting by the job's words", () => {
       // places on the page the entry opens.
       if (attr && attr[1] === "id" && attr[2].includes(".")) {
         const def = REGISTRY.settings.find((d: { id: string }) => d.id === attr[2]);
-        expect(def && !def.file_only && def.section, e.label + " " + e.anchor).toBe(e.key);
+        // The entry names the section, or a screen of it.
+        const home = SECTIONS.find((x) => x.id === e.key || x.parts?.some((p) => p.screen === e.key))?.id;
+        expect(def && !def.file_only && def.section, e.label + " " + e.anchor).toBe(home);
         continue;
       }
       const hit = Object.values(SOURCES).some((t) =>

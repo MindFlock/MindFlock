@@ -257,7 +257,8 @@ describe("each ticket setting is drawn in Incoming and mirrored once in Settings
     const top = (q: string) => searchSettings(q)[0];
     expect(top("max sessions")?.anchor).toBe("#coding-sessions-at-once");
     expect(top("ticket sessions at once")?.anchor).toBe("#coding-sessions-at-once");
-    expect(top("copy the repo")).toMatchObject({ key: "new-work", anchor: '[id="engine.mode"]' });
+    // Keyed by its screen (Tickets, ideas and schedule), in New work.
+    expect(top("copy the repo")).toMatchObject({ key: "newwork", anchor: '[id="engine.mode"]' });
     expect(top("open ide when a ticket starts")?.anchor).toBe("#ide-ticket-row");
     expect(top("ticket sessions in mindflock")).toMatchObject({ key: "new-work", anchor: '[id="engine.enabled"]' });
     expect(top("pr review and issue handling")?.anchor).toBe("#devices-run-here");

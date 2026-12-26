@@ -299,8 +299,8 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#workspace-paths",
   },
   {
-    key: "new-work",
-    label: "Ticket sessions → Worktree or clone",
+    key: "newwork",
+    label: "Tickets, ideas and schedule → Worktree or clone",
     sub: "How ticket sessions copy the repo",
     terms: ["worktree mode", "clone", "full clone", "copy the repo", "how ticket sessions copy the repo", "ticket sessions"],
     anchor: '[id="engine.mode"]',
