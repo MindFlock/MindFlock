@@ -172,3 +172,41 @@ def test_the_summary_counts_runs_and_lists_the_marked_presses(tmp_path):
     assert "HTTP 404 GET /x" in md
     # The same name drawn two ways is a candidate for "looks different elsewhere".
     assert "| Refresh | btn btn-ghost, mf-mrow |" in md
+
+
+class _Page:
+    """A page whose helper a press dropped (a reload): evaluate records."""
+
+    def __init__(self, has_helper: bool):
+        self.has = has_helper
+        self.calls = []
+
+    def evaluate(self, js, *arg):
+        self.calls.append(js)
+        if js == "!!window.__qa":
+            return self.has
+        if js == qa.JS_LIB:
+            self.has = True
+            return None
+        assert self.has, "read window.__qa before the helper was back"
+        return {"count": 3}
+
+    def wait_for_load_state(self, *_a, **_k):
+        return None
+
+
+def test_a_press_that_reloads_the_page_gets_the_helper_back():
+    page = _Page(has_helper=False)
+    assert qa._qa(page, "window.__qa.seen()") == {"count": 3}
+    assert page.calls.count(qa.JS_LIB) == 1
+    # Still there: not put in twice.
+    page.calls.clear()
+    qa._qa(page, "window.__qa.seen()")
+    assert qa.JS_LIB not in page.calls
+
+
+def test_every_read_of_the_helper_goes_through_qa():
+    src = Path(_SCRIPT).read_text()
+    assert 'page.evaluate("window.__qa.' not in src
+    assert 'page.evaluate("(s) => window.__qa.' not in src
+    assert 'page.evaluate_handle("(s) => window.__qa.' not in src

@@ -292,6 +292,21 @@ JS_LIB = r"""
     "layer": json.dumps(LAYER),
 }
 
+
+def _qa(page, js, *arg, handle=False):
+    """Evaluate `js` (which reads window.__qa) after putting the helper back
+    when a press reloaded the page (it is put in per load, not per document);
+    `handle`: return a JS handle (evaluate_handle)."""
+    try:
+        missing = not page.evaluate("!!window.__qa")
+    except Exception:  # noqa: BLE001 — the page is navigating
+        page.wait_for_load_state("load", timeout=5000)
+        missing = not page.evaluate("!!window.__qa")
+    if missing:
+        page.evaluate(JS_LIB)
+    return (page.evaluate_handle if handle else page.evaluate)(js, *arg)
+
+
 INIT = r"""
 (() => {
   const kv = %(local)s;
@@ -455,7 +470,7 @@ class Crawl:
         return ctx, page
 
     def fingerprint(self, page) -> str:
-        names = page.evaluate("() => window.__qa ? window.__qa.fp() : ''")
+        names = _qa(page, "() => window.__qa ? window.__qa.fp() : ''")
         return re.sub(r"\d+", "#", names)
 
     def ensure(self, page, view, path) -> Optional[str]:
@@ -466,7 +481,7 @@ class Crawl:
         soft = (
             self.clean_view == key
             and page.url == self.clean_url
-            and not page.evaluate("window.__qa ? window.__qa.layers().length : 1")
+            and not _qa(page, "window.__qa ? window.__qa.layers().length : 1")
             and self.fingerprint(page) == self.clean_fp
         )
         if soft:
@@ -479,7 +494,7 @@ class Crawl:
             self.clean_view, self.clean_url = key, page.url
             self.clean_fp = self.fingerprint(page)
         err = self.replay(page, path)
-        page.evaluate("window.__qa.learn()")
+        _qa(page, "window.__qa.learn()")
         page.wait_for_timeout(self.a.learn_ms)
         return err
 
@@ -524,7 +539,11 @@ class Crawl:
         quiet_since = time.time()
         while (time.time() - t0) * 1000 < cap_ms:
             page.wait_for_timeout(100)
-            n = page.evaluate("window.__qa.seen().count")
+            try:
+                # -1 while a press reloads the page (its helper not back yet).
+                n = _qa(page, "window.__qa ? window.__qa.seen().count : -1")
+            except Exception:  # noqa: BLE001 — the page is navigating
+                n = -1
             if n != last:
                 last = n
                 quiet_since = time.time()
@@ -533,7 +552,7 @@ class Crawl:
 
     def replay(self, page, path: List[Dict[str, Any]]) -> Optional[str]:
         for spec in path:
-            h = page.evaluate_handle("(s) => window.__qa.find(s)", spec)
+            h = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
             el = h.as_element()
             if not el:
                 return "opener %r not found" % spec["name"]
@@ -561,9 +580,9 @@ class Crawl:
             rec.update(outcome="not-reached", detail=err)
             self.clean_view = None
             return rec
-        before_layers = set(page.evaluate("window.__qa.layers()"))
+        before_layers = set(_qa(page, "window.__qa.layers()"))
         before_url = page.url
-        h = page.evaluate_handle("(s) => window.__qa.find(s)", spec)
+        h = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
         el = h.as_element()
         if not el:
             rec.update(
@@ -587,7 +606,7 @@ class Crawl:
         del self.gets[:]
         del self.stopped[:]
         del self.writes[:]
-        page.evaluate("window.__qa.arm()")
+        _qa(page, "window.__qa.arm()")
         t0 = time.time()
         try:
             role, tag = spec["role"], spec["tag"]
@@ -640,20 +659,28 @@ class Crawl:
             else:
                 el.click(timeout=1500, no_wait_after=True)
         except Exception as e:  # noqa: BLE001
-            occ = page.evaluate("(s) => window.__qa.occluder(s)", spec)
+            occ = _qa(page, "(s) => window.__qa.occluder(s)", spec)
             rec.update(
                 outcome="blocked",
                 detail=("covered by " + occ) if occ else str(e).splitlines()[0][:120],
             )
             return rec
         self.settle(page)
-        seen = page.evaluate("window.__qa.seen()")
+        # A press that reloaded the page dropped the helper (it is put in per
+        # load, not per document): put it back before reading the page.
+        try:
+            page.wait_for_load_state("load", timeout=5000)
+        except Exception:  # noqa: BLE001 — read what is there
+            pass
+        if not page.evaluate("!!window.__qa"):
+            page.evaluate(JS_LIB)
+        seen = _qa(page, "window.__qa.seen()")
         try:
             prop_changed = prop_before is not None and prop() != prop_before
         except Exception:  # noqa: BLE001
             prop_changed = False
         nav = page.url != before_url
-        after_layers = page.evaluate("window.__qa.layers()")
+        after_layers = _qa(page, "window.__qa.layers()")
         new_layers = [k for k in after_layers if k not in before_layers]
         gone_layers = [k for k in before_layers if k not in after_layers]
         opened = page.evaluate("window.__qaOpened || []")
@@ -749,8 +776,8 @@ class Crawl:
 
         # d: stuck busy
         def busy_state():
-            b = page.evaluate("window.__qa.busyNow()")
-            h2 = page.evaluate_handle("(s) => window.__qa.find(s)", spec)
+            b = _qa(page, "window.__qa.busyNow()")
+            h2 = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
             el2 = h2.as_element()
             st = bool(
                 el2
@@ -771,10 +798,10 @@ class Crawl:
         # f / e: layers
         rec["layers"] = []
         for k in new_layers:
-            info = page.evaluate("(k) => window.__qa.layerInfo(k)", k)
+            info = _qa(page, "(k) => window.__qa.layerInfo(k)", k)
             if not info:
                 continue
-            kids = page.evaluate("(k) => window.__qa.layerControls(k)", k)
+            kids = _qa(page, "(k) => window.__qa.layerControls(k)", k)
             info["key"] = k
             info["controls"] = len(kids)
             rec["layers"].append(info)
@@ -786,7 +813,7 @@ class Crawl:
         if rec["layers"]:
             page.keyboard.press("Escape")
             page.wait_for_timeout(350)
-            left = set(page.evaluate("window.__qa.layers()"))
+            left = set(_qa(page, "window.__qa.layers()"))
             if left:
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(200)
@@ -884,11 +911,9 @@ class Crawl:
         if path:
             # only the newest layer's controls
             key = path[-1].get("_layer")
-            ctrls = (
-                page.evaluate("(k) => window.__qa.layerControls(k)", key) if key else []
-            )
+            ctrls = _qa(page, "(k) => window.__qa.layerControls(k)", key) if key else []
         else:
-            ctrls = page.evaluate("() => window.__qa.list()")
+            ctrls = _qa(page, "() => window.__qa.list()")
         self.out["found"] += len(ctrls)
         for spec in ctrls:
             where = (
@@ -954,7 +979,8 @@ class Crawl:
                 )
                 continue
             if spec["tag"] == "a" and spec["role"] == "link":
-                href = page.evaluate(
+                href = _qa(
+                    page,
                     "(s) => { const e = window.__qa.find(s); return e ? e.href : '' }",
                     spec,
                 )
