@@ -17,7 +17,7 @@ import { queryClient } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { submitMakePr } from "../../lib/sessionActions";
 import { digestLine, useMapDigest } from "../../lib/mapDigest";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { Icon } from "../../icons";
 
 interface BranchInfo {
@@ -137,135 +137,126 @@ export function MakePrDialog() {
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && showList && filtered[active]) {
+      // Enter picks the highlighted row; with the list shut it is the
+      // dialog's (Open PR).
       e.preventDefault();
-      if (showList && filtered[active]) choose(filtered[active]);
-      else submit();
+      choose(filtered[active]);
     }
   }
 
   return (
-    <Modal
+    <Dialog
+      size="S"
       id="make-pr-dialog"
-      onClose={closeDialog}
-      // Escape dismisses the open dropdown first, then the dialog.
+      panelId="make-pr-form"
+      title="Open PR"
+      purpose="Pick the branch this one merges into."
+      onCancel={closeDialog}
+      cancelId="make-pr-cancel"
+      initialFocus={inputRef}
+      // Escape shuts the open dropdown first, then the dialog.
       onEscape={() => {
         if (!showList) return false;
         setShowList(false);
         return true;
       }}
+      verb={{ id: "make-pr-submit", label: "Open PR", onRun: submit, disabled: !base || onBase }}
     >
-      <form
-        id="make-pr-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <h2>Open PR</h2>
-        <label>
-          Merge{" "}
-          <span className="muted">
-            {info?.current ? `“${info.current}”` : "this branch"}
-          </span>{" "}
-          into
-          <div className="mpr-combo">
-            <input
-              type="text"
-              id="make-pr-base"
-              ref={inputRef}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={loading ? "Loading branches…" : "Type a branch, or ↓ to pick…"}
-              value={value}
-              onChange={(e) => {
-                setValue(e.target.value);
-                setShowList(true);
-              }}
-              onBlur={() => setShowList(false)}
-              onKeyDown={onInputKey}
-            />
-            {showList && filtered.length > 0 && (
-              <ul className="mpr-list">
-                {filtered.map((b, i) => (
-                  <li
-                    key={b}
-                    className={
-                      "mpr-opt" +
-                      (i === active ? " active" : "") +
-                      (info && b === info.current ? " disabled" : "")
-                    }
-                    // onMouseDown (not onClick) so it fires before the input blur.
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      choose(b);
-                    }}
-                    onMouseEnter={() => setActive(i)}
-                  >
-                    {b}
-                    {info && b === info.current && (
-                      <span className="mpr-tag">current</span>
-                    )}
-                    {info && b === info.default && b !== info.current && (
-                      <span className="mpr-tag">default</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </label>
-        {listFailed && (
-          <p className="set-hint" id="make-pr-branches-failed" role="alert">
-            Couldn't load the branch list. You can still type a branch name.{" "}
-            <button type="button" className="linklike" onClick={() => loadBranches(target)}>
-              Retry
-            </button>
-          </p>
-        )}
-        {risk && (
-          <p className="set-hint" id="make-pr-risk">
-            <Icon name="st-failed" size={12} /> Could break: {risk} —{" "}
-            <button
-              type="button"
-              className="linklike"
-              onClick={() => {
-                closeDialog();
-                useUi.getState().openMap(target, { section: "risk" });
-              }}
-            >
-              See on map
-            </button>
-          </p>
-        )}
-        {info?.note && base === info.default && (
-          <p className="set-hint" id="make-pr-base-note">
-            {info.note}.
-          </p>
-        )}
-        {info?.error && !base && (
-          <p className="set-hint" id="make-pr-base-error" role="alert">
-            {info.error}
-          </p>
-        )}
-        {onBase ? (
-          <p className="error" id="make-pr-error">
-            Can’t PR a branch into itself — pick a different target.
-          </p>
-        ) : (
-          <p className="set-hint" id="make-pr-hint">
-            Remembered for <strong>{repo || "this repo"}</strong> next time.
-          </p>
-        )}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" id="make-pr-cancel" onClick={closeDialog}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" disabled={!base || onBase}>
-            Open PR
-          </button>
+      <label>
+        Merge{" "}
+        <span className="muted">
+          {info?.current ? `“${info.current}”` : "this branch"}
+        </span>{" "}
+        into
+        <div className="mpr-combo">
+          <input
+            type="text"
+            id="make-pr-base"
+            ref={inputRef}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={loading ? "Loading branches…" : "Type a branch, or ↓ to pick…"}
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setShowList(true);
+            }}
+            onBlur={() => setShowList(false)}
+            onKeyDown={onInputKey}
+          />
+          {showList && filtered.length > 0 && (
+            <ul className="mpr-list">
+              {filtered.map((b, i) => (
+                <li
+                  key={b}
+                  className={
+                    "mpr-opt" +
+                    (i === active ? " active" : "") +
+                    (info && b === info.current ? " disabled" : "")
+                  }
+                  // onMouseDown (not onClick) so it fires before the input blur.
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    choose(b);
+                  }}
+                  onMouseEnter={() => setActive(i)}
+                >
+                  {b}
+                  {info && b === info.current && (
+                    <span className="mpr-tag">current</span>
+                  )}
+                  {info && b === info.default && b !== info.current && (
+                    <span className="mpr-tag">default</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      </form>
-    </Modal>
+      </label>
+      {listFailed && (
+        <p className="set-hint" id="make-pr-branches-failed" role="alert">
+          Couldn't load the branch list. You can still type a branch name.{" "}
+          <button type="button" className="linklike" onClick={() => loadBranches(target)}>
+            Read them again
+          </button>
+        </p>
+      )}
+      {risk && (
+        <p className="set-hint" id="make-pr-risk">
+          <Icon name="st-failed" size={12} /> Could break: {risk} —{" "}
+          <button
+            type="button"
+            className="linklike"
+            onClick={() => {
+              closeDialog();
+              useUi.getState().openMap(target, { section: "risk" });
+            }}
+          >
+            See on map
+          </button>
+        </p>
+      )}
+      {info?.note && base === info.default && (
+        <p className="set-hint" id="make-pr-base-note">
+          {info.note}.
+        </p>
+      )}
+      {info?.error && !base && (
+        <p className="set-hint" id="make-pr-base-error" role="alert">
+          {info.error}
+        </p>
+      )}
+      {onBase ? (
+        <p className="error" id="make-pr-error">
+          Can’t PR a branch into itself — pick a different target.
+        </p>
+      ) : (
+        <p className="set-hint" id="make-pr-hint">
+          Remembered for <strong>{repo || "this repo"}</strong> next time.
+        </p>
+      )}
+    </Dialog>
   );
 }
