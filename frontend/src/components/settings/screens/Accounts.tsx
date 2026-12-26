@@ -20,6 +20,7 @@
  * (/api/usage?refresh=1, the popover's read) and who each account is
  * (/api/connections/accounts). Nothing here shows a key or a token. */
 
+import { accountInUseTitle } from "./accountWords";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
@@ -112,7 +113,7 @@ export function Accounts(_: ScreenProps) {
   };
 
   /** Save the whole profiles list. `from`: the control, for "✓ Saved". */
-  const save = async (next: AuthProfile[], nextDefault?: string, force?: boolean, from?: Element | null): Promise<void> => {
+  const save = async (next: AuthProfile[], nextDefault?: string, force?: boolean, from?: Element | null, said = "Accounts saved"): Promise<void> => {
     setError("");
     try {
       const body: Record<string, unknown> = { profiles: next };
@@ -120,13 +121,13 @@ export function Accounts(_: ScreenProps) {
       if (force) body.force = true;
       await api<AuthProfilesResponse>("/api/settings/auth-profiles", { json: body, method: "PUT" });
       reloadAll();
-      if (!(from && flashSaved(from))) toast("Accounts saved");
+      if (!(from && flashSaved(from))) toast(said);
     } catch (err) {
       // 409: sessions still run on an account being removed. Ask once more.
       const msg = (err as Error).message || "";
       const gone = profiles.find((p) => !next.some((n) => n.id === p.id));
       if (/still in use by/.test(msg) && gone) {
-        setRemoving({ profile: gone, force: msg.replace(/, or resend with force.*$/, "") });
+        setRemoving({ profile: gone, force: accountInUseTitle(gone.label || gone.id, msg) });
         return;
       }
       setError(msg || "Couldn't save the accounts.");
@@ -273,6 +274,8 @@ export function Accounts(_: ScreenProps) {
               profiles.filter((x) => x.id !== r.profile.id),
               defaultId === r.profile.id ? "" : undefined,
               !!r.force,
+              null,
+              "Removed " + (r.profile.label || r.profile.id),
             );
           }}
         />

@@ -20,6 +20,8 @@ import { Menu, useMenuTrigger, type MenuEntry, type MenuHead } from "../ui/Menu"
 import { Tooltip } from "../ui/Tooltip";
 import { Confirm } from "../ui/Confirm";
 import { Icon } from "../../icons";
+import { errorPop } from "../../lib/errorPop";
+import { refusedDelete } from "../../lib/sessionActions";
 
 /** What a row that asks first hands the menu. */
 export interface MenuAsk {
@@ -114,7 +116,12 @@ export function PaneMoreMenu({
           onConfirm={() => {
             const run = asking.run;
             setAsking(null);
-            void run();
+            // A Delete the server refused (another session works in the
+            // folder) says who holds it, as the sidebar's menu does.
+            void Promise.resolve(run()).then((res) => {
+              const refused = refusedDelete(name, res);
+              if (refused) errorPop(...refused);
+            });
           }}
         />
       )}

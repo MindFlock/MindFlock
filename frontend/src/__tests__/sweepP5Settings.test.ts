@@ -78,9 +78,9 @@ describe("#29 the inline Saved cue, Intake included", () => {
     );
     // The scroll speed moved to Appearance › Terminal; it cues by its row.
     expect(flat("components/settings/screens/Appearance.tsx")).toContain('if (!savedAt("scroll-speed-row"))');
-    expect(flat("components/settings/screens/Accounts.tsx")).toContain(
-      'if (!(from && flashSaved(from))) toast("Accounts saved");'
-    );
+    // The words default to "Accounts saved"; a removal says what went.
+    expect(flat("components/settings/screens/Accounts.tsx")).toContain('said = "Accounts saved"');
+    expect(flat("components/settings/screens/Accounts.tsx")).toContain("if (!(from && flashSaved(from))) toast(said);");
     expect(flat("components/settings/screens/Extensions.tsx")).toContain(
       'if (await s.saveGroup("extensions", { disabled: next })) { if (!flashSaved(from)) toast('
     );
