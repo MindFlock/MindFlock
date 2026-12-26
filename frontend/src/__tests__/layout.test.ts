@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import type { Instance } from "../api/types";
 import {
+  AUTO_MAX,
   MAX_VISIBLE,
+  autoTitles,
   DROP_PH,
   viewCap,
   computeVisible,
@@ -30,8 +32,10 @@ const rect = (w: number, h: number): DOMRect =>
   ({ left: 0, top: 0, width: w, height: h }) as DOMRect;
 
 describe("viewCap", () => {
-  it("auto is unbounded, numeric views parse", () => {
-    expect(viewCap("auto")).toBe(Infinity);
+  it("auto draws four at most (OD-88), numeric views parse", () => {
+    expect(viewCap("auto")).toBe(AUTO_MAX);
+    expect(AUTO_MAX).toBe(4);
+    expect(viewCap("6")).toBe(6);
     expect(viewCap("2")).toBe(2);
     expect(viewCap("9")).toBe(9);
   });
@@ -58,10 +62,45 @@ describe("computeVisible", () => {
     expect(out.map((i) => i.title)).toEqual(["a", "d"]);
   });
 
-  it("never exceeds MAX_VISIBLE even in auto", () => {
+  it("auto never exceeds AUTO_MAX; 9 draws MAX_VISIBLE", () => {
     const many = insts(...Array.from({ length: 12 }, (_, i) => `w${i}`));
-    const out = computeVisible(many, opts({ viewMode: "auto" }));
-    expect(out).toHaveLength(MAX_VISIBLE);
+    expect(computeVisible(many, opts({ viewMode: "auto" }))).toHaveLength(AUTO_MAX);
+    expect(computeVisible(many, opts({ viewMode: "9" }))).toHaveLength(MAX_VISIBLE);
+  });
+});
+
+describe("Auto with more than four: the focused one and the three most urgent (T-182)", () => {
+  const fifteen = insts(...Array.from({ length: 15 }, (_, i) => "s" + i));
+  // The sidebar's fleet order: s12 has waited longest, then s3, s7; s0 is working.
+  const urgent = ["s12", "s3", "s7", "s0", "s1", "s2"];
+
+  it("draws four panes: the focused one plus the three most urgent, in the stable order", () => {
+    const out = computeVisible(fifteen, opts({ viewMode: "auto", focused: "s9", urgent, mru: ["s1", "s2"] }));
+    expect(out.map((i) => i.title)).toEqual(["s3", "s7", "s9", "s12"]);
+  });
+
+  it("the focused one already urgent takes no second slot: the next most urgent fills it", () => {
+    const out = computeVisible(fifteen, opts({ viewMode: "auto", focused: "s3", urgent }));
+    expect(out.map((i) => i.title)).toEqual(["s0", "s3", "s7", "s12"]);
+  });
+
+  it("hidden and popped-out sessions are passed over", () => {
+    const out = computeVisibleSlots(fifteen, [], opts({ viewMode: "auto", focused: "s9", urgent, hidden: new Set(["s12"]), poppedOut: new Set(["s3"]) }));
+    expect(out).toEqual(["s0", "s1", "s7", "s9"]);
+  });
+
+  it("choosing 9 draws 9, whatever the urgency", () => {
+    expect(computeVisible(fifteen, opts({ viewMode: "9", focused: "s9", urgent }))).toHaveLength(9);
+  });
+
+  it("without an urgent order (not published yet) Auto keeps the most recently used", () => {
+    const out = computeVisible(fifteen, opts({ viewMode: "auto", mru: ["s5", "s4", "s14", "s13", "s1"] }));
+    expect(out.map((i) => i.title)).toEqual(["s4", "s5", "s13", "s14"]);
+  });
+
+  it("autoTitles fills from the MRU, then the given order, when the urgent few are not enough", () => {
+    expect(autoTitles(["a", "b", "c", "d", "e"], 4, "e", ["b"], ["d"])).toEqual(["a", "b", "d", "e"]);
+    expect(autoTitles(["a", "b"], 4, "a", [], [])).toEqual(["a", "b"]);
   });
 });
 
@@ -98,9 +137,11 @@ describe("computeVisibleSlots", () => {
     ).toEqual(["a", "b", CHAT]);
   });
 
-  it("shows everything when uncapped, and never more than MAX_VISIBLE", () => {
+  it("auto shows everything up to AUTO_MAX; 9 never more than MAX_VISIBLE", () => {
     const many = insts(...Array.from({ length: MAX_VISIBLE + 4 }, (_, i) => "s" + i));
-    expect(computeVisibleSlots(many, [CHAT], opts({ viewMode: "auto" })).length).toBe(MAX_VISIBLE);
+    expect(computeVisibleSlots(many, [CHAT], opts({ viewMode: "auto" })).length).toBe(AUTO_MAX);
+    expect(computeVisibleSlots(many, [CHAT], opts({ viewMode: "9" })).length).toBe(MAX_VISIBLE);
+    expect(computeVisibleSlots(insts("a", "b", "c"), [CHAT], opts({ viewMode: "auto" }))).toEqual(["a", "b", "c", CHAT]);
     expect(computeVisibleSlots(insts("a"), [CHAT], opts({ viewMode: "auto" }))).toEqual(["a", CHAT]);
   });
 

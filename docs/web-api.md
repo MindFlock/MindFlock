@@ -52,6 +52,8 @@ List all sessions. Each item:
   "pr_merged": false,         // stage is "pushed" only because the branch's PR was squash-merged: nothing is ready for a PR
   "activity": "working|clarify|idle|offline",
   "activity_since": 1756200000.0,  // epoch the reported activity last changed; 0 = no live reading
+  "urgency": 0,               // its place in the sidebar's fleet order, 0 most urgent (below)
+  "since": 1756200000.0,      // when it entered its state (epoch), or null
   "background": [              // jobs the agent backgrounded and left running past its turn. Null on the
                                // cheap/placeholder snapshot, on non-Claude and non-Linux sessions, and
                                // whenever live and hook signals agree, so null does NOT mean "no jobs"
@@ -208,6 +210,21 @@ should treat `0` as unknown rather than "changed at the epoch". **Re-check any
 consumer against live values**: this field previously read a key nothing had
 ever written, so it answered `0.0` for every session, and anything gated on
 `activity_since > 0` — the wedged-session branch included — had never once run.
+
+`urgency` and `since` (`core/session_view.py`, T-182) order the sidebar, the
+fleet view (SPEC §5.2): `0` waiting on you (asks you, paused on its route),
+`1` stopped or failing (failed, agent closed), `2` to check (review it), `3`
+working, `4` waiting to start (waits for memory or an account limit,
+starting, moving), `5` idle, `6` finished (landed, asleep), read from the
+row's state (`backend/words.py row_status`, the id `mindflock ls` prints).
+`since` is when the row entered that state: `activity_since`, or when it was
+put to sleep; null when unknown. Both are stamped on this device's rows as
+the listing is served (after the sleep and quiet overlays); another device's
+rows carry their own server's. The web takes groups 0–2 from the one Needs
+you list (`GET /api/decisions`: a session's card band and `since` win, and a
+row not on the list ranks no higher than working), so these two are for
+readers with no list in hand. Line 2 of a row shows `since` ("12 min") for
+every group but working and waiting to start.
 
 `diff_stat` (J3) is the total change the session has produced vs its
 per-session base — committed-beyond-base **plus** uncommitted tracked changes,
