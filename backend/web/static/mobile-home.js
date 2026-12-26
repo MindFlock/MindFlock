@@ -29,6 +29,13 @@
  *   T-173 (one count)  needsYouCount() is the one place the number is read;
  *                      the pill, the block and the back badge (mobile.js)
  *                      print it and nothing the page counts itself.
+ *   T-183 (away)       After an absence, While you were away above the
+ *                      block: the desktop's four numbers (GET /api/away),
+ *                      each opening its filter: finished, stopped or
+ *                      failed and still running list their rows here,
+ *                      need you opens the stack. Each number is the length
+ *                      of the rows it lists. The person's own taps and keys
+ *                      say they are here (POST /api/away/here).
  *
  * Strings from a session, an agent or a branch only ever go in as text
  * (textContent, attributes), never as markup. */
@@ -107,7 +114,7 @@ var MindFlockHome = (function () {
 
   var FL = typeof window !== "undefined" ? window.MindFlockFlock : null;
   var SVG = "http://www.w3.org/2000/svg";
-  var DECISIONS_MS = 5000, USAGE_MS = 60000;
+  var DECISIONS_MS = 5000, USAGE_MS = 60000, AWAY_MS = 60000, HERE_MS = 60000;
 
   // ---- the one count ------------------------------------------------------
   // How many need you, as the server counts it (GET /api/decisions `count`,
@@ -189,6 +196,7 @@ var MindFlockHome = (function () {
     els: null, hooks: {}, view: "home", model: null,
     decisions: null, decisionsAt: 0, decisionsBusy: false,
     usage: null, usageAt: 0, usageBusy: false, sig: "",
+    away: null, awayAt: 0, awayBusy: false, awayFilter: "", hereAt: 0,
   };
 
   // els: { loop, status, list }; hooks (mobile.js):
@@ -224,6 +232,7 @@ var MindFlockHome = (function () {
         take(body);
       });
     }
+    if (!H.awayBusy && (force || now - H.awayAt > AWAY_MS)) readAway();
     if (!H.usageBusy && (force || now - H.usageAt > USAGE_MS)) {
       H.usageBusy = true;
       // An answer-only phone may not read usage (core/phone_gate.py): the
@@ -238,6 +247,147 @@ var MindFlockHome = (function () {
       });
     }
   }
+  // ---- While you were away (SPEC §6.4.1) -------------------------------------
+  // GET /api/away: {away: false}, or the four numbers after an absence, each
+  // {count, rows} (need: {count, oldest}). The number a button prints is
+  // its rows' length (need: the one count), never the page's own count.
+  var AWAY_FILTERS = ["finished", "stopped", "need", "running"];
+  var PUT_AWAY_KEY = "mf.away.putAway";
+  function readAway() {
+    H.awayBusy = true;
+    read("/api/away", function (body) {
+      H.awayBusy = false;
+      H.awayAt = Date.now();
+      var next = body && body.away === true && body.id ? body : null;
+      var changed = JSON.stringify(next) !== JSON.stringify(H.away);
+      H.away = next;
+      if (!next && H.view === "away") H.view = "home";
+      if (changed) hook("changed")();
+    });
+  }
+  function putAwayId() {
+    try { return localStorage.getItem(PUT_AWAY_KEY) || ""; } catch (e) { return ""; }
+  }
+  // The numbers to show: none when there is no absence or it was put away.
+  function away() {
+    return H.away && String(H.away.id) !== putAwayId() ? H.away : null;
+  }
+  function awayRows(a, f) {
+    var x = a && a[f];
+    return x && Array.isArray(x.rows) ? x.rows : [];
+  }
+  function awayCount(a, f) {
+    if (f !== "need") return awayRows(a, f).length;
+    var n = needsYouCount(H.decisions);
+    return n != null ? n : needsYouCount(a.need) || 0;
+  }
+  function spanWords(sec) {
+    var m = Math.max(0, Math.floor(sec / 60));
+    if (m < 60) return m + " min";
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+    var d = Math.floor(h / 24);
+    return d + " d" + (h % 24 ? " " + (h % 24) + " h" : "");
+  }
+  function waitedWords(since) {
+    var s = Math.max(0, Math.floor(Date.now() / 1000 - since));
+    if (s < 60) return "";
+    if (s < 3600) return Math.floor(s / 60) + " min";
+    if (s < 86400) return Math.floor(s / 3600) + " h";
+    return Math.floor(s / 86400) + " d";
+  }
+  function filterWords(f, a) {
+    if (f === "finished") return "finished";
+    if (f === "stopped") return "stopped or failed";
+    if (f === "running") return "still running";
+    var oldest = a.need && typeof a.need.oldest === "number" ? waitedWords(a.need.oldest) : "";
+    return "need you" + (oldest ? " \u00b7 oldest " + oldest : "");
+  }
+  function awayStrip(a) {
+    var box = el("section", "v1-away");
+    box.setAttribute("aria-label", "While you were away");
+    var head = el("div", "v1-away-head");
+    var t = el("p", "v1-away-t");
+    t.appendChild(el("b", "", "While you were away"));
+    t.appendChild(el("span", "v1-away-when", spanWords((a.end || 0) - (a.start || 0))));
+    head.appendChild(t);
+    var x = el("button", "v1-away-x");
+    x.type = "button";
+    x.setAttribute("aria-label", "Hide this until you have been away again");
+    x.appendChild(icon("x", 16));
+    x.addEventListener("click", function () {
+      try { localStorage.setItem(PUT_AWAY_KEY, String(a.id)); } catch (e) {}
+      H.awayFilter = "";
+      show("home");
+    });
+    head.appendChild(x);
+    box.appendChild(head);
+    var nums = el("div", "v1-away-nums");
+    AWAY_FILTERS.forEach(function (f) {
+      var b = el("button", "v1-away-n");
+      b.type = "button";
+      b.setAttribute("data-away", f);
+      b.appendChild(el("b", "", String(awayCount(a, f))));
+      b.appendChild(document.createTextNode(" " + filterWords(f, a)));
+      b.addEventListener("click", function () { openAway(f); });
+      nums.appendChild(b);
+    });
+    box.appendChild(nums);
+    return box;
+  }
+  // A number opens its filter: need you is the stack (the whole list,
+  // oldest first); the others list their rows.
+  function openAway(f) {
+    if (f === "need") { show("needs"); return; }
+    H.awayFilter = f;
+    show("away");
+  }
+  function paintAway(list, a) {
+    var f = H.awayFilter, rows = awayRows(a, f);
+    back(list, rows.length + " " + filterWords(f, a));
+    var lead = f === "running"
+      ? (rows.length ? (rows.length === 1 ? "This one is still working." : "These " + rows.length + " are still working.") + " Nothing to answer." : "Nothing is working now.")
+      : f === "finished" ? (rows.length ? "What finished while you were away." : "Nothing finished while you were away.")
+      : (rows.length ? "What stopped or failed while you were away." : "Nothing stopped or failed while you were away.");
+    list.appendChild(el("p", "v1-away-lead", lead));
+    var sec = el("section", "v1-group v1-away-list");
+    rows.forEach(function (r) {
+      var b = el("div", "v1-away-row");
+      b.setAttribute("data-session", r.session || "");
+      if (r.card) b.setAttribute("data-card", r.card);
+      var name = r.session ? (hook("name")(r.session) || r.session) : (r.subject || "");
+      b.appendChild(el("span", "v1-name", name));
+      b.appendChild(el("span", "v1-line", r.short || ""));
+      var o = el("button", "v1-away-open", "Open");
+      o.type = "button";
+      o.addEventListener("click", function () {
+        var S = window.MindFlockStack;
+        if (r.card && S && typeof S.open === "function") S.open(r.card);
+        else if (r.session) hook("open")(r.session);
+      });
+      b.appendChild(o);
+      sec.appendChild(b);
+    });
+    list.appendChild(sec);
+  }
+  // The person's own taps, keys and scrolls (trusted events only, at most
+  // once a minute): what ends an absence. An agent or a poll never sends it.
+  function here(ev) {
+    if (!ev || ev.isTrusted !== true) return;
+    var now = Date.now();
+    if (now - H.hereAt < HERE_MS) return;
+    H.hereAt = now;
+    fetch("/api/away/here", { method: "POST" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (body) { if (body && body.ended) readAway(); });
+  }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    ["keydown", "pointerdown", "touchstart", "wheel"].forEach(function (t) {
+      document.addEventListener(t, here, { capture: true, passive: true });
+    });
+  }
+
   function read(url, done) {
     fetch(url).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(done);
   }
@@ -266,7 +416,7 @@ var MindFlockHome = (function () {
       return;
     }
     if (stackOpen() && typeof window.MindFlockStack.close === "function") window.MindFlockStack.close();
-    H.view = view === "needs" || view === "routes" ? view : "home";
+    H.view = view === "needs" || view === "routes" || (view === "away" && away()) ? view : "home";
     H.sig = "";
     if (H.model) paint(H.model, true);
     if (H.els && H.els.list) H.els.list.scrollTop = 0;
@@ -294,7 +444,8 @@ var MindFlockHome = (function () {
     var quiet = rows.filter(function (r) { return r.group === "quiet"; });
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
-    var sig = JSON.stringify([H.view, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || ""]);
+    var a = away();
+    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || ""]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -302,8 +453,11 @@ var MindFlockHome = (function () {
     if (!m.loaded || m.settling) { skeleton(list); return; }
     if (H.view === "needs") { paintNeeds(list, need); return; }
     if (H.view === "routes") { paintRoutes(list, routes); return; }
+    if (H.view === "away" && a) { paintAway(list, a); return; }
     if (!rows.length && need == null) { skeleton(list); return; }
     if (!rows.length && !need) { list.appendChild(hook("empty")() || el("p", "v1-empty", "No sessions yet")); return; }
+    // After an absence: the four numbers, above the block (SPEC §6.4.1).
+    if (a) list.appendChild(awayStrip(a));
     list.appendChild(block(need, working.length));
     group(list, "Working" /*w:state.working*/, working);
     group(list, "Waiting to start", waiting);
@@ -502,6 +656,7 @@ var MindFlockHome = (function () {
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions,
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
     needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts,
+    away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway,
     icon: icon, agentLogo: agentLogo, el: el, GLYPHS: GLYPHS,
   };
 })();

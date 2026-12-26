@@ -1008,6 +1008,11 @@ async def lifespan(app: FastAPI):
 
         _pr_watch_loop.subscribe()
         _register_task(_pr_watch_loop.run_loop())
+    # While you were away (core.away): the landings it counts, from the bus.
+    if _team_run_loop_enabled():
+        from backend.web.core import away as _away_log
+
+        _away_log.subscribe()
     # Worker order: release an orchestrator's held workers when their turn
     # comes, land their fences first (core.worker_order). Off under pytest
     # like the team-run loop.
@@ -13725,6 +13730,10 @@ app.include_router(_decisions_routes.router)
 from backend.web.routes import limit_switch as _limit_switch_routes  # noqa: E402
 
 app.include_router(_limit_switch_routes.router)
+# --- While you were away, after an absence: routes/away.py (core.away) ---------
+from backend.web.routes import away as _away_routes  # noqa: E402
+
+app.include_router(_away_routes.router)
 # --- Guard hooks the person configures (owner-only): routes/user_guards.py ---
 from backend.web.core import user_guards as _user_guards  # noqa: E402
 from backend.web.routes import user_guards as _user_guards_routes  # noqa: E402

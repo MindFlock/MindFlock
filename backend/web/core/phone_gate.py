@@ -150,6 +150,13 @@ ANSWER_ONLY_ALLOWED = (
         "scrollback, last reply, the prompt it waits on and its key strip, "
         "its diff, its voice state, its live map",
     ),
+    ("GET", r"/api/away", "While you were away: the four numbers (core.away)"),
+    (
+        "POST",
+        r"/api/away/here",
+        "the person's own tap or key on the page, so an absence ends "
+        "(bookkeeping: a time, nothing else)",
+    ),
     ("GET", r"/api/todo", "the to-do sheet"),
     ("GET", r"/api/todo/review", "the Ready to check cards"),
     ("GET", r"/api/outbox", "what is waiting on you"),

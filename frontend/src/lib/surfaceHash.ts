@@ -53,6 +53,7 @@ import { legacyFlightsRoute } from "./flights";
 import type { SkyMode } from "./skyLayout";
 import { openRoutes, parseRoutesHash, routesHash, routesViewHash, useRoutesTab, type RoutesTab } from "../components/routes/RoutesPage";
 import { openReports, parseReportsHash, reportsViewHash, useReportsTab, type ReportsAddress } from "../components/reports/address";
+import { awayHash, awayViewHash, parseAwayHash, setAwayFilter, subscribeAwayFilter, type AwayFilter } from "../components/decisions/AwayStrip";
 
 const BY_HASH: Record<string, DialogName> = {
   new: "new-session",
@@ -146,7 +147,7 @@ export function needsYouHash(focus = ""): string {
  * `#routes/canvas`, or `#routes/canvas/<title>` on the focused session
  * alone. */
 export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string | null }): string {
-  if (s.view === "decisions") return NEEDS_YOU_HASH;
+  if (s.view === "decisions") return awayViewHash() || NEEDS_YOU_HASH;
   if (s.view === "routes") return routesViewHash();
   if (s.view === "reports") return reportsViewHash();
   if (s.view !== "sky") return TERMINALS_HASH;
@@ -156,7 +157,7 @@ export function viewHash(s: { view: MainView; skyMode: SkyMode; focused: string 
 /** What a view hash asks for. */
 export type ViewTarget =
   | { view: "grid"; focus: "" }
-  | { view: "sky" | "decisions"; focus: string; page?: "your-list" }
+  | { view: "sky" | "decisions"; focus: string; page?: "your-list"; away?: AwayFilter }
   | { view: "routes"; focus: ""; tab: Exclude<RoutesTab, "canvas">; id?: string }
   | { view: "reports"; focus: ""; at: ReportsAddress };
 
@@ -175,6 +176,9 @@ export function parseViewHash(hash: string): ViewTarget | null {
     return r.id ? { view: "routes", focus: "", tab: r.tab, id: r.id } : { view: "routes", focus: "", tab: r.tab };
   }
   if (hash === YOUR_LIST_HASH || hash === "#new/ideas") return { view: "decisions", focus: "", page: "your-list" };
+  // While you were away's filters (components/decisions/AwayStrip).
+  const away = parseAwayHash(hash);
+  if (away) return { view: "decisions", focus: "", away };
   const d = /^#(?:needs-you|decisions)(?:\/(.*))?$/.exec(hash || "");
   if (d) {
     try {
@@ -199,6 +203,7 @@ export function parseViewHash(hash: string): ViewTarget | null {
  * any other view says itself. */
 export function landedViewHash(v: ViewTarget, now: string): string {
   if (v.view === "decisions" && v.page === "your-list") return YOUR_LIST_HASH;
+  if (v.view === "decisions" && v.away) return awayHash(v.away);
   return v.view === "decisions" && v.focus ? needsYouHash(v.focus) : now;
 }
 
@@ -208,7 +213,14 @@ function showView(v: ViewTarget) {
   else if (v.view === "routes") openRoutes(v.tab, { id: v.id || "" });
   else if (v.view === "reports") openReports(v.at.tab, { project: v.at.project || "" });
   else if (v.view === "decisions" && v.page === "your-list") useUi.getState().openDecisions({ tab: "todo" });
-  else if (v.view === "decisions") useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
+  else if (v.view === "decisions" && v.away) {
+    setAwayFilter(v.away);
+    useUi.getState().openDecisions({ target: "" });
+  }
+  else if (v.view === "decisions") {
+    setAwayFilter(null);
+    useUi.getState().openDecisions(v.focus ? { target: v.focus } : {});
+  }
   else useUi.getState().showSky(v.focus);
 }
 
@@ -353,6 +365,14 @@ export function installSurfaceHash(win: Window = window): () => void {
     if (v !== loc.hash) replace(v);
   });
 
+  // While you were away's filter is the strip's own state too.
+  const unsubAway = subscribeAwayFilter(() => {
+    const s = useUi.getState();
+    if (s.view !== "decisions" || hashFor(s.openDialog, s.dialogTarget) || pendingClose || stepping) return;
+    const v = viewHash(s);
+    if (v !== loc.hash) replace(v);
+  });
+
   const onPop = () => {
     const ui = useUi.getState();
     if (stepping) {
@@ -413,6 +433,7 @@ export function installSurfaceHash(win: Window = window): () => void {
     unsub();
     unsubTab();
     unsubReports();
+    unsubAway();
     win.removeEventListener("popstate", onPop);
   };
 }
