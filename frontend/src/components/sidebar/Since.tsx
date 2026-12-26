@@ -11,7 +11,8 @@
 import { create } from "zustand";
 import { fmtClock } from "../../lib/sessionState";
 import { useNow } from "../../lib/useNow";
-import { showsSince, sinceSpoken, sinceWords, URGENCY, type Place } from "./order";
+import { sinceSpoken, sinceWords } from "../../lib/format";
+import { showsSince, URGENCY, type Place } from "./order";
 
 /** Every row's place, by rail key. */
 export const useRowPlaces = create<{ places: ReadonlyMap<string, Place>; set(places: ReadonlyMap<string, Place>): void }>(

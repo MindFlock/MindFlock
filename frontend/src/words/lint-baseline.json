@@ -488,9 +488,6 @@
     "frontend/src/lib/todoHub.ts": {
       "not:Decisions": 2
     },
-    "frontend/src/lib/unattended.ts": {
-      "not:Retry": 1
-    },
     "frontend/src/lib/viewMode.ts": {
       "not:Decisions": 1,
       "not:the Overview": 1

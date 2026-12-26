@@ -26,12 +26,11 @@ import {
   placeOf,
   rowUrgency,
   showsSince,
-  sinceSpoken,
-  sinceWords,
   sortChoices,
   type FleetState,
   type Place,
 } from "../components/sidebar/order";
+import { sinceSpoken, sinceWords } from "../lib/format";
 import { Since, sinceAria, useRowPlaces } from "../components/sidebar/Since";
 import { sortEntries } from "../components/sidebar/RailFind";
 import { pinsFor } from "../components/sidebar/railPin";

@@ -172,29 +172,6 @@ export function showsSince(rank: number): boolean {
   return rank !== URGENCY.working && rank !== URGENCY.starting;
 }
 
-/** "now", "12 min", "1 h", "3 d"; "" when not known. `now` in ms. */
-export function sinceWords(since: number | null | undefined, now: number): string {
-  const at = num(since);
-  if (at === null) return "";
-  const secs = Math.max(0, Math.floor(now / 1000 - at));
-  if (secs < 60) return "now";
-  if (secs < 3600) return Math.floor(secs / 60) + " min";
-  if (secs < 86400) return Math.floor(secs / 3600) + " h";
-  return Math.floor(secs / 86400) + " d";
-}
-
-/** The same in words for the row's aria label: "12 minutes", "1 hour". */
-export function sinceSpoken(since: number | null | undefined, now: number): string {
-  const at = num(since);
-  if (at === null) return "";
-  const secs = Math.max(0, Math.floor(now / 1000 - at));
-  const n = (k: number, one: string) => k + " " + one + (k === 1 ? "" : "s");
-  if (secs < 60) return "less than a minute";
-  if (secs < 3600) return n(Math.floor(secs / 60), "minute");
-  if (secs < 86400) return n(Math.floor(secs / 3600), "hour");
-  return n(Math.floor(secs / 86400), "day");
-}
-
 // --- The orders -----------------------------------------------------------------------
 
 /** `keys` as blocks: a family (a lead and its workers) is one block keyed

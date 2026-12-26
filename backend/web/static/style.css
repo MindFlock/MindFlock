@@ -17002,6 +17002,94 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   min-width: 0;
   cursor: auto;
 }
+/* Routes › Running by itself (RunningByItself.tsx) — prefix rbi-, on top of
+ * RunningList's rl- rows. Tokens only (styles/tokens.css). Colour only in
+ * the status icons and in the one amber line that says a route will send
+ * work out by itself (SPEC §7.2). */
+
+.rbi-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.rbi-off {
+  color: var(--text);
+}
+
+/* One line: logo · name · what (+ next) · state · the button. */
+.rbi-head {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 160px) minmax(0, 1fr) 16px auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: 0 var(--s3);
+}
+
+.rbi-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.rbi-what {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rbi-what > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rbi-sub {
+  flex: none;
+  max-width: 40%;
+  color: var(--text);
+}
+.rbi-line {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.rbi-next {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The next stop sends work out without asking: amber, the one warm word. */
+.rbi-next.rbi-out {
+  color: var(--attn);
+}
+
+.rbi-act {
+  justify-self: end;
+}
+
+/* A stopped row stays on the page, quieter, with Start again. */
+.rbi-stopped .rbi-name,
+.rbi-stopped .rbi-sub {
+  color: var(--muted);
+}
+
+/* RunningList's row on this page: the button at the head's right end and
+ * the next line under it. */
+.rbi .rl-head > .rl-extra {
+  grid-column: 5;
+  justify-self: end;
+}
+.rbi-note {
+  padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s3));
+  margin-top: calc(-1 * var(--s1));
+}
 /* The Routes page (RoutesPage.tsx) — prefix rp-. Tokens only (styles/tokens.css).
  *
  * The page is the body grid's second column, where #grid and #sky-view sit
@@ -37226,6 +37314,17 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 .inst .row-l2 > .lineage.rename-taken {
   color: var(--danger);
+}
+
+/* Since when, at line 2's right end (./Since): 11 px, tabular, muted. It
+   never shrinks: the ask or task before it takes the ellipsis. */
+.inst .row-l2 > .row-since {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--s2);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 /* --- Compact density (30 px, one line) ----------------------------------- */
