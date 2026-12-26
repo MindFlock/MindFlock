@@ -7,6 +7,7 @@ which ships; it answers nothing.
 
 from __future__ import annotations
 
+import re
 import time
 
 import pytest
@@ -70,3 +71,39 @@ def test_the_nudge_never_covers_a_cards_yes_or_no_on_needs_you(fleet, surface, k
     more, _ = _watch(page, 3.0)
     covered += more
     assert not covered, covered
+
+
+# --------------------------------------------------------------------------- #
+# Fault 4: Running by itself at 390 px lost its tabs and cut rows to "S. W."
+# --------------------------------------------------------------------------- #
+#: Each "Agents working with no route" row's words that are cut short (their
+#: box narrower than the words in it).
+CUT = r"""
+() => [...document.querySelectorAll("section.rbi li.rbi-row[data-group=working]")].flatMap(li =>
+  [...li.querySelectorAll(".rbi-name, .rbi-sub, .rbi-line")]
+    .filter(e => e.scrollWidth > e.clientWidth + 1)
+    .map(e => li.dataset.row + ": " + e.className + " shows " + Math.round(e.clientWidth) + " of " + e.scrollWidth + " px"))
+"""
+
+
+def test_running_by_itself_at_390_keeps_its_tabs_and_whole_rows(fleet, surface):
+    """The Saved / Running by itself / Canvas tabs stay on screen (the lower
+    bar folds them into its ▾ at this width), and a row of an agent working
+    with no route shows its task and its line whole, on two lines."""
+    page = surface("narrow", "#routes/running")
+    expect(page.locator("section.rbi")).to_be_visible(timeout=15_000)
+    working = page.locator("section.rbi li.rbi-row[data-group=working]")
+    expect(working.first).to_be_visible(timeout=10_000)
+    tabs = page.locator("#routes-page .rp-page-tabs")
+    expect(tabs).to_be_visible()
+    expect(page.locator("button.rp-tab")).to_have_count(3)
+    for word in ("Saved", "Running by itself", "Canvas"):
+        expect(tabs.get_by_role("button", name=re.compile(word))).to_be_visible()
+    assert not page.evaluate(CUT), page.evaluate(CUT)
+    tabs.get_by_role("button", name=re.compile("Saved")).click()
+    expect(page.locator("#routes-page")).to_have_attribute("data-tab", "saved")
+    # At 1280 the bar has room: the tabs are there and only there.
+    desk = surface("desk", "#routes/running")
+    expect(desk.locator(".mf-bar--lower .rp-tabs")).to_be_visible(timeout=15_000)
+    expect(desk.locator("#routes-page .rp-page-tabs")).to_have_count(0)
+    expect(desk.locator("button.rp-tab")).to_have_count(3)

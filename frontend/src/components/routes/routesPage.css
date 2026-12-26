@@ -52,6 +52,20 @@
   font-weight: 400;
 }
 
+/* The same tabs at the page's top, drawn only while the lower bar has
+   folded its own into the ▾ (too narrow: 390 px; RoutesPage's useBarTabs). */
+.rp-page-tabs {
+  display: flex;
+  flex: none;
+  height: var(--lower-bar-h);
+  padding: 0 var(--s2);
+  border-bottom: 1px solid var(--hair);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
 /* ---- the list tabs ----------------------------------------------------------- */
 
 .rp-body {

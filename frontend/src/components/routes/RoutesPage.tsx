@@ -15,17 +15,20 @@
  *             Its code is a chunk of its own, fetched the first time the tab
  *             is opened (`CanvasView`).
  *
- * The tabs are not on the page: they sit in the lower bar's middle while
- * Routes is open (SPEC §5.1), registered below as the bar item
- * `lower.routes.tabs` and drawn by the shell's lower bar
- * (components/LowerBar.tsx).
+ * The tabs sit in the lower bar's middle while Routes is open (SPEC §5.1),
+ * registered below as the bar item `lower.routes.tabs` and drawn by the
+ * shell's lower bar (components/LowerBar.tsx). When the bar is too narrow
+ * for them (390 px) it folds them into its ▾; then the page draws the same
+ * strip at its top (`rp-page-tabs`, only while the bar draws none: the bar's
+ * strip counts itself in `useBarTabs`), so the tabs stay one press away and
+ * are never on screen twice.
  *
  * The views underneath: Saved and Running are the main view `routes`; the
  * Canvas is the main view `sky`, which every "Show in the Sky" door and the
  * Canvas's own window already speak. Which of Saved and Running the `routes`
  * view shows is this module's `useRoutesTab`. */
 
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { useUi } from "../../state/store";
 import { useFlightPlans } from "../../state/queries";
@@ -159,10 +162,19 @@ function tabEntry(t: RoutesTab, on: RoutesTab | null, n: number | null): MenuIte
 /** Saved · 14 · Running by itself · 8 · Canvas: the lower bar's middle on
  * Routes. The active tab carries the accent underline (routesPage.css). */
 export function RoutesTabs(_: BarItemProps) {
+  useBeforePaint(() => {
+    useBarTabs.setState((s) => ({ up: s.up + 1 }));
+    return () => useBarTabs.setState((s) => ({ up: s.up - 1 }));
+  }, []);
   const view = useUi((s) => s.view);
   const tab = useRoutesTab((s) => s.tab);
   return <RoutesTabStrip on={currentRoutesTab(view, tab)} counts={useTabCounts()} />;
 }
+
+/** How many of the lower bar's tab strips are drawn now: 0 while it has
+ * folded them into its ▾ (or the person took them off the bar). */
+export const useBarTabs = create<{ up: number }>(() => ({ up: 0 }));
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** The tabs as drawn, for a given open tab and counts. */
 export function RoutesTabStrip({ on, counts }: { on: RoutesTab | null; counts: Record<RoutesTab, number | null> }) {
@@ -248,13 +260,21 @@ function RunningTab() {
 export function RoutesPage() {
   const view = useUi((s) => s.view);
   const tab = useRoutesTab((s) => s.tab);
-  return <RoutesPageView on={currentRoutesTab(view, tab) ?? "saved"} />;
+  const counts = useTabCounts();
+  const barHasTabs = useBarTabs((s) => s.up > 0);
+  return <RoutesPageView on={currentRoutesTab(view, tab) ?? "saved"} counts={barHasTabs ? undefined : counts} />;
 }
 
-/** The page as drawn on one tab. */
-export function RoutesPageView({ on }: { on: RoutesTab }) {
+/** The page as drawn on one tab; with `counts`, the tabs at its top (for
+ * when the lower bar has folded its own away). */
+export function RoutesPageView({ on, counts }: { on: RoutesTab; counts?: Record<RoutesTab, number | null> }) {
   return (
     <div id="routes-page" className={"rp-page rp-on-" + on} data-tab={on}>
+      {counts && (
+        <div className="rp-page-tabs">
+          <RoutesTabStrip on={on} counts={counts} />
+        </div>
+      )}
       {on === "canvas" ? (
         <CanvasView />
       ) : (

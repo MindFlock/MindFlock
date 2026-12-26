@@ -81,6 +81,42 @@
   justify-self: end;
 }
 
+/* 390 px: two lines, so nothing is cut to a letter — logo · name · state ·
+   the button, then what it does under the name, wrapping. */
+@media (max-width: 600px) {
+  .rbi-head {
+    grid-template-columns: 16px minmax(0, 1fr) 16px auto;
+    grid-template-areas:
+      "logo name state act"
+      ". what what what";
+    row-gap: var(--s1);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .rbi-head > :nth-child(1) {
+    grid-area: logo;
+  }
+  .rbi-head > .rbi-name {
+    grid-area: name;
+  }
+  .rbi-head > .rbi-what {
+    grid-area: what;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .rbi-what > *,
+  .rbi-sub {
+    max-width: none;
+    overflow: visible;
+  }
+  .rbi-head > :nth-child(4) {
+    grid-area: state;
+  }
+  .rbi-head > .rbi-act {
+    grid-area: act;
+  }
+}
+
 /* A stopped row stays on the page, quieter, with Start again. */
 .rbi-stopped .rbi-name,
 .rbi-stopped .rbi-sub {
