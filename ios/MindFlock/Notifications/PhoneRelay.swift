@@ -36,6 +36,9 @@ struct RelayBook: Codable, Equatable {
     var pairings: [String: RelayPairingState] = [:]
     /// Apple's push address for this app, hex (`didRegisterForRemoteNotifications`).
     var deviceToken: String?
+    /// The Live Activity start address, hex (iOS 17.2+,
+    /// `Activity.pushToStartTokenUpdates`), sent as `la_start_token` (§4.1).
+    var startToken: String?
 }
 
 /// Why the phone will not take push for a pairing (§2.7), as the word to the
@@ -150,6 +153,7 @@ final class PhoneRelay {
     }
 
     var deviceToken: String? { book.read()?.deviceToken }
+    var startToken: String? { book.read()?.startToken }
 
     /// The sender token of a live pairing (its push keys), or the one kept
     /// for a finished pairing's unregister.
@@ -181,6 +185,29 @@ final class PhoneRelay {
             return true
         }
         if changed { await launch() }
+    }
+
+    /// iOS gave this app a (new) Live Activity start address: register every
+    /// pairing again, so each relay registration carries it (§4.1, §4.4).
+    func newStartToken(_ hex: String) async {
+        let changed = book.update { (b: inout RelayBook?) -> Bool in
+            var all = b ?? RelayBook()
+            defer { b = all }
+            if all.startToken == hex { return false }
+            all.startToken = hex
+            return true
+        }
+        if changed { await launch() }
+    }
+
+    /// A Live Activity started by push gave its own push address: hand it to
+    /// the relay with the pairing's sender token (§4.4: at most 8 per
+    /// registration). Never while the switch is off or the pairing finished.
+    @discardableResult
+    func activityToken(_ id: String, activityID: String, token hex: String) async -> Int {
+        let s = state(id)
+        guard !s.finished, !s.off, let token = token(id) else { return 0 }
+        return await post("v1/activity/token", token: token, body: ["activity_id": activityID, "token": hex]).status
     }
 
     // MARK: The calls (§4.1, §4.2)
@@ -216,7 +243,9 @@ final class PhoneRelay {
               let token = (try? store.read(service: pushService, account: id))
                 .flatMap({ $0.flatMap { try? JSONDecoder().decode(PushKeys.self, from: $0) } })?.senderToken
         else { return 0 }
-        let a = await post("v1/register", token: token, body: ["env": env, "device_token": device])
+        var body: [String: Any] = ["env": env, "device_token": device]
+        if let start = startToken { body["la_start_token"] = start }
+        let a = await post("v1/register", token: token, body: body)
         if a.status == 200 {
             // An answer without `proven`: prove it, to be safe.
             change(id) { $0.owedTell = a.proven == true; $0.tooManyPairings = false }

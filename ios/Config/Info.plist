@@ -45,6 +45,10 @@
 	<string>MindFlock uses Face ID to unlock, so only you can answer your agents.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MindFlock uses the microphone when you speak to your agents.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>MindFlock turns what you say into text on this iPhone, for your agents. Nothing you say leaves the iPhone for this.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
