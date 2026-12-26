@@ -504,7 +504,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     case "ready_to_check": {
       const step = card.prep.steps?.[0];
       const failed = card.prep.checks?.find((c) => c.result === "fail");
-      if (failed) face.lookAt = { text: failed.text + " Its own check of that failed.", code: false };
+      if (failed) face.lookAt = { text: failed.text.replace(/[.\s]+$/, "") + " — its own check of this failed", code: false };
       else if (step) face.lookAt = { text: step.text + (step.expect ? " " + step.expect : ""), code: false };
       // "Looks great: commit, push, open PR"; "Looks great: mark it
       // reviewed" when nothing ships (OD-52); "Do it anyway: …" when its own
