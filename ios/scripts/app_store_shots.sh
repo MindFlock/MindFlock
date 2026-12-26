@@ -83,10 +83,19 @@ for entry in "${sizes[@]}"; do
     --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 \
     --batteryState charged --batteryLevel 100
   dest="$work/$label"
-  TEST_RUNNER_MF_SHOTS="$dest" xcodebuild test-without-building -quiet \
+  # -quiet hides why a test failed: keep a result bundle and print its
+  # failures before giving up.
+  if ! TEST_RUNNER_MF_SHOTS="$dest" xcodebuild test-without-building -quiet \
     -project "$here/MindFlock.xcodeproj" -scheme MindFlock \
     -destination "id=$udid" -derivedDataPath "$dd" \
-    -only-testing:MindFlockUITests/ReviewerPathUITests
+    -resultBundlePath "$work/$label.xcresult" \
+    -only-testing:MindFlockUITests/ReviewerPathUITests; then
+    xcrun xcresulttool get test-results summary --path "$work/$label.xcresult" 2>/dev/null \
+      | python3 -c 'import json,sys
+for f in json.load(sys.stdin).get("testFailures", []):
+    print("  failed:", f.get("testName", ""), "-", f.get("failureText", ""))' >&2 || true
+    exit 1
+  fi
   n=0
   for f in "$dest"/*.png; do
     [ -e "$f" ] || { echo "no screenshots were written for $label" >&2; exit 1; }
