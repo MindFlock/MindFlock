@@ -691,6 +691,9 @@ var MindFlockWork = (function () {
     if (count > 1) head.appendChild(el("span", "wk-card-more", (count - 1) + " more after this"));
     card.appendChild(head);
     card.appendChild(el("p", "wk-hl", str(c.headline)));
+    // A plan waiting for a go: the plan itself (mobile-stack.js planEl).
+    var stp = ST();
+    if (c.kind === "plan" && c.plan && stp && stp.planEl) card.appendChild(stp.planEl(c.plan, null, "v1s-plan wk-plan"));
     // Not when it says nothing the headline does not (a failed stop's reason).
     var st0 = ST();
     var look = st0 && st0.lookAtText ? st0.lookAtText(c) : str(c.look_at && c.look_at.text);
