@@ -11,7 +11,8 @@
   subject?, asked?, outcome?, note?}`` writes down an answer the web gave
   through another endpoint; ``{card, undone: true}`` marks one taken back.
 * ``POST /api/decisions/{id}/{op}`` ``{note?}`` → ``{ok, id, op, steps,
-  effect}``: carry one of the card's actions out — ``yes``, ``no``, or an
+  effect, outcome}`` (``outcome``: the last step's own ``detail``, "" when
+  it gave none): carry one of the card's actions out — ``yes``, ``no``, or an
   extra's / a choice row's ``op``. Each op runs through the endpoint every
   other surface already uses for it (the card's plan, posted in-process with
   the caller's own credentials), so what a card says it does is what that
@@ -303,6 +304,10 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
         if btn and btn.get("op") == op:
             effect = str(btn.get("effect") or "")
     steps = []
+    # What really came of it, in the step's own words ("On its way: …"),
+    # for a reader that prints the outcome after the effect (`mindflock
+    # answer`): the last step's ``detail``.
+    outcome = ""
     for call in calls:
         call = _decisions.fill_note(call, note)
         method = call["method"]
@@ -333,6 +338,8 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             out.setdefault("error", "refused")
             out.update(ok=False, id=card_id, op=op, step=path, steps=steps)
             return JSONResponse(out, status_code=status)
+        if isinstance(answer, dict) and isinstance(answer.get("detail"), str):
+            outcome = answer["detail"].strip()[:400] or outcome
     _decisions.poke()
     # Your answers: what was said, to whom, what it does (core.needs_you).
     await asyncio.to_thread(
@@ -341,7 +348,14 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
         )
     )
     return JSONResponse(
-        {"ok": True, "id": card_id, "op": op, "steps": steps, "effect": effect}
+        {
+            "ok": True,
+            "id": card_id,
+            "op": op,
+            "steps": steps,
+            "effect": effect,
+            "outcome": outcome,
+        }
     )
 
 
