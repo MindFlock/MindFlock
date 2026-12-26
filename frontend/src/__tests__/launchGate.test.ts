@@ -132,15 +132,19 @@ describe("the dialog", () => {
   it("renders the numbers and the three choices; Cancel/sleep settle the ask", async () => {
     const p = mc.askMemoryConfirm(mc.memoryConfirmOf(refusal())!, "s1");
     const html = renderToStaticMarkup(createElement(MemoryConfirm));
-    expect(html).toContain("Memory is low");
+    expect(html).toContain("Memory is tight");
     expect(html).toContain("3.1 GB free");
     expect(html).toContain("Start anyway");
     expect(html).toContain("Put idle agents to sleep first");
     // A ui/Confirm: the title asks with the name, the safe answer says what
-    // it keeps (no start), the go-ahead is the verb.
-    expect(html).toContain("Memory is low. Start s1?");
+    // it keeps (no start). The filled default (Enter) is the safe choice,
+    // sleeping idle agents first; Start anyway is the quiet link, no Enter
+    // (first-time judge, finding 6).
+    expect(html).toContain("Memory is tight. Start s1?");
     expect(html).toContain("Don&#x27;t start");
-    expect(html).toMatch(/btn-primary ui-dlg-verb[^>]*>Start anyway<kbd/);
+    expect(html).toMatch(/btn-primary ui-dlg-verb[^>]*>Put idle agents to sleep first<kbd/);
+    expect(html).toMatch(/ui-dlg-quiet[^>]*>Start anyway<\/button>/);
+    expect(html).not.toMatch(/>Start anyway<kbd/);
     mc.currentMemoryConfirm()!.resolve("sleep");
     await expect(p).resolves.toBe("sleep");
     expect(mc.currentMemoryConfirm()).toBeNull();
@@ -150,7 +154,7 @@ describe("the dialog", () => {
   it("critical says so and hides the sleep choice once it was tried", async () => {
     const p = mc.askMemoryConfirm(mc.memoryConfirmOf(refusal({ ...LOW, level: "critical" }))!, "s1", false);
     const html = renderToStaticMarkup(createElement(MemoryConfirm));
-    expect(html).toContain("Memory is critically low");
+    expect(html).toContain("Memory is very tight");
     expect(html).not.toContain("Put idle agents to sleep first");
     // Red, and Enter never starts it: no Enter on the verb.
     expect(html).toMatch(/btn-danger ui-dlg-verb"[^>]*>Start anyway<\/button>/);

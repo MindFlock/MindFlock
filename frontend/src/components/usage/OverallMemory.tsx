@@ -28,6 +28,12 @@ import { fmtMb } from "../../lib/sessionMemory";
 import { SelfMemorySection } from "./SelfMemory";
 import { OtherDevicesSection } from "./OtherDevices";
 import { gateWhy } from "../../lib/waitWhy";
+import { sleepSession } from "../../lib/wake";
+import { actionConsequence, actionWord } from "../../words";
+import { btnClass } from "../ui/Button";
+import { requestMove } from "../devices/MoveToMenu";
+import { moveWords, rowActs, type RowActs } from "./memoryActs";
+import { useActSessions, useRoomyComputer } from "./useMemoryActs";
 import {
   namespaceDetail,
   useDeviceMemory,
@@ -39,7 +45,7 @@ import {
 const SPARK_W = 200;
 const SPARK_H = 28;
 
-function BarRows({ rows, onPick }: { rows: MemoryPopRow[]; onPick?: (title: string) => void }) {
+function BarRows({ rows, onPick, actsFor }: { rows: MemoryPopRow[]; onPick?: (title: string) => void; actsFor?: (title: string) => RowActs }) {
   return (
     <ul className="mem-pop-list">
       {rows.map((r) => {
@@ -55,6 +61,7 @@ function BarRows({ rows, onPick }: { rows: MemoryPopRow[]; onPick?: (title: stri
             <span className="mem-pop-num">{r.value}</span>
           </>
         );
+        const acts = actsFor && r.title ? actsFor(r.title) : null;
         return (
           <li key={r.key}>
             {onPick && r.title ? (
@@ -74,10 +81,46 @@ function BarRows({ rows, onPick }: { rows: MemoryPopRow[]; onPick?: (title: stri
                 {inner}
               </div>
             )}
+            {acts && (acts.sleep || acts.move) && <RowActButtons title={r.title} acts={acts} />}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** What a session row offers while memory is tight (./memoryActs): Sleep
+ * beside an idle one, "Move to mac-mini" when a computer has room. */
+function RowActButtons({ title, acts }: { title: string; acts: RowActs }) {
+  return (
+    <span className="mem-pop-acts">
+      {acts.sleep && (
+        <button
+          type="button"
+          className={btnClass("secondary", "sm") + " mem-pop-sleep"}
+          title={actionConsequence("sleep")}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            void sleepSession(title);
+          }}
+        >
+          {actionWord("sleep")}
+        </button>
+      )}
+      {acts.move && (
+        <button
+          type="button"
+          className={btnClass("secondary", "sm") + " mem-pop-move"}
+          title={(acts.move.room ? acts.move.name + ": " + acts.move.room + ". " : "") + "It goes at its next pause, with its branch and changes."}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            requestMove(title, acts.move!.key, acts.move!.name);
+          }}
+        >
+          {moveWords(acts.move)}
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -140,10 +183,12 @@ function pickSession(t: string) {
 
 /** The popover's inside: the machine, the sparkline, the sessions biggest
  * first, the processes outside MindFlock. */
-function MemoryPopBody({ model, spark, onPick, where }: {
+function MemoryPopBody({ model, spark, onPick, where, actsFor }: {
   model: NonNullable<ReturnType<typeof useMemoryPopData>["model"]>;
   spark: ReturnType<typeof useMemoryPopData>["spark"];
   onPick: (title: string) => void;
+  /** Sleep and Move to per session (this machine's notice popover). */
+  actsFor?: (title: string) => RowActs;
   /** Another of your devices' name; absent = this machine. */
   where?: string;
 }) {
@@ -155,7 +200,7 @@ function MemoryPopBody({ model, spark, onPick, where }: {
       {model.sessions.length > 0 && (
         <>
           <div className="usage-pop-head mem-pop-sec">Sessions</div>
-          <BarRows rows={model.sessions} onPick={onPick} />
+          <BarRows rows={model.sessions} onPick={onPick} actsFor={actsFor} />
         </>
       )}
       {model.others.length > 0 && (
@@ -213,12 +258,18 @@ function MemorySpark({ spark }: { spark: NonNullable<ReturnType<typeof useMemory
  * using it". */
 export function MemoryPopAt({ anchor, className, onClose }: { anchor: HTMLElement; className?: string; onClose: () => void }) {
   const { model, spark } = useMemoryPopData(true, true);
+  // Sleep beside each idle session, Move to where a computer has room
+  // (first-time judge, finding 6).
+  const sessions = useActSessions();
+  const target = useRoomyComputer(true);
+  const byTitle = useMemo(() => new Map(sessions.map((s) => [s.title, s])), [sessions]);
   if (!model) return null;
   return (
     <UsagePopover anchor={anchor} className={className} onClose={onClose}>
       <MemoryPopBody
         model={model}
         spark={spark}
+        actsFor={(t) => rowActs(byTitle.get(t), target)}
         onPick={(t) => {
           pickSession(t);
           onClose();

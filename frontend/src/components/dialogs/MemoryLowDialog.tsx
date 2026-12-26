@@ -1,32 +1,42 @@
-/** The "Memory is low" confirm a person's own start gets (lib/memoryConfirm
+/** The "Memory is tight" confirm a person's own start gets (lib/memoryConfirm
  * holds the rules; this is the surface, a ui/Confirm). Opens by itself when a
  * New, Duplicate, Start, Start all, Resume or Wake comes back 409
- * `memory_confirm`, and settles the waiting start:
- *   Put idle agents to sleep first (the quiet link) · Don't start · Start anyway.
- * Critically low: the go-ahead is red and takes a click (Enter never starts
- * it). Electron has no window.confirm: this is the app's own dialog. */
+ * `memory_confirm`, and settles the waiting start.
+ *
+ * The filled default (Enter) is the safe choice (first-time judge, finding
+ * 6: Enter did the risky thing under "may freeze the machine"):
+ *   Start anyway (the quiet link) · Don't start · Put idle agents to sleep first.
+ * Once the idle agents were put to sleep for this start (and it is still
+ * tight), the go-ahead is "Start anyway" and Enter never presses it; red
+ * when memory is very tight. Electron has no window.confirm: this is the
+ * app's own dialog. */
 
 import { useSyncExternalStore } from "react";
 import { Confirm } from "../ui/Confirm";
 import { currentMemoryConfirm, subscribeMemoryConfirm } from "../../lib/memoryConfirm";
 
+export const SLEEP_FIRST = "Put idle agents to sleep first";
+export const START_ANYWAY = "Start anyway";
+
 export function MemoryLowDialog() {
   const p = useSyncExternalStore(subscribeMemoryConfirm, currentMemoryConfirm, currentMemoryConfirm);
   if (!p) return null;
   const critical = p.body.level === "critical";
+  const start = () => p.resolve("start");
   return (
     <Confirm
       id="memory-confirm"
       panelId="memory-confirm-card"
       role="alertdialog"
-      title={(critical ? "Memory is critically low. Start " : "Memory is low. Start ") + p.what + "?"}
+      title={(critical ? "Memory is very tight. Start " : "Memory is tight. Start ") + p.what + "?"}
       body={p.body.message}
-      verb="Start anyway"
-      destructive={critical}
+      verb={p.canSleep ? SLEEP_FIRST : START_ANYWAY}
+      destructive={!p.canSleep && critical}
+      noEnter={!p.canSleep}
       keepLabel="Don't start"
-      onConfirm={() => p.resolve("start")}
+      onConfirm={p.canSleep ? () => p.resolve("sleep") : start}
       onCancel={() => p.resolve("cancel")}
-      quiet={p.canSleep ? { label: "Put idle agents to sleep first", onClick: () => p.resolve("sleep") } : undefined}
+      quiet={p.canSleep ? { label: START_ANYWAY, onClick: start } : undefined}
     >
       <p className="mc-what">
         {critical

@@ -270,6 +270,14 @@
   overflow: hidden;
 }
 
+/* Sleep / Move to under a session's row while memory is tight. */
+.mem-pop-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 4px;
+}
+
 .mem-pop-num {
   text-align: right;
   color: var(--text);

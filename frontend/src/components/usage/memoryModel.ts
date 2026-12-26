@@ -177,10 +177,12 @@ export function levelWords(level: string | null | undefined, gate?: WaitWhy | nu
   switch (level) {
     case "ok":
       return gate ? gaugeOkWords(gate) : "OK — room to spare";
+    // The words table's name for the state (SPEC §17.4 "Memory: tight"):
+    // "Low" read as "fine" to a newcomer (first-time judge, finding 6).
     case "low":
-      return "Low — new agents wait";
+      return "Tight — little is free, so new agents wait";
     case "critical":
-      return "Critical — close something";
+      return "Very tight — agents may be killed; sleep or close some";
     default:
       return "Not measured";
   }
@@ -314,9 +316,9 @@ export function memoryPopModel(
     const pct = Math.round(((m.hostUsedMb || 0) / (m.hostTotalMb || 1)) * 100);
     machine.push(["Windows", host + " (" + pct + "%)"]);
   }
-  // Pressure and Why are words, not numbers: they wrap inside the popover's
+  // Memory (the level) and Why are words, not numbers: they wrap inside the popover's
   // width (a long "Why" used to push every value past its right edge).
-  machine.push(["Pressure", (hostIsCause(m) ? "Windows: " : "") + levelWords(m.level, ctx.gate), "wrap"]);
+  machine.push(["Memory", (hostIsCause(m) ? "Windows: " : "") + levelWords(m.level, ctx.gate), "wrap"]);
   if (ctx.reasons && (m.level === "low" || m.level === "critical")) machine.push(["Why", ctx.reasons, "wrap"]);
 
   const sess = detail && Array.isArray(detail.sessions) ? detail.sessions.filter((r) => r && r.mb > 0) : [];
