@@ -4595,12 +4595,12 @@
           if (BR.followed() === title)
             actListEl.appendChild(actRow("Stop following on the Lock Screen", "its route step leaves the Lock Screen", function () {
               closeActSheet();
-              BR.unfollow().then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote("The Lock Screen did not take it."); });
+              BR.unfollow().then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote(r.message || "The Lock Screen did not take it."); });
             }));
           else
             actListEl.appendChild(actRow("Follow on the Lock Screen", "its route step on the Lock Screen until it stops", function () {
               closeActSheet();
-              BR.follow(title).then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote("The Lock Screen did not take it."); });
+              BR.follow(title).then(function (r) { if (!r.ok && r.error !== "cancelled") flockNote(r.message || "The Lock Screen did not take it."); });
             }));
         }
         actListEl.appendChild(actRow(typeof flock !== "undefined" && flock.on ? "Close session" : "Close", "stops the agent and moves it to Recently closed",
