@@ -317,8 +317,8 @@ describe("each source becomes a card", () => {
     const failure = {
       code: "signed_out",
       text: "Couldn't start: Claude is logged out on ethans-mac-mini",
-      fix: "Log in there, then press Retry",
-      retry: "Retry starts the agent again with the same task",
+      fix: "Log in there, then Run it again",
+      retry: "Run it again starts the agent again with the same task",
       step: "Draft the post",
       at: 1765800000,
       device: "ethans-mac-mini",
@@ -327,10 +327,10 @@ describe("each source becomes a card", () => {
     const [c] = decisionCards({ instances: [inst("ethans-mac-mini::are-drafting-week-s-post", { flight: fl, device: "ethans-mac-mini" })] });
     expect(c.kind).toBe("halted");
     expect(c.want).toBe("Scheduled run of “Weekly blog post” didn't succeed");
-    expect(c.reason).toBe("Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry");
+    expect(c.reason).toBe("Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then Run it again");
     expect(c.failure).toEqual(failure);
     expect(c.since).toBe(1765800000);
-    expect(c.extras?.[0]).toMatchObject({ label: "Run it again", why: "Retry starts the agent again with the same task" });
+    expect(c.extras?.[0]).toMatchObject({ label: "Run it again", why: "Run it again starts the agent again with the same task" });
     // The deck card draws the facts, not the agent quote.
     const { failureFacts } = U;
     expect(failureFacts(c.failure, 1765800000 + 7200).map((f) => f.label)).toEqual(["What happened", "Stopped at", "When", "What to do", "Retry"]);

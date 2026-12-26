@@ -29,8 +29,8 @@ const AT = 1_765_800_000;
 const SIGNED_OUT: RunFailure = {
   code: "signed_out",
   text: "Couldn't start: Claude is logged out on ethans-mac-mini",
-  fix: "Log in there, then press Retry",
-  retry: "Retry starts the agent again with the same task",
+  fix: "Log in there, then Run it again",
+  retry: "Run it again starts the agent again with the same task",
   step: "Draft the post",
   at: AT,
   device: "ethans-mac-mini",
@@ -41,14 +41,14 @@ const env = (event: string, data: Record<string, unknown>, session = ""): EventE
 
 describe("the reason, in plain words", () => {
   it("one line: the reason, then the fix", () => {
-    expect(failureLine(SIGNED_OUT)).toBe("Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry");
+    expect(failureLine(SIGNED_OUT)).toBe("Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then Run it again");
     expect(failureLine({ ...SIGNED_OUT, fix: "" })).toBe(SIGNED_OUT.text);
     expect(failureLine(null)).toBe("");
   });
 
   it("the detail pane lists what happened, the stop, when, the fix and what Retry does", () => {
     const facts = failureFacts(SIGNED_OUT, AT + 3 * 3600);
-    expect(facts.map((f) => f.label)).toEqual(["What happened", "Stopped at", "When", "What to do", "Retry"]);
+    expect(facts.map((f) => f.label)).toEqual(["What happened", "Stopped at", "When", "What to do", "Run it again"]);
     expect(facts[2].text).toContain("3h ago");
     expect(failureFacts({ ...SIGNED_OUT, step: "", fix: "", retry: "" }).map((f) => f.label)).toEqual(["What happened", "When"]);
   });
@@ -74,7 +74,7 @@ describe("one notification per run", () => {
     session: "ethans-mac-mini::are-drafting-week-s-post",
     reason: SIGNED_OUT,
     title: "Scheduled run of “Weekly blog post” didn't succeed",
-    detail: "Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry",
+    detail: "Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then Run it again",
   };
 
   it("the toast's words", () => {
@@ -249,7 +249,7 @@ describe("the Schedule card's health", () => {
     const h = { state: "failed", at: AT - 3600, text: "Failed: …", reason: SIGNED_OUT, missed: 0 };
     const [line] = healthLines(h, now);
     expect(line.tone).toBe("failed");
-    expect(line.text).toMatch(/^Last run failed today \d\d:\d\d: Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then press Retry$/);
+    expect(line.text).toMatch(/^Last run failed today \d\d:\d\d: Couldn't start: Claude is logged out on ethans-mac-mini — Log in there, then Run it again$/);
     expect(healthFailing(h)).toBe(true);
     expect(healthTellsLast(h)).toBe(true);
   });

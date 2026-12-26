@@ -5,7 +5,7 @@
  * The reason travels on the session row's `flight.failure` (a route), on a
  * `run.unattended_failed` event (the toast, the bell, the desktop
  * notification) and on an Outbox waiting row of kind `unattended` (a
- * schedule that didn't start: no route to Retry). Pure helpers here; the
+ * schedule that didn't start: no route to run again). Pure helpers here; the
  * components draw them. */
 
 import { ApiError, instApi, api } from "../api/client";
@@ -21,9 +21,9 @@ export interface RunFailure {
   code: string;
   /** "Couldn't start: Claude is logged out on ethans-mac-mini". */
   text: string;
-  /** "Log in there, then press Retry". */
+  /** "Log in there, then Run it again". */
   fix: string;
-  /** What Retry (or Run it now) does. */
+  /** What Run it again (or Run it now) does. */
   retry: string;
   /** The stop it failed at ("" none). */
   step: string;
@@ -61,14 +61,14 @@ export interface UnattendedItem {
 }
 
 /** The facts a detail pane lists for a failure: what failed, why, when, what
- * Retry does, the fix. Empty lines are left out. */
+ * Run it again does, the fix. Empty lines are left out. */
 export function failureFacts(f: RunFailure | null | undefined, now = Date.now() / 1000): Array<{ label: string; text: string }> {
   if (!f || !f.text) return [];
   const out: Array<{ label: string; text: string }> = [{ label: "What happened", text: f.text }];
   if (f.step) out.push({ label: "Stopped at", text: f.step });
   if (f.at) out.push({ label: "When", text: whenWords(f.at, now) });
   if (f.fix) out.push({ label: "What to do", text: f.fix });
-  if (f.retry) out.push({ label: "Retry", text: f.retry });
+  if (f.retry) out.push({ label: "Run it again", text: f.retry });
   return out;
 }
 

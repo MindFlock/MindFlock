@@ -98,7 +98,7 @@ def test_a_signed_out_claude_screen_is_said_with_the_device_and_fix():
     r = U.session_reason(row, "ethans-mac-mini", NOW)
     assert r["code"] == "signed_out"
     assert r["text"] == "Couldn't start: Claude is logged out on ethans-mac-mini"
-    assert r["fix"] == "Log in there, then press Retry"
+    assert r["fix"] == "Log in there, then Run it again"
 
 
 def test_the_signed_out_patterns_are_the_providers_not_the_engines():
@@ -163,7 +163,7 @@ def test_a_failed_command_stop_says_which_stop_what_and_the_exit_code():
     r = U.step_reason(f)
     assert r["text"] == "Run the tests failed: 2 failed, 41 passed (exit 1)"
     assert r["step"] == "Run the tests"
-    assert r["retry"] == "Retry runs “Run the tests” again"
+    assert r["retry"] == "Run it again runs “Run the tests” again"
 
 
 def _aged(f, at, **kw):

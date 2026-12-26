@@ -11,7 +11,7 @@ whole job:
 * **The reason** (:func:`make_reason`): ``{code, text, fix, retry, step, at,
   device, source}`` — ``text`` the sentence ("Couldn't start: Claude is
   logged out on ethans-mac-mini"), ``fix`` the one thing to do ("Log in
-  there, then press Retry"), ``retry`` what Retry does. Built only from what
+  there, then Run it again"), ``retry`` what Run it again does. Built only from what
   the system already knows: the session row (``agent_start`` — the start
   guard's own words when that lands —, ``start_failed``, ``turn_failure``,
   ``asking``, ``activity``), the provider's signed-out screens
@@ -372,8 +372,8 @@ def session_reason(
         return make_reason(
             "start_failed",
             str(start.get("text") or "Couldn't start the agent") + on,
-            str(start.get("detail") or "Fix it there, then press Retry"),
-            retry="Retry starts the agent again",
+            str(start.get("detail") or "Fix it there, then Run it again"),
+            retry="Run it again starts the agent again",
             # When it gave up (stable: a dismissed item stays dismissed
             # while the same give-up stands).
             at=start.get("at") or start.get("since") or row.get("activity_since"),
@@ -385,8 +385,8 @@ def session_reason(
         return make_reason(
             "start_failed",
             "Couldn't start%s: %s" % (on, failed.get("error")),
-            "Fix what it names, then press Retry",
-            retry="Retry starts it again",
+            "Fix what it names, then Run it again",
+            retry="Run it again starts it again",
             at=failed.get("at"),
             device=device,
             source="start_failed",
@@ -418,8 +418,8 @@ def session_reason(
                 "billing",
                 "%s refused the run%s: an account or billing problem%s"
                 % (agent, on, (" (%s)" % msg) if msg else ""),
-                "Check the account there, then press Retry",
-                retry="Retry runs the stop again",
+                "Check the account there, then Run it again",
+                retry="Run it again runs the stop again",
                 at=tf.get("ts"),
                 device=device,
                 source="turn_failure",
@@ -429,8 +429,8 @@ def session_reason(
         return make_reason(
             "agent_error",
             "%s stopped on an error%s%s" % (agent, on, (": " + msg) if msg else ""),
-            "Open the session to see it, then press Retry",
-            retry="Retry runs the stop again",
+            "Open the session to see it, then Run it again",
+            retry="Run it again runs the stop again",
             at=tf.get("ts"),
             device=device,
             source="turn_failure",
@@ -456,8 +456,8 @@ def _signed_out(agent: str, device: str, at=None) -> dict:
     return make_reason(
         "signed_out",
         "Couldn't start: %s is logged out%s" % (agent, _on(device)),
-        "Log in there, then press Retry",
-        retry="Retry starts the agent again with the same task",
+        "Log in there, then Run it again",
+        retry="Run it again starts the agent again with the same task",
         at=at,
         device=device,
         source="provider",
@@ -468,8 +468,8 @@ def _limit(agent: str, device: str, at=None) -> dict:
     return make_reason(
         "usage_limit",
         "%s hit its usage limit%s" % (agent, _on(device)),
-        "It carries on when the limit resets, or press Retry later",
-        retry="Retry runs the stop again",
+        "It carries on when the limit resets, or Run it again later",
+        retry="Run it again runs the stop again",
         at=at,
         device=device,
         source="usage_limit",
@@ -537,8 +537,8 @@ def step_reason(flight: dict) -> Optional[dict]:
     return make_reason(
         "step_failed",
         text,
-        "Open the session to see what it said, fix it, then press Retry",
-        retry="Retry runs “%s” again" % title,
+        "Open the session to see what it said, fix it, then Run it again",
+        retry="Run it again runs “%s” again" % title,
         step=title,
         at=flight.get("updated") or ss.get("since"),
         source="step",
@@ -679,7 +679,7 @@ def stall_reason(
             (" (it usually takes %s)" % _span(usual)) if usual else "",
         ),
         "Open the session to see where it stopped",
-        retry="Retry runs “%s” again" % title,
+        retry="Run it again runs “%s” again" % title,
         step=title,
         at=last + limit,
         source="stall",
@@ -1134,7 +1134,7 @@ def covering(item: Optional[dict]) -> dict:
 def _default_action(
     kind: str, flight: str, plan_id: str, template: str, session: str
 ) -> dict:
-    """What the card's main button does: Retry the route's stop, Run the
+    """What the card's main button does: run the route's stop again, Run the
     schedule now, or Open the session."""
     if flight:
         return {"kind": "retry", "flight": flight}
