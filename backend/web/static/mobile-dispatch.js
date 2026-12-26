@@ -525,7 +525,9 @@ var MindFlockDispatch = (function () {
   var CSS = [
     "#app.dsp-on[data-screen=\"home\"] > #composer { display: none; }",
     ".dsp-bar { flex: 0 0 auto; display: flex; gap: var(--s2); align-items: center; padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) calc(var(--s2) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); background: var(--panel); border-top: 1px solid var(--hair); }",
-    ".dsp-bar-open { flex: 1 1 auto; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 15px; text-align: left; touch-action: manipulation; }",
+    ".dsp-bar-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 15px; text-align: left; touch-action: manipulation; }",
+    // One line at any text size: the hint ends in "…" rather than wrap.
+    ".dsp-bar-open > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".dsp-round { flex: 0 0 auto; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--text); touch-action: manipulation; }",
     ".dsp-round[aria-pressed=\"true\"] { border-color: var(--attn-text); color: var(--attn-text); }",
     ".dsp-full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }",
