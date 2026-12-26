@@ -161,9 +161,11 @@ export function AccountChip({ inst }: { inst: Instance }) {
       ? [
           {
             id: "move-back",
-            label: "Move back to " + switched.from_label + (backReady || backAt == null ? "" : " at " + resetWord(backAt, nowSec)),
+            // Before the reset the row reads "Move back to Personal  at
+            // 3:40 pm" (the time as its dimmed detail), not pressable yet.
+            label: "Move back to " + switched.from_label,
             icon: "swap",
-            disabled: backReady ? undefined : switched.from_label + " is at its limit until then",
+            disabled: backReady || backAt == null ? undefined : "at " + resetWord(backAt, nowSec),
             onSelect: () => void swap(switched.from, undefined, true),
           },
           { kind: "group", label: "" },

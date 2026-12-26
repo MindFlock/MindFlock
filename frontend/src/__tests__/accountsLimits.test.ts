@@ -197,19 +197,21 @@ describe("the card", () => {
     expect(html).toContain("When every account is out");
     expect(M.allOutOptions("claude").map((o) => o.label)).toEqual(["Wait", "Offer Codex"]);
     expect(M.allOutOptions("codex").map((o) => o.label)).toEqual(["Wait", "Offer Claude"]);
-    expect(M.allOutHelp("offer", "claude")).toContain("Never by itself");
+    expect(M.allOutHelp("offer", "claude")).toContain("never by itself");
   });
 
   it("reads on_limit_default truthfully: an updater's pool waits until the person picks", () => {
-    expect(M.onLimitHelp("wait", true)).toMatch(/^Not chosen yet, so it works as before: sessions wait/);
-    expect(M.onLimitHelp("wait", true)).toContain("Pick one to choose");
-    expect(M.onLimitHelp("wait", false)).toBe("Sessions wait and carry on by themselves when the account resets");
-    expect(M.onLimitHelp("switch", true)).toMatch(/^The default for a new pool\./);
+    expect(M.onLimitHelp("wait", true)).toBe("Not chosen yet: sessions wait for the reset, as before");
+    expect(M.onLimitHelp("wait", false)).toBe("Sessions wait and carry on by themselves at the reset");
+    expect(M.onLimitHelp("switch", true)).toMatch(/^New pool's default/);
+    expect(M.onLimitHelp("switch", false)).toBe("Sessions continue on the next account, same conversation");
     expect(render({ ...POOL, on_limit: "wait", on_limit_default: true })).toContain("Not chosen yet");
     // A pool that says nothing waits (the server's own default for one it
-    // never stamped), never shows Switch.
-    // (The early-switch row shows only under Switch and continue.)
+    // never stamped). (The early-switch row shows only under Switch and continue.)
     expect(render({ ...POOL, on_limit: undefined })).not.toContain("Start new sessions on the next account early");
+    // Each help fits its one line.
+    for (const v of ["switch", "ask", "wait"]) for (const d of [true, false]) expect(M.onLimitHelp(v, d).length).toBeLessThanOrEqual(60);
+    expect(M.allOutHelp("offer", "claude").length).toBeLessThanOrEqual(60);
   });
 });
 

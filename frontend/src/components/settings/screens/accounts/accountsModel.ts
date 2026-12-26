@@ -264,17 +264,14 @@ export function onLimitOptions(): { value: string; label: string }[] {
  * when it is the default rather than a choice (`on_limit_default`): a pool
  * from before 1.0 keeps waiting until the person picks. */
 export function onLimitHelp(value: string, isDefault = false): string {
-  const what =
-    value === "switch"
-      ? "A session MindFlock is running carries on on the next account with room, same conversation. One you are driving asks first"
-      : value === "ask"
-        ? "One question for the sessions that hit it together: continue on the next account, or wait"
-        : "Sessions wait and carry on by themselves when the account resets";
-  if (!isDefault) return what;
-  return value === "wait" ? "Not chosen yet, so it works as before: " + lower(what) + ". Pick one to choose" : "The default for a new pool. " + what;
+  // One line under the row (about 60 characters fit).
+  if (isDefault) {
+    return value === "switch" ? "New pool's default: sessions continue on the next account" : "Not chosen yet: sessions wait for the reset, as before";
+  }
+  if (value === "switch") return "Sessions continue on the next account, same conversation";
+  if (value === "ask") return "A card asks: continue on the next account, or wait";
+  return "Sessions wait and carry on by themselves at the reset";
 }
-
-const lower = (t: string) => (t ? t[0].toLowerCase() + t.slice(1) : t);
 
 /** "When every account is out": wait, or offer the other agent. */
 export function allOutOptions(agent: string): { value: string; label: string }[] {
@@ -285,7 +282,7 @@ export function allOutOptions(agent: string): { value: string; label: string }[]
 }
 
 export function allOutHelp(value: string, agent: string): string {
-  if (value === "offer") return "A note above your sessions offers to move the waiting ones to " + shortName(otherAgent(agent)) + ", which starts from a summary. Never by itself";
+  if (value === "offer") return "Offers to move the waiting ones to " + shortName(otherAgent(agent)) + "; never by itself";
   return "Sessions wait and carry on by themselves at the first reset";
 }
 

@@ -1320,13 +1320,22 @@ def write_settings(sb: Sandbox, extra: Dict[str, Any]) -> None:
     sb.settings_path.write_text(json.dumps(cur, indent=2))
 
 
-def prepare_accounts(sb: Sandbox) -> None:
+#: ``accounts-all-out``: every account at its limit, back one hour apart
+#: (Personal first, in 2 h).
+ACCOUNTS_OUT = tuple(
+    (pid, label, email, plan, 100, week)
+    for pid, label, email, plan, _five, week in ACCOUNTS
+)
+
+
+def prepare_accounts(sb: Sandbox, accounts=ACCOUNTS) -> None:
     """Three Claude accounts (Personal, Work, Spare), each signed in in its
     own folder, with a plan-usage reading each: Personal is out. Nothing in
-    them is a credential (no token: nothing can call the usage API)."""
+    them is a credential (no token: nothing can call the usage API). Each
+    account's 5-hour window resets an hour after the one before it."""
     now = time.time()
     profiles = []
-    for pid, label, email, plan, five, week in ACCOUNTS:
+    for i, (pid, label, email, plan, five, week) in enumerate(accounts):
         d = sb.mf_home / "accounts" / pid
         d.mkdir(parents=True, exist_ok=True)
         (d / ".claude.json").write_text(
@@ -1350,7 +1359,10 @@ def prepare_accounts(sb: Sandbox) -> None:
             "ts": now,
             "profile": pid,
             "rate_limits": {
-                "five_hour": {"used_percentage": five, "resets_at": now + 2 * 3600},
+                "five_hour": {
+                    "used_percentage": five,
+                    "resets_at": now + (2 + i) * 3600,
+                },
                 "seven_day": {"used_percentage": week, "resets_at": now + 4 * 86400},
             },
         }
@@ -1360,6 +1372,70 @@ def prepare_accounts(sb: Sandbox) -> None:
     write_settings(
         sb, {"auth_profiles": {"profiles": profiles, "default_profile": "personal"}}
     )
+
+
+def prepare_one_account(sb: Sandbox) -> None:
+    """Only Personal (41 % used): the pool with nothing to switch to."""
+    pid, label, email, plan, _five, week = ACCOUNTS[0]
+    prepare_accounts(sb, ((pid, label, email, plan, 41, week),))
+    _leave_own_login_out(sb)
+
+
+def _leave_own_login_out(sb: Sandbox) -> None:
+    """The stub's own login (no reading: unknown) out of rotation, so the
+    pool is just the accounts the scenario names."""
+    write_settings(
+        sb, {"auth_profiles": {"pools": {"claude": {"left_out": ["default"]}}}}
+    )
+
+
+def prepare_all_out(sb: Sandbox) -> None:
+    """Every Claude account at its limit; the pool offers Codex when it is."""
+    prepare_accounts(sb, ACCOUNTS_OUT)
+    write_settings(
+        sb,
+        {
+            "auth_profiles": {
+                "pools": {"claude": {"all_out": "offer", "left_out": ["default"]}}
+            }
+        },
+    )
+
+
+def switched_just_now(titles, frm: str = "personal", to: str = "work") -> Callable:
+    """``titles`` continued on ``to`` a moment ago, after ``frm`` hit its
+    limit: the journal record core.limit_switch writes when a switch went
+    ahead (stage ``done``), so the Usage pill flashes and Today and the
+    tile's chip say so. Run after the sessions were moved to ``to``."""
+
+    def journal(sb: Sandbox, made: Dict[str, Any], repos, log: List[str]) -> None:
+        now = time.time()
+        labels = {a[0]: a[1] for a in ACCOUNTS}
+        recs = {}
+        for t in titles:
+            if t not in made["sessions"]:
+                log.append("switched %s: no such session" % t)
+                continue
+            recs[t] = {
+                "id": "preview-" + t,
+                "batch": "preview-batch",
+                "agent": "claude",
+                "at": now,
+                "from": frm,
+                "from_label": labels.get(frm, frm),
+                "to": to,
+                "to_label": labels.get(to, to),
+                "reset_at": now + 2 * 3600,
+                "stage": "done",
+                "worked": True,
+                "how": "auto",
+            }
+        (sb.mf_home / "limit_switch.json").write_text(
+            json.dumps({"switches": recs, "batches": {}, "pins": {}}, indent=1)
+        )
+
+    journal.__name__ = "switched_just_now"
+    return journal
 
 
 def prepare_device_links(sb: Sandbox, names=tuple(DEVICES)) -> None:
@@ -2078,6 +2154,35 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
             switch_account("api-auth", "work"),
             switch_account("search-index", "spare"),
         ],
+    },
+    "accounts-one": {
+        "summary": "One Claude account in rotation (Personal, 41 %); the "
+        "agent's own login is left out (on macOS the server always counts it).",
+        "sessions": ["api-auth", "usage-report"],
+        "routes": [],
+        "prepare": prepare_one_account,
+    },
+    "accounts-switched": {
+        "summary": "Three Claude accounts; Personal hit its limit a moment ago "
+        "and four sessions continued on Work: the Usage pill flashes ⇄ Work, "
+        "Today lists it, each tile's chip says so.",
+        "sessions": ["api-auth", "flaky-ci", "search-index", "docs-refresh"],
+        "routes": [],
+        "prepare": prepare_accounts,
+        "after": [
+            switch_account("api-auth", "work"),
+            switch_account("flaky-ci", "work"),
+            switch_account("search-index", "work"),
+            switch_account("docs-refresh", "work"),
+            switched_just_now(("api-auth", "flaky-ci", "search-index", "docs-refresh")),
+        ],
+    },
+    "accounts-all-out": {
+        "summary": "Every Claude account at its limit (Personal back first, in "
+        "2 h): the calm banner above the sessions, naming them and the reset.",
+        "sessions": ["api-auth", "flaky-ci", "search-index"],
+        "routes": [],
+        "prepare": prepare_all_out,
     },
     "memory-tight": {
         "summary": "This computer short on memory (22.4 of 25.4 GB, a fake "
