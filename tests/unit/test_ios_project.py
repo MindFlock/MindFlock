@@ -94,7 +94,7 @@ def test_the_ticket_folders_exist():
     # T-155 owns these; T-156, T-157 and T-158 add their own beside them
     # (Connection, Lock, FirstLaunch, Demo, Notifications, Widgets, Share,
     # Intents), compiled with no project-file edit.
-    for name in ("App", "Pairing"):
+    for name in ("App", "Pairing", "Connection", "Lock", "FirstLaunch", "Demo"):
         assert list((IOS / "MindFlock" / name).glob("*.swift")), name
 
 
@@ -149,6 +149,8 @@ def test_info_plist_asks_for_no_transport_exception():
     schemes = [s for t in info["CFBundleURLTypes"] for s in t["CFBundleURLSchemes"]]
     assert schemes == ["mindflock"]
     assert "pairing code" in info["NSCameraUsageDescription"]
+    # The lock (T-156) asks for Face ID; iOS stops an app that asks without this.
+    assert "Face ID" in info["NSFaceIDUsageDescription"]
     assert info["UILaunchScreen"]["UIColorName"] == "Background"
 
 
