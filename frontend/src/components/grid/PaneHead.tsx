@@ -35,7 +35,7 @@ import {
 import { Tooltip } from "../ui/Tooltip";
 import { AccountChip } from "./AccountChip";
 import { DeviceChip } from "./DeviceChip";
-import { DriveButton } from "../presence/Presence";
+import { WatchingChip } from "./TileMenuExtras";
 
 /** One tab of the head, as the pane describes it. */
 export interface PaneHeadTab {
@@ -197,9 +197,10 @@ export function PaneChips({ inst, me, device }: { inst: Instance; me: string; de
           moving: `mac-mini ▾` (Bring back · Move to ›, grid/DeviceChip). */}
       <DeviceChip inst={inst} device={device} />
       {switched ? <AccountChip inst={inst} /> : null}
-      {/* The keyboard is one person's at a time (lib/presence): "Driving" /
-          "Watching — take control", only once someone else is here. */}
-      <DriveButton inst={inst} me={me} />
+      {/* The keyboard is one person's at a time (lib/presence): "Watching ▾ ·
+          Take control" / "Driving ▾", only once someone else is here; its
+          menu also follows a guest and opens the chat (grid/TileMenuExtras). */}
+      <WatchingChip inst={inst} me={me} />
     </>
   );
 }

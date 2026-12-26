@@ -1617,6 +1617,34 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--danger);
 }
 
+/* Line 2's links (./rowLinks, S36): "· Start anyway · Stop waiting", the
+   chip's action as a quiet link after the words. They never shrink: the ask
+   or task before them takes the ellipsis. */
+.inst .row-l2 > .row-l2-links {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.inst .row-l2-link-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.inst .row-l2 .row-l2-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--accent, inherit);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.inst .row-l2 .row-l2-link:hover { text-decoration: underline; }
+.inst .row-l2 .row-l2-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
+.inst .row-l2 .row-l2-link .chip-act { font: inherit; }
+
 /* Since when, at line 2's right end (./Since): 11 px, tabular, muted. It
    never shrinks: the ask or task before it takes the ellipsis. */
 .inst .row-l2 > .row-since {

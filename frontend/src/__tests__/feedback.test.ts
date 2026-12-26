@@ -70,9 +70,11 @@ describe("? Help", () => {
     expect(FOOTER).not.toContain('id="help-btn"');
     expect(SIDEBAR + FOOTER).not.toContain('id="shortcuts-btn"');
   });
-  it("holds Keyboard shortcuts, Docs, What's new and Report a problem…, in that order", () => {
+  it("holds Ask how something works…, Keyboard shortcuts, Docs, What's new and Report a problem…, in that order", () => {
     const at = (label: string) => HELP.indexOf(label);
-    expect(at('label: "Keyboard shortcuts"')).toBeGreaterThan(0);
+    // SPEC §12.2 S52: Ask how something works… is the first row.
+    expect(at('label: "Ask how something works…"')).toBeGreaterThan(0);
+    expect(at('label: "Ask how something works…"')).toBeLessThan(at('label: "Keyboard shortcuts"'));
     expect(at('label: "Keyboard shortcuts"')).toBeLessThan(at('label: "Docs"'));
     expect(at('label: "Docs"')).toBeLessThan(at("label: whatsNewLabel(s.version)"));
     expect(at("label: whatsNewLabel(s.version)")).toBeLessThan(at('label: "Report a problem…"'));
@@ -81,13 +83,15 @@ describe("? Help", () => {
     expect(HELP).toContain("report: () => openReportProblem(),");
     expect(HELP).toContain("docs: () => openInBrowser(docsUrl()),");
     // A guest has no report row (the server refuses a guest).
-    expect(HELP).toContain("if (!s.guest) out.push({ id: \"report\"");
+    expect(HELP).toMatch(/if \(!s\.guest\)\s*out\.push\(\s*s\.drafts > 0/);
   });
-  it("a drafted report waiting is a calm mark on ? Help and a row of its own", () => {
+  it("a drafted report waiting is a calm mark on ? Help, and Report a problem… opens the drafts", () => {
     expect(HELP).toContain("const drafts = useFeedbackDrafts(!guest);");
     expect(HELP).toContain('{drafts > 0 && <span className="tb-dot" aria-hidden="true" />}');
     expect(HELP).toContain("drafts: () => openFeedback(),");
-    expect(HELP).toContain('detail: s.drafts === 1 ? "1 draft" : s.drafts + " drafts",');
+    // SPEC §12.2 S53: "Report a problem…" says "2 drafts from your agents"
+    // and opens them, with Send (shellMenus.test walks it).
+    expect(HELP).toContain('{ id: "report", label: "Report a problem…", icon: "send", sub: draftsLine(s.drafts), onSelect: a.drafts }');
     expect(TOPBAR_CSS).not.toMatch(/\.tb-dot \{[^}]*var\(--red/);
     // Re-read when an agent drafts one and when the box closes; never polled.
     expect(LIBFEEDBACK).toContain('ev.subscribe("feedback.draft", () => void queryClient.invalidateQueries({ queryKey: FEEDBACK_KEY }))');

@@ -21,6 +21,7 @@ import {
   sameCombo,
   setKeyCombos,
   shortcutLabels,
+  listenForTalk,
 } from "../lib/keymap";
 import { code } from "./sourceText";
 
@@ -102,9 +103,15 @@ function fire(type: "keydown" | "keyup", key: string, mods: Partial<KeyboardEven
 const ALT = { altKey: true };
 const CTRL = { ctrlKey: true };
 
-beforeEach(() => install());
+// The top box's mic is on screen (TopBarMic registers while mounted).
+let unlisten = () => {};
+beforeEach(() => {
+  unlisten = listenForTalk();
+  install();
+});
 
 afterEach(() => {
+  unlisten();
   off();
   resetAllOverrides();
   if (hadDoc) g.document = prevDoc;
@@ -184,6 +191,15 @@ describe("press and release", () => {
     const ev = fire("keydown", " ", ALT);
     expect(phases).toEqual(["down"]);
     expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("with no mic on screen, Ctrl+T and Alt+Space are the terminal's: nothing sent, nothing swallowed (SPEC §12.2 T6)", () => {
+    unlisten();
+    const t = fire("keydown", "t", CTRL);
+    const sp = fire("keydown", " ", ALT);
+    expect(phases).toEqual([]);
+    expect(t.defaultPrevented).toBe(false);
+    expect(sp.defaultPrevented).toBe(false);
   });
 
   it("letting go of Alt first ends the hold, and the later Space keyup sends nothing more", () => {

@@ -2102,6 +2102,35 @@ changed-file count goes (its tooltip still says it) and Copy all goes (it is
 in the ⋯ too), so the name keeps room for about a dozen characters; the full
 name is on hover. A route's strip under the header keeps its ⋯ in the
 top-right corner when its buttons wrap.
+**The tile's ⋯** (`lib/paneHeader.ts` `tileMenuEntries`, with the rows only a
+tile has in `components/grid/TileMenuExtras.tsx`) holds every 0.24 session
+action, the rare ones one level down: Rename… · Open in its own window ·
+**Route ▸** · **Git ▸** (Commit… · Push · Open pull request… · Merge · **Run
+the check** · **Have an agent review the PR** · …) · **Verify ▸** (Verify, or
+Verify again once it has run, or Stop verifying while its agent works the
+steps · Verify steps… with the verdict · Open the agent verifying when another
+session does the checking) · **Bring work home…** (a peer's shared folder
+only) · History · Copy history · Cost · Memory · **Account ▸** (and, on a
+session that runs on a key, its **Model** rows) · **Move to ▸** (your
+computers · A folder… · **Another project…**) · **Keep open** (a worker that
+closes by itself) · **Add to Favorites** (✓ *In Favorites* once it is one) ·
+Hide · Reset · **Workers ▸** or *Team · 3 workers ▸* (… · **Start a worker
+from here…**: a session forked from this one, in its project, on a branch
+from its work, running its agent) · **Project setup ▸** (Setup log · Run the
+setup again) · **More ▸** (everything else: Open on the canvas, Duplicate,
+Open in your editor, Move out of its group…) · **Close session…**.
+
+On a session someone else is on, the head shows **Watching ▾ · Take
+control** (or **Driving ▾** while you hold the keyboard): Take control is one
+click; the chip's menu also lets go, follows a guest who is on the session,
+and opens the chat. **Your last prompt** stays pinned above the terminal,
+one line, its ❯ showing the whole prompt (scrolled back, it follows the
+prompt of the part you are reading); Customize › Tile head › Lines switches
+it off. The bottom bar's branch item says **· 3 behind** when origin has
+commits the session lacks, and its menu adds **Sync** (rebase on origin,
+then push; never a force-push) and, at the PR, **Fix checks**, **Resolve
+comments** and **Watch the PR**.
+
 Under the header, the **status line** (28 px, `components/grid/PaneStatus.tsx`,
 words from `lib/tileState.ts`) says what is happening in one plain sentence,
 after the state icon: *Wants to run: uv add redis*, *Paused before Push, as you
@@ -2240,8 +2269,8 @@ that headline came from, as typed.
   checklist** and **Open PR anyway** (`withVerifyVerdict`, lib/stage.ts). When a checklist
   exists, its verdict chip (*✓ Verified*, *✗ Failed*, *3/5 checked*) sits beside
   the PR chip and opens it in one click.
-- **⋯ → Run PR review** (Ship, right after **Verify**; also on the row's ⋮
-  menu) runs your team's saved PR review route on the session's PR — see
+- **⋯ → Git ▸ Have an agent review the PR** (on the row's ⋯ in Ship,
+  right after **Verify**) runs your team's saved PR review route on the session's PR — see
   [Run PR review](#run-pr-review). Offered when the session has a PR and isn't
   paused, even while its agent is working.
 - **An agent that isn't installed, or isn't signed in.** When the session's
@@ -2521,7 +2550,8 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   window** (`Ctrl+K H`; the session keeps running) · **Setup log** once
   the worktree has been prepared (the tail of `.mindflock_setup.log`: pin
   files carried, each dependency step cloned or installed, and why it
-  stopped) · **Re-run worktree setup** after a failed one · **Copy folder path** · on a pane's ⋯ only, **Customize
+  stopped) · **Run the setup again** after a failed one (both under **Project
+  setup ▸** on the tile's ⋯) · **Copy folder path** · on a pane's ⋯ only, **Customize
   header…** (Customize opened on its Pane header page)
 - then the two ways to leave a session: **✕ Close** and **Delete…**.
 
@@ -6962,8 +6992,8 @@ Customize → Pane header, after Map). It shows once the session has a diagram
 worth drawing — a flight in the air, workers, a parent, or an armed
 fast-track (`hasSessionDiagram`) — with a gold **!** badge while the flight is
 perched on you or halted; the session ⋯ menu's **Fly a flyway…** opens it on
-any session (and **Show in the Overview** switches to the Overview on this session's
-line alone).
+any session (and **Open on the canvas**, in More ▸, switches to the canvas on
+this session's line alone).
 It draws the session diagram full width (the perch where the flight is opens
 wide, with its checklist and Done / Skip) with the bird on the box it is at,
 the flight's name, progress and ⋯ above it — and **Open in the Overview** at the
@@ -7143,7 +7173,7 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
   (Back is for leaving a surface, not undoing a toggle); a dialog opened over
   the Overview closes back onto `#sky`. Old `#flights/sky/<title>` and
   `#flights/board` links open the view and are rewritten to `#sky…`.
-- **Show in the Overview** (the session ⋯ menu, the pane's Flight tab **Open in
+- **Open on the canvas** (the session ⋯ menu's More ▸; the pane's Flight tab **Open in
   the Overview**): the Overview on that session's line alone. A line's ⋯ **Open in
   Terminals** goes back with it focused.
 

@@ -15,7 +15,10 @@ import { useInstances } from "../../../../state/queries";
 import { useBarQuery } from "../../../../state/bars";
 import { copyText } from "../../../../lib/clipboard";
 import { toast } from "../../../../lib/toast";
-import { ideSession } from "../../../../lib/sessionActions";
+import { ideSession, rebaseRemoteAndPush } from "../../../../lib/sessionActions";
+import { errMsg } from "../../../../lib/format";
+import { fixChecks, resolveComments, setPrWatch, type PrChecksDoc } from "../../../../lib/prChecks";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { portHref, portTitle } from "../../../../lib/sessionPorts";
 import { openFlightTab } from "../../../flights/FlightStrip";
 import type { MenuEntry } from "../../../ui/Menu";
@@ -53,12 +56,42 @@ async function copy(text: string, what: string) {
   toast((await copyText(text)) ? what + " copied" : "Couldn't copy " + what.toLowerCase());
 }
 
+/** "3 behind": commits on origin/<branch> this session doesn't have yet
+ * (SPEC §12.2 P3; 0.24 said "↓3 behind" on the tile head). "" when none. */
+export function behindText(behind: number | null | undefined): string {
+  const n = Number(behind) || 0;
+  return n > 0 ? n + " behind" : "";
+}
+
+/** What the branch menu knows beyond the row: the PR's checks as the pane's
+ * checks strip last read them (`pr-checks`, shared cache), for Resolve
+ * comments and Watch the PR. */
+export interface BranchMenuExtra {
+  doc?: PrChecksDoc | null;
+  /** After a PR action, so the checks strip and this menu read again. */
+  onChanged?: (doc?: PrChecksDoc) => void;
+}
+
 /** The branch menu (SPEC §5.5): Copy branch name · Open in your editor ·
- * Open on GitHub · Open the PR · View checks · Copy link. */
-export function branchMenu(inst: Pick<Instance, "title" | "branch" | "pr_url" | "pr_merged" | "merge_state" | "peer_share">): MenuEntry[] {
+ * Open on GitHub · Sync (only when it is behind, P3) · Open the PR · View
+ * checks · Fix checks · Resolve comments · Watch the PR (P19: the 0.24 checks
+ * strip's three, each only when it applies) · Copy link. */
+export function branchMenu(
+  inst: Pick<Instance, "title" | "branch" | "pr_url" | "pr_merged" | "merge_state" | "peer_share" | "behind">,
+  extra: BranchMenuExtra = {},
+): MenuEntry[] {
   const pr = prFacts(inst);
   const onGitHub = branchUrl(inst.branch, inst.merge_state?.url || inst.pr_url);
   const noPr = "no PR yet";
+  const behind = behindText(inst.behind);
+  const title = inst.title;
+  const doc = extra.doc;
+  const live = !!pr && !inst.pr_merged && !inst.peer_share;
+  const failed = live && (inst.merge_state?.checks === "failed" || (doc?.checks || []).some((c) => c.state === "failed"));
+  const unresolved = live ? doc?.comments?.unresolved || 0 : 0;
+  const watching = !!doc?.watch && doc.watch.mode !== "off";
+  const said = (what: string, n: number, one: string, held?: boolean) =>
+    toast(what + ": " + n + " " + one + (n === 1 ? "" : "s") + (held ? " queued, its queue is paused" : " sent when its turn ends"));
   return [
     { id: "copy-branch", label: "Copy branch name", icon: "copy", onSelect: () => void copy(inst.branch, "Branch name") },
     {
@@ -69,9 +102,61 @@ export function branchMenu(inst: Pick<Instance, "title" | "branch" | "pr_url" | 
       onSelect: () => void ideSession(inst.title),
     },
     { id: "github", label: "Open on GitHub", icon: "external", disabled: onGitHub ? undefined : noPr, onSelect: () => openUrl(onGitHub) },
+    ...(behind && !inst.peer_share
+      ? [
+          {
+            id: "sync",
+            label: "Sync",
+            icon: "push" as const,
+            detail: behind,
+            sub: "Puts its commits on top of origin/" + inst.branch + ", then pushes. Never a force-push",
+            onSelect: () => void rebaseRemoteAndPush(title, "origin"),
+          },
+        ]
+      : []),
     { kind: "group" },
     { id: "pr", label: "Open the PR", icon: "pr", disabled: pr ? undefined : noPr, onSelect: () => pr && openUrl(pr.url) },
     { id: "checks", label: "View checks", icon: "ci", disabled: pr ? undefined : noPr, onSelect: () => pr && openUrl(pr.url + "/checks") },
+    ...(failed
+      ? [
+          {
+            id: "fix-checks",
+            label: "Fix checks",
+            sub: "The agent gets the failed checks and the end of each log, delivered when its turn ends",
+            onSelect: () =>
+              void fixChecks(title)
+                .then((r) => said("Fix checks", r.checks, "failed check", r.held))
+                .catch((err) => toast("Fix checks: " + errMsg(err))),
+          },
+        ]
+      : []),
+    ...(unresolved > 0
+      ? [
+          {
+            id: "resolve-comments",
+            label: "Resolve comments",
+            detail: unresolved + (unresolved === 1 ? " thread" : " threads"),
+            onSelect: () =>
+              void resolveComments(title)
+                .then((r) => said("Resolve comments", r.threads, "thread", r.held))
+                .catch((err) => toast("Resolve comments: " + errMsg(err))),
+          },
+        ]
+      : []),
+    ...(live
+      ? [
+          {
+            id: "watch-pr",
+            label: "Watch the PR",
+            checked: watching,
+            sub: "The agent hears when CI finishes, the PR conflicts, merges or gets a review, between its turns",
+            onSelect: () =>
+              void setPrWatch(title, watching ? "off" : "standing")
+                .then(() => extra.onChanged?.())
+                .catch((err) => toast("Watch the PR: " + errMsg(err))),
+          },
+        ]
+      : []),
     {
       id: "copy-link",
       label: "Copy link",
@@ -82,13 +167,28 @@ export function branchMenu(inst: Pick<Instance, "title" | "branch" | "pr_url" | 
   ];
 }
 
+/** The PR's checks as the pane's checks strip last read them: never a fetch
+ * of its own (the strip polls while the session is at its PR). */
+function useCachedChecks(inst: Instance | undefined): { doc: PrChecksDoc | null; refresh: () => void } {
+  const qc = useQueryClient();
+  const title = inst?.title || "";
+  const key = ["pr-checks", title, String(inst?.merge_state?.checks || "")];
+  const q = useQuery<PrChecksDoc>({ queryKey: key, queryFn: () => Promise.reject(new Error("not fetched here")), enabled: false });
+  return { doc: q.data ?? null, refresh: () => void qc.invalidateQueries({ queryKey: ["pr-checks", title] }) };
+}
+
 export function BranchItem({ ctx, folded }: BarItemProps) {
   const inst = useFocusedRow(ctx.session);
+  const checks = useCachedChecks(inst);
   if (!inst || !inst.branch || inst.general) return null;
   const pr = folded ? null : prFacts(inst);
+  const behind = folded ? "" : behindText(inst.behind);
+  // "3 behind": origin/<branch> has commits it lacks; Sync is in the menu.
+  const tip = (behindText(inst.behind) ? behindText(inst.behind) + " origin/" + inst.branch + ", Sync is in the menu. " : "") + branchTitle(inst.branch, prFacts(inst));
   return (
-    <BarButton label={branchTitle(inst.branch, prFacts(inst))} icon="branch" mono menu={branchMenu(inst)} menuLabel="Branch">
+    <BarButton label={tip} icon="branch" mono menu={branchMenu(inst, { doc: checks.doc, onChanged: checks.refresh })} menuLabel="Branch">
       {inst.branch}
+      {behind && " \u00b7 " + behind}
       {pr && (
         <>
           {" · PR #" + pr.number}

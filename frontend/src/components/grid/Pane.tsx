@@ -62,7 +62,7 @@ import { accountRows, swapLabel } from "../../lib/accountRows";
 import { agentName } from "../../lib/agentNames";
 import { controlFlight } from "../../lib/flightsApi";
 import { openSettings } from "../../lib/openSettings";
-import { withVerifyItem } from "../sidebar/verifyMenu";
+import { canStartWorker, openStartWorker, useModelChoices, withTileVerify } from "./TileMenuExtras";
 import { withPrReviewItem } from "../sidebar/prReviewMenu";
 import { PaneVerifyStrip } from "./PaneVerifyStrip";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
@@ -89,6 +89,7 @@ import {
   diffTab,
   headerItems,
   tileMenuEntries,
+  promptLineShown,
   type PaneButtonId,
   type PaneTabId,
   TAB_ICON,
@@ -560,7 +561,12 @@ function PaneImpl({
   // backend's activity classifier would have to rebaseline anyway). The bar's
   // own text is ellipsized to one line, so changing it can't change the height
   // either.
-  const hasPin = !!ghost;
+  // At live, the session's latest prompt stays pinned too (SPEC §12.2 P15,
+  // Customize › Tile head › Your last prompt, on by default): 0.24 kept it
+  // in its purpose line; 1.0's status line says what it does instead.
+  const promptLineOn = promptLineShown(useUi((s) => s.paneHeader));
+  const livePin = !ghost && !!task && promptLineOn;
+  const hasPin = !!ghost || livePin;
   useEffect(() => {
     fitSoon();
   }, [hasPin, fitSoon]);
@@ -752,6 +758,8 @@ function PaneImpl({
   const calm = useCalm();
   const paneHeader = useUi((s) => s.paneHeader);
   const { data: authProfiles } = useAuthProfiles();
+  // ⋯ › Account ▸ › Model, on a session that runs on a key (P5).
+  const modelChoices = useModelChoices(inst, authProfiles?.profiles || []);
   // An agent that isn't installed (the terminal says `claude: not found`) or
   // isn't signed in (it sits at its first-run questions): the pane says what
   // that means and where the fix is.
@@ -1002,10 +1010,11 @@ function PaneImpl({
   // SHIP carries Verify's verdict beside Open PR, and asks first on a
   // failed checklist (lib/stage.ts withVerifyVerdict).
   // Verify (the session's own agent checking its work) sits beside it, and
-  // Run PR review (the team's review route on its PR) after that.
+  // "Have an agent review the PR" (the team's review route) after that;
+  // the tile gathers the Verify rows under ⋯ › Verify ▸ (./TileMenuExtras).
   const menu = () =>
     withPrReviewItem(
-      withVerifyItem(
+      withTileVerify(
         withVerifyVerdict(
           sessionMenu(inst, menuCtx, {
             visibleTabs,
@@ -1066,9 +1075,11 @@ function PaneImpl({
       accounts,
       onAccount: swapAccount,
       onAccountSettings: () => openSettings("accounts"),
+      models: modelChoices,
       reset: rs && !rs.disabled ? { title: rs.title, run: () => void rs.run() } : null,
       behind: inst.behind || 0,
       workers: flockShown ? workersModes(inst, menuCtx) : [],
+      onStartWorker: flockShown && canStartWorker(inst) ? () => openStartWorker(inst) : null,
       team: teamShown
         ? {
             count: family.children.length,
@@ -1467,17 +1478,17 @@ function PaneImpl({
           className={"pane-term agent-term" + (tab !== "agent" ? " hidden" : "")}
           ref={adopt("agent")}
         >
-          {/* Pinned prompt, while the TUI is scrolled back: the prompt of
-              the section you are reading (the ghost), mirrored over the TUI's
-              own pinned row. At live the header's purpose line says what the
-              session is doing, so there is no pin. One line by default;
+          {/* Pinned prompt: at live, the session's latest prompt (P15; a
+              Tile head line, on by default); while the TUI is scrolled back,
+              the prompt of the section you are reading (the ghost), mirrored
+              over the TUI's own pinned row. One line by default;
               clicking the arrow — and only the arrow, no hover — drops the
               whole prompt OVER the terminal, capped at a few lines with its own
               scrollbar. Over, not in flow: expanding must not shove the output
               you are reading. Rendered before the terminal container adopt()
               appends, so it sits above the terminal in the flex column. */}
-          {ghost ? (
-            <div className={"prompt-pin" + (pinOpen ? " pin-open" : "")}>
+          {hasPin ? (
+            <div className={"prompt-pin" + (pinOpen ? " pin-open" : "") + (ghost ? "" : " pin-live")}>
               <button
                 type="button"
                 className="prompt-pin-mark"
@@ -1504,7 +1515,7 @@ function PaneImpl({
               {/* While the TUI's own pinned row is being mirrored above, hide
                   the duplicate: a strip of terminal background over the top
                   row (desktop only by construction — mobile has no bar). */}
-              <div className="ghost-row-mask" aria-hidden="true" />
+              {ghost ? <div className="ghost-row-mask" aria-hidden="true" /> : null}
             </div>
           ) : null}
           <TermCover title={title} kind="agent" state={wsState} booted={booted} wait={inst.waiting_for_memory} />
