@@ -468,6 +468,19 @@ class PhoneClient:
         self.dropped, self.keys = True, None
         self.owed_tell, self.unregister_owed = None, False
 
+    async def retire(self) -> None:
+        """A newer pairing with the same computer replaced this one: ask the
+        relay once to delete its registration, so nothing more is pushed to
+        it, then drop it whatever the answer. Not kept owed: a relay that
+        cannot be reached now forgets it 30 days after its last use. Never
+        raises for a failed call."""
+        try:
+            await self._call("/v1/unregister", {})
+        except Exception:
+            pass
+        finally:
+            self.drop()
+
     def signed_out(self) -> None:
         """The computer answered this phone with ``"signed_out": true``: it
         signed this pairing out (§2.8) and sent the unregister itself."""
@@ -600,17 +613,17 @@ class PhoneClient:
         return status
 
 
-def phone_paired(
+async def phone_paired(
     pairings: Dict[str, PhoneClient], fingerprint: str, new: PhoneClient
 ) -> Optional[PhoneClient]:
     """The phone's side of a pairing that completed, in any row of CONTRACT.md
     §2.7 that pairs (§2.9): one pairing per computer, keyed by the computer's
     identity fingerprint. A pairing the phone already holds for that computer
-    is dropped: its keys, token and anything it owed are deleted and it never
-    registers again. Returns the dropped pairing, or None."""
+    is retired: one last unregister, then its keys, token and anything it owed
+    are deleted and it never registers again. Returns that pairing, or None."""
     old = pairings.get(fingerprint)
     pairings[fingerprint] = new
     if old is None or old is new:
         return None
-    old.drop()
+    await old.retire()
     return old

@@ -452,8 +452,7 @@ def phone_request(
 def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerPairing:
     """The computer's side of every row of CONTRACT.md §2.7's table, in order.
 
-    1. No push secret for this code (typed code; or the QR screen closed or
-       its code expired): no key. A request with no push field gets an answer
+    1. No push secret for this code (typed code, or its ticket expired): no key. A request with no push field gets an answer
        with no push field; one with push fields gets the ``NO_PUSH`` answer,
        so the phone, which scanned a QR, says "pair again" and never "update".
     2. A request with no push field at all (a page or app without

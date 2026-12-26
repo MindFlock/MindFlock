@@ -103,9 +103,10 @@ name what last changed in version 1.
     computer, on any difference from the value last acted on (§6.4,
     `PhoneClient.heard_switch`). Keep one phone uid in the Keychain and send it,
     as `phone_uid`, in every pair request; keep one pairing per computer
-    fingerprint, and drop the old one (keys, token, anything owed; never
-    registered again) on a new pairing with that computer or on an answer
-    `"signed_out": true` (§2.8, §2.9, `client.phone_paired`,
+    fingerprint: on a new pairing with that computer, call unregister once with
+    the old token, then delete the old pairing (keys, token, anything owed; never
+    registered again); on an answer `"signed_out": true`, delete it without the
+    call, which the computer made (§2.8, §2.9, `client.phone_paired`,
     `PhoneClient.signed_out`); at a launch with no app-group state, delete every push key
     and pairing left in the Keychain but keep the id (§2.9,
     `e2e.phone_first_launch`).
@@ -334,7 +335,7 @@ The relay is never part of pairing and never sees an answer.
    | # | Case | The computer | The phone | Told to the person |
    |---|---|---|---|---|
    | 1 | Pairing by typed code or link (no push secret on either end) | makes no key; answers with no push field (a request with push fields but no secret is row 2) | sent no push field and made no key; ignores any push field in the answer, **before** the version | nothing about versions (no "update the older one") |
-   | 2 | The phone scanned a QR but the computer holds no secret for the code (the screen closed or the code expired) | makes no key; answers **no push** | pairs without push; deletes its key pair and the secret | phone: "Notifications were not set up for this computer. Pair again from the QR code on the computer to get them." |
+   | 2 | The phone scanned a QR but the computer holds no secret for the code (its ticket expired) | makes no key; answers **no push** | pairs without push; deletes its key pair and the secret | phone: "Notifications were not set up for this computer. Pair again from the QR code on the computer to get them." |
    | 3 | The request carries no push field (a page or app without notifications) | makes no key; answers with no push field | — | nothing |
    | 4 | Only the computer sees another version (the request's `push_contract` missing or not `3`; with a version 3 phone, someone changed it on the way) | makes no key; answers **no push** | its own version matches, so it reads the no-push form: pairs without push, deletes its key pair and the secret | computer: the version message; phone: "not set up, pair again" (row 2's words) |
    | 5 | Only the phone sees another version (the answer's `push_contract` missing or not `3`, while the computer made a key) | made a key | pairs without push; deletes its key pair and the secret; **must** tell the computer "no push" for this pairing through the computer's own API (T-153), kept owed in the app group until the computer has it | phone: the version message; computer, when told: the version message |
@@ -398,12 +399,14 @@ The relay is never part of pairing and never sees an answer.
    - **The phone** keeps one pairing per computer, known by the computer's
      identity fingerprint. When it completes a new pairing (in any row that
      pairs) with a computer whose fingerprint it already has a pairing for, it
-     **must** drop the old one: delete its keys and token and any word or
-     unregister it still owes, and never register it again (reference:
-     `client.phone_paired`, `PhoneClient.drop`). In row 9 the computer sends the
-     old pairing's unregister; in the other rows the old registration stays at
-     the relay until the person signs the old pairing out on the computer
-     (§2.8), or 30 days after its last use.
+     **must** retire the old one: call `/v1/unregister` **once** with its old token,
+     then, whatever the answer or with none, delete its keys and token and any word
+     or unregister it still owes, and never register it again (reference:
+     `client.phone_paired`, `PhoneClient.retire`). Without that call, in every row
+     but 9, the computer could go on pushing notes this phone can no longer open.
+     In row 9 the computer sends the same call; the second one changes nothing. If
+     the phone's call fails, the old registration goes when the person signs the
+     old pairing out on the computer (§2.8), or 30 days after its last use.
    - **The phone, at a launch that finds no app-group state** (a new install, or a
      reinstall: iOS keeps Keychain items and deletes the app group), deletes every
      push key pair and pairing left in the Keychain and starts with no pairing,

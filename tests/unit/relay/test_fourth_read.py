@@ -422,11 +422,14 @@ async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_toke
     assert await old.register(DEVICE) == 200  # a word owed
     old.unregister_owed = False
     pairings = {}
-    assert phone_paired(pairings, "f" * 32, old) is None
+    assert await phone_paired(pairings, "f" * 32, old) is None
     new = PhoneClient(BASE, new_keys[1], Recorder(app))
-    assert phone_paired(pairings, "f" * 32, new) is old  # the same computer
+    assert await phone_paired(pairings, "f" * 32, new) is old  # the same computer
     assert old.dropped and old.keys is None
     assert (old.owed_tell, old.unregister_owed) == (None, False)
+    # One last unregister with the old token: nothing more is pushed to it.
+    assert recorder.requests[-1][0].endswith("/v1/unregister")
+    assert row(app, old_keys) is None
     before = len(recorder.requests)
     await old.launch(DEVICE)  # registers nothing, tells nothing
     assert await old.register(DEVICE) == 0
@@ -437,7 +440,27 @@ async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_toke
     await new.launch(DEVICE)
     assert pairings == {"f" * 32: new}
     other = PhoneClient(BASE, pair()[1], Recorder(app))
-    assert phone_paired(pairings, "e" * 32, other) is None  # another computer
+    assert await phone_paired(pairings, "e" * 32, other) is None  # another computer
+
+
+@pytest.mark.parametrize("answer", ["none", 503])
+async def test_f6_a_failed_last_unregister_still_drops_the_old_pairing(answer):
+    calls = []
+
+    async def post(url, headers, body):
+        calls.append(url)
+        if answer == "none":
+            raise OSError("the relay cannot be reached")
+        return answer, {}, b"{}"
+
+    old = PhoneClient(BASE, pair()[1], post)
+    pairings = {"f" * 32: old}
+    new = PhoneClient(BASE, pair()[1], post)
+    assert await phone_paired(pairings, "f" * 32, new) is old
+    assert len(calls) == 1 and old.dropped and old.keys is None
+    assert not old.unregister_owed and pairings == {"f" * 32: new}
+    await old.launch(DEVICE)
+    assert len(calls) == 1  # asked once, never again
 
 
 async def test_f6_signed_out_drops_the_pairing(apple, store, keys):
