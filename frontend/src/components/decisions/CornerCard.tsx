@@ -369,7 +369,7 @@ export function CornerCard() {
         </p>
       )}
       <div className="corner-foot">
-        <span>{armed ? armedFoot(card) : CORNER_FOOT}</span>
+        <span title={armed ? armedFoot(card) : CORNER_FOOT}>{armed ? armedFoot(card) : CORNER_FOOT}</span>
         {more && (
           <button type="button" className={btnClass("quiet", "sm") + " corner-more"} onClick={() => useUi.getState().openDecisions({})}>
             {more}
