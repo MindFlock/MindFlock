@@ -7957,6 +7957,15 @@ logic needs expanding out." Building a chain on a session is not running it.
   keep starting at once). The Overview passes `"prompt"` when you build a chain by
   hand (a stop added to a session with no flight, a stops-only chain wired
   onto a session).
+- **`"picked"`** (1.0, T-184; a body value, never stored): a saved route a
+  person PICKED for a session — the Canvas, a tile's switch popover, the
+  selection bar, and `POST /api/flights/switch` for a saved route. The
+  server decides (`flights.picked_start_on`): `"now"`, it starts at once
+  (SPEC §7.2, OD-25/90: no second Run press), or `"run"`, built ready for
+  ▶ Run, while Settings › Experimental **Picked routes wait for Run**
+  (`ui.experimental.items["wait-run"]`) is on — the 0.x two-step. Stops
+  built by hand and a stops-only chain moved onto a session still wait for
+  ▶ Run as before; a flight already stored ready keeps its own `start_on`.
 
 ### Taking off
 - **▶ Run**: `POST /api/flights/{id}/run` (ready → `running` at cursor 0, its

@@ -74,7 +74,8 @@ describe("the rows", () => {
     expect(RB.stoppedToast({ group: "route", name: "Ship it", title: "api-auth" })).toBe("Took api-auth off Ship it. Its work and branch stay");
     expect(RB.stoppedToast({ group: "working", name: "worker-1", title: "worker-1" })).toBe("worker-1 pauses at the end of its turn");
     expect(RB.stoppedToast({ group: "starts", name: "Nightly deps", title: "" })).toBe("Nightly deps stops starting work. It is kept as it is");
-    expect(RB.stoppedWord({ group: "starts", what: "x" })).toBe("Stopped");
+    expect(RB.stoppedWord({ group: "starts", what: "Every day at 03:00 · starts a new session" })).toBe("Stopped · Every day at 03:00 · starts a new session");
+    expect(RB.stoppedWord({ group: "starts", what: "" })).toBe("Stopped");
   });
 
   it("a route row finds its session's RunningList row, on the same computer", () => {

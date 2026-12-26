@@ -2742,7 +2742,8 @@ def route_next(flight: dict) -> Tuple[str, bool]:
     if state == "paused":
         return "paused by you", False
     if state == "halted":
-        return "stopped on a stop that failed: it waits for you", False
+        # The failed stop's card is on the row: this line only says who's next.
+        return "waits for you", False
     steps = _fl.own_steps(flight)
     states = flight.get("step_states") or {}
     cur = int(flight.get("cursor") or 0)

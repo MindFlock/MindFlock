@@ -109,7 +109,8 @@ export function stoppedWord(r: Pick<UnattendedRow, "group" | "what">): string {
   if (r.group === "working") return r.what || stateWord("paused");
   if (r.group === "helpers") return "Closed";
   if (r.group === "route") return r.what || "Taken off its route";
-  return "Stopped";
+  // When and what it would run stay as they were: say so beside "Stopped".
+  return r.what ? "Stopped · " + r.what : "Stopped";
 }
 
 /** The toast after a stop. */
