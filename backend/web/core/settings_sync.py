@@ -243,6 +243,8 @@ LOCAL: Dict[str, Tuple[str, ...]] = {
     "general": (
         # THIS machine's saved terminal output (core.scrollback_store).
         "save_scrollback",
+        # What THIS machine has installed to run sessions in (muxchoice).
+        "multiplexer",
         # Whether THIS machine is held awake (core.keep_awake).
         "keep_awake",
         "auth_token",

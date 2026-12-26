@@ -45,6 +45,7 @@ from abc import ABC, abstractmethod
 from typing import Optional, Tuple
 
 from backend import cmd as cmd_pkg
+from backend import muxchoice
 
 _IS_WINDOWS = os.name == "nt"
 
@@ -171,8 +172,8 @@ class Pty(PtyFactory):
     """
 
     def start(self, cmd: cmd_pkg.Cmd) -> Tuple[Optional[PtyFile], Optional[Exception]]:
-        if _IS_WINDOWS:
-            return _start_windows(cmd)
+        if _IS_WINDOWS or (muxchoice.herdr() and cmd.args[:1] == ["tmux"]):
+            return _start_hosted(cmd)
         try:
             from backend.session import mux
 
@@ -222,10 +223,11 @@ def _attach_target(args) -> Optional[str]:
     return None
 
 
-def _start_windows(
+def _start_hosted(
     cmd: cmd_pkg.Cmd,
 ) -> Tuple[Optional[PtyFile], Optional[Exception]]:
-    """Native Windows has no POSIX PTY and no tmux: a ``tmux attach-session``
+    """Native Windows has no POSIX PTY and no tmux, and herdr mode has no
+    tmux: a ``tmux attach-session``
     becomes a session-host client (:func:`backend.session.mux.attach`), any
     other tmux command (``new-session -d …``) runs to completion through
     :func:`backend.session.mux.run`."""
@@ -240,7 +242,8 @@ def _start_windows(
     try:
         target = _attach_target(args)
         if target is not None:
-            return PtyFile(mux.attach(target, readonly="-r" in args)), None
+            kw = {"ignore_size": True} if "ignore-size" in args else {}
+            return PtyFile(mux.attach(target, readonly="-r" in args, **kw)), None
         res = mux.run(args, cwd=cmd.dir, capture_output=True)
     except Exception as e:  # noqa: BLE001 - mirror Go error return
         return None, e

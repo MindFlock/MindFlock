@@ -55,6 +55,7 @@ import threading
 from dataclasses import dataclass
 from typing import Optional
 
+from backend import muxchoice
 from backend import osflags
 from backend.fsutil import atomic_write_json
 
@@ -223,11 +224,19 @@ _CODEX_WINDOWS_ENV_VARS = (
 )
 
 
+#: With herdr: where the session host's rendezvous file and herdr's socket are,
+#: when they are not in their usual places.
+_CODEX_HERDR_ENV_VARS = ("MINDFLOCK_HOME", "XDG_CONFIG_HOME", "HERDR_SOCKET_PATH")
+
+
 def codex_env_vars() -> tuple:
     """The names Codex forwards to the MCP server (``env_vars``): the identity
-    and token vars, plus :data:`_CODEX_WINDOWS_ENV_VARS` on native Windows."""
+    and token vars, plus :data:`_CODEX_WINDOWS_ENV_VARS` on native Windows and
+    :data:`_CODEX_HERDR_ENV_VARS` with herdr."""
     if osflags.IS_WINDOWS:
         return _CODEX_ENV_VARS + _CODEX_WINDOWS_ENV_VARS
+    if muxchoice.herdr():
+        return _CODEX_ENV_VARS + _CODEX_HERDR_ENV_VARS
     return _CODEX_ENV_VARS
 
 

@@ -15,6 +15,9 @@ os.environ.setdefault("MINDFLOCK_VOICE_WARM", "0")
 # backend.providers.agent_limits turn them back on with fakes.
 os.environ.setdefault("MINDFLOCK_AGENT_SCOPE", "0")
 os.environ.setdefault("MINDFLOCK_GITNEXUS_GATE", "0")
+# Sessions run in tmux whatever this machine's own setting says (a herdr test
+# sets it for itself).
+os.environ["MINDFLOCK_MULTIPLEXER"] = "tmux"
 # No heavy-job gate config written by a launch, and no hook rewriting a
 # command (backend.providers.agent_limits / _tool_hook_src): the tests of the
 # gate turn it back on with a tmp run dir.

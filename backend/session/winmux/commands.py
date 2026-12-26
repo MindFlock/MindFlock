@@ -380,7 +380,7 @@ def lookup_for(
         if name == "version":
             return proto.VERSION
         if name == "socket_path":
-            return proto.socket_label(ns.name)
+            return host.socket_label(ns)
         if name == "start_time":
             return str(int(host.started))
         if name == "server_sessions":
@@ -586,10 +586,12 @@ def cmd_select_pane(ctx: "Ctx", a: Args) -> None:
     s, pane = find_pane(ctx, a.get("t"))
     if a.has("T"):
         pane.term.title = a.get("T") or ""
+    else:
+        ctx.host.focus(s)
 
 
 def cmd_select_window(ctx: "Ctx", a: Args) -> None:
-    find_session(ctx, a.get("t"))
+    ctx.host.focus(find_session(ctx, a.get("t")))
 
 
 def cmd_refresh_client(ctx: "Ctx", a: Args) -> None:
@@ -753,7 +755,7 @@ def cmd_capture_pane(ctx: "Ctx", a: Args) -> None:
 
 def cmd_clear_history(ctx: "Ctx", a: Args) -> None:
     _, pane = find_pane(ctx, a.get("t"))
-    pane.term.screen.history.clear()
+    pane.term.clear_history()
 
 
 def cmd_send_keys(ctx: "Ctx", a: Args) -> None:

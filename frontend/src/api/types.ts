@@ -1170,6 +1170,9 @@ export interface Config {
   caps: Caps;
   home: string;
   ide_name: string;
+  /** What sessions run in: "tmux", "herdr", or "winmux" (native Windows).
+   * Absent on an older server (= not herdr). */
+  multiplexer?: string;
   onboarded: boolean;
   auth_mode: string;
   auth_enabled: boolean;

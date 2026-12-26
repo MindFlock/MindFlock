@@ -573,7 +573,8 @@ def _outside_clients(name: str) -> int:
     except Exception:  # noqa: BLE001
         return 1
     me = os.getpid()
-    return sum(1 for pid in pids if _ppid(pid) != me)
+    # (a session-host client runs inside this process: its pid is ours)
+    return sum(1 for pid in pids if pid != me and _ppid(pid) != me)
 
 
 def _child_pending(r: dict) -> bool:

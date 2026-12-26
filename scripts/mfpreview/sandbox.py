@@ -538,6 +538,7 @@ class Sandbox:
                 "XDG_STATE_HOME": str(self.home / ".local" / "state"),
                 "XDG_CACHE_HOME": str(self.home / ".cache"),
                 "TMUX_TMPDIR": str(self.tmux_socket.parent),
+                "MINDFLOCK_MULTIPLEXER": "tmux",
                 "MINDFLOCK_HOME": str(self.mf_home),
                 "MINDFLOCK_SETTINGS_FILE": str(self.settings_path),
                 "MINDFLOCK_ASSISTANT_DIR": str(self.home / ".mindflock-assistant"),

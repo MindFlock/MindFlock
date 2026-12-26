@@ -1124,6 +1124,7 @@ how to turn it off:
 | `MINDFLOCK_AUTO_CLOSE` | on | `0` starts the server without the auto-close sweep ([mcp.md](mcp.md#finished-workers-close-themselves)) — no finished worker is closed by itself, whatever `general.auto_close_children` says (sandboxed or scratch servers) |
 | `MINDFLOCK_MODEL_DOWNSHIFT` | on | `0` starts the server without the model-downshift sweep ([session-engine.md](session-engine.md#one-model-runs-out)) — no session is switched to another model by itself, whatever `general.model_downshift` says (sandboxed or scratch servers) |
 | `MINDFLOCK_SLEEP` | on | `0` starts the server without the sleep sweep ([session-engine.md](session-engine.md#sleeping-agents)) — no idle agent is put to sleep, whatever `general.sleep_idle_minutes` says (sandboxed or scratch servers). Sleepers already recorded still wake normally |
+| `MINDFLOCK_MULTIPLEXER` | the setting | `auto` \| `tmux` \| `herdr`: what sessions run in on Linux and macOS; wins over `general.multiplexer` ([herdr.md](herdr.md)) |
 | `MINDFLOCK_SCROLLBACK` | on | `0` stops saving agent panes' scrollback to `~/.mindflock/scrollback/` and replaying it into a revived pane; `1` forces it on — whatever `general.save_scrollback` says |
 | `MINDFLOCK_KEEP_AWAKE` | off | `off` / `auto` / `on`: the server's sleep lock while agents work ([above](#web-exposed-settings) `general.keep_awake`), whatever the setting says |
 | `MINDFLOCK_SERVICE` | unset | Set to `1` by the login service (`mindflock serve service install`): the server prints the redacted phone banner (no token, no QR) to stdout, which is the journal there |
@@ -1541,6 +1542,11 @@ Settable from the UI settings dialog (⚙) and persisted server-side:
   only when it changed; a file is capped at 512 KB. Settings → General →
   Cost, restarts, memory and sleep → **Keep each agent's earlier output after a
   restart**. Per device (never synced). `MINDFLOCK_SCROLLBACK` wins.
+- **Run sessions in** (`general.multiplexer`: `auto` | `tmux` | `herdr`;
+  unset = **auto**, tmux if it is installed, otherwise herdr): what sessions
+  run in on Linux and macOS ([herdr.md](herdr.md)). Read when MindFlock starts;
+  running sessions are not moved. Per device (never synced).
+  `MINDFLOCK_MULTIPLEXER` wins.
 - **Keep the machine awake** (`general.keep_awake`: `off` | `auto` | `on`;
   unset = **off**): `auto` holds a sleep lock while any local session is
   working, released 90 s after the last working turn; `on` holds it while the

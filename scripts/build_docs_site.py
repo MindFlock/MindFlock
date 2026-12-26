@@ -95,6 +95,7 @@ SUMMARIES: Dict[str, str] = {
     "flights-reopen.md": "Design notes: what happens to a session's route when the session is closed and reopened.",
     "flights.md": "Routes: the stops a piece of work goes through until it is merged; using them, saved routes, and the contract the code is built on.",
     "followups.md": "Follow-ups: something you changed plus the question you need answered about it later, checked on a schedule.",
+    "herdr.md": "Running sessions in herdr instead of tmux on Linux and macOS: the setting, what differs, how it works.",
     "ingestion-pipeline.md": "The ticket and PR intake pipeline: polling the trackers, filters, dedup state, provisioning, the test-cache refresher.",
     "mcp.md": "The MindFlock MCP server: 49 tools that let agents list, read, message and spawn other sessions, with scopes and a worked example.",
     "peer-link.md": "Peer links: pair-coding with another MindFlock user through a one-time code and a sandboxed shared folder.",

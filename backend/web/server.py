@@ -858,6 +858,14 @@ async def lifespan(app: FastAPI):
         await asyncio.to_thread(pathenv.ensure_enriched)
     except Exception:  # noqa: BLE001 — PATH repair must never block startup
         pass
+    # With herdr: a session host an older MindFlock started hands its sessions
+    # to one running this code. Before anything talks to a session.
+    try:
+        from backend.session.winmux import client as _host_client
+
+        await asyncio.to_thread(_host_client.refresh_host)
+    except Exception:  # noqa: BLE001 — the old host still answers
+        pass
     # Give the event bus the server loop so user shell hooks (B3) can be
     # spawned fire-and-forget even when emit() happens on a worker thread.
     _events.BUS.set_loop(asyncio.get_running_loop())
@@ -4804,6 +4812,10 @@ def get_config(request: Request) -> JSONResponse:
             # Display name of the linked IDE (Settings → IDE) so the UI
             # can label its open/focus actions ("Cursor", "VS Code", …).
             "ide_name": ide_cfg.ide_name(),
+            # What sessions run in: tmux, herdr or winmux (native Windows).
+            # Names Settings' choice and shows the session menu's "Show in
+            # herdr".
+            "multiplexer": mux.backend(),
             # First-run gate: the setup checklist auto-shows only until the user
             # has ever created a session (or finished setup). See _mark_onboarded.
             "onboarded": _is_onboarded(),
@@ -10813,6 +10825,31 @@ def list_ides() -> JSONResponse:
             "current_name": ide_cfg.ide_name(),
         }
     )
+
+
+@app.post("/api/instances/{title}/show-in-herdr")
+def instance_show_in_herdr(title: str) -> JSONResponse:
+    """Bring the session's pane to the front in herdr (Settings → General →
+    Run sessions in). The herdr window itself is the person's to open."""
+    inst, err = _inst_or_404(title)
+    if err is not None:
+        return err
+    if mux.backend() != "herdr":
+        return JSONResponse({"error": "sessions do not run in herdr"}, status_code=409)
+    name = _live_session_name(tmux.to_mindflock_tmux_name(title))
+    if name is None:
+        return JSONResponse({"error": "the session is not running"}, status_code=409)
+    out = mux.run(
+        ["tmux", "select-window", "-t", _exact_pane_target(name)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    if out.returncode != 0:
+        return JSONResponse(
+            {"error": out.stderr.strip() or "herdr refused"}, status_code=502
+        )
+    return JSONResponse({"ok": True})
 
 
 @app.post("/api/instances/{title}/ide")

@@ -16,6 +16,7 @@ import { pinFairShare } from "../../../lib/fairShare";
 import { displayName } from "../../../state/store";
 import { setWheelDamping } from "../../../lib/terminals";
 import { toast } from "../../../lib/toast";
+import { useConfig } from "../../../state/queries";
 import { useUi } from "../../../state/store";
 import { SettingField, useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
@@ -67,6 +68,7 @@ export function General(_: ScreenProps) {
         <ReviveOnStartRow />
         <SaveScrollbackRow />
         <h4 className="set-subtitle" id="general-computer">This computer</h4>
+        <MultiplexerRow />
         <KeepAwakeRow />
         <FairShareRow />
         <SelfWatchRow />
@@ -352,6 +354,44 @@ function SaveScrollbackRow() {
         <span className="ca-slider" />
       </label>
     </div>
+  );
+}
+
+/** What sessions run in (backend/muxchoice.py): auto | tmux | herdr, unset =
+ * auto. Native Windows has no choice, so no row. */
+export const MULTIPLEXER_LABEL = "Run sessions in";
+export const MULTIPLEXER_OPTIONS = [
+  { value: "", label: "Automatic (tmux if installed, else herdr)" },
+  { value: "tmux", label: "tmux" },
+  { value: "herdr", label: "herdr" },
+];
+
+/** The line under the choice: what is in use now, and that a different choice
+ * waits for a restart and leaves running sessions where they are. */
+export function multiplexerLine(chosen: string, inUse: string): string {
+  if ((chosen === "tmux" || chosen === "herdr") && chosen !== inUse)
+    return (
+      `Now: ${inUse}. ${chosen} is used after MindFlock restarts. Sessions running in ${inUse} ` +
+      "are not moved: pause or close them first."
+    );
+  return `Now: ${inUse}. A change applies after MindFlock restarts and doesn't move running sessions.`;
+}
+
+function MultiplexerRow() {
+  const s = useSettings();
+  const { data: config } = useConfig();
+  const inUse = config?.multiplexer;
+  if (!inUse || inUse === "winmux") return null;
+  const chosen = String(s.get("general", "multiplexer") ?? "");
+  return (
+    <label className="set-row" id="general-multiplexer">
+      <span className="set-label">{MULTIPLEXER_LABEL}</span>
+      <SettingField group="general" field="multiplexer" options={MULTIPLEXER_OPTIONS} />
+      <span className="set-hint">
+        {multiplexerLine(chosen, inUse)} herdr needs version 0.9.5 or newer: Settings → Doctor
+        checks it.
+      </span>
+    </label>
   );
 }
 

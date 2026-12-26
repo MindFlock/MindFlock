@@ -38,6 +38,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sessions can run in herdr instead of tmux** on Linux and macOS (herdr
+  0.9.5 or newer). Settings → General → "Run sessions in", or
+  `MINDFLOCK_MULTIPLEXER`: Automatic (tmux if installed, otherwise herdr),
+  tmux or herdr. Each session is a herdr space in its worktree with the shell
+  as a second tab, and "Show in herdr" in the session menu jumps to its pane.
+  The doctor and the setup page check for herdr when it is chosen. A change
+  applies when MindFlock restarts and does not move running sessions. See
+  docs/herdr.md. (#604)
 - **Heavy-job gate for agents' test runs and builds.** When a Claude Code
   agent runs `pytest`, `tsc`, `vitest`, `npm ci`, `npm test` or
   `npm run build`, the command now waits its turn in `mindflock slot --pool

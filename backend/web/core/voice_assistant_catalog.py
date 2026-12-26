@@ -180,6 +180,7 @@ SESSION_ACTIONS: Dict[str, str] = {
     "flock": "Flock mode",
     "thread": "Thread",
     "ide": "Open in the IDE",
+    "herdr": "Show in herdr",
     "duplicate": "Duplicate",
     "branch": "Branch the session",
     "hide": "Hide",

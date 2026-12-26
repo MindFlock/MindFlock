@@ -1351,6 +1351,12 @@ class GeneralSettings:
     ON; ``False`` stops saving and replaying. ``MINDFLOCK_SCROLLBACK`` wins.
     Per device.
 
+    ``multiplexer`` ("Run sessions in"): what sessions run in on Linux and
+    macOS — ``"tmux"``, ``"herdr"``, or ``""`` / ``"auto"`` (tmux if it is
+    installed, otherwise herdr; :mod:`backend.muxchoice`). Read when MindFlock
+    starts; running sessions are not moved. ``MINDFLOCK_MULTIPLEXER`` wins.
+    Per device.
+
     ``keep_awake`` ("Keep this computer awake while agents work"): ``""`` /
     ``"off"`` (never), ``"auto"`` (a sleep lock while any local session is
     working, let go 90 s after the last) or ``"on"`` (while the server runs)
@@ -1534,6 +1540,7 @@ class GeneralSettings:
     resume_on_usage_reset: Optional[bool] = None  # None = on (see docstring)
     revive_on_start: Optional[bool] = None  # None = OFF (see docstring)
     save_scrollback: Optional[bool] = None  # None = on (see docstring)
+    multiplexer: str = ""  # "" / "auto" | "tmux" | "herdr" (see docstring)
     keep_awake: str = ""  # "" / "off" | "auto" | "on" (see docstring)
     sleep_idle_minutes: Optional[int] = None  # None = 45; 0 = off (see docstring)
     memory_sleep_minutes: Optional[int] = None  # None = 5; 0 = off (see docstring)
@@ -1606,6 +1613,8 @@ class GeneralSettings:
             d["revive_on_start"] = self.revive_on_start
         if self.save_scrollback is not None:
             d["save_scrollback"] = self.save_scrollback
+        if self.multiplexer:
+            d["multiplexer"] = self.multiplexer
         if self.keep_awake:
             d["keep_awake"] = self.keep_awake
         if self.sleep_idle_minutes is not None:
@@ -1685,6 +1694,7 @@ class GeneralSettings:
             resume_on_usage_reset=_opt_bool(d.get("resume_on_usage_reset")),
             revive_on_start=_opt_bool(d.get("revive_on_start")),
             save_scrollback=_opt_bool(d.get("save_scrollback")),
+            multiplexer=_multiplexer(d.get("multiplexer")),
             keep_awake=_keep_awake_mode(d.get("keep_awake")),
             sleep_idle_minutes=_opt_nonneg_int(d.get("sleep_idle_minutes")),
             memory_sleep_minutes=_opt_nonneg_int(d.get("memory_sleep_minutes")),
@@ -2857,6 +2867,15 @@ def _keep_awake_mode(v: Any) -> str:
     (never set = off) for anything else."""
     s = str(v or "").strip().lower()
     return s if s in KEEP_AWAKE_MODES else ""
+
+
+def _multiplexer(v: Any) -> str:
+    """``general.multiplexer`` → one of :data:`backend.muxchoice.CHOICES`, or
+    ``""`` (never set = auto) for anything else."""
+    from backend.muxchoice import CHOICES
+
+    s = str(v or "").strip().lower()
+    return s if s in CHOICES else ""
 
 
 def _opt_bool(v: Any) -> Optional[bool]:

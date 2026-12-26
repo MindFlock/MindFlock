@@ -30,11 +30,13 @@ import struct
 import sys
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from backend.session.winmux import ptys, proto
-from backend.session.winmux.proto import CmdError
-from backend.session.winmux.screen import DEFAULT_HISTORY, Term
+from backend.session.winmux.proto import DEFAULT_HISTORY, CmdError
+
+if TYPE_CHECKING:  # pragma: no cover
+    from backend.session.winmux.screen import Term
 
 __all__ = ["Host", "main"]
 
@@ -211,6 +213,8 @@ class Client:
         self.sock = sock
         self.readonly = readonly
         self.pid = pid
+        #: ``attach-session -f ignore-size``: a watcher that never sizes.
+        self.ignore_size = False
         self.rows = 24
         self.cols = 80
         self.termname = "xterm-256color"
@@ -288,12 +292,17 @@ class Host:
             "token": self.token,
             "proto": proto.PROTO,
             "started": self.started,
+            **self.info_extra(),
         }
         tmp = self.info_path() + ".%d.tmp" % os.getpid()
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump(info, f)
         os.replace(tmp, self.info_path())
+
+    def info_extra(self) -> dict:
+        """What a subclass adds to the rendezvous file."""
+        return {}
 
     def unpublish(self) -> None:
         try:
@@ -435,9 +444,12 @@ class Host:
                     target=self.server.shutdown, name="winmux-stop", daemon=True
                 ).start()
             else:
-                proto.send_json(sock, {"ok": False, "error": "unknown op"})
+                self.other_op(sock, op)
         except OSError:
             pass
+
+    def other_op(self, sock: socket.socket, op) -> None:
+        proto.send_json(sock, {"ok": False, "error": "unknown op"})
 
     # -- commands ----------------------------------------------------------------
     def run(self, req: dict) -> Tuple[int, bytes, bytes]:
@@ -553,6 +565,33 @@ class Host:
             self.fit_size(session)
 
     # -- panes ---------------------------------------------------------------------
+    def tmux_socket(self) -> str:
+        """The first field of a session's ``$TMUX``."""
+        return "winmux"
+
+    def socket_label(self, ns: Namespace) -> str:
+        """``#{socket_path}``."""
+        return proto.socket_label(ns.name)
+
+    def pane_env(
+        self, session: Session, env: Dict[str, str], pid_n: int
+    ) -> Dict[str, str]:
+        """``env`` as pane ``pid_n``'s program gets it: its identity, and the
+        ``tmux`` shim first on ``PATH``."""
+        env = dict(env)
+        env["TMUX"] = "%s,%d,%d" % (self.tmux_socket(), os.getpid(), 0)
+        env["TMUX_PANE"] = "%%%d" % pid_n
+        env["TERM"] = (
+            self.option(session.ns, session, "default-terminal") or "xterm-256color"
+        )
+        path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
+        env[path_key] = self.bin_dir + os.pathsep + env.get(path_key, "")
+        return env
+
+    def focus(self, session: Session) -> None:
+        """``select-window`` / ``select-pane``: bring the session's pane to the
+        front of whatever shows it. Nothing here does."""
+
     def spawn_pane(
         self,
         session: Session,
@@ -562,15 +601,12 @@ class Host:
         rows: int,
         cols: int,
     ) -> Pane:
+        # Here, not at the top: pyte is installed on Windows only, and the
+        # herdr host (backend.session.herdr) shares this module without it.
+        from backend.session.winmux.screen import Term
+
         pid_n = self.next_id("pane")
-        env = dict(env)
-        env["TMUX"] = "winmux,%d,%d" % (os.getpid(), 0)
-        env["TMUX_PANE"] = "%%%d" % pid_n
-        env["TERM"] = (
-            self.option(session.ns, session, "default-terminal") or "xterm-256color"
-        )
-        path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
-        env[path_key] = self.bin_dir + os.pathsep + env.get(path_key, "")
+        env = self.pane_env(session, env, pid_n)
         try:
             hist = int(self.option(session.ns, session, "history-limit"))
         except ValueError:
@@ -811,6 +847,7 @@ class Host:
             client.rows = max(1, int(req.get("rows") or 24))
             client.cols = max(1, int(req.get("cols") or 80))
             client.termname = str(req.get("termname") or "xterm-256color")
+            client.ignore_size = bool(req.get("ignore_size"))
             if req.get("detach_others"):
                 for other in list(session.clients):
                     self.detach_client(
@@ -908,14 +945,18 @@ class Host:
                     pane = session.pane
                     if pane is None or pane.gone:
                         continue
-                    self.fit_size(session, prefer=client)
-                    if pane.mode is not None:
-                        self.mode_key(pane, payload)
-                    else:
-                        pane.write(payload)
+                    self.client_input(client, pane, payload)
+
+    def client_input(self, client: Client, pane: Pane, payload: bytes) -> None:
+        """What an attached client typed (under the lock)."""
+        self.fit_size(client.session, prefer=client)
+        if pane.mode is not None:
+            self.mode_key(pane, payload)
+        else:
+            pane.write(payload)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: Optional[List[str]] = None, host_class: type = Host) -> int:
     """``python -m``-less entry (see :mod:`._bootstrap`): ``host.py RUN_DIR``."""
     argv = list(sys.argv[1:] if argv is None else argv)
     run_dir = argv[0] if argv else proto.run_dir()
@@ -927,7 +968,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         os.close(fd)
     except OSError:
         pass
-    host = Host(run_dir)
+    host = host_class(run_dir)
     host.serve()
     return 0
 

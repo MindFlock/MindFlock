@@ -2425,7 +2425,9 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   see [Branch session](#branch-session)) · **Open in <IDE>** *your code editor*
   (`Ctrl+K O`; a double-click on the row — not its name, which renames — does
   the same; left out once `GET /api/ides`
-  says the configured editor isn't installed here) · **Open preview ↗** `:port`
+  says the configured editor isn't installed here) · **Show in herdr** (only
+  when sessions run in [herdr](herdr.md): focuses the session's pane there) ·
+  **Open preview ↗** `:port`
   when the session serves one · **Select** (`Ctrl+click`) · **Hide/Show
   window** (`Ctrl+K H`; the session keeps running) · **Setup log** once
   the worktree has been prepared (the tail of `.mindflock_setup.log`: pin

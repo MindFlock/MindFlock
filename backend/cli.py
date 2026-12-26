@@ -2045,7 +2045,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
             (
                 "the MindFlock session host is not installed (pywinpty)"
                 if mux.IS_WINDOWS
-                else "tmux not found on PATH"
+                else "%s not found on PATH" % mux.backend()
             )
             + " — run `mindflock doctor` for install hints",
             file=sys.stderr,
@@ -2061,8 +2061,8 @@ def _cmd_attach(args: argparse.Namespace) -> int:
         else:
             client.post(base, path, body)
     # Replace this process with tmux so the user lands in the live session
-    # (on Windows: a session-host client in this console).
-    if mux.IS_WINDOWS:
+    # (on Windows and with herdr: a session-host client in this console).
+    if mux.uses_host():
         mux.exec_attach(tmux_name)
     else:
         os.execvp("tmux", ["tmux", "attach-session", "-t", "=" + tmux_name])

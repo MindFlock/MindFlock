@@ -119,6 +119,7 @@ const PALETTE_ACTIONS: SessionActionId[] = [
   "pr",
   "viewPr",
   "ide",
+  "herdr",
   "duplicate",
   "branch",
   "hide",

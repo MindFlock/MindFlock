@@ -34,6 +34,8 @@ import os
 import subprocess
 from typing import Any, Sequence
 
+from backend import muxchoice
+
 __all__ = [
     "IS_WINDOWS",
     "O_BINARY",
@@ -150,8 +152,9 @@ def home_dir() -> str:
 
 def tmux_run(argv: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess:
     """``subprocess.run`` of a tmux argv (``argv[0] == "tmux"``) on POSIX;
-    :func:`backend.session.mux.run` — the session host — on Windows."""
-    if not IS_WINDOWS:
+    :func:`backend.session.mux.run` — the session host — on Windows and with
+    herdr."""
+    if not (IS_WINDOWS or muxchoice.herdr()):
         return subprocess.run(list(argv), **kwargs)
     from backend.session import mux
 
@@ -176,12 +179,12 @@ class _Finished:
 
 async def tmux_exec(*argv: str, **kwargs: Any) -> Any:
     """``await asyncio.create_subprocess_exec(*argv, **kwargs)`` for a tmux
-    argv on POSIX; on Windows the session host runs it (in a thread) and the
+    argv on POSIX; on Windows and with herdr the session host runs it (in a thread) and the
     result answers ``communicate()`` / ``wait()`` the same way. ``stdout`` /
     ``stderr`` keep their meaning (``PIPE`` captures, else discarded)."""
     import asyncio
 
-    if not IS_WINDOWS:
+    if not (IS_WINDOWS or muxchoice.herdr()):
         return await asyncio.create_subprocess_exec(*argv, **kwargs)
     pipe = asyncio.subprocess.PIPE
     run_kw = {

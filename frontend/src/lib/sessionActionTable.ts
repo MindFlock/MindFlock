@@ -37,6 +37,7 @@ import {
   hasPrSupport,
   hideSession,
   ideSession,
+  showInHerdr,
   instances,
   makePrSession,
   mergeSession,
@@ -73,6 +74,8 @@ export interface ActionCtx {
   /** gh or a token can file/merge PRs; false ends in GitHub's own page. */
   prSupport: boolean;
   ideName: string;
+  /** Sessions run in herdr on this computer (Settings → General). */
+  herdr: boolean;
   /** The pane is hidden (client-side). */
   hidden: boolean;
   /** In a window of its own (lib/popout). */
@@ -97,6 +100,7 @@ export function actionCtx(
     shared: !!inst?.peer_share,
     prSupport: hasPrSupport(caps),
     ideName: opts.ideName ?? (config?.ide_name || "Cursor"),
+    herdr: config?.multiplexer === "herdr",
     hidden: opts.hidden ?? useUi.getState().hidden.has(title),
     popped: opts.popped ?? isPoppedOut(title),
   };
@@ -315,6 +319,12 @@ export const SESSION_ACTIONS = {
     chord: "o",
     enabled: (c) => !c.shared,
     run: (t) => void ideSession(t),
+  },
+  herdr: {
+    label: "Show in herdr",
+    note: "jumps to its pane in your herdr window",
+    enabled: (c) => c.herdr && settled(c) && !!c.inst && !isRemote(c.inst),
+    run: (t) => void showInHerdr(t),
   },
   duplicate: {
     label: "Duplicate session",

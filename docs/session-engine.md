@@ -375,6 +375,10 @@ the dependency step off machine-wide (the test suite does).
 
 ## tmux + PTY (`session/tmux/`)
 
+Everything below is written for tmux. With herdr chosen instead, the same tmux
+commands go to the session host and each program runs in a herdr pane:
+[herdr.md](herdr.md).
+
 - Session name: `mindflock_` + title with whitespace stripped and `.`→`_`
   (`to_mindflock_tmux_name`). Killing all engine sessions matches the `mindflock_`
   prefix.

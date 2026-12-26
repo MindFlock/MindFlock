@@ -1697,6 +1697,7 @@ row, unless it is waived here). The per-session zones read also answers
 
 | Method | Path | Behavior |
 |---|---|---|
+| POST | `/api/instances/{title}/show-in-herdr` | Focus the session's pane in herdr ([herdr.md](herdr.md)) → `{ok}`; 409 when sessions do not run in herdr (`multiplexer` in `GET /api/config`) or the session is not running |
 | POST | `/api/instances/{title}/ide` | Open/focus the workspace in the configured IDE (Settings → Advanced; Cursor by default). GUI editors get new windows maximized + existing ones focused; terminal editors open in a new terminal window → `{ok, opened_new}`; 400 if the IDE isn't launchable |
 | GET | `/api/ides` | The known-IDE registry: `{ides: [{command, name, kind, installed}], current, current_name}` — for the Settings detected-IDE picker |
 | GET/POST | `/api/cursor/autoadopt` | Get/set `{enabled}` — auto-adopt Cursor-opened workspaces as sessions |

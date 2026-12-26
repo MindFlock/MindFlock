@@ -27,6 +27,7 @@ from pathlib import Path
 import aiohttp
 
 from backend import compat
+from backend import muxchoice
 from backend import untrusted_text
 from backend.providers import launch_script
 from backend.ticket_ingestion.config import PipelineConfig
@@ -103,11 +104,12 @@ def _prune_old_prompts(
 
 async def _exec(*argv, stdout=None, stderr=None):
     """``asyncio.create_subprocess_exec(*argv, …)`` — except a ``tmux`` argv on
-    native Windows, which goes to the session host (there is no tmux binary
-    there: :func:`backend.session.mux.run`, in a worker thread) and comes back
+    native Windows or with herdr, which goes to the session host (there may be no
+    tmux binary: :func:`backend.session.mux.run`, in a worker thread) and comes back
     as a process-like object with ``returncode``, ``wait()`` and
     ``communicate()``. Linux/macOS run exactly what they always did."""
-    if not (compat.IS_WINDOWS and argv and argv[0] == "tmux"):
+    hosted = compat.IS_WINDOWS or muxchoice.herdr()
+    if not (hosted and argv and argv[0] == "tmux"):
         return await asyncio.create_subprocess_exec(*argv, stdout=stdout, stderr=stderr)
     import subprocess
 

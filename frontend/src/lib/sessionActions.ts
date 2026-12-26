@@ -1340,6 +1340,17 @@ export async function ideSession(title: string, quiet = false) {
   }
 }
 
+/** Bring the session's pane to the front in herdr. The browser can't raise the
+ * herdr window, so the toast says where to look. */
+export async function showInHerdr(title: string) {
+  try {
+    await instApi(title, "/show-in-herdr", { method: "POST" });
+    toast("Shown in herdr — switch to your herdr window");
+  } catch (err) {
+    errorPop("Show in herdr failed", errMsg(err));
+  }
+}
+
 /** Open the Make-PR dialog (branch picker). The dialog calls submitMakePr with
  * the chosen base — so every entry point (button, palette, keymap, stage pill)
  * asks which branch to merge into first. */

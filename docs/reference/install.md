@@ -209,7 +209,7 @@ It finds — and auto-starts — the server by itself.
 | Requirement | Notes |
 |---|---|
 | **OS** | Linux, macOS (Apple silicon & Intel), Windows 10 1809+ / 11 natively, or Windows via WSL2 |
-| `tmux` ≥ 2.4 | On `PATH`; checked, with its version, by `mindflock doctor`. Required — every session runs in a detached tmux session. **Not on native Windows**: sessions run in MindFlock's session host (ConPTY) instead |
+| `tmux` ≥ 2.4 | On `PATH`; checked, with its version, by `mindflock doctor`. Required — every session runs in a detached tmux session, unless you choose [herdr](../herdr.md) (0.9.5 or newer) instead. **Not on native Windows**: sessions run in MindFlock's session host (ConPTY) instead |
 | Git for Windows | **Native Windows only, required**: its `bash.exe` runs every session's launch script. `mindflock doctor --fix` installs it with `winget` |
 | `git` ≥ 2.17 | Checked by the doctor but reported as **optional** (`info`): sessions can run in plain folders without it, but isolated worktrees, Diff, commit and PR all need it, so the doctor keeps it in the install plan |
 | A coding-agent CLI | `claude` (Claude Code) by default |

@@ -34150,6 +34150,7 @@ var sessionActions_exports = /* @__PURE__ */ __exportAll({
 	selectRailKey: () => selectRailKey,
 	selectSession: () => selectSession,
 	selectWindow: () => selectWindow,
+	showInHerdr: () => showInHerdr,
 	showSetupLog: () => showSetupLog,
 	startPendingCreate: () => startPendingCreate,
 	submitMakePr: () => submitMakePr,
@@ -34923,6 +34924,14 @@ async function ideSession(title, quiet = false) {
 	} catch (err) {
 		if (quiet) toast(ideName() + ": " + errMsg(err), { duration: 7e3 });
 		else errorPop(ideName() + " failed", errMsg(err));
+	}
+}
+async function showInHerdr(title) {
+	try {
+		await instApi(title, "/show-in-herdr", { method: "POST" });
+		toast("Shown in herdr — switch to your herdr window");
+	} catch (err) {
+		errorPop("Show in herdr failed", errMsg(err));
 	}
 }
 function makePrSession(title) {
@@ -37701,6 +37710,7 @@ function actionCtx(title, opts = {}) {
 		shared: !!inst?.peer_share,
 		prSupport: hasPrSupport(caps),
 		ideName: opts.ideName ?? (config?.ide_name || "Cursor"),
+		herdr: config?.multiplexer === "herdr",
 		hidden: opts.hidden ?? useUi.getState().hidden.has(title),
 		popped: opts.popped ?? isPoppedOut(title)
 	};
@@ -37847,6 +37857,12 @@ var SESSION_ACTIONS = {
 		chord: "o",
 		enabled: (c) => !c.shared,
 		run: (t) => void ideSession(t)
+	},
+	herdr: {
+		label: "Show in herdr",
+		note: "jumps to its pane in your herdr window",
+		enabled: (c) => c.herdr && settled(c) && !!c.inst && !isRemote(c.inst),
+		run: (t) => void showInHerdr(t)
 	},
 	duplicate: {
 		label: "Duplicate session",
@@ -54935,6 +54951,19 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "general",
+		label: "General → Run sessions in",
+		sub: "tmux or herdr",
+		terms: [
+			"herdr",
+			"tmux",
+			"multiplexer",
+			"terminal multiplexer",
+			"run sessions in"
+		],
+		anchor: "#general-multiplexer"
+	},
+	{
+		key: "general",
 		label: "General → Keep this computer awake",
 		sub: "Stop the computer sleeping while agents work",
 		terms: [
@@ -58805,6 +58834,7 @@ var PALETTE_ACTIONS = [
 	"pr",
 	"viewPr",
 	"ide",
+	"herdr",
 	"duplicate",
 	"branch",
 	"hide",
@@ -77933,6 +77963,7 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		fromTable("duplicate"),
 		fromTable("branch", { note: actionNote("branch", ctx) }),
 		(remote || ideInstalled() !== false) && fromTable("ide", { note: actionNote("ide", ctx) }),
+		fromTable("herdr", { note: actionNote("herdr", ctx) }),
 		!!inst.ports?.base && {
 			key: "preview",
 			label: "Open preview",
@@ -141572,6 +141603,7 @@ function General(_) {
 					id: "general-computer",
 					children: "This computer"
 				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MultiplexerRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeepAwakeRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FairShareRow, {}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfWatchRow, {}),
@@ -141806,6 +141838,51 @@ function SaveScrollbackRow() {
 				}
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
 		})]
+	});
+}
+var MULTIPLEXER_LABEL = "Run sessions in";
+var MULTIPLEXER_OPTIONS = [
+	{
+		value: "",
+		label: "Automatic (tmux if installed, else herdr)"
+	},
+	{
+		value: "tmux",
+		label: "tmux"
+	},
+	{
+		value: "herdr",
+		label: "herdr"
+	}
+];
+function multiplexerLine(chosen, inUse) {
+	if ((chosen === "tmux" || chosen === "herdr") && chosen !== inUse) return `Now: ${inUse}. ${chosen} is used after MindFlock restarts. Sessions running in ${inUse} are not moved: pause or close them first.`;
+	return `Now: ${inUse}. A change applies after MindFlock restarts and doesn't move running sessions.`;
+}
+function MultiplexerRow() {
+	const s = useSettings();
+	const { data: config } = useConfig();
+	const inUse = config?.multiplexer;
+	if (!inUse || inUse === "winmux") return null;
+	const chosen = String(s.get("general", "multiplexer") ?? "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "set-row",
+		id: "general-multiplexer",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-label",
+				children: MULTIPLEXER_LABEL
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingField, {
+				group: "general",
+				field: "multiplexer",
+				options: MULTIPLEXER_OPTIONS
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "set-hint",
+				children: [multiplexerLine(chosen, inUse), " herdr needs version 0.9.5 or newer: Settings → Doctor checks it."]
+			})
+		]
 	});
 }
 var KEEP_AWAKE_LABEL = "Keep this computer awake while agents work";
