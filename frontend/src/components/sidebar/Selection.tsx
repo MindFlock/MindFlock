@@ -2,9 +2,11 @@
  *
  * Ctrl+click (⌘+click on macOS) adds or removes a row; Shift+click selects
  * the run between it and the last one picked; Ctrl+A (⌘+A) with the list
- * focused selects every row on the list. The picks live in the store
- * (`bulkSelected`, `pickRow`); what acts on them is the selection bar (T-174,
- * today's BulkBar), Esc clears them there, and the top box's "Select
+ * focused selects every row on the list. From the keyboard, with a row
+ * focused, Space adds or removes it and Shift+↑/↓ extends the run to the
+ * row above or below (and moves there), so selecting needs no mouse. The picks live in the store
+ * (`bulkSelected`, `pickRow`); what acts on them is the selection bar
+ * (./SelectionBar, T-174), Esc clears them, and the top box's "Select
  * sessions…" (K7) starts select mode without a click.
  *
  * A modifier-click selects WHATEVER part of the row is under the pointer and
@@ -95,9 +97,68 @@ export function selectAllRows(list: Element | null = null): number {
   return keys.length;
 }
 
+/** What a key on a focused row does to the selection: Space toggles the
+ * row, Shift+↑/↓ extends the run. Null for any other key (or modifiers).
+ * Pure. */
+export function selectKey(e: ModKeys & { key: string }): "toggle" | "up" | "down" | null {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.key === " " && !e.shiftKey) return "toggle";
+  if (e.shiftKey && e.key === "ArrowUp") return "up";
+  if (e.shiftKey && e.key === "ArrowDown") return "down";
+  return null;
+}
+
+/** The selectable row a key landed on: the focused row itself, never a
+ * control inside it (a chip's Space presses the chip). */
+function keyRow(list: Element, target: EventTarget | null): HTMLElement | null {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.matches !== "function" || !list.contains(el)) return null;
+  return el.matches(SELECTABLE_ROW) ? el : null;
+}
+
+/** Space / Shift+↑/↓ on a focused row (./SidebarRow leaves both keys to the
+ * list). Returns whether the key was taken. */
+export function selectionRowKey(list: Element, target: EventTarget | null, e: ModKeys & { key: string }): boolean {
+  const k = selectKey(e);
+  if (!k) return false;
+  const row = keyRow(list, target);
+  if (!row) return false;
+  const title = row.getAttribute("data-title") || "";
+  if (!title) return false;
+  const ui = useUi.getState();
+  if (k === "toggle") {
+    ui.toggleBulk(title);
+    return true;
+  }
+  // The run starts at this row: it is picked first if it was not.
+  if (!ui.bulkSelected.has(title)) ui.toggleBulk(title);
+  else if (ui.bulkAnchor !== title) useUi.setState({ bulkAnchor: title });
+  const rows = Array.from(list.querySelectorAll<HTMLElement>("li.inst[tabindex]"));
+  const at = rows.indexOf(row);
+  const step = k === "up" ? -1 : 1;
+  let next: HTMLElement | undefined;
+  for (let i = at + step; i >= 0 && i < rows.length; i += step)
+    if (rows[i].matches(SELECTABLE_ROW)) {
+      next = rows[i];
+      break;
+    }
+  if (!next) return true;
+  const to = next.getAttribute("data-title") || "";
+  if (to) useUi.getState().pickRow(to, true);
+  next.focus();
+  return true;
+}
+
 /** `#instance-list`'s onKeyDown: Ctrl+A (⌘+A) selects every row, instead of
- * the page's text. Not in a text field (a rename keeps its own Ctrl+A). */
+ * the page's text; Space and Shift+↑/↓ on a focused row select from the
+ * keyboard (`selectionRowKey`). Not in a text field (a rename keeps its own
+ * Ctrl+A). */
 export function selectionKeyDown(e: ReactKeyboardEvent<HTMLElement>): void {
+  if (!isEditingTarget(e.target as Element) && selectionRowKey(e.currentTarget, e.target, e)) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
   if (e.key !== "a" && e.key !== "A") return;
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
   if (isEditingTarget(e.target as Element)) return;

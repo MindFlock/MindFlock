@@ -27,7 +27,8 @@ import { useRailSort } from "./useRailSort";
 import { CLASS_IDLE, railClassOf, type RailClass } from "../../lib/railSort";
 import type { NeedsYouKind } from "../../lib/needsYou";
 import { SidebarResizer } from "./SidebarResizer";
-import { BulkBar } from "./BulkBar";
+// Registers the selection bar in the lower bar (T-174).
+import "./SelectionBar";
 import { OfflineBar } from "./OfflineBar";
 import {
   PersonShareRow,
@@ -878,7 +879,6 @@ export function Sidebar({ onOpenChat }: Props) {
               <div id="addon-bars" ref={addonBarsRef} />
               {/* "Sessions 13" · sort · filter; the finder is the top box. */}
               <SidebarHead sessions={allListed} shown={listed.length} />
-              <BulkBar />
               <MemoryWaitBar />
               <OfflineBar />
               {config?.guest && (

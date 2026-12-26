@@ -1,17 +1,24 @@
-/** Bulk session actions: the sidebar's batch bar and its styles, and the
- * per-row checkbox that is gone. Moved from tests/unit/test_frontend_bulk.py,
- * which grepped the built bundle. */
+/** The selection bar (T-174) and its styles, and the per-row checkbox that
+ * is gone. First moved from tests/unit/test_frontend_bulk.py, which grepped
+ * the built bundle; the bar left the top of the list for the lower bar. */
 
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
 import { ALL_CODE } from "./sourceText";
-import BULK from "../components/sidebar/BulkBar.tsx?raw";
-import BULK_CSS from "../components/sidebar/BulkBar.css?raw";
+import BAR from "../components/sidebar/SelectionBar.tsx?raw";
+import BAR_CSS from "../components/sidebar/SelectionBar.css?raw";
+import SIDEBAR from "../components/sidebar/Sidebar.tsx?raw";
 
 
-describe("the bulk bar", () => {
-  it("is mounted as #bulk-bar", () => {
-    expect(BULK).toContain('<div id="bulk-bar"');
+describe("the selection bar", () => {
+  it("is a lower-bar item, not a strip over the list", () => {
+    expect(BAR).toContain('id: "lower.selection"');
+    expect(BAR).toContain('bar: "lower"');
+    expect(BAR).toContain('zone: "middle"');
+    expect(BAR).toContain('<div className="mf-selbar" role="toolbar"');
+    // Nothing above the list moves the rows down when a selection starts.
+    expect(SIDEBAR).not.toContain("<BulkBar");
+    expect(SIDEBAR).toContain('import "./SelectionBar";');
   });
 
   it("has no per-row bulk checkbox", () => {
@@ -22,6 +29,6 @@ describe("the bulk bar", () => {
   });
 
   it("is styled", () => {
-    for (const sel of ["#bulk-bar", ".bulk-acts"]) expect(BULK_CSS, sel).toContain(sel);
+    for (const sel of [".mf-selbar", ".mf-selbar-btn.is-off", ".mf-selbar-move > button"]) expect(BAR_CSS, sel).toContain(sel);
   });
 });

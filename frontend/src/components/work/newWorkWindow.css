@@ -37,10 +37,36 @@
 .nw-box::placeholder {
   color: var(--muted);
 }
-.nw-boxhint {
+.nw-boxfoot {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
   margin: calc(var(--s2) * -1) 0 0;
+}
+.nw-boxhint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+/* Saved text and Shared files at the box's right end (work/SavedSetups). */
+.ss-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-top: -2px;
+}
+.ss-err {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.ss-name {
+  width: 260px;
+}
+.ss-why {
+  font-size: var(--fs-xs);
 }
 .nw-hintline {
   display: flex;
@@ -177,4 +203,7 @@
   display: inline-block;
   vertical-align: -2px;
   margin: 0 2px;
+}
+.ss-save {
+  align-items: center;
 }

@@ -4545,24 +4545,47 @@ the same.)
 ## Bulk session actions
 
 Select sessions right on the rail: **Ctrl/⌘-click** a row to pick it,
-**Shift-click** to pick the range from the last pick, or row menu → **Select**
-(also *Select sessions…* in the palette). Picked rows are tinted with a ✓ where
-their slot number was, and while select mode is on a plain click toggles a row
-instead of focusing it. A strip pinned to the top of the list counts the picks
-(**All** / **None**) and offers **Close** (keeps their worktrees), **Hide**,
-**Delete missing** (rows whose workspace vanished), or **Delete…** (removes
-their worktrees and branches). Close and Delete ask first on an inline strip
-(*Close 3 session(s)? Keeps their worktrees — reopen from Recently closed.* /
-*Delete 3 session(s)? Removes their worktrees and branches.*, with the verb and
-**Cancel**) — never a browser `confirm()`, which does nothing in the desktop
-app. Actions fan out over the per-session endpoints and tolerate individual
-failures: the toast counts what landed (*Closed 2/3 session(s)*, plus *N worker
-sessions kept running* when workers stayed up), failures are named on a
-bottom-right card. A bulk Close's toast carries an **Undo** that reopens every
-session it closed, and each one also goes on the `Ctrl+Shift+T` stack, as a
-single Close does; a bulk Hide's toast has the same **Undo** button, and a folder another live session holds is reported in the
-strip (*Folder in use by …. Close those first.*). **✕** or **Esc** leaves select
-mode and drops the picks.
+**Shift-click** to pick the range from the last pick, **Space** on a focused
+row to add or drop it, **Shift+↑/↓** to grow the pick, or the head's
+**Select ▾** to pick every session in a state (*All waiting on you*, *All
+stopped or failing*, *All finished*, *All sleeping*, *All working*, *All idle
+or not started*, *Every session*; each with its count). Picked rows are tinted
+with a ✓ where their slot number was, and the sidebar head says *N selected*
+with **Select ▾** and **✕**.
+
+While anything is selected, the **selection bar** sits in the middle of the
+lower bar (with nothing selected it is not in the DOM, and no pane moves
+either way): *N selected* · **Message…** · **Sleep** · **Wake** · **Pause** ·
+**Move to ▾** · **Put on a route ▾** · **Close** · **⋯**. Each button's
+tooltip says how many of the selection it applies to and names the ones it
+skips, and why; a button that applies to none is greyed with the reason.
+
+- **Message…** opens one line over the panes; Enter sends the same words to
+  every selected session (one `POST /api/instances/{title}/send` each — there
+  is no list send). The receipt counts: *3 of 3 sessions got it*, naming the
+  ones that get it later (queued) and the ones that could not take it.
+- **Pause** stops each working session at the end of its turn. The wait for
+  the turn to end is held by the browser tab that pressed it, not by the
+  server: reloading or closing that tab before the turn ends drops the pause
+  (the session simply keeps working).
+- **Put on a route ▾** starts each one on *Just the agent* or a starred route,
+  with one **Undo** for 10 s.
+- **Close** takes the rows out at the click and closes them with one request
+  (`POST /api/instances/end`); its toast's **Undo** reopens all of them, and
+  each also goes on the `Ctrl+Shift+T` stack. It asks first, once, when a
+  picked session is working, asking you something, has files nobody
+  committed, or is a lead whose workers are not picked (a box adds them).
+- **⋯** holds **Hide** (their panes leave Terminals while the sessions keep
+  running; toast with **Undo**), then behind a hairline
+  **Delete missing…** (only when a picked session's folder is gone) and
+  **Delete…** (removes their worktrees and branches). Both deletes ask with
+  the row's own wording and name each session's uncommitted or unmerged work;
+  **Keep it** has the focus, and neither has a key of its own.
+
+Questions are the shared `ui/Confirm`, never a browser `confirm()`. Failures
+are named on a bottom-right card, and a folder another live session holds is
+reported (*Folder in use by …. Close those first.*). **Esc** closes an open
+line or question first, then drops the picks; **✕** drops them at once.
 
 ## Signing in
 
@@ -11689,6 +11712,50 @@ line. "2 of 7" is the card's place in the server's list, of its count.
   and the fonts (`/fonts/<file>.woff2`), nothing else of those folders.
 - **The push's No…** button opens `/m?s=<session>&no=1`: that session's card
   on the stack with its note sheet open.
+
+### The session page, "+" and Notices
+
+`backend/web/static/mobile-work.js` (SPEC §7.4, §11) adds three things to
+the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
+
+- **The session page:** under the head (the agent's logo, the name, the
+  state icon, whose label carries the state's word) comes the session's
+  card, the first of its cards in `GET /api/decisions`, drawn like the
+  stack's (Look at, the checks line, the quiet answers, No and Yes with
+  their effect lines; a No that sends work back opens its note in place).
+  A failed stop's card brings its **Run it again** and **Skip this stop**.
+  Under the card is the **full route line**: one disc per stop, done green
+  with a check, the current stop in its state's colour with a halo, the
+  stops to come grey, a group as one stop, a loop as its mark, a halt as
+  ‖; the names under the discs, the status under the current one, and a
+  sentence above (**Ship it │ Step 3 of 4 · Verify — then it asks you**).
+  No bird. A tap on a stop opens its sheet: its name, state and reason,
+  and for a failed or current stop **Run it again** / **Skip this stop**
+  (`POST /api/instances/<title>/route/retry|skip`). The line is drawn from
+  `GET /api/flights/<id>`, or from the row's `flight` alone (the current
+  stop and the count) on a phone that may only answer or for a session on
+  another computer. Under the line, the Chat, Agent, Terminal and Diff tabs
+  are as before; the box under Chat says "Tell it something…".
+- **"+"** (the small + on Home's Dispatch bar) opens the box for new work:
+  one task, several (one line each), or `@name task` to send it to a
+  session. **Save as an idea** (`POST /api/ideas`; "Add as 3 ideas" for
+  several) keeps it in Your list's Ideas on the computer; **Start** opens New
+  session step by step with the task filled in; several lines start one
+  session each (`POST /api/router/send`, "Start anyway" when memory is
+  short); "This looks like api-auth's work. **Send it there instead**" when
+  `POST /api/work/destinations` is sure of a session.
+- **Notices**, the last group on Home: a session this computer moved
+  ("docs-search moved to mac-mini to free memory", from the row's `moved`
+  and `GET /api/placement/moves`) with **Bring back**
+  (`POST /api/placement/moves/<id>/undo`), and the account switches of the
+  last day, one line per batch ("4 sessions continued on Work · Personal
+  back 11:40 am", from `session.account_switched` on `/api/events`). A
+  notice stays for a day.
+
+A phone that may only answer gets no "+" (a tap says "This phone can only
+answer. Start new work on your computer."), no Bring back and no stop
+actions: everything `core/phone_gate.py` would refuse it. Its card answers
+are the stack's. `tests/unit/test_mobile_work.py` runs the rules under node.
 
 **Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
 or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from

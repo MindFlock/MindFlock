@@ -55,6 +55,7 @@ import { prMatches } from "./search";
 import type { TabProps } from "./IntakeDialog";
 import { AutoStartLink } from "./AutoStartSwitches";
 import { PrReviewAction } from "./PrReviewAction";
+import { prStartEntries } from "./RowExtras";
 
 interface OpenPr {
   repo?: string;
@@ -249,6 +250,7 @@ export function PullRequestsTab({ gotoTab, focus, adding, startAdd, endAdd }: Ta
                 eligibleOn={enabled}
                 reasons={p.reasons}
                 actionLabel="Start"
+                startMenu={(_start, more) => prStartEntries(p.url, more.openOptions)}
                 failPrefix="Start failed"
                 workspace={p.workspace}
                 actionExtra={<PrReviewAction prUrl={p.url} reference={"#" + p.number} />}

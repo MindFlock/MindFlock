@@ -55,7 +55,7 @@ import APP_SRC from "../App.tsx?raw";
 import POPOUT_SRC from "../popout/PopoutApp.tsx?raw";
 import SIDEBAR_SRC from "../components/sidebar/Sidebar.tsx?raw";
 import ROW_SRC from "../components/sidebar/SidebarRow.tsx?raw";
-import BULK_SRC from "../components/sidebar/BulkBar.tsx?raw";
+import BULK_SRC from "../components/sidebar/SelectionBar.tsx?raw";
 
 const computer = (key: string, over: Partial<OtherComputer> = {}): OtherComputer => ({
   key,
@@ -389,8 +389,9 @@ describe("the old Move dialog retires; no dialog and no toast", () => {
     expect(ROW_SRC).toContain("<MoveRowLine line={moveLine} />");
     expect(ROW_SRC).toContain("useMoveData(!!menuAt, inst);");
   });
-  it("the selection bar has Move to ▾ first", () => {
-    const verbs = BULK_SRC.slice(BULK_SRC.indexOf('<div className="bulk-acts bulk-verbs">'));
-    expect(verbs.indexOf("<MoveManyButton")).toBeLessThan(verbs.indexOf("Close"));
+  it("the selection bar has Move to ▾ before Close", () => {
+    const verbs = BULK_SRC.slice(BULK_SRC.indexOf('<div className="mf-selbar" role="toolbar"'));
+    expect(verbs.indexOf("<MoveManyButton")).toBeGreaterThan(0);
+    expect(verbs.indexOf("<MoveManyButton")).toBeLessThan(verbs.indexOf('id="selbar-close"'));
   });
 });

@@ -54,8 +54,11 @@ describe("never create a folder implicitly (finding 1)", () => {
     // on the form — so a missing folder does not hold it.)
     expect(FOOTER).not.toContain("(!runMode && !!startBlocked)");
     expect(FOOTER).toContain("describing || !!startBlocked");
-    const submit = DIALOG.slice(DIALOG.indexOf("const submit = (over: { prompt?: string } = {}) => {"));
+    const submit = DIALOG.slice(DIALOG.indexOf("const submit = (over: { prompt?: string; many?: ManyStart } = {}) => {"));
     expect(submit.slice(0, submit.indexOf("\n  };"))).toContain("if (startBlocked) {");
+    // Several of New's lines (submitMany) are held by the same check.
+    const many = DIALOG.slice(DIALOG.indexOf("const submitMany = async (m: ManyStart): Promise<boolean> => {"));
+    expect(many.slice(0, many.indexOf("\n  };"))).toContain("if (startBlocked) {");
     // A plan's proposed folder asks the same question in the same words.
     expect(DIALOG).toContain("const askFolder = newFolderAsk && !newFolderOk ? newFolderAsk : folderMissing ? missingLabel : \"\";");
   });
