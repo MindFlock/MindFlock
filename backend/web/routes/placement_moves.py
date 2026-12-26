@@ -395,7 +395,32 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
                 },
                 status_code=409,
             )
-    await asyncio.to_thread(_handoff.finish_abort, hid, conv, title)
+        # The close answers once it is recorded; the agent's tmux session
+        # is killed later, on the teardown pool. The conversation is undone
+        # only once that agent has really stopped — waited for here, off
+        # the event loop, inside the sender's own wait for this answer.
+        if not await asyncio.to_thread(
+            _handoff.copy_stopped, title, _handoff.ABORT_STOP_WAIT_S
+        ):
+            # Still stopping, or its stop failed: nothing is undone now and
+            # the placement's record stays; the undo runs once the agent is
+            # really gone.
+            _handoff.abort_failed(hid)
+            _handoff.undo_when_stopped(hid, conv, title)
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "code": "close_failed",
+                    "closing": True,
+                    "title": title,
+                    "error": "the copy of %s here was closed, but its agent has "
+                    "not stopped yet: its conversation is put back once it has" % title,
+                },
+                status_code=409,
+            )
+    await asyncio.to_thread(
+        _handoff.finish_abort, hid, conv, title, _handoff.ABORT_LOCK_WAIT_S
+    )
     _handoff.drop_received(hid)
     return JSONResponse(res)
 

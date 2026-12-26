@@ -38,7 +38,7 @@ import stat
 import tempfile
 import threading
 import time
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
 from backend.untrusted_text import fence, inline
 from backend.web.core import transcript_blocks as tb
@@ -1120,26 +1120,32 @@ def _read_json(path: str) -> Optional[Dict[str, Any]]:
     return doc if isinstance(doc, dict) else None
 
 
-def _mark_aborted(name: str, key: str) -> None:
-    """The abort of move ``key`` for session ``name`` is under way: a
-    placement of it that has not changed any existing file yet stops.
-    Flushed before the abort waits. Never raises."""
+def _write_json(path: str, data: Dict[str, Any]) -> None:
+    """``data`` at ``path`` in one step, flushed. Never raises."""
     import json
 
     from backend import osflags
 
     try:
-        path = _named_path(name, ABORT_SUFFIX)
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         tmp = "%s.%d.tmp" % (path, os.getpid())
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"key": str(key or ""), "at": time.time()}, f)
+            json.dump(data, f)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
         osflags.fsync_dir(os.path.dirname(path))
     except Exception:  # noqa: BLE001
         pass
+
+
+def _mark_aborted(name: str, key: str) -> None:
+    """The abort of move ``key`` for session ``name`` is under way: a
+    placement of it that has not changed any existing file yet stops.
+    Flushed before the abort waits. Never raises."""
+    _write_json(
+        _named_path(name, ABORT_SUFFIX), {"key": str(key or ""), "at": time.time()}
+    )
 
 
 def _aborted(name: str, key: str, since: float) -> bool:
@@ -1542,10 +1548,11 @@ def _place_all(
             except FileNotFoundError:
                 pass
         out["placed"].append(dst)
+        out.setdefault("sha", {})[dst] = e["sha"]
 
 
 def unplace_conversation(
-    rec: Any, title: str = "", key: str = "", wait: bool = True
+    rec: Any, title: str = "", key: str = "", wait: Union[bool, float] = True
 ) -> bool:
     """Undo a placement (the move rolled back): the files placed here go,
     the copies kept aside come back (each in one step, over the placed
@@ -1561,9 +1568,10 @@ def unplace_conversation(
     (``<session>.carry-placed``), else ``rec`` itself (a record kept by an
     older MindFlock).
 
-    ``wait``: wait for the lock up to :data:`LOCK_WAIT_S`; otherwise (and
-    past that wait) the undo goes on in a background thread once the lock
-    is free → whether it was done now. Never raises."""
+    ``wait``: wait for the lock up to :data:`LOCK_WAIT_S` (a number: up to
+    that many seconds); False: not at all. Past that wait the undo goes on
+    in a background thread once the lock is free → whether it was done now.
+    Never raises."""
     name = str((rec or {}).get("name") or "") if isinstance(rec, dict) else ""
     if not name and title:
         from backend.session import tmux
@@ -1578,7 +1586,11 @@ def unplace_conversation(
         _unplace_locked(name, rec, key)
 
     try:
-        with _carry_lock(name, LOCK_WAIT_S if wait else 0):
+        if wait is True or wait is False:
+            secs = LOCK_WAIT_S if wait else 0.0
+        else:
+            secs = max(0.0, float(wait))
+        with _carry_lock(name, secs):
             undo()
         return True
     except _Busy:
@@ -1603,50 +1615,56 @@ def _unplace_locked(name: str, rec: Any, key: str) -> None:
         return
     placed_path = _named_path(name, PLACED_SUFFIX)
     placed = _read_json(placed_path)
-    if placed is not None and str(placed.get("key") or "") == str(key or ""):
-        _undo_plan(dict(placed, name=name))
-        _unlink_quiet(placed_path)
+    if placed is not None:
+        # The record of this session's last whole placement says whose
+        # files these are: this move's are undone from it (unless the move
+        # was released: final), and another move's (a newer one) are never
+        # touched, not even from ``rec``.
+        if str(placed.get("key") or "") == str(key or "") and not placed.get("kept"):
+            _undo_plan(dict(placed, name=name))
+            _unlink_quiet(placed_path)
         return
     _undo_record(rec, name)
 
 
 def _undo_record(rec: Any, name: str) -> None:
-    """Undo from the move's record (``placed``, ``kept``, ``made``): a
-    placement recorded before its plan was kept."""
+    """Undo from the move's record (``placed``, ``sha``, ``kept``,
+    ``made``) when no record of a whole placement is on disk: a placement
+    that failed under the lock, or one an older MindFlock recorded. Run as
+    a plan (:func:`_undo_plan`), so it compares bytes before it touches
+    anything: a placed file goes, or the old file comes back over it, only
+    while it still holds the bytes this move wrote (a file with other bytes
+    is kept under a new ``.kept-N`` name first); a placed file whose bytes
+    the record does not name is left alone."""
     if not isinstance(rec, dict):
         return
-    kept = {}
+    shas = rec.get("sha") if isinstance(rec.get("sha"), dict) else {}
+    kept: Dict[str, str] = {}
     for pair in rec.get("kept") or []:
         try:
             aside, dst = pair
             kept[str(dst)] = str(aside)
         except (TypeError, ValueError):
             continue
-    for path in reversed(rec.get("placed") or []):
-        aside = kept.pop(str(path), "")
-        try:
-            if aside and os.path.isfile(aside) and not os.path.islink(aside):
-                if not os.path.lexists(path) or (
-                    os.path.isfile(path) and not os.path.islink(path)
-                ):
-                    os.replace(aside, path)  # the old one back, in one step
-            elif os.path.isfile(path) and not os.path.islink(path):
-                os.unlink(path)
-        except OSError:
-            pass
-    for dst, aside in kept.items():
-        try:
-            if not os.path.lexists(dst):
-                os.rename(aside, dst)
-        except OSError:
-            pass
-    for d in reversed(rec.get("made") or []):
-        try:
-            os.rmdir(d)
-        except OSError:
-            pass
-    if name and rec.get("state") == "continued":
-        _forget_resume(name, str(rec.get("agent") or ""), str(rec.get("id") or ""))
+    files = []
+    for path in rec.get("placed") or []:
+        path = str(path)
+        sha = str(shas.get(path) or "")
+        aside = kept.pop(path, "")
+        if sha or aside:
+            files.append({"dst": path, "aside": aside, "sha": sha})
+    # Kept aside but never replaced (it stopped in between): the old file.
+    files.extend({"dst": d, "aside": a, "sha": ""} for d, a in kept.items())
+    continued = rec.get("state") == "continued"
+    _undo_plan(
+        {
+            "name": name,
+            "agent": str(rec.get("agent") or "") if continued else "",
+            "id": str(rec.get("id") or "") if continued else "",
+            "made": list(rec.get("made") or []),
+            "files": files,
+        }
+    )
 
 
 def release_moved(rec: Any) -> None:
@@ -1705,6 +1723,10 @@ def receive_conversation(
         "profile": str(getattr(inst, "ProfileId", "") or ""),
         "path": "",
         "placed": [],
+        # The bytes each placed file was written with (``{dst: sha}``): an
+        # undo from this record removes or replaces only a file that still
+        # holds them (:func:`_undo_record`).
+        "sha": {},
         "kept": [],
         "made": [],
         "prompt": "",
@@ -1738,6 +1760,7 @@ def receive_conversation(
         out.update(
             state="summary",
             placed=[],
+            sha={},
             kept=[],
             made=[],
             path="",
@@ -1864,10 +1887,11 @@ def _receive(
 
 
 def _settle_marks(name: str, key: str, since: float) -> None:
-    """(the session's lock held, before a placement) A whole placement of
-    an earlier move is no longer one to undo (superseded: its record goes,
-    not its files), and an abort mark of another move goes."""
-    _unlink_quiet(_named_path(name, PLACED_SUFFIX))
+    """(the session's lock held, before a placement) An abort mark of
+    another move goes. The record of an earlier move's whole placement
+    stays until this one's replaces it (the end of :func:`_receive`): while
+    it is there, a late undo of that move still finds its own files, and an
+    undo of any other move none of them."""
     mark = _read_json(_named_path(name, ABORT_SUFFIX))
     if mark is not None and not _aborted(name, key, since):
         _unlink_quiet(_named_path(name, ABORT_SUFFIX))
@@ -1875,8 +1899,8 @@ def _settle_marks(name: str, key: str, since: float) -> None:
 
 def keep_placement(title: str, key: str = "") -> None:
     """The sender released the copy of move ``key``: its placement is
-    final. Its record and its abort mark go (the files stay). Never
-    raises."""
+    final. Its record is marked kept (never undone, and still says whose
+    files these are) and its abort mark goes. Never raises."""
     try:
         from backend.session import tmux
 
@@ -1886,7 +1910,10 @@ def keep_placement(title: str, key: str = "") -> None:
         with _carry_lock(name):
             placed = _read_json(_named_path(name, PLACED_SUFFIX))
             if placed is not None and str(placed.get("key") or "") == str(key or ""):
-                _unlink_quiet(_named_path(name, PLACED_SUFFIX))
+                _write_json(
+                    _named_path(name, PLACED_SUFFIX),
+                    {"key": str(key or ""), "kept": True, "at": time.time()},
+                )
             mark = _read_json(_named_path(name, ABORT_SUFFIX))
             if mark is not None and str(mark.get("key") or "") == str(key or ""):
                 _unlink_quiet(_named_path(name, ABORT_SUFFIX))

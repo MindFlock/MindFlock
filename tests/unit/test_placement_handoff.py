@@ -498,6 +498,28 @@ class TestMove:
         assert input_hold.reason("build") == ""  # and takes input again
         assert w.queue["build"]["enabled"] is True
 
+    def test_a_copy_still_stopping_there_is_said_so(self, tmp_path, monkeypatch):
+        """Fourth read of #584, item 1, the sender's side: the copy there
+        closed, but its agent had not stopped within the device's wait
+        (``closing``): its conversation is put back there later; the
+        original here is unchanged. Asked within its own time limit."""
+        from backend.web.core import remote as R
+
+        w = _World(tmp_path, monkeypatch, verify="rig stopped answering", real=True)
+        waits = []
+
+        async def post_json(dev, path, body, timeout=0):
+            waits.append(timeout)
+            return 409, {"ok": False, "code": "close_failed", "closing": True}
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        res = w.move()
+        assert res["state"] == "rolled_back", res
+        said = json_dumps(res)
+        assert "still stopping the copy of build there" in said, said
+        assert "put back once it has stopped" in said
+        assert waits == [Hd.ABORT_ASK_S] and w.closed_here == []
+
     def test_a_switch_under_way_refuses_the_move(self, tmp_path, monkeypatch):
         """Third read of #584, finding 9: while the session's account is
         being switched (limit_switch.in_flight), it is not moved, by hand
@@ -2251,6 +2273,7 @@ class TestFinalReview:
             "absent": None,
         }
         monkeypatch.setattr(Hd, "_tmux_identity", lambda n: ids[shell_is])
+        monkeypatch.setattr(Hd, "copy_stopped", lambda t, timeout=0: True)
         rec = {"title": "moved", "wt": "/w/moved", "armed_at": armed, "brief_ids": []}
         Hd._end_orphan("abc123def456", rec, kill=True)
         assert killed == (
@@ -2880,13 +2903,24 @@ class TestRoutes4:
         monkeypatch.setattr(
             Hd,
             "finish_abort",
-            lambda hid, cv, title: calls.append(("undo", hid, cv, title)) or True,
+            lambda hid, cv, title, *w: calls.append(("undo", hid, cv, title)) or True,
+        )
+        # Fourth read, item 1: the agent really stopped (tmux answered) before
+        # the undo; session_teardown's own wait is pinned in
+        # test_carry_conversation_abort.
+        monkeypatch.setattr(
+            Hd, "copy_stopped", lambda t, timeout=0: calls.append("stopped") or True
         )
         monkeypatch.setattr(Hd, "abort_failed", lambda hid: calls.append("back"))
         monkeypatch.setattr(Hd, "drop_received", lambda hid: calls.append("drop"))
         r = c.post("/api/placement/handoff/abc123def456/abort")
         assert r.status_code == 200
-        assert calls == ["close", ("undo", "abc123def456", conv, "moved"), "drop"]
+        assert calls == [
+            "close",
+            "stopped",
+            ("undo", "abc123def456", conv, "moved"),
+            "drop",
+        ]
         calls.clear()
         status["code"] = 500
         r = c.post("/api/placement/handoff/abc123def456/abort")
