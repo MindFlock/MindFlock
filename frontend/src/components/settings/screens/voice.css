@@ -1,14 +1,17 @@
-/* Settings → Voice (screens/Voice.tsx). The screen is built from the shared
-   Settings pieces (.set-section, .set-row, .set-switch-row, General's
-   .onboarding-action rows), which do all its spacing; only what they have no
-   equivalent for lives here. */
+/* Settings → Voice (screens/Voice.tsx) and its drill-ins Voice words and
+   Say it as. The screens are built from Settings' cards and rows (ui/Card,
+   ui/Row), which do all their spacing; only what they have no equivalent
+   for lives here. */
 
-/* The local-models installer's text column holds a progress bar and a log
-   line that must cut, not push the button off the row: it takes the free
-   width and may shrink. */
-#voice-install .onboarding-action-text {
-  flex: 1;
+/* The installer's status holds a progress bar and a log line that must cut,
+   not push the button off the row: it may shrink. */
+#voice-install .voice-install-status {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s1, 4px);
   min-width: 0;
+  max-width: calc(var(--s6, 32px) * 6);
 }
 
 .voice-install-progress {
@@ -133,4 +136,31 @@
 .voice-pronounce-said,
 .voice-pronounce-kept {
   flex-basis: 100%;
+}
+
+/* Settings › Voice on ui/Card (T-069): notes under the cards, and in the
+   mic card's More options, are one stack at the in-field gap. */
+.voice-hints {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.voice-hints p {
+  margin: 0;
+}
+
+.ui-card-fold > .voice-hints {
+  padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
+}
+
+/* The one installer: its progress bar sits beside its button. */
+#voice-install .voice-install-progress {
+  width: calc(var(--s6) * 4);
+}
+
+/* A Voice words row: the chips editor takes the control column's width. */
+.voice-words-row .voice-chips {
+  justify-content: flex-end;
+  max-width: calc(var(--s6) * 14);
 }

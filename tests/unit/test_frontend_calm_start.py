@@ -131,17 +131,19 @@ class TestNewDialog:
 
 class TestFirstRun:
     def test_the_welcome_is_one_card_that_hands_over_to_the_coach_tour(self):
-        """Round 5: the five-slide tour is one welcome card — a title, two
-        plain lines and "Let's go", which starts the Welcome coach tour over
-        the checklist. No slide ever sends a 0-session user into Intake's
-        tracker wizard again ("Set up now"), and no exit stacks a second
-        checklist modal ("Open Setup")."""
+        """1.0 (T-085, SPEC §10.1): the welcome is one card in the corner
+        after the first session starts — "Your first bird is flying", Got it
+        and "Show me around (1 min)", which starts the one coach tour. It
+        never takes the keyboard. No slide ever sends a 0-session user into
+        Intake's tracker wizard again ("Set up now"), and no exit stacks a
+        second checklist modal ("Open Setup")."""
         src = _read("components/onboarding/WelcomeTour.tsx")
-        assert "WELCOME_TITLE" in src and "WELCOME_LINES" in src
-        assert "Let's go" in src
+        assert 'BIRD_TITLE = "Your first bird is flying"' in src
+        assert 'SHOW_ME_AROUND = "Show me around (1 min)"' in src
+        assert 'ui.openCoachTour("welcome")' in src
+        assert 'role="group"' in src and "autoFocus" not in src
         assert "Set up now" not in src and "Open Setup" not in src
         assert "const SLIDES" not in src and "LEGACY_SCREEN_TABS" not in src
-        assert 's.openDialog === "setup"' in src
 
     def test_setup_never_opens_itself(self):
         """The Setup modal opens from the chip, the doctor chip, the palette and
@@ -160,15 +162,18 @@ class TestFirstRun:
         assert 'v !== "1" && v !== "install"' in model
 
     def test_app_never_opens_the_tour(self):
-        """App never opens it; the one automatic opening is WelcomeTour's
-        first-launch hook on the synced `welcome_tour` pref (pinned in
-        onboarding.test.ts), never a per-browser flag."""
+        """App never opens it: the first-run card's Start shows the one
+        welcome (StepTask's showWelcome), then only the palette, the ? sheet
+        and Settings → General → Help do (pinned in onboarding.test.ts and
+        tours.test.ts); seen is the synced `welcome_tour` pref, never a
+        per-browser flag."""
         app = _code(_read("App.tsx"))
         assert "tourDecision" not in app and "openTour" not in app
         store = _code(_read("state/store.ts"))
         assert "tourDone" not in store and "mf_tour_done" not in store
         palette = _read("components/palette/CommandPalette.tsx")
-        assert "replayTour(id)" in palette
+        assert "run: () => showWelcome()" in palette and "replayTour" not in palette
+        assert "showWelcome({ agent:" in _read("components/firstrun/StepTask.tsx")
         assert "shortcuts-tour" in _read("components/palette/ShortcutsSheet.tsx")
 
     def test_setup_has_no_account_test_forms(self):

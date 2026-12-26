@@ -1109,6 +1109,28 @@ _PLACED: Dict[str, _Place] = {
         control="editor",
         surface="layout",
     ),
+    "ui.row_items": _p(
+        "appearance",
+        "Layout",
+        "Optional items on rows",
+        "The state word and the running time on sidebar rows; off by default",
+        "state word",
+        "running time",
+        "how long",
+        "working for",
+        control="editor",
+    ),
+    "ui.experimental": _p(
+        "experimental",
+        "Experimental",
+        "Experiments",
+        "Which experiments are on: off until you turn one on, unless you used it",
+        "experimental",
+        "advanced",
+        "beta",
+        "labs",
+        control="editor",
+    ),
     # ---- platform --------------------------------------------------------
     "platform.wsl_distro": _p(
         "updates",
@@ -1347,7 +1369,6 @@ _PLACED: Dict[str, _Place] = {
         min=0,
         unit="min",
         fold=True,
-        file_only=True,
     ),
     "general.auto_close_children": _p(
         "agent-teams",
@@ -1397,7 +1418,6 @@ _PLACED: Dict[str, _Place] = {
         max=100,
         unit="%",
         fold=True,
-        file_only=True,
     ),
     "general.memory_critical_pct": _p(
         "health",
@@ -1413,7 +1433,6 @@ _PLACED: Dict[str, _Place] = {
         max=100,
         unit="%",
         fold=True,
-        file_only=True,
     ),
     "general.long_command_minutes": _p(
         "general",

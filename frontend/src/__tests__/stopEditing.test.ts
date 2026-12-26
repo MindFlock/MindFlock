@@ -18,7 +18,9 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 vi.mock("../lib/errorPop", () => ({ errorPop: vi.fn() }));
 
 const { FlywayCanvas } = await import("../components/flights/FlywayCanvas");
-const { StopMenu } = await import("../components/flights/StopMenu");
+const { stopMenuEntries, stopMenuHead, titleKey } = await import("../components/flights/StopMenu");
+type SkyMenuItem = import("../components/flights/StopMenu").SkyMenuItem;
+const { code } = await import("./sourceText");
 const { flightDiagram, flywayDiagram, layoutDiagram } = await import("../lib/flightDiagram");
 const { STOP_MIME, toggleHalt } = await import("../lib/flights");
 const { moveStop, setHalt } = await import("../lib/flightsApi");
@@ -163,7 +165,7 @@ describe("a box's right-click menu", () => {
     expect(keys(node({ state: "perched" }))).toEqual(["done", "skip", "edit", "note"]);
     // A failed stop can change (Save, then Retry): Edit, and no "can't change" note.
     expect(keys(node({ state: "halted" }))).toEqual(["retry", "fix", "skip", "edit"]);
-    expect(menuItemsFor(node({ state: "halted" }), all).find((i) => i.key === "edit")).toMatchObject({ label: "Edit", title: "Open this stop — change its settings, then Retry runs them (Enter)" });
+    expect(menuItemsFor(node({ state: "halted" }), all).find((i) => i.key === "edit")).toMatchObject({ label: "Edit", title: "Open this stop — change its settings, then Run it again runs them (Enter)" });
     // The route goes on, in words — not "the bird flies on".
     expect(menuItemsFor(node({ state: "halted" }), all).find((i) => i.key === "skip")!.title).toBe("Skip this stop — the route goes on without it");
     expect(keys(node({ state: "current" }))).toEqual(["skip", "edit", "note"]);
@@ -191,16 +193,42 @@ describe("a box's right-click menu", () => {
     expect(keys(node({ kind: "session" }), { ...all, can: {} })).toEqual([]);
   });
 
-  it("draws as a menu of its own — buttons, the note muted, never a native one", () => {
-    const html = renderToStaticMarkup(
-      createElement(StopMenu, { x: 40, y: 12, label: "Push — what you can do", items: menuItemsFor(node({ state: "perched" }), all), onPick: () => {}, onClose: () => {} })
-    );
-    expect(html).toContain('role="menu"');
-    expect(html).toContain('aria-label="Push — what you can do"');
-    expect(html).toContain("left:40px;top:12px");
-    expect(html.match(/<button[^>]*role="menuitem"/g)).toHaveLength(3);
-    expect(html).toMatch(/class="fl-stopmenu-note" role="menuitem" aria-disabled="true"[^>]*>The route is here/);
-    expect(html).not.toContain("<select");
+  it("draws as the one menu look (ui/Menu): rows, the note a group's label, never a native one", () => {
+    const picked: string[] = [];
+    const items = menuItemsFor(node({ state: "perched" }), all);
+    const entries = stopMenuEntries(items, (k) => picked.push(k));
+    const rows = entries.filter((e) => e.kind !== "group");
+    expect(rows).toHaveLength(items.filter((i) => !i.note).length);
+    expect(rows).toHaveLength(3);
+    // A note no row follows (here the last item) is the menu's head line,
+    // never a dead row nor a group label with nothing under it (ui/Menu
+    // drops an empty group, which left a rung's note-only menu blank).
+    expect(entries.filter((e) => e.kind === "group")).toEqual([]);
+    expect(items.find((i) => i.note)!.label).toMatch(/^The route is here/);
+    expect(stopMenuHead(items)).toEqual({ title: items.find((i) => i.note)!.label });
+    // A note rows follow is their group's label; a note-only menu still says it.
+    const ahead = [{ key: "note", label: "Ahead", note: true }, { key: "open", label: "Open" }] as SkyMenuItem[];
+    expect(stopMenuEntries(ahead, () => {})[0]).toEqual({ kind: "group", label: "Ahead" });
+    expect(stopMenuHead(ahead)).toBeUndefined();
+    const lone = [{ key: "note", label: "Route — this stop moves as the session ships", note: true }] as SkyMenuItem[];
+    expect(stopMenuEntries(lone, () => {})).toEqual([]);
+    expect(stopMenuHead(lone)?.title).toMatch(/^Route/);
+    // A row picks its own key.
+    for (const r of rows) (r as { onSelect?: () => void }).onSelect?.();
+    expect(picked).toEqual(items.filter((i) => !i.note).map((i) => i.key));
+    // Danger stays danger (ui/Menu draws it last, red, behind a hairline);
+    // a dimmed row says why; a key in a title's brackets is shown.
+    const edit = stopMenuEntries(menuItemsFor(node({ editable: true }), { ...all, earlier: false }), () => {});
+    const earlier = edit.find((e) => e.kind !== "group" && e.label === "Earlier") as { disabled?: string } | undefined;
+    expect(earlier?.disabled).toBe("already first");
+    expect(edit.some((e) => e.kind !== "group" && e.danger)).toBe(true);
+    expect(titleKey("Take this stop off the route (Delete)")).toBe("Delete");
+    expect(titleKey("Move this stop one place earlier on the route (←)")).toBe("←");
+    expect(titleKey("Stops already on the Overview stay (they keep their own copy)")).toBeUndefined();
+    const src = code("components/flights/StopMenu.tsx");
+    expect(src).toContain("<Menu label={p.label} head={stopMenuHead(p.items)}");
+    expect(src).not.toContain("<select");
+    expect(src).not.toContain('role="menuitem"');
   });
 });
 

@@ -355,7 +355,7 @@ def test_a_stop_that_keeps_starting_again_is_stopped_and_says_why():
     F.op_retry(f, f["steps"][0]["id"], now=NOW + 100)
     assert ss_of(f)["runs"] == 0 and len(ss_of(f)["repeats"]) == limit - 1
     assert go(f, {"session": sess()}, NOW + 101)["action"] == "run"
-    assert ss_of(f)["repeats"][-1]["why"].startswith("you pressed Retry after: ")
+    assert ss_of(f)["repeats"][-1]["why"].startswith("you pressed Run it again after: ")
 
 
 def test_the_cap_holds_whatever_on_fail_says():

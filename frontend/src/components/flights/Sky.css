@@ -539,12 +539,6 @@ body.view-switch #sky-view {
   box-shadow: none;
 }
 
-.sky-band .sky-band-drawer.has-perch {
-  border-color: var(--tone-attention-edge, var(--tone-attention));
-  background: var(--tone-attention-tint, var(--panel));
-  box-shadow: none;
-}
-
 .sky-band .sky-band-drawer .fl-count {
   margin: 0;
 }
@@ -799,14 +793,6 @@ body.view-switch #sky-view {
 
 .sky-drawer-tab .fl-count {
   writing-mode: horizontal-tb;
-}
-
-/* Folded with something perched: the tab wears the attention tone, so the
-   drawer starting folded never hides a perch. */
-.sky-drawer:not(.open) .sky-drawer-tab.has-perch {
-  color: var(--text);
-  background: color-mix(in srgb, var(--tone-attention) 14%, transparent);
-  box-shadow: inset 2px 0 0 var(--tone-attention);
 }
 
 .sky-drawer-body {
@@ -1110,84 +1096,14 @@ details.fl-group-waiting > summary {
   cursor: crosshair;
 }
 
-/* Right-click on empty sky: add a block by search (QuickAdd). */
-.sky-quick-add {
+/* Right-click on empty sky: add a block by search (QuickAdd). It wears the
+   Picker's list (float.css, form.css); here only where it sits: inside the
+   view at the pointer, so it pans away with nothing and never leaves it. */
+.mf-float.sky-quick-add {
+  position: absolute;
+  z-index: 20;
   width: 280px;
   max-height: 380px;
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  gap: 4px;
-}
-.sky-quick-field {
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 8px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  outline: none;
-}
-.sky-quick-field:focus {
-  border-color: var(--accent);
-}
-.sky-quick-list {
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-height: 0;
-}
-.sky-quick-add .sky-quick-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 7px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-.sky-quick-add .sky-quick-row.is-sel {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.sky-quick-icon {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  flex: none;
-}
-.sky-quick-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.sky-quick-label {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.sky-quick-hint {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sky-quick-none {
-  padding: 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.sky-quick-note {
-  border-top: 1px solid var(--border);
-  margin-top: 2px;
 }
 
 /* Where a stops-only chain runs (PlacePicker): a popup with a search. */
@@ -1198,57 +1114,28 @@ details.fl-group-waiting > summary {
   display: grid;
   place-items: start center;
   padding-top: 14vh;
-  background: color-mix(in srgb, #000 22%, transparent);
+  background: var(--scrim);
 }
-.sky-place {
+/* The list itself is the Picker's (float.css, form.css): here its size, and
+   the hint (a folder's path) giving way before the name does. */
+.mf-float.sky-place {
+  position: relative;
   width: min(520px, 92vw);
+  max-width: none;
   max-height: 64vh;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
 .sky-place-head {
-  font-size: 13px;
-  color: var(--muted);
+  margin: 0;
+  padding: var(--s2) var(--s3);
 }
-.sky-place-head b {
-  color: var(--text);
+.sky-place .ui-picker-list {
+  max-height: none;
 }
-.sky-place-list {
-  overflow: auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.sky-place-section {
-  margin: 6px 4px 2px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.sky-place .sky-place-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding: 6px 9px;
-  text-align: left;
-}
-.sky-place .sky-place-row.is-sel {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.sky-place-foot {
-  display: flex;
-  justify-content: flex-end;
+.sky-place .sky-place-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Round 21: no session at all, with something waiting in Intake (the calm

@@ -38,6 +38,10 @@ export interface JobRun {
   weekly_reset?: boolean;
   metered?: boolean;
   how?: string;
+  /** The account its sessions ran on ("default" = the agent's own login)
+   * and its name when the run closed (backend core/job_usage). */
+  account?: string;
+  account_label?: string;
 }
 
 /** One job's averages. */

@@ -24,7 +24,8 @@
  * Keys on the focused card: Y yes · N no · E open or close the folds · O
  * open the session · D the diff · R run a failed stop again · 1–n a choice's
  * answers. Y on a card whose Yes sends work out does nothing but say so on
- * the card (lib/cardFace `outward`). The stack's own window-level keys run
+ * the card (lib/outwardKeys): Shift+Y presses it when the card is clean
+ * (the button shows ⇧Y), a careful one has no key ("no key"). The stack's own window-level keys run
  * first and stop the event, so a card in the stack never answers twice.
  *
  * The note form and the "are you sure" step are the parent's when it passes
@@ -38,6 +39,7 @@ import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
 import { agoWords, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { windowName } from "../../lib/windowName";
 import { parseUnifiedDiff } from "../../lib/diff";
@@ -49,6 +51,8 @@ import { FailureFacts } from "../unattended/FailureFacts";
 import { Icon } from "../../icons";
 import { DecisionIcon } from "./DecisionIcons";
 import { alsoSentOf, NoteForm } from "./NoteForm";
+import { yesMenu } from "./kinds/extra";
+import { ShipMessage } from "./kinds/ShipMessage";
 import "./Decisions.css";
 import "./DecisionCard.css";
 
@@ -77,6 +81,8 @@ export interface DecisionCardProps {
   returned?: string;
   /** Bumped to shake the card once (a key that can't act). */
   shake?: number;
+  /** A line the parent says on the card (why a key did nothing). */
+  line?: string;
   /** Every fold open (E). Left out: the card keeps it. */
   details?: boolean;
   onDetails?(): void;
@@ -107,7 +113,9 @@ interface Fold {
 }
 
 const DIFF_PRESS: FaceButton = { label: "Open the diff", effect: "", key: "D", run: { do: "diff" } };
-const CHOOSE_PRESS: FaceButton = { label: "Choose…", effect: "Every answer, in its own window", key: "", run: { do: "popup" } };
+/** A choice card's "Choose…" (Enter): every answer in the ask pop-up, over
+ * the stack; after Send the stack shows the next card (SPEC §6.5). */
+export const CHOOSE_PRESS: FaceButton = { label: "Choose…", effect: "Every answer, in its own window", key: "", run: { do: "popup" } };
 
 /** A review Yes whose own check failed: "Do it anyway: …" (SPEC §6.1.1). */
 export function isAnyway(b: Pick<FaceButton, "label"> | null | undefined): boolean {
@@ -127,6 +135,7 @@ function whoWords(card: Card): string {
   if (card.todo) return "Your list";
   if (card.title) return windowName(card.title);
   if (card.group) return card.group.titles.length + " agents";
+  if (card.kind === "overlap") return card.where?.repo || "This project";
   return card.kind === "unattended" ? "No session" : "Team run";
 }
 
@@ -136,11 +145,13 @@ function HeadMark({ card, agent }: { card: Card; agent: string }) {
   if (card.todo) return <Icon name="check" size={16} className="dc-head-mark" />;
   if (agent) return <AgentLogo agent={agent} size={16} className="dc-head-mark" />;
   if (card.kind === "unattended") return <Icon name="schedule" size={16} className="dc-head-mark" />;
+  if (card.kind === "overlap") return <Icon name="merge" size={16} className="dc-head-mark" />;
   return null;
 }
 
-/** The ⋯ of a card: everything that is not one of the two answers. */
-function MoreButton({ items, onPress, who }: { items: FaceButton[]; onPress(b: FaceButton): void; who: string }) {
+/** The ⋯ of a card: everything that is not one of the two answers. With
+ * `yes`, the Yes's ▾ instead (a budget's other raises). */
+function MoreButton({ items, onPress, who, yes }: { items: FaceButton[]; onPress(b: FaceButton): void; who: string; yes?: boolean }) {
   const m = useMenuTrigger();
   if (!items.length) return null;
   const entries: MenuEntry[] = items.map((b, i) => ({
@@ -150,11 +161,17 @@ function MoreButton({ items, onPress, who }: { items: FaceButton[]; onPress(b: F
     disabled: b.off || undefined,
     onSelect: () => onPress(b),
   }));
-  const label = "More for " + who;
+  const label = (yes ? "Other answers like Yes for " : "More for ") + who;
   return (
     <>
-      <button type="button" {...m.triggerProps} className={btnClass("ghost", "sm") + " dc-more-btn"} aria-label={label} title={"More: " + items.map((b) => b.label).join(" · ")}>
-        <Icon name="more" size={14} />
+      <button
+        type="button"
+        {...m.triggerProps}
+        className={yes ? btnClass("secondary") + " dc-yes-more" : btnClass("ghost", "sm") + " dc-more-btn"}
+        aria-label={label}
+        title={(yes ? "" : "More: ") + items.map((b) => b.label).join(" · ")}
+      >
+        <Icon name={yes ? "chev-d" : "more"} size={14} />
       </button>
       {m.open && <Menu {...m.menuProps} label={label} entries={entries} />}
     </>
@@ -231,9 +248,11 @@ export function cardKeyAct(
   if (!c) return null;
   switch (c.cmd) {
     case "approve":
-      // A key never answers "are you sure", and never sends work out.
+      // A key never answers "are you sure"; plain Y never sends work out,
+      // Shift+Y does on a clean card, nothing on a careful one.
       if (!face.yes || face.yes.off || state.confirming) return { act: "none" };
-      return face.yes.outward ? { act: "say", line: outwardKeyLine(face.yes) } : { act: "press", button: face.yes };
+      if (face.yes.careful || (face.yes.outward && !c.shift)) return { act: "say", line: outwardKeyLine(face.yes) };
+      return { act: "press", button: face.yes };
     case "reject":
       if (state.confirming) return { act: "cancel" };
       return face.no && !face.no.off ? { act: "press", button: face.no } : { act: "none" };
@@ -254,6 +273,11 @@ export function cardKeyAct(
     case "pick": {
       const row = face.rows.find((x) => x.key === c.key);
       return row ? { act: "press", button: row } : null;
+    }
+    case "steer": {
+      // S: "Tell it something…", words to the agent without deciding.
+      const words = face.extras.find((b) => b.run.do === "say" && !!b.note && !b.off);
+      return words ? { act: "press", button: words } : null;
     }
     default:
       return null;
@@ -290,6 +314,7 @@ function CardNote({ card, f, compact }: { card: Card; f: ReturnType<typeof useOw
       onCancel={f.closeNote}
       compact={compact}
       alsoSent={alsoSentOf(card)}
+      fills={f.note?.note?.fills}
       hint={!compact && presence !== "up" ? card.steer.why : undefined}
     />
   );
@@ -348,6 +373,9 @@ function FullCard(p: DecisionCardProps) {
     card.kind === "question" || (card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
   const folds = cardFolds(card);
   const isOpen = (id: string) => f.details || fold === id;
+  // A budget's Yes ▾ (its other raises): beside the Yes, not in ⋯ too.
+  const yesMore = yesMenu(card, face);
+  const moreItems = face.extras.filter((b) => !yesMore.includes(b));
 
   const button = (b: FaceButton, yes: boolean) => (
     <button
@@ -370,7 +398,7 @@ function FullCard(p: DecisionCardProps) {
       <span className="dc-btn-top">
         <Icon name={yes ? (b.outward ? "push" : "check") : b.note ? "send-back" : "x"} size={14} className="dc-btn-icon" />
         <span className="dc-btn-label">{b.label}</span>
-        {b.key ? <kbd>{b.key}</kbd> : b.outward && yes ? <span className="dc-btn-click">click</span> : null}
+        {b.key ? <kbd>{b.key}</kbd> : yes && b.careful ? <span className="dc-btn-click">{NO_KEY}</span> : yes && b.outward ? <kbd>{SHIFT_Y}</kbd> : null}
       </span>
       <span className="dc-btn-effect">{b.off || b.effect}</span>
     </button>
@@ -399,7 +427,7 @@ function FullCard(p: DecisionCardProps) {
           </span>
         )}
         <span className="dc-sp" />
-        <MoreButton items={face.extras} onPress={f.press} who={whoWords(card)} />
+        <MoreButton items={moreItems} onPress={f.press} who={whoWords(card)} />
       </header>
 
       {p.returned && (
@@ -454,9 +482,9 @@ function FullCard(p: DecisionCardProps) {
           </div>
         ))}
 
-      {said && (
+      {(said || p.line) && (
         <p className="dc-said" role="status">
-          {said}
+          {said || p.line}
         </p>
       )}
       {f.steering ? (
@@ -474,14 +502,15 @@ function FullCard(p: DecisionCardProps) {
               </span>
             </button>
           ))}
-          {face.more && (
-            <button type="button" className="dc-row dc-row-more" onClick={() => f.press({ label: "More", effect: "", key: "", run: { do: "popup" } })}>
-              <span className="dc-row-text">
-                <span className="dc-row-label">More…</span>
-                <span className="dc-row-desc">Every answer, in its own window</span>
-              </span>
-            </button>
-          )}
+          {/* "Choose…" (Enter): the pop-up with every answer, over the
+              stack; "More…" when some answers are not listed here. */}
+          <button type="button" className="dc-row dc-row-more" data-key="Enter" onClick={() => f.press(CHOOSE_PRESS)}>
+            <kbd>↵</kbd>
+            <span className="dc-row-text">
+              <span className="dc-row-label">{face.more ? "More…" : CHOOSE_PRESS.label}</span>
+              <span className="dc-row-desc">{CHOOSE_PRESS.effect}</span>
+            </span>
+          </button>
         </div>
       ) : (
         <div className="dc-actions">
@@ -494,7 +523,16 @@ function FullCard(p: DecisionCardProps) {
           {face.quiet.length > 0 && <span className="dc-sp" />}
           {face.no && button(face.no, false)}
           {face.yes && button(face.yes, true)}
+          {face.yes && yesMore.length > 0 && <MoreButton items={yesMore} onPress={f.press} who={whoWords(card)} yes />}
         </div>
+      )}
+      {face.alt && !f.steering && !f.confirming && (
+        <p className="dc-alt">
+          <button type="button" className="linklike" title={face.alt.effect} onClick={() => f.press(face.alt!)}>
+            Or: {face.alt.label}
+          </button>
+          <span className="dc-alt-effect">{face.alt.effect}</span>
+        </p>
       )}
     </article>
   );
@@ -589,7 +627,7 @@ function CompactCard(p: DecisionCardProps) {
                           : btnClass("secondary", "sm") + " dcc-yes dc-yes-outline"
                     }
                     disabled={!!yes.off}
-                    title={yes.off || yes.label.replace(/…$/, "") + " → " + yes.effect + (yes.outward ? ". No key: click it" : "")}
+                    title={yes.off || yes.label.replace(/…$/, "") + " → " + yes.effect + (yes.careful ? ". No key: click it" : yes.outward ? ". Plain Y is off: Shift+Y or click it" : "")}
                     data-key={yes.key || undefined}
                     data-outward={yes.outward ? "true" : undefined}
                     onClick={() => f.press(yes)}
@@ -683,6 +721,9 @@ function cardFolds(card: Card): Fold[] {
         </ol>
       ),
     });
+  // A ship held before its commit: its message, with a pencil [Q11].
+  if (card.kind === "ship" && card.prep.editMessage)
+    folds.push({ id: "message", title: "The message", body: <ShipMessage card={card} /> });
   if (card.prep.plan && card.prep.plan.length > 0)
     folds.push({
       id: "plan",

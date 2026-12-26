@@ -110,19 +110,6 @@ export function calmHidesBar(key: string): boolean {
   return CALM_HIDDEN_BARS.includes(key) || key.startsWith("ext:");
 }
 
-/** The welcome tour opens by itself exactly once, on a genuinely first
- * launch: never seen on any device (the synced `welcome_tour` pref), and no
- * session ever started here (the setup record's `repo` step — the server's
- * `onboarded` flag until /api/setup answers). Unknown = no: a veteran must
- * never get a tour because a payload is late. */
-export function firstLaunchTour(opts: {
-  seen: boolean;
-  sessions: number;
-  status: SetupStatus | null | undefined;
-  onboarded?: boolean;
-}): boolean {
-  if (opts.seen || opts.sessions !== 0) return false;
-  if (!opts.status) return opts.onboarded === false;
-  const repo = (opts.status.steps || []).find((s) => s.id === "repo");
-  return !!repo && !repo.done;
-}
+/* No tour opens by itself, first launch or not (SPEC §10.3, decision 83): the
+   one welcome card (components/onboarding/WelcomeTour) is shown by the
+   first-run card's Start, and after that only when asked for. */

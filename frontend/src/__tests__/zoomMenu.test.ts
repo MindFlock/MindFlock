@@ -4,15 +4,17 @@
  * focused line (1), a divider, then 50% · 100% (Shift+0) · 150% · 200%,
  * the current preset ticked (nearest within 2 points), the fits greyed
  * without a selection / a focused line, presets outside min..max greyed.
- * Each row calls its prop; the keys walk and close the menu. Rendered on the
- * server (no DOM here): the open list through `ZoomMenuList`, the behaviour
- * through the exported pure helpers. */
+ * Each row calls its prop. The open menu is the one menu look (ui/Menu,
+ * SPEC §4.7), whose keys ui/Menu owns (uiFloat.test). Rendered on the
+ * server (no DOM here): the open list as a Menu of `zoomMenuEntries`, the
+ * behaviour through the exported pure helpers. */
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { css as cssOf } from "./sourceText";
-import { ZOOM_PRESETS, ZoomMenu, ZoomMenuList, presetAt, zoomLabel, zoomMenuItems, zoomMenuKey, type ZoomMenuProps } from "../components/flights/ZoomMenu";
+import { ZOOM_PRESETS, ZoomMenu, presetAt, zoomLabel, zoomMenuEntries, zoomMenuItems, type ZoomMenuProps } from "../components/flights/ZoomMenu";
+import { Menu } from "../components/ui/Menu";
 
 const props = (o: Partial<ZoomMenuProps> = {}): ZoomMenuProps => ({
   zoom: 0.87,
@@ -27,8 +29,13 @@ const props = (o: Partial<ZoomMenuProps> = {}): ZoomMenuProps => ({
   ...o,
 });
 
-const list = (o: Partial<ZoomMenuProps> = {}) => renderToStaticMarkup(createElement(ZoomMenuList, props(o)));
-const rows = (html: string) => [...html.matchAll(/<button[^>]*data-item="([^"]+)"[^>]*>/g)].map((m) => ({ id: m[1], tag: m[0] }));
+const list = (o: Partial<ZoomMenuProps> = {}) =>
+  renderToStaticMarkup(createElement(Menu, { label: "Zoom", anchor: { point: { x: 0, y: 0 } }, onClose() {}, className: "sky-zoom-menu", entries: zoomMenuEntries(props(o)) }));
+/** Each row's tag, by its label (the first part of its accessible name). */
+const LABEL_ID: Record<string, string> = { "Fit all": "fit-all", "Fit selection": "fit-selection", "Fit the focused route": "fit-focused", "50%": "zoom-50", "100%": "zoom-100", "150%": "zoom-150", "200%": "zoom-200" };
+const rows = (html: string) =>
+  [...html.matchAll(/<div role="menuitem(?:checkbox)?"[^>]*aria-label="([^",]+)[^"]*"[^>]*>/g)].map((m) => ({ id: LABEL_ID[m[1]], tag: m[0] }));
+const at = (html: string, label: string) => html.indexOf('aria-label="' + label);
 
 describe("the readout button", () => {
   it("reads the zoom as '87%' and says it opens a menu, closed", () => {
@@ -51,18 +58,21 @@ describe("the readout button", () => {
 describe("the open menu", () => {
   it("lists the fits, a divider, then the four presets, in order, as menuitems", () => {
     const html = list();
-    expect(html).toContain('role="menu"');
+    expect(html).toContain('role="menu" aria-label="Zoom"');
+    expect(html).toContain("mf-float mf-menu sky-zoom-menu");
     expect(rows(html).map((r) => r.id)).toEqual(["fit-all", "fit-selection", "fit-focused", "zoom-50", "zoom-100", "zoom-150", "zoom-200"]);
-    expect(html.match(/role="menuitem"/g)).toHaveLength(7);
+    // The fits are actions, the presets a choice of one (checkboxes).
+    expect(html.match(/role="menuitem"/g)).toHaveLength(3);
+    expect(html.match(/role="menuitemcheckbox"/g)).toHaveLength(4);
     expect(html.match(/role="separator"/g)).toHaveLength(1);
     // The divider sits between the fits and the presets.
-    expect(html.indexOf('role="separator"')).toBeGreaterThan(html.indexOf('data-item="fit-focused"'));
-    expect(html.indexOf('role="separator"')).toBeLessThan(html.indexOf('data-item="zoom-50"'));
+    expect(html.indexOf('role="separator"')).toBeGreaterThan(at(html, "Fit the focused route"));
+    expect(html.indexOf('role="separator"')).toBeLessThan(at(html, "50%"));
     expect(ZOOM_PRESETS).toEqual([0.5, 1, 1.5, 2]);
     for (const label of ["Fit all", "Fit selection", "Fit the focused route", "50%", "100%", "150%", "200%"]) expect(html).toContain(">" + label + "<");
   });
 
-  it("shows each row's keys as caps on the right", () => {
+  it("shows each row's key in the key column; the screen reader hears it", () => {
     const keys = Object.fromEntries(zoomMenuItems(props()).map((i) => [i.id, i.keys]));
     expect(keys).toEqual({
       "fit-all": [["Shift", "1"], ["0"]],
@@ -73,20 +83,23 @@ describe("the open menu", () => {
       "zoom-150": [],
       "zoom-200": [],
     });
+    const sc = Object.fromEntries(zoomMenuEntries(props()).flatMap((e) => (e.kind === "group" ? [] : [[e.label, e.shortcut]])));
+    expect(sc).toEqual({ "Fit all": "Shift+1", "Fit selection": "Shift+2", "Fit the focused route": "1", "50%": undefined, "100%": "Shift+0", "150%": undefined, "200%": undefined });
     const html = list();
-    const fitAll = html.slice(html.indexOf('data-item="fit-all"'), html.indexOf('data-item="fit-selection"'));
-    expect(fitAll).toContain("<kbd>Shift</kbd><kbd>1</kbd>");
-    expect(fitAll).toContain("<kbd>0</kbd>");
-    expect(fitAll).toContain('aria-keyshortcuts="Shift+1 0"');
-    const hundred = html.slice(html.indexOf('data-item="zoom-100"'), html.indexOf('data-item="zoom-150"'));
-    expect(hundred).toContain("<kbd>Shift</kbd><kbd>0</kbd>");
+    const fitAll = html.slice(at(html, "Fit all"), at(html, "Fit selection"));
+    expect(fitAll).toContain('aria-keyshortcuts="Shift+1"');
+    expect(fitAll).toContain('class="mf-mrow-key"');
+    const hundred = html.slice(at(html, "100%"), at(html, "150%"));
+    expect(hundred).toContain('aria-keyshortcuts="Shift+0"');
   });
 
-  it("greys Fit selection without a selection and Fit the focused line without one", () => {
-    const by = (o: Partial<ZoomMenuProps>) => Object.fromEntries(rows(list(o)).map((r) => [r.id, / disabled=""/.test(r.tag)]));
+  it("dims Fit selection without a selection and Fit the focused line without one, saying why", () => {
+    const by = (o: Partial<ZoomMenuProps>) => Object.fromEntries(rows(list(o)).map((r) => [r.id, / aria-disabled="true"/.test(r.tag)]));
     expect(by({})).toMatchObject({ "fit-all": false, "fit-selection": false, "fit-focused": false });
     expect(by({ canFitSelection: false })).toMatchObject({ "fit-all": false, "fit-selection": true, "fit-focused": false });
     expect(by({ canFitFocused: false })).toMatchObject({ "fit-selection": false, "fit-focused": true });
+    expect(list({ canFitSelection: false })).toContain('aria-label="Fit selection, nothing selected, Shift+2"');
+    expect(list({ canFitFocused: false })).toContain('<span class="mf-mrow-detail">no route focused</span>');
   });
 
   it("greys a preset outside the zoom's range", () => {
@@ -107,9 +120,9 @@ describe("the open menu", () => {
     expect(ticked(0.5)).toEqual(["zoom-50"]);
     expect(ticked(1.51)).toEqual(["zoom-150"]);
     const html = list({ zoom: 1 });
-    const hundred = html.slice(html.indexOf('data-item="zoom-100"'), html.indexOf('data-item="zoom-150"'));
-    expect(html).toMatch(/aria-current="true"[^>]*data-item="zoom-100"/);
-    expect(html.match(/aria-current=/g)).toHaveLength(1);
+    const hundred = html.slice(at(html, "100%"), at(html, "150%"));
+    expect(html).toMatch(/class="mf-mrow is-checked"[^>]*aria-label="100%[^"]*"[^>]*aria-checked="true"/);
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(hundred).toContain('data-icon="check"');
     expect(html.match(/data-icon="check"/g)).toHaveLength(1);
   });
@@ -131,29 +144,12 @@ describe("the open menu", () => {
   });
 });
 
-describe("the keys inside the menu", () => {
-  it("Esc and Tab close it; arrows walk the live rows, wrapping; Home / End jump", () => {
-    expect(zoomMenuKey("Escape", 2, 5)).toBe("close");
-    expect(zoomMenuKey("Tab", 0, 5)).toBe("close");
-    expect(zoomMenuKey("ArrowDown", 0, 5)).toEqual({ to: 1 });
-    expect(zoomMenuKey("ArrowDown", 4, 5)).toEqual({ to: 0 });
-    expect(zoomMenuKey("ArrowUp", 0, 5)).toEqual({ to: 4 });
-    expect(zoomMenuKey("ArrowUp", -1, 5)).toEqual({ to: 4 });
-    expect(zoomMenuKey("ArrowDown", -1, 5)).toEqual({ to: 0 });
-    expect(zoomMenuKey("Home", 3, 5)).toEqual({ to: 0 });
-    expect(zoomMenuKey("End", 0, 5)).toEqual({ to: 4 });
-    expect(zoomMenuKey("a", 0, 5)).toBeNull();
-    expect(zoomMenuKey("ArrowDown", -1, 0)).toBeNull();
-  });
-});
-
 describe("the stylesheet", () => {
-  it("draws an inline menu, portalled at fixed coordinates, its rows the menu-row tier", () => {
+  it("keeps only the readout's own look; the menu is ui/Menu's", () => {
     const c = cssOf("components/flights/ZoomMenu.css");
-    expect(c).toMatch(/\.sky-zoom-menu-pop\s*\{[^}]*position:\s*fixed/);
-    // The rows are the menu-row tier (StopMenu.css): its hover, ring and greying.
-    expect(list()).toMatch(/class="fl-stopmenu-item sky-zoom-menu-item/);
-    expect(cssOf("components/flights/StopMenu.css")).toMatch(/\.fl-stopmenu-item:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\)/);
-    expect(c).toMatch(/\.sky-zoom-menu-keys kbd\s*\{/);
+    expect(c).toMatch(/\.sky-zoom-btn\.sky-zoom-menu-btn\s*\{/);
+    // No second menu box: no fixed pop-up, no own rows, caps or divider.
+    for (const gone of [".sky-zoom-menu-pop", ".sky-zoom-menu-item", ".sky-zoom-menu-keys", ".sky-zoom-menu-sep"]) expect(c).not.toContain(gone);
+    expect(list()).not.toContain("fl-stopmenu-item");
   });
 });

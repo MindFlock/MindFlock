@@ -1,26 +1,15 @@
 /** "A session is asking you something" — the pop-up in the middle of the
  * screen (lib/ask.ts holds the rules; this is the surface).
  *
- * It opens BY ITSELF when a session shows a dialog — a permission or choice
- * prompt, Claude's question prompt included (activity clarify) — while
- * Settings → Notifications' "Pop up a session's permission and choice prompts" is on, and never
- * for an ask you already dealt with, one you are typing to in its pane, or
- * on top of another dialog (`askSuppressed`). It queues behind What's new
- * and the tours (lib/whatsNew `popupTurn`): while What's new is open, due,
- * or still deciding at page load, or a tour is up, the ask waits, and it
- * opens once they close — it is never dropped. A reply that ended with a
- * question in plain words never opens it by itself: its Reply does. It
- * waits for the keyboard to go quiet and an idle frame, so a word being
- * typed elsewhere is not cut in half. Several asking: ONE pop-up, "1 of N",
- * oldest first (`cardQueue`: the dialogs, and a question you opened).
- *
- * A pop-up that opened by itself NEVER takes the keyboard (lib/askGuard):
- * focus stays in the terminal, composer or field the person is in, and no
- * key answers it — a Space or a "y" in the middle of a sentence used to
- * approve a command in another session. It says so ("Click here or press
- * Alt+A to answer with keys"); a click on the card, Tab into it or Alt+A
- * arms it. Armed or opened by hand, no answer is taken for ANSWER_GUARD_MS
- * after a card appears or changes, by key or by click.
+ * It NEVER opens by itself (SPEC §6.6.1, OD-83): an ask from a session you
+ * can't see is the corner card (components/decisions/CornerCard), which
+ * takes no focus; one on screen asks in its own pane. This pop-up opens
+ * when you ask for it — a Reply in the bell, a toast or a notification
+ * (`openAsk`), Choose… on a choice card in Needs you (`openAskFromStack`),
+ * or Alt+A when no corner card is up — and is armed from the start. Several
+ * asking: ONE pop-up, "1 of N", oldest first (`cardQueue`: the dialogs, and
+ * a question you opened). No answer is taken for ANSWER_GUARD_MS after a
+ * card appears or changes, by key or by click (lib/askGuard).
  *
  * What it shows, per ask:
  *  - a parsed dialog: its question, its command and its own options — the
@@ -71,15 +60,14 @@ import {
   askKindLabel,
   askMemory,
   askQueue,
-  askSuppressed,
   cardQueue,
+  cornerCard,
   dismissQuestion,
   nextAfter,
   openAsk,
   sendAnswer,
+  stackAsk,
   stepAsk,
-  TYPED_RECENTLY_MS,
-  useAskPopup,
   type AskItem,
   type EventAsk,
 } from "../../lib/ask";
@@ -101,23 +89,13 @@ import {
 import { fetchDialog } from "../../lib/flockActions";
 import { meterRef } from "../../lib/voiceMic";
 import { forceActivity } from "../../lib/sessionState";
-import { overlayOpen } from "../../lib/keymap";
-import { lastTypedAt } from "../../lib/terminals";
 import { selectSession } from "../../lib/sessionActions";
 import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
 import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive } from "../../lib/askGuard";
 import { toast } from "../../lib/toast";
-import { popupTurn } from "../../lib/whatsNew";
-import { useWhatsNew, whatsNewStage } from "../whatsNew/seen";
 import "./AskDialog.css";
 import { Icon } from "../../icons";
-
-/** The keyboard must have been quiet this long before the pop-up opens by
- * itself (a word half-typed elsewhere is not cut in two). */
-export const KEYS_QUIET_MS = 1200;
-/** While an ask waits behind another dialog, how often to look again. */
-const RECHECK_MS = 1500;
 
 /** The option a letter picks: Y yes, N no, A always (else null). */
 export function letterOption(options: DialogOption[], key: string): DialogOption | null {
@@ -153,20 +131,6 @@ function slotName(title: string): { slot: string; name: string } {
   return { slot: slotNumber(title), name: windowName(title) };
 }
 
-/** Run `fn` on the next idle frame (requestIdleCallback where there is one). */
-function onIdle(fn: () => void): () => void {
-  const w = window as unknown as {
-    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
-    cancelIdleCallback?: (id: number) => void;
-  };
-  if (typeof w.requestIdleCallback === "function") {
-    const id = w.requestIdleCallback(fn, { timeout: 600 });
-    return () => w.cancelIdleCallback?.(id);
-  }
-  const id = window.setTimeout(fn, 0);
-  return () => clearTimeout(id);
-}
-
 /** Read the ask out (with "Read replies aloud" on) once per ask. */
 const readOut = new Set<string>();
 
@@ -198,35 +162,21 @@ function handTarget(el: EventTarget | null): boolean {
   return !!t.closest("button, textarea, input, [role=checkbox]");
 }
 
-/** No pop-up opens by itself before this (ms): after a "No…" the person is
- * telling that session what to do instead, in its pane. */
-let autoOpenPausedUntil = 0;
-
 export function AskDialog() {
   const open = useUi((s) => s.openDialog === "ask");
   const target = useUi((s) => (s.openDialog === "ask" ? s.dialogTarget : null));
-  const focused = useUi((s) => s.focused);
-  const popupOn = useAskPopup();
-  // What's new and the tours go first (popupTurn): re-try when they close.
-  const wnStage = useWhatsNew(whatsNewStage);
-  const touring = useUi((s) => s.tourOpen || !!s.coachTour);
+  // Opened by the Needs you stack (lib/ask openAskFromStack): that ask
+  // alone, and back to the stack once it is answered or put away.
+  const fromStack = useSyncExternalStore(stackAsk.subscribe, stackAsk.get, () => null);
+  const overStack = open && !!target && fromStack?.title === target;
+  const overStackRef = useRef(overStack);
+  overStackRef.current = overStack;
   const { data: instances } = useInstances();
   const { data: outbox } = useOutbox();
   // Asks announced by events, before the rows poll shows them.
   const events = useRef<EventAsk[]>([]);
   const [tick, setTick] = useState(0);
   const bump = useCallback(() => setTick((n) => n + 1), []);
-  // The last key press anywhere (ms), for KEYS_QUIET_MS.
-  const lastKey = useRef(0);
-
-  useEffect(() => {
-    const onKey = () => {
-      lastKey.current = Date.now();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
-
   useEffect(() => {
     let unsubs: Array<() => void> = [];
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -284,85 +234,21 @@ export function AskDialog() {
     selectFlows.prune(asking);
   }, [all]);
 
-  // --- opening by itself ------------------------------------------------- //
-  useEffect(() => {
-    if (open || !popupOn) return;
-    let cancelIdle: (() => void) | null = null;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const pick = (): AskItem | null => {
-      const now = Date.now();
-      const other = overlayOpen();
-      if (now < autoOpenPausedUntil) return null;
-      let found: AskItem | null = null;
-      for (const item of queueRef.current) {
-        const why = askSuppressed(item, {
-          popupOn,
-          memory: askMemory,
-          focused: useUi.getState().focused,
-          typedAt: lastTypedAt(item.title),
-          otherDialog: other,
-          deck: useUi.getState().view === "decisions",
-          now,
-        });
-        // You are handling it in its pane: that ask never pops up.
-        if (why === "typing") askMemory.handle(item, "typing");
-        else if (!why && !found) found = item;
-      }
-      if (!found) return null;
-      // One pop-up at a time: What's new (and a tour) first.
-      const ui = useUi.getState();
-      const turn = popupTurn({
-        whatsNew: whatsNewStage(useWhatsNew.getState()),
-        askOpen: false,
-        askWaiting: true,
-        otherOpen: ui.tourOpen || !!ui.coachTour,
-        sinceLoadMs: typeof performance !== "undefined" ? performance.now() : Infinity,
-      });
-      return turn === "ask" ? found : null;
-    };
-    const attempt = () => {
-      if (!pick()) return;
-      const wait = lastKey.current + KEYS_QUIET_MS - Date.now();
-      if (wait > 0) {
-        timer = setTimeout(attempt, wait);
-        return;
-      }
-      cancelIdle = onIdle(() => {
-        const item = pick();
-        if (!item || useUi.getState().openDialog) return;
-        // By itself: shown, never armed — it takes no focus and no key
-        // until the person goes to it (lib/askGuard).
-        askArm.set(false);
-        useUi.getState().openDialogFor("ask", item.title);
-      });
-    };
-    attempt();
-    // Behind another dialog, a popover, What's new or a tour: look again
-    // until it closes (an unchanged queue doesn't re-run this effect).
-    const again = queueKey
-      ? setInterval(() => {
-          bump();
-          clearTimeout(timer);
-          cancelIdle?.();
-          cancelIdle = null;
-          attempt();
-        }, RECHECK_MS)
-      : undefined;
-    return () => {
-      clearTimeout(timer);
-      clearInterval(again);
-      cancelIdle?.();
-    };
-  }, [open, popupOn, queueKey, focused, bump, wnStage, touring]);
+  // No opening by itself (SPEC §6.6.1): the corner card is that door.
 
   // --- armed or not (lib/askGuard) ------------------------------------------ //
   const armed = useSyncExternalStore(askArm.subscribe, askArm.get, () => true);
   // Closed: the next opener decides (by hand = armed).
   useEffect(() => {
     if (!open) askArm.set(true);
+    // Closed some other way (another door, another dialog): the stack's
+    // pop-up is over, its card stays.
+    const a = stackAsk.get();
+    if (!open && a) stackAsk.end(a.title, "later");
   }, [open]);
   // Alt+A — "go to the ask": arms the pop-up that is up, or opens the oldest
-  // ask (armed). Window capture, so it works from a terminal too.
+  // ask (armed) when no corner card is up (the corner card takes Alt+A
+  // then). Window capture, so it works from a terminal too.
   // The oldest ask not dealt with; else any prompt still up (one this page
   // counted as handled because its own pane had the keyboard): the shortcut
   // is "go to the ask", and it goes to one whenever there is one.
@@ -375,7 +261,7 @@ export function AskDialog() {
       if (ui.openDialog === "ask") {
         if (askArm.get()) return;
         askArm.set(true);
-      } else if (!ui.openDialog && firstAsk) {
+      } else if (!ui.openDialog && firstAsk && !cornerCard.up()) {
         openAsk(firstAsk);
       } else return;
       e.preventDefault();
@@ -408,6 +294,13 @@ export function AskDialog() {
   }, [target, sentFlow, bump]);
   useEffect(() => {
     if (!open || !target || currentKey) return;
+    // Over the stack: never on to another session's ask — back to the stack
+    // (answered elsewhere, or gone: the stack's own reading decides).
+    if (overStackRef.current) {
+      stackAsk.end(target, "answered");
+      useUi.getState().closeDialog();
+      return;
+    }
     // Answered, put off, or answered elsewhere: the next one, or close.
     const next = nextAfter(queueRef.current, target, shown.current);
     if (next) useUi.getState().openDialogFor("ask", next);
@@ -424,6 +317,12 @@ export function AskDialog() {
     // (its flow would otherwise hold the pop-up on it: lib/askSelect drop).
     if (how !== "answered") selectFlows.drop(current.title);
     bump();
+    // Opened by the stack: it closes now and the stack carries on — on to
+    // the next card after an answer, on the same card after Later.
+    if (overStack) {
+      stackAsk.end(current.title, how);
+      useUi.getState().closeDialog();
+    }
   };
   return (
     <Modal
@@ -443,9 +342,10 @@ export function AskDialog() {
       <AskPanel
         key={current.title + "|" + current.key}
         item={current}
-        index={Math.max(0, at)}
-        count={at < 0 ? 1 : queue.length}
+        index={overStack ? 0 : Math.max(0, at)}
+        count={overStack || at < 0 ? 1 : queue.length}
         onStep={(delta) => {
+          if (overStack) return; // the stack is the stepper
           const t = stepAsk(queue, current.title, delta);
           if (t) useUi.getState().openDialogFor("ask", t);
         }}
@@ -492,7 +392,6 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       if (kind === "no") {
         // "No…": the agent now wants to hear what to do instead — say it in
         // its pane (the keyboard goes there), with no pop-up in the way.
-        autoOpenPausedUntil = Date.now() + TYPED_RECENTLY_MS;
         selectSession(title);
         useUi.getState().closeDialog();
       }

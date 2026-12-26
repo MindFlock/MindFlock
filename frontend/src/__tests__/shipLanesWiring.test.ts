@@ -180,8 +180,11 @@ describe("no Outbox: the bell and the group header", () => {
         throw new Error(`a bare "Outbox" in ${file}: …${c.slice(Math.max(0, m.index! - 40), m.index! + 40)}…`);
       }
     }
-    // A modal: Delete / Ctrl+W must not end the session behind Customize.
-    expect(has(fn("components/customize/CustomizeDialog.tsx", "CustomizeDialog"), 'id="customize-dialog"')).toBe(true);
+    // Customize is Settings › Appearance › Layout now (T-070): the old door
+    // hands off to the page, which is a modal shell, so Delete / Ctrl+W
+    // still never end the session behind it.
+    expect(has(fn("components/customize/CustomizeDialog.tsx", "CustomizeDialog"), 'if (open) openLayout(page === "pane" ? "pane" : "sidebar");')).toBe(true);
+    expect(normCode("components/settings/SettingsPage.tsx")).toContain("<Modal");
   });
 
   it("the bell still reads the waiting list from one response", () => {
@@ -330,14 +333,14 @@ describe("no Outbox: the bell and the group header", () => {
   });
 });
 
-describe("notifications: suppressed at the emitter, gated in the bell", () => {
-  it("the bell phrases run events behind the rule switches and dedupes", () => {
+describe("notifications: suppressed at the emitter, all listed in the bell", () => {
+  it("the bell phrases run events whatever the rule switches say, and dedupes", () => {
     const bell = fn("components/NotificationsBell.tsx", "notifFromEvent");
     expectAll(bell, ['case "run.needs_you":', 'case "run.task_shipped":', 'case "run.finished":']);
     expect(bell, "run.changed is a refetch, never a row").not.toContain("run.changed");
     const comp = fn("components/NotificationsBell.tsx", "NotificationsBell");
+    expect(comp, "the bell lists everything").not.toContain("ruleOn(");
     expectAll(comp, [
-      "if (n.rule && !ruleOn(n.rule)) return;",
       "if (n.dedupe && prev.some((x) => x.dedupe === n.dedupe)) return prev;",
     ]);
     expect(has(fn("lib/runs.ts", "runNote"), 'if (reason === "prompt") return null;')).toBe(true);

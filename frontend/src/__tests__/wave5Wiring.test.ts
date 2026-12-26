@@ -50,7 +50,7 @@ describe("L5 → keymap era: palette on Ctrl+P, Ctrl+K chords", () => {
   it("the footer button advertises the always-global binding", () => {
     // Read from the live keymap (rebinds included), so it can't drift.
     // The top box (T-020) shows its own key the platform's way: Ctrl Space,
-    // ⌘K on a Mac (omnibox/platformKeys).
+    // ⌘K on a Mac (lib/platform).
     expect(code("components/omnibox/TopBox.tsx")).toContain("const key = topBoxKey(mac);");
     expect(shortcutLabels("palette")).toContain("Ctrl+P");
     expect(shortcutLabels("palette")).toContain("Ctrl+Space");

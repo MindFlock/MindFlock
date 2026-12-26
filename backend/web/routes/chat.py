@@ -65,6 +65,16 @@ async def chat_post(
     refused = _refusal(title)
     if refused is not None:
         return refused
+    # Settings › Experimental › Session chat for guests (core.experimental):
+    # off, a guest's message is refused; the owner and peers are not affected.
+    if _guests.scope_guest(request) is not None:
+        from backend.web.core import experimental
+
+        if not experimental.is_on("guest-chat"):
+            return JSONResponse(
+                {"error": "Session chat for guests is off on this computer"},
+                status_code=403,
+            )
     try:
         msg = _chat.post(title, _me(request), (payload or {}).get("text"))
     except ValueError as err:

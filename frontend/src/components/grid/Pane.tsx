@@ -53,6 +53,8 @@ import { SessionUsageChip } from "../usage/SessionUsageChip";
 import { useMe } from "../../lib/presence";
 import { PaneMoreMenu, type MenuAsker } from "./PaneMoreMenu";
 import { PaneChips, PaneHead, type PaneHeadTab } from "./PaneHead";
+import { MovedLine } from "./DeviceChip";
+import { useMoveData } from "../devices/MoveToMenu";
 import { AgentLogo } from "../ui/AgentLogo";
 import { Tooltip } from "../ui/Tooltip";
 import { accountRows, swapLabel } from "../../lib/accountRows";
@@ -75,6 +77,7 @@ import { PaneFullLine, PaneStatus, PaneStatusBody } from "./PaneStatus";
 import { usePaneDecision } from "./PaneDecision";
 import { AgentBlockedBanner } from "../setup/AgentBlocked";
 import { PaneRouteChip, PaneRouteStrip, editRouteOf, openRouteSwitch } from "./PaneRouteStrip";
+import { addStopForSession } from "../routes/RouteActions";
 import { SessionFlight } from "../flights/SessionFlight";
 import { flightDrives, rowWaitsOnYou } from "../../lib/flights";
 import { useSetup } from "../setup/useSetup";
@@ -195,6 +198,9 @@ function PaneImpl({
   // the pane, which is memoized and would otherwise keep the old keys.
   useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);
   const focused = useUi((s) => s.focused === title);
+  // The ⋯'s Move to ▸ lists your computers (devices/MoveToMenu): read for
+  // the pane you are in, so they are there when it opens.
+  useMoveData(focused && !inst.device, inst);
   // Alone on screen (Panes on screen = 1, or the grid's only tile): the full
   // progress line under the status line instead of the strip (SPEC §5.4).
   const alone = useUi((s) => !embedded && (String(s.viewMode) === "1" || s.gridRows.reduce((n, r) => n + r.length, 0) === 1));
@@ -1046,6 +1052,7 @@ function PaneImpl({
                 run: () => controlFlight(routeRow.id, "cancel"),
               }),
             onEdit: () => void editRouteOf(routeRow.id, () => showTab("flight")),
+            onAddStop: () => addStopForSession(title, routeRow.plan_name),
           }
         : null,
       onPutOnRoute: () => openRouteSwitch(title) || showTab("flight"),
@@ -1395,6 +1402,9 @@ function PaneImpl({
           null until then). A Verify that waits on you or failed is a card
           in the status line (T-038). */}
       <PaneVerifyStrip inst={inst} />
+      {/* Moved from here: "Moved to mac-mini with feat/x, 3 uncommitted
+          files and …" (grid/DeviceChip MovedLine; nothing otherwise). */}
+      <MovedLine inst={inst} />
       {/* Moved here from another device and held for its sender: what it
           waits for, and Cancel move (lib/placement arrivingLine). */}
       <PaneArrivingStrip inst={inst} />

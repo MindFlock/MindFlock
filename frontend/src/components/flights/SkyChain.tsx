@@ -47,7 +47,7 @@ import { agentName } from "../../lib/agentNames";
 import { firstLine } from "../../lib/format";
 import { taskLineOf } from "../sidebar/TaskLine";
 import { windowName } from "../../lib/windowName";
-import { HEAD_ID, NODE_H, NODE_W, TILE, canFollow, chainColor, inPortOf, isBranchRow, moveNodes, snapPos, type ChainGraph, type GraphNode, type GraphWire } from "../../lib/skyGraph";
+import { BIRD_W, HEAD_ID, NODE_H, NODE_W, TILE, canFollow, chainColor, inPortOf, isBranchRow, moveNodes, snapPos, type ChainGraph, type GraphNode, type GraphWire } from "../../lib/skyGraph";
 import { chainOrder, isStopNode, type ClickMods } from "../../lib/skySelect";
 import type { Pos } from "../../lib/skyLayout";
 import { haltMark } from "../../lib/stopEditing";
@@ -605,6 +605,11 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
     // A stop that stops you says why under its name, in its sub's place.
     const why = isHead || bh || sub_ ? "" : stopWhy(dn);
     const sub = isHead ? head.sub : bh ? bh.short : why ? "" : tileSub(dn);
+    // A route's stop (a folded group of them, a lane's rung) draws as a solid dot in
+    // its state's colour (SPEC §4.3, §7.4): done green, the current one in
+    // its state colour, to come grey. The agent, a handoff, a sub-session
+    // and the Verify tile stay tiles.
+    const dot = !isHead && !sub_ && !bh && (dn.kind === "stop" || dn.kind === "group" || dn.kind === "rung");
     const cls = [
       "sky-node",
       isHead ? "sky-head sky-head-" + head.kind : "sky-node-" + dn.kind,
@@ -613,6 +618,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
       bh ? "sky-behaviors is-" + bh.tone : "",
       "st-" + dn.state,
       "sky-fam-" + fam,
+      dot ? "is-dot" : "",
       // A session-like tile (the head, a sub-session, a worker) wears its
       // session's state: working glows, asking is gold.
       dn.chip ? "tone-" + dn.chip.tone : "",
@@ -704,7 +710,13 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
         )}
         <div className="sky-tile" style={{ width: TILE, height: TILE }}>
           <span className="sky-tile-icon">
-            <TileIcon kind={isAgent || sub_ ? "agent" : isHead ? (head.kind === "trigger" ? "handoff" : "session") : bh ? "behaviors" : dn.perch ? "perch" : dn.icon} size={28} />
+            {/* A finished stop is a solid green dot with a check (SPEC §7.4);
+                every other stop keeps its kind's glyph on its state's dot. */}
+            {dot && dn.state === "done" ? (
+              <Icon name="check" size={16} />
+            ) : (
+              <TileIcon kind={isAgent || sub_ ? "agent" : isHead ? (head.kind === "trigger" ? "handoff" : "session") : bh ? "behaviors" : dn.perch ? "perch" : dn.icon} size={dot ? 16 : 18} />
+            )}
           </span>
           {isHead && head.kind !== "none" && <span className="sky-head-dot" aria-hidden="true" />}
           {bhTile && bh && (bh.tone === "ok" || bh.tone === "bad") && (
@@ -712,12 +724,12 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
               {bh.tone === "ok" ? <Icon name="check" size={12} /> : "!"}
             </span>
           )}
-          {!isHead && dn.state === "done" && (
+          {!isHead && !dot && dn.state === "done" && (
             <span className="sky-badge sky-badge-done" aria-hidden="true">
               <Icon name="check" size={12} />
             </span>
           )}
-          {!isHead && dn.state === "failed" && (
+          {!isHead && !dot && dn.state === "failed" && (
             <span className="sky-badge sky-badge-failed" aria-hidden="true">
               !
             </span>
@@ -989,7 +1001,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           </span>
         ) : null,
       )}
-      {birdOn && p.bird && <BirdMarker tone={p.bird.tone} x={birdOn.x + birdOn.w / 2} y={birdOn.y} size={22} label={"The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”"} className="sky-chain-bird" />}
+      {birdOn && p.bird && <BirdMarker tone={p.bird.tone} x={birdOn.x + birdOn.w / 2} y={birdOn.y} size={BIRD_W} label={"The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”"} className="sky-chain-bird" />}
     </div>
   );
 }

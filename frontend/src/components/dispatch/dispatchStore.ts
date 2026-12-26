@@ -1,0 +1,345 @@
+/** Dispatch's state on this page (SPEC §8.3, T-140): the batches the server
+ * keeps (T-139's engine, `backend/web/routes/dispatch.py`, docs/web-api.md
+ * "Dispatch"), which one the top box's trail shows, and whether the docked
+ * panel is open.
+ *
+ *   POST /api/dispatch {text}                    split, place, and send after the grace
+ *   GET  /api/dispatch                           every batch (oldest first) + settings
+ *   GET  /api/dispatch/{batch}                   one batch, read again while a piece moves
+ *   POST /api/dispatch/{batch}/{piece}/undo      take it back (409 cannot_undo: it can't)
+ *   POST /api/dispatch/{batch}/{piece}/move      {to?, start_anyway?}: elsewhere, or again
+ *   POST /api/dispatch/{batch}/{piece}/pick      {choice} | {to}: a held piece placed
+ *
+ * The server's words are drawn as given (`head`, `undo.words`,
+ * `kept_by.words`, `stopping.words`): this file never says a piece was taken
+ * back unless the server's piece says `undone`. A piece whose session is
+ * still starting answers `stopping` before `undone`, so the batch is read
+ * again until nothing in it moves.
+ *
+ * When a piece reaches a session (sent, or in its queue), that session's
+ * tile says "You sent: …" (lib/tileState noteSent) and its row reads
+ * Working at once (holdWorking). */
+
+import { create } from "zustand";
+import { api, ApiError } from "../../api/client";
+import { holdWorking } from "../../state/queries";
+import { noteSent } from "../../lib/tileState";
+
+// --------------------------------------------------------------------------- //
+// The server's shapes
+// --------------------------------------------------------------------------- //
+
+export type DPlace =
+  | { kind: "session"; title: string; also?: string[] }
+  | { kind: "new"; title?: string; repo_path?: string; repo_name?: string }
+  | { kind: "idea" }
+  | { kind: "schedule"; when?: string; prompt?: string; repo_path?: string; repo_why?: string }
+  | { kind: "ticket"; source?: string; id: string; title?: string };
+
+export type DState = "waiting" | "held" | "sending" | "undoing" | "sent" | "queued" | "failed" | "stopping" | "undone";
+
+export type DPiece = {
+  id: string;
+  quote: string;
+  text: string;
+  to: DPlace | null;
+  confidence?: "high" | "low";
+  why?: string;
+  how?: string;
+  choices?: DPlace[];
+  state: DState;
+  goes_at?: number;
+  seconds_left?: number;
+  result?: { typed?: string[]; queued?: Record<string, string>; session?: string; idea?: string; template?: string } | null;
+  error?: string;
+  memory_confirm?: boolean;
+  reached?: boolean;
+  kept_by?: { place?: DPlace | null; words: string } | null;
+  undo_error?: string;
+  stopping?: { place?: DPlace | null; session?: string; words: string } | null;
+  undo: { can: boolean; words: string };
+};
+
+export type DBatch = { id: string; at: number; text?: string; head: string; pieces: DPiece[] };
+
+export type DSettings = { grace_s: number; start_new: boolean; ask_if_working: boolean; model: "auto" | "words" };
+
+// --------------------------------------------------------------------------- //
+// Pure rules
+// --------------------------------------------------------------------------- //
+
+/** States in which the server will still change the piece by itself. */
+const MOVING: ReadonlySet<DState> = new Set(["waiting", "sending", "undoing", "stopping", "queued"]);
+
+/** The piece will change without anyone pressing anything: read it again. */
+export function moving(p: Pick<DPiece, "state" | "stopping">): boolean {
+  return MOVING.has(p.state) || !!p.stopping;
+}
+
+/** How soon to read a batch again: soon while a grace runs or a send is in
+ * flight, slower while a session starts or a queue waits; null when nothing
+ * in it moves. */
+export function readAgainIn(b: Pick<DBatch, "pieces">): number | null {
+  let ms: number | null = null;
+  for (const p of b.pieces) {
+    if (!moving(p)) continue;
+    const fast = p.state === "waiting" || p.state === "sending" || p.state === "undoing";
+    const here = fast ? 1000 : 3000;
+    ms = ms === null ? here : Math.min(ms, here);
+  }
+  return ms;
+}
+
+/** The sessions a piece reached by now: typed in, or in their queue. */
+export function reachedSessions(p: Pick<DPiece, "to" | "state" | "result">): string[] {
+  if (p.state !== "sent" && p.state !== "queued") return [];
+  if (!p.to || p.to.kind !== "session") return [];
+  const r = p.result || {};
+  const named = [...(r.typed || []), ...Object.keys(r.queued || {})];
+  return named.length ? named : [p.to.title, ...(p.to.also || [])];
+}
+
+/** The piece as one string that changes when anything drawn of it does. */
+function pieceKey(b: string, p: string): string {
+  return b + ":" + p;
+}
+
+// --------------------------------------------------------------------------- //
+// The store
+// --------------------------------------------------------------------------- //
+
+type DispatchStore = {
+  /** Every batch the server keeps, oldest first. */
+  batches: DBatch[];
+  settings: DSettings | null;
+  /** GET /api/dispatch has answered once. */
+  loaded: boolean;
+  /** POST /api/dispatch is in flight (the model may take up to 15 s). */
+  sending: boolean;
+  /** The batch the top box's trail shows, until the box closes. */
+  shownId: string | null;
+  /** Words to show on a piece after an action the server refused, by
+   * "batch:piece" (the server's own words: never "taken back"). */
+  notes: Record<string, string>;
+  /** Pieces with an action in flight, by "batch:piece". */
+  busy: Record<string, boolean>;
+  /** The docked panel (desktop) is open. */
+  panelOpen: boolean;
+  /** Words handed to the panel's box (openDispatch({text})); it takes them
+   * and sets this back to null. */
+  handed: string | null;
+  /** The panel should start listening once its box has the focus. */
+  listen: boolean;
+
+  load(): Promise<void>;
+  /** Send what was written. Resolves to the batch, or throws the server's
+   * words (the caller keeps the text). */
+  send(text: string): Promise<DBatch>;
+  undo(batch: string, piece: string): Promise<void>;
+  /** Elsewhere (`to`), or the same place again (no `to`: Send it again,
+   * Try again, Start anyway with `startAnyway`). */
+  move(batch: string, piece: string, to?: DPlace, startAnyway?: boolean): Promise<void>;
+  /** A held piece given one of its two places, or any place. */
+  pick(batch: string, piece: string, choice: number | DPlace): Promise<void>;
+  hideTrail(): void;
+  openPanel(opts?: { text?: string; listen?: boolean }): void;
+  closePanel(): void;
+  togglePanel(): void;
+};
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function errWords(err: unknown): string {
+  if (err instanceof ApiError) {
+    const body = err.body as { error?: string } | null;
+    if (body && typeof body.error === "string" && body.error) return body.error;
+  }
+  return err instanceof Error ? err.message : String(err);
+}
+
+function batchOf(body: unknown): DBatch | null {
+  const b = (body as { batch?: DBatch } | null)?.batch;
+  return b && typeof b.id === "string" && Array.isArray(b.pieces) ? b : null;
+}
+
+export const useDispatch = create<DispatchStore>((set, get) => {
+  /** A piece just reached a session: its tile says "You sent: …". */
+  const noteReached = (before: DBatch | undefined, after: DBatch) => {
+    for (const p of after.pieces) {
+      const was = before?.pieces.find((q) => q.id === p.id);
+      const now = reachedSessions(p);
+      if (!now.length) continue;
+      const had = was ? reachedSessions(was) : [];
+      for (const title of now) {
+        if (had.includes(title)) continue;
+        noteSent(title, p.text);
+        if (p.state === "sent") holdWorking(title);
+      }
+    }
+  };
+
+  /** Put a batch from the server in its place (or at the end). */
+  const put = (b: DBatch) => {
+    const list = get().batches;
+    const i = list.findIndex((x) => x.id === b.id);
+    noteReached(i >= 0 ? list[i] : undefined, b);
+    const next = i >= 0 ? list.map((x, k) => (k === i ? b : x)) : [...list, b];
+    set({ batches: next });
+    watch(b);
+  };
+
+  /** Read the batch again while anything in it moves. */
+  const watch = (b: DBatch) => {
+    clearTimeout(timers.get(b.id));
+    timers.delete(b.id);
+    const ms = readAgainIn(b);
+    if (ms === null) return;
+    timers.set(
+      b.id,
+      setTimeout(() => {
+        timers.delete(b.id);
+        api<{ batch?: DBatch }>("/api/dispatch/" + encodeURIComponent(b.id))
+          .then((body) => {
+            const nb = batchOf(body);
+            if (nb) put(nb);
+          })
+          .catch(() => {
+            // Off line for a moment: try again later; never guess a state.
+            const cur = get().batches.find((x) => x.id === b.id);
+            if (cur) setTimeout(() => watch(cur), 4000);
+          });
+      }, ms)
+    );
+  };
+
+  /** One action on a piece: the answer's batch replaces ours; a refusal
+   * keeps the server's words on the piece, and the batch is read again. */
+  const act = async (batch: string, piece: string, path: string, json: unknown) => {
+    const key = pieceKey(batch, piece);
+    if (get().busy[key]) return;
+    set({ busy: { ...get().busy, [key]: true } });
+    const { [key]: _gone, ...notes } = get().notes;
+    set({ notes });
+    try {
+      const body = await api<{ batch?: DBatch }>("/api/dispatch/" + encodeURIComponent(batch) + "/" + encodeURIComponent(piece) + "/" + path, { method: "POST", json });
+      const nb = batchOf(body);
+      if (nb) put(nb);
+    } catch (err) {
+      set({ notes: { ...get().notes, [key]: errWords(err) } });
+      try {
+        const nb = batchOf(await api("/api/dispatch/" + encodeURIComponent(batch)));
+        if (nb) put(nb);
+      } catch {
+        /* the words on the piece say what happened */
+      }
+    } finally {
+      const { [key]: _done, ...busy } = get().busy;
+      set({ busy });
+    }
+  };
+
+  return {
+    batches: [],
+    settings: null,
+    loaded: false,
+    sending: false,
+    shownId: null,
+    notes: {},
+    busy: {},
+    panelOpen: false,
+    handed: null,
+    listen: false,
+
+    async load() {
+      try {
+        const body = await api<{ batches?: DBatch[]; settings?: DSettings }>("/api/dispatch");
+        if (!Array.isArray(body?.batches)) {
+          set({ settings: body?.settings ?? get().settings, loaded: true });
+          return;
+        }
+        const list = body.batches.filter((b) => b && typeof b.id === "string" && Array.isArray(b.pieces));
+        set({ batches: list, settings: body.settings ?? get().settings, loaded: true });
+        for (const b of list) watch(b);
+      } catch {
+        set({ loaded: true });
+      }
+    },
+
+    async send(text) {
+      const t = String(text || "").trim();
+      if (!t) throw new Error("Write something first.");
+      set({ sending: true });
+      try {
+        const body = await api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json: { text: t } });
+        const b = batchOf(body);
+        if (!b) throw new Error("The server did not say where it went.");
+        put(b);
+        set({ shownId: b.id });
+        if (!get().settings) void get().load();
+        return b;
+      } catch (err) {
+        throw new Error(errWords(err));
+      } finally {
+        set({ sending: false });
+      }
+    },
+
+    undo: (batch, piece) => act(batch, piece, "undo", {}),
+    move: (batch, piece, to, startAnyway) => act(batch, piece, "move", { ...(to ? { to } : {}), ...(startAnyway ? { start_anyway: true } : {}) }),
+    pick: (batch, piece, choice) => act(batch, piece, "pick", typeof choice === "number" ? { choice } : { to: choice }),
+
+    hideTrail() {
+      if (get().shownId !== null) set({ shownId: null });
+    },
+    openPanel(opts) {
+      set({ panelOpen: true, ...(opts?.text !== undefined ? { handed: opts.text } : {}), ...(opts?.listen ? { listen: true } : {}) });
+      void get().load();
+    },
+    closePanel() {
+      if (get().panelOpen) set({ panelOpen: false });
+    },
+    togglePanel() {
+      if (get().panelOpen) get().closePanel();
+      else get().openPanel();
+    },
+  };
+});
+
+/** The batch the top box shows, or null. */
+export function shownBatch(s: Pick<DispatchStore, "batches" | "shownId">): DBatch | null {
+  return s.shownId ? s.batches.find((b) => b.id === s.shownId) ?? null : null;
+}
+
+/** Tests: forget everything (and every timer). */
+export function resetDispatch(): void {
+  for (const t of timers.values()) clearTimeout(t);
+  timers.clear();
+  useDispatch.setState({ batches: [], settings: null, loaded: false, sending: false, shownId: null, notes: {}, busy: {}, panelOpen: false, handed: null, listen: false });
+}
+
+/** What the trail's rows read for a piece's action notes. */
+export function noteFor(s: Pick<DispatchStore, "notes">, batch: string, piece: string): string {
+  return s.notes[pieceKey(batch, piece)] || "";
+}
+
+export function busyFor(s: Pick<DispatchStore, "busy">, batch: string, piece: string): boolean {
+  return !!s.busy[pieceKey(batch, piece)];
+}
+
+// --------------------------------------------------------------------------- //
+// The grid while the panel is docked
+// --------------------------------------------------------------------------- //
+
+/** While the panel is docked the grid shows two panes, full width, stacked
+ * (SPEC §8.3): the focused one and the first other, in their order. */
+export function dockedRows(rows: string[][], focused: string | null | undefined): string[][] {
+  const all = rows.flat();
+  if (all.length <= 1) return all.map((t) => [t]);
+  const keep = new Set<string>();
+  if (focused && all.includes(focused)) keep.add(focused);
+  for (const t of all) {
+    if (keep.size >= 2) break;
+    keep.add(t);
+  }
+  return all.filter((t) => keep.has(t)).map((t) => [t]);
+}

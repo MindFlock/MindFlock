@@ -37,7 +37,7 @@ import { useHubUi } from "./hub";
 import { closeThisPopout, focusMainWindow, isPopoutWindow, popoutView } from "./popout";
 import { postLink } from "./windowLink";
 import { openSessionFinder } from "./sessionFinder";
-import { onMac } from "../components/omnibox/platformKeys";
+import { onMac } from "./platform";
 
 /** One key combination as matched by the dispatcher and stored in the
  * "mf_keymap" overrides ({key, mod, shift, alt}). `mod` true = Ctrl/⌘;
@@ -89,6 +89,10 @@ export const VOICE_TALK_EVENT = "mindflock:voice-talk";
  * itself, every phrase to the voice assistant until "that's all". A second
  * press ends it. */
 export const VOICE_ASSISTANT_EVENT = "mindflock:voice-assistant";
+
+/** Ctrl+Shift+Space → Dispatch's docked panel (components/dispatch): open
+ * it, or close it when it is open. */
+export const DISPATCH_TOGGLE_EVENT = "mindflock:dispatch-toggle";
 
 function voiceAssistant() {
   if (typeof window === "undefined") return;
@@ -638,6 +642,18 @@ export const KEYMAP: KeymapEntry[] = [
     aliasOf: "palette",
     when: () => !onMac(),
     run: () => _host?.togglePalette(),
+  },
+  {
+    // Dispatch's docked panel (SPEC §8.3): long writing and everything you
+    // have sent. Ctrl+Shift+Space on every platform.
+    key: " ",
+    mod: "ctrl",
+    shift: true,
+    id: "dispatch",
+    help: ["Navigation", "Ctrl+Shift+Space", "Dispatch: write it all at once, and see everything you have sent"],
+    run: () => {
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(DISPATCH_TOGGLE_EVENT));
+    },
   },
   {
     key: "b",

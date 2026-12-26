@@ -26,7 +26,9 @@ import {
 } from "../lib/popout";
 import { postLink } from "../lib/windowLink";
 import { backToMainWindow, installKeymap, type KeymapHost } from "../lib/keymap";
-import { hasNativeWindowControls, inShell, isFullScreen, onFullScreenChanged } from "../lib/shell";
+import { hasNativeWindowControls, isFullScreen, onFullScreenChanged } from "../lib/shell";
+import { drawsWindowButtons } from "../lib/platform";
+import { WindowControls } from "../components/WindowControls";
 import { forceActivity, noteActivity } from "../lib/stage";
 import { agentBlocked, agentBlockedState, deriveSessionState } from "../lib/sessionState";
 import { useSetup } from "../components/setup/useSetup";
@@ -39,7 +41,6 @@ import { CommitDialog } from "../components/dialogs/CommitDialog";
 import { MakePrDialog } from "../components/dialogs/MakePrDialog";
 import { MoveSessionDialog } from "../components/dialogs/MoveSessionDialog";
 import { MoveToRepoDialog } from "../components/dialogs/MoveToRepoDialog";
-import { MoveDeviceDialog } from "../components/dialogs/MoveDeviceDialog";
 import { CouldntDoDialog } from "../components/dialogs/CouldntDoDialog";
 import { MemoryConfirm } from "../components/MemoryConfirm";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
@@ -97,12 +98,12 @@ function onHandleDragStart(e: DragEvent, title: string, mime: string = SESSION_D
 }
 
 /** The window's own chrome: room for the macOS traffic lights (not in
- * fullscreen), or the desktop shell's – □ ✕. */
+ * fullscreen), or the app's own – □ ✕ on Windows/Linux (WindowControls). */
 export function useWindowChrome(): { macLights: boolean; shellButtons: boolean } {
   // Evaluated once, as the top bar does: the shell can't grow or lose its
   // title bar mid-run.
   const [mac] = useState(hasNativeWindowControls);
-  const [shellButtons] = useState(() => inShell() && !hasNativeWindowControls());
+  const [shellButtons] = useState(drawsWindowButtons);
   const [fullScreen, setFullScreen] = useState(false);
   useEffect(() => {
     if (!mac) return;
@@ -161,8 +162,9 @@ function StatusDot({ inst }: { inst: Instance }) {
   return <span className={"popout-dot tone-" + ss.tone + " st-" + ss.state} title={ss.label} aria-label={ss.label} />;
 }
 
-/** The window bar: the OS drag region, with room for the macOS traffic
- * lights (left) or the desktop shell's own – □ ✕ (right, `#mf-winctl`). */
+/** The window bar: the main window's frame without the views (SPEC §5.1.1):
+ * the OS drag region, with room for the macOS traffic lights (left) or the
+ * app's own – □ ✕ at the right end (WindowControls). */
 export function PopoutBar({
   title,
   name,
@@ -208,6 +210,7 @@ export function PopoutBar({
       <button type="button" className="btn btn-secondary btn-sm popout-back" title="Back to main window (Ctrl+W)" onClick={onBack}>
         Back to main window
       </button>
+      {shellButtons && <WindowControls show />}
     </div>
   );
 }
@@ -408,7 +411,6 @@ export function PopoutView({
       <MakePrDialog />
       <MoveSessionDialog />
       <MoveToRepoDialog />
-      <MoveDeviceDialog />
       <CouldntDoDialog />
       <MemoryConfirm />
       <FolderPickerWindow />

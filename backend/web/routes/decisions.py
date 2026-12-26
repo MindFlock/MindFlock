@@ -1,10 +1,20 @@
 """Decision cards (``core.decisions``; docs/web-api.md "Decisions").
 
-* ``GET /api/decisions`` → ``{cards, count, counts, words}``: every card that
-  waits on the person, in the list's order. ``?session=<title>`` only that
-  session's card (there is at most one at a time).
+* ``GET /api/decisions`` → ``{cards, count, counts, groups, head, parts,
+  words}``: every card that waits on the person, in the list's order, and THE
+  count with its four groups (core.needs_you ``overview``; every badge, the
+  bell, the list, the phone and ``mindflock status`` print ``count``).
+  ``?session=<title>`` only that session's card (there is at most one at a
+  time; the count stays the whole list's). ``overlaps``: ``[{path,
+  sessions}]``, every file two live sessions change now (core.overlap), with
+  a card or not. ``?answers=1`` adds ``answers``:
+  Your answers, newest first (core.needs_you).
+* ``POST /api/decisions/answers`` ``{said, card?, ref?, kind?, session?,
+  subject?, asked?, outcome?, note?}`` writes down an answer the web gave
+  through another endpoint; ``{card, undone: true}`` marks one taken back.
 * ``POST /api/decisions/{id}/{op}`` ``{note?}`` → ``{ok, id, op, steps,
-  effect}``: carry one of the card's actions out — ``yes``, ``no``, or an
+  effect, outcome}`` (``outcome``: the last step's own ``detail``, "" when
+  it gave none): carry one of the card's actions out — ``yes``, ``no``, or an
   extra's / a choice row's ``op``. Each op runs through the endpoint every
   other surface already uses for it (the card's plan, posted in-process with
   the caller's own credentials), so what a card says it does is what that
@@ -18,7 +28,9 @@
   Map): ``{ok, view, session?}``.
 
 A guest link gets 403; so does a note from a paired phone that may only
-answer (``code: "answer_only"``). Such a phone's No on a card that needs a
+answer (``code: "answer_only"``), and an op such a phone may not make on
+that kind of card (``core.phone_gate.ANSWER_ONLY_CARD_OPS``: approving a
+repository's setup, raising a budget). Such a phone's No on a card that needs a
 note goes with a fixed one instead: "Declined from an answer-only iPhone, no
 note." (:func:`declined_note`). ``decisions.changed`` (``data: {count, counts, ids}``)
 is emitted on the event bus whenever the list really changes.
@@ -36,6 +48,8 @@ from fastapi.responses import JSONResponse
 
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
+from backend.web.core import needs_you as _needs_you
+from backend.web.core import overlap as _overlap
 from backend.web.core import phone_gate as _phone_gate
 
 router = APIRouter()
@@ -89,7 +103,56 @@ async def decisions_list(request: Request) -> JSONResponse:
             c for c in cards if ((c.get("session") or {}).get("title") or "") == session
         ]
     out["cards"] = [_decisions.public(c) for c in cards]
+    # Two sessions, one file (core.overlap): every live overlap, card or not.
+    out["overlaps"] = _overlap.public()
+    if str(request.query_params.get("answers") or "") not in ("", "0"):
+        out["answers"] = await asyncio.to_thread(_needs_you.answers)
     return JSONResponse(out)
+
+
+def _source(request: Request) -> str:
+    """Where an answer came from, for Your answers: a paired phone, or here."""
+    state = request.scope.get("state") or {}
+    if isinstance(state, dict) and state.get("phone"):
+        return "phone"
+    return "web"
+
+
+@router.post("/api/decisions/answers")
+async def decisions_answer_log(request: Request) -> JSONResponse:
+    """An answer the web gave through another endpoint (a key sent to the
+    prompt, a route stop's Done…), written down for Your answers; or, with
+    ``undone: true``, the newest answer to ``card`` marked taken back."""
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "expected an object"}, status_code=400)
+    if body.get("undone"):
+        ok = await asyncio.to_thread(
+            _needs_you.mark_undone, str(body.get("card") or "")
+        )
+        return JSONResponse({"ok": ok})
+    fields = {
+        k: str(body.get(k) or "")
+        for k in ("card", "ref", "kind", "session", "subject", "asked", "outcome")
+    }
+    note = str(body.get("note") or "")[:NOTE_MAX]
+    entry = await asyncio.to_thread(
+        lambda: _needs_you.record(
+            said=str(body.get("said") or ""),
+            note=note,
+            source=_source(request),
+            **fields,
+        )
+    )
+    if entry is None:
+        return JSONResponse({"error": "said is required"}, status_code=400)
+    return JSONResponse({"ok": True, "answer": entry})
 
 
 async def _call(
@@ -221,6 +284,13 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             {"error": "this card has no %r action" % op, "code": "unknown_op"},
             status_code=400,
         )
+    if _answer_only_phone(request) and not _phone_gate.answer_only_card_op(
+        str(card.get("kind") or ""), op
+    ):
+        return JSONResponse(
+            {"error": _phone_gate.ANSWER_ONLY_CARD_REFUSAL, "code": "answer_only"},
+            status_code=403,
+        )
     # The note rule (SPEC §6.3): the one place a No without a note is
     # refused; MindFlock's own asks never carry ``note_required``.
     no = card.get("no") or {}
@@ -239,6 +309,10 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
         if btn and btn.get("op") == op:
             effect = str(btn.get("effect") or "")
     steps = []
+    # What really came of it, in the step's own words ("On its way: …"),
+    # for a reader that prints the outcome after the effect (`mindflock
+    # answer`): the last step's ``detail``.
+    outcome = ""
     for call in calls:
         call = _decisions.fill_note(call, note)
         method = call["method"]
@@ -269,9 +343,24 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
             out.setdefault("error", "refused")
             out.update(ok=False, id=card_id, op=op, step=path, steps=steps)
             return JSONResponse(out, status_code=status)
+        if isinstance(answer, dict) and isinstance(answer.get("detail"), str):
+            outcome = answer["detail"].strip()[:400] or outcome
     _decisions.poke()
+    # Your answers: what was said, to whom, what it does (core.needs_you).
+    await asyncio.to_thread(
+        lambda: _needs_you.record_card(
+            card, op, note=note, outcome=effect, source=_source(request)
+        )
+    )
     return JSONResponse(
-        {"ok": True, "id": card_id, "op": op, "steps": steps, "effect": effect}
+        {
+            "ok": True,
+            "id": card_id,
+            "op": op,
+            "steps": steps,
+            "effect": effect,
+            "outcome": outcome,
+        }
     )
 
 

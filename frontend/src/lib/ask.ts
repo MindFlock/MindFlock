@@ -9,26 +9,27 @@
  *    nobody has typed to it since — answered by typing (POST /send).
  * An older server sends no `asking`: a clarify row still reads as a dialog.
  *
- * The pop-up opens by itself only for a DIALOG — the agent's permission or
- * choice prompt, Claude's question prompt included — and not even then
- * when (`askSuppressed`):
- *  - the setting `notifications.ask_popup` is off;
- *  - that very ask was answered from here, put off with "Later", or opened in
- *    its pane — one ask pops up once, never again after you dealt with it;
- *  - it is the focused session and you typed into it in the last
- *    TYPED_RECENTLY_MS — you are already handling it, in its pane;
- *  - another dialog is open (it waits for that one to close, never on top);
- *  - the server could not parse the dialog (`parsed` false: no options to
- *    answer here, the pop-up could only say "open the pane") — it stays in
- *    the bell, the rail and the toasts. A misread frame of a busy screen
- *    used to pop up this way, with a line of output as its "question".
- * A question in plain words never pops up by itself (the word "question" in
- * a reply is no prompt): its bell row, rail strip, toast and notification
- * stay, and their Reply opens the pop-up on it (`openAsk`).
+ * Nothing opens by itself over your work (SPEC §6.6.1, OD-83). An ask from
+ * a session you can't see is the corner card (components/decisions/
+ * CornerCard): it never takes focus, and its keys answer only after a click
+ * on it or Alt+A (`cornerCard` says whether one is up, so Alt+A goes to it).
+ * The pop-up opens only when you ask for it: the bell's Reply, a toast or a
+ * notification (`openAsk`), Choose… in Needs you (`openAskFromStack`), or
+ * Alt+A with no corner card up. `askSuppressed` still says what would hold
+ * an ask back (the setting, the deck, a pane you are typing in, another
+ * dialog); no surface opens the pop-up by itself any more.
  * Several asking at once share ONE pop-up, stepped "1 of N", in the bell's
  * order: every ask is an answer the bell lists first, so by time — the one
  * waiting longest first. Only dialogs count there, and a question you opened
- * with Reply (`cardQueue`). */
+ * with Reply (`cardQueue`).
+ *
+ * Over Needs you (SPEC §6.5): the pop-up never opens by itself while the
+ * stack shows (`askSuppressed` "deck"), with ONE exception — the ask the
+ * stack itself opened it for ("Choose…", or Enter on a choice card:
+ * `openAskFromStack`). That pop-up shows that ask alone (the stack is the
+ * stepper, so no "1 of N"), and once it is answered or put away it closes
+ * and hands back to the stack (`stackAsk`): an answer moves the stack to
+ * its next card, Later leaves it on the same one. */
 
 import { useQuery } from "@tanstack/react-query";
 import { api, instApi } from "../api/client";
@@ -325,11 +326,14 @@ export function askSuppressed(
     /** The Decisions view shows (components/decisions): its deck answers
      * the prompts, card by card — a pop-up would cover it. */
     deck?: boolean;
+    /** The session whose ask the stack opened the pop-up for
+     * (`openAskFromStack`): "deck" does not hold that one back. */
+    stackAsk?: string | null;
     now?: number;
   }
 ): "" | "off" | "prose" | "unparsed" | "handled" | "typing" | "other-dialog" | "deck" {
   if (!ctx.popupOn) return "off";
-  if (ctx.deck) return "deck";
+  if (ctx.deck && !(ctx.stackAsk && ctx.stackAsk === item.title)) return "deck";
   // A question in plain words waits in the bell, the rail and the toasts.
   if (item.kind === "question") return "prose";
   // So does a dialog with nothing to answer here: the pop-up could only say
@@ -459,6 +463,19 @@ export function sendAnswer(title: string, text: string, say = false) {
   });
 }
 
+// --- The corner card (SPEC §6.6.1) ------------------------------------------------- //
+
+let cornerUp = false;
+
+/** Whether the corner card shows an ask now: Alt+A goes to it then, not to
+ * the pop-up (components/decisions/CornerCard sets it). */
+export const cornerCard = {
+  up: (): boolean => cornerUp,
+  set(v: boolean): void {
+    cornerUp = v;
+  },
+};
+
 // --- The pop-up's door -------------------------------------------------------------- //
 
 /** Open the pop-up on `title` (the bell's Reply, a toast or a notification):
@@ -470,4 +487,58 @@ export function openAsk(title: string): void {
   // Opened on purpose: its keys answer (lib/askGuard).
   askArm.set(true);
   useUi.getState().openDialogFor("ask", title);
+}
+
+// --- The pop-up over Needs you (SPEC §6.5) ------------------------------------------ //
+
+/** The ask the Needs you stack opened the pop-up for: its session and the
+ * key of the card it came from. */
+export interface StackAsk {
+  title: string;
+  card: string;
+}
+
+/** How the stack's pop-up ended: answered (the stack moves on), put off with
+ * Later or Esc, or taken to the session's pane (the card stays). */
+export type StackAskEnd = "answered" | "later" | "pane";
+
+let stackAskNow: StackAsk | null = null;
+const stackAskSubs = new Set<() => void>();
+const stackAskEnds = new Set<(a: StackAsk, how: StackAskEnd) => void>();
+
+function setStackAsk(a: StackAsk | null): void {
+  stackAskNow = a;
+  stackAskSubs.forEach((f) => f());
+}
+
+/** The one pop-up the stack opened (null: none), and the hand-back. */
+export const stackAsk = {
+  get: (): StackAsk | null => stackAskNow,
+  /** For useSyncExternalStore. */
+  subscribe(fn: () => void): () => void {
+    stackAskSubs.add(fn);
+    return () => void stackAskSubs.delete(fn);
+  },
+  /** The stack hears how its pop-up ended (returns the unsubscribe). */
+  onEnd(fn: (a: StackAsk, how: StackAskEnd) => void): () => void {
+    stackAskEnds.add(fn);
+    return () => void stackAskEnds.delete(fn);
+  },
+  /** The pop-up on `title` ended `how`: the stack hears it once. Nothing
+   * when the stack did not open a pop-up on `title`. */
+  end(title: string, how: StackAskEnd): void {
+    const a = stackAskNow;
+    if (!a || a.title !== title) return;
+    setStackAsk(null);
+    stackAskEnds.forEach((f) => f(a, how));
+  },
+};
+
+/** The stack's "Choose…" (Enter on a choice card): the pop-up on that card's
+ * session, over Needs you, armed (it was opened on purpose). After its
+ * answer it closes and the stack shows the next card. */
+export function openAskFromStack(title: string, card: string): void {
+  if (!title) return;
+  setStackAsk({ title, card });
+  openAsk(title);
 }

@@ -229,6 +229,38 @@ def test_bands_come_in_the_list_order_oldest_first_inside():
     assert D.summary(cards) == {
         "count": 7,
         "counts": {"blocked": 2, "trouble": 3, "to_check": 1, "yours": 1},
+        "groups": [
+            {
+                "id": "waiting",
+                "band": "blocked",
+                "heading": "Waiting on you",
+                "short": "waiting",
+                "count": 2,
+            },
+            {
+                "id": "stopped",
+                "band": "trouble",
+                "heading": "Stopped or failing",
+                "short": "stopped",
+                "count": 3,
+            },
+            {
+                "id": "check",
+                "band": "to_check",
+                "heading": "To check",
+                "short": "to check",
+                "count": 1,
+            },
+            {
+                "id": "yours",
+                "band": "yours",
+                "heading": "From your list",
+                "short": "from your list",
+                "count": 1,
+            },
+        ],
+        "head": "Needs you 7 · 2 waiting · 3 stopped · 1 to check · 1 from your list",
+        "parts": "2 waiting · 3 stopped · 1 to check · 1 from your list",
     }
 
 

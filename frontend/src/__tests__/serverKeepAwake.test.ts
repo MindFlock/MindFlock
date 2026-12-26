@@ -25,7 +25,7 @@ const base: KeepAwakeStatus = {
 
 describe("keep-awake row", () => {
   it("offers off / auto / on with off as the empty value", () => {
-    expect(KEEP_AWAKE_LABEL).toBe("Keep this computer awake while agents work");
+    expect(KEEP_AWAKE_LABEL).toBe("Keep this computer awake");
     expect(KEEP_AWAKE_OPTIONS.map((o) => o.value)).toEqual(["", "auto", "on"]);
   });
 
@@ -50,11 +50,12 @@ describe("keep-awake row", () => {
 
 describe("saved scrollback row", () => {
   it("reads unset as on and saves general.save_scrollback", () => {
-    expect(SCROLLBACK_LABEL).toBe("Keep each agent's earlier output after a restart");
+    expect(SCROLLBACK_LABEL).toBe("Keep earlier output after a restart");
     const src = code("components/settings/screens/General.tsx");
-    expect(src).toContain('const stored = s.get("general", "save_scrollback");');
-    expect(src).toContain('s.saveField("general", "save_scrollback", e.target.checked);');
-    expect(src).toContain("<SaveScrollbackRow />");
-    expect(src).toContain("<KeepAwakeRow />");
+    // The row kit keeps it at general.save_scrollback, unset reading as on.
+    expect(src).toMatch(/group="general"\s+field="save_scrollback"\s+dflt=\{true\}/);
+    // Keep awake is Health › This computer's now (ThisComputer.tsx draws it).
+    expect(src).toContain('<KeepAwakeRow chips={envChip("general.keep_awake")} />');
+    expect(code("components/settings/screens/ThisComputer.tsx")).toContain("<ThisComputerRows envChip={envChip} />");
   });
 });

@@ -1103,6 +1103,141 @@ error?, corrects?, wrong?, repo?}`: `how` is `name`, `model`, `words`,
 
 Every route answers **403** `{code: "guest"}` to a guest link.
 
+### Dispatch
+
+One message, many thoughts: Dispatch splits what was written and sends each
+piece where it belongs (SPEC §8.3; `prompt_router.split` and its batches in
+`backend/web/core/prompt_router.py`, routes in
+`backend/web/routes/dispatch.py`). The top box and the docked panel (T-140)
+call it.
+
+**Splitting and placing.** One one-shot model call (the router's path: the
+provider's cheapest model, 15 s limit) splits the text and places each piece,
+answering strict JSON `{pieces: [{text, place, confidence, why, others,
+when}]}`. Then, per piece: a session the piece names always wins (the
+router's `addressed()`, then a distinct name such as `flaky-ci` anywhere in
+it), then the model's place. A place that is no session or offered ticket
+goes to the cues and the words. When the model is off (`model: "words"`),
+fails, times out, answers something else, or drops more than 40% of the
+message's words, the deterministic fallback runs instead: one piece per
+line or sentence, then names, then the cues ("eventually / someday / maybe" →
+idea; "every Friday", "each weekday at 8", "on Mondays" → schedule), checked
+before word overlap. Word overlap sends a piece only when a session's name
+stands in it ("the csv export" ↔ `csv-export`), or when it shares at least two
+words with one session's task. A project's name ("acme-api") never picks a
+session. A one-word match is held.
+
+The fallback keeps together what belongs together: a fenced block (three
+backticks), indented lines, lines that read as code, a command, a log or a
+stack trace, a list after a line ending in ":", and a line that carries the
+one before on ("because …", "which …") stay with the thought before them,
+newlines kept. When unsure, lines stay together: one long prompt is better
+than ten wrong ones. Plain lines that each read as a thought still split.
+
+**At most 12 pieces** (`PIECES_MAX`) per message, model or fallback: past that
+the first 11 go as usual and the 12th is **held** with the rest of the message
+as its text ("Dispatch sends 11 thoughts at a time; the rest waits here as one
+piece."), for the person to place or send again. Nothing is dropped.
+
+**A place** is one of:
+
+| `kind` | Fields | Goes through |
+|---|---|---|
+| `session` | `title`, `also?: [titles]` (several named) | `POST /api/instances/{title}/send` with `dialog_safe` (queued when the agent is busy or a dialog is up) |
+| `new` | `title` (made from the task), `repo_path?`, `repo_name?` | the `POST /api/router/send` new-session path (`POST /api/instances`, `guess_place` without a folder) |
+| `idea` | — | `core.idea_backlog.add` (Your list) |
+| `schedule` | `when` ("Fridays at 9:00"), `schedule` (`{cron}` or `{at, days}`), `prompt`, `repo_path`, `repo_why?` | a template with a timer, saved with `POST /api/templates`' checks (`may_configure` first) |
+| `ticket` | `source`, `id`, `title` | `POST /api/tickets/start` |
+
+A schedule's folder is the guessed project for its task, else the folder of
+the session its words point at, else the folder most open sessions use (then
+`repo_why` says so). With no folder at all the piece is held.
+
+**A piece:** `{id: "p1", quote, text, to: place | null, confidence: "high" |
+"low", why, how: "name" | "model" | "cue" | "words" | "moved" | "picked",
+choices: [≤ 2 places], state, goes_at, seconds_left?, result?, error?,
+memory_confirm?, reached?, kept_by?, undo_error?, stopping?, undo: {can,
+words}}`.
+`quote` is the thought as split; `text` is what goes (addressing words taken
+off). `to: null` is **held**: `choices` holds its two best places, the first
+the likeliest. `state` is one of:
+
+| state | meaning |
+|---|---|
+| `waiting` | its grace runs (`goes_at`, `seconds_left`); Undo stops it before it reaches anyone |
+| `held` | waits for a pick; nothing sent |
+| `sending` / `undoing` | claimed by one caller (so nothing goes twice) |
+| `sent` | it reached its place; for a session, typed in (`result.typed`) |
+| `queued` | in the session's queue, not typed yet (`result.queued: {title: queue item id}`) |
+| `failed` | it never went (`error`; `memory_confirm: true` when the computer is short of memory) |
+| `stopping` | Undo was pressed while the session it started was still starting: it is removed when it appears (or its queued start is called back), then the piece turns `undone`. Undo is not claimed before then |
+| `undone` | taken back (`reached: true` when it had landed and was removed) |
+
+`result` says what it left: `{typed, queued}` for a session, `{session,
+lineage_id?, since}` for a new session or a ticket's, `{idea}` (its id),
+`{template}` (its name). `lineage_id` (added in the T-139 follow-up) is the
+created session's own id. `since` is when the start was asked. Undo
+matches on them, never on the title alone (see below).
+
+**What Undo can do** (`undo.words` says it, in the trail's words):
+
+| Where it went | Undo |
+|---|---|
+| anything, inside the grace | it never reaches anyone |
+| a session's queue, not typed yet | taken out of the queue |
+| **a prompt typed into an agent** | **cannot be taken back**: the agent has read it. 409 `{cannot_undo: true}`; the UI offers "Send a correction…" |
+| a new session, a ticket's session | stopped and removed with its branch (`DELETE /api/instances/{title}`). Anything it already pushed or opened stays, and a ticket keeps the state it moved to in its tracker. **Still starting or queued**: a start still waiting in the launch queue is called back. One in flight makes the piece `stopping`, and the session is removed as soon as it appears. |
+| an idea | taken off Your list (not once it started a session) |
+| a schedule | the template removed; a run it already started keeps going |
+
+If a queued prompt was typed in before Undo reached it, the answer is 409 and
+the piece turns `sent` with the session under `result.typed`.
+
+**Stopping a session that is still starting.** Undo, or a move away, of a
+new-session or ticket piece whose session is not there yet (or is too new to
+remove) does not answer `undone`. It remembers a stop in `router.json`
+under `stops`, so a restart keeps it. The piece says so: `state: "stopping"`
+(Undo) or, after a move, a `stopping: {place, session, words}` field (added
+in the T-139 follow-up) beside its new place. A sweeper retries the stop
+whenever a session is made, and with a backoff up to 15 s between passes.
+It only removes the session this piece made: the one with the create's
+`lineage_id`. For a start that named no id, it is the one with the title
+made after `since`, whose id is then pinned. A session that took the same
+title is never touched. When the session has been gone for good (removed,
+never started, or its queued start called back), the stop ends and the piece
+turns `undone`, or loses `stopping` after a move. After 30 minutes of
+refusals the stop gives up: the piece turns back to `sent` with
+`undo_error` ("… could not be stopped: …").
+
+**A batch:** `{id, at, text, person, head, pieces}`. `head` reads "6 thoughts
+· 5 sent · 1 needs you" (a waiting piece counts as sent). The last 50 batches
+live in `router.json` under `batches`, beside the send history. Dispatch's
+settings live under `dispatch`. A piece left `waiting` or `sending` by a
+process that stopped (a restart) comes back **held**, its place as its one
+choice: never sent blind, never twice. Sends to a session or a new session
+also add a line to the router history (`how: "dispatch"`: Recently sent).
+
+| Method | Path | Returns |
+|---|---|---|
+| POST | `/api/dispatch` | Body `{text, tickets?: [{source, id, title}]}` → `{batch}`. `tickets`: the Incoming items a piece may start (≤ 50; the caller already has them). With a grace of 0 the pieces have gone when it answers; otherwise they wait, one timer per batch sending its due pieces in the order written. 400 for an empty text or bad `tickets`. More than 12 thoughts are not refused: the rest is held as one piece (above) |
+| GET | `/api/dispatch` | `{batches: [batch, …] (oldest first), settings}` |
+| GET | `/api/dispatch/{batch}` | `{batch}`; 404 for an unknown id |
+| POST | `/api/dispatch/{batch}/{piece}/undo` | → `{batch, piece}`. 409 `{error, cannot_undo: true}` when it cannot be taken back (see above), or for a held, failed, stopping or undone piece. A piece whose session is still starting answers 200 with `state: "stopping"` |
+| POST | `/api/dispatch/{batch}/{piece}/move` | Body `{to?: place, start_anyway?}` → `{batch, piece}`. The old place loses it as Undo would; a typed prompt stays, and `kept_by: {place, words}` says "api-auth keeps it: it was already typed in.". The new place gets it after a fresh grace. `to` needs only `kind` plus `title` (session), `source`+`id` (ticket) or `when` (schedule, e.g. "every Friday at 9"); `repo_path` optional. No `to`: the same place again ("Send it again" after Undo; with `start_anyway` after a low-memory refusal). 400 for an unknown session or a schedule with no time; 409 while it is `sending` or `undoing` |
+| POST | `/api/dispatch/{batch}/{piece}/pick` | Body `{choice: 0 \| 1}` or `{to}` → `{batch, piece}`: a held piece given one of its places. 409 for a piece that is not held |
+| GET | `/api/dispatch/settings` | `{grace_s: 5, start_new: true, ask_if_working: false, model: "auto" \| "words"}` |
+| POST | `/api/dispatch/settings` | Any of those → all of them. `grace_s` is 0–60 (0: send at once). `start_new` off holds every new piece; `ask_if_working` on holds a piece for a working session. 400 for a bad value |
+| DELETE | `/api/dispatch` | `{batches}`: the history emptied, except batches with a piece still going |
+
+**Reach.** A dispatch never reaches further than the person who typed it:
+every route answers **403** `{code: "guest"}` to a guest link, and **403** to
+an answer-only phone, both at the gate (`core/phone_gate.py`: deny by
+default; none of these paths is on its list) and in the route. A typing phone
+may dispatch. Each piece goes through a door that checks the caller again
+(`/send`'s keyboard owner, the session start's gate, the template save's
+`may_configure`), and undo / move / pick answer **403** to anyone but the
+person who sent the message (`auth.request_person`).
+
 ### Work box
 
 The work box (`frontend/src/components/work/WorkBox.tsx`, SPEC §8.2) offers
@@ -1118,14 +1253,20 @@ new session's route, `POST /api/ideas`, `POST /api/templates`).
 
 ### Ideas
 
-The idea backlog: ideas the person dumps in, started one at a time by
-themselves when there are free cycles (`backend/web/core/idea_backlog.py`,
+The idea backlog: ideas the person parks for later. Each waits until it is
+started, unless the person turns on "Start ideas by themselves when usage is
+low" (`settings.auto`, off for a new install; SPEC §8.4.3); then they start
+one at a time when there are free cycles (`backend/web/core/idea_backlog.py`,
 routes in `backend/web/routes/ideas.py`; the UI is in
 [web-ui.md](web-ui.md#ideas); agents add with the MCP `add_idea`). Stored in
 `~/.mindflock/ideas.json` (`$MINDFLOCK_IDEAS_FILE` overrides it; atomic
-writes, at most 500 ideas) as `{ideas: [Idea], settings}`. An Idea is `{id,
+writes, at most 500 ideas) as `{v: 2, ideas: [Idea], settings, auto_kept}`.
+A file without `v` was saved before 1.0: its switch is read as on only when
+it was not turned off and ideas were waiting (`auto_kept` then says so, for
+What moved, until the person turns it off); otherwise off. An Idea is `{id,
 text, repo, created, order, status, session, started_at, ended_at, note,
-source, tried_at}`: `status` is `waiting`, `started`, `done` or `dropped`;
+source, tried_at, route}`: `route` is the route it starts on (a saved
+route's id or a lane route's; `""` = Just the agent); `status` is `waiting`, `started`, `done` or `dropped`;
 `repo` is a folder, `""` to guess one from the text when it starts
 (`core.repo_guess`, else General); `order` puts the waiting ones in line
 (lowest first); `session` is the session's title once started; `source` is
@@ -1135,7 +1276,8 @@ that failed (the picker skips that idea for 30 minutes). `text` is capped at
 
 **The picker** (`idea_backlog.run_loop`, started by the server's lifespan,
 off under pytest) looks every 60 s and starts AT MOST ONE idea per pass, the
-top waiting one, when all of these hold: `settings.auto` is on (default);
+top waiting one, when all of these hold: `settings.auto` is on (off by
+default);
 this device runs automation (a group's automation device; a lone device
 always); fewer than `settings.max_running` (default 1) backlog sessions are
 still busy (working, asking, at a limit, inside their first 3 minutes, or
@@ -1143,7 +1285,7 @@ waiting in the launch gate; an idle one does not count); no session is at a
 usage limit (a Claude session at its limit on a pool account only takes
 that account out of the figure); the reading of the account the idea will
 run on is known and its 5-hour window is under `settings.session_limit` %
-(default 60) and its week under `settings.weekly_limit` % (default 80); and
+(default 50) and its week under `settings.weekly_limit` % (default 80); and
 the launch gate has room (its `capacity().room` is not 0) and memory is not
 critical. Nothing picks an idea's account from the pool yet: it starts on
 the default profile, else the agent's own login
@@ -1164,18 +1306,19 @@ A start goes through `core.session_create` with the person's default agent
 (the picker's through the launch gate, like a scheduled start; Start now
 directly), titled from the idea's words, with the prompt *"From your idea
 backlog. Explore it, build it on this branch, commit; don't push or open a
-PR."* followed by the idea. When that session is gone (closed or deleted)
+PR."* followed by the idea, with `from: "idea"` and the idea's route as
+`plan` (the one start path, SPEC §8.5). When that session is gone (closed or deleted)
 the idea is marked done on the next pass; this also catches up after a
 restart.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 60%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine |
-| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it) → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
-| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?}` → `{idea}`. `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
+| GET | `/api/ideas` | `{ideas: [Idea + session_open], settings, status_line, ready, rule, running, usage: {five_hour, weekly, pool?, launch?}, auto_kept}` — started first, then waiting in line, then done and dropped. `status_line`: why it is or isn't picking up right now (*"Waiting: the 5-hour window is 72% used (limit 50%)."*, *"Waiting: every Claude account ideas may use is at its limit; Personal is back at 3:40 pm."*, *"Ready: the next idea starts within a minute."*); `rule`: the thresholds in one line; `usage` is the pool's figure (for display), and with a pool `pool: {counted, unknown, out, unfree: [[label, why]], back_at}` names the accounts in each group and `launch: {id, label, five_hour, weekly}` is the reading of the pool account ideas start on, the one the decision reads (*"Waiting: ideas start on Personal, which is at its limit; it's back at 3:40 pm."*); `session_open`: the idea's session is open on this machine; `auto_kept`: the switch is on only because the backlog predates 1.0 |
+| POST | `/api/ideas` | Body `{text}` or `{texts: [str]}`, plus `repo?`, `session?` (who added it), `route?` → **201** `{ideas: [Idea]}`, added at the bottom of the line. 400: empty text, too long, a full backlog |
+| PATCH | `/api/ideas/{id}` | Body `{text?, repo?, note?, status?, route?}` → `{idea}`. `route`: the route it starts on (`""` or `"none"` = Just the agent). `status`: `waiting` (back in line at the bottom; clears its session), `done`, `dropped`. 400 for anything else or an empty body, 404 when it is gone |
 | DELETE | `/api/ideas/{id}` | `{ok: true}`; 404 when it is gone |
 | POST | `/api/ideas/reorder` | Body `{ids: [id]}` → `{ideas}`: those waiting ideas first, in that order; the rest keep theirs after them. 400 for an id that is not waiting |
-| POST | `/api/ideas/{id}/start` | Start now → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
+| POST | `/api/ideas/{id}/start` | Start now, body `{route?}` (another route for this start only; the idea keeps its own) → **202** `{idea, session, create}`; no free-cycles check (the person asked). 409 when it is not waiting; the create's own error otherwise (the idea goes back in line with a note) |
 | POST | `/api/ideas/{id}/done` | `{idea}` with `status: "done"` (idempotent) |
 | GET | `/api/ideas/settings` | `{auto, session_limit, weekly_limit, max_running}` |
 | PUT | `/api/ideas/settings` | Any of those → the settings. 400: an unknown key, `auto` not a boolean, a limit outside 1–100, `max_running` outside 1–10 |
@@ -1617,7 +1760,12 @@ is in force, `"red"` with red zones only, `null`) with `guard` one of `guarded` 
 record seen since arming, or no tool call yet), `arming` (a hook fired since
 arming but no feed record yet), `detect` (the provider has no hard guard),
 `off` (not armed and re-arming failed, or the hooks file isn't valid JSON),
-`none` (no zones) — or `null` when there is nothing to say. `plan_pending`
+`none` (no zones) — or `null` when there is nothing to say.
+`scope_requests` (present only when there are some) is `[{path, ts,
+reason}]`, newest first, at most 5: files a green zone kept the agent out
+of that are still outside it — the Needs you card "Wants to edit outside its
+zone" asks about the newest; widening the zone or turning green off clears
+them. `plan_pending`
 (present only when non-zero) is the file count of a declared `mindflock-plan`
 the agent is waiting on Go for — the plan `…/code-map/live` shows, computed by
 the loop (never on this read) while the agent isn't working, for providers
@@ -1755,7 +1903,7 @@ not ready"}` without a worktree, and 409 "git is not installed" without git.
 | POST | `/api/instances/{title}/code-map/go` | Body `{zone_ids: [...], scope_to_plan?: bool}` (zones staged during plan review) → one "go ahead, and don't modify these" message → `{ok, told, reason?}`. `scope_to_plan: true` = **Go — only the planned files**: the plan's items become anchored worktree green zones (an existing path exactly; a new file's parent dir; a new root-level file itself — every path glob-escaped, so `pages/[id].tsx` is literal), earlier work outside is exempted, the guard synced, and the message names the scope → also `{zones: [created], exempt: [rel]}`; 409 when the plan names no usable path |
 | GET | `/api/instances/{title}/red-zones` | `{repo: {id, label}\|null, plan_first, zones: [effective, with kind], mode, exempt: {rel: "sha [sha …]"}, companions: [repo patterns], sessions_here}` (`sessions_here` = sessions sharing this worktree — a green zone applies to all of them) |
 | POST | `/api/instances/{title}/red-zones` | Body `{pattern, name?, note?, kind: "red"\|"green" (default red), scope: "repo"\|"worktree" (default repo for red, worktree for green), tell_agent?, exempt?: bool}` → adds the zone, syncs the guard of every live worktree it reaches (repo scope: every live session on that repo id plus the repo's `git worktree list`) **before returning**, records files already changed inside it as pre-existing → `{ok, zone, zones, told, already_changed: [rel], reason?}`. 400 invalid pattern (empty, `..`, absolute, > 400 chars) or scope; 409 when repo scope is asked for and git can't identify the repo, or when the same pattern is already the other kind. `tell_agent` sends the zone notice. **Green**: `scope: "repo"` → 400; paths already changed outside the new scope are exempted (unless `exempt: false`) → also `{exempt: [rel], committed_outside: n}`; no `already_changed` seeding. A `scope: "repo"` zone reaches every worktree of the repo (and settings sync spreads it): owner only (`auth.may_configure`, **403** otherwise), like `POST /api/red-zones` |
-| POST | `/api/instances/{title}/red-zones/allow` | Body `{path, tell_agent?: bool (default true)}` — **[Allow this file]** on a scope request: an anchored worktree green zone for exactly `path` (glob-escaped by `red_zones.glob_escape`, so `app/[slug]/page.tsx` is literal, not a character class; synced now) and a "you may now edit it" notice → `{ok, zone, zones, told, reason?}`; 409 when the worktree has no green zone (a first one would scope the whole session to one file) or a red zone covers the path; 400 for an absolute / `..` path |
+| POST | `/api/instances/{title}/red-zones/allow` | Body `{path, tell_agent?: bool (default true)}` — **[Allow this file]** on a scope request: an anchored worktree green zone for exactly `path` (glob-escaped by `red_zones.glob_escape`, so `app/[slug]/page.tsx` is literal, not a character class; synced now) and a "you may now edit it" notice → `{ok, zone, zones, told, reason?}`; 409 when the worktree has no green zone (a first one would scope the whole session to one file) or a red zone covers the path; 400 for an absolute / `..` path and for a folder (its pattern would allow everything under it, and the answer is "this file") |
 | POST | `/api/instances/{title}/red-zones/exempt` | Body `{exempt: bool, paths?: [rel]}` — `false` = "Treat as breaches" (drop those / all exemptions); `true` + `paths` = exempt them at their current content (working tree, `HEAD` and `origin/<branch>` blobs) → `{ok, exempt: {rel: "sha [sha …]"}}` |
 | POST | `/api/instances/{title}/red-zones/preview` | Body `{pattern, kind?}` → dry run, nothing saved: `{re, count, sample: [≤20 rel], ignored_count, changed: [rel], truncated}`; 400 invalid pattern. `kind: "green"` adds `{writable_files, changed_outside: [rel], committed_outside: n, roots: [distinct matched top paths], unanchored: bool, anchored: "/<root>"\|null (offered when exactly one root), warnings: [str]}` — warns on an unanchored basename pattern (it matches at any depth) and on zero matches ("nothing exists here yet; the agent may only create new files under it") |
 | DELETE | `/api/instances/{title}/red-zones/{zone_id}?tell_agent=` | Remove the zone (any scope) and re-sync the guards it reached → `{ok, zones, told}`; 404 unknown id. Removing a GREEN zone exempts the work already done inside it and tells the agent the scope narrowed (`?tell_agent=0` to skip). Only a zone scoped to THIS session's worktree is anyone-who-drives-the-session's to remove; any other (a repo zone, another worktree's) is owner only (`auth.may_configure`, **403**) |
@@ -3582,8 +3730,10 @@ changed.
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | `/api/decisions` | `{cards: [Card], count, counts: {blocked, trouble, to_check, yours}, words}` — every card, by group (`blocked` · `trouble` · `to_check` · `yours`, SPEC §6.4's four groups in order), oldest first inside each. **One card per session at a time**: its most urgent, then its oldest; the next takes its place once that one is answered. `count` is the one count. `?session=<title>` lists only that session's card (`count` stays the whole list's). `words`: the button-word set the labels are in. 403 for a guest link |
-| POST | `/api/decisions/{id}/{op}` | `{note?}` → `{ok: true, id, op, steps: [{path, status}], effect}`. Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. 403 for a guest link |
+| GET | `/api/decisions` | `{cards: [Card], count, counts: {blocked, trouble, to_check, yours}, groups: [{id, band, heading, short, count}], head, parts, words}` — every card, by group (`blocked` · `trouble` · `to_check` · `yours`, SPEC §6.4's four groups in order), oldest first inside each. **One card per session at a time**: its most urgent, then its oldest; the next takes its place once that one is answered. `count` is the one count: every badge, the bell, the list, the page head, the OS badge, the phone and `mindflock status` print it (core/needs_you). `groups` are always the four, with the words table's heading and short word; `parts` is "5 waiting · 3 stopped · 3 to check · 1 from your list" (a zero group left out) and `head` "Needs you 12 · " + `parts`. Each card also carries `short` (its list row's few words) and `ref` (what it is about: `session:<title>`, `todo:<id>`, `unattended:<key>`, else `card:<id>`). `?session=<title>` lists only that session's card (`count` stays the whole list's). `?answers=1` adds `answers`: Your answers, newest first (`{id, at, card, ref, kind, session, subject, asked, said, outcome, note, op, source, undone}`). `words`: the button-word set the labels are in. `overlaps`: `[{path, sessions}]`, every file two live sessions change now (`core/overlap.py`), with a card or not: the sidebar's overlap mark and a check card's "billing-export changed the same file" read it. 403 for a guest link |
+| POST | `/api/decisions/answers` | `{said, card?, ref?, kind?, session?, subject?, asked?, outcome?, note?}` → `{ok, answer}`: writes down an answer the web gave through another endpoint (a key to a prompt, a stop's Done), for Your answers; `{card, undone: true}` → `{ok}` marks the newest answer to `card` taken back. Kept in `answers.json` (500 answers, 30 days). An answer through `POST /api/decisions/{id}/{op}` is written down by the server itself. **400** without `said`; 403 for a guest link |
+| POST | `/api/decisions/{id}/{op}` | `{note?}` → `{ok: true, id, op, steps: [{path, status}], effect, outcome}` (`outcome`: the last step's own `detail`, such as a review's "On its way: commit, push, open PR"; `""` when it gave none — `mindflock answer` prints it after the effect). Carries out one of the card's actions (`yes.op`, `no.op`, an extra's or a choice row's `op`) through the endpoint every other surface already uses for it, posted in-process with the caller's own credentials (so the auth gate, a guest's scope and "a person only" checks see the same caller). **404** `{code: "gone"}` when no current card has that `id` — answered elsewhere, or the ask changed, so an answer never lands on a newer question. **400** `{code: "unknown_op"}` for an op the card does not offer; **400** `{code: "note_required", error}` for a No that sends work back to an agent (`no.note_required`) without a note (empty or only spaces); `error` is a line for the person that says what to write and who reads it ("Say why: csv-export reads your note and fixes it"; an approval's "Say why it isn't needed: your note is kept with the to-do it closes"). A refused step answers with its own status and error plus `{ok: false, step, steps}`. An `open` op does nothing on the server: `{ok: true, id, op, open: <title>}`; nor does an extra that opens a view (`scheduled` · `your-list` · `map`): `{ok: true, id, op, view, session?}`. 403 for a guest link |
+| POST | `/api/overlap/order` | `{first, second}` → `{ok, order: {first, second, paths, base, at}}`: `first` goes first (the overlap card's Yes, or its "Or: … goes first"). Nothing is merged; when `first`'s PR is merged, `second` gets one message on its prompt queue: rebase on the base branch and redo its change of those files on top. `paths` are the files the two change now, as the server computed them for the card, never the caller's. **404** `{code: "gone"}` when the two no longer change a file in common; 403 for a guest link |
 
 Card:
 
@@ -3596,7 +3746,14 @@ Card:
                                  // device_takes ("Can mac-mini take sessions…?", placement.md) |
                                  // memory_move (Ask me: move a session while memory is tight, placement.md) |
                                  // share_history ("Share conversation history between your N Claude accounts?",
-                                 //   accounts.md: Yes posts to /api/connections/accounts, Not now closes it)
+                                 //   accounts.md: Yes posts to /api/connections/accounts, Not now closes it) |
+                                 // setup ("Wants to run this project's setup": Approve and run · Don't run…) |
+                                 // budget ("Reached its budget": Raise for 1 hour, extras 4 h / 24 h / for good ·
+                                 //   Leave it stopped) | scope ("Wants to edit outside its zone": Allow this file ·
+                                 //   No…) | branch_moved ("The branch moved": Rebase and push · Not now…) |
+                                 // pr_checks ("PR #N's checks failed": Please fix it · Leave it) |
+                                 // overlap ("csv-export and billing-export both change <file>": csv-export
+                                 //   goes first · Leave both; session null, subject the project)
   "glyph": "k-review",           // the icon (SPEC §4.5)
   "band": "to_check",            // blocked | trouble | to_check | yours
   "session": {"title": "csv-export", "lineage_id": "9f1c…", "agent": "claude",  // lineage_id: the row's
@@ -3631,15 +3788,56 @@ Card:
   ("Marks it reviewed — nothing ships" when it has none, and the label then
   drops the "ship it" word: "Looks great: mark it reviewed").
 - **`outward`** is true when Yes sends work out of this computer (a push, a
-  PR, a merge, an approval); `careful` marks an approval, and a review whose
-  own check failed (its label then starts "Do it anyway").
+  PR, a merge, an approval); `careful` marks an approval, a Yes that spends
+  money (a budget raise), and a review whose own check failed (its label then
+  starts "Do it anyway"). The client keeps no list of its own: plain Y never
+  presses an `outward` Yes; Shift+Y does when the card is clean (not
+  `careful`); a `careful` Yes has no key and is clicked (SPEC §6.3, OD-99).
+  Every kind says which in `decisions.YES_KEYS` (`plain`, `outward`,
+  `careful`, or `by_card` when the builder decides per card), pinned by
+  `tests/unit/test_yes_keys.py` so a new kind has to choose; a kind not named
+  there gets `careful`. An extra that runs a failed Ship or Ticket stop again
+  is `outward` and has no `R` key.
 - **`note_required`** is true only when the No hands work back to an agent;
   MindFlock's own questions ("Leave it", "Stop the run") take no note. The
-  kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory` and
-  `agent_closed` never carry it, whatever else is on the card
+  kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory`,
+  `budget` and `agent_closed` never carry it, whatever else is on the card
   (`decisions.OWN_ASKS`, OD-5).
+- **The 0.24 asks** (`core/decision_kinds.py`, built from the row): `setup`
+  when a project's setup or check command waits for approval (`setup` /
+  `check` `state: "approval"`; Yes posts `/api/setup-trust/approve` with the
+  hash read, No `/decline`, an optional note goes to the agent); `budget`
+  when its budget locked typing (Yes raises past the spend with
+  `/budget/raise`); `scope`, one card a file a green zone kept it out of
+  (`redzone.scope_requests`; one card a session at a time, the oldest ask
+  first, the next once one is answered; Yes is `red-zones/allow`, No sends
+  the why and leaves it); `branch_moved` when a shared branch has new
+  commits upstream (`behind`; Yes is `/rebase-remote` then `/push-branch`,
+  never a force-push, and is `outward`); `pr_checks` when its PR's checks
+  failed (Yes is `/pr-checks/fix`, which queues the Fix checks prompt: the
+  agent commits and pushes the fix itself; the id is keyed on
+  `merge_state.head`, so "Leave it" holds until a new push). A `memory`
+  card also carries "Allow it" and "Keep restarting it" when the ask offers
+  them. A note fills only the `{note}` that ends a step's `text` or `note`
+  field (`decisions.fill_note`), never a path an agent chose.
 - `unreadable: true` on a permission card: the prompt's buttons could not be
   read; it is answered in the session (`open`).
+- **Two sessions, one file** (`overlap`, `core/overlap.py`, SPEC §6.1.1): one
+  card per project in `to_check` when two live sessions of it changed the
+  same file (each session's change against its fork point; lock files and
+  generated files everyone touches, `red_zones.DEFAULT_COMPANIONS` plus the
+  repo's derived outputs, never count). `session` is null and `subject` the
+  project; `overlap: {path, paths, sessions}` names the files and the
+  sessions, the one that changed the file first first. Yes ("csv-export
+  goes first") and `alt` (`{label, effect, op: "other_first"}`, drawn as
+  one "Or: … goes first" line under the two buttons, also an extra) post
+  `/api/overlap/order`: nothing is merged; when the first session's PR is
+  merged the second gets one message on its prompt queue to rebase and redo
+  its change on top. "Leave both" takes the two off the list (no note). The
+  card closes by itself when one lands or reverts the file. A `review`
+  card of a session in an overlap carries `review.overlap: {path, sessions}`
+  (the others) and its `look_at` starts "billing-export changed the same
+  file". Orders are kept in `overlap_orders.json` (14 days unsent).
 
 Event: `decisions.changed` (`session` `""`, `data: {count, counts, ids}`)
 whenever the list really changed — a card came or went, changed group or
@@ -3653,7 +3851,7 @@ agent that closed is kept in `~/.mindflock/decisions.json` (under
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/api/instances/{title}/budget` | The session's effective budget + current estimated cost |
-| POST | `/api/instances/{title}/budget/raise` | Body `{limit, hours}` — raise the budget for this session (unlocks a `budget_locked` send); emits `session.budget_raised` |
+| POST | `/api/instances/{title}/budget/raise` | Body `{limit, hours?, forever?}` — raise the budget for this session (unlocks a `budget_locked` send); emits `session.budget_raised`. For good when `hours` is left out or null, is exactly 0, or `forever: true`; otherwise it lasts `hours` (at most a year). 400 for a limit that is not a finite positive amount, or is past 100× the larger of the current budget and the spend (at least $1,000: `max` says the cap), and for hours that are not a finite number from 0 to 8760 |
 
 ### Terminals (WebSocket)
 
@@ -5267,7 +5465,7 @@ or the UI starts writing the literal mask into the store as a password.
 | GET | `/api/settings/workspace-paths` | Settings → Workspace's *where do my worktrees live?* Query `dir` (optional) = the folder being typed; without it, the saved `repository.workspace_dir`. → `{sessions_dir, tickets_dir, tickets_default, tickets_state: "ok·create·not_dir·not_writable", tickets_warning, env_override}` — `sessions_dir` is where sessions you start get their worktree (`<config dir>/worktrees`), `tickets_dir` where ticket/PR sessions and fresh clones go (`MINDFLOCK_WORKSPACE_DIR`, else `dir`/the saved field, else `./workspaces`; a relative one anchored at the ticket pipeline's root, `~` expanded), both absolute. `tickets_warning` is one plain sentence when the folder is missing ("MindFlock creates it") or can't be written. A `POST /api/settings` that sets `repository.workspace_dir` to a `~/…` path stores it expanded (the field is machine-local, never synced) |
 | POST | `/api/settings/test/github` | The Connect GitHub dialog's **Test** — a real `GET /user` with the token the one chain resolves (settings → `$GH_TOKEN` / `$GITHUB_TOKEN` → gh CLI → config.toml, deprecated) plus one `GET /repos/{repo}` against the first configured repo (`github.repos`, else `github.issue_repos`) → `{ok, token_source: "settings·env:GH_TOKEN·env:GITHUB_TOKEN·gh-cli·config.toml·none", login, scopes[], user_error, repo, repo_ok (null when no repo is configured), repo_error, can_push, private, default_branch, detail, gh_installed, gh_authenticated, gh_detail}`. `ok` is the whole verdict (token resolved, GitHub accepted it, the repo check passed or there was none); `detail` is its one-line reading. Never the token. **Always 200.** Backs the dialog's Test (no other surface has a GitHub test button any more) |
 | POST | `/api/settings/test/github-repo` | Body `{repo: "owner/name"}` — the per-repo twin of the row above: that one answers "is there a credential", this one answers "does it reach THIS repo", which is the failure people actually hit (a typo'd slug, a private repo the token has no scope for). One `GET /repos/{repo}` with the resolved token → `{ok: true, name, private, default_branch, can_push}` — `name` is GitHub's own `full_name`, `can_push` the token's push permission (reviewing pushes nothing, issue handling needs a branch, so read-only is worth saying out loud). Otherwise `{ok: false, error}`: a slug that isn't `owner/name`, no token available, an unreachable `api.github.com`, or GitHub's own `message` — a 404 reads as "no such repo, or this token cannot see it", because that is also what a private repo returns. **Always 200**, like the other probes, so branch on `ok`. Backs the **Test access** button on every repo card in Incoming work → Pull requests / Issues |
-| GET / POST | `/api/connections/accounts` | Per `account` profile, what its config dir shares with the real CLI home (`profiles: {id: {share_history, share_history_state, history_waiting, history_refusal, entries[{name, label, kind, state}], history_kept, copied_login_with, …}}`) and the limit-swap option; read-only, no network. POST (owner only): `{profile_id \| agent, share_history: bool}` sets that pool's history switch and re-provisions every account of it (`true` is the person's yes: an account's own history moves in; anything but a JSON `true`/`false`, such as the string `"false"`, is a **400** and nothing is saved); `{profile_id, share_history_folder}` is the yes for an account with a folder of its own (`config_dir`) and must name that folder (**400** otherwise); `{limit_swap}`. See [accounts.md](accounts.md) "Accounts in a pool share conversation history" |
+| GET / POST | `/api/connections/accounts` | Per `account` profile, what its config dir shares with the real CLI home (`profiles: {id: {share_history, share_history_state, history_waiting, history_refusal, entries[{name, label, kind, state}], history_kept, copied_login_with, signed_in, identity {email, plan} | null, same_account_as [labels], …}}`) and the limit-swap option; read-only, no network (`identity` is read from the files the CLI wrote, never a token). POST (owner only): `{profile_id \| agent, share_history: bool}` sets that pool's history switch and re-provisions every account of it (`true` is the person's yes: an account's own history moves in; anything but a JSON `true`/`false`, such as the string `"false"`, is a **400** and nothing is saved); `{profile_id, share_history_folder}` is the yes for an account with a folder of its own (`config_dir`) and must name that folder (**400** otherwise); `{limit_swap}`. See [accounts.md](accounts.md) "Accounts in a pool share conversation history" |
 | POST | `/api/connections/test/agent` | An agent card's **Test** → `{ok, detail, cli, auth}`: the same probe as `/api/settings/test/agent`, plus `detail`, one plain sentence (*Signed in as you@example.com*, *Signed in*, *Signed in with an API key*, *Installed, not signed in yet*, *Claude Code isn't installed*) — never the file the login was found in. Body `{provider}`; none = the default |
 | POST | `/api/settings/test/agent` | Probe an agent CLI → `{ok, cli, auth}` (binary resolvable + login evidence). Body `{provider}` picks any known provider (Settings → Agent CLI's **Test agent CLI** picker); no body = the default. The rows keep the `agent-cli` / `agent-auth` ids whichever provider was probed, so the **Sign in** button reads them as usual |
 | POST | `/api/settings/test/local-model` | Probe a local model server (body `{runtime, base_url, model}`, each falling back to the stored value — so it can be tested *before* saving) → `{ok, runtime, base_url, models, error, supported_agents, default_base_urls}`. `models` turns the model field into a dropdown; `supported_agents` lists the installed CLIs that can actually be pointed at it (never `claude`) |
@@ -5284,7 +5482,8 @@ or the UI starts writing the literal mask into the store as a password.
 | PUT | `/api/providers/{name}/binary-path` | `{path}` sets THIS device's binary for any known provider, built-ins included — `coding_cli.binary_paths[name]`, which the launcher honours before PATH; `{path: ""}` clears it. Device-local: `settings_sync.LOCAL` never carries it. A path that isn't an executable file is saved with a `warning` (install it next), not refused; an env pin (`MINDFLOCK_PROVIDER_BIN_<NAME>`) is named in the warning because it still wins. Answers `{ok, binary_path, warning, status}` — `status` is the provider's fresh `/api/providers/status` row. **404** for an unknown provider (or `generic`); **403** for a caller `auth.may_configure` refuses. |
 | GET | `/api/providers/status` | Per-provider connection status → `{providers: [{name, aliases, binary, installed, path, authenticated, auth_detail, auth_known, auth_probe, login_command, has_login, install_hint, launch_hint, is_default, binary_override, binary_override_env}], default, errors: [{file, error}], providers_dir}`. `providers_dir` is the folder this server reads custom-agent TOMLs from (`MINDFLOCK_PROVIDERS_DIR` / `MINDFLOCK_ASSISTANT_DIR` honoured, `$HOME` shown as `~`, trailing `/`) — the add form's TOML note names it. The catch-all `generic` provider is omitted. Settings → **Custom agents** renders one row per entry: `installed`/`path`, the sign-in chip (`authenticated` + `auth_detail` = signed in; `has_login: false` = *no sign-in needed*, the provider declares no login step; `auth_probe` says whether a miss means anything — a CLI that named its credential files/env and has none is *not signed in*, one that named nothing is *unknown*), the **Sign in** button (`has_login`, not yet authenticated), the install command, and the **Binary path** field (`binary_override` is this device's saved `coding_cli.binary_paths[name]`; `binary_override_env` the env var pinning one instead). `errors` lists the custom TOMLs in the providers dir that failed to load (file name + parse/validation error — also logged at load time), shown as red rows. Settings → **Agents** reads it for the default-provider picker (every provider, the absent ones disabled) and self-corrects a missing default. |
 | WS | `/api/providers/{name}/login-terminal` | PTY↔websocket bridge to a throwaway tmux session (a plain PTY on a host without tmux) running the provider's login flow in `$HOME`. Opened by the **Sign in to <agent>** button in Setup's *Sign in to your agent* step and on the doctor's `agent-auth` row. Takes `?profile=<id>` to run the login under an auth profile's isolation env (the credential lands in that account's config dir — see [accounts.md](accounts.md)). Closes 4500 with an `{type:"error"}` frame for an unknown provider/profile or a spawn failure. **Privileged** like the install terminal (close 4403 otherwise): a sign-in lands credentials on this device. |
-| POST | `/api/providers/{name}/login-close` | Best-effort teardown of a login session (`?profile=<id>` matches the terminal above); the sign-in window calls it on close. `200 {ok: true}`; **403** for a caller `auth.may_configure` refuses. |
+| POST | `/api/providers/{name}/login-close` | Best-effort teardown of a login session (`?profile=<id>` matches the terminal above); the sign-in window calls it on close. `200 {ok: true}`; **403** for a caller `auth.may_configure` refuses. With `&discard=1` (Add an account, left before it finished) it also removes the new account and its folder when it is not signed in or is a second login of one account → `{ok, discarded, reason}` (refused with the reason otherwise; see [accounts.md](accounts.md)). |
+| GET | `/api/providers/{name}/login-link` | `{url}`: the last sign-in link the login terminal printed (`?profile=<id>`), joined across wrapped lines; `""` until it shows one. For *Copy sign-in link*. **403** like `login-close`; never logged. |
 
 **Doctor** (addon id `doctor`) — `GET /api/doctor` (listed above). Beyond
 `checks` and `ok`, the payload carries two fields that ride along because this
@@ -5537,15 +5736,16 @@ the generic extension path (see [docs/extensions.md](extensions.md)):
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/notify/config` | `{rules: [{id, label, event, old, new, title, body, enabled}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel |
-| POST | `/api/notify/rules/{rule_id}` | Enable/disable one rule (for **both** channels) |
+| GET | `/api/notify/config` | `{rules: [{id, label, description, event, old, new, title, body, enabled, phone, group, default_on}], groups: [{id, label}], policies: [{id, label, description, enabled}]}` — the event → notification rules, applied client-side by `static/addons/notify.js` and server-side by the ntfy channel. `enabled` is the rule's switch for **This computer** (the OS notification, the toast, the tab badge), `phone` its switch for the ntfy push; `group` is one of the 8 `groups` Settings › Notifications shows (`sessions`, `routes`, `prs`, `needs`, `verify`, `usage`, `safety`, `computer`); `default_on` is what a new install starts with |
+| POST | `/api/notify/rules/{rule_id}` | `{enabled, channel?}`: one rule on/off for `channel` (`"computer"` or `"phone"`), or for **both** without one. Owner only. `{rules: [...]}`; 404 unknown rule, 400 unknown channel |
+| POST | `/api/notify/groups/{group_id}` | `{enabled, channel?}`: every rule of one group on/off for one channel (both without one), in one save — the Settings matrix's switch. Owner only. `{rules: [...]}`; 404 unknown group, 400 unknown channel |
 | POST | `/api/notify/presence` | One app window's presence: `{client, kind: "desktop"\|"browser"\|"phone", visible, focused, session, idle_s}`, or `{client, gone: true}`. In memory; a report counts for 45 s. `{ok: true}`; 400 without `client` |
 | GET | `/api/notify/presence` | What the push checks see: `{desktop_active, viewing: [titles]}` |
 | POST | `/api/notify/policies/{policy_id}` | `{enabled}` for a phone delivery switch (`quiet_while_viewing`, `push_only_when_away`; both default on, off = id in `notifications.muted_rules`). Owner only. `{policies: [...]}` |
 | GET | `/api/notify/ntfy` | The ntfy channel's state: `{enabled, server, server_default, topic, has_token, click_url, agent_words, ask_popup, prose_questions, configured, active, public_server, subscribe_url, qr_svg, suggested_topic, last}`. Never the token — only `has_token`; `agent_words` is `notifications.ntfy_agent_words` (pocket mode, below); `ask_popup` is `notifications.ask_popup` (pop a session's question up mid-screen — desktop and phone follow it); `suggested_topic` is a fresh random name, `last` is `{ts, ok, error}` of the most recent push |
 | POST | `/api/notify/ntfy` | Save `{enabled?, server?, topic?, token?, click_url?, clear_token?, agent_words?, ask_popup?, prose_questions?}` (only the keys present are touched); returns the `GET` view, plus a `note` when something was rewritten. `topic` and `server` keep their saved values when they are `•••set`, and on any save from a paired phone (its view never showed them). `clear_token: true` removes the saved token — the escape hatch from "empty = keep", and it wins over a `token` in the same payload. `agent_words` is the pocket-mode toggle, saved as `notifications.ntfy_agent_words` (synced like the rest of the channel); `ask_popup` is saved as `notifications.ask_popup`. `400 {error}` on an invalid topic/server URL |
 | POST | `/api/notify/ntfy/test` | Send one test push — `{ok, error}`. Takes its config from the body when supplied, so a topic can be verified before it is saved; the saved topic and token are used only for exactly the saved server (scheme, host, port, user and path; a test aimed anywhere else brings its own topic and goes without a token), and a paired phone's `server` is ignored; exempt from the rate cap |
-| POST | `/api/notify/act/{token}` | A dialog push's **Yes** / **No** button, pressed on the phone. **Public** — no bearer token, since the ntfy app holds none of ours: the gate opens POST on exactly `/api/notify/act/<32 lower-case hex>` and nothing else under `/api/notify` ([Authentication](#authentication)). The token is the credential (`core/voice_actions.py`): minted when the push is sent, it stands for one `(session, dialog id, key)`, is good **once** and for **ten minutes**, lives in memory only (a restart forgets every outstanding button — the right failure for a button older than the server), at most 200 live with the oldest evicted. Consuming it also spends its siblings (the other buttons of the same dialog), so after a Yes the No can't land on an identical prompt that comes up later under the same id. It then does exactly what `POST /api/instances/{title}/answer {keys: [key], dialog_id, by: "user"}` does, through the same helper — so the dialog-id pin, the per-session answer lock, the budget lock and the "just answered" guard all apply — and answers the same way: **200** `{ok: true, activity_before}`; the answer route's own **409**s passed through (`dialog_changed` when the prompt on screen is no longer the one the button was made for, `dialog_answered`, not waiting, over budget); **502** when tmux refused the key. **404** `{error: "that button has expired — open MindFlock to answer"}` for a token that is unknown, already used or older than ten minutes — the same answer for all three, on purpose — and for a session that is gone |
+| POST | `/api/notify/act/{token}` | A dialog push's **Yes** button, pressed on the phone (its **No…** opens the phone page's note sheet instead). **Public** — no bearer token, since the ntfy app holds none of ours: the gate opens POST on exactly `/api/notify/act/<32 lower-case hex>` and nothing else under `/api/notify` ([Authentication](#authentication)). The token is the credential (`core/voice_actions.py`): minted when the push is sent, it stands for one `(session, dialog id, key)`, is good **once** and for **ten minutes**, lives in memory only (a restart forgets every outstanding button — the right failure for a button older than the server), at most 200 live with the oldest evicted. Consuming it also spends its siblings (the other buttons of the same dialog), so after a Yes the No can't land on an identical prompt that comes up later under the same id. It then does exactly what `POST /api/instances/{title}/answer {keys: [key], dialog_id, by: "user"}` does, through the same helper — so the dialog-id pin, the per-session answer lock, the budget lock and the "just answered" guard all apply — and answers the same way: **200** `{ok: true, activity_before}`; the answer route's own **409**s passed through (`dialog_changed` when the prompt on screen is no longer the one the button was made for, `dialog_answered`, not waiting, over budget); **502** when tmux refused the key. **404** `{error: "that button has expired — open MindFlock to answer"}` for a token that is unknown, already used or older than ten minutes — the same answer for all three, on purpose — and for a session that is gone |
 
 The ntfy channel is a **server-side** delivery path for the same rules
 (`web/core/ntfy.py`): the server publishes to the topic over ntfy's JSON publish
@@ -5597,16 +5797,20 @@ page's **voice deep link**, `/m?s=<title>&voice=1`
 are on: the page opens on the session, and one tap speaks the line and
 listens. A `needs_input` push whose dialog parsed with a `yes` option also
 carries up to three ntfy **action buttons** (`actions` in the JSON publish —
-ntfy shows at most three), independent of the words toggle: **Yes** and,
-when the dialog offers one, **No** as `http` POSTs to
-`<base>/api/notify/act/<token>` (`clear: true`, so the notification goes
-when pressed), then **Open** as a `view` of the click URL. `always` is never
+ntfy shows at most three), independent of the words toggle: **Yes** as an
+`http` POST to `<base>/api/notify/act/<token>` (`clear: true`, so the
+notification goes when pressed); when the dialog offers a No, **No…** as a
+`view` of the phone page on the session with its note sheet open
+(`mobile_announce.click_for(session, note=True)`, `/m?s=<title>&no=1`): a No
+sends the agent back to work, so it always says why (SPEC §6.3) and is never
+answered from the lock screen; then **Open** as a `view` of the click URL. `always` is never
 offered — a standing permission must not be one tap away — and a free-text
 question gets no buttons. `<base>` is this device's own phone URL with `/m`
 stripped (`mobile_announce.act_base`); with no tailnet, or while the shared
 phone link is the advertised URL (it is answered by whichever device is up,
 and a POST landing on another device finds no such token), there are no
-`http` buttons and the push carries Open alone. Access tokens never travel
+`http` buttons and the push carries No… and Open (page links, which any
+device answers). Access tokens never travel
 in a button URL (`strip_token_param`). On Android the buttons fire from the
 lock screen; iOS runs an `http` action only after unlock, and neither
 platform can take a spoken reply from a notification.
@@ -5929,8 +6133,9 @@ person's step answers and a checker's evidence.
 `review.open_count()` is the badge's `ready`. **Event** `todo.review` after
 every card change: `new: "ready"` when a card opened or reopened, else
 `"changed"`; `data: {reason, id, session, open, detail?}`; `reason: "outcome"` adds `outcome` (the line) and `final` (the ship finished or stopped). The
-`todo_review_ready` notify rule ("Work ready to check", **off** by default)
-pushes the `ready` ones.
+`todo_review_ready` notify rule ("Work ready to check") pushes the `ready`
+ones: **on** for a new install (SPEC §6.6), while an install that saved any
+rule choice before 1.0 keeps it off unless it was turned on (`was_opt_in`).
 
 ### Follow-ups
 
@@ -6237,6 +6442,10 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | ship, ready for a PR, a team's release | **Yes** | commits, pushes, opens a pull request or merges |
   | a tool permission | **Allow always** | allows that tool from now on, not just this once |
   | a route out of budget | resume | resumes with the budget doubled |
+  | setup, budget | **Yes** and the other raises | refused (403 `answer_only`): running a project's commands or raising what it may spend waits for a computer or a typing phone; **Don't run** (its decline step is let through as a card step), **Leave it stopped** and Open session work (`phone_gate.ANSWER_ONLY_CARD_OPS`) |
+  | scope, branch moved | **Yes** | refused, for now: Allow this file writes a lasting zone and Rebase and push sends work out (the conservative default until the owner decides); **No…**, **Not now…** and Open session work |
+  | helper memory | Allow it, Keep restarting it | refused: they change its memory allowance; Restart it and Leave it alone work |
+  | PR checks | every choice | asks the agent to fix the checks, or leaves it |
   | many | **No** | can send work back to the agent, stop a route, or start an agent turn |
 
   Signing a phone out, or switching it to answer only, ends what it can do

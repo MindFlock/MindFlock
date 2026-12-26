@@ -1,5 +1,8 @@
-/** Settings → System logs (partial 112 + loadLogs, section 21): read-only
- * tail of the server / ingestion log with optional 3s auto-refresh. */
+/** Settings › Health › System logs (a drill-in, SPEC §9.3; the screen key
+ * stays "logs"): a read-only tail of the server / ingestion log on one card —
+ * which log, follow it (every 3 s), Refresh, Copy log, the file's path (reveal
+ * or copy), and Open as pane when Experimental › Logs as a pane is on — then
+ * the first-start report. */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client";
@@ -8,6 +11,13 @@ import { toast } from "../../../lib/toast";
 import type { ScreenProps } from "../SettingsDialog";
 import { useSetup } from "../../setup/useSetup";
 import { InfoTip } from "../../InfoTip";
+import { useExperiment } from "../../../lib/experiments";
+import { Button, btnClass } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
+import { ChoiceControl } from "../rows";
+import "./connections.css";
 
 /** Reveal-in-file-manager bridge — present only inside the desktop shell. */
 function shellShowItem(): ((p: string) => Promise<{ ok?: boolean }>) | undefined {
@@ -31,6 +41,8 @@ export function logViewText(text: string | null, exists: boolean, failed: boolea
 }
 
 export function SystemLogs({ onOpenSysLogsPane }: ScreenProps) {
+  // "Open as pane": Settings › Experimental › Logs as a pane.
+  const asPane = useExperiment("logs-pane");
   const [sources, setSources] = useState<Array<{ name: string; label: string; path?: string }>>([]);
   const [selected, setSelected] = useState("server");
   /** The last log text that loaded (null = none yet). A failed refresh keeps
@@ -121,84 +133,88 @@ export function SystemLogs({ onOpenSysLogsPane }: ScreenProps) {
 
   return (
     <>
-      <p className="set-hint">
-        Reporting a bug? <strong>Paste the relevant tail into the GitHub issue.</strong>
-        <InfoTip>
-          The server's log plus the ingestion pipeline's, newest last (up to 256 KB each). The
-          ingestion pipeline's is the one to grab for PR-review or ticket problems.
-        </InfoTip>
-      </p>
-      <div className="logs-toolbar">
-        <select
-          id="logs-source"
-          title="Which log to view"
-          value={selected}
-          onChange={(e) => {
-            // Another log: the one shown no longer applies.
-            setText(null);
-            setSelected(e.target.value);
-          }}
-        >
-          {sources.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.label}
-            </option>
-          ))}
-        </select>
-        <button type="button" id="logs-refresh" className="test-btn" onClick={load}>
-          Refresh
-        </button>
-        <button
-          type="button"
-          id="logs-copy"
-          className="test-btn"
-          title="Copy everything shown here (the last 256 KB) to the clipboard"
-          disabled={!text}
-          onClick={copyLog}
-        >
-          Copy log
-        </button>
-        <button
-          type="button"
-          id="logs-open-pane"
-          className="test-btn"
-          title="Open the log as a live pane on the main window"
-          onClick={onOpenSysLogsPane}
-        >
-          Open as pane
-        </button>
-        <label className="logs-follow" title="Re-fetch the log every 3s">
-          <input type="checkbox" id="logs-follow" checked={follow} onChange={(e) => setFollow(e.target.checked)} />{" "}
-          Auto-refresh
-        </label>
-        <span id="logs-meta" className="muted">{meta}</span>
-      </div>
-      {path && (
-        <button
-          type="button"
-          id="logs-path"
-          className="logs-path"
-          title={
-            shellShowItem()
-              ? "Reveal this log file in Finder / your file manager"
-              : "Copy this log file's full path"
-          }
-          onClick={revealPath}
-        >
-          {path}
-        </button>
-      )}
-      {loadFailed && (
-        <p className="set-hint" id="logs-load-state" role="alert">
-          Couldn't load the log.{" "}
-          <button type="button" className="linklike" onClick={() => void load()}>
-            Retry
+      <Card
+        id="logs-card"
+        className="logs-card"
+        title="The log"
+        sub={
+          <>
+            Reporting a bug? <strong>Paste the relevant tail into the GitHub issue.</strong>
+            <InfoTip>
+              The server's log plus the ingestion pipeline's, newest last (up to 256 KB each). The ingestion
+              pipeline's is the one to grab for PR-review or ticket problems.
+            </InfoTip>
+          </>
+        }
+      >
+        <Row id="logs-source-row" label="Which log" help="The server's, or the ticket and PR pipeline's">
+          <span id="logs-source" className="logs-source" title="Which log to view">
+            <ChoiceControl
+              value={selected}
+              options={sources.length ? sources.map((s) => ({ value: s.name, label: s.label })) : [{ value: "server", label: "Server" }]}
+              onChange={(v) => {
+                // Another log: the one shown no longer applies.
+                setText(null);
+                setSelected(v);
+              }}
+            />
+          </span>
+        </Row>
+        <Row id="logs-follow-row" label="Follow the log" help="Reads it again every 3 seconds while this is open">
+          <Switch id="logs-follow" checked={follow} onChange={setFollow} />
+        </Row>
+        <div className="logs-toolbar">
+          <Button size="sm" id="logs-refresh" onClick={() => void load()}>
+            Refresh
+          </Button>
+          <Button
+            size="sm"
+            id="logs-copy"
+            title="Copy everything shown here (the last 256 KB) to the clipboard"
+            disabled={!text} onClick={copyLog}
+          >
+            Copy log
+          </Button>
+          {asPane && (
+            <button
+              type="button"
+              id="logs-open-pane"
+              className={btnClass("secondary", "sm")}
+              title="Open the log as a live pane beside your sessions"
+              onClick={onOpenSysLogsPane}
+            >
+              Open as pane
+            </button>
+          )}
+          <span id="logs-meta" className="muted">{meta}</span>
+        </div>
+        {path && (
+          <button
+            type="button"
+            id="logs-path"
+            className="logs-path"
+            title={
+              shellShowItem()
+                ? "Reveal this log file in Finder / your file manager"
+                : "Copy this log file's full path"
+            }
+            onClick={revealPath}
+          >
+            {path}
           </button>
-        </p>
-      )}
-      <pre id="logs-view" className="logs-view" ref={viewRef}>
-        {logViewText(text, exists, loadFailed)}
-      </pre>
+        )}
+        {loadFailed && (
+          <p className="set-hint logs-load-state" id="logs-load-state" role="alert">
+            Couldn't load the log.{" "}
+            <button type="button" className="linklike" onClick={() => void load()}>
+              Read it again
+            </button>
+          </p>
+        )}
+        <pre id="logs-view" className="logs-view" ref={viewRef}>
+          {logViewText(text, exists, loadFailed)}
+        </pre>
+      </Card>
       <FirstStartReport />
     </>
   );
@@ -212,9 +228,13 @@ function FirstStartReport() {
   const report = data?.report || "";
   if (!report) return null;
   return (
-    <details className="set-adv-fold logs-first-start" id="logs-first-start">
-      <summary>First-start report</summary>
-      <pre className="logs-view">{report}</pre>
-    </details>
+    <Card
+      id="logs-first-start"
+      className="logs-first-start"
+      title="First-start report"
+      more={{ summary: "What mindflock serve printed", children: <pre className="logs-view">{report}</pre> }}
+    >
+      <Row label="When MindFlock first started" help="The command line's own report, kept for a bug report" />
+    </Card>
   );
 }

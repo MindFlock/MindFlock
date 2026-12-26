@@ -34,7 +34,8 @@ const { assistantSaveStatus } = await import("../components/dialogs/AssistantAge
 const { isSaveKey } = await import("../components/dialogs/TemplateEditor");
 const { removedZoneLine } = await import("../components/dialogs/RedZonesDialog");
 const VA = await import("../lib/verifyActions");
-const { TemplatesDialogView, TEMPLATES_UI_INIT } = await import("../components/dialogs/TemplatesDialog");
+const { TEMPLATES_UI_INIT } = await import("../components/dialogs/TemplatesDialog");
+const { ScheduledTabView } = await import("../components/work/ScheduledTab");
 const { formFromTemplate } = await import("../components/dialogs/TemplateEditor");
 
 beforeEach(() => {
@@ -159,10 +160,10 @@ describe("#26 Removing a keep-out zone has Undo", () => {
   });
 });
 
-describe("#27 Templates' failed load has Retry", () => {
+describe("#27 Scheduled's failed load can be read again", () => {
   const view = (over: Record<string, unknown>) =>
     renderToStaticMarkup(
-      createElement(TemplatesDialogView, {
+      createElement(ScheduledTabView, {
         templates: [],
         ui: TEMPLATES_UI_INIT,
         form: formFromTemplate(null),
@@ -172,21 +173,20 @@ describe("#27 Templates' failed load has Retry", () => {
         dispatch: () => {},
         onSave: () => {},
         onDelete: () => {},
-        onClose: () => {},
         ...over,
-      } as Parameters<typeof TemplatesDialogView>[0])
+      } as Parameters<typeof ScheduledTabView>[0])
     );
 
-  it("says Couldn't load templates. with the reason and a Retry", () => {
+  it("says Couldn't load what's on a timer. with the reason and Read them again", () => {
     const html = view({ loadError: "HTTP 500", onRetryLoad: () => {} });
-    expect(html).toContain("Couldn&#x27;t load templates. HTTP 500");
+    expect(html).toContain("Couldn&#x27;t load what&#x27;s on a timer. HTTP 500");
     expect(html).toContain('id="templates-retry"');
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Read them again<");
   });
 
-  it("the dialog wires Retry to the same list load it runs on open", () => {
+  it("the tab wires Read them again to the same list load it runs on open", () => {
     const body = normCode("components/dialogs/TemplatesDialog.tsx");
-    expect(body).toContain("onRetryLoad={loadList}");
+    expect(body).toContain("onRetryLoad: loadList,");
     expect(body).toContain("loadList(); return () =>");
   });
 });

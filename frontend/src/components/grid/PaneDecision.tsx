@@ -32,7 +32,9 @@ import { answerLog, logAnswer, markUndone, subscribeAnswers, type Answered } fro
 import { askingOf, openAsk } from "../../lib/ask";
 import { pushedDialog } from "../../lib/askPush";
 import { openBehaviors } from "../../lib/behaviorsFocus";
+import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
 import { tooSoon } from "../../lib/deckHold";
 import { NOT_SENT, notSentToast, UNDO_MS } from "../../lib/deckSend";
@@ -48,6 +50,8 @@ import { useUi } from "../../state/store";
 import { DecisionCard } from "../decisions/DecisionCard";
 import { openSession } from "../outbox/WaitingRow";
 import { useReviewQuery } from "../todo/review/data";
+import { useOneList } from "../../lib/oneList";
+import { overlapsOf, withOverlap } from "../decisions/kinds/extra";
 import "./PaneDecision.css";
 
 /** How long an answer given anywhere keeps its card off the tile while the
@@ -185,10 +189,16 @@ export function runOnTile(card: Card, r: FaceRun, text: string, word: string, x:
       return card.title ? openAsk(card.title) : undefined;
     case "verify_open":
       return card.verifyOpen?.op?.op === "verify" ? openBehaviors({ planId: card.verifyOpen.op.plan }) : undefined;
+    case "scheduled":
+      return openScheduledRun(r.key);
     case "end_route":
       return decide(card, "reject", text, x, { op: "flight", verb: "cancel" }, word);
     case "route":
       return decide(card, "approve", text, x, { op: "flight", verb: r.verb }, word);
+    case "op":
+      return decide(card, "approve", text, x, r.op, word);
+    case "canvas":
+      return card.title ? useUi.getState().showSky(card.title) : undefined;
   }
 }
 
@@ -196,7 +206,7 @@ export function runOnTile(card: Card, r: FaceRun, text: string, word: string, x:
 export function pressOnTile(card: Card, b: FaceButton | FaceRow, words: string | undefined, x: TileCtx, shownAt = 0): void {
   const btn = b as FaceButton;
   if (btn.off) return void toast(btn.off);
-  const opens = b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open";
+  const opens = b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas" || b.run.do === "scheduled";
   // The card changed a moment ago: this press was aimed at the one before.
   if (!opens && !words && tooSoon(shownAt)) return;
   const word = b.label.replace(/…$/, "");
@@ -260,6 +270,9 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
   const [sending, setSending] = useState("");
   const [returned, setReturned] = useState<{ key: string; why: string }>({ key: "", why: "" });
   const title = inst.title;
+  // Two sessions, one file (T-178): the server's overlap cards name them.
+  const oneList = useOneList();
+  const overlap = useMemo(() => overlapsOf(oneList).get(title), [oneList, title]);
   const card = useMemo(() => {
     if (!on) return null;
     const all = instances || [];
@@ -291,7 +304,7 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
   if (!card) return null;
   const why = returned.key === card.key ? returned.why : "";
   return ({ focused }) => (
-    <PaneDecisionCard card={card} instances={instances} focused={focused} alone={o.alone} returned={why} onPress={onPress} />
+    <PaneDecisionCard card={card} instances={instances} focused={focused} alone={o.alone} returned={why} onPress={onPress} overlap={overlap} />
   );
 }
 
@@ -303,6 +316,7 @@ export function PaneDecisionCard({
   alone,
   returned,
   onPress,
+  overlap,
 }: {
   card: Card;
   instances?: readonly Instance[];
@@ -310,9 +324,18 @@ export function PaneDecisionCard({
   alone: boolean;
   returned: string;
   onPress(c: Card, b: FaceButton | FaceRow, words?: string): void;
+  /** The other live sessions that changed a file this one changed. */
+  overlap?: readonly string[];
 }) {
   const set = useCardWordSet();
-  const face = useMemo(() => cardFace(card, set), [card, set]);
+  // Whether its Yes sends work out is the server's word (lib/outwardKeys).
+  const served = useServerCards();
+  // Another live session changed a file this one changed (T-178): its look-at
+  // line starts by saying so.
+  const face = useMemo(
+    () => withOverlap(card, cardFace(card, set, serverKeysFor(card, served)), overlap || []),
+    [card, set, served, overlap],
+  );
   return (
     <div className="pane-decision" data-size={alone ? "full" : "compact"} data-focused={focused ? "true" : "false"}>
       <DecisionCard

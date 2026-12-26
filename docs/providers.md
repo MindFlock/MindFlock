@@ -459,7 +459,7 @@ User TOML providers opt in with the `[activity]` table (below).
 Drop a file in `$MINDFLOCK_PROVIDERS_DIR` (default
 `~/.mindflock-assistant/providers/`, i.e. `<MINDFLOCK_ASSISTANT_DIR>/providers`).
 A file that fails to parse or validate is skipped — logged at load time, and
-listed as a red row on Settings → Custom agents with the error — so one bad
+listed as a red row on Settings → Agents → Installed agents with the error — so one bad
 TOML never breaks startup and never vanishes silently either. That screen's
 **+ Add a custom agent** form (at the top) writes the file for you — Name,
 Binary path, Launch flags, Resume flag, Skip-permissions flag and *Also
@@ -566,17 +566,21 @@ the text colour on the second panel colour. There is no `hue` or `mark` key:
 agents carry no colour of their own.
 
 The bundled agents set both in `config.py` (Claude, a class of its own, in
-`_CLASS_IDENTITY`). 18 of them have a logo file; the rest show the monogram.
+`_CLASS_IDENTITY`). 40 of the 44 have a logo file; MiniMax Code, MiMo Code,
+Muse Code and Rovo Dev show the monogram, because their vendors publish no
+logo file that fits unmodified (`PROVENANCE.md` says where each was looked
+for).
 `GET /api/providers` sends both as `label` and `logo` (`""` when unset), and
 the web UI draws them with `components/ui/AgentLogo.tsx`.
 
 A logo is the vendor's file, unmodified: no recolouring, redrawing, tile or
 tint, and used only to identify that vendor's agent. Every file in
 `frontend/public/agents/` has a row in its `PROVENANCE.md` (agent, file,
-where it came from, date) and every row a file; a vitest
+where it came from, date, checksum, licence or brand-use terms) and every row
+a file; a vitest
 (`frontend/src/__tests__/agentLogos.test.ts`) checks both. A logo added later
 comes from the vendor's own brand page, press kit or official repo, with the
-URL and fetch date recorded; with no such source the agent stays a monogram.
+URL, fetch date and licence or brand terms recorded; with no such source the agent stays a monogram.
 
 **Give your CLI a `working_patterns` regex if it shows an interrupt hint.** It
 is the one signal that proves a turn is live *from a single frame*, and that

@@ -137,7 +137,7 @@ describe("where they sit, and what is counted", () => {
     expect(needsYouCount(needsYouRows({ instances: all }))).toBe(1);
   });
   it("every new kind has its words and its look", () => {
-    expect([...TROUBLE_KINDS]).toEqual(["agent_stopped", "usage_limit", "checks_failed", "verify"]);
+    expect([...TROUBLE_KINDS]).toEqual(["agent_stopped", "usage_limit", "checks_failed", "verify", "branch_moved", "pr_checks"]);
     for (const k of TROUBLE_KINDS) {
       expect(KIND_WORDS[k]).toBeTruthy();
       expect(FAMILY_OF[k]).toBeTruthy();

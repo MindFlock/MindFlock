@@ -75,7 +75,7 @@ export interface SkyPaletteProps {
   onClose?(): void;
   /** Opened by "All blocks…": the filter takes the focus on mount. */
   focusFilter?: boolean;
-  /** A saved route's ⋯ → "Edit its stops" (the host opens it on the sky). */
+  /** A saved route's ⋯ → "Edit in Routes" (the host opens the route editor). */
   onEditPlan?(plan: FlightPlan): void;
 }
 

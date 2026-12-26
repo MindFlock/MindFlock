@@ -1,0 +1,677 @@
+"""The phone's stack (T-091, SPEC §11, §6.3): mobile-stack.js run under node.
+
+Whole-result checks with the answers written by hand: what each swipe does
+on a card (an outward Yes is never sent by a swipe), what an answer-only
+phone may press (the gate's own table, so no button leads to a 403), the
+card's lines, the next card after an answer, and the screen itself driven in
+a small fake DOM: a right swipe posts the Yes, a right swipe on an outward
+card posts nothing and lights the button, a left swipe opens the note sheet
+whose Send stays off until there are words.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from backend.web.core import decision_kinds as K
+from backend.web.core import decisions as D
+from backend.web.core import outbox
+from backend.web.core import phone_gate as pg
+
+ROOT = Path(__file__).resolve().parents[2]
+STATIC = ROOT / "backend" / "web" / "static"
+FLOCK = STATIC / "mobile-flock.js"
+HOME = STATIC / "mobile-home.js"
+STACK = STATIC / "mobile-stack.js"
+HTML = STATIC / "mobile.html"
+MJS = STATIC / "mobile.js"
+CSS = STATIC / "mobile.css"
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("node") is None, reason="node not installed"
+)
+
+
+def node(code: str):
+    out = subprocess.run(
+        ["node", "-e", code], capture_output=True, text=True, timeout=30
+    )
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def stack(expr: str):
+    return node(
+        f"const S = require({json.dumps(str(STACK))});\n"
+        f"process.stdout.write(JSON.stringify(({expr})));"
+    )
+
+
+NOW = 500_000.0
+
+
+def _row(title, **kw):
+    base = {
+        "title": title,
+        "repo": "/src/acme-api",
+        "branch": "feat/" + title,
+        "provider": "claude",
+        "program": "claude",
+        "status": "running",
+        "started": True,
+        "activity": "idle",
+        "activity_since": NOW - 300,
+    }
+    base.update(kw)
+    return base
+
+
+def t165_cards():
+    """One card of each of T-165's kinds and the helper memory card, built by
+    the server's own builders, as the API serves them."""
+    approval = {
+        "id": "r1",
+        "repo": "acme/api",
+        "kind": "setup",
+        "hash": "h" * 64,
+        "text": "npm ci",
+        "first_seen": NOW - 120,
+        "sessions": ["api-auth"],
+        "summary": "acme/api asks to run setup commands",
+    }
+    rows = [
+        _row("api-auth", setup={"state": "approval", "approval": approval}),
+        _row(
+            "spend",
+            budget={
+                "cost": 5.2,
+                "base": 5.0,
+                "limit": 5.0,
+                "expires": None,
+                "locked": True,
+            },
+        ),
+        _row(
+            "zone",
+            redzone={
+                "zones": 1,
+                "breaches": 0,
+                "last_block_ts": NOW - 10,
+                "guard": "guarded",
+                "mode": "green",
+                "scope_requests": [{"path": "src/db.py", "ts": NOW - 10, "reason": ""}],
+            },
+        ),
+        _row("shared", shared_branch=True, behind=3),
+        _row(
+            "pr",
+            stage="pr_open",
+            merge_state={
+                "number": 42,
+                "url": "https://github.com/acme/api/pull/42",
+                "state": "unstable",
+                "mergeable": True,
+                "checks": "failed",
+                "can_merge": False,
+                "blockers": [],
+            },
+        ),
+    ]
+    helpers = [
+        {
+            "key": "helper::shared:aws",
+            "id": "shared:aws",
+            "kind": "shared",
+            "label": "aws MCP server",
+            "reason": "aws MCP server holds 2.1 GB",
+            "since": NOW - 60,
+            "actions": [
+                "restart_helper",
+                "leave_helper",
+                "allow_helper",
+                "keep_helper",
+            ],
+            "mb": 2100,
+            "budget_mb": 300,
+        }
+    ]
+    waiting = outbox.build(
+        [], [], {}, now=NOW, today_start=NOW - 3600, helpers=helpers
+    )["groups"]["waiting"]
+    cards = [D.public(c) for c in D.build(rows, waiting, now=NOW)]
+    assert {c["kind"] for c in cards} >= set(K.KINDS) | {"memory"}
+    return cards
+
+
+def _card(kind="permission", cid="c1", band="blocked", outward=False, note=True, **kw):
+    c = {
+        "id": cid,
+        "kind": kind,
+        "band": band,
+        "glyph": "k-permission",
+        "session": {
+            "title": "api-auth",
+            "agent": "claude",
+            "agent_logo": "/agents/claude.svg",
+        },
+        "subject": "api-auth",
+        "age_text": "2 min ago",
+        "headline": "Wants to run a command: npm test",
+        "look_at": {"text": "npm test"},
+        "folds": [{"id": "details", "title": "Details", "body": "Repo: acme-api"}],
+        "yes": {
+            "label": "Sure, just this once",
+            "effect": "Runs this one command",
+            "op": "yes",
+            "outward": outward,
+            "careful": False,
+        },
+        "no": {
+            "label": "No thanks\u2026",
+            "effect": "Answers No and tells it why",
+            "op": "no",
+            "note_required": note,
+        },
+        "extras": [
+            {"label": "Allow always", "op": "allow_always"},
+            {"label": "Open session", "op": "open"},
+        ],
+    }
+    c.update(kw)
+    return c
+
+
+# --------------------------------------------------------------------------- #
+# The copies of the server's tables
+# --------------------------------------------------------------------------- #
+def test_the_answer_only_table_is_the_gates():
+    got = stack("S.ANSWER_ONLY_OPS")
+    want = {
+        k: (None if v is None else sorted(v))
+        for k, v in pg.ANSWER_ONLY_CARD_OPS.items()
+    }
+    assert {k: (None if v is None else sorted(v)) for k, v in got.items()} == want
+
+
+def test_the_note_questions_are_the_servers():
+    got = stack("[S.NOTE_ASKS, S.NOTE_ASK]")
+    assert got == [D._NOTE_ASKS, D._NOTE_ASK]
+    card = {"kind": "permission", "session": {"title": "csv-export"}}
+    assert stack(f"S.noteAsk({json.dumps(card)})") == D.note_refusal(card)
+    assert stack('S.noteAsk({kind: "review", session: null})') == D.note_refusal(
+        {"kind": "review", "session": None}
+    )
+
+
+# --------------------------------------------------------------------------- #
+# An answer-only phone draws only what the gate lets it press
+# --------------------------------------------------------------------------- #
+def test_an_answer_only_phone_gets_no_button_that_would_403():
+    cards = t165_cards()
+    faces = stack(f"{json.dumps(cards)}.map((c) => [c.kind, S.face(c, true)])")
+    for kind, f in faces:
+        ops = [b["op"] for b in [f["yes"], f["no"]] if b]
+        ops += [r["op"] for r in f["rows"]] + [x["op"] for x in f["quiet"]]
+        # An "open" extra opens the session in the page; nothing is posted.
+        ops += [x["op"] for x in f["extras"] if x["op"] != "open"]
+        for op in ops:
+            assert pg.answer_only_card_op(kind, op), (kind, op)
+        assert bool(f["computer"]) == bool(f["hidden"]), kind
+    by = dict(faces)
+    assert (
+        by["setup"]["yes"] is None and by["setup"]["no"]["label"] == "Don't run\u2026"
+    )
+    assert (
+        by["setup"]["computer"]
+        == "Answer \u201cApprove and run\u201d on your computer: it runs commands."
+    )
+    assert (
+        by["budget"]["computer"]
+        == "Answer \u201cRaise for 1 hour\u201d on your computer: it spends money."
+    )
+    assert by["budget"]["extras"] == [{"label": "Open session", "op": "open"}]
+    assert by["scope"]["computer"] == (
+        "Answer \u201cAllow this file\u201d on your computer: it changes what the agent may touch."
+    )
+    assert by["branch_moved"]["computer"] == (
+        "Answer \u201cRebase and push\u201d on your computer: it sends work out of your computer."
+    )
+    assert by["memory"]["yes"]["label"] == "Restart it" and by["memory"]["extras"] == []
+    assert by["memory"]["hidden"] == ["Allow it", "Keep restarting it"]
+    # Every op allowed: nothing hidden, no line.
+    assert by["pr_checks"]["hidden"] == [] and by["pr_checks"]["computer"] == ""
+    # A phone that may type sees every answer.
+    typing = dict(stack(f"{json.dumps(cards)}.map((c) => [c.kind, S.face(c, false)])"))
+    assert typing["setup"]["yes"]["label"] == "Approve and run"
+    assert [x["op"] for x in typing["budget"]["extras"]] == [
+        "raise_4h",
+        "raise_24h",
+        "raise_always",
+        "open",
+    ]
+    assert all(f["computer"] == "" for f in typing.values())
+
+
+def test_the_gate_lets_an_answer_only_phone_load_the_stack_logos_and_fonts():
+    def ok(path):
+        return pg.answer_only_allowed("http", "GET", path)
+
+    assert ok("/mobile-stack.js")
+    assert (
+        ok("/agents/claude.svg")
+        and ok("/agents/amp.png")
+        and ok("/agents/gemini-cli.svg")
+    )
+    assert ok("/fonts/Inter-Regular-latin.woff2")
+
+
+# --------------------------------------------------------------------------- #
+# Swipes
+# --------------------------------------------------------------------------- #
+def test_what_each_swipe_does():
+    plain = _card()
+    outward = _card(outward=True)
+    own = _card(note=False)
+    choice = _card(
+        kind="choice",
+        yes=None,
+        no=None,
+        choice={"options": [{"key": "1", "label": "A", "op": "pick_1"}], "more": False},
+    )
+    got = stack(
+        "(() => { const r = (c, d, ao) => S.act(S.face(c, !!ao), d);\n"
+        f"const p = {json.dumps(plain)}, o = {json.dumps(outward)}, w = {json.dumps(own)}, ch = {json.dumps(choice)};\n"
+        "return { dirs: [S.swipe(100, 10), S.swipe(-100, 10), S.swipe(5, -100), S.swipe(5, 100), S.swipe(60, 0), S.swipe(0, -79)],\n"
+        "  plain: ['right', 'left', 'up', 'down'].map((d) => r(p, d)),\n"
+        "  outward: ['right', 'left'].map((d) => r(o, d)),\n"
+        "  own: r(w, 'left'), choice: ['right', 'left', 'up'].map((d) => r(ch, d)) }; })()"
+    )
+    assert got["dirs"] == ["right", "left", "up", "down", "", ""]
+    assert got["plain"] == [
+        {"act": "send", "op": "yes"},
+        {"act": "note"},
+        {"act": "next"},
+        {"act": "back"},
+    ]
+    # An outward Yes: the swipe lights the button; it never sends.
+    assert got["outward"] == [{"act": "confirm"}, {"act": "note"}]
+    # MindFlock's own question: No goes at once, no note.
+    assert got["own"] == {"act": "send", "op": "no"}
+    assert got["choice"] == [{"act": "none"}, {"act": "none"}, {"act": "next"}]
+
+
+def test_the_hint_line_says_what_the_swipes_do():
+    got = stack(
+        f"[S.hint(S.face({json.dumps(_card())})), S.hint(S.face({json.dumps(_card(outward=True))})),"
+        f" S.hint(S.face({json.dumps(_card(kind='choice', yes=None, no=None, choice={'options': [{'key': '1', 'label': 'A', 'op': 'p'}]}))}))]"
+    )
+    assert got == [
+        "Swipe \u2192 Sure, just this once \u00b7 \u2190 No thanks \u00b7 \u2191 next",
+        "Yes is a tap here, never a swipe \u00b7 Swipe \u2190 No thanks \u00b7 \u2191 next",
+        "Tap an answer \u00b7 Swipe \u2191 next",
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# The card's lines, the next card, the count
+# --------------------------------------------------------------------------- #
+def test_a_card_to_check_says_its_checks_and_overlap():
+    review = {
+        "checks": [
+            {"name": "Its tests", "passed": True},
+            {"name": "Amounts keep two decimals", "passed": False},
+            {"name": "A claim", "passed": None},
+        ],
+        "overlap": {
+            "path": "src/billing/export_csv.py",
+            "sessions": ["billing-export"],
+        },
+    }
+    clean = {"checks": [{"name": "a", "passed": True}, {"name": "b", "passed": True}]}
+    got = stack(
+        f"[S.checksLine({json.dumps(review)}), S.checksLine({json.dumps(clean)}), S.checksLine({{checks: [{{name: 'x', passed: null}}]}}),"
+        f" S.overlapLine({json.dumps(review)}), S.overlapLine({{}}),"
+        f" S.alsoSent({{kind: 'review', review: {json.dumps(review)}}}), S.alsoSent({{kind: 'permission', review: {json.dumps(review)}}})]"
+    )
+    assert got == [
+        {"text": "1 of 2 checks failed: amounts keep two decimals", "bad": True},
+        {"text": "All 2 checks passed", "bad": False},
+        None,
+        "billing-export also changed export_csv.py",
+        "",
+        ["Amounts keep two decimals"],
+        [],
+    ]
+
+
+def test_after_an_answer_the_next_card_is_the_next_of_the_same_group():
+    old = [
+        {"id": "a", "band": "blocked"},
+        {"id": "b", "band": "blocked"},
+        {"id": "c", "band": "trouble"},
+        {"id": "d", "band": "blocked"},
+        {"id": "e", "band": "to_check"},
+    ]
+    got = stack(
+        f"(() => {{ const o = {json.dumps(old)}; const w = (ids) => o.filter((c) => ids.includes(c.id));\n"
+        "return [S.nextAfter(o, w(['a', 'c', 'd', 'e']), 'b'), S.nextAfter(o, w(['a', 'b', 'c', 'e']), 'd'),"
+        " S.nextAfter(o, w(['e']), 'c'), S.nextAfter(o, w(['a']), 'e'), S.nextAfter(o, [], 'a'), S.nextAfter(o, w(['c']), 'zz')]; })()"
+    )
+    assert got == ["d", "a", "e", "a", None, "c"]
+
+
+def test_the_counter_is_the_servers_count():
+    body = {"count": 7, "cards": [{"id": "a"}, {"id": "b"}]}
+    assert stack(
+        f"[S.counter({json.dumps(body)}, 'b'), S.counter({json.dumps(body)}, 'x'), S.counter({{cards: [{{id: 'a'}}]}}, 'a')]"
+    ) == [
+        "2 of 7",
+        "",
+        "",
+    ]
+
+
+def test_a_push_link_names_the_session_also_by_its_device():
+    c = {"session": {"title": "csv-export"}}
+    got = stack(
+        f"[S.sameSession({json.dumps(c)}, 'csv-export'), S.sameSession({json.dumps(c)}, 'mini::csv-export'),"
+        f" S.sameSession({json.dumps(c)}, 'csv'), S.sameSession({{session: null}}, 'csv-export')]"
+    )
+    assert got == [True, True, False, False]
+
+
+def test_look_ats_open_is_a_page_or_an_http_link_only():
+    got = stack(
+        "['/#needs-you', 'https://example.com/x', 'javascript:alert(1)', '//evil.example', 'data:text/html,x', ''].map(S.safeUrl)"
+    )
+    assert got == ["/#needs-you", "https://example.com/x", "", "", "", ""]
+
+
+def test_a_diff_is_split_by_file():
+    text = "diff --git a/x.py b/x.py\nindex 1..2\n--- a/x.py\n+++ b/x.py\n@@ -1 +1,2 @@\n a\n+b\n-c\ndiff --git a/y.md b/y.md\n+++ b/y.md\n+z\n"
+    got = stack(f"S.parseDiff({json.dumps(text)})")
+    assert got == [
+        {
+            "path": "x.py",
+            "added": 1,
+            "removed": 1,
+            "lines": ["@@ -1 +1,2 @@", " a", "+b", "-c"],
+        },
+        {"path": "y.md", "added": 1, "removed": 0, "lines": ["+z", ""]},
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# The screen, in a small fake DOM
+# --------------------------------------------------------------------------- #
+FAKE_DOM = r"""
+function Node(tag, ns) {
+  this.tagName = String(tag).toUpperCase(); this.childNodes = []; this.parentNode = null;
+  this.attrs = {}; this.listeners = {}; this.style = {}; this._text = ""; this.className = ""; this.hidden = false;
+  this.disabled = false; this.value = ""; const self = this;
+  this.classList = {
+    add: (c) => { const s = new Set(self.className.split(" ").filter(Boolean)); s.add(c); self.className = [...s].join(" "); },
+    remove: (c) => { self.className = self.className.split(" ").filter((x) => x && x !== c).join(" "); },
+    contains: (c) => self.className.split(" ").includes(c),
+    toggle: (c, on) => (on ? self.classList.add(c) : self.classList.remove(c)),
+  };
+}
+Node.prototype.appendChild = function (c) { c.parentNode = this; this.childNodes.push(c); return c; };
+Node.prototype.replaceChild = function (n, o) { const i = this.childNodes.indexOf(o); this.childNodes[i] = n; n.parentNode = this; return o; };
+Node.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); if (k === "class") this.className = String(v); };
+Node.prototype.getAttribute = function (k) { return k in this.attrs ? this.attrs[k] : null; };
+Node.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
+Node.prototype.fire = function (t, ev) { ev = Object.assign({ preventDefault() {}, stopPropagation() {}, target: this, cancelable: true }, ev || {});
+  let n = this; const chain = []; while (n) { chain.push(n); n = n.parentNode; } chain.forEach((x) => (x.listeners[t] || []).forEach((f) => f(ev))); };
+Node.prototype.focus = function () { made.focused = this; };
+Node.prototype.closest = function (sel) { const tags = sel.split(",").map((s) => s.trim().toUpperCase()); let n = this; while (n) { if (tags.includes(n.tagName)) return n; n = n.parentNode; } return null; };
+Node.prototype.querySelector = function (sel) { return all(this, cls(sel.replace(/^\./, "")))[0] || null; };
+Object.defineProperty(Node.prototype, "textContent", {
+  get() { return this.tagName === "#TEXT" ? this._text : this.childNodes.map((c) => c.textContent).join(""); },
+  set(v) { this.childNodes = []; if (this.tagName === "#TEXT") this._text = String(v); else if (String(v)) this.appendChild(text(String(v))); },
+});
+Object.defineProperty(Node.prototype, "innerHTML", { set(v) { if (this.tagName !== "SVG") made.html.push(this.tagName); } });
+const made = { html: [], posts: [], focused: null };
+function text(v) { const n = new Node("#text"); n._text = v; return n; }
+function all(n, pred, out) { out = out || []; if (pred(n)) out.push(n); n.childNodes.forEach((c) => all(c, pred, out)); return out; }
+const cls = (c) => (n) => (" " + n.className + " ").includes(" " + c + " ");
+const byText = (root, c, t) => all(root, (n) => cls(c)(n) && n.textContent.includes(t))[0];
+const app = new Node("div"); const home = new Node("section"); app.appendChild(home);
+global.document = {
+  createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t, ns), createTextNode: (v) => text(v),
+  getElementById: (id) => (id === "app" ? app : null), addEventListener() {}, hidden: false,
+};
+global.history = { pushState() {}, replaceState() {}, back() {}, state: null };
+global.window = global;
+global.addEventListener = () => {};
+global.innerHeight = 844;
+let BODY = null;
+global.fetch = (url, init) => {
+  if (init && init.method === "POST") {
+    made.posts.push({ url, body: JSON.parse(init.body || "{}") });
+    return Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: true, effect: "Runs this one command" }) });
+  }
+  if (url === "/api/decisions") return Promise.resolve({ ok: true, json: () => Promise.resolve(BODY) });
+  if (url === "/api/mobile/phones") return Promise.resolve({ ok: true, json: () => Promise.resolve({ phones: [] }) });
+  return Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
+};
+const tick = () => new Promise((r) => setTimeout(r, 5));
+function swipeOn(S, dx, dy) {
+  const area = all(home, cls("v1s-scroll"))[0];
+  const card = all(home, cls("v1s-card"))[0];
+  area.fire("touchstart", { touches: [{ clientX: 100, clientY: 300 }], target: card });
+  area.fire("touchmove", { touches: [{ clientX: 100 + dx / 2, clientY: 300 + dy / 2 }], target: card });
+  area.fire("touchmove", { touches: [{ clientX: 100 + dx, clientY: 300 + dy }], target: card });
+  area.fire("touchend", { target: card });
+}
+"""
+
+
+def screen(body: dict, script: str):
+    return node(
+        FAKE_DOM
+        + f"global.MindFlockFlock = require({json.dumps(str(FLOCK))});\n"
+        + f"global.MindFlockHome = require({json.dumps(str(HOME))});\n"
+        + f"const S = require({json.dumps(str(STACK))});\n"
+        + f"BODY = {json.dumps(body)};\n"
+        + "S.mount(home, { name: (t) => t, open: (t) => { made.opened = t; } });\n"
+        # The stack reads again on a timer: end the run once the answer is out.
+        + "const done = (o) => process.stdout.write(JSON.stringify(o), () => process.exit(0));\n"
+        + "(async () => {\n"
+        + script
+        + "\n})().catch((e) => { console.error(e); process.exit(1); });\n"
+    )
+
+
+def _body(*cards):
+    return {"count": len(cards), "counts": {}, "parts": "", "cards": list(cards)}
+
+
+def test_a_right_swipe_sends_the_yes_and_shows_the_outcome():
+    review = _card(
+        kind="review",
+        cid="r1",
+        band="to_check",
+        headline="Drafted the release notes",
+        yes={
+            "label": "Looks great: mark it reviewed",
+            "effect": "Marks it reviewed \u2014 nothing ships",
+            "op": "yes",
+            "outward": False,
+            "careful": False,
+        },
+        no={
+            "label": "Not quite\u2026",
+            "effect": "You say why and the agent fixes it",
+            "op": "no",
+            "note_required": True,
+        },
+    )
+    other = _card(cid="p2")
+    got = screen(
+        _body(review, other),
+        "S.open(); await tick(); await tick();\n"
+        "const out = { of: all(home, cls('v1s-of'))[0].textContent, hl: all(home, cls('v1s-hl'))[0].textContent,\n"
+        "  btns: all(home, cls('v1s-btn')).map((b) => b.textContent), stacked: app.classList.contains('v1-stacked') };\n"
+        "BODY = { count: 1, cards: [BODY.cards[1]] };\n"
+        "swipeOn(S, 160, 0); await tick(); await tick();\n"
+        "out.posts = made.posts; out.toast = all(home, cls('v1s-toast'))[0].textContent;\n"
+        "out.now = all(home, cls('v1s-card'))[0].getAttribute('data-card');\n"
+        "out.html = made.html;\n"
+        "done(out);",
+    )
+    assert got["of"] == "1 of 2"
+    assert got["hl"] == "Drafted the release notes"
+    assert got["btns"] == [
+        "Not quite\u2026You say why and the agent fixes it",
+        "Looks great: mark it reviewedMarks it reviewed \u2014 nothing ships",
+    ]
+    assert got["stacked"] is True
+    assert got["posts"] == [{"url": "/api/decisions/r1/yes", "body": {}}]
+    assert (
+        got["toast"]
+        == "Looks great: mark it reviewed \u2014 api-authRuns this one command"
+    )
+    assert got["now"] == "p2"
+    # No markup from data: the only innerHTML is the icon set's, on an <svg>.
+    assert got["html"] == []
+
+
+def test_a_right_swipe_on_an_outward_card_sends_nothing_and_lights_the_button():
+    push = _card(
+        kind="paused",
+        cid="o1",
+        yes={
+            "label": "Carry on",
+            "effect": "Commits and pushes it to origin",
+            "op": "yes",
+            "outward": True,
+            "careful": False,
+        },
+    )
+    got = screen(
+        _body(push),
+        "S.open(); await tick(); await tick();\n"
+        "swipeOn(S, 160, 0); await tick();\n"
+        "const lit = all(home, cls('v1s-confirm'));\n"
+        "const out = { posts: made.posts.slice(), lit: lit.map((b) => b.textContent), say: all(home, cls('v1s-say'))[0].textContent,\n"
+        "  hint: all(home, cls('v1s-hint'))[0].textContent };\n"
+        "lit[0].fire('click'); await tick(); await tick();\n"
+        "out.after = made.posts;\n"
+        "done(out);",
+    )
+    assert got["posts"] == []
+    assert got["lit"] == ["Carry onCommits and pushes it to origin"]
+    assert (
+        got["say"]
+        == "\u201cCarry on\u201d sends work out of this computer. Tap the button to do it."
+    )
+    assert got["hint"].startswith("Yes is a tap here, never a swipe")
+    # The tap on the lit button is what sends it.
+    assert got["after"] == [{"url": "/api/decisions/o1/yes", "body": {}}]
+
+
+def test_a_left_swipe_opens_the_note_sheet_and_send_waits_for_words():
+    got = screen(
+        _body(_card()),
+        "S.open(); await tick(); await tick();\n"
+        "swipeOn(S, -160, 0); await tick();\n"
+        "const sheet = all(home, cls('v1s-sheet'))[0];\n"
+        "const send = all(sheet, cls('v1s-sh-send'))[0], ta = all(sheet, cls('v1s-note'))[0];\n"
+        "const out = { open: !sheet.hidden, title: all(sheet, cls('v1s-sh-title'))[0].textContent,\n"
+        "  ask: all(sheet, cls('v1s-sh-ask'))[0].textContent, off: send.disabled, focused: made.focused === ta, before: made.posts.slice() };\n"
+        "send.fire('click'); await tick(); out.postsEmpty = made.posts.length;\n"
+        "ta.value = '   '; ta.fire('input'); out.offSpaces = send.disabled;\n"
+        "ta.value = 'Use the cache'; ta.fire('input'); out.on = !send.disabled;\n"
+        "send.fire('click'); await tick(); await tick();\n"
+        "out.posts = made.posts; out.closed = sheet.hidden;\n"
+        "done(out);",
+    )
+    assert got["open"] is True
+    assert got["title"] == "No thanks\u2026"
+    assert (
+        got["ask"] == "Say why not: api-auth reads your note and carries on without it"
+    )
+    assert got["off"] is True and got["focused"] is True and got["before"] == []
+    assert got["postsEmpty"] == 0 and got["offSpaces"] is True and got["on"] is True
+    assert got["posts"] == [
+        {"url": "/api/decisions/c1/no", "body": {"note": "Use the cache"}}
+    ]
+    assert got["closed"] is True
+
+
+def test_the_push_no_link_opens_that_sessions_note_sheet():
+    first = _card(cid="a1", session={"title": "other", "agent": "claude"})
+    mine = _card(cid="b2", session={"title": "csv-export", "agent": "claude"})
+    got = screen(
+        _body(first, mine),
+        # The Home's older copy has not got the card yet: the fresh read decides.
+        "MindFlockHome.take({ count: 1, cards: [BODY.cards[0]] });\n"
+        "S.open({ session: 'mini::csv-export', note: true });\n"
+        "const early = all(home, cls('v1s-say')).length;\n"
+        "await tick(); await tick(); await tick();\n"
+        "const sheet = all(home, cls('v1s-sheet'))[0];\n"
+        "done({ early, card: all(home, cls('v1s-card'))[0].getAttribute('data-card'), open: !sheet.hidden,\n"
+        "  ask: all(sheet, cls('v1s-sh-ask'))[0].textContent });",
+    )
+    assert got == {
+        "early": 0,
+        "card": "b2",
+        "open": True,
+        "ask": "Say why not: csv-export reads your note and carries on without it",
+    }
+
+
+# --------------------------------------------------------------------------- #
+# The page's wiring
+# --------------------------------------------------------------------------- #
+def test_the_stack_never_sets_markup():
+    src = STACK.read_text()
+    for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+        assert bad not in src
+
+
+def test_the_page_loads_the_stack_after_the_home_and_before_mobile_js():
+    html = HTML.read_text()
+    a = html.index('<script src="/mobile-home.js"></script>')
+    b = html.index('<script src="/mobile-stack.js"></script>')
+    c = html.index('<script src="/mobile.js"></script>')
+    assert a < b < c
+
+
+def test_mobile_js_mounts_the_stack_and_hands_it_the_push_no_link():
+    js = MJS.read_text()
+    assert 'window.MindFlockStack.mount(document.getElementById("home"),' in js
+    assert 'new URLSearchParams(location.search).get("no") === "1"' in js
+    assert "window.MindFlockStack.open({ session: t || deepLink, note: true });" in js
+    # The 0.24 ask sheet does not open over it.
+    assert (
+        "if (deepNote && flock.v1 && window.MindFlockStack) { ask.deepDone = true; return; }"
+        in js
+    )
+
+
+def test_the_back_badge_prints_the_servers_count():
+    js = MJS.read_text()
+    body = js[js.index("  function flockBadge() {") :]
+    body = body[: body.index("\n  }\n") + 4]
+    assert "var n = H.needsYouCount(H.decisions()) || 0;" in body
+    # Nothing counted in the page.
+    assert not re.search(r"\.needs\b|\.filter\(|flockOther", body)
+    assert "localNeed" not in js
+
+
+def test_the_stack_hides_the_box_and_draws_with_the_tokens():
+    css = CSS.read_text()
+    sec = css[css.index("/* --- the stack (mobile-stack.js, T-091") :]
+    # The box at the bottom goes while the stack is up, on Home only (a
+    # session's own box is never hidden by it).
+    assert 'html.v1 #app.v1-stacked[data-screen="home"] > #composer' in sec
+    # No colour of its own: tokens only.
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", sec)

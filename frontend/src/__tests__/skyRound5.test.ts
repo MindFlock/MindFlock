@@ -216,7 +216,7 @@ describe("8. which remedy leads on a failure", () => {
     const f = flight({ state: "halted", cursor: 1, step_states: { s1: rec("done"), s2: rec("failed") }, reason: "CI checks failed: 2 red" });
     const html = withClient(createElement(YouStepActions, { flight: f }));
     expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Ask agent to fix</);
-    expect(html.indexOf(">Ask agent to fix<")).toBeLessThan(html.indexOf(">Retry<"));
+    expect(html.indexOf(">Ask agent to fix<")).toBeLessThan(html.indexOf(">Run it again<"));
     const n = { id: "stop:s2", kind: "stop", row: "main", title: "CI checks", sub: "", state: "halted", icon: "checks", step: STEPS[1], index: 1, editable: false } as DiagramNode;
     expect(hereStop(f, n).primary).toBe("fix");
     const cmd = flight({ ...f, steps: [STEPS[0], step("s2", "command", "Build")] } as Partial<Flight>, [STEPS[0], step("s2", "command", "Build")]);
@@ -292,7 +292,7 @@ describe("10. a stop held by its session never glows working", () => {
     expect(css("components/flights/SkyChain.css")).toMatch(/\.sky-node\.st-current\.is-held \.sky-tile \{[^}]*dashed var\(--tone-waiting\)[^}]*box-shadow: none/);
     expect(css("components/flights/FlywayCanvas.css")).toMatch(/\.fl-bird-marker\.tone-held \{[^}]*--tone-waiting/);
     expect(css("components/flights/FlywayCanvas.css")).toMatch(/\.fl-st-current\.fl-held \{[^}]*animation: none/);
-    expect(css("components/flights/SkyLine.css")).toContain('.skl-frame[data-frame="held"] > .skl-frame-box');
+    expect(css("components/flights/SkyLine.css")).toContain('.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box');
     expect(code("components/flights/FlightStrip.tsx")).toContain("<HeldRemedy held={n.held} session={flight.session} />");
   });
 });

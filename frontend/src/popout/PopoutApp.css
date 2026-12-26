@@ -17,13 +17,12 @@ body.popout-window {
   height: 100vh;
 }
 
-/* The bar: the same height and colours as the main window's top bar, and the
-   window's native drag region (Electron; a browser ignores it). Controls opt
-   out with no-drag. 40px is also the height of the desktop shell's own
-   – □ ✕ (#mf-winctl, injected top-right on Windows/Linux). */
+/* The bar: the main window's frame without the views (SPEC §5.1.1): the
+   upper bar's height and colours, and the window's native drag region
+   (Electron; a browser ignores it). Controls opt out with no-drag. */
 #popout-bar {
   flex: none;
-  height: var(--topbar-h, 40px);
+  height: var(--upper-bar-h, 38px);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -35,16 +34,16 @@ body.popout-window {
   user-select: none;
 }
 
-/* macOS: the native traffic lights sit top-left (TopBar.css explains the
-   78px). Hidden in fullscreen, and so is the gap. */
+/* macOS: the native traffic lights sit top-left in the first 76 px, as on
+   the upper bar (TopBar.css). Hidden in fullscreen, and so is the gap. */
 #popout-bar[data-mac-lights] {
-  padding-left: 78px;
+  padding-left: 76px;
 }
 
-/* Windows / Linux desktop app: the shell's three 46px buttons sit over the
-   bar's right end, so the bar's own controls stop short of them. */
+/* Windows / Linux desktop app: the app's – □ ✕ end the bar, full height
+   (WindowControls), so the bar stops at them. */
 #popout-bar[data-shell-buttons] {
-  padding-right: calc(3 * 46px + 8px);
+  padding-right: 0;
 }
 
 #popout-bar button,

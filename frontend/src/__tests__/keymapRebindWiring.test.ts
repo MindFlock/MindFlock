@@ -15,6 +15,8 @@ import { KEYMAP, chordKeyFor, comboProblem, defaultCombosFor, effBindings } from
 import { code, css } from "./sourceText";
 
 const SHEET = "components/palette/ShortcutsSheet.tsx";
+/** The editor: Settings › Keyboard (T-070); the "?" sheet only reads. */
+const EDITOR = "components/settings/screens/Keyboard.tsx";
 
 describe("the overrides store", () => {
   it("persists per device under mf_keymap and resolves through one helper", () => {
@@ -30,7 +32,7 @@ describe("the overrides store", () => {
     // "+" appends a combo, seeded from the defaults so they keep working.
     expect(km).toContain("function defaultCombosFor(");
     expect(typeof defaultCombosFor).toBe("function");
-    expect(code(SHEET)).toContain("shortcut-add");
+    expect(code(EDITOR)).toContain("shortcut-add");
   });
 });
 
@@ -57,12 +59,13 @@ describe("chords rebind their second key", () => {
     expect(km).toContain("_keyOv.chords");
     expect(typeof chordKeyFor).toBe("function");
     expect(code(SHEET)).toContain("chordKeyFor(");
+    expect(code(EDITOR)).toContain("chordKeyFor(");
   });
 });
 
-describe("the sheet is the editor", () => {
+describe("Settings › Keyboard is the editor", () => {
   it("click-to-rebind capture with a cancel path; the dispatcher stands down meanwhile", () => {
-    const sheet = code(SHEET);
+    const sheet = code(EDITOR);
     expect(sheet).toContain("Press the new keys…");
     expect(sheet).toContain("Press the combo to add…");
     expect(sheet).toContain("setRebindCapturing");
@@ -72,14 +75,17 @@ describe("the sheet is the editor", () => {
   it("rejects bare printable keys, Shift on paired actions, collisions", () => {
     expect(code("lib/keymap.ts")).toContain("function comboProblem(");
     expect(typeof comboProblem).toBe("function");
-    expect(code(SHEET)).toContain("comboProblem(");
+    expect(code(EDITOR)).toContain("comboProblem(");
+    // The sheet no longer records anything.
+    expect(code(SHEET)).not.toContain("setRebindCapturing");
+    expect(code(SHEET)).not.toContain("comboProblem(");
   });
 
-  it("per-row reset and restore-all", () => {
-    const sheet = code(SHEET);
-    expect(sheet).toContain("shortcut-reset");
-    expect(sheet).toContain("shortcuts-restore");
-    expect(sheet).toContain("Restore defaults");
+  it("per-row reset and reset-all", () => {
+    const editor = code(EDITOR);
+    expect(editor).toContain("shortcut-reset");
+    expect(editor).toContain("shortcuts-restore");
+    expect(editor).toContain("Reset all");
   });
 });
 
@@ -93,21 +99,21 @@ describe("custom bare keys are guarded while typing", () => {
 });
 
 describe("rebind CSS", () => {
-  it("rows are real boxes on shared tracks so a whole row hover-highlights", () => {
+  it("the sheet's rows are real boxes on shared tracks", () => {
     const sheet = css("components/palette/ShortcutsSheet.css");
-    for (const sel of [
-      ".shortcut-row.rebindable",
-      ".shortcut-row.capturing",
-      ".shortcut-reset",
-      ".shortcut-add",
-      ".shortcut-controls",
-      ".shortcuts-restore",
-      ".shortcuts-hint",
-    ]) {
+    for (const sel of [".shortcut-row", ".shortcut-row.customized kbd", ".shortcuts-hint", ".shortcuts-edit"]) {
       expect(sheet, sel).toContain(sel);
     }
     // subgrid, not display:contents
     expect(sheet).toContain("grid-template-columns: subgrid");
-    expect(sheet).toContain(".shortcut-row.rebindable:hover");
+    // Nothing in it is clickable to rebind any more.
+    expect(sheet).not.toContain(".shortcut-row.rebindable");
+  });
+
+  it("the editor's keys are a button that lights on hover, focus and while recording", () => {
+    const kb = css("components/settings/screens/Keyboard.css");
+    for (const sel of [".kb-keys:hover", ".kb-keys:focus-visible", ".kb-keys.capturing", ".kb-keys.is-fixed"]) {
+      expect(kb, sel).toContain(sel);
+    }
   });
 });

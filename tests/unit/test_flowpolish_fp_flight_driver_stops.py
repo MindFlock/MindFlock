@@ -192,7 +192,7 @@ def test_an_unreadable_check_is_an_error_in_the_observation(srv, row, monkeypatc
 @pytest.mark.parametrize("ask", ["blocked", "memory"])
 def test_done_on_a_blocked_or_memory_perch_verifies_again(srv, ask):
     f = fly({"kind": "verify"})
-    f = park(f, {"plan": "p", "ask": ask, "items": ["x — press Retry, or Skip"]})
+    f = park(f, {"plan": "p", "ask": ask, "items": ["x — press Run it again, or Skip"]})
     assert D._needs_you_perch(f, "s1") is True
     after = D.operate(f["id"], "done", "s1")
     ss = after["step_states"]["s1"]
@@ -202,7 +202,7 @@ def test_done_on_a_blocked_or_memory_perch_verifies_again(srv, ask):
 
 def test_retry_on_a_blocked_perch_is_never_refused(srv):
     f = fly({"kind": "verify"})
-    f = park(f, {"plan": "p", "ask": "blocked", "items": ["press Retry"]})
+    f = park(f, {"plan": "p", "ask": "blocked", "items": ["press Run it again"]})
     after = D.operate(f["id"], "retry", "s1")
     assert after["state"] == "running"
     assert after["step_states"]["s1"]["state"] == "pending"
@@ -220,9 +220,7 @@ def test_the_done_refusal_names_what_works(srv):
     with pytest.raises(F.FlightError) as err:
         D.operate(f["id"], "done", "s1")
     assert err.value.error == "answer_behaviors"  # clients read the word
-    assert (
-        err.value.detail == "Verify isn't verified yet — Retry to verify again, or Skip"
-    )
+    assert err.value.detail == "Verify isn't verified yet — press Run it again, or Skip"
     assert "behavior" not in err.value.detail
 
 
@@ -425,7 +423,10 @@ def test_a_verify_memory_wait_parks_on_you_after_five_minutes(srv, monkeypatch):
     assert out["action"] == "you"
     assert out["note"] == "couldn't start Verify: 2.1 GB free (waited 5 min)"
     assert out["detail"]["ask"] == "memory"
-    assert "Retry" in out["detail"]["items"][0] and "Skip" in out["detail"]["items"][0]
+    assert (
+        "press Run it again" in out["detail"]["items"][0]
+        and "Skip" in out["detail"]["items"][0]
+    )
 
 
 def _review(srv, kid="review-1"):

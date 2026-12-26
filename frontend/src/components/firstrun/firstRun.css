@@ -21,6 +21,16 @@
   overflow: auto;
 }
 
+/* The real flock behind the card (lib/flock.ts): the whole window, under
+   the card, never under the pointer. Reduce motion: a still frame. */
+.fr-flock {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .fr-card {
   position: relative;
   display: flex;

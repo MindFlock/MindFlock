@@ -79,6 +79,8 @@ def test_first_run(mf_server, page, open_app):
     expect(first.locator(".fr-stepper")).to_contain_text("Project")
     expect(first.locator(".fr-stepper")).to_contain_text("First task")
     expect(first).to_contain_text("Welcome to your flock")
+    # The real flock flies behind the card (T-085).
+    expect(page.locator(".fr-layer canvas.fr-flock")).to_have_count(1)
     # The card replaces the Setup modal and the welcome card on a first run:
     # neither opens under or over it.
     assert page.locator(".modal").count() == 0, [
@@ -90,6 +92,10 @@ def test_first_run(mf_server, page, open_app):
     page.keyboard.press("Escape")
     expect(first).to_have_count(0)
     expect(page.locator("#empty[data-mode='plain']")).to_be_visible()
+    # Skipping starts no session, so nothing opens by itself: no welcome card
+    # in the corner and no tour (SPEC §10.3).
+    expect(page.locator("#welcome-corner")).to_have_count(0)
+    expect(page.locator(".coach-layer")).to_have_count(0)
     chip = page.locator("#setup-chip")
     expect(chip).to_contain_text("Finish setting up", timeout=10_000)
     page.reload()
@@ -252,15 +258,13 @@ def test_connections(mf_server, page, open_app):
 
     rows = screen.locator(".conn-row")
     expect(rows.first).to_be_visible(timeout=45_000)
-    # Rows past the everyday ones sit in collapsed folds ("Other agents",
-    # Advanced), and a hidden row's inner_text is "": open every fold so every
-    # row is checked.
-    folds = screen.locator("details")
-    for k in range(folds.count()):
-        fold = folds.nth(k)
-        if fold.get_attribute("open") is None and fold.locator("summary").is_visible():
-            fold.locator("summary").click()
-            expect(fold).to_have_attribute("open", "")
+    # Rows past the everyday ones sit in the card's closed More options fold
+    # (other agents, devices, databases…; ui/Card, T-067), and a hidden row's
+    # inner_text is "": open it so every row is checked.
+    closed = screen.locator("button.ui-card-more[aria-expanded='false']")
+    for _ in range(closed.count()):
+        closed.first.click()
+    expect(closed).to_have_count(0)
     n = rows.count()
     assert n >= 1
     seen = []

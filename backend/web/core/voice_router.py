@@ -80,6 +80,7 @@ import time
 from functools import lru_cache
 from typing import Iterable, List, Optional, Tuple
 
+from backend import words as _words
 from backend.web.core import voice_actions as _voice_actions
 from backend.web.core import voice_words as _voice_words
 from backend.web.core.session_create import title_from_prompt
@@ -1781,7 +1782,7 @@ def session_state(row: dict, now: Optional[float] = None) -> dict:
             label += ", resumes " + time.strftime("%H:%M", time.localtime(until))
         return st("limit", label)
     if act == "offline":
-        return st("offline", "Agent closed", "", True)
+        return st("offline", _words.state_word("offline"), "", True)
     if verify_waits:
         reason = {"needs_you": "verify_confirm", "failed": "verify_failed"}.get(
             vstate, "verify_blocked"
@@ -1870,7 +1871,7 @@ def _state_word(ss: dict) -> str:
 # mobile.js ``VOICE_STATE_SAYS``: a chip word that reads badly after "is".
 _SPOKEN_LABEL = {
     "Awaiting task": "awaiting a task",
-    "Agent closed": "closed",
+    _words.state_word("offline"): "closed",
     "Step failed": "stopped on a failed step",
 }
 
@@ -2251,7 +2252,11 @@ def _needs(rows, now: float) -> dict:
             lines.append(_end("%s is asking: %s" % (_name(r), strip_markdown(said))))
         else:
             lines.append(_end(_state_clause(_name(r), ss)))
-    return {"kind": "needs", "say": " ".join(lines) if lines else "Nothing needs you."}
+    if not lines:
+        return {"kind": "needs", "say": "Nothing needs you."}
+    # ``title``: the one read first — the app opens Needs you on its card
+    # (SPEC §6.6: every door lands on the card it is about).
+    return {"kind": "needs", "say": " ".join(lines), "title": bell[0]["title"]}
 
 
 def _status(session: str, rows, now: float) -> dict:

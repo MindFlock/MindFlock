@@ -110,16 +110,34 @@ def test_a_notification_rule_is_set_and_reset_like_its_switch(local, capsys):
     assert rule["id"] not in S.load_settings().notifications.muted_rules
 
 
-def test_rule_lists_match_the_notify_route():
-    on = {"id": "a", "default_enabled": True}
-    off = {"id": "b", "default_enabled": False}
-    once = {"id": "c", "default_enabled": True, "was_opt_in": True}
-    assert cli_settings._rule_lists(on, False, [], []) == (["a"], [])
-    assert cli_settings._rule_lists(on, True, ["a"], []) == ([], [])
-    assert cli_settings._rule_lists(off, True, [], []) == ([], ["b"])
-    assert cli_settings._rule_lists(off, False, [], ["b"]) == ([], [])
-    assert cli_settings._rule_lists(once, True, ["c"], []) == ([], ["c"])
-    assert cli_settings._rule_lists(once, False, [], ["c"]) == (["c"], [])
+def test_a_first_saved_rule_leaves_every_other_rule_as_it_was(local, capsys):
+    from backend.web.addons import notify
+
+    def effect():
+        S.invalidate()
+        return {r["id"]: (r["enabled"], r["phone"]) for r in notify._rules_with_state()}
+
+    before = effect()
+    assert any(
+        r.get("was_opt_in") and before[r["id"]][0] for r in notify.NOTIFY_RULES
+    ), "a once-opt-in rule is on for a new install"
+    rid = _default_on_rule()["id"]
+    assert _run(capsys, "set", "notifications.rule." + rid, "off")[0] == 0
+    after = effect()
+    assert after.pop(rid) == (False, False)
+    before.pop(rid)
+    assert after == before
+
+
+def test_a_rule_set_from_the_cli_is_set_for_both_channels(local, capsys):
+    rid = _default_on_rule()["id"]
+    other = "session_offline@phone"
+    S.update_settings(notifications={"muted_rules": [rid + "@phone", other]})
+    assert _run(capsys, "set", "notifications.rule." + rid, "on")[0] == 0
+    S.invalidate()
+    muted = S.load_settings().notifications.muted_rules
+    assert rid + "@phone" not in muted
+    assert rid == "session_offline" or other in muted
 
 
 def test_a_browser_setting_is_listed_but_not_changed(local, capsys):

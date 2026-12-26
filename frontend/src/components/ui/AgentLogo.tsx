@@ -6,7 +6,7 @@
  * `frontend/public/agents/` (served at `/agents/<file>`), one per agent,
  * named by provider id, each with a row in that folder's PROVENANCE.md.
  *
- * An agent with no logo (most of the catalogue, and every custom TOML agent
+ * An agent with no logo (a few of the catalogue, and every custom TOML agent
  * without a `logo` key) gets a neutral grey monogram tile: the first letter
  * of its name, two letters at 20 px and up, in `--text` on `--panel-2`,
  * corners about 28 % of its size. No hue, no colour from a hash. A logo file
@@ -52,6 +52,28 @@ export const BUNDLED_LOGOS: Readonly<Record<string, string>> = {
   "mistral-vibe": "mistral-vibe.png",
   opencode: "opencode.png",
   qwen: "qwen.png",
+  ante: "ante.png",
+  auggie: "auggie.svg",
+  autohand: "autohand.svg",
+  codebuddy: "codebuddy.svg",
+  "command-code": "command-code.png",
+  continue: "continue.png",
+  devin: "devin.png",
+  dsh: "dsh.png",
+  freebuff: "freebuff.png",
+  jcode: "jcode.png",
+  kilo: "kilo.svg",
+  kimi: "kimi.png",
+  omp: "omp.svg",
+  openclaude: "openclaude.svg",
+  openclaw: "openclaw.svg",
+  pi: "pi.svg",
+  "prime-agent": "prime-agent.png",
+  qoder: "qoder.svg",
+  "qoder-cn": "qoder-cn.svg",
+  reasonix: "reasonix.svg",
+  trae: "trae.png",
+  zcode: "zcode.png",
 };
 
 /** Where the logo files are served. */

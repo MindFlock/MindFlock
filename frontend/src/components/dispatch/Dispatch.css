@@ -1,0 +1,262 @@
+/* Dispatch (Dispatch.tsx; SPEC §8.3): the trail's pieces, in the top box
+   and in the docked panel, and the panel itself.
+
+     the panel   460 px at the right, between the lower bar and the bottom
+                 bar; --panel, a hairline on its left; no scrim. The grid
+                 makes room (and shows two panes: dockedRows).
+     a piece     the quote; → where it went with its icon; the why in muted
+                 words with the actions at the right of that line (always
+                 there in the top box and on a held piece, on hover in the
+                 panel); a held piece's words are amber.
+
+   Colour only in status icons and the held piece's amber words (SPEC §4.3). */
+
+/* --- the docked panel ----------------------------------------------------------- */
+.dsp-dock {
+  position: fixed;
+  top: var(--topbar-h, 72px);
+  bottom: var(--bottom-bar-h, 0px);
+  right: 0;
+  z-index: 40;
+  width: 460px;
+  max-width: calc(100vw - 20px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--panel);
+  border-left: 1px solid var(--hair);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+}
+
+/* The grid (and the other main views) make room for it. */
+body:has(.dsp-dock) #grid,
+body:has(.dsp-dock) #root > main {
+  margin-right: 460px;
+}
+
+.dsp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  row-gap: 2px;
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  border-bottom: 1px solid var(--hair);
+}
+.dsp-top b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: var(--fw-semibold);
+}
+.dsp-sub {
+  flex-basis: 100%;
+  order: 3;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.dsp-log {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: var(--s4);
+  padding: var(--s3) var(--s4);
+}
+.dsp-log.is-empty {
+  align-content: center;
+}
+.dsp-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  padding: var(--s6) var(--s2);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dsp-empty b {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.dsp-box {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+.dsp-field {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r8);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+}
+.dsp-field:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.dsp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-micro);
+}
+
+/* --- a batch -------------------------------------------------------------------- */
+.dsp-batch {
+  display: grid;
+  gap: var(--s2);
+}
+.dsp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-micro);
+}
+.dsp-headline {
+  color: var(--muted);
+}
+.dsp-grow {
+  flex: 1 1 auto;
+}
+.dsp-muted {
+  color: var(--muted);
+}
+.dsp-mark,
+.dsp-warn {
+  color: var(--attn-text, var(--warn));
+}
+
+/* --- a piece -------------------------------------------------------------------- */
+.dsp-piece {
+  display: grid;
+  gap: 2px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+  background: var(--panel-2);
+  font-size: var(--fs-sm);
+}
+.dsp-q {
+  color: var(--text);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.dsp-piece.is-gone .dsp-q {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.dsp-to {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  min-width: 0;
+  color: var(--muted);
+}
+.dsp-to b {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.dsp-to .dsp-warn {
+  color: var(--attn-text, var(--warn));
+}
+.dsp-arrow {
+  color: var(--muted);
+}
+.dsp-why {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  min-height: var(--button-h-sm, 24px);
+  padding-left: var(--s4);
+  font-size: var(--fs-micro);
+}
+.dsp-why > .dsp-muted {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsp-extra {
+  padding-left: var(--s4);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  overflow-wrap: anywhere;
+}
+.dsp-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* A held piece's buttons get their own line. */
+.dsp-piece.is-held .dsp-why {
+  flex-wrap: wrap;
+}
+.dsp-piece.is-held .dsp-acts {
+  margin-left: 0;
+  justify-content: flex-start;
+}
+
+/* In the panel the actions show on hover or focus; a held piece's, and one
+   that has not gone yet, always: its Undo lasts a few seconds. */
+.dsp-panel .dsp-piece:not(.is-held):not([data-state="waiting"]) .dsp-acts {
+  opacity: 0.6;
+  transition: opacity 0.12s ease;
+}
+.dsp-panel .dsp-piece:hover .dsp-acts,
+.dsp-panel .dsp-piece:focus-within .dsp-acts {
+  opacity: 1;
+}
+
+/* While it can still be stopped, Undo reads as a button, not a faded word. */
+.dsp-piece[data-state="waiting"] .dsp-acts button {
+  color: var(--text);
+}
+
+/* --- in the top box: the trail is the list, one compact card per piece ----- */
+.dsp-batch.dsp-box {
+  padding: 0 var(--s1) var(--s1);
+}
+.dsp-batch.dsp-box .dsp-head {
+  padding: var(--s2) var(--s1) 0;
+  font-size: var(--fs-sm);
+}
+.dsp-batch.dsp-box .dsp-headline {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+.dsp-batch.dsp-box .dsp-piece {
+  padding: var(--s1) var(--s2);
+  background: none;
+  border-color: transparent;
+}
+.dsp-batch.dsp-box .dsp-piece + .dsp-piece {
+  border-top-color: var(--hair);
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dsp-panel .dsp-piece .dsp-acts {
+    transition: none;
+  }
+}

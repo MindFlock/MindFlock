@@ -22,11 +22,12 @@ const { useUi } = await import("../state/store");
 const { doWaitAction } = await import("../components/outbox/WaitingRow");
 
 describe("Open Schedule", () => {
-  it("opens the Schedule dialog and touches no run", async () => {
+  it("opens Incoming › Scheduled and touches no run", async () => {
     const w = { key: "unattended::missed:away:1", kind: "unattended", actions: ["schedule", "dismiss"], unattended: { key: "missed:away:1" } } as unknown as OutboxWaiting;
-    expect(useUi.getState().openDialog).not.toBe("schedule");
+    expect(useUi.getState().openDialog).not.toBe("intake");
     expect(await doWaitAction("schedule", w, "", "")).toBe(true);
-    expect(useUi.getState().openDialog).toBe("schedule");
+    // The Schedule window retired into the Incoming page's Scheduled tab (T-055).
+    expect([useUi.getState().openDialog, useUi.getState().dialogTarget]).toEqual(["intake", "scheduled"]);
     expect(unattendedAct).not.toHaveBeenCalled();
   });
 });

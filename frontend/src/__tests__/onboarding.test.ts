@@ -230,9 +230,9 @@ describe("first-run state has exactly one authority", () => {
   });
 
   it("a first launch opens ONE thing, the first-run card, from one place, on a synced flag", () => {
-    // openTour() is a user action: the palette's Replay welcome tour, the ?
-    // sheet, Settings → General → Tours. The welcome card never opens by
-    // itself any more (SPEC §10.3): a first launch's one surface is the
+    // openTour() is the first-run card's Start (the one welcome), then a user
+    // action: the palette, the ? sheet, Settings → General → Help. Nothing
+    // opens a welcome by itself (SPEC §10.3): a first launch's one surface is the
     // first-run card, whose gate waits for the first prefs pull and, on any
     // exit, marks the welcome seen in the synced `welcome_tour` pref (never a
     // per-browser flag, never from App).
@@ -258,53 +258,24 @@ describe("first-run state has exactly one authority", () => {
       .filter((f) => /(\.openTour\(\)|\bopenTour\(\);)/.test(f.text))
       .map((f) => f.path)
       .sort();
-    // Round 5: the palette's "Replay welcome tour" and Settings → General →
-    // Tours go through onboarding/replayTour (which opens the welcome card);
-    // the ? sheet's "Tour" link still opens it directly.
+    // The welcome card's own showWelcome (the first-run card's Start,
+    // Settings → General → Help, the palette) and the ? sheet's Welcome link.
     expect(callers).toEqual([
-      "components/onboarding/replayTour.ts",
+      "components/onboarding/WelcomeTour.tsx",
       "components/palette/ShortcutsSheet.tsx",
     ]);
   });
 
-  it("each dialog's tour opens by itself from ONE hook, in the calm first hour, on a synced flag", () => {
-    // The files that may open a coach tour at all: the store (the action),
-    // the "?" button, Replay (palette / Settings → General → Tours — and
-    // People's own replay, a Settings screen rather than a top-bar dialog),
-    // the welcome card's "Let's go" — and useAutoTour, the ONE automatic opener.
+  it("no tour opens by itself: only the welcome card's Show me around starts one (SPEC §10.3)", () => {
+    // The files that may open a coach tour at all: the store (the action) and
+    // the welcome card's "Show me around (1 min)". No hook, dialog, view or
+    // control opens one on its own.
     const openers = sources
       .filter((f) => /\bopenCoachTour\(/.test(f.text))
       .map((f) => f.path)
       .sort();
-    expect(openers).toEqual([
-      "components/onboarding/TourButton.tsx",
-      "components/onboarding/WelcomeTour.tsx",
-      "components/onboarding/replayTour.ts",
-      "components/onboarding/useAutoTour.ts",
-      "components/settings/screens/peer/replayPeopleTour.ts",
-      "state/store.ts",
-    ]);
-    const auto = sources.find((f) => f.path === "components/onboarding/useAutoTour.ts")!;
-    expect(auto.text).toContain("calmDecision(");
-    expect(auto.text).toContain("firstPrefsPull");
-    expect(auto.text).toMatch(/seen\.includes\(o\.id\)/);
-    // Exactly the top-bar dialogs call it, each for its own tour — and the
-    // Sky, the main area's second view (its "?" sits in its toolbar).
-    const users = sources
-      .filter((f) => /\buseAutoTour\("/.test(f.text))
-      .map((f) => [f.path, (f.text.match(/useAutoTour\("([a-z]+)"/) || [])[1]])
-      .sort();
-    expect(users).toEqual([
-      ["components/dialogs/NewSessionDialog.tsx", "new"],
-      ["components/dialogs/TemplatesDialog.tsx", "schedule"],
-      ["components/flights/SkyView.tsx", "sky"],
-      ["components/intake/IntakeDialog.tsx", "intake"],
-      ["components/settings/SettingsPage.tsx", "settings"],
-    ]);
-    // ...and each puts its "?" beside Close.
-    for (const [path, id] of users) {
-      expect(sources.find((f) => f.path === path)!.text, path).toContain(`<TourButton tour="${id}" />`);
-    }
+    expect(openers).toEqual(["components/onboarding/WelcomeTour.tsx", "state/store.ts"]);
+    expect(sources.filter((f) => /useAutoTour|openTourOnFirstUse|useTourOnFirstSight|<TourButton/.test(f.text)).map((f) => f.path)).toEqual([]);
     // Seen is the synced pref, never a per-browser first-run flag.
     const store = sources.find((f) => f.path === "state/store.ts")!;
     expect(store.text).toContain('save("mf_tours_seen"');

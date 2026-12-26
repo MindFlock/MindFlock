@@ -204,8 +204,16 @@ def test_mobile_css_is_themable():
         "--term-bg:",
     ):
         assert var in root, var
-    # The old fixed purples/surfaces must be gone below :root.
+    # The old fixed purples/surfaces must be gone below :root. The 1.0
+    # page's palette (html.v1, stamped from frontend/src/styles/tokens.css
+    # by scripts/phone_shared.py) is a :root of its own: a palette, not a
+    # fixed colour in a rule, so it is left out like :root is.
     body = css.split("}", 1)[1]
+    begin, end = "/* tokens:begin", "/* tokens:end */"
+    assert body.count(begin) == 1 and body.count(end) == 1
+    stamp = body[body.index(begin) : body.index(end)]
+    assert "html.v1 {" in stamp and "--accent: #7d56f4" in stamp
+    body = body.replace(stamp, "")
     assert "#7d56f4" not in body
     assert "#14171f" not in body
 

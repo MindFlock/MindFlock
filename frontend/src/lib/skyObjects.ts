@@ -34,6 +34,7 @@ import { PALETTE_KEY } from "../components/flights/SkyPalette";
 import type { FlightPlan } from "./flights";
 import type { PeerLink } from "./peer";
 import type { CatalogDrop } from "./stopCatalog";
+import { experimentOn } from "./experiments";
 import {
   BLOCK_H,
   BLOCK_W,
@@ -316,7 +317,9 @@ const PERSON: SkyObjectDef = {
   accepts: "session",
   frame: () => null,
   size: (_s, measured) => (measured && measured.w > 0 ? measured : { w: BLOCK_W, h: BLOCK_H }),
-  on: (view) => (view.mode === "one" || view.narrow ? [] : view.links.map((l) => ({ key: personKey(l.link_id), data: l }))),
+  // Settings › Experimental › People blocks on the Canvas (lib/experiments).
+  on: (view) =>
+    view.mode === "one" || view.narrow || !experimentOn("people-canvas") ? [] : view.links.map((l) => ({ key: personKey(l.link_id), data: l })),
   render: (host) =>
     createElement(PersonBlock, {
       link: host.data as PeerLink,

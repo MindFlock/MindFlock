@@ -7,8 +7,10 @@ or a paragraph of "something worth building some day". A picker loop
 :data:`TICK_SECONDS` and starts AT MOST ONE idea per pass — the top waiting
 one — as a session, but only when there is room to spare:
 
-* the person's auto pick-up switch is on (``settings.auto``, default on:
-  ideas only exist because the person added them);
+* the person's switch "Start ideas by themselves when usage is low" is on
+  (``settings.auto``; off for a new install, SPEC §8.4.3: an idea waits
+  until you start it. A backlog saved before 1.0 with ideas waiting keeps it
+  on, and ``auto_kept`` says so for What moved);
 * Claude plan usage has headroom: the 5-hour window under
   ``settings.session_limit`` % used and the week under
   ``settings.weekly_limit`` %, read on the account the idea will run on
@@ -40,7 +42,7 @@ so it also catches up after a restart. Ideas a person starts by hand
 (``Start now``) take the same path minus the free-cycles checks.
 
 Stored in ``<config dir>/ideas.json`` (``$MINDFLOCK_IDEAS_FILE`` overrides
-it; tests point it at a tmp file) as ``{"ideas": [Idea], "settings": {...}}``,
+it; tests point it at a tmp file) as ``{"v": 2, "ideas": [Idea], "settings": {...}, "auto_kept": bool}``,
 every write atomic under the module lock, like ``core.prompt_queue``. An
 Idea::
 
@@ -49,7 +51,8 @@ Idea::
      "status": "waiting"|"started"|"done"|"dropped",
      "session": "<title>" | "", "started_at": epoch | 0,
      "ended_at": epoch | 0, "note": str, "source": "person"|"<session>",
-     "tried_at": epoch | 0}                   # last automatic start that failed
+     "tried_at": epoch | 0,                   # last automatic start that failed
+     "route": "<route id>" | ""}              # "" = Just the agent
 
 Every change emits ``ideas.changed`` on the event bus (``data.what``:
 added / edited / deleted / reordered / started / done / settings).
@@ -87,6 +90,7 @@ __all__ = [
     "rename_session",
     "get_settings",
     "put_settings",
+    "auto_kept",
     "plan_tick",
     "pool_figure",
     "launch_account",
@@ -116,9 +120,11 @@ RETRY_AFTER_S = 30 * 60.0
 #: Activities that mean the session is still working on its idea.
 BUSY_ACTIVITIES = ("working", "clarify", "limit")
 
+#: Off for a new install (SPEC §8.4.3, OD-87): an idea waits until you start
+#: it. A backlog saved before 1.0 is read by :func:`_migrated_auto`.
 DEFAULT_SETTINGS: Dict[str, Any] = {
-    "auto": True,
-    "session_limit": 60,
+    "auto": False,
+    "session_limit": 50,
     "weekly_limit": 80,
     "max_running": 1,
 }
@@ -127,6 +133,12 @@ _SETTING_RANGES = {
     "weekly_limit": (1, 100),
     "max_running": (1, 10),
 }
+
+#: The store's shape: 2 = 1.0 (ideas wait unless the switch is on; an idea
+#: may carry a route). A file without it was saved before 1.0.
+STORE_VERSION = 2
+#: The longest route id an idea keeps (a saved route's id or a lane route's).
+MAX_ROUTE = 200
 
 #: The agent whose account pool the usage rule reads.
 GATE_AGENT = "claude"
@@ -188,7 +200,15 @@ def _norm_idea(raw: Any, i: int) -> Optional[dict]:
         "note": str(raw.get("note") or ""),
         "source": str(raw.get("source") or "person"),
         "tried_at": _num(raw.get("tried_at")),
+        # The route it starts on ("" = Just the agent): a saved route's id
+        # or a lane route's (POST /api/instances ``plan``).
+        "route": _norm_route(raw.get("route")),
     }
+
+
+def _norm_route(raw: Any) -> str:
+    r = str(raw or "").strip()[:MAX_ROUTE]
+    return "" if r == "none" else r
 
 
 def _norm_settings(raw: Any) -> dict:
@@ -203,6 +223,20 @@ def _norm_settings(raw: Any) -> dict:
     return out
 
 
+def _migrated_auto(doc: dict, ideas: List[dict]) -> Optional[bool]:
+    """A backlog saved before 1.0 (no ``v``): its switch, read the 1.0 way.
+    Ideas started by themselves then; an updating person who had ideas
+    waiting to start keeps that (SPEC §14.4), anyone else gets 1.0's off.
+    None for a 1.0 file or a new install (no file)."""
+    if not doc or int(_num(doc.get("v"))) >= STORE_VERSION:
+        return None
+    raw = doc.get("settings")
+    was = raw.get("auto") if isinstance(raw, dict) else None
+    if was is False:
+        return False
+    return any(i["status"] == "waiting" for i in ideas)
+
+
 def _load() -> dict:
     doc = read_json(ideas_path(), {}, expect=dict)
     ideas = []
@@ -210,7 +244,14 @@ def _load() -> dict:
         idea = _norm_idea(raw, i)
         if idea is not None:
             ideas.append(idea)
-    return {"ideas": ideas, "settings": _norm_settings(doc.get("settings"))}
+    settings = _norm_settings(doc.get("settings"))
+    kept = doc.get("auto_kept") is True
+    moved = _migrated_auto(doc, ideas)
+    if moved is not None:
+        settings["auto"] = moved
+        kept = moved
+    # The next write saves it in the 1.0 shape (``v``), so this reads once.
+    return {"v": STORE_VERSION, "ideas": ideas, "settings": settings, "auto_kept": kept}
 
 
 def _save(doc: dict) -> None:
@@ -269,11 +310,20 @@ def _clean_repo(repo: Any) -> str:
     return os.path.expanduser(repo.strip())
 
 
+def _clean_route(route: Any) -> str:
+    if route in (None, ""):
+        return ""
+    if not isinstance(route, str):
+        raise IdeaError("route must be a route's id")
+    return _norm_route(route)
+
+
 def add_many(
     texts: List[str],
     repo: str = "",
     source: str = "person",
     now: Optional[float] = None,
+    route: str = "",
 ) -> List[dict]:
     """Add ideas at the BOTTOM of the waiting list, in the order given."""
     now = time.time() if now is None else now
@@ -281,6 +331,7 @@ def add_many(
     if not clean:
         raise IdeaError("an idea needs some text")
     repo = _clean_repo(repo)
+    route = _clean_route(route)
     with _LOCK:
         doc = _load()
         if len(doc["ideas"]) + len(clean) > MAX_IDEAS:
@@ -299,6 +350,7 @@ def add_many(
                     "order": top + 1 + n,
                     "status": "waiting",
                     "source": source or "person",
+                    "route": route,
                 },
                 0,
             )
@@ -309,8 +361,8 @@ def add_many(
     return added
 
 
-def add(text: str, repo: str = "", source: str = "person") -> dict:
-    return add_many([text], repo=repo, source=source)[0]
+def add(text: str, repo: str = "", source: str = "person", route: str = "") -> dict:
+    return add_many([text], repo=repo, source=source, route=route)[0]
 
 
 def _edit(idea_id: str, fn) -> dict:
@@ -331,8 +383,10 @@ def update(
     repo: Any = None,
     note: Any = None,
     status: Any = None,
+    route: Any = None,
 ) -> dict:
-    """Edit an idea. ``status`` may be set to ``waiting`` (put it back in
+    """Edit an idea. ``route``: the route it starts on ("" = Just the
+    agent). ``status`` may be set to ``waiting`` (put it back in
     line, e.g. a done idea to try again), ``done`` or ``dropped``; only the
     picker and Start now set ``started``."""
     clean: Dict[str, Any] = {}
@@ -340,6 +394,8 @@ def update(
         clean["text"] = _clean_text(text)
     if repo is not None:
         clean["repo"] = _clean_repo(repo)
+    if route is not None:
+        clean["route"] = _clean_route(route)
     if note is not None:
         if not isinstance(note, str):
             raise IdeaError("note must be a string")
@@ -436,6 +492,16 @@ def get_settings() -> dict:
         return dict(_load()["settings"])
 
 
+def auto_kept() -> bool:
+    """The switch is on only because this backlog was saved before 1.0 with
+    ideas waiting to start by themselves (What moved says so once: "Your
+    ideas still start by themselves. Turn that off in Your list."). False
+    once the switch is off."""
+    with _LOCK:
+        doc = _load()
+    return bool(doc["auto_kept"] and doc["settings"]["auto"])
+
+
 def put_settings(patch: Any) -> dict:
     if not isinstance(patch, dict):
         raise IdeaError("settings must be an object")
@@ -453,6 +519,9 @@ def put_settings(patch: Any) -> dict:
     with _LOCK:
         doc = _load()
         doc["settings"] = _norm_settings(dict(doc["settings"], **patch))
+        if patch.get("auto") is False:
+            # Turned off by the person: What moved's line no longer holds.
+            doc["auto_kept"] = False
         _save(doc)
         out = dict(doc["settings"])
     _emit("settings")
@@ -673,7 +742,9 @@ def plan_tick(
     account ideas start on (:func:`launch_account`) decides on its own
     reading; when that account is not in the pool, the pool's figure
     (:func:`pool_figure`) does. None = could not be read.
-    ``capacity``: the launch gate's (``{"room": n | None, "level", "hint"}``).
+    ``capacity``: the launch gate's (``{"room": n | None, "level", "hint"}``),
+    with ``room_elsewhere``: the device that could take the start when this
+    computer has none (:func:`_capacity_now`).
     ``running``: backlog sessions still busy. ``limited``: a session not on
     a pool account is stopped at a usage limit (it holds every idea).
     ``limited_accounts``: pool account ids a Claude session is stopped at
@@ -762,9 +833,18 @@ def plan_tick(
             _fmt_pct(s["weekly_limit"]),
         )
     cap = capacity if isinstance(capacity, dict) else {}
+    full = cap.get("level") == "critical" or (
+        cap.get("room") is not None and int(cap.get("room") or 0) <= 0
+    )
+    if full and cap.get("room_elsewhere"):
+        # No room here, but a device you let take sessions has room: the
+        # start goes there (core.placement_apply.place_held, SPEC §13.1).
+        return ready[0]["id"], "Starting the next idea on %s: no room here." % (
+            cap["room_elsewhere"]
+        )
     if cap.get("level") == "critical":
         return None, "Waiting: memory is critically low."
-    if cap.get("room") is not None and int(cap.get("room") or 0) <= 0:
+    if full:
         return None, "Waiting: no room for another session right now."
     return ready[0]["id"], "Starting the next idea now."
 
@@ -833,12 +913,28 @@ def _usage_now() -> Optional[dict]:
 
 
 def _capacity_now() -> dict:
+    """The launch gate's capacity; when it has no room here, also
+    ``room_elsewhere``: a device that may take an automatic start now
+    (core.placement_apply.room_elsewhere; never with one computer)."""
     try:
         from backend.web.core import launch_gate
 
-        return launch_gate.capacity()
+        cap = launch_gate.capacity()
     except Exception:  # noqa: BLE001
         return {"room": None}
+    full = cap.get("level") == "critical" or (
+        cap.get("room") is not None and int(cap.get("room") or 0) <= 0
+    )
+    if full:
+        try:
+            from backend.web.core import placement_apply
+
+            other = placement_apply.room_elsewhere()
+        except Exception:  # noqa: BLE001
+            other = ""
+        if other:
+            cap = dict(cap, room_elsewhere=other)
+    return cap
 
 
 def _rows() -> Dict[str, dict]:
@@ -861,6 +957,21 @@ def _live_titles() -> Optional[set]:
         return set(server.ENGINE.instances)
     except Exception:  # noqa: BLE001
         return None
+
+
+def _placed_unknown(title: str) -> bool:
+    """Whether ``title`` is a session a start put on another device
+    (``<device>::<name>``) that may still be there: listed there, or that
+    device's list can't be read now (core.placement_apply.placed_alive).
+    Only a list read without it counts as gone."""
+    try:
+        from backend.web.core import placement_apply, remote
+
+        if not remote.is_remote_title(title):
+            return False
+        return placement_apply.placed_alive(title) is not False
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _gate_waiting(title: str) -> bool:
@@ -1044,7 +1155,7 @@ def reconcile(
                 idea.update(status="waiting", started_at=0.0)
                 changed.append(idea["id"])
                 continue
-            if title in live or gate_waiting(title):
+            if title in live or gate_waiting(title) or _placed_unknown(title):
                 continue
             idea["status"] = "done"
             idea["ended_at"] = now
@@ -1145,12 +1256,21 @@ async def _default_create(payload: dict, auto: bool) -> Tuple[int, dict]:
 
 
 async def start_idea(
-    idea_id: str, *, auto: bool = False, create=None, now: Optional[float] = None
+    idea_id: str,
+    *,
+    auto: bool = False,
+    create=None,
+    now: Optional[float] = None,
+    route: Optional[str] = None,
 ) -> Tuple[int, dict]:
     """Start ``idea_id`` as a session (the picker: ``auto=True``, through the
-    launch gate like a scheduled start; a person's Start now: not queued).
+    launch gate like a scheduled start; a person's Start now: not queued) on
+    its route, or on ``route`` for this start only (Start ▾ › another route;
+    "none" = Just the agent).
     → ``(status, {"idea", "session"} | {"error"})``."""
     now = time.time() if now is None else now
+    if route is not None and not isinstance(route, str):
+        return 400, {"error": "route must be a route's id"}
     create = create or _default_create
     try:
         idea = await asyncio.to_thread(_claim, idea_id, now)
@@ -1168,6 +1288,9 @@ async def start_idea(
             payload = dict(place, title=title, prompt=PREAMBLE + "\n\n" + idea["text"])
             # The one start path's event says it came from Ideas (SPEC §8.5).
             payload["from"] = "idea"
+            plan = _norm_route(idea.get("route") if route is None else route)
+            if plan:
+                payload["plan"] = plan
             status, body = await create(payload, auto)
             if status != 409 or "exists" not in str(body.get("error") or ""):
                 break

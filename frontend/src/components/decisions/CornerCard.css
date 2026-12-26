@@ -1,0 +1,112 @@
+/* The corner card (SPEC §6.6.1): bottom right, above the bottom bar, 380 px;
+ * at the top right when the pane with the keyboard is under that corner.
+ * No colour of its own (SPEC §4.3): the accent ring only once you went to it. */
+
+.corner-card {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 900;
+  box-sizing: border-box;
+  width: 380px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s3) var(--s2);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  outline: none;
+}
+
+.corner-card[data-place="top"] {
+  bottom: auto;
+  top: calc(var(--upper-bar-h) + var(--s3));
+}
+
+.corner-card[data-armed="true"] {
+  cursor: default;
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--shadow-float);
+}
+
+.corner-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.corner-title {
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.corner-when {
+  flex: 1;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+.corner-headline {
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.corner-look {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.corner-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+.corner-nokey {
+  font-size: var(--fs-micro);
+  opacity: 0.8;
+}
+
+.corner-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.corner-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+
+.corner-more {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The toasts share the corner (ui/dialog.css .ui-toasts): above the card
+ * while it sits there. */
+:root:has(.corner-card[data-place="bottom"]) .ui-toasts {
+  bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
+}

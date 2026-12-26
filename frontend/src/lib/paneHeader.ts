@@ -406,6 +406,8 @@ export interface TileMenuExtras {
     onResume(): void;
     onStop(): void;
     onEdit(): void;
+    /** "Add a stop for this session…": the Canvas at it (T-167). */
+    onAddStop?(): void;
   } | null;
   /** No route: put it on one (opens the Route tab). */
   onPutOnRoute?: (() => void) | null;
@@ -559,6 +561,7 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
           : { id: "route-pause", label: "Pause the route", icon: "pause", onSelect: r.onPause },
         { id: "route-stop", label: "Stop the route…", icon: "stop", onSelect: r.onStop },
         { id: "route-edit", label: "Edit \u201c" + r.name + "\u201d…", icon: "edit", onSelect: r.onEdit },
+        ...(r.onAddStop ? [{ id: "route-add-stop", label: "Add a stop for this session…", icon: "plus" as const, onSelect: r.onAddStop }] : []),
       ],
     });
   } else if (x.onPutOnRoute && take("flyway")) {
@@ -605,10 +608,15 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
   } else if (x.onAccountSettings) {
     push({ id: "account", label: "Account", icon: "account", submenu: [{ id: "acct-settings", label: "Accounts & limits…", onSelect: x.onAccountSettings }] });
   }
-  const moves = (["move", "moveToRepo", "moveToDevice"] as const)
+  // Move to ▸ (SPEC §13.1.1): your computers first (devices/MoveToMenu's
+  // rows, carried on the session item's submenu), then the folder moves.
+  const dev = take("moveToDevice");
+  const computers: MenuEntry[] = dev?.submenu && !dev.disabled ? dev.submenu : [];
+  const folders = (["move", "moveToRepo"] as const)
     .map((k) => take(k))
     .filter((it): it is SessionItem => !!it)
-    .map((it) => row(it, x, { move: "A folder…", moveToRepo: "Another repo…", moveToDevice: "Another device…" }[it.key]));
+    .map((it) => row(it, x, { move: "A folder…", moveToRepo: "Another repo…" }[it.key]));
+  const moves: MenuEntry[] = [...computers, ...(computers.length && folders.length ? [{ kind: "group" as const }] : []), ...folders];
   if (moves.length) push({ id: "move-to", label: "Move to", icon: "k-move", submenu: moves });
   const keep = take("keep-open");
   if (keep) push(row(keep, x, undefined, ""));

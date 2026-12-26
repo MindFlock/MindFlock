@@ -90,7 +90,6 @@ import {
 } from "../lib/voiceAssistant";
 import { fetchDialog } from "../lib/flockActions";
 import { KEYMAP, VOICE_ASSISTANT_EVENT, overlayOpen, shortcutLabels } from "../lib/keymap";
-import { askPopupOn } from "../lib/ask";
 import { placeUnder } from "../lib/menuPlace";
 import { askVoice, getMicState, publishMicState, registerAskMic, type AskVoice } from "../lib/askVoice";
 import {
@@ -201,10 +200,7 @@ import {
 } from "../lib/wakeWord";
 import { quoted, wakeName } from "../lib/voiceWords";
 import { useVoiceWords } from "../lib/useVoiceWords";
-import { MIC_POP_SCREEN, setTalkKeyLabel } from "../lib/tours/voice";
-import { TOURS } from "../lib/tours";
-import { openTourOnFirstUse } from "./onboarding/useAutoTour";
-import { replayTour } from "./onboarding/replayTour";
+import { openNeedsYouAt } from "../lib/desktopNotify";
 
 // One of each for the page: the mic renders in one of two places (the mac
 // mirror), and what it sent must outlive a remount.
@@ -405,8 +401,6 @@ export function talkHotkey(): string {
   const e = KEYMAP.find((b) => !b.aliasOf && /\btalk\b/i.test(String(b.help?.[2] || "")));
   return (e?.id && shortcutLabels(e.id)[0]) || "";
 }
-// The Voice tour names it in its first step.
-setTalkKeyLabel(talkHotkey);
 
 
 /** The recognizer this page has under `c`: "none" when it has none. */
@@ -555,21 +549,6 @@ export function TopBarMic() {
    * MindFlock itself, never into a session (lib/voiceAssistant). */
   const [assistantOn, setAssistantOn] = useState(false);
   const assistantMode = useRef(false);
-  /** The Voice tour is on a step in the options (`screen` "mic-pop"): they
-   * open for it, and close again when it moves on if it opened them. */
-  const tourPop = useUi((s) => s.coachTour?.id === "voice" && TOURS.voice.steps[s.coachTour.step]?.screen === MIC_POP_SCREEN);
-  const tourOpened = useRef(false);
-  useEffect(() => {
-    if (tourPop && !menuOpen) {
-      tourOpened.current = true;
-      setMenuOpen(true);
-    } else if (!tourPop && tourOpened.current) {
-      tourOpened.current = false;
-      setMenuOpen(false);
-    }
-    // Only the tour's moves: a click on the mic still closes the options.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tourPop]);
   /** The window's size while the options are open (they re-fit to it). */
   const [, setViewport] = useState("");
   const focusedName = useUi((s) => (s.focused ? s.aliases[s.focused] || s.focused : ""));
@@ -813,9 +792,9 @@ export function TopBarMic() {
             tracker.working(env.session);
             questions.delete(env.session);
           } else if (env.new === "idle") ended(env.session, env.data || {}, Number(env.ts) || 0);
-          // A dialog came up: read out (focused session, replies on) — by
-          // the ask pop-up instead when it is on (it reads any session's).
-          else if (env.new === "clarify" && !askPopupOn()) void hands.current?.dialog(env.session);
+          // A dialog came up: read out (focused session, replies on). The
+          // ask pop-up no longer opens by itself to read it (SPEC §6.6.1).
+          else if (env.new === "clarify") void hands.current?.dialog(env.session);
         }),
         ev.subscribe("session.turn_ended", (env) => {
           if (!replay(env)) ended(env.session, env.data || {}, Number(env.ts) || 0);
@@ -1480,8 +1459,14 @@ export function TopBarMic() {
       case "condense":
         say("");
         return;
+      case "needs":
+        // "What needs me": said, and Needs you opens on the card it read
+        // first (lib/desktopNotify openNeedsYouAt; SPEC §6.6).
+        announce(r.say || "");
+        if (r.title) openNeedsYouAt(r.title);
+        return;
       default:
-        // no-session / new-failed / list / needs / status / read:
+        // no-session / new-failed / list / status / read:
         // the router's words, nothing typed.
         announce(r.say || "");
         if (!r.say) say("“" + text + "” — not typed", true);
@@ -1744,13 +1729,9 @@ export function TopBarMic() {
   // --- the gestures -------------------------------------------------------- //
   const hold = prefs.ptt === "hold";
 
-  /** A start the person keyed (a click, a press, the hotkey): the first one
-   * ever opens the Voice tour (onboarding/useAutoTour openTourOnFirstUse). */
-  const userStart = (into: HTMLInputElement | HTMLTextAreaElement | null) => {
-    const d = start(into);
-    if (d) openTourOnFirstUse("voice");
-    return d;
-  };
+  /** A start the person keyed (a click, a press, the hotkey). No tour opens
+   * on the first one (SPEC §10.3: nothing opens by itself). */
+  const userStart = (into: HTMLInputElement | HTMLTextAreaElement | null) => start(into);
 
   /** "Voice commands…" in the options: the cheat sheet without voice — the
    * desktop's own list at once, the server's (the router's `commands`
@@ -1967,7 +1948,7 @@ export function TopBarMic() {
       {menuOpen &&
         createPortal(
           <div
-            className={"mic-pop" + (tourPop ? " in-tour" : "")}
+            className="mic-pop"
             id="mic-pop"
             ref={menuRef}
             style={popStyle}
@@ -1977,21 +1958,6 @@ export function TopBarMic() {
             <div className="mic-pop-head">
               <span className="mic-pop-title">
                 Voice
-                {/* The only explainer here: the Voice tour, from its first step. */}
-                <button
-                  type="button"
-                  className="tour-btn mic-pop-help"
-                  id="mic-pop-help"
-                  aria-label="Show me how"
-                  title="Show me how — the Voice tour"
-                  data-tour-id="voice"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    replayTour("voice");
-                  }}
-                >
-                  ?
-                </button>
               </span>
               <button
                 type="button"

@@ -98,10 +98,10 @@ describe("a stop that can't change", () => {
     expect(html).toContain(">Your turn<");
     // Flow polish: a stop waiting on you leads with its remedies (under the
     // chip), then Remove · Close at the foot.
-    expect(buttons(html.replace(/<div class="rt-seg" role="group" aria-label="If it fails">.*?<\/div>/, "")).filter((b) => ["Remove", "Done", "Retry", "Skip", "Close"].includes(b))).toEqual(["Done", "Skip", "Remove", "Close"]);
+    expect(buttons(html.replace(/<div class="rt-seg" role="group" aria-label="If it fails">.*?<\/div>/, "")).filter((b) => ["Remove", "Done", "Run it again", "Skip", "Close"].includes(b))).toEqual(["Done", "Skip", "Remove", "Close"]);
     expect(html).toContain("Halt point — the route pauses before this stop");
     const halted = render({ node: stop({ state: "halted", editable: false }), def: SHIP, onRetry: () => {}, onSkip: () => {} });
-    expect(buttons(halted)).toContain("Retry");
+    expect(buttons(halted)).toContain("Run it again");
   });
 });
 

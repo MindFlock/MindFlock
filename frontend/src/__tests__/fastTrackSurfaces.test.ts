@@ -501,12 +501,14 @@ describe("the dialogs draw the same choice", () => {
 
   it("Settings holds the one default, Off out of the box", () => {
     const ws = mod("components/settings/screens/Workspace.tsx");
-    expect(ws).toContain(">Default route for batches<");
+    // Defined beside Projects & git, drawn in Routes & checks (ROUTE_ROWS).
+    expect(ws).toContain("Default route for batches");
+    expect(ws).toContain('"repository.fasttrack_depth": () => <FastTrackRow />');
     expect(ws).not.toContain("Goes as far as");
-    // Unset is Just the agent, and the screen says who reads it.
-    expect(has(ws, '{ value: "", label: "Just the agent (default)" }')).toBe(true);
+    // Unset is Just the agent, and the row says who reads it.
+    expect(has(ws, '{ value: "", label: "Just the agent" }')).toBe(true);
     expect(ws).not.toContain("Open a PR (default)");
-    expect(ws).toContain(">New sessions start on Just the agent; batches and ticket runs start on this route.<");
+    expect(ws).toContain("New sessions start on Just the agent; batches and ticket runs start on this route.");
     for (const [value, label] of [
       ["commit", "Commit"],
       ["push", "Push"],

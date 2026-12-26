@@ -13,8 +13,11 @@
  *
  * A session asking you something — a dialog on its screen (activity →
  * clarify) or a question in its reply (`session.question`) — gets one too,
- * "[3] name needs you: Question" with the question as the body; its click
- * (`session:<title>`) selects the session and opens the ask pop-up on it.
+ * "[3] name needs you: Question" with the question as the body. Its click
+ * (`decisions:<title>`) opens Needs you on that session's card, not the
+ * session (SPEC §6.6: every notification lands on the card it is about —
+ * the stack holds one card per session, the oldest ask first). The in-app
+ * toasts and voice "what needs me" use the same door (`openNeedsYouAt`).
  * The browser addon (static/addons/notify.js) leaves these to the shell. */
 
 import { baseName, PEER_SCREEN } from "./peer";
@@ -42,8 +45,16 @@ function bridge(): MfNotify | null {
 
 /** The click target of a session's notification. */
 export const SESSION_TARGET = "session:";
-/** The click target that opens Decisions (on a session, when one follows). */
+/** The click target that opens Needs you (on a session's card, when one
+ * follows). */
 export const DECISIONS_TARGET = "decisions:";
+
+/** Open Needs you on the card `target` names — a card's key or a session's
+ * title (its card) — the door every notification, toast and voice "what
+ * needs me" uses (SPEC §6.6). */
+export function openNeedsYouAt(target: string): void {
+  useUi.getState().openDecisions(target ? { target } : {});
+}
 
 /** "[3] name" — the session's rail slot and name, as every notification
  * leads (docs/web-ui.md). */
@@ -86,7 +97,7 @@ export function desktopNoteFor(
           slotted(title) +
           (word === "permission" ? " " + STATE_WORDS.permission.label.toLowerCase() : " needs you: " + STATE_WORDS[word].label),
         body: text ? clip(text) : "It's waiting on a dialog — answer it in MindFlock",
-        target: SESSION_TARGET + title,
+        target: DECISIONS_TARGET + title,
       };
     }
     case "session.question": {
@@ -97,7 +108,7 @@ export function desktopNoteFor(
       return {
         title: slotted(title) + " needs you: " + STATE_WORDS.question.label,
         body: text ? clip(text) : "It asked you a question in its reply",
-        target: SESSION_TARGET + title,
+        target: DECISIONS_TARGET + title,
       };
     }
     case "run.unattended_failed": {
@@ -182,6 +193,11 @@ export function desktopNoteFor(
 /** One notification per session per SESSION_NOTE_GAP_MS: a dialog and the
  * question that follows it, or a redraw re-announcing it, is one ping. */
 export const SESSION_NOTE_GAP_MS = 30_000;
+
+/** The two events that are a session asking you (one ping per session). */
+function sessionAsk(event: string): boolean {
+  return event === "session.activity_changed" || event === "session.question";
+}
 const sessionNotedAt = new Map<string, number>();
 
 /** Raise the OS notification for an event — only in the desktop app, and
@@ -199,7 +215,7 @@ export function desktopNotify(
   if (typeof document !== "undefined" && document.hasFocus()) return false;
   const n = desktopNoteFor(event, data, env);
   if (!n) return false;
-  if (n.target.startsWith(SESSION_TARGET)) {
+  if (n.target.startsWith(SESSION_TARGET) || (n.target.startsWith(DECISIONS_TARGET) && sessionAsk(event))) {
     const now = Date.now();
     if (now - (sessionNotedAt.get(n.target) || 0) < SESSION_NOTE_GAP_MS) return false;
     sessionNotedAt.set(n.target, now);
@@ -212,12 +228,12 @@ export function desktopNotify(
   }
 }
 
-/** Open what a clicked notification is about. */
+/** Open what a clicked notification is about. `session:<title>` is the
+ * tray's door to a session (electron/main.js focusSession): the session, and
+ * the ask pop-up on it when it asks. */
 export function openNotifyTarget(target: string): void {
-  if (target.startsWith(DECISIONS_TARGET)) {
-    const title = target.slice(DECISIONS_TARGET.length);
-    useUi.getState().openDecisions(title ? { target: title } : {});
-  } else if (target.startsWith(SESSION_TARGET)) {
+  if (target.startsWith(DECISIONS_TARGET)) openNeedsYouAt(target.slice(DECISIONS_TARGET.length));
+  else if (target.startsWith(SESSION_TARGET)) {
     const title = target.slice(SESSION_TARGET.length);
     if (!title) return;
     selectSession(title, { noKeyboard: true });

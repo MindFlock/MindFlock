@@ -1,44 +1,38 @@
-/** Schedule: the top-bar surface for what starts by itself — and the ONE
- * list of saved New-session setups (server-side, `/api/templates`, synced
- * between devices) it starts from. It was the Templates dialog, reached only
- * from the palette and New's strip; it is the same component, store key
- * "schedule" ("templates" still opens it — state/store.ts).
+/** The schedule's state, shared by Incoming › Scheduled
+ * (components/work/ScheduledTab, SPEC §8.4.2), and the ONE list of saved
+ * New-session setups (server-side, `/api/templates`, synced between devices)
+ * it starts from. It was the Schedule window (the Templates dialog before
+ * that); the window retired in T-055 and every door that opened it
+ * (`openDialogFor("schedule" | "templates", target)`, `#schedule`,
+ * `#templates`, Alt+S) lands on the tab (state/store.ts).
  *
- * Top to bottom: what runs next ("Next: nightly in 2h — today 21:00"), the
- * SCHEDULED templates (THE one schedule line — lib/templates'
- * templateScheduleLine, the same words New's chip and Intake show — last
- * run, Recent runs), then the unscheduled ones ("Not scheduled"). Every card
- * has **Run now** (a fresh session, its task already sent — lib/templateRun;
- * a refusal is the server's own sentence, never "Started…"), **Edit** (the
- * whole form, inline), **Schedule…** / **Change schedule** (a compact
- * schedule-only row in the card: days, a 24-hour time or a cron expression,
- * and the next runs the server previews as you type; the server's
- * template_schedule loop starts it), **Delete** behind an inline confirm row,
- * and a scheduled one **Skip next** / **Pause** (schedule.skip_until /
- * schedule.paused). An optional **Fast-track** level arms each run.
+ * What is here:
  *
- * Saved chains whose trigger is a schedule are cards in the SAME list, with
- * the same verbs: **Run now** (a flight takes off on it in a new session; one
- * with no repository asks for a folder in the card first, never a dead-end
- * error), **Schedule…** / **Change schedule** (the same compact row),
- * **Skip next** / **Pause** (trigger.schedule.skip_until / trigger.paused),
- * **Edit** — its Takes off dialog (when, repository, agent, model) — and
- * **Delete** behind the same inline confirm row (a built-in has none: the
- * server would only reset it; Pause or Stop schedule stops it instead).
+ *  - the pure helpers every schedule surface reads: a scheduled setup's
+ *    cadence, next and last lines, the list's order (soonest first, paused
+ *    last), the saved routes on a timer read as setups (planAsTemplate), the
+ *    one list (scheduleEntries), Skip next on a route (planWithSkip);
+ *  - the editor's state machine, a pure reducer (templatesReducer): which
+ *    setup's editor or compact schedule row is open, the delete question,
+ *    "Discard changes?";
+ *  - `useSchedule`, the hook the tab draws from: the lists from the server,
+ *    and every verb — **Run now** (a fresh session, its task already sent —
+ *    lib/templateRun; a refusal is the server's own sentence, never
+ *    "Started…"; a saved route with no repository asks for a folder first),
+ *    **Edit** (the whole form), **Edit schedule…** (a setup's compact row:
+ *    days, a 24-hour time, a date or a cron, with the next runs the server
+ *    previews as you type; a route's Starts row on Routes › Saved), **Skip
+ *    next** / **Pause** (schedule.skip_until / schedule.paused, or the
+ *    route's trigger), **Delete** (asked first; a built-in route has none:
+ *    the server would only reset it).
  *
- * Every confirm is a row in the card, never a browser dialog: Electron has
- * no window.confirm/prompt/alert, and a Delete that silently does nothing is
- * the bug this dialog exists to not have again.
- *
- * The state machine is a pure reducer (templatesReducer) and the markup a
- * props-only view (TemplatesDialogView), so both are tested without a DOM. */
+ * Every question is asked in the page (ui/Confirm, an inline row), never a
+ * browser dialog: Electron has no window.confirm/prompt/alert. */
 
-import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { errMsg } from "../../lib/format";
-import { DialogHead, Modal } from "../Modal";
-import { healthFailing, healthLines, healthTellsLast } from "../../lib/unattended";
 import {
   TEMPLATES_CHANGED,
   cadenceText,
@@ -50,7 +44,6 @@ import {
   hasSchedule,
   ensureTemplates,
   inLabel,
-  lastRunFailed,
   nextUp,
   withScheduleFlags,
   readTemplatesTarget,
@@ -69,8 +62,7 @@ import {
   type TemplateRunsStatus,
 } from "../../lib/templates";
 import { runTemplateNow } from "../../lib/templateRun";
-import { byJobId, fetchJobUsage, jobKey, type JobUsageSummary } from "../../lib/jobUsage";
-import { JobUsageLine } from "./JobUsageLine";
+import { byJobId, fetchJobUsage, type JobUsageSummary } from "../../lib/jobUsage";
 import { selectSession } from "../../lib/sessionActions";
 import { LANE_LABEL } from "../../lib/autopilot";
 import { api } from "../../api/client";
@@ -78,22 +70,16 @@ import type { FleetStatus } from "../../api/types";
 import { useConfig, useFlightPlans, useGithubConnected, useInstances } from "../../state/queries";
 import { scheduleOfWhen, whenFormOf, type FlightPlan, type FlightSchedule, type WhenForm } from "../../lib/flights";
 import { deletePlan, savePlan, takeOff } from "../../lib/flightsApi";
-import { TakeoffDialog } from "../flights/TakeoffDialog";
-import { PathField } from "../PathField";
-import { leafName, newSessionResume, type InstalledMap, type RepoSuggestion } from "./newSession";
+import { openRoutes } from "../routes/RoutesPage";
+import { focusStartsOf } from "../routes/RouteStarts";
+import { leafName, type InstalledMap, type RepoSuggestion } from "./newSession";
 import {
-  ScheduleEditor,
-  TemplateEditor,
   defaultFolder,
   formFromTemplate,
   templateBody,
   type TemplateForm,
   type WhenFields,
 } from "./TemplateEditor";
-import { TourButton } from "../onboarding/TourButton";
-import { useAutoTour } from "../onboarding/useAutoTour";
-import { embeddedGuard } from "../flights/embedGuard";
-import { Icon } from "../../icons";
 
 // The editor's form and its helpers live with the editor; the dialog's tests
 // (and anything else) keep importing them from here.
@@ -228,7 +214,7 @@ export function templateMeta(t: Template): string {
 
 /** Whether a history row is a failure (round-5 rows say so; older ones only
  * carry the error). */
-function failedRow(h: TemplateRunEntry): boolean {
+export function failedRow(h: TemplateRunEntry): boolean {
   return h.status ? h.status === "failed" : !!h.error && !h.skipped;
 }
 
@@ -418,6 +404,16 @@ export function planWithWhen(f: FlightPlan, when: WhenFields): FlightPlan | null
   return { ...f, trigger: { ...f.trigger, schedule: sched as unknown as FlightSchedule } };
 }
 
+/** A route's Edit schedule… / Schedule…: Routes › Saved on that route, its
+ * Starts row in view and focused (SPEC §7.6: a route's schedule is set
+ * there). Incoming steps aside. */
+export function editRouteStarts(id: string): void {
+  focusStartsOf(id);
+  const ui = useUi.getState();
+  if (ui.openDialog) ui.closeDialog();
+  openRoutes("saved", { id });
+}
+
 /** The plan as savePlan sends it: the run record is the server's to add. */
 export function barePlan(f: ScheduledFlyway): FlightPlan {
   const out = { ...f } as ScheduledFlyway;
@@ -425,7 +421,9 @@ export function barePlan(f: ScheduledFlyway): FlightPlan {
   return out;
 }
 
-interface ViewProps {
+/** Everything Incoming › Scheduled draws (components/work/ScheduledTab):
+ * the lists, the open editor or row, and what each control does. */
+export interface ScheduleViewProps {
   templates: Template[];
   ui: TemplatesUiState;
   /** The form being edited (when ui.editing is not null). */
@@ -443,7 +441,6 @@ interface ViewProps {
   dispatch: (a: TemplatesUiAction) => void;
   onSave: () => void;
   onDelete: (name: string) => void;
-  onClose: () => void;
   /** Next/last runs (GET /api/templates `runs`), and whether schedules fire
    * here. */
   runs?: TemplateRunsStatus;
@@ -490,8 +487,6 @@ interface ViewProps {
   dirty?: boolean;
   /** "Discard changes?" → Discard: drop the edits and do what was asked. */
   onDiscard?: () => void;
-  /** Drawn inside another surface: no Modal of its own and no Close. */
-  embedded?: boolean;
   /** Every flyway (GET /api/flights/plans); the scheduled ones are cards in
    * the list beside the templates. */
   flyways?: readonly ScheduledFlyway[] | null;
@@ -500,24 +495,15 @@ interface ViewProps {
   onRunPlan?: (plan: ScheduledFlyway) => void;
   /** The plan whose Run now is starting. */
   runningPlan?: string;
-  /** A plan card's Edit: its Takes off dialog. */
-  onEditPlan?: (plan: ScheduledFlyway) => void;
+  /** A route's Edit schedule… (and a saved route's Schedule…): its Starts
+   * row on Routes › Saved, where a route's schedule is set (SPEC §7.6). */
+  onEditPlan?: (plan: Pick<FlightPlan, "id">) => void;
   /** A plan card's Pause / Resume (true = pause: trigger.paused). */
   onPausePlan?: (plan: ScheduledFlyway, paused: boolean) => void;
   /** A plan card's Skip next (the slot's epoch) / Undo skip (0). */
   onSkipPlan?: (plan: ScheduledFlyway, until: number) => void;
   /** The plan whose Pause / Skip is being saved. */
   planFlagging?: string;
-  /** A plan card's open Schedule… / Change schedule row. */
-  planSched?: { id: string; form: WhenFields; error: string; busy: boolean } | null;
-  /** Open (a plan) or close (null) that row. */
-  onPlanSchedule?: (plan: ScheduledFlyway | null) => void;
-  onPlanForm?: (patch: Partial<WhenFields>) => void;
-  onPlanSave?: () => void;
-  /** "Stop schedule": the trigger keeps no time (it starts nothing). */
-  onPlanStop?: () => void;
-  /** The server's reading of the plan row's schedule. */
-  planPreview?: CronPreview | null;
   /** A plan card's folder row (Run now with no repository). */
   planFolder?: { id: string; path: string; keep: boolean } | null;
   /** Change it (a patch) or close it (null). */
@@ -533,738 +519,13 @@ interface ViewProps {
   onDeletePlan?: (plan: ScheduledFlyway) => void;
 }
 
-/** Markup only: everything it shows comes in as props. */
-export function TemplatesDialogView(p: ViewProps) {
-  const { templates, ui, form, busy, loaded } = p;
-  const runs = p.runs || { runs: {}, runs_here: true, runs_on: "" };
-  const loadError = p.loadError || "";
-  // The editor's folder browser takes Escape first (it puts the folder back).
-  const escapeRef = useRef<(() => boolean) | null>(null);
-  // Leaving an editor with changes asks first (Edit on another card, + New,
-  // Delete, Escape, Close) rather than dropping what was typed.
-  const discardRow = ui.discarding ? (
-    <div className="tpl-confirm tpl-discard" role="alert">
-      <span>Discard changes{ui.editing ? ` to “${ui.editing}”` : ""}?</span>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.dispatch({ t: "keep-editing" })}>
-        Keep editing
-      </button>
-      <button type="button" className="btn btn-ghost btn-sm btn-broken tpl-del" onClick={p.onDiscard}>
-        Discard
-      </button>
-    </div>
-  ) : null;
-  const editor = (
-    <TemplateEditor
-      form={form}
-      onForm={p.onForm}
-      error={ui.error}
-      busy={busy}
-      onSave={p.onSave}
-      onCancel={() => p.dispatch({ t: "cancel" })}
-      agents={p.agents}
-      scheduleFocus={ui.editing !== null && p.scheduleFocus === true}
-      tz={p.tz}
-      cronPreview={p.cronPreview}
-      runs={p.runs}
-      folderSuggestions={p.folderSuggestions}
-      homePath={p.homePath}
-      escapeRef={escapeRef}
-      installed={p.installed}
-      githubConnected={p.githubConnected}
-      errorReason={ui.reason}
-      focusFolder={ui.focus === "folder"}
-    />
-  );
-  const scheduleEditor = (t: Template) => (
-    <ScheduleEditor
-      form={form}
-      onForm={p.onForm}
-      error={ui.error}
-      busy={busy}
-      onSave={p.onSave}
-      onCancel={() => p.dispatch({ t: "cancel" })}
-      onStop={hasSchedule(t) ? p.onStopSchedule : undefined}
-      onEdit={() => p.dispatch({ t: "edit", name: t.name })}
-      tz={p.tz}
-      cronPreview={p.cronPreview}
-      runs={p.runs}
-    />
-  );
-
-  const now = p.now || new Date();
-  const infoFor = (t: Template): TemplateRunInfo => runs.runs[t.name.trim().toLowerCase()] || {};
-
-  /** A run's session: a link that closes Schedule and focuses it, or the
-   * name + "(closed)" once it's gone (plain text when nobody knows). */
-  const sessionRef = (title: string): ReactNode => {
-    const live = p.liveSessions;
-    if (!live) return title;
-    if (!live.has(title))
-      return (
-        <span className="tpl-session-gone">
-          {title} <span className="muted">(closed)</span>
-        </span>
-      );
-    return (
-      <button
-        type="button"
-        className="linklike tpl-session-link"
-        title={"Show “" + title + "”"}
-        onClick={() => p.onOpenSession?.(title)}
-      >
-        {title}
-      </button>
-    );
-  };
-
-  /** historyLine, with its session as a link. */
-  const historyRow = (h: TemplateRunEntry): ReactNode => {
-    const line = historyLine(h, now);
-    if (!h.session || h.skipped || failedRow(h)) return line;
-    const at = line.indexOf(" → " + h.session);
-    if (at < 0) return line;
-    return (
-      <>
-        {line.slice(0, at)} → {sessionRef(h.session)}
-        {line.slice(at + 3 + h.session.length)}
-      </>
-    );
-  };
-
-  /** Run now / Edit / Delete — every card's own verbs; the schedule's live on
-   * its strip. An unscheduled card adds Schedule…, the way to give it one. */
-  const actions = (t: Template) => (
-    <div className="tpl-actions">
-      <button
-        type="button"
-        className="btn btn-primary btn-sm tpl-run"
-        data-tour="schedule-run"
-        disabled={!!runProblem(t) || !!p.running}
-        title={runProblem(t) ? "Run now needs a folder" : "Run now — starts a new session from this template"}
-        onClick={() => p.onRun?.(t.name)}
-      >
-        {p.running === t.name ? "Starting…" : <><Icon name="play" size={12} /> Run now</>}
-      </button>
-      {!hasSchedule(t) && (
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm tpl-sched"
-          title="Start it by itself — every day, weekdays, once or on a cron"
-          onClick={() => p.dispatch({ t: "schedule", name: t.name })}
-        >
-          Schedule…
-        </button>
-      )}
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => p.dispatch({ t: "edit", name: t.name })}>
-        Edit
-      </button>
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm btn-broken tpl-del"
-        onClick={() => p.dispatch({ t: "ask-delete", name: t.name })}
-        disabled={busy}
-      >
-        Delete
-      </button>
-    </div>
-  );
-
-  /** The schedule strip of a scheduled card — a template's, or a saved
-   * stop's read as one (planAsTemplate): cadence, when next, and its three
-   * switches — Change schedule, Skip next / Undo skip, Pause / Resume. */
-  type StripActs = { flagging: boolean; onChange(): void; onSkip(until: number): void; onPause(paused: boolean): void };
-  const templateActs = (t: Template): StripActs => ({
-    flagging: p.flagging === t.name,
-    onChange: () => p.dispatch({ t: "schedule", name: t.name }),
-    onSkip: (until) => p.onSkip?.(t.name, until),
-    onPause: (paused) => p.onPause?.(t.name, paused),
-  });
-  const strip = (t: Template, info: TemplateRunInfo, st: TemplateRunsStatus = runs, acts: StripActs = templateActs(t)) => {
-    const paused = !!(t.schedule?.paused || info.paused);
-    const next = nextLine(t, info, st, now);
-    const skipping = !paused && info.skipping_at ? info.skipping_at : 0;
-    const flagging = acts.flagging;
-    return (
-      <div className={"sch-strip" + (paused ? " is-paused" : "")}>
-        <div className="sch-when">
-          {/* THE schedule line (New's chip and Intake say the same), then how
-              far off the next run is. */}
-          {paused ? (
-            <>
-              <span className="sch-cadence">{cadenceText(t, info, st)}</span>
-              <span className="sch-next sch-paused-chip">Paused</span>
-            </>
-          ) : (
-            <>
-              <span className="sch-cadence">{templateScheduleLine(t, st, now)}</span>
-              {next && <span className="sch-next">{next}</span>}
-            </>
-          )}
-        </div>
-        <div className="sch-switches">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm sch-sw tpl-sched"
-            title="Change when it runs, or stop its schedule — just the schedule"
-            onClick={acts.onChange}
-          >
-            Change schedule
-          </button>
-          {!paused &&
-            (skipping ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm sch-sw sch-skip"
-                disabled={flagging}
-                onClick={() => acts.onSkip(0)}
-              >
-                Undo skip
-              </button>
-            ) : (
-              info.next_at && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm sch-sw sch-skip"
-                  disabled={flagging}
-                  title={"Let " + whenLabel(info.next_at, now) + " pass without a session — the one after runs as usual"}
-                  onClick={() => acts.onSkip(Number(info.next_at))}
-                >
-                  Skip next
-                </button>
-              )
-            ))}
-          {/* A spent one-off has nothing left to pause: Change schedule is
-              the way to run it again. */}
-          {(paused || !info.once_done) && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm sch-sw sch-pause"
-              disabled={flagging}
-              title={paused ? "Start running on its schedule again" : "Keep the schedule, start nothing until you resume"}
-              onClick={() => acts.onPause(!paused)}
-            >
-              {paused ? "Resume" : "Pause"}
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  /** What happened last, and the fold with the rest. */
-  const outcome = (info: TemplateRunInfo) => {
-    const last = lastLine(info, now);
-    const session = info.last_session || "";
-    // How the last run went (it failed, didn't start, is running, succeeded)
-    // and any due time that passed with no run — backend core/unattended.
-    const health = healthLines(info.health, now);
-    return (
-      <>
-        {health.map((h, i) => (
-          <div key={i} className={"tpl-health tpl-health-" + h.tone + (h.tone === "failed" ? " error" : h.tone === "muted" ? " muted" : "")}>
-            {h.text}
-          </div>
-        ))}
-        {healthTellsLast(info.health) ? (
-          last && session && (
-            <div className="tpl-runs">
-              Its session: {sessionRef(session)}
-            </div>
-          )
-        ) : lastRunFailed(info) ? (
-          <div className="tpl-run-error error">Last run failed: {info.last_error}</div>
-        ) : info.last_skip ? (
-          <div className="tpl-run-skip muted">
-            Skipped {whenLabel(info.last_skip_at, now)}: {info.last_skip}
-          </div>
-        ) : (
-          last && (
-            <div className="tpl-runs">
-              {session && last.endsWith(" → " + session) ? (
-                <>
-                  {last.slice(0, last.length - session.length)}
-                  {sessionRef(session)}
-                </>
-              ) : (
-                last
-              )}
-            </div>
-          )
-        )}
-        {info.history && info.history.length > 0 && (
-          <details className="tpl-history">
-            <summary>Recent runs ({info.history.length})</summary>
-            <ul>
-              {info.history.map((h, i) => (
-                <li key={i} className={failedRow(h) ? "error" : h.skipped ? "muted" : ""}>
-                  {historyRow(h)}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </>
-    );
-  };
-
-  const card = (t: Template) => {
-    if (ui.editing === t.name && !ui.scheduleOnly)
-      return (
-        <div key={t.name} className="tpl-card tpl-card-editing" data-name={t.name}>
-          {discardRow}
-          {editor}
-        </div>
-      );
-    const schedOpen = ui.editing === t.name && !!ui.scheduleOnly;
-    const info = infoFor(t);
-    const scheduled = hasSchedule(t);
-    const paused = scheduled && !!(t.schedule?.paused || info.paused);
-    return (
-      <div
-        key={t.name}
-        className={
-          "tpl-card" +
-          (scheduled ? " is-scheduled" : "") +
-          (paused ? " is-paused" : "") +
-          (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : "")
-        }
-        data-name={t.name}
-      >
-        <div className="tpl-card-top">
-          <div className="tpl-card-text">
-            <div className="tpl-name">{t.name}</div>
-            <div className="tpl-meta" title={t.repo_path || undefined}>
-              {templateMeta(t)}
-            </div>
-          </div>
-          {actions(t)}
-        </div>
-        {schedOpen ? (
-          <div className="tpl-sched-row">
-            {discardRow}
-            {scheduleEditor(t)}
-          </div>
-        ) : (
-          scheduled && strip(t, info)
-        )}
-        {outcome(info)}
-        {p.jobUsage && (scheduled || !!p.jobUsage[jobKey("template", t.name)]?.runs) && (
-          <JobUsageLine summary={p.jobUsage[jobKey("template", t.name)]} now={now} />
-        )}
-        {t.prompt && <div className="tpl-prompt">{t.prompt}</div>}
-        {runProblem(t) && (
-          /* Said on the card, not only in a hover title: a disabled button
-             that won't say why is furniture. */
-          <div className="tpl-needs">
-            Run now and schedules need a folder.{" "}
-            <button
-              type="button"
-              className="linklike"
-              onClick={() => p.dispatch({ t: "edit", name: t.name, focus: "folder" })}
-            >
-              Add one
-            </button>
-          </div>
-        )}
-        {ui.confirming === t.name && (
-          <div className="tpl-confirm" role="group" aria-live="polite">
-            <span>
-              Delete “{t.name}”?{p.otherDevices ? " This also removes it from your other linked devices." : ""}
-            </span>
-            {/* Focus lands on the harmless answer, as on every other
-                question: Enter never deletes. Cancel, then Delete at the right. */}
-            <button type="button" className="btn btn-secondary btn-sm tpl-confirm-no" autoFocus onClick={() => p.dispatch({ t: "cancel" })}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-sm tpl-confirm-yes"
-              disabled={busy}
-              onClick={() => p.onDelete(t.name)}
-            >
-              {busy ? "Deleting…" : "Delete"}
-            </button>
-          </div>
-        )}
-        {ui.confirming === t.name && ui.error && (
-          <p className="error" aria-live="polite">
-            {ui.error}
-          </p>
-        )}
-      </div>
-    );
-  };
-
-  /** A plan card's folder row: Run now on a saved chain with no repository
-   * asks where, in the card — the folder picker (Browse…), the most recent
-   * repo already filled in, and "Keep it for its scheduled runs" (its
-   * schedule can't start without one either). Never a dead-end error. */
-  const folderRow = (f: ScheduledFlyway) => {
-    const pf = p.planFolder;
-    if (!pf || pf.id !== f.id) return null;
-    const running = p.runningPlan === f.id;
-    return (
-      <div className="tpl-sched-row sch-plan-folder">
-        <form
-          className="tpl-editor tpl-sched-editor"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (pf.path.trim()) p.onRunPlanIn?.(f, pf.path.trim(), pf.keep);
-          }}
-        >
-          <label className="sch-plan-folder-label" htmlFor={"sch-plan-folder-" + f.id}>
-            Which folder should it start in?
-          </label>
-          <PathField
-            id={"sch-plan-folder-" + f.id}
-            value={pf.path}
-            placeholder="A folder — usually a git repository"
-            pickerTitle={"The folder “" + f.name + "” starts its session in"}
-            onChange={(v) => p.onPlanFolder?.({ path: v })}
-          />
-          <label className="check sch-plan-keep">
-            <input type="checkbox" checked={pf.keep} onChange={(e) => p.onPlanFolder?.({ keep: e.target.checked })} />
-            Keep it for its scheduled runs too
-          </label>
-          <div className="tpl-row-actions">
-            <p className="error" aria-live="polite" />
-            <button type="button" className="btn btn-secondary" onClick={() => p.onPlanFolder?.(null)}>
-              Cancel
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={!pf.path.trim() || running}>
-              {running ? "Starting…" : <><Icon name="play" size={12} /> Run now</>}
-            </button>
-          </div>
-        </form>
-      </div>
-    );
-  };
-
-  /** A saved chain that starts on a timer, as a template card: what it is,
-   * when it runs, how its last run went — and a template card's verbs. */
-  const planCard = (f: ScheduledFlyway) => {
-    const { t, info, status: st } = planAsTemplate(f);
-    const scheduled = hasSchedule(t);
-    const paused = scheduled && !!(t.schedule?.paused || info.paused);
-    const stops = "Saved route · " + f.steps.length + (f.steps.length === 1 ? " stop" : " stops");
-    const schedOpen = p.planSched?.id === f.id;
-    const folderOpen = p.planFolder?.id === f.id;
-    const noFolder = !(f.session?.repo_path || "").trim();
-    const delAsk = p.planDelete?.id === f.id ? p.planDelete : null;
-    return (
-      <div
-        key={"plan:" + f.id}
-        className={
-          "tpl-card sch-flyway" +
-          (scheduled ? " is-scheduled" : "") +
-          (paused ? " is-paused" : "") +
-          (!paused && (lastRunFailed(info) || healthFailing(info.health)) ? " is-failing" : "")
-        }
-        data-plan={f.id}
-      >
-        <div className="tpl-card-top">
-          <div className="tpl-card-text">
-            <div className="tpl-name">
-              {f.name}
-            </div>
-            <div className="tpl-meta" title={f.session?.repo_path || undefined}>
-              {[stops, f.session?.repo_path ? leafName(f.session.repo_path) : "", f.session?.program || ""].filter(Boolean).join(" · ")}
-            </div>
-          </div>
-          <div className="tpl-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm tpl-run sch-plan-run"
-              disabled={!!p.runningPlan}
-              title={
-                noFolder
-                  ? "Run now — pick the folder its new session starts in"
-                  : "Run now — starts a new session and runs these stops in it"
-              }
-              onClick={() => p.onRunPlan?.(f)}
-            >
-              {p.runningPlan === f.id ? "Starting…" : <><Icon name="play" size={12} /> Run now</>}
-            </button>
-            {!scheduled && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm tpl-sched"
-                title="Start it by itself — every day, weekdays, once or on a cron"
-                onClick={() => p.onPlanSchedule?.(f)}
-              >
-                Schedule…
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm sch-plan-edit"
-              title="Edit — when it runs, and the repository, agent and model its sessions start in"
-              onClick={() => p.onEditPlan?.(f)}
-            >
-              Edit
-            </button>
-            {/* A built-in can't go (the server resets it instead): Pause or
-                Change schedule → Stop schedule is how it stops starting. */}
-            {!f.builtin && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm btn-broken tpl-del sch-plan-del"
-                title="Delete this saved route — its schedule goes with it"
-                disabled={!!delAsk?.busy}
-                onClick={() => p.onAskDeletePlan?.(f)}
-              >
-                Delete
-              </button>
-            )}
-          </div>
-        </div>
-        {schedOpen && p.planSched ? (
-          <div className="tpl-sched-row">
-            <ScheduleEditor
-              form={p.planSched.form}
-              onForm={(patch) => p.onPlanForm?.(patch)}
-              error={p.planSched.error}
-              busy={p.planSched.busy}
-              onSave={() => p.onPlanSave?.()}
-              onCancel={() => p.onPlanSchedule?.(null)}
-              onStop={scheduled ? p.onPlanStop : undefined}
-              tz={info.tz || st.tz || p.tz}
-              cronPreview={p.planPreview}
-              runs={st}
-            />
-          </div>
-        ) : (
-          scheduled &&
-          strip(t, info, st, {
-            flagging: p.planFlagging === f.id,
-            onChange: () => p.onPlanSchedule?.(f),
-            onSkip: (until) => p.onSkipPlan?.(f, until),
-            onPause: (paused) => p.onPausePlan?.(f, paused),
-          })
-        )}
-        {folderRow(f)}
-        {outcome(info)}
-        {p.jobUsage && <JobUsageLine summary={p.jobUsage[jobKey("route", f.id)]} now={now} />}
-        {noFolder && !folderOpen && (
-          <div className="tpl-needs">
-            Run now and schedules need a folder.{" "}
-            <button type="button" className="linklike" onClick={() => p.onRunPlan?.(f)}>
-              Pick one
-            </button>
-          </div>
-        )}
-        {delAsk && (
-          <div className="tpl-confirm" role="group" aria-live="polite">
-            <span>Delete “{f.name}”? Its schedule goes with it.</span>
-            {/* Focus on the harmless answer: Enter never deletes. */}
-            <button type="button" className="btn btn-secondary btn-sm tpl-confirm-no" autoFocus onClick={() => p.onAskDeletePlan?.(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-sm tpl-confirm-yes"
-              disabled={delAsk.busy}
-              onClick={() => p.onDeletePlan?.(f)}
-            >
-              {delAsk.busy ? "Deleting…" : "Delete"}
-            </button>
-          </div>
-        )}
-        {delAsk?.error && (
-          <p className="error" aria-live="polite">
-            {delAsk.error}
-          </p>
-        )}
-      </div>
-    );
-  };
-  const planList = scheduledFlyways(p.flyways);
-  const unscheduledPlans = planList.filter((f) => !f.trigger.schedule);
-
-  const entries = scheduleEntries(templates, runs, p.flyways);
-  const saved = templates.filter((t) => !hasSchedule(t));
-  const up = nextAcross(templates, runs, p.flyways);
-  const elsewhere = !runs.runs_here && !!runs.runs_on;
-  // Nothing to list yet: the invitation to make a template leads. Once the
-  // list has anything (a template, or a saved route on or off a schedule),
-  // the hero goes and "+ New template" takes the head's primary slot.
-  const empty = loaded && templates.length === 0 && planList.length === 0 && ui.editing !== "";
-  const entry = (e: ScheduleEntry) => (e.kind === "template" ? card(e.t) : planCard(e.f));
-
-  const onEscape = () => {
-    if (ui.discarding) {
-      p.dispatch({ t: "keep-editing" });
-      return true;
-    }
-    if (ui.editing !== null && escapeRef.current?.()) return true;
-    if (ui.editing === null && !ui.confirming) return false;
-    p.dispatch(ui.editing !== null ? { t: "dismiss" } : { t: "cancel" });
-    return true;
-  };
-  const body = (
-      <div
-        id="templates-card"
-        role={p.embedded ? undefined : "dialog"}
-        aria-modal={p.embedded ? undefined : "true"}
-        aria-labelledby={p.embedded ? undefined : "templates-title"}
-      >
-        {/* The dialog frame's title row (Modal.tsx DialogHead), as in New,
-            Incoming work, To-do and Settings: title, "?", then the primary action
-            and Close at the far right. */}
-        <DialogHead
-          title={p.embedded ? null : "Schedule"}
-          titleId="templates-title"
-          help={<TourButton tour="schedule" />}
-          meta={p.embedded ? <span className="tpl-head-title muted">Templates</span> : undefined}
-          actions={
-            ui.editing !== "" &&
-            !empty && (
-              <button
-                className="btn btn-secondary"
-                type="button"
-                id="templates-new"
-                data-tour="schedule-new"
-                onClick={() => p.dispatch({ t: "new" })}
-              >
-                + New template
-              </button>
-            )
-          }
-          onClose={p.embedded ? undefined : p.onClose}
-          closeId="templates-close"
-        />
-        {!empty && (
-          <p className="tpl-intro muted">
-            Everything here starts a <strong>new</strong> session by itself on a timer — or right now, with Run now.
-            <span className="tpl-intro-aside">To send text to a session that's already running, use Prompts.</span>
-          </p>
-        )}
-        <div className="tpl-list" id="templates-list">
-          {ui.editing === "" && (
-            <div className="tpl-card tpl-card-editing tpl-card-new">
-              {discardRow}
-              {editor}
-            </div>
-          )}
-          {loadError && (
-            <p className="error tpl-load-error" role="alert">
-              Couldn't load templates. {loadError}
-              {p.onRetryLoad && (
-                <>
-                  {" "}
-                  <button type="button" className="linklike" id="templates-retry" onClick={p.onRetryLoad}>
-                    Retry
-                  </button>
-                </>
-              )}
-            </p>
-          )}
-          {!loaded && !loadError && templates.length === 0 && <p className="tpl-empty muted">Loading templates…</p>}
-          {empty && (
-            <div className="sch-empty" id="schedule-empty">
-              <div className="sch-empty-mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <circle cx="12" cy="13" r="8" />
-                  <path d="M12 9v4l2.5 2.5M9 2.5h6" />
-                </svg>
-              </div>
-              <p>Save a session as a template once, then start it with one click — or every night by itself.</p>
-              <button
-                type="button"
-                id="schedule-empty-create"
-                className="btn btn-primary tpl-run"
-                data-tour="schedule-new"
-                onClick={() => p.dispatch({ t: "new" })}
-              >
-                Create a template
-              </button>
-            </div>
-          )}
-          {(templates.length > 0 || planList.length > 0) && (
-            <>
-              {(up || elsewhere) && (
-                <div className="sch-next-up" id="schedule-next">
-                  {elsewhere ? (
-                    <>
-                      Schedules start on <strong>{runs.runs_on}</strong> — the computer that runs schedules.
-                    </>
-                  ) : (
-                    up && (
-                      <>
-                        <span className="sch-next-label">Next</span>
-                        <strong>{up.name}</strong>
-                        <span>{inLabel(up.at, now)}</span>
-                        <span className="muted">— {whenLabel(up.at, now)}</span>
-                      </>
-                    )
-                  )}
-                </div>
-              )}
-              {/* ONE list of what starts by itself on a timer: templates and
-                  saved chains on a schedule, side by side, the same verbs. */}
-              {(entries.length > 0 || templates.length > 0) && (
-                <section className="sch-section" id="schedule-scheduled" aria-labelledby="schedule-scheduled-h">
-                  <h3 id="schedule-scheduled-h">
-                    Scheduled{entries.length > 0 && <span className="sch-count">{entries.length}</span>}
-                  </h3>
-                  {entries.length ? (
-                    entries.map(entry)
-                  ) : (
-                    <p className="sch-none muted">
-                      Nothing runs by itself yet — <strong>Schedule…</strong> on a card below starts it every day,
-                      weekday, once or on any cron.
-                    </p>
-                  )}
-                </section>
-              )}
-              {saved.length + unscheduledPlans.length > 0 && (
-                <section className="sch-section" id="schedule-saved" aria-labelledby="schedule-saved-h">
-                  <h3 id="schedule-saved-h">
-                    Not scheduled<span className="sch-count">{saved.length + unscheduledPlans.length}</span>
-                    <span className="sch-section-hint">Run now, or add a schedule</span>
-                  </h3>
-                  {saved.map(card)}
-                  {unscheduledPlans.map(planCard)}
-                </section>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-  );
-  // Embedded, the host is the Modal: it asks this view about Escape and
-  // about leaving with unsaved edits (embedGuard).
-  if (p.embedded) {
-    embeddedGuard.current = { escape: onEscape, dirty: () => !!p.dirty };
-    return body;
-  }
-  return (
-    <Modal
-      id="templates-dialog"
-      // The top-bar dialogs' shared fixed top edge (Modal.css): opening the
-      // editor grows the card down instead of re-centring it.
-      className="top-dialog"
-      onClose={p.onClose}
-      // A press outside never throws away a half-edited template.
-      closeOnBackdrop={!p.dirty}
-      // Escape withdraws an open editor or delete question first; on "Discard
-      // changes?" it keeps editing.
-      onEscape={onEscape}
-    >
-      {body}
-    </Modal>
-  );
-}
-
-/** `embedded`: drawn inside another surface — its deep link ("new",
- * "schedule:<name>", …) comes in as `target` rather than from the store.
- * Nothing embeds it today; the top bar's Schedule opens it standalone. */
-export function TemplatesDialog({ embedded = false, target: embeddedTarget = null }: { embedded?: boolean; target?: string | null } = {}) {
-  const storeOpen = useUi((s) => s.openDialog === "schedule");
-  const open = embedded || storeOpen;
-  useAutoTour("schedule", open);
-  const storeTarget = useUi((s) => s.dialogTarget);
-  const target = embedded ? embeddedTarget : storeTarget;
+/** The state of Incoming › Scheduled and what its controls do: the saved
+ * setups and the saved routes on a timer, the editor or row that is open,
+ * and every verb (Run now, Edit, Edit schedule…, Skip next, Pause, Delete).
+ * `target` is the deep link it opened on (lib/templates readTemplatesTarget:
+ * "new", "schedule", "schedule:<name>", "new|…"); a new target reopens it
+ * there. Mounted only while the tab is on screen. */
+export function useSchedule(target: string | null): ScheduleViewProps {
   const closeDialog = useUi((s) => s.closeDialog);
   const [templates, setList] = useState<Template[]>(() => templatesNow());
   const [loaded, setLoaded] = useState(false);
@@ -1303,16 +564,12 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
   const [flagging, setFlagging] = useState("");
   // Saved chains on a schedule (the plans with a schedule trigger) are cards
   // in the same list.
-  const flyways = useFlightPlans(open).data as ScheduledFlyway[] | null | undefined;
+  const flyways = useFlightPlans().data as ScheduledFlyway[] | null | undefined;
   const [runningPlan, setRunningPlan] = useState("");
   const [planFlagging, setPlanFlagging] = useState("");
-  const [planSched, setPlanSched] = useState<{ id: string; form: WhenFields; error: string; busy: boolean } | null>(null);
-  const [planPreview, setPlanPreview] = useState<CronPreview | null>(null);
   const [planFolder, setPlanFolder] = useState<{ id: string; path: string; keep: boolean } | null>(null);
   const [planDelete, setPlanDelete] = useState<{ id: string; busy: boolean; error: string } | null>(null);
   const planFolderSeeded = useRef(false);
-  // A plan card's Edit: its Takes off dialog, over Schedule.
-  const [takeoff, setTakeoff] = useState<ScheduledFlyway | null>(null);
   const [agents, setAgents] = useState<string[]>([]);
   const [installed, setInstalled] = useState<InstalledMap | null>(null);
   const [otherDevices, setOtherDevices] = useState(false);
@@ -1325,22 +582,21 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
   const suggestAsked = useRef(false);
   const { data: config } = useConfig();
   const { data: instances } = useInstances();
-  const github = useGithubConnected(open && ui.editing !== null && fastTrackNeedsGitHub(form.autopilot));
+  const github = useGithubConnected(ui.editing !== null && fastTrackNeedsGitHub(form.autopilot));
   const liveSessions = instances ? new Set(instances.map((i) => i.title)) : undefined;
 
   // The editor's folder chips — the New form's Recent / Home line. Asked
   // once per opening, and only when an editor opens: the endpoint walks the
   // disk, which a glance at the list should not pay for.
-  const editorOpen = open && (ui.editing !== null || !!planFolder);
+  const editorOpen = ui.editing !== null || !!planFolder;
   useEffect(() => {
-    if (!open) suggestAsked.current = false;
     if (!editorOpen || suggestAsked.current) return;
     suggestAsked.current = true;
     api<{ suggestions?: RepoSuggestion[] }>("/api/repos/suggest")
       .then((d) => setFolderSuggestions(d.suggestions || []))
       // Chips are sugar: the field and Browse… work without them.
       .catch(() => setFolderSuggestions([]));
-  }, [open, editorOpen]);
+  }, [editorOpen]);
 
   // A NEW template starts on the most recent repo (the "Use: 📦 repo" chip),
   // once per opening: a template with a folder can run, and clearing the
@@ -1372,47 +628,20 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     if (path) setPlanFolder((pf) => (pf && !pf.path ? { ...pf, path } : pf));
   }, [planFolder, folderSuggestions]);
 
-  // A plan row's schedule, previewed by the server as it is typed — the
-  // template editor's rule (debounced; a stale answer never lands).
-  const planCron = planSched
-    ? (planSched.form.days === "cron"
-        ? planSched.form.cron
-        : planSched.form.days === "once"
-          ? onceOf(planSched.form.date, planSched.form.at)
-          : cronOf(planSched.form.at, planSched.form.days)
-      ).trim()
-    : "";
-  useEffect(() => {
-    if (!open || !planCron) {
-      setPlanPreview(null);
-      return;
-    }
-    let live = true;
-    const timer = setTimeout(() => {
-      cronPreview(planCron)
-        .then((pv) => live && setPlanPreview(pv))
-        .catch(() => live && setPlanPreview(null));
-    }, 300);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [open, planCron]);
-
   // Delete says "your other linked devices" only when there are some.
   useEffect(() => {
-    if (!open || !ui.confirming || fleetAsked.current) return;
+    if (!ui.confirming || fleetAsked.current) return;
     fleetAsked.current = true;
     api<FleetStatus>("/api/fleet")
       .then((f) => setOtherDevices(!!f?.in_fleet && (f.members || []).some((m) => !m.self)))
       .catch(() => setOtherDevices(false));
-  }, [open, ui.confirming]);
+  }, [ui.confirming]);
 
   // What the schedule means, asked of the server as it is typed (debounced;
   // a stale answer never overwrites a newer one) — in EVERY mode: days +
   // time asks as its cron ("30 7 * * 1-5"), so Every day and Weekdays show
   // their next runs too, and Once asks as its minute ("2026-10-28T21:00").
-  const wantsPreview = open && ui.editing !== null && (form.scheduled || !!ui.scheduleOnly);
+  const wantsPreview = ui.editing !== null && (form.scheduled || !!ui.scheduleOnly);
   const cronText = (
     form.days === "cron" ? form.cron : form.days === "once" ? onceOf(form.date, form.at) : cronOf(form.at, form.days)
   ).trim();
@@ -1437,18 +666,15 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     };
   }, [wantsPreview, cronText]);
 
-  // The list from the server on every open, and again whenever anything
+  // The list from the server on every opening, and again whenever anything
   // (this dialog, the New dialog's "Save prompt", a sync pull) changes it.
   useEffect(() => {
-    if (!open) return;
     dispatch({ t: "cancel" });
-    setPlanSched(null);
     setPlanFolder(null);
-    setTakeoff(null);
     // The palette's "Schedule a session…" opens straight onto a NEW template's
     // editor with its schedule already switched on; a template chip's ⏰ in
     // New opens that template's.
-    const want = readTemplatesTarget(embedded ? embeddedTarget : useUi.getState().dialogTarget).schedule;
+    const want = readTemplatesTarget(target).schedule;
     if (want !== null) {
       setScheduleFocus(true);
       dispatch(want ? { t: "schedule", name: want } : { t: "new" });
@@ -1484,7 +710,7 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
       loadSeq.current++;
       document.removeEventListener(TEMPLATES_CHANGED, reload);
     };
-  }, [open, embedded ? embeddedTarget : null]);
+  }, [target]);
 
   // Opening an editor seeds the form from the card it is for.
   useEffect(() => {
@@ -1513,19 +739,7 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.editing, templates]);
 
-  if (!open) return null;
-
   const dirty = ui.editing !== null && formDirty(form, seed);
-
-  const close = () => {
-    closeDialog();
-    // Came from the New dialog: hand the person back to it AS THEY LEFT IT
-    // (newSessionResume), with the list they just edited reloaded.
-    if (readTemplatesTarget(target).fromNew) {
-      newSessionResume.keep = true;
-      useUi.getState().openDialogFor("new-session");
-    }
-  };
 
   /** Stop schedule's Undo: the template as it was, schedule and all. */
   const undoStop = async (before: Template) => {
@@ -1661,7 +875,6 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     try {
       await deletePlan(f.id);
       setPlanDelete(null);
-      if (planSched?.id === f.id) setPlanSched(null);
       if (planFolder?.id === f.id) setPlanFolder(null);
       toast(`Deleted “${f.name}”`);
     } catch (err) {
@@ -1676,7 +889,6 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     if (runningPlan) return;
     const repo = (path || f.session?.repo_path || "").trim();
     if (!repo) {
-      setPlanSched(null);
       setPlanFolder({ id: f.id, path: defaultFolder(folderSuggestions), keep: true });
       return;
     }
@@ -1694,147 +906,96 @@ export function TemplatesDialog({ embedded = false, target: embeddedTarget = nul
     }
   };
 
-  const savePlanSchedule = async (stop = false) => {
-    if (!planSched) return;
-    const f = (flyways || []).find((x) => x.id === planSched.id);
-    if (!f) return setPlanSched(null);
-    const next = stop ? { ...barePlan(f), trigger: { ...f.trigger, schedule: null } } : planWithWhen(barePlan(f), planSched.form);
-    if (!next) {
-      setPlanSched({ ...planSched, error: "Pick a time (24-hour, like 21:00), a date, or a cron expression" });
-      return;
-    }
-    setPlanSched({ ...planSched, busy: true, error: "" });
-    try {
-      await savePlan(next);
-      setPlanSched(null);
-      if (stop) {
-        const before = barePlan(f);
-        toast(`Stopped the schedule of “${f.name}” — nothing starts on its own`, {
-          action: { label: "Undo", onClick: () => void putPlan(f, () => before, `“${f.name}” runs on its schedule again`) },
-        });
-      } else toast(`Saved the schedule of “${f.name}”`);
-    } catch (err) {
-      setPlanSched((ps) => (ps ? { ...ps, busy: false, error: errMsg(err) } : ps));
-    }
+  return {
+    templates,
+    flagging,
+    onPause: (name, paused) =>
+      void flag(name, { paused }, paused ? `Paused “${name}” — it starts nothing until you resume it` : `Resumed “${name}”`)
+    ,
+    onSkip: (name, until) =>
+      void flag(
+        name,
+        { skip_until: until },
+        until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`
+      )
+    ,
+    runs,
+    jobUsage,
+    running,
+    cronPreview: preview,
+    onRun: (name) => void run(name),
+    ui,
+    form,
+    busy,
+    loaded,
+    loadError,
+    onRetryLoad: loadList,
+    onForm: (patch) => setForm((f) => ({ ...f, ...patch })),
+    dispatch: (a) => {
+      if (needsDiscard(ui, a, dirty)) {
+        dispatch({ t: "ask-discard", then: a });
+        return;
+      }
+      if (a.t !== "keep-editing") setScheduleFocus(a.t === "schedule");
+      // A template's editor or row and a plan's row are never open at once.
+      if (a.t === "new" || a.t === "edit" || a.t === "schedule") setPlanFolder(null);
+      if (a.t === "new" || a.t === "edit" || a.t === "schedule" || a.t === "ask-delete") setPlanDelete(null);
+      dispatch(a);
+    },
+    dirty,
+    onDiscard: () => {
+      const then = ui.discarding?.then;
+      if (!then) return;
+      dispatch({ t: "cancel" });
+      if (then === "close") return;
+      setScheduleFocus(then.t === "schedule");
+      dispatch(then);
+    },
+    agents,
+    folderSuggestions,
+    homePath: config?.home || "",
+    scheduleFocus,
+    tz: Object.values(runs.runs || {}).map((r) => r.tz).find(Boolean) || runs.tz || localZone(),
+    onSave: () => void save(),
+    onStopSchedule: () => void save({ ...form, scheduled: false }, true),
+    onDelete: (name) => void del(name),
+    installed,
+    githubConnected: github.data ?? null,
+    liveSessions,
+    onOpenSession: (title) => {
+      closeDialog();
+      selectSession(title);
+    },
+    otherDevices,
+    flyways,
+    runningPlan,
+    onRunPlan: (f) => void runPlan(f),
+    onRunPlanIn: (f, path, keep) => void runPlan(f, path, keep),
+    planFolder,
+    onPlanFolder: (patch) => setPlanFolder((pf) => (patch && pf ? { ...pf, ...patch } : null)),
+    onEditPlan: (f) => editRouteStarts(f.id),
+    planFlagging,
+    onPausePlan: (f, paused) =>
+      void flagPlan(
+        f,
+        (b) => ({ ...b, trigger: { ...b.trigger, paused } }),
+        paused ? `Paused “${f.name}” — it starts nothing until you resume it` : `Resumed “${f.name}”`
+      )
+    ,
+    onSkipPlan: (f, until) =>
+      void flagPlan(
+        f,
+        (b) => planWithSkip(b, until),
+        until ? `“${f.name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${f.name}” runs next time as usual`
+      )
+    ,
+    planDelete,
+    onAskDeletePlan: (f) => {
+      if (!f) return setPlanDelete(null);
+      // One question at a time: a template's confirm or a clean editor steps aside.
+      if (!dirty) dispatch({ t: "cancel" });
+      setPlanDelete({ id: f.id, busy: false, error: "" });
+    },
+    onDeletePlan: (f) => void removePlan(f),
   };
-
-  return (
-    <>
-      <TemplatesDialogView
-        templates={templates}
-        flagging={flagging}
-        onPause={(name, paused) =>
-          void flag(name, { paused }, paused ? `Paused “${name}” — it starts nothing until you resume it` : `Resumed “${name}”`)
-        }
-        onSkip={(name, until) =>
-          void flag(
-            name,
-            { skip_until: until },
-            until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`
-          )
-        }
-        runs={runs}
-        jobUsage={jobUsage}
-        running={running}
-        cronPreview={preview}
-        onRun={(name) => void run(name)}
-        ui={ui}
-        form={form}
-        busy={busy}
-        loaded={loaded}
-        loadError={loadError}
-        onRetryLoad={loadList}
-        onForm={(patch) => setForm((f) => ({ ...f, ...patch }))}
-        dispatch={(a) => {
-          if (needsDiscard(ui, a, dirty)) {
-            dispatch({ t: "ask-discard", then: a });
-            return;
-          }
-          if (a.t !== "keep-editing") setScheduleFocus(a.t === "schedule");
-          // A template's editor or row and a plan's row are never open at once.
-          if (a.t === "new" || a.t === "edit" || a.t === "schedule") {
-            setPlanSched(null);
-            setPlanFolder(null);
-          }
-          if (a.t === "new" || a.t === "edit" || a.t === "schedule" || a.t === "ask-delete") setPlanDelete(null);
-          dispatch(a);
-        }}
-        dirty={dirty}
-        embedded={embedded}
-        onDiscard={() => {
-          const then = ui.discarding?.then;
-          if (!then) return;
-          dispatch({ t: "cancel" });
-          if (then === "close") {
-            close();
-            return;
-          }
-          setScheduleFocus(then.t === "schedule");
-          dispatch(then);
-        }}
-        agents={agents}
-        folderSuggestions={folderSuggestions}
-        homePath={config?.home || ""}
-        scheduleFocus={scheduleFocus}
-        tz={Object.values(runs.runs || {}).map((r) => r.tz).find(Boolean) || runs.tz || localZone()}
-        onSave={() => void save()}
-        onStopSchedule={() => void save({ ...form, scheduled: false }, true)}
-        onDelete={(name) => void del(name)}
-        onClose={() => (dirty ? dispatch({ t: "ask-discard", then: "close" }) : close())}
-        installed={installed}
-        githubConnected={github.data ?? null}
-        liveSessions={liveSessions}
-        onOpenSession={(title) => {
-          closeDialog();
-          selectSession(title);
-        }}
-        otherDevices={otherDevices}
-        flyways={flyways}
-        runningPlan={runningPlan}
-        onRunPlan={(f) => void runPlan(f)}
-        onRunPlanIn={(f, path, keep) => void runPlan(f, path, keep)}
-        planFolder={planFolder}
-        onPlanFolder={(patch) => setPlanFolder((pf) => (patch && pf ? { ...pf, ...patch } : null))}
-        onEditPlan={(f) => setTakeoff(f)}
-        planFlagging={planFlagging}
-        onPausePlan={(f, paused) =>
-          void flagPlan(
-            f,
-            (b) => ({ ...b, trigger: { ...b.trigger, paused } }),
-            paused ? `Paused “${f.name}” — it starts nothing until you resume it` : `Resumed “${f.name}”`
-          )
-        }
-        onSkipPlan={(f, until) =>
-          void flagPlan(
-            f,
-            (b) => planWithSkip(b, until),
-            until ? `“${f.name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${f.name}” runs next time as usual`
-          )
-        }
-        planSched={planSched}
-        planPreview={planPreview}
-        onPlanSchedule={(f) => {
-          if (!f) return setPlanSched(null);
-          // Its row replaces a template's (an unsaved template edit keeps its
-          // place; only a clean one steps aside).
-          if (!dirty) dispatch({ t: "cancel" });
-          setPlanFolder(null);
-          const when = whenFormOf(f.trigger.schedule);
-          setPlanSched({ id: f.id, form: { ...when, seeded: "" }, error: "", busy: false });
-        }}
-        onPlanForm={(patch) => setPlanSched((ps) => (ps ? { ...ps, form: { ...ps.form, ...patch }, error: "" } : ps))}
-        onPlanSave={() => void savePlanSchedule()}
-        onPlanStop={() => void savePlanSchedule(true)}
-        planDelete={planDelete}
-        onAskDeletePlan={(f) => {
-          if (!f) return setPlanDelete(null);
-          // One question at a time: a template's confirm or a clean editor steps aside.
-          if (!dirty) dispatch({ t: "cancel" });
-          setPlanDelete({ id: f.id, busy: false, error: "" });
-        }}
-        onDeletePlan={(f) => void removePlan(f)}
-      />
-      {takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}
-    </>
-  );
 }

@@ -1,71 +1,57 @@
-/** Settings → Accounts: auth profiles — run different sessions as different
- * identities without logging any CLI out.
+/** Settings › Accounts & limits (SPEC §9.4, T-073): your accounts in order,
+ * the room each has, the rules per agent, and where the plan went.
  *
- * Three kinds: `account` (a second login of the CLI itself, isolated in its
- * own config dir — the personal-vs-work Claude case), `api_key` (a vendor key
- * injected at launch), `openrouter` (an OpenRouter key, with Test reporting
- * the key's real spend and the models it can reach — which also turns the
- * model field into a dropdown). The list round-trips masked: a key showing
- * "•••set" stays stored until replaced. */
+ *   a card per agent pool   Claude Code, Codex (accounts/PoolCard.tsx): the
+ *                           accounts in order with their bars, ⋯ actions and
+ *                           the rules inside the card; one account says what
+ *                           happens at its limit and offers a second
+ *   API keys                accounts/ApiKeysCard.tsx: keys instead of logins,
+ *                           and the account new sessions start on
+ *   Where your plan went    accounts/PlanWent.tsx
+ *   the safety line         always visible
+ *
+ * Spending (budgets, resume, model downshift, warm windows) is the next
+ * part of the section (Spending.tsx).
+ *
+ * Reads: the profiles (useAuthProfiles), the pools
+ * (/api/settings/auth-profiles/pools), each account's meters
+ * (/api/usage?refresh=1, the popover's read) and who each account is
+ * (/api/connections/accounts). Nothing here shows a key or a token. */
 
-import { useEffect, useMemo, useState } from "react";
-import { takeAccountsIntent } from "../../setup/accountsIntent";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api/client";
-import type {
-  AccountHomesResponse,
-  AuthProfile,
-  AuthProfilesResponse,
-} from "../../../api/types";
-import { AccountHome } from "../../accounts/AccountHome";
-import { LIMIT_SWAP_LABELS } from "../../accounts/accountHomeText";
-import { toast } from "../../../lib/toast";
-import { flashSaved } from "../savedCue";
-import { InfoTip } from "../../InfoTip";
-import { agentName } from "../../../lib/agentNames";
-import { refreshAuthProfiles, useAuthProfiles } from "../../../state/queries";
-import { AgentSignIn } from "../../dialogs/AgentSignIn";
-import { InlineConfirm, SECRET_MASK } from "../useSettings";
-import type { ScreenProps } from "../SettingsDialog";
+import type { AuthProfile, AuthProfilesResponse } from "../../../api/types";
 import { Icon } from "../../../icons";
-
-const KINDS: Array<{ id: string; label: string; hint: string }> = [
-  {
-    id: "account",
-    label: "CLI account",
-    hint: "A separate login of the CLI itself (e.g. a work Claude subscription) in its own config dir.",
-  },
-  {
-    id: "api_key",
-    label: "API key",
-    hint: "A vendor API key injected for the session's CLI (metered, no subscription).",
-  },
-  {
-    id: "openrouter",
-    label: "OpenRouter",
-    hint: "Route the CLI through OpenRouter under its own key, with an optional model pin.",
-  },
-];
-
-const AGENTS_BY_KIND: Record<string, string[]> = {
-  account: ["claude", "codex"],
-  api_key: ["claude", "codex", "aider", "goose"],
-  openrouter: ["", "claude", "codex", "aider", "goose"],
-};
-
-interface OrProbe {
-  ok?: boolean;
-  usage?: number | null;
-  limit?: number | null;
-  models?: string[];
-  error?: string;
-}
-
-const ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+import { toast } from "../../../lib/toast";
+import { queryClient, refreshAuthProfiles, refreshUsage, useAuthProfiles } from "../../../state/queries";
+import { takeAccountsIntent } from "../../setup/accountsIntent";
+import { SignInWindow } from "../../dialogs/AgentSignIn";
+import { Confirm } from "../../ui/Confirm";
+import { Dialog } from "../../ui/Dialog";
+import { Field } from "../../ui/Field";
+import { poolsOf, type UsageAnswer } from "../../bars/items/usage/usageItemModel";
+import { flashSaved } from "../savedCue";
+import type { ScreenProps } from "../SettingsDialog";
+import { AddAccount } from "./accounts/AddAccount";
+import { ApiKeysCard } from "./accounts/ApiKeysCard";
+import { PlanWent } from "./accounts/PlanWent";
+import { PoolCard } from "./accounts/PoolCard";
+import {
+  OWN_LOGIN,
+  SAFETY_LINE,
+  planWent,
+  poolViews,
+  profilesInPoolOrder,
+  type AccountAction,
+  type AccountLoginInfo,
+  type AccountRow,
+  type PoolConfig,
+} from "./accounts/accountsModel";
+import "./accounts/accounts.css";
 
 /** The id a new account is saved under: what was typed, else one made from
- * its label ("Work laptop" → "work-laptop"). A newcomer fills in the label
- * and leaves the id alone; that used to fail with "id must be lowercase
- * letters/digits/-/_ (max 64)". */
+ * its label ("Work laptop" → "work-laptop"). */
 export function accountId(id: string, label: string): string {
   const typed = (id || "").trim().toLowerCase();
   if (typed) return typed;
@@ -77,469 +63,232 @@ export function accountId(id: string, label: string): string {
     .slice(0, 64);
 }
 
+const POOLS_KEY = ["auth-pools"];
+/** Under "usage", so every usage refresh reads the meters again. */
+const METERS_KEY = ["usage", "accounts"];
+const LOGINS_KEY = ["auth-logins"];
+
+/** A removal waiting for its answer: first the plain one, then (when the
+ * server refuses because sessions still use the account) "Remove anyway". */
+type Removing = { profile: AuthProfile; force?: string };
+
 export function Accounts(_: ScreenProps) {
   const { data } = useAuthProfiles();
-  const [profiles, setProfiles] = useState<AuthProfile[]>([]);
-  const [defaultId, setDefaultId] = useState("");
-  // $MINDFLOCK_AUTH_PROFILE beats the stored default at launch. Showing the
-  // picker as live would let someone "set" a default that every session then
-  // ignores.
-  const [envPinned, setEnvPinned] = useState("");
-  // Setup's "Add an API key" link leaves a one-shot intent: open the add form
-  // on the API-key kind for that agent instead of the CLI-account default.
+  const profiles: AuthProfile[] = data?.profiles || [];
+  const defaultId = data?.default_profile || "";
+  // $MINDFLOCK_AUTH_PROFILE beats the stored default at launch.
+  const envPinned = data?.default_profile_env || "";
+  // Setup's "Add an API key" link: open the key form, once, for that agent.
   const [intent] = useState(takeAccountsIntent);
-  const [addOpen, setAddOpen] = useState(!!intent);
-  const [draft, setDraft] = useState<AuthProfile>(
-    intent ? { id: "", kind: "api_key", provider: intent.provider } : { id: "", kind: "account" }
-  );
-  const [error, setError] = useState("");
-  const [probes, setProbes] = useState<Record<string, OrProbe>>({});
-  const [testing, setTesting] = useState<string>("");
-  // A removal the server refused because sessions still use the account: the
-  // save that was refused, held until someone answers the inline confirm below.
-  const [pendingForce, setPendingForce] = useState<{
-    next: AuthProfile[];
-    nextDefault?: string;
-    msg: string;
-  } | null>(null);
 
-  // What each CLI account shares with the real CLI home, its copied-login
-  // warning, and the history / limit-swap options (GET /api/connections/accounts).
-  const [homes, setHomes] = useState<AccountHomesResponse | null>(null);
-  const loadHomes = () =>
-    api<AccountHomesResponse>("/api/connections/accounts")
-      .then(setHomes)
-      .catch(() => setHomes(null));
-  useEffect(() => {
-    void loadHomes();
-  }, [data]);
-  const saveHomes = async (body: Record<string, unknown>, from?: Element | null) => {
-    setError("");
-    try {
-      const r = await api<AccountHomesResponse>("/api/connections/accounts", { json: body });
-      setHomes(r);
-      if (r.warning) setError(r.warning);
-      else if (!(from && flashSaved(from))) toast("Saved");
-    } catch (err) {
-      setError((err as Error).message || "could not save");
-    }
+  const pools = useQuery({
+    queryKey: POOLS_KEY,
+    queryFn: () => api<{ pools?: Record<string, PoolConfig> }>("/api/settings/auth-profiles/pools"),
+  });
+  const meters = useQuery({
+    queryKey: METERS_KEY,
+    queryFn: () => api<UsageAnswer>("/api/usage?refresh=1"),
+    staleTime: 60_000,
+  });
+  const logins = useQuery({
+    queryKey: LOGINS_KEY,
+    queryFn: () => api<{ profiles?: Record<string, AccountLoginInfo> }>("/api/connections/accounts"),
+  });
+
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ agent: string; id: string; name: string } | null>(null);
+  const [signingIn, setSigningIn] = useState<{ agent: string; id: string } | null>(null);
+  const [removing, setRemoving] = useState<Removing | null>(null);
+
+  const reloadAll = () => {
+    void refreshAuthProfiles();
+    void queryClient.invalidateQueries({ queryKey: POOLS_KEY });
+    void queryClient.invalidateQueries({ queryKey: LOGINS_KEY });
+    void refreshUsage();
   };
 
-  useEffect(() => {
-    setProfiles(data?.profiles || []);
-    setDefaultId(data?.default_profile || "");
-    setEnvPinned(data?.default_profile_env || "");
-  }, [data]);
-
-  /** `from`: the control the save is about, for the inline "Saved" cue by its
-   * row; a button outside a row (Make default, Remove, Add) gets the toast. */
-  const save = async (next: AuthProfile[], nextDefault?: string, force?: boolean, from?: Element | null) => {
+  /** Save the whole profiles list. `from`: the control, for "✓ Saved". */
+  const save = async (next: AuthProfile[], nextDefault?: string, force?: boolean, from?: Element | null): Promise<void> => {
     setError("");
-    setPendingForce(null);
     try {
       const body: Record<string, unknown> = { profiles: next };
       if (nextDefault !== undefined) body.default_profile = nextDefault;
       if (force) body.force = true;
-      const r = await api<AuthProfilesResponse>("/api/settings/auth-profiles", {
-        json: body,
-        method: "PUT",
-      });
-      setProfiles(r.profiles || []);
-      setDefaultId(r.default_profile || "");
-      setEnvPinned(r.default_profile_env || "");
-      void refreshAuthProfiles();
+      await api<AuthProfilesResponse>("/api/settings/auth-profiles", { json: body, method: "PUT" });
+      reloadAll();
       if (!(from && flashSaved(from))) toast("Accounts saved");
     } catch (err) {
-      // 409: sessions are still pinned to an account being removed. They would
-      // silently fall back to the CLI's own login, so the server refuses until
-      // someone has actually read the list — offer that decision here rather
-      // than reporting a dead end. Inline, because the desktop app has no
-      // native confirm (see InlineConfirm).
+      // 409: sessions still run on an account being removed. Ask once more.
       const msg = (err as Error).message || "";
-      if (/still in use by/.test(msg)) {
-        setPendingForce({
-          next,
-          nextDefault,
-          msg: msg.replace(/, or resend with force.*$/, ""),
-        });
+      const gone = profiles.find((p) => !next.some((n) => n.id === p.id));
+      if (/still in use by/.test(msg) && gone) {
+        setRemoving({ profile: gone, force: msg.replace(/, or resend with force.*$/, "") });
         return;
       }
-      setError(msg);
+      setError(msg || "Couldn't save the accounts.");
     }
   };
 
-  const patch = (id: string, p: Partial<AuthProfile>, from?: Element | null) =>
-    save(
-      profiles.map((x) => (x.id === id ? { ...x, ...p } : x)),
-      undefined,
-      undefined,
-      from
-    );
-
-  const addDraft = () => {
-    const id = accountId(draft.id, draft.label || "");
-    if (!ID_RE.test(id)) {
-      setError(
-        id
-          ? "The short name can only use lowercase letters, digits, - and _ (64 at most)."
-          : "Give the account a label or a short name."
-      );
-      return;
+  /** Change one pool; the order and rules show at once, then the server's. */
+  const savePool = async (agent: string, changes: Partial<PoolConfig> & { reserve_id?: string | null }, from?: Element | null) => {
+    setError("");
+    const before = queryClient.getQueryData<{ pools?: Record<string, PoolConfig> }>(POOLS_KEY);
+    if (before?.pools?.[agent]) {
+      queryClient.setQueryData(POOLS_KEY, { pools: { ...before.pools, [agent]: { ...before.pools[agent], ...changes } } });
     }
-    if (profiles.some((p) => p.id === id)) {
-      setError(`'${id}' already exists`);
-      return;
-    }
-    if (draft.kind !== "account" && !(draft.api_key || "").trim()) {
-      setError("this kind needs an API key");
-      return;
-    }
-    void save([...profiles, { ...draft, id }]);
-    setDraft({ id: "", kind: "account" });
-    setAddOpen(false);
-  };
-
-  const testOpenrouter = async (p: AuthProfile) => {
-    setTesting(p.id);
     try {
-      const r = await api<OrProbe>("/api/settings/test/openrouter", {
-        json: { profile_id: p.id, api_key: p.api_key, base_url: p.base_url },
+      const r = await api<{ pool?: PoolConfig }>("/api/settings/auth-profiles/pools/" + encodeURIComponent(agent), {
+        json: changes,
+        method: "PUT",
       });
-      setProbes((m) => ({ ...m, [p.id]: r }));
-      toast(r?.ok ? "OpenRouter key works" : "OpenRouter test failed");
+      const now = queryClient.getQueryData<{ pools?: Record<string, PoolConfig> }>(POOLS_KEY);
+      if (r?.pool) queryClient.setQueryData(POOLS_KEY, { pools: { ...(now?.pools || {}), [agent]: r.pool } });
+      // The order is the one the usage popover and new sessions read; the
+      // profiles list follows it, for the lists that read that (New, the
+      // account chip).
+      void refreshUsage();
+      if (changes.order) {
+        const next = profilesInPoolOrder(profiles, agent, changes.order);
+        if (next.some((p, i) => p.id !== profiles[i]?.id)) {
+          await save(next, undefined, undefined, from);
+          return;
+        }
+      }
+      if (!(from && flashSaved(from))) toast("Saved");
     } catch (err) {
-      setProbes((m) => ({ ...m, [p.id]: { ok: false, error: (err as Error).message } }));
-    } finally {
-      setTesting("");
+      if (before) queryClient.setQueryData(POOLS_KEY, before);
+      setError((err as Error).message || "Couldn't save that.");
     }
   };
 
-  const kindMeta = useMemo(
-    () => Object.fromEntries(KINDS.map((k) => [k.id, k])),
-    []
-  );
+  const poolMap = pools.data?.pools || {};
+  const views = poolViews(poolMap, poolsOf(meters.data), logins.data?.profiles);
+
+  const onAction = (agent: string, a: AccountRow, action: AccountAction) => {
+    const pool = poolMap[agent];
+    if (!pool) return;
+    const row = document.getElementById("acct-" + agent + "-" + a.id);
+    if (action === "rename") setRenaming({ agent, id: a.id, name: a.name });
+    else if (action === "signin") setSigningIn({ agent, id: a.id });
+    else if (action === "keep") void savePool(agent, { reserve_id: a.kept ? "" : a.id }, row);
+    else if (action === "leave-out") {
+      const out = pool.left_out || [];
+      void savePool(agent, { left_out: a.leftOut ? out.filter((x) => x !== a.id) : [...out, a.id] }, row);
+    } else if (action === "remove") {
+      const p = profiles.find((x) => x.id === a.id);
+      if (p) setRemoving({ profile: p });
+    }
+  };
 
   return (
-    <>
-      <p className="set-hint set-block-hint">
-        A personal Claude subscription next to a work one, or an OpenRouter key with its own
-        model, without logging any CLI out.
-        <InfoTip>
-          Pick one per session in the New dialog or the pane header's account chip; swapping a
-          live session just restarts its agent under the new identity. Each Claude account's
-          usage is tracked separately in the cost panel.
-        </InfoTip>
+    <div className="acct-screen">
+      <div className="acct-pools" id="accounts-pools">
+        {views.map((v) => (
+          <PoolCard key={v.agent} view={v} pool={poolMap[v.agent]} savePool={savePool} onAction={onAction} onAdd={setAdding} />
+        ))}
+      </div>
+      {pools.isSuccess && !views.length && (
+        <p className="acct-one-line" id="acct-none">
+          No agent with accounts is signed in on this computer yet.{" "}
+          <button type="button" className="linklike" id="acct-add-signin" onClick={() => setAdding("")}>
+            Add an account
+          </button>
+        </p>
+      )}
+
+      <ApiKeysCard
+        profiles={profiles}
+        defaultId={defaultId}
+        envPinned={envPinned}
+        intentProvider={intent?.provider}
+        save={save}
+        onRemove={(p) => setRemoving({ profile: p })}
+        setError={setError}
+      />
+
+      <PlanWent views={planWent(poolsOf(meters.data))} />
+
+      {error && (
+        <p className="acct-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <p className="acct-safety" id="accounts-safety">
+        <Icon name="k-permission" size={14} />
+        <span>{SAFETY_LINE}</span>
       </p>
 
-      <label className="set-row">
-        <span className="set-label">Default for new sessions</span>
-        <select
-          id="acct-default"
-          value={defaultId}
-          disabled={!!envPinned}
-          onChange={(e) => save(profiles, e.target.value, undefined, e.target)}
-        >
-          <option value="">Each CLI's own login (no profile)</option>
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label || p.id}
-            </option>
-          ))}
-        </select>
-        <span className="set-hint">
-          {envPinned
-            ? `Pinned by $MINDFLOCK_AUTH_PROFILE=${envPinned} in the server's
-               environment, which wins over anything saved here. Unset it to
-               choose from this screen.`
-            : "Sessions created without an explicit account run as this identity."}
-        </span>
-      </label>
+      {adding != null && <AddAccount agent={adding || undefined} onClose={() => setAdding(null)} onAdded={reloadAll} />}
 
-      {homes?.limit_swap_wired && (
-        <label className="set-row">
-          <span className="set-label">When a session hits its limit</span>
-          <select
-            id="acct-limit-swap"
-            value={homes.limit_swap}
-            onChange={(e) => void saveHomes({ limit_swap: e.target.value }, e.target)}
-          >
-            {(homes.limit_swap_modes || ["off"]).map((m) => (
-              <option key={m} value={m}>
-                {LIMIT_SWAP_LABELS[m] || m}
-              </option>
-            ))}
-          </select>
-          <span className="set-hint">
-            Another account of the same agent, signed in and not known to be
-            spent. The move is the account chip's swap: the agent restarts on
-            that account.
-          </span>
-        </label>
-      )}
-
-      <div className="prov-conn-list" id="acct-list">
-        {profiles.map((p) => {
-          const probe = probes[p.id];
-          const models = probe?.models || [];
-          return (
-            <div className="prov-conn" key={p.id} data-account={p.id}>
-              <div className="prov-conn-head">
-                <span className="prov-name">{p.label || p.id}</span>
-                <span className="prov-badge">{kindMeta[p.kind]?.label || p.kind}</span>
-                {p.kind !== "openrouter" && (
-                  <span className="prov-badge prov-badge-src">{agentName(p.provider || "claude")}</span>
-                )}
-                {p.id === defaultId && <span className="prov-badge">default</span>}
-              </div>
-
-              {p.kind === "account" ? (
-                <>
-                  <p className="set-hint">
-                    Lives in <code>{p.resolved_config_dir || p.config_dir || "…"}</code>.
-                  </p>
-                  <AccountHome
-                    id={p.id}
-                    home={homes?.profiles?.[p.id]}
-                    onShareHistory={(on, from) =>
-                      void saveHomes({ profile_id: p.id, share_history: on }, from)
-                    }
-                  />
-                  {/* The CLI's own sign-in, scoped to this account's config dir
-                      (`?profile=`), in an in-app terminal — the command stays
-                      as the copyable fallback for a terminal of your own. */}
-                  <div className="prov-conn-actions setup-acct-row">
-                    <AgentSignIn
-                      provider={p.provider || "claude"}
-                      profile={p.id}
-                      label="Sign in"
-                      onDone={() => {
-                        void refreshAuthProfiles();
-                        void loadHomes();
-                      }}
-                    />
-                    {p.login_command && (
-                      <button
-                        type="button"
-                        className="linklike"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(p.login_command || "");
-                          toast("Login command copied");
-                        }}
-                      >
-                        Copy login command
-                      </button>
-                    )}
-                  </div>
-                  {p.login_command && (
-                    <p className="set-hint">
-                      In a terminal: <code>{p.login_command}</code> — or{" "}
-                      <code>mindflock accounts login {p.id}</code>
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <label className="set-row">
-                    <span className="set-label">API key</span>
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      placeholder={p.api_key === SECRET_MASK ? "•••set (saved)" : "paste a key"}
-                      defaultValue=""
-                      onBlur={(e) => {
-                        if (e.target.value.trim()) patch(p.id, { api_key: e.target.value.trim() }, e.target);
-                      }}
-                    />
-                  </label>
-                  <label className="set-row">
-                    <span className="set-label">Model</span>
-                    {models.length ? (
-                      <select
-                        value={p.model || ""}
-                        onChange={(e) => patch(p.id, { model: e.target.value }, e.target)}
-                      >
-                        <option value="">CLI's own default</option>
-                        {/* A stored pin missing from the fetched catalog must
-                            stay visible, not read as "CLI's own default". */}
-                        {!!p.model && !models.includes(p.model) && (
-                          <option value={p.model}>{p.model} (saved)</option>
-                        )}
-                        {models.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        autoComplete="off"
-                        placeholder={
-                          p.kind === "openrouter" ? "anthropic/claude-sonnet-4.5" : "model id"
-                        }
-                        defaultValue={p.model || ""}
-                        onBlur={(e) => {
-                          if (e.target.value !== (p.model || ""))
-                            patch(p.id, { model: e.target.value.trim() }, e.target);
-                        }}
-                      />
-                    )}
-                    {p.kind === "openrouter" && (
-                      <span className="set-hint">
-                        Test lists the models this key can reach, turning this into a picker.
-                      </span>
-                    )}
-                  </label>
-                </>
-              )}
-
-              <div className="prov-conn-actions">
-                {p.kind === "openrouter" && (
-                  <span className="test-row">
-                    <button
-                      type="button"
-                      className="test-btn"
-                      disabled={testing === p.id}
-                      onClick={() => testOpenrouter(p)}
-                    >
-                      Test key
-                    </button>
-                    <span className={"test-result" + (probe ? (probe.ok ? " ok" : " bad") : "")}>
-                      {testing === p.id
-                        ? "testing…"
-                        : probe
-                          ? probe.ok
-                            ? <>
-                                <Icon name="check" size={12} />{" "}
-                                {`spent $${Number(probe.usage ?? 0).toFixed(2)}` +
-                                  (probe.limit != null ? ` of $${probe.limit}` : "") +
-                                  ` · ${models.length} models`}
-                              </>
-                            : <>
-                                <Icon name="st-failed" size={12} /> {probe.error || "failed"}
-                              </>
-                          : ""}
-                    </span>
-                  </span>
-                )}
-                {p.id !== defaultId && (
-                  <button className="btn btn-secondary btn-sm" type="button" onClick={() => save(profiles, p.id)}>
-                    Make default
-                  </button>
-                )}
-                <button
-                  className="btn btn-ghost btn-sm btn-broken"
-                  type="button"
-                  onClick={() => save(profiles.filter((x) => x.id !== p.id))}
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {addOpen ? (
-        <div className="prov-form" id="acct-add-form">
-          <label className="set-row">
-            <span className="set-label">Kind</span>
-            <select
-              value={draft.kind}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, kind: e.target.value, provider: "" }))
-              }
-            >
-              {KINDS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-            <span className="set-hint">{kindMeta[draft.kind]?.hint || ""}</span>
-          </label>
-          <label className="set-row">
-            <span className="set-label">Label</span>
-            <input
-              type="text"
-              autoComplete="off"
-              placeholder="Work"
-              value={draft.label || ""}
-              onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
-            />
-          </label>
-          <label className="set-row">
-            <span className="set-label">Short name</span>
-            <input
-              type="text"
-              autoComplete="off"
-              value={draft.id}
-              placeholder={accountId("", draft.label || "") || "work"}
-              onChange={(e) => setDraft((d) => ({ ...d, id: e.target.value }))}
-            />
-            <span className="set-hint">Optional: names the account's folder. Made from the label when empty.</span>
-          </label>
-          <label className="set-row">
-            <span className="set-label">Agent</span>
-            <select
-              value={draft.provider || ""}
-              onChange={(e) => setDraft((d) => ({ ...d, provider: e.target.value }))}
-            >
-              {(AGENTS_BY_KIND[draft.kind] || ["claude"]).map((a) => (
-                <option key={a || "any"} value={a}>
-                  {a ? agentName(a) : "any (route by session's CLI)"}
-                </option>
-              ))}
-            </select>
-          </label>
-          {draft.kind !== "account" && (
-            <label className="set-row">
-              <span className="set-label">API key</span>
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder={draft.kind === "openrouter" ? "sk-or-…" : "key"}
-                value={draft.api_key || ""}
-                onChange={(e) => setDraft((d) => ({ ...d, api_key: e.target.value }))}
-              />
-            </label>
-          )}
-          <div className="prov-form-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => setAddOpen(false)}>
-              Cancel
-            </button>
-            <button type="button" className="btn btn-primary" onClick={addDraft}>
-              Add account
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="prov-conn-actions">
-          <button className="btn btn-secondary" type="button" id="acct-add" onClick={() => setAddOpen(true)}>
-            Add account
-          </button>
-        </div>
-      )}
-
-      {pendingForce && (
-        <InlineConfirm
-          id="acct-force-confirm"
-          title={pendingForce.msg + "."}
-          body="Remove it anyway? Those sessions will run on the CLI's own login until you give them a new account."
-          confirmLabel="Remove anyway"
-          onConfirm={() => {
-            const p = pendingForce;
-            setPendingForce(null);
-            void save(p.next, p.nextDefault, true);
-          }}
-          onCancel={() => {
-            // Nothing was saved: put the list back to what the server holds.
-            setPendingForce(null);
-            setProfiles(data?.profiles || []);
+      {signingIn && (
+        <SignInWindow
+          provider={signingIn.agent}
+          profile={signingIn.id === OWN_LOGIN ? undefined : signingIn.id}
+          onClose={() => {
+            setSigningIn(null);
+            reloadAll();
           }}
         />
       )}
-      {error && <p className="error">{error}</p>}
-    </>
+
+      {renaming && (
+        <RenameDialog
+          name={renaming.name}
+          onCancel={() => setRenaming(null)}
+          onRename={(label) => {
+            const { agent, id } = renaming;
+            setRenaming(null);
+            void save(
+              profiles.map((p) => (p.id === id ? { ...p, label } : p)),
+              undefined,
+              undefined,
+              document.getElementById("acct-" + agent + "-" + id),
+            );
+          }}
+        />
+      )}
+
+      {removing && (
+        <Confirm
+          destructive
+          title={removing.force ? removing.force + "." : "Remove " + (removing.profile.label || removing.profile.id) + "?"}
+          body={
+            removing.force
+              ? "Remove it anyway? Those sessions run on the agent's own login until you give them another account."
+              : "MindFlock stops using it. Sessions you start later can't pick it."
+          }
+          verb={removing.force ? "Remove anyway" : "Remove"}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const r = removing;
+            setRemoving(null);
+            void save(
+              profiles.filter((x) => x.id !== r.profile.id),
+              defaultId === r.profile.id ? "" : undefined,
+              !!r.force,
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Rename an account: one field. */
+function RenameDialog({ name, onCancel, onRename }: { name: string; onCancel(): void; onRename(label: string): void }) {
+  const [v, setV] = useState(name);
+  const ok = !!v.trim() && v.trim() !== name;
+  return (
+    <Dialog
+      size="S"
+      title={"Rename " + name}
+      purpose="Only the name changes. Its login and its place in the order stay."
+      onCancel={onCancel}
+      verb={{ label: "Rename", onRun: () => ok && onRename(v.trim()), disabled: !ok }}
+    >
+      <Field label="Name" value={v} onChange={setV} autoComplete="off" />
+    </Dialog>
   );
 }

@@ -15,10 +15,11 @@
  * T-011): its ids, groups and ledes, so search and Changed from default name
  * the same places as the nav. A section shows its screens one under the
  * other; a `drill` screen is a row at the section's foot that opens on its own
- * (`#settings/health/logs`). A section with no screen of its own yet is a
- * door to where its controls live today (Keyboard → the shortcut sheet, New
- * work → Incoming, Routes & checks → the Routes page). The sections' own
- * layout (cards, rows, More options) is T-061's.
+ * (`#settings/health/logs`); a `bare` screen draws its own cards (ui/Card),
+ * so it gets no head of its own. A section with no screen of its own draws
+ * its rows from the registry (SectionRows.tsx: New work, Routes & checks),
+ * live where they are kept in settings.json, and a button to the place that
+ * edits the rest (Incoming, the Routes page).
  *
  * Ticketing, PR review and issue handling used to be screens here. They moved
  * to the Intake dialog; their old screen keys still route: `gotoScreen(
@@ -37,6 +38,8 @@ import { General } from "./screens/General";
 import { Appearance } from "./screens/Appearance";
 import { Mobile } from "./screens/Mobile";
 import { Voice } from "./screens/Voice";
+import { VoiceWordsScreen } from "./screens/VoiceWords";
+import { PronounceScreen } from "./screens/Pronounce";
 import { PeerLinks } from "./screens/PeerLinks";
 import { Connections } from "./screens/Connections";
 import { Notifications } from "./screens/Notifications";
@@ -49,15 +52,18 @@ import { Cleanup } from "./screens/Cleanup";
 import { Ide } from "./screens/Ide";
 import { Providers } from "./screens/Providers";
 import { Security } from "./screens/Security";
-import { Devices } from "./screens/Devices";
+import { Devices, DevicesRollout, DevicesSync } from "./screens/Devices";
+import { DevicesReach } from "./screens/DevicesAnywhere";
+import { DevicesSshScreen } from "./screens/DevicesSsh";
 import { Doctor } from "./screens/Doctor";
 import { SystemLogs } from "./screens/SystemLogs";
 import { Advanced } from "./screens/Advanced";
+import { Spending } from "./screens/Spending";
+import { ThisComputer } from "./screens/ThisComputer";
 import { Extensions } from "./screens/Extensions";
-import { CodeTree } from "./experimental/CodeTree";
+import { Experimental } from "./screens/Experimental";
 import { Traffic } from "./screens/Traffic";
-import { TourButton } from "../onboarding/TourButton";
-import type { TourId } from "../../lib/tours";
+import { Keyboard } from "./screens/Keyboard";
 
 export interface ScreenProps {
   active: boolean;
@@ -67,21 +73,14 @@ export interface ScreenProps {
   onOpenSysLogsPane(): void;
 }
 
-/** The nav, in reading order. `group` names the heading a run of screens sits
- * under: the everyday three lead ungrouped, then what configures the agents,
- * the code they work on, this machine, and the troubleshooting tail. Purely a
- * heading — keys and labels are what deep links and the palette resolve, so
- * they never move with it. (Kept AFTER `label` so `{ key, label` stays one
- * contiguous phrase for whoever greps for a screen.)
- *
- * `advanced` hides the screen from the basic nav (settingsMode.tsx): the
- * basic set is what "point MindFlock at my repo and tracker and run agents"
- * needs, everything else waits behind "Show all settings". */
+/** Today's screens, each a component under screens/. The nav draws SECTIONS
+ * (below), which place these screens; a screen's key and label are what deep
+ * links, the palette and the voice assistant (backend
+ * voice_assistant_catalog.py, lib/assistantHost.ts) name it by. Every section
+ * is always in the nav: there is no basic mode (SPEC §9.1, T-061). */
 interface ScreenDef {
   key: string;
   label: string;
-  group?: string;
-  advanced?: boolean;
   /** One plain sentence under the screen's title: what the screen is for.
    * The screen's own intro (if any) follows it with the detail. */
   lede?: string;
@@ -90,55 +89,56 @@ interface ScreenDef {
    * trackers" and "Projects & git", non-programmers the plain names). It
    * rides the nav item's tooltip with the lede, so the label stays plain. */
   term?: string;
-  /** A guided tour of this one screen: its "?" sits beside the title. */
-  tour?: TourId;
   el: (p: ScreenProps) => React.ReactNode;
 }
 
 export const SCREENS = [
-  // The everyday three lead, ungrouped. Appearance sits here (it was under
-  // "This device" beside Security): "make it darker" is an everyday job.
-  { key: "general", label: "General", lede: "How sessions behave day to day, and the guided tours.", el: (p) => <General {...p} /> },
+  { key: "general", label: "General", lede: "How sessions behave day to day, and help.", el: (p) => <General {...p} /> },
   { key: "appearance", label: "Appearance", lede: "Light or dark, theme, accent, and motion.", el: (p) => <Appearance {...p} /> },
   { key: "notifications", label: "Notifications", lede: "Where alerts reach you, and which events send one.", el: (p) => <Notifications {...p} /> },
-  { key: "coding", label: "Agents", group: "Agents", lede: "The agent new sessions start with, and how many run at once.", el: (p) => <CodingCli {...p} /> },
-  // Basic since the 2026-12 sweep: "sign in a second account" is a job
-  // people come with, and it hid behind "Show advanced settings" (now
-  // "Show all settings").
-  { key: "accounts", label: "Accounts", group: "Agents", lede: "Run sessions under different logins or API keys, side by side.", el: (p) => <Accounts {...p} /> },
-  { key: "providers", label: "Custom agents", group: "Agents", advanced: true, lede: "Every agent MindFlock knows, and where each one runs from.", el: (p) => <Providers {...p} /> },
-  { key: "localmodel", label: "Local model", group: "Agents", advanced: true, lede: "Run an agent on a model on this computer: no key, nothing leaves it.", el: (p) => <LocalModel {...p} /> },
-  { key: "orchestration", label: "Agent orchestration", group: "Agents", advanced: true, lede: "Let agents see each other, send messages and start workers.", el: (p) => <AgentOrchestration {...p} /> },
-  // What the agents work on and with: GitHub and trackers, folders and
-  // branches, the editor, the disk the copies take.
-  { key: "connections", label: "Connections", group: "Projects", lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.", term: "GitHub & trackers", el: (p) => <Connections {...p} /> },
-  { key: "workspace", label: "Workspace", group: "Projects", lede: "Folders, branches and shipping.", term: "Projects & git", el: (p) => <Workspace {...p} /> },
-  { key: "ide", label: "Editor", group: "Projects", advanced: true, lede: "The editor that opens a session's folder.", term: "IDE", el: (p) => <Ide {...p} /> },
-  // Basic since the 2026-12 sweep: "free up disk space" is an everyday job.
-  { key: "cleanup", label: "Disk cleanup", group: "Projects", lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.", term: "git worktrees", el: (p) => <Cleanup {...p} /> },
+  { key: "coding", label: "Agents", lede: "The agent new sessions start with, and how many run at once.", el: (p) => <CodingCli {...p} /> },
+  { key: "accounts", label: "Accounts", lede: "Run sessions under different logins or API keys, side by side.", el: (p) => <Accounts {...p} /> },
+  // Per-session budget, plan-window budget, resume at a reset (SPEC §9.4):
+  // under Accounts & limits since T-061 (they were in General's fold).
+  { key: "spending", label: "Spending", lede: "What a session may cost, and what happens when usage comes back.", el: (p) => <Spending {...p} /> },
+  { key: "providers", label: "Installed agents", lede: "Every agent MindFlock knows, and where each one runs from.", el: (p) => <Providers {...p} /> },
+  { key: "localmodel", label: "Local model", lede: "Run an agent on a model on this computer: no key, nothing leaves it.", el: (p) => <LocalModel {...p} /> },
+  { key: "orchestration", label: "Agent teams", lede: "Let agents see each other, send messages and start workers.", el: (p) => <AgentOrchestration {...p} /> },
+  { key: "connections", label: "Connections", lede: "GitHub, your ticket tracker and your agent: what MindFlock talks to.", term: "GitHub & trackers", el: (p) => <Connections {...p} /> },
+  { key: "workspace", label: "Workspace", lede: "Folders, branches and shipping.", term: "Projects & git", el: (p) => <Workspace {...p} /> },
+  { key: "ide", label: "Editor", lede: "The editor that opens a session's folder.", term: "IDE", el: (p) => <Ide {...p} /> },
+  { key: "cleanup", label: "Disk cleanup", lede: "Free disk space: remove the copies of your projects (worktrees) that agents leave behind, only when no work would be lost.", term: "git worktrees", el: (p) => <Cleanup {...p} /> },
   // Other machines and other people. Keys stay "devices" / "mobile" / "peer"
   // (old deep links, the palette, docs) — screenKeys.ts maps the new names.
-  // Voice is basic: the desktop mic and the phone page both use it, and a
-  // fresh install's built-in engine needs a newcomer to find "Try it".
-  { key: "voice", label: "Voice", group: "Devices and people", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
-  { key: "devices", label: "Your devices", group: "Devices and people", advanced: true, lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
-  { key: "mobile", label: "Your phone", group: "Devices and people", lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
-  { key: "peer", label: "People", group: "Devices and people", advanced: true, lede: "Invite someone or join them, then share sessions, a folder or a feature.", tour: "people", el: (p) => <PeerLinks {...p} /> },
-  // Who may open this MindFlock: beside the devices and people it trusts.
-  { key: "security", label: "Security", group: "Devices and people", advanced: true, lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
-  // Add-ons, checks, logs and updates: the upkeep tail (Extensions was a
-  // group of one).
-  { key: "extensions", label: "Extensions", group: "Help and upkeep", advanced: true, lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
-  { key: "doctor", label: "Doctor", group: "Help and upkeep", advanced: true, lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
-  { key: "logs", label: "System logs", group: "Help and upkeep", advanced: true, lede: "The server's logs, for when something misbehaves.", el: (p) => <SystemLogs {...p} /> },
-  { key: "advanced", label: "Updates & restart", group: "Help and upkeep", advanced: true, lede: "Updates, restarting the server, and uninstalling.", term: "Engine & updates", el: (p) => <Advanced {...p} /> },
+  { key: "voice", label: "Voice", lede: "Talk to your sessions and hear them answer, here and on your phone.", el: (p) => <Voice {...p} /> },
+  // The shortcut editor (SPEC §9.3, T-070): the "?" sheet is read-only.
+  { key: "keyboard", label: "Keyboard", lede: "Every shortcut, and your own.", el: (p) => <Keyboard {...p} /> },
+  // Voice's and Your computers' drill-ins (SPEC §9.3, T-069): each opens on
+  // its own page from a row at its section's foot.
+  { key: "voicewords", label: "Voice words", lede: "The words that send, stop and start over, and the wake word.", el: (p) => <VoiceWordsScreen {...p} /> },
+  { key: "pronounce", label: "Say it as", lede: "Words the voice gets wrong, respelled the way they should sound.", el: (p) => <PronounceScreen {...p} /> },
+  { key: "devices", label: "Your devices", lede: "Your other computers: pair them, reach them, share settings.", el: (p) => <Devices {...p} /> },
+  { key: "devicesync", label: "Settings sync", lede: "The same settings on every computer of yours.", el: (p) => <DevicesSync {...p} /> },
+  { key: "devicereach", label: "Reach from anywhere", lede: "Tailscale, the private tunnel and one phone link for all your computers.", el: (p) => <DevicesReach {...p} /> },
+  { key: "devicessh", label: "Add over SSH", lede: "Install MindFlock on a computer you can ssh into, and add it.", el: (p) => <DevicesSshScreen {...p} /> },
+  { key: "devicerollout", label: "Update rollout", lede: "Update all your computers, one at a time.", el: (p) => <DevicesRollout {...p} /> },
+  { key: "mobile", label: "Your phone", lede: "Use MindFlock from your phone.", el: (p) => <Mobile {...p} /> },
+  { key: "peer", label: "People", lede: "Invite someone or join them, then share sessions, a folder or a feature.", el: (p) => <PeerLinks {...p} /> },
+  { key: "security", label: "Access & security", lede: "The access token, and who may open MindFlock in a browser.", el: (p) => <Security {...p} /> },
+  { key: "extensions", label: "Extensions", lede: "Add-ons that bring their own sidebar bar, dialogs and windows.", el: (p) => <Extensions {...p} /> },
+  { key: "doctor", label: "Doctor", lede: "Check the tools MindFlock needs, and install what is missing.", el: (p) => <Doctor {...p} /> },
+  { key: "logs", label: "System logs", lede: "The server's logs, for when something misbehaves.", el: (p) => <SystemLogs {...p} /> },
+  // Keep awake, CPU room, helpers, idle sleep (SPEC §9.3 Health): from
+  // General's fold since T-061.
+  { key: "thiscomputer", label: "This computer", lede: "Sleep, CPU and memory on this machine.", el: (p) => <ThisComputer {...p} /> },
+  { key: "advanced", label: "Updates", lede: "Updates, restarting the server, and uninstalling.", term: "Engine & updates", el: (p) => <Advanced {...p} /> },
   // Maintainer-only: MindFlock's own reach (stars, downloads, tracked-link
   // clicks), not something an end user's build needs — filtered out below
   // unless this is a --mindflock-dev shell.
-  { key: "traffic", label: "Site traffic", group: "Help and upkeep", advanced: true, lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
-  // The last section, always in the nav (SPEC §9.7). Holds the Code tree
-  // switch today (OD-82); T-162 gathers the other experiments into it.
-  { key: "experimental", label: "Experimental", group: "Help and upkeep", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: () => <CodeTree /> },
+  { key: "traffic", label: "Site traffic", lede: "MindFlock's own reach: stars, downloads and link clicks.", el: (p) => <Traffic {...p} /> },
+  // The last section, always in the nav (SPEC §9.7, T-162): every
+  // experiment, each off until turned on unless this computer used it.
+  { key: "experimental", label: "Experimental", lede: "Advanced, rarely needed or unfinished. Each is off until you turn it on, unless you already used it.", el: (p) => <Experimental {...p} /> },
 ] as const satisfies readonly ScreenDef[];
 
 /** A nav item's tooltip: its lede, and the precise term when the label is
@@ -155,12 +155,11 @@ export function navTitle(s: { label: string; lede?: string; term?: string }): st
  * whatever came first — a small capitals section label that repeated the nav
  * ("ACCOUNTS"), a status line, or straight into a field (General) — so no
  * two screens started the same way. */
-export function ScreenHead({ label, lede, tour }: { label: string; lede?: string; tour?: TourId }) {
+export function ScreenHead({ label, lede }: { label: string; lede?: string }) {
   return (
     <header className="set-screen-head">
       <div className="set-screen-title-row">
         <h3 className="set-screen-title">{label}</h3>
-        {tour ? <TourButton tour={tour} /> : null}
       </div>
       {lede ? <p className="set-screen-lede">{lede}</p> : null}
     </header>
@@ -182,7 +181,7 @@ export function ScreenSection({ screen, title, head, props }: { screen: string; 
       data-part={def.key}
       data-caps-need={def.key === "workspace" ? "git" : undefined}
     >
-      {head ? <ScreenHead label={title || def.label} lede={def.lede} tour={"tour" in def ? def.tour : undefined} /> : null}
+      {head ? <ScreenHead label={title || def.label} lede={def.lede} /> : null}
       {def.el(props)}
     </section>
   );
@@ -212,10 +211,14 @@ export interface SettingsPart {
   drill?: boolean;
   /** Only in a --mindflock-dev shell (Site traffic). */
   dev?: boolean;
+  /** The screen draws its own titled cards (ui/Card), so the section adds
+   * no head over it. */
+  bare?: boolean;
 }
 
-/** Where a section without a screen of its own sends you. */
-export type SettingsDoor = "keyboard" | "incoming" | "routes";
+/** Where the editor of a section without a screen of its own lives. The
+ * section draws its registry rows (SectionRows.tsx) and a button there. */
+export type SettingsDoor = "incoming" | "routes";
 
 export interface SettingsSectionDef {
   id: string;
@@ -230,11 +233,22 @@ export interface SettingsSectionDef {
 /** The sections (SPEC §9.3), in nav order. Ids, labels and ledes are the
  * registry's (docs/schemas/settings.registry.json). */
 export const SECTIONS = [
-  { id: "general", group: "you", label: "General", icon: "gear", lede: "Help, sessions and start-up.", parts: [{ screen: "general" }] },
-  { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance" }] },
+  { id: "general", group: "you", label: "General", icon: "gear", lede: "Help, sessions and start-up.", parts: [{ screen: "general", bare: true }] },
+  { id: "appearance", group: "you", label: "Appearance", icon: "moon", lede: "How MindFlock looks, on all your devices.", parts: [{ screen: "appearance", bare: true }] },
   { id: "notifications", group: "you", label: "Notifications", icon: "bell", lede: "Where alerts go and what sends one.", parts: [{ screen: "notifications" }] },
-  { id: "voice", group: "you", label: "Voice", icon: "mic", lede: "Talk to your sessions and hear them back.", parts: [{ screen: "voice" }] },
-  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", door: "keyboard" },
+  {
+    id: "voice",
+    group: "you",
+    label: "Voice",
+    icon: "mic",
+    lede: "Talk to your sessions and hear them back.",
+    parts: [
+      { screen: "voice", bare: true },
+      { screen: "voicewords", title: "Voice words", drill: true },
+      { screen: "pronounce", title: "Say it as", drill: true },
+    ],
+  },
+  { id: "keyboard", group: "you", label: "Keyboard", icon: "keyboard", lede: "Every shortcut, and your own.", parts: [{ screen: "keyboard", bare: true }] },
   {
     id: "agents",
     group: "agents",
@@ -242,13 +256,20 @@ export const SECTIONS = [
     icon: "agent",
     lede: "Which agent starts and how new sessions begin.",
     parts: [
-      { screen: "coding", title: "Default agent" },
-      { screen: "providers", title: "Installed agents" },
+      { screen: "coding", title: "Default agent", bare: true },
+      { screen: "providers", title: "Installed agents", bare: true },
       { screen: "localmodel", title: "Local model", drill: true },
     ],
   },
-  { id: "accounts", group: "agents", label: "Accounts & limits", icon: "account", lede: "Your accounts, what happens at a limit, and spending.", parts: [{ screen: "accounts" }] },
-  { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration" }] },
+  {
+    id: "accounts",
+    group: "agents",
+    label: "Accounts & limits",
+    icon: "account",
+    lede: "Your accounts, what happens at a limit, and spending.",
+    parts: [{ screen: "accounts", bare: true }, { screen: "spending", title: "Spending", bare: true }],
+  },
+  { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration", bare: true }] },
   { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", door: "incoming" },
   { id: "routes", group: "work", label: "Routes & checks", icon: "route", lede: "How far work goes by itself, and how it is checked.", door: "routes" },
   {
@@ -258,15 +279,31 @@ export const SECTIONS = [
     icon: "branch",
     lede: "Folders, branches, your editor and commits.",
     parts: [
-      { screen: "workspace", title: "Folders and branches" },
+      { screen: "workspace", title: "Folders and branches", bare: true },
       { screen: "ide", title: "Editor" },
     ],
   },
-  { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When finished copies of your repos are removed.", parts: [{ screen: "cleanup" }] },
-  { id: "computers", group: "devices", label: "Your computers", icon: "device", lede: "This device, your other computers, and what moves between them.", parts: [{ screen: "devices" }] },
-  { id: "phone", group: "devices", label: "Your phone", icon: "phone", lede: "Get MindFlock on your phone.", parts: [{ screen: "mobile" }] },
-  { id: "people", group: "devices", label: "People", icon: "shared", lede: "Connections to other people's MindFlock.", parts: [{ screen: "peer" }] },
-  { id: "security", group: "devices", label: "Access & security", icon: "k-permission", lede: "Who may open MindFlock, and with what.", parts: [{ screen: "security" }] },
+  { id: "cleanup", group: "work", label: "Disk cleanup", icon: "trash", lede: "When finished copies of your repos are removed.", parts: [{ screen: "cleanup", bare: true }] },
+  {
+    id: "computers",
+    group: "devices",
+    label: "Your computers",
+    icon: "device",
+    lede: "This computer, your other computers, and what moves between them.",
+    parts: [
+      { screen: "devices", bare: true },
+      { screen: "devicesync", title: "Settings sync", drill: true },
+      { screen: "devicereach", title: "Reach from anywhere", drill: true },
+      { screen: "devicessh", title: "Add over SSH", drill: true },
+      { screen: "devicerollout", title: "Update rollout", drill: true },
+    ],
+  },
+  { id: "phone", group: "devices", label: "Your phone", icon: "phone", lede: "Get MindFlock on your phone.", parts: [{ screen: "mobile", bare: true }] },
+  { id: "people", group: "devices", label: "People", icon: "shared", lede: "Connections to other people's MindFlock.", parts: [{ screen: "peer", bare: true }] },
+  // The registry's id is "security" (backend settings_schema.py, the CLI's
+  // `--section security`, the prototype); `#settings/access` (SPEC §14.1)
+  // lands here through SECTION_ALIASES.
+  { id: "security", group: "devices", label: "Access & security", icon: "k-permission", lede: "Who may open MindFlock, and with what.", parts: [{ screen: "security", bare: true }] },
   {
     id: "health",
     group: "mindflock",
@@ -274,12 +311,13 @@ export const SECTIONS = [
     icon: "ci",
     lede: "What MindFlock talks to, and how this computer copes.",
     parts: [
-      { screen: "connections", title: "What MindFlock talks to" },
-      { screen: "doctor", title: "Tools on this computer" },
+      { screen: "connections", title: "What MindFlock talks to", bare: true },
+      { screen: "doctor", title: "Tools on this computer", bare: true },
+      { screen: "thiscomputer", title: "This computer", bare: true },
       { screen: "logs", title: "System logs", drill: true },
     ],
   },
-  { id: "updates", group: "mindflock", label: "Updates", icon: "update", lede: "How this computer takes a new version.", parts: [{ screen: "advanced" }] },
+  { id: "updates", group: "mindflock", label: "Updates", icon: "update", lede: "How this computer takes a new version.", parts: [{ screen: "advanced", bare: true }] },
   {
     id: "extensions",
     group: "mindflock",
@@ -287,12 +325,12 @@ export const SECTIONS = [
     icon: "popout",
     lede: "Extra windows and commands.",
     parts: [
-      { screen: "extensions" },
+      { screen: "extensions", bare: true },
       { screen: "traffic", title: "Site traffic", drill: true, dev: true },
     ],
   },
-  // Always in the nav, last (SPEC §9.7, OD-82). T-162 fills it out.
-  { id: "experimental", group: "mindflock", label: "Experimental", icon: "idea", lede: "Advanced, rarely needed or unfinished.", parts: [{ screen: "experimental" }] },
+  // Always in the nav, last (SPEC §9.7, OD-82, T-162).
+  { id: "experimental", group: "mindflock", label: "Experimental", icon: "idea", lede: "Advanced, rarely needed or unfinished.", parts: [{ screen: "experimental", bare: true }] },
 ] as const satisfies readonly SettingsSectionDef[];
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];

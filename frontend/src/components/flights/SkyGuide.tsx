@@ -1,5 +1,6 @@
-/** The Sky guide (round 12): the long-form tutorial behind the Sky's "?" —
- * the coach tour (lib/tours/sky.ts) points at things; this explains them.
+/** The Sky guide (round 12): the long-form tutorial behind the Sky's "?"
+ * (SkyGuideButton, below) — opened only when asked for; there is no Sky tour
+ * any more (SPEC §10.3).
  * Start here opens with the picture in one breath, what the Sky is for and
  * the test every stop passes (lib/onboarding — the same words as the
  * welcome card), in the words of docs/vocabulary.md. A
@@ -8,17 +9,17 @@
  * `currentColor` and the theme tokens (SkyGuide.css), so both themes work.
  *
  * Its open flag lives in a tiny store of its own (`useSkyGuide`), not the app
- * store, so anything can open it — the sky's ? (onboarding/TourButton), the
+ * store, so anything can open it — the sky's ? (SkyGuideButton), the
  * palette's "Learn the Sky" — and the host only mounts `<SkyGuide />` (in
  * SkyView). Given `open` it is controlled instead (the tests, a future host).
  * No window.prompt/alert/confirm: the desktop app has none. */
 
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { create } from "zustand";
-import { replayTour } from "../onboarding/replayTour";
 import { Modal } from "../Modal";
 import { SKY_LINE, STOP_TEST, VISION_BREATH } from "../../lib/onboarding";
 import { FIX_ROUNDS } from "../../lib/verifyStop";
+import "../onboarding/CoachTour.css";
 import "./SkyGuide.css";
 
 export const SKY_GUIDE_SECTIONS = [
@@ -56,6 +57,18 @@ export const useSkyGuide = create<SkyGuideState>((set) => ({
 
 export const openSkyGuide = (section?: string) => useSkyGuide.getState().open(section);
 export const closeSkyGuide = () => useSkyGuide.getState().close();
+
+/** The Sky's "?": opens the guide, only when pressed. Keeps the
+ * `data-tour="sky-guide"` hook (help places point at it). */
+export function SkyGuideButton() {
+  return (
+    <span className="tour-btn-wrap" data-tour="sky-guide">
+      <button type="button" className="tour-btn" aria-label="Learn the Overview" title="Learn the Overview: the guide" onClick={() => openSkyGuide()}>
+        ?
+      </button>
+    </span>
+  );
+}
 
 /** The keyboard table (Tools and the keyboard), exported for the test. */
 export const SKY_GUIDE_KEYS: readonly (readonly [string, string])[] = [
@@ -274,7 +287,7 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
         <li><b>+ adds a stop.</b> Click the <b>+</b> after the last stop, or drag <b>Agent</b>, <b>Wait for me</b>, <b>Ship</b>, <b>Verify</b>, <b>Wait</b> or <b>Loop</b> up from the shelf. Double-click empty space for a new session.</li>
         <li><b>Wire it.</b> Drag from a stop's round port onto another stop to move it there. Double-click a stop to edit it.</li>
         <li><b>The bird shows where the work is.</b> <b>Run</b> (or your next prompt) sets the route going and the bird moves along it. A <b>Wait for me</b> stop holds the route and shows under <b>Needs you</b> on the bell: press <b>Done</b> and it carries on.</li>
-        <li><b>Help.</b> The Overview's <b>?</b> replays the tour or opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
+        <li><b>Help.</b> The Overview's <b>?</b> opens this guide; the <kbd>?</kbd> key lists every shortcut.</li>
       </ol>
     </>
   ),
@@ -295,9 +308,9 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
   stops: (
     <>
       <p>A <b>stop</b> moves the work, checks the work, or asks you: <b>Agent</b> gives the session's agent a prompt and waits for its turn to settle, <b>Wait for me</b> holds the route until you press Done (it shows under <b>Needs you</b> meanwhile), <b>Ship</b> commits, pushes, opens or merges the PR, <b>Verify</b> has the session's own agent check its work — it comes up with its steps, runs them and shows evidence for each, and the route waits on you for what only a person can confirm, <b>Wait</b> waits a while or until a time of day, <b>Loop</b> sends the route back to an earlier stop, a number of times, every so often. <b>All stops…</b> on the shelf lists the rest, each with what it does.</p>
-      <p>Open a stop and its form reads back what the route will do there, in one sentence, as you change it; each option says what it does, its default and its range. <b>If it fails</b> picks what a failure does: <b>Halt</b> stops the route there, red, for you to Retry or Skip; <b>Let the agent fix it</b> hands the failure to the agent and runs the stop again (up to {FIX_ROUNDS} rounds, then it halts); <b>Skip</b> goes on as if the stop was not there; <b>Ask me</b> waits on you, showing the failure.</p>
+      <p>Open a stop and its form reads back what the route will do there, in one sentence, as you change it; each option says what it does, its default and its range. <b>If it fails</b> picks what a failure does: <b>Halt</b> stops the route there, red, for you to Run it again or Skip; <b>Let the agent fix it</b> hands the failure to the agent and runs the stop again (up to {FIX_ROUNDS} rounds, then it halts); <b>Skip</b> goes on as if the stop was not there; <b>Ask me</b> waits on you, showing the failure.</p>
       <p>A <b>saved route</b> is a named route kept on the shelf — <i>Ticket to merge</i>, say — that you drag on whole. On the Overview it arrives as a <b>group</b>: one stop with its stops inside, run one by one, reading <i>2 of 3</i> while it does. Double-click it to see and change each of its stops.</p>
-      <p>To change a saved route, right-click its chip on the shelf (or open its More menu in <b>All stops…</b>) and pick <b>Edit its stops</b>: a copy opens on the Overview; change its stops, then <b>Save</b> writes them back (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it.</p>
+      <p>To change a saved route, right-click its chip on the shelf (or open its More menu in <b>All stops…</b>) and pick <b>Edit in Routes</b>: it opens in the route editor on Routes › Saved, where you change its stops (routes already running keep their own copy). The same menu renames, resets or deletes it, or picks what starts it.</p>
     </>
   ),
   bird: (
@@ -310,7 +323,7 @@ const WORDS: Record<SkyGuideSection, ReactNode> = {
   halt: (
     <>
       <p><b>Pause</b> (on the current stop, or a click on the bird) pauses the route where it is. <b>Add halt point</b> on a stop ahead makes it a halt point: the route pauses when it reaches that stop, before doing it, and the stop wears a pause badge; <b>Remove halt point</b> takes it off. <b>Carry on</b> goes on from a pause.</p>
-      <p>A <b>halted</b> route is different: a stop failed and its <b>If it fails</b> said Halt. It turns red and waits for <b>Retry</b>, <b>Skip</b> or <b>Ask agent to fix</b> (the <b>Let the agent fix it</b> failure handling, run once by hand). A route that ended — finished, stopped, or left halted — offers <b>Run again</b> in its More menu: from where it stopped, or from another stop. An agent that went <b>Offline</b> shows a red <b>Offline</b> chip and a <b>Restart</b> button beside it: press Restart to relaunch the agent where it left off.</p>
+      <p>A <b>halted</b> route is different: a stop failed and its <b>If it fails</b> said Halt. It turns red and waits for <b>Run it again</b>, <b>Skip</b> or <b>Ask agent to fix</b> (the <b>Let the agent fix it</b> failure handling, run once by hand). A route that ended — finished, stopped, or left halted — offers <b>Run again</b> in its More menu: from where it stopped, or from another stop. An agent that went <b>Offline</b> shows a red <b>Offline</b> chip and a <b>Restart</b> button beside it: press Restart to relaunch the agent where it left off.</p>
       <p><b>Remove</b> (🗑, the menu, or <kbd>Delete</kbd>) takes a stop off at once, with <b>Undo</b> in the toast. Removing the stop the route is on asks first, then stops its work and pauses the route right before the next stop; Carry on goes into it. A finished route's stop asks too: removing it clears the whole finished route.</p>
     </>
   ),
@@ -372,10 +385,6 @@ export function SkyGuide(p: Partial<SkyGuideProps>) {
 function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onClose(): void; portal: boolean }) {
   const [at, setAt] = useState<SkyGuideSection>(start);
   const title = SKY_GUIDE_SECTIONS.find((s) => s.id === at)!.title;
-  const replay = () => {
-    onClose();
-    replayTour("sky");
-  };
   const k = SKY_GUIDE_SECTIONS.findIndex((s) => s.id === at);
   const onNavKey = (e: KeyboardEvent<HTMLElement>) => {
     const d = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -390,9 +399,6 @@ function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onCl
       <div className="sky-guide">
         <header className="sky-guide-head">
           <h2 id="sky-guide-title">Learn the Overview</h2>
-          <button type="button" className="test-btn" onClick={replay}>
-            Replay the tour
-          </button>
           <button type="button" className="fl-icon-btn sky-guide-x" aria-label="Close the guide" title="Close (Esc)" onClick={onClose}>
             ×
           </button>

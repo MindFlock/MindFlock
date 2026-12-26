@@ -10,6 +10,7 @@ import DIALOG from "../components/dialogs/NewSessionDialog.tsx?raw";
 import DESCRIBE from "../components/dialogs/newSession/DescribeSection.tsx?raw";
 import FOOTER from "../components/dialogs/newSession/FooterActions.tsx?raw";
 import TEMPLATES_DIALOG from "../components/dialogs/TemplatesDialog.tsx?raw";
+import SCHEDULED_TAB from "../components/work/ScheduledTab.tsx?raw";
 import PROMPTS_DIALOG from "../components/dialogs/PromptsDialog.tsx?raw";
 import AGENT from "../components/dialogs/newSession/AgentAccount.tsx?raw";
 import {
@@ -193,9 +194,11 @@ describe("describe-first: a clock, a cap and a way out", () => {
 
 describe("Manage… trips hand the form back", () => {
   it("Templates and Prompts reopen New as it was", () => {
-    expect(TEMPLATES_DIALOG).toContain("if (readTemplatesTarget(target).fromNew) {");
+    // Incoming › Scheduled hands back as it leaves (the Schedule window's job until T-055).
+    expect(SCHEDULED_TAB).toContain("const fromNew = readTemplatesTarget(link).fromNew;");
+    expect(SCHEDULED_TAB).toContain('if (fromNew && !useUi.getState().openDialog) {');
     expect(PROMPTS_DIALOG).toContain('if (target === "new") {');
-    for (const src of [TEMPLATES_DIALOG, PROMPTS_DIALOG]) expect(src).toContain("newSessionResume.keep = true;");
+    for (const src of [SCHEDULED_TAB, PROMPTS_DIALOG]) expect(src).toContain("newSessionResume.keep = true;");
     expect(DIALOG).toContain("resume: newSessionResume.keep,");
     expect(DIALOG).toContain('if (mode === "resume") {');
   });
@@ -203,11 +206,13 @@ describe("Manage… trips hand the form back", () => {
 
 describe("Templates vs Prompts: one line each", () => {
   it("says which starts a session and which talks to a running one", () => {
-    expect(TEMPLATES_DIALOG).toContain("Everything here starts a <strong>new</strong> session by itself on a timer");
-    expect(TEMPLATES_DIALOG).toContain("To send text to a session that's");
+    expect(SCHEDULED_TAB).toContain("Everything here starts a new session by itself on a timer");
+    expect(SCHEDULED_TAB).toContain("To send text to a session that's already running, use Prompts.");
     expect(PROMPTS_DIALOG).toContain("Saved text you send to a running session.");
     // The contradictions the judges quoted are gone.
-    expect(TEMPLATES_DIALOG).not.toContain("is also what the Prompts bar pastes");
-    expect(TEMPLATES_DIALOG).not.toContain("a prompt-only template is a saved prompt");
+    for (const src of [TEMPLATES_DIALOG, SCHEDULED_TAB]) {
+      expect(src).not.toContain("is also what the Prompts bar pastes");
+      expect(src).not.toContain("a prompt-only template is a saved prompt");
+    }
   });
 });

@@ -78,6 +78,6 @@ def test_settings_does_not_call_a_failed_check_up_to_date():
     assert "shellInfo?.checked !== false" in tsx
     assert "info && checked && !available" in tsx
     assert tsx.index("info && checked && !available") < tsx.index(
-        "It’s the newest version."
+        "It’s the newest version"
     )
-    assert "Couldn’t check for a newer version just now." in tsx
+    assert "Couldn’t check for a newer version just now" in tsx

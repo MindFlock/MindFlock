@@ -27,6 +27,11 @@ Installed via ``[project.scripts]``::
     mindflock open TITLE          # open the session workspace in the IDE
     mindflock events [--follow]   # print the /api/events stream
     mindflock msg TITLE "text…"   # message a session's agent (typed in when idle)
+    mindflock msg A B -- "text…"  # …several sessions: "2 of 2 sessions got it"
+    mindflock logs NAME [-n N] [--follow] [--since 10m]  # its terminal as text
+    mindflock diff NAME [--stat] [FILE...]   # its changes against its base branch
+    mindflock wait NAME... [--for asks|review|idle|landed|any] [--timeout 30m]
+    mindflock answer NAME yes|no [--note TEXT] [--pick N] [--yes]  # its card's button
     mindflock inbox TITLE [--all] # read a session's messages (doesn't mark them read)
 
     mindflock flights             # routes running (saved route, subject, session, stop)
@@ -107,6 +112,7 @@ import urllib.parse
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional, TextIO, Tuple
 
 from backend import __version__, client
+from backend import words as _words
 
 if TYPE_CHECKING:
     from backend.doctor import Check
@@ -147,17 +153,6 @@ def _api_error_text(err: "client.ClientError") -> str:
         msg = str(payload.get("message") or "").strip() or "Memory is low."
         return "%s Run it again with --start-anyway to start it regardless." % msg
     return str(getattr(err, "message", "") or err)
-
-
-def _waiting_label(inst: dict) -> str:
-    """The ACTIVITY cell of a session waiting in the launch gate's queue
-    (``waiting_for_memory``): "waiting #2 (cap)", else ""."""
-    w = inst.get("waiting_for_memory")
-    if not isinstance(w, dict):
-        return ""
-    why = str(w.get("why") or "").strip() or "memory"
-    pos = w.get("position")
-    return "waiting%s (%s)" % ((" #%s" % pos) if pos else "", why)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -321,10 +316,41 @@ def _build_parser() -> argparse.ArgumentParser:
         "'default' = the CLI's own login; unset = the app-wide default)",
     )
     _start_anyway_arg(new)
+    from backend import cli_plain
 
-    ls = sub.add_parser("ls", parents=[server_opts], help="list sessions")
+    cli_plain.add_new_from(new)
+
+    ls = sub.add_parser(
+        "ls",
+        parents=[server_opts],
+        help="list sessions: name, state, since when, what it needs from you",
+        description="List the sessions in the sidebar's order: NAME · STATE · "
+        "SINCE · NEEDS (the card's short line while it waits on you), then "
+        "the one count of what needs you and its groups. STATE is one of: "
+        + ", ".join("%s (%s)" % (s["cli"], s["means"]) for s in _words.STATES.values())
+        + ".",
+    )
     ls.add_argument(
-        "--json", action="store_true", dest="as_json", help="raw JSON for scripting"
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="the rows as JSON for scripting, each with its `state`",
+    )
+
+    status = sub.add_parser(
+        "status",
+        parents=[server_opts],
+        help="print the one count of what needs you and its groups (for a shell prompt)",
+        description="Print the line `mindflock ls` ends with, alone: "
+        '"12 need you: 5 waiting · 3 stopped · 3 to check · 1 from your list". '
+        "The number is the server's (GET /api/decisions `count`), the same as "
+        "every badge, the bell and the phone.",
+    )
+    status.add_argument(
+        "--json",
+        action="store_true",
+        dest="as_json",
+        help="{count, counts, groups} as JSON",
     )
 
     attach = sub.add_parser(
@@ -659,10 +685,15 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[server_opts],
         help="send a message to a session's agent (typed into it when it is idle)",
     )
-    msg.add_argument("title", metavar="TITLE", help="session (unambiguous prefix ok)")
+    msg.add_argument(
+        "title",
+        nargs="?",
+        metavar="TITLE",
+        help="session (unambiguous prefix ok); several: msg NAME... -- TEXT",
+    )
     msg.add_argument(
         "text",
-        nargs="+",
+        nargs="*",
         metavar="TEXT",
         help="message text (several words are joined; a lone '-' reads stdin). "
         'More sessions: put their exact titles first (msg a b "text") and '
@@ -675,6 +706,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="auto = type it in once the agent is idle (default); inbox = store "
         "only; now = type it immediately (never into an open dialog)",
     )
+    cli_plain.add_select(msg)
 
     inbox = sub.add_parser(
         "inbox",
@@ -1139,6 +1171,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="don't ask before installing or starting MindFlock there",
     )
 
+    cli_plain.add_parsers(sub, server_opts)
+
     from backend import cli_clean
 
     cli_clean.add_parser(sub, server_opts)
@@ -1335,6 +1369,11 @@ _HELP_GROUPS = (
         (
             "new",
             "ls",
+            "status",
+            "logs",
+            "diff",
+            "wait",
+            "answer",
             "attach",
             "msg",
             "inbox",
@@ -1964,21 +2003,6 @@ def _cmd_new(args: argparse.Namespace) -> int:
     return 0
 
 
-def _fmt_diff(inst: dict) -> str:
-    """`+n −m` from the optional ``diff_stat`` field; "" when absent."""
-    ds = inst.get("diff_stat")
-    if not isinstance(ds, dict):
-        return ""
-    return "+%s −%s" % (ds.get("additions", 0), ds.get("deletions", 0))
-
-
-def _fmt_cost(inst: dict) -> str:
-    cost = inst.get("tokens_cost")
-    if not isinstance(cost, (int, float)) or not cost:
-        return ""
-    return "$%.2f" % cost
-
-
 def _render_table(rows: List[List[str]], headers: List[str]) -> str:
     widths = [len(h) for h in headers]
     for row in rows:
@@ -1990,32 +2014,73 @@ def _render_table(rows: List[List[str]], headers: List[str]) -> str:
     return "\n".join(lines)
 
 
+def _needs_you_line(base: str, instances: List[dict]) -> str:
+    """The one count and its groups, as the sidebar and Needs you say it
+    ("12 need you: 5 waiting · 3 stopped · 3 to check · 1 from your list"):
+    the server's cards (GET /api/decisions), or, from a server without
+    them, what the rows' own states say."""
+    try:
+        got = client.get(base, "/api/decisions")
+    except client.ClientError:
+        got = None
+    if isinstance(got, dict) and isinstance(got.get("counts"), dict):
+        return _words.count_line(_words.groups_of_bands(got["counts"]))
+    return _words.count_line(_words.groups_of_rows(instances))
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    """`mindflock status`: the one count line alone (SPEC §17.3)."""
+    base = client.discover(args.host, args.port)
+    try:
+        got = client.get(base, "/api/decisions")
+    except client.ClientError:
+        got = None
+    if args.as_json:
+        if isinstance(got, dict) and isinstance(got.get("counts"), dict):
+            out = {k: got.get(k) for k in ("count", "counts", "groups")}
+        else:
+            groups = _words.groups_of_rows(client.get(base, "/api/instances") or [])
+            out = {"count": sum(groups.values()), "groups": groups}
+        print(json.dumps(out, indent=2))
+        return 0
+    if isinstance(got, dict) and isinstance(got.get("counts"), dict):
+        print(_words.count_line(_words.groups_of_bands(got["counts"])))
+        return 0
+    instances = [
+        i for i in client.get(base, "/api/instances") or [] if isinstance(i, dict)
+    ]
+    print(_needs_you_line(base, instances))
+    return 0
+
+
 def _cmd_ls(args: argparse.Namespace) -> int:
     base = client.discover(args.host, args.port)
-    instances = client.get(base, "/api/instances") or []
+    instances = [
+        i for i in client.get(base, "/api/instances") or [] if isinstance(i, dict)
+    ]
     if args.as_json:
-        print(json.dumps(instances, indent=2))
+        # `state` is the table's CLI word (backend/words.py), never "running".
+        rows = [dict(i, state=_words.state_cli(_words.state_of(i))) for i in instances]
+        print(json.dumps(rows, indent=2))
         return 0
     if not instances:
         print("no sessions — create one with `mindflock new`")
         return 0
-    headers = ["TITLE", "REPO", "STATUS", "ACTIVITY", "STAGE", "DIFF", "COST"]
-    rows = [
-        [
-            str(i.get("title", "")),
-            str(i.get("repo", "")),
-            str(i.get("status", "")),
-            # Waiting in the launch gate's queue, or asleep, reads "offline"
-            # on the row; say what it is.
-            _waiting_label(i)
-            or ("sleeping" if i.get("sleeping") else str(i.get("activity", ""))),
-            str(i.get("stage", "")),
-            _fmt_diff(i),
-            _fmt_cost(i),
-        ]
-        for i in instances
-    ]
-    print(_render_table(rows, headers))
+    # The server's order: the sidebar's until a person drags a row (that
+    # order lives in their browser).
+    now = time.time()
+    rows = []
+    for i in instances:
+        rs = _words.row_status(i)
+        rows.append(
+            [
+                str(i.get("title", "")),
+                _words.state_cli(rs["state"]),
+                _words.since_text(i.get("activity_since"), now),
+                rs["line"] if rs["needs_you"] else "",
+            ]
+        )
+    print(_render_table(rows, ["NAME", "STATE", "SINCE", "NEEDS"]))
     # Sessions another of your devices started here: where they came from
     # ("from tripwire-send on EthanLaptop2026"), and when one closes itself.
     for i in instances:
@@ -2028,6 +2093,8 @@ def _cmd_ls(args: argparse.Namespace) -> int:
             mins = max(0, int((float(ac["closes_at"]) - time.time()) // 60))
             closes = " · closes in %d min" % mins
         print("  %s: %s%s" % (i.get("title"), origin["label"], closes))
+    print()
+    print(_needs_you_line(base, instances))
     return 0
 
 
@@ -3852,24 +3919,48 @@ def _cmd_accounts_login(args) -> int:
         return 1
     os.makedirs(auth_profiles.account_dir(profile), mode=0o700, exist_ok=True)
     from backend import providers
+    from backend.providers import profile_home
 
     try:
         cmd = providers.resolve(profile.resolved_provider()).login_command()
     except Exception:  # noqa: BLE001
         cmd = ""
     cmd = cmd or profile.resolved_provider()
+    # The same steps as the app's sign-in: the account's surroundings (skills,
+    # settings, …) are in place first, never its login; a CLI whose login
+    # wipes the current one first (codex) signs in in a staging folder and
+    # is swapped in only when the new login appeared.
+    res = profile_home.ensure(profile)
+    if not res.get("ok", True) and res.get("reason"):
+        print("note: %s" % res["reason"], file=sys.stderr)
+    staged = profile_home.staged_login_command(profile, cmd)
     print(
-        "Logging '%s' in via `%s` (%s)…"
+        "Signing '%s' in with `%s` (%s)…"
         % (pid, cmd, ", ".join("%s=%s" % (k, v) for k, v in sorted(env.items())))
     )
     # shell=True: login commands are provider-authored strings (`claude /login`);
     # stdio is inherited so the OAuth flow is fully interactive.
-    proc = subprocess.run(cmd, shell=True, env={**os.environ, **env})
-    if proc.returncode == 0:
-        print()
-        print("Done. Run sessions on it with `mindflock accounts use %s`," % pid)
-        print("or pick it per-session in the app's New dialog / session header.")
-    return proc.returncode
+    proc = subprocess.run(staged or cmd, shell=True, env={**os.environ, **env})
+    if proc.returncode != 0:
+        return proc.returncode
+    who = profile_home.identity(profile)
+    same = profile_home.same_account_as(profile)
+    print()
+    if same:
+        print(
+            "That's the same account as %s, so it adds no room. Sign in with a "
+            "different one: `mindflock accounts login %s` (or remove it: "
+            "`mindflock accounts rm %s`)." % (" and ".join(same), pid, pid)
+        )
+        return 1
+    if who and who.get("email"):
+        print(
+            "Signed in as %s"
+            % " · ".join(x for x in (who["email"], who.get("plan") or "") if x)
+        )
+    print("Done. Run sessions on it with `mindflock accounts use %s`," % pid)
+    print("or pick it per-session in the app's New dialog / session header.")
+    return 0
 
 
 def _cmd_accounts_use(args) -> int:
@@ -5255,8 +5346,13 @@ def _cmd_devices(args: argparse.Namespace) -> int:
 
 
 _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
-    "new": _cmd_new,
+    "new": lambda args: _cli_plain().cmd_new(args),
+    "logs": lambda args: _cli_plain().cmd_logs(args),
+    "diff": lambda args: _cli_plain().cmd_diff(args),
+    "wait": lambda args: _cli_plain().cmd_wait(args),
+    "answer": lambda args: _cli_plain().cmd_answer(args),
     "ls": _cmd_ls,
+    "status": _cmd_status,
     "attach": _cmd_attach,
     "close": _cmd_rm,
     "delete": _cmd_rm,
@@ -5273,7 +5369,7 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "search": _cmd_search,
     "open": _cmd_open,
     "events": _cmd_events,
-    "msg": _cmd_msg,
+    "msg": lambda args: _cli_plain().cmd_msg(args),
     "inbox": _cmd_inbox,
     "run": _cmd_run,
     "templates": _cmd_templates,
@@ -5285,6 +5381,12 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "update": lambda args: _cli_update().cmd_update(args),
     "restart": lambda args: _cli_update().cmd_restart(args),
 }
+
+
+def _cli_plain():
+    from backend import cli_plain
+
+    return cli_plain
 
 
 def _cli_hub_mod():
@@ -5358,6 +5460,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return agent_cli.agent_main(argv[1:])
         return agent_cli.guide_main(argv[1:])
     args = _build_parser().parse_args(argv)
+    args.raw_argv = argv  # `msg NAME... -- TEXT`: argparse drops the `--`
     if args.command == "doctor":
         return _cmd_doctor(fix=args.fix, show_all=args.show_all)
     if args.command == "wsl-drive":

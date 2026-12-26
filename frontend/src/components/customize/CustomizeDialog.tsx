@@ -1,38 +1,20 @@
-/** Customize — two pages, switched by the tabs at the top (the last one you
- * looked at opens next time):
- *  - Sidebar: which bars the sidebar shows (Usage, Tickets, …, Assistant,
- *    Prompts), in what order, and its filter box (SidebarBarsPicker);
- *  - Pane header: which tabs and buttons a session pane's header shows, in
- *    what order, with a live preview (PaneHeaderPicker).
- * Each page has one line saying what it changes and its own "Reset to
- * default". Opened from the sidebar footer's ⚙ Customize and the palette.
+/** Customize: the layout editors live in Settings › Appearance › Layout now
+ * (SPEC §9.3, T-070: one home each). This module keeps what the old window
+ * owned and every door to it working:
  *
- * "Reset to default" offers Undo (the app's undo toast), which puts back the
- * layout from just before the reset.
+ *  - `openDialogFor("customize")` (the sidebar footer's ⚙ Customize, the
+ *    palette's "Customize…", Extensions' "Arrange bars…", a tile's "Customize
+ *    header") still names it: CustomizeDialog draws nothing and hands off to
+ *    Appearance › Layout on the card the person asked for (`customizePage`:
+ *    Sidebar, or Tile head for "pane");
+ *  - `resetLayout`, what each card's "Reset to default" does, with its Undo.
  *
- * Esc closes the dialog unless something inside claimed it first
- * (`defaultPrevented`) — the Modal shell's listener sits on window, which a
- * keydown reaches after every document listener, so a child's claim is always
- * made before it reads it. */
+ * The pages themselves are SidebarBarsPicker and PaneHeaderPicker, drawn in
+ * the cards by settings/screens/Layout.tsx. */
 
+import { useEffect } from "react";
 import { useUi } from "../../state/store";
-import { toast } from "../../lib/toast";
-import { DialogHead, Modal } from "../Modal";
-import { SidebarBarsPicker } from "./SidebarBarsPicker";
-import { PaneHeaderPicker } from "./PaneHeaderPicker";
-
-const PAGES = [
-  {
-    id: "sidebar" as const,
-    label: "Sidebar",
-    intro: "Choose which bars sit around your session list, and in what order.",
-  },
-  {
-    id: "pane" as const,
-    label: "Pane header",
-    intro: "Choose the tabs and buttons along the top of every session window. The rest stay in its More menu.",
-  },
-];
+import { openLayout } from "./openLayout";
 
 type UiState = ReturnType<typeof useUi.getState>;
 
@@ -62,71 +44,9 @@ export function resetLayout(page: "pane" | "sidebar", get: () => UiState = useUi
 
 export function CustomizeDialog() {
   const open = useUi((s) => s.openDialog === "customize");
-  const closeDialog = useUi((s) => s.closeDialog);
   const page = useUi((s) => s.customizePage);
-  const setPage = useUi((s) => s.setCustomizePage);
-  const paneCustomized = useUi((s) => s.paneHeader !== null);
-  const barsCustomized = useUi((s) => s.barsExplicit || s.barOrder.length > 0 || !s.showFilter);
-
-  if (!open) return null;
-  const cur = PAGES.find((p) => p.id === page) || PAGES[0];
-  const canReset = cur.id === "pane" ? paneCustomized : barsCustomized;
-
-  return (
-    <Modal
-      id="customize-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="customize-title"
-      onClose={closeDialog}
-    >
-      <div id="customize-panel">
-        <DialogHead
-          title="Customize"
-          titleId="customize-title"
-          meta={
-          <div className="customize-tabs" role="tablist" aria-label="What to customize">
-            {PAGES.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                id={"customize-tab-" + p.id}
-                aria-selected={p.id === cur.id}
-                aria-controls="customize-body"
-                className={p.id === cur.id ? "active" : ""}
-                onClick={() => setPage(p.id)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          }
-          onClose={closeDialog}
-          closeId="customize-close"
-        />
-        <div className="cz-intro">
-          <p>{cur.intro}</p>
-          <button
-            type="button"
-            id="customize-reset"
-            className="linklike"
-            disabled={!canReset}
-            title={canReset ? "Back to what a fresh install shows" : "Already the default"}
-            onClick={() => {
-              const undo = resetLayout(cur.id);
-              toast(cur.id === "pane" ? "Pane header reset to default" : "Sidebar reset to default", {
-                action: { label: "Undo", ariaLabel: "Undo the reset", onClick: undo },
-              });
-            }}
-          >
-            Reset to default
-          </button>
-        </div>
-        <div id="customize-body" data-tab={cur.id} role="tabpanel" aria-labelledby={"customize-tab-" + cur.id}>
-          {cur.id === "pane" ? <PaneHeaderPicker /> : <SidebarBarsPicker />}
-        </div>
-      </div>
-    </Modal>
-  );
+  useEffect(() => {
+    if (open) openLayout(page === "pane" ? "pane" : "sidebar");
+  }, [open, page]);
+  return null;
 }

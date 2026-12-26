@@ -156,7 +156,7 @@ export function stepSkip(flightId: string, stepId: string): Promise<boolean> {
 }
 
 export function stepRetry(flightId: string, stepId: string): Promise<boolean> {
-  return flightAction("Retry", stepPath(flightId, stepId, "retry"));
+  return flightAction("Run it again", stepPath(flightId, stepId, "retry"));
 }
 
 export function jumpFlight(flightId: string, stepId: string, title = ""): Promise<boolean> {

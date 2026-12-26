@@ -29,23 +29,26 @@ def _code(rel: str) -> str:
 
 def test_customize_is_sidebar_and_pane_header_and_prompts_is_its_own_dialog():
     """Customize is two pages — Sidebar and Pane header (the owner asked for a
-    customize tab for the top banner too). Prompts left Customize: it is a
+    customize tab for the top banner too), drawn since T-070 as the Sidebar
+    and Tile head cards of Settings › Appearance › Layout; the old window's
+    door ("customize") hands off to them. Prompts left Customize: it is a
     sidebar bar (switched on in Customize, like the Assistant) with its own
     Prompts dialog behind "Manage"."""
     src = _src("components/customize/CustomizeDialog.tsx")
     assert 'useUi((s) => s.openDialog === "customize")' in src
-    assert 'id="customize-dialog"' in src
-    assert 'closeId="customize-close"' in src  # DialogHead draws the ✕
-    assert "<SidebarBarsPicker />" in src
-    assert "<PaneHeaderPicker />" in src
-    assert 'className="customize-tabs" role="tablist"' in src
-    assert 'id="customize-reset"' in src
+    assert 'if (open) openLayout(page === "pane" ? "pane" : "sidebar");' in src
     assert "PromptsPanel" not in src
+    layout = _src("components/settings/screens/Layout.tsx")
+    assert "<SidebarBarsPicker />" in layout
+    assert "<PaneHeaderPicker />" in layout
+    assert 'id={"layout-reset-" + page}' in layout
+    assert "PromptsPanel" not in layout
+    assert "<LayoutCards />" in _src("components/settings/screens/Appearance.tsx")
     code = _code("components/customize/CustomizeDialog.tsx")
     assert "Outbox" not in code and '"outbox"' not in code
-    # Both close through the shared Modal shell, which leaves an Escape some
-    # child already claimed (defaultPrevented) alone.
-    assert "<Modal" in src
+    # Both close through the shared Modal shell (Settings is one), which
+    # leaves an Escape some child already claimed (defaultPrevented) alone.
+    assert "<Modal" in _src("components/settings/SettingsPage.tsx")
     assert "e.defaultPrevented" in _src("components/Modal.tsx")
     dialog = _src("components/dialogs/PromptsDialog.tsx")
     assert "export function PromptsDialog()" in dialog
@@ -77,7 +80,10 @@ def test_the_footer_customize_is_one_plain_button():
     src = _code("components/sidebar/FooterCustomize.tsx")
     assert 'id="foot-customize-btn"' in src
     assert 'onClick={() => openDialogFor("customize")}' in src
-    assert '<Icon name="gear" size={12} /> Customize' in src
+    # An icon with its tooltip, like Recently closed and Favorites (SPEC §5.2).
+    assert 'aria-label="Customize"' in src
+    assert '<Icon name="gear" size={14} />' in src
+    assert "<Tooltip label={CUSTOMIZE_TIP}>" in src
     assert "foot-customize-menu" not in src
     assert "foot-customize-menu" not in _src("styles/regions.css")
     picker = _src("components/customize/SidebarBarsPicker.tsx")
@@ -127,16 +133,17 @@ def test_schedule_is_found_without_the_command_prompt():
     """The owner couldn't find templates ("only through the command prompt").
     The upper bar lost its Schedule button in 1.0 (SPEC §5.1); ⋯ More has a
     Schedule row that says how many scheduled runs failed, and Alt+S opens
-    Incoming › Scheduled (SPEC §8.4.2, T-053), which holds the same schedule."""
+    Incoming › Scheduled (SPEC §8.4.2, T-053), which holds the same schedule
+    (its own tab since T-055: the Schedule window retired into it)."""
     src = _code("components/TopBar.tsx")
     assert 'schedule: () => openDialogFor("schedule"),' in src
     assert '...row("schedule", "Schedule", "schedule", "schedule", a.schedule),' in src
     assert 'run: () => useUi.getState().openDialogFor("intake", "scheduled"),' in _code(
         "lib/keymap.ts"
     )
-    assert "<TemplatesDialog embedded target={null} />" in _code(
-        "components/work/IncomingTab.tsx"
-    )
+    page = _code("components/work/IncomingTab.tsx")
+    assert "<ScheduledTab target={target} />" in page
+    assert "TemplatesDialog" not in page
     css = (_SRC / "components" / "TopBar.css").read_text()
     assert "#schedule-btn" not in css
     assert "#flights-btn" not in css
@@ -161,7 +168,9 @@ def test_the_bell_is_a_feed_and_its_waiting_rows_live_in_todo():
     # waiting rows are one line.
     assert "needCount > 99" in src and "needCount === 0" in src
     assert "bellCount(notifs, seenTs)" in src
-    assert "{waitingLine(attn.length)}" in src
+    # Its one line prints THE count, the server's (lib/oneList, T-173).
+    assert "const needN = oneCount ? oneCount.count : attn.length;" in src
+    assert "{waitingLine(needN)}" in src
     # A run toast that needs you opens the bell; a finished one shows its
     # group where it lives (its rail header, else its lead's Thread).
     toasts = _src("components/EventToasts.tsx")

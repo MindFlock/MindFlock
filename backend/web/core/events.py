@@ -688,9 +688,15 @@ async def _run_hook(path: Path, env: dict, payload: bytes) -> None:
 
 async def run_shell_hooks(envelope: dict) -> None:
     """Run every user hook registered for this envelope's event (awaitable form
-    — the bus schedules this fire-and-forget; tests can await it directly)."""
+    — the bus schedules this fire-and-forget; tests can await it directly).
+    Settings › Experimental › Shell hooks folder turns them off (on by itself
+    where hooks were already in use: core.experimental)."""
     paths = hook_executables(str(envelope.get("event") or ""))
     if not paths:
+        return
+    from backend.web.core import experimental
+
+    if not experimental.is_on("shell-hooks"):
         return
     payload = json.dumps(envelope).encode("utf-8")
     env = {

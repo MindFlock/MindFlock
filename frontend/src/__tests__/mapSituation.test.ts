@@ -116,9 +116,11 @@ describe("it never takes over", () => {
     expect(pane).toContain("dismissMapSituation(title, arrived.key);");
     expect(pane).toContain('className="map-arrived-x"');
   });
-  it("the Map tour runs only on a Map that is on screen", () => {
+  it("the Map tour runs only when asked for (its Guide button), and goes when the Map leaves the screen", () => {
     const tab = code("components/grid/CodeMapTab.tsx");
-    expect(tab).toMatch(/if \(!active \|\| !model \|\| tourSeen \|\| tour/);
+    expect(tab).not.toContain("tourSeen");
+    expect(tab).toMatch(/if \(!active && tour\) \{\s*setTour\(false\);/);
+    expect(tab).toContain("(tour ? closeTour() : openTour())");
   });
   it("still reachable without the tab: ⋯ → Map, the palette", () => {
     expect(code("lib/sessionMenu.ts")).toContain('!tabs.has("map") && fromTable("map")');

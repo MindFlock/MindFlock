@@ -6,13 +6,29 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Providers, editingAfterSave, sourceBadge } from "../components/settings/screens/Providers";
+import { CustomAgentForm, Providers, editingAfterSave, sourceBadge } from "../components/settings/screens/Providers";
 import src from "../components/settings/screens/Providers.tsx?raw";
 
-const html = () =>
+const EMPTY = { name: "", program: "", binary: "", args: "", resume: "", skip: "" };
+
+/** The form (it opens from "Add a custom agent…", so it renders alone). */
+const html = (tomlDir = "") =>
   renderToStaticMarkup(
-    createElement(Providers, { active: true, gotoScreen: () => {}, onOpenSysLogsPane: () => {} })
+    createElement(CustomAgentForm, {
+      form: EMPTY,
+      editing: null,
+      tomlDir,
+      error: "",
+      warning: "",
+      onChange: () => {},
+      onSave: () => {},
+      onCancel: () => {},
+    })
   );
+
+/** The whole screen, before anything was read. */
+const screen = () =>
+  renderToStaticMarkup(createElement(Providers, { active: true, gotoScreen: () => {}, onOpenSysLogsPane: () => {} }));
 
 describe("saving a custom agent that answers with a launch warning", () => {
   it("switches the form to editing that agent, so the fix is a PUT, not a second Add", () => {
@@ -31,27 +47,29 @@ describe("the add form", () => {
     const out = html();
     for (const [id, label] of [
       ["prov-new-name", "Name"],
-      ["prov-new-binary", "Binary path"],
+      ["prov-new-binary", "Program path"],
       ["prov-new-args", "Launch flags"],
       ["prov-new-resume", "Resume flag"],
       ["prov-new-skip", "Skip-permissions flag"],
       ["prov-new-program", "Also matches"],
     ]) {
-      const re = new RegExp(`<label class="set-row"><span class="set-label">${label}</span>(?:(?!</label>).)*id="${id}"`);
+      // One ui/Row per field: its label, then the field with that id, inside the same row.
+      const re = new RegExp(`<span id="[^"]*" class="ui-row-label">${label}(?:(?!data-ui-row).)*id="${id}"`);
       expect(out, id).toMatch(re);
     }
   });
 
   it("explains the shell-alias trap at the binary path field, before saving", () => {
     const out = html();
-    const binary = out.slice(out.indexOf('id="prov-new-binary"'), out.indexOf('id="prov-new-args"'));
+    // The row's help and its tip, before the field.
+    const binary = out.slice(out.indexOf('id="prov-row-binary"'), out.indexOf('id="prov-new-binary"'));
     expect(binary).toContain("shell alias");
     expect(binary).toContain("plain shell");
   });
 
   it("says the 'also matches' names don't change what runs", () => {
     const out = html();
-    const program = out.slice(out.indexOf('id="prov-new-program"'));
+    const program = out.slice(out.indexOf('id="prov-row-program"'), out.indexOf('id="prov-new-program"'));
     expect(program).toContain("doesn&#x27;t change what runs");
   });
 
@@ -62,13 +80,18 @@ describe("the add form", () => {
 
   it("names the folder the server actually reads (providers_dir), the default only until it answers", () => {
     expect(src).toContain("s.value?.providers_dir");
-    expect(src).toContain('{tomlDir || "~/.mindflock-assistant/providers/"}');
+    expect(src).toContain('(tomlDir || "~/.mindflock-assistant/providers/")');
+    expect(html("~/elsewhere/providers")).toContain("~/elsewhere/providers");
+    expect(html("~/elsewhere/providers")).not.toContain("~/.mindflock-assistant/providers/");
   });
 
-  it("sits above the provider rows, not after eight built-ins", () => {
-    const out = html();
-    expect(out.indexOf('id="prov-add"')).toBeGreaterThan(-1);
-    expect(out.indexOf('id="prov-add"')).toBeLessThan(out.indexOf('class="prov-conn-list"'));
+  it("opens from one button at the foot of the list (SPEC §9.3: Add a custom agent…)", () => {
+    const out = screen();
+    expect(out).toContain('id="prov-list"');
+    expect(out).toContain("Add a custom agent…");
+    // Closed until asked for: the agents you have read first.
+    expect(out).not.toContain('id="prov-add"');
+    expect(src).toContain("{formOpen || editing ? (");
   });
 });
 

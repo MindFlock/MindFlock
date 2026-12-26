@@ -106,10 +106,9 @@ describe("wiring", () => {
     expect(PALETTE).toContain('ui.openDialogFor("schedule", "schedule")');
     // "schedule" = a new template; New's ⏰ on a chip names one (lib/templates'
     // readTemplatesTarget, pinned in newSessionDraft.test.ts).
-    // Embedded in Flights, the target comes in as a prop ("schedule/schedule").
-    expect(TEMPLATES_DIALOG).toContain(
-      "const want = readTemplatesTarget(embedded ? embeddedTarget : useUi.getState().dialogTarget).schedule;"
-    );
+    // The store sends it to Incoming › Scheduled as "scheduled:schedule"
+    // (flatTopBar.test.ts); the tab hands useSchedule the part after it.
+    expect(TEMPLATES_DIALOG).toContain("const want = readTemplatesTarget(target).schedule;");
     expect(TEMPLATES_DIALOG).toMatch(/setScheduleFocus\(true\);\s*dispatch\(want \? \{ t: "schedule", name: want \} : \{ t: "new" \}\);/);
   });
 });

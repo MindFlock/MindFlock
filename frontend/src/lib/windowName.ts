@@ -142,6 +142,10 @@ export function publishWindowName() {
   w.mindflock.displayName = windowName;
   w.mindflock.slotNumber = slotNumber;
   w.mindflock.openSession = openSession;
+  // Needs you at a session's card: where a notification about something
+  // that has a card lands (SPEC §6.6). The same call as
+  // lib/desktopNotify openNeedsYouAt, written here to avoid an import loop.
+  w.mindflock.openNeedsYou = (title: string) => useUi.getState().openDecisions(title ? { target: title } : {});
 }
 
 /** Bring a session up, by the raw title an event carries: what a click on

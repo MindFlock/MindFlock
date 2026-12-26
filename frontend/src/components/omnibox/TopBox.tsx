@@ -13,8 +13,12 @@
  * Open it with Ctrl+Space, Ctrl+P, `/` or Alt+P (⌘K or ⌘P on macOS); Enter
  * sends or opens, Shift+Enter is a new line, Tab reaches the work box's four
  * destinations, ↑↓ move, Esc closes. What the list shows is omniModel.ts;
- * where each thought goes is thoughts.ts and usePlacements.ts; after Enter
- * the list is the trail (dispatchTrail.ts). No panel opens and no pane moves.
+ * where each thought will go is thoughts.ts and usePlacements.ts (a preview:
+ * the server splits and places again on Enter). Enter sends the whole text
+ * through Dispatch (POST /api/dispatch, components/dispatch/dispatchStore)
+ * and the list becomes its trail, drawn from the server's batch
+ * (components/dispatch DispatchTrail). No panel opens and no pane moves;
+ * the trail's last row opens the docked panel.
  *
  * Open is the store's `openDialog === "palette"` (the id stays, so the
  * keymap's overlay guard, the feature tip and every "is the palette open"
@@ -45,12 +49,13 @@ import type { StateTone } from "../../lib/stateWords";
 import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox";
 import { PastSessionDialog } from "./PastSessionDialog";
 import { boxMode, commandHolds, exactName, EXAMPLE_TEXT, fieldRows, footerWords, looksLikeFind, settingsRowLabel } from "./omniModel";
-import { heldAsIs, placeByCue, sendAllWords, choiceWords, placeWords, type Piece, type Place } from "./thoughts";
+import { placeByCue, sendAllWords, placeWords, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
 import { namesLine, useSentView } from "./placer";
 import { RecentlySent } from "../work/RecentlySent";
-import { GRACE_MS, shownBatch, trailHead, useTrail, type TrailPiece } from "./dispatchTrail";
-import { onMac, platformKey, topBoxKey } from "./platformKeys";
+import { DispatchTrail, openDispatch, PIECES_MAX } from "../dispatch/Dispatch";
+import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
+import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -157,8 +162,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const [onePlace, setOnePlace] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [tplVersion, setTplVersion] = useState(0);
-  const trail = useTrail();
-  const batch = shownBatch(trail);
+  const dsp = useDispatch();
+  const batch = shownBatch(dsp);
   const sentOn = useSentView((s) => s.on);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -178,7 +183,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       void ensureTemplates().catch(() => {});
     } else {
       resetPaletteScope();
-      useTrail.getState().hide();
+      useDispatch.getState().hideTrail();
       useSentView.getState().set(false);
       const back = backTo.current;
       backTo.current = null;
@@ -307,16 +312,20 @@ export function TopBox({ host }: { host: KeymapHost }) {
     return { quote, text: quote, to: { kind: "new", repoPath: d.repo?.path, repoName: d.repo?.name, why: "No session is on this" }, why: "", choices: [] };
   }, [mode, guest, text, names, resolve, wb.data]);
 
-  const send = useCallback(
-    (pieces: Piece[]) => {
-      if (!pieces.length) return;
-      useTrail.getState().dispatch(pieces.map((p) => heldAsIs(resolve(p))));
+  // Enter: the whole text goes to Dispatch, which splits and places it
+  // (at most 12 pieces). The text stays in the box until the server has it.
+  const send = useCallback(async (all: string) => {
+    const t = all.trim();
+    if (!t || useDispatch.getState().sending) return;
+    try {
+      await useDispatch.getState().send(t);
       setText("");
       setOnePlace(false);
       setCursor(0);
-    },
-    [resolve]
-  );
+    } catch (err) {
+      toast("Couldn't send it: " + (err as Error).message);
+    }
+  }, []);
 
   // --- the list ---------------------------------------------------------------
   const sections = useMemo<Section[]>(() => {
@@ -357,7 +366,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       out.push({
         id: "dispatch",
         label: "Dispatch",
-        rows: [{ key: "dispatch", kind: "dispatch", label: sendAllWords(placed.pieces.length), sub: "each goes to the right session, or starts one", icon: "send" }],
+        rows: [{ key: "dispatch", kind: "dispatch", label: sendManyWords(placed.pieces.length), sub: "each goes to the right session, or starts one", icon: "send" }],
       });
       return out;
     }
@@ -393,7 +402,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       out.push({
         id: "dispatch",
         label: "Dispatch",
-        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many" ? sendAllWords(placed.pieces.length) : sendAllWords(1), sub: where, icon: "send" }],
+        rows: [{ key: "dispatch", kind: "dispatch", label: mode === "many" ? sendManyWords(placed.pieces.length) : sendAllWords(1), sub: where, icon: "send" }],
       });
       out.push({ id: "dests", label: "Where should your task go?", dests: true, rows: DEST_ORDER.map((id, i) => ({ key: "dest:" + id, kind: "dest", label: id, dest: i })) });
     }
@@ -474,8 +483,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const runRow = (r: Row | undefined) => {
     if (!r) return;
     if (r.kind === "dispatch") {
-      if (many || mode === "many") send(placed.pieces);
-      else if (onePiece) send([onePiece]);
+      void send(text);
       return;
     }
     if (r.kind === "dest") {
@@ -538,7 +546,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
         wb.viewProps.onConfirm?.();
         return;
       }
-      if (many) send(placed.pieces);
+      if (many) void send(text);
       else runRow(active);
     }
   };
@@ -598,7 +606,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              if (batch) useTrail.getState().hide();
+              if (batch) useDispatch.getState().hideTrail();
               if (sentOn) useSentView.getState().set(false);
               if (!e.target.value.trim()) setOnePlace(false);
               setCursor(0);
@@ -622,7 +630,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
               }}
             />
           ) : batch && !text ? (
-            <Trail batch={batch.pieces} />
+            <DispatchTrail batch={batch} variant="box" onCorrect={(title) => (setText("@" + title + " "), fieldRef.current?.focus())} onMore={() => openDispatch()} />
           ) : (
             <>
               {mode === "empty" && !guest && scope !== "sessions" ? (
@@ -675,7 +683,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
             </>
           )}
         </div>
-        <div className="tbx-foot">{wb.viewProps.busy ? "Working on it…" : footerWords(footState, mac)}</div>
+        <div className="tbx-foot">{wb.viewProps.busy ? "Working on it…" : dsp.sending ? "Splitting it into thoughts…" : footerWords(footState, mac)}</div>
       </div>
     </>
   );
@@ -691,11 +699,20 @@ function placeIcon(p: Place): IconName {
   return p.kind === "session" ? "terminal" : p.kind === "new" ? "plus" : p.kind === "idea" ? "idea" : "schedule";
 }
 
-/** Where each thought will go (several thoughts), one line each. */
+/** "Send all 6 thoughts"; past 12, Dispatch sends 11 and holds the rest as
+ * one piece for you to place (the engine's PIECES_MAX). */
+export function sendManyWords(n: number): string {
+  return n > PIECES_MAX ? "Send " + (PIECES_MAX - 1) + " thoughts; the rest waits for you" : sendAllWords(n);
+}
+
+/** Where each thought will go (several thoughts), one line each. Past 12
+ * the last line is the rest of the text, held for you to place. */
 function Previews({ pieces }: { pieces: Piece[] }) {
+  const over = pieces.length > PIECES_MAX;
+  const shown = over ? pieces.slice(0, PIECES_MAX - 1) : pieces;
   return (
     <div className="tbx-previews" aria-label="Where each thought will go">
-      {pieces.map((p, i) => (
+      {shown.map((p, i) => (
         <div key={i} className={"tbx-prev" + (p.to ? "" : " is-held")}>
           <span className="tbx-q">“{p.quote}”</span>
           <span className="tbx-to">
@@ -718,91 +735,15 @@ function Previews({ pieces }: { pieces: Piece[] }) {
           </span>
         </div>
       ))}
-    </div>
-  );
-}
-
-/** The trail: what you just sent, each piece with Undo while it waits. */
-function Trail({ batch }: { batch: TrailPiece[] }) {
-  const t = useTrail();
-  const [, tick] = useState(0);
-  // Redraw while something waits, so Undo goes when its few seconds are up.
-  useEffect(() => {
-    if (!batch.some((p) => p.state === "waiting" || p.state === "sending")) return;
-    const id = setInterval(() => tick((n) => n + 1), 500);
-    return () => clearInterval(id);
-  }, [batch]);
-  const head = trailHead(batch);
-  const [sentPart, ...rest] = head.split(" · ");
-  return (
-    <div className="tbx-trail" role="status" aria-live="polite">
-      <div className="tbx-trail-head">
-        <Icon name="check" size={12} />
-        <span>
-          {sentPart}
-          {rest.map((r) => (
-            <span key={r} className={r.includes("place") ? "tbx-warn" : undefined}>
-              {" · " + r}
-            </span>
-          ))}
-        </span>
-        <span className="tbx-grow" />
-        <span className="tbx-muted">each waits {Math.round(GRACE_MS / 1000)} s, so Undo stops it</span>
-      </div>
-      {batch.map((p) => (
-        <div key={p.id} className={"tbx-piece" + (p.state === "undone" ? " is-gone" : "") + (p.state === "held" ? " is-held" : "")}>
-          <span className="tbx-q">“{p.quote}”</span>
+      {over ? (
+        <div className="tbx-prev is-held">
+          <span className="tbx-q">“{pieces.slice(PIECES_MAX - 1).map((p) => p.quote).join(" ")}”</span>
           <span className="tbx-to">
-            {p.state === "undone" ? (
-              <span className="tbx-muted">Taken back</span>
-            ) : p.state === "held" ? (
-              <>
-                <Icon name="st-asks" size={12} className="tbx-mark" />
-                <span className="tbx-warn">Where should this go?</span>
-              </>
-            ) : p.state === "failed" ? (
-              <span className="tbx-bad">Didn't go: {p.error}</span>
-            ) : p.to ? (
-              <>
-                <span className="tbx-arrow" aria-hidden="true">
-                  →
-                </span>
-                <Icon name={placeIcon(p.to)} size={12} />
-                <b>{placeLabel(p.to)}</b>
-              </>
-            ) : null}
-          </span>
-          <span className="tbx-acts">
-            {p.state === "waiting" ? (
-              <Button size="sm" variant="quiet" onClick={() => t.undo(p.id)}>
-                Undo
-              </Button>
-            ) : p.state === "undone" ? (
-              <Button size="sm" variant="quiet" onClick={() => t.redo(p.id)}>
-                Send it again
-              </Button>
-            ) : p.state === "held" ? (
-              p.choices.map((ch, k) => (
-                <Button key={k} size="sm" variant={k ? "secondary" : "primary"} onClick={() => t.pick(p.id, ch)}>
-                  {choiceWords(ch)}
-                </Button>
-              ))
-            ) : p.state === "failed" ? (
-              <Button size="sm" variant="secondary" onClick={() => t.retry(p.id)}>
-                {p.startAnyway ? "Start anyway" : "Try again"}
-              </Button>
-            ) : p.state === "sending" ? (
-              <span className="tbx-muted">Sending…</span>
-            ) : (
-              <span className="tbx-muted">Sent</span>
-            )}
+            <Icon name="st-asks" size={12} className="tbx-mark" />
+            <span className="tbx-warn">the rest, held until you pick a place</span>
           </span>
         </div>
-      ))}
-      <button type="button" className="tbx-more" onClick={() => useSentView.getState().set(true)}>
-        Everything you have sent, and room to write more
-        <Icon name="chev-r" size={12} />
-      </button>
+      ) : null}
     </div>
   );
 }

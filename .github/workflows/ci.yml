@@ -74,6 +74,12 @@ jobs:
           else
             python3 scripts/bump-version.py --check
           fi
+      # The one table of words (frontend/src/words/words.json): its copies
+      # (backend/words.py, the phone's stamped words, docs/vocabulary.md) are
+      # current, and no new UI string uses a banned word or spells out a
+      # state's word. Stdlib only, like the step above.
+      - name: Words table (copies current, no new strays)
+        run: python3 scripts/check_words.py
 
   frontend:
     # The committed bundle IS what ships: `uv build` puts

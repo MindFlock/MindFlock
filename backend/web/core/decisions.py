@@ -19,7 +19,10 @@ A card (the contract, docs/web-api.md "Decisions")::
      look_at{text, open_url?} | null, folds[{id, title, counts?, body}],
      review? {...}, yes{label, effect, op, outward, careful} | null,
      no{label, effect, op, note_required} | null, extras[{label, op, key?}],
-     choice? {options[{key, label, op}], more}}
+     choice? {options[{key, label, op}], more}, short, ref}
+
+* ``short`` and ``ref`` (core.needs_you ``decorate``): the list row's few
+  words, and what the card is about (``session:<title>``, ``todo:<id>``…).
 
 * ``id`` is stable for the life of the ask (a hash of what the ask IS: the
   dialog's ask number, the route stop, the review card and its finish time…),
@@ -46,6 +49,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -147,6 +151,14 @@ GLYPHS = {
     "verify": "k-review",
     "memory": "k-move",
     "share_history": "k-question",
+    # core.decision_kinds (T-165)
+    "setup": "k-permission",
+    "budget": "k-paused",
+    "scope": "k-permission",
+    "branch_moved": "k-ship",
+    "pr_checks": "k-failed",
+    # core.overlap (T-178)
+    "overlap": "merge",
 }
 
 #: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
@@ -162,6 +174,53 @@ FAR_OPTIONS = [
 ]  # the five built-in ends
 #: Lanes / depths whose work leaves this computer.
 OUTWARD = frozenset({"push", "pr", "merge"})
+
+#: A Yes that spends money (a session's budget raised, a team run resumed on
+#: a bigger one).
+# The cautious default until the owner decides (asked 2026-12-25).
+SPENDS_MONEY = "careful"
+
+#: How each kind's Yes may be pressed (SPEC §6.3, OD-85, OD-99). Every kind a
+#: builder makes is named here; ``tests/unit/test_yes_keys.py`` pins the
+#: table, so a new kind has to choose:
+#:
+#: * ``plain``    it stays on this computer: Y presses it.
+#: * ``outward``  it sends work out of this computer: plain Y never presses
+#:   it; Shift+Y does on a clean card (not ``careful``), else a click.
+#: * ``careful``  no key at all: only a click.
+#: * ``by_card``  the builder decides per card (how far a review or a ship
+#:   goes, which stop a route is paused before, which team-run ask it is).
+#:
+#: :func:`_card` sets ``yes.outward`` / ``yes.careful`` from it, so a builder
+#: can never leave an ``outward`` or ``careful`` kind under plain Y.
+YES_KEYS = {
+    "permission": "plain",
+    "choice": "plain",
+    "question": "plain",
+    "review": "by_card",
+    "stop": "plain",
+    "verify_stop": "plain",
+    "paused": "by_card",
+    "failed_stop": "plain",
+    "plan": "plain",
+    "ship": "by_card",
+    "ready_for_pr": "outward",
+    "team_step": "by_card",
+    "scheduled_failure": "plain",
+    "agent_closed": "plain",
+    "approval": "careful",
+    "followup": "plain",
+    "verify": "plain",
+    "checks": "plain",
+    "memory": "plain",
+    "setup": "plain",
+    "budget": SPENDS_MONEY,
+    "scope": "plain",
+    "branch_moved": "outward",
+    "pr_checks": "plain",
+    # It only writes down who goes first: nothing is merged, pushed or run.
+    "overlap": "plain",
+}
 
 #: The ids the note form puts into an act's JSON.
 NOTE = "{note}"
@@ -223,10 +282,13 @@ def _enc(part: str) -> str:
 
 
 def _num(value) -> float:
+    """``value`` as a finite float, else 0.0 (a NaN or an infinity in a row
+    would make the list's JSON unanswerable)."""
     try:
-        return float(value or 0.0)
-    except (TypeError, ValueError):
+        out = float(value or 0.0)
+    except (TypeError, ValueError, OverflowError):
         return 0.0
+    return out if math.isfinite(out) else 0.0
 
 
 def _card_id(kind: str, key: str) -> str:
@@ -301,13 +363,23 @@ def _no(label: str, effect: str, op: str = "no", *, note=False):
     return _btn(label, effect, op, note_required=bool(note))
 
 
+def _yes_keys(kind: str, yes: dict) -> dict:
+    """``yes`` with its key rule from :data:`YES_KEYS`. A kind nobody named
+    gets no key at all (``careful``): the cautious reading of a new kind."""
+    rule = YES_KEYS.get(kind, "careful")
+    out = dict(yes)
+    out["outward"] = bool(out.get("outward")) or rule == "outward"
+    out["careful"] = bool(out.get("careful")) or rule == "careful"
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # The note rule (SPEC §6.3, OD-5)
 # --------------------------------------------------------------------------- #
 #: MindFlock's own questions: nobody would read a note, so their No is one
 #: click on every surface (switch account, move a session, bring it back,
 #: leave a failed scheduled run, leave a helper that holds too much memory,
-#: leave an agent closed). :func:`_card` clears ``note_required`` on these
+#: leave an agent closed, leave a session stopped at its budget). :func:`_card` clears ``note_required`` on these
 #: kinds whatever their builder said.
 OWN_ASKS = frozenset(
     {
@@ -317,6 +389,8 @@ OWN_ASKS = frozenset(
         "scheduled_failure",
         "memory",
         "agent_closed",
+        "budget",
+        "overlap",
     }
 )
 
@@ -533,8 +607,12 @@ def _card(
         "no": no,
         "extras": list(extras),
         "_acts": acts,
+        # What it is about (core.needs_you ``ref_of``); internal, like _acts.
+        "_key": key,
     }
     out.update(more)
+    if yes is not None:
+        out["yes"] = _yes_keys(kind, yes)
     if no is not None and kind in OWN_ASKS:
         # MindFlock's own question: two one-click answers [OD-5].
         out["no"] = dict(no, note_required=False)
@@ -862,6 +940,7 @@ def _team_card(ctx: _Ctx, w: dict) -> dict:
                 if budget
                 else "Resumes the run"
             ),
+            careful=SPENDS_MONEY == "careful",
         )
         no = _no("Stop the run", "Cancels the team run; sessions and branches stay")
         headline = _first(reason, "The team run's budget is used up")
@@ -877,7 +956,12 @@ def _team_card(ctx: _Ctx, w: dict) -> dict:
             acts["yes"] = [_post(rpath + "/check")]
         elif action == "cancel_group" and rid:
             acts["yes"] = [_post(rpath + "/cancel")]
-        yes = _yes(label, effect) if acts.get("yes") else None
+        # Shipping a halted piece again pushes: outward (SPEC §6.3).
+        yes = (
+            _yes(label, effect, outward=kind == "ship_halted")
+            if acts.get("yes")
+            else None
+        )
         if rid and task and kind != "lead_gone":
             acts["no"] = [_post(tpath + "/skip")]
             no = _no("Skip it", "Skips this piece; the rest of the run goes on")
@@ -904,6 +988,20 @@ def _team_card(ctx: _Ctx, w: dict) -> dict:
         extras=extras,
         subject=title or (name and "“%s”" % name) or "the team run",
     )
+
+
+#: Route stops that write somewhere off this computer when they run (the
+#: step kinds whose ``risk`` is ``remote`` in core.flights STEP_KINDS).
+_REMOTE_STEPS = frozenset({"ship", "ticket"})
+
+
+def _step_outward(step: dict) -> bool:
+    """Running ``step`` sends work out: a Ship stop that pushes or further (a
+    Ship stop with no lane saved pushes, flights' default), a Ticket stop."""
+    lane = _ship_step_lane(step)
+    if lane:
+        return lane in OUTWARD
+    return str(step.get("kind") or "") in _REMOTE_STEPS
 
 
 def _ship_step_lane(step: dict) -> str:
@@ -1049,7 +1147,7 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         _num(ss.get("since")) or _num(flight.get("updated")),
         "Paused before “%s”, your halt point" % stitle,
         "blocked",
-        yes=_yes(yes_w, effect, outward=lane in OUTWARD),
+        yes=_yes(yes_w, effect, outward=_step_outward(step)),
         no=(
             _no(no_w, "Stays paused; the agent gets your why", note=True)
             if title
@@ -1118,7 +1216,12 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         look_at={"text": reason} if reason else None,
         folds=folds,
         extras=[
-            {"label": "Run it again", "op": "run_again", "key": "R"},
+            # R runs it again, unless running it sends work out (SPEC §6.3).
+            (
+                {"label": "Run it again", "op": "run_again", "outward": True}
+                if _step_outward(step)
+                else {"label": "Run it again", "op": "run_again", "key": "R"}
+            ),
             {"label": "Skip this stop", "op": "skip"},
         ]
         + ([{"label": "Open session", "op": "open"}] if title else []),
@@ -1142,8 +1245,19 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
     if "leave_helper" in actions:
         acts["no"] = [_post("/api/self/leave/%s" % _enc(hid))]
         no = _no(
-            "Leave it", "No restart; it is not raised again until it grows by half"
+            "Leave it alone",
+            "No restart; it is not raised again until it grows by half",
         )
+    # The 0.24 card's other answers [Q12], as extras: Allow it (a server that
+    # settles above its allowance), Keep restarting it. Changing the
+    # allowance takes a number: the web card's note form, never the phone.
+    extras: List[dict] = []
+    if "allow_helper" in actions:
+        acts["allow"] = [_post("/api/self/allow/%s" % _enc(hid))]
+        extras.append({"label": "Allow it", "op": "allow"})
+    if "keep_helper" in actions:
+        acts["keep"] = [_post("/api/self/keep/%s" % _enc(hid))]
+        extras.append({"label": "Keep restarting it", "op": "keep"})
     return _card(
         ctx,
         "memory",
@@ -1158,6 +1272,7 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
         yes=yes,
         no=no,
         acts=acts,
+        extras=extras,
         subject=str(h.get("label") or "MindFlock"),
     )
 
@@ -1306,6 +1421,15 @@ def _closed_card(ctx: _Ctx, row: dict) -> dict:
     failure = (
         row.get("turn_failure") if isinstance(row.get("turn_failure"), dict) else {}
     )
+    # A worker names its lead (SPEC §6.4: "an agent that closed, a worker
+    # too"): the lead waits on it, and Open <lead> is one click away.
+    lead = str(row.get("parent") or "")
+    extras = [{"label": "Open session", "op": "open"}]
+    look_at = None
+    if lead:
+        acts["open_lead"] = [_open(lead)]
+        extras.insert(0, {"label": "Open %s" % lead, "op": "open_lead"})
+        look_at = {"text": "A worker of %s, which is still waiting for it" % lead}
     return _card(
         ctx,
         "agent_closed",
@@ -1324,8 +1448,9 @@ def _closed_card(ctx: _Ctx, row: dict) -> dict:
         ),
         no=_no("Leave it closed", "Stays closed; the work and the branch stay"),
         acts=acts,
+        look_at=look_at,
         folds=[_details(row)],
-        extras=[{"label": "Open session", "op": "open"}],
+        extras=extras,
     )
 
 
@@ -1531,16 +1656,19 @@ def _review_open(card: dict) -> bool:
 
 
 def public(card: dict) -> dict:
-    """The card as the API serves it (the internal plan left out)."""
-    return {k: v for k, v in card.items() if not k.startswith("_")}
+    """The card as the API serves it (the internal plan left out), with the
+    list row's words and what it is about (core.needs_you ``decorate``)."""
+    from backend.web.core import needs_you as _needs_you
+
+    return {k: v for k, v in _needs_you.decorate(card).items() if not k.startswith("_")}
 
 
 def summary(cards: List[dict]) -> dict:
-    """``{count, counts: {band: n}}`` — the one count and its parts."""
-    counts = {b: 0 for b in BANDS}
-    for c in cards:
-        counts[c["band"]] = counts.get(c["band"], 0) + 1
-    return {"count": len(cards), "counts": counts}
+    """``{count, counts: {band: n}, groups, head, parts}`` — the one count
+    and its parts (core.needs_you ``overview``), the same for every reader."""
+    from backend.web.core import needs_you as _needs_you
+
+    return _needs_you.overview(cards)
 
 
 def find(cards: List[dict], card_id: str) -> Optional[dict]:
@@ -1557,19 +1685,22 @@ def acts(card: dict, op: str) -> Optional[List[dict]]:
     return list((card.get("_acts") or {}).get(op) or [])
 
 
+#: The body fields a step may carry the note in. Every builder puts
+#: :data:`NOTE` at the end of one of them; anything else in a step (a path,
+#: an id) is never filled, whatever it holds.
+NOTE_FIELDS = ("text", "note")
+
+
 def fill_note(call: dict, note: str) -> dict:
-    """``call`` with the note put where it goes."""
-
-    def sub(v):
-        if isinstance(v, str):
-            return v.replace(NOTE, note).strip() if NOTE in v else v
-        if isinstance(v, dict):
-            return {k: sub(x) for k, x in v.items()}
-        if isinstance(v, list):
-            return [sub(x) for x in v]
-        return v
-
-    return dict(call, json=sub(call.get("json") or {}))
+    """``call`` with the note put where it goes: the :data:`NOTE` that ends a
+    :data:`NOTE_FIELDS` field of its body. A ``{note}`` an agent wrote into a
+    path or into the words before it stays as written."""
+    body = dict(call.get("json") or {})
+    for k in NOTE_FIELDS:
+        v = body.get(k)
+        if isinstance(v, str) and v.endswith(NOTE):
+            body[k] = (v[: -len(NOTE)] + note).strip()
+    return dict(call, json=body)
 
 
 # --------------------------------------------------------------------------- #
@@ -1699,20 +1830,42 @@ def decisions(session: str = "") -> List[dict]:
         plans = _test_plans.list_plans()
     except Exception:  # noqa: BLE001
         plans = []
-    return build(
+    words = button_words()
+    gone = dismissed()
+    # Two sessions, one file (core.overlap, T-178): one card per project,
+    # and the review cards of those sessions say it.
+    overlaps: List[dict] = []
+    try:
+        from backend.web.core import overlap as _overlap
+
+        overlaps = _overlap.current(rows)
+        by_title = {str(r.get("title") or ""): r for r in rows}
+        ctx = _Ctx(by_title, {}, {}, words, time.time())
+        device_asks = list(device_asks) + _overlap.cards(ctx, overlaps, dismissed=gone)
+    except Exception:  # noqa: BLE001
+        overlaps = []
+    out = build(
         rows,
         waiting,
         now=time.time(),
-        words=button_words(),
+        words=words,
         flights=flights,
         reviews=reviews,
         followups=followups,
         autopilot=autopilot,
-        dismissed=dismissed(),
+        dismissed=gone,
         session=session,
         cards_in=device_asks,
         plans=plans,
     )
+    if overlaps:
+        try:
+            from backend.web.core import overlap as _overlap
+
+            _overlap.annotate(out, overlaps)
+        except Exception:  # noqa: BLE001
+            pass
+    return out
 
 
 # --------------------------------------------------------------------------- #

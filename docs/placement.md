@@ -165,8 +165,10 @@ plain and explainable:
 | New dialog | "Runs on" defaults to **Auto** while more than one device answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
 | Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
 | Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked device in that device's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
-| Automatic starts | fair-share's `launch_gate.gate_auto` asks `placement.where(task)` only when an automatic start would otherwise **queue** here for lack of room. Placement takes it only if the task carries its create payload and it can launch it elsewhere; if that later fails, the start runs here and is not offered again for an hour (written to `placement_gate.json` next to `placement.json`, so a restart keeps it; a rename carries it). It is scored as unattended work (nobody types into it). **Today the gate asks only for ticket starts, and placement declines those** (a ticket's route is flown by this device, see the gaps), so in practice nothing is placed at the gate yet: the hook is live and tested for the starts that will carry their payload. |
-| Routes and Intake | **Not yet.** A route is flown by THIS device's flight driver, so its session must be local. See the gaps. |
+| Automatic starts (Ideas, Scheduled, Incoming) | When this computer has no room for an automatic start (the launch gate would make it wait), the one start path (`session_create._create_gated`) first asks `placement_apply.place_held`. It is offered to another device only when one is switched on under "Can take sessions" and passes the target rules (memory ok, room, not on battery, an account with room; see "Which devices may receive a move"). Waiting here is never better than such a device, so it wins even when the score alone would keep it here. The create goes there with its route (`plan`: that device's driver flies it) and its `from`, and the caller gets that device's 202 (`title` `<device>::<name>`, `placed: true`, `placement`). Nothing is queued here. The Ideas picker, which would otherwise wait for room, starts the next idea when `room_elsewhere()` names a device ("Starting the next idea on mac-mini: no room here."). |
+| What stays here | A start aimed at a computer (`place` other than `auto`, a `device`), a person's own start (`from: new`), an agent's (`from: agent`, which uses `spawn_session(device="auto")`), a worker (it has a parent) and anything `task_for` keeps here. A **route's own session** (`from: route`, the flight driver's creates) stays too, because this device's driver flies it: when it would wait, the decision log says so ("Auto → this device: its route is flown on this computer"). Ticket starts from Incoming arm their route here, so they stay as well. |
+| Never twice, never lost | A device that answers with anything but a 2xx started nothing, so the start goes on here (it starts or waits as before). Before the create, the device's own session list is read, and the name is stepped past one it already uses. That way a create that gets **no answer** can be looked up by its name. Listed there = it started there (the create is never sent twice). An answer without it, or no answer at all after a few tries = it goes on here. A device that does not answer the first list is not sent the start. Each outcome is one decision-log row (`held: true`; a fallback adds `fell_back: true`). |
+| fair-share's gate hook | `launch_gate.gate_auto` still asks `placement.where(task)` when an automatic start would queue. Placement takes it only if the task carries its create payload as plain data. No current caller does that, so the hook stays idle. If a forward it scheduled fails, the start goes back through the gate as an automatic start (`create_result(auto="schedule")`), not as a person's create that low memory would refuse. |
 
 A forwarded create (`placement_apply.forward`):
 
@@ -822,19 +824,28 @@ Ships:
 - scoring with reasons;
 - Auto in the New dialog, on the phone, in `spawn_session(device="auto")`
   and at fair-share's gate;
+- automatic starts (Ideas, Scheduled, Incoming) that have no room here start
+  on a device that may take sessions;
 - per-repo pins and hints;
 - agent steering of placed sessions;
-- live handoff: by hand with "Move to device…", automatically under
-  sustained overload (ask, or on with Undo), and Move it back;
+- live handoff: by hand with ⋯ › Move to › (or by dragging the row onto a
+  computer in the sidebar), automatically under sustained overload (ask, or
+  on with Undo), and Bring back;
 - GPU-aware placement, including a GPU that is switched off;
 - offline and slow-link handling;
 - the audit log.
 
 Left, honestly:
 
-- **Routes and Intake** don't place across devices yet: their sessions are
-  flown by this device's flight driver. That needs a forwarded flight start
-  (the target's driver flies it).
+- **Routes and Incoming tickets** don't place across devices yet: a route's
+  own session (and a ticket start, which arms its route here) is flown by
+  this device's flight driver. Ideas and scheduled starts with a route do
+  go: the target's driver flies the `plan` they carry. A route started from
+  Routes, a fresh-session stop and a ticket start need the same forwarded
+  flight start.
+- **A start whose device stops answering mid-create** and never answers
+  the follow-up list is started here. If it did start there, there are two
+  until you close one; the decision log says that device went quiet.
 - **The conversation** doesn't move. The agent continues from a brief. Copying
   Claude's transcript (a jsonl file) so `--resume` works there is possible
   but is an owner decision.

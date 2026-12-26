@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -84,11 +85,14 @@ import type { RunDTO } from "../../api/types";
 import { SessionMenu, endingLabel } from "./SessionMenu";
 import { RowMenu, type RowMenuOpen } from "./RowMenu";
 import { MidName } from "./MidName";
+import { useOneList } from "../../lib/oneList";
+import { overlapsOf, overlapWords } from "../decisions/kinds/extra";
 import { TaskLine } from "./TaskLine";
 import { needsText, useFamilyOpen, workersText, type FamilyMark } from "../../lib/familyFold";
 import { railChipWords } from "../../lib/railChip";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
+import { MoveRowLine, useMoveData, useMoveLine } from "../devices/MoveToMenu";
 import { openWalkingSession } from "../../lib/verifyActions";
 // lib/sessionMenu's model, with Verify in it.
 import { sessionMenu } from "./verifyMenu";
@@ -110,6 +114,7 @@ import type { FlightRow } from "../../lib/flights";
 import { agentName } from "../../lib/agentNames";
 import { rowAria, rowStatus } from "./rowStatus";
 import { useRowCard } from "./RowCard";
+import { useRowItem } from "../../lib/experiments";
 
 /** While Alt is held the rows show their 1–9 index (SPEC §5.2: off the
  * default row; Alt+N still focuses the Nth). One listener for the page,
@@ -292,6 +297,19 @@ export const selectFirstTabStop =
   (s: { focused: string | null }): boolean =>
     idx === 0 && !s.focused;
 
+/** "12m": how long a session has been going (its record's created_at),
+ * once a minute. Only drawn while Layout's "Show running time" is on. */
+function RunTime({ createdAt }: { createdAt?: number | null }) {
+  const now = useNow(60_000);
+  if (!createdAt || !(createdAt > 0)) return null;
+  const span = formatSpan(Math.max(0, now / 1000 - createdAt));
+  return (
+    <span className="row-time" title={"Running for " + span}>
+      {span}
+    </span>
+  );
+}
+
 export const SidebarRow = memo(function SidebarRow({
   inst,
   idx,
@@ -308,6 +326,11 @@ export const SidebarRow = memo(function SidebarRow({
   runTask = null,
   leadRun = null,
 }: Props) {
+  // Appearance › Layout's optional row items, off by default (SPEC §12.0
+  // rule 4, OD-80): the state word beside the name, the running time at the
+  // right end. The calm row never prints either.
+  const showWord = useRowItem("state-word");
+  const showTime = useRowItem("running-time");
   // The session menu, open: where it hangs (under the ⋮, or at the pointer of
   // a right-click) — null while closed.
   const [menuAt, setMenuAt] = useState<RowMenuOpen | null>(null);
@@ -608,6 +631,11 @@ export const SidebarRow = memo(function SidebarRow({
   // Moved here from another device and held for its sender: "arriving from
   // mac-mini · Cancel move" (lib/placement arrivingLine).
   const arriving = arrivingLine(inst);
+  // A move of yours (devices/MoveToMenu): "To mac-mini at its next pause ·
+  // Cancel", then "Moving to mac-mini…", or why it couldn't. The menu's
+  // computers are read while it is open.
+  const moveLine = useMoveLine(title);
+  useMoveData(!!menuAt, inst);
   // A worker drawn right under its family needs no "↳ parent" line: the
   // connector says it (the name's tooltip still does).
   const lineageLine = !ship && !lline && !wline && !!lineage && !nested;
@@ -669,6 +697,11 @@ export const SidebarRow = memo(function SidebarRow({
   // A session moved here from another computer (`moved`, with this
   // computer's `label`: "on mac-mini · moved for memory").
   const moved = (inst as { moved?: { label?: string } | null }).moved || null;
+  // Another live session changed a file this one changed (T-178): the
+  // server's overlap card names both; the row carries the mark.
+  const oneList = useOneList();
+  const overlapWith = useMemo(() => overlapsOf(oneList).get(inst.title) || [], [oneList, inst.title]);
+  const overlapTip = overlapWith.length ? overlapWords(overlapWith) + ". Whichever is merged second has to be redone on top of the first" : "";
   // On a route: the dots at line 1's right end, from the row's brief.
   const routeRow = inst.flight && inst.flight.id && Number(inst.flight.total) > 0 ? (inst.flight as unknown as FlightRow) : null;
   // Red-zone chip: breaches / an unseen block (red), a guard that isn't holding
@@ -1277,10 +1310,19 @@ export const SidebarRow = memo(function SidebarRow({
               <Icon name="device" size={12} label={moved.label || "Moved here from another computer"} />
             </span>
           )}
+          {overlapTip && !editing && (
+            <span className="overlap-mark" data-overlap title={overlapTip}>
+              <Icon name="merge" size={12} label={overlapTip} />
+            </span>
+          )}
+          {/* The state word, when Layout turns it on: the icon's own word. */}
+          {showWord && !editing && status.word && <span className="row-word">{status.word}</span>}
           {/* A lead's flock: how many workers, and the fold that tucks them
               away (lib/familyFold). Their states are in the hover card. */}
           {flockBtn}
           <span className="row-end">
+            {/* How long it has been going, when Layout turns it on. */}
+            {showTime && !pending && <RunTime createdAt={(inst as { created_at?: number | null }).created_at} />}
             {/* The route dots (routes/ProgressLine, solid 5 px, 3 px apart). */}
             {routeRow && <ProgressLine size="dots" row={routeRow} className="row-dots" />}
           </span>
@@ -1350,6 +1392,8 @@ export const SidebarRow = memo(function SidebarRow({
                   {renameTakenText(renameTaken)}
                 </span>
               )
+            ) : moveLine ? (
+              <MoveRowLine line={moveLine} />
             ) : closing || arriving ? (
               <>
 {!editing && closing && (

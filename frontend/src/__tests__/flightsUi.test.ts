@@ -207,9 +207,9 @@ describe("a flight's card", () => {
     expect(html).toContain(">Stop the route</button>");
   });
 
-  it("a halted flight offers Retry, not Done", () => {
+  it("a halted flight offers Run it again, not Done", () => {
     const h = card(flight({ state: "halted", cursor: 1, reason: "Checks failed" }), true);
-    expect(h).toContain(">Retry</button>");
+    expect(h).toContain(">Run it again</button>");
     expect(h).not.toContain(">Done</button>");
     expect(h).toContain("Checks failed");
   });
@@ -401,14 +401,15 @@ describe("the Overview", () => {
     expect(html.indexOf('data-region="multi"')).toBeLessThan(html.indexOf('data-tour="sky-catalog"'));
     expect(html).toContain('class="sky-stop-chip sky-catalog-chip" data-tour="sky-catalog"');
     expect(html).not.toContain("+ New flyway");
-    expect(html).toContain('data-tour-id="sky"');
+    expect(html).toContain('data-tour="sky-guide"');
     expect(html).toContain('data-tour="sky-line"');
   });
 
   it("the Overview view: the main area, every session a line with the bird on its active box — hidden helpers left out", () => {
     const html = render("sky");
-    // The drawer starts folded to its tab, the perch count on it.
-    expect(html).toMatch(/class="sky-drawer"[^>]*><button type="button" class="sky-drawer-tab has-perch" aria-expanded="false"/);
+    // The drawer starts folded to its tab: neutral, what needs you is the
+    // Needs you view's (T-046).
+    expect(html).toMatch(/class="sky-drawer"[^>]*><button type="button" class="sky-drawer-tab" aria-expanded="false"/);
     expect(html).toMatch(/^<main id="sky-view" class="sky"/);
     expect(html).toContain('data-tour="flights-sky"');
     // One line per session, newest first; the verify helper has none.
@@ -438,18 +439,17 @@ describe("the Overview", () => {
     expect(html).not.toContain("✈");
   });
 
-  it("the drawer keeps what the Board showed: Perched on you with the perch's Done / Skip, then Waiting to fly", () => {
+  it("the drawer holds the offline agents and the finished routes; no Needs you band, no Waiting to start (T-046)", () => {
     // The drawer starts folded (mf_sky_drawer); opened once, it stays open.
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "mf_sky_drawer" ? "1" : null), setItem: () => {} });
     const html = render("sky");
     expect(html).toContain('data-tour="flights-sky"');
     const drawer = html.slice(html.indexOf('class="sky-drawer open"'));
-    expect(drawer).toContain('id="fl-group-needs-h"');
-    expect(drawer).toContain(">Fix the login</button>");
-    expect(drawer).toContain("Your turn: Approve the merge");
-    expect(drawer).toMatch(/class="btn btn-primary btn-sm fl-btn fl-done"[^>]*>Done<\/button>/);
-    expect(drawer.indexOf("Needs you")).toBeLessThan(drawer.indexOf("Waiting to start"));
-    // The running flight isn't perched: not in the drawer.
+    expect(drawer).toMatch(/^class="sky-drawer open" aria-label="Offline and finished"/);
+    expect(drawer).not.toContain('id="fl-group-needs-h"');
+    expect(drawer).not.toContain("Waiting to start");
+    // The perched route's Done / Skip are its card's, in Needs you: not here.
+    expect(drawer).not.toMatch(/class="[^"]*fl-done"/);
     expect(drawer).not.toContain(">Second</button>");
   });
 
@@ -617,32 +617,6 @@ describe("a source's flyway chips (on Incoming work's source cards)", () => {
     // Both fields in one patch, depth set and plan gone.
     const both = fieldPatch(fieldPatch({ "acme/api": { plan: "p_mine" } }, "pr", "acme/api", "depth", "push").blocks, "pr", "acme/api", "plan", "");
     expect(both.patch).toEqual({ github: { repo_settings: { "acme/api": { depth: "push" } } } });
-  });
-
-  it("the drawer's waiting rows: a kind heading, a badge on every row, Fly, and the flyway chips on the source's flyway", () => {
-    // The drawer starts folded (mf_sky_drawer); opened once, it stays open.
-    vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "mf_sky_drawer" ? "1" : null), setItem: () => {} });
-    useUi.setState({ view: "sky", skyMode: "mine" } as never);
-    Object.assign(useUi.getInitialState(), useUi.getState());
-    const html = withClient(createElement(SkyView), (c) => {
-      c.setQueryData(["flights"], []);
-      c.setQueryData(["flight-plans"], PLANS);
-      c.setQueryData(["flight-kinds"], KINDS);
-      c.setQueryData(["test-plans"], { plans: [] });
-      c.setQueryData(["settings"], { ticketing: { sources: [{ id: "sc", plan: "p_mine" }] } });
-      c.setQueryData(["mindflock-status"], { available: true, desired: true });
-      c.setQueryData(["tickets"], {
-        tickets: [{ source: "sc", id: "1", slug: "sc-1", name: "Fix it", eligible: true }],
-        source_labels: { sc: "Shortcut" },
-      });
-    });
-    expect(html).toMatch(/class="fl-waiting-head">Tickets</);
-    expect(html).toContain('class="fl-kind-badge fl-kind-badge-tickets">Ticket<');
-    expect(html).toContain(">Run</button>");
-    expect(html).toContain("starts by itself");
-    const pick = html.slice(html.indexOf('class="fl-chiprow fl-plan-pick"'));
-    expect(pick).toMatch(/aria-checked="true" class="fl-pick on"[^>]*data-value="p_mine">Mine</);
-    expect(html).not.toContain("<select");
   });
 });
 

@@ -8,8 +8,8 @@ const rule = (css: string, sel: string): string => {
 };
 
 describe("the rail's device header", () => {
-  it("never cuts the name: the counts drop under it, a long host wraps", () => {
-    expect(rule(SIDEBAR_CSS, "#sidebar .device-group .dev-toggle")).toContain("flex-wrap: wrap");
+  it("never cuts the name: a long host wraps in its own column, the counts stay on its line", () => {
+    expect(rule(SIDEBAR_CSS, "#sidebar .device-group .dev-toggle")).toContain("flex-wrap: nowrap");
     const name = rule(SIDEBAR_CSS, "#sidebar .device-group .dev-name");
     expect(name).toContain("white-space: normal");
     expect(name).toContain("overflow-wrap: anywhere");

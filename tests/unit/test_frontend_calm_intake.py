@@ -218,7 +218,10 @@ def test_security_and_accounts_never_call_a_native_confirm():
     for name in ("Security.tsx", "Accounts.tsx"):
         code = _code(_SETTINGS / "screens" / name)
         assert not re.search(r"\bconfirm\(", code), name
-        assert "<InlineConfirm" in code, name
+    # Security asks inline; Accounts & limits (T-073) asks with ui/Confirm,
+    # the kit's dialog, which the desktop app draws like any other.
+    assert "<InlineConfirm" in _code(_SETTINGS / "screens" / "Security.tsx")
+    assert "<Confirm" in _code(_SETTINGS / "screens" / "Accounts.tsx")
     sec = _read(_SETTINGS / "screens" / "Security.tsx")
     assert 'confirmLabel="Turn it off"' in sec
     assert "Regenerate" in sec
@@ -226,8 +229,9 @@ def test_security_and_accounts_never_call_a_native_confirm():
     assert '"/api/settings/auth-token/rotate"' in sec
     assert 's.saveField("general", "auth_mode", "off")' in sec
     acc = _read(_SETTINGS / "screens" / "Accounts.tsx")
-    assert 'confirmLabel="Remove anyway"' in acc
-    assert "save(p.next, p.nextDefault, true)" in acc
+    # A removal the server refuses (sessions still on it) asks once more.
+    assert 'verb={removing.force ? "Remove anyway" : "Remove"}' in acc
+    assert "!!r.force," in acc
 
 
 def test_devices_screen_asks_inline_and_owns_settings_sync():
@@ -265,21 +269,18 @@ def _screens_block() -> str:
 
 
 def test_settings_nav_order_and_groups():
-    # The 2026-12 settings sweep's nav (the usability lab's simulated personas
-    # preferred it 17-0): the everyday three lead, then Agents, Projects,
-    # Devices and people, and Help and upkeep.
+    # SPEC §9.3 (T-061): the screens keep their keys and order (deep links
+    # and the CLI use them); the nav's groups are the 20 SECTIONS', each
+    # section naming its group and the screens it holds.
     block = _screens_block()
-    rows = re.findall(
-        r'\{ key: "([^"]+)", label: "[^"]+"(?:, group: "([^"]+)")?', block
-    )
-    keys = [k for k, _ in rows]
-    groups = {k: g for k, g in rows}
+    keys = re.findall(r'\{ key: "([^"]+)", label: "[^"]+",', block)
     assert keys == [
         "general",
         "appearance",
         "notifications",
         "coding",
         "accounts",
+        "spending",
         "providers",
         "localmodel",
         "orchestration",
@@ -288,33 +289,62 @@ def test_settings_nav_order_and_groups():
         "ide",
         "cleanup",
         "voice",
+        "keyboard",
+        # Voice's and Your computers' drill-ins (SPEC §9.3, T-069): screens
+        # of their own, opened from rows at their section's foot.
+        "voicewords",
+        "pronounce",
         "devices",
+        "devicesync",
+        "devicereach",
+        "devicessh",
+        "devicerollout",
         "mobile",
         "peer",
         "security",
         "extensions",
         "doctor",
         "logs",
+        "thiscomputer",
         "advanced",
         "traffic",
         # SPEC §9.7: the last section, always in the nav (OD-82's Code tree).
         "experimental",
     ]
-    for k in ("general", "appearance", "notifications"):
-        assert not groups[k], k
-    for k in ("coding", "accounts", "providers", "localmodel", "orchestration"):
-        assert groups[k] == "Agents", k
-    for k in ("connections", "workspace", "ide", "cleanup"):
-        assert groups[k] == "Projects", k
-    # The machines and people you work with, and who may open this one.
-    for k in ("voice", "devices", "mobile", "peer", "security"):
-        assert groups[k] == "Devices and people", k
-    # Add-ons, checks, logs and updates (Extensions was a group of one).
-    for k in ("extensions", "doctor", "logs", "advanced", "traffic", "experimental"):
-        assert groups[k] == "Help and upkeep", k
-    # `group` comes AFTER label, so `{ key: "coding", label: "Agents"` stays
-    # one contiguous phrase (round 2: "Agent CLI" became "Agents", GLOSSARY).
-    assert '{ key: "coding", label: "Agents", group: "Agents"' in block
+    # No screen carries a group or a mode of its own any more.
+    assert ', group: "' not in block
+    assert "advanced: true" not in block
+    reg = re.sub(r"\s+", " ", _read(_SETTINGS / "SettingsDialog.tsx"))
+    sections = reg.split("export const SECTIONS = [", 1)[1].split("] as const", 1)[0]
+    found = re.findall(
+        r'\{ id: "([a-z-]+)", group: "([a-z]+)", label: "([^"]+)"', sections
+    )
+    assert [g for _, g, _ in found] == ["you"] * 5 + ["agents"] * 3 + ["work"] * 4 + [
+        "devices"
+    ] * 4 + ["mindflock"] * 4
+    assert [label for _, _, label in found] == [
+        "General",
+        "Appearance",
+        "Notifications",
+        "Voice",
+        "Keyboard",
+        "Agents",
+        "Accounts & limits",
+        "Agent teams",
+        "New work",
+        "Routes & checks",
+        "Projects & git",
+        "Disk cleanup",
+        "Your computers",
+        "Your phone",
+        "People",
+        "Access & security",
+        "Health",
+        "Updates",
+        "Extensions",
+        "Experimental",
+    ]
+    assert '{ key: "coding", label: "Agents", lede: ' in block
 
 
 def test_settings_nav_draws_a_heading_per_group():
@@ -350,15 +380,19 @@ def test_general_leads_with_getting_started_and_the_mcp_has_its_own_screen():
     src = _read(_SETTINGS / "screens" / "General.tsx")
     body = src[src.index("export function General(") :]
     body = body[: body.index("\n}\n")]
-    # Round 5 follow-up: Tours live at the BOTTOM of General, under "Help".
-    assert body.index("<Tours />") > body.index('<AdvancedFold id="general-advanced"')
+    # SPEC §9.3 (T-061): General opens on Help (Show the welcome again; no
+    # tour list since T-085), then the Needs you card buttons, Sessions and
+    # Start-up; no fold of its own.
+    assert re.search(r"return \(\s*<>\s*<Help />\s*<CardWordsCard />", body)
+    assert "AdvancedFold" not in src
     # The MCP rows moved out of General's fold to Agents → Agent orchestration.
     assert "Agent orchestration (MindFlock MCP)" not in src
     assert "AgentMcpRows" not in src
     orch = _read(_SETTINGS / "screens" / "AgentOrchestration.tsx")
     assert "function AgentMcpRows(" in orch and "<AgentMcpRows />" in orch
     assert "top bar" not in src
-    assert "sidebar's Usage bar" in src
+    # The plan-window budget moved to Accounts & limits › Spending.
+    assert "sidebar's Usage bar" in _read(_SETTINGS / "screens" / "Spending.tsx")
 
 
 def test_settings_copy_fixes():
@@ -371,7 +405,9 @@ def test_settings_copy_fixes():
     assert "Ticketing source" not in ws
     assert 'toast("Saved");' in _read(_SETTINGS / "useSettings.tsx")
     ext = _read(screens / "Extensions.tsx")
-    assert "<summary>Create an extension</summary>" in ext
+    # One row grammar (T-061): the guide is a card, not a raw <details>.
+    assert '<Card title="Write your own">' in ext
+    assert "<details" not in ext
 
 
 def test_platform_section_only_on_windows_or_when_set():

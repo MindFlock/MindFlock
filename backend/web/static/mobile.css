@@ -3956,3 +3956,739 @@ html.light .fl-card, html.light .fl-digest-btn, html.light .fl-todo, html.light 
   flex: none;
   min-height: 40px;
 }
+
+/* =========================================================================
+   1.0 (T-090, SPEC §11): html.v1 is the 1.0 page (mobile.html sets it before
+   first paint; ?layout=classic leaves it off and keeps 0.24's look above).
+   Its tokens are the desktop's own: the block below is
+   frontend/src/styles/tokens.css, stamped (scripts/phone_shared.py; the test
+   tests/unit/test_phone_shell.py fails when it is stale). It comes after
+   html.light, so the 1.0 values win; theme.css comes after this file, so a
+   chosen accent or surface still wins over both.
+   ========================================================================= */
+/* tokens:begin (scripts/phone_shared.py --write copies these from frontend/src/styles/tokens.css; do not edit) */
+html.v1 {
+  /* Tell the browser to render native control internals (time-picker clock
+     icon, number spinners, checkboxes, scrollbars) dark; .light flips it. */
+  color-scheme: dark;
+
+  /* --- Neutrals: the default theme, Swallow ------------------------------ */
+  --bg: #111214;
+  --panel: #17181b;
+  --panel-2: #1d1f23;
+  --border: #2b2d32;
+  --text: #e4e5e9;
+  --muted: #8d9099;
+
+  /* --- The accent: exactly one --------------------------------------------
+     --accent-rgb feeds rgba() glows; --accent-deep is the accent as text on a
+     light page; --accent-ink is the text ON an accent fill (white on the
+     brand violet; theme.css swaps it to near-black for an accent too bright to
+     carry white). All four swap together per accent (Settings → Appearance). */
+  --accent: #7d56f4;
+  --accent-rgb: 125, 86, 244;
+  --accent-deep: #5b3fc0;
+  --accent-ink: #ffffff;
+
+  /* --- State colours: exactly three ---------------------------------------
+     Each one with the ink that sits on it as a fill, and a -text twin for when
+     it is read as words: a dot holds 3:1 on every surface, words need 4.5:1,
+     so where the colour alone falls short on some theme's panels the twin
+     leans toward the text colour (red by night; all three by day). */
+  --attn: #d4a64a;
+  --danger: #d9644f;
+  --done: #5ea97a;
+  --attn-ink: #111111;
+  --danger-ink: #1a0a05;
+  --done-ink: #0b1a10;
+  --attn-text: var(--attn);
+  --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text));
+  --done-text: var(--done);
+
+  /* Terminal canvas colours — read by termTheme() so xterm follows the
+     surface theme (theme.css html[data-surface=…] blocks override these). */
+  --term-bg: #111214;
+  --term-fg: #e4e5e9;
+
+  /* --- Region tokens (what the multi-colour theme sets steer) --------------
+     The multi-colour sets in theme.css — Macaw, Lorikeet, Toucan… — give the
+     top bar and the sidebar a colour of their own by overriding these;
+     styles/regions.css is what turns them into pixels. Aliased to the globals
+     here, so every single-colour set renders exactly as before.
+
+     Declared on :root ONLY (never repeated in .light): a custom property
+     resolves its var()s against the value that won on the same element, so
+     these pick up .light's --panel/--text automatically. */
+  --topbar-bg: var(--panel);
+  --topbar-hi: var(--panel-2);
+  --topbar-border: var(--border);
+  --topbar-text: var(--text);
+  --topbar-muted: var(--muted);
+  --sidebar-bg: var(--panel);
+  --sidebar-hi: var(--panel-2);
+  --sidebar-border: var(--border);
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--muted);
+
+  /* Unshadowed copies of the app palette. A region rebinds --panel & friends on
+     itself, which shadows them for everything nested inside; popovers that are
+     app furniture rather than bar chrome read these to opt back out. */
+  --app-panel: var(--panel);
+  --app-panel-2: var(--panel-2);
+  --app-border: var(--border);
+  --app-text: var(--text);
+  --app-muted: var(--muted);
+
+  /* --- Derived surfaces and tints -----------------------------------------
+     All of them mixes of the theme's own variables, computed on <html> where
+     theme.css has already set them, so every surface and accent gets its own.
+       --float         menus, popovers, pickers, toasts
+       --dialog        dialogs, the decision card
+       --hair          every 1px divider (no box borders round rows or chips)
+       --hover/--press interaction tints
+       --sel           the selection tint (one of the accent's four places)
+       --scrim         under dialogs, with --scrim-blur as a backdrop blur
+       --shadow-float  floating surfaces only */
+  --float: color-mix(in srgb, var(--panel-2) 94%, var(--text));
+  --dialog: var(--float);
+  --hair: color-mix(in srgb, var(--border) 75%, transparent);
+  --hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --press: color-mix(in srgb, var(--text) 10%, transparent);
+  --sel: color-mix(in srgb, var(--accent) 16%, transparent);
+  --scrim: color-mix(in srgb, #000000 45%, transparent);
+  --scrim-blur: 2px;
+  --shadow-float: 0 8px 24px color-mix(in srgb, #000000 32%, transparent);
+  --focus-ring: 0 0 0 2px var(--accent);
+
+  /* --- Type ---------------------------------------------------------------
+       --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
+       --fs-sm    12  secondary lines (task line, help text, folds)
+       --fs-md    13  body, rows, menus, buttons, tabs
+       --fs-lg    15  dialog and card titles, compact decision headlines
+       --fs-xl    20  page titles, full decision headlines, empty states
+     Weights 400 / 500 (row titles, buttons) / 600 (titles). Line height 1.4;
+     monospace 1.55. */
+  --fs-micro: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --lh: 1.4;
+  --lh-mono: 1.55;
+
+  /* --- Space: one 4px grid ------------------------------------------------ */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  /* --- Fixed heights ------------------------------------------------------
+     The two bars at the top of the 1.0 shell (the bottom bar has its own,
+     components/bars/bars.css),
+     then the rows and controls inside them. */
+  --upper-bar-h: 38px;
+  --lower-bar-h: 34px;
+  /* One content column (SPEC §5.1): every reading view's main content, at
+     most this wide, centred after its rail. Terminals and Canvas run full. */
+  --col: 800px;
+  --tile-head-h: 32px;
+  --tile-status-h: 28px;
+  --route-strip-h: 22px;
+  --row-h: 44px;
+  --menu-item-h: 28px;
+  --button-h: 28px;
+  --button-h-sm: 24px;
+  --button-h-lg: 36px;
+  --field-h: 32px;
+
+  /* --- Radius -------------------------------------------------------------
+       --r4 kbd, chips · --r6 controls · --r8 rows, tiles, cards
+       --r10 floating surfaces · --r12 dialogs and decision cards */
+  --r4: 4px;
+  --r6: 6px;
+  --r8: 8px;
+  --r10: 10px;
+  --r12: 12px;
+
+  /* ===== Aliases: today's names onto the 1.0 tokens (until T-134) ========= */
+
+  /* Old state names. */
+  --ok: var(--done);
+  --warn: var(--attn);
+  --bad: var(--danger);
+  --info: var(--attn);
+  --wait: var(--muted);
+
+  /* Status inks read as TEXT (pushed, failed, caution) and their fills. */
+  --green: var(--done-text);
+  --red: var(--danger-text);
+  --gold: var(--attn-text);
+  --green-ink: var(--done-ink);
+  --red-ink: var(--danger-ink);
+  --gold-fill: var(--attn);
+  --gold-ink: var(--attn-ink);
+
+  /* Session-state tones (lib/sessionState.ts): six roles, three colours.
+     Working is the text colour; waiting, idle and starting are muted. -ink is
+     the text that goes over the tone as a fill. */
+  --tone-working: var(--text);
+  --tone-working-ink: var(--bg);
+  --tone-attention: var(--attn);
+  --tone-attention-ink: var(--attn-ink);
+  --tone-broken: var(--danger);
+  --tone-broken-ink: var(--danger-ink);
+  --tone-waiting: var(--muted);
+  --tone-waiting-ink: var(--bg);
+  --tone-neutral: var(--muted);
+  --tone-neutral-ink: var(--bg);
+  --tone-muted: var(--muted);
+  --tone-muted-ink: var(--bg);
+
+  /* Tone surfaces (styles/tones.css, the StateChip): -text the tone as text,
+     -tint a soft band, -edge its line, -chip a StateChip fill, -chip-ink the
+     chip's text. By night the tone itself reads as text, and the tint and chip
+     are the tone at low strength over whatever sits behind them. */
+  --tone-attention-text: var(--attn-text);
+  --tone-attention-tint: color-mix(in srgb, var(--attn) 12%, transparent);
+  --tone-attention-edge: var(--attn);
+  --tone-attention-chip: color-mix(in srgb, var(--attn) 17%, transparent);
+  --tone-attention-chip-ink: var(--attn-text);
+  --tone-attention-count: var(--attn);
+  --tone-attention-count-ink: var(--attn-ink);
+  --tone-failed-text: var(--danger-text);
+  --tone-failed-tint: color-mix(in srgb, var(--danger) 13%, transparent);
+  --tone-failed-edge: var(--danger);
+  --tone-failed-chip: color-mix(in srgb, var(--danger) 20%, transparent);
+  --tone-failed-chip-ink: var(--danger-text);
+  --tone-working-text: var(--text);
+  --tone-working-tint: color-mix(in srgb, var(--text) 8%, transparent);
+  --tone-working-edge: var(--muted);
+  --tone-working-chip: color-mix(in srgb, var(--text) 12%, transparent);
+  --tone-working-chip-ink: var(--text);
+  --tone-quiet-text: var(--muted);
+  --tone-quiet-tint: color-mix(in srgb, var(--muted) 10%, transparent);
+  --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
+  --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
+  --tone-quiet-chip-ink: var(--muted);
+
+  /* Type: --fs-xs was the 11px step. */
+  --fs-xs: var(--fs-micro);
+
+  /* Radii. --radius-xl (sheets) and --radius-pill have no 1.0 step and keep
+     their values; a circle stays 50%. */
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+  /* ONE corner for every chip and every button (styles/system.css). */
+  --radius-control: var(--radius);
+
+  /* Control sizes (styles/system.css .btn): the HEIGHT is the contract, the
+     padding's top and bottom sit just under it. mobile.css copies these by
+     value. */
+  --ctl-pad-xs: 1px 6px;
+  --ctl-pad-sm: 3px 10px;
+  --ctl-pad: 5px 12px;
+  --ctl-pad-lg: 7px 16px;
+  --ctl-h-xs: 20px;
+  --ctl-h-sm: 24px;
+  --ctl-h: 28px;
+  --ctl-h-lg: 32px;
+
+  /* Spacing: the 2px and 6px steps sit off the 4px grid and keep their
+     values; the rest are the grid. */
+  --sp-1: 2px;
+  --sp-2: 4px;
+  --sp-3: 6px;
+  --sp-4: 8px;
+  --sp-5: 12px;
+  --sp-6: 16px;
+  --sp-7: 24px;
+}
+html.v1.light {
+  color-scheme: light;
+  --bg: #f4f4f5;
+  --panel: #ffffff;
+  --panel-2: #f0f0f2;
+  --border: #dcdde1;
+  --text: #1c1d21;
+  --muted: #61646d;
+  --accent: #6a46e0;
+  --accent-rgb: 106, 70, 224;
+  --accent-deep: #5b3fc0;
+  --attn: #a87410;
+  --danger: #c0432a;
+  --done: #2f7d4f;
+  --danger-ink: #ffffff;
+  --done-ink: #ffffff;
+  --attn-text: color-mix(in srgb, var(--attn) 70%, var(--text));
+  --danger-text: color-mix(in srgb, var(--danger) 75%, var(--text));
+  --done-text: color-mix(in srgb, var(--done) 75%, var(--text));
+  /* A float is the white panel itself, lifted by its shadow. */
+  --float: var(--panel);
+  --scrim: color-mix(in srgb, #141828 28%, transparent);
+  --shadow-float: 0 8px 24px color-mix(in srgb, #141828 12%, transparent);
+  /* Tone surfaces by day: opaque, so their text holds 4.5:1 on them. */
+  --tone-attention-tint: color-mix(in srgb, var(--attn) 10%, var(--panel));
+  --tone-attention-chip: color-mix(in srgb, var(--attn) 22%, var(--panel));
+  --tone-attention-chip-ink: color-mix(in srgb, var(--attn) 50%, var(--text));
+  --tone-failed-tint: color-mix(in srgb, var(--danger) 8%, var(--panel));
+  --tone-failed-chip: color-mix(in srgb, var(--danger) 18%, var(--panel));
+  --tone-failed-chip-ink: color-mix(in srgb, var(--danger) 50%, var(--text));
+  --tone-working-tint: var(--panel-2);
+  --tone-working-chip: color-mix(in srgb, var(--text) 10%, var(--panel));
+  --tone-quiet-tint: var(--panel-2);
+  --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, var(--panel));
+  --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 60%, var(--text));
+  --term-bg: #fbfbfd;
+  --term-fg: #1c1d21;
+}
+/* tokens:end */
+
+/* The desktop's type: Inter from the shared files (frontend/public/fonts),
+   the system face behind it until it is in (and on a phone that may only
+   answer, which reads the page's own files only). */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/Inter-Regular-latin.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/Inter-Medium-latin.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/Inter-SemiBold-latin.woff2") format("woff2"); }
+html.v1 {
+  --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+html.v1 #app.flock { --fl-sans: var(--sans); --fl-r: var(--r12); }
+
+/* --- the head: logo · MindFlock · ⋯, the loop's pills, the status line ---- */
+#home-loop, #home-status { display: none; }
+html.v1 #home-bar {
+  flex-wrap: wrap;
+  gap: var(--s2);
+  row-gap: 6px;
+  padding: max(10px, env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) var(--s3) max(var(--s4), env(safe-area-inset-left));
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+}
+/* The logo, monochrome like the desktop's: the mark in the text colour. */
+html.v1 .home-bird { width: 22px; height: 22px; background: var(--text); }
+html.v1 #home-title { font-size: 16px; font-weight: var(--fw-semibold); letter-spacing: 0; line-height: 1.3; }
+html.v1 #home-sub,
+html.v1 #home-new { display: none; }
+html.v1 #home-menu {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+html.v1 #home-menu:active { background: var(--press); transform: none; }
+html.v1 #home-loop {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+html.v1 #home-status {
+  display: block;
+  flex: 1 0 100%;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v1-pill {
+  min-height: 34px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--fs-md);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.v1-pill b { color: var(--text); font-weight: var(--fw-semibold); }
+/* The need-you number is amber while it is above 0 (SPEC §11). */
+.v1-pill.v1-hot b { color: var(--attn-text); }
+.v1-pill.v1-on { color: var(--text); box-shadow: inset 0 0 0 1px var(--border); }
+.v1-pill:active { background: var(--press); }
+.v1-sep { display: inline-flex; color: var(--muted); }
+
+/* --- the list ------------------------------------------------------------- */
+html.v1 #home-list { padding: var(--s3) max(var(--s3), env(safe-area-inset-right)) var(--s4) max(var(--s3), env(safe-area-inset-left)); }
+html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
+
+/* The Needs you block: the count, its groups, the first one, Go through them. */
+.v1-block {
+  margin: 0 0 var(--s4);
+  padding: 14px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+}
+.v1-block-count { margin: 0; font-size: 18px; font-weight: var(--fw-semibold); line-height: 1.3; color: var(--text); }
+.v1-block-groups,
+.v1-block-first { margin: var(--s1) 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.v1-block-first { margin-bottom: var(--s3); }
+.v1-clear .v1-block-count { font-size: 16px; }
+/* The screen's one filled button (SPEC §4.3: the accent's first place). */
+.v1-go {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r8);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+  touch-action: manipulation;
+}
+.v1-go:active { filter: brightness(0.92); }
+
+.v1-group { margin: 0 0 var(--s2); }
+.v1-group-head { margin: var(--s4) var(--s1) var(--s2); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--muted); }
+
+/* A row, as the desktop sidebar's: the status icon (18) · the name · the
+   route dots; line 2 the task, muted. No tint, no border, no state word. */
+.v1-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+  row-gap: 2px;
+  align-items: center;
+  min-height: 56px;
+  margin: 0 0 var(--s2);
+  padding: 10px var(--s3);
+  border-radius: var(--r12);
+  background: var(--panel);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+.v1-row:active { background: color-mix(in srgb, var(--panel) 90%, var(--text)); }
+.v1-row:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.v1-st { display: inline-flex; }
+.v1-name {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v1-dots { display: inline-flex; gap: var(--s1); justify-self: end; }
+.v1-dot { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--border); }
+.v1-dot-done { background: var(--done); box-shadow: none; }
+.v1-dot-now { background: var(--text); box-shadow: none; }
+.v1-dot-attn { background: var(--attn); box-shadow: none; }
+.v1-dot-fail { background: var(--danger); box-shadow: none; }
+.v1-line {
+  grid-column: 2 / 4;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v1-line:empty { display: none; }
+.v1-ghost { min-height: 56px; cursor: default; opacity: 0.55; }
+
+/* The icons (frontend/src/icons): the status glyphs carry their state's one
+   colour; Working's ring turns once every 2 s. */
+.v1-icon { display: inline-block; flex: none; vertical-align: middle; overflow: visible; }
+.v1-tone-text { color: var(--text); }
+.v1-tone-muted { color: var(--muted); }
+.v1-tone-attn { color: var(--attn); }
+.v1-tone-danger { color: var(--danger); }
+.v1-tone-done { color: var(--done); }
+.v1-icon .i-turn { transform-box: view-box; transform-origin: 12px 12px; animation: v1-turn 2s linear infinite; }
+@keyframes v1-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .v1-icon .i-turn { animation: none; } }
+
+/* An agent's logo, as its file came; no file is a grey monogram (§4.6). */
+.v1-logo { display: inline-block; flex: none; object-fit: contain; }
+.v1-logo-mono {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 28%;
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+}
+
+/* A list of the loop (Needs you, On a route): back to Home, then its rows. */
+.v1-back-row { margin: 0 0 var(--s1); }
+.v1-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 40px;
+  padding: 0 var(--s2) 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+.v1-back-row + .v1-group-head { margin-top: var(--s1); color: var(--text); font-size: 15px; font-weight: var(--fw-semibold); }
+.v1-empty { margin: var(--s4) var(--s1); color: var(--muted); font-size: 14px; }
+
+/* --- the stack (mobile-stack.js, T-091; SPEC §11, §6): one card at a time,
+   two thumb buttons at the bottom, the note sheet over them. 1.0 tokens only;
+   colour only where it means something (a failed check, an overlap, the one
+   filled Yes, an outward Yes after a swipe). ------------------------------ */
+html.v1 #app.v1-stacked #home-list,
+html.v1 #app.v1-stacked #home-note { display: none; }
+html.v1 #app.v1-stacked[data-screen="home"] > #composer,
+html.v1 #app.v1-stacked[data-screen="home"] > #keys { display: none !important; }
+html.v1 #v1-stack:not([hidden]) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+html.v1 .v1s-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) 0 max(var(--s3), env(safe-area-inset-left));
+}
+html.v1 .v1s-of { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+html.v1 .v1s-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: var(--s2) max(var(--s3), env(safe-area-inset-right)) var(--s4) max(var(--s3), env(safe-area-inset-left));
+}
+html.v1 .v1s-cardbox { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); }
+html.v1 .v1s-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  background: var(--panel);
+  transition: transform 160ms ease-out;
+  will-change: transform;
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.v1 .v1s-head { display: flex; align-items: center; gap: var(--s2); min-height: 24px; }
+html.v1 .v1s-who { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+html.v1 .v1s-age { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+html.v1 .v1s-grow { flex: 1 1 auto; }
+html.v1 .v1s-more {
+  width: 36px; height: 36px; margin: -8px -10px -8px 0;
+  display: inline-grid; place-items: center;
+  border: 0; border-radius: var(--r8); background: transparent; color: var(--muted);
+}
+html.v1 .v1s-more:active { background: var(--press); }
+html.v1 .v1s-hl { margin: 0; font-size: 19px; line-height: 1.3; font-weight: var(--fw-semibold); color: var(--text); overflow-wrap: anywhere; }
+html.v1 .v1s-look {
+  display: flex; align-items: flex-start; gap: var(--s2);
+  padding: var(--s3);
+  border-radius: var(--r8);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 14px; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+html.v1 .v1s-look > .v1-icon { margin-top: 2px; color: var(--muted); }
+html.v1 .v1s-look > span { flex: 1 1 auto; min-width: 0; }
+html.v1 .v1s-open { display: inline-flex; align-items: center; gap: 2px; color: var(--muted); white-space: nowrap; text-decoration: none; font-size: var(--fs-sm); }
+html.v1 .v1s-review { display: flex; flex-direction: column; gap: var(--s1); font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+html.v1 .v1s-review > span { display: flex; align-items: flex-start; gap: 6px; }
+html.v1 .v1s-review .v1-icon { margin-top: 2px; }
+html.v1 .v1s-bad { color: var(--danger-text); }
+html.v1 .v1s-warn { color: var(--attn-text); }
+html.v1 .v1s-folds { display: flex; flex-wrap: wrap; gap: 2px var(--s3); margin: 0 0 0 -4px; }
+html.v1 .v1s-fold {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; padding: 0 4px;
+  border: 0; border-radius: var(--r6); background: transparent;
+  color: var(--muted); font-size: var(--fs-sm);
+}
+html.v1 .v1s-fold[aria-expanded="true"] { color: var(--text); }
+html.v1 .v1s-fold:active { background: var(--press); }
+html.v1 .v1s-counts { margin-left: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+html.v1 .v1s-foldbody { margin-top: calc(-1 * var(--s1)); padding: var(--s2) var(--s3); border-left: 2px solid var(--hair); font-size: 13.5px; line-height: 1.5; color: var(--text); -webkit-user-select: text; user-select: text; }
+html.v1 .v1s-lines { white-space: pre-line; overflow-wrap: anywhere; }
+html.v1 .v1s-file {
+  display: flex; align-items: center; gap: var(--s2); width: 100%;
+  min-height: 36px; padding: 0;
+  border: 0; background: transparent; color: var(--text); font-size: 13.5px; text-align: left;
+}
+html.v1 .v1s-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; }
+html.v1 .v1s-pm { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+html.v1 .v1s-diff {
+  margin: 0 0 var(--s2);
+  max-height: 190px;
+  overflow: auto;
+  padding: var(--s2);
+  border-radius: var(--r6);
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font: 11.5px/1.45 var(--mono, ui-monospace, monospace);
+  white-space: pre;
+  touch-action: auto;
+}
+html.v1 .v1s-add { color: var(--done-text); }
+html.v1 .v1s-del { color: var(--danger-text); }
+html.v1 .v1s-hunk { color: var(--muted); }
+html.v1 .v1s-quiet { display: flex; flex-wrap: wrap; gap: var(--s2); }
+html.v1 .v1s-qbtn {
+  min-height: 36px; padding: 0 var(--s3);
+  border: 1px solid var(--border); border-radius: var(--r8);
+  background: transparent; color: var(--text); font-size: var(--fs-sm);
+}
+html.v1 .v1s-qbtn:active { background: var(--press); }
+html.v1 .v1s-computer { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+html.v1 .v1s-hint { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--muted); text-align: center; }
+html.v1 .v1s-say { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text); text-align: center; }
+html.v1 .v1s-stamp {
+  position: absolute; top: var(--s4); padding: 4px 10px;
+  border: 2px solid currentColor; border-radius: var(--r8);
+  font-size: 15px; font-weight: var(--fw-semibold);
+  opacity: 0; pointer-events: none; transition: opacity 80ms linear;
+  background: var(--panel);
+}
+html.v1 .v1s-stamp.v1s-on { opacity: 1; }
+html.v1 .v1s-stamp.v1s-right { left: var(--s4); color: var(--text); }
+html.v1 .v1s-stamp.v1s-left { right: var(--s4); color: var(--muted); }
+html.v1 .v1s-notnow {
+  align-self: center;
+  min-height: 40px; padding: 0 var(--s3);
+  border: 0; border-radius: var(--r8); background: transparent;
+  color: var(--muted); font-size: var(--fs-sm);
+}
+html.v1 .v1s-notnow:active { background: var(--press); }
+html.v1 .v1s-empty { margin: var(--s6) var(--s2); text-align: center; }
+html.v1 .v1s-empty h2 { margin: 0 0 var(--s1); font-size: 17px; font-weight: var(--fw-semibold); color: var(--text); }
+html.v1 .v1s-empty p { margin: 0; color: var(--muted); font-size: 14px; }/* The two thumb buttons: No left, Yes right (the screen's one filled
+   button); each says what it will do. A choice: its answers as rows. */
+
+
+html.v1 .v1s-btns {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+  padding: var(--s3) max(var(--s3), env(safe-area-inset-right)) max(var(--s3), env(safe-area-inset-bottom)) max(var(--s3), env(safe-area-inset-left));
+  border-top: 1px solid var(--hair);
+  background: var(--panel);
+}
+html.v1 .v1s-btns.v1s-one, html.v1 .v1s-btns.v1s-rows { grid-template-columns: 1fr; }
+html.v1 .v1s-btns[hidden] { display: none; }
+html.v1 .v1s-btn {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: var(--s2);
+  row-gap: 2px;
+  align-items: center;
+  align-content: center;
+  min-height: 72px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r12);
+  background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  touch-action: manipulation;
+}
+html.v1 .v1s-btns.v1s-rows .v1s-btn { min-height: 48px; }
+html.v1 .v1s-btn > b { font-size: 15px; font-weight: var(--fw-semibold); line-height: 1.25; overflow-wrap: anywhere; }
+html.v1 .v1s-eff { grid-column: 2; font-size: 12.5px; line-height: 1.35; color: var(--muted); overflow-wrap: anywhere; }
+html.v1 .v1s-btn:active { background: var(--press); }
+html.v1 .v1s-btn:disabled { opacity: 0.55; }
+html.v1 .v1s-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+html.v1 .v1s-yes { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+html.v1 .v1s-yes .v1s-eff { color: color-mix(in srgb, var(--accent-ink) 80%, transparent); }
+html.v1 .v1s-yes:active { background: var(--accent); filter: brightness(0.92); }/* A failed check, or careful: the amber outline, never the filled button. */
+
+html.v1 .v1s-yes.v1s-anyway { background: transparent; border-color: var(--attn); color: var(--text); }
+html.v1 .v1s-yes.v1s-anyway .v1s-eff { color: var(--muted); }/* An outward Yes after a swipe: lit and named; only a tap sends it. */
+
+html.v1 .v1s-yes.v1s-confirm { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); animation: v1s-ring 1.2s ease-in-out 2; }
+html.v1 .v1s-yes.v1s-anyway.v1s-confirm { box-shadow: 0 0 0 3px color-mix(in srgb, var(--attn) 45%, transparent); }
+@keyframes v1s-ring { 50% { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { html.v1 .v1s-yes.v1s-confirm { animation: none; } html.v1 .v1s-card { transition: none; } }
+
+html.v1 .v1s-toast {
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 0 max(var(--s3), env(safe-area-inset-right)) var(--s2) max(var(--s3), env(safe-area-inset-left));
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r8);
+  background: var(--float);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font-size: 13.5px;
+}
+html.v1 .v1s-toast[hidden] { display: none; }
+html.v1 .v1s-toast b { font-weight: var(--fw-semibold); }
+html.v1 .v1s-toast span { color: var(--muted); font-size: 12.5px; }/* The sheets: the note (No), and ⋯. Over the keyboard (mobile-stack.js
+   liftSheet follows the visual viewport). */
+
+
+html.v1 .v1s-layer { position: fixed; inset: 0; z-index: 60; background: var(--scrim); }
+html.v1 .v1s-layer[hidden], html.v1 .v1s-sheet[hidden] { display: none; }
+html.v1 .v1s-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 61;
+  display: flex; flex-direction: column; gap: var(--s2);
+  max-height: 80vh; overflow-y: auto;
+  padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) max(var(--s3), env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left));
+  border-radius: var(--r12) var(--r12) 0 0;
+  background: var(--dialog);
+  box-shadow: var(--shadow-float);
+}
+html.v1 .v1s-grab { align-self: center; width: 36px; height: 4px; margin-bottom: var(--s1); border-radius: var(--r4); background: var(--border); }
+html.v1 .v1s-sh-title { font-size: 16px; font-weight: var(--fw-semibold); color: var(--text); }
+html.v1 .v1s-sh-ask { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+html.v1 .v1s-note {
+  width: 100%; min-height: 84px; resize: none;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border); border-radius: var(--r8);
+  background: var(--panel); color: var(--text);
+  font: 16px/1.4 var(--sans);
+}
+html.v1 .v1s-note:focus { outline: none; box-shadow: var(--focus-ring); }
+html.v1 .v1s-also { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); font-size: var(--fs-sm); color: var(--muted); }
+html.v1 .v1s-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); }
+html.v1 .v1s-err { margin: 0; font-size: 13px; color: var(--danger-text); }
+html.v1 .v1s-err:empty { display: none; }
+html.v1 .v1s-sh-row { display: flex; align-items: center; gap: var(--s2); }
+html.v1 .v1s-sh-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 var(--s4);
+  border: 1px solid var(--border); border-radius: var(--r8);
+  background: transparent; color: var(--text); font-size: 15px;
+}
+html.v1 .v1s-sh-btn:active { background: var(--press); }
+html.v1 .v1s-sh-send { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: var(--fw-medium); }
+html.v1 .v1s-sh-send:disabled { opacity: 0.45; }
+html.v1 .v1s-sh-row-btn {
+  min-height: 48px; padding: 0 var(--s3);
+  border: 0; border-bottom: 1px solid var(--hair); background: transparent;
+  color: var(--text); font-size: 15px; text-align: left;
+}
+html.v1 .v1s-sh-row-btn:active { background: var(--press); }

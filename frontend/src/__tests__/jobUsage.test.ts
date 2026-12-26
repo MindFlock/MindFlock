@@ -22,9 +22,10 @@ const {
 } = await import("../lib/jobUsage");
 const { JobUsageLine } = await import("../components/dialogs/JobUsageLine");
 const { ScheduledJobsTable } = await import("../components/usage/ScheduledJobs");
-const { TEMPLATES_UI_INIT, TemplatesDialogView, formFromTemplate } = await import(
+const { TEMPLATES_UI_INIT, formFromTemplate } = await import(
   "../components/dialogs/TemplatesDialog"
 );
+const { ScheduledTabView } = await import("../components/work/ScheduledTab");
 
 type Summary = import("../lib/jobUsage").JobUsageSummary;
 
@@ -143,7 +144,7 @@ describe("rendered", () => {
     expect(html).toContain("4.2%");
     expect(renderToStaticMarkup(createElement(ScheduledJobsTable, { list: { jobs: [] } }))).toBe("");
   });
-  it("a scheduled template's card carries the line once usage has loaded", () => {
+  it("a scheduled row carries its per-run share once usage has loaded", () => {
     const base = {
       templates: [{ name: "Nightly", prompt: "go", repo_path: "/r", schedule: { at: "21:00", days: "daily" as const } }],
       ui: TEMPLATES_UI_INIT,
@@ -154,16 +155,19 @@ describe("rendered", () => {
       dispatch: () => {},
       onSave: () => {},
       onDelete: () => {},
-      onClose: () => {},
       now: NOW,
     };
-    const without = renderToStaticMarkup(createElement(TemplatesDialogView, base));
+    const without = renderToStaticMarkup(createElement(ScheduledTabView, base));
     expect(without).not.toContain("tpl-usage");
+    expect(without).not.toContain("5-hour window");
     const withUsage = renderToStaticMarkup(
-      createElement(TemplatesDialogView, { ...base, jobUsage: { "template:nightly": summary() } })
+      createElement(ScheduledTabView, { ...base, jobUsage: { "template:nightly": summary() } })
     );
+    // On the row, per run (SPEC §8.4.2); the whole line, with each run, in its fold.
+    expect(withUsage).toContain('class="scd-cost"');
+    expect(withUsage).toContain("About 3.2% of a 5-hour window per run");
     expect(withUsage).toContain("about 3.2% of the 5-hour window");
-    const none = renderToStaticMarkup(createElement(TemplatesDialogView, { ...base, jobUsage: {} }));
-    expect(none).toContain("No runs measured yet");
+    const none = renderToStaticMarkup(createElement(ScheduledTabView, { ...base, jobUsage: {} }));
+    expect(none).toContain("Cost shows after its first run");
   });
 });

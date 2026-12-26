@@ -141,10 +141,13 @@ describe("one count: the tab and the stack read the same cards", () => {
     expect(view).toContain("const tally = useMemo(() => stackTally(deck), [deck]); const pill = stackPill(tally);");
     expect(view).toContain("setStackPill(allPill);");
     expect(view).toContain("useEffect(() => () => setStackPill(undefined), []);");
-    expect(view).toContain("{ pill, parts, face: top ? face || cardFace(top, wordSet) : null }");
+    // The head prints the server's one count when there is one (T-173).
+    expect(view).toContain("const headPill = onePill !== undefined ? onePill : pill;");
+    expect(view).toContain("{ pill: headPill, parts, face: top ? face || cardFace(top, wordSet) : null }");
     expect(view).not.toContain("progressWords(");
     const bar = squash(code("components/LowerBar.tsx"));
-    expect(bar).toContain("const live = useStackPill(); const shown = live === undefined ? pill : live;");
+    // The server's one count (lib/oneList, T-173) rules when there is one.
+    expect(bar).toContain("const live = useStackPill(); const shown = live === undefined || oneCount ? pill : live;");
     expect(bar).toContain("needs: shown ? shown.n : 0, needsWords: shown?.label,");
   });
 });

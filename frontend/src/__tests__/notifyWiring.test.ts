@@ -92,8 +92,11 @@ describe("the bell", () => {
 });
 
 describe("Settings → Notifications", () => {
-  it("renders a per-rule switch that applies without a reload", () => {
-    expect(SCREEN).toContain("await api(`/api/notify/rules/${encodeURIComponent(rule.id)}`");
+  it("renders a switch per rule and per group, for each channel, that applies without a reload", () => {
+    expect(SCREEN).toContain("saveRules(`/api/notify/rules/${encodeURIComponent(rule.id)}`, { enabled: want, channel: c.id }");
+    expect(SCREEN).toContain("`/api/notify/groups/${encodeURIComponent(group.id)}`");
+    expect(SCREEN).toContain("{ enabled: want, channel: c.id }");
+    expect(SCREEN).toContain("const r = await api<{ rules?: RuleLike[] }>(path, { json: body });");
     expect(SCREEN).toContain("notifApi()?.refreshRules?.();");
   });
 

@@ -95,6 +95,9 @@ const {
   tryState,
   voiceFields,
   TEST_SENTENCE,
+  FAST_WHY,
+  FAST_LABEL,
+  pickInstall,
 } = await import("../components/settings/screens/Voice");
 const { SECRET_MASK, SettingsCtx } = await import("../components/settings/useSettings");
 const { resolveScreenKey } = await import("../components/settings/screenKeys");
@@ -166,6 +169,40 @@ const VIEW: VoiceView = {
 };
 
 const field = (html: string, name: string) => html.includes(`data-field="${name}"`);
+/** The markup with every card's More options fold cut out: what shows
+ * before anyone opens a fold (ui/Card renders the fold, hidden). */
+function unfolded(html: string): string {
+  let out = html;
+  for (;;) {
+    const at = out.indexOf('class="ui-card-fold"');
+    if (at < 0) return out;
+    const start = out.lastIndexOf("<div", at);
+    let depth = 0;
+    let i = start;
+    const tags = /<div\b|<\/div>/g;
+    tags.lastIndex = start;
+    for (let m = tags.exec(out); m; m = tags.exec(out)) {
+      depth += m[0] === "</div>" ? -1 : 1;
+      if (depth === 0) {
+        i = m.index + m[0].length;
+        break;
+      }
+    }
+    out = out.slice(0, start) + out.slice(i);
+  }
+}
+/** Each card's rows before its fold, by the card's id. */
+function rowsPerCard(html: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const m of html.matchAll(/<section id="([^"]+)" class="ui-card-wrap"/g)) {
+    const rest = html.slice(m.index!);
+    const end = rest.indexOf("</section>");
+    const card = rest.slice(0, end < 0 ? undefined : end);
+    const more = card.indexOf('class="ui-card-more"');
+    out[m[1]] = (card.slice(0, more < 0 ? undefined : more).match(/data-ui-row=""/g) || []).length;
+  }
+  return out;
+}
 const tag = (html: string, id: string) => html.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))?.[0] || "";
 
 describe("voiceFields", () => {
@@ -340,7 +377,8 @@ describe("VoiceSectionView", () => {
   it("fresh install: the built-in engine, its voices in a select, ready lines and live Try-it buttons", () => {
     const html = render({}, BUILTIN);
     expect(html).toContain('id="voice-engines"');
-    expect(html).toMatch(/data-field="stt_backend"[^>]*>.*<option value="system" selected="">This computer \(built in\)/);
+    // The engine is a ui/Picker showing the choice, named by its row.
+    expect(html).toMatch(/data-field="stt_backend"[^>]*><button type="button" class="ui-picker"[^>]*><span class="ui-picker-value">This computer \(built in\)<\/span>/);
     for (const f of ["stt_url", "stt_api_key", "stt_model", "tts_url", "tts_api_key", "tts_model"]) expect(field(html, f)).toBe(false);
     // The voice name is a select of the system's voices, default first.
     expect(html).toMatch(
@@ -369,13 +407,13 @@ describe("VoiceSectionView", () => {
   it("the phone page's choice is its own block; the intro says what runs where", () => {
     const html = render({}, BUILTIN);
     expect(html).toMatch(/id="voice-phone"[\s\S]*data-field="stt"[\s\S]*data-field="tts"/);
-    expect(html).toContain('<option value="phone" selected="">The phone</option>');
+    expect(html).toMatch(/data-field="stt" data-phone-kind="stt"><div role="radiogroup" class="ui-seg"[^>]*><button type="button" role="radio" aria-checked="true"[^>]*>The phone<\/button>/);
     expect(html).toContain("The desktop app always uses this computer.");
     // No intro paragraph restating the screen's head (pass 2, M12).
     expect(html).not.toContain('id="voice-intro"');
     // Approve-by-voice defaults on (an unset field reads as on, like the server).
-    expect(html).toMatch(/id="voice-approve"[^>]*checked=""/);
-    expect(html).toContain("A spoken yes or no answers a permission dialog after its command is read aloud.");
+    expect(html).toMatch(/id="voice-approve" type="button" role="switch" aria-checked="true"/);
+    expect(html).toContain("A spoken yes or no answers a permission dialog after it is read aloud");
     expect(html).toContain("keep your audio on this computer");
     expect(html).toContain("The phone&#x27;s own recognition sends audio to Google on Android and to Apple on iOS");
     expect(html).toContain("the home-screen icon cannot hear you.");
@@ -403,7 +441,8 @@ describe("VoiceSectionView", () => {
     expect(html).toMatch(/data-field="stt_model"[^>]*placeholder="auto"/);
     expect(field(html, "tts_model")).toBe(false);
     expect(html).toMatch(/data-field="tts_voice"[^>]*placeholder="en_US-lessac-medium"/);
-    expect(html).toMatch(/id="voice-ready-tts"[^>]*>.*data-icon="st-failed"/);
+    // The verdict's ✗ is the Voice row's chip, before its ⓘ.
+    expect(html).toMatch(/id="voice-engine-tts" class="ui-row" data-ui-row=""(?:(?!data-ui-row)[\s\S])*?data-icon="st-failed"(?:(?!data-ui-row)[\s\S])*?id="voice-ready-tts"/);
   });
 
   it("Try it is disabled with the reason until an engine is ready", () => {
@@ -417,35 +456,39 @@ describe("VoiceSectionView", () => {
   });
 
   it("the switch reflects the setting", () => {
-    expect(render({ approve_dialogs: false }, BUILTIN)).not.toMatch(/id="voice-approve"[^>]*checked=""/);
+    expect(render({ approve_dialogs: false }, BUILTIN)).toMatch(/id="voice-approve" type="button" role="switch" aria-checked="false"/);
   });
 });
 
-describe("the layout is the shared Settings one", () => {
-  const titles = (html: string) =>
-    [...html.matchAll(/<h3 class="set-section-title"[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]);
+describe("the layout is Settings' cards and rows (T-061 kit, T-069)", () => {
+  const titles = (html: string) => [...html.matchAll(/<h3 id="[^"]+" class="ui-card-title">([^<]*)/g)].map((m) => m[1].trim());
+  const KOKORO: VoiceView = { ...BUILTIN, kokoro: { available: true, reason: "" } } as VoiceView;
 
-  it("one titled section per concern, in order", () => {
-    expect(titles(render({}, BUILTIN))).toEqual([
-      "Recognition",
-      "Voice",
-      "On the phone page",
-      "This computer&#x27;s mic",
-      "Voice words",
-      "Permission dialogs",
-      "Try it",
-      "Privacy",
-    ]);
-    // The screen's name is the nav's, and it opens on the engines: no
-    // title, no intro above them.
-    expect(render({}, BUILTIN)).toMatch(/^<section id="voice-screen"><div class="set-section" id="voice-engines">/);
+  it("one card per concern, in SPEC §9.3's order, opening on the engines", () => {
+    expect(titles(render({}, BUILTIN))).toEqual(["Engines", "This computer&#x27;s mic", "On the phone", "Approve by voice", "Try it"]);
+    // With the assistant's voice on this server, its card follows Engines.
+    expect(titles(render({}, KOKORO))).toEqual(["Engines", "Assistant", "This computer&#x27;s mic", "On the phone", "Approve by voice", "Try it"]);
+    // The screen's name is the nav's: no title, no intro above the engines.
+    expect(render({}, BUILTIN)).toMatch(/^<section id="voice-screen"><section id="voice-engines" class="ui-card-wrap"/);
+    // The mic card says whose prefs these are.
+    expect(render({}, BUILTIN)).toMatch(/class="ui-card-title">This computer&#x27;s mic <span class="ui-chip is-outline"><span class="ui-chip-label">This browser<\/span>/);
   });
 
-  it("the anchors are shared .set-section blocks around their titles", () => {
+  it("no card shows more than 6 rows before its More options (the ticket's acceptance)", () => {
+    const KEYED = { stt_backend: "openai", tts_backend: "openai", stt_api_key: SECRET_MASK, tts_api_key: SECRET_MASK };
+    const BASIC: VoiceView = { ...KOKORO, system: { ...SYSTEM, stt_quality: "basic" } };
+    const inst: InstallProps = { supported: true, status: { state: "idle" }, touched: false, onInstall: () => {} };
+    for (const html of [render({}, BUILTIN), render(KEYED, VIEW), render({}, BASIC, inst, inst), render({ stt_backend: "local", tts_backend: "local" }, VIEW, inst, inst)]) {
+      const rows = rowsPerCard(html);
+      expect(Object.keys(rows).length).toBeGreaterThanOrEqual(5);
+      for (const [card, n] of Object.entries(rows)) expect(n, card).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("the anchors Settings search and help point at are the cards", () => {
     const html = render({}, BUILTIN);
-    expect(html).toMatch(/<div class="set-section" id="voice-engines"><h3 class="set-section-title" data-kind="stt">Recognition</);
-    expect(html).toMatch(/<div class="set-section" id="voice-phone"><h3 class="set-section-title">On the phone page</);
-    expect(html).toMatch(/<div class="set-section" id="voice-try"><h3 class="set-section-title">Try it</);
+    for (const id of ["voice-engines", "voice-mic", "voice-phone", "voice-approve-card", "voice-try"])
+      expect(html, id).toMatch(new RegExp(`<section id="${id}" class="ui-card-wrap"`));
   });
 
   it("no one-off grid is left, in the markup, the source or the stylesheet", () => {
@@ -458,37 +501,39 @@ describe("the layout is the shared Settings one", () => {
       expect(voiceCss, c).not.toMatch(new RegExp(`\\.${c}\\b`));
     }
     expect(voiceCss).not.toContain("grid-template-columns");
+    // Nor the old stacked rows: every field is a ui/Row.
+    expect(html).not.toMatch(/class="set-row|class="set-section"/);
   });
 
-  it("every field is a stacked .set-row: label, control, hint", () => {
+  it("every field is a ui/Row: its label names the control, the hint under it", () => {
     const html = render({ stt_backend: "openai", tts_backend: "local", stt_api_key: SECRET_MASK }, VIEW);
-    for (const f of ["stt_backend", "stt_url", "stt_api_key", "stt_model", "tts_backend", "tts_voice", "stt", "tts"])
-      expect(html, f).toMatch(new RegExp(`class="set-row"[^>]*><span class="set-label">[^<]+</span><(select|input)[^>]*data-field="${f}"`));
-    // A saved key's Clear sits in the hint line, the shared test-row.
-    expect(html).toMatch(/data-field="stt_api_key"[^>]*\/><span class="test-row"><button[^>]*id="voice-clear-stt"/);
+    for (const f of ["stt_backend", "tts_backend", "stt", "tts"])
+      expect(html, f).toMatch(new RegExp(`<div id="[^"]+" class="ui-row" data-ui-row=""><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">[^<]+</span>(?:(?!data-ui-row)[\\s\\S])*?data-field="${f}"`));
+    for (const f of ["stt_url", "stt_api_key", "stt_model", "tts_voice"])
+      expect(html, f).toMatch(new RegExp(`class="ui-row-label">[^<]+</span>(?:(?!data-ui-row)[\\s\\S])*?<div class="ui-row-ctl">(?:(?!data-ui-row)[\\s\\S])*?data-field="${f}"`));
+    // A saved key's Clear sits in the key's row, by the field.
+    expect(html).toMatch(/data-field="stt_api_key"(?:(?!data-ui-row)[\s\S])*?id="voice-clear-stt"/);
+    // The key stays a password field showing the mask, never the key.
+    expect(html).toMatch(/data-field="stt_api_key"[^>]*type="password"/);
   });
 
-  it("the switch is the standard switch row", () => {
+  it("the switches are ui/Switch, named by their rows", () => {
     expect(render({}, BUILTIN)).toMatch(
-      /<div class="set-row set-switch-row" id="voice-approve-row"><span class="notif-rule-text"><span class="set-label" id="voice-approve-label">[\s\S]*?<label class="ca-switch"><input type="checkbox" id="voice-approve"/
+      /<div id="voice-approve-row" class="ui-row" data-ui-row=""><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Approve dialogs by voice<\/span>[\s\S]*?<button id="voice-approve" type="button" role="switch" aria-checked="true" class="ui-switch" aria-labelledby="\1-label"/
     );
   });
 
-  it("the installer and the Try-it buttons are General's action rows, their status in the hint", () => {
+  it("the installer and the Try-it buttons are rows, the status in the hint", () => {
     const BASIC: VoiceView = { ...BUILTIN, system: { ...SYSTEM, stt_quality: "basic" } };
     const html = render({}, BASIC, { supported: true, status: { state: "failed", error: "pip exited 1" }, touched: true, onInstall: () => {} });
-    expect(html).toMatch(
-      /<div class="set-row onboarding-action" id="voice-install" data-offer="basic"><div class="onboarding-action-text"><span class="set-label">Local models<\/span><span class="set-hint" id="voice-install-why">/
-    );
-    expect(html).toMatch(/<span class="set-hint" id="voice-install-status" role="status"><span class="mobile-row-glyph st-fail"[^>]*><svg[^>]*data-icon="st-failed"[^>]*>[\s\S]*?<\/svg> <\/span>Couldn/);
-    expect(html).toMatch(/<\/div><button type="button" class="test-btn" id="voice-install-btn"/);
+    expect(html).toMatch(/<div id="voice-install" class="ui-row voice-install" data-ui-row=""><div class="ui-row-text"><div class="ui-row-head"><span id="[^"]+" class="ui-row-label">Local models<\/span><span class="ui-chips"><span class="mobile-row-glyph st-fail"[^>]*><svg[^>]*data-icon="st-failed"/);
+    expect(html).toMatch(/class="ui-row-help" title="Couldn&#x27;t install: pip exited 1\.">Couldn&#x27;t install: pip exited 1\.</);
+    expect(html).toMatch(/<span id="voice-install-status" class="voice-install-status" data-what="local" data-offer="basic" data-state="failed" role="status"/);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary btn-sm" id="voice-install-btn">Try again<\/button>/);
     for (const k of ["say", "hear"])
-      expect(html, k).toMatch(
-        new RegExp(`<div class="set-row onboarding-action" data-try="${k}"><div class="onboarding-action-text"><span class="set-label">[^<]+</span><span class="set-hint" id="voice-try-${k}-hint">[^<]+</span></div><button[^>]*id="voice-try-${k}"`)
-      );
-    // The readiness lines carry the same glyph.
-    // The verdict is plain words; the server's sentence is its ⓘ.
-    expect(html).toMatch(/<p class="set-hint" id="voice-ready-stt"><span class="mobile-row-glyph st-ok" aria-hidden="true"><svg class="mf-icon" data-icon="check"[^>]*>[\s\S]*?<\/svg> <\/span>Recognition is ready\. <button[^>]*id="voice-ready-stt-detail"/);
+      expect(html, k).toMatch(new RegExp(`<div id="voice-try-${k}-row" class="ui-row" data-ui-row="">[\\s\\S]*?class="ui-row-help"[^>]*>[^<]+</p></div><div class="ui-row-ctl"><button[^>]*id="voice-try-${k}"`));
+    // The readiness verdict is plain words with its glyph; the server's sentence is its ⓘ.
+    expect(html).toMatch(/<div id="voice-engine-stt" class="ui-row"[\s\S]*?<span class="mobile-row-glyph st-ok" aria-label="ready"><svg[^>]*data-icon="check"[\s\S]*?class="ui-row-help"[^>]*>Recognition is ready\.<\/p>[\s\S]*?<span id="voice-ready-stt" data-ready="ok"><button[^>]*id="voice-ready-stt-detail"/);
     expect(html).toMatch(/id="voice-ready-stt-detail-tip"[^>]*>Server recognition ready/);
   });
 });
@@ -557,15 +602,18 @@ describe("the local-models installer", () => {
   it("basic: the recommendation and the button under Recognition", () => {
     const html = render({}, BASIC, inst());
     expect(html).toContain(esc(INSTALL_BASIC_LINE));
-    expect(html).toMatch(/data-kind="stt"[\s\S]*id="voice-install-why"[\s\S]*data-kind="tts"/);
+    // One installer row, under the two engine rows, offering because of the recognizer.
+    expect(html).toMatch(/id="voice-engine-tts"[\s\S]*id="voice-install"[\s\S]*data-offer="basic"/);
+    expect(html.indexOf('id="voice-install"')).toBeLessThan(html.indexOf('class="ui-card-more"'));
     expect(tag(html, "voice-install-btn")).not.toContain("disabled");
     expect(html).toContain(INSTALL_LABEL);
   });
 
-  it("local models picked but missing: the button by the readiness line, no recommendation, on any platform", () => {
+  it("local models picked but missing: the button under the readiness lines, no recommendation, on any platform", () => {
     const html = render({ stt_backend: "local" }, { ...LOCAL_MISSING, system: { ...SYSTEM, platform: "mac", stt_quality: "good" } }, inst());
     expect(html).toMatch(/id="voice-ready-stt"[\s\S]*id="voice-install-btn"/);
-    expect(html).not.toContain('id="voice-install-why"');
+    expect(html).toContain('data-offer="local"');
+    expect(html).not.toContain(esc(INSTALL_BASIC_LINE));
   });
 
   it("hidden for a good recognizer, once local models are ready, and on a server without the installer", () => {
@@ -708,34 +756,33 @@ describe("the local-models installer", () => {
 describe("this computer's mic (the popover's prefs, in Settings too)", () => {
   it("has the Listen for “MindFlock” switch with its hint — off by default, on when the pref says so", async () => {
     const html = render({}, BUILTIN);
-    const row = /<div class="set-row set-switch-row" id="voice-wake-row">[\s\S]*?<\/label><\/div>/.exec(html)?.[0] || "";
-    expect(row).toContain('<span class="set-label" id="voice-wake-label">Listen for “MindFlock”</span>');
+    const row = /<div id="voice-wake-row" class="ui-row" data-ui-row="">[\s\S]*?<\/button><\/div><\/div>/.exec(html)?.[0] || "";
+    expect(row).toMatch(/<span id="([^"]+)-label" class="ui-row-label">Listen for “MindFlock”<\/span>/);
     expect(row).toContain("the browser&#x27;s mic light stays on");
-    expect(row).toMatch(/<input type="checkbox" id="voice-wake" aria-labelledby="voice-wake-label"\/>/);
+    expect(row).toMatch(/<button id="voice-wake" type="button" role="switch" aria-checked="false" class="ui-switch" aria-labelledby="[^"]+-label"/);
     expect(html.indexOf('id="voice-ptt-row"')).toBeLessThan(html.indexOf('id="voice-wake-row"'));
-    expect(html.indexOf('id="voice-wake-row"')).toBeLessThan(html.indexOf("Permission dialogs"));
+    expect(html.indexOf('id="voice-wake-row"')).toBeLessThan(html.indexOf('id="voice-approve-card"'));
     const { VOICE_PREFS_KEY } = await import("../lib/voiceDesktop");
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === VOICE_PREFS_KEY ? '{"wake":true}' : null), setItem: () => {} });
     try {
-      expect(render({}, BUILTIN)).toMatch(/<input type="checkbox" id="voice-wake" aria-labelledby="voice-wake-label" checked=""\/>/);
+      expect(render({}, BUILTIN)).toMatch(/<button id="voice-wake" type="button" role="switch" aria-checked="true"/);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it("shows Read replies aloud (Off by default, three ways) and the push-to-talk choice before Permission dialogs", () => {
+  it("shows Read replies aloud (Off by default, three ways) and the push-to-talk choice before Approve by voice", async () => {
     const html = render({}, BUILTIN);
-    expect(html).toContain('<h3 class="set-section-title">This computer&#x27;s mic</h3>');
-    expect(html.indexOf("This computer&#x27;s mic")).toBeLessThan(html.indexOf("Permission dialogs"));
-    expect(html).toMatch(
-      /<div class="set-row" id="voice-replies-row"><span class="notif-rule-text"><span class="set-label" id="voice-replies-label">Read replies aloud<\/span>/,
-    );
-    expect(html).toMatch(/id="voice-replies" role="radiogroup" aria-labelledby="voice-replies-label"/);
-    const radios = html.match(/<input type="radio" name="voice-replies"[^>]*>/g) || [];
-    expect(radios.map((r) => /value="(\w+)"/.exec(r)?.[1])).toEqual(["off", "mine", "all"]);
-    expect(radios.map((r) => /checked=""/.test(r))).toEqual([true, false, false]);
-    expect(html).toContain("Replies to what I said by voice");
-    expect(html).toContain("Everything, every session");
+    expect(html).toMatch(/<section id="voice-mic" class="ui-card-wrap"[^>]*><header class="ui-card-head"><h3 id="[^"]+" class="ui-card-title">This computer&#x27;s mic /);
+    expect(html.indexOf('id="voice-mic"')).toBeLessThan(html.indexOf('id="voice-approve-card"'));
+    expect(html).toMatch(/<div id="voice-replies-row" class="ui-row" data-ui-row=""><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Read replies aloud<\/span>/);
+    // A ui/Picker named by its row, showing Off by default; its three choices
+    // are REPLIES_CHOICES, the popover's own.
+    expect(html).toMatch(/<span id="voice-replies"><button type="button" class="ui-picker"[^>]*aria-labelledby="[^"]+-label"[^>]*><span class="ui-picker-value">Off<\/span>/);
+    expect(voiceSrc).toMatch(/items=\{REPLIES_CHOICES\.map\(\(c\) => \(\{ id: c\.value, label: c\.label \}\)\)\}/);
+    const { REPLIES_CHOICES } = await import("../lib/voiceDesktop");
+    expect(REPLIES_CHOICES.map((c) => c.value)).toEqual(["off", "mine", "all"]);
+    expect(REPLIES_CHOICES.map((c) => c.label)).toEqual(expect.arrayContaining(["Replies to what I said by voice", "Everything, every session"]));
     expect(html).toContain('id="voice-ptt-row"');
     expect(html).toContain("Click to talk");
     expect(html).toContain("Hold to talk");
@@ -766,7 +813,15 @@ describe("Try it → Recognition offers the install when missing local models ar
     onInstall: () => {},
     ...more,
   });
-  const hearRow = (html: string) => html.slice(html.indexOf('data-try="hear"'));
+  const hearRow = (html: string) => {
+    const at = html.indexOf('id="voice-try-hear-row"');
+    return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at));
+  };
+  /** The one installer row, in Engines. */
+  const installRow = (html: string) => {
+    const at = html.indexOf('id="voice-install"');
+    return at < 0 ? "" : html.slice(at, html.indexOf('class="ui-card-more"', at));
+  };
   const esc = (t: string) => t.replace(/'/g, "&#x27;");
 
   it("reads the server's verdict", () => {
@@ -785,40 +840,45 @@ describe("Try it → Recognition offers the install when missing local models ar
     expect(tryInstallFix({ ...BUILTIN, server_ready: { ...BUILTIN.server_ready, stt: false, stt_detail: "x" } }, inst({ state: "failed", error: "e" }))).toBe(false);
   });
 
-  it("the Recognition row carries the install button, not a disabled Try button with a terminal command", () => {
-    const html = hearRow(render({ stt_backend: "local" }, MISSING, inst()));
-    expect(html).toContain('id="voice-try-install-btn"');
-    expect(tag(html, "voice-try-install-btn")).not.toContain("disabled");
-    expect(html).toContain(esc(INSTALL_LABEL));
+  it("the Recognition row points at the one installer, not at a terminal command", () => {
+    const full = render({ stt_backend: "local" }, MISSING, inst());
+    const html = hearRow(full);
+    // One installer (SPEC §9.3): the button is Engines', the row says where.
+    expect(html).not.toContain("voice-install-btn");
     expect(html).toContain(esc(TRY_INSTALL_LINE));
-    expect(html).not.toContain("Try recognition");
+    expect(tag(html, "voice-try-hear")).toContain("disabled");
     expect(html).not.toContain("No recognition is ready on the server");
     expect(html).not.toContain("uv sync");
+    expect(tag(installRow(full), "voice-install-btn")).not.toContain("disabled");
+    expect(installRow(full)).toContain(esc(INSTALL_LABEL));
+    expect(full.match(/id="voice-install-btn"/g)).toHaveLength(1);
   });
 
   it("without the installer (an older server) the plain disabled Try button and the server's sentence", () => {
     for (const html of [hearRow(render({ stt_backend: "local" }, MISSING)), hearRow(render({ stt_backend: "local" }, MISSING, inst({ state: "idle" }, { supported: false })))]) {
-      expect(html).not.toContain("voice-try-install");
+      expect(html).not.toContain(esc(TRY_INSTALL_LINE));
       expect(tag(html, "voice-try-hear")).toContain("disabled");
       // On Settings → Voice itself the server's "Settings → Voice installs them" points at the button.
       expect(html).toContain("No recognition is ready on the server: local models not installed — install them under Recognition.");
     }
   });
 
-  it("running: the step, the progress bar and the busy button in that row; a non-owner's button disabled with why", () => {
-    const html = hearRow(render({ stt_backend: "local" }, MISSING, inst({ state: "running", step: "reinstalling the local models' packages after the update", log: ["Fetching…"] }, { touched: true })));
-    expect(tag(html, "voice-try-install-btn")).toContain("disabled");
+  it("running: the step, the progress bar, the last log line and the busy button in the installer; a non-owner's button disabled with why", () => {
+    const full = render({ stt_backend: "local" }, MISSING, inst({ state: "running", step: "reinstalling the local models' packages after the update", log: ["Fetching…"] }, { touched: true }));
+    const html = installRow(full);
+    expect(tag(html, "voice-install-btn")).toContain("disabled");
     expect(html).toContain("Installing: reinstalling the local models");
     expect(html).toContain("voice-install-progress");
-    expect(html).toContain('id="voice-try-install-log"');
-    const other = hearRow(render({ stt_backend: "local" }, { ...MISSING, configure_allowed: false }, inst()));
-    expect(tag(other, "voice-try-install-btn")).toContain("disabled");
+    expect(html).toMatch(/id="voice-install-log"[^>]*>Fetching…</);
+    expect(hearRow(full)).toContain(esc(TRY_INSTALL_LINE));
+    const other = installRow(render({ stt_backend: "local" }, { ...MISSING, configure_allowed: false }, inst()));
+    expect(tag(other, "voice-install-btn")).toContain("disabled");
     expect(other).toContain(esc(INSTALL_REFUSED));
   });
 
   it("once local models are ready the Try button is back", () => {
     const html = hearRow(render({ stt_backend: "local" }, READY, inst({ state: "done" }, { touched: true })));
-    expect(html).not.toContain("voice-try-install");
+    expect(html).not.toContain(esc(TRY_INSTALL_LINE));
     expect(html).toContain('id="voice-try-hear"');
     // (Disabled here only because node has no microphone.)
     expect(tag(html, "voice-try-hear")).toContain("can&#x27;t record");
@@ -871,13 +931,17 @@ describe("Live words: Moonshine or whisper, and the fast-recognition installer",
     expect(moonshineOffer(BUILTIN, "")).toBe(false);
   });
 
-  it("whisper live: the line, why, and the one-click install under Recognition", () => {
+  it("whisper live: the line and why in More options, the one-click install in the installer row", () => {
     const html = render({ stt_backend: "local" }, WHISPER, undefined, fast());
-    // Engine names live in the Advanced fold under the engines (pass 2, M12).
-    expect(html).toMatch(/data-kind="tts"[\s\S]*id="voice-advanced"[\s\S]*id="voice-live-words"[^>]*>Live words: Whisper base.en</);
+    // Engine names live in Engines' More options (pass 2, M12).
+    expect(html).toMatch(/id="voice-engine-tts"[\s\S]*class="ui-card-fold"[\s\S]*id="voice-live-words"[\s\S]*?class="ui-row-label">Live words: Whisper base.en</);
     expect(html).toContain(esc(MOONSHINE_WHY));
-    expect(tag(html, "voice-moonshine-btn")).not.toContain("disabled");
-    expect(html).toContain(MOONSHINE_LABEL);
+    expect(html).toContain(esc(MOONSHINE_LABEL));
+    // The installer row says it plainly.
+    expect(html).toMatch(/id="voice-install"[\s\S]*?class="ui-row-label">Fast recognition<[\s\S]*?data-what="moonshine"/);
+    expect(html).toContain(esc(FAST_WHY));
+    expect(tag(html, "voice-install-btn")).not.toContain("disabled");
+    expect(html).toMatch(new RegExp(`id="voice-install-btn">${FAST_LABEL.replace(/[()]/g, "\\$&")}<`));
   });
 
   it("accurateOff: Moonshine live with whisper's accurate pass off — the setting first, else the server's model", () => {
@@ -894,8 +958,7 @@ describe("Live words: Moonshine or whisper, and the fast-recognition installer",
 
   it("Moonshine live, the accurate pass off: the row says dictation types nothing, and turns it back on", () => {
     const html = render({ stt_backend: "local", stt_final: "off" }, MOON, undefined, fast());
-    expect(html).toMatch(/id="voice-live-words"[^>]*>Live words: Moonshine</);
-    expect(html).toContain('id="voice-accurate-off-hint"');
+    expect(html).toMatch(/id="voice-accurate-off"[\s\S]*?class="ui-row-label">Live words: Moonshine</);
     expect(html).toContain(esc(ACCURATE_OFF_LINE));
     expect(tag(html, "voice-accurate-on-btn")).not.toContain("disabled");
     expect(html).toContain(ACCURATE_ON_LABEL);
@@ -910,25 +973,25 @@ describe("Live words: Moonshine or whisper, and the fast-recognition installer",
 
   it("Moonshine live: only the line, no button", () => {
     const html = render({ stt_backend: "local" }, MOON, undefined, fast());
-    expect(html).toMatch(/id="voice-live-words"[^>]*>Live words: Moonshine</);
-    expect(html).not.toContain('id="voice-moonshine-btn"');
+    expect(html).toMatch(/id="voice-live-words"[\s\S]*?class="ui-row-label">Live words: Moonshine</);
+    expect(html).not.toContain('id="voice-install"');
   });
 
   it("an explicit whisper model shows the line without the offer", () => {
     const html = render({ stt_backend: "local", stt_stream_model: "small.en" }, { ...WHISPER, stream_label: "Whisper small.en" }, undefined, fast());
     expect(html).toContain("Live words: Whisper small.en");
-    expect(html).not.toContain('id="voice-moonshine-btn"');
+    expect(html).not.toContain('id="voice-install"');
   });
 
   it("no line and no button when recognition doesn't stream", () => {
     const html = render({}, BUILTIN, undefined, fast());
     expect(html).not.toContain("voice-live-words");
-    expect(html).not.toContain("voice-moonshine");
+    expect(html).not.toContain('id="voice-install"');
   });
 
   it("running, failed with a next step, done", () => {
     const running = render({ stt_backend: "local" }, WHISPER, undefined, fast({ state: "running", step: "downloading streaming model (moonshine tiny-streaming)" }, { touched: true }));
-    expect(tag(running, "voice-moonshine-btn")).toContain("disabled");
+    expect(tag(running, "voice-install-btn")).toContain("disabled");
     expect(running).toContain("Installing: downloading streaming model (moonshine tiny-streaming)");
     const failed = render({ stt_backend: "local" }, WHISPER, undefined, fast({ state: "failed", error: "uv exited 1" }, { touched: true }));
     expect(failed).toContain(esc("Couldn't install: uv exited 1. " + MOONSHINE_NEXT));
@@ -939,19 +1002,19 @@ describe("Live words: Moonshine or whisper, and the fast-recognition installer",
     expect(net).toContain(esc(INSTALL_NEXT_NET + " " + MOONSHINE_NEXT));
     expect(moonshineView({ state: "failed", error: "No space left on device" }, true).text).toContain(installNextDisk("about 200 MB"));
     expect(running).toContain('aria-label="Installing fast recognition"');
-    expect(failed).toMatch(/id="voice-moonshine-btn"[^>]*>Try again</);
+    expect(failed).toMatch(/id="voice-install-btn"[^>]*>Try again</);
     // Done: the verdict re-read says Moonshine is live; the outcome stays said.
     const done = render({ stt_backend: "local" }, MOON, undefined, fast({ state: "done" }, { touched: true }));
     expect(done).toContain(MOONSHINE_DONE + ".");
     expect(done).toContain("Live words: Moonshine");
-    expect(done).not.toContain('id="voice-moonshine-btn"');
+    expect(done).not.toContain('id="voice-install-btn"');
   });
 
   it("a non-owner gets the refusal, not the next step", () => {
     expect(moonshineView({ state: "idle" }, false)).toMatchObject({ button: "install", disabled: true });
     expect(moonshineView({ state: "failed", error: "x" }, false).text).not.toContain(MOONSHINE_NEXT);
     const html = render({ stt_backend: "local" }, { ...WHISPER, configure_allowed: false }, undefined, fast());
-    expect(tag(html, "voice-moonshine-btn")).toContain("disabled");
+    expect(tag(html, "voice-install-btn")).toContain("disabled");
   });
 
   it("installLocalModels({what: 'moonshine'}) posts what, the local install posts no body", async () => {
@@ -966,6 +1029,41 @@ describe("Live words: Moonshine or whisper, and the fast-recognition installer",
     calls.length = 0;
     await installLocalModels(() => {}, { call, wait: async () => {} });
     expect(calls[0]).toEqual(["/api/voice/install-local", { method: "POST" }]);
+  });
+});
+
+describe("one installer (SPEC §9.3, T-069): pickInstall", () => {
+  const ok = (state: InstallStatus["state"] = "idle", touched = false): InstallProps => ({ supported: true, status: { state } as InstallStatus, touched, onInstall: () => {} });
+  const get = (voice: Record<string, unknown>) => ({ get: (g: string, f: string) => (g === "voice" ? voice[f] : undefined) });
+  const BASIC: VoiceView = { ...BUILTIN, system: { ...SYSTEM, stt_quality: "basic" } };
+  const WHISPER: VoiceView = {
+    ...BUILTIN,
+    server_ready: { ...BUILTIN.server_ready, stt: true, stt_backend: "local", stt_detail: "faster-whisper small", stt_stream: true },
+    stream_engine: "whisper",
+    stream_model: "base.en",
+    moonshine: { available: false, reason: "" },
+  };
+  const NO_VOICE = { ...BUILTIN, kokoro: { available: false, reason: "not installed" } } as VoiceView;
+
+  it("offers what would go in now: local models first, then fast recognition, then the built-in voice", () => {
+    const all = { local: ok(), moonshine: ok(), kokoro: ok() };
+    expect(pickInstall(get({}), BASIC, all)).toMatchObject({ what: "local", offer: "basic" });
+    expect(pickInstall(get({ stt_backend: "local" }), WHISPER, all)).toMatchObject({ what: "moonshine", offer: null });
+    expect(pickInstall(get({}), NO_VOICE, all)).toMatchObject({ what: "kokoro" });
+    expect(pickInstall(get({}), BUILTIN, all)).toBeNull();
+    // Whisper's accurate pass off: Moonshine alone would type nothing, so no offer.
+    expect(pickInstall(get({ stt_backend: "local", stt_final: "off" }), { ...WHISPER, stream_engine: "moonshine" }, all)).toBeNull();
+  });
+
+  it("the install running, or just run here, keeps the row whatever else would be offered", () => {
+    expect(pickInstall(get({}), BASIC, { local: ok(), kokoro: ok("running") })).toMatchObject({ what: "kokoro" });
+    expect(pickInstall(get({}), BUILTIN, { moonshine: ok("done", true) })).toMatchObject({ what: "moonshine" });
+  });
+
+  it("a server without an installer is never offered it", () => {
+    const off: InstallProps = { ...ok(), supported: false };
+    expect(pickInstall(get({}), BASIC, { local: off })).toBeNull();
+    expect(pickInstall(get({}), BASIC, {})).toBeNull();
   });
 });
 
@@ -1007,11 +1105,10 @@ describe("polish pass 5: what a failed install and a missing engine say next", (
 
 describe("plain words first, engine names under Advanced (pass 2, M12)", () => {
   const JARGON = /faster-whisper|piper|OpenAI|Kokoro|openedai|PyAV|ffmpeg|Moonshine|whisper|small\.en|base\.en/i;
-  // What the screen shows before the Advanced fold, minus the ⓘ tooltips
-  // (the server's own sentence is behind them on purpose).
+  // What the screen shows with every More options fold shut, minus the ⓘ
+  // tooltips (the server's own sentence is behind them on purpose).
   const shown = (html: string) =>
-    html
-      .slice(0, html.indexOf('id="voice-advanced"'))
+    unfolded(html)
       .replace(/<span[^>]*role="tooltip"[^>]*>[\s\S]*?<\/span>/g, "")
       .replace(/<[^>]+>/g, " ");
   const WHISPER: VoiceView = {
@@ -1041,14 +1138,17 @@ describe("plain words first, engine names under Advanced (pass 2, M12)", () => {
     const install = { supported: true, status: { state: "idle" }, touched: false, onInstall: () => {} } as unknown as InstallProps;
     for (const html of [render({}, BUILTIN), render({}, BASIC, install), render({ stt_backend: "local" }, WHISPER, install, fast())]) {
       expect(html).not.toContain('id="voice-intro"');
-      expect(html).toContain('id="voice-advanced"');
+      expect(html).toContain('class="ui-card-fold"');
       const t = shown(html);
       const at = t.search(JARGON);
       expect(at < 0 ? null : t.slice(Math.max(0, at - 120), at + 60)).toBeNull();
     }
-    // The fold holds the model-server note and the live-words row.
+    // Engines' fold holds the live-words row and the model-server note.
     const fold = render({ stt_backend: "local" }, WHISPER, undefined, fast());
-    expect(fold.slice(fold.indexOf('id="voice-advanced"'))).toMatch(/id="voice-live-words"[\s\S]*id="voice-own-models"/);
-    expect(fold).toMatch(/<summary>Advanced<\/summary>/);
+    const engines = fold.slice(0, fold.indexOf("</section>"));
+    expect(engines.slice(engines.indexOf('class="ui-card-fold"'))).toMatch(/id="voice-live-words"[\s\S]*id="voice-own-models"/);
+    // The fold is the card's More options (T-061: "Advanced" alone says
+    // nothing about what is inside), its summary saying what is in it.
+    expect(engines).toMatch(/<span class="ui-card-more-label">More options<\/span><span class="ui-card-more-sum">· Servers, keys and models, live words, your own model server<\/span>/);
   });
 });

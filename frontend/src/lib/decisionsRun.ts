@@ -29,6 +29,8 @@ import { forceActivity } from "./sessionState";
 import { sweepToast, type SweepResult } from "../components/sidebar/OfflineBar";
 import { refreshRuns } from "../state/runs";
 import { approveShip, doWaitAction, skipPausedStop } from "../components/outbox/WaitingRow";
+import { shipMessage } from "../components/decisions/kinds/extra";
+import { runExtraOp } from "../components/decisions/kinds/extraRun";
 import { postVerdict } from "../components/todo/review/data";
 import type { Flight } from "./flights";
 import type { OutboxResponse } from "../api/types";
@@ -239,6 +241,9 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
       case "fresh":
         return await startFresh(card, text);
       case "dismiss": {
+        // A No that only takes the card off the list may carry words for
+        // the agent (Not now…, No… on an edit outside its zone).
+        if (text && title && !card.review) await sendAnswer(title, text);
         const id = card.review;
         if (id) await postVerdict(id, "dismiss");
         // A dismissed check card changed nothing outside itself: Undo
@@ -288,7 +293,10 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         await dismissQuestion(title);
         return true;
       case "ship_now":
-        await approveShip(title);
+        // The message typed over the card's (its "The message" fold) goes
+        // with it; the server's own otherwise.
+        await approveShip(title, shipMessage.get(card.key));
+        shipMessage.clear(card.key);
         void refreshRuns();
         return true;
       case "wait": {
@@ -358,6 +366,8 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         ctx.onDone?.({ line: sweepToast(r, titles) });
         return true;
       }
+      case "extra":
+        return await runExtraOp(card, op, text);
       case "verify":
         switch (op.act) {
           case "verified":

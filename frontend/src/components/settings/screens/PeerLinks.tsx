@@ -9,7 +9,7 @@
  * Two actions up front — Invite someone, Join someone — and nothing to set
  * first: inviting or joining turns peer links on. When this computer can only
  * make same-network invites (no cloudflared), the first invite asks where the
- * other person is. Every knob lives under Advanced.
+ * other person is. Every knob lives in the People card's More options.
  *
  * The screen follows the server live (peer.* events): the inviter sees the
  * other person join, the long Create / Join calls show their stages, and the
@@ -27,19 +27,25 @@
  *
  * This file is the screen and the invite / join half. Each link is a
  * peer/PeerLinkCard (with its joint task, peer/JointTask, and the Mirror
- * row); Advanced is peer/PeerAdvanced. The "?" in the header replays the
- * People tour (lib/tours/people.ts). */
+ * row). The first card (PeopleCard, below) holds the master switch, your
+ * name, and the relay settings in its More options (SPEC §9.3, T-069). */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../api/client";
 import { toast } from "../../../lib/toast";
 import { useNow } from "../../../lib/useNow";
 import { reprobeDoctor, type EventEnvelope } from "../../../state/queries";
-import { useSettings } from "../useSettings";
+import { InlineConfirm, SettingField, useSettings } from "../useSettings";
+import { copyText } from "../../../lib/clipboard";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
 import type { ScreenProps } from "../SettingsDialog";
 import { InstallMissing, type InstallStep } from "../../dialogs/InstallTerminal";
-import { TourButton } from "../../onboarding/TourButton";
 import {
+  disableConfirmText,
+  listenText,
   isCutOffInvite,
   joinPeerCode,
   newOpId,
@@ -48,7 +54,6 @@ import {
   type PeerStatus,
 } from "../../../lib/peer";
 import { PEER_JOIN_EVENT, takePendingPeerJoin } from "../../../lib/peerActions";
-import { PeerAdvanced } from "./peer/PeerAdvanced";
 import { GuestLinks } from "./peer/GuestLinks";
 import { InviteSessions, type MadeInvite } from "./peer/InviteSessions";
 import { JoinedCard, type Joined } from "./peer/JoinedCard";
@@ -264,11 +269,12 @@ export function PeerLinks(_: ScreenProps) {
 
   return (
     <>
-      <div className="peer-head">
-        <h3 className="set-section-title">People</h3>
-        <TourButton tour="people" />
-      </div>
+      {/* The master switch on top, your name, and the relay in More options
+          (SPEC §9.3); then invites, guest links and the people you work with,
+          as lists. */}
+      <PeopleCard on={on} onToggle={(v) => void toggle(v)} st={st} busy={toggling} error={toggleErr} />
 
+      <Card id="peer-invite-card" title="Invite or join" sub="Inviting or joining turns connections on">
       <div className="peer-actions" id="peer-actions">
         <div className="peer-action" data-tour="people-invite">
           <h4 className="set-subtitle">Invite someone</h4>
@@ -363,6 +369,7 @@ export function PeerLinks(_: ScreenProps) {
           )}
         </div>
       </div>
+      </Card>
 
       {error && <p className="error">{error}</p>}
 
@@ -415,7 +422,121 @@ export function PeerLinks(_: ScreenProps) {
         </>
       )}
 
-      <PeerAdvanced on={on} onToggle={(v) => void toggle(v)} st={st} busy={toggling} error={toggleErr} />
     </>
+  );
+}
+
+/** How people on other networks reach your invites (`peer.relay`). */
+const RELAY_OPTIONS = [
+  { value: "auto", label: "Automatic — through Cloudflare when cloudflared is installed" },
+  { value: "off", label: "Direct only — they connect to this computer (same network or Tailscale)" },
+  { value: "cloudflare", label: "Always through Cloudflare (needs cloudflared)" },
+  { value: "url", label: "My own HTTPS relay (relay URL below)" },
+];
+
+/** People's first card: the "Connections to people" switch (off asks first,
+ * naming who and how many, then POST /api/peer/disable: every connection
+ * drops and the open shared sessions close, their folders kept), your name
+ * for people, and in More options the relay, port and addresses, what the
+ * shared agent may reach, and where the listener really is. */
+function PeopleCard({ on, onToggle, st, busy, error }: { on: boolean; onToggle(on: boolean): void; st: PeerStatus | null; busy?: boolean; error?: string }) {
+  const relayAddr = st?.relay?.address || "";
+  const [asking, setAsking] = useState(false);
+  const people = st?.links.length || 0;
+  return (
+    <Card
+      id="peer-advanced"
+      title="People"
+      more={{
+        summary: "Relay, port and addresses, what the shared agent may reach",
+        children: (
+          <>
+            <Row id="peer.relay" label="How they reach you" help="Through a relay it stays end-to-end encrypted: the relay can't read it">
+              <span id="peer-relay-field">
+                <SettingField group="peer" field="relay" options={RELAY_OPTIONS} />
+              </span>
+            </Row>
+            {relayAddr && (
+              <Row id="peer-relay-address" label="Relay address" help="Someone who joined you at an older address pastes this into Reconnect">
+                <code className="peer-addr">{relayAddr}</code>
+                <Button size="sm" variant="quiet" onClick={() => copyText(relayAddr).then((ok) => toast(ok ? "Relay address copied" : "Copy failed"))}>
+                  Copy
+                </Button>
+              </Row>
+            )}
+            <Row id="peer.listen_port" label="Port" help="Same-network invites only: it must be reachable from their computer">
+              <SettingField group="peer" field="listen_port" placeholder="8799" />
+            </Row>
+            <Row id="peer.advertise_host" label="Address in invites" help="Same-network invites only: the address written into the code">
+              <SettingField group="peer" field="advertise_host" placeholder="auto: Tailscale IP, else LAN IP" />
+            </Row>
+            <Row id="peer.relay_url" label="Relay URL" help={'"My own HTTPS relay" only: forwards, path unchanged, to the relay port'}>
+              <SettingField group="peer" field="relay_url" placeholder="wss://peer.example.com/mindflock" />
+            </Row>
+            <Row id="peer.relay_port" label="Relay port" help="The port on this computer your relay forwards to. Blank: any free port">
+              <SettingField group="peer" field="relay_port" placeholder="auto" />
+            </Row>
+            <Row id="peer.egress_allow" label="Extra sites the shared agent reaches" help="HTTPS sites besides its own AI service. A leading dot allows subdomains">
+              <SettingField group="peer" field="egress_allow" placeholder="e.g. pypi.org, .github.com" />
+            </Row>
+            {st && (
+              <p className="set-hint devices-card-note" id="peer-status">
+                Sandbox: {st.sandbox.available ? <strong>ready</strong> : <span className="error">not available here</span>}
+                {st.fingerprint && (
+                  <>
+                    {" · "}this computer's key <code>{st.fingerprint}</code>
+                  </>
+                )}
+                {" · "}
+                <span id="peer-listen-state">{listenText(st.listen)}</span>
+                {st.relay && st.relay.mode !== "off" && (
+                  <>
+                    {" · "}relay <span id="peer-relay-state">{st.relay.running ? "up" : "down"}</span>
+                    {st.relay.public_host && (
+                      <>
+                        {" "}at <code>{st.relay.public_host}</code>
+                      </>
+                    )}
+                    {st.relay.error && <span className="error"> — {st.relay.error}</span>}
+                  </>
+                )}
+              </p>
+            )}
+          </>
+        ),
+      }}
+    >
+      <Row
+        id="peer.enabled"
+        label="Connections to people"
+        help={on ? "On: invites, guest links and joint tasks work" : "Off: nobody can connect, and this computer connects to nobody"}
+      >
+        <Switch
+          id="peer-enabled"
+          checked={on}
+          disabled={busy}
+          onChange={(next) => {
+            if (!next && people > 0) setAsking(true);
+            else onToggle(next);
+          }}
+        />
+      </Row>
+      {error && <p className="error peer-toggle-error devices-card-note">{error}</p>}
+      {asking && st && (
+        <InlineConfirm
+          title={disableConfirmText(st.links)}
+          body={<span>Shared folders and connections are kept. To pick up again, turn this on and press Reopen on a card.</span>}
+          confirmLabel="Turn off"
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            onToggle(false);
+          }}
+        />
+      )}
+      <Row id="peer.display_name" label="Your name for people" help="What the other person sees">
+        <SettingField group="peer" field="display_name" placeholder="this computer's name" />
+      </Row>
+    </Card>
   );
 }

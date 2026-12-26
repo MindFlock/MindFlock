@@ -476,18 +476,21 @@ describe("the keyboard", () => {
   const k = (key: string, extra: Record<string, boolean> = {}) => deckKey({ key, ...extra });
   it("Y is yes, N is no, J or ↓ is not now, K or ↑ is back", () => {
     expect(k("y")).toEqual({ cmd: "approve" });
-    expect(k("Y", { shiftKey: true })).toEqual({ cmd: "approve" });
+    // Shift+Y is still Yes, marked: the one key a clean outward Yes takes (T-179).
+    expect(k("Y", { shiftKey: true })).toEqual({ cmd: "approve", shift: true });
     expect(k("n")).toEqual({ cmd: "reject" });
     expect(k("j")).toEqual({ cmd: "later" });
     expect(k("ArrowDown")).toEqual({ cmd: "later" });
     expect(k("k")).toEqual({ cmd: "back" });
     expect(k("ArrowUp")).toEqual({ cmd: "back" });
   });
-  it("no arrow key decides a card, and S no longer steers", () => {
+  it("no arrow key decides a card; S tells it something without deciding (T-165)", () => {
     // → approved whatever was on top; an arrow is how a person moves about.
     expect(k("ArrowRight")).toBeNull();
     expect(k("ArrowLeft")).toBeNull();
-    expect(k("s")).toBeNull();
+    // 0.24's Steer key is back, as "Tell it something…" (SPEC §12.2 Q4/K16).
+    expect(k("s")).toEqual({ cmd: "steer" });
+    expect(k("S")).toEqual({ cmd: "steer" });
     expect(k("u")).toBeNull();
     expect(k("Enter")).toBeNull();
     expect(k(" ")).toBeNull();

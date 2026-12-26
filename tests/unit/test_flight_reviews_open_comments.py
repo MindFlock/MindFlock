@@ -219,7 +219,7 @@ def test_unreadable_comments_wait_then_fail_never_quiet():
     assert a["action"] == "fail"
     assert a["reason"] == (
         "can't read the PR's review comments: found no pull request — fix that "
-        "and Retry, or Skip"
+        "and press Run it again, or Skip"
     )
     # Readable again: the spell is forgotten, then the stop seeds as usual.
     a = go(f, dict(PR, reviews={"ids": []}), NOW + 120)

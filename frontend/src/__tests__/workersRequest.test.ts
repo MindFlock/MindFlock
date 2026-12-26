@@ -295,21 +295,24 @@ describe("the pane control and the settings", () => {
     expect(PANE_SRC).not.toContain("toggleFlock(");
   });
 
-  it("Agent orchestration has the request and the model beside Spawn limits, saved under general", () => {
+  it("Agent teams › Workers has the request and the model in its More options, saved under general", () => {
     expect(ORCH_SRC).toContain('"workers_request"');
-    expect(ORCH_SRC).toMatch(/<SettingField group="general" field="workers_model"/);
+    expect(ORCH_SRC).toMatch(/<SettingTextRow\s+id="orch-workers-model"\s+group="general"\s+field="workers_model"/);
     expect(ORCH_SRC).toContain("Workers request");
     expect(ORCH_SRC).toContain("Workers model");
-    // …then the auto-close switch (lib/autoClose) and the model downshift
-    // switch (lib/modelDownshift), still in Workers.
+    // The Workers card (SPEC §9.3): the switch, the three limits and the
+    // auto-close switch open; the request and the model in its More options.
+    // The model downshift switch moved to Accounts & limits › Spending (T-073).
+    expect(ORCH_SRC).toMatch(/children: <WorkersRows \/>,/);
+    expect(ORCH_SRC).not.toContain("ModelDownshiftRow");
     expect(ORCH_SRC).toMatch(
-      /<WorkersRows \/>\s*<AutoCloseRows \/>\s*<ModelDownshiftRow \/>\s*<h3 className="set-section-title">Spawn limits<\/h3>/
+      /<AgentMcpRows \/>\s*<CapRow cap="max_children"[^>]*\/>\s*<CapRow cap="max_spawned"[^>]*\/>\s*<CapRow\s+cap="max_spawn_depth"[\s\S]*?\/>\s*<AutoCloseRows \/>/
     );
     // "Workers on every prompt" lets the agent place each prompt, unless
     // this switch is off (general.workers_decide; unset reads as on).
     expect(ORCH_SRC).toContain('data-field="workers_decide"');
     expect(ORCH_SRC).toContain("Let the agent decide where each prompt goes");
-    expect(ORCH_SRC).toMatch(/saveField\("general", "workers_decide", e\.target\.checked\)/);
+    expect(ORCH_SRC).toMatch(/saveField\("general", "workers_decide", on\)/);
     expect(ORCH_SRC).not.toMatch(/\bFlock\b/);
     // A move, not a copy: General no longer has them.
     expect(GENERAL_SRC).not.toContain("workers_request");

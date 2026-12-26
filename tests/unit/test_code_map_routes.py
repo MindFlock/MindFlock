@@ -1433,6 +1433,20 @@ def test_allow_this_file_widens_the_scope_and_tells_the_agent(sess, repo, monkey
     server._HUMAN_INPUT_AT.pop("rzt", None)
 
 
+def test_allow_this_file_refuses_a_folder(sess, repo, monkeypatch):
+    """T-165: a folder's pattern would allow everything under it while the
+    card says "this file": refused in plain words, nothing added."""
+    _delivery(monkeypatch, activity="idle")
+    _green_add({"pattern": "/app.py"})
+    before = red_zones.effective_zones(str(repo), _rid(repo))
+    for folder in ("config", "config/", "./config"):
+        r = client.post("/api/instances/rzt/red-zones/allow", json={"path": folder})
+        assert r.status_code == 400, (folder, r.text)
+        assert "is a folder" in r.json()["error"]
+    assert red_zones.effective_zones(str(repo), _rid(repo)) == before
+    server._HUMAN_INPUT_AT.pop("rzt", None)
+
+
 def test_go_only_the_planned_files_creates_the_scope(sess, repo, monkeypatch):
     sent = _delivery(monkeypatch, activity="idle")
     plan = {

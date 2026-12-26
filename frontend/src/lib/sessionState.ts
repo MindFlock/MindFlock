@@ -286,10 +286,12 @@ export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> 
   starting: "Starting",
   // Literals (tests/unit/test_mobile_parity.py reads them against the
   // phone's table); stateWords.test pins them to lib/stateWords.
+  // A literal with a /*w:…*/ mark is a word of words/words.json, written
+  // here by scripts/check_words.py --write: change the table, not this line.
   working: "Working",
   idle: "Awaiting task",
   limit: "Waiting on limit",
-  offline: "Agent closed",
+  offline: "Agent closed" /*w:state.offline*/,
 };
 
 /** The label of each reason a session can need you. Literals: the phone's
@@ -467,7 +469,7 @@ export function haltedHint(fl: {
   const why = f?.text ? f.text + (f.fix ? " — " + f.fix : "") : haltedWhy(at, fl.reason);
   return (
     REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
-    "\nRoute “" + (fl.plan_name || "") + "” waits for Retry or Skip on its strip, the Overview or the bell"
+    "\nRoute “" + (fl.plan_name || "") + "” waits for Run it again or Skip on its strip, the Overview or the bell"
   );
 }
 
@@ -1011,7 +1013,7 @@ export function needsYouAction(
     case "flight_paused":
       return { act: "bell", aria: ss.label + " — your halt point: Carry on in the bell" };
     case "flight_halted":
-      return { act: "bell", aria: "Halted — Retry or Skip in the bell" };
+      return { act: "bell", aria: "Halted — Run it again or Skip in the bell" };
     case "precommit_failed":
       return { act: "terminal", aria: "Pre-commit failed — open its Terminal" };
     case "setup_failed":

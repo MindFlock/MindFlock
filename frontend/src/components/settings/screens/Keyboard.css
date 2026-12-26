@@ -1,0 +1,60 @@
+/* Settings › Keyboard (Keyboard.tsx): a row's keys are a button you click to
+   record new ones; + and ↺ sit after it. Tokens only. */
+.kb-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: calc(var(--s5) + var(--s1));
+  padding: 0 var(--s2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kb-keys:hover {
+  background: var(--hover);
+  border-color: var(--border);
+}
+
+.kb-keys:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.kb-keys.capturing {
+  border-color: var(--accent);
+  background: var(--sel);
+}
+
+.kb-keys.is-fixed {
+  cursor: default;
+}
+
+.kb-keys.is-fixed:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+.kb-combos,
+.kb-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  flex-wrap: wrap;
+}
+
+.kb-combo .kbd-sep {
+  color: var(--muted);
+}
+
+.kb-press {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.kb-row .ui-kbd.kbd-desktop {
+  opacity: 0.6;
+}

@@ -23,7 +23,7 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 const G = await import("../lib/groundedLines");
 const { GroundedLine } = await import("../components/flights/GroundedLine");
 const { freeStopRemedies } = await import("../components/flights/useGroundedLine");
-const { needsNote, perchLine } = await import("../components/flights/SkyDrawer");
+const { perchLine } = await import("../components/flights/SkyDrawer");
 const { frameState } = await import("../components/flights/SkyLine");
 const { SaveRouteAsk, savedMenuItems, NO_SAVED_ROUTES } = await import("../components/flights/StopShelf");
 
@@ -78,7 +78,7 @@ describe("1. a route running on its own", () => {
     const h = G.runChip(halted());
     expect(h).toMatchObject({ label: "Step failed", tone: "broken" });
     expect(h.title).toContain("3 tests red");
-    expect(h.title).toContain("Retry");
+    expect(h.title).toContain("Run it again or Skip it on the stop.");
     // Round 5: the session chip's words for the same states.
     expect(G.runChip(flight({ state: "paused", reason: "" }))).toMatchObject({ label: "Paused by you", tone: "muted" });
     expect(G.runChip(flight({ state: "paused", reason: "stop removed" }))).toMatchObject({ label: "Paused", tone: "muted" });
@@ -122,7 +122,7 @@ describe("1. a route running on its own", () => {
     expect(html).toMatch(/class="fl-box-chip skl-chip skl-free-chip tone-broken" data-run="halted" title="Step failed at “Fix it” — [^"]*3 tests red/);
     expect(html).toContain(">Step failed<");
     expect(html).not.toContain(">Paused<");
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Run it again<");
     expect(html).toContain(">Skip<");
     const src = code("components/flights/GroundedLine.tsx");
     expect(src).toContain("renderInBox={running ? parts.renderInBox : undefined}");
@@ -169,18 +169,14 @@ describe("2. the drawer says why", () => {
   });
 });
 
-describe("3. the drawer never claims 'Nothing needs you.' when it could not load", () => {
-  it("loading, error, empty", () => {
-    expect(needsNote({ data: undefined, isPending: true }, 0)).toBe("loading");
-    expect(needsNote({ data: undefined, isPending: true }, 2)).toBe("");
-    expect(needsNote({ data: [], isError: true }, 0)).toBe("error");
-    expect(needsNote({ data: [], isError: true }, 3)).toBe("error");
-    expect(needsNote({ data: [] }, 0)).toBe("empty");
-    expect(needsNote({ data: [] }, 1)).toBe("");
-    expect(needsNote({ data: null }, 0)).toBe("empty");
+describe("3. the drawer holds no Needs you list of its own (Needs you is a view, T-046)", () => {
+  it("no Needs you band, no count of it, no 'Nothing needs you.' line", () => {
     const src = code("components/flights/SkyDrawer.tsx");
-    expect(src).toContain("Can't reach the server — this list may be out of date.");
-    expect(src).toContain('note === "empty" && <p className="fl-empty muted">Nothing needs you.</p>');
+    expect(src).not.toContain("useNeedsYou(");
+    expect(src).not.toContain("Nothing needs you.");
+    expect(src).not.toContain('className="fl-group fl-group-needs"');
+    expect(src).toContain('export const DRAWER_NAME = "Offline and finished";');
+    expect(src).toContain('aria-label={DRAWER_NAME}');
   });
 });
 
@@ -192,7 +188,7 @@ describe("4. a paused route looks paused", () => {
     expect(frameState({ flight: "paused", tone: "broken" })).toBe("broken");
     expect(frameState({ flight: "halted" })).toBe("halted");
     // The dashed frame lives in SkyLine.css (fp-seams), not inline.
-    expect(code("components/flights/SkyLine.css")).toContain('.skl-frame[data-frame="paused"] > .skl-frame-box {\n  border: calc(1.5px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);');
+    expect(code("components/flights/SkyLine.css")).toContain('.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box {\n  border: calc(1px / var(--sky-z, 1)) dashed color-mix(in srgb, var(--muted) 70%, transparent);');
     expect(code("components/flights/SkyLine.tsx")).toContain("style={{ left: frameX, top: frameY }}");
   });
 });
@@ -215,16 +211,18 @@ describe("5. saving and naming a route", () => {
     expect(G.savedWords("New", false)).toBe("Saved “New” — routes already running keep their own copy");
   });
 
-  it("Edit its stops: the marks read safely, and name the saved route only while it exists", () => {
+  it("Edit in Routes: an older copy's marks still read safely, and name the saved route only while it exists", () => {
     expect(G.readRouteEdits('{"f_1":"p_mine","f_2":3}')).toEqual({ f_1: "p_mine" });
     expect(G.readRouteEdits("not json")).toEqual({});
     expect(G.readRouteEdits("[1]")).toEqual({});
     expect(G.editedPlanOf("f_1", { f_1: "p_mine" }, plans)?.name).toBe("Mine");
     expect(G.editedPlanOf("f_1", { f_1: "p_gone" }, plans)).toBeNull();
-    expect(savedMenuItems(plans[0], { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit its stops", "What starts it…", "Take off the shelf", "Export to a file", "Delete"]);
+    expect(savedMenuItems(plans[0], { edit: true }).map((i) => i.label)).toEqual(["Rename", "Edit in Routes", "What starts it…", "Take off the shelf", "Export to a file", "Delete"]);
     const sky = code("components/flights/SkyView.tsx");
-    expect(sky).toContain("onEditPlan={(plan) => void editPlan(plan)}");
-    expect(sky).toContain("markRouteEdit(f.id, plan.id);");
+    expect(sky).toContain("onEditPlan={editPlan}");
+    // SPEC §7.8: the route opens in the list editor, never as a copy on the board.
+    expect(sky).toContain('const editPlan = (plan: FlightPlan) => openRoutes("saved", { id: plan.id });');
+    expect(sky).not.toContain("markRouteEdit(");
     const g = code("components/flights/GroundedLine.tsx");
     expect(g).toContain("planToSave(asked ?? name, flight.steps, p.plans as FlightPlan[], asked !== undefined ? { fresh: true } : { into: editing?.id })");
   });

@@ -140,9 +140,8 @@ describe("#18 the Sky says so when the routes can't be read", () => {
     expect(skyFlightsNote({ isError: true })).toBe(SKY_FLIGHTS_UNREACHABLE);
     expect(skyFlightsNote({ isError: false })).toBe("");
     expect(skyFlightsNote({})).toBe("");
-    // The drawer's words.
+    // The toolbar says it (the drawer lost its Needs you list, and its line, T-046).
     expect(SKY_FLIGHTS_UNREACHABLE).toMatch(/^Can't reach the server — /);
-    expect(code("components/flights/SkyDrawer.tsx")).toContain("Can't reach the server — this list may be out of date.");
   });
 
   it("the toolbar draws it, on one line", () => {

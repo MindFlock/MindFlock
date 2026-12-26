@@ -502,7 +502,7 @@ describe("the wiring and the copy", () => {
     const voice = code("components/settings/screens/Voice.tsx");
     expect(voice).toContain('id="voice-confirm"');
     expect(voice).toMatch(/checked=\{prefs\.confirm !== false\}/);
-    expect(voice).toMatch(/save\(\{ \.\.\.prefs, confirm: e\.target\.checked \}\)/);
+    expect(voice).toMatch(/onChange=\{\(on\) => \{\s*if \(on\) voiceAudioCtx\(\);\s*save\(\{ \.\.\.prefs, confirm: on \}\);/);
     expect(MIC).not.toMatch(/confirm: e\.target\.checked|id="mic-confirm/);
   });
 
@@ -723,7 +723,7 @@ describe("the mic's chimes: rising at every start, falling at every stop", () =>
     const voice = code("components/settings/screens/Voice.tsx");
     expect(voice).toContain('id="voice-sounds"');
     expect(voice).toMatch(/checked=\{prefs\.sounds !== false\}/);
-    expect(voice).toMatch(/save\(\{ \.\.\.prefs, sounds: e\.target\.checked \}\)/);
+    expect(voice).toMatch(/onChange=\{\(on\) => \{\s*if \(on\) voiceAudioCtx\(\);\s*save\(\{ \.\.\.prefs, sounds: on \}\);/);
   });
 });
 

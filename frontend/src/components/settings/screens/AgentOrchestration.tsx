@@ -1,18 +1,21 @@
-/** Settings → Agent orchestration: what an agent may do with the rest of the
- * flock through the MindFlock MCP, and how far it may fan out.
+/** Settings › Agent teams (key "orchestration", SPEC §9.3), on ui/Card +
+ * ui/Row: what an agent may do with the rest of the flock through the
+ * MindFlock MCP, and how far it may fan out.
  *
- * - the MCP switch and its scope (were a fold at the bottom of General);
- * - Workers (sessions a session starts): the workers request and model
- *   (lib/workersRequest; moved here from General, saved under `general`);
- * - the spawn caps: live workers per orchestrator, how deep spawns may
- *   nest, and workers alive at once. They are guard-rails the
- *   server applies at each spawn (backend.web.core.lineage), read per request,
- *   so a change applies to the next spawn — no relaunch. An env var
- *   (MINDFLOCK_MAX_*) set on the server still wins; the row says so;
- * - shared MCP servers: which of the user's own MCP servers run once per
- *   machine instead of once per window (SharedMcpServers);
- * - guard hooks: the person's own scripts that may refuse a create, a launch
- *   or a prompt, or rewrite a prompt (GuardHooks). */
+ *   Workers       Allow workers (the MCP switch) · Workers per lead · In
+ *                 total · How deep workers can nest · Close finished workers
+ *                 by themselves (+ the minutes they stay open); More options:
+ *                 Let the agent place each prompt · Workers request · Workers
+ *                 model · Switch to the next model when one runs out
+ *   Shared tools  Agent MCP scope · Shared MCP servers (SharedMcpServers);
+ *                 More options: Guard hooks, with their own Save and Undo
+ *                 (GuardHooks)
+ *
+ * The spawn caps are guard-rails the server applies at each spawn
+ * (backend.web.core.lineage), read per request, so a change applies to the
+ * next spawn — no relaunch. An env var (MINDFLOCK_MAX_*) set on the server
+ * still wins; the row says so. The MCP switch and its scope are read at
+ * launch, so they apply to each session's next (re)launch. */
 
 import { useEffect, useState } from "react";
 import {
@@ -23,57 +26,64 @@ import {
 } from "../../../lib/workersRequest";
 import { useConfig } from "../../../state/queries";
 import type { OrchestrationCap } from "../../../api/types";
-import { SettingField, useSettings } from "../useSettings";
+import { useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
+import { InfoTip } from "../../InfoTip";
+import { Card } from "../../ui/Card";
+import { Picker } from "../../ui/Picker";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
+import { SettingNumberRow, SettingTextRow, storedOn } from "../rows";
 import { GuardHooks } from "./GuardHooks";
 import { SharedMcpServers } from "./SharedMcpServers";
+import "./agents.css";
 
 export function AgentOrchestration(_: ScreenProps) {
   return (
     <>
-      {/* No intro: the screen's head says what orchestration is. */}
-      <AgentMcpRows />
-      <h3 className="set-section-title">Workers</h3>
-      <p className="set-hint orch-intro">
-        Sessions a session starts. Ask for them from a session's Workers… (its pane
-        button or More menu): let the agent split it now, ask once, or on every prompt.
-      </p>
-      <WorkersRows />
-      <AutoCloseRows />
-      <ModelDownshiftRow />
-      <h3 className="set-section-title">Spawn limits</h3>
-      <p className="set-hint orch-intro">
-        Guard-rails on how far one orchestrator can fan out. A change applies to
-        the next spawn. Leave a box empty for the default.
-      </p>
-      <CapRow
-        cap="max_children"
-        field="agent_max_children"
-        label="Workers per orchestrator"
-        hint="How many live workers one session may have at once. Also the most workers a split can make."
-      />
-      <CapRow
-        cap="max_spawned"
-        field="agent_max_spawned"
-        label="Workers in total"
-        hint="Every worker alive at once, across all orchestrators. Raise it with the per-orchestrator cap, or it stops you first."
-      />
-      <CapRow
-        cap="max_spawn_depth"
-        field="agent_max_spawn_depth"
-        label="Nesting depth"
-        hint="How deep spawns may nest: 1 = only your sessions start workers, 2 = their workers may start workers too, and so on."
-      />
-      <SharedMcpServers />
-      <GuardHooks />
+      <Card
+        title="Workers"
+        sub="Sessions a session starts for parts of its task"
+        id="orch-workers-card"
+        more={{
+          summary: "Where each prompt goes, the workers request and model",
+          count: 3,
+          children: <WorkersRows />,
+        }}
+      >
+        <AgentMcpRows />
+        <CapRow cap="max_children" field="agent_max_children" label="Workers per lead" hint="Most workers one session may have running" />
+        <CapRow cap="max_spawned" field="agent_max_spawned" label="In total" hint="Workers alive at once, across every lead" />
+        <CapRow
+          cap="max_spawn_depth"
+          field="agent_max_spawn_depth"
+          label="How deep workers can nest"
+          hint="1: only your sessions start workers; 2: their workers may too"
+        />
+        <AutoCloseRows />
+      </Card>
+      <Card
+        title="Shared tools"
+        sub="What agents may do to other sessions, and the tool servers they share"
+        id="orch-shared-tools"
+        more={{
+          summary: "Guard hooks: your own scripts before a create, a launch or a prompt",
+          count: 1,
+          children: <GuardHooks />,
+        }}
+      >
+        <AgentMcpScopeRow />
+        <SharedMcpServers />
+      </Card>
     </>
   );
 }
 
 /** The workers request: a template (`{model}` becomes "Workers model") the
  * server fills in and serves as `/api/config` → `flock.request`. Empty means
- * the default (shown as the placeholder). Saved on blur (still under `general`, where the
- * server reads it); the row marks "✓ Saved", a failure toasts and re-syncs. */
+ * the default (shown as the placeholder). Saved on blur (still under
+ * `general`, where the server reads it); the row marks "✓ Saved", a failure
+ * toasts and re-syncs. */
 function WorkersRows() {
   const s = useSettings();
   const stored = s.get("general", "workers_request");
@@ -81,39 +91,48 @@ function WorkersRows() {
   const [value, setValue] = useState(display);
   useEffect(() => setValue(display), [display]);
   // Unset reads as on (settings.GeneralSettings.workers_decide).
-  const decideStored = s.get("general", "workers_decide");
-  const decide = decideStored !== false && decideStored !== "false" && decideStored !== "0";
+  const decide = storedOn(s.get("general", "workers_decide"), true);
   return (
     <>
-      <div className="set-row set-switch-row workers-decide-row">
-        <span className="notif-rule-text">
-          <span className="set-label">Let the agent decide where each prompt goes</span>
-          <span className="set-hint notif-rule-desc">
-            With "Workers on every prompt" on ({FLOCK_KEYS}), keep sending ideas to one session: its agent
-            does a small follow-up itself, splits a big one across workers and merges them back, and starts
-            a separate idea as its own session on its own branch, off the base branch. Off: every prompt
-            asks for workers.
-          </span>
+      <Row
+        id="orch-workers-decide"
+        className="workers-decide-row"
+        label={
+          <>
+            Let the agent decide where each prompt goes
+            <InfoTip>
+              With "Workers on every prompt" on ({FLOCK_KEYS}), keep sending ideas to one session: its agent does a
+              small follow-up itself, splits a big one across workers and merges them back, and starts a separate idea
+              as its own session on its own branch, off the base branch. Off: every prompt asks for workers.
+            </InfoTip>
+          </>
+        }
+        help="Here, across workers, or as a new session"
+      >
+        <span data-group="general" data-field="workers_decide">
+          <Switch checked={decide} onChange={(on) => void s.saveField("general", "workers_decide", on)} />
         </span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            data-group="general"
-            data-field="workers_decide"
-            checked={decide}
-            onChange={(e) => void s.saveField("general", "workers_decide", e.target.checked)}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      <label className="set-row" id="orch-workers">
-        <span className="set-label">Workers request</span>
+      </Row>
+      <div className="ui-row set-agents-textarea-row" id="orch-workers" data-ui-row="">
+        <div className="ui-row-text">
+          <div className="ui-row-head">
+            <label className="ui-row-label" htmlFor="orch-workers-request">
+              Workers request
+            </label>
+            <InfoTip>
+              What "Ask for workers once" types ({ASK_WORKERS_KEYS}), and how "Workers on every prompt" asks for workers
+              ({FLOCK_KEYS}) — every time, or when the agent decides a prompt needs them. <code>{"{model}"}</code>{" "}
+              becomes the model below; empty uses the default.
+            </InfoTip>
+          </div>
+          <p className="ui-row-help">What a session is told when you want it to use workers</p>
+        </div>
         <textarea
+          id="orch-workers-request"
           className="workers-request"
           data-group="general"
           data-field="workers_request"
           rows={4}
-          style={{ resize: "vertical", lineHeight: 1.45 }}
           spellCheck={false}
           placeholder={DEFAULT_WORKERS_TEMPLATE}
           value={value}
@@ -122,59 +141,23 @@ function WorkersRows() {
             if (value !== display) void s.saveField("general", "workers_request", value);
           }}
         />
-        <span className="set-hint">
-          What "Ask for workers once" types ({ASK_WORKERS_KEYS}), and how "Workers on every prompt" asks for
-          workers ({FLOCK_KEYS}) — every time, or when the agent decides a prompt needs them.{" "}
-          <code>{"{model}"}</code> becomes the model below; empty uses the default.
-        </span>
-      </label>
-      <label className="set-row">
-        <span className="set-label">Workers model</span>
-        <SettingField group="general" field="workers_model" placeholder={DEFAULT_WORKERS_MODEL} />
-        <span className="set-hint">The model the request asks workers to run on.</span>
-      </label>
+      </div>
+      <SettingTextRow
+        id="orch-workers-model"
+        group="general"
+        field="workers_model"
+        placeholder={DEFAULT_WORKERS_MODEL}
+        label="Workers model"
+        help="The model the workers request names"
+      />
     </>
   );
 }
 
 /** The switch's words (exported for tests). */
-export const AUTO_CLOSE_LABEL = "Close finished sub-sessions automatically";
+export const AUTO_CLOSE_LABEL = "Close finished workers by themselves";
 export const AUTO_CLOSE_NOTE =
   "A worker an agent started closes by itself once it has reported done, sits idle, and its work is merged, or pushed or in an open PR (its parent session then carries the PR). It stays in Recently closed.";
-
-export const MODEL_DOWNSHIFT_LABEL = "Switch to the next model when one runs out";
-
-/** One model spent while the plan has room (backend core/model_downshift.py):
- * ON by default (unset reads as on, `general.model_downshift`). A session
- * whose newest notice is "your Fable limit resets Nov 30" is switched to the
- * next model down (`/model opus`) and told to carry on. */
-function ModelDownshiftRow() {
-  const s = useSettings();
-  const stored = s.get("general", "model_downshift");
-  const on = stored !== false && stored !== "false" && stored !== "0";
-  return (
-    <div className="set-row set-switch-row" id="orch-model-downshift">
-      <span className="notif-rule-text">
-        <span className="set-label">{MODEL_DOWNSHIFT_LABEL}</span>
-        <span className="set-hint notif-rule-desc">
-          When a session runs out of one model while your plan still has room (Claude: “your Fable limit
-          resets…”), MindFlock switches it to the next one down (Fable → Opus → Sonnet → Haiku) and tells it to
-          carry on, so the work doesn't stop.
-        </span>
-      </span>
-      <label className="ca-switch">
-        <input
-          type="checkbox"
-          data-group="general"
-          data-field="model_downshift"
-          checked={on}
-          onChange={(e) => void s.saveField("general", "model_downshift", e.target.checked)}
-        />
-        <span className="ca-slider" />
-      </label>
-    </div>
-  );
-}
 
 /** Finished workers close themselves (backend core/auto_close.py): ON by
  * default (unset reads as on, `general.auto_close_children`), after
@@ -183,45 +166,44 @@ function ModelDownshiftRow() {
  * opts one out. */
 function AutoCloseRows() {
   const s = useSettings();
-  const stored = s.get("general", "auto_close_children");
-  const on = stored !== false && stored !== "false" && stored !== "0";
+  const on = storedOn(s.get("general", "auto_close_children"), true);
   return (
     <>
-      <div className="set-row set-switch-row" id="orch-auto-close">
-        <span className="notif-rule-text">
-          <span className="set-label">{AUTO_CLOSE_LABEL}</span>
-          <span className="set-hint notif-rule-desc">
-            {AUTO_CLOSE_NOTE} Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off
-            for one worker from its More menu: Keep open.
-          </span>
+      <Row
+        id="orch-auto-close"
+        label={
+          <>
+            {AUTO_CLOSE_LABEL}
+            <InfoTip>
+              {AUTO_CLOSE_NOTE} Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open
+              stay. Turn it off for one worker from its More menu: Keep open.
+            </InfoTip>
+          </>
+        }
+        help="Once it reported done and its work is merged, pushed or in a PR"
+      >
+        <span data-group="general" data-field="auto_close_children">
+          <Switch checked={on} onChange={(v) => void s.saveField("general", "auto_close_children", v)} />
         </span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            data-group="general"
-            data-field="auto_close_children"
-            checked={on}
-            onChange={(e) => void s.saveField("general", "auto_close_children", e.target.checked)}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
+      </Row>
       {on && (
-        <label className="set-row">
-          <span className="set-label">Minutes a finished worker stays open first</span>
-          <SettingField group="general" field="auto_close_grace_minutes" type="number" placeholder="10" />
-          <span className="set-hint">
-            Time for its orchestrator to read it, counted from when it finished. Anything you type into it after its report keeps it open.
-          </span>
-        </label>
+        <SettingNumberRow
+          id="orch-auto-close-grace"
+          group="general"
+          field="auto_close_grace_minutes"
+          unit="min"
+          default={10}
+          label="A finished worker stays open"
+          help="Time for its lead to read it; typing into it keeps it open"
+        />
       )}
     </>
   );
 }
 
-/** One spawn cap: a number box over `general.<field>` (blank = the built-in
- * default, shown as the placeholder), and a line saying what applies now —
- * including when a server env var overrides the box. */
+/** One spawn cap: a number over `general.<field>` (blank = the built-in
+ * default), and what applies now — including when a server env var
+ * overrides the box. */
 function CapRow({
   cap,
   field,
@@ -235,39 +217,33 @@ function CapRow({
 }) {
   const { data: config } = useConfig();
   const now: OrchestrationCap | undefined = config?.caps?.orchestration?.[cap];
+  const env = now && now.source === "env";
   return (
-    <label className="set-row orch-cap-row" title={hint} data-cap={cap}>
-      <span className="set-label">{label}</span>
-      <SettingField
-        group="general"
-        field={field}
-        type="number"
-        placeholder={now ? String(now.default) : ""}
-      />
-      <span className="set-hint">
-        {hint}
-        {now && now.source === "env" && (
-          <span className="orch-cap-env">
-            {" "}
-            Now {now.value}: the server was started with {now.env}={now.value},
-            which overrides this box.
-          </span>
-        )}
-        {now && now.source !== "env" && (
-          <span className="orch-cap-now">
-            {" "}
-            Now {now.value}
-            {now.source === "default" ? " (default)" : ""}.
-          </span>
-        )}
-      </span>
-    </label>
+    <SettingNumberRow
+      id={"orch-cap-" + cap}
+      className="orch-cap-row"
+      group="general"
+      field={field}
+      default={now ? now.default : undefined}
+      chips={env ? ["Set by environment"] : undefined}
+      label={
+        env ? (
+          <>
+            {label}
+            <InfoTip>{`Now ${now.value}: the server was started with ${now.env}=${now.value}, which overrides this box.`}</InfoTip>
+          </>
+        ) : (
+          label
+        )
+      }
+      help={hint}
+    />
   );
 }
 
-/** The scope select's options. "" is the server's default (`children`: its
- * workers); stored
- * only when the user picks something else (settings.GeneralSettings). */
+/** The scope picker's options. "" is the server's default (`children`: its
+ * workers); stored only when the user picks something else
+ * (settings.GeneralSettings). */
 export const AGENT_MCP_SCOPE_OPTIONS = [
   { value: "", label: "Default (its workers)" },
   { value: "children", label: "Its workers — manage only sessions it started" },
@@ -275,17 +251,19 @@ export const AGENT_MCP_SCOPE_OPTIONS = [
   { value: "all", label: "All — manage any session" },
 ];
 
+/** The picker's id for the "" option (a picker item needs a non-empty id). */
+const SCOPE_DEFAULT_ID = "default";
+
 /** MindFlock MCP auto-attach: every Claude / Codex session's CLI is launched
  * with the MindFlock MCP server, so its agent can list the flock, message other
  * sessions and spawn / steer workers. Unset reads as on (see
- * settings.GeneralSettings.agent_mcp). Both knobs are read at LAUNCH, so they
- * apply to each session's next (re)launch — a running agent keeps the tools it
- * started with. */
+ * settings.GeneralSettings.agent_mcp). Read at LAUNCH, so it applies to each
+ * session's next (re)launch — a running agent keeps the tools it started
+ * with. */
 function AgentMcpRows() {
   const s = useSettings();
   const { data: config } = useConfig();
-  const stored = s.get("general", "agent_mcp");
-  const on = stored !== false && stored !== "false" && stored !== "0";
+  const on = storedOn(s.get("general", "agent_mcp"), true);
   // The server's MINDFLOCK_AGENT_MCP=0 wins over this switch; say so rather
   // than show an "on" that does nothing. `=== false` so an older server (no
   // agent_mcp cap) is not reported as overriding anything.
@@ -297,48 +275,62 @@ function AgentMcpRows() {
       ? providers.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" and ")
       : "Claude and Codex";
   return (
-    <>
-      <div className="set-row set-switch-row agent-mcp-row">
-        <span className="notif-rule-text">
-          <span className="set-label">
-            Give agents the MindFlock MCP (agent-to-agent messaging and orchestration)
-          </span>
-          <span className="set-hint notif-rule-desc">
-            Launches each {clis} session with MindFlock's MCP server attached, so
-            its agent can see the other sessions, message them, and spawn and
-            steer worker sessions of its own. Applies on each session's next
-            launch — running agents keep what they started with.
-          </span>
-          {envOff && (
-            <span className="set-hint notif-rule-desc agent-mcp-env-off">
-              Off for now: the server was started with MINDFLOCK_AGENT_MCP=0,
-              which overrides this switch.
-            </span>
-          )}
-        </span>
-        {/* label wraps only the switch, so clicking the row text no longer flips it */}
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            checked={on}
-            // saveField marks "✓ Saved" by the switch once the save lands (a
-            // failed save says so instead); the hint above already says when
-            // it applies, so no second toast claiming success up front.
-            onChange={(e) => void s.saveField("general", "agent_mcp", e.target.checked)}
-          />
-          <span className="ca-slider" />
-        </label>
-      </div>
-      <label
-        className="set-row"
-        title="How far an agent may MANAGE other sessions through the MCP (answer their prompts, kill them, re-parent them). Seeing the other sessions and messaging are allowed in every scope except read-only."
-      >
-        <span className="set-label">Agent MCP scope</span>
-        <SettingField group="general" field="agent_mcp_scope" options={AGENT_MCP_SCOPE_OPTIONS} />
-        <span className="set-hint">
-          Applies on each session's next launch. A guard-rail, not a security boundary.
-        </span>
-      </label>
-    </>
+    <Row
+      id="orch-allow-workers"
+      className="agent-mcp-row"
+      chips={envOff ? ["Set by environment"] : undefined}
+      label={
+        <>
+          Allow workers
+          <InfoTip>
+            Launches each {clis} session with MindFlock's MCP server attached (agent-to-agent messaging and
+            orchestration), so its agent can see the other sessions, message them, and start and steer worker sessions
+            of its own. Applies on each session's next launch — running agents keep what they started with.
+          </InfoTip>
+        </>
+      }
+      help={
+        envOff
+          ? "Off for now: the server was started with MINDFLOCK_AGENT_MCP=0"
+          : "A lead can start, message and steer helpers for parts of its task"
+      }
+    >
+      {/* saveField marks "✓ Saved" by the switch once the save lands (a
+          failed save says so instead); no second toast up front. */}
+      <Switch checked={on} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />
+    </Row>
+  );
+}
+
+/** How far an agent may MANAGE other sessions through the MCP (answer their
+ * prompts, kill them, re-parent them). Seeing the other sessions and
+ * messaging are allowed in every scope except read-only. */
+function AgentMcpScopeRow() {
+  const s = useSettings();
+  const raw = s.get("general", "agent_mcp_scope");
+  const value = typeof raw === "string" ? raw : "";
+  return (
+    <Row
+      id="orch-agent-mcp-scope"
+      label={
+        <>
+          Agent MCP scope
+          <InfoTip>
+            How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them.
+            Applies on each session's next launch. A guard-rail, not a security boundary.
+          </InfoTip>
+        </>
+      }
+      help="Which sessions an agent may manage"
+    >
+      <span data-group="general" data-field="agent_mcp_scope">
+        <Picker
+          label="Agent MCP scope"
+          value={value || SCOPE_DEFAULT_ID}
+          items={AGENT_MCP_SCOPE_OPTIONS.map((o) => ({ id: o.value || SCOPE_DEFAULT_ID, label: o.label }))}
+          onChange={(v) => void s.saveField("general", "agent_mcp_scope", v === SCOPE_DEFAULT_ID ? "" : v)}
+        />
+      </span>
+    </Row>
   );
 }

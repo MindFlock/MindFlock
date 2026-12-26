@@ -116,7 +116,7 @@ describe("a route whose session is closed can be ended from the bell", () => {
   it("session open: no Stop the route", () => {
     const row = { title: "sc-12" } as Instance;
     const html = render(waiting("flight_halted", f, "sc-12"), f, [row], row);
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Run it again<");
     expect(html).not.toContain("Stop the route");
   });
 

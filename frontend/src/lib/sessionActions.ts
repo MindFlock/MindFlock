@@ -1435,21 +1435,34 @@ export function divergedPush(err: unknown): DivergedPush | null {
 /** The diverged card's "Rebase onto <remote>/<branch> and push": POST
  * /rebase-remote (git pull --rebase; on a conflict the server aborts and the
  * tree is as it was), then the same push again. Never a force-push. */
+/** The headline of a rebase that stopped: the server aborts a conflicted
+ * rebase (nothing changed) unless the abort itself failed (`mid_rebase`:
+ * the worktree is left partway). Pure. */
+export function rebaseStoppedWords(err: unknown): string {
+  const body = (err as { body?: unknown })?.body;
+  const mid = !!body && typeof body === "object" && (body as { mid_rebase?: unknown }).mid_rebase === true;
+  return mid ? "Rebase stopped partway — its worktree is still mid-rebase" : "Rebase stopped — nothing changed";
+}
+
+/** Rebase onto `remote`, then push. False when the rebase stopped (the
+ * server's own words in the card), so a caller that answered with it (a
+ * Needs you card) keeps its question; true once the push was started. */
 export async function rebaseRemoteAndPush(
   title: string,
   remote: string,
   force = false,
   overrideRedZones = false
-): Promise<void> {
+): Promise<boolean> {
   try {
     const r = await instApi<{ row?: Instance | null }>(title, "/rebase-remote", { json: { remote } });
     if (r?.row?.title) patchInstance(title, r.row);
   } catch (err) {
-    errorPop("Rebase stopped — nothing changed", displayName(title) + ": " + errMsg(err));
+    errorPop(rebaseStoppedWords(err), displayName(title) + ": " + errMsg(err));
     void freshStage(title);
-    return;
+    return false;
   }
   await pushSession(title, force, overrideRedZones);
+  return true;
 }
 
 /** Lanes the Commit dialog opens on, one use each ("Commit and push" from

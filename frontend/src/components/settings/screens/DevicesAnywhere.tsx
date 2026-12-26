@@ -1,6 +1,6 @@
 /**
- * Settings → Your devices → "Reach my devices from anywhere (no Tailscale
- * needed)" — ONE switch and the plain status line under it
+ * Settings › Your computers › Reach from anywhere › "Without Tailscale" —
+ * ONE switch, the server's plain status line as its help
  * (docs/devices-anywhere.md). Off by default. The line is the server's:
  * "On · reachable through a private tunnel", "Couldn't start the tunnel —
  * <why> · Retry", "GitHub sign-in is missing the repo permission — …".
@@ -20,6 +20,13 @@ import {
 import { toast } from "../../../lib/toast";
 import { reprobeDoctor } from "../../../state/queries";
 import { InstallMissing, type InstallStep } from "../../dialogs/InstallTerminal";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { Switch } from "../../ui/Switch";
+import type { ScreenProps } from "../SettingsDialog";
+import { SharedLinkCard } from "./SharedLink";
+import { TailscaleCard } from "./TailscaleCard";
 
 const PATH = "/api/devices/anywhere";
 
@@ -77,53 +84,40 @@ export function DevicesAnywhere({ active }: { active: boolean }) {
 
   if (!st) return null;
   const line = anywhereLine(st);
+  const warn = anywhereWarn(st);
   return (
-    <div className="devices-this" id="devices-anywhere">
-      <div
-        className="set-row set-switch-row"
-        id="devices-anywhere-row"
-        data-control="devices-anywhere"
-        title={ANYWHERE_HINT}
-      >
-        <span className="set-label">{ANYWHERE_LABEL}</span>
-        <label className="ca-switch">
-          <input
-            type="checkbox"
-            id="devices-anywhere-switch"
-            data-group="general"
-            data-field="devices_anywhere"
-            checked={st.on}
-            disabled={busy}
-            onChange={(e) => void post(PATH, { on: e.target.checked })}
-          />
-          <span className="ca-slider" />
-        </label>
-        <span className="set-hint">{ANYWHERE_HINT}</span>
-      </div>
-      {st.on && line && (
-        <p
-          className={anywhereWarn(st) ? "devices-note warn" : "devices-note"}
-          id="devices-anywhere-status"
-          role={anywhereWarn(st) ? "alert" : undefined}
-        >
+    <Card id="devices-anywhere" title="Without Tailscale" sub="A private tunnel and your own GitHub; nothing to install">
+      <Row id="devices-anywhere-row" label={ANYWHERE_LABEL} help={!st.on ? "Off" : line && !warn ? line : "On"}>
+        {st.on && st.retry ? (
+          <Button size="sm" variant="quiet" id="devices-anywhere-retry" disabled={busy} onClick={() => void post(PATH + "/retry")}>
+            Start it again
+          </Button>
+        ) : null}
+        <span data-control="devices-anywhere" data-group="general" data-field="devices_anywhere" title={ANYWHERE_HINT}>
+          <Switch id="devices-anywhere-switch" checked={st.on} disabled={busy} onChange={(on) => void post(PATH, { on })} />
+        </span>
+      </Row>
+      {/* A problem needs its whole sentence, said aloud: under the row. */}
+      {st.on && line && warn ? (
+        <p className="devices-note warn devices-card-note" id="devices-anywhere-status" role="alert">
           {line}
-          {st.retry && (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="test-btn"
-                id="devices-anywhere-retry"
-                disabled={busy}
-                onClick={() => void post(PATH + "/retry")}
-              >
-                Retry
-              </button>
-            </>
-          )}
         </p>
-      )}
+      ) : null}
       {needsInstall && <InstallMissing steps={install} onDone={() => void load()} />}
-    </div>
+    </Card>
+  );
+}
+
+/** Settings › Your computers › Reach from anywhere (a drill-in, SPEC §9.3,
+ * T-069): the Tailscale plumbing the section used to open on — Tailscale on
+ * this computer, the tunnel that needs no Tailscale, and one phone link every
+ * computer of yours answers. */
+export function DevicesReach(p: ScreenProps) {
+  return (
+    <>
+      <TailscaleCard active={p.active} />
+      <DevicesAnywhere active={p.active} />
+      <SharedLinkCard active={p.active} revision={0} />
+    </>
   );
 }

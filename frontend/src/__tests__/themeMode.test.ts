@@ -101,9 +101,9 @@ describe("both controls drive the one value", () => {
   });
 
   it("Settings → Appearance has a Dark / Light Mode control", () => {
-    expect(APPEARANCE).toContain('<h3 className="set-section-title">Mode</h3>');
+    expect(APPEARANCE).toContain('<Card title="Mode">');
     expect(APPEARANCE).toContain('id="mode-swatches"');
-    expect(APPEARANCE).toContain("onClick={() => setTheme(isLight)}");
+    expect(APPEARANCE).toContain('onChange={(v) => setTheme(v === "light")}');
     expect(APPEARANCE).not.toContain("Light or dark is the moon button in the top bar.");
   });
 

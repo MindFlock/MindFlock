@@ -23,16 +23,24 @@
  *    skips, "Leave it" takes a failed run off the list.
  *  - Anything that commits, pushes, opens a pull request or merges says so
  *    in its button, and a merge asks once more before it goes.
- *  - No KEY sends work out. A button that commits, pushes, opens a pull
- *    request, merges, publishes or deletes (`outward`) carries no key: Y on
- *    its card does nothing but say so, and it takes a click. Before this, Y
- *    meant "mark checked" on most finished cards and "commit and push" on
- *    one, and a run of Ys pushed.
+ *  - No PLAIN KEY sends work out. Whether a Yes sends work out of this
+ *    computer (`outward`) or takes a click only (`careful`) is the server's
+ *    word (lib/outwardKeys, `GET /api/decisions` `yes.outward/careful`):
+ *    plain Y on its card does nothing but say why; on a clean card (not
+ *    careful, no failed check) Shift+Y presses it and the button shows ⇧Y;
+ *    otherwise the button shows "no key" and takes a click (OD-99). Before
+ *    this, Y meant "mark checked" on most finished cards and "commit and
+ *    push" on one, and a run of Ys pushed. With no server card to go by (an
+ *    older server, a card only the web has), a button whose label commits,
+ *    pushes, opens a pull request, merges, publishes or deletes is read as
+ *    outward, so nothing gets a key it did not have.
  *  - The line under a button is plain in every word set. */
 
 import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionExtra, type DecisionKind, type DecisionOp } from "./decisions";
 import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
+import { CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
+import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
 
 // --- The words -------------------------------------------------------------------
 
@@ -56,7 +64,7 @@ export const PERMISSION_NO_DOES = "Answers No and tells it why";
 /** The keys a card answers to, for the view's ? help: the head of the stack
  * carries no legend, and each button shows its own key. */
 export const DECK_KEYS_HELP =
-  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A button that commits, pushes or merges has no key: click it.";
+  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it.";
 
 // --- The face --------------------------------------------------------------------
 
@@ -77,9 +85,17 @@ export type FaceRun =
   | { do: "verify_open" }
   /** End the route at this stop. */
   | { do: "end_route" }
+  /** A run a schedule started: Incoming › Scheduled, on its row (`key`: the
+   * run's key, lib/unattended). */
+  | { do: "scheduled"; key: string }
   /** A route stop's own op: count it as passed (done), the agent fixes it
    * and it runs again (fix), run it again as it is (retry), skip it. */
-  | { do: "route"; verb: Extract<DecisionOp, { op: "flight" }>["verb"] };
+  | { do: "route"; verb: Extract<DecisionOp, { op: "flight" }>["verb"] }
+  /** One of the card's other operations (a budget's 4-hour raise, the
+   * helper memory card's Allow it): decided like its Yes. */
+  | { do: "op"; op: DecisionOp }
+  /** Open Routes › Canvas at the card's session. */
+  | { do: "canvas" };
 
 /** The note form a button opens instead of acting. */
 export interface FaceNote {
@@ -91,6 +107,8 @@ export interface FaceNote {
   prefix?: string;
   /** After the words went: also end the route (Stop here…). */
   then?: "end_route";
+  /** Suggested replies: one tap puts the words in the box (Q6). */
+  fills?: string[];
 }
 
 export interface FaceButton {
@@ -107,9 +125,12 @@ export interface FaceButton {
   confirm?: { ask: string; go: string };
   /** Why it can't be pressed ("" / undefined = it can). */
   off?: string;
-  /** It sends work out of this machine or destroys something (commit, push,
-   * pull request, merge, publish, delete): no key presses it, only a click. */
+  /** It sends work out of this computer (the server's `yes.outward`): plain
+   * Y never presses it; Shift+Y does unless it is `careful`. */
   outward?: boolean;
+  /** No key at all, only a click: the server marked it careful, or it is an
+   * outward Yes on a card whose own check failed. */
+  careful?: boolean;
 }
 
 /** One answer of a choice card. */
@@ -137,6 +158,9 @@ export interface CardFace {
   more: boolean;
   /** Everything else, in the ⋯ menu. */
   extras: FaceButton[];
+  /** The other answer, as one line under the two buttons ("Or: billing-export
+   * goes first", T-178). */
+  alt?: FaceButton | null;
   /** Amber: it waits on you. Red: something failed. Green: finished work. */
   tone: FaceTone;
 }
@@ -159,6 +183,9 @@ export function asksYesOrNo(text: string): boolean {
   return /^(?:so,?\s+|and\s+|ok,?\s+)?(?:should|shall|can|could|would|will|do|does|did|is|are|was|may|have|has|want me to|ready to|ok to|okay to)\b/i.test(q);
 }
 
+/** A scheduled run's door to its row (SPEC §6.2: the kind's extra). */
+export const SCHEDULED_PLACE = "Open in Incoming › Scheduled";
+
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
 const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its terminal", key: "O", run: { do: "open" } };
@@ -180,6 +207,7 @@ const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
   usage_limit: "attention",
   checks_failed: "failed",
   verify: "attention",
+  ...EXTRA_TONE,
 };
 
 /** What a ship button says it does. The word names the act. */
@@ -219,7 +247,8 @@ const wordsLabel = (card: DecisionCard) => (card.steer.label === "Steer" ? EXTRA
 /** One of the card's extras (lib/decisions `extras`) as a button. A route
  * stop's op runs as `route`; an extra that can't be pressed is left out. */
 function extraButton(x: DecisionExtra): FaceButton | null {
-  if (!x.op || x.op.op !== "flight") return null;
+  if (!x.op) return null;
+  if (x.op.op !== "flight") return extraOpButton(x);
   return { label: x.label, effect: x.why || "", key: x.key || "", run: { do: "route", verb: x.op.verb } };
 }
 /** The card's extras as buttons: `full` = only those the full card shows
@@ -253,24 +282,64 @@ export function isOutward(b: FaceButton): boolean {
   return outwardWords(b.label);
 }
 
-/** The key rule: an outward button carries no key (see the header). */
-function guardOutward(face: CardFace): CardFace {
+/** Does this Yes act by itself (not one that only opens where the act is
+ * confirmed: the session, Your list, a form, a note box)? */
+function acts(b: FaceButton, card: DecisionCard): boolean {
+  if (card.approve?.opens || b.note || /…$/.test(b.label)) return false;
+  return b.run.do === "approve" || b.run.do === "route" || b.run.do === "op" || b.run.do === "end_route";
+}
+
+/** The key rule (see the header): the server's flags when it served this
+ * card, else the label read as before. An outward or careful button carries
+ * no plain key. */
+function guardOutward(face: CardFace, card: DecisionCard, server: ServerKeys | null): CardFace {
+  const failed = !!card.prep?.checks?.some((c) => c.result === "fail");
   for (const b of [face.yes, face.no, ...face.quiet, ...face.extras]) {
-    if (!b || !isOutward(b)) continue;
-    b.outward = true;
-    b.key = "";
+    if (!b) continue;
+    if (b === face.yes && server && acts(b, card)) {
+      b.outward = server.outward;
+      b.careful = server.careful || (server.outward && failed);
+    } else if (server && b.key === "R" && server.outwardOps.includes("run_again")) {
+      b.outward = true;
+    } else if (isOutward(b)) {
+      b.outward = true;
+      if (b === face.yes && failed) b.careful = true;
+    }
+    if (b.outward || b.careful) b.key = "";
   }
   return face;
 }
 
-/** What the deck says when Y is pressed on a card whose Yes is outward. */
-export function outwardKeyLine(b: Pick<FaceButton, "label">): string {
-  return "“" + b.label.replace(/…$/, "") + "” sends work out. Click the button to do it — no key does.";
+/** What the card says when Y is pressed on a Yes it does not press: plain Y
+ * on an outward Yes, any key on a careful one (SPEC §6.3). */
+export function outwardKeyLine(b: Pick<FaceButton, "careful"> & { label?: string }): string {
+  return b.careful ? CAREFUL_LINE : OUTWARD_LINE;
 }
 
-/** The face of `card` in word set `set`. Pure. */
-export function cardFace(card: DecisionCard, set: WordSet = "friendly"): CardFace {
-  return guardOutward(buildFace(card, set));
+/** The Yes Shift+Y presses: an outward one on a clean card, else null. */
+export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
+  const y = face.yes;
+  return y && y.outward && !y.careful && !y.off ? y : null;
+}
+
+/** The face of `card` in word set `set`. `server`: the server's key flags
+ * for it (lib/outwardKeys `serverKeysFor`). Pure. */
+export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
+  return guardOutward(withExtras(buildFace(card, set), card), card, server);
+}
+
+/** What every face gets on top of its kind's (T-165): "Show on the canvas"
+ * in ⋯ on a route's card, and suggested replies in the No's note form (a
+ * question's own answers first). */
+function withExtras(face: CardFace, card: DecisionCard): CardFace {
+  if (canvasFits(card)) face.extras.push(CANVAS_BUTTON);
+  if (face.no?.note) {
+    // A question's own answers, but never "Yes" / "No" as a reason for No.
+    const chips = card.kind === "question" ? questionChips(card.prep.question || "").filter((c) => !/^(yes|no)$/i.test(c)) : [];
+    const fills = noteFills(card.kind, chips);
+    if (fills.length) face.no = { ...face.no, note: { ...face.no.note, fills } };
+  }
+  return face;
 }
 
 function buildFace(card: DecisionCard, set: WordSet): CardFace {
@@ -313,6 +382,10 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     if (words) face.extras.push({ ...words, note: { ask: card.steer.placeholder || "What should the new session do?", send: "Start it" } });
     return face;
   }
+  // The asks 0.24 put elsewhere (T-165): their answers need no agent, so
+  // their face is the same whether it is up or not.
+  const extra = extraFace(card, face, [...(words ? [words] : []), ...diffIf, ...openIf]);
+  if (extra) return extra;
   // (News about the session itself — it stopped, a limit, failing checks, a
   // Verify — keeps its own two buttons whether the agent is up or down. So
   // does a failed stop: its fix brings the agent back first, and ending the
@@ -508,6 +581,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       face.no = card.reject.op ? { label: w("scheduled_failure")[1], effect: "Takes it off the list. Nothing runs", key: "N", run: { do: "reject" } } : null;
       if (words) face.extras.push(words);
       if (card.approve.op) face.extras.push(...openIf);
+      if (card.scheduledKey) face.extras.push({ label: SCHEDULED_PLACE, effect: "Shows it with everything else on a timer", key: "", run: { do: "scheduled", key: card.scheduledKey } });
       return face;
     }
     default: {
@@ -521,6 +595,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
         ? { label: card.reject.op.op === "dismiss" || (card.reject.op.op === "verify" && card.reject.op.act === "dismiss") ? LEAVE_IT : card.reject.label, effect: card.reject.why || "", key: "N", run: { do: "reject" } }
         : noteNo(card, card.kind === "team" ? "Not this…" : wordsLabel(card), card.steer.why || "Your words go to the agent", card.steer.placeholder || "Tell it what to do");
       if (card.reject.op && words) face.extras.push(words);
+      face.extras.push(...extrasOf(card, false));
       if (card.verifyOpen && card.approve.op !== card.verifyOpen.op) face.extras.push({ label: card.verifyOpen.label, effect: card.verifyOpen.why || "", key: "", run: { do: "verify_open" } });
       face.extras.push(...diffIf, ...openIf);
       return face;
@@ -564,6 +639,7 @@ export function keyHints(face: CardFace): Array<{ key: string; word: string }> {
   const out: Array<{ key: string; word: string }> = [];
   if (face.rows.length) out.push({ key: "1–" + face.rows.length, word: "answer" });
   if (face.yes && face.yes.key === "Y") out.push({ key: "Y", word: face.rows.length ? face.yes.label.toLowerCase() : "yes" });
+  else if (shiftYes(face)) out.push({ key: "⇧Y", word: "yes" });
   if (face.no) out.push({ key: "N", word: face.no.note ? "no, say why" : "no" });
   if (face.quiet.some((b) => b.key === "R")) out.push({ key: "R", word: "run it again" });
   out.push({ key: "J", word: "not now" }, { key: "K", word: "back" }, { key: "E", word: "details" }, { key: "O", word: "open" });

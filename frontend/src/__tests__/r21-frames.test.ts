@@ -149,16 +149,19 @@ describe("SkyLine.css: neutral box, state border", () => {
     expect(rule(".skl-frame-bar .skl-id-dot")).toContain("var(--sky-chain-color");
   });
 
-  it("each state has its border", () => {
-    expect(rule('.skl-frame[data-frame="you"] > .skl-frame-box')).toMatch(/var\(--tone-attention\)[^]*box-shadow/);
-    expect(rule('.skl-frame:is([data-frame="halted"], [data-frame="broken"]) > .skl-frame-box')).toContain("var(--tone-broken)");
-    expect(rule('.skl-frame[data-frame="working"] > .skl-frame-box')).toContain("var(--accent)");
+  it("every state's frame is the same neutral hairline (T-046, SPEC §4.3: no coloured card edges)", () => {
+    const live = rule('.skl-frame:is([data-frame="you"], [data-frame="halted"], [data-frame="broken"], [data-frame="working"]) > .skl-frame-box');
+    expect(live).toContain("solid var(--hair, var(--border))");
+    expect(live).toContain("box-shadow: none");
+    for (const tone of ["--tone-attention", "--tone-broken", "--accent", "--attn", "--danger"]) expect(live).not.toContain(tone);
+    expect(rule('.skl-frame:is([data-frame="paused"], [data-frame="held"]) > .skl-frame-box')).toContain("dashed");
     expect(rule('.skl-frame[data-frame="done"] > :is(.skl-frame-box, .skl-chain-wrap, .skl-ruler, .skl-cards)')).toContain("opacity: 0.55");
     expect(sheet).toMatch(/\.skl-frame\[data-frame="done"\]:is\(:hover, :focus-within[^{]*\{\s*opacity: 1;/);
   });
 
-  it("the working cue stops under reduced motion", () => {
-    expect(sheet).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.skl-frame\[data-frame="working"\] > \.skl-frame-box::after \{\s*animation: none;/);
+  it("no frame breathes: the only moving thing on the board is the bird", () => {
+    expect(sheet).not.toContain("skl-frame-breathe");
+    expect(sheet).not.toMatch(/\.skl-frame\[data-frame="working"\] > \.skl-frame-box::after/);
   });
 
   it("the name counter-scales with the sky's zoom", () => {

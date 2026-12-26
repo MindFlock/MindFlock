@@ -10,7 +10,7 @@
  * page as a list, one session per line or ticket.
  *
  * Page 2 is the full form, with ← Back to the sentence: the Templates strip
- * (one server-side list, managed in TemplatesDialog), Name pre-filled with the
+ * (one server-side list, managed in Incoming › Scheduled), Name pre-filled with the
  * template, agent and account the last session in that folder used (lib/store's
  * last-used memory) so Name → Enter creates with no model turn, then the folder
  * browser, Runs on, Fast-track, prompt presets, the Git & workspace fold with
@@ -91,7 +91,6 @@ import { notifyConnectionsChanged } from "../settings/screens/Connections";
 import { toast } from "../../lib/toast";
 import { openSettings } from "../../lib/openSettings";
 import { errMsg } from "../../lib/format";
-import { TemplatesDialog } from "./TemplatesDialog";
 import { useFileDropTextarea } from "../../lib/fileDropTextarea";
 import { SplitCheck } from "./SplitCheck";
 import { useRunDraft } from "./NewList";
@@ -178,8 +177,7 @@ import { PlanFirstRow, TaskField } from "./newSession/PromptFold";
 import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
-import { useAutoTour } from "../onboarding/useAutoTour";
-import { TourButton } from "../onboarding/TourButton";
+import { useExperiment } from "../../lib/experiments";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
 // newSession.ts; re-exported so every name this module ever exported still is.
@@ -187,7 +185,9 @@ export * from "./newSession";
 
 export function NewSessionDialog() {
   const open = useUi((s) => s.openDialog === "new-session");
-  useAutoTour("new", open);
+  // Incoming › Scheduled's "+ Schedule a task": New with "Schedule it
+  // instead…" already chosen.
+  const scheduleFirst = useUi((s) => s.openDialog === "new-session" && s.dialogTarget === "schedule");
   const closeDialog = useUi((s) => s.closeDialog);
 
   // The route the session starts on (SPEC §8.4.1): a saved route's id,
@@ -481,6 +481,7 @@ export function NewSessionDialog() {
   const [autoPicked, setAutoPicked] = useState(true);
   const [decision, setDecision] = useState<PlacementDecision | null>(null);
   const [deciding, setDeciding] = useState(false);
+  const placementDetails = useExperiment("placement");
   const device =
     batch || (autoActive && autoPicked) || !startable.some((d) => d.device === devicePick) ? "" : devicePick;
   const auto = !batch && autoActive && autoPicked;
@@ -1339,11 +1340,7 @@ export function NewSessionDialog() {
     };
   }, [open]);
 
-  // The Templates dialog is this dialog's manager (New → Manage… hands over
-  // to it and it hands back), so it rides here, in the one component that is
-  // always mounted — the two never show at once, and nothing else has to
-  // know it exists.
-  if (!open) return <TemplatesDialog />;
+  if (!open) return null;
 
   const folderPath = repoPath.trim();
   const offerProvision = provisioningAvailable || !!folderPath;
@@ -1783,8 +1780,6 @@ export function NewSessionDialog() {
   });
 
   // ---- Page 1: New's one screen (components/work/NewWorkWindow) ----------
-  /** The dialog's tour, its "?" beside the × on both pages. */
-  const tourHelp = <TourButton tour="new" />;
   // (Not a hook: this runs below the dialog's closed-state return.)
   const liveTitles = (liveRows || []).map((r) => r.title);
   /** `@name …` at the front: the running session it goes to. */
@@ -2168,11 +2163,11 @@ export function NewSessionDialog() {
             onClose={closeDialog}
             onIdea={() => void keepAsIdea()}
             onSchedule={(sc) => void keepScheduled(sc)}
-            help={tourHelp}
+            scheduleFirst={scheduleFirst}
           />
         ) : (
         <>
-        <NewHead onClose={closeDialog} help={tourHelp} />
+        <NewHead onClose={closeDialog} />
 
         <div className="nf-body">
           {(startable.length > 0 || autoActive) && !batch && (
@@ -2205,9 +2200,13 @@ export function NewSessionDialog() {
                   <span
                     id="new-auto-line"
                     className={"nf-auto-line muted" + (decision && !decision.here ? " nf-auto-away" : "")}
-                    title={(decision?.candidates || [])
-                      .map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`)
-                      .join("\n")}
+                    // Each computer's fit score: Settings › Experimental ›
+                    // Placement details (lib/experiments).
+                    title={
+                      placementDetails
+                        ? (decision?.candidates || []).map((c) => `${c.label}: ${c.eligible ? "score " + c.score : c.excluded}`).join("\n")
+                        : undefined
+                    }
                   >
                     {autoLine(decision, deciding)}
                   </span>

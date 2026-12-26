@@ -91,12 +91,14 @@
   var ctrlActive = false;       // sticky Ctrl modifier
   var instances = [];
   // The Flock layout (FLOCK section, mobile-flock.js): a Home of every session
-  // first, one session's screen second. ?layout=classic (or ⋯ → Classic
-  // layout) gives the page as it was: one session on screen, the rest behind
-  // its name. The rules that decide what is on screen and where typing goes
+  // first, one session's screen second. Its Home is the 1.0 one (flock.v1,
+  // mobile-home.js) unless ?layout=classic (or ⋯ → Classic layout) asks for
+  // 0.24's, kept one release; ?layout=one gives the page before the Flock:
+  // one session on screen, the rest behind its name (mobile-flock.js
+  // layoutOf). The rules that decide what is on screen and where typing goes
   // are window.MindFlockFlock's, so node checks the same code (verify/).
   var FL = window.MindFlockFlock || null;
-  var flock = { on: false, cleared: {}, introDone: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
+  var flock = { on: false, v1: false, cleared: {}, introDone: false, state: FL ? FL.start() : null, history: false, popping: false, deepDone: false };
   // The session list's reachability. `listLoaded` flips on the first good
   // answer from /api/instances (until then the header says "Loading
   // sessions…", not "no sessions"); `pollFails` counts failed polls in a row,
@@ -396,6 +398,8 @@
   // the device that owns it has to strip its own prefix back off, which needs
   // to know which device it is: the public hello says.
   var deepLink = new URLSearchParams(location.search).get("s");
+  // &no=1 on that link: the push's No… button (mobile_announce.click_for).
+  var deepNote = !!deepLink && new URLSearchParams(location.search).get("no") === "1";
   var selfDevice = null; // null = not known yet
   function resolveDeepLink(s, titles) {
     if (!s) return null;
@@ -416,7 +420,7 @@
         // session — the link names THIS device's, so take it now.
         var titles = instances.map(function (x) { return x.title; });
         var t = resolveDeepLink(deepLink, titles);
-        if (t && t !== current) select(t);
+        if (t && t !== current && !(deepNote && flock.v1 && window.MindFlockStack)) select(t);
       })
       .catch(function () { selfDevice = ""; });
   }
@@ -1171,7 +1175,7 @@
     needs_you: { tone: "attention", label: "Question" },
     idle:      { tone: "neutral",   label: "Awaiting task" },
     limit:     { tone: "waiting",   label: "Waiting on limit" },
-    offline:   { tone: "broken",    label: "Agent closed" },
+    offline:   { tone: "broken",    label: "Agent closed" /*w:state.offline*/ },
   };
   var REASON_LABEL = {
     question: "Question",
@@ -1399,7 +1403,7 @@
       var why = haltedWhy(at, hfl.reason);
       return st("needs_you", { reason: "flight_halted", label: REASON_LABEL.flight_halted, tone: "broken", inBell: true,
                                hint: REASON_LABEL.flight_halted + (at ? " at " + at : "") + (why ? " — " + why : "") +
-                                     " — route “" + (hfl.plan_name || "") + "” waits for Retry or Skip under ⋯" });
+                                     " — route “" + (hfl.plan_name || "") + "” waits for Run it again or Skip under ⋯" });
     }
     // The agent checking its own work: its own pill, mid-turn or between
     // steps — a usage limit and a dead terminal still say so below.
@@ -1782,7 +1786,7 @@
     if (fl.state === "halted") {
       // The remedy that usually works leads (lib/flights.ts haltedRemedies):
       // Let the agent fix it on a test, CI or Verify failure, else Retry.
-      var RETRY = { key: "route_retry", label: "Retry", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
+      var RETRY = { key: "route_retry", label: "Run it again", hint: at ? "\u201c" + at + "\u201d runs again" : "runs this stop again" };
       var FIX = { key: "route_fix", label: "Let the agent fix it", hint: "the agent gets the failure, then " + (at || "the stop") + " runs again" };
       var fixLeads = !!fl.step && FIX_LEADS[fl.step.kind] === true;
       var failed = fl.failure && fl.failure.text ? fl.failure : null;
@@ -4737,7 +4741,7 @@
     } else if (fl && fl.step && (key === "route_retry" || key === "route_skip" || key === "route_done")) {
       var verb = key.slice(6);
       actPost(routeAction(inst, fl, verb),
-        verb === "retry" ? "Retry failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
+        verb === "retry" ? "Running it again failed" : verb === "skip" ? "Skip failed" : "Done failed", function () {
           if (verb === "done" && routeUnread(fl)) return "Counted as passed — the route carries on";
           return verb === "retry" ? (routeUnread(fl) ? "Running " : "Retrying ") + (fl.step.title || "the stop") + (routeUnread(fl) ? " again" : "")
                : verb === "skip" ? "Skipped — the route carries on" : "Done — the route carries on";
@@ -8428,7 +8432,7 @@
   // sessionState's label as a voice says it ("Question" is a chip, not a sentence).
   function voiceStateWord(ss) {
     // A chip word that reads badly after "is" (voice_router.py _SPOKEN_LABEL).
-    var says = { "Awaiting task": "awaiting a task", "Agent closed": "closed", "Step failed": "stopped on a failed step" };
+    var says = { "Awaiting task": "awaiting a task", "Agent closed" /*w:state.offline*/: "closed", "Step failed": "stopped on a failed step" };
     if (ss.reason === "question") return "waiting on a question";
     if (ss.reason === "flight_you") {
       var yt = String(ss.label || "").replace(/^(needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
@@ -13954,6 +13958,8 @@
   // resolve yet (the device prefix waits on /api/remote/hello) gets a few
   // polls; an ask answered meanwhile opens nothing.
   function askDeepLink() {
+    // The push's No… link opens the stack's note sheet instead (flockPolled).
+    if (deepNote && flock.v1 && window.MindFlockStack) { ask.deepDone = true; return; }
     var titles = instances.map(function (x) { return x.title; });
     var t = resolveDeepLink(deepLink, titles);
     if (!t) { if (++ask.deepTries > 3) ask.deepDone = true; return; }
@@ -15944,12 +15950,15 @@
   var FLOCK_VIEW_STORE = "mf_m_view";        // the first tab a session opens on: "chat" | "agent"
   var flockEls = {};
 
-  function flockWanted() {
-    var q = new URLSearchParams(location.search).get("layout");
-    // A link's ?layout= is for this visit; ⋯ → layout is what is remembered.
-    if (q === "classic" || q === "flock") return q === "flock";
-    try { return localStorage.getItem(FLOCK_LAYOUT_STORE) !== "classic"; } catch (e) { return true; }
+  // Which page: "v1" (the 1.0 Home), "flock" (0.24's Home) or "one" (one
+  // session on screen). A link's ?layout= is for this visit; ⋯ → layout is
+  // what is remembered.
+  function flockMode() {
+    var q = new URLSearchParams(location.search).get("layout"), stored = null;
+    try { stored = localStorage.getItem(FLOCK_LAYOUT_STORE); } catch (e) {}
+    return FL && FL.layoutOf ? FL.layoutOf(q, stored) : "one";
   }
+  function flockWanted() { return flockMode() !== "one"; }
   function flockPref() {
     try { return localStorage.getItem(FLOCK_VIEW_STORE) === "agent" ? "agent" : "chat"; } catch (e) { return "chat"; }
   }
@@ -16027,6 +16036,14 @@
     if (!flock.on) return;
     if (!flock.deepDone && deepLink) {
       var t = resolveDeepLink(deepLink, instances.map(function (x) { return x.title; }));
+      // The push's No… (/m?s=<title>&no=1): that session's card on the
+      // stack with its note sheet open, never a bare No (SPEC §11).
+      if (deepNote && flock.v1 && window.MindFlockStack) {
+        flock.deepDone = true;
+        try { var un = new URL(location.href); un.searchParams.delete("s"); un.searchParams.delete("no"); history.replaceState(history.state, "", un.toString()); } catch (x) {}
+        window.MindFlockStack.open({ session: t || deepLink, note: true });
+        return;
+      }
       if (t) {
         flock.deepDone = true;
         // The link has done its job: a reload or a relaunch starts on Home.
@@ -16415,17 +16432,25 @@
     });
     return row;
   }
+  // ⋯ → the page's layout. From the 1.0 Home: Classic layout (0.24's Home,
+  // Experimental for one release). From the classic pages: back to the
+  // standard one. 0.24's one-session page stays one row away on 0.24's Home.
+  function flockLayoutGo(mode) {
+    try { localStorage.setItem(FLOCK_LAYOUT_STORE, FL && FL.layoutStored ? FL.layoutStored(mode) : mode); } catch (e) {}
+    var u = new URL(location.href);
+    u.searchParams.delete("layout");
+    location.replace(u.toString());
+  }
   function flockLayoutRow() {
-    var toClassic = flock.on;
-    return actRow(toClassic ? "Classic layout" : "Flock layout",
-      toClassic ? "one session on screen, the others behind its name (the old phone page)"
-                : "a Home of every session first, then one session's screen",
-      function () {
-        try { localStorage.setItem(FLOCK_LAYOUT_STORE, toClassic ? "classic" : "flock"); } catch (e) {}
-        var u = new URL(location.href);
-        u.searchParams.delete("layout");
-        location.replace(u.toString());
-      });
+    if (flock.on && flock.v1)
+      return actRow("Classic layout", "Experimental: the 0.24 phone page, kept for one release",
+        function () { flockLayoutGo("flock"); });
+    return actRow("Standard layout", "what needs you first, then every session",
+      function () { flockLayoutGo("v1"); });
+  }
+  function flockOneRow() {
+    return actRow("One session at a time", "one session on screen, the others behind its name (the old phone page)",
+      function () { flockLayoutGo("one"); });
   }
 
   // --- Home ----------------------------------------------------------------
@@ -16438,7 +16463,7 @@
   // A pill that opens a choice ends in "…" (Mark done… opens Done / Skip);
   // the same words at every width.
   var FLOCK_NEEDS_WORDS = {
-    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Retry",
+    asking: "Answer", approval: "Approve", wait_for_me: "Done", halted: "Run it again",
     plan: "Review", broken: "Fix…", checks: "Fix…", behaviors: "Review", ready: "Ship",
   };
   // The session as mobile-flock.js words() reads it: the shared words table
@@ -17010,6 +17035,7 @@
     flockOtherRefresh();
     var others = flockOther.rows;
     var needCount = all.count + others.length;
+    if (flock.v1) { flockBadge(all); v1Paint(rows, all, others); return; }
     var sig = rows.map(function (r) {
       return [r.title, r.needs, r.ss.label, flockLabel(r), flockLine(r), flockMeta(r.inst, r.needs), rowName(r.inst),
               flockAgo(Number(r.inst.activity_since) || 0), r.parent, r.device, r.deviceLabel,
@@ -17058,28 +17084,7 @@
     // To-do and Ready to check: one line at the top, their lists one tap away.
     if (flockEls.digest) { list.appendChild(flockEls.digest); flockDigestPaint(); }
     if (listLoaded && !all.total && !others.length) {
-      var empty = document.createElement("div");
-      empty.className = "fl-empty";
-      // The picture in one breath (docs/vocabulary.md): a plain line for
-      // anyone first, then the precise model, quieter, for a programmer.
-      // Someone may open the phone before ever seeing the desktop (sweep
-      // 2026-12-14: preferred in every group of the usability study, 62 /
-      // 72 / 75, over the one line "Nothing running…" it replaces).
-      [["fl-empty-lead", "MindFlock runs AI agents for you, several at once."],
-       ["", "Tell one what to do in the box below and it starts working. You can answer it, steer it and see its work from this phone."],
-       ["fl-empty-more", "Each session is one agent on one task, on its own branch (its own copy of the code)."]].forEach(function (l) {
-        var p = document.createElement("p");
-        if (l[0]) p.className = l[0];
-        p.textContent = l[1];
-        empty.appendChild(p);
-      });
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "fl-empty-go";
-      b.textContent = "Start a session";
-      b.addEventListener("click", openNewSheet);
-      empty.appendChild(b);
-      list.appendChild(empty);
+      list.appendChild(flockEmpty());
       return;
     }
     var nth = 0;
@@ -17132,6 +17137,105 @@
       list.appendChild(sec);
     });
   }
+  // No session yet: what MindFlock is, and the way to start one. The 0.24
+  // Home and the 1.0 Home say the same.
+  function flockEmpty() {
+    var empty = document.createElement("div");
+    empty.className = "fl-empty";
+    // The picture in one breath (docs/vocabulary.md): a plain line for
+    // anyone first, then the precise model, quieter, for a programmer.
+    // Someone may open the phone before ever seeing the desktop (sweep
+    // 2026-12-14: preferred in every group of the usability study, 62 /
+    // 72 / 75, over the one line "Nothing running…" it replaces).
+    [["fl-empty-lead", "MindFlock runs AI agents for you, several at once."],
+     ["", "Tell one what to do in the box below and it starts working. You can answer it, steer it and see its work from this phone."],
+     ["fl-empty-more", "Each session is one agent on one task, on its own branch (its own copy of the code)."]].forEach(function (l) {
+      var p = document.createElement("p");
+      if (l[0]) p.className = l[0];
+      p.textContent = l[1];
+      empty.appendChild(p);
+    });
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "fl-empty-go";
+    b.textContent = "Start a session";
+    b.addEventListener("click", openNewSheet);
+    empty.appendChild(b);
+    return empty;
+  }
+
+  // --- the 1.0 Home (mobile-home.js) ----------------------------------------
+  // The same rows as 0.24's Home, handed over as plain words: which group,
+  // which state (mobile-flock.js stateOf: the icon and its word), the task
+  // line, the route dots. mobile-home.js draws them and reads the count.
+  function v1RowOf(r) {
+    var inst = r.inst, fl = rowFlight(inst);
+    var state = FL.stateOf({
+      needs: r.needs, reason: r.ss.reason || "", state: r.state, offline: r.offline,
+      asleep: !!inst.sleeping, landed: !!inst.pr_merged || inst.stage === "merged",
+      checkable: !!flockToCheck()[inst.title],
+    });
+    var step = fl && fl.step && fl.step.title ? String(fl.step.title).trim() : "";
+    var group = FL.group(r);
+    // Busy, but waiting to go on by itself (an account's reset): its own
+    // group under Working, as on the desktop sidebar.
+    if (group === "working" && state === "waiting") group = "waiting";
+    return {
+      title: inst.title,
+      group: group,
+      state: state,
+      // The icon's label after its word: what it needs from you, or why it
+      // stopped. Never a running time.
+      detail: r.needs ? flockClip(flockLine(r), 90) : "",
+      line: flockClip(flockPurpose(inst) || inst.task_headline || inst.task || "", 90),
+      dots: FL.dots(fl),
+      route: FL.onRoute(fl) ? flockRouteWhere(inst).replace(/\u00a0/g, " ") + (step ? ": " + step : "") : "",
+    };
+  }
+  function v1Paint(rows, all, others) {
+    var H = window.MindFlockHome;
+    if (!H) return;
+    H.refresh();
+    // The first count must be the true one (as 0.24's Home): until every
+    // session of yours has a known activity, the skeleton (6 s at most).
+    if (!flockEls.bootAt) flockEls.bootAt = Date.now();
+    var settling = listLoaded && !flock.introDone && Date.now() - flockEls.bootAt < 6000 &&
+      instances.some(function (i) { return !isPeerRow(i) && !i.activity; });
+    if (listLoaded && !settling) flock.introDone = true;
+    var seen = {};
+    var v1rows = rows.filter(function (r) { if (seen[r.title]) return false; seen[r.title] = true; return true; }).map(v1RowOf);
+    // The Needs you list draws 0.24's cards: a change in any of them paints it again.
+    var needsSig = H.view() === "needs" ? rows.filter(function (r) { return r.needs; }).map(function (r) {
+      return [r.title, r.needs, flockLabel(r), flockLine(r), rowName(r.inst),
+              flockDialogs[r.title] && flockDialogs[r.title].d ? "d" : ""].join("\u0001");
+    }).join("\u0002") + "|" + others.map(function (w) { return [w.key, w.reason, w.text].join("\u0001"); }).join("\u0002") : "";
+    H.paint({
+      loaded: listLoaded, settling: settling, rows: v1rows,
+      incoming: null, needsSig: needsSig,
+    });
+  }
+  // The Needs you list, until the stack (T-091): 0.24's cards, each with its
+  // own answers, and the To-do / Ready to check line above them.
+  function flockNeedsInto(box) {
+    var rows = flockRows();
+    var f = FL.fold(rows, {});
+    var seen = flockSeenMap();
+    var others = flockOther.rows;
+    if (flockEls.digest) { box.appendChild(flockEls.digest); flockDigestPaint(); }
+    // An agent that closed is in the server's count (Stopped or failing),
+    // so it is here too, with its Restart; 0.24's Home listed it lower down.
+    var closed = rows.filter(function (r) { return r.offline && !r.needs; });
+    if (!f.needs.length && !others.length && !closed.length) { box.appendChild(flockAllClear(FL.home(rows))); return; }
+    f.needs.forEach(function (e, k) {
+      var card = flockCard(e.row, seen, k > 0);
+      if (k === 0) card.classList.add("fl-first");
+      if (f.multi && e.row.device) flockDeviceTag(card, e.row);
+      box.appendChild(flockFamily(e, card, seen));
+    });
+    others.forEach(function (w) { box.appendChild(flockOtherCard(w)); });
+    closed.forEach(function (r) { box.appendChild(flockCard(r, seen, true)); });
+  }
+
   // --- landscape: one column per device ------------------------------------
   // The phone turned sideways (mobile-flock.js layout: wider than tall, 560 px
   // or more): each device's sessions in a column of its own, this device
@@ -17632,17 +17736,20 @@
     return card;
   }
 
-  // The back button's badge: how many OTHER sessions need you.
-  function flockBadge(h) {
+  // The back button's badge: how many need you, the server's one count
+  // (GET /api/decisions, read by mobile-home.js needsYouCount): the same
+  // number as the pill and the block, nothing counted here (T-091).
+  function flockBadge() {
     var b = flockEls.badge;
-    if (!b) return;
-    h = h || FL.home(flockRows());
-    var n = h.needs.filter(function (r) { return r.title !== current; }).length + flockOther.rows.length;
+    var H = window.MindFlockHome;
+    if (!b || !H) return;
+    H.refresh();
+    var n = H.needsYouCount(H.decisions()) || 0;
     b.textContent = n ? String(n) : "";
     b.classList.toggle("hidden", !n);
     var back = document.getElementById("back-btn");
-    if (back) back.setAttribute("aria-label", "All sessions" + (n ? ", " + n + (n === 1 ? " other needs" : " others need") + " you" : ""));
-    b.title = n ? n + (n === 1 ? " other session needs" : " other sessions need") + " you" : "";
+    if (back) back.setAttribute("aria-label", "All sessions" + (n ? ", " + n + (n === 1 ? " needs" : " need") + " you" : ""));
+    b.title = n ? n + (n === 1 ? " needs" : " need") + " you" : "";
   }
 
   // Leave the phone page for `url`, once the sheet that was just closed has
@@ -17686,6 +17793,11 @@
     var lay = flockLayoutRow();
     lay.addEventListener("click", function () { closeSheet(sheet); });
     listEl.appendChild(lay);
+    if (!flock.v1) {
+      var one = flockOneRow();
+      one.addEventListener("click", function () { closeSheet(sheet); });
+      listEl.appendChild(one);
+    }
     // Page notifications live with the page-wide things now.
     var notify = document.getElementById("ask-notify-row");
     if (notify) listEl.appendChild(notify);
@@ -17804,8 +17916,11 @@
     return true;
   }
   function flockInit() {
-    flock.on = !!FL && flockWanted();
+    var mode = flockMode();
+    flock.on = !!FL && mode !== "one";
+    flock.v1 = flock.on && mode === "v1" && !!window.MindFlockHome;
     appEl.classList.toggle("flock", flock.on);
+    document.documentElement.classList.toggle("v1", flock.v1);
     if (!flock.on) return;
     flockIcons();
     flockEls.home = document.getElementById("home");
@@ -17907,6 +18022,34 @@
         // to check" chip (flockHome redraws only if a row changed).
         changed: function () { flockDigestPaint(); flockHome(); },
       });
+    }
+    if (flock.v1) {
+      window.MindFlockHome.mount({
+        loop: document.getElementById("home-loop"),
+        status: document.getElementById("home-status"),
+        list: flockEls.list,
+      }, {
+        name: function (t) { return nameOf(t); },
+        open: function (t) { select(t); },
+        press: function (t) { openActSheet(t); },
+        needs: flockNeedsInto,
+        empty: flockEmpty,
+        // Incoming has no list on the phone yet: the computer's page has it.
+        incoming: function () { flockLeaveTo("/#incoming"); },
+        changed: function () { if (flock.state.screen === "home") flockHome(true); else flockBadge(); },
+      });
+      // The stack (mobile-stack.js, T-091): Go through them and the pill.
+      if (window.MindFlockStack) {
+        window.MindFlockStack.mount(document.getElementById("home"), {
+          name: function (t) { return nameOf(t); },
+          open: function (t) { if (instByTitle(t)) select(t); },
+          // A view the phone does not have: the computer's page has it.
+          view: function (v) {
+            var hash = { scheduled: "incoming/scheduled", "your-list": "your-list" }[String(v)];
+            flockLeaveTo("/#" + (hash || "needs-you"));
+          },
+        });
+      }
     }
     flockPaint();
   }

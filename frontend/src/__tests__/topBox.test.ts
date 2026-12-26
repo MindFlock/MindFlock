@@ -4,7 +4,7 @@
 
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { code } from "./sourceText";
 
 vi.mock("../api/client", () => ({
@@ -16,8 +16,7 @@ vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const T = await import("../components/omnibox/thoughts");
 const M = await import("../components/omnibox/omniModel");
-const K = await import("../components/omnibox/platformKeys");
-const D = await import("../components/omnibox/dispatchTrail");
+const K = await import("../lib/platform");
 const { piecesNow } = await import("../components/omnibox/usePlacements");
 const { useUi } = await import("../state/store");
 const { TopBox, TopBoxField } = await import("../components/omnibox/TopBox");
@@ -180,9 +179,11 @@ describe("which list the box shows", () => {
   it("\"budget\" finds the per-session budget first", async () => {
     const { searchSettings } = await import("../components/palette/settingsSearch");
     const top = searchSettings("budget", 1)[0];
-    expect(top.label).toBe("General → Per-session budget");
-    expect(top.anchor).toBe("#general-cost");
-    expect(code("components/settings/screens/General.tsx")).toContain('id="general-cost"');
+    // Its home is Accounts & limits' Spending card (SPEC §9.3, T-061).
+    expect(top.label).toBe("Accounts & limits → Per-session budget");
+    expect(top.key).toBe("spending");
+    expect(top.anchor).toBe("#accounts-session-budget");
+    expect(code("components/settings/screens/Spending.tsx")).toMatch(/id="accounts-session-budget"\s+group="general"\s+field="session_budget_usd"/);
   });
 
   it("the footer follows the state, keys the platform's way", () => {
@@ -231,90 +232,29 @@ describe("keys the platform's way (OD-62)", () => {
 
 // --------------------------------------------------------------------------- //
 
-describe("the trail after Enter", () => {
-  let sent: string[];
-  beforeEach(() => {
-    vi.useFakeTimers();
-    sent = [];
-    D.setPieceSender(async (p) => {
-      sent.push(p.text);
-    });
+describe("Enter sends through Dispatch (T-140)", () => {
+  // The trail's behaviour (the server's batch, Undo, moves, held pieces) is
+  // dispatch.test.ts; here, the box's side of it.
+  it("the whole text goes to POST /api/dispatch, kept in the box until the server has it", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain("await useDispatch.getState().send(t);");
+    expect(box).toContain('toast("Couldn\'t send it: " + (err as Error).message);');
+    // Enter keeps its meaning: several thoughts send all, one runs the row.
+    expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
+    const store = code("components/dispatch/dispatchStore.ts");
+    expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json: { text: t } })');
   });
-  afterEach(() => {
-    D.setPieceSender(null);
-    vi.useRealTimers();
+  it("after Enter the list is the server's trail, its last row the docked panel", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain('<DispatchTrail batch={batch} variant="box"');
+    expect(box).toContain("onMore={() => openDispatch()}");
+    expect(box).not.toContain("dispatchTrail");
   });
-
-  const session = (title: string): import("../components/omnibox/thoughts").Place => ({ kind: "session", title, how: "words", why: "", confidence: "high" });
-  const six = () => [
-    { quote: "a", text: "a", to: session("csv-export"), why: "", choices: [] },
-    { quote: "b", text: "b", to: session("api-auth"), why: "", choices: [] },
-    { quote: "c", text: "c", to: session("flaky-ci"), why: "", choices: [] },
-    { quote: "d", text: "d", to: { kind: "new" as const, why: "" }, why: "", choices: [] },
-    { quote: "e", text: "e", to: null, why: "unsure", choices: [{ kind: "idea" as const, why: "" }, { kind: "new" as const, why: "" }] },
-    { quote: "f", text: "f", to: { kind: "schedule" as const, when: "Fridays at 9:00", schedule: { cron: "0 9 * * 5" }, prompt: "f", why: "" }, why: "", choices: [] },
-  ];
-
-  it("says Sent 5 of 6 · 1 needs a place, and sends nothing for five seconds", async () => {
-    D.useTrail.getState().dispatch(six());
-    const b = D.shownBatch(D.useTrail.getState())!;
-    expect(D.trailHead(b.pieces)).toBe("Sent 5 of 6 · 1 needs a place");
-    await vi.advanceTimersByTimeAsync(D.GRACE_MS - 100);
-    expect(sent).toEqual([]);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(sent.sort()).toEqual(["a", "b", "c", "d", "f"]);
-    const after = D.shownBatch(D.useTrail.getState())!.pieces;
-    expect(after.filter((p) => p.state === "sent")).toHaveLength(5);
-    expect(after.find((p) => p.quote === "e")!.state).toBe("held");
-  });
-
-  it("Undo inside the wait: the piece reaches nobody; Send it again sends it", async () => {
-    D.useTrail.getState().dispatch(six());
-    const first = D.shownBatch(D.useTrail.getState())!.pieces[0];
-    D.useTrail.getState().undo(first.id);
-    expect(D.trailHead(D.shownBatch(D.useTrail.getState())!.pieces)).toBe("Sent 4 of 6 · 1 needs a place");
-    await vi.advanceTimersByTimeAsync(D.GRACE_MS + 10);
-    expect(sent).not.toContain("a");
-    D.useTrail.getState().redo(first.id);
-    await vi.advanceTimersByTimeAsync(D.GRACE_MS + 10);
-    expect(sent).toContain("a");
-  });
-
-  it("a held piece goes where you pick, after its own wait", async () => {
-    D.useTrail.getState().dispatch(six());
-    const held = D.shownBatch(D.useTrail.getState())!.pieces[4];
-    D.useTrail.getState().pick(held.id, { kind: "idea", why: "" });
-    expect(D.trailHead(D.shownBatch(D.useTrail.getState())!.pieces)).toBe("Sent 6 of 6");
-    await vi.advanceTimersByTimeAsync(D.GRACE_MS + 10);
-    expect(sent).toContain("e");
-  });
-
-  it("closing the box is not Undo: what waits still goes", async () => {
-    D.useTrail.getState().dispatch(six());
-    D.useTrail.getState().hide();
-    expect(D.shownBatch(D.useTrail.getState())).toBeNull();
-    await vi.advanceTimersByTimeAsync(D.GRACE_MS + 10);
-    expect(sent).toHaveLength(5);
-  });
-
-  it("a piece that fails says so and can try again", async () => {
-    D.setPieceSender(async () => {
-      throw new Error("the session is gone");
-    });
-    D.useTrail.getState().dispatch([six()[0]]);
-    await vi.advanceTimersByTimeAsync(D.GRACE_MS + 10);
-    const p = D.shownBatch(D.useTrail.getState())!.pieces[0];
-    expect(p.state).toBe("failed");
-    expect(p.error).toBe("the session is gone");
-    expect(D.trailHead([p])).toBe("Sent 0 of 1 · 1 didn't go");
-  });
-
-  it("a session's piece goes through the router's send and its tile says You sent", () => {
-    const src = code("components/omnibox/dispatchTrail.ts");
-    expect(src).toContain('await api<{ item?: { status?: string } }>("/api/router/send", {');
-    expect(src).toContain("for (const title of [to.title, ...(to.also || [])]) {");
-    expect(src).toContain("noteSent(title, p.text);");
-    expect(src).toContain('await api("/api/ideas", { json: { text: p.text } });');
+  it("past 12 thoughts the row says 11 go and the rest waits", async () => {
+    const { sendManyWords } = await import("../components/omnibox/TopBox");
+    expect(sendManyWords(6)).toBe("Send all 6 thoughts");
+    expect(sendManyWords(12)).toBe("Send all 12 thoughts");
+    expect(sendManyWords(15)).toBe("Send 11 thoughts; the rest waits for you");
   });
 });
 

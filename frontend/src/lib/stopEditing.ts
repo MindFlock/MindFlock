@@ -29,6 +29,7 @@ import { FLYWAY_MIME } from "./skyLayout";
 import { FIX_ROUNDS, VERIFY_ON_FAIL } from "./verifyStop";
 import { askOffers } from "./stopAsks";
 import { fmtDuration } from "./lineTime";
+import { ACTION_WORDS } from "./stateWords";
 import type { IconName } from "../icons";
 
 // --- Gaps on the line -------------------------------------------------------------
@@ -310,7 +311,7 @@ function boxItems(n: DiagramNode, ctx: StopMenuCtx): StopMenuItem[] {
           ? { key: "behaviors", label: "Open Verify", title: "Check the steps only you can do, then Confirm verified or Not verified… — the route goes on once you answer" }
           : { key: "done", label: "Done", title: "Mark this stop done — the route goes on" }
       );
-    if (n.state === "halted") items.push({ key: "retry", label: "Retry", title: "Run this stop again" });
+    if (n.state === "halted") items.push({ key: "retry", label: ACTION_WORDS.retry, title: "Run this stop again" });
     // Any halted stop (round 21; the server's op_fix takes every kind).
     if (n.state === "halted")
       items.push({
@@ -328,7 +329,7 @@ function boxItems(n: DiagramNode, ctx: StopMenuCtx): StopMenuItem[] {
   if (can.edit)
     items.push(
       editableNow
-        ? { key: "edit", label: "Edit", title: "Open this stop — change its settings, then Retry runs them (Enter)" }
+        ? { key: "edit", label: "Edit", title: "Open this stop — change its settings, then Run it again runs them (Enter)" }
         : { key: "edit", label: "Details", title: "Open this stop (the route is here: read-only)" }
     );
   if (can.remove && ctx.live && ctx.here) items.push(removeTool(n, true));
@@ -345,7 +346,7 @@ function boxItems(n: DiagramNode, ctx: StopMenuCtx): StopMenuItem[] {
 export function birdAction(tone: BirdTone, onFlight: boolean): { key: "pause" | "resume" | "retry"; label: string; title: string } | null {
   if (!onFlight) return null;
   if (tone === "paused") return { key: "resume", label: "Carry on", title: "Carry on — the route goes on from this stop" };
-  if (tone === "halted") return { key: "retry", label: "Retry", title: "Retry — run this stop again" };
+  if (tone === "halted") return { key: "retry", label: ACTION_WORDS.retry, title: "Run this stop again" };
   return { key: "pause", label: "Pause", title: "Pause the route here — Carry on picks it up again" };
 }
 
@@ -527,7 +528,7 @@ export function onFailHint(k: OnFail, kind = ""): string {
     case "you":
       return "The route waits on you, amber, showing the failure.";
     default:
-      return "The route stops here, red; you Retry or Skip.";
+      return "The route stops here, red; you Run it again or Skip.";
   }
 }
 

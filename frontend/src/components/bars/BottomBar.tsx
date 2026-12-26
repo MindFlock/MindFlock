@@ -15,6 +15,7 @@ import "./items/fleet/FleetItem";
 import "../sidebar/PeopleGroups";
 import "./items/devices/DevicesItem";
 import "./items/memory/MemoryItem";
+import "./items/optional/OptionalBarItems";
 import "./items/usage/UsageItem";
 
 /** Today's main views in the bars' words: the grid is Terminals, the Routes

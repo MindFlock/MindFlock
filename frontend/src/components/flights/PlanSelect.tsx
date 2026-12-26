@@ -8,6 +8,9 @@
  *        default to; Merge stays per item, see lib/autopilot SOURCE_DEPTHS)
  *   ┊ your saved stops, then our built-ins for this kind of item
  *   ┊ Edit in the Sky…   (the source's default stops as the Sky's editor chain)
+ *   ┊ Duplicate and edit for this source…   (a copy of what it runs now,
+ *        saved under the source's name, picked for it and opened in Routes ›
+ *        Saved: routes/RouteActions `duplicateForSource`, T-167)
  *
  * A rung writes the source's depth AND clears its plan; a saved stop writes
  * the plan. The server's precedence (server._intake_plan) is unchanged. Under
@@ -26,6 +29,8 @@ import { SOURCE_RUNGS, sourceRungLabel, type Lane } from "../../lib/autopilot";
 import { sourcePlanOptions, sourceReach, stopsSummaryWords, type IntakeDefault, type SourceReach, type WaitingKind } from "../../lib/flights";
 import { toast } from "../../lib/toast";
 import { openDefaultEditor } from "./IntakeLane";
+import { duplicateForSource } from "../routes/RouteActions";
+import { openRoutes } from "../routes/RoutesPage";
 
 /** What a pick writes to the source: a rung sets the depth ("" = stop after
  * the agent) and clears the plan; a saved stop sets the plan. */
@@ -83,6 +88,13 @@ export function PlanSelect({
     if (f) toast("“" + (f.plan_name || "Default stops") + "” is on the Overview. Save as default there to change where this source goes.", { duration: 6000 });
   };
 
+  // What the source runs now: its saved route's stops, else the server's
+  // answer for its rung; named after the source as the lane names it.
+  const ownPlan = reach.own ? (plans || []).find((p) => "plan:" + p.id === reach.choice) : undefined;
+  const nowSteps = ownPlan?.steps || server?.steps || [];
+  const duplicate = () =>
+    void duplicateForSource(server?.label || reach.words, nowSteps, plans || [], (id) => onChange({ plan: id }), (id) => openRoutes("saved", { id }));
+
   return (
     <div className={"set-row fl-source-reach" + (className ? " " + className : "")} data-reach={reach.choice}>
       <span className="set-label" id={labelId}>
@@ -137,6 +149,17 @@ export function PlanSelect({
             onClick={() => void editInSky()}
           >
             Edit in the Overview…
+          </button>
+        )}
+        {plans !== null && (
+          <button
+            type="button"
+            className="linklike fl-reach-dup"
+            disabled={!target || !nowSteps.length}
+            title={target ? "Save a copy of this route under the source's name, for this source only, and edit it" : "Save the source first"}
+            onClick={duplicate}
+          >
+            Duplicate and edit for this source…
           </button>
         )}
       </div>

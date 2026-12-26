@@ -1,0 +1,21 @@
+/* The bars' optional items that start off (OptionalBarItems.tsx). */
+
+/* The version beside the logo: quiet, tabular. */
+#topbar .tb-version {
+  color: var(--topbar-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Scheduled and Ideas: ghost buttons with a word, like + New's neighbours. */
+#topbar .tb-opt {
+  gap: var(--s1);
+  white-space: nowrap;
+}
+
+/* "3" after Scheduled: how many scheduled runs failed. Neutral. */
+#topbar .tb-opt-count {
+  color: var(--topbar-muted);
+  font-variant-numeric: tabular-nums;
+}

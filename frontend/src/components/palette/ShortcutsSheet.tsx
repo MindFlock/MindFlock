@@ -1,39 +1,28 @@
-/** The "?" keyboard-shortcut cheat-sheet with click-to-rebind (port of app.js
- * section 22's sheet + rebinding editor). Rows come from the live keymap
- * (lib/keymap KEYMAP help entries + CHORDS) so the sheet can never drift
- * from the real bindings. */
+/** The "?" keyboard-shortcut sheet: read-only (SPEC §9.3, T-070). Rows come
+ * from the live keymap (lib/keymap KEYMAP help entries + CHORDS, your rebinds
+ * included) so the sheet can never drift from the real bindings. Changing a
+ * key is Settings › Keyboard's (settings/screens/Keyboard.tsx): "Edit in
+ * Settings" opens it, and it edits these same rows (buildSheet). */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useUi } from "../../state/store";
-import { toast } from "../../lib/toast";
 import { inShell } from "../../lib/shell";
+import { openSettings } from "../../lib/openSettings";
 import {
   CHORDS,
   KEYMAP,
   chordKeyFor,
   chordShadowedBy,
   comboLabel,
-  comboProblem,
-  defaultCombosFor,
   getKeyOverride,
-  hasOverrides,
-  keyOverridesSnapshot,
   keymapVersion,
-  resetAllOverrides,
-  restoreKeyOverrides,
-  resetChordOverride,
-  resetKeyOverride,
-  sameCombo,
-  setChordKey,
-  setKeyCombos,
-  setRebindCapturing,
   shortcutLabels,
   subscribeKeymap,
-  type Combo,
 } from "../../lib/keymap";
+import { shownKey } from "../../lib/platform";
 import { Icon } from "../../icons";
 
-const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
+export const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
   ["View", "F11 / ⌃⌘F", "Toggle fullscreen (desktop app)"],
   ["View", "Ctrl++ / Ctrl+=", "Zoom in (desktop app)"],
   ["View", "Ctrl+-", "Zoom out (desktop app)"],
@@ -73,16 +62,23 @@ export function browserOrder(
   return { combos, desktopOnly };
 }
 
-interface RowMeta {
+/** A row the person may change: a keymap action, or a Ctrl+K chord. */
+export interface RowMeta {
   kind: "key" | "chord";
   id: string;
   custom: boolean;
 }
 
-type SheetRow = [string, string, RowMeta | null];
+/** One row: its keys in words, what it does, and what changes it (null:
+ * fixed). */
+export type SheetRow = [string, string, RowMeta | null];
 
-function buildSheet(): Array<[string, SheetRow[]]> {
-  const order = ["Navigation", "View", "Focused session", "Dialogs"];
+/** The rows by group, from the live keymap (rebinds included): what this
+ * sheet lists and what Settings › Keyboard edits. */
+export const SHEET_GROUPS = ["Navigation", "View", "Focused session", "Dialogs"] as const;
+
+export function buildSheet(): Array<[string, SheetRow[]]> {
+  const order: readonly string[] = SHEET_GROUPS;
   const rows: Record<string, SheetRow[]> = {};
   for (const g of order) rows[g] = [];
   for (const b of KEYMAP) {
@@ -122,39 +118,23 @@ function buildSheet(): Array<[string, SheetRow[]]> {
   return order.map((g) => [g, rows[g]]);
 }
 
-interface Capture {
-  meta: RowMeta;
-  mode: "set" | "add";
-}
-
 export function ShortcutsSheet() {
   const open = useUi((s) => s.openDialog === "shortcuts");
   const closeDialog = useUi((s) => s.closeDialog);
-  const [capturing, setCapturing] = useState<Capture | null>(null);
-  // Changing keys is a mode you ask for: a newcomer opens this sheet to READ
-  // it, and a click on a row shouldn't start recording keystrokes.
-  const [editing, setEditing] = useState(false);
   const [, setVersion] = useState(keymapVersion());
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeKeymap(() => setVersion(keymapVersion())), []);
-  useEffect(() => {
-    if (!open) {
-      setCapturing(null);
-      setEditing(false);
-    }
-  }, [open]);
   // The sheet takes focus when it opens, like every other dialog, so Tab
-  // walks its buttons and rows rather than the page behind it.
+  // walks its buttons rather than the page behind it.
   useEffect(() => {
     if (open) cardRef.current?.focus();
   }, [open]);
 
   // Esc closes the sheet (its own Dialogs row says so). Window capture, so a
-  // focused terminal can't swallow it; while a combo is being recorded the
-  // recorder below owns Esc (it cancels the recording) and stops it first.
+  // focused terminal can't swallow it.
   useEffect(() => {
-    if (!open || capturing) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -163,73 +143,14 @@ export function ShortcutsSheet() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, capturing, closeDialog]);
+  }, [open, closeDialog]);
 
-  // The recorder listens on window in the capture phase — it runs BEFORE the
-  // keymap's document-level listener, and the dispatcher bails while the
-  // capture flag is set, so recording a combo never triggers its action.
-  useEffect(() => {
-    setRebindCapturing(!!capturing);
-    if (!capturing) return;
-    const onKey = (e: KeyboardEvent) => {
-      const k = e.key || "";
-      if (k === "Control" || k === "Meta" || k === "Shift" || k === "Alt") return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (k === "Escape") {
-        setCapturing(null);
-        return;
-      }
-      const norm = k.length === 1 ? k.toLowerCase() : k;
-      const { meta, mode } = capturing;
-      if (meta.kind === "chord") {
-        if (e.ctrlKey || e.metaKey || e.altKey || norm.length !== 1) {
-          toast("Chords take one plain second key — press a single letter or digit");
-          return; // stay in capture
-        }
-        const clash = Object.keys(CHORDS).find(
-          (c) => c !== meta.id && chordKeyFor(c) === norm && !chordShadowedBy(c)
-        );
-        if (clash) {
-          toast("Ctrl+K " + norm.toUpperCase() + " is already “" + CHORDS[clash].desc + "”");
-          return;
-        }
-        if (norm === meta.id) resetChordOverride(meta.id);
-        else setChordKey(meta.id, norm);
-      } else {
-        const combo: Combo = { key: norm, mod: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey };
-        const problem = comboProblem(combo, meta.id);
-        if (problem) {
-          toast(problem);
-          return; // stay in capture
-        }
-        if (mode === "add") {
-          const cur = getKeyOverride(meta.id) || defaultCombosFor(meta.id);
-          if (cur.some((c) => sameCombo(c, combo))) {
-            toast(comboLabel(combo) + " is already bound to this action");
-            return;
-          }
-          setKeyCombos(meta.id, cur.concat([combo]));
-        } else {
-          setKeyCombos(meta.id, [combo]);
-        }
-      }
-      setCapturing(null);
-      setVersion(keymapVersion());
-      toast("Shortcut saved — ↺ or Restore defaults undoes it");
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [capturing]);
-
-  const sheet = useMemo(() => (open ? buildSheet() : []), [open, capturing, keymapVersion()]);
+  const sheet = useMemo(() => (open ? buildSheet() : []), [open, keymapVersion()]);
   // In a browser tab the browser keeps some keys: lead with what works here,
   // and mark the rest as the desktop app's.
   const inBrowser = !inShell();
 
   if (!open) return null;
-
-  const anyCustom = hasOverrides();
 
   return (
     <div
@@ -242,65 +163,34 @@ export function ShortcutsSheet() {
         <div className="shortcuts-head">
           <span>Keyboard shortcuts</span>
           <button
-            className={"shortcuts-edit btn btn-sm " + (editing ? "btn-primary on" : "btn-secondary")}
+            className="shortcuts-edit btn btn-secondary btn-sm"
             type="button"
-            aria-pressed={editing}
-            title="Click a shortcut, then press the new keys to replace it"
+            title="Change a shortcut in Settings › Keyboard"
             onClick={() => {
-              setCapturing(null);
-              setEditing((v) => !v);
+              closeDialog();
+              openSettings("keyboard");
             }}
           >
-            {editing ? "Done" : "Change keys"}
+            Edit in Settings
           </button>
-          {anyCustom && editing && (
-            <button
-              className="btn btn-ghost btn-sm shortcuts-restore"
-              type="button"
-              title="Forget every custom binding and go back to the defaults"
-              onClick={() => {
-                setCapturing(null);
-                // Kept so Undo can put every custom key back.
-                const saved = keyOverridesSnapshot();
-                resetAllOverrides();
-                setVersion(keymapVersion());
-                toast("Restored the default shortcuts", {
-                  action: { label: "Undo", onClick: () => restoreKeyOverrides(saved) },
-                });
-              }}
-            >
-              Restore defaults
-            </button>
-          )}
           <button
             className="btn btn-ghost btn-sm shortcuts-tour"
             type="button"
-            title="Replay the welcome tour"
+            title="Show the welcome again"
             onClick={() => {
               closeDialog();
               useUi.getState().openTour();
             }}
           >
-            Tour
+            Welcome
           </button>
           <button className="shortcuts-close" type="button" aria-label="Close" title="Close" onClick={closeDialog}>
             <Icon name="x" size={14} />
           </button>
         </div>
-        {(editing || inBrowser) && (
+        {inBrowser && (
           <p className="shortcuts-hint">
-            {editing && (
-              <>
-                Click a highlighted shortcut and press the new keys to replace it · <b>+</b> adds an
-                extra combo · <b>↺</b> restores its default · Esc cancels.{" "}
-              </>
-            )}
-            {inBrowser && (
-              <>
-                In a browser tab, keys marked <span className="kbd-desktop-tag">desktop app</span> belong to the
-                browser.
-              </>
-            )}
+            In a browser tab, keys marked <span className="kbd-desktop-tag">desktop app</span> belong to the browser.
           </p>
         )}
         <div className="shortcuts-body">
@@ -311,103 +201,33 @@ export function ShortcutsSheet() {
                 .map((r, ri) => ({ r, ri, b: browserOrder(r[0], r[1], inBrowser) }))
                 // Rows that work in this tab first; the desktop app's after.
                 .sort((x, y) => Number(x.b.desktopOnly) - Number(y.b.desktopOnly) || x.ri - y.ri)
-                .map(({ r: [keysLabel, desc, rowMeta], ri, b }) => {
-                const meta = editing ? rowMeta : null;
-                const isCapturing =
-                  capturing && meta && capturing.meta.kind === meta.kind && capturing.meta.id === meta.id;
-                return (
+                .map(({ r: [keysLabel, desc, rowMeta], ri, b }) => (
                   <div
                     key={ri}
+                    data-keys={keysLabel}
                     className={
-                      "shortcut-row" +
-                      (meta ? " rebindable" : "") +
-                      (rowMeta?.custom ? " customized" : "") +
-                      (b.desktopOnly ? " desktop-only" : "") +
-                      (isCapturing ? " capturing" : "")
-                    }
-                    title={
-                      meta
-                        ? meta.kind === "chord"
-                          ? "Click, then press a new second key for this Ctrl+K chord"
-                          : "Click, then press the new key combo (+ adds another combo)"
-                        : undefined
-                    }
-                    onClick={meta ? () => setCapturing({ meta, mode: "set" }) : undefined}
-                    // A rebindable row is a button to the keyboard too: Tab
-                    // reaches it, Enter or Space starts the recording.
-                    role={meta ? "button" : undefined}
-                    tabIndex={meta ? 0 : undefined}
-                    onKeyDown={
-                      meta
-                        ? (e) => {
-                            if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                            e.preventDefault();
-                            setCapturing({ meta, mode: "set" });
-                          }
-                        : undefined
+                      "shortcut-row" + (rowMeta?.custom ? " customized" : "") + (b.desktopOnly ? " desktop-only" : "")
                     }
                   >
                     <span className="shortcut-keys">
-                      {isCapturing
-                        ? meta!.kind === "chord"
-                          ? "Press the new second key…"
-                          : capturing!.mode === "add"
-                            ? "Press the combo to add…"
-                            : "Press the new keys…"
-                        : b.combos.map(({ combo, desktop }, ci) => (
-                            <span key={ci}>
-                              {ci > 0 && <span className="kbd-sep">/</span>}
-                              <kbd
-                                className={desktop ? "kbd-desktop" : undefined}
-                                title={desktop ? "Desktop app only — in a browser tab your browser keeps this key" : undefined}
-                              >
-                                {combo}
-                              </kbd>
-                            </span>
-                          ))}
+                      {b.combos.map(({ combo, desktop }, ci) => (
+                        <span key={ci}>
+                          {ci > 0 && <span className="kbd-sep">/</span>}
+                          <kbd
+                            className={desktop ? "kbd-desktop" : undefined}
+                            title={desktop ? "Desktop app only — in a browser tab your browser keeps this key" : undefined}
+                          >
+                            {shownKey(combo)}
+                          </kbd>
+                        </span>
+                      ))}
                     </span>
                     <span className="shortcut-desc">
                       {desc}
                       {b.desktopOnly && <span className="kbd-desktop-tag">desktop app</span>}
                     </span>
-                    <span className="shortcut-controls">
-                      {meta?.kind === "key" && (
-                        <button
-                          type="button"
-                          className="shortcut-add"
-                          title="Add another key combo for this action"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCapturing({ meta, mode: "add" });
-                          }}
-                        >
-                          +
-                        </button>
-                      )}
-                      {meta?.custom && (
-                        <button
-                          type="button"
-                          className="shortcut-reset"
-                          title="Restore this shortcut’s default"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setCapturing(null);
-                            if (meta.kind === "chord") resetChordOverride(meta.id);
-                            else resetKeyOverride(meta.id);
-                            setVersion(keymapVersion());
-                            toast(
-                              "Restored the default for " +
-                                (meta.kind === "chord" ? CHORDS[meta.id].desc : desc)
-                            );
-                          }}
-                        >
-                          ↺
-                        </button>
-                      )}
-                    </span>
                   </div>
-                );
-              })}
+                ))}
             </div>
           ))}
         </div>

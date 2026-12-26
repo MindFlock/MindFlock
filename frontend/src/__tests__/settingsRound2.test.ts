@@ -3,14 +3,7 @@
  * agents neutrally; the palette finds settings by the words people type. */
 import { describe, expect, it } from "vitest";
 import type { ConnectionRow } from "../api/types";
-import {
-  groupRules,
-  hasPlaceholder,
-  MORE_GROUP,
-  RULE_GROUPS,
-  ruleCopy,
-  ruleGroup,
-} from "../components/settings/screens/notifyCopy";
+import { groupRules, hasPlaceholder, NOTIFY_GROUPS, ruleCopy } from "../components/settings/screens/notifyCopy";
 import {
   isCoreRow,
   plainDetail,
@@ -20,7 +13,7 @@ import {
   summaryLine,
 } from "../components/settings/screens/Connections";
 import { flagsPlaceholder } from "../components/settings/screens/CodingCli";
-import { navHeading, navScreens } from "../components/settings/settingsMode";
+import { SECTIONS } from "../components/settings/SettingsDialog";
 import { SETTINGS_SEARCH, searchSettings, settingsActions } from "../components/palette/settingsSearch";
 import dialogSrc from "../components/settings/SettingsDialog.tsx?raw";
 import paletteSrc from "../components/omnibox/TopBox.tsx?raw";
@@ -83,22 +76,31 @@ describe("Notifications copy", () => {
     });
   });
 
-  it("groups: Needs you (session finished included), Pull requests, Usage & cost, then the folded rest", () => {
-    expect(RULE_GROUPS.map((g) => g.title)).toEqual(["Needs you", "Pull requests", "Usage & cost"]);
-    expect(ruleGroup("session_idle")).toBe("needs");
-    for (const id of ["red_zone_tampered", "precommit_running", "run_task_shipped", "verify_plan_ready"])
-      expect(ruleGroup(id), id).toBe(MORE_GROUP);
-    const { groups, more } = groupRules(SERVER_RULES);
+  it("groups: the server's 8 groups in the spec's order, every rule exactly once, a stranger under Other", () => {
+    expect(NOTIFY_GROUPS.map((g) => g.title)).toEqual([
+      "Sessions",
+      "Routes",
+      "Pull requests",
+      "Needs you",
+      "Verify",
+      "Usage & money",
+      "Safety",
+      "This computer",
+    ]);
+    const tagged = SERVER_RULES.map((r, i) => ({ ...r, group: i === 0 ? "nowhere" : NOTIFY_GROUPS[i % 8].id }));
+    const groups = groupRules(tagged);
     const shown = groups.flatMap((g) => g.rules.map((r) => r.id));
-    // Every rule lands somewhere exactly once.
-    expect([...shown, ...more.map((r) => r.id)].sort()).toEqual(SERVER_RULES.map((r) => r.id).sort());
+    // Every rule lands somewhere exactly once; an unknown group goes last.
+    expect(shown.sort()).toEqual(SERVER_RULES.map((r) => r.id).sort());
+    expect(groups[groups.length - 1]).toMatchObject({ id: "other", title: "Other" });
+    expect(groups[groups.length - 1].rules.map((r) => r.id)).toEqual(["session_offline"]);
   });
 
   it("the screen renders our words, the channels block first, and never rule.body", () => {
     expect(notifSrc).toContain("ruleCopy(rule)");
     expect(notifSrc).not.toContain("{rule.body");
-    expect(notifSrc.indexOf("Where alerts go")).toBeLessThan(notifSrc.indexOf("What you're alerted about"));
-    expect(notifSrc).toContain(">Desktop notifications<");
+    expect(notifSrc.indexOf('title="Where alerts go"')).toBeLessThan(notifSrc.indexOf('title="What sends one"'));
+    expect(notifSrc).toContain('label="This computer"');
     expect(notifSrc).not.toContain("Desktop / Chrome notifications");
   });
 });
@@ -160,14 +162,19 @@ describe("Agents screen", () => {
     expect(flagsPlaceholder("claude")).not.toMatch(/dangerous|skip|bypass|yes-always/);
     expect(flagsPlaceholder("aider")).toContain("--no-auto-commits");
     expect(flagsPlaceholder("goose")).toBe("");
-    expect(codingSrc).toContain("placeholder={flagsPlaceholder(selected)}");
+    // Each agent's own flags (its row under Installed agents) show its own example.
+    expect(codingSrc).toContain("placeholder={flagsPlaceholder(provider)}");
   });
 
   it("answers 'how many at once' plainly; the ticket limit is Intake's, linked", () => {
     expect(codingSrc).toContain('id="coding-sessions-at-once"');
     // engine.max_sessions lives once, in Intake › Auto-start (settingsScreens pins it).
     expect(codingSrc).not.toContain('field="max_sessions"');
-    expect(codingSrc).toMatch(/<SetInIntake\s+id="coding-ticket-sessions-at-once"[\s\S]{0,300}selector="#ik-max-sessions-row"/);
+    expect(codingSrc).toMatch(
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[\s\S]{0,300}openIntakeAt\("autostart", "#ik-max-sessions-row"\)/
+    );
+    // The agent limit itself is a live box now (general.max_live_agents, This computer).
+    expect(codingSrc).toMatch(/id="coding-sessions-at-once"\s+group="general"\s+field="max_live_agents"\s+chips=\{\["This computer"\]\}/);
     expect(codingSrc).toContain("{SESSIONS_AT_ONCE_HINT}"); // lib/waitWhy: true about the agent limit (waitReason.test)
   });
 
@@ -176,28 +183,20 @@ describe("Agents screen", () => {
   });
 });
 
-describe("nav: a peeked advanced screen goes last", () => {
-  const S = [
-    { key: "a", advanced: false },
-    { key: "p", group: "G", advanced: true },
-    { key: "w", group: "C", advanced: false },
-    { key: "z", group: "D", advanced: false },
-  ];
-  it("keeps basic screens out from under the Advanced heading", () => {
-    const shown = navScreens(S, false, "p");
-    expect(shown.map((s) => s.key)).toEqual(["a", "w", "z", "p"]);
-    // Basic screens keep their own group headings; only the peek is "Advanced".
-    expect(shown.map((_, i) => navHeading(shown, i, false))).toEqual(["", "C", "D", "Advanced"]);
-  });
-});
-
 describe("palette settings search", () => {
-  it("every entry names a real screen key with its real nav label", () => {
+  it("every entry names a real screen or section, under a label the nav shows for it", () => {
+    // A screen key reads as the screen's label or as the section that holds
+    // it ("Accounts & limits → Per-session budget" lands on the Spending
+    // card); a section id (a door section's row) reads as that section.
     const labels = new Map<string, string>();
     for (const m of dialogSrc.matchAll(/\{ key: "([a-z]+)", label: "([^"]+)"/g)) labels.set(m[1], m[2]);
+    const holder = new Map<string, string>();
+    for (const sec of SECTIONS) if ("parts" in sec) for (const part of sec.parts) holder.set(part.screen, sec.label);
+    const sectionLabel = new Map<string, string>(SECTIONS.map((sec) => [sec.id, sec.label]));
     for (const e of SETTINGS_SEARCH) {
-      expect(labels.has(e.key), e.key).toBe(true);
-      expect(e.label.split(" → ")[0], e.key).toBe(labels.get(e.key)!.replace("&amp;", "&"));
+      const head = e.label.split(" → ")[0];
+      if (labels.has(e.key)) expect([labels.get(e.key), holder.get(e.key)], e.label).toContain(head);
+      else expect(sectionLabel.get(e.key), e.label).toBe(head);
     }
   });
 
@@ -205,11 +204,11 @@ describe("palette settings search", () => {
     const first = (q: string) => searchSettings(q).map((e) => e.label);
     expect(first("github")).toContain("Connections → GitHub");
     expect(first("notification")[0]).toBe("Notifications");
-    expect(first("worktree")).toContain("Workspace");
+    expect(first("worktree")).toContain("Projects & git");
     expect(first("parallel")).toContain("Agents → Sessions running at once");
     expect(first("concurrency")).toContain("Agents → Sessions running at once");
     expect(first("phone")).toEqual(expect.arrayContaining(["Notifications → Phone alerts", "Your phone"]));
-    expect(first("token")).toEqual(expect.arrayContaining(["Connections → GitHub", "Security"]));
+    expect(first("token")).toEqual(expect.arrayContaining(["Connections → GitHub", "Access & security"]));
     expect(first("theme")).toEqual(["Appearance"]);
     expect(first("how many sessions")).toContain("Agents → Sessions running at once");
   });

@@ -1,5 +1,5 @@
-/** Settings → Voice → Voice words (`#voice-words`, after "This computer's
- * mic"): the words the mic listens for, one row per kind — Send, End (send
+/** Settings → Voice → Voice words (a drill-in, `#settings/voice/voicewords`;
+ * the cards' `#voice-words` anchor stays): the words the mic listens for, one row per kind — Send, End (send
  * and stop), Start over, Undo last phrase, Stop listening, Stop talking —
  * each a small chips
  * editor (type a phrase, Enter adds it, × removes it), and the wake word, one
@@ -18,6 +18,10 @@
 
 import { useState } from "react";
 import type { Json } from "../../../api/types";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import type { ScreenProps } from "../SettingsDialog";
+import { useSettings } from "../useSettings";
 import {
   BUILTIN_VOICE_WORDS,
   PHRASE_KINDS,
@@ -30,7 +34,15 @@ import {
   type VoiceWords,
 } from "../../../lib/voiceWords";
 import type { SettingsModel } from "../useSettings";
-import type { VoiceView } from "./Voice";
+import { useVoiceView, type VoiceView } from "./Voice";
+
+/** The drill-in page: the server's verdict (its default words, and whether
+ * this viewer may change them) read here, as Voice reads it. */
+export function VoiceWordsScreen(p: ScreenProps) {
+  const model = useSettings();
+  const view = useVoiceView(p.active, model.settings);
+  return <VoiceWordsBlock model={model} view={view} />;
+}
 
 /** The rows, in the order a dictation meets them. */
 export const WORD_ROWS: ReadonlyArray<{ kind: PhraseKind; label: string; hint: string }> = [
@@ -96,15 +108,30 @@ export function VoiceWordsBlock({ model, view }: { model: SettingsModel; view: V
   const kept = (k: PhraseKind | "wake") =>
     sent?.k === k && sent.doc !== model.settings && !sameJson(sent.v, saved[k]) ? saved[k] ?? (k === "wake" ? "" : []) : undefined;
   const custom = PHRASE_KINDS.some((k) => saved[k]) || !!saved.wake;
+  const row = (r: (typeof WORD_ROWS)[number]) => (
+    <PhraseRow
+      key={r.kind}
+      kind={r.kind}
+      label={r.label}
+      hint={r.hint}
+      list={saved[r.kind] || []}
+      defaults={defaults[r.kind]}
+      kept={kept(r.kind) as string[] | undefined}
+      disabled={locked}
+      onChange={(v) => void save(r.kind, v)}
+    />
+  );
   return (
-    <div className="set-section" id="voice-words">
-      <h3 className="set-section-title">Voice words</h3>
+    <div id="voice-words">
       <p className="set-hint" id="voice-words-hint">
-        The words the mic listens for — they work everywhere: this computer's mic, the phone page and the
-        wake word. Phrases you add to a row replace its defaults (shown faded).
-        {custom && !locked && (
-          <>
-            {" "}
+        They work everywhere: this computer's mic, the phone page and the wake word. Phrases you add to a row
+        replace its defaults (shown faded).
+        {locked ? <span id="voice-words-locked"> Only the owner of this computer can change them.</span> : null}
+      </p>
+      <Card
+        title="While you talk"
+        action={
+          custom && !locked ? (
             <button
               type="button"
               className="linklike"
@@ -116,34 +143,21 @@ export function VoiceWordsBlock({ model, view }: { model: SettingsModel; view: V
             >
               Reset to defaults
             </button>
-          </>
-        )}
-      </p>
-      {locked && (
-        <p className="set-hint" id="voice-words-locked">
-          Only the owner of this computer can change them.
-        </p>
-      )}
-      {WORD_ROWS.map((r) => (
-        <PhraseRow
-          key={r.kind}
-          kind={r.kind}
-          label={r.label}
-          hint={r.hint}
-          list={saved[r.kind] || []}
-          defaults={defaults[r.kind]}
-          kept={kept(r.kind) as string[] | undefined}
+          ) : undefined
+        }
+      >
+        {WORD_ROWS.filter((r) => r.kind !== "stop" && r.kind !== "hush").map(row)}
+      </Card>
+      <Card title="Stopping and waking">
+        {WORD_ROWS.filter((r) => r.kind === "stop" || r.kind === "hush").map(row)}
+        <WakeRow
+          value={saved.wake || ""}
+          fallback={defaults.wake}
+          kept={kept("wake") as string | undefined}
           disabled={locked}
-          onChange={(v) => void save(r.kind, v)}
+          onChange={(v) => void save("wake", v)}
         />
-      ))}
-      <WakeRow
-        value={saved.wake || ""}
-        fallback={defaults.wake}
-        kept={kept("wake") as string | undefined}
-        disabled={locked}
-        onChange={(v) => void save("wake", v)}
-      />
+      </Card>
     </div>
   );
 }
@@ -170,12 +184,10 @@ function PhraseRow(p: {
     p.onChange([...p.list, normPhrase(draft)]);
     setDraft("");
   };
+  const help = error || (p.kept ? "Saved as: " + (p.kept.length ? p.kept.join(", ") : "the defaults") : p.hint);
   return (
-    <div className="set-row voice-words-row" data-words-kind={p.kind}>
-      <label className="set-label" htmlFor={id}>
-        {p.label}
-      </label>
-      <div className="voice-chips" role="list" aria-label={p.label}>
+    <Row id={"voice-words-row-" + p.kind} className="voice-words-row" label={<label htmlFor={id}>{p.label}</label>} help={help}>
+      <div className="voice-chips" role="list" aria-label={p.label} data-words-kind={p.kind}>
         {p.list.map((w) => (
           <span className="voice-chip" role="listitem" key={w}>
             {w}
@@ -222,18 +234,7 @@ function PhraseRow(p: {
           }}
         />
       </div>
-      {error && (
-        <span className="set-field-error" role="alert">
-          {error}
-        </span>
-      )}
-      {p.kept && (
-        <span className="set-hint voice-words-kept">
-          Saved as: {p.kept.length ? p.kept.join(", ") : "the defaults"}
-        </span>
-      )}
-      <span className="set-hint">{p.hint}</span>
-    </div>
+    </Row>
   );
 }
 
@@ -256,12 +257,14 @@ function WakeRow(p: {
     setDraft(null);
     if (normPhrase(draft) !== p.value) p.onChange(normPhrase(draft));
   };
+  const help =
+    error ||
+    (p.kept !== undefined ? "Saved as: " + (p.kept || "the default") : "Said alone, it opens the mic from standby. One or two words");
   return (
-    <div className="set-row voice-words-row" data-words-kind="wake">
-      <label className="set-label" htmlFor="voice-words-wake">
-        Wake word
-      </label>
+    <Row id="voice-words-row-wake" className="voice-words-row" label={<label htmlFor="voice-words-wake">Wake word</label>} help={help}>
       <input
+        className="voice-chip-input voice-wake-input"
+        data-words-kind="wake"
         id="voice-words-wake"
         type="text"
         autoComplete="off"
@@ -280,17 +283,6 @@ function WakeRow(p: {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}
       />
-      {error && (
-        <span className="set-field-error" role="alert">
-          {error}
-        </span>
-      )}
-      {p.kept !== undefined && (
-        <span className="set-hint voice-words-kept">Saved as: {p.kept || "the default"}</span>
-      )}
-      <span className="set-hint">
-        Said on its own, it opens the mic from standby (Listen for it, above). One or two words; empty is the default.
-      </span>
-    </div>
+    </Row>
   );
 }

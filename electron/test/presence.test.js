@@ -274,6 +274,7 @@ function harness (opts) {
     iconDir: '/icons',
     settingsFile: path.join(tmp, 'keep-awake.json'),
     fetchInstances: async (token) => { fetches.push(token); return { status: o.authToken && token !== o.authToken ? 401 : status, rows } },
+    fetchCount: o.count === undefined ? undefined : async () => o.count,
     readToken: async () => o.authToken || '',
     mainWindow: () => win,
     focusSession: (t) => focused.push(t),
@@ -327,6 +328,21 @@ test('tray: plain at start, the dot after two polls agree, cleared at once', asy
   assert.equal(h.tray().img.file, 'tray.png')
   assert.deepEqual(h.overlays.at(-1), [null, ''])
   h.p.stop()
+})
+
+test('badge: the dock prints the server\'s one Needs you count (T-173)', async () => {
+  // 5 cards wait (3 asks, 2 stopped or failing) though one session asks.
+  const h = harness({ rows: [asking('a')], platform: 'darwin', count: 5 })
+  h.p.start()
+  await h.advance(FIRST_LOOK_MS + pr.POLL_MS)
+  assert.equal(h.badges.at(-1), 5)
+  h.p.stop()
+  // A server without the count: the sessions shown, as before.
+  const old = harness({ rows: [asking('a')], platform: 'darwin', count: null })
+  old.p.start()
+  await old.advance(FIRST_LOOK_MS + pr.POLL_MS)
+  assert.equal(old.badges.at(-1), 1)
+  old.p.stop()
 })
 
 test('tray: keep awake holds while working and lets go after the settle time', async () => {

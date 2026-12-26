@@ -154,3 +154,26 @@ def test_the_dismisser_steers_onto_yes_before_pressing_enter(monkeypatch):
     monkeypatch.setattr(agent_state, "_TRUST_DISMISS_AT", {})
     assert agent_state._dismiss_trust_prompt(inst, "t", "mindflock_t", OLD_GATE) is True
     assert sent == [["tmux", "send-keys", "-t", "=mindflock_t:", "-l", "\r"]]
+
+
+#: Captured from Claude Code 2.1.358 in a worktree of a new repo (paths
+#: shortened): no numbers, and the cursor rests on "No, exit".
+REPO_GATE = """
+ Trust this repository?
+
+ │ /home/me/code/a-repository-whose-path-is-long-enough-to-wrap-onto-a-
+ │ second-line
+ │ Opened from /home/me/.mindflock/worktrees/me/fix-login_18f376b4
+
+ Files here can run code without asking. Learn more
+
+ ❯ No, exit
+   Yes, I trust this repository
+
+ enter to confirm · esc to cancel
+"""
+
+
+def test_the_repository_gate_is_seen_and_steered_onto_yes(spec):
+    assert spec.on_screen(REPO_GATE)
+    assert spec.nav_keys_for(REPO_GATE) == ("Down",)

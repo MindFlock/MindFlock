@@ -16,7 +16,9 @@ from backend.web.core import idea_backlog as ib
 NOW = 1_800_000_000.0
 OK_USAGE = {"session": {"percent_used": 10.0}, "weekly": {"percent_used": 20.0}}
 ROOM = {"room": 3, "level": "ok"}
-S = dict(ib.DEFAULT_SETTINGS)
+# The picker's rules with the switch on (it is off for a new install, SPEC
+# §8.4.3) at 0.24's 60 % rule, which these cases were written against.
+S = dict(ib.DEFAULT_SETTINGS, auto=True, session_limit=60)
 
 
 def _idea(i, status="waiting", order=None, **kw):
@@ -152,7 +154,13 @@ class TestPlanTick:
             usage={"session": {"percent_used": 70}},
             settings={"session_limit": "lots", "auto": "yes"},
         )
-        assert got is None and "(limit 60%)" in why
+        # A bad switch reads as the default: off (SPEC §8.4.3).
+        assert got is None and why.startswith("Off:")
+        got, why = pick(
+            usage={"session": {"percent_used": 70}},
+            settings={"session_limit": "lots", "auto": True},
+        )
+        assert got is None and "(limit 50%)" in why
 
     def test_idle_line_names_the_thresholds(self):
         line = ib.idle_line(dict(S, session_limit=50))
@@ -492,7 +500,7 @@ class TestStore:
         os.makedirs(os.path.dirname(ib.ideas_path()), exist_ok=True)
         with open(ib.ideas_path(), "w") as f:
             f.write("{nope")
-        assert ib.list_ideas() == [] and ib.get_settings()["auto"] is True
+        assert ib.list_ideas() == [] and ib.get_settings()["auto"] is False
 
 
 # --------------------------------------------------------------------------- #
@@ -645,6 +653,7 @@ class TestStart:
         assert asyncio.run(ib.start_idea("nope"))[0] == 404
 
     def test_tick_starts_one_when_there_is_room(self, placed, monkeypatch):
+        ib.put_settings({"auto": True})
         ib.add_many(["first", "second"])
         monkeypatch.setattr(ib, "_live_titles", lambda: set())
         monkeypatch.setattr(ib, "_usage_now", lambda: OK_USAGE)
@@ -699,16 +708,17 @@ def client(monkeypatch, placed):
 
 class TestRoutes:
     def test_round_trip(self, client):
+        client.put("/api/ideas/settings", json={"auto": True})
         r = client.post("/api/ideas", json={"texts": ["one", "two", "three"]})
         assert r.status_code == 201
         ids = [i["id"] for i in r.json()["ideas"]]
         body = client.get("/api/ideas").json()
         assert [i["text"] for i in body["ideas"]] == ["one", "two", "three"]
         assert (
-            body["status_line"] == "Waiting: the 5-hour window is 72% used (limit 60%)."
+            body["status_line"] == "Waiting: the 5-hour window is 72% used (limit 50%)."
         )
         assert body["settings"]["auto"] is True and body["usage"]["five_hour"] == 72
-        assert "under 60%" in body["rule"]
+        assert "under 50%" in body["rule"] and body["auto_kept"] is False
 
         r = client.post("/api/ideas/reorder", json={"ids": [ids[2]]})
         assert [i["text"] for i in r.json()["ideas"]] == ["three", "one", "two"]
@@ -742,6 +752,10 @@ class TestRoutes:
             == 400
         )
         client.post("/api/ideas", json={"text": "go"})
+        # Off (a new install): it waits until you start it.
+        body = client.get("/api/ideas").json()
+        assert body["ready"] is False and body["status_line"].startswith("Off:")
+        client.put("/api/ideas/settings", json={"auto": True})
         body = client.get("/api/ideas").json()
         assert body["ready"] is True and body["status_line"].startswith("Ready")
 
@@ -759,6 +773,122 @@ class TestRoutes:
         assert client.post("/api/ideas/%s/start" % idea["id"]).status_code == 409
         row = client.get("/api/ideas").json()["ideas"][0]
         assert row["status"] == "started" and row["session_open"] is False
+
+
+# --------------------------------------------------------------------------- #
+# 1.0: the switch is off for a new install; a 0.24 backlog keeps it (T-054)
+# --------------------------------------------------------------------------- #
+def _write_old(doc):
+    os.makedirs(os.path.dirname(ib.ideas_path()), exist_ok=True)
+    with open(ib.ideas_path(), "w") as f:
+        json.dump(doc, f)
+
+
+class TestSwitchMigration:
+    def test_a_new_install_waits(self):
+        ib.add_many(["one", "two", "three"])
+        assert ib.get_settings()["auto"] is False
+        assert ib.get_settings()["session_limit"] == 50
+        assert ib.auto_kept() is False
+        st = ib.status_now()
+        assert st["ready"] is False and st["status_line"].startswith("Off:")
+
+    def test_an_old_backlog_with_ideas_waiting_keeps_it_on(self):
+        # 0.24 wrote its default (auto on) with every save, and no "v".
+        _write_old(
+            {
+                "ideas": [{"id": "a", "text": "a", "status": "waiting"}],
+                "settings": {"auto": True, "session_limit": 60},
+            }
+        )
+        assert ib.get_settings()["auto"] is True
+        assert ib.get_settings()["session_limit"] == 60  # theirs, kept
+        assert ib.auto_kept() is True
+        # The next write saves it the 1.0 way: it stays on, still said once.
+        ib.add("b")
+        with open(ib.ideas_path()) as f:
+            doc = json.load(f)
+        assert doc["v"] == ib.STORE_VERSION and doc["settings"]["auto"] is True
+        assert doc["auto_kept"] is True and ib.auto_kept() is True
+        # Turning it off ends What moved's line for good.
+        ib.put_settings({"auto": False})
+        ib.put_settings({"auto": True})
+        assert ib.auto_kept() is False
+
+    def test_an_old_backlog_with_nothing_waiting_is_off(self):
+        _write_old(
+            {
+                "ideas": [{"id": "a", "text": "a", "status": "done"}],
+                "settings": {"auto": True},
+            }
+        )
+        assert ib.get_settings()["auto"] is False and ib.auto_kept() is False
+
+    def test_an_old_backlog_switched_off_stays_off(self):
+        _write_old(
+            {
+                "ideas": [{"id": "a", "text": "a", "status": "waiting"}],
+                "settings": {"auto": False},
+            }
+        )
+        assert ib.get_settings()["auto"] is False and ib.auto_kept() is False
+
+    def test_a_1_0_backlog_is_read_as_saved(self):
+        _write_old(
+            {
+                "v": 2,
+                "ideas": [{"id": "a", "text": "a", "status": "waiting"}],
+                "settings": {"auto": False},
+            }
+        )
+        assert ib.get_settings()["auto"] is False
+
+
+class TestRoute:
+    def test_an_idea_keeps_its_route(self):
+        a = ib.add("x", route="ship-it")
+        assert a["route"] == "ship-it"
+        assert ib.update(a["id"], route="none")["route"] == ""
+        assert ib.update(a["id"], route="lane:pr")["route"] == "lane:pr"
+        with pytest.raises(ib.IdeaError):
+            ib.update(a["id"], route=3)
+        # An idea saved before routes reads as Just the agent.
+        assert ib.add("y")["route"] == ""
+
+    def test_start_sends_the_route_as_the_plan(self, placed):
+        a = ib.add("x", route="ship-it")
+        b = ib.add("y")
+        c = ib.add("z", route="ship-it")
+        sent = []
+
+        async def create(payload, auto):
+            sent.append(payload)
+            return 202, {"title": payload["title"]}
+
+        asyncio.run(ib.start_idea(a["id"], create=create))
+        asyncio.run(ib.start_idea(b["id"], create=create))
+        # Start ▾ › another route: this start only; "none" is Just the agent.
+        asyncio.run(ib.start_idea(c["id"], create=create, route="none"))
+        assert sent[0]["plan"] == "ship-it" and sent[0]["from"] == "idea"
+        assert "plan" not in sent[1] and "plan" not in sent[2]
+        assert ib.get(c["id"])["route"] == "ship-it"
+
+    def test_routes_take_a_route(self, client, monkeypatch):
+        sent = []
+
+        async def create(payload, auto):
+            sent.append(payload)
+            return 202, {"title": payload["title"]}
+
+        monkeypatch.setattr(ib, "_default_create", create)
+        idea = client.post("/api/ideas", json={"text": "go", "route": "r1"}).json()[
+            "ideas"
+        ][0]
+        assert idea["route"] == "r1"
+        r = client.patch("/api/ideas/" + idea["id"], json={"route": "r2"})
+        assert r.json()["idea"]["route"] == "r2"
+        r = client.post("/api/ideas/%s/start" % idea["id"], json={"route": "r3"})
+        assert r.status_code == 202 and sent[0]["plan"] == "r3"
 
 
 # --------------------------------------------------------------------------- #
@@ -928,7 +1058,7 @@ class TestLiveInputsReadThePool:
         Personal, so it waits. Pointing the default at Work starts it."""
         scratch_pool("personal", 100, 60)
         scratch_pool("work", 20)
-        ib.put_settings({"session_limit": 50})
+        ib.put_settings({"session_limit": 50, "auto": True})
         ib.add("try a dark mode")
         monkeypatch.setattr(ib, "_capacity_now", lambda: ROOM)
         monkeypatch.setattr(ib, "_where", lambda: (True, ""))
@@ -966,7 +1096,7 @@ class TestLiveInputsReadThePool:
         # the pool, so the pool's figure (20 %) decides.
         scratch_pool("personal", 100, 60)
         scratch_pool("work", 20)
-        ib.put_settings({"session_limit": 50})
+        ib.put_settings({"session_limit": 50, "auto": True})
         ib.add("try a dark mode")
         monkeypatch.setattr(ib, "_capacity_now", lambda: ROOM)
         monkeypatch.setattr(ib, "_where", lambda: (True, ""))
@@ -998,7 +1128,7 @@ class TestLiveInputsReadThePool:
     def test_work_over_the_rule_holds(self, scratch_pool, monkeypatch):
         scratch_pool("personal", 100)
         scratch_pool("work", 55)
-        ib.put_settings({"session_limit": 50})
+        ib.put_settings({"session_limit": 50, "auto": True})
         ib.add("try a dark mode")
         monkeypatch.setattr(ib, "_capacity_now", lambda: ROOM)
         monkeypatch.setattr(ib, "_where", lambda: (True, ""))

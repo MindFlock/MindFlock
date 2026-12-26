@@ -53,6 +53,9 @@ function createPresence (deps) {
   let mode = readMode()
   let painted = { icon: '', tooltip: '', menu: '' }
   let badge = { n: -1, win: null }
+  // THE Needs you count (GET /api/decisions `count`, T-173): the badge
+  // prints it; null = a server without it, then the sessions shown.
+  let oneCount = null
   const images = new Map()
 
   // --- the setting (keep-awake.json in userData) ------------------------------
@@ -166,7 +169,7 @@ function createPresence (deps) {
       const key = JSON.stringify(model)
       if (key !== painted.menu) { t.setContextMenu(buildMenu(model)); painted.menu = key }
     }
-    paintBadge(n)
+    paintBadge(typeof oneCount === 'number' ? oneCount : n)
   }
 
   // The needs-you count on the dock / launcher (app.setBadgeCount: macOS, and
@@ -210,6 +213,7 @@ function createPresence (deps) {
       const rows = await read().catch(() => null)
       summary = pr.summarize(rows)
       ok = summary.ok
+      oneCount = ok && deps.fetchCount ? await deps.fetchCount(token).catch(() => null) : null
       shown = ok ? pr.steady(lastNeeds, summary.needs) : []
       lastNeeds = ok ? summary.needs : null
       applyAwake()
