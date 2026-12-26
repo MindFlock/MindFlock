@@ -210,3 +210,60 @@ def test_every_read_of_the_helper_goes_through_qa():
     assert 'page.evaluate("window.__qa.' not in src
     assert 'page.evaluate("(s) => window.__qa.' not in src
     assert 'page.evaluate_handle("(s) => window.__qa.' not in src
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"role": "button", "name": "More", "haspopup": None},
+        {"role": "button", "name": "Session menu", "haspopup": "menu"},
+        {"role": "button", "name": "Recently closed", "expanded": "false"},
+        {"role": "button", "name": "Prompts…"},
+        {"role": "tab", "name": "Diff"},
+    ],
+)
+def test_the_last_pass_alone_presses_what_opens_more_controls(spec):
+    assert qa.is_opener(spec)
+
+
+@pytest.mark.parametrize("name", ["Copy", "Send", "Pin", "Mark as read"])
+def test_the_last_pass_alone_leaves_ordinary_presses(name):
+    assert not qa.is_opener({"role": "button", "name": name})
+
+
+def test_a_confirm_step_is_pressed_through_its_verb():
+    kids = [
+        {"role": "button", "name": "Cancel", "cls": "btn ui-dlg-cancel"},
+        {"role": "button", "name": "Delete 3 sessions", "cls": "btn ui-dlg-verb"},
+    ]
+    assert qa.confirm_verb(kids)["name"] == "Delete 3 sessions"
+    # No ui-dlg-verb: the destructive button that is not the way back.
+    kids = [
+        {"role": "button", "name": "Keep it", "cls": "btn"},
+        {"role": "button", "name": "Close session", "cls": "btn"},
+    ]
+    assert qa.confirm_verb(kids)["name"] == "Close session"
+    # A disabled verb or only ways back: nothing to press.
+    assert qa.confirm_verb([{"role": "button", "name": "Cancel", "cls": ""}]) is None
+    assert (
+        qa.confirm_verb(
+            [
+                {
+                    "role": "button",
+                    "name": "Delete",
+                    "cls": "ui-dlg-verb",
+                    "disabled": True,
+                }
+            ]
+        )
+        is None
+    )
+
+
+def test_a_press_writes_what_the_page_said():
+    src = _SCRIPT.read_text()
+    assert (
+        "const said = () =>" in src
+        and "'.ui-toast, [role=status], [role=alert]'" in src
+    )
+    assert 'rec["said"] = said[:3]' in src

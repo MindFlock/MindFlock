@@ -246,5 +246,5 @@ def test_edit_keys_focus_follows_the_moved_key_to_an_arrow_that_still_works():
     src = KEYS.read_text()
     paint = src.split("function paintEditor(")[1].split("\n  function ")[0]
     assert "arrowAfterMove(" in paint and ".focus(" in paint
-    assert 'save(move(ui.layout, id, -1)); paintEditor(-1)' in src
-    assert 'save(move(ui.layout, id, 1)); paintEditor(1)' in src
+    assert "save(move(ui.layout, id, -1)); paintEditor(-1)" in src
+    assert "save(move(ui.layout, id, 1)); paintEditor(1)" in src

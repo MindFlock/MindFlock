@@ -89,6 +89,51 @@ DESTRUCTIVE = re.compile(
     r"|rename|reset to)\b",
     re.I,
 )
+#: Names of controls that open a menu, a dialog or a page of more controls:
+#: with ``--destructive-only`` these are the only ordinary presses, made to
+#: reach the destructive controls inside what they open.
+OPENER_NAME = re.compile(
+    r"(…|\.\.\.)$|(^|\s)(⋯|•••)$|\b(more|options|menu|settings|customize|recently closed"
+    r"|sort|actions|edit|manage|details|open)\b",
+    re.I,
+)
+
+
+def is_opener(spec: Dict[str, Any]) -> bool:
+    """A control whose press shows more controls (a menu, a dialog, a tab)."""
+    if spec.get("haspopup") not in (None, "", "false"):
+        return True
+    if spec.get("expanded") is not None:
+        return True
+    if spec.get("role") == "tab":
+        return True
+    return bool(OPENER_NAME.search(spec.get("name") or ""))
+
+
+#: A button that is only a way back ("Close" is; "Close session" is not).
+JUST_BACK = re.compile(
+    r"(close|cancel|back|done|keep( it)?|later|not now|no thanks|dismiss|hide|×|✕|got it)",
+    re.I,
+)
+
+
+#: The verb of a confirm step: what actually closes, deletes or stops.
+def confirm_verb(kids: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    for k in kids:
+        if "ui-dlg-verb" in (k.get("cls") or "") and not k.get("disabled"):
+            return k
+    for k in kids:
+        name = k.get("name") or ""
+        if (
+            k.get("role") in ("button", "menuitem")
+            and DESTRUCTIVE.search(name)
+            and not JUST_BACK.fullmatch(name.strip())
+            and not k.get("disabled")
+        ):
+            return k
+    return None
+
+
 #: A layer's way back.
 BACK_NAME = re.compile(
     r"^(close|cancel|back|done|keep|later|not now|no thanks|dismiss|hide|×|✕|got it)\b",
@@ -261,8 +306,12 @@ JS_LIB = r"""
     for (const el of document.querySelectorAll(SEL)) if (vis(el)) out.push(el.tagName + roleOf(el) + nameOf(el));
     return out.join('|');
   };
+  // What the page says after a press: the notices (ui/Toast) and the live
+  // status lines.
+  const said = () => [...document.querySelectorAll('.ui-toast, [role=status], [role=alert]')]
+    .filter(vis).map((el) => (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 140)).filter(Boolean);
   window.__qa = {
-    list, find, fp, layers: () => layers().map(layerKey), nameOf,
+    list, find, fp, layers: () => layers().map(layerKey), nameOf, said,
     learn: () => { st.learning = true; },
     arm: () => { st.learning = false; st.first = null; st.count = 0; st.kinds = new Set(); st.t0 = performance.now(); },
     seen: () => ({ first: st.first === null ? null : Math.round(st.first), count: st.count, kinds: [...st.kinds].slice(0, 6) }),
@@ -581,6 +630,7 @@ class Crawl:
             self.clean_view = None
             return rec
         before_layers = set(_qa(page, "window.__qa.layers()"))
+        before_said = set(_qa(page, "window.__qa.said()"))
         before_url = page.url
         h = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
         el = h.as_element()
@@ -706,6 +756,9 @@ class Crawl:
             except Exception:  # noqa: BLE001
                 pass
         native = page.evaluate("window.__qaNative || []")
+        said = [t for t in _qa(page, "window.__qa.said()") if t not in before_said]
+        if said:
+            rec["said"] = said[:3]
         rec["ms"] = seen["first"]
         rec["requests"] = sorted(set(self.reqs))[:6]
         rec["stopped"] = sorted(set(self.stopped))[:4]
@@ -872,9 +925,28 @@ class Crawl:
                             rec["pass"] = "destructive"
                             self.undo(page, rec)
                             self.add(rec)
+                            self.log(rec)
+                            # It asked first: press its verb too, to see it
+                            # does what it says and says that it did.
+                            for info in rec.get("layers") or []:
+                                verb = confirm_verb(info.get("kids") or [])
+                                if not verb:
+                                    continue
+                                r2 = self.press(
+                                    page,
+                                    view,
+                                    path + [dict(spec, _layer=info["key"])],
+                                    verb,
+                                )
+                                r2["pass"] = "destructive-confirm"
+                                self.undo(page, r2)
+                                self.add(r2)
+                                self.log(r2)
+                            for info in rec.get("layers") or []:
+                                info.pop("kids", None)
                         finally:
                             ctx.close()
-                    self.flush()
+                        self.flush()
                 elif later:
                     for view, path, spec in later:
                         self.add(
@@ -892,6 +964,21 @@ class Crawl:
                         )
             finally:
                 self.browser.close()
+
+    def log(self, rec):
+        print(
+            "  %-12s %-9s %-40s %s %s %s"
+            % (
+                rec["view"][:12],
+                rec.get("outcome", "")[:9],
+                (" › ".join(rec["via"] + [rec["name"]]))[:40],
+                "".join(rec["marks"]),
+                rec.get("ms"),
+                " | ".join(rec.get("said") or [])[:60],
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
 
     def undo(self, page, rec):
         try:
@@ -1002,22 +1089,14 @@ class Crawl:
             if DESTRUCTIVE.search(spec["name"] or ""):
                 later.append((view, path, spec))
                 continue
+            if getattr(self.a, "destructive_only", False) and not is_opener(spec):
+                # Only what leads to more controls is pressed in this mode.
+                continue
             rec = self.press(page, view, path, spec)
             rec["kind"] = kkey
             rec["layer_keys"] = [i["key"] for i in rec.get("layers") or []]
             self.add(rec)
-            print(
-                "  %-12s %-9s %-40s %s %s"
-                % (
-                    view["id"][:12],
-                    rec.get("outcome", "")[:9],
-                    (" › ".join(rec["via"] + [spec["name"]]))[:40],
-                    "".join(rec["marks"]),
-                    rec.get("ms"),
-                ),
-                file=sys.stderr,
-                flush=True,
-            )
+            self.log(rec)
             if rec.get("outcome") == "navigated":
                 to = rec["detail"]
                 vid = "nav:" + to.split("?")[0]
@@ -1226,6 +1305,13 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--destructive", action="store_true", help="also press delete/close, last"
     )
+    ap.add_argument(
+        "--destructive-only",
+        action="store_true",
+        help="the last pass alone: press only the controls that open more"
+        " controls (menus, dialogs, tabs) to reach the destructive ones, then"
+        " press those, their confirm step and a toast's Undo",
+    )
     ap.add_argument("--learn-ms", type=int, default=300)
     ap.add_argument("--busy-ms", type=int, default=4000)
     ap.add_argument("--max-shots", type=int, default=25)
@@ -1349,7 +1435,7 @@ def main(argv=None) -> int:
 
         if snaps is not None:
             c.restore = restore
-        c.crawl(views, a.destructive)
+        c.crawl(views, a.destructive or a.destructive_only)
         out["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         pr = out["presses"]
         out["summary"] = {
