@@ -26466,7 +26466,7 @@ var BY_LS = new Map(PREF_MAP.map((p) => [p.ls, p]));
 var BY_FIELD = new Map(PREF_MAP.map((p) => [p.field, p]));
 var THEME_CHANGED = "mf-theme-changed";
 var SEEDED_KEY = "mf_prefs_seeded";
-function storage$6() {
+function storage$7() {
 	try {
 		return globalThis.localStorage || null;
 	} catch {
@@ -26485,7 +26485,7 @@ function coerce(p, v) {
 		case "raw": return typeof v === "string" && (!p.values || p.values.includes(v)) ? v : void 0;
 	}
 }
-function readLocal(field, kv = storage$6()) {
+function readLocal(field, kv = storage$7()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return void 0;
 	let raw = null;
@@ -26502,7 +26502,7 @@ function readLocal(field, kv = storage$6()) {
 		return;
 	}
 }
-function readAllLocal(kv = storage$6()) {
+function readAllLocal(kv = storage$7()) {
 	const out = {};
 	for (const p of PREF_MAP) {
 		const v = readLocal(p.field, kv);
@@ -26510,7 +26510,7 @@ function readAllLocal(kv = storage$6()) {
 	}
 	return out;
 }
-function writeLocal(field, value, kv = storage$6()) {
+function writeLocal(field, value, kv = storage$7()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return;
 	try {
@@ -26649,7 +26649,7 @@ function refusalReason(resOrErr) {
 	const why = o && (typeof o.error === "string" ? o.error : o.body?.error);
 	return typeof why === "string" ? why : "";
 }
-var FIELD_WORDS = {
+var FIELD_WORDS$1 = {
 	keymap: "keyboard shortcuts",
 	prompt_presets: "saved prompts"
 };
@@ -26664,7 +26664,7 @@ function noteRefused(fields, resOrErr = null) {
 	const fresh = fields.filter((f) => !told.has(f));
 	if (!fresh.length) return;
 	for (const f of fresh) told.add(f);
-	const what = fresh.map((f) => FIELD_WORDS[f] || f).join(" and ");
+	const what = fresh.map((f) => FIELD_WORDS$1[f] || f).join(" and ");
 	const why = refusalReason(resOrErr);
 	onRefused(fresh, "Your " + what + " are kept in this browser only — this computer didn't save them" + (why ? ": " + why : "."));
 }
@@ -26679,7 +26679,7 @@ function setPrefBeacon(fn) {
 	return prev;
 }
 var FIELDS$1 = new Set(PREF_MAP.map((p) => p.field));
-function dirtyFields(kv = storage$6()) {
+function dirtyFields(kv = storage$7()) {
 	const out = /* @__PURE__ */ new Set();
 	if (!kv) return out;
 	try {
@@ -26703,7 +26703,7 @@ function markDirty(field, kv) {
 	d.add(field);
 	saveDirty(d, kv);
 }
-function settleFields(fields, sentGen = null, kv = storage$6()) {
+function settleFields(fields, sentGen = null, kv = storage$7()) {
 	const d = dirtyFields(kv);
 	let changed = false;
 	for (const f of fields) {
@@ -26726,12 +26726,12 @@ function withoutEcho(fn) {
 		suspended--;
 	}
 }
-function pendingFields(kv = storage$6()) {
+function pendingFields(kv = storage$7()) {
 	const out = dirtyFields(kv);
 	for (const f of pending$5) out.add(f);
 	return out;
 }
-function notePrefWrite(lsKey, kv = storage$6()) {
+function notePrefWrite(lsKey, kv = storage$7()) {
 	const field = prefFieldFor(lsKey);
 	if (!field || suspended) return;
 	pending$5.add(field);
@@ -26753,7 +26753,7 @@ function bodyFor(fields, kv) {
 	}
 	return body;
 }
-async function flushPrefWrites(kv = storage$6()) {
+async function flushPrefWrites(kv = storage$7()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
@@ -26786,7 +26786,7 @@ function settleExcept(fields, refused, sentGen, kv, resOrErr) {
 	const mine = refused.filter((f) => fields.has(f));
 	if (mine.length) noteRefused(mine, resOrErr);
 }
-function flushPrefsOnHide(kv = storage$6()) {
+function flushPrefsOnHide(kv = storage$7()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
@@ -26861,7 +26861,7 @@ function flagsDoc(f) {
 		kept: f.kept
 	} : { items: f.items };
 }
-function storage$5() {
+function storage$6() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -26871,7 +26871,7 @@ function storage$5() {
 function flagStore(field, storageKey) {
 	const readStored = () => {
 		try {
-			const raw = storage$5()?.getItem(storageKey);
+			const raw = storage$6()?.getItem(storageKey);
 			return raw ? normalizeFlags(JSON.parse(raw)) : EMPTY$4;
 		} catch {
 			return EMPTY$4;
@@ -26911,7 +26911,7 @@ function flagStore(field, storageKey) {
 			if (same(next, current)) return;
 			current = next;
 			try {
-				if (next.set) storage$5()?.setItem(storageKey, JSON.stringify(flagsDoc(next)));
+				if (next.set) storage$6()?.setItem(storageKey, JSON.stringify(flagsDoc(next)));
 			} catch {}
 			for (const l of [...listeners]) l();
 		},
@@ -32397,7 +32397,7 @@ function runAction(plan) {
 	const run = latestRun(plan);
 	return run && (run.session || run.by === "agent") ? RERUN : CHECK;
 }
-function said(plan) {
+function said$2(plan) {
 	const steps = plan.steps || [];
 	const agentCan = steps.filter((s) => s.actor !== "human").length;
 	if (plan.state === "generating") {
@@ -32538,7 +32538,7 @@ function said(plan) {
 }
 function behaviorSummary(plan) {
 	const t = checkTally(plan);
-	const s = said(plan);
+	const s = said$2(plan);
 	const status = s.status || (s.tone === "bad" ? REASON_LABEL$1.verify_failed : s.tone === "you" ? "Needs you" : s.tone === "ok" ? VERIFIED_LABEL + (plan.live_at ? " live" : "") : s.tone === "busy" ? VERIFYING_LABEL : "Not verified");
 	const total = (plan.steps || []).length;
 	const short = s.tone === "bad" ? t.failed ? REASON_LABEL$1.verify_failed + " · " + t.failed : status : s.tone === "you" ? t.yours ? "Needs you · " + t.yours : "Needs you" : s.tone === "busy" || s.tone === "ok" ? status : !total ? "No steps yet" : t.passed ? t.passed + " of " + total + (total === 1 ? " step" : " steps") + " done" : status;
@@ -37233,7 +37233,7 @@ function composeChips(title, parent, workers, nameOf) {
 	});
 	return chips;
 }
-function chipFor(chips, to) {
+function chipFor$1(chips, to) {
 	return chips.find((c) => c.key === to) || chips[0];
 }
 var NOT_FREE = /* @__PURE__ */ new Set(["clarify", "limit"]);
@@ -39229,7 +39229,7 @@ function defaultRoot() {
 	return typeof document === "undefined" ? null : document.documentElement;
 }
 var DENSITY_STORAGE_KEY = "mf_density";
-function storage$4() {
+function storage$5() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -39238,7 +39238,7 @@ function storage$4() {
 }
 function readStored$1() {
 	try {
-		return normalizeDensity(storage$4()?.getItem(DENSITY_STORAGE_KEY));
+		return normalizeDensity(storage$5()?.getItem(DENSITY_STORAGE_KEY));
 	} catch {
 		return DEFAULT_DENSITY;
 	}
@@ -39250,7 +39250,7 @@ function adoptDensity(d) {
 	if (d === current$5) return;
 	current$5 = d;
 	try {
-		storage$4()?.setItem(DENSITY_STORAGE_KEY, d);
+		storage$5()?.setItem(DENSITY_STORAGE_KEY, d);
 	} catch {}
 	for (const l of [...listeners$18]) l();
 }
@@ -39489,7 +39489,7 @@ var REVEAL_EVENT = "mf-reveal-row";
 var LANDED_MS = 3e3;
 function rowById(id) {
 	if (typeof document === "undefined" || !id) return null;
-	return document.getElementById(id);
+	return document.getElementById(id) ?? document.querySelector("[data-setting=\"" + id.replace(/["\\]/g, "\\$&") + "\"]");
 }
 function land(el, focus) {
 	el.scrollIntoView?.({
@@ -39501,6 +39501,15 @@ function land(el, focus) {
 	if (t) clearTimeout(t);
 	el.dataset.uiLanded = String(setTimeout(() => el.classList.remove("is-landed"), LANDED_MS));
 	if (focus) el.querySelector(".ui-row-ctl button:not(:disabled), .ui-row-ctl input:not(:disabled), .ui-row-ctl select, .ui-row-ctl textarea, .ui-row-ctl [tabindex='0']")?.focus({ preventScroll: true });
+}
+function revealRow$1(id, opts = {}) {
+	const el = rowById(id);
+	if (!el) return false;
+	document.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id } }));
+	const go = () => land(el, opts.focus ?? true);
+	if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(go));
+	else go();
+	return true;
 }
 function moreLabel(count) {
 	return count ? `More options · ${count}` : "More options";
@@ -39658,18 +39667,24 @@ var RowContext = (0, import_react.createContext)(null);
 function useRowLabels() {
 	return (0, import_react.useContext)(RowContext);
 }
+var RowExtrasContext = (0, import_react.createContext)(null);
 function rowHelpText(help, dflt) {
 	return [help, dflt === void 0 || dflt === "" ? "" : "Default: " + dflt].filter(Boolean).join(" · ");
 }
-function Row$1({ label, help, default: dflt, chips, id, children, className }) {
+function Row$1({ label, help, default: dflt, chips, id, setting, children, className }) {
 	const auto = (0, import_react.useId)();
 	const labelId = auto + "-label";
 	const helpText = rowHelpText(help, dflt);
 	const helpId = helpText ? auto + "-help" : void 0;
+	const extrasFor = (0, import_react.useContext)(RowExtrasContext);
+	const extras = extrasFor ? extrasFor(setting || id || "", chips) : null;
+	const allChips = extras?.chips.length ? [...chips || [], ...extras.chips] : chips;
+	const ctl = children !== void 0 && children !== null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id,
 		className: "ui-row" + (className ? " " + className : ""),
 		"data-ui-row": "",
+		"data-setting": setting && setting !== id ? setting : void 0,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ui-row-text",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -39678,7 +39693,7 @@ function Row$1({ label, help, default: dflt, chips, id, children, className }) {
 					id: labelId,
 					className: "ui-row-label",
 					children: label
-				}), chips?.length ? chips.map((c, i) => typeof c === "string" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+				}), allChips?.length ? allChips.map((c, i) => typeof c === "string" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
 					outline: true,
 					children: c
 				}, i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -39691,15 +39706,15 @@ function Row$1({ label, help, default: dflt, chips, id, children, className }) {
 				title: helpText,
 				children: helpText
 			}) : null]
-		}), children !== void 0 && children !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		}), ctl || extras?.menu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ui-row-ctl",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowContext.Provider, {
+			children: [ctl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowContext.Provider, {
 				value: {
 					labelId,
 					helpId
 				},
 				children
-			})
+			}) : null, extras?.menu]
 		}) : null]
 	});
 }
@@ -40597,6 +40612,9 @@ function InlineConfirm(props) {
 }
 //#endregion
 //#region src/components/settings/useSettings.tsx
+function refreshSchema() {
+	queryClient.invalidateQueries({ queryKey: ["settings-schema"] });
+}
 var SECRET_MASK = "•••set";
 function settingsStatus(q) {
 	if (q.data !== void 0) return "ready";
@@ -40615,6 +40633,7 @@ function useSettingsModel(open) {
 	const saveField = (0, import_react.useCallback)(async (group, field, value) => {
 		try {
 			putSettingsDoc((await api("/api/settings", { json: { [group]: { [field]: value } } }))?.settings || {});
+			refreshSchema();
 			refreshConfig();
 			if (!flashSaved()) toast("Saved");
 			return true;
@@ -40629,6 +40648,7 @@ function useSettingsModel(open) {
 		if (!groups.length) return true;
 		try {
 			putSettingsDoc((await api("/api/settings", { json: patches }))?.settings || {});
+			refreshSchema();
 			refreshConfig();
 			if (okMsg) toast(okMsg);
 			return true;
@@ -40751,6 +40771,7 @@ function SettingSwitchRow({ group, field, dflt = false, extra, ...row }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 		id: row.id ?? group + "." + field,
 		...row,
+		setting: row.setting ?? group + "." + field,
 		children: [extra, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
 			checked: on,
 			onChange: (v) => void s.saveField(group, field, v)
@@ -40774,6 +40795,7 @@ function SettingNumberRow({ group, field, unit, min = 0, max, step, placeholder,
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		...row,
 		id,
+		setting: row.setting ?? group + "." + field,
 		help: err || row.help,
 		default: err ? void 0 : dflt,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -40812,6 +40834,7 @@ function SettingTextRow({ group, field, placeholder, wide, ...row }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		...row,
 		id: row.id ?? group + "." + field,
+		setting: row.setting ?? group + "." + field,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
 			className: wide ? "set-text set-text-wide" : "set-text",
 			value: v,
@@ -40857,6 +40880,7 @@ function SettingChoiceRow({ group, field, options, dflt = "", ...row }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		...row,
 		id: row.id ?? group + "." + field,
+		setting: row.setting ?? group + "." + field,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChoiceControl, {
 			value,
 			options,
@@ -40893,7 +40917,7 @@ function withItemShown(pref, id, shown) {
 	} };
 }
 var BARS_STORAGE_KEY = "mf_bars";
-function storage$3() {
+function storage$4() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -40902,7 +40926,7 @@ function storage$3() {
 }
 function readStored() {
 	try {
-		const raw = storage$3()?.getItem(BARS_STORAGE_KEY);
+		const raw = storage$4()?.getItem(BARS_STORAGE_KEY);
 		return raw ? normalizeBarsPref(JSON.parse(raw)) : EMPTY_BARS_PREF;
 	} catch {
 		return EMPTY_BARS_PREF;
@@ -40918,7 +40942,7 @@ function adoptBarsPref(pref) {
 	if (samePref(pref, current$4)) return;
 	current$4 = pref;
 	try {
-		storage$3()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
+		storage$4()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
 	} catch {}
 	for (const l of [...listeners$17]) l();
 }
@@ -41187,7 +41211,7 @@ var TEMPLATES_CHANGED = "mf-presets-changed";
 var TEMPLATES_MIRROR_KEY = "mindflock.templates_cache";
 var OLD_PRESETS_STORAGE_KEY = "mindflock.prompt_presets";
 var PRESETS_MIGRATED_KEY = "mf_presets_migrated";
-function storage$2() {
+function storage$3() {
 	try {
 		return typeof localStorage !== "undefined" ? localStorage : null;
 	} catch {
@@ -41213,7 +41237,7 @@ function runInfoFor(name) {
 function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
-function setTemplates(list, kv = storage$2()) {
+function setTemplates(list, kv = storage$3()) {
 	cache$4 = cleanList(list);
 	try {
 		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$4));
@@ -41221,7 +41245,7 @@ function setTemplates(list, kv = storage$2()) {
 	notify$2();
 	return cache$4;
 }
-function templatesNow(kv = storage$2()) {
+function templatesNow(kv = storage$3()) {
 	if (cache$4) return cache$4;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
@@ -41522,7 +41546,7 @@ function planPresetMigration(local, server) {
 		skipped
 	};
 }
-async function migratePresetsOnce(server, kv = storage$2(), post = (t) => api("/api/templates", { json: t })) {
+async function migratePresetsOnce(server, kv = storage$3(), post = (t) => api("/api/templates", { json: t })) {
 	if (!kv) return 0;
 	let done = false;
 	let local = [];
@@ -42984,7 +43008,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "coding",
 		label: "Agents → Sessions running at once",
-		sub: "How many agents run together; the ticket-session limit is set in Incoming work",
+		sub: "How many agents run together; the ticket-session limit has its own row",
 		terms: [
 			"parallel",
 			"concurrency",
@@ -43195,9 +43219,9 @@ var SETTINGS_SEARCH = [
 		anchor: "#workspace-paths"
 	},
 	{
-		key: "workspace",
-		label: "Projects & git → Worktree or clone",
-		sub: "How ticket sessions copy the repo — set in Incoming work",
+		key: "newwork",
+		label: "Tickets, ideas and schedule → Worktree or clone",
+		sub: "How ticket sessions copy the repo",
 		terms: [
 			"worktree mode",
 			"clone",
@@ -43206,7 +43230,7 @@ var SETTINGS_SEARCH = [
 			"how ticket sessions copy the repo",
 			"ticket sessions"
 		],
-		anchor: "#workspace-copy-mode"
+		anchor: "[id=\"engine.mode\"]"
 	},
 	{
 		key: "routes",
@@ -43261,7 +43285,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "ide",
 		label: "Editor → Open IDE when a ticket starts",
-		sub: "Open each new ticket session in your editor — set in Incoming work",
+		sub: "Open each new ticket session in your editor",
 		terms: [
 			"open ide when a ticket starts",
 			"open ide",
@@ -43828,7 +43852,7 @@ var SETTINGS_SEARCH = [
 			"engine enabled",
 			"bare tmux"
 		],
-		anchor: "[data-door=\"incoming\"]"
+		anchor: "[id=\"engine.enabled\"]"
 	},
 	{
 		key: "experimental",
@@ -44149,17 +44173,6 @@ function revealInSettings(selector) {
 		el.scrollIntoView?.({ block: "start" });
 	};
 	setTimeout(look, 0);
-}
-function settingsActions(query) {
-	return searchSettings(query).map((e) => ({
-		label: "Settings → " + e.label,
-		sub: e.sub,
-		hint: "settings",
-		run: () => {
-			openSettings(e.key);
-			if (e.anchor) revealInSettings(e.anchor);
-		}
-	}));
 }
 //#endregion
 //#region src/components/customize/openLayout.ts
@@ -59649,6 +59662,7 @@ function DensityRow() {
 	const d = useDensity();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "appearance-density",
+		setting: "ui.density",
 		label: "Row height",
 		help: "Compact fits more rows on small screens",
 		default: DENSITY_LABELS.comfortable,
@@ -59856,6 +59870,7 @@ function ScrollSpeedRow() {
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "scroll-speed-row",
+		setting: "ui.scroll_speed",
 		label: "Scroll speed on desktop",
 		help: "How far the mouse wheel scrolls a terminal; below 1 a notch is damped",
 		default: "1 line",
@@ -73011,7 +73026,7 @@ var Conversation = class {
 		this.lastAt = 0;
 	}
 };
-var norm = (t) => String(t || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+var norm$1 = (t) => String(t || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 var YES = [
 	"yes",
 	"yeah",
@@ -73037,7 +73052,7 @@ var NO = [
 	"no thanks"
 ];
 function yesNo(text) {
-	const t = stripAddress(norm(text)).replace(/\s+(please|thanks|thank you)$/, "").trim();
+	const t = stripAddress(norm$1(text)).replace(/\s+(please|thanks|thank you)$/, "").trim();
 	if (YES.includes(t)) return true;
 	if (NO.includes(t)) return false;
 	return null;
@@ -73049,7 +73064,7 @@ function addressed$1(text) {
 }
 var stripAddress = (t) => {
 	const r = addressed$1(t);
-	return r === null ? t : norm(r);
+	return r === null ? t : norm$1(r);
 };
 var ENDS$1 = [
 	"that's all",
@@ -73075,7 +73090,7 @@ var ENDS$1 = [
 	"stop listening"
 ];
 function isAssistantEnd(text) {
-	const t = stripAddress(norm(text)).replace(/\s+(mind\s?flock|flock)$/, "").trim();
+	const t = stripAddress(norm$1(text)).replace(/\s+(mind\s?flock|flock)$/, "").trim();
 	return ENDS$1.includes(t);
 }
 var ASSISTANT_IDLE_MS = 6e4;
@@ -80095,14 +80110,14 @@ function normPrefs(v, stored = false) {
 function sayOnSend(byVoice, p = loadVoicePrefs()) {
 	return p.replies === "all" || byVoice && p.replies === "mine";
 }
-function storage$1() {
+function storage$2() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
 		return null;
 	}
 }
-function loadVoicePrefs(kv = storage$1()) {
+function loadVoicePrefs(kv = storage$2()) {
 	let raw = null;
 	try {
 		const s = kv?.getItem(VOICE_PREFS_KEY);
@@ -80113,7 +80128,7 @@ function loadVoicePrefs(kv = storage$1()) {
 	return normPrefs(raw, true);
 }
 var VOICE_PREFS_EVENT = "mindflock:voice-prefs";
-function saveVoicePrefs(p, kv = storage$1(), sync = syncSayAll) {
+function saveVoicePrefs(p, kv = storage$2(), sync = syncSayAll) {
 	const next = normPrefs(p);
 	const flip = sayAllFlip(loadVoicePrefs(kv).replies, next.replies);
 	try {
@@ -84531,6 +84546,8 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	spending: "Spending",
 	localmodel: "Local model",
 	orchestration: "Agent teams",
+	newwork: "Tickets, ideas and schedule",
+	routeschecks: "Routes & checks",
 	workspace: "Workspace",
 	ide: "Editor",
 	cleanup: "Disk cleanup",
@@ -89302,6 +89319,305 @@ function usePastSession() {
 	}, () => current$1, () => null);
 }
 //#endregion
+//#region src/lib/settingsSchema.ts
+var SCOPE_WORDS = {
+	computer: "This computer",
+	browser: "This browser",
+	synced: "All computers"
+};
+var FOLD_WORDS = "More options";
+var SEARCH_LIMIT = 50;
+var SCHEMA_KEY = ["settings-schema"];
+function fetchSettingsSchema(opts = {}) {
+	const q = new URLSearchParams();
+	if (opts.changed) q.set("changed", "1");
+	if (opts.section) q.set("section", opts.section);
+	const qs = q.toString();
+	return api("/api/settings/schema" + (qs ? "?" + qs : ""));
+}
+function defaultStorage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function readBrowserValue(def, kv = defaultStorage()) {
+	let raw = null;
+	try {
+		raw = kv?.getItem(def.storage_key) ?? null;
+	} catch {
+		raw = null;
+	}
+	if (raw === null) return def.default;
+	if (def.storage_format === "text") return raw;
+	if (def.storage_format === "flag") return raw === "1";
+	let parsed;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return def.default;
+	}
+	if (def.storage_field) {
+		if (!parsed || typeof parsed !== "object") return def.default;
+		const v = parsed[def.storage_field];
+		return v === void 0 ? def.default : v;
+	}
+	return parsed;
+}
+function same$1(a, b) {
+	return JSON.stringify(a) === JSON.stringify(b);
+}
+function withBrowserValues(schema, kv = defaultStorage()) {
+	let extra = 0;
+	const settings = schema.settings.map((d) => {
+		if (d.storage !== "localStorage") return d;
+		const value = readBrowserValue(d, kv);
+		const changed = !same$1(value, d.default);
+		if (changed) extra++;
+		return {
+			...d,
+			value,
+			changed
+		};
+	});
+	return {
+		...schema,
+		settings,
+		changed: schema.changed + extra
+	};
+}
+function sectionOf(schema, def) {
+	return schema.sections.find((s) => s.id === def.section);
+}
+function scopeChip(schema, def, always = false) {
+	const norm = sectionOf(schema, def)?.norm;
+	if (!always && norm === def.scope) return null;
+	return SCOPE_WORDS[def.scope];
+}
+function whereLine(schema, def) {
+	const parts = [sectionOf(schema, def)?.label ?? def.section];
+	if (def.card && def.card !== parts[0]) parts.push(def.card);
+	if (def.fold) parts.push(FOLD_WORDS);
+	return parts.join(" · ");
+}
+function changedSettings(schema) {
+	return schema.settings.filter((d) => d.changed === true);
+}
+//#endregion
+//#region src/lib/settingsSearch.ts
+var TRIES = 50;
+var GAP_MS = 40;
+var DRILL_EVENT = "mf-settings-drill";
+var CARD_DRILLS = { "notifications|Your phone": "phone" };
+var SECTION_HOME = { projects: "projects-git" };
+function openTarget(open) {
+	return SECTION_HOME[open] || open;
+}
+function landOnRow(id, opts = {}) {
+	if (typeof document === "undefined" || !id) return;
+	let tries = 0;
+	const look = () => {
+		opts.prepare?.();
+		if (revealRow$1(id, opts)) return;
+		if (++tries < TRIES) setTimeout(look, GAP_MS);
+	};
+	setTimeout(look, 0);
+}
+function drillOf(section, card) {
+	return card ? CARD_DRILLS[section + "|" + card] || "" : "";
+}
+function openDrill(drill, row) {
+	if (drill || row) document.dispatchEvent(new CustomEvent(DRILL_EVENT, { detail: {
+		drill: drill || void 0,
+		row
+	} }));
+}
+function openSettingRow(section, id, opts = {}) {
+	openSettings(openTarget(section));
+	const drill = drillOf(section, opts.card);
+	landOnRow(id, {
+		focus: opts.focus,
+		prepare: () => openDrill(drill, id)
+	});
+}
+var TIER = {
+	section: 0,
+	label: 10,
+	help: 20,
+	alias: 30,
+	loose: 40
+};
+var ARROW = " → ";
+var norm = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
+function matchQuality(text, q) {
+	const t = norm(text);
+	if (!q || !t) return -1;
+	if (t === q) return 0;
+	if ((" " + t.replace(/[^a-z0-9%]+/g, " ")).includes(" " + q.replace(/[^a-z0-9%]+/g, " ").trim())) return 1;
+	if (q.length >= 3 && t.includes(q)) return 2;
+	return -1;
+}
+function best(texts, q) {
+	let b = -1;
+	for (const t of texts) {
+		const m = matchQuality(t, q);
+		if (m >= 0 && (b < 0 || m < b)) b = m;
+	}
+	return b;
+}
+function markOf(title, q) {
+	const at = title.toLowerCase().indexOf(q);
+	return at >= 0 ? [at, at + q.length] : null;
+}
+function aliasWords(d) {
+	const field = d.id.slice(d.id.lastIndexOf(".") + 1);
+	return [
+		...d.aliases,
+		d.id,
+		field.replace(/_/g, " ")
+	];
+}
+function settingHit(schema, d, q) {
+	const label = matchQuality(d.label, q);
+	const help = q.length >= 3 ? matchQuality(d.help, q) : -1;
+	const alias = best(aliasWords(d), q);
+	const score = label >= 0 ? TIER.label + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : -1;
+	if (score < 0) return null;
+	const chips = [];
+	const scope = scopeChip(schema, d, true);
+	if (scope) chips.push(scope);
+	if (d.set_by_env) chips.push("Set by environment");
+	return {
+		key: "setting:" + d.id,
+		kind: "setting",
+		title: d.label,
+		path: (schema.sections.find((x) => x.id === d.section)?.label || d.section) + ARROW + d.label,
+		sub: whereLine(schema, d),
+		open: d.section,
+		row: d.id,
+		card: d.card,
+		chips,
+		score,
+		mark: markOf(d.label, q)
+	};
+}
+var isScreenEntry = (e) => !e.label.includes(ARROW);
+function placeHit(e, q) {
+	const title = isScreenEntry(e) ? e.label : e.label.slice(e.label.indexOf(ARROW) + 3);
+	const label = matchQuality(title, q);
+	const help = q.length >= 3 ? matchQuality(e.sub, q) : -1;
+	const alias = best(e.terms, q);
+	const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose : -1;
+	const tierOfLabel = isScreenEntry(e) ? TIER.section : TIER.label;
+	const score = label >= 0 ? tierOfLabel + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : loose;
+	if (score < 0) return null;
+	const reg = e.anchor ? /^\[id="([\w.-]+)"\]$/.exec(e.anchor)?.[1] : void 0;
+	const rowId = reg || (e.anchor && /^#[\w-]+$/.test(e.anchor) ? e.anchor.slice(1) : void 0);
+	return {
+		key: reg ? "setting:" + reg : "place:" + e.label,
+		kind: "place",
+		title,
+		path: e.label,
+		sub: e.sub,
+		open: e.key,
+		row: rowId,
+		anchor: rowId ? void 0 : e.anchor,
+		chips: [],
+		score,
+		mark: markOf(title, q)
+	};
+}
+function searchIndex(query, schema, opts = {}) {
+	const q = norm(query);
+	if (q.length < 2) return {
+		hits: [],
+		total: 0
+	};
+	const sections = opts.sections ?? (schema?.sections || []).filter((s) => !SECTION_HOME[s.id]);
+	const order = [];
+	let i = 0;
+	for (const s of sections) {
+		const m = matchQuality(s.label, q);
+		if (m >= 0) order.push({
+			hit: {
+				key: "section:" + s.id,
+				kind: "section",
+				title: s.label,
+				path: s.label,
+				sub: "Section",
+				open: s.id,
+				chips: [],
+				score: TIER.section + m,
+				mark: markOf(s.label, q)
+			},
+			rank: 0,
+			i: i++
+		});
+	}
+	for (const e of SETTINGS_SEARCH) {
+		const h = placeHit(e, q);
+		if (h && !(isScreenEntry(e) && sections.some((s) => norm(s.label) === norm(e.label)))) order.push({
+			hit: h,
+			rank: 1,
+			i: i++
+		});
+	}
+	if (schema) for (const d of schema.settings) {
+		const h = settingHit(schema, d, q);
+		if (h) order.push({
+			hit: h,
+			rank: 2,
+			i: i++
+		});
+	}
+	order.sort((a, b) => a.hit.score - b.hit.score || a.rank - b.rank || a.i - b.i);
+	const byKey = /* @__PURE__ */ new Map();
+	const bySetting = new Map(order.filter((o) => o.hit.kind === "setting").map((o) => [o.hit.key, o.hit]));
+	const hits = [];
+	for (const { hit } of order) {
+		if (byKey.has(hit.key)) continue;
+		const reg = hit.kind === "place" ? bySetting.get(hit.key) : void 0;
+		const merged = reg ? {
+			...hit,
+			chips: reg.chips,
+			card: reg.card,
+			open: hit.open
+		} : hit;
+		byKey.set(hit.key, merged);
+		hits.push(merged);
+	}
+	return {
+		hits: hits.slice(0, opts.limit ?? 50),
+		total: hits.length
+	};
+}
+function landOnHit(hit) {
+	if (hit.kind === "setting" && hit.row) return openSettingRow(hit.open, hit.row, { card: hit.card });
+	openSettings(openTarget(hit.open));
+	if (hit.row) landOnRow(hit.row, { prepare: hit.card ? () => openDrill(drillOf(hit.open, hit.card)) : void 0 });
+	else if (hit.anchor) revealInSettings(hit.anchor);
+	else if (typeof document !== "undefined") document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
+}
+function useSettingsIndexSchema(enabled) {
+	return useQuery({
+		queryKey: SCHEMA_KEY,
+		queryFn: async () => withBrowserValues(await fetchSettingsSchema()),
+		staleTime: 6e4,
+		enabled,
+		retry: false
+	}).data;
+}
+function settingsIndexActions(query, schema) {
+	return searchIndex(query, schema, { limit: 5 }).hits.map((h) => ({
+		label: "Settings → " + h.path,
+		sub: h.kind === "section" ? "Section" : [h.sub, ...h.chips].filter(Boolean).join(" · "),
+		hint: "settings",
+		strong: h.score < TIER.help,
+		run: () => landOnHit(h)
+	}));
+}
+//#endregion
 //#region src/components/ui/StateChip.tsx
 function stateChipClass(tone, size = "sm") {
 	return "mf-chip mf-chip-" + size + (tone ? " " + toneClass(tone) : "");
@@ -89491,7 +89807,7 @@ function ChipPicker(props) {
 }
 //#endregion
 //#region src/components/routes/RoutePicker.tsx
-var JUST_THE_AGENT = "none";
+var JUST_THE_AGENT$1 = "none";
 var JUST_THE_AGENT_LABEL = "Just the agent";
 var MAX_CHIPS = 9;
 function starredRoutes(plans) {
@@ -89507,11 +89823,11 @@ function routePickerItems(plans, kinds, why) {
 	const off = (id) => why ? why(id) || void 0 : void 0;
 	return {
 		chips: [{
-			id: JUST_THE_AGENT,
+			id: JUST_THE_AGENT$1,
 			label: JUST_THE_AGENT_LABEL,
 			digit: 0,
 			detail: "Nothing runs after the agent",
-			disabled: off(JUST_THE_AGENT)
+			disabled: off(JUST_THE_AGENT$1)
 		}, ...starred.map((p, i) => ({
 			id: p.id,
 			label: p.name,
@@ -89531,7 +89847,7 @@ function routePickerItems(plans, kinds, why) {
 	};
 }
 function routePreview(value, plans, kinds) {
-	if (!value || value === JUST_THE_AGENT) return {
+	if (!value || value === JUST_THE_AGENT$1) return {
 		glyphs: [{
 			glyph: "stop-agent",
 			title: "The agent works"
@@ -89903,7 +90219,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 	const [data, setData] = (0, import_react.useState)(null);
 	const [selected, setSelected] = (0, import_react.useState)(1);
 	const [picked, setPicked] = (0, import_react.useState)(null);
-	const [route, setRoute] = (0, import_react.useState)(JUST_THE_AGENT);
+	const [route, setRoute] = (0, import_react.useState)(JUST_THE_AGENT$1);
 	const [schedule, setSchedule] = (0, import_react.useState)(DEFAULT_SCHEDULE);
 	const [confirm, setConfirm] = (0, import_react.useState)(null);
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -89939,7 +90255,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 		place,
 		debounceMs
 	]);
-	const routeName = (0, import_react.useMemo)(() => route === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name, [route, plans.data]);
+	const routeName = (0, import_react.useMemo)(() => route === JUST_THE_AGENT$1 ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name, [route, plans.data]);
 	const rows = (0, import_react.useMemo)(() => destRows(data, {
 		picked,
 		routeName,
@@ -89996,7 +90312,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 				start_anyway: startAnyway || void 0
 			} });
 			const title = r.item?.target || r.result?.title || "";
-			if (title && route !== JUST_THE_AGENT) try {
+			if (title && route !== JUST_THE_AGENT$1) try {
 				await api("/api/flights/start", { json: {
 					title,
 					plan_id: route
@@ -91920,6 +92236,7 @@ function TopBox({ host }) {
 			toast("Couldn't send it: " + err.message);
 		}
 	}, []);
+	const settingsSchema = useSettingsIndexSchema(open && text.trim().length >= 2);
 	const sections = (0, import_react.useMemo)(() => {
 		const out = [];
 		const q = text.trim();
@@ -91984,7 +92301,8 @@ function TopBox({ host }) {
 		const hit = mode === "name" ? exactName(text, sessions) : null;
 		let lead = null;
 		const ranked = rankActions(actions, q).filter((a) => !a.label.startsWith("Focus: "));
-		const settingRows = (q.length >= 2 ? settingsActions(q).slice(0, SETTINGS_MAX) : []).map((a, i) => ({
+		const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
+		const settingRows = settings.map((a, i) => ({
 			...fromAction(a, "setting", i),
 			label: settingsRowLabel(a.label.replace(/^Settings → /, "")),
 			icon: "gear",
@@ -91992,7 +92310,7 @@ function TopBox({ host }) {
 		}));
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
 		if (!hit && (guest || looksLikeFind(text))) {
-			const strongSetting = searchSettings(q, 1).find((e) => {
+			const strongSetting = settings[0]?.strong || searchSettings(q, 1).find((e) => {
 				const s = settingsMatchScore(e, q.toLowerCase());
 				return s >= 0 && s <= 4;
 			});
@@ -92129,7 +92447,8 @@ function TopBox({ host }) {
 		plans.data,
 		searched,
 		searching,
-		findText
+		findText,
+		settingsSchema
 	]);
 	const rows = (0, import_react.useMemo)(() => sections.flatMap((s) => s.rows), [sections]);
 	(0, import_react.useEffect)(() => {
@@ -97853,7 +98172,7 @@ function agentRowFor(rows, provider) {
 	const prov = (c) => c.provider;
 	return want && rows.find((c) => prov(c) === want) || (!want ? rows.find((c) => c.default) : null) || null;
 }
-function AgentCard({ provider, here, gotoScreen, onChanged, tourNext = false }) {
+function AgentCard$1({ provider, here, gotoScreen, onChanged, tourNext = false }) {
 	const [row, setRow] = (0, import_react.useState)(void 0);
 	const [failed, setFailed] = (0, import_react.useState)(false);
 	const [result, setResult] = (0, import_react.useState)();
@@ -97968,7 +98287,7 @@ function AgentCardError({ provider, tourNext = false, onRetry, onSignedIn }) {
 }
 //#endregion
 //#region src/lib/firstRunHandoff.ts
-var NONE$1 = {
+var NONE$2 = {
 	step: null,
 	agent: "",
 	skipped: false
@@ -97980,7 +98299,7 @@ var KEYS = [
 ];
 function readFirstRunHandoff(search) {
 	const p = new URLSearchParams(search);
-	if (!KEYS.some((k) => p.has(k))) return NONE$1;
+	if (!KEYS.some((k) => p.has(k))) return NONE$2;
 	const agent = p.get("fr_agent") ?? "";
 	return {
 		step: p.has("fr_step") ? clampStep(p.get("fr_step")) : null,
@@ -97992,7 +98311,7 @@ var taken = null;
 function takeFirstRunHandoff(loc = window.location, hist = window.history) {
 	if (taken) return taken;
 	taken = readFirstRunHandoff(loc.search);
-	if (taken !== NONE$1) {
+	if (taken !== NONE$2) {
 		const p = new URLSearchParams(loc.search);
 		for (const k of KEYS) p.delete(k);
 		const q = p.toString();
@@ -98677,48 +98996,6 @@ function ApiKeyForm({ provider, onCancel }) {
 	});
 }
 //#endregion
-//#region src/components/settings/screens/SetInIntake.tsx
-function openIntakeAt(tab, selector) {
-	useUi.getState().openDialogFor("intake", tab);
-	if (!selector || typeof document === "undefined") return;
-	let tries = 0;
-	const look = () => {
-		const el = document.querySelector("#intake-panel " + selector);
-		if (!el) {
-			if (++tries < 30) setTimeout(look, 35);
-			return;
-		}
-		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
-		el.scrollIntoView?.({ block: "center" });
-	};
-	setTimeout(look, 0);
-}
-function SetInIntake({ id, label, hint, tab = "autostart", selector }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-in-intake",
-		id,
-		"data-moved-to": "intake",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-label",
-			children: label
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "set-hint",
-			children: [
-				hint,
-				" ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike",
-					"data-open-intake": tab,
-					title: "Ticket settings live in Incoming work, next to the auto-start switches",
-					onClick: () => openIntakeAt(tab, selector),
-					children: "Set in Incoming work ›"
-				})
-			]
-		})]
-	});
-}
-//#endregion
 //#region src/components/settings/screens/CodingCli.tsx
 var FLAG_EXAMPLES = {
 	claude: "e.g. --model opus",
@@ -98945,7 +99222,7 @@ function DefaultAgent({ gotoScreen }) {
 				className: "set-agent-card coding-agent-status",
 				id: "coding-agent-status",
 				"data-focus": focus === selected ? "default" : "other",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard$1, {
 					provider: focus,
 					here: "coding",
 					gotoScreen
@@ -99020,9 +99297,9 @@ function HowSessionsStart({ gotoScreen }) {
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						size: "sm",
 						variant: "quiet",
-						"data-open-intake": "autostart",
-						onClick: () => openIntakeAt("autostart", "#ik-max-sessions-row"),
-						children: "Edit in Incoming ›"
+						"data-goto-screen": "new-work",
+						onClick: () => openSettingRow("new-work", "engine.max_sessions"),
+						children: "Ticket sessions ›"
 					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
@@ -99120,6 +99397,7 @@ function AgentFlagsField({ provider, skip = "" }) {
 	const id = "flags-" + provider;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id,
+		setting: "coding_cli.default_launch_args",
 		className: "set-agent-flags",
 		label: "Extra flags",
 		help: skipsPermissions$1(flags, skip ? [skip] : []) ? SKIP_PERMISSIONS_LABEL + ": " + SKIP_PERMISSIONS_TIP.charAt(0).toLowerCase() + SKIP_PERMISSIONS_TIP.slice(1) : "Added every time " + agentName(provider) + " starts",
@@ -99854,7 +100132,7 @@ function blocksOf(keys, parentOf) {
 	}
 	return blocks;
 }
-var same$1 = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
+var same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
 function fleetOrder(keys, parentOf, place) {
 	const ranked = [...blocksOf(keys, parentOf).values()].map((members, i) => {
 		let rank = Infinity;
@@ -99879,7 +100157,7 @@ function fleetOrder(keys, parentOf, place) {
 	});
 	ranked.sort((a, b) => a.rank - b.rank || (a.since === b.since ? 0 : a.since < b.since ? -1 : 1) || a.i - b.i);
 	const out = ranked.flatMap((b) => b.members);
-	return same$1(out, keys) ? keys : out;
+	return same(out, keys) ? keys : out;
 }
 var collator = new Intl.Collator(void 0, {
 	numeric: true,
@@ -99895,7 +100173,7 @@ function namedOrder(keys, parentOf, nameOf, projectOf) {
 	const cmp = (a, b) => a === b ? 0 : !a ? 1 : !b ? -1 : collator.compare(a, b);
 	blocks.sort((a, b) => (projectOf ? cmp(a.project, b.project) : 0) || cmp(a.name, b.name) || a.i - b.i);
 	const out = blocks.flatMap((b) => b.members);
-	return same$1(out, keys) ? keys : out;
+	return same(out, keys) ? keys : out;
 }
 var FLEET_SETTLE_MS = 300;
 var samePlace = (a, b) => !!a && !!b && a.rank === b.rank && a.since === b.since;
@@ -100002,7 +100280,7 @@ function useFleetOrder(opts) {
 		const t = setTimeout(() => wake((n) => n + 1), Math.max(0, at - Date.now()) + 25);
 		return () => clearTimeout(t);
 	}, [at]);
-	if (!same$1(last.current, step.keys)) last.current = step.keys;
+	if (!same(last.current, step.keys)) last.current = step.keys;
 	return {
 		keys: last.current,
 		applied: step.state.applied
@@ -102297,7 +102575,7 @@ async function routeMany(a, n, planId, name) {
 	refreshFlights();
 	refreshInstances();
 	const k = a.apply.length - failed.length;
-	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
+	let text = doneLine(planId === JUST_THE_AGENT$1 ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
 	if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
 	toast(text, {
 		duration: UNDO_MS$3,
@@ -102478,11 +102756,11 @@ function RouteMenu({ a, n, anchor, onClose }) {
 	const starred = starredRoutes(plans);
 	const entries = [
 		{
-			id: "route." + JUST_THE_AGENT,
+			id: "route." + JUST_THE_AGENT$1,
 			label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(),
 			icon: "stop-agent",
 			shortcut: "0",
-			onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL)
+			onSelect: () => void routeMany(a, n, JUST_THE_AGENT$1, JUST_THE_AGENT_LABEL)
 		},
 		...starred.map((p, i) => ({
 			id: "route." + p.id,
@@ -104774,7 +105052,7 @@ function chainColor(session) {
 	for (const c of session) h = h * 31 + c.charCodeAt(0) >>> 0;
 	return `hsl(${CHAIN_HUES[h % CHAIN_HUES.length]} 70% 60%)`;
 }
-var NONE = { op: "none" };
+var NONE$1 = { op: "none" };
 var isHead = (n) => n.id === HEAD_ID;
 var firstNodeOf = (c) => c.nodes.find((n) => !isBranchRow(n.node)) || null;
 var stopsOnlyChain = (c) => c.head.kind !== "session";
@@ -104805,12 +105083,12 @@ function parallelOk(c, next, kinds) {
 	return last.index !== void 0 && last.index + 1 >= (c.insertFrom ?? 0);
 }
 function wireIntent(src, dst, ctx = {}) {
-	if ("sky" in src) return NONE;
+	if ("sky" in src) return NONE$1;
 	const A = src.chain;
 	const X = src.node;
 	if (src.side === "in") {
-		if (!("sky" in dst) || isHead(X) || !isStopish$1(X.node) || !X.node.editable) return NONE;
-		if (stopsOnlyChain(A) && X.id === firstNodeOf(A)?.id) return NONE;
+		if (!("sky" in dst) || isHead(X) || !isStopish$1(X.node) || !X.node.editable) return NONE$1;
+		if (stopsOnlyChain(A) && X.id === firstNodeOf(A)?.id) return NONE$1;
 		return {
 			op: "split",
 			chain: A.key,
@@ -104818,9 +105096,9 @@ function wireIntent(src, dst, ctx = {}) {
 			at: dst.sky
 		};
 	}
-	if (!X.outPort) return NONE;
+	if (!X.outPort) return NONE$1;
 	if (isHead(X)) {
-		if (A.head.kind !== "session") return NONE;
+		if (A.head.kind !== "session") return NONE$1;
 		if ("sky" in dst) return {
 			op: "palette",
 			chain: A.key,
@@ -104828,14 +105106,14 @@ function wireIntent(src, dst, ctx = {}) {
 			at: dst.sky
 		};
 		const B = dst.chain;
-		if (B.key === A.key || !stopsOnlyChain(B) || !isChainStart(B, dst.node) || !A.head.session) return NONE;
+		if (B.key === A.key || !stopsOnlyChain(B) || !isChainStart(B, dst.node) || !A.head.session) return NONE$1;
 		return {
 			op: "attach",
 			session: A.head.session,
 			chain: B.key
 		};
 	}
-	if (!canFollow(X.node, insertFromOf(A))) return NONE;
+	if (!canFollow(X.node, insertFromOf(A))) return NONE$1;
 	const N = nextOf(A, X);
 	const Xa = groupLast(A, X).node;
 	if ("sky" in dst) {
@@ -104856,10 +105134,10 @@ function wireIntent(src, dst, ctx = {}) {
 	const B = dst.chain;
 	const Y = dst.node;
 	if (B.key === A.key && ctx.shift) {
-		if (isHead(Y) || isBranchRow(Y.node) || Y.node.kind !== "stop" || !Y.node.step || !Y.node.editable) return NONE;
-		if (!parallelOk(A, N, ctx.kinds) || Y.id === N.id || Y.id === X.id) return NONE;
-		if (Y.node.parallel && Y.node.parallel.id === N.node.parallel?.id) return NONE;
-		if (!isParallelSafe(Y.node.step.kind, ctx.kinds)) return NONE;
+		if (isHead(Y) || isBranchRow(Y.node) || Y.node.kind !== "stop" || !Y.node.step || !Y.node.editable) return NONE$1;
+		if (!parallelOk(A, N, ctx.kinds) || Y.id === N.id || Y.id === X.id) return NONE$1;
+		if (Y.node.parallel && Y.node.parallel.id === N.node.parallel?.id) return NONE$1;
+		if (!isParallelSafe(Y.node.step.kind, ctx.kinds)) return NONE$1;
 		return {
 			op: "parallel",
 			chain: A.key,
@@ -104869,7 +105147,7 @@ function wireIntent(src, dst, ctx = {}) {
 		};
 	}
 	if (B.key === A.key && isHead(Y)) {
-		if (A.head.kind !== "session" || !A.headNode || !loopable(X.node)) return NONE;
+		if (A.head.kind !== "session" || !A.headNode || !loopable(X.node)) return NONE$1;
 		return {
 			op: "loop",
 			chain: A.key,
@@ -104879,11 +105157,11 @@ function wireIntent(src, dst, ctx = {}) {
 		};
 	}
 	if (B.key === A.key) {
-		if (isHead(Y) || Y.node.index === void 0 || X.node.index === void 0 || isBranchRow(Y.node)) return NONE;
+		if (isHead(Y) || Y.node.index === void 0 || X.node.index === void 0 || isBranchRow(Y.node)) return NONE$1;
 		if (Y.node.index > X.node.index) {
-			if (Y.node.kind !== "stop" || !Y.node.editable) return NONE;
-			if (Y.node.parallel && Y.node.parallel.id === X.node.parallel?.id) return NONE;
-			if (Y.node.index === loopSlotAfter(Xa)) return NONE;
+			if (Y.node.kind !== "stop" || !Y.node.editable) return NONE$1;
+			if (Y.node.parallel && Y.node.parallel.id === X.node.parallel?.id) return NONE$1;
+			if (Y.node.index === loopSlotAfter(Xa)) return NONE$1;
 			return {
 				op: "move",
 				chain: A.key,
@@ -104891,7 +105169,7 @@ function wireIntent(src, dst, ctx = {}) {
 				after: Xa
 			};
 		}
-		if (!loopable(X.node) || !loopable(Y.node)) return NONE;
+		if (!loopable(X.node) || !loopable(Y.node)) return NONE$1;
 		return {
 			op: "loop",
 			chain: A.key,
@@ -104899,9 +105177,9 @@ function wireIntent(src, dst, ctx = {}) {
 			to: Y.node
 		};
 	}
-	if (!stopsOnlyChain(B) || !isChainStart(B, Y)) return NONE;
+	if (!stopsOnlyChain(B) || !isChainStart(B, Y)) return NONE$1;
 	if (!!ctx.shift || B.head.kind === "trigger") {
-		if (A.head.kind !== "session" || !B.flightId) return NONE;
+		if (A.head.kind !== "session" || !B.flightId) return NONE$1;
 		return {
 			op: "handoff",
 			chain: A.key,
@@ -104909,7 +105187,7 @@ function wireIntent(src, dst, ctx = {}) {
 			target: "flight:" + B.flightId
 		};
 	}
-	if (isHead(Y)) return NONE;
+	if (isHead(Y)) return NONE$1;
 	return {
 		op: "merge",
 		chain: A.key,
@@ -111949,7 +112227,7 @@ function SetupChecklist$1() {
 								agentName(defaultAgent || "claude"),
 								" first (①)."
 							]
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard$1, {
 							provider: defaultAgent,
 							gotoScreen: (n) => go("settings", n),
 							onChanged: () => void refreshSetup(true),
@@ -118802,7 +119080,7 @@ function ThreadTab({ title, active }) {
 		title
 	});
 	const chips = composeChips(title, parent, children.map((c) => c.title), nameOf);
-	const chip = chipFor(chips, toKey);
+	const chip = chipFor$1(chips, toKey);
 	const plan = sendPlan(chip.titles, actOf);
 	const seq = target?.seq ?? 0;
 	(0, import_react.useEffect)(() => {
@@ -129881,7 +130159,7 @@ function BirdIcon({ color }) {
 		"aria-hidden": "true"
 	});
 }
-function subLine(M, S) {
+function subLine$1(M, S) {
 	const bk = S.blocked[S.blocked.length - 1];
 	const name = S.status === "blocked" && bk ? bk.f ? dispName(M, bk.f) : bk.path : S.file ? dispName(M, S.file) : "";
 	return helperLine(S.status, name);
@@ -131444,7 +131722,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "st " + S.status,
-							children: subLine(M, S)
+							children: subLine$1(M, S)
 						}),
 						(helperWhere(M, S) || S.edits.size > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "wh",
@@ -136644,19 +136922,19 @@ function defaultOptions() {
 		device: ""
 	};
 }
-function readMoreOpen(kv = storage()) {
+function readMoreOpen(kv = storage$1()) {
 	try {
 		return kv?.getItem(MORE_KEY) === "1";
 	} catch {
 		return false;
 	}
 }
-function writeMoreOpen(open, kv = storage()) {
+function writeMoreOpen(open, kv = storage$1()) {
 	try {
 		kv?.setItem(MORE_KEY, open ? "1" : "0");
 	} catch {}
 }
-function storage() {
+function storage$1() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -137924,17 +138202,18 @@ var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build versio
 var ROUTE_SAYS = "The steps after the agent is done: tests, a review, a PR";
 function routeName(id, plans) {
 	const r = String(id || "").trim();
-	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
+	if (!r || r === JUST_THE_AGENT$1) return JUST_THE_AGENT_LABEL;
 	return (plans ?? []).find((p) => p.id === r)?.name || r;
 }
 function defaultRouteFor(configured, plans) {
 	const r = String(configured || "").trim();
-	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT;
-	if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT;
+	if (!r || r === JUST_THE_AGENT$1) return JUST_THE_AGENT$1;
+	if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT$1;
 	return r;
 }
-function routeWhose(defaultId, plans) {
-	if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
+function routeWhose(defaultId, plans, project = "") {
+	if (project) return routeName(defaultId || JUST_THE_AGENT$1, plans) + " is " + project + "'s default";
+	if (!defaultId || defaultId === JUST_THE_AGENT$1) return "Just the agent: no default route set";
 	return routeName(defaultId, plans) + " is your default for new sessions";
 }
 var OUT_WORDS = {
@@ -137956,7 +138235,7 @@ function waitsForYou(s) {
 }
 function startNote(id, plans, o = {}) {
 	const r = String(id || "").trim();
-	if (!r || r === JUST_THE_AGENT) return "";
+	if (!r || r === JUST_THE_AGENT$1) return "";
 	const plan = (plans ?? []).find((p) => p.id === r);
 	if (!plan) return "";
 	if (plan.lane && o.askFirst) return "";
@@ -147014,7 +147293,7 @@ function useOpenRequests(title, open) {
 	}, [title, open]);
 }
 function currentId(current, plans) {
-	if (!current) return JUST_THE_AGENT;
+	if (!current) return JUST_THE_AGENT$1;
 	if (current.id) return current.id;
 	return (plans ?? []).find((x) => x.name === current.name)?.id || "current:" + current.name;
 }
@@ -147027,15 +147306,15 @@ function switchEntries(p, pick, openMore) {
 		return {
 			id: "route-" + id,
 			label,
-			icon: id === JUST_THE_AGENT ? "stop-agent" : "route",
+			icon: id === JUST_THE_AGENT$1 ? "stop-agent" : "route",
 			checked: on ? true : void 0,
-			detail: on ? id === JUST_THE_AGENT ? "now" : now : detail,
+			detail: on ? id === JUST_THE_AGENT$1 ? "now" : now : detail,
 			shortcut: digit !== void 0 && !on ? String(digit) : void 0,
 			onSelect: on ? void 0 : () => pick(id)
 		};
 	};
-	const out = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? void 0 : c.detail, c.digit));
-	if (cur !== JUST_THE_AGENT && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, void 0));
+	const out = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT$1 ? void 0 : c.detail, c.digit));
+	if (cur !== JUST_THE_AGENT$1 && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, void 0));
 	const rest = more.filter((m) => m.id !== cur);
 	if (rest.length) out.push({
 		id: "route-more",
@@ -147074,7 +147353,7 @@ function SwitchMenu(props) {
 		onClose();
 		if (props.onPick) return props.onPick(id, startAt);
 		const lane = laneOfRoute(id);
-		const to = id === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : names.get(id) || (lane ? ROUTE_LABEL[lane] : id);
+		const to = id === JUST_THE_AGENT$1 ? JUST_THE_AGENT_LABEL : names.get(id) || (lane ? ROUTE_LABEL[lane] : id);
 		switchRoute(title, id, {
 			startAt,
 			to,
@@ -147134,7 +147413,7 @@ function SwitchMenu(props) {
 		head: {
 			icon: "route",
 			title: current ? "Switch route" : "Put it on a route",
-			sub: switchHint(doneStops(current?.line || null), !!current && current.id !== JUST_THE_AGENT)
+			sub: switchHint(doneStops(current?.line || null), !!current && current.id !== JUST_THE_AGENT$1)
 		},
 		entries,
 		anchor,
@@ -155925,7 +156204,7 @@ function IncomingPage() {
 	});
 }
 function sourcePatchOf(id) {
-	if (id === JUST_THE_AGENT) return {
+	if (id === JUST_THE_AGENT$1) return {
 		depth: "",
 		plan: ""
 	};
@@ -156021,7 +156300,7 @@ function ticketStartEntries(o) {
 			kind: "group",
 			label: "This ticket only. New stories still take " + o.sourceWords + "."
 		},
-		...routeEntries(o.plans, o.kinds, o.sourceRoute, (id) => o.start(id === JUST_THE_AGENT ? { depth: "off" } : { plan: id })),
+		...routeEntries(o.plans, o.kinds, o.sourceRoute, (id) => o.start(id === JUST_THE_AGENT$1 ? { depth: "off" } : { plan: id })),
 		{ kind: "group" },
 		{
 			id: "idea",
@@ -158315,6 +158594,7 @@ function useSchedule(target) {
 		onPause: (name, paused) => void flag(name, { paused }, paused ? `Paused “${name}” — it starts nothing until you resume it` : `Resumed “${name}”`),
 		onSkip: (name, until) => void flag(name, { skip_until: until }, until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`),
 		onUsageSkip: (name, pct) => void flag(name, { usage_skip: pct }, usageSkipSaid(name, pct)),
+		usageSkipDefault: config?.schedule_usage_skip,
 		runs,
 		jobUsage,
 		running,
@@ -158562,13 +158842,14 @@ function timerMenu(t, info, acts, now = /* @__PURE__ */ new Date()) {
 	const usageSkip = Number(t.schedule?.usage_skip) || 0;
 	if (acts.onUsageSkip && !info.once_done) {
 		const set = acts.onUsageSkip;
+		const dflt = acts.usageSkipDefault || USAGE_SKIP_DEFAULT;
 		out.push({
 			id: "usage-skip",
-			label: "Skip when usage is over " + (usageSkip || USAGE_SKIP_DEFAULT) + "%",
+			label: "Skip when usage is over " + (usageSkip || dflt) + "%",
 			checked: usageSkip > 0,
 			sub: usageSkip > 0 ? "A scheduled run waits for the next time when its account is that full" : void 0,
 			disabled: acts.busy ? "saving…" : void 0,
-			onSelect: () => set(usageSkip > 0 ? 0 : USAGE_SKIP_DEFAULT)
+			onSelect: () => set(usageSkip > 0 ? 0 : dflt)
 		});
 	}
 	if (acts.onEdit) out.push({
@@ -158864,6 +159145,7 @@ function ScheduledTabView(p) {
 			onSkip: (until) => p.onSkipPlan?.(e.f, until),
 			onPause: (v) => p.onPausePlan?.(e.f, v),
 			onUsageSkip: p.onUsageSkipPlan ? (pct) => p.onUsageSkipPlan?.(e.f, pct) : void 0,
+			usageSkipDefault: p.usageSkipDefault,
 			onDelete: builtin ? null : () => p.onAskDeletePlan?.(e.f),
 			busy: p.planFlagging === e.f.id
 		} : {
@@ -158874,6 +159156,7 @@ function ScheduledTabView(p) {
 			onSkip: (until) => p.onSkip?.(t.name, until),
 			onPause: (v) => p.onPause?.(t.name, v),
 			onUsageSkip: p.onUsageSkip ? (pct) => p.onUsageSkip?.(t.name, pct) : void 0,
+			usageSkipDefault: p.usageSkipDefault,
 			onEdit: () => p.dispatch({
 				t: "edit",
 				name: t.name
@@ -168940,6 +169223,49 @@ function sentinel(kind, ref = "") {
 	return windowKey(kind, ref);
 }
 //#endregion
+//#region src/lib/projectRoute.ts
+var PROJECT_ROUTE_DEBOUNCE_MS = 300;
+var NONE = {
+	route: "",
+	project: ""
+};
+function useProjectRoute(open, repoPath, fetcher) {
+	const [found, setFound] = (0, import_react.useState)(NONE);
+	(0, import_react.useEffect)(() => {
+		const path = repoPath.trim();
+		if (!open || !path || !/[/\\~]/.test(path)) {
+			setFound(NONE);
+			return;
+		}
+		let live = true;
+		const h = setTimeout(async () => {
+			try {
+				const r = await fetcher("/api/repos/project?path=" + encodeURIComponent(path));
+				const route = typeof r?.route === "string" ? r.route : "";
+				const repo = typeof r?.repo === "string" ? r.repo : "";
+				if (live) setFound(route ? {
+					route,
+					project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo
+				} : NONE);
+			} catch {
+				if (live) setFound(NONE);
+			}
+		}, PROJECT_ROUTE_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			clearTimeout(h);
+		};
+	}, [
+		open,
+		repoPath,
+		fetcher
+	]);
+	return found;
+}
+function routeForNew(projectRoute, yourDefault) {
+	return projectRoute || yourDefault;
+}
+//#endregion
 //#region src/components/work/NewWorkWindow.tsx
 var BOX_MAX_ROWS = 6;
 var BOX_MIN_ROWS = 2;
@@ -169703,7 +170029,9 @@ function useRunDraft(o) {
 	const asked = text.trim();
 	const [preview, setPreview] = (0, import_react.useState)(null);
 	const [laneChoice, setLaneChoice] = (0, import_react.useState)(null);
-	const [askFirst, setAskFirst] = (0, import_react.useState)(false);
+	const [askFirst, setAskFirst] = (0, import_react.useState)(o.askFirstDefault === true);
+	const askDefault = (0, import_react.useRef)(o.askFirstDefault === true);
+	askDefault.current = o.askFirstDefault === true;
 	const [groupingRaw, setGrouping] = (0, import_react.useState)("each");
 	const togetherOk = o.togetherOk === true;
 	const grouping = togetherOk ? groupingRaw : "each";
@@ -169714,7 +170042,7 @@ function useRunDraft(o) {
 	const reset = (0, import_react.useCallback)(() => {
 		setPreview(null);
 		setLaneChoice(null);
-		setAskFirst(false);
+		setAskFirst(askDefault.current);
 		setGrouping("each");
 		setConcurrencyRaw(CONCURRENCY_DEFAULT);
 		setNameRaw("");
@@ -171343,14 +171671,16 @@ function NewSessionDialog() {
 	const splitLimit = teamRunCaps(config?.caps).maxPieces;
 	const plans = useFlightPlans();
 	const kinds = useFlightKinds();
-	const defaultRoute = defaultRouteFor(config?.default_route, plans.data);
+	const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);
+	const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
 	const draft = useRunDraft({
 		open,
 		text: page === 1 ? describe : prompt,
 		repoPath,
 		program: canonAgent(program),
 		fasttrackDefault: config?.fasttrack_default,
-		defaultRoute: config?.default_route,
+		defaultRoute: routeForNew(projectRoute, config?.default_route),
+		askFirstDefault: config?.ship_ask_first,
 		single: page !== 1,
 		batch: page === 1 && batch,
 		split: page === 2 && split && mcpOk.ok,
@@ -172436,7 +172766,7 @@ function NewSessionDialog() {
 				plans: plans.data,
 				kinds: kinds.data,
 				routeWhy,
-				routeWhose: routeWhose(defaultRoute, plans.data),
+				routeWhose: routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : ""),
 				startNote: startNote(route, plans.data, { askFirst: draft.askFirst }),
 				recent,
 				onRecent: (r) => {
@@ -172889,134 +173219,6 @@ function NewHead({ onClose, help }) {
 	});
 }
 //#endregion
-//#region src/lib/repoBranches.ts
-function normalizeRepo(raw) {
-	let v = raw.trim().replace(/\/+$/, "").replace(/\.git$/, "");
-	const scp = /^[^\s/@]+@[^\s/:]+:(.+)$/.exec(v);
-	if (scp) v = scp[1];
-	else v = v.replace(/^[a-z+]+:\/\/[^/]+\//i, "");
-	const parts = v.split("/").filter(Boolean);
-	if (parts.length < 2) return "";
-	const slug = parts.slice(-2).join("/");
-	return /^[^\s/]+\/[^\s/]+$/.test(slug) ? slug : "";
-}
-function rowsFrom(stored) {
-	if (!stored || typeof stored !== "object" || Array.isArray(stored)) return [];
-	return Object.entries(stored).map(([repo, block]) => {
-		const b = block && typeof block === "object" ? block : {};
-		return {
-			repo,
-			base: String(b.base_branch || ""),
-			pr: String(b.pr_base_branch || "")
-		};
-	});
-}
-function mapFrom(rows) {
-	const out = {};
-	for (const r of rows) {
-		const slug = normalizeRepo(r.repo);
-		const block = {};
-		if (r.base.trim()) block.base_branch = r.base.trim();
-		if (r.pr.trim()) block.pr_base_branch = r.pr.trim();
-		if (slug && Object.keys(block).length) out[slug] = block;
-	}
-	return out;
-}
-function usedLine(row) {
-	if (!row.base.branch) return "no base branch found — set one below";
-	const pr = row.pr.branch && row.pr.branch !== row.base.branch ? " · PRs: " + row.pr.why : "";
-	return row.base.why + pr;
-}
-function usedNote(row) {
-	const notes = [row.base.note, row.pr.note].filter(Boolean);
-	return Array.from(new Set(notes)).join(". ");
-}
-//#endregion
-//#region src/lib/settingsSchema.ts
-var SCOPE_WORDS = {
-	computer: "This computer",
-	browser: "This browser",
-	synced: "All computers"
-};
-var FOLD_WORDS = "More options";
-var SEARCH_LIMIT = 50;
-function fetchSettingsSchema(opts = {}) {
-	const q = new URLSearchParams();
-	if (opts.changed) q.set("changed", "1");
-	if (opts.section) q.set("section", opts.section);
-	const qs = q.toString();
-	return api("/api/settings/schema" + (qs ? "?" + qs : ""));
-}
-function defaultStorage() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-function readBrowserValue(def, kv = defaultStorage()) {
-	let raw = null;
-	try {
-		raw = kv?.getItem(def.storage_key) ?? null;
-	} catch {
-		raw = null;
-	}
-	if (raw === null) return def.default;
-	if (def.storage_format === "text") return raw;
-	if (def.storage_format === "flag") return raw === "1";
-	let parsed;
-	try {
-		parsed = JSON.parse(raw);
-	} catch {
-		return def.default;
-	}
-	if (def.storage_field) {
-		if (!parsed || typeof parsed !== "object") return def.default;
-		const v = parsed[def.storage_field];
-		return v === void 0 ? def.default : v;
-	}
-	return parsed;
-}
-function same(a, b) {
-	return JSON.stringify(a) === JSON.stringify(b);
-}
-function withBrowserValues(schema, kv = defaultStorage()) {
-	let extra = 0;
-	const settings = schema.settings.map((d) => {
-		if (d.storage !== "localStorage") return d;
-		const value = readBrowserValue(d, kv);
-		const changed = !same(value, d.default);
-		if (changed) extra++;
-		return {
-			...d,
-			value,
-			changed
-		};
-	});
-	return {
-		...schema,
-		settings,
-		changed: schema.changed + extra
-	};
-}
-function sectionOf(schema, def) {
-	return schema.sections.find((s) => s.id === def.section);
-}
-function scopeChip(schema, def, always = false) {
-	const norm = sectionOf(schema, def)?.norm;
-	if (!always && norm === def.scope) return null;
-	return SCOPE_WORDS[def.scope];
-}
-function whereLine(schema, def) {
-	const parts = [sectionOf(schema, def)?.label ?? def.section];
-	if (def.card && def.card !== parts[0]) parts.push(def.card);
-	if (def.fold) parts.push(FOLD_WORDS);
-	return parts.join(" · ");
-}
-function changedSettings(schema) {
-	return schema.settings.filter((d) => d.changed === true);
-}
-//#endregion
 //#region src/components/onboarding/VisionPicture.tsx
 function SessionSketch() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
@@ -173358,6 +173560,7 @@ function Help() {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "general-hints",
+					setting: "prefs.hints",
 					label: "Show hints",
 					help: "Small tips beside the controls they explain",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
@@ -173370,6 +173573,7 @@ function Help() {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "general-feature-tips",
+					setting: "browser.feature_tips",
 					label: "Show feature tips",
 					help: "Now and then, one line about something you haven't tried",
 					chips: ["This browser"],
@@ -173445,6 +173649,7 @@ function FairShareRow({ chips }) {
 	const pinned = st?.pinned ?? [];
 	const help = st?.mode === "unavailable" ? "Not available here: it needs Linux with systemd user scopes" : "Busy sessions step back so a new or small job starts first";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.fair_share",
 		id: "general-fair-share",
 		chips,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [FAIR_SHARE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [FAIR_SHARE_NOTE, " On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight and gives a new session a higher one for its first minutes. Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever MindFlock restarts."] })] }),
@@ -174759,6 +174964,7 @@ function VoiceSectionView({ model, view, onClearKey, install, fast, assistant, t
 				id: "voice-approve-card",
 				title: "Approve by voice",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					setting: "voice.approve_dialogs",
 					id: "voice-approve-row",
 					label: "Approve dialogs by voice",
 					help: "A spoken yes or no answers a permission dialog after it is read aloud",
@@ -174891,6 +175097,7 @@ function MicPrefs() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "voice-replies-row",
+				setting: "browser.mic_replies",
 				label: "Read replies aloud",
 				help: "Off by default here. A question read out opens the mic",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -175369,6 +175576,7 @@ function LiveWordsRow({ model, view }) {
 	if (!line) return null;
 	if (accurateOff(view, model.get("voice", "stt_final"))) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "voice-accurate-off",
+		setting: "voice.stt_final",
 		label: line,
 		help: ACCURATE_OFF_LINE,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -175513,6 +175721,7 @@ function AssistantCard({ model, view }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "voice-assistant-talk-row",
+				setting: "voice.assistant_talk",
 				label: "How much it talks",
 				help: TALK_CHOICES.find((c) => c.value === talk)?.hint,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -179298,6 +179507,7 @@ async function saveRules(path, body, from, words) {
 		return false;
 	}
 }
+var RULE_ROW = "notifications.rule.";
 function Notifications({ gotoScreen }) {
 	const [state, setState] = (0, import_react.useState)(notifState());
 	const config = useNotifyConfig();
@@ -179331,6 +179541,18 @@ function Notifications({ gotoScreen }) {
 		document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
 	};
 	const back = () => open("");
+	const groupsRef = (0, import_react.useRef)(null);
+	groupsRef.current = groups;
+	(0, import_react.useEffect)(() => {
+		const onDrill = (e) => {
+			const { drill: to, row } = e.detail || {};
+			const rule = row?.startsWith(RULE_ROW) ? row.slice(19) : "";
+			const target = to === "phone" ? to : rule ? groupsRef.current?.find((g) => g.rules.some((r) => r.id === rule))?.id : void 0;
+			if (target) setDrill((d) => d === target ? d : target);
+		};
+		document.addEventListener(DRILL_EVENT, onDrill);
+		return () => document.removeEventListener(DRILL_EVENT, onDrill);
+	}, []);
 	const [setupTick, setSetupTick] = (0, import_react.useState)(0);
 	const showPhone = () => {
 		setSetupTick((n) => n + 1);
@@ -179388,6 +179610,7 @@ function Notifications({ gotoScreen }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "notif-browser-row",
+				setting: "browser.desktop_alerts",
 				label: "This computer",
 				help: status,
 				chips: ["This browser"],
@@ -179400,6 +179623,7 @@ function Notifications({ gotoScreen }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "notif-phone-row",
+				setting: "notifications.ntfy_enabled",
 				label: "Your phone",
 				help: phoneOn ? "On: pushes through ntfy" + (phoneTopic ? " · topic " + phoneTopic : "") : "Pushes through the free ntfy app, even with MindFlock closed",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
@@ -179560,7 +179784,7 @@ function GroupDrill({ group, whyOff, onSetUp, gotoScreen }) {
 }
 function RuleRow({ rule, whyOff }) {
 	const { label, desc } = ruleCopy(rule);
-	const rowId = "notifications.rule." + rule.id;
+	const rowId = RULE_ROW + rule.id;
 	const help = rule.id === "needs_input" ? [desc, NEEDS_INPUT_EXTRA].filter(Boolean).join(" ") : desc;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: rowId,
@@ -179690,6 +179914,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 					id: "ntfy-topic-row",
+					setting: "notifications.ntfy_topic",
 					label: "Topic",
 					help: "A long random name: on the public server it keeps strangers out",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -179717,6 +179942,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "ntfy-server-row",
+					setting: "notifications.ntfy_server",
 					label: "Server",
 					help: "Leave as it is for the public server, or point at your own",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -179733,6 +179959,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 					id: "ntfy-token-row",
+					setting: "notifications.ntfy_token",
 					label: "Access token",
 					help: "Only for a protected topic. Blank keeps the saved one",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -179759,6 +179986,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "ntfy-click-row",
+					setting: "notifications.ntfy_click_url",
 					label: "Tapping opens",
 					help: "The link a tapped alert opens. Never put a token in it",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -179775,6 +180003,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "ntfy-agent-words-row",
+					setting: "notifications.ntfy_agent_words",
 					label: AGENT_WORDS_LABEL,
 					help: agentWordsHint(!!view.public_server),
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
@@ -181759,6 +181988,7 @@ function ModelRow({ model, models, onSave }) {
 	(0, import_react.useEffect)(() => setV(model), [model]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "lm-model-row",
+		setting: "local_model.model",
 		label: "Model",
 		help: models.length ? "Served by your local server right now" : "As your server names it; Test lists what it has",
 		children: models.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
@@ -182209,6 +182439,7 @@ function WorkersRows() {
 	const decide = storedOn(s.get("general", "workers_decide"), true);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			setting: "general.workers_decide",
 			id: "orch-workers-decide",
 			className: "workers-decide-row",
 			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Let the agent decide where each prompt goes", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
@@ -182283,6 +182514,7 @@ function AutoCloseRows() {
 	const s = useSettings();
 	const on = storedOn(s.get("general", "auto_close_children"), true);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.auto_close_children",
 		id: "orch-auto-close",
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [AUTO_CLOSE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [AUTO_CLOSE_NOTE, " Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off for one worker from its More menu: Keep open."] })] }),
 		help: "Once it reported done and its work is merged, pushed or in a PR",
@@ -182346,6 +182578,7 @@ function AgentMcpRows() {
 	const providers = config?.caps?.agent_mcp?.providers;
 	const clis = providers && providers.length ? providers.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" and ") : "Claude and Codex";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.agent_mcp",
 		id: "orch-allow-workers",
 		className: "agent-mcp-row",
 		chips: envOff ? ["Set by environment"] : void 0,
@@ -182365,6 +182598,7 @@ function AgentMcpScopeRow() {
 	const s = useSettings();
 	const raw = s.get("general", "agent_mcp_scope");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.agent_mcp_scope",
 		id: "orch-agent-mcp-scope",
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Agent MCP scope", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them. Applies on each session's next launch. A guard-rail, not a security boundary." })] }),
 		help: "Which sessions an agent may manage",
@@ -182382,6 +182616,49 @@ function AgentMcpScopeRow() {
 			})
 		})
 	});
+}
+//#endregion
+//#region src/lib/repoBranches.ts
+function normalizeRepo(raw) {
+	let v = raw.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+	const scp = /^[^\s/@]+@[^\s/:]+:(.+)$/.exec(v);
+	if (scp) v = scp[1];
+	else v = v.replace(/^[a-z+]+:\/\/[^/]+\//i, "");
+	const parts = v.split("/").filter(Boolean);
+	if (parts.length < 2) return "";
+	const slug = parts.slice(-2).join("/");
+	return /^[^\s/]+\/[^\s/]+$/.test(slug) ? slug : "";
+}
+function rowsFrom(stored) {
+	if (!stored || typeof stored !== "object" || Array.isArray(stored)) return [];
+	return Object.entries(stored).map(([repo, block]) => {
+		const b = block && typeof block === "object" ? block : {};
+		return {
+			repo,
+			base: String(b.base_branch || ""),
+			pr: String(b.pr_base_branch || "")
+		};
+	});
+}
+function mapFrom(rows) {
+	const out = {};
+	for (const r of rows) {
+		const slug = normalizeRepo(r.repo);
+		const block = {};
+		if (r.base.trim()) block.base_branch = r.base.trim();
+		if (r.pr.trim()) block.pr_base_branch = r.pr.trim();
+		if (slug && Object.keys(block).length) out[slug] = block;
+	}
+	return out;
+}
+function usedLine(row) {
+	if (!row.base.branch) return "no base branch found — set one below";
+	const pr = row.pr.branch && row.pr.branch !== row.base.branch ? " · PRs: " + row.pr.why : "";
+	return row.base.why + pr;
+}
+function usedNote(row) {
+	const notes = [row.base.note, row.pr.note].filter(Boolean);
+	return Array.from(new Set(notes)).join(". ");
 }
 //#endregion
 //#region src/components/settings/screens/RepoBranches.tsx
@@ -182451,6 +182728,15 @@ function RepoBranches() {
 						note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-hint ws-repo-note",
 							children: [" — ", note]
+						}),
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "linklike",
+							"data-project-page": u.repo,
+							"aria-label": "Open the page of " + u.repo,
+							onClick: () => showSettingsPlace("projects/" + u.repo),
+							children: "Its page ›"
 						}),
 						!hasRow && normalizeRepo(u.repo) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -182638,18 +182924,6 @@ function WorktreeHome() {
 						id: "workspace-dir-check",
 						hidden: true
 					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-					id: "workspace-copy-mode",
-					label: "How ticket sessions copy the repo",
-					help: "Worktree or full clone, with the rest of ticket setup",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "quiet",
-						"data-open-intake": "autostart",
-						onClick: () => openIntakeAt("autostart", "#ik-copy-mode"),
-						children: "Set in Incoming ›"
-					})
 				})
 			]
 		})
@@ -182765,6 +183039,7 @@ var FAST_TRACK_OPTIONS = [
 function FastTrackRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
 		id: "workspace-goes-as-far",
+		setting: "repository.fasttrack_depth",
 		group: "repository",
 		field: "fasttrack_depth",
 		options: FAST_TRACK_OPTIONS,
@@ -182780,6 +183055,7 @@ var ROUTE_ROWS = {
 function FailureNotesRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
 		id: "workspace-failure-notes",
+		setting: "repository.fasttrack_failure_notes",
 		group: "repository",
 		field: "fasttrack_failure_notes",
 		dflt: true,
@@ -182806,6 +183082,7 @@ function PrReviewRoute() {
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "workspace-pr-review-route",
+		setting: "flights.pr_review_plan",
 		label: "PR review route",
 		help: plans === null ? "This server has no saved routes yet" : "The saved route Run PR review runs on an open PR",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -183639,13 +183916,49 @@ function Ide(_) {
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
 			})]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
-			id: "ide-ticket-row",
-			label: "Open IDE when a ticket starts",
-			hint: "Opens each new ticket, issue or PR session in your editor as soon as it is ready.",
-			selector: "#ik-ide-on-ticket-row"
-		})
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OpenOnTicketRow, {})
 	] });
+}
+function OpenOnTicketRow() {
+	const [on, setOn] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		api("/api/ide/open-on-ticket").then((r) => live && setOn(!!r?.enabled)).catch(() => live && setOn(false));
+		return () => {
+			live = false;
+		};
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-row set-switch-row",
+		id: "ide-ticket-row",
+		"data-setting": "engine.open_cursor",
+		title: "Opens each new ticket, issue or PR session in your editor as soon as it is ready",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-label",
+			children: "Open IDE when a ticket starts"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: "ca-switch",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				id: "ide-ticket",
+				checked: !!on,
+				disabled: on === null,
+				onChange: async (e) => {
+					const el = e.target;
+					const want = el.checked;
+					setOn(want);
+					try {
+						const r = await api("/api/ide/open-on-ticket", { json: { enabled: want } });
+						setOn(!!r?.enabled);
+						if (!flashSaved(el)) toast(r?.enabled ? "New tickets open in your editor" : "New tickets no longer open your editor");
+					} catch (err) {
+						setOn(!want);
+						toast("Couldn't save: " + (err.message || "Open IDE when a ticket starts"));
+					}
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
+		})]
+	});
 }
 //#endregion
 //#region src/lib/providerRows.ts
@@ -184101,7 +184414,7 @@ function Providers({ gotoScreen }) {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "set-agent-card",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard$1, {
 								provider: row.name,
 								here: "providers",
 								gotoScreen,
@@ -186455,6 +186768,7 @@ function Devices(p) {
 						children: here
 					}) : null,
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+						setting: "general.serve_mode",
 						id: "devices-reachable-row",
 						label: "Reachable from your other computers",
 						help: "Over Tailscale, with the access gate on. Off: this computer only",
@@ -187797,6 +188111,7 @@ function DevicesAnywhere({ active }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 				id: "devices-anywhere-row",
+				setting: "general.devices_anywhere",
 				label: ANYWHERE_LABEL,
 				help: !st.on ? "Off" : line && !warn ? line : "On",
 				children: [st.on && st.retry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -188835,6 +189150,7 @@ function UpdatesBlock() {
 				children: [
 					mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 						id: "upd-mode-row",
+						setting: "updates.mode",
 						label: "Install updates",
 						help: UPDATE_MODES.find((m) => m.value === mode)?.hint,
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -189138,62 +189454,44 @@ function Spending(_) {
 }
 //#endregion
 //#region src/components/settings/SettingsSearch.tsx
-var HIT_MS = LANDED_MS;
 var SEARCH_PLACEHOLDER = "Search settings… (Ctrl+F)";
 function isFindKey(e) {
 	return (e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey;
 }
-function highlight(selector) {
-	let tries = 0;
-	const look = () => {
-		const el = document.querySelector("#settings-screens " + selector);
-		if (!el) {
-			if (++tries < 30) setTimeout(look, 35);
-			return;
-		}
-		const row = el.closest(".ui-row") || (el.classList.contains("ui-row") ? el : null);
-		const mark = row || el;
-		if (row) row.classList.add("is-landed");
-		else mark.setAttribute("data-search-hit", "");
-		setTimeout(() => {
-			mark.removeAttribute("data-search-hit");
-			mark.classList.remove("is-landed");
-		}, HIT_MS);
-	};
-	setTimeout(look, 0);
-}
-function matchCount(query) {
-	const q = query.trim().toLowerCase();
-	return q ? SETTINGS_SEARCH.filter((e) => settingsMatchScore(e, q) >= 0).length : 0;
-}
 function matchLine(n, query) {
 	return n + (n === 1 ? " setting matches" : " settings match") + " “" + query.trim() + "”";
 }
-function hitTitle(e) {
-	const i = e.label.indexOf(" → ");
-	return i < 0 ? e.label : e.label.slice(i + 3);
-}
-function hitSection(e, sections) {
-	const p = resolvePlace(e.key, sections);
+function hitSection(h, sections) {
+	const p = resolvePlace(openTarget(h.open), sections);
 	return p && p.kind === "section" ? sections.find((s) => s.id === p.section) : void 0;
 }
-function Marked({ text, query }) {
-	const q = query.trim().toLowerCase();
-	const at = q ? text.toLowerCase().indexOf(q) : -1;
-	if (at < 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
+function subLine(h, sec) {
+	if (h.kind === "setting") return h.sub;
+	if (h.kind === "section") return sec?.lede || "";
+	return [sec?.label, h.sub].filter(Boolean).join(" · ");
+}
+function Marked({ text, mark }) {
+	if (!mark) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		text.slice(0, at),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(at, at + q.length) }),
-		text.slice(at + q.length)
+		text.slice(0, mark[0]),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(mark[0], mark[1]) }),
+		text.slice(mark[1])
 	] });
 }
-function SettingsSearch({ onPick }) {
+function SettingsSearch({ onPick, schema }) {
 	const [q, setQ] = (0, import_react.useState)("");
 	const [cursor, setCursor] = (0, import_react.useState)(0);
 	const query = q.trim();
-	const hits = query ? searchSettings(query, SEARCH_LIMIT) : [];
-	const total = query ? matchCount(query) : 0;
 	const sections = liveSections();
+	const found = query ? searchIndex(query, schema, {
+		limit: SEARCH_LIMIT,
+		sections
+	}) : {
+		hits: [],
+		total: 0
+	};
+	const hits = found.hits;
+	const total = found.total;
 	const inputRef = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		const onKey = (e) => {
@@ -189206,14 +189504,11 @@ function SettingsSearch({ onPick }) {
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
 	}, []);
-	const pick = (e) => {
+	const pick = (h) => {
 		setQ("");
 		setCursor(0);
-		onPick(e.key);
-		if (e.anchor) {
-			revealInSettings(e.anchor);
-			highlight(e.anchor);
-		} else document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
+		onPick(openTarget(h.open));
+		landOnHit(h);
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "set-search",
@@ -189266,6 +189561,7 @@ function SettingsSearch({ onPick }) {
 					type: "button",
 					role: "option",
 					"aria-selected": i === cursor,
+					"data-hit": h.row || h.open,
 					className: "set-search-hit" + (i === cursor ? " active" : ""),
 					onMouseEnter: () => setCursor(i),
 					onClick: () => pick(h),
@@ -189274,18 +189570,21 @@ function SettingsSearch({ onPick }) {
 						size: 14
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "set-search-text",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-search-title",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
-								text: hitTitle(h),
-								query
-							})
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
+								text: h.title,
+								mark: h.mark
+							}), h.chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+								outline: true,
+								children: c
+							}, c))]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-search-sub",
-							children: [sec?.label, h.sub].filter(Boolean).join(" · ")
+							children: subLine(h, sec)
 						})]
 					})]
-				}, h.label);
+				}, h.key);
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "set-search-none",
 				children: [
@@ -189302,9 +189601,1257 @@ function SettingsSearch({ onPick }) {
 	}) : null] });
 }
 //#endregion
+//#region src/components/settings/project/LooksGoodCard.tsx
+var carryKey = (project) => ["carry", project];
+function optionWords(label) {
+	return label ? label[0].toUpperCase() + label.slice(1) : label;
+}
+function ruleValue(info, rule) {
+	if (!rule) return "";
+	if (rule.source === "before") return optionWords(info.before);
+	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
+	return rule.source === "default" ? words + " (default)" : words;
+}
+function ruleMenu(info, rule, pick) {
+	const out = info.options.map((o) => ({
+		id: "rule-" + (o.id || "reviewed"),
+		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
+		checked: rule?.source === "project" ? rule.far === o.id : false,
+		onSelect: () => pick(o.id)
+	}));
+	if (rule?.source === "project") out.push({ kind: "group" }, {
+		id: "rule-default",
+		label: "Back to the default",
+		icon: "undo",
+		onSelect: () => pick(null)
+	});
+	return out;
+}
+function LooksGoodCard({ project }) {
+	const q = useQuery({
+		queryKey: carryKey(project),
+		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
+		staleTime: 1e4
+	});
+	const m = useMenuTrigger();
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const info = q.data;
+	const rule = info?.project;
+	const pick = (far) => {
+		if (busy) return;
+		setBusy(true);
+		api("/api/carry/rules", {
+			method: "PUT",
+			json: {
+				project,
+				far
+			}
+		}).then(() => {
+			queryClient.invalidateQueries({ queryKey: carryKey(project) });
+			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
+	};
+	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "When you say it looks good",
+		id: "project-looks-good",
+		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				id: "project-carry",
+				label: "Carry the work this far",
+				help: "One button on the check card does all of it. A pick on the card changes it for that card only.",
+				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					icon: "chev-d",
+					disabled: busy,
+					...m.triggerProps,
+					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
+					children: ruleValue(info, rule)
+				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+					...m.menuProps,
+					label: "Carry the work this far",
+					entries: ruleMenu(info, rule, pick)
+				}) : null]
+			}),
+			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
+				help: "Kept as it was. Use it here too?",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					disabled: busy,
+					onClick: () => pick(o.far),
+					children: "Use it"
+				})
+			}, o.what + o.far)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Ask first when a check failed",
+				help: "Always. The button then reads “Do it anyway: …” and has no key.",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: "Always"
+				})
+			})
+		] })
+	});
+}
+//#endregion
+//#region src/components/settings/kit/ScopeChip.tsx
+var CHANGED_CHIP = "changed";
+var ENV_CHIP = "Set by environment";
+var PROJECT_CHIP = "Project: ";
+function rowChips(schema, def, opts = {}) {
+	const out = [];
+	const scope = scopeChip(schema, def, !!opts.list);
+	if (scope) out.push(scope);
+	if (opts.project) out.push(PROJECT_CHIP + opts.project);
+	else if (!opts.list && def.changed === true && !def.set_by_env) out.push(CHANGED_CHIP);
+	if (def.set_by_env) out.push(ENV_CHIP);
+	return out;
+}
+function copiedWords(key) {
+	return "Copied " + key;
+}
+async function copyKey(key) {
+	toast(await copyText(key) ? copiedWords(key) : "Couldn't copy the key");
+}
+function KeyMenu({ id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "set-row-more",
+		"data-key-menu": id,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
+			label: "More for this setting",
+			items: [{
+				key: "copy-key",
+				label: "Copy key",
+				onSelect: () => void copyKey(id)
+			}]
+		})
+	});
+}
+function rowExtras(schema) {
+	const byId = new Map(schema.settings.map((d) => [d.id, d]));
+	return (key, own) => {
+		const def = byId.get(key);
+		if (!def) return null;
+		const mine = (own || []).filter((c) => typeof c === "string");
+		const project = mine.find((c) => c.startsWith(PROJECT_CHIP));
+		return {
+			chips: rowChips(schema, def, { project: project ? project.slice(9) : void 0 }).filter((c) => !mine.includes(c)),
+			menu: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: key })
+		};
+	};
+}
+//#endregion
+//#region src/components/settings/SectionRows.tsx
+var CARD_ROWS = 6;
+function settingsKey(def) {
+	if (def.storage !== "settings.json") return null;
+	const dot = def.id.indexOf(".");
+	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
+	return {
+		group: def.id.slice(0, dot),
+		field: def.id.slice(dot + 1)
+	};
+}
+function liveRow(def) {
+	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
+	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
+	return def.control === "select" && !!def.options?.length;
+}
+var OPTION_WORDS = {
+	pr: "Open a PR",
+	off: "Off",
+	auto: "Automatically",
+	ask: "Ask me",
+	on: "On"
+};
+function optionLabel(v) {
+	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
+	if (!v) return "Default";
+	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
+}
+function valueWords(def, value) {
+	if (def.secret) return value ? "Set" : "Not set";
+	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
+	if (value && typeof value === "object") {
+		const n = Object.keys(value).length;
+		return n ? n + " set" : "None yet";
+	}
+	if (typeof value === "boolean") return value ? "On" : "Off";
+	if (value === null || value === void 0 || value === "") return "Not set";
+	return String(value) + (def.unit ? " " + def.unit : "");
+}
+function envHelp(def) {
+	return "Set by " + (def.env_override || "an environment variable") + ": unset it to change this here";
+}
+function RegistryRow({ def, door }) {
+	const key = settingsKey(def);
+	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	const chips = def.set_by_env ? [ENV_CHIP] : void 0;
+	if (def.set_by_env) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help: envHelp(def),
+		chips,
+		className: "is-env-locked",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			"data-env": def.env_override || "",
+			children: valueWords(def, def.value)
+		})
+	});
+	if (key && liveRow(def)) {
+		const common = {
+			id: def.id,
+			group: key.group,
+			field: key.field,
+			label: def.label,
+			help,
+			chips
+		};
+		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+			...common,
+			dflt: def.default === true
+		});
+		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+			...common,
+			unit: def.unit || void 0,
+			min: def.min ?? 0,
+			max: def.max ?? void 0,
+			default: dflt
+		});
+		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+			...common,
+			dflt: String(def.default ?? ""),
+			options: (def.options || []).map((v) => ({
+				value: v,
+				label: optionLabel(v)
+			}))
+		});
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+			...common,
+			wide: def.control === "path",
+			placeholder: def.default ? String(def.default) : void 0
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help,
+		default: dflt,
+		chips,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: valueWords(def, def.value)
+		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: door.open,
+			children: door.label
+		}) : null]
+	});
+}
+function cardDefs(schema, section, card) {
+	return schema.settings.filter((d) => d.section === section && d.card === card && !d.file_only);
+}
+function RegistryCard({ title, sub, action, id, defs, lead = [], door, custom = {} }) {
+	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
+		def: d,
+		door: door?.(d)
+	}, d.id);
+	const open = [];
+	const more = [];
+	for (const d of defs) if (!d.fold && lead.length + open.length < CARD_ROWS) open.push(d);
+	else more.push(d);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title,
+		sub,
+		action,
+		id,
+		more: more.length ? {
+			summary: more.slice(0, 3).map((d) => d.label).join(", ") + (more.length > 3 ? ", …" : ""),
+			count: more.length,
+			children: more.map(draw)
+		} : void 0,
+		children: [lead, open.map(draw)]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/NewWork.tsx
+var SECTION$1 = "new-work";
+function openIntakeAt(tab, selector) {
+	useUi.getState().openDialogFor("intake", tab);
+	if (!selector || typeof document === "undefined") return;
+	let tries = 0;
+	const look = () => {
+		const el = document.querySelector("#intake-panel " + selector);
+		if (!el) {
+			if (++tries < 30) setTimeout(look, 35);
+			return;
+		}
+		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+		el.scrollIntoView?.({ block: "center" });
+	};
+	setTimeout(look, 0);
+}
+var PROVIDER_WORDS = {
+	shortcut: "Shortcut",
+	jira: "Jira",
+	linear: "Linear",
+	asana: "Asana",
+	github: "GitHub"
+};
+function sourcesWords(value) {
+	const list = Array.isArray(value) ? value : [];
+	if (!list.length) return "None yet";
+	const names = list.map((s) => {
+		const o = s && typeof s === "object" ? s : {};
+		const label = typeof o.label === "string" ? o.label.trim() : "";
+		const provider = typeof o.provider === "string" ? o.provider : "";
+		return label || PROVIDER_WORDS[provider] || provider || "A source";
+	});
+	return names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
+}
+function watchWords(on, repos) {
+	if (on !== true) return "Off";
+	const n = Array.isArray(repos) ? repos.length : 0;
+	return "On · " + (n ? n + (n === 1 ? " repo" : " repos") : "every repo");
+}
+function valueOf(schema, id) {
+	return schema.settings.find((d) => d.id === id)?.value;
+}
+var FAILURE_CHOICES = [{
+	value: "",
+	label: "Needs you"
+}, {
+	value: "bell",
+	label: "Only in the bell"
+}];
+function StoreRow({ def, value, save, help }) {
+	const known = value !== void 0 && value !== null;
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help: help ?? def.help,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: value === true,
+			disabled: !known,
+			onChange: (v) => void save(v)
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreNumber, {
+		def,
+		value: known ? Number(value) : null,
+		save,
+		help: help ?? def.help,
+		dflt
+	});
+}
+function StoreNumber({ def, value, save, help, dflt }) {
+	const shown = value === null ? "" : String(value);
+	const [v, setV] = (0, import_react.useState)(shown);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => setV(shown), [shown]);
+	const lo = def.min ?? 0;
+	const hi = def.max ?? Number.MAX_SAFE_INTEGER;
+	const commit = () => {
+		const n = Math.round(Number(v));
+		if (v.trim() === "" || !Number.isFinite(n) || n < lo || n > hi) {
+			setErr("A whole number from " + lo + " to " + hi);
+			return;
+		}
+		setErr("");
+		if (String(n) !== shown) save(n);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help: err || help,
+		default: err ? void 0 : dflt,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-num",
+			type: "number",
+			inputMode: "numeric",
+			min: lo,
+			max: def.max ?? void 0,
+			value: v,
+			disabled: value === null,
+			invalid: !!err,
+			end: def.unit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-unit",
+				children: def.unit
+			}) : void 0,
+			onChange: (x) => {
+				setV(x);
+				if (err) setErr("");
+			},
+			onBlur: commit,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") e.target.blur();
+			}
+		})
+	});
+}
+function withIdeaSettings(old, next) {
+	return old ? {
+		...old,
+		settings: {
+			...old.settings,
+			...next
+		}
+	} : old;
+}
+function IdeasCard({ schema }) {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: IDEAS_KEY,
+		queryFn: () => api(IDEAS_PATH),
+		retry: false
+	});
+	const settings = q.data?.settings;
+	const defs = cardDefs(schema, SECTION$1, "Ideas");
+	const save = (field) => async (v) => {
+		try {
+			const next = await api(IDEAS_PATH + "/settings", {
+				method: "PUT",
+				json: { [field]: v }
+			});
+			qc.setQueryData(IDEAS_KEY, (old) => withIdeaSettings(old, next));
+			toast("Saved");
+		} catch (err) {
+			toast("Couldn't save: " + (err.message || field));
+		} finally {
+			qc.invalidateQueries({ queryKey: IDEAS_KEY });
+			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
+		}
+	};
+	const rows = defs.map((d) => {
+		const field = d.storage_field || d.id.split(".")[1];
+		const value = settings ? settings[field] : q.isError ? d.value : void 0;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
+			def: d,
+			value,
+			save: save(field)
+		}, d.id);
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Ideas",
+		sub: "The limits apply while the switch is on",
+		defs: [],
+		lead: rows
+	});
+}
+function SendingCard({ schema, door }) {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: ["router-state"],
+		queryFn: loadSent,
+		retry: false
+	});
+	const defs = cardDefs(schema, SECTION$1, "Sending tasks");
+	const ask = defs.find((d) => d.id === "work.send_ask_first");
+	const rest = defs.filter((d) => d !== ask).map((d) => ({
+		...d,
+		fold: true
+	}));
+	const save = async (v) => {
+		try {
+			const st = await setAskFirst(v === true);
+			qc.setQueryData(["router-state"], st);
+			toast(st.ask_first ? "The top box asks before it sends" : "The top box may pick Send to by itself");
+		} catch (err) {
+			toast("Couldn't save: " + (err.message || "Always ask before sending"));
+		} finally {
+			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
+		}
+	};
+	const value = q.data ? q.data.ask_first : q.isError ? ask?.value : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Sending tasks",
+		defs: rest,
+		door,
+		lead: ask ? [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
+			def: ask,
+			value,
+			save
+		}, ask.id)] : []
+	});
+}
+function SourcesCard({ schema, door }) {
+	const SUMMARY = [
+		"ticketing.sources",
+		"github.enabled",
+		"github.issues_enabled"
+	];
+	const defs = cardDefs(schema, SECTION$1, "Sources").filter((d) => !SUMMARY.includes(d.id)).map((d) => ({
+		...d,
+		fold: true
+	}));
+	const env = (id) => schema.settings.find((d) => d.id === id);
+	const summary = (id, label, help, words, tab) => {
+		const d = env(id);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id,
+			label,
+			help: d?.set_by_env ? envHelp(d) : help,
+			chips: d?.set_by_env ? [ENV_CHIP] : void 0,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: words
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-open-intake": tab,
+				onClick: () => openIntakeAt(tab),
+				children: "Edit in Incoming ›"
+			})]
+		}, id);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Sources",
+		sub: "Where new work comes from",
+		id: "new-work-sources",
+		action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			id: "door-incoming",
+			"data-door": "incoming",
+			onClick: () => openIntakeAt("tickets"),
+			children: "Edit in Incoming"
+		}),
+		defs,
+		door,
+		lead: [
+			summary("ticketing.sources", "Ticket sources", "Trackers whose tickets come in", sourcesWords(valueOf(schema, "ticketing.sources")), "tickets"),
+			summary("github.enabled", "Pull requests", "Review comments on your PRs come in", watchWords(valueOf(schema, "github.enabled"), valueOf(schema, "github.repos")), "prs"),
+			summary("github.issues_enabled", "Issues", "GitHub issues come in", watchWords(valueOf(schema, "github.issues_enabled"), valueOf(schema, "github.issue_repos")), "issues")
+		]
+	});
+}
+function CopyModeRow({ def }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+		id: def.id,
+		group: "engine",
+		field: "mode",
+		label: def.label,
+		help: "A worktree shares your repo's history; a full clone is separate",
+		dflt: "",
+		options: [{
+			value: "",
+			label: "Worktree"
+		}, {
+			value: "clone",
+			label: "Full clone"
+		}]
+	});
+}
+function NewWork(_p) {
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	if (!schema) return q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	});
+	const incoming = {
+		label: "Edit in Incoming ›",
+		open: () => openIntakeAt("autostart")
+	};
+	const door = (d) => d.editor_surface === "incoming" ? incoming : void 0;
+	const ticketDefs = cardDefs(schema, SECTION$1, "Ticket sessions");
+	const mode = ticketDefs.find((d) => d.id === "engine.mode");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-new-work",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SourcesCard, {
+				schema,
+				door
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+				title: "Ticket sessions",
+				defs: ticketDefs,
+				door: (d) => d.editor_surface === "settings" ? incoming : door(d),
+				custom: mode && !mode.set_by_env ? { "engine.mode": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyModeRow, { def: mode }) } : void 0
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasCard, { schema }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SendingCard, {
+				schema,
+				door
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+				title: "Schedule",
+				sub: "Routes and setups that run on a timer",
+				defs: cardDefs(schema, SECTION$1, "Schedule"),
+				custom: { "flights.schedule_failures": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+					id: "flights.schedule_failures",
+					group: "flights",
+					field: "schedule_failures",
+					label: "When a scheduled run fails",
+					help: "Or does not start; Incoming › Scheduled lists it either way",
+					dflt: "",
+					options: FAILURE_CHOICES
+				}, "flights.schedule_failures") }
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/RoutesChecks.tsx
+var SECTION = "routes";
+var JUST_THE_AGENT = "Just the agent";
+function DefaultRouteRow({ id = "repository.default_route" }) {
+	const s = useSettings();
+	const plans = useFlightPlans().data;
+	const stored = String(s.get("repository", "default_route") ?? "").trim();
+	const match = (plans || []).find((p) => p.id === stored || p.name === stored);
+	const value = stored === "none" ? "" : match ? match.id : stored;
+	const items = [{
+		id: "",
+		label: JUST_THE_AGENT
+	}, ...(plans || []).map((p) => ({
+		id: p.id,
+		label: p.name || p.id
+	}))];
+	if (value && !match && plans) items.push({
+		id: value,
+		label: value + " (no longer saved)"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "repository.default_route",
+		id,
+		label: "Default route for new sessions",
+		help: "The route New picks for you; a project's page can pick its own",
+		default: JUST_THE_AGENT,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-group": "repository",
+			"data-field": "default_route",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+				value,
+				items,
+				placeholder: JUST_THE_AGENT,
+				onChange: (v) => void s.saveField("repository", "default_route", v)
+			})
+		})
+	});
+}
+var ROUTE_DEFAULT_ROWS = {
+	...ROUTE_ROWS,
+	"repository.default_route": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DefaultRouteRow, {})
+};
+var DEFAULTS_ORDER = [
+	"repository.default_route",
+	"repository.ship_ask_first",
+	"flights.pr_review_plan",
+	"repository.fasttrack_failure_notes",
+	"repository.fasttrack_depth"
+];
+function ordered(defs) {
+	const at = (d) => {
+		const i = DEFAULTS_ORDER.indexOf(d.id);
+		return i < 0 ? DEFAULTS_ORDER.length : i;
+	};
+	return [...defs].sort((a, b) => at(a) - at(b));
+}
+function RoutesChecks(_p) {
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	const openRoutes = () => {
+		useUi.getState().closeDialog();
+		openRoutesView();
+	};
+	const head = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Routes",
+		sub: "Make or change a route on the Routes page",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			id: "door-routes",
+			label: "Make or change a route",
+			help: "Each route's steps, its checks and when it runs",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				"data-door": "routes",
+				onClick: openRoutes,
+				children: "Open Routes"
+			})
+		})
+	});
+	if (!schema) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [head, q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	})] });
+	const incoming = {
+		label: "Edit in Incoming ›",
+		open: () => useUi.getState().openDialogFor("intake")
+	};
+	const door = (d) => d.editor_surface === "incoming" ? incoming : d.editor_surface === "routes" ? {
+		label: "Open Routes",
+		open: openRoutes
+	} : void 0;
+	const custom = (defs) => Object.fromEntries(defs.filter((d) => ROUTE_DEFAULT_ROWS[d.id] && !d.set_by_env).map((d) => [d.id, ROUTE_DEFAULT_ROWS[d.id]]));
+	const defaults = ordered(cardDefs(schema, SECTION, "Defaults"));
+	const verify = cardDefs(schema, SECTION, "Verify");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		head,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+			title: "Defaults",
+			defs: defaults,
+			door,
+			custom: custom(defaults)
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+			title: "Verify",
+			sub: "A project's own Verify settings are on its page",
+			defs: verify,
+			door,
+			custom: custom(verify)
+		})
+	] });
+}
+//#endregion
+//#region src/components/settings/screens/Project.tsx
+var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function projectKey(map, repo) {
+	if (!isObj(map)) return void 0;
+	if (repo in map) return repo;
+	const want = normalizeRepo(repo).toLowerCase() || repo.toLowerCase();
+	return Object.keys(map).find((k) => (normalizeRepo(k).toLowerCase() || k.toLowerCase()) === want);
+}
+function projectEntry(map, repo) {
+	const k = projectKey(map, repo);
+	return k === void 0 || !isObj(map) ? void 0 : map[k];
+}
+function withEntry(map, repo, value) {
+	const out = isObj(map) ? { ...map } : {};
+	const k = projectKey(out, repo) ?? repo;
+	if (value === void 0 || value === null || value === "" || isObj(value) && !Object.keys(value).length) delete out[k];
+	else out[k] = value;
+	return out;
+}
+function withKey(block, key, value) {
+	const out = isObj(block) ? { ...block } : {};
+	if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) delete out[key];
+	else out[key] = value;
+	return out;
+}
+var FIELD_WORDS = {
+	"repository.repo_branches": {
+		base_branch: "Base branch",
+		pr_base_branch: "PR base branch"
+	},
+	"repository.repo_routes": { "": "Default route" },
+	"github.repo_settings": {
+		agent: "Agent for PR reviews",
+		base_branch: "Base branch for PR work",
+		min_age_minutes: "PR minimum age",
+		skip_authors: "Skip PRs from",
+		depth: "How far PR work goes",
+		plan: "Route for PR work",
+		changes_requested: "New review rounds"
+	},
+	"github.issue_repo_settings": {
+		agent: "Agent for issues",
+		base_branch: "Base branch for issues",
+		min_age_minutes: "Issue minimum age",
+		skip_authors: "Skip issues from",
+		depth: "How far issue work goes",
+		plan: "Route for issues"
+	},
+	"repository.verify_repo_settings": {
+		live_branch: "Live branch",
+		target: "Where it checks",
+		deploy_delay_minutes: "Wait after a deploy",
+		prompt: "Notes for the check",
+		environments: "Environments"
+	},
+	"repository.worktree_setup": {
+		setup_commands: "Setup commands",
+		copy_untracked: "Files to copy",
+		dependencies: "Install dependencies"
+	}
+};
+function projectOverrides(get, repo) {
+	const out = [];
+	for (const [id, words] of Object.entries(FIELD_WORDS)) {
+		const [group, field] = id.split(".");
+		const entry = projectEntry(get(group, field), repo);
+		if (entry === void 0 || entry === null || entry === "") continue;
+		if (!isObj(entry)) {
+			out.push({
+				id,
+				key: "",
+				label: words[""] || field,
+				value: entry
+			});
+			continue;
+		}
+		for (const [key, value] of Object.entries(entry)) {
+			if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) continue;
+			out.push({
+				id,
+				key,
+				label: words[key] || key,
+				value
+			});
+		}
+	}
+	const tracked = get("repository", "verify_repos");
+	if (Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase())) out.push({
+		id: "repository.verify_repos",
+		key: "",
+		label: "Check work after it ships",
+		value: true
+	});
+	return out;
+}
+function overridesWords(n) {
+	return n ? n + (n === 1 ? " override" : " overrides") : "";
+}
+var PROJECT_CARDS = [
+	"looks-good",
+	"branches",
+	"route",
+	"agent",
+	"incoming",
+	"verify",
+	"worktree"
+];
+function chipFor(own, repo) {
+	return own ? ["Project: " + repoName$1(repo)] : void 0;
+}
+function said$1(v) {
+	if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
+	if (typeof v === "boolean") return v ? "On" : "Off";
+	if (isObj(v)) return Object.keys(v).length + " set";
+	return v === void 0 || v === null || v === "" ? "" : String(v);
+}
+function TextSetting({ value, placeholder, onSave }) {
+	const [v, setV] = (0, import_react.useState)(value);
+	(0, import_react.useEffect)(() => setV(value), [value]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+		className: "set-text",
+		value: v,
+		placeholder,
+		autoComplete: "off",
+		spellCheck: false,
+		onChange: setV,
+		onBlur: () => {
+			if (v.trim() !== value) onSave(v.trim());
+		},
+		onKeyDown: (e) => {
+			if (e.key === "Enter") e.target.blur();
+		}
+	});
+}
+function BranchesCard({ repo, get, save, row, loading }) {
+	const map = get("repository", "repo_branches");
+	const own = projectEntry(map, repo);
+	const block = isObj(own) ? own : {};
+	const set = (key) => (v) => void save("repository", "repo_branches", withEntry(map, repo, withKey(block, key, v)));
+	const base = String(block.base_branch || "");
+	const pr = String(block.pr_base_branch || "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Branches",
+		sub: normalizeRepo(repo) && !repo.startsWith("/") ? repo : void 0,
+		id: "project-branches",
+		children: [
+			row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "project-base",
+				label: "New sessions start from",
+				help: usedNote(row) || void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: usedLine(row)
+				})
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: loading ? "Reading this project…" : "MindFlock has not seen this project on this computer" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "repository.repo_branches",
+				label: "Base branch",
+				help: base ? "This project's own, over your default" : "Blank uses your default (Projects & git)",
+				chips: chipFor(!!base, repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
+					value: base,
+					placeholder: "Your default",
+					onSave: set("base_branch")
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "project-pr-base",
+				setting: "repository.repo_branches",
+				label: "PR base branch",
+				help: pr ? "PRs from this project open against it" : "Blank uses the base branch above",
+				chips: chipFor(!!pr, repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
+					value: pr,
+					placeholder: base || "Your default",
+					onSave: set("pr_base_branch")
+				})
+			})
+		]
+	});
+}
+function RouteCard({ repo, get, save }) {
+	const plans = useFlightPlans().data;
+	const map = get("repository", "repo_routes");
+	const own = String(projectEntry(map, repo) ?? "");
+	const yours = String(get("repository", "default_route") ?? "").trim();
+	const nameOf = (id) => !id || id === "none" ? JUST_THE_AGENT : (plans || []).find((p) => p.id === id || p.name === id)?.name || id;
+	const items = [
+		{
+			id: "",
+			label: "Your default · " + nameOf(yours)
+		},
+		{
+			id: "none",
+			label: JUST_THE_AGENT
+		},
+		...(plans || []).map((p) => ({
+			id: p.id,
+			label: p.name || p.id
+		}))
+	];
+	const match = (plans || []).find((p) => p.id === own || p.name === own);
+	const value = own === "none" || !own ? own : match ? match.id : own;
+	if (value && value !== "none" && !match && plans) items.push({
+		id: value,
+		label: value + " (no longer saved)"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Default route",
+		id: "project-route",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			id: "repository.repo_routes",
+			label: "Default route",
+			help: own ? "New picks it for a session in this project" : "New picks your default here",
+			chips: chipFor(!!own, repo),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"data-group": "repository",
+				"data-field": "repo_routes",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					value,
+					items,
+					placeholder: items[0].label,
+					onChange: (v) => void save("repository", "repo_routes", withEntry(map, repo, v))
+				})
+			})
+		})
+	});
+}
+function IncomingRow({ id, label, value, repo, tab, setting }) {
+	const own = said$1(value);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+		id,
+		setting,
+		label,
+		help: own ? "This project's own" : "Your default",
+		chips: chipFor(!!own, repo),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: own || "Your default"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			"data-open-intake": tab,
+			onClick: () => openIntakeAt(tab),
+			children: "Edit in Incoming ›"
+		})]
+	});
+}
+function AgentCard({ repo, get }) {
+	const pr = projectEntry(get("github", "repo_settings"), repo);
+	const issue = projectEntry(get("github", "issue_repo_settings"), repo);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Agent",
+		sub: "Who works on what comes in from this project",
+		id: "project-agent",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+			id: "project-pr-agent",
+			setting: "github.repo_settings",
+			label: "Agent for PR reviews",
+			value: isObj(pr) ? pr.agent : "",
+			repo,
+			tab: "prs"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+			id: "project-issue-agent",
+			setting: "github.issue_repo_settings",
+			label: "Agent for issues",
+			value: isObj(issue) ? issue.agent : "",
+			repo,
+			tab: "issues"
+		})]
+	});
+}
+function IncomingCard({ repo, get }) {
+	const rows = [];
+	for (const [field, tab] of [["repo_settings", "prs"], ["issue_repo_settings", "issues"]]) {
+		const id = "github." + field;
+		const block = projectEntry(get("github", field), repo);
+		if (!isObj(block)) continue;
+		for (const [key, value] of Object.entries(block)) {
+			if (key === "agent" || !said$1(value)) continue;
+			rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+				id: "project-" + field + "-" + key,
+				setting: id,
+				label: FIELD_WORDS[id]?.[key] || key,
+				value,
+				repo,
+				tab
+			}, id + key));
+		}
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Incoming",
+		sub: "Pull requests and issues from this project",
+		id: "project-incoming",
+		children: rows.length ? rows : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id: "project-incoming-defaults",
+			setting: "github.repo_settings",
+			label: "Pull requests and issues",
+			help: "Minimum age, whose to skip, how far it goes: your defaults",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: "Your defaults"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-open-intake": "prs",
+				onClick: () => openIntakeAt("prs"),
+				children: "Edit in Incoming ›"
+			})]
+		})
+	});
+}
+function VerifyCard({ repo, get }) {
+	const tracked = get("repository", "verify_repos");
+	const on = Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase());
+	const block = projectEntry(get("repository", "verify_repo_settings"), repo);
+	const own = isObj(block) ? Object.entries(block).filter(([, v]) => said$1(v)) : [];
+	const open = () => useUi.getState().openDialogFor("intake");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Verify",
+		sub: "Whether merged work is checked, and how",
+		id: "project-verify",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id: "project-verify-on",
+			setting: "repository.verify_repos",
+			label: "Check work after it ships",
+			help: on ? "Merged work in this project gets a check" : "This project is not on the list",
+			chips: chipFor(on, repo),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: on ? "On" : "Off"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: open,
+				children: "Edit in Incoming ›"
+			})]
+		}), own.map(([key, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			id: "project-verify-" + key,
+			setting: "repository.verify_repo_settings",
+			label: FIELD_WORDS["repository.verify_repo_settings"][key] || key,
+			help: "This project's own",
+			chips: chipFor(true, repo),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: key === "environments" && Array.isArray(value) ? value.length + " set" : said$1(value)
+			})
+		}, key))]
+	});
+}
+function ListSetting({ id, setting, label, help, items, placeholder, onSave, repo }) {
+	const [draft, setDraft] = (0, import_react.useState)("");
+	const add = () => {
+		const v = draft.trim();
+		if (!v) return;
+		onSave([...items, v]);
+		setDraft("");
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+		id,
+		setting,
+		label,
+		help,
+		chips: chipFor(items.length > 0, repo),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-text",
+			value: draft,
+			placeholder,
+			autoComplete: "off",
+			spellCheck: false,
+			onChange: setDraft,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") add();
+			}
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: add,
+			disabled: !draft.trim(),
+			children: "Add"
+		})]
+	}), items.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+			className: "set-code",
+			children: it
+		}),
+		className: "set-list-item",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: () => onSave(items.filter((_, j) => j !== i)),
+			children: "Remove"
+		})
+	}, i + it))] });
+}
+var DEPENDENCIES = [
+	{
+		value: "",
+		label: "As the repo says"
+	},
+	{
+		value: "install",
+		label: "Install"
+	},
+	{
+		value: "off",
+		label: "Don't install"
+	}
+];
+function WorktreeCard({ repo, get, save }) {
+	const map = get("repository", "worktree_setup");
+	const own = projectEntry(map, repo);
+	const block = isObj(own) ? own : {};
+	const list = (k) => Array.isArray(block[k]) ? block[k].map(String) : [];
+	const set = (key, v) => void save("repository", "worktree_setup", withEntry(map, repo, withKey(block, key, v)));
+	const dep = String(block.dependencies || "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Worktree setup",
+		sub: "Before the agent starts in a new copy of this repo",
+		id: "project-worktree",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
+				id: "repository.worktree_setup",
+				setting: "repository.worktree_setup",
+				label: "Setup commands",
+				help: "Run in order, after the repo's own .mindflock.toml ones",
+				items: list("setup_commands"),
+				placeholder: "e.g. make dev-db",
+				onSave: (v) => set("setup_commands", v),
+				repo
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
+				id: "project-worktree-copy",
+				setting: "repository.worktree_setup",
+				label: "Files to copy",
+				help: "Untracked files the copy gets from your checkout, like .env",
+				items: list("copy_untracked"),
+				placeholder: "e.g. .env.local",
+				onSave: (v) => set("copy_untracked", v),
+				repo
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "project-worktree-deps",
+				setting: "repository.worktree_setup",
+				label: "Install dependencies",
+				help: "Auto unless this project says otherwise",
+				chips: chipFor(!!dep && dep !== "auto", repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					value: dep === "auto" ? "" : dep,
+					options: DEPENDENCIES,
+					onChange: (v) => set("dependencies", v)
+				})
+			})
+		]
+	});
+}
+function ProjectScreen({ repo }) {
+	const repos = useKnownRepos(true);
+	const s = useSettings();
+	const get = (g, f) => s.get(g, f);
+	const save = (g, f, v) => s.saveField(g, f, v);
+	const row = (repos.data || []).find((r) => r.repo === repo);
+	const outer = (0, import_react.useContext)(RowExtrasContext);
+	const extras = (0, import_react.useMemo)(() => outer ? (key, own) => {
+		const e = outer(key, own);
+		return e ? {
+			...e,
+			chips: e.chips.filter((c) => c !== CHANGED_CHIP)
+		} : null;
+	} : null, [outer]);
+	const cards = {
+		"looks-good": /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }, "looks-good"),
+		branches: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchesCard, {
+			repo,
+			get,
+			save,
+			row,
+			loading: repos.isLoading
+		}, "branches"),
+		route: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteCard, {
+			repo,
+			get,
+			save
+		}, "route"),
+		agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+			repo,
+			get
+		}, "agent"),
+		incoming: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingCard, {
+			repo,
+			get
+		}, "incoming"),
+		verify: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyCard, {
+			repo,
+			get
+		}, "verify"),
+		worktree: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeCard, {
+			repo,
+			get,
+			save
+		}, "worktree")
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowExtrasContext.Provider, {
+		value: extras,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "set-project",
+			"data-project": repo,
+			children: PROJECT_CARDS.map((c) => cards[c])
+		})
+	});
+}
+//#endregion
 //#region src/components/settings/SettingsNav.tsx
 var BACK_WORDS = "Back to your flock";
-var SCHEMA_KEY = ["settings-schema"];
 function useSettingsSchema(enabled) {
 	return useQuery({
 		queryKey: SCHEMA_KEY,
@@ -189334,6 +190881,8 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 	const schema = useSettingsSchema(open).data;
 	const changed = schema ? changedSettings(schema).length : null;
 	const at = place.kind === "section" ? place.section : "";
+	const settings = (0, import_react.useContext)(SettingsCtx);
+	const overrides = (repo) => settings ? projectOverrides((g, f) => settings.get(g, f), repo).length : 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		id: "settings-nav",
 		className: "set-nav",
@@ -189352,7 +190901,10 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 					}), BACK_WORDS]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupCount, { open })]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSearch, { onPick: onSearchPick }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSearch, {
+				onPick: onSearchPick,
+				schema
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 				id: "settings-nav-select",
 				className: "set-nav-select",
@@ -189407,13 +190959,21 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 						"aria-current": on ? "page" : void 0,
 						title: r.repo,
 						onClick: () => go("projects/" + r.repo),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "folder",
-							size: 14
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-nav-label",
-							children: repoName$1(r.repo)
-						})]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "folder",
+								size: 14
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-nav-label",
+								children: repoName$1(r.repo)
+							}),
+							overrides(r.repo) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-nav-count",
+								"data-overrides": r.repo,
+								children: overridesWords(overrides(r.repo))
+							}) : null
+						]
 					}, r.repo);
 				})] }) : null]
 			}),
@@ -191561,6 +193121,18 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
 	},
 	{
+		key: "newwork",
+		label: "Tickets, ideas and schedule",
+		lede: "Tickets, ideas, sending tasks and the schedule.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWork, { ...p })
+	},
+	{
+		key: "routeschecks",
+		label: "Routes & checks",
+		lede: "How far work goes by itself, and how it is checked.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutesChecks, { ...p })
+	},
+	{
 		key: "workspace",
 		label: "Workspace",
 		lede: "Folders, branches and shipping.",
@@ -191869,7 +193441,10 @@ var SECTIONS = [
 		label: "New work",
 		icon: "incoming",
 		lede: "Tickets, ideas, sending tasks and the schedule.",
-		door: "incoming"
+		parts: [{
+			screen: "newwork",
+			bare: true
+		}]
 	},
 	{
 		id: "routes",
@@ -191877,7 +193452,10 @@ var SECTIONS = [
 		label: "Routes & checks",
 		icon: "route",
 		lede: "How far work goes by itself, and how it is checked.",
-		door: "routes"
+		parts: [{
+			screen: "routeschecks",
+			bare: true
+		}]
 	},
 	{
 		id: "projects-git",
@@ -192108,246 +193686,200 @@ function placeScreen(p, sections) {
 	return sections.find((s) => s.id === p.section)?.parts?.[0]?.screen || "";
 }
 //#endregion
-//#region src/components/settings/project/LooksGoodCard.tsx
-var carryKey = (project) => ["carry", project];
-function optionWords(label) {
-	return label ? label[0].toUpperCase() + label.slice(1) : label;
+//#region src/lib/settingsWrite.ts
+var RULE_PREFIX = "notifications.rule.";
+function canReset(def) {
+	return !def.secret && !def.set_by_env;
 }
-function ruleValue(info, rule) {
-	if (!rule) return "";
-	if (rule.source === "before") return optionWords(info.before);
-	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
-	return rule.source === "default" ? words + " (default)" : words;
+function storage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
 }
-function ruleMenu(info, rule, pick) {
-	const out = info.options.map((o) => ({
-		id: "rule-" + (o.id || "reviewed"),
-		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
-		checked: rule?.source === "project" ? rule.far === o.id : false,
-		onSelect: () => pick(o.id)
-	}));
-	if (rule?.source === "project") out.push({ kind: "group" }, {
-		id: "rule-default",
-		label: "Back to the default",
-		icon: "undo",
-		onSelect: () => pick(null)
-	});
-	return out;
+function writeBrowser(def, value, kv = storage()) {
+	if (!kv) return;
+	const key = def.storage_key;
+	if (def.storage_field) {
+		let obj = {};
+		try {
+			const raw = kv.getItem(key);
+			const parsed = raw ? JSON.parse(raw) : {};
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) obj = parsed;
+		} catch {
+			obj = {};
+		}
+		if (value === void 0) delete obj[def.storage_field];
+		else obj[def.storage_field] = value;
+		if (Object.keys(obj).length) kv.setItem(key, JSON.stringify(obj));
+		else kv.removeItem(key);
+	} else if (value === void 0) kv.removeItem(key);
+	else if (def.storage_format === "text") kv.setItem(key, String(value));
+	else if (def.storage_format === "flag") kv.setItem(key, value ? "1" : "0");
+	else kv.setItem(key, JSON.stringify(value));
+	try {
+		window.dispatchEvent(new StorageEvent("storage", { key }));
+	} catch {}
 }
-function LooksGoodCard({ project }) {
-	const q = useQuery({
-		queryKey: carryKey(project),
-		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
-		staleTime: 1e4
-	});
-	const m = useMenuTrigger();
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const info = q.data;
-	const rule = info?.project;
-	const pick = (far) => {
-		if (busy) return;
-		setBusy(true);
-		api("/api/carry/rules", {
+async function writeSetting(def, value) {
+	if (!canReset(def)) throw new Error(def.label + " can't be changed from here");
+	const reset = value === null || value === void 0;
+	const v = reset ? def.default : value;
+	if (def.storage === "localStorage") {
+		writeBrowser(def, reset ? void 0 : v);
+		return;
+	}
+	if (def.storage === "ideas.json") {
+		await api("/api/ideas/settings", {
 			method: "PUT",
-			json: {
-				project,
-				far
-			}
-		}).then(() => {
-			queryClient.invalidateQueries({ queryKey: carryKey(project) });
-			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
-		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
-	};
-	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "When you say it looks good",
-		id: "project-looks-good",
-		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
-				id: "project-carry",
-				label: "Carry the work this far",
-				help: "One button on the check card does all of it. A pick on the card changes it for that card only.",
-				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "secondary",
-					icon: "chev-d",
-					disabled: busy,
-					...m.triggerProps,
-					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
-					children: ruleValue(info, rule)
-				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-					...m.menuProps,
-					label: "Carry the work this far",
-					entries: ruleMenu(info, rule, pick)
-				}) : null]
-			}),
-			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
-				help: "Kept as it was. Use it here too?",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					disabled: busy,
-					onClick: () => pick(o.far),
-					children: "Use it"
-				})
-			}, o.what + o.far)),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "Ask first when a check failed",
-				help: "Always. The button then reads “Do it anyway: …” and has no key.",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-row-value",
-					children: "Always"
-				})
-			})
-		] })
+			json: { [def.storage_field]: v }
+		});
+		queryClient.invalidateQueries({ queryKey: ["ideas"] });
+		return;
+	}
+	if (def.storage === "router.json") {
+		await api("/api/router/settings", {
+			method: "POST",
+			json: { ask_first: v === true }
+		});
+		queryClient.invalidateQueries({ queryKey: ["router-state"] });
+		return;
+	}
+	if (def.id.startsWith(RULE_PREFIX)) {
+		await api("/api/notify/rules/" + encodeURIComponent(def.id.slice(19)), {
+			method: "POST",
+			json: { enabled: v === true }
+		});
+		return;
+	}
+	const dot = def.id.indexOf(".");
+	await api("/api/settings", {
+		method: "POST",
+		json: { [def.id.slice(0, dot)]: { [def.id.slice(dot + 1)]: reset ? null : v } }
 	});
 }
 //#endregion
-//#region src/components/settings/SectionRows.tsx
-var CARD_ROWS = 6;
-function settingsKey(def) {
-	if (def.storage !== "settings.json") return null;
-	const dot = def.id.indexOf(".");
-	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
-	return {
-		group: def.id.slice(0, dot),
-		field: def.id.slice(dot + 1)
-	};
+//#region src/components/settings/screens/Changed.tsx
+function changedTitle(n) {
+	return n === null ? "Changed from default" : "Changed from default · " + n;
 }
-function liveRow(def) {
-	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
-	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
-	return def.control === "select" && !!def.options?.length;
+function said(def, value) {
+	if (def.secret) return valueWords(def, value);
+	if (def.control === "select" && typeof value === "string") return value ? optionLabel(value) : "Automatic";
+	if (Array.isArray(value) && !value.length) return "None";
+	if (value && typeof value === "object" && !Object.keys(value).length) return "None";
+	return valueWords(def, value);
 }
-var OPTION_WORDS = {
-	pr: "Open a PR",
-	off: "Off",
-	auto: "Automatically",
-	ask: "Ask me",
-	on: "On"
-};
-function optionLabel(v) {
-	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
-	if (!v) return "Default";
-	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
+function nowLine(def) {
+	if (def.secret) return "Set · Default: not set";
+	return "Now: " + said(def, def.value) + " · Default: " + said(def, def.default);
 }
-function valueWords(def, value) {
-	if (def.secret) return value ? "Set" : "Not set";
-	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
-	if (value && typeof value === "object") {
-		const n = Object.keys(value).length;
-		return n ? n + " set" : "None yet";
-	}
-	if (typeof value === "boolean") return value ? "On" : "Off";
-	if (value === null || value === void 0 || value === "") return "Not set";
-	return String(value) + (def.unit ? " " + def.unit : "");
-}
-function sectionCards(schema, section, max = CARD_ROWS) {
-	const cards = [];
-	for (const d of schema.settings) {
-		if (d.section !== section || d.file_only) continue;
-		let c = cards.find((x) => x.card === d.card);
-		if (!c) cards.push(c = {
-			card: d.card,
-			rows: [],
-			more: []
-		});
-		if (!d.fold && c.rows.length < max) c.rows.push(d);
-		else c.more.push(d);
-	}
-	return cards;
-}
-function RegistryRow({ def, door }) {
-	const key = settingsKey(def);
-	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
-	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
-	const chips = def.set_by_env ? ["Set by environment"] : void 0;
-	if (key && liveRow(def)) {
-		const common = {
-			id: def.id,
-			group: key.group,
-			field: key.field,
-			label: def.label,
-			help,
-			chips
-		};
-		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
-			...common,
-			dflt: def.default === true
-		});
-		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
-			...common,
-			unit: def.unit || void 0,
-			min: def.min ?? 0,
-			max: def.max ?? void 0,
-			default: dflt
-		});
-		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
-			...common,
-			dflt: String(def.default ?? ""),
-			options: (def.options || []).map((v) => ({
-				value: v,
-				label: optionLabel(v)
-			}))
-		});
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
-			...common,
-			wide: def.control === "path",
-			placeholder: def.default ? String(def.default) : void 0
+function changedGroups(schema) {
+	const list = changedSettings(schema);
+	const out = [];
+	for (const s of schema.sections) {
+		const rows = list.filter((d) => d.section === s.id);
+		if (rows.length) out.push({
+			section: s.id,
+			label: s.label,
+			rows
 		});
 	}
+	const placed = new Set(out.map((g) => g.section));
+	const rest = list.filter((d) => !placed.has(d.section));
+	if (rest.length) out.push({
+		section: "",
+		label: "Elsewhere",
+		rows: rest
+	});
+	return out;
+}
+async function writeAll(defs, reload) {
+	let failed = 0;
+	for (const [d, v] of defs) try {
+		await writeSetting(d, v);
+	} catch {
+		failed++;
+	}
+	await queryClient.invalidateQueries({ queryKey: SCHEMA_KEY });
+	await reload();
+	return failed;
+}
+async function resetWithUndo(defs, what, reload) {
+	const todo = defs.filter(canReset);
+	if (!todo.length) return;
+	const before = todo.map((d) => [d, d.value]);
+	const failed = await writeAll(todo.map((d) => [d, null]), reload);
+	if (failed) {
+		toast(failed === todo.length ? "Couldn't reset " + what : "Couldn't reset " + failed + " of them", { error: true });
+		return;
+	}
+	toast(what + (todo.length === 1 ? " is back to its default" : " are back to their defaults"), { action: {
+		label: "Undo",
+		onClick: () => {
+			writeAll(before, reload).then((n) => {
+				if (n) toast("Couldn't put " + what + " back", { error: true });
+			});
+		}
+	} });
+}
+function ChangedRow({ schema, def, open, reload }) {
+	const chips = rowChips(schema, def, { list: true });
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
-		id: def.id,
+		id: "changed-" + def.id,
 		label: def.label,
-		help,
-		default: dflt,
-		chips,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-row-value",
-			children: valueWords(def, def.value)
-		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			onClick: door.open,
-			children: door.label
-		}) : null]
+		help: nowLine(def),
+		chips: chips.length ? chips : void 0,
+		children: [
+			open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-changed-open": def.id,
+				onClick: open,
+				children: "Open"
+			}) : null,
+			canReset(def) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-changed-reset": def.id,
+				onClick: () => void resetWithUndo([def], def.label, reload),
+				children: "Reset"
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: def.id })
+		]
 	});
 }
-function SectionRows({ section, doors, lead, custom = {} }) {
-	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
-		def: d,
-		door: doors[d.editor_surface]
-	}, d.id);
-	const q = useSettingsSchema(true);
-	const schema = q.data;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [lead, schema ? sectionCards(schema, section).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: c.card,
-		more: c.more.length ? {
-			summary: c.more.slice(0, 3).map((d) => d.label).join(", ") + (c.more.length > 3 ? ", …" : ""),
-			count: c.more.length,
-			children: c.more.map(draw)
-		} : void 0,
-		children: c.rows.map(draw)
-	}, c.card)) : q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "set-hint",
-		role: "alert",
-		children: [
-			"Couldn't read these settings.",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "linklike",
-				onClick: () => void q.refetch(),
-				children: "Read them again"
-			})
-		]
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "set-hint",
-		role: "status",
-		children: "Reading settings…"
-	})] });
+function ChangedScreen({ schema, sections }) {
+	const s = useSettings();
+	const reload = () => s.reload();
+	const groups = changedGroups(schema);
+	if (!groups.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Settings",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Everything is at its default." })
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: groups.map((g) => {
+		const live = sections.some((x) => x.id === g.section);
+		const resettable = g.rows.filter(canReset);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			id: "changed-section-" + (g.section || "elsewhere"),
+			title: g.label,
+			sub: g.rows.length === 1 ? "1 setting" : g.rows.length + " settings",
+			action: resettable.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-changed-reset-all": g.section,
+				onClick: () => void resetWithUndo(resettable, resettable.length + " settings in " + g.label, reload),
+				children: "Reset all"
+			}) : void 0,
+			children: g.rows.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedRow, {
+				schema,
+				def: d,
+				reload,
+				open: live ? () => openSettingRow(g.section, d.id) : void 0
+			}, d.id))
+		}, g.section || "elsewhere");
+	}) });
 }
 //#endregion
 //#region src/components/settings/SettingsPage.tsx
@@ -192389,26 +193921,14 @@ function PageHead({ crumb, title, lede, help }) {
 		]
 	});
 }
-var DOORS = {
-	incoming: {
-		card: "Where new work comes from",
-		label: "Sources",
-		line: "Ticket sources, pull requests and issues are set in Incoming",
-		button: "Edit in Incoming"
-	},
-	routes: {
-		card: "Routes",
-		label: "Make or change a route",
-		line: "Routes are made and changed on the Routes page",
-		button: "Open Routes"
-	}
-};
 function SettingsPage({ onOpenSysLogsPane }) {
 	const open = useUi((s) => s.openDialog === "settings");
 	const target = useUi((s) => s.dialogTarget);
 	const closeDialog = useUi((s) => s.closeDialog);
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	const model = useSettingsModel(open);
+	const schemaForRows = useSettingsSchema(open).data;
+	const extras = (0, import_react.useMemo)(() => schemaForRows ? rowExtras(schemaForRows) : null, [schemaForRows]);
 	const sections = (0, import_react.useMemo)(() => liveSections(), []);
 	const place = (0, import_react.useMemo)(() => landingPlace(target, sections), [target, sections]);
 	const canonical = placeTarget(place);
@@ -192472,39 +193992,6 @@ function SettingsPage({ onOpenSysLogsPane }) {
 			closeDialog();
 		}
 	};
-	const openDoor = (d) => {
-		if (d === "incoming") openDialogFor("intake");
-		else {
-			closeDialog();
-			openRoutesView();
-		}
-	};
-	const surfaceDoors = {
-		incoming: {
-			label: "Edit in Incoming",
-			open: () => openDoor("incoming")
-		},
-		routes: {
-			label: "Open Routes",
-			open: () => openDoor("routes")
-		},
-		keyboard: {
-			label: "Open",
-			open: () => go("keyboard")
-		},
-		layout: {
-			label: "Customize…",
-			open: () => openDialogFor("customize")
-		},
-		accounts: {
-			label: "Open",
-			open: () => go("accounts")
-		},
-		project: {
-			label: "Open",
-			open: () => go("projects-git")
-		}
-	};
 	const part = (p, head) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScreenSection, {
 		screen: p.screen,
 		title: p.title,
@@ -192512,14 +193999,8 @@ function SettingsPage({ onOpenSysLogsPane }) {
 		props
 	}, p.screen);
 	let body;
-	if (place.kind === "changed") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedList, {
-		go,
-		sections
-	});
-	else if (place.kind === "project") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectPage, {
-		repo: place.repo,
-		go
-	});
+	if (place.kind === "changed") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedPage, { sections });
+	else if (place.kind === "project") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectPage, { repo: place.repo });
 	else if (section && drill) {
 		const def = screenDef(drill.screen);
 		body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
@@ -192543,25 +194024,7 @@ function SettingsPage({ onOpenSysLogsPane }) {
 			crumb: "Settings › " + section.label,
 			title: section.label,
 			lede: section.lede
-		}), section.door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SectionRows, {
-			section: section.id,
-			doors: surfaceDoors,
-			custom: section.id === "routes" ? ROUTE_ROWS : void 0,
-			lead: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-				title: DOORS[section.door].card,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-					id: "door-" + section.door,
-					label: DOORS[section.door].label,
-					help: DOORS[section.door].line,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						"data-door": section.door,
-						onClick: () => openDoor(section.door),
-						children: DOORS[section.door].button
-					})
-				})
-			})
-		}) : model.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [stacked.map((p) => part(p, stacked.length > 1)), drills.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		}), model.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [stacked.map((p) => part(p, stacked.length > 1)), drills.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "set-drills",
 			children: drills.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
@@ -192586,173 +194049,85 @@ function SettingsPage({ onOpenSysLogsPane }) {
 	}
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsCtx.Provider, {
 		value: model,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-			id: "settings-page",
-			className: "set-page",
-			role: "region",
-			"aria-labelledby": "settings-title",
-			closeOnBackdrop: false,
-			onClose: closeDialog,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				id: "settings-panel",
-				ref: panel,
-				children: [
-					firstRunShowing() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HoldFocus, { panel }) : null,
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsNav, {
-						sections,
-						place,
-						go,
-						open,
-						onBack: closeDialog,
-						onFinish: () => openDialogFor("setup"),
-						onSearchPick: (key) => go(key)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						id: "settings-screens",
-						className: "set-page-content",
-						ref: content,
-						"data-place": canonical,
-						onChangeCapture: (e) => noteTouched(e.target),
-						onBlurCapture: (e) => noteTouched(e.target),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "set-page-col",
-							children: [
-								body,
-								model.status === "loading" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "set-hint",
-									id: "settings-load-state",
-									role: "status",
-									children: "Loading settings…"
-								}),
-								model.status === "error" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-									className: "set-hint",
-									id: "settings-load-state",
-									role: "alert",
-									children: [
-										"Couldn't read settings.",
-										" ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											className: "linklike",
-											onClick: () => void model.reload(),
-											children: "Retry"
-										})
-									]
-								})
-							]
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowExtrasContext.Provider, {
+			value: extras,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+				id: "settings-page",
+				className: "set-page",
+				role: "region",
+				"aria-labelledby": "settings-title",
+				closeOnBackdrop: false,
+				onClose: closeDialog,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					id: "settings-panel",
+					ref: panel,
+					children: [
+						firstRunShowing() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HoldFocus, { panel }) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsNav, {
+							sections,
+							place,
+							go,
+							open,
+							onBack: closeDialog,
+							onFinish: () => openDialogFor("setup"),
+							onSearchPick: (key) => go(key)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							id: "settings-screens",
+							className: "set-page-content",
+							ref: content,
+							"data-place": canonical,
+							onChangeCapture: (e) => noteTouched(e.target),
+							onBlurCapture: (e) => noteTouched(e.target),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "set-page-col",
+								children: [
+									body,
+									model.status === "loading" && place.kind === "section" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "set-hint",
+										id: "settings-load-state",
+										role: "status",
+										children: "Loading settings…"
+									}),
+									model.status === "error" && place.kind === "section" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "set-hint",
+										id: "settings-load-state",
+										role: "alert",
+										children: [
+											"Couldn't read settings.",
+											" ",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												className: "linklike",
+												onClick: () => void model.reload(),
+												children: "Retry"
+											})
+										]
+									})
+								]
+							})
 						})
-					})
-				]
+					]
+				})
 			})
 		})
 	});
 }
-var PROJECT_MAPS = [
-	{
-		group: "github",
-		field: "repo_settings",
-		label: "Pull requests",
-		help: "Minimum age, whose comments to skip, the agent",
-		door: "incoming"
-	},
-	{
-		group: "github",
-		field: "issue_repo_settings",
-		label: "Issues",
-		help: "Minimum age, whose issues to skip, the agent",
-		door: "incoming"
-	},
-	{
-		group: "repository",
-		field: "verify_repo_settings",
-		label: "Verify",
-		help: "Environments, the wait after a deploy, notes",
-		door: "incoming"
-	},
-	{
-		group: "repository",
-		field: "worktree_setup",
-		label: "Worktree setup",
-		help: "What runs in a new copy of this repo",
-		door: ""
-	}
-];
-function projectEntry(map, repo) {
-	if (!map || typeof map !== "object") return void 0;
-	const m = map;
-	if (repo in m) return m[repo];
-	const want = normalizeRepo(repo);
-	const k = Object.keys(m).find((x) => normalizeRepo(x) === want);
-	return k === void 0 ? void 0 : m[k];
+function ProjectPage({ repo }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
+		crumb: "Settings › Projects",
+		title: repoName$1(repo),
+		lede: "This project's own settings. Everything else comes from your defaults."
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectScreen, { repo })] });
 }
-function ProjectPage({ repo, go }) {
-	const repos = useKnownRepos(true);
-	const s = useSettings();
-	const openDialogFor = useUi((x) => x.openDialogFor);
-	const row = (repos.data || []).find((r) => r.repo === repo);
-	const note = row ? usedNote(row) : "";
-	const own = PROJECT_MAPS.map((m) => ({
-		m,
-		v: projectEntry(s.get(m.group, m.field), repo)
-	})).filter((x) => x.v !== void 0 && x.v !== null);
-	const branchOverride = projectEntry(s.get("repository", "repo_branches"), repo);
-	const changed = own.length + (branchOverride ? 1 : 0);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
-			crumb: "Settings › Projects",
-			title: repoName$1(repo),
-			lede: "This project's own settings. Everything else comes from your defaults."
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-			title: "Branches",
-			sub: repo,
-			children: [row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "project-base",
-				label: "New sessions start from",
-				help: note || void 0,
-				chips: branchOverride ? ["Project: " + repoName$1(repo)] : void 0,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-row-value",
-					children: usedLine(row)
-				})
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "Branches for each project",
-				help: "Set in Projects & git",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					onClick: () => go("projects-git"),
-					children: "Open Projects & git"
-				})
-			})]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-			title: "Different from your defaults",
-			sub: changed ? changed + (changed === 1 ? " setting" : " settings") : void 0,
-			children: own.length ? own.map(({ m }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "project-" + m.field,
-				label: m.label,
-				help: m.help,
-				chips: ["Project: " + repoName$1(repo)],
-				children: m.door === "incoming" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					onClick: () => openDialogFor("intake"),
-					children: "Edit in Incoming"
-				}) : null
-			}, m.field)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Nothing else. This project uses your defaults." })
-		})
-	] });
-}
-function ChangedList({ go, sections }) {
+function ChangedPage({ sections }) {
 	const q = useSettingsSchema(true);
 	const schema = q.data;
-	const list = schema ? changedSettings(schema) : [];
+	const n = schema ? changedSettings(schema).length : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
 		crumb: "Settings",
-		title: "Changed from default",
-		lede: schema ? list.length === 1 ? "1 setting is not at its default." : list.length + " settings are not at their default." : "Settings that are not at their default."
+		title: changedTitle(n),
+		lede: n === null ? "Settings that are not at their default." : n === 1 ? "1 setting is not at its default. Reset puts it back, with Undo." : n + " settings are not at their default. Reset puts one back, with Undo."
 	}), q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 		className: "set-hint",
 		role: "alert",
@@ -192763,27 +194138,12 @@ function ChangedList({ go, sections }) {
 				type: "button",
 				className: "linklike",
 				onClick: () => void q.refetch(),
-				children: "Retry"
+				children: "Try again"
 			})
 		]
-	}) : schema ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "Settings",
-		children: list.length ? list.map((d) => {
-			const home = sections.some((s) => s.id === d.section);
-			const chip = scopeChip(schema, d, true);
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "changed-" + d.id,
-				label: d.label,
-				help: whereLine(schema, d),
-				chips: chip ? [chip] : void 0,
-				children: home ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					onClick: () => go(d.section),
-					children: "Open"
-				}) : null
-			}, d.id);
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Everything is at its default." })
+	}) : schema ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedScreen, {
+		schema,
+		sections
 	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "set-hint",
 		role: "status",
@@ -200085,7 +201445,7 @@ function ownBranch(p, git) {
 	return p.kind === "empty" || p.isGit;
 }
 function routeWords(plan, plans) {
-	if (!plan || plan === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
+	if (!plan || plan === JUST_THE_AGENT$1) return JUST_THE_AGENT_LABEL;
 	return plans?.find((p) => p.id === plan)?.name || plan;
 }
 function defaultSources(p) {
@@ -200111,7 +201471,7 @@ function sourceSteps(on, steps) {
 function startBody(o) {
 	const body = {
 		prompt: o.task.trim(),
-		plan: o.plan || JUST_THE_AGENT
+		plan: o.plan || JUST_THE_AGENT$1
 	};
 	if (o.agent) body.program = o.agent;
 	if (o.name.trim()) body.title = o.name.trim();
@@ -200126,7 +201486,7 @@ function startBody(o) {
 var kept = {
 	task: "",
 	name: "",
-	plan: JUST_THE_AGENT,
+	plan: JUST_THE_AGENT$1,
 	noAsk: false,
 	sources: null
 };
@@ -200260,7 +201620,7 @@ function StepTaskLive({ setReady, setOnNext, next, go }) {
 			kept = {
 				task: "",
 				name: "",
-				plan: JUST_THE_AGENT,
+				plan: JUST_THE_AGENT$1,
 				noAsk: false,
 				sources: null
 			};

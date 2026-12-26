@@ -224,7 +224,7 @@
       "not:New work": 1
     },
     "frontend/src/components/settings/SettingsPage.tsx": {
-      "not:Retry": 2
+      "not:Retry": 1
     },
     "frontend/src/components/settings/screens/Advanced.tsx": {
       "not:Retry": 1
