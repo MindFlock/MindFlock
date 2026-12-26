@@ -1,0 +1,1 @@
+coding agent,agents,developer,terminal,approve,git,pull request,code review,dispatch,notifications

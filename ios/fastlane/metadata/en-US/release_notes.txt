@@ -1,0 +1,1 @@
+The first version. Pair with MindFlock on your computer by scanning a code, answer your agents from a notification, lock the app with Face ID, see what needs you on a widget, and try a demo flock with no computer at all.

@@ -1,0 +1,33 @@
+MindFlock for iPhone lets you answer the coding agents running on your own computer, from wherever you are.
+
+It needs MindFlock running on your computer (Mac, Windows or Linux). On its own the app has nothing to show: there is no MindFlock cloud and no account. Your sessions, code and prompts stay on your computer, and your iPhone talks to it directly. Your iPhone reaches your computer through Tailscale, a free app, signed in to the same account on both.
+
+To try the app without a computer, tap Try a demo flock on the first screen: a made-up flock with cards to answer and sessions to open, where nothing is sent anywhere.
+
+WHAT IT DOES
+
+• Scan to pair. Open Settings › Your phone in MindFlock on your computer and scan the code. Each iPhone gets its own sign-in, kept in the iPhone's Keychain, and your computer can sign it out with one click.
+
+• Answer from the notification. When an agent needs you, the notification carries the card's own two answers. Yes is one tap. No opens a reply field, because a No always says what to do instead. The note is locked on your computer and opened on your iPhone: the server that hands it to Apple cannot read it.
+
+• Needs you, Working, Quiet. The phone page your computer serves, with the real terminal of every session, the cards waiting for you, and the Dispatch box to give your agents new work.
+
+• Face ID. The app asks for Face ID when it opens, so a phone that can approve a git push is not usable by whoever picks it up.
+
+• An honest "Can't reach". When your computer does not answer, the app says why when it can tell (asleep, not on your network, no internet, signed out), when it last answered, and shows how things were then, read-only. Text you type for Dispatch waits on the iPhone and goes when the computer is back. An answer to an agent is never queued.
+
+• Widgets and the Lock Screen. How many need you, on the Home Screen and the Lock Screen, always with the time the number is from. Follow one session on the Lock Screen and in the Dynamic Island.
+
+• Share to Dispatch. Send a link or text from any app to your agents.
+
+• Siri and Shortcuts. "Tell my agents", "What needs me", "Open a session".
+
+• Dictation on the device. The Dispatch mic uses the iPhone's own speech recognition; nothing you say leaves the iPhone for it.
+
+• Several computers. Pair each one and switch between them.
+
+WHAT YOU NEED
+
+• MindFlock 1.0 or later running on your computer, with phone sign-ins turned on (Settings › Your phone).
+• Tailscale on your computer and on your iPhone, signed in to the same account.
+• iOS 17 or later. Following a session on the Lock Screen needs iOS 17.2 or later.
