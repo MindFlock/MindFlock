@@ -420,7 +420,8 @@ async def test_minor_apple_403_opens_a_short_breaker():
         ec.generate_private_key(ec.SECP256R1()),  # throwaway, this run only
         "KEYID12345",
         "TEAMID1234",
-        clock=clock,
+        clock=Clock(),
+        monotonic=clock,  # the breaker runs on the monotonic clock (D50)
     )
     push = ApnsPush("production", DEVICE, "alert", TOPIC, 10, 1, b"{}")
     assert (await client.send(push)).status == 403

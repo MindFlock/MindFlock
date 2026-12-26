@@ -9,7 +9,9 @@ D14, D17, D26 and D29 came from the lead's pre-deploy findings
 D13, D15, D17, D26 and D31–D34 came from the independent read of that hardening
 (`tests/unit/relay/test_third_read.py`). D37–D43 and the changes to D13, D15, D20,
 D33 and D36 came from the lead's review of the hardening
-(`tests/unit/relay/test_lead_review.py`).
+(`tests/unit/relay/test_lead_review.py`). D44–D50 and the changes to D20, D33, D37,
+D39 and D40 came from the independent read of that review's fixes
+(`tests/unit/relay/test_hardening_read.py`).
 
 ## Who can read a push
 
@@ -293,8 +295,9 @@ less than once every 60 (APPLE.md). `test_apns.py::test_provider_token_*`,
 ## Keeping data
 
 **D20. Store only what the paragraph lists.** No creation date, no address, no kind, no
-blob. SQLite with `secure_delete` so deleted rows are overwritten in the file, and
-no copy left in its other files (D37).
+blob. SQLite with `secure_delete` so deleted rows are overwritten in the file, a
+VACUUM within a minute for the copies `secure_delete` does not reach (D44), and no
+copy left in its other files (D37).
 `test_disclosure.py::test_what_is_stored_is_exactly_what_the_paragraph_lists`.
 
 **D21. Retention: 30 days without use for a registration, a day for one that never
@@ -503,8 +506,12 @@ waits for more than one batch. Deleted rows are independent, a registration
 goes with its Live Activities in one batch, and an orphaned Live Activity still goes
 `activity_ttl` after its last update. Log files are pruned in a thread after the
 batches, holding nothing back. The operator's `purge` command runs the same batches, so
-it holds SQLite's write lock one batch at a time and a request waits on it (up to
-SQLite's 5-second busy timeout in Python's `sqlite3`) for one batch at most.
+it holds SQLite's write lock one batch at a time and a request waits on it for one
+batch at most, or gets `503 busy` after the relay's 0.2-second busy timeout (D48).
+Since D44 a VACUUM runs the same way, after the purge and at the minute's tick
+after any deletion, so **no request waits longer than one batch or one VACUUM**:
+measured VACUUM times are in D44 (17–20 ms at 5 000 registrations, up to 3.8 s at
+the largest allowed table).
 Rejected: one transaction for the whole purge (every request waited behind it, 1.3 s
 on the laptop and more under load); a second connection for the purge (an in-memory
 test database is one per connection, and a write from a handler would still wait on
@@ -600,7 +607,12 @@ message and every vector for no end that could tell the difference.
 ## From the lead's review of the hardening
 
 **D37. No copy of deleted data in any of SQLite's files, and the files are the
-relay's own.** Before (the lead's review, reproduced): with `journal_mode = WAL` a
+relay's own.** Corrected by the independent read (D44): `secure_delete` does not
+reach every copy inside the database file. SQLite can leave an old copy of a row in
+a page's unused space when it rebalances pages, and deleting the row later does not
+overwrite that copy; the r4 tests deleted one row or every row and could not see
+it. So "no copy" now holds from the first VACUUM after the deletion, within about a
+minute (D44), not at the deletion. Before (the lead's review, reproduced): with `journal_mode = WAL` a
 deleted push address stayed readable in `relay.db-wal` until a checkpoint, and the
 database, its WAL and its shared-memory file were created 0644. Now:
 - **Rollback journal, not WAL** (`PRAGMA journal_mode = DELETE`, set at every
@@ -622,8 +634,8 @@ database, its WAL and its shared-memory file were created 0644. Now:
   it. "PRAGMA journal_mode=WAL is persistent" (wal.html §3.3), so a database once
   made with WAL is turned back at start, and the relay refuses to start if that
   fails (another process has the file open).
-- **`secure_delete = ON`, not `FAST`.** pragma.html: "When secure_delete is on,
-  SQLite overwrites deleted content with zeros"; `FAST` overwrites only where that
+- **`secure_delete = ON`, not `FAST`** (not enough alone: D44). pragma.html: "When
+  secure_delete is on, SQLite overwrites deleted content with zeros"; `FAST` overwrites only where that
   adds no I/O and leaves traces on free-list pages (pragma.html, read through a
   summary of that section, not verbatim). Measured here: 400 rows inserted and
   deleted, 23 pages on the free list; with `OFF` 382 of the 400 push addresses were
@@ -640,7 +652,9 @@ Held by `test_lead_review.py::test_r4_*` (the bytes of every `relay.db*` file
 searched for the push address, the start address, a Live Activity address and the
 check value after an unregister, the purge, the operator's `forget`, Apple's 410 and
 a move to a new address, with the relay's connection still open and after it closes;
-and a reader holding a read transaction through an unregister) and `test_r5_*`.
+and a reader holding a read transaction through an unregister), `test_r5_*`, and,
+for the copies a rebalance leaves, `test_hardening_read.py::test_h1_*` (thousands of
+mixed rows, half deleted).
 What this does not reach: copies below SQLite, such as disk blocks a deleted
 journal used, a copy-on-write file system's old blocks, or a host's disk snapshots;
 OPERATIONS.md asks for no backups or snapshots (§7). Cost: D33.
@@ -663,8 +677,9 @@ clock is right (OPERATIONS.md §3 asks for a synced clock). Apple's expiry time 
 each push and the comparison with Apple's 410 time (`store.gone_device`) use the
 wall clock too. Rejected: storing monotonic times (they restart at every boot).
 
-**D39. After a 410 the computer holds the phone's pushes, one a day, until the
-phone says it registered.** Before (the lead's review): the computer stopped "until
+**D39. After a 410 the computer holds the phone's pushes until the phone says it
+registered, and proves the new registration** (the daily try changed in D45: a
+timer's `clear`, not the next card; the word carries `proven`, not "fresh"). Before (the lead's review): the computer stopped "until
 it registers again", but it cannot see a phone register with the relay, and the only
 word from the phone was a **should** for new pairings, so after one 410 a phone
 could get nothing until it was paired again. Now (CONTRACT.md §4.1): the phone
@@ -674,7 +689,8 @@ one `clear` when the register was fresh or its last push was answered `404` or
 `410` (the relay holds a new, unproven registration then, D13); and the computer
 tries one push a day while held, so a lost word heals within a day. A try answered
 `202` ends the hold; anything else holds another day. Held by
-`test_lead_review.py::test_r1_*` on a fake clock, through the relay in memory.
+`test_lead_review.py::test_r1_*` on a fake clock, through the relay in memory, and
+`test_hardening_read.py::test_h2_*`, `test_h3_*`.
 Rejected: a relay route that says whether a registration exists (a new route for
 what one push a day already learns); trying every hour (24 times the calls for a
 rare case, against a phone that is most likely gone).
@@ -688,8 +704,14 @@ then 2 a second, and 8 in progress, per source) still apply, and the relay's ser
 can still answer `408` or `503`, so CONTRACT.md §4.2 says what those answers are
 and that the phone keeps the sender token and calls again, after `Retry-After` or
 at its next launch, until it gets `200`. `test_lead_review.py::test_r7_*`. Rejected:
-no limit at all on unregister (each one is a write transaction that syncs the disk;
-an unlimited route would let anyone keep the disk busy).
+no limit at all on unregister (one that deletes a row is a write transaction that
+syncs the disk and makes the next minute's tick VACUUM, D44, so an unlimited route
+would let anyone with sender tokens of live registrations keep the disk busy; one
+that matches no row writes nothing, measured: the file's bytes and SQLite's change
+counter do not move and no journal is made,
+`test_hardening_read.py::test_h_minor_an_unregister_that_matches_nothing_writes_nothing`,
+but it still takes the write lock for a moment). Corrected by the independent read:
+this used to say every unregister syncs the disk.
 
 **D41. A sign-up refused for everyone gives the source its token back.** Before
 (the lead's review): a register refused by the global bucket or by `503 full` had
@@ -737,3 +759,169 @@ error with its exception type (`test_r10_a_caller_hanging_up_mid_body_is_not_log
 before, seen by reading, now run). `contract/vectors.toml` holds a Live Activity
 attributes blob too (`test_e2e.py::test_vectors_recomputed_without_e2e`,
 `test_the_vectors_open_with_the_reference_code`).
+
+## From the independent read of the lead's fixes
+
+The read of 80f862182 (seven majors, three minors, four notes on the tests). Every
+finding was reproduced in a test before it was fixed:
+`tests/unit/relay/test_hardening_read.py` (h1 … h7, the minors), and all but one of
+its tests fail on 80f862182 (the `forget` case of
+`test_h1_the_operators_purge_and_forget_vacuum_before_they_return`, where ten single
+forgets happen to leave no copy; its `purge` case fails there).
+
+**D44. A deleted row leaves the database file within a minute: a VACUUM.** Before
+(the read, reproduced): with `secure_delete = ON` and the rollback journal, deleting
+half of 2 000 mixed rows (push addresses of 32, 64 or 100 bytes, start and Live
+Activity addresses) left deleted push addresses, start and Live Activity addresses or
+check values readable in `relay.db` in 4 of 5 seeds by the purge and in 4 of 5 by
+single deletes; deleting rows in a regular pattern left none, which fits SQLite
+leaving an old copy of a row in a page's unused space when it rebalances pages
+(inferred; not found in SQLite's documentation). A VACUUM after the deletions left
+none in every run. Now:
+- The store marks itself `dirty` on any write that removes or replaces a push
+  address, a start or Live Activity address or a registration (unregister, Apple's
+  410 or 400, a dead start or Live Activity address, a move to a new address, a Live
+  Activity's end or new address, the purge, `forget`); a register of the same
+  addresses, a touch or a Live Activity update does not.
+- The relay's maintenance loop runs `VACUUM` at its next tick when `dirty` (every
+  60 seconds, `Limits.sweep_every`), and after every hourly purge, in a worker thread
+  with requests held exactly as a purge batch is (D33); `dirty` is cleared only when
+  the VACUUM finishes. The operator's `purge` and `forget` VACUUM before they return
+  (and fail with a message naming the new `vacuum` command if something holds the
+  file).
+- **How long a deleted address can remain in the file:** until the first VACUUM
+  that finishes after the deletion: with nothing else holding the database, at most
+  60 seconds plus that VACUUM's own time after the deletion (the tick may also be
+  late by however long the hourly purge before it takes). If another process holds
+  the database at a tick, the VACUUM fails, is logged `event=vacuum
+  error=OperationalError`, and is tried at the next tick.
+- **Measured** on the build laptop (WSL2, a disk other work shares), one VACUUM
+  after one delete: 5 000 registrations with 5 000 Live Activities (3.3 MB):
+  17–20 ms; 50 000 and 50 000 (33 MB): 0.15–0.18 s; 500 000 registrations, the most
+  allowed (`max_registrations`), with 500 000 Live Activities (334 MB): 1.9–3.8 s.
+  Not measured: the largest possible file, 500 000 registrations with 8 Live
+  Activities each (about 1.5 GB by extrapolation, so roughly 10–17 s by the same
+  rate).
+- Cost: requests that need the database wait for a VACUUM, so **no request waits
+  longer than one purge batch or one VACUUM** (D33): a few tens of milliseconds at a
+  realistic size, up to about 4 s once a minute at the most allowed registrations.
+  Each VACUUM rewrites the whole file, so at the largest size that is about 330 MB
+  of writes a minute while deletions keep coming; at a realistic size a few MB.
+  VACUUM's temporary copy goes to SQLite's temporary directory and holds only live
+  rows; the rollback journal holds the old pages, unused space included, while the
+  VACUUM runs and is deleted when it commits (D37's limit below SQLite applies).
+- The paragraph's "A push address is deleted when Apple says it no longer works,
+  and at the latest after 30 days without use" stays as it is: the row is deleted
+  at that moment and is never used again, and its last bytes leave the file within
+  the minute; WHAT-THE-RELAY-SEES.md says so in its table.
+`test_hardening_read.py::test_h1_*`.
+Rejected: a VACUUM in every deleting request (17 ms at a realistic size, but up to
+4 s at the largest, once for every unregister and every 410, which anyone holding a
+live sender token could trigger); only after the hourly purge (simple, but a deleted
+address could stay an hour); storing each address encrypted under a key derived from
+the sender token, which the relay sees on every call but never stores (stolen files
+would hold nothing usable, deleted or not, but every lookup by push address, Apple's
+410 for all of a phone's registrations and the 32-per-address cap, would need a
+second, keyed index, which is more code and a bigger change to the stored columns
+the paragraph lists); `auto_vacuum` (it moves free pages, not the unused space inside
+pages).
+
+**D45. The register answer says whether the registration is proven, and the
+computer proves it on a timer.** Before (the read, reproduced): the computer sent
+its proving `clear` only when the phone's word was "fresh" (a new address) or its own
+last push had been answered `404` or `410`. So a registration made again with the
+same address after switching the relay off and on, or after another computer's `410`
+deleted it (one phone, two computers), was never proven and was deleted a day later;
+a proving `clear` that failed (502, 429, 503, a network error, the switch off) was
+never tried again; a Live Activity answered `202` ended a hold and the "missing"
+mark, though it proves nothing; and the daily try was "the next card", so a phone
+that registered just after a try, with its word lost, saw its registration deleted
+before the next card came. Now (CONTRACT.md §4.1): the register answer carries
+`"proven"`; the phone passes it on with its word; the computer keeps "needs proving"
+on disk and clears it only on a `/v1/send` answered `202`; a timer sends the proving
+`clear` at once on `proven: false`, `600` seconds (or `Retry-After`) after a failed
+try, and exactly a day after a `404 not_registered` or `410`, then daily. A day after
+the last try is never later than the deletion of any registration made since that
+try, so the first try after a register finds it
+(`test_h3_a_daily_clear_finds_any_row_registered_since_the_last_try`, 30 register
+times on a fake clock with the relay's purge run first at every step, words lost).
+The lead's settled rule (one push a day after a `410`) is kept, as a timer; a `404`
+now arms the same timer, since it means the same to the relay (no registration).
+Cost: a pairing whose phone never registers again gets one `clear` a day for as long
+as the computer keeps the pairing; a proving `clear` that keeps failing is tried
+every 10 minutes. Still contract version 3: an added field in an answer only the
+phone reads, and the phone is not built (CONTRACT.md "Versions").
+`test_hardening_read.py::test_h2_*`, `test_h3_*`.
+Rejected: halving the try to 12 hours (the lead settled one a day, and the timer
+makes a day enough); "fresh" kept beside `proven` (only the relay knows whether a
+registration is proven; the phone's guess was what failed).
+
+**D46. Every pair answer means one thing** (CONTRACT.md §2.7's table). Before (the
+read): an answer carrying only `push_contract` after the computer saw another version
+read as a forged pairing on the phone; if only the phone saw a mismatch, nothing told
+the computer to drop the key it made; a pairing by typed code read as "version 2,
+update the older one". Now the answer is "with push", an explicit "no push"
+(`{"push_contract": 3, "push": "none"}`) or no push field at all; both ends check in a
+fixed order (no push secret first, then the version, then the no-push form, then the
+proof); the phone tells the computer "no push" when the computer made a key it will
+not use; the table says when each end deletes its keys and the secret.
+`e2e.computer_pair`, `e2e.phone_pair`; `test_hardening_read.py::test_h4_*` (every
+row). Accepted: whoever can change the pairing traffic can answer "no push" and get
+a pairing without notifications instead of a refused one (as D36 already accepted
+for removing `push_contract`); they still get no key.
+
+**D47. Switching the relay on again cancels an owed unregister; removing a computer
+is final.** Before (the read): CONTRACT.md §4.2 said a phone owing an unregister does
+not register that pairing again, §6 said each phone registers again when the switch
+goes on, and `PhoneClient.register` succeeded with an unregister owed, so the next
+launch's owed unregister deleted the live registration. Now `relay_on` cancels an
+unregister owed for switching off and registers; `remove` is final: its unregister
+is never cancelled and `register` refuses (sends nothing) while any unregister is
+owed or the switch is off. `test_hardening_read.py::test_h5_*`.
+
+**D48. Another process holding the database: 0.2 seconds, then `503 busy`; a
+delivered push stays delivered.** Before (the read, reproduced for the lock errors):
+Python's default busy timeout is 5 seconds, and the store's calls run on the event
+loop, so an operator's `sqlite3` shell or a backup tool holding the file stalled every
+request for 5 seconds and then answered an undocumented `500`, even after Apple had
+accepted the push. Now the relay's connection waits at most `store.BUSY_TIMEOUT`
+(0.2 s) and a lock error is answered `503 {"error": "busy"}` with `Retry-After: 5`
+(CONTRACT.md §4). After Apple accepted a push, the store writes that follow (the
+proof, a Live Activity's update or end) go through `after_delivery`: a lock error
+there leaves the answer `202` and the write owed in memory (at most 10 000), tried at
+every minute's tick. A register answered `busy` gives its source's day token back
+(D41's rule: no day started), `test_h6_a_busy_database_gives_back_the_sources_day_token`.
+A busy timeout still blocks the event loop for up to 0.2 s per
+store call; that is the new longest stall while another process holds the file. The
+operator's commands wait up to 5 s (`store.CLI_BUSY_TIMEOUT`). OPERATIONS.md §7 says
+nothing needs backing up and not to open the database while the relay runs.
+`test_hardening_read.py::test_h6_*`. Rejected: a longer timeout (every request
+waits it); running store calls in threads (a larger change, and requests would still
+wait for the lock); losing the owed writes being impossible (they are in memory: a
+restart forgets them, and the computer's next `clear` proves the registration).
+
+**D49. A daily try with no answer counts as a try.** Before (the read, 3 of 3
+probed): a network error during the hold's daily try left its day where it was, so
+every card tried again, and two cards at once both went. Now the try is the timer's
+`clear`, scheduled `600` seconds ahead before the call, so a lost answer is tried
+again once 10 minutes later and a second sender meanwhile finds nothing due; cards
+never try during a hold. CONTRACT.md §4.1 defines "no answer".
+`test_hardening_read.py::test_h_minor_a_daily_try_with_no_answer_is_tried_once_later`.
+
+**D50. Apple's 403 breaker and the token's age run on the monotonic clock.** Before
+(the read, by reading; it predates the lead's review): both used the wall clock, so a
+clock stepped back two hours just after a 403 held that environment about two hours
+instead of 60 seconds, and delayed the token's renewal by as much. Now `HttpApns` and
+`TokenCache` take `monotonic` for both; only the token's `iat`, which Apple checks,
+is wall time. `test_hardening_read.py::test_h7_*`.
+
+Also from this read: a WAL database another process holds open now fails start-up
+with the relay's own message, not a raw `OperationalError`
+(`test_h_minor_a_wal_database_held_open_elsewhere_gives_the_plain_error`); and three
+tests that proved less than they claimed were fixed:
+`test_lead_review.py::test_r4_a_database_left_in_wal_mode_is_turned_back` now leaves
+a real `-wal` file behind before the store opens it; the single-row and all-rows r4
+tests are joined by `test_h1_*` (thousands of mixed rows, half deleted);
+`test_r1_the_contract_…`, which only matched text, is gone (the r1, h2 and h3 tests
+hold the behaviour), and `test_r6` now checks the Caddyfile's blocks, not one line of
+text (it still does not run Caddy).

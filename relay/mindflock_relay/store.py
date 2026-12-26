@@ -16,13 +16,27 @@ the columns):
 
 No network address, no creation date, no card kind and no blob is stored.
 
-Deleted data leaves no copy in any of SQLite's files (DECISIONS.md D37):
-``secure_delete = ON`` makes SQLite overwrite deleted content, freed pages
-included, with zeros; the rollback journal (``journal_mode = DELETE``, never
-WAL) holds old pages only while a write runs and is deleted when it commits,
-whereas a WAL file keeps every old page until a checkpoint, and a checkpoint
-cannot finish while another connection reads. The database file is created
-mode 0600, and SQLite gives its journal the database file's mode.
+Deleted data (DECISIONS.md D37): ``secure_delete = ON`` makes SQLite
+overwrite deleted content, freed pages included, with zeros, but not every
+copy: when SQLite rebalances its pages it moves rows and can leave an old copy
+of a row in a page's unused space, where deleting that row later does not
+reach it (seen with thousands of rows and half deleted,
+``test_hardening_read.py::test_h1_*``). So every write that removes or replaces
+a push address, a start or Live Activity address or a registration sets
+``dirty``, and ``vacuum`` rebuilds the file from the live rows only; the relay
+runs it at its next maintenance tick (app.py, at most a minute later, with
+requests held), the operator's ``purge`` and ``forget`` run it before they
+return. The rollback journal (``journal_mode = DELETE``, never WAL) holds old
+pages only while a write runs and is deleted when it commits, whereas a WAL
+file keeps every old page until a checkpoint, and a checkpoint cannot finish
+while another connection reads. The database file is created mode 0600, and
+SQLite gives its journal the database file's mode.
+
+Another process with the file open (an operator's ``sqlite3`` shell, a backup
+tool) can hold SQLite's lock. The relay waits at most ``BUSY_TIMEOUT`` for it,
+since its store calls run on the event loop, and then raises
+``sqlite3.OperationalError``, which ``locked`` recognises and app.py answers
+``503 busy`` with ``Retry-After`` (DECISIONS.md D48).
 """
 
 from __future__ import annotations
@@ -32,6 +46,12 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
+
+#: Seconds the relay's connection waits for another process's lock before
+#: giving up: its store calls run on the event loop, so every request waits
+#: this long too (DECISIONS.md D48). The operator's commands wait longer.
+BUSY_TIMEOUT = 0.2
+CLI_BUSY_TIMEOUT = 5.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS registrations (
@@ -77,19 +97,38 @@ def _private_file(path: str) -> None:
         os.close(fd)
 
 
+def locked(exc: BaseException) -> bool:
+    """True for SQLite's "another connection holds the lock" errors."""
+    code = getattr(exc, "sqlite_errorcode", None)
+    return isinstance(exc, sqlite3.OperationalError) and (
+        code is not None and code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+    )
+
+
 class Store:
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, busy_timeout: float = BUSY_TIMEOUT) -> None:
         if path != ":memory:":
             _private_file(path)
-        self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._db = sqlite3.connect(
+            path, timeout=busy_timeout, check_same_thread=False, isolation_level=None
+        )
         self._lock = threading.Lock()
+        #: A write removed or replaced stored data since the last ``vacuum``.
+        self.dirty = False
         with self._lock:
             self._db.execute("PRAGMA secure_delete = ON")
             if path != ":memory:":
                 # Not WAL: its file keeps deleted rows until a checkpoint. WAL
                 # also stays set in the file, so a database made with it is
                 # turned back here (D37).
-                mode = self._db.execute("PRAGMA journal_mode = DELETE").fetchone()[0]
+                try:
+                    row = self._db.execute("PRAGMA journal_mode = DELETE").fetchone()
+                    mode = row[0]
+                except sqlite3.OperationalError as exc:
+                    if not locked(exc):
+                        self._db.close()
+                        raise
+                    mode = "busy"  # another process holds it: the same advice
                 if mode != "delete":
                     self._db.close()
                     raise RuntimeError(
@@ -105,6 +144,32 @@ class Store:
     def _x(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
             return self._db.execute(sql, args)
+
+    def _removed(self, cur: sqlite3.Cursor) -> int:
+        """Mark the file for ``vacuum`` when a write removed something; the
+        caller holds the lock."""
+        if cur.rowcount > 0:
+            self.dirty = True
+        return cur.rowcount
+
+    def vacuum(self) -> bool:
+        """Rebuild the file from its live rows, so no removed data is left in
+        a page's unused space (D37). Clears ``dirty`` only once it is done;
+        raises ``sqlite3.OperationalError`` when another process holds the
+        lock, and the caller tries again later.
+
+        Runs on the store's one connection: the relay calls it in a worker
+        thread with requests held (app.py ``Relay.vacuum_async``)."""
+        with self._lock:
+            if not self.dirty:
+                return False
+            self.dirty = False
+            try:
+                self._db.execute("VACUUM")
+            except BaseException:
+                self.dirty = True
+                raise
+        return True
 
     # --- registrations ---------------------------------------------------------
 
@@ -151,11 +216,23 @@ class Store:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                self._db.execute(
-                    "DELETE FROM activities WHERE reg_key = ? AND EXISTS"
-                    " (SELECT 1 FROM registrations r WHERE r.reg_key = ?"
-                    "  AND (r.env != ? OR r.device_token != ?))",
-                    (reg_key, reg_key, env, device_token),
+                old = self._db.execute(
+                    "SELECT device_token, la_start_token FROM registrations"
+                    " WHERE reg_key = ?",
+                    (reg_key,),
+                ).fetchone()
+                if old and (
+                    old[0] != device_token
+                    or (old[1] is not None and old[1] != la_start_token)
+                ):
+                    self.dirty = True  # an address is replaced
+                self._removed(
+                    self._db.execute(
+                        "DELETE FROM activities WHERE reg_key = ? AND EXISTS"
+                        " (SELECT 1 FROM registrations r WHERE r.reg_key = ?"
+                        "  AND (r.env != ? OR r.device_token != ?))",
+                        (reg_key, reg_key, env, device_token),
+                    )
                 )
                 self._db.execute(
                     "INSERT INTO registrations"
@@ -194,10 +271,15 @@ class Store:
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
-                self._db.execute("DELETE FROM activities WHERE reg_key = ?", (reg_key,))
+                self._removed(
+                    self._db.execute(
+                        "DELETE FROM activities WHERE reg_key = ?", (reg_key,)
+                    )
+                )
                 cur = self._db.execute(
                     "DELETE FROM registrations WHERE reg_key = ?", (reg_key,)
                 )
+                self._removed(cur)
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
@@ -215,7 +297,7 @@ class Store:
                     " WHERE reg_key = ? AND device_token = ? AND env = ?",
                     (reg_key, device_token, env),
                 )
-                gone = cur.rowcount > 0
+                gone = self._removed(cur) > 0
                 if gone:
                     self._db.execute(
                         "DELETE FROM activities WHERE reg_key = ?", (reg_key,)
@@ -263,9 +345,9 @@ class Store:
                     f" (SELECT reg_key FROM registrations WHERE {which})",
                     args,
                 )
-                gone = self._db.execute(
-                    f"DELETE FROM registrations WHERE {which}", args
-                ).rowcount
+                gone = self._removed(
+                    self._db.execute(f"DELETE FROM registrations WHERE {which}", args)
+                )
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")
@@ -291,12 +373,26 @@ class Store:
     def put_activity(
         self, reg_key: bytes, activity_id: str, token: str, now: int
     ) -> None:
-        self._x(
-            "INSERT INTO activities (reg_key, activity_id, token, updated_at)"
-            " VALUES (?, ?, ?, ?) ON CONFLICT(reg_key, activity_id)"
-            " DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at",
-            (reg_key, activity_id, token, now),
-        )
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._removed(  # a new address for the activity replaces the old
+                    self._db.execute(
+                        "DELETE FROM activities WHERE reg_key = ? AND"
+                        " activity_id = ? AND token != ?",
+                        (reg_key, activity_id, token),
+                    )
+                )
+                self._db.execute(
+                    "INSERT INTO activities (reg_key, activity_id, token, updated_at)"
+                    " VALUES (?, ?, ?, ?) ON CONFLICT(reg_key, activity_id)"
+                    " DO UPDATE SET updated_at = excluded.updated_at",
+                    (reg_key, activity_id, token, now),
+                )
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def get_activity(self, reg_key: bytes, activity_id: str) -> Optional[str]:
         row = self._x(
@@ -319,20 +415,27 @@ class Store:
     def delete_activity(self, reg_key: bytes, activity_id: str, token: str) -> None:
         """Apple took the end for ``token``; a newer address the phone sent for
         the same activity meanwhile stays."""
-        self._x(
-            "DELETE FROM activities WHERE reg_key = ? AND activity_id = ? AND token = ?",
-            (reg_key, activity_id, token),
-        )
+        with self._lock:
+            self._removed(
+                self._db.execute(
+                    "DELETE FROM activities WHERE reg_key = ? AND activity_id = ?"
+                    " AND token = ?",
+                    (reg_key, activity_id, token),
+                )
+            )
 
     def gone_activity_token(self, reg_key: bytes, token: str, env: str) -> None:
         """The sending registration's activity address is dead in ``env``; no
         other row changes, nor this one if the registration has since moved to
         another environment."""
-        self._x(
-            "DELETE FROM activities WHERE reg_key = ? AND token = ? AND EXISTS"
-            " (SELECT 1 FROM registrations r WHERE r.reg_key = ? AND r.env = ?)",
-            (reg_key, token, reg_key, env),
-        )
+        with self._lock:
+            self._removed(
+                self._db.execute(
+                    "DELETE FROM activities WHERE reg_key = ? AND token = ? AND EXISTS"
+                    " (SELECT 1 FROM registrations r WHERE r.reg_key = ? AND r.env = ?)",
+                    (reg_key, token, reg_key, env),
+                )
+            )
 
     # --- retention -------------------------------------------------------------
 
@@ -372,17 +475,24 @@ class Store:
                 ]
                 if keys:
                     marks = ",".join("?" * len(keys))
-                    self._db.execute(
-                        f"DELETE FROM activities WHERE reg_key IN ({marks})", keys
+                    self._removed(
+                        self._db.execute(
+                            f"DELETE FROM activities WHERE reg_key IN ({marks})", keys
+                        )
                     )
-                    self._db.execute(
-                        f"DELETE FROM registrations WHERE reg_key IN ({marks})", keys
+                    self._removed(
+                        self._db.execute(
+                            f"DELETE FROM registrations WHERE reg_key IN ({marks})",
+                            keys,
+                        )
                     )
-                acts = self._db.execute(
-                    "DELETE FROM activities WHERE rowid IN (SELECT rowid FROM"
-                    " activities WHERE updated_at < ? LIMIT ?)",
-                    (now - activity_ttl, limit),
-                ).rowcount
+                acts = self._removed(
+                    self._db.execute(
+                        "DELETE FROM activities WHERE rowid IN (SELECT rowid FROM"
+                        " activities WHERE updated_at < ? LIMIT ?)",
+                        (now - activity_ttl, limit),
+                    )
+                )
                 self._db.execute("COMMIT")
             except BaseException:
                 self._db.execute("ROLLBACK")

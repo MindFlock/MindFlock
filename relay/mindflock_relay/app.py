@@ -27,6 +27,7 @@ import os
 import json
 import logging
 import re
+import sqlite3
 import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
@@ -40,7 +41,7 @@ from . import e2e
 from .apns import ApnsPush, ApnsResult, ApnsSender
 from .config import Config
 from .ratelimit import Buckets, SourceKeys
-from .store import Store
+from .store import Store, locked
 
 log = logging.getLogger("mindflock_relay")
 
@@ -78,6 +79,12 @@ CAP_SEND = 4096
 #: Logged when the caller hung up before its body arrived (nginx's number for
 #: it). No caller ever reads it: there is nobody left to answer.
 STATUS_HUNG_UP = 499
+
+#: ``Retry-After`` on ``503 busy``: another process holds the database (D48).
+BUSY_RETRY_AFTER = 5
+#: Writes owed after Apple accepted a push but the database was busy, kept in
+#: memory and tried again every minute (D48). Past this many, more are dropped.
+MAX_OWED_WRITES = 10_000
 
 
 class Refuse(Exception):
@@ -160,11 +167,15 @@ class Relay:
         self._address_secret = os.urandom(32)
         #: Requests in progress per source (D32); an entry goes at zero.
         self.in_flight: Dict[bytes, int] = {}
-        #: The purge batch running in its worker thread, and how many requests
-        #: are waiting for it in ``settled`` (D33).
+        #: The purge batch or VACUUM running in its worker thread, and how many
+        #: requests are waiting for it in ``settled`` (D33, D37).
         self._purging: Optional[asyncio.Task] = None
         self._waiting = 0
         self.proxy_warned = False
+        #: Store writes that came after Apple accepted a push while another
+        #: process held the database: tried again at each maintenance tick, so
+        #: the push is answered 202 and still proves its registration (D48).
+        self.owed: Dict[Tuple[str, bytes, str], Tuple[Any, ...]] = {}
 
     def now(self) -> int:
         return int(self.clock())
@@ -187,9 +198,64 @@ class Relay:
         removed = self.store.purge(
             int(now), *self._ttls(), batch=self.cfg.limits.purge_batch
         )
+        self.store.vacuum()
         self._prune_logs(now)
         self.sweep()
+        self.write_owed()
         return removed
+
+    async def _hold(self, fn, *args):
+        """Run ``fn`` in a worker thread while requests wait in ``settled``;
+        then let every waiting request run its store calls (D33)."""
+        self._purging = asyncio.create_task(asyncio.to_thread(fn, *args))
+        try:
+            return await self._purging
+        finally:
+            self._purging = None
+            while self._waiting:  # each waiter's store calls run in one step
+                await asyncio.sleep(0)
+
+    async def vacuum_async(self) -> bool:
+        """VACUUM the database if a write removed anything since the last one,
+        in a worker thread with requests held, like a purge batch (D37). A
+        busy database (another process holds it) is logged by type and tried
+        at the next tick: ``dirty`` stays set."""
+        if not self.store.dirty:
+            return False
+        try:
+            return await self._hold(self.store.vacuum)
+        except sqlite3.OperationalError as exc:
+            log.error("event=vacuum error=%s", type(exc).__name__)
+            return False
+
+    def later(self, fn, *args) -> None:
+        """Owe a store write that hit a busy database after Apple accepted a
+        push (D48). One entry per write and registration: a newer one
+        replaces it."""
+        key = (fn.__name__, args[0], str(args[1]))
+        if key in self.owed or len(self.owed) < MAX_OWED_WRITES:
+            self.owed[key] = (fn, args)
+
+    def write_owed(self) -> None:
+        """Try the owed writes again; one still busy stays owed."""
+        for key, (fn, args) in list(self.owed.items()):
+            try:
+                fn(*args)
+            except sqlite3.OperationalError as exc:
+                if not locked(exc):
+                    raise
+                return
+            del self.owed[key]
+
+    def after_delivery(self, fn, *args) -> None:
+        """A store write after Apple accepted a push: a busy database never
+        turns the delivery into a failure; the write is owed instead (D48)."""
+        try:
+            fn(*args)
+        except sqlite3.OperationalError as exc:
+            if not locked(exc):
+                raise
+            self.later(fn, *args)
 
     async def maintain_async(self) -> int:
         """Retention and forgetting from the event loop (D33).
@@ -199,29 +265,25 @@ class Relay:
         While a batch runs, ``settled`` holds back any request about to touch
         the database; after each batch every request that waited runs its
         store calls before the next batch starts, so none waits longer than
-        one batch. Log files are pruned in a thread too, without holding
-        anything back: they are not the database.
+        one batch. Then, if the purge or any request removed data, one VACUUM
+        the same way (``vacuum_async``, D37): no request waits longer than one
+        batch or one VACUUM. Log files are pruned in a thread too, without
+        holding anything back: they are not the database.
         """
         now = self.clock()
         removed, more = 0, True
         while more:
-            self._purging = asyncio.create_task(
-                asyncio.to_thread(
-                    self.store.purge_batch,
-                    int(now),
-                    *self._ttls(),
-                    self.cfg.limits.purge_batch,
-                )
+            n, more = await self._hold(
+                self.store.purge_batch,
+                int(now),
+                *self._ttls(),
+                self.cfg.limits.purge_batch,
             )
-            try:
-                n, more = await self._purging
-            finally:
-                self._purging = None
             removed += n
-            while self._waiting:  # each waiter's store calls run in one step
-                await asyncio.sleep(0)
+        await self.vacuum_async()
         await asyncio.to_thread(self._prune_logs, now)
         self.sweep()
+        self.write_owed()
         return removed
 
     async def settled(self) -> None:
@@ -443,6 +505,12 @@ def endpoint(event: str, handler: Handler):
                 {"error": refuse.code},
                 refuse.retry_after,
             )
+        except sqlite3.OperationalError as exc:
+            if not locked(exc):  # a fault, not another process's lock
+                log.error("event=%s error=%s", event, type(exc).__name__)
+                status, data = 500, {"error": "internal"}
+            else:  # another process holds the database (D48)
+                status, data, retry = 503, {"error": "busy"}, BUSY_RETRY_AFTER
         except Exception as exc:  # never log the message: it could hold input
             log.error("event=%s error=%s", event, type(exc).__name__)
             status, data = 500, {"error": "internal"}
@@ -499,6 +567,7 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
     if known is None or moving:
         if relay.store.count_device(device) >= lim.max_per_device:
             raise Refuse(409, "too_many_pairings")
+    took = None  # the source whose day token this request took
     if known is None or (moving and known.used_at):
         # This starts an unproven registration's one day: a new token, or a
         # proven one moving to a push address Apple has not accepted for it.
@@ -509,11 +578,12 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
         # Together they also bound how often the count below runs.
         source = relay.source_key(_host(request))
         relay.limit(relay.per_source_new, source)
+        took = source
         try:
             relay.limit(relay.new_registrations, b"new")
             if known is None and relay.store.count() >= lim.max_registrations:
                 raise Refuse(503, "full")
-        except Refuse:
+        except (Refuse, sqlite3.OperationalError):
             # Refused for everyone, not for this source: its own token for
             # the day goes back, since no day started. Nothing awaits between
             # the take and this, so it undoes exactly that take (D13). The
@@ -521,8 +591,17 @@ async def h_register(relay: Relay, request: Request, out: Outcome):
             # still bounds how often the count runs.
             relay.per_source_new.refund(source)
             raise
-    relay.store.upsert(reg_key, env, device, start, relay.now())
-    return 200, {"ok": True}
+    try:
+        relay.store.upsert(reg_key, env, device, start, relay.now())
+    except sqlite3.OperationalError:
+        if took is not None:  # busy (D48): no day started, the token goes back
+            relay.per_source_new.refund(took)
+        raise
+    # Proven: Apple has accepted a notification for the address this
+    # registration now holds. The phone passes it on to the computer, which
+    # sends a clear to prove it when it is false (CONTRACT.md §4.1, D45).
+    proven = known is not None and known.used_at > 0 and not moving
+    return 200, {"ok": True, "proven": proven}
 
 
 async def h_unregister(relay: Relay, request: Request, out: Outcome):
@@ -600,7 +679,10 @@ async def h_send(relay: Relay, request: Request, out: Outcome):
     await relay.deliver(push, out, dead, reg_key)
     # Apple took it: the address it went to is proven, if the registration
     # still holds it (the phone may have registered another meanwhile, D31).
-    relay.store.touch(reg_key, reg.device_token, reg.env, relay.now())
+    # A busy database never makes a delivered push a failure (D48).
+    relay.after_delivery(
+        relay.store.touch, reg_key, reg.device_token, reg.env, relay.now()
+    )
     return 202, {"ok": True}
 
 
@@ -669,9 +751,9 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
     # match the address the push went to: the phone may have sent a new one.
     now = relay.now()
     if event == "end":
-        relay.store.delete_activity(reg_key, aid, token)
+        relay.after_delivery(relay.store.delete_activity, reg_key, aid, token)
     elif event == "update":
-        relay.store.touch_activity(reg_key, aid, token, now)
+        relay.after_delivery(relay.store.touch_activity, reg_key, aid, token, now)
     return 202, {"ok": True}
 
 
@@ -679,9 +761,11 @@ async def h_activity_send(relay: Relay, request: Request, out: Outcome):
 
 
 async def maintenance_loop(relay, purge_every: float, sweep_every: float) -> None:
-    """Retention every ``purge_every`` seconds, rate-limit sweep every
-    ``sweep_every``. An error is logged by type only (its message could hold a
-    path or data) and the loop goes on: the 30-day promise depends on it."""
+    """Retention every ``purge_every`` seconds; every ``sweep_every`` the
+    rate-limit sweep, a VACUUM if anything was removed since the last one
+    (D37), and the writes owed from a busy database (D48). An error is logged
+    by type only (its message could hold a path or data) and the loop goes
+    on: the 30-day promise depends on it."""
     last_purge = None
     while True:
         try:
@@ -691,6 +775,8 @@ async def maintenance_loop(relay, purge_every: float, sweep_every: float) -> Non
                 await relay.maintain_async()  # the purge runs in a thread (D33)
             else:
                 relay.sweep()
+                await relay.vacuum_async()
+                relay.write_owed()
         except Exception as exc:
             log.error("event=maintain error=%s", type(exc).__name__)
         await asyncio.sleep(min(purge_every, sweep_every))

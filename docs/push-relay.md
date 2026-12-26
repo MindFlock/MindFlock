@@ -31,7 +31,10 @@ Each sentence is held to the code by a test; the table is in
    the keys and that secret both derive the same lock key and a sender token. The
    relay is not part of pairing.
 2. **The phone registers** its Apple push address with the relay, using the sender
-   token. The relay keeps the address and a hash of the token.
+   token. The relay keeps the address and a hash of the token. The phone tells the
+   computer whether the relay said the registration is proven; if not, the computer
+   sends a background note, because the relay deletes a registration a day after it
+   started unless Apple accepts a notification for it.
 3. **A card opens** on the computer. The computer seals the card (session, headline,
    buttons) with the lock key, pads it to one of four sizes, and sends the relay the
    sealed note and the card's kind.
