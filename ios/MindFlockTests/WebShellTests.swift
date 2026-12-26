@@ -102,6 +102,12 @@ final class Once: @unchecked Sendable {
     func webShellFinishedLoading() { loads += 1 }
     func webShellFailed(_ error: Error) { failures.append(error) }
     func webShellUnauthorized() {}
+    var shared: [String] = []
+    func webShellFollow(_ session: String) async -> [String: Any] { ["ok": true] }
+    func webShellUnfollow() async -> [String: Any] { ["ok": true] }
+    func webShellTakeShared() -> [String: Any] { defer { shared = [] }; return ["ok": true, "items": shared] }
+    func webShellSpeechStart(lang: String?) async -> [String: Any] { ["ok": false, "error": "unsupported"] }
+    func webShellSpeechStop() -> [String: Any] { ["ok": true] }
 }
 
 /// The web view itself, against two local servers: the paired computer (A)
