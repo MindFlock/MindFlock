@@ -1,7 +1,14 @@
 /** The faults the round-8 timed walk found (docs/qa/1.0-round-8.md), held
  * by tests: each fails without its fix. */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const api = vi.fn();
+vi.mock("../api/client", async (orig) => ({
+  ...((await orig()) as object),
+  api: (...a: unknown[]) => api(...a),
+}));
+
 import { nextAfterAnswer, nextInGroup, sameGroupQueue } from "../lib/oneList";
 import { code } from "./sourceText";
 
@@ -53,5 +60,51 @@ describe("after Yes, the next card is the next of the same group (SPEC §6.3, wa
     expect(press).toBeGreaterThan(0);
     expect(press).toBeLessThan(src.indexOf("const { state } = send(card, op, text, revive, line, word);"));
     expect(src).toContain("nextAfterAnswer(queue, cardsRef.current");
+  });
+});
+
+describe("one toast per answer, updated to the real outcome (SPEC §6.3, walk item 5)", () => {
+  it("the press, the reply, each step and the PR are one toast for the session", async () => {
+    const { createToastStore } = await import("../components/ui/Toast");
+    const { installToastLook } = await import("../lib/toastLook");
+    const { toast } = await import("../lib/toast");
+    const { answerToastId } = await import("../lib/answerToast");
+    const { postVerdict } = await import("../components/todo/review/data");
+    const { OUTCOME_HOLD_MS } = await import("../components/todo/review/model");
+    const { offerUrl } = await import("../lib/sessionActions");
+    const store = createToastStore();
+    const undo = installToastLook(store);
+    const subs: Array<(env: unknown) => void> = [];
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { open: () => ({}), mindflock: { events: { subscribe: (_n: string, cb: (env: unknown) => void) => (subs.push(cb), () => undefined) } } });
+    try {
+      const id = answerToastId("csv-polish");
+      // The deck's press, then the server's reply (DecisionsView).
+      toast("Looks great: commit, push, open PR — csv-polish", { id });
+      api.mockResolvedValueOnce({ shipping: "pr", detail: "Marked reviewed. Committing, pushing and opening a PR into main" });
+      await postVerdict("rv1", "looks_good", undefined, undefined, id);
+      toast("Marked reviewed. Committing, pushing and opening a PR into main", { id });
+      expect(store.shown()).toHaveLength(1);
+      // The steps as they land, and the stage's own "PR opened".
+      vi.advanceTimersByTime(OUTCOME_HOLD_MS);
+      subs[0]({ data: { reason: "outcome", id: "rv1", outcome: "Pushed crustacean/csv-polish to origin" } });
+      subs[0]({ data: { reason: "outcome", id: "rv1", outcome: "PR #401 opened into main", final: true } });
+      offerUrl("https://example.test/pr/401", "PR opened for csv-polish", id);
+      expect(store.shown().map((t) => t.title)).toEqual(["PR opened for csv-polish"]);
+    } finally {
+      undo();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("each place that speaks for the answer uses its one id", () => {
+    const view = code("components/decisions/DecisionsView.tsx");
+    expect(view).toContain("toast(line, { id: answerToastId(card.title || card.key) });");
+    expect(view).toContain("toast(o.line || line, { id: tid, duration: UNDO_MS,");
+    expect(view).toContain("toast(o.line, { id: tid });");
+    expect(view).toContain("{ id: tid, error: true }");
+    expect(code("lib/decisionsRun.ts")).toContain("seen, answerToastId(title || card.key))");
+    expect(code("lib/stage.ts")).toContain('offerUrl(url, "PR opened for " + title, answerToastId(title));');
   });
 });

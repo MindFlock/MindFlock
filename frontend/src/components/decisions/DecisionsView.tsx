@@ -78,6 +78,7 @@ import { serverKeysFor } from "../../lib/outwardKeys";
 import { openAskFromStack, stackAsk } from "../../lib/ask";
 import { askingOf } from "../../lib/ask";
 import { isEditingTarget, overlayOpen } from "../../lib/keymap";
+import { answerToastId } from "../../lib/answerToast";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
 import { setView } from "../../lib/viewMode";
@@ -546,6 +547,8 @@ function Deck({
       let why = "";
       let outcome: { line?: string; undo?: () => Promise<void> } | null = null;
       const state = { failed: false };
+      // One toast for this answer: the press, the reply, the outcome.
+      const tid = answerToastId(card.title || card.key);
       setReturned((l) => withoutReturned(l, card));
       const sent = runDecision(card, op, {
         text,
@@ -571,8 +574,8 @@ function Deck({
           if (o?.undo) {
             const undoIt = o.undo;
             undoStack.current.push({ kind: "decided", key: card.key, undo: undoIt });
-            toast(o.line || line, { duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
-          } else if (o?.line) toast(o.line);
+            toast(o.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
+          } else if (o?.line) toast(o.line, { id: tid });
           return;
         }
         // Refused: back in the deck now, saying why — and with the words
@@ -591,7 +594,7 @@ function Deck({
           return next;
         });
         setReturned((l) => withReturned(l, { key: card.key, title: card.title, why: why || NOT_SENT, at: Date.now() }));
-        if (why) toast(notSentToast(cardSubject(card, windowName), why), { error: true });
+        if (why) toast(notSentToast(cardSubject(card, windowName), why), { id: tid, error: true });
       });
       return { sent, state };
     },
@@ -672,7 +675,7 @@ function Deck({
       // the server still lists this card and not yet the session's next one.
       if (!keep) noteAnswered(refsOf(card), card.key);
       const { state } = send(card, op, text, revive, line, word);
-      toast(line);
+      toast(line, { id: answerToastId(card.title || card.key) });
       flyOff(card, dir || (cmd === "approve" ? "right" : cmd === "reject" ? "left" : "up"), () => {
         if (state.failed) return; // refused before the flight ended: it stays
         setHeld(null); // decided: the deck's own first card comes up

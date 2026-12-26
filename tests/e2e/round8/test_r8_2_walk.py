@@ -340,3 +340,19 @@ def test_a_shipped_session_does_not_come_back_while_its_pr_is_on_the_way():
     only if the PR fails or nothing will open one."""
     assert NEXT, "the walk recorded no ship"
     assert not BACK, BACK
+
+
+def test_one_answer_shows_one_toast():
+    """Walk item 5 / SPEC §6.3: "Looks great: commit, push, open PR ·
+    csv-polish" and "Marked reviewed. Committing, pushing and opening a PR
+    into main" came as two toasts for one answer. The first ship (no toast
+    of an earlier one about) shows one, which updates."""
+    assert NEXT, "the walk recorded no ship"
+    first = NEXT[0]
+    t = first["session"]
+    about = [
+        x
+        for x in first["toasts"]
+        if t in x or x.startswith("Marked reviewed") or x.startswith("Looks great")
+    ]
+    assert len(about) <= 1, first["toasts"]

@@ -139,7 +139,10 @@ export async function postVerdict(
   id: string,
   verdict: ReviewVerdict,
   note?: string,
-  seen?: { far: string; words?: { label?: string; effect?: string } }
+  seen?: { far: string; words?: { label?: string; effect?: string } },
+  /** The answer's own toast (lib/answerToast): each step of the
+   * ship updates it instead of adding one. */
+  toastId?: string
 ): Promise<unknown> {
   const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
   const at = Date.now() / 1000;
@@ -154,7 +157,7 @@ export async function postVerdict(
       if (seen.words) json.words = seen.words;
     }
     const r = await api<{ shipping?: string | null } | null>(cardPath(id, "verdict"), { method: "POST", json, keepalive: true });
-    if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => toast(line));
+    if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => (toastId ? toast(line, { id: toastId }) : toast(line)));
     return r;
   } catch (e) {
     undo();
