@@ -562,6 +562,24 @@ def test_refresh_device_reprobes_with_stored_address(monkeypatch):
     assert remote._DEVICES["otherbox"]["fleet"] == FLEET_ID
 
 
+def test_refresh_device_keeps_a_preview_loopback_url_only(monkeypatch):
+    """A preview's fake device is re-probed where discovery found it (two
+    scratch servers on one Mac); a real tailnet address is never swapped."""
+    seen = []
+
+    async def _probe(peer):
+        seen.append(dict(peer))
+        return None
+
+    monkeypatch.setattr(remote, "_probe_peer", _probe)
+    remote._DEVICES["otherbox"] = _dev(base_url="http://127.0.0.1:62001")
+    _run(remote.refresh_device("otherbox"))
+    remote._DEVICES["otherbox"] = _dev(base_url="http://100.1.2.3:8765")
+    _run(remote.refresh_device("otherbox"))
+    assert seen[0].get("base_url") == "http://127.0.0.1:62001"
+    assert "base_url" not in seen[1]
+
+
 def test_refresh_device_miss_marks_unreachable_and_unknown_is_none(monkeypatch):
     remote._DEVICES["otherbox"] = _dev()
 

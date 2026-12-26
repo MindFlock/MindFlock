@@ -6,7 +6,7 @@
  * merely on the same tailnet gets nothing. So this screen is where a second
  * computer becomes one of yours, three ways:
  *  - a code made here and typed there (Add a computer, on the roster card's
- *    head; T-145 turns it into one dialog with one code),
+ *    head: the one dialog with one code, devices/AddComputer),
  *  - the other computer asks and this one approves, after both screens show
  *    the same 6-digit code ("Ask to join" there, "Approve" here),
  *  - one click for a computer this one already holds a pasted access token
@@ -45,6 +45,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../../api/client";
 import type { FleetJoin, FleetStatus, SyncStatus } from "../../../api/types";
 import { copyText } from "../../../lib/clipboard";
+import { openAddComputer, useAddComputerOpen } from "../../devices/AddComputer";
 import { toast } from "../../../lib/toast";
 import {
   ROTATE_TOKENS_LABEL,
@@ -264,6 +265,8 @@ export function Devices(p: ScreenProps) {
   // is read at render, so the render after "Add a device" is current too.)
   const now = useNow(liveInvite(st) ? 1000 : false) / 1000;
   const invite = liveInvite(st, now);
+  // A code the Add a computer dialog shows is drawn there, not twice.
+  const addOpen = useAddComputerOpen();
 
   // This device's own join attempt: follow it faster than the screen poll
   // while it waits on the other computer, and say how it ended.
@@ -776,6 +779,7 @@ export function Devices(p: ScreenProps) {
           )}
           {self && here ? <p className="devices-note devices-card-note" id="devices-this-where">{here}</p> : null}
           <Row
+            setting="general.serve_mode"
             id="devices-reachable-row"
             label="Reachable from your other computers"
             help="Over Tailscale, with the access gate on. Off: this computer only"
@@ -819,8 +823,8 @@ export function Devices(p: ScreenProps) {
       </div>
 
       {/* 2. Your other computers: the roster, someone asking to join, and
-          Add a computer on the card's head (T-145 turns it into one dialog
-          with one code). */}
+          Add a computer on the card's head (the one dialog with one code,
+          devices/AddComputer). */}
       <Card
         id="devices-roster"
         title="Your other computers"
@@ -831,14 +835,9 @@ export function Devices(p: ScreenProps) {
               icon="plus"
               id="devices-invite-new"
               disabled={!!busy}
-              onClick={() =>
-                void run("invite", async () => {
-                  const inv = await api<{ warning?: string }>("/api/fleet/invite", { json: {} });
-                  if (inv?.warning === "local_only") setReachAsk(true);
-                })
-              }
+              onClick={openAddComputer}
             >
-              {busy === "invite" ? "Making a code…" : "Add a computer"}
+              Add a computer
             </Button>
           ) : undefined
         }
@@ -934,7 +933,7 @@ export function Devices(p: ScreenProps) {
               </button>
             )}
           </div>
-        ) : invite ? (
+        ) : invite && !addOpen ? (
           <div className="devices-invite" id="devices-invite">
             <div className="devices-code" id="devices-invite-code">
               {invite.code}

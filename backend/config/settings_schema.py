@@ -13,7 +13,7 @@ Where the entries come from:
   app-written state that is not a setting (:data:`NOT_SETTINGS`, with the
   reason). ``tests/unit/test_settings_schema.py`` fails on a field that is
   neither, so a new field has to be placed on purpose. Its scope is read off
-  settings sync's own classification (``SYNCED`` → All devices, ``LOCAL`` →
+  settings sync's own classification (``SYNCED`` → All computers, ``LOCAL`` →
   This computer, :mod:`backend.web.core.settings_sync`).
 * **This browser** — the few settings that live only in a browser's
   localStorage (:data:`_BROWSER`). The server never sees their values; the
@@ -63,7 +63,7 @@ REGISTRY_VERSION = 1
 #: Where a setting is kept: this machine's settings.json, this browser's
 #: localStorage, or settings.json and carried to every device by sync.
 #: The chip words (SPEC §9.1) are the frontend's: This computer · This
-#: browser · All devices.
+#: browser · All computers.
 SCOPES = ("computer", "browser", "synced")
 
 #: The control a row draws. ``editor``: a list or table edited in its own
@@ -559,6 +559,17 @@ _PLACED: Dict[str, _Place] = {
         control="editor",
         surface="project",
     ),
+    "repository.repo_routes": _p(
+        "projects",
+        "Default route",
+        "Default route per project",
+        "The route New picks for one repo, over your default",
+        "project route",
+        "repo route",
+        "default route",
+        control="editor",
+        surface="project",
+    ),
     "repository.live_branch": _p(
         "projects-git",
         "Branches",
@@ -597,6 +608,17 @@ _PLACED: Dict[str, _Place] = {
         "ship",
         "route",
         control="editor",
+    ),
+    "repository.ship_ask_first": _p(
+        "routes",
+        "Defaults",
+        "Ask me before it ships",
+        "New starts with its Ask me before it ships ticked",
+        "ask first",
+        "ask before shipping",
+        "confirm before push",
+        "approve before ship",
+        default=False,
     ),
     "repository.fasttrack_depth": _p(
         "routes",
@@ -702,7 +724,6 @@ _PLACED: Dict[str, _Place] = {
         "bootstrap",
         control="editor",
         surface="project",
-        file_only=True,
     ),
     # ---- github ----------------------------------------------------------
     "github.token": _p(
@@ -2245,6 +2266,35 @@ _PLACED: Dict[str, _Place] = {
         "flight plan",
         control="select",
     ),
+    "flights.schedule_usage_skip": _p(
+        "new-work",
+        "Schedule",
+        "Skip when usage is over",
+        "The percent a schedule's Skip when usage is over turns on at",
+        "usage skip",
+        "skip when usage",
+        "skip when busy",
+        "scheduled runs",
+        "schedule usage",
+        control="number",
+        min=1,
+        max=100,
+        unit="%",
+    ),
+    "flights.schedule_failures": _p(
+        "new-work",
+        "Schedule",
+        "When a scheduled run fails",
+        "Or does not start: a card in Needs you, or only the bell",
+        "failed run",
+        "scheduled run failed",
+        "did not start",
+        "schedule failures",
+        "needs you",
+        "bell",
+        control="select",
+        options=settings_store.SCHEDULE_FAILURES,
+    ),
     # ---- updates ---------------------------------------------------------
     "updates.mode": _p(
         "updates",
@@ -2597,6 +2647,122 @@ _BROWSER: Tuple[SettingDef, ...] = (
     ),
 )
 
+#: Settings kept in a store of their own rather than settings.json (SPEC
+#: §8.6, §14.3): Ideas' start rule in ``ideas.json``
+#: (:mod:`backend.web.core.idea_backlog`) and the Router's "Always ask before
+#: sending" in ``router.json`` (:mod:`backend.web.core.prompt_router`). They
+#: stay where 0.24 kept them, on disk and in effect; the registry only reads
+#: them, so search, Changed from default and the CLI know them. The id is the
+#: 1.0 name (§14.3: ``ideas.*``, ``work.send_ask_first``); ``storage_field``
+#: names the key inside the store.
+_STORES: Tuple[SettingDef, ...] = (
+    SettingDef(
+        id="ideas.auto",
+        section="new-work",
+        card="Ideas",
+        label="Start ideas by themselves",
+        help="When usage is low, a waiting idea starts on its own",
+        control="switch",
+        default=False,
+        scope="computer",
+        aliases=(
+            "ideas",
+            "backlog",
+            "auto start ideas",
+            "start ideas when usage is low",
+        ),
+        storage="ideas.json",
+        storage_field="auto",
+    ),
+    SettingDef(
+        id="ideas.session_limit",
+        section="new-work",
+        card="Ideas",
+        label="5-hour window under",
+        help="An idea starts only while the 5-hour window is below this",
+        control="number",
+        default=50,
+        scope="computer",
+        aliases=("ideas", "session limit", "5 hour", "five hour"),
+        min=1,
+        max=100,
+        unit="%",
+        storage="ideas.json",
+        storage_field="session_limit",
+    ),
+    SettingDef(
+        id="ideas.weekly_limit",
+        section="new-work",
+        card="Ideas",
+        label="Week under",
+        help="An idea starts only while the week is below this",
+        control="number",
+        default=80,
+        scope="computer",
+        aliases=("ideas", "weekly limit", "week"),
+        min=1,
+        max=100,
+        unit="%",
+        storage="ideas.json",
+        storage_field="weekly_limit",
+    ),
+    SettingDef(
+        id="ideas.max_running",
+        section="new-work",
+        card="Ideas",
+        label="At most at once",
+        help="How many ideas may run at the same time",
+        control="number",
+        default=1,
+        scope="computer",
+        aliases=("ideas", "max running", "at once"),
+        min=1,
+        max=10,
+        storage="ideas.json",
+        storage_field="max_running",
+    ),
+    SettingDef(
+        id="work.send_ask_first",
+        section="new-work",
+        card="Sending tasks",
+        label="Always ask before sending",
+        help="Typing in the top box never picks Send to by itself",
+        control="switch",
+        default=False,
+        scope="computer",
+        aliases=(
+            "router",
+            "ask first",
+            "send to",
+            "dispatch",
+            "confirm before sending",
+        ),
+        storage="router.json",
+        storage_field="ask_first",
+    ),
+)
+
+#: Each own store's value reader, by ``storage``.
+_STORE_STORAGES = ("ideas.json", "router.json")
+
+
+def _store_value(d: SettingDef) -> Any:
+    """The value of a :data:`_STORES` entry as its own store holds it (its
+    default when the store can't be read)."""
+    try:
+        if d.storage == "ideas.json":
+            from backend.web.core import idea_backlog
+
+            return idea_backlog.get_settings().get(d.storage_field, d.default)
+        if d.storage == "router.json":
+            from backend.web.core import prompt_router
+
+            return prompt_router.state().get(d.storage_field, d.default)
+    except Exception:  # noqa: BLE001 — the registry never fails on one store
+        pass
+    return d.default
+
+
 _RULE_PREFIX = "notifications.rule."
 
 
@@ -2708,6 +2874,7 @@ def _build() -> Tuple[SettingDef, ...]:
                 storage_key="notifications.muted_rules|notifications.enabled_rules",
             )
         )
+    out.extend(_STORES)
     out.extend(_BROWSER)
     return tuple(out)
 
@@ -2764,6 +2931,8 @@ def _rule_value(d: SettingDef, s: settings_store.Settings) -> bool:
 def current_value(d: SettingDef, s: Optional[settings_store.Settings] = None) -> Any:
     """The value as stored (``None`` for a browser entry: the server never
     sees it). A secret is never returned: it reads ``•••set`` or ``""``."""
+    if d.storage in _STORE_STORAGES:
+        return _store_value(d)
     if d.storage != "settings.json":
         return None
     s = s if s is not None else settings_store.load_settings()
@@ -2771,6 +2940,10 @@ def current_value(d: SettingDef, s: Optional[settings_store.Settings] = None) ->
         return _rule_value(d, s)
     group, _, fld = d.id.partition(".")
     raw = getattr(s._groups()[group], fld)
+    if set_by_env(d) and not d.secret:
+        # What is in effect: the environment wins over settings.json, so the
+        # row shows (and locks) the environment's value, never the stored one.
+        return env_value(d, raw)
     if d.secret:
         return _MASK if raw else ""
     # A JSON-safe copy: the stored lists and dicts are never handed out, and
@@ -2817,6 +2990,8 @@ def is_changed(
     """Whether the stored value differs from the default (``None`` for a
     browser entry). An unset value is never changed; a value saved equal to
     the default is not changed either."""
+    if d.storage in _STORE_STORAGES:
+        return _store_value(d) != d.default
     if d.storage != "settings.json":
         return None
     s = s if s is not None else settings_store.load_settings()
@@ -2832,6 +3007,23 @@ def is_changed(
 def set_by_env(d: SettingDef) -> bool:
     """An environment variable overrides this setting right now."""
     return bool(d.env_override and (os.environ.get(d.env_override) or "").strip())
+
+
+def env_value(d: SettingDef, stored: Any = None) -> Any:
+    """The value the environment variable puts in effect, typed like the
+    setting (a number reads as a number); ``stored`` when it isn't set."""
+    if not set_by_env(d):
+        return stored
+    raw = (os.environ.get(d.env_override or "") or "").strip()
+    if d.control == "number":
+        try:
+            f = float(raw)
+            return int(f) if f.is_integer() else f
+        except ValueError:
+            return raw
+    if d.control == "switch":
+        return raw.lower() in ("1", "true", "yes", "on")
+    return raw
 
 
 def _jsonable(v: Any) -> Any:

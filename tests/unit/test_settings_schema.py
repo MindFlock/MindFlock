@@ -96,7 +96,7 @@ def test_entry_fields_are_from_their_lists(d):
     assert d.control in R.CONTROLS
     assert d.scope in R.SCOPES
     assert d.editor_surface in R.EDITOR_SURFACES
-    assert d.storage in ("settings.json", "localStorage")
+    assert d.storage in ("settings.json", "localStorage", "ideas.json", "router.json")
     if d.options is not None:
         assert d.default in d.options, (d.default, d.options)
     if isinstance(d.default, (int, float)) and not isinstance(d.default, bool):
@@ -112,7 +112,10 @@ def test_row_grammar(d):
     # SPEC §9.1: label in sentence case, at most 6 words; one line of help of
     # at most 80 characters.
     assert len(d.label.split()) <= 6, d.label
-    assert d.label[0].isupper() or d.label.split()[0] in ("ntfy",), d.label
+    # A label may open on a number ("5-hour window under", SPEC §8.6).
+    assert (
+        d.label[0].isupper() or d.label[0].isdigit() or d.label.split()[0] in ("ntfy",)
+    ), d.label
     assert d.help.strip() and "\n" not in d.help
     assert len(d.help) <= 80, (len(d.help), d.help)
 

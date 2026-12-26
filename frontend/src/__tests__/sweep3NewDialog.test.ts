@@ -31,7 +31,10 @@ describe("a refused create keeps how far it goes (#4)", () => {
   it("useRunDraft no longer resets on every open", () => {
     const hook = LIST.slice(LIST.indexOf("export function useRunDraft("), LIST.indexOf("export function RunItems("));
     expect(hook).not.toMatch(/useEffect\(\(\) => \{\s*if \(!open\) return;\s*setPreview\(null\)/);
-    expect(hook).toMatch(/const reset = useCallback\(\(\) => \{[^}]*setLaneChoice\(null\);[^}]*setAskFirst\(false\);/);
+    // "Ask me before it ships" goes back to Settings' default for it
+    // (repository.ship_ask_first, off unless set), never to whatever was left.
+    expect(hook).toMatch(/const reset = useCallback\(\(\) => \{[^}]*setLaneChoice\(null\);[^}]*setAskFirst\(askDefault\.current\);/);
+    expect(hook).toContain("askDefault.current = o.askFirstDefault === true;");
     expect(hook).toMatch(/\breset,\s*\};/);
   });
 

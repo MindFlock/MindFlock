@@ -30,6 +30,7 @@ import { Icon } from "../../icons";
 import { useNeedsYouCount } from "../../lib/needsYou";
 import { openConnectGitHub } from "../../lib/githubConnect";
 import { openSettings } from "../../lib/openSettings";
+import { openAddComputer } from "../devices/AddComputer";
 import { loadVoicePrefs, voiceInUse } from "../../lib/voiceDesktop";
 import { useDevices, useInstances, usePeerLinks } from "../../state/queries";
 import { useUi } from "../../state/store";
@@ -267,8 +268,8 @@ function goTo(id: FinishId): void {
       openSettings("peer");
       return;
     case "computer":
-      // Add a computer lives in Settings › Your devices (SPEC §13.1.2).
-      openSettings("devices");
+      // Another computer opens Add a computer (SPEC §10.2, §13.1.2).
+      openAddComputer();
       return;
   }
 }

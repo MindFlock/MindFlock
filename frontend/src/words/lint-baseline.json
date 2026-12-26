@@ -224,7 +224,7 @@
       "not:New work": 1
     },
     "frontend/src/components/settings/SettingsPage.tsx": {
-      "not:Retry": 2
+      "not:Retry": 1
     },
     "frontend/src/components/settings/screens/Advanced.tsx": {
       "not:Retry": 1
@@ -340,9 +340,6 @@
       "state:Failed": 1,
       "state:Paused": 2,
       "state:Working": 1
-    },
-    "frontend/src/lib/sessionMenu.ts": {
-      "not:the Overview": 2
     },
     "frontend/src/lib/sessionState.ts": {
       "not:Awaiting task": 1,

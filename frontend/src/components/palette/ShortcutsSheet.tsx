@@ -33,6 +33,11 @@ export const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
   ["View", "Ctrl+-", "Zoom out (desktop app)"],
   ["View", "Ctrl+0", "Reset zoom (desktop app)"],
   ["View", "Ctrl+Shift+R", "Reload the desktop shell"],
+  // The sidebar row's own clicks (SPEC §5.2; §12.2 S31): not keys, but
+  // nowhere else says them.
+  ["Navigation", "Double-click a row", "Open the session in your editor"],
+  ["Navigation", "Double-click its name", "Rename the session"],
+  ["Navigation", "Ctrl+click / Shift+click", "Select several rows; the selection bar acts on them"],
   ["Dialogs", "Ctrl+Enter", "Submit the commit dialog / launch a new session"],
   ["Dialogs", "Esc", "Close palette / dialogs / this sheet; cancel a Ctrl+K chord"],
 ];

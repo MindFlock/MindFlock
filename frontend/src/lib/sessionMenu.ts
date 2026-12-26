@@ -18,7 +18,7 @@
  *   More ▸   the rare ones, folded: Terminal, Diff, Code map, Thread, Browse
  *            history, Copy entire history (pane only), Duplicate, Open in the IDE,
  *            Open preview, Select, Hide window, Move out of a group, Setup
- *            log, Re-run worktree setup, Copy folder path, Customize header…
+ *            log, Run the setup again, Copy folder path, Customize header…
  *            (pane only)
  *   Danger   Close, Delete…
  *
@@ -270,7 +270,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       inst.check.state !== "running" &&
       !peer && {
         key: "run-checks",
-        label: "Run the check command",
+        label: "Run the check",
+        title: "Runs the project's check command on this session now",
         run: () =>
           instApi(title, "/check", { method: "POST" })
             .then(() => toast("Checks running…"))
@@ -421,8 +422,8 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
       !peer &&
       !inst.pending && {
         key: "sky",
-        label: "Show in the Overview",
-        title: "Switch to the Overview on this session's line alone, with the bird where it is",
+        label: "Open on the canvas",
+        title: "Routes › Canvas on this session's line alone, with the bird where it is",
         run: () => showInSky(title),
       },
     // Only a session that leads a team run has a Team run tab.
@@ -482,10 +483,11 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
     inst.setup?.state === "failed" &&
       !peer && {
         key: "rerun-setup",
-        label: "Re-run worktree setup",
+        label: "Run the setup again",
+        title: "Prepares its copy of the project again: pin files, dependencies, the setup commands",
         run: () =>
           instApi(title, "/setup/rerun", { method: "POST" })
-            .then(() => toast("Worktree setup re-running — watch the setup chip"))
+            .then(() => toast("Setting up its copy of the project again"))
             .catch((err) => errorPop("Setup re-run failed", errMsg(err)))
             .finally(() => refreshInstances()),
       },

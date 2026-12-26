@@ -59,7 +59,10 @@ export interface SettingDef {
   secret: boolean;
   /** No control in the 0.24 UI: settings.json by hand only. */
   file_only: boolean;
-  storage: "settings.json" | "localStorage";
+  /** settings.json, this browser, or a store of its own that 0.24 kept it
+   * in (Ideas' rule in ideas.json, "Always ask before sending" in
+   * router.json). */
+  storage: "settings.json" | "localStorage" | "ideas.json" | "router.json";
   storage_key: string;
   storage_field: string;
   storage_format: "" | "text" | "flag" | "json";
@@ -91,6 +94,10 @@ export const FOLD_WORDS = "More options";
 
 /** Search shows at most this many hits, then "keep typing" (SPEC §9.2). */
 export const SEARCH_LIMIT = 50;
+
+/** The one query the registry is read through (Settings, its search, the
+ * top box's settings rows). */
+export const SCHEMA_KEY = ["settings-schema"] as const;
 
 /** GET /api/settings/schema; `changed` keeps only changed entries, `section`
  * one section. */

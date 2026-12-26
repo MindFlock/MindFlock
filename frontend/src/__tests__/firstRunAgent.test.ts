@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import STEP_SRC from "../components/firstrun/StepAgent.tsx?raw";
 import STEP_CSS from "../components/firstrun/stepAgent.css?raw";
 import FIRSTRUN_SRC from "../components/firstrun/FirstRun.tsx?raw";
+import JOIN_SRC from "../components/firstrun/JoinFlock.tsx?raw";
 import type { SetupStatus } from "../api/types";
 
 vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
@@ -260,7 +261,7 @@ describe("the step on screen", () => {
     queryClient.clear();
     queryClient.setQueryData(SETUP_KEY, noAgent());
     const card = text(renderToStaticMarkup(createElement(FirstRun, { initialStep: 1, onStep: noop, onClose: noop, inline: true })));
-    expect(card).toContain(CONSENT_LINE + " Skip setup Continue Enter");
+    expect(card).toContain(CONSENT_LINE + " Skip setup Join your flock… Continue Enter");
   });
 
   it("has no theme, bird or mode choice, and step 1 asks one thing", () => {
@@ -285,7 +286,12 @@ describe("the install and the sign-in", () => {
     // The pick becomes the default first, so the install plan installs it.
     expect(STEP_SRC).toMatch(/await makeDefault\(name\);\s+startInstallSocket\(\);/);
     // Only `install()` starts it; `install()` is called from the tile, Continue and Try again.
-    expect(STEP_SRC.match(/startInstallSocket\(\)/g)).toHaveLength(2); // the definition and the one call
+    // The definition, install()'s call, and installAgent()'s: Join your
+    // flock's Sign in (T-145), which also runs only from a click there.
+    expect(STEP_SRC.match(/startInstallSocket\(\)/g)).toHaveLength(3);
+    expect(STEP_SRC).toMatch(/export async function installAgent\(name: string\): Promise<void> \{\s+await chooseSetupAgent\(name\)[\s\S]{0,160}startInstallSocket\(\);\s+\}/);
+    expect(JOIN_SRC.match(/installAgent\(/g)).toHaveLength(1);
+    expect(JOIN_SRC).toMatch(/const signIn = \(\) => \{[\s\S]{0,300}void installAgent\(agent\);/);
     expect(STEP_SRC).toContain("setOnNext(async () => {");
     expect(STEP_SRC).toContain("return true;");
   });

@@ -135,6 +135,8 @@ def test_routes_running_fills_each_group_of_the_running_list():
     assert [f.__name__ for f in sc["after"]] == [
         "lane_billing-export_pr",
         "lane_orchestrator_push",
+        # acme-api's page: base branch develop and Default route Ship it (T-068).
+        "project_overrides_acme-api",
     ]
     routed = {scenarios.ROUTES[r]["session"] for r in sc["routes"]}
     laned = {"billing-export", "orchestrator"}

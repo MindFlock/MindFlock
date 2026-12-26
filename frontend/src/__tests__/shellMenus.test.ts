@@ -112,13 +112,14 @@ describe("the row's menu", () => {
 });
 
 describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
-  const helpActs = { shortcuts: noop, docs: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
+  const helpActs = { ask: noop, shortcuts: noop, docs: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop };
   const helpState = { version: "1.0.0", update: { kind: "current" as const }, sheetKey: "Ctrl+/", page: "routes" as const, drafts: 0, guest: false };
 
   it("Help: SPEC §5.7's rows in order, the sheet's key in the key column, the version and its state in the footer", () => {
     const es = helpEntries(helpState, helpActs);
     expect(arrangeMenu(es).map((s) => s.items.map((i) => [i.label, i.shortcut ?? i.detail ?? i.disabled ?? ""]))).toEqual([
       [
+        ["Ask how something works…", ""],
         ["Keyboard shortcuts", "Ctrl+/"],
         ["Docs", ""],
         ["What's new in 1.0", ""],
@@ -137,10 +138,20 @@ describe("Help, Prompts, Workers, the popped-out list and the ⋯", () => {
     expect([out.label, out.detail]).toEqual(["MindFlock 1.0.0", "1.1.0 is out"]);
     const guest = helpEntries({ ...helpState, guest: true, drafts: 2 }, helpActs).map((e) => (e as MenuItem).id);
     expect(guest).not.toContain("report");
-    expect(guest).not.toContain("drafts");
-    const drafted = helpEntries({ ...helpState, drafts: 2, page: null }, helpActs).map((e) => (e as MenuItem).id);
-    expect(drafted).toContain("drafts");
+    expect(guest).not.toContain("ask");
+    // Agents' drafts (SPEC §12.2 S53): Report a problem… says so and opens
+    // them, with Send — no second row.
+    const drafts = vi.fn();
+    const report = vi.fn();
+    const draftedEs = helpEntries({ ...helpState, drafts: 2, page: null }, { ...helpActs, drafts, report }) as MenuItem[];
+    const drafted = draftedEs.map((e) => e.id);
     expect(drafted).not.toContain("about");
+    expect(drafted.filter((id) => id === "report")).toHaveLength(1);
+    const row = draftedEs.find((e) => e.id === "report")!;
+    expect(row.sub).toBe("2 drafts from your agents");
+    row.onSelect!();
+    expect(drafts).toHaveBeenCalledTimes(1);
+    expect(report).not.toHaveBeenCalled();
   });
 
   it("Prompts: a head saying where it pastes, yours, the built-ins, then Manage behind a hairline", () => {
@@ -206,7 +217,7 @@ describe("one look", () => {
         label: "Help",
         anchor: { point: { x: 0, y: 0 } },
         onClose: noop,
-        entries: helpEntries(helpLook, { shortcuts: noop, docs: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop }),
+        entries: helpEntries(helpLook, { ask: noop, shortcuts: noop, docs: noop, whatsNew: noop, report: noop, about: noop, drafts: noop, restart: noop, updates: noop }),
       }),
     );
     expect(html).toContain('class="mf-float mf-menu"');

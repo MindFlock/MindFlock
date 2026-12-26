@@ -41,7 +41,8 @@ import { findSessions, finderManyDevices, finderSub, resetPaletteScope, usePalet
 import { MIN_QUERY, openPastSession, searchRows, searchSessions, setSearchEnabled, type SearchResponse } from "../../lib/sessionSearch";
 import { buildPaletteActions, finderRows } from "../palette/CommandPalette";
 import { fuzzyScore, isKeyHint, paletteCode, rankActions, type PaletteAction } from "../palette/paletteRank";
-import { searchSettings, settingsActions, settingsMatchScore } from "../palette/settingsSearch";
+import { searchSettings, settingsMatchScore } from "../palette/settingsSearch";
+import { settingsIndexActions, useSettingsIndexSchema } from "../../lib/settingsSearch";
 import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
 import { StateChip } from "../ui/StateChip";
@@ -328,6 +329,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
   }, []);
 
   // --- the list ---------------------------------------------------------------
+  // The registry, read once someone types (the settings rows' index).
+  const settingsSchema = useSettingsIndexSchema(open && text.trim().length >= 2);
   const sections = useMemo<Section[]>(() => {
     const out: Section[] = [];
     const q = text.trim();
@@ -375,14 +378,18 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // A short search that something holds leads with that match.
     let lead: Row | null = null;
     const ranked = rankActions(actions, q).filter((a) => !a.label.startsWith("Focus: "));
-    const settings = q.length >= 2 ? settingsActions(q).slice(0, SETTINGS_MAX) : [];
+    // The settings index (lib/settingsSearch): sections, every registry row
+    // and the curated entries, each landing on its row.
+    const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
     const settingRows: Row[] = settings.map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear", hint: undefined }));
     const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
     if (!hit && (guest || looksLikeFind(text))) {
-      const strongSetting = searchSettings(q, 1).find((e) => {
-        const s = settingsMatchScore(e, q.toLowerCase());
-        return s >= 0 && s <= 4;
-      });
+      const strongSetting =
+        settings[0]?.strong ||
+        searchSettings(q, 1).find((e) => {
+          const s = settingsMatchScore(e, q.toLowerCase());
+          return s >= 0 && s <= 4;
+        });
       const nameStarts = foundSessions.find((r) => r.name.toLowerCase().startsWith(q.toLowerCase()));
       if (nameStarts) lead = { ...sessionRow(nameStarts, 0, manyDevices), kind: "lead" };
       else if (ranked.length && commandHolds(q, ranked[0].label) && !ranked[0].outward) lead = { ...fromAction(ranked[0], "lead", 0), icon: "chev-r" };
@@ -455,7 +462,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {

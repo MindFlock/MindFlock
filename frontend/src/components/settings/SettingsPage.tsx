@@ -23,25 +23,18 @@
  * see it, and leaving returns to the card.
  *
  * A section's content is its screens (SettingsDialog.tsx SCREENS), one under
- * the other, or, for a section with no screen of its own (New work, Routes &
- * checks), its registry rows (SectionRows.tsx) and a button to where
- * the rest is edited. Every section is always in the nav; there is no basic
+ * the other (New work and Routes & checks have theirs since T-071:
+ * NewWork.tsx, RoutesChecks.tsx). Every section is always in the nav; there is no basic
  * mode (SPEC §9.1). */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { DEFAULT_SETTINGS_SCREEN, showSettingsPlace } from "../../lib/openSettings";
 import { lastSettingsScreen, rememberSettingsScreen } from "../../lib/settingsLastScreen";
-import { openRoutesView } from "../../lib/viewMode";
-import { usedLine, usedNote } from "../../lib/repoBranches";
-import { changedSettings, scopeChip, whereLine, type SettingDef } from "../../lib/settingsSchema";
-import { normalizeRepo } from "../../lib/repoBranches";
+import { changedSettings } from "../../lib/settingsSchema";
 import { useUi } from "../../state/store";
 import { Modal } from "../Modal";
 import { LEGACY_SCREEN_TABS } from "../intake/IntakeDialog";
-import { Button } from "../ui/Button";
 import { useModalFocus } from "../ui/Dialog";
-import { Card } from "../ui/Card";
-import { Row } from "../ui/Row";
 import { Icon } from "../../icons";
 import {
   liveSections,
@@ -52,17 +45,17 @@ import {
   SCREENS,
   stackedParts,
   type ScreenProps,
-  type SettingsDoor,
   type SettingsPart,
   type SettingsPlace,
   type SettingsSectionDef,
 } from "./SettingsDialog";
-import { repoName, SettingsNav, useKnownRepos, useSettingsSchema } from "./SettingsNav";
+import { repoName, SettingsNav, useSettingsSchema } from "./SettingsNav";
 import { noteTouched } from "./savedCue";
-import { LooksGoodCard } from "./project/LooksGoodCard";
-import { SectionRows, type SurfaceDoor } from "./SectionRows";
-import { ROUTE_ROWS } from "./screens/Workspace";
-import { SettingsCtx, useSettings, useSettingsModel } from "./useSettings";
+import { SettingsCtx, useSettingsModel } from "./useSettings";
+import { ProjectScreen } from "./screens/Project";
+import { ChangedScreen, changedTitle } from "./screens/Changed";
+import { rowExtras } from "./kit/ScopeChip";
+import { RowExtrasContext } from "../ui/Row";
 
 /** Where the page lands for `target`: the place it names, else where you
  * last were, else the default screen. Pure, for the test. */
@@ -111,29 +104,15 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
   );
 }
 
-/** The doors of the sections whose editor lives elsewhere: a card that
- * leads the section's registry rows. */
-const DOORS: Record<SettingsDoor, { card: string; label: string; line: string; button: string }> = {
-  incoming: {
-    card: "Where new work comes from",
-    label: "Sources",
-    line: "Ticket sources, pull requests and issues are set in Incoming",
-    button: "Edit in Incoming",
-  },
-  routes: {
-    card: "Routes",
-    label: "Make or change a route",
-    line: "Routes are made and changed on the Routes page",
-    button: "Open Routes",
-  },
-};
-
 export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => void }) {
   const open = useUi((s) => s.openDialog === "settings");
   const target = useUi((s) => s.dialogTarget);
   const closeDialog = useUi((s) => s.closeDialog);
   const openDialogFor = useUi((s) => s.openDialogFor);
   const model = useSettingsModel(open);
+  // Every row with a registry key: its chips and ⋯ Copy key (kit/ScopeChip).
+  const schemaForRows = useSettingsSchema(open).data;
+  const extras = useMemo(() => (schemaForRows ? rowExtras(schemaForRows) : null), [schemaForRows]);
   // Site traffic only in a --mindflock-dev shell: hidden from nav, deep links
   // and fallbacks alike otherwise.
   const sections = useMemo(() => liveSections(), []);
@@ -201,30 +180,13 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
     },
   };
 
-  const openDoor = (d: SettingsDoor) => {
-    if (d === "incoming") openDialogFor("intake");
-    else {
-      closeDialog();
-      openRoutesView();
-    }
-  };
-  // Where a registry row edited outside Settings opens (SectionRows).
-  const surfaceDoors: Partial<Record<SettingDef["editor_surface"], SurfaceDoor>> = {
-    incoming: { label: "Edit in Incoming", open: () => openDoor("incoming") },
-    routes: { label: "Open Routes", open: () => openDoor("routes") },
-    keyboard: { label: "Open", open: () => go("keyboard") },
-    layout: { label: "Customize…", open: () => openDialogFor("customize") },
-    accounts: { label: "Open", open: () => go("accounts") },
-    project: { label: "Open", open: () => go("projects-git") },
-  };
-
   const part = (p: SettingsPart, head: boolean) => (
     <ScreenSection key={p.screen} screen={p.screen} title={p.title} head={head && !p.bare} props={props} />
   );
 
   let body: React.ReactNode;
-  if (place.kind === "changed") body = <ChangedList go={go} sections={sections} />;
-  else if (place.kind === "project") body = <ProjectPage repo={place.repo} go={go} />;
+  if (place.kind === "changed") body = <ChangedPage sections={sections} />;
+  else if (place.kind === "project") body = <ProjectPage repo={place.repo} />;
   else if (section && drill) {
     const def = screenDef(drill.screen);
     body = (
@@ -254,22 +216,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
           title={section.label}
           lede={section.lede}
         />
-        {section.door ? (
-          <SectionRows
-            section={section.id}
-            doors={surfaceDoors}
-            custom={section.id === "routes" ? ROUTE_ROWS : undefined}
-            lead={
-              <Card title={DOORS[section.door].card}>
-                <Row id={"door-" + section.door} label={DOORS[section.door].label} help={DOORS[section.door].line}>
-                  <Button size="sm" data-door={section.door} onClick={() => openDoor(section.door!)}>
-                    {DOORS[section.door].button}
-                  </Button>
-                </Row>
-              </Card>
-            }
-          />
-        ) : model.status === "ready" ? (
+        {model.status === "ready" ? (
           <>
             {stacked.map((p) => part(p, stacked.length > 1))}
             {drills.length ? (
@@ -299,6 +246,7 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
 
   return (
     <SettingsCtx.Provider value={model}>
+      <RowExtrasContext.Provider value={extras}>
         <Modal
           id="settings-page"
           className="set-page"
@@ -334,12 +282,12 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
               {/* Until the settings document has loaded, fields would read
                   empty and switches off — values that aren't real. Say so
                   instead of showing them. */}
-              {model.status === "loading" && place.kind === "section" && !section?.door && (
+              {model.status === "loading" && place.kind === "section" && (
                 <p className="set-hint" id="settings-load-state" role="status">
                   Loading settings…
                 </p>
               )}
-              {model.status === "error" && place.kind === "section" && !section?.door && (
+              {model.status === "error" && place.kind === "section" && (
                 <p className="set-hint" id="settings-load-state" role="alert">
                   Couldn't read settings.{" "}
                   <button type="button" className="linklike" onClick={() => void model.reload()}>
@@ -351,44 +299,14 @@ export function SettingsPage({ onOpenSysLogsPane }: { onOpenSysLogsPane?: () => 
           </div>
           </div>
         </Modal>
+      </RowExtrasContext.Provider>
     </SettingsCtx.Provider>
   );
 }
 
-/** A project's own settings, from the per-project maps in settings.json
- * (the registry's Projects rows), each found by the repo's name as the map
- * keys it. Pure, for the test. */
-export const PROJECT_MAPS: ReadonlyArray<{ group: string; field: string; label: string; help: string; door: "incoming" | "projects-git" | "" }> = [
-  { group: "github", field: "repo_settings", label: "Pull requests", help: "Minimum age, whose comments to skip, the agent", door: "incoming" },
-  { group: "github", field: "issue_repo_settings", label: "Issues", help: "Minimum age, whose issues to skip, the agent", door: "incoming" },
-  { group: "repository", field: "verify_repo_settings", label: "Verify", help: "Environments, the wait after a deploy, notes", door: "incoming" },
-  { group: "repository", field: "worktree_setup", label: "Worktree setup", help: "What runs in a new copy of this repo", door: "" },
-];
-
-/** The entry for `repo` in a per-project map, matched as typed or as
- * owner/name. */
-export function projectEntry(map: unknown, repo: string): unknown {
-  if (!map || typeof map !== "object") return undefined;
-  const m = map as Record<string, unknown>;
-  if (repo in m) return m[repo];
-  const want = normalizeRepo(repo);
-  const k = Object.keys(m).find((x) => normalizeRepo(x) === want);
-  return k === undefined ? undefined : m[k];
-}
-
-/** A project's page (SPEC §9.3 PROJECTS): where its sessions start and what
- * it sets apart from your defaults today. How far work goes, its default
- * route, agent and where it runs join here as they gain per-project storage
- * (their own tickets). */
-function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
-  const repos = useKnownRepos(true);
-  const s = useSettings();
-  const openDialogFor = useUi((x) => x.openDialogFor);
-  const row = (repos.data || []).find((r) => r.repo === repo);
-  const note = row ? usedNote(row) : "";
-  const own = PROJECT_MAPS.map((m) => ({ m, v: projectEntry(s.get(m.group, m.field), repo) })).filter((x) => x.v !== undefined && x.v !== null);
-  const branchOverride = projectEntry(s.get("repository", "repo_branches"), repo);
-  const changed = own.length + (branchOverride ? 1 : 0);
+/** A project's page (SPEC §9.3 PROJECTS): its head, then its cards
+ * (screens/Project.tsx). */
+function ProjectPage({ repo }: { repo: string }) {
   return (
     <>
       <PageHead
@@ -396,86 +314,39 @@ function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
         title={repoName(repo)}
         lede="This project's own settings. Everything else comes from your defaults."
       />
-      <Card title="Branches" sub={repo}>
-        {row ? (
-          <Row id="project-base" label="New sessions start from" help={note || undefined} chips={branchOverride ? ["Project: " + repoName(repo)] : undefined}>
-            <span className="set-row-value">{usedLine(row)}</span>
-          </Row>
-        ) : (
-          <Row label={repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer."} />
-        )}
-        <Row label="Branches for each project" help="Set in Projects & git">
-          <Button size="sm" variant="quiet" onClick={() => go("projects-git")}>
-            Open Projects & git
-          </Button>
-        </Row>
-      </Card>
-      <LooksGoodCard project={repo} />
-      <Card title="Different from your defaults" sub={changed ? changed + (changed === 1 ? " setting" : " settings") : undefined}>
-        {own.length ? (
-          own.map(({ m }) => (
-            <Row key={m.field} id={"project-" + m.field} label={m.label} help={m.help} chips={["Project: " + repoName(repo)]}>
-              {m.door === "incoming" ? (
-                <Button size="sm" variant="quiet" onClick={() => openDialogFor("intake")}>
-                  Edit in Incoming
-                </Button>
-              ) : null}
-            </Row>
-          ))
-        ) : (
-          <Row label="Nothing else. This project uses your defaults." />
-        )}
-      </Card>
+      <ProjectScreen repo={repo} />
     </>
   );
 }
 
-/** Changed from default: every setting not at its default, with where it
- * is kept; each opens its section. */
-function ChangedList({ go, sections }: { go(to: string): void; sections: readonly SettingsSectionDef[] }) {
+/** Changed from default (screens/Changed.tsx): its head counts the rows
+ * below, the same number as the nav. */
+function ChangedPage({ sections }: { sections: readonly SettingsSectionDef[] }) {
   const q = useSettingsSchema(true);
   const schema = q.data;
-  const list = schema ? changedSettings(schema) : [];
+  const n = schema ? changedSettings(schema).length : null;
   return (
     <>
       <PageHead
         crumb="Settings"
-        title="Changed from default"
+        title={changedTitle(n)}
         lede={
-          schema
-            ? list.length === 1
-              ? "1 setting is not at its default."
-              : list.length + " settings are not at their default."
-            : "Settings that are not at their default."
+          n === null
+            ? "Settings that are not at their default."
+            : n === 1
+              ? "1 setting is not at its default. Reset puts it back, with Undo."
+              : n + " settings are not at their default. Reset puts one back, with Undo."
         }
       />
       {q.isError ? (
         <p className="set-hint" role="alert">
           Couldn't read the list.{" "}
           <button type="button" className="linklike" onClick={() => void q.refetch()}>
-            Retry
+            Try again
           </button>
         </p>
       ) : schema ? (
-        <Card title="Settings">
-          {list.length ? (
-            list.map((d) => {
-              const home = sections.some((s) => s.id === d.section);
-              const chip = scopeChip(schema, d, true);
-              return (
-                <Row key={d.id} id={"changed-" + d.id} label={d.label} help={whereLine(schema, d)} chips={chip ? [chip] : undefined}>
-                  {home ? (
-                    <Button size="sm" variant="quiet" onClick={() => go(d.section)}>
-                      Open
-                    </Button>
-                  ) : null}
-                </Row>
-              );
-            })
-          ) : (
-            <Row label="Everything is at its default." />
-          )}
-        </Card>
+        <ChangedScreen schema={schema} sections={sections} />
       ) : (
         <p className="set-hint" role="status">
           Reading settings…

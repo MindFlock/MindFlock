@@ -1224,6 +1224,12 @@ export interface Config {
    * route). SPEC §7.3. */
   default_route?: string;
   batch_route?: string;
+  /** The percent a schedule's "Skip when usage is over" turns on at
+   * (Settings › New work › Schedule, `flights.schedule_usage_skip`). */
+  schedule_usage_skip?: number;
+  /** Where New's "Ask me before it ships" starts (Settings › Routes &
+   * checks, `repository.ship_ask_first`). */
+  ship_ask_first?: boolean;
   default_program: string;
   provisioning_available: boolean;
   caps: Caps;
@@ -1385,6 +1391,9 @@ export interface Device {
   member?: boolean;
   /** The "Your devices" join protocol it speaks (0 = too old to join). */
   fleet_proto?: number;
+  /** It can run a sign-in of its own accounts for this computer: one of your
+   * computers, on this key, whose MindFlock says so (core.remote_login). */
+  remote_login?: boolean;
   /** It belongs to some group of devices; to this one's. */
   in_fleet?: boolean;
   same_fleet?: boolean;
@@ -1528,6 +1537,9 @@ export interface FleetJoin {
   via?: string;
   /** What is left to do after joining, in plain words ("" when nothing). */
   note?: string;
+  /** Joined with a code: what came along from the other computer (counts
+   * and its agent's name; backend core/join_flock). Null otherwise. */
+  along?: { projects: number; routes: number; agent: string } | null;
 }
 
 /** A MindFlock on the tailnet that is not one of your devices (yet). */

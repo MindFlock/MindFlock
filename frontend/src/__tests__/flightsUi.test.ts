@@ -631,11 +631,11 @@ describe("the wiring outside Flights", () => {
     expect(code("lib/paneHeader.ts")).toContain('!(id === "flight" && !ctx.flight && ctx.active !== "flight")');
   });
 
-  it("the session ⋯ offers Add a stop…, which opens that tab, and Show in the Overview", () => {
+  it("the session ⋯ offers Add a stop…, which opens that tab, and Open on the canvas", () => {
     const menu = code("lib/sessionMenu.ts");
     expect(menu).toContain('label: "Add a stop…"');
     expect(menu).toContain('run: () => openTab(title, "flight")');
-    expect(menu).toContain('label: "Show in the Overview"');
+    expect(menu).toContain('label: "Open on the canvas"');
     expect(menu).toContain("run: () => showInSky(title),");
   });
 });

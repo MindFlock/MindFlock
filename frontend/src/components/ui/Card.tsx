@@ -49,10 +49,12 @@ export type CardProps = {
   className?: string;
 };
 
-/** Finds a row by id. Ids are matched as given (no CSS escaping needed). */
-function rowById(id: string): HTMLElement | null {
+/** Finds a row by id — its own, or the registry id a row with a screen id
+ * of its own carries as `data-setting` (ui/Row `setting`). Ids are matched
+ * as given (no CSS escaping needed). */
+export function rowById(id: string): HTMLElement | null {
   if (typeof document === "undefined" || !id) return null;
-  return document.getElementById(id);
+  return document.getElementById(id) ?? document.querySelector<HTMLElement>('[data-setting="' + id.replace(/["\\]/g, "\\$&") + '"]');
 }
 
 /** Scrolls to a row, tints it for 3 s and focuses its first control. */

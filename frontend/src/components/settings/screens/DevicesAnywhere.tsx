@@ -87,7 +87,7 @@ export function DevicesAnywhere({ active }: { active: boolean }) {
   const warn = anywhereWarn(st);
   return (
     <Card id="devices-anywhere" title="Without Tailscale" sub="A private tunnel and your own GitHub; nothing to install">
-      <Row id="devices-anywhere-row" label={ANYWHERE_LABEL} help={!st.on ? "Off" : line && !warn ? line : "On"}>
+      <Row id="devices-anywhere-row" setting="general.devices_anywhere" label={ANYWHERE_LABEL} help={!st.on ? "Off" : line && !warn ? line : "On"}>
         {st.on && st.retry ? (
           <Button size="sm" variant="quiet" id="devices-anywhere-retry" disabled={busy} onClick={() => void post(PATH + "/retry")}>
             Start it again

@@ -11662,7 +11662,7 @@ function systemSetTimeoutZero(callback) {
 //#endregion
 //#region node_modules/@tanstack/query-core/build/modern/utils.js
 var isServer$1 = typeof window === "undefined" || "Deno" in globalThis;
-function noop() {}
+function noop$1() {}
 function functionalUpdate(updater, input) {
 	return typeof updater === "function" ? updater(input) : updater;
 }
@@ -12072,7 +12072,7 @@ function createRetryer(config) {
 		promiseResolve = resolve;
 		promiseReject = reject;
 	});
-	promise.catch(noop);
+	promise.catch(noop$1);
 	const isResolved = () => status !== "pending";
 	const cancel = (cancelOptions) => {
 		if (!isResolved()) {
@@ -12233,7 +12233,7 @@ var Query = class extends Removable {
 	cancel(options) {
 		const promise = this.#retryer?.promise;
 		this.#retryer?.cancel(options);
-		return promise ? promise.then(noop).catch(noop) : Promise.resolve();
+		return promise ? promise.then(noop$1).catch(noop$1) : Promise.resolve();
 	}
 	destroy() {
 		this.cancel({ silent: true });
@@ -12689,7 +12689,7 @@ var QueryObserver = class extends Subscribable {
 	#executeFetch(fetchOptions) {
 		this.#updateQuery();
 		let promise = this.#currentQuery.fetch(this.options, fetchOptions);
-		if (!fetchOptions?.throwOnError) promise = promise.catch(noop);
+		if (!fetchOptions?.throwOnError) promise = promise.catch(noop$1);
 		return promise;
 	}
 	#shouldScheduleTimer(timeout) {
@@ -13210,7 +13210,7 @@ var MutationCache = class extends Subscribable {
 	}
 	resumePausedMutations() {
 		const pausedMutations = this.getAll().filter((x) => x.state.isPaused);
-		return notifyManager.batch(() => Promise.all(pausedMutations.map((mutation) => mutation.continue().catch(noop))));
+		return notifyManager.batch(() => Promise.all(pausedMutations.map((mutation) => mutation.continue().catch(noop$1))));
 	}
 };
 function scopeFor(mutation) {
@@ -13424,7 +13424,7 @@ var QueryClient = class {
 			...cancelOptions
 		};
 		const promises = notifyManager.batch(() => this.#queryCache.findAll(filters).map((query) => query.cancel(defaultedCancelOptions)));
-		return Promise.all(promises).then(noop).catch(noop);
+		return Promise.all(promises).then(noop$1).catch(noop$1);
 	}
 	invalidateQueries(filters, options = {}) {
 		return notifyManager.batch(() => {
@@ -13446,10 +13446,10 @@ var QueryClient = class {
 		const promises = notifyManager.batch(() => this.#queryCache.findAll(filters).filter((query) => !query.isDisabled() && !query.isStatic()).map((query) => {
 			let promise = query.fetch(void 0, fetchOptions);
 			const isPaused = query.state.fetchStatus === "paused";
-			if (!fetchOptions.throwOnError || isPaused) promise = promise.catch(noop);
+			if (!fetchOptions.throwOnError || isPaused) promise = promise.catch(noop$1);
 			return isPaused ? Promise.resolve() : promise;
 		}));
-		return Promise.all(promises).then(noop);
+		return Promise.all(promises).then(noop$1);
 	}
 	async query(options) {
 		const defaultedOptions = this.defaultQueryOptions(options);
@@ -13467,7 +13467,7 @@ var QueryClient = class {
 		return query.isStaleByTime(resolveQueryValue(defaultedOptions.staleTime, query)) ? query.fetch(defaultedOptions) : Promise.resolve(query.state.data);
 	}
 	prefetchQuery(options) {
-		return this.fetchQuery(options).then(noop).catch(noop);
+		return this.fetchQuery(options).then(noop$1).catch(noop$1);
 	}
 	infiniteQuery(options) {
 		options._type = "infinite";
@@ -13478,7 +13478,7 @@ var QueryClient = class {
 		return this.fetchQuery(options);
 	}
 	prefetchInfiniteQuery(options) {
-		return this.fetchInfiniteQuery(options).then(noop).catch(noop);
+		return this.fetchInfiniteQuery(options).then(noop$1).catch(noop$1);
 	}
 	ensureInfiniteQueryData(options) {
 		options._type = "infinite";
@@ -13608,7 +13608,7 @@ function useBaseQuery(options, Observer, queryClient) {
 	}, [defaultedOptions, observer]);
 	const shouldSubscribe = !isRestoring && subscribed;
 	import_react.useSyncExternalStore(import_react.useCallback((onStoreChange) => {
-		const unsubscribe = shouldSubscribe ? observer.subscribe(notifyManager.batchCalls(onStoreChange)) : noop;
+		const unsubscribe = shouldSubscribe ? observer.subscribe(notifyManager.batchCalls(onStoreChange)) : noop$1;
 		observer.updateResult();
 		return unsubscribe;
 	}, [observer, shouldSubscribe]), () => observer.getCurrentResult(), () => observer.getCurrentResult());
@@ -26046,7 +26046,7 @@ function instApi(title, suffix, opts) {
 //#endregion
 //#region src/lib/guest.ts
 var locked = [];
-var listeners$20 = /* @__PURE__ */ new Set();
+var listeners$21 = /* @__PURE__ */ new Set();
 function splitLockedRows(list) {
 	if (!Array.isArray(list)) {
 		setLocked([]);
@@ -26070,7 +26070,7 @@ function splitLockedRows(list) {
 function setLocked(rows) {
 	if (rows.length === locked.length && rows.every((r, i) => r.title === locked[i].title && r.status === locked[i].status && r.device === locked[i].device)) return;
 	locked = rows;
-	for (const l of listeners$20) l();
+	for (const l of listeners$21) l();
 }
 function guestNote(guest) {
 	if (!guest) return "";
@@ -26466,7 +26466,7 @@ var BY_LS = new Map(PREF_MAP.map((p) => [p.ls, p]));
 var BY_FIELD = new Map(PREF_MAP.map((p) => [p.field, p]));
 var THEME_CHANGED = "mf-theme-changed";
 var SEEDED_KEY = "mf_prefs_seeded";
-function storage$5() {
+function storage$7() {
 	try {
 		return globalThis.localStorage || null;
 	} catch {
@@ -26485,7 +26485,7 @@ function coerce(p, v) {
 		case "raw": return typeof v === "string" && (!p.values || p.values.includes(v)) ? v : void 0;
 	}
 }
-function readLocal(field, kv = storage$5()) {
+function readLocal(field, kv = storage$7()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return void 0;
 	let raw = null;
@@ -26502,7 +26502,7 @@ function readLocal(field, kv = storage$5()) {
 		return;
 	}
 }
-function readAllLocal(kv = storage$5()) {
+function readAllLocal(kv = storage$7()) {
 	const out = {};
 	for (const p of PREF_MAP) {
 		const v = readLocal(p.field, kv);
@@ -26510,7 +26510,7 @@ function readAllLocal(kv = storage$5()) {
 	}
 	return out;
 }
-function writeLocal(field, value, kv = storage$5()) {
+function writeLocal(field, value, kv = storage$7()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return;
 	try {
@@ -26649,7 +26649,7 @@ function refusalReason(resOrErr) {
 	const why = o && (typeof o.error === "string" ? o.error : o.body?.error);
 	return typeof why === "string" ? why : "";
 }
-var FIELD_WORDS = {
+var FIELD_WORDS$1 = {
 	keymap: "keyboard shortcuts",
 	prompt_presets: "saved prompts"
 };
@@ -26664,7 +26664,7 @@ function noteRefused(fields, resOrErr = null) {
 	const fresh = fields.filter((f) => !told.has(f));
 	if (!fresh.length) return;
 	for (const f of fresh) told.add(f);
-	const what = fresh.map((f) => FIELD_WORDS[f] || f).join(" and ");
+	const what = fresh.map((f) => FIELD_WORDS$1[f] || f).join(" and ");
 	const why = refusalReason(resOrErr);
 	onRefused(fresh, "Your " + what + " are kept in this browser only — this computer didn't save them" + (why ? ": " + why : "."));
 }
@@ -26679,7 +26679,7 @@ function setPrefBeacon(fn) {
 	return prev;
 }
 var FIELDS$1 = new Set(PREF_MAP.map((p) => p.field));
-function dirtyFields(kv = storage$5()) {
+function dirtyFields(kv = storage$7()) {
 	const out = /* @__PURE__ */ new Set();
 	if (!kv) return out;
 	try {
@@ -26703,7 +26703,7 @@ function markDirty(field, kv) {
 	d.add(field);
 	saveDirty(d, kv);
 }
-function settleFields(fields, sentGen = null, kv = storage$5()) {
+function settleFields(fields, sentGen = null, kv = storage$7()) {
 	const d = dirtyFields(kv);
 	let changed = false;
 	for (const f of fields) {
@@ -26726,12 +26726,12 @@ function withoutEcho(fn) {
 		suspended--;
 	}
 }
-function pendingFields(kv = storage$5()) {
+function pendingFields(kv = storage$7()) {
 	const out = dirtyFields(kv);
 	for (const f of pending$5) out.add(f);
 	return out;
 }
-function notePrefWrite(lsKey, kv = storage$5()) {
+function notePrefWrite(lsKey, kv = storage$7()) {
 	const field = prefFieldFor(lsKey);
 	if (!field || suspended) return;
 	pending$5.add(field);
@@ -26753,7 +26753,7 @@ function bodyFor(fields, kv) {
 	}
 	return body;
 }
-async function flushPrefWrites(kv = storage$5()) {
+async function flushPrefWrites(kv = storage$7()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
@@ -26786,7 +26786,7 @@ function settleExcept(fields, refused, sentGen, kv, resOrErr) {
 	const mine = refused.filter((f) => fields.has(f));
 	if (mine.length) noteRefused(mine, resOrErr);
 }
-function flushPrefsOnHide(kv = storage$5()) {
+function flushPrefsOnHide(kv = storage$7()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
@@ -26861,7 +26861,7 @@ function flagsDoc(f) {
 		kept: f.kept
 	} : { items: f.items };
 }
-function storage$4() {
+function storage$6() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -26871,7 +26871,7 @@ function storage$4() {
 function flagStore(field, storageKey) {
 	const readStored = () => {
 		try {
-			const raw = storage$4()?.getItem(storageKey);
+			const raw = storage$6()?.getItem(storageKey);
 			return raw ? normalizeFlags(JSON.parse(raw)) : EMPTY$4;
 		} catch {
 			return EMPTY$4;
@@ -26911,7 +26911,7 @@ function flagStore(field, storageKey) {
 			if (same(next, current)) return;
 			current = next;
 			try {
-				if (next.set) storage$4()?.setItem(storageKey, JSON.stringify(flagsDoc(next)));
+				if (next.set) storage$6()?.setItem(storageKey, JSON.stringify(flagsDoc(next)));
 			} catch {}
 			for (const l of [...listeners]) l();
 		},
@@ -27374,6 +27374,13 @@ function installPopoutLink(h = {}) {
 }
 //#endregion
 //#region src/lib/paneHeader.ts
+var VERIFY_KEYS = [
+	"verify",
+	"verify-stop",
+	"verify-steps",
+	"checklist",
+	"verify-watch"
+];
 var TAB_ICON = {
 	agent: "agent",
 	shell: "terminal",
@@ -27479,7 +27486,18 @@ var PANE_BUTTONS = [
 		on: false
 	}
 ];
-var PANE_ITEMS = [...PANE_TABS, ...PANE_BUTTONS];
+var PANE_LINES = [{
+	id: "prompt",
+	kind: "line",
+	label: "Your last prompt",
+	note: "A line above the terminal with the last thing you asked it; its ❯ shows all of it. Off, it still shows while you scroll back",
+	on: true
+}];
+var PANE_ITEMS = [
+	...PANE_TABS,
+	...PANE_BUTTONS,
+	...PANE_LINES
+];
 var BY_ID$1 = new Map(PANE_ITEMS.map((d) => [d.id, d]));
 function paneItemDef(id) {
 	return BY_ID$1.get(id);
@@ -27523,15 +27541,27 @@ function resolvePaneHeader(pref) {
 	return {
 		tabs: orderedKind(PANE_TABS, order),
 		buttons: orderedKind(PANE_BUTTONS, order),
+		lines: orderedKind(PANE_LINES, order),
 		shown
 	};
 }
 function toPref(r) {
-	const order = [...r.tabs, ...r.buttons];
+	const order = [
+		...r.tabs,
+		...r.buttons,
+		...r.lines
+	];
 	return {
 		order,
 		hidden: order.filter((id) => !r.shown.has(id))
 	};
+}
+function kindList(r, id) {
+	const k = paneItemDef(id).kind;
+	return k === "tab" ? r.tabs : k === "line" ? r.lines : r.buttons;
+}
+function promptLineShown(pref) {
+	return resolvePaneHeader(pref).shown.has("prompt");
 }
 function togglePaneItem(pref, id) {
 	const r = resolvePaneHeader(pref);
@@ -27543,7 +27573,7 @@ function togglePaneItem(pref, id) {
 }
 function movePaneItem(pref, id, dir) {
 	const r = resolvePaneHeader(pref);
-	const list = paneItemDef(id).kind === "tab" ? r.tabs : r.buttons;
+	const list = kindList(r, id);
 	const i = list.indexOf(id);
 	const j = i + dir;
 	if (i >= 0 && j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
@@ -27551,7 +27581,7 @@ function movePaneItem(pref, id, dir) {
 }
 function placePaneItem(pref, id, before) {
 	const r = resolvePaneHeader(pref);
-	const list = paneItemDef(id).kind === "tab" ? r.tabs : r.buttons;
+	const list = kindList(r, id);
 	if (before && paneItemDef(before).kind !== paneItemDef(id).kind) return toPref(r);
 	const from = list.indexOf(id);
 	if (from < 0 || id === before) return toPref(r);
@@ -27657,7 +27687,10 @@ var PLACED = /* @__PURE__ */ new Set([
 	"moveToRepo",
 	"moveToDevice",
 	"keep-open",
+	"favorite",
 	"hide",
+	"setup-log",
+	"rerun-setup",
 	"workers",
 	"thread",
 	"close",
@@ -27675,6 +27708,8 @@ var ICON_OF = {
 	"copy-history": "copy",
 	"keep-open": "pin",
 	favorite: "pin",
+	"bring-home": "undo",
+	"verify-watch": "external",
 	commit: "commit",
 	push: "push",
 	pr: "pr",
@@ -27780,7 +27815,9 @@ function tileMenuEntries(model, x) {
 			onSelect: x.onPutOnRoute
 		}]
 	});
-	const ship = model.groups.find((g) => g.id === "ship")?.items || [];
+	const shipAll = model.groups.find((g) => g.id === "ship")?.items || [];
+	const own = /* @__PURE__ */ new Set([...VERIFY_KEYS, "bring-home"]);
+	const ship = shipAll.filter((it) => !own.has(it.key));
 	if (ship.length) push({
 		id: "git",
 		label: "Git",
@@ -27792,6 +27829,28 @@ function tileMenuEntries(model, x) {
 		})
 	});
 	for (const it of ship) all.delete(it.key);
+	const verify = VERIFY_KEYS.map((k) => take(k)).filter((it) => !!it);
+	for (const it of verify) all.delete(it.key);
+	const stepsLabel = (it) => it.key === "checklist" || it.key === "verify-steps" ? "Verify steps…" : void 0;
+	if (verify.length === 1) push({
+		...row(verify[0], x, stepsLabel(verify[0])),
+		icon: "k-review"
+	});
+	else if (verify.length) {
+		const steps = verify.find((it) => it.key === "verify-steps" || it.key === "checklist");
+		push({
+			id: "verify",
+			label: "Verify",
+			icon: "k-review",
+			detail: steps?.note && steps.note.length <= DETAIL_MAX$1 ? steps.note : void 0,
+			submenu: verify.map((it) => row(it, x, stepsLabel(it)))
+		});
+	}
+	const home = take("bring-home");
+	if (home) {
+		all.delete("bring-home");
+		push(row(home, x, void 0, ""));
+	}
 	group();
 	const hist = take("history");
 	if (hist) push(row(hist, x, "History", ""));
@@ -27811,6 +27870,25 @@ function tileMenuEntries(model, x) {
 	});
 	group();
 	const accounts = x.accounts || [];
+	const models = x.models;
+	const modelRows = models ? [
+		{
+			kind: "group",
+			label: "Model"
+		},
+		{
+			id: "model-default",
+			label: "Account default",
+			checked: !models.current,
+			onSelect: () => models.pick("")
+		},
+		...models.choices.map((m) => ({
+			id: "model-" + m,
+			label: m,
+			checked: m === models.current,
+			onSelect: () => models.pick(m)
+		}))
+	] : [];
 	if (accounts.length && x.onAccount) {
 		const pick = x.onAccount;
 		push({
@@ -27818,16 +27896,20 @@ function tileMenuEntries(model, x) {
 			label: "Account",
 			icon: "account",
 			detail: accounts.find((a) => a.current)?.label,
-			submenu: [...accounts.map((a) => ({
-				id: "acct-" + (a.id || "inherit"),
-				label: a.label,
-				checked: a.current,
-				onSelect: () => pick(a.id)
-			})), ...x.onAccountSettings ? [{ kind: "group" }, {
-				id: "acct-settings",
-				label: "Accounts & limits…",
-				onSelect: x.onAccountSettings
-			}] : []]
+			submenu: [
+				...accounts.map((a) => ({
+					id: "acct-" + (a.id || "inherit"),
+					label: a.label,
+					checked: a.current,
+					onSelect: () => pick(a.id)
+				})),
+				...modelRows,
+				...x.onAccountSettings ? [{ kind: "group" }, {
+					id: "acct-settings",
+					label: "Accounts & limits…",
+					onSelect: x.onAccountSettings
+				}] : []
+			]
 		});
 	} else if (x.onAccountSettings) push({
 		id: "account",
@@ -27843,7 +27925,7 @@ function tileMenuEntries(model, x) {
 	const computers = dev?.submenu && !dev.disabled ? dev.submenu : [];
 	const folders = ["move", "moveToRepo"].map((k) => take(k)).filter((it) => !!it).map((it) => row(it, x, {
 		move: "A folder…",
-		moveToRepo: "Another repo…"
+		moveToRepo: "Another project…"
 	}[it.key]));
 	const moves = [
 		...computers,
@@ -27858,6 +27940,8 @@ function tileMenuEntries(model, x) {
 	});
 	const keep = take("keep-open");
 	if (keep) push(row(keep, x, void 0, ""));
+	const fav = take("favorite");
+	if (fav) push(row(fav, x, void 0, ""));
 	const hide = take("hide");
 	if (hide) push(row(hide, x, hide.label.replace(/ window$/, ""), ""));
 	if (x.reset) {
@@ -27879,6 +27963,12 @@ function tileMenuEntries(model, x) {
 		disabled: m.why || void 0,
 		onSelect: m.why ? void 0 : () => void m.run()
 	}));
+	const startWorker = x.onStartWorker ? [{ kind: "group" }, {
+		id: "workers-start",
+		label: "Start a worker from here…",
+		icon: "plus",
+		onSelect: x.onStartWorker
+	}] : [];
 	if (x.team) {
 		const team = x.team;
 		push({
@@ -27892,14 +27982,22 @@ function tileMenuEntries(model, x) {
 					onSelect: team.open
 				},
 				...team.items?.length ? [{ kind: "group" }, ...team.items] : [],
-				...workerRows.length ? [{ kind: "group" }, ...workerRows] : []
+				...workerRows.length ? [{ kind: "group" }, ...workerRows] : [],
+				...startWorker
 			]
 		});
-	} else if (workerRows.length && take("workers")) push({
+	} else if ((workerRows.length || startWorker.length) && take("workers")) push({
 		id: "workers",
 		label: "Workers",
 		icon: "flock",
-		submenu: workerRows
+		submenu: workerRows.length ? [...workerRows, ...startWorker] : startWorker.slice(1)
+	});
+	const setup = ["setup-log", "rerun-setup"].map((k) => take(k)).filter((it) => !!it);
+	if (setup.length) push({
+		id: "project-setup",
+		label: "Project setup",
+		icon: "gear",
+		submenu: setup.map((it) => row(it, x))
 	});
 	const rest = [];
 	for (const [key, it] of all) {
@@ -28231,7 +28329,7 @@ function inLine(position) {
 	if (p < 1) return "";
 	return p === 1 ? "next in line" : ordinal(p) + " in line";
 }
-function waitLine(w, nowMs) {
+function waitLine$1(w, nowMs) {
 	return [
 		waitKindWord(w.kind, !!w.creates),
 		waitedFor(w.since, nowMs),
@@ -28241,7 +28339,7 @@ function waitLine(w, nowMs) {
 function waitHint(w, nowMs) {
 	const why = waitWhyOf(w);
 	const reason = String(w.reason || "").trim();
-	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
+	return waitChip(why, Number(w.position) || 1) + (reason ? " — " + reason : "") + "\n" + waitLine$1(w, nowMs) + "\n" + waitClears(why) + ". Start anyway starts it now; Stop waiting cancels it.";
 }
 function gateCover(w) {
 	if (!w) return {
@@ -30139,13 +30237,13 @@ function elsewhereOf(v) {
 	};
 }
 var pending$4 = null;
-var listeners$19 = /* @__PURE__ */ new Set();
+var listeners$20 = /* @__PURE__ */ new Set();
 function emit$4() {
-	for (const l of listeners$19) l();
+	for (const l of listeners$20) l();
 }
 function subscribeMemoryConfirm(fn) {
-	listeners$19.add(fn);
-	return () => listeners$19.delete(fn);
+	listeners$20.add(fn);
+	return () => listeners$20.delete(fn);
 }
 function currentMemoryConfirm() {
 	return pending$4;
@@ -32299,7 +32397,7 @@ function runAction(plan) {
 	const run = latestRun(plan);
 	return run && (run.session || run.by === "agent") ? RERUN : CHECK;
 }
-function said(plan) {
+function said$2(plan) {
 	const steps = plan.steps || [];
 	const agentCan = steps.filter((s) => s.actor !== "human").length;
 	if (plan.state === "generating") {
@@ -32440,7 +32538,7 @@ function said(plan) {
 }
 function behaviorSummary(plan) {
 	const t = checkTally(plan);
-	const s = said(plan);
+	const s = said$2(plan);
 	const status = s.status || (s.tone === "bad" ? REASON_LABEL$1.verify_failed : s.tone === "you" ? "Needs you" : s.tone === "ok" ? VERIFIED_LABEL + (plan.live_at ? " live" : "") : s.tone === "busy" ? VERIFYING_LABEL : "Not verified");
 	const total = (plan.steps || []).length;
 	const short = s.tone === "bad" ? t.failed ? REASON_LABEL$1.verify_failed + " · " + t.failed : status : s.tone === "you" ? t.yours ? "Needs you · " + t.yours : "Needs you" : s.tone === "busy" || s.tone === "ok" ? status : !total ? "No steps yet" : t.passed ? t.passed + " of " + total + (total === 1 ? " step" : " steps") + " done" : status;
@@ -34029,7 +34127,7 @@ function readStored$2() {
 	}
 }
 var size = readStored$2();
-var listeners$18 = /* @__PURE__ */ new Set();
+var listeners$19 = /* @__PURE__ */ new Set();
 function termFontSize() {
 	return size;
 }
@@ -34044,13 +34142,13 @@ function setTermFontSize(v) {
 	return size;
 }
 function onTermFontChange(cb) {
-	listeners$18.add(cb);
+	listeners$19.add(cb);
 	return () => {
-		listeners$18.delete(cb);
+		listeners$19.delete(cb);
 	};
 }
 function notify$3(why) {
-	for (const cb of [...listeners$18]) try {
+	for (const cb of [...listeners$19]) try {
 		cb(why);
 	} catch {}
 }
@@ -34069,7 +34167,7 @@ if (typeof document !== "undefined" && document.fonts && typeof document.fonts.l
 }).catch(() => {});
 //#endregion
 //#region src/lib/wsTerm.ts
-var NOT_YET = 4404;
+var NOT_YET$1 = 4404;
 var NOT_READY = 4409;
 var PAUSED_CLOSE = 4423;
 var HELD_CLOSE = 4424;
@@ -34082,12 +34180,12 @@ var RETRY_MAX_MS = 3e3;
 var RETRY_LIMIT = 100;
 function retryAfter(code, attempts, reconnect) {
 	if (!reconnect || attempts >= RETRY_LIMIT || code === PAUSED_CLOSE || code === HELD_CLOSE) return null;
-	if (code === NOT_YET || code === NOT_READY) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
+	if (code === NOT_YET$1 || code === NOT_READY) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
 	if (code === 1006 || code === 1001 || attempts === 0) return RETRY_MS[attempts] ?? RETRY_MAX_MS;
 	return null;
 }
 function isStarting(code) {
-	return code === NOT_YET || code === NOT_READY;
+	return code === NOT_YET$1 || code === NOT_READY;
 }
 var NOTICE_MS = 3e3;
 function showTermNotice(host, text) {
@@ -37135,7 +37233,7 @@ function composeChips(title, parent, workers, nameOf) {
 	});
 	return chips;
 }
-function chipFor(chips, to) {
+function chipFor$1(chips, to) {
 	return chips.find((c) => c.key === to) || chips[0];
 }
 var NOT_FREE = /* @__PURE__ */ new Set(["clarify", "limit"]);
@@ -39131,7 +39229,7 @@ function defaultRoot() {
 	return typeof document === "undefined" ? null : document.documentElement;
 }
 var DENSITY_STORAGE_KEY = "mf_density";
-function storage$3() {
+function storage$5() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -39140,21 +39238,21 @@ function storage$3() {
 }
 function readStored$1() {
 	try {
-		return normalizeDensity(storage$3()?.getItem(DENSITY_STORAGE_KEY));
+		return normalizeDensity(storage$5()?.getItem(DENSITY_STORAGE_KEY));
 	} catch {
 		return DEFAULT_DENSITY;
 	}
 }
 var current$5 = readStored$1();
-var listeners$17 = /* @__PURE__ */ new Set();
+var listeners$18 = /* @__PURE__ */ new Set();
 function adoptDensity(d) {
 	applyDensity(d);
 	if (d === current$5) return;
 	current$5 = d;
 	try {
-		storage$3()?.setItem(DENSITY_STORAGE_KEY, d);
+		storage$5()?.setItem(DENSITY_STORAGE_KEY, d);
 	} catch {}
-	for (const l of [...listeners$17]) l();
+	for (const l of [...listeners$18]) l();
 }
 function getDensity() {
 	return current$5;
@@ -39179,8 +39277,8 @@ function installDensity() {
 	}).catch(() => {});
 }
 function subscribeDensity(fn) {
-	listeners$17.add(fn);
-	return () => listeners$17.delete(fn);
+	listeners$18.add(fn);
+	return () => listeners$18.delete(fn);
 }
 function useDensity() {
 	return (0, import_react.useSyncExternalStore)(subscribeDensity, getDensity, getDensity);
@@ -39391,7 +39489,7 @@ var REVEAL_EVENT = "mf-reveal-row";
 var LANDED_MS = 3e3;
 function rowById(id) {
 	if (typeof document === "undefined" || !id) return null;
-	return document.getElementById(id);
+	return document.getElementById(id) ?? document.querySelector("[data-setting=\"" + id.replace(/["\\]/g, "\\$&") + "\"]");
 }
 function land(el, focus) {
 	el.scrollIntoView?.({
@@ -39403,6 +39501,15 @@ function land(el, focus) {
 	if (t) clearTimeout(t);
 	el.dataset.uiLanded = String(setTimeout(() => el.classList.remove("is-landed"), LANDED_MS));
 	if (focus) el.querySelector(".ui-row-ctl button:not(:disabled), .ui-row-ctl input:not(:disabled), .ui-row-ctl select, .ui-row-ctl textarea, .ui-row-ctl [tabindex='0']")?.focus({ preventScroll: true });
+}
+function revealRow$1(id, opts = {}) {
+	const el = rowById(id);
+	if (!el) return false;
+	document.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { id } }));
+	const go = () => land(el, opts.focus ?? true);
+	if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(go));
+	else go();
+	return true;
 }
 function moreLabel(count) {
 	return count ? `More options · ${count}` : "More options";
@@ -39560,18 +39667,24 @@ var RowContext = (0, import_react.createContext)(null);
 function useRowLabels() {
 	return (0, import_react.useContext)(RowContext);
 }
+var RowExtrasContext = (0, import_react.createContext)(null);
 function rowHelpText(help, dflt) {
 	return [help, dflt === void 0 || dflt === "" ? "" : "Default: " + dflt].filter(Boolean).join(" · ");
 }
-function Row$1({ label, help, default: dflt, chips, id, children, className }) {
+function Row$1({ label, help, default: dflt, chips, id, setting, children, className }) {
 	const auto = (0, import_react.useId)();
 	const labelId = auto + "-label";
 	const helpText = rowHelpText(help, dflt);
 	const helpId = helpText ? auto + "-help" : void 0;
+	const extrasFor = (0, import_react.useContext)(RowExtrasContext);
+	const extras = extrasFor ? extrasFor(setting || id || "", chips) : null;
+	const allChips = extras?.chips.length ? [...chips || [], ...extras.chips] : chips;
+	const ctl = children !== void 0 && children !== null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id,
 		className: "ui-row" + (className ? " " + className : ""),
 		"data-ui-row": "",
+		"data-setting": setting && setting !== id ? setting : void 0,
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ui-row-text",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -39580,7 +39693,7 @@ function Row$1({ label, help, default: dflt, chips, id, children, className }) {
 					id: labelId,
 					className: "ui-row-label",
 					children: label
-				}), chips?.length ? chips.map((c, i) => typeof c === "string" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+				}), allChips?.length ? allChips.map((c, i) => typeof c === "string" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
 					outline: true,
 					children: c
 				}, i) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -39593,15 +39706,15 @@ function Row$1({ label, help, default: dflt, chips, id, children, className }) {
 				title: helpText,
 				children: helpText
 			}) : null]
-		}), children !== void 0 && children !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		}), ctl || extras?.menu ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ui-row-ctl",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowContext.Provider, {
+			children: [ctl ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowContext.Provider, {
 				value: {
 					labelId,
 					helpId
 				},
 				children
-			})
+			}) : null, extras?.menu]
 		}) : null]
 	});
 }
@@ -40499,6 +40612,9 @@ function InlineConfirm(props) {
 }
 //#endregion
 //#region src/components/settings/useSettings.tsx
+function refreshSchema() {
+	queryClient.invalidateQueries({ queryKey: ["settings-schema"] });
+}
 var SECRET_MASK = "•••set";
 function settingsStatus(q) {
 	if (q.data !== void 0) return "ready";
@@ -40517,6 +40633,7 @@ function useSettingsModel(open) {
 	const saveField = (0, import_react.useCallback)(async (group, field, value) => {
 		try {
 			putSettingsDoc((await api("/api/settings", { json: { [group]: { [field]: value } } }))?.settings || {});
+			refreshSchema();
 			refreshConfig();
 			if (!flashSaved()) toast("Saved");
 			return true;
@@ -40531,6 +40648,7 @@ function useSettingsModel(open) {
 		if (!groups.length) return true;
 		try {
 			putSettingsDoc((await api("/api/settings", { json: patches }))?.settings || {});
+			refreshSchema();
 			refreshConfig();
 			if (okMsg) toast(okMsg);
 			return true;
@@ -40653,6 +40771,7 @@ function SettingSwitchRow({ group, field, dflt = false, extra, ...row }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 		id: row.id ?? group + "." + field,
 		...row,
+		setting: row.setting ?? group + "." + field,
 		children: [extra, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
 			checked: on,
 			onChange: (v) => void s.saveField(group, field, v)
@@ -40676,6 +40795,7 @@ function SettingNumberRow({ group, field, unit, min = 0, max, step, placeholder,
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		...row,
 		id,
+		setting: row.setting ?? group + "." + field,
 		help: err || row.help,
 		default: err ? void 0 : dflt,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -40714,6 +40834,7 @@ function SettingTextRow({ group, field, placeholder, wide, ...row }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		...row,
 		id: row.id ?? group + "." + field,
+		setting: row.setting ?? group + "." + field,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
 			className: wide ? "set-text set-text-wide" : "set-text",
 			value: v,
@@ -40759,6 +40880,7 @@ function SettingChoiceRow({ group, field, options, dflt = "", ...row }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		...row,
 		id: row.id ?? group + "." + field,
+		setting: row.setting ?? group + "." + field,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChoiceControl, {
 			value,
 			options,
@@ -40795,7 +40917,7 @@ function withItemShown(pref, id, shown) {
 	} };
 }
 var BARS_STORAGE_KEY = "mf_bars";
-function storage$2() {
+function storage$4() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -40804,14 +40926,14 @@ function storage$2() {
 }
 function readStored() {
 	try {
-		const raw = storage$2()?.getItem(BARS_STORAGE_KEY);
+		const raw = storage$4()?.getItem(BARS_STORAGE_KEY);
 		return raw ? normalizeBarsPref(JSON.parse(raw)) : EMPTY_BARS_PREF;
 	} catch {
 		return EMPTY_BARS_PREF;
 	}
 }
 var current$4 = readStored();
-var listeners$16 = /* @__PURE__ */ new Set();
+var listeners$17 = /* @__PURE__ */ new Set();
 function samePref(a, b) {
 	const ak = Object.keys(a.items);
 	return ak.length === Object.keys(b.items).length && ak.every((k) => b.items[k] === a.items[k]);
@@ -40820,9 +40942,9 @@ function adoptBarsPref(pref) {
 	if (samePref(pref, current$4)) return;
 	current$4 = pref;
 	try {
-		storage$2()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
+		storage$4()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
 	} catch {}
-	for (const l of [...listeners$16]) l();
+	for (const l of [...listeners$17]) l();
 }
 function getBarsPref() {
 	return current$4;
@@ -40847,8 +40969,8 @@ function wire() {
 }
 function subscribe$4(fn) {
 	wire();
-	listeners$16.add(fn);
-	return () => listeners$16.delete(fn);
+	listeners$17.add(fn);
+	return () => listeners$17.delete(fn);
 }
 function useBarsPref() {
 	return (0, import_react.useSyncExternalStore)(subscribe$4, getBarsPref, getBarsPref);
@@ -40957,12 +41079,12 @@ function validateBarItems(items) {
 	return problems;
 }
 var items = /* @__PURE__ */ new Map();
-var listeners$15 = /* @__PURE__ */ new Set();
+var listeners$16 = /* @__PURE__ */ new Set();
 var version$2 = 0;
 var snapshots = /* @__PURE__ */ new Map();
 function emit$3() {
 	version$2 += 1;
-	for (const l of [...listeners$15]) l();
+	for (const l of [...listeners$16]) l();
 }
 function registerBarItem(spec) {
 	const held = items.get(spec.id);
@@ -40995,8 +41117,8 @@ function barItems(bar) {
 	return list;
 }
 function subscribeBarItems(fn) {
-	listeners$15.add(fn);
-	return () => listeners$15.delete(fn);
+	listeners$16.add(fn);
+	return () => listeners$16.delete(fn);
 }
 function itemInContext(it, ctx) {
 	if (it.view !== void 0) {
@@ -41089,7 +41211,7 @@ var TEMPLATES_CHANGED = "mf-presets-changed";
 var TEMPLATES_MIRROR_KEY = "mindflock.templates_cache";
 var OLD_PRESETS_STORAGE_KEY = "mindflock.prompt_presets";
 var PRESETS_MIGRATED_KEY = "mf_presets_migrated";
-function storage$1() {
+function storage$3() {
 	try {
 		return typeof localStorage !== "undefined" ? localStorage : null;
 	} catch {
@@ -41115,7 +41237,7 @@ function runInfoFor(name) {
 function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
-function setTemplates(list, kv = storage$1()) {
+function setTemplates(list, kv = storage$3()) {
 	cache$4 = cleanList(list);
 	try {
 		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$4));
@@ -41123,7 +41245,7 @@ function setTemplates(list, kv = storage$1()) {
 	notify$2();
 	return cache$4;
 }
-function templatesNow(kv = storage$1()) {
+function templatesNow(kv = storage$3()) {
 	if (cache$4) return cache$4;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
@@ -41424,7 +41546,7 @@ function planPresetMigration(local, server) {
 		skipped
 	};
 }
-async function migratePresetsOnce(server, kv = storage$1(), post = (t) => api("/api/templates", { json: t })) {
+async function migratePresetsOnce(server, kv = storage$3(), post = (t) => api("/api/templates", { json: t })) {
 	if (!kv) return 0;
 	let done = false;
 	let local = [];
@@ -42886,7 +43008,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "coding",
 		label: "Agents → Sessions running at once",
-		sub: "How many agents run together; the ticket-session limit is set in Incoming work",
+		sub: "How many agents run together; the ticket-session limit has its own row",
 		terms: [
 			"parallel",
 			"concurrency",
@@ -43097,9 +43219,9 @@ var SETTINGS_SEARCH = [
 		anchor: "#workspace-paths"
 	},
 	{
-		key: "workspace",
-		label: "Projects & git → Worktree or clone",
-		sub: "How ticket sessions copy the repo — set in Incoming work",
+		key: "newwork",
+		label: "Tickets, ideas and schedule → Worktree or clone",
+		sub: "How ticket sessions copy the repo",
 		terms: [
 			"worktree mode",
 			"clone",
@@ -43108,7 +43230,7 @@ var SETTINGS_SEARCH = [
 			"how ticket sessions copy the repo",
 			"ticket sessions"
 		],
-		anchor: "#workspace-copy-mode"
+		anchor: "[id=\"engine.mode\"]"
 	},
 	{
 		key: "routes",
@@ -43163,7 +43285,7 @@ var SETTINGS_SEARCH = [
 	{
 		key: "ide",
 		label: "Editor → Open IDE when a ticket starts",
-		sub: "Open each new ticket session in your editor — set in Incoming work",
+		sub: "Open each new ticket session in your editor",
 		terms: [
 			"open ide when a ticket starts",
 			"open ide",
@@ -43730,7 +43852,7 @@ var SETTINGS_SEARCH = [
 			"engine enabled",
 			"bare tmux"
 		],
-		anchor: "[data-door=\"incoming\"]"
+		anchor: "[id=\"engine.enabled\"]"
 	},
 	{
 		key: "experimental",
@@ -44051,17 +44173,6 @@ function revealInSettings(selector) {
 		el.scrollIntoView?.({ block: "start" });
 	};
 	setTimeout(look, 0);
-}
-function settingsActions(query) {
-	return searchSettings(query).map((e) => ({
-		label: "Settings → " + e.label,
-		sub: e.sub,
-		hint: "settings",
-		run: () => {
-			openSettings(e.key);
-			if (e.anchor) revealInSettings(e.anchor);
-		}
-	}));
 }
 //#endregion
 //#region src/components/customize/openLayout.ts
@@ -44848,7 +44959,7 @@ function reportWord(r) {
 	if (cpu === "busy" || cpu === "overloaded") return "CPU busy";
 	return "fine";
 }
-function otherComputers(placement, targets, devices) {
+function otherComputers$1(placement, targets, devices) {
 	const peers = new Map((placement?.peers || []).map((p) => [p.device, p]));
 	const linked = devices ? linkedDevices(devices) : null;
 	const out = (linked ? linked.map((d) => d.device) : [...peers.keys()]).map((key) => {
@@ -44879,11 +44990,11 @@ function otherLine(c) {
 	].filter(Boolean).join(" · ");
 }
 function takers(placement, targets, devices) {
-	const all = otherComputers(placement, targets, devices).filter((c) => c.connected && c.takes && c.word === "fine");
+	const all = otherComputers$1(placement, targets, devices).filter((c) => c.connected && c.takes && c.word === "fine");
 	return [...all.filter((c) => c.alwaysOn), ...all.filter((c) => !c.alwaysOn)];
 }
 function labelOf(placement, key, fallback = "") {
-	return otherComputers(placement).find((x) => x.key === key)?.name || fallback || key || "another computer";
+	return otherComputers$1(placement).find((x) => x.key === key)?.name || fallback || key || "another computer";
 }
 function meters(reading, detail) {
 	const short = shortNow(reading);
@@ -45602,7 +45713,7 @@ function useThisComputer() {
 		steps: stepsOf(input),
 		biggest: biggestOf(input),
 		sleepIdle: idleAwake(input),
-		others: otherComputers(input.placement, input.targets, input.devices)
+		others: otherComputers$1(input.placement, input.targets, input.devices)
 	};
 }
 function ThisComputerPopover({ anchor, onClose }) {
@@ -45899,6 +46010,104 @@ function OptionalItemsCard() {
 			})
 		]
 	});
+}
+//#endregion
+//#region src/lib/prChecks.ts
+var inst = (title) => "/api/instances/" + encodeURIComponent(title);
+function fetchPrChecks(title, force = false) {
+	return api(inst(title) + "/pr-checks" + (force ? "?force=1" : ""));
+}
+function fetchCheckLog(title, id) {
+	return api(inst(title) + "/pr-checks/log?id=" + encodeURIComponent(id));
+}
+function fixChecks(title) {
+	return api(inst(title) + "/pr-checks/fix", { method: "POST" });
+}
+function resolveComments(title) {
+	return api(inst(title) + "/pr-comments/resolve", { method: "POST" });
+}
+function setPrWatch(title, mode) {
+	return api(inst(title) + "/pr-watch", {
+		method: "POST",
+		json: {
+			mode,
+			by: "person"
+		}
+	});
+}
+function checksRowShown(i) {
+	return i.stage === "pr";
+}
+function durationWord$1(seconds) {
+	if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "";
+	const s = Math.floor(seconds);
+	if (s < 60) return s + "s";
+	if (s < 3600) return Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
+	return Math.floor(s / 3600) + "h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "m";
+}
+function checkGlyph(state) {
+	return state === "failed" ? "st-failed" : state === "pending" ? "…" : state === "passed" ? "check" : "–";
+}
+function plural$10(n, one) {
+	return n + " " + one + (n === 1 ? "" : "s");
+}
+function checksStripView(doc, fallbackVerdict = "", open = false) {
+	const s = doc?.summary;
+	const verdict = s?.verdict || fallbackVerdict || "unknown";
+	const failedRows = (doc?.checks || []).filter((r) => r.state === "failed");
+	const unresolved = doc?.comments?.unresolved ?? null;
+	let line;
+	if (doc?.why) line = "Checks: " + doc.why;
+	else if (!s) line = verdict === "failed" ? "Checks failing" : verdict === "pending" ? "Checks running" : verdict === "ok" ? "Checks passed" : "Checks";
+	else if (verdict === "failed") {
+		const names = failedRows.slice(0, 2).map((r) => r.name).join(", ");
+		line = plural$10(s.failed, "check") + " failing" + (names ? ": " + names + (failedRows.length > 2 ? "…" : "") : "") + " · " + s.passed + " of " + s.total + " passed";
+	} else if (verdict === "pending") line = plural$10(s.pending, "check") + " running · " + s.passed + " of " + s.total + " passed";
+	else if (verdict === "ok") line = "All " + plural$10(s.total, "check") + " passed";
+	else if (verdict === "none") line = "No checks report on this PR";
+	else line = "Checks";
+	if (unresolved) line += " · " + plural$10(unresolved, "review thread") + " open";
+	const tone = verdict === "failed" ? "failed" : verdict === "pending" ? "pending" : verdict === "ok" ? "ok" : "quiet";
+	const glyph = verdict === "failed" ? "st-failed" : verdict === "pending" ? "…" : verdict === "ok" ? "check" : "·";
+	const ns = doc?.next_step;
+	const showNext = !!ns && !!ns.label && ns.step !== "none" && ns.step !== "fix_checks" && ns.step !== "resolve_comments";
+	const actions = [];
+	if (failedRows.length) actions.push({
+		key: "fix",
+		label: "Fix checks",
+		title: "Send the agent the failed checks and the end of each log (first 5) — delivered when its turn ends",
+		primary: ns?.step === "fix_checks"
+	});
+	if (unresolved) actions.push({
+		key: "resolve",
+		label: "Resolve comments",
+		title: "Send the agent the unresolved review threads — delivered when its turn ends",
+		primary: ns?.step === "resolve_comments"
+	});
+	const watching = !!doc?.watch && doc.watch.mode !== "off";
+	if (doc) actions.push({
+		key: "watch",
+		label: watching ? "Watching" : "Watch",
+		title: watching ? "The agent hears when CI finishes, the PR conflicts, merges or gets a review — between its turns. Click to stop" : "Tell the agent when CI finishes, the PR conflicts, merges or gets a review — a short note between its turns",
+		pressed: watching
+	});
+	if (doc && doc.checks.length) actions.push({
+		key: "details",
+		label: open ? "Hide" : "Checks",
+		title: open ? "Hide the checks" : "Each check, how long it took, its link",
+		pressed: open
+	});
+	return {
+		tone,
+		glyph,
+		line,
+		next: showNext ? "Next: " + ns.label : "",
+		nextTitle: showNext ? ns.why : "",
+		actions
+	};
+}
+function checksRefetchMs(doc) {
+	return doc?.summary?.verdict === "pending" ? 2e4 : 12e4;
 }
 //#endregion
 //#region src/lib/sessionPorts.ts
@@ -49538,7 +49747,7 @@ function stopSummary(step) {
 		case "wait": {
 			const until = String(c.until ?? "").trim();
 			const secs = num$9(c.seconds, 0) > 0 ? num$9(c.seconds, 0) : num$9(c.minutes, 10) * 60;
-			return until ? "until " + until : durationWord$1(secs);
+			return until ? "until " + until : durationWord(secs);
 		}
 		case "reviews": return num$9(c.quiet_minutes, 10) + " min quiet";
 		case "checks": return "up to " + num$9(c.timeout_minutes, 60) + " min";
@@ -49565,7 +49774,7 @@ function stopSummary(step) {
 			const every = num$9(c.every_seconds, 0) > 0 ? num$9(c.every_seconds, 0) : Math.max(0, num$9(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
 			if (until) parts.push("until " + clip$7(until, 22));
-			if (every) parts.push("every " + durationWord$1(every));
+			if (every) parts.push("every " + durationWord(every));
 			if (c.fresh) parts.push("fresh context");
 			return parts.filter(Boolean).join(" · ");
 		}
@@ -49577,7 +49786,7 @@ function stopSub(title, sub) {
 	const norm = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 	return sub && norm(sub) !== norm(title) ? sub : "";
 }
-function durationWord$1(seconds) {
+function durationWord(seconds) {
 	const n = Math.round(Math.max(0, seconds));
 	if (n < 60) return n + " s";
 	if (n % 3600 === 0) return n / 3600 + " h";
@@ -49747,7 +49956,7 @@ function loopPace(via) {
 	const c = via?.step?.config || {};
 	let secs = Math.floor(num$9(c.every_seconds, 0));
 	if (secs <= 0) secs = Math.floor(num$9(c.every_minutes, 0)) * 60;
-	return secs > 0 ? " · every " + durationWord$1(secs) : "";
+	return secs > 0 ? " · every " + durationWord(secs) : "";
 }
 function loopCaption(m, via) {
 	if (m.state === "pending" && m.runs === 0) return "";
@@ -54192,10 +54401,22 @@ function openUrl(url) {
 async function copy(text, what) {
 	toast(await copyText(text) ? what + " copied" : "Couldn't copy " + what.toLowerCase());
 }
-function branchMenu(inst) {
+function behindText(behind) {
+	const n = Number(behind) || 0;
+	return n > 0 ? n + " behind" : "";
+}
+function branchMenu(inst, extra = {}) {
 	const pr = prFacts(inst);
 	const onGitHub = branchUrl(inst.branch, inst.merge_state?.url || inst.pr_url);
 	const noPr = "no PR yet";
+	const behind = behindText(inst.behind);
+	const title = inst.title;
+	const doc = extra.doc;
+	const live = !!pr && !inst.pr_merged && !inst.peer_share;
+	const failed = live && (inst.merge_state?.checks === "failed" || (doc?.checks || []).some((c) => c.state === "failed"));
+	const unresolved = live ? doc?.comments?.unresolved || 0 : 0;
+	const watching = !!doc?.watch && doc.watch.mode !== "off";
+	const said = (what, n, one, held) => toast(what + ": " + n + " " + one + (n === 1 ? "" : "s") + (held ? " queued, its queue is paused" : " sent when its turn ends"));
 	return [
 		{
 			id: "copy-branch",
@@ -54217,6 +54438,14 @@ function branchMenu(inst) {
 			disabled: onGitHub ? void 0 : noPr,
 			onSelect: () => openUrl(onGitHub)
 		},
+		...behind && !inst.peer_share ? [{
+			id: "sync",
+			label: "Sync",
+			icon: "push",
+			detail: behind,
+			sub: "Puts its commits on top of origin/" + inst.branch + ", then pushes. Never a force-push",
+			onSelect: () => void rebaseRemoteAndPush(title, "origin")
+		}] : [],
 		{ kind: "group" },
 		{
 			id: "pr",
@@ -54232,6 +54461,25 @@ function branchMenu(inst) {
 			disabled: pr ? void 0 : noPr,
 			onSelect: () => pr && openUrl(pr.url + "/checks")
 		},
+		...failed ? [{
+			id: "fix-checks",
+			label: "Fix checks",
+			sub: "The agent gets the failed checks and the end of each log, delivered when its turn ends",
+			onSelect: () => void fixChecks(title).then((r) => said("Fix checks", r.checks, "failed check", r.held)).catch((err) => toast("Fix checks: " + errMsg(err)))
+		}] : [],
+		...unresolved > 0 ? [{
+			id: "resolve-comments",
+			label: "Resolve comments",
+			detail: unresolved + (unresolved === 1 ? " thread" : " threads"),
+			onSelect: () => void resolveComments(title).then((r) => said("Resolve comments", r.threads, "thread", r.held)).catch((err) => toast("Resolve comments: " + errMsg(err)))
+		}] : [],
+		...live ? [{
+			id: "watch-pr",
+			label: "Watch the PR",
+			checked: watching,
+			sub: "The agent hears when CI finishes, the PR conflicts, merges or gets a review, between its turns",
+			onSelect: () => void setPrWatch(title, watching ? "off" : "standing").then(() => extra.onChanged?.()).catch((err) => toast("Watch the PR: " + errMsg(err)))
+		}] : [],
 		{
 			id: "copy-link",
 			label: "Copy link",
@@ -54241,21 +54489,47 @@ function branchMenu(inst) {
 		}
 	];
 }
+function useCachedChecks(inst) {
+	const qc = useQueryClient();
+	const title = inst?.title || "";
+	return {
+		doc: useQuery({
+			queryKey: [
+				"pr-checks",
+				title,
+				String(inst?.merge_state?.checks || "")
+			],
+			queryFn: () => Promise.reject(/* @__PURE__ */ new Error("not fetched here")),
+			enabled: false
+		}).data ?? null,
+		refresh: () => void qc.invalidateQueries({ queryKey: ["pr-checks", title] })
+	};
+}
 function BranchItem({ ctx, folded }) {
 	const inst = useFocusedRow(ctx.session);
+	const checks = useCachedChecks(inst);
 	if (!inst || !inst.branch || inst.general) return null;
 	const pr = folded ? null : prFacts(inst);
+	const behind = folded ? "" : behindText(inst.behind);
+	const tip = (behindText(inst.behind) ? behindText(inst.behind) + " origin/" + inst.branch + ", Sync is in the menu. " : "") + branchTitle(inst.branch, prFacts(inst));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(BarButton, {
-		label: branchTitle(inst.branch, prFacts(inst)),
+		label: tip,
 		icon: "branch",
 		mono: true,
-		menu: branchMenu(inst),
+		menu: branchMenu(inst, {
+			doc: checks.doc,
+			onChanged: checks.refresh
+		}),
 		menuLabel: "Branch",
-		children: [inst.branch, pr && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" · PR #" + pr.number, pr.checks && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-			name: pr.checks.icon,
-			size: 12,
-			label: pr.checks.word
-		})] })]
+		children: [
+			inst.branch,
+			behind && " · " + behind,
+			pr && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" · PR #" + pr.number, pr.checks && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: pr.checks.icon,
+				size: 12,
+				label: pr.checks.word
+			})] })
+		]
 	});
 }
 function RouteItem({ ctx }) {
@@ -54539,6 +54813,528 @@ registerBarItem({
 	}
 });
 //#endregion
+//#region src/lib/joinFlock.ts
+var ADD_TITLE = "Add a computer";
+var GOOD_FOR = "Good for 10 minutes";
+var WAITING = "Waiting for the other computer…";
+var NOT_INSTALLED = "Not installed there yet? This installs MindFlock and joins:";
+var TAKES_QUESTION = "Can it take sessions when this computer runs short of memory or CPU?";
+var TAKES_LATER = "You can change this in Settings › Your computers.";
+var JOIN_TITLE = "Join your flock";
+var JOIN_LEAD = "Your projects, routes and settings come along from your other computer.";
+var JOIN_HINT = "Find the code on your other computer: Settings › Your computers › Add a computer.";
+var LOGINS_STAY = "A browser opens. Logins never travel between computers, so each one signs in once.";
+var PEER_NOT_COMPUTER = "That's an invite from another person. It links you to them (People), not to your computers.";
+function joinCommand(code) {
+	return "mindflock join " + code;
+}
+var ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+function normalizeCode$1(text) {
+	return text.replace(/[\s-]+/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0").replace(/U/g, "V");
+}
+function formatTyped(text) {
+	const n = normalizeCode$1(text).split("").filter((c) => ALPHABET.includes(c)).join("").slice(0, 8);
+	return n.length > 4 ? n.slice(0, 4) + "-" + n.slice(4) : n;
+}
+function codeKind(text) {
+	if (/mfp[12]:[a-z2-7]+-[a-z2-7]{4}/i.test(text)) return "peer";
+	const words = text.trim().split(/\s+/);
+	const n = normalizeCode$1(words.length > 1 ? words[words.length - 1] : text);
+	return n.length === 8 && [...n].every((c) => ALPHABET.includes(c)) ? "device" : "";
+}
+function codeToSend(text) {
+	if (codeKind(text) !== "device") return "";
+	const words = text.trim().split(/\s+/);
+	return formatTyped(words.length > 1 ? words[words.length - 1] : text);
+}
+function errorLine(message) {
+	const t = message.trim().replace(/\s+—\s+/g, ". ");
+	if (!t) return "That didn't work. Check the code and try it again.";
+	const s = t.charAt(0).toUpperCase() + t.slice(1);
+	return /[.!?]$/.test(s) ? s : s + ".";
+}
+function n(count, word) {
+	return count + " " + word + (count === 1 ? "" : "s");
+}
+var NOT_YET = "Your projects, routes and settings haven't come along yet: press Sync now in Settings › Your computers.";
+function cameAlong(along, synced = true) {
+	if (!synced) return NOT_YET;
+	const parts = [];
+	if (along?.projects) parts.push(n(along.projects, "project"));
+	if (along?.routes) parts.push(n(along.routes, "route"));
+	if (!parts.length) return "Your settings came along.";
+	return parts.join(", ") + " and your settings came along.";
+}
+function joinedSince(st, since) {
+	if (!st) return null;
+	const live = new Set((st.members || []).map((m) => m.key));
+	return (st.admitted || []).filter((a) => a.at >= since - 1 && live.has(a.device)).sort((a, b) => b.at - a.at)[0] || null;
+}
+function joinable(candidates) {
+	return candidates.filter((c) => c.reachable && !c.member && (c.fleet_proto || 0) >= 1);
+}
+//#endregion
+//#region src/components/ui/Dialog.tsx
+var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
+var FIELD = "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"]";
+function trapTarget(count, index, back) {
+	if (count === 0) return -1;
+	if (back) return index <= 0 ? count - 1 : null;
+	return index < 0 || index >= count - 1 ? 0 : null;
+}
+function enterRunsVerb(el) {
+	if (!el || !el.tagName) return true;
+	if (el.isContentEditable) return false;
+	const tag = el.tagName.toUpperCase();
+	if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT" || tag === "SUMMARY") return false;
+	if (tag === "INPUT") {
+		const t = (el.type || "text").toLowerCase();
+		return ![
+			"button",
+			"submit",
+			"reset",
+			"checkbox",
+			"radio",
+			"file",
+			"image",
+			"color",
+			"range"
+		].includes(t);
+	}
+	return true;
+}
+var openModals = [];
+function useModalFocus(panel, initial) {
+	(0, import_react.useEffect)(() => {
+		const el = panel.current;
+		if (!el || typeof document === "undefined") return;
+		const opener = document.activeElement;
+		openModals.push(el);
+		(initial?.current ?? el.querySelector(FIELD) ?? el).focus({ preventScroll: true });
+		const onFocusIn = (e) => {
+			if (openModals[openModals.length - 1] !== el) return;
+			if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
+		};
+		document.addEventListener("focusin", onFocusIn);
+		return () => {
+			document.removeEventListener("focusin", onFocusIn);
+			const at = openModals.lastIndexOf(el);
+			if (at >= 0) openModals.splice(at, 1);
+			if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+		};
+	}, []);
+}
+function trapTab(e, panel) {
+	const items = Array.from(panel.querySelectorAll(TABBABLE)).filter((n) => !n.closest("[inert]"));
+	const at = items.indexOf(document.activeElement);
+	const to = trapTarget(items.length, at, e.shiftKey);
+	if (to === null) return;
+	e.preventDefault();
+	(to < 0 ? panel : items[to]).focus();
+}
+function ModalPortal({ inline, children }) {
+	if (inline || typeof document === "undefined") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
+	return (0, import_react_dom.createPortal)(children, document.body);
+}
+function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", noCancel, quiet, initialFocus, className, inline }) {
+	const panel = (0, import_react.useRef)(null);
+	const uid = (0, import_react.useId)();
+	const titleId = uid + "-title";
+	const purposeId = uid + "-purpose";
+	useModalFocus(panel, initialFocus);
+	verb?.label;
+	quiet?.label;
+	const run = () => {
+		if (verb && !verb.disabled) verb.onRun();
+	};
+	const onKeyDown = (e) => {
+		if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			onCancel();
+		} else if (e.key === "Enter") {
+			e.stopPropagation();
+			if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
+			const mod = e.ctrlKey || e.metaKey;
+			if (verb && !verb.disabled && !verb.noEnter && (mod || enterRunsVerb(e.target))) {
+				e.preventDefault();
+				verb.onRun();
+			}
+		} else if (e.key === "Tab" && panel.current) {
+			e.stopPropagation();
+			trapTab(e, panel.current);
+		}
+	};
+	const hasFooter = !!verb || !!quiet;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "ui-dlg-layer",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "ui-dlg-scrim",
+				onMouseDown: onCancel,
+				"aria-hidden": "true"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				ref: panel,
+				className: "ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : ""),
+				role: "dialog",
+				"aria-modal": "true",
+				"aria-labelledby": titleId,
+				"aria-describedby": purpose ? purposeId : void 0,
+				tabIndex: -1,
+				onKeyDown,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ui-dlg-head",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "ui-dlg-titles",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								id: titleId,
+								className: "ui-dlg-title",
+								children: title
+							}), purpose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								id: purposeId,
+								className: "ui-dlg-purpose",
+								children: purpose
+							}) : null]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "ui-dlg-x",
+							"aria-label": "Close",
+							title: "Close · Esc",
+							onClick: onCancel,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 16
+							})
+						})]
+					}),
+					children != null && children !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "ui-dlg-body",
+						children
+					}) : null,
+					hasFooter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "ui-dlg-foot",
+						children: [
+							quiet ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								variant: "ghost",
+								className: "ui-dlg-quiet",
+								onClick: quiet.onClick,
+								children: quiet.label
+							}) : null,
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
+							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								variant: "secondary",
+								className: "ui-dlg-cancel",
+								onClick: onCancel,
+								children: cancelLabel
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+								variant: verb.danger ? "danger" : "primary",
+								className: "ui-dlg-verb",
+								disabled: verb.disabled,
+								"aria-keyshortcuts": verb.noEnter ? void 0 : "Enter",
+								onClick: run,
+								children: [verb.label, verb.noEnter ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+									className: "ui-dlg-kbd",
+									"aria-hidden": "true",
+									children: "Enter"
+								})]
+							})] }) : null
+						]
+					}) : null
+				]
+			})]
+		})
+	});
+}
+//#endregion
+//#region src/components/devices/AddComputer.tsx
+var isOpen = false;
+var listeners$15 = /* @__PURE__ */ new Set();
+function setOpen(v) {
+	if (isOpen === v) return;
+	isOpen = v;
+	listeners$15.forEach((l) => l());
+}
+function openAddComputer() {
+	setOpen(true);
+}
+function useAddComputerOpen() {
+	return (0, import_react.useSyncExternalStore)((l) => {
+		listeners$15.add(l);
+		return () => listeners$15.delete(l);
+	}, () => isOpen, () => isOpen);
+}
+function AddComputerHost() {
+	return useAddComputerOpen() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddComputer, { onClose: () => setOpen(false) }) : null;
+}
+var WAIT_POLL_MS = 2e3;
+function AddComputer({ onClose, inline }) {
+	const [invite, setInvite] = (0, import_react.useState)(null);
+	const [error, setError] = (0, import_react.useState)("");
+	const [joined, setJoined] = (0, import_react.useState)(null);
+	const [copied, setCopied] = (0, import_react.useState)("");
+	const [line, setLine] = (0, import_react.useState)("");
+	const [nowSec, setNowSec] = (0, import_react.useState)(() => Date.now() / 1e3);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const joinedRef = (0, import_react.useRef)(false);
+	const makeCode = (0, import_react.useCallback)(async () => {
+		setError("");
+		setInvite(null);
+		setLine("");
+		try {
+			setInvite(await api("/api/fleet/invite", { json: {} }));
+		} catch (e) {
+			setError(e instanceof ApiError || e instanceof Error ? e.message : "Couldn't make a code.");
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		makeCode();
+	}, [makeCode]);
+	(0, import_react.useEffect)(() => {
+		if (!invite) return;
+		let live = true;
+		api("/api/fleet/bootstrap", { json: { code: invite.code } }).then((b) => live && setLine(String(b?.line || ""))).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [invite]);
+	const since = invite ? invite.expires_at - 600 : 0;
+	const expired = !!invite && nowSec >= invite.expires_at;
+	(0, import_react.useEffect)(() => {
+		if (!invite || joined || expired) return;
+		let live = true;
+		const look = async () => {
+			if (document.hidden) return;
+			try {
+				const st = await api("/api/fleet");
+				const hit = live ? joinedSince(st, since) : null;
+				if (hit) {
+					joinedRef.current = true;
+					setJoined({
+						device: hit.device,
+						host: hit.host || hit.device
+					});
+				}
+			} catch {}
+		};
+		const t = window.setInterval(() => {
+			setNowSec(Date.now() / 1e3);
+			look();
+		}, WAIT_POLL_MS);
+		return () => {
+			live = false;
+			window.clearInterval(t);
+		};
+	}, [
+		invite,
+		joined,
+		expired,
+		since
+	]);
+	(0, import_react.useEffect)(() => () => {
+		if (!joinedRef.current) api("/api/fleet/invite", { method: "DELETE" }).catch(() => {});
+	}, []);
+	const copy = async (what, text) => {
+		if (await copyText(text)) {
+			setCopied(what);
+			window.setTimeout(() => setCopied((c) => c === what ? "" : c), 1500);
+		}
+	};
+	const answer = async (yes) => {
+		if (!joined || saving) return;
+		setSaving(true);
+		const device = joined.device;
+		try {
+			await api("/api/placement/takes/" + encodeURIComponent(device), { json: { answer: yes ? "yes" : "no" } });
+		} catch (e) {
+			if (e instanceof ApiError && e.status === 404) await placementApi.saveSettings({ targets: { [device]: { takes: yes } } }).catch(() => {});
+		}
+		setSaving(false);
+		onClose();
+	};
+	if (joined) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "addc",
+		title: ADD_TITLE,
+		onCancel: () => void answer(false),
+		cancelLabel: "Not now",
+		verb: {
+			label: "Yes, it can",
+			onRun: () => void answer(true),
+			disabled: saving,
+			noEnter: true
+		},
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "addc-body",
+			"data-phase": "joined",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "addc-p",
+					id: "addc-joined",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("strong", { children: [joined.host, " joined."] })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box addc-q",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "addc-ok",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "check",
+							size: 14
+						})
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-qline",
+						children: TAKES_QUESTION
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-muted",
+						children: TAKES_LATER
+					})] })]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-what",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Yes, it can:" }),
+						" when this computer runs short, sessions move to ",
+						joined.host,
+						" at their next pause."
+					] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Not now:" }), " it runs only what you start or move there."] })]
+				})
+			]
+		})
+	}, "joined");
+	const local = invite?.warning === "local_only";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Dialog, {
+		size: "M",
+		className: "addc",
+		title: ADD_TITLE,
+		onCancel: onClose,
+		inline,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "addc-body",
+			"data-phase": "code",
+			children: [error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "addc-box addc-col",
+				role: "alert",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-p",
+					children: ["Couldn't make a code: ", error]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					onClick: () => void makeCode(),
+					children: "Make a code"
+				}) })]
+			}) : !invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "addc-muted",
+				"aria-busy": "true",
+				children: "Making a code…"
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-p",
+					children: [
+						"On the other computer, open MindFlock and choose ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: "Join your flock" }),
+						", or run",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+							className: "addc-cmd",
+							children: joinCommand(invite.code)
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "addc-grow",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "addc-code",
+							id: "addc-code",
+							"aria-label": "The code",
+							children: invite.code
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "addc-muted",
+							children: expired ? "This code ran out." : GOOD_FOR
+						})]
+					}), expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						onClick: () => void makeCode(),
+						children: "Make a new code"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						icon: copied === "code" ? "check" : "copy",
+						onClick: () => void copy("code", joinCommand(invite.code)),
+						children: copied === "code" ? "Copied" : "Copy"
+					})]
+				}),
+				local ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-box addc-col",
+					role: "status",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "addc-p",
+						children: "Your other computers can't reach this one yet: it only listens on this computer. Make it reachable first, in Settings › Your computers."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						size: "sm",
+						onClick: () => openSettings("devices"),
+						children: "Open Your computers"
+					}) })]
+				}) : null,
+				line && !expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "addc-what",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "addc-row",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "addc-grow",
+							children: NOT_INSTALLED
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							icon: copied === "line" ? "check" : "copy",
+							onClick: () => void copy("line", line),
+							children: copied === "line" ? "Copied" : "Copy"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+						className: "addc-line",
+						children: line.replace(" | ", " \\\n  | ")
+					})]
+				}) : null,
+				!expired ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "addc-wait",
+					role: "status",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "btn-spin",
+							"aria-hidden": "true"
+						}),
+						" ",
+						WAITING
+					]
+				}) : null
+			] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "addc-links",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+					variant: "quiet",
+					size: "sm",
+					title: "For a server with no screen",
+					onClick: () => {
+						onClose();
+						openSettings("devicessh");
+					},
+					children: ["Add over SSH… ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "addc-muted",
+						children: "for a server with no screen"
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					size: "sm",
+					onClick: () => {
+						onClose();
+						openSettings("mobile");
+					},
+					children: "Your phone…"
+				})]
+			})]
+		})
+	});
+}
+//#endregion
 //#region src/components/bars/items/devices/DevicesItem.tsx
 var DEVICES_ITEM_ID = "bottom.devices";
 function DevicesItem() {
@@ -54587,7 +55383,7 @@ function devicesFooter(onThisComputer) {
 			id: "add-computer",
 			label: "Add a computer…",
 			icon: "plus",
-			onSelect: () => openSettings("devices")
+			onSelect: openAddComputer
 		},
 		{
 			id: "phone",
@@ -56656,7 +57452,7 @@ function pieceStatus(t, leadName, mode) {
 		};
 	}
 }
-function plural$10(n, one, many = one + "s") {
+function plural$9(n, one, many = one + "s") {
 	return n + " " + (n === 1 ? one : many);
 }
 function leadSubline(run, leadName) {
@@ -56668,16 +57464,16 @@ function leadSubline(run, leadName) {
 	if (run.state === "plan_ready") return [
 		{ text: leadName + " proposed " },
 		{
-			text: plural$10(n, "worker") + " with separate paths",
+			text: plural$9(n, "worker") + " with separate paths",
 			b: true
 		},
 		{ text: " — approve them and MindFlock starts them." }
 	];
 	const parts = split ? [{ text: "Split into " }, {
-		text: plural$10(n, "worker") + " with separate paths",
+		text: plural$9(n, "worker") + " with separate paths",
 		b: true
 	}] : [{
-		text: plural$10(n, "line") + ", one PR",
+		text: plural$9(n, "line") + ", one PR",
 		b: true
 	}];
 	const merged = tasks.filter((t) => t.state === "integrated").length;
@@ -56729,7 +57525,7 @@ function leadSubline(run, leadName) {
 	}
 	const conflicts = tasks.filter((t) => t.state === "integrating" && (t.reason === "conflict" || t.conflict)).length;
 	if (conflicts) parts.push({
-		text: " · " + plural$10(conflicts, "conflict") + " with " + leadName,
+		text: " · " + plural$9(conflicts, "conflict") + " with " + leadName,
 		cls: "needs"
 	});
 	const c = run.check;
@@ -56776,7 +57572,7 @@ function planRows(pieces) {
 	}));
 }
 function startWorkersLabel(n) {
-	return "Start " + plural$10(n, "worker");
+	return "Start " + plural$9(n, "worker");
 }
 function parsePaths(text) {
 	return String(text || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
@@ -56802,14 +57598,14 @@ function releaseCard(run) {
 	const base = r.base || "the base branch";
 	const branch = r.branch || run.lead?.branch || "";
 	const files = Number(r.files) || 0;
-	const stat = files ? plural$10(files, "file") + " +" + (Number(r.add) || 0) + " −" + (Number(r.del) || 0) : "";
+	const stat = files ? plural$9(files, "file") + " +" + (Number(r.add) || 0) + " −" + (Number(r.del) || 0) : "";
 	const fixes = Number(r.conflict_fixes) || 0;
 	const split = !!run.split;
 	return {
 		title: r.title || run.name,
 		into: base + " ← " + (branch || "its branch"),
 		stat,
-		commits: (isSameFolder(run) ? "one per worker, committed by MindFlock with only its paths" : split ? "one per worker, kept as written" : "one per line, kept as written") + (fixes ? " + " + plural$10(fixes, "conflict fix", "conflict fixes") + " by the lead" : ""),
+		commits: (isSameFolder(run) ? "one per worker, committed by MindFlock with only its paths" : split ? "one per worker, kept as written" : "one per line, kept as written") + (fixes ? " + " + plural$9(fixes, "conflict fix", "conflict fixes") + " by the lead" : ""),
 		body: split ? "a section per worker: what changed, the tests it ran" : "a section per line: what changed, the tests it ran"
 	};
 }
@@ -58472,6 +59268,15 @@ function PaneHeaderPicker() {
 				"aria-label": "Pane header buttons",
 				children: rows(r.buttons, "buttons")
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+				className: "cz-heading",
+				children: "Lines"
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+				className: "cz-list",
+				"aria-label": "Lines above the terminal",
+				children: rows(r.lines, "lines")
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "cz-foot",
 				children: "More is always last: it holds everything switched off here."
@@ -58857,6 +59662,7 @@ function DensityRow() {
 	const d = useDensity();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "appearance-density",
+		setting: "ui.density",
 		label: "Row height",
 		help: "Compact fits more rows on small screens",
 		default: DENSITY_LABELS.comfortable,
@@ -59064,6 +59870,7 @@ function ScrollSpeedRow() {
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "scroll-speed-row",
+		setting: "ui.scroll_speed",
 		label: "Scroll speed on desktop",
 		help: "How far the mouse wheel scrolls a terminal; below 1 a notch is damped",
 		default: "1 line",
@@ -59570,7 +60377,7 @@ function doorIcon(ext) {
 function opensInReports(ext) {
 	return !!BUNDLED[ext.id]?.report;
 }
-function plural$9(n, one) {
+function plural$8(n, one) {
 	return n + " " + one + (n === 1 ? "" : "s");
 }
 function addsText(ext) {
@@ -59583,7 +60390,7 @@ function addsText(ext) {
 		else if (spec.surfaces.some((s) => s.kind === "dialog")) parts.push("a window");
 		if (spec.buttons.length) parts.push("a bar in Tools");
 	}
-	if (spec.commands.length) parts.push(plural$9(spec.commands.length, "command"));
+	if (spec.commands.length) parts.push(plural$8(spec.commands.length, "command"));
 	return parts.join(" · ");
 }
 function firstCommand(ext) {
@@ -59870,6 +60677,19 @@ var DISPATCH_TOGGLE_EVENT = "mindflock:dispatch-toggle";
 function voiceAssistant() {
 	if (typeof window === "undefined") return;
 	window.dispatchEvent(new CustomEvent(VOICE_ASSISTANT_EVENT));
+}
+var talkListeners = 0;
+function listenForTalk() {
+	talkListeners++;
+	let done = false;
+	return () => {
+		if (done) return;
+		done = true;
+		talkListeners = Math.max(0, talkListeners - 1);
+	};
+}
+function talkHeard() {
+	return talkListeners > 0;
 }
 function voiceTalk(phase) {
 	if (typeof window === "undefined") return;
@@ -60362,6 +61182,7 @@ var KEYMAP = [
 			"Ctrl+T / Alt+Space",
 			"Talk to the focused session — hold or press, per the mic's push-to-talk mode"
 		],
+		when: () => talkHeard(),
 		run: (_e, phase) => voiceTalk(phase || "down")
 	},
 	{
@@ -60369,6 +61190,7 @@ var KEYMAP = [
 		alt: true,
 		aliasOf: "talk",
 		holdable: true,
+		when: () => talkHeard(),
 		run: (_e, phase) => voiceTalk(phase || "down")
 	},
 	{
@@ -70896,6 +71718,81 @@ function longCommandNote(name, d) {
 	});
 }
 //#endregion
+//#region src/lib/longCommands.ts
+function refresh$3() {
+	refreshInstances();
+	queryClient.invalidateQueries({ queryKey: ["system-memory"] });
+}
+async function stopLongCommand(title, pid) {
+	try {
+		await instApi(title, "/long-commands/" + pid + "/stop", {
+			method: "POST",
+			json: { tell_agent: true }
+		});
+	} catch (e) {
+		toast("Couldn't stop the command in " + displayName(title) + " — " + errMsg(e));
+		return false;
+	}
+	toast("Stopped the long command in " + displayName(title) + "; the agent was told why");
+	refresh$3();
+	return true;
+}
+async function leaveLongCommand(title, pid) {
+	try {
+		await instApi(title, "/long-commands/" + pid + "/leave", { method: "POST" });
+	} catch (e) {
+		toast("Couldn't change that — " + errMsg(e));
+		return false;
+	}
+	refresh$3();
+	return true;
+}
+//#endregion
+//#region src/lib/fairShare.ts
+function fairShareOf(inst) {
+	const f = inst?.fair_share;
+	return f && typeof f === "object" ? f : null;
+}
+function isSlowed(inst) {
+	return !!fairShareOf(inst)?.slowed;
+}
+var SLOWED_LABEL = "slowed";
+function slowedTitle(f) {
+	return (f.why || "Slowed to make room for other work. Nothing was stopped.").trim() + " — click to give it full speed or never slow it down";
+}
+function slowedNote(inst) {
+	return isSlowed(inst) ? "Slowed to make room for other work (nothing was stopped)" : "";
+}
+function refresh$2() {
+	refreshInstances();
+	queryClient.invalidateQueries({ queryKey: ["fair-share"] });
+}
+async function giveFullSpeed(title) {
+	try {
+		await instApi(title, "/fair-share/full-speed", { method: "POST" });
+	} catch (e) {
+		toast("Couldn't give " + displayName(title) + " full speed — " + errMsg(e));
+		return false;
+	}
+	toast(displayName(title) + " runs at full speed again until its agent restarts");
+	refresh$2();
+	return true;
+}
+async function pinFairShare(title, pinned) {
+	try {
+		await instApi(title, "/fair-share/pin", {
+			method: "POST",
+			json: { pinned }
+		});
+	} catch (e) {
+		toast("Couldn't change that — " + errMsg(e));
+		return false;
+	}
+	toast(pinned ? displayName(title) + " will never be slowed down" : displayName(title) + " may be slowed again to make room");
+	refresh$2();
+	return true;
+}
+//#endregion
 //#region src/lib/notifClass.ts
 var need = (yes) => yes ? "needs_you" : "info";
 var NOTIF_CLASS = {
@@ -71070,6 +71967,26 @@ var STAGE_WORDS = {
 	interrupt: REASON_LABEL$1.precommit_failed,
 	precommit: "running pre-commit hooks"
 };
+function longCommandActions(title, pid, slowed) {
+	if (!title || !pid) return [];
+	return [
+		{
+			label: "Stop it",
+			title: "Stop it and what it started. The agent is told why",
+			run: () => stopLongCommand(title, pid)
+		},
+		{
+			label: "Let it run",
+			title: "Let it run and stop mentioning it",
+			run: () => leaveLongCommand(title, pid)
+		},
+		...slowed ? [{
+			label: "Full speed",
+			title: "Stop slowing this session to make room for other work, for this run of its agent",
+			run: () => giveFullSpeed(title)
+		}] : []
+	];
+}
 function planOf(env, d) {
 	return {
 		verify: String(d.plan || env.session || ""),
@@ -71164,7 +72081,10 @@ function notifFromEvent(env) {
 		case "session.long_command": {
 			const dd = d;
 			const cmd = String(dd.command || "a command").replace(/\s+/g, " ").trim();
+			const who = String(env.session || "");
+			const row = (queryClient.getQueryData(["instances"]) || []).find((i) => i.title === who);
 			return {
+				actions: longCommandActions(who, Number(dd.pid) || 0, !!fairShareOf(row)?.slowed),
 				text: (cmd.length > 50 ? cmd.slice(0, 49).trimEnd() + "…" : cmd) + " has run " + longSpan(Number(dd.elapsed_s) || 0) + " at " + longUse({
 					cpu_pct: Number(dd.cpu_pct) || 0,
 					io_mb_s: dd.io_mb_s ?? null,
@@ -71542,7 +72462,7 @@ function NotificationsBell() {
 						className: "notif-text",
 						children: n.text
 					}),
-					n.approve && Date.now() / 1e3 - n.ts < APPROVE_SHOWN_S || n.update || n.whatsNew || n.action ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					n.approve && Date.now() / 1e3 - n.ts < APPROVE_SHOWN_S || n.update || n.whatsNew || n.action || n.actions?.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "notif-acts",
 						children: [
 							n.approve && Date.now() / 1e3 - n.ts < APPROVE_SHOWN_S && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -71599,7 +72519,22 @@ function NotificationsBell() {
 									act.run();
 								},
 								children: n.action.label
-							})
+							}),
+							n.actions?.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: btnClass("secondary", "sm"),
+								title: a.title,
+								onClick: (e) => {
+									e.stopPropagation();
+									const list = n.actions;
+									setNotifs((prev) => prev.map((x) => x.actions === list ? {
+										...x,
+										actions: null
+									} : x));
+									a.run();
+								},
+								children: a.label
+							}, a.label))
 						]
 					}) : null
 				]
@@ -72091,7 +73026,7 @@ var Conversation = class {
 		this.lastAt = 0;
 	}
 };
-var norm = (t) => String(t || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+var norm$1 = (t) => String(t || "").toLowerCase().replace(/[’`]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 var YES = [
 	"yes",
 	"yeah",
@@ -72117,7 +73052,7 @@ var NO = [
 	"no thanks"
 ];
 function yesNo(text) {
-	const t = stripAddress(norm(text)).replace(/\s+(please|thanks|thank you)$/, "").trim();
+	const t = stripAddress(norm$1(text)).replace(/\s+(please|thanks|thank you)$/, "").trim();
 	if (YES.includes(t)) return true;
 	if (NO.includes(t)) return false;
 	return null;
@@ -72129,7 +73064,7 @@ function addressed$1(text) {
 }
 var stripAddress = (t) => {
 	const r = addressed$1(t);
-	return r === null ? t : norm(r);
+	return r === null ? t : norm$1(r);
 };
 var ENDS$1 = [
 	"that's all",
@@ -72155,7 +73090,7 @@ var ENDS$1 = [
 	"stop listening"
 ];
 function isAssistantEnd(text) {
-	const t = stripAddress(norm(text)).replace(/\s+(mind\s?flock|flock)$/, "").trim();
+	const t = stripAddress(norm$1(text)).replace(/\s+(mind\s?flock|flock)$/, "").trim();
 	return ENDS$1.includes(t);
 }
 var ASSISTANT_IDLE_MS = 6e4;
@@ -78325,7 +79260,7 @@ var DURATION = /(^|[^A-Za-z0-9.])(\d+)(h|hr|hrs)(?:[ \t]?(\d+)(m|min|mins))?(?:[
 var DURATION_ONE = /(^|[^A-Za-z0-9.])(\d+(?:\.\d+)?)(ms|h|hr|hrs|m|min|mins|s|sec|secs)(?![A-Za-z0-9])/g;
 var UNIT = new RegExp("(^|[^A-Za-z0-9.])(\\d+(?:\\.\\d+)?)[ \\t]?(" + byLength(Object.keys(TABLES.units)).join("|") + ")(?![A-Za-z0-9])", "gi");
 var THOUSANDS = /(^|[^A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+)(?![A-Za-z0-9,])/g;
-var plural$8 = (n, pair) => n === "1" || n === "1.0" ? pair[0] : pair[1];
+var plural$7 = (n, pair) => n === "1" || n === "1.0" ? pair[0] : pair[1];
 function numbers(text) {
 	text = text.replace(VERSION, (_w, pre, v) => pre + "version " + v.split(".").join(" point "));
 	text = text.replace(DOTTED, (_w, pre, v) => pre + v.split(".").join(" point "));
@@ -78336,18 +79271,18 @@ function numbers(text) {
 		const d = TABLES.durations;
 		const a = g;
 		if (a[2] !== void 0) {
-			let out = a[1] + a[2] + " " + plural$8(a[2], d[a[3]]);
-			if (a[4]) out += " " + a[4] + " " + plural$8(a[4], d[a[5]]);
-			if (a[6]) out += " " + a[6] + " " + plural$8(a[6], d[a[7]]);
+			let out = a[1] + a[2] + " " + plural$7(a[2], d[a[3]]);
+			if (a[4]) out += " " + a[4] + " " + plural$7(a[4], d[a[5]]);
+			if (a[6]) out += " " + a[6] + " " + plural$7(a[6], d[a[7]]);
 			return out;
 		}
-		return a[8] + a[9] + " " + plural$8(a[9], d[a[10]]) + " " + a[11] + " " + plural$8(a[11], d[a[12]]);
+		return a[8] + a[9] + " " + plural$7(a[9], d[a[10]]) + " " + a[11] + " " + plural$7(a[11], d[a[12]]);
 	});
 	text = text.replace(DURATION_ONE, (_w, pre, n, unit) => {
 		const pair = unit === "ms" ? TABLES.units.ms : TABLES.durations[unit];
-		return pre + n + " " + plural$8(n, pair);
+		return pre + n + " " + plural$7(n, pair);
 	});
-	text = text.replace(UNIT, (_w, pre, n, unit) => pre + n + " " + plural$8(n, TABLES.units[unit.toLowerCase()]));
+	text = text.replace(UNIT, (_w, pre, n, unit) => pre + n + " " + plural$7(n, TABLES.units[unit.toLowerCase()]));
 	return text;
 }
 var IDENT = /(^|[^A-Za-z0-9_'-])([A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)(?![A-Za-z0-9_])/g;
@@ -79175,14 +80110,14 @@ function normPrefs(v, stored = false) {
 function sayOnSend(byVoice, p = loadVoicePrefs()) {
 	return p.replies === "all" || byVoice && p.replies === "mine";
 }
-function storage() {
+function storage$2() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
 		return null;
 	}
 }
-function loadVoicePrefs(kv = storage()) {
+function loadVoicePrefs(kv = storage$2()) {
 	let raw = null;
 	try {
 		const s = kv?.getItem(VOICE_PREFS_KEY);
@@ -79193,7 +80128,7 @@ function loadVoicePrefs(kv = storage()) {
 	return normPrefs(raw, true);
 }
 var VOICE_PREFS_EVENT = "mindflock:voice-prefs";
-function saveVoicePrefs(p, kv = storage(), sync = syncSayAll) {
+function saveVoicePrefs(p, kv = storage$2(), sync = syncSayAll) {
 	const next = normPrefs(p);
 	const flip = sayAllFlip(loadVoicePrefs(kv).replies, next.replies);
 	try {
@@ -83611,6 +84546,8 @@ var ASSISTANT_SETTINGS_SCREENS = {
 	spending: "Spending",
 	localmodel: "Local model",
 	orchestration: "Agent teams",
+	newwork: "Tickets, ideas and schedule",
+	routeschecks: "Routes & checks",
 	workspace: "Workspace",
 	ide: "Editor",
 	cleanup: "Disk cleanup",
@@ -85830,7 +86767,11 @@ function TopBarMic() {
 			}
 		};
 		window.addEventListener(TALK_EVENT, onTalk);
-		return () => window.removeEventListener(TALK_EVENT, onTalk);
+		const unlisten = listenForTalk();
+		return () => {
+			window.removeEventListener(TALK_EVENT, onTalk);
+			unlisten();
+		};
 	}, []);
 	(0, import_react.useEffect)(() => {
 		if (!menuOpen) return;
@@ -87968,6 +88909,21 @@ var SHORTCUT_EXTRAS = [
 		"Reload the desktop shell"
 	],
 	[
+		"Navigation",
+		"Double-click a row",
+		"Open the session in your editor"
+	],
+	[
+		"Navigation",
+		"Double-click its name",
+		"Rename the session"
+	],
+	[
+		"Navigation",
+		"Ctrl+click / Shift+click",
+		"Select several rows; the selection bar acts on them"
+	],
+	[
 		"Dialogs",
 		"Ctrl+Enter",
 		"Submit the commit dialog / launch a new session"
@@ -88363,6 +89319,305 @@ function usePastSession() {
 	}, () => current$1, () => null);
 }
 //#endregion
+//#region src/lib/settingsSchema.ts
+var SCOPE_WORDS = {
+	computer: "This computer",
+	browser: "This browser",
+	synced: "All computers"
+};
+var FOLD_WORDS = "More options";
+var SEARCH_LIMIT = 50;
+var SCHEMA_KEY = ["settings-schema"];
+function fetchSettingsSchema(opts = {}) {
+	const q = new URLSearchParams();
+	if (opts.changed) q.set("changed", "1");
+	if (opts.section) q.set("section", opts.section);
+	const qs = q.toString();
+	return api("/api/settings/schema" + (qs ? "?" + qs : ""));
+}
+function defaultStorage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
+}
+function readBrowserValue(def, kv = defaultStorage()) {
+	let raw = null;
+	try {
+		raw = kv?.getItem(def.storage_key) ?? null;
+	} catch {
+		raw = null;
+	}
+	if (raw === null) return def.default;
+	if (def.storage_format === "text") return raw;
+	if (def.storage_format === "flag") return raw === "1";
+	let parsed;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {
+		return def.default;
+	}
+	if (def.storage_field) {
+		if (!parsed || typeof parsed !== "object") return def.default;
+		const v = parsed[def.storage_field];
+		return v === void 0 ? def.default : v;
+	}
+	return parsed;
+}
+function same$1(a, b) {
+	return JSON.stringify(a) === JSON.stringify(b);
+}
+function withBrowserValues(schema, kv = defaultStorage()) {
+	let extra = 0;
+	const settings = schema.settings.map((d) => {
+		if (d.storage !== "localStorage") return d;
+		const value = readBrowserValue(d, kv);
+		const changed = !same$1(value, d.default);
+		if (changed) extra++;
+		return {
+			...d,
+			value,
+			changed
+		};
+	});
+	return {
+		...schema,
+		settings,
+		changed: schema.changed + extra
+	};
+}
+function sectionOf(schema, def) {
+	return schema.sections.find((s) => s.id === def.section);
+}
+function scopeChip(schema, def, always = false) {
+	const norm = sectionOf(schema, def)?.norm;
+	if (!always && norm === def.scope) return null;
+	return SCOPE_WORDS[def.scope];
+}
+function whereLine(schema, def) {
+	const parts = [sectionOf(schema, def)?.label ?? def.section];
+	if (def.card && def.card !== parts[0]) parts.push(def.card);
+	if (def.fold) parts.push(FOLD_WORDS);
+	return parts.join(" · ");
+}
+function changedSettings(schema) {
+	return schema.settings.filter((d) => d.changed === true);
+}
+//#endregion
+//#region src/lib/settingsSearch.ts
+var TRIES = 50;
+var GAP_MS = 40;
+var DRILL_EVENT = "mf-settings-drill";
+var CARD_DRILLS = { "notifications|Your phone": "phone" };
+var SECTION_HOME = { projects: "projects-git" };
+function openTarget(open) {
+	return SECTION_HOME[open] || open;
+}
+function landOnRow(id, opts = {}) {
+	if (typeof document === "undefined" || !id) return;
+	let tries = 0;
+	const look = () => {
+		opts.prepare?.();
+		if (revealRow$1(id, opts)) return;
+		if (++tries < TRIES) setTimeout(look, GAP_MS);
+	};
+	setTimeout(look, 0);
+}
+function drillOf(section, card) {
+	return card ? CARD_DRILLS[section + "|" + card] || "" : "";
+}
+function openDrill(drill, row) {
+	if (drill || row) document.dispatchEvent(new CustomEvent(DRILL_EVENT, { detail: {
+		drill: drill || void 0,
+		row
+	} }));
+}
+function openSettingRow(section, id, opts = {}) {
+	openSettings(openTarget(section));
+	const drill = drillOf(section, opts.card);
+	landOnRow(id, {
+		focus: opts.focus,
+		prepare: () => openDrill(drill, id)
+	});
+}
+var TIER = {
+	section: 0,
+	label: 10,
+	help: 20,
+	alias: 30,
+	loose: 40
+};
+var ARROW = " → ";
+var norm = (s) => s.toLowerCase().replace(/\s+/g, " ").trim();
+function matchQuality(text, q) {
+	const t = norm(text);
+	if (!q || !t) return -1;
+	if (t === q) return 0;
+	if ((" " + t.replace(/[^a-z0-9%]+/g, " ")).includes(" " + q.replace(/[^a-z0-9%]+/g, " ").trim())) return 1;
+	if (q.length >= 3 && t.includes(q)) return 2;
+	return -1;
+}
+function best(texts, q) {
+	let b = -1;
+	for (const t of texts) {
+		const m = matchQuality(t, q);
+		if (m >= 0 && (b < 0 || m < b)) b = m;
+	}
+	return b;
+}
+function markOf(title, q) {
+	const at = title.toLowerCase().indexOf(q);
+	return at >= 0 ? [at, at + q.length] : null;
+}
+function aliasWords(d) {
+	const field = d.id.slice(d.id.lastIndexOf(".") + 1);
+	return [
+		...d.aliases,
+		d.id,
+		field.replace(/_/g, " ")
+	];
+}
+function settingHit(schema, d, q) {
+	const label = matchQuality(d.label, q);
+	const help = q.length >= 3 ? matchQuality(d.help, q) : -1;
+	const alias = best(aliasWords(d), q);
+	const score = label >= 0 ? TIER.label + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : -1;
+	if (score < 0) return null;
+	const chips = [];
+	const scope = scopeChip(schema, d, true);
+	if (scope) chips.push(scope);
+	if (d.set_by_env) chips.push("Set by environment");
+	return {
+		key: "setting:" + d.id,
+		kind: "setting",
+		title: d.label,
+		path: (schema.sections.find((x) => x.id === d.section)?.label || d.section) + ARROW + d.label,
+		sub: whereLine(schema, d),
+		open: d.section,
+		row: d.id,
+		card: d.card,
+		chips,
+		score,
+		mark: markOf(d.label, q)
+	};
+}
+var isScreenEntry = (e) => !e.label.includes(ARROW);
+function placeHit(e, q) {
+	const title = isScreenEntry(e) ? e.label : e.label.slice(e.label.indexOf(ARROW) + 3);
+	const label = matchQuality(title, q);
+	const help = q.length >= 3 ? matchQuality(e.sub, q) : -1;
+	const alias = best(e.terms, q);
+	const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose : -1;
+	const tierOfLabel = isScreenEntry(e) ? TIER.section : TIER.label;
+	const score = label >= 0 ? tierOfLabel + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : loose;
+	if (score < 0) return null;
+	const reg = e.anchor ? /^\[id="([\w.-]+)"\]$/.exec(e.anchor)?.[1] : void 0;
+	const rowId = reg || (e.anchor && /^#[\w-]+$/.test(e.anchor) ? e.anchor.slice(1) : void 0);
+	return {
+		key: reg ? "setting:" + reg : "place:" + e.label,
+		kind: "place",
+		title,
+		path: e.label,
+		sub: e.sub,
+		open: e.key,
+		row: rowId,
+		anchor: rowId ? void 0 : e.anchor,
+		chips: [],
+		score,
+		mark: markOf(title, q)
+	};
+}
+function searchIndex(query, schema, opts = {}) {
+	const q = norm(query);
+	if (q.length < 2) return {
+		hits: [],
+		total: 0
+	};
+	const sections = opts.sections ?? (schema?.sections || []).filter((s) => !SECTION_HOME[s.id]);
+	const order = [];
+	let i = 0;
+	for (const s of sections) {
+		const m = matchQuality(s.label, q);
+		if (m >= 0) order.push({
+			hit: {
+				key: "section:" + s.id,
+				kind: "section",
+				title: s.label,
+				path: s.label,
+				sub: "Section",
+				open: s.id,
+				chips: [],
+				score: TIER.section + m,
+				mark: markOf(s.label, q)
+			},
+			rank: 0,
+			i: i++
+		});
+	}
+	for (const e of SETTINGS_SEARCH) {
+		const h = placeHit(e, q);
+		if (h && !(isScreenEntry(e) && sections.some((s) => norm(s.label) === norm(e.label)))) order.push({
+			hit: h,
+			rank: 1,
+			i: i++
+		});
+	}
+	if (schema) for (const d of schema.settings) {
+		const h = settingHit(schema, d, q);
+		if (h) order.push({
+			hit: h,
+			rank: 2,
+			i: i++
+		});
+	}
+	order.sort((a, b) => a.hit.score - b.hit.score || a.rank - b.rank || a.i - b.i);
+	const byKey = /* @__PURE__ */ new Map();
+	const bySetting = new Map(order.filter((o) => o.hit.kind === "setting").map((o) => [o.hit.key, o.hit]));
+	const hits = [];
+	for (const { hit } of order) {
+		if (byKey.has(hit.key)) continue;
+		const reg = hit.kind === "place" ? bySetting.get(hit.key) : void 0;
+		const merged = reg ? {
+			...hit,
+			chips: reg.chips,
+			card: reg.card,
+			open: hit.open
+		} : hit;
+		byKey.set(hit.key, merged);
+		hits.push(merged);
+	}
+	return {
+		hits: hits.slice(0, opts.limit ?? 50),
+		total: hits.length
+	};
+}
+function landOnHit(hit) {
+	if (hit.kind === "setting" && hit.row) return openSettingRow(hit.open, hit.row, { card: hit.card });
+	openSettings(openTarget(hit.open));
+	if (hit.row) landOnRow(hit.row, { prepare: hit.card ? () => openDrill(drillOf(hit.open, hit.card)) : void 0 });
+	else if (hit.anchor) revealInSettings(hit.anchor);
+	else if (typeof document !== "undefined") document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
+}
+function useSettingsIndexSchema(enabled) {
+	return useQuery({
+		queryKey: SCHEMA_KEY,
+		queryFn: async () => withBrowserValues(await fetchSettingsSchema()),
+		staleTime: 6e4,
+		enabled,
+		retry: false
+	}).data;
+}
+function settingsIndexActions(query, schema) {
+	return searchIndex(query, schema, { limit: 5 }).hits.map((h) => ({
+		label: "Settings → " + h.path,
+		sub: h.kind === "section" ? "Section" : [h.sub, ...h.chips].filter(Boolean).join(" · "),
+		hint: "settings",
+		strong: h.score < TIER.help,
+		run: () => landOnHit(h)
+	}));
+}
+//#endregion
 //#region src/components/ui/StateChip.tsx
 function stateChipClass(tone, size = "sm") {
 	return "mf-chip mf-chip-" + size + (tone ? " " + toneClass(tone) : "");
@@ -88552,7 +89807,7 @@ function ChipPicker(props) {
 }
 //#endregion
 //#region src/components/routes/RoutePicker.tsx
-var JUST_THE_AGENT = "none";
+var JUST_THE_AGENT$1 = "none";
 var JUST_THE_AGENT_LABEL = "Just the agent";
 var MAX_CHIPS = 9;
 function starredRoutes(plans) {
@@ -88568,11 +89823,11 @@ function routePickerItems(plans, kinds, why) {
 	const off = (id) => why ? why(id) || void 0 : void 0;
 	return {
 		chips: [{
-			id: JUST_THE_AGENT,
+			id: JUST_THE_AGENT$1,
 			label: JUST_THE_AGENT_LABEL,
 			digit: 0,
 			detail: "Nothing runs after the agent",
-			disabled: off(JUST_THE_AGENT)
+			disabled: off(JUST_THE_AGENT$1)
 		}, ...starred.map((p, i) => ({
 			id: p.id,
 			label: p.name,
@@ -88592,7 +89847,7 @@ function routePickerItems(plans, kinds, why) {
 	};
 }
 function routePreview(value, plans, kinds) {
-	if (!value || value === JUST_THE_AGENT) return {
+	if (!value || value === JUST_THE_AGENT$1) return {
 		glyphs: [{
 			glyph: "stop-agent",
 			title: "The agent works"
@@ -88964,7 +90219,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 	const [data, setData] = (0, import_react.useState)(null);
 	const [selected, setSelected] = (0, import_react.useState)(1);
 	const [picked, setPicked] = (0, import_react.useState)(null);
-	const [route, setRoute] = (0, import_react.useState)(JUST_THE_AGENT);
+	const [route, setRoute] = (0, import_react.useState)(JUST_THE_AGENT$1);
 	const [schedule, setSchedule] = (0, import_react.useState)(DEFAULT_SCHEDULE);
 	const [confirm, setConfirm] = (0, import_react.useState)(null);
 	const [busy, setBusy] = (0, import_react.useState)(false);
@@ -89000,7 +90255,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 		place,
 		debounceMs
 	]);
-	const routeName = (0, import_react.useMemo)(() => route === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name, [route, plans.data]);
+	const routeName = (0, import_react.useMemo)(() => route === JUST_THE_AGENT$1 ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name, [route, plans.data]);
 	const rows = (0, import_react.useMemo)(() => destRows(data, {
 		picked,
 		routeName,
@@ -89057,7 +90312,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }) {
 				start_anyway: startAnyway || void 0
 			} });
 			const title = r.item?.target || r.result?.title || "";
-			if (title && route !== JUST_THE_AGENT) try {
+			if (title && route !== JUST_THE_AGENT$1) try {
 				await api("/api/flights/start", { json: {
 					title,
 					plan_id: route
@@ -90981,6 +92236,7 @@ function TopBox({ host }) {
 			toast("Couldn't send it: " + err.message);
 		}
 	}, []);
+	const settingsSchema = useSettingsIndexSchema(open && text.trim().length >= 2);
 	const sections = (0, import_react.useMemo)(() => {
 		const out = [];
 		const q = text.trim();
@@ -91045,7 +92301,8 @@ function TopBox({ host }) {
 		const hit = mode === "name" ? exactName(text, sessions) : null;
 		let lead = null;
 		const ranked = rankActions(actions, q).filter((a) => !a.label.startsWith("Focus: "));
-		const settingRows = (q.length >= 2 ? settingsActions(q).slice(0, SETTINGS_MAX) : []).map((a, i) => ({
+		const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
+		const settingRows = settings.map((a, i) => ({
 			...fromAction(a, "setting", i),
 			label: settingsRowLabel(a.label.replace(/^Settings → /, "")),
 			icon: "gear",
@@ -91053,7 +92310,7 @@ function TopBox({ host }) {
 		}));
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
 		if (!hit && (guest || looksLikeFind(text))) {
-			const strongSetting = searchSettings(q, 1).find((e) => {
+			const strongSetting = settings[0]?.strong || searchSettings(q, 1).find((e) => {
 				const s = settingsMatchScore(e, q.toLowerCase());
 				return s >= 0 && s <= 4;
 			});
@@ -91190,7 +92447,8 @@ function TopBox({ host }) {
 		plans.data,
 		searched,
 		searching,
-		findText
+		findText,
+		settingsSchema
 	]);
 	const rows = (0, import_react.useMemo)(() => sections.flatMap((s) => s.rows), [sections]);
 	(0, import_react.useEffect)(() => {
@@ -94791,8 +96049,17 @@ function whatsNewLabel(version) {
 	const m = /^(\d+)\.(\d+)/.exec(version || "");
 	return m ? "What's new in " + m[1] + "." + m[2] : "What's new";
 }
+function draftsLine(n) {
+	return n === 1 ? "1 draft from your agents" : n + " drafts from your agents";
+}
 function helpEntries(s, a) {
 	const out = [
+		...s.guest ? [] : [{
+			id: "ask",
+			label: "Ask how something works…",
+			icon: "help",
+			onSelect: a.ask
+		}],
 		{
 			id: "shortcuts",
 			label: "Keyboard shortcuts",
@@ -94813,7 +96080,13 @@ function helpEntries(s, a) {
 			onSelect: a.whatsNew
 		}
 	];
-	if (!s.guest) out.push({
+	if (!s.guest) out.push(s.drafts > 0 ? {
+		id: "report",
+		label: "Report a problem…",
+		icon: "send",
+		sub: draftsLine(s.drafts),
+		onSelect: a.drafts
+	} : {
 		id: "report",
 		label: "Report a problem…",
 		icon: "send",
@@ -94829,13 +96102,6 @@ function helpEntries(s, a) {
 			onSelect: () => a.about(page)
 		});
 	}
-	if (!s.guest && s.drafts > 0) out.push({
-		id: "drafts",
-		label: s.drafts === 1 ? "A report an agent drafted" : s.drafts + " reports agents drafted",
-		icon: "edit",
-		detail: s.drafts === 1 ? "1 draft" : s.drafts + " drafts",
-		onSelect: a.drafts
-	});
 	out.push({ kind: "group" });
 	const name = "MindFlock" + (s.version ? " " + s.version : "");
 	const u = s.update;
@@ -94928,6 +96194,7 @@ function HelpMenu() {
 		shortcuts: () => useUi.getState().openDialogFor("shortcuts"),
 		docs: () => openInBrowser(docsUrl()),
 		whatsNew: () => openWhatsNew(),
+		ask: () => openAskHelp(),
 		report: () => openReportProblem(),
 		about: (p) => useHelpUi.getState().openAbout(p),
 		drafts: () => openFeedback(),
@@ -96400,81 +97667,6 @@ function MemoryNotice() {
 	});
 }
 //#endregion
-//#region src/lib/longCommands.ts
-function refresh$3() {
-	refreshInstances();
-	queryClient.invalidateQueries({ queryKey: ["system-memory"] });
-}
-async function stopLongCommand(title, pid) {
-	try {
-		await instApi(title, "/long-commands/" + pid + "/stop", {
-			method: "POST",
-			json: { tell_agent: true }
-		});
-	} catch (e) {
-		toast("Couldn't stop the command in " + displayName(title) + " — " + errMsg(e));
-		return false;
-	}
-	toast("Stopped the long command in " + displayName(title) + "; the agent was told why");
-	refresh$3();
-	return true;
-}
-async function leaveLongCommand(title, pid) {
-	try {
-		await instApi(title, "/long-commands/" + pid + "/leave", { method: "POST" });
-	} catch (e) {
-		toast("Couldn't change that — " + errMsg(e));
-		return false;
-	}
-	refresh$3();
-	return true;
-}
-//#endregion
-//#region src/lib/fairShare.ts
-function fairShareOf(inst) {
-	const f = inst?.fair_share;
-	return f && typeof f === "object" ? f : null;
-}
-function isSlowed(inst) {
-	return !!fairShareOf(inst)?.slowed;
-}
-var SLOWED_LABEL = "slowed";
-function slowedTitle(f) {
-	return (f.why || "Slowed to make room for other work. Nothing was stopped.").trim() + " — click to give it full speed or never slow it down";
-}
-function slowedNote(inst) {
-	return isSlowed(inst) ? "Slowed to make room for other work (nothing was stopped)" : "";
-}
-function refresh$2() {
-	refreshInstances();
-	queryClient.invalidateQueries({ queryKey: ["fair-share"] });
-}
-async function giveFullSpeed(title) {
-	try {
-		await instApi(title, "/fair-share/full-speed", { method: "POST" });
-	} catch (e) {
-		toast("Couldn't give " + displayName(title) + " full speed — " + errMsg(e));
-		return false;
-	}
-	toast(displayName(title) + " runs at full speed again until its agent restarts");
-	refresh$2();
-	return true;
-}
-async function pinFairShare(title, pinned) {
-	try {
-		await instApi(title, "/fair-share/pin", {
-			method: "POST",
-			json: { pinned }
-		});
-	} catch (e) {
-		toast("Couldn't change that — " + errMsg(e));
-		return false;
-	}
-	toast(pinned ? displayName(title) + " will never be slowed down" : displayName(title) + " may be slowed again to make room");
-	refresh$2();
-	return true;
-}
-//#endregion
 //#region src/components/LongCommandNotice.tsx
 function longHead(n) {
 	return n === 1 ? "A command has run long" : n + " commands have run long";
@@ -96817,7 +98009,7 @@ async function setFavorite(title, on) {
 	}
 }
 function favoriteMenuLabel(inst) {
-	return inst?.favorite ? "In favorites" : "Add to favorites";
+	return inst?.favorite ? "In Favorites" : "Add to Favorites";
 }
 function favoriteStateText(r) {
 	if (r.state === "open") return "open";
@@ -96980,7 +98172,7 @@ function agentRowFor(rows, provider) {
 	const prov = (c) => c.provider;
 	return want && rows.find((c) => prov(c) === want) || (!want ? rows.find((c) => c.default) : null) || null;
 }
-function AgentCard({ provider, here, gotoScreen, onChanged, tourNext = false }) {
+function AgentCard$1({ provider, here, gotoScreen, onChanged, tourNext = false }) {
 	const [row, setRow] = (0, import_react.useState)(void 0);
 	const [failed, setFailed] = (0, import_react.useState)(false);
 	const [result, setResult] = (0, import_react.useState)();
@@ -97095,7 +98287,7 @@ function AgentCardError({ provider, tourNext = false, onRetry, onSignedIn }) {
 }
 //#endregion
 //#region src/lib/firstRunHandoff.ts
-var NONE$1 = {
+var NONE$2 = {
 	step: null,
 	agent: "",
 	skipped: false
@@ -97107,7 +98299,7 @@ var KEYS = [
 ];
 function readFirstRunHandoff(search) {
 	const p = new URLSearchParams(search);
-	if (!KEYS.some((k) => p.has(k))) return NONE$1;
+	if (!KEYS.some((k) => p.has(k))) return NONE$2;
 	const agent = p.get("fr_agent") ?? "";
 	return {
 		step: p.has("fr_step") ? clampStep(p.get("fr_step")) : null,
@@ -97119,7 +98311,7 @@ var taken = null;
 function takeFirstRunHandoff(loc = window.location, hist = window.history) {
 	if (taken) return taken;
 	taken = readFirstRunHandoff(loc.search);
-	if (taken !== NONE$1) {
+	if (taken !== NONE$2) {
 		const p = new URLSearchParams(loc.search);
 		for (const k of KEYS) p.delete(k);
 		const q = p.toString();
@@ -97131,6 +98323,33 @@ function takeFirstRunHandoff(loc = window.location, hist = window.history) {
 }
 function handoffAgent() {
 	return taken?.agent ?? "";
+}
+//#endregion
+//#region src/components/firstrun/FoundLine.tsx
+function FoundLine({ onJoin }) {
+	const { data } = useQuery({
+		queryKey: ["fleet", "found"],
+		queryFn: () => api("/api/fleet"),
+		staleTime: 15e3
+	}, queryClient);
+	const hits = joinable(data?.candidates || []);
+	if (hits.length !== 1) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "fr-agent-note fr-join-found",
+		id: "fr-join-found",
+		children: [
+			"MindFlock is already on ",
+			hits[0].host || hits[0].device,
+			".",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: onJoin,
+				children: "Join it"
+			})
+		]
+	});
 }
 //#endregion
 //#region src/components/firstrun/StepAgent.tsx
@@ -97257,6 +98476,10 @@ function watchKeeper(sock) {
 		} catch {}
 	}, 2e3);
 }
+async function installAgent(name) {
+	await chooseSetupAgent(name).catch(() => {});
+	startInstallSocket();
+}
 function stopInstallSocket() {
 	try {
 		keeper?.close();
@@ -97270,7 +98493,7 @@ function runVerdict(s, saw, waitedMs) {
 	return s.exit_code === 0 ? "done" : "failed";
 }
 var remembered = "";
-function StepAgent({ setReady, setOnNext }) {
+function StepAgent({ setReady, setOnNext, join }) {
 	const { data: status, isError, refetch } = useQuery({
 		queryKey: SETUP_KEY,
 		queryFn: () => api("/api/setup"),
@@ -97407,17 +98630,18 @@ function StepAgent({ setReady, setOnNext }) {
 		onChoose: choose,
 		elapsed: installing ? elapsedSecs(run, since.current, now) : null,
 		installing,
-		onRetryInstall: (n) => void install(n)
+		onRetryInstall: (n) => void install(n),
+		found: join ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FoundLine, { onJoin: join }) : null
 	});
 }
 function elapsedSecs(run, seenAt, now) {
 	const from = run?.started_at ? run.started_at * 1e3 : seenAt;
 	return Math.max(0, (now - from) / 1e3);
 }
-function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, onShowAll, onChoose, elapsed, installing, onRetryInstall }) {
+function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, onShowAll, onChoose, elapsed, installing, onRetryInstall, found }) {
 	const tile = tiles.find((t) => t.name === chosen);
 	const shown = showAll ? tiles : shownTiles(tiles, chosen);
-	const found = tiles.some(isInstalled);
+	const anyFound = tiles.some(isInstalled);
 	const steps = status?.doctor?.install?.steps;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "fr-agent-step",
@@ -97438,9 +98662,10 @@ function StepAgentBody({ status, loadFailed, onRetry, tiles, chosen, showAll, on
 			"aria-busy": "true",
 			children: "Looking for coding agents…"
 		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			found,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "fr-agent-note",
-				children: found ? "Found on this computer" : "None found on this computer yet. Pick one and MindFlock installs it."
+				children: anyFound ? "Found on this computer" : "None found on this computer yet. Pick one and MindFlock installs it."
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "fr-agents" + (showAll ? " fr-agents-all" : ""),
@@ -97771,48 +98996,6 @@ function ApiKeyForm({ provider, onCancel }) {
 	});
 }
 //#endregion
-//#region src/components/settings/screens/SetInIntake.tsx
-function openIntakeAt(tab, selector) {
-	useUi.getState().openDialogFor("intake", tab);
-	if (!selector || typeof document === "undefined") return;
-	let tries = 0;
-	const look = () => {
-		const el = document.querySelector("#intake-panel " + selector);
-		if (!el) {
-			if (++tries < 30) setTimeout(look, 35);
-			return;
-		}
-		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
-		el.scrollIntoView?.({ block: "center" });
-	};
-	setTimeout(look, 0);
-}
-function SetInIntake({ id, label, hint, tab = "autostart", selector }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row set-in-intake",
-		id,
-		"data-moved-to": "intake",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-label",
-			children: label
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "set-hint",
-			children: [
-				hint,
-				" ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike",
-					"data-open-intake": tab,
-					title: "Ticket settings live in Incoming work, next to the auto-start switches",
-					onClick: () => openIntakeAt(tab, selector),
-					children: "Set in Incoming work ›"
-				})
-			]
-		})]
-	});
-}
-//#endregion
 //#region src/components/settings/screens/CodingCli.tsx
 var FLAG_EXAMPLES = {
 	claude: "e.g. --model opus",
@@ -98039,7 +99222,7 @@ function DefaultAgent({ gotoScreen }) {
 				className: "set-agent-card coding-agent-status",
 				id: "coding-agent-status",
 				"data-focus": focus === selected ? "default" : "other",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard$1, {
 					provider: focus,
 					here: "coding",
 					gotoScreen
@@ -98114,9 +99297,9 @@ function HowSessionsStart({ gotoScreen }) {
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						size: "sm",
 						variant: "quiet",
-						"data-open-intake": "autostart",
-						onClick: () => openIntakeAt("autostart", "#ik-max-sessions-row"),
-						children: "Edit in Incoming ›"
+						"data-goto-screen": "new-work",
+						onClick: () => openSettingRow("new-work", "engine.max_sessions"),
+						children: "Ticket sessions ›"
 					})
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
@@ -98214,6 +99397,7 @@ function AgentFlagsField({ provider, skip = "" }) {
 	const id = "flags-" + provider;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id,
+		setting: "coding_cli.default_launch_args",
 		className: "set-agent-flags",
 		label: "Extra flags",
 		help: skipsPermissions$1(flags, skip ? [skip] : []) ? SKIP_PERMISSIONS_LABEL + ": " + SKIP_PERMISSIONS_TIP.charAt(0).toLowerCase() + SKIP_PERMISSIONS_TIP.slice(1) : "Added every time " + agentName(provider) + " starts",
@@ -98380,180 +99564,6 @@ async function expectBackgroundJob(title, jobId, secs) {
 	toast(secs == null ? "Cleared the job's expected time in " + displayName(title) : "The job in " + displayName(title) + " is expected to take ~" + formatSpan(secs));
 	refreshInstances();
 	return true;
-}
-//#endregion
-//#region src/components/ui/Dialog.tsx
-var TABBABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"], [tabindex]:not([tabindex=\"-1\"])";
-var FIELD = "input:not([disabled]):not([type=\"hidden\"]), select:not([disabled]), textarea:not([disabled]), [contenteditable=\"true\"]";
-function trapTarget(count, index, back) {
-	if (count === 0) return -1;
-	if (back) return index <= 0 ? count - 1 : null;
-	return index < 0 || index >= count - 1 ? 0 : null;
-}
-function enterRunsVerb(el) {
-	if (!el || !el.tagName) return true;
-	if (el.isContentEditable) return false;
-	const tag = el.tagName.toUpperCase();
-	if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA" || tag === "SELECT" || tag === "SUMMARY") return false;
-	if (tag === "INPUT") {
-		const t = (el.type || "text").toLowerCase();
-		return ![
-			"button",
-			"submit",
-			"reset",
-			"checkbox",
-			"radio",
-			"file",
-			"image",
-			"color",
-			"range"
-		].includes(t);
-	}
-	return true;
-}
-var openModals = [];
-function useModalFocus(panel, initial) {
-	(0, import_react.useEffect)(() => {
-		const el = panel.current;
-		if (!el || typeof document === "undefined") return;
-		const opener = document.activeElement;
-		openModals.push(el);
-		(initial?.current ?? el.querySelector(FIELD) ?? el).focus({ preventScroll: true });
-		const onFocusIn = (e) => {
-			if (openModals[openModals.length - 1] !== el) return;
-			if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
-		};
-		document.addEventListener("focusin", onFocusIn);
-		return () => {
-			document.removeEventListener("focusin", onFocusIn);
-			const at = openModals.lastIndexOf(el);
-			if (at >= 0) openModals.splice(at, 1);
-			if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
-		};
-	}, []);
-}
-function trapTab(e, panel) {
-	const items = Array.from(panel.querySelectorAll(TABBABLE)).filter((n) => !n.closest("[inert]"));
-	const at = items.indexOf(document.activeElement);
-	const to = trapTarget(items.length, at, e.shiftKey);
-	if (to === null) return;
-	e.preventDefault();
-	(to < 0 ? panel : items[to]).focus();
-}
-function ModalPortal({ inline, children }) {
-	if (inline || typeof document === "undefined") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children });
-	return (0, import_react_dom.createPortal)(children, document.body);
-}
-function Dialog({ size = "M", title, purpose, children, onCancel, verb, cancelLabel = "Cancel", noCancel, quiet, initialFocus, className, inline }) {
-	const panel = (0, import_react.useRef)(null);
-	const uid = (0, import_react.useId)();
-	const titleId = uid + "-title";
-	const purposeId = uid + "-purpose";
-	useModalFocus(panel, initialFocus);
-	verb?.label;
-	quiet?.label;
-	const run = () => {
-		if (verb && !verb.disabled) verb.onRun();
-	};
-	const onKeyDown = (e) => {
-		if (e.key === "Escape") {
-			e.preventDefault();
-			e.stopPropagation();
-			onCancel();
-		} else if (e.key === "Enter") {
-			e.stopPropagation();
-			if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
-			const mod = e.ctrlKey || e.metaKey;
-			if (verb && !verb.disabled && (mod || enterRunsVerb(e.target))) {
-				e.preventDefault();
-				verb.onRun();
-			}
-		} else if (e.key === "Tab" && panel.current) {
-			e.stopPropagation();
-			trapTab(e, panel.current);
-		}
-	};
-	const hasFooter = !!verb || !!quiet;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModalPortal, {
-		inline,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "ui-dlg-layer",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "ui-dlg-scrim",
-				onMouseDown: onCancel,
-				"aria-hidden": "true"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				ref: panel,
-				className: "ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : ""),
-				role: "dialog",
-				"aria-modal": "true",
-				"aria-labelledby": titleId,
-				"aria-describedby": purpose ? purposeId : void 0,
-				tabIndex: -1,
-				onKeyDown,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ui-dlg-head",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "ui-dlg-titles",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-								id: titleId,
-								className: "ui-dlg-title",
-								children: title
-							}), purpose ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								id: purposeId,
-								className: "ui-dlg-purpose",
-								children: purpose
-							}) : null]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "ui-dlg-x",
-							"aria-label": "Close",
-							title: "Close · Esc",
-							onClick: onCancel,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "x",
-								size: 16
-							})
-						})]
-					}),
-					children != null && children !== false ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "ui-dlg-body",
-						children
-					}) : null,
-					hasFooter ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "ui-dlg-foot",
-						children: [
-							quiet ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-								variant: "ghost",
-								className: "ui-dlg-quiet",
-								onClick: quiet.onClick,
-								children: quiet.label
-							}) : null,
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ui-dlg-spacer" }),
-							verb ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [noCancel ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-								variant: "secondary",
-								className: "ui-dlg-cancel",
-								onClick: onCancel,
-								children: cancelLabel
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-								variant: verb.danger ? "danger" : "primary",
-								className: "ui-dlg-verb",
-								disabled: verb.disabled,
-								"aria-keyshortcuts": "Enter",
-								onClick: run,
-								children: [verb.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
-									className: "ui-dlg-kbd",
-									"aria-hidden": "true",
-									children: "Enter"
-								})]
-							})] }) : null
-						]
-					}) : null
-				]
-			})]
-		})
-	});
 }
 //#endregion
 //#region src/components/ui/Confirm.tsx
@@ -99122,7 +100132,7 @@ function blocksOf(keys, parentOf) {
 	}
 	return blocks;
 }
-var same$1 = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
+var same = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
 function fleetOrder(keys, parentOf, place) {
 	const ranked = [...blocksOf(keys, parentOf).values()].map((members, i) => {
 		let rank = Infinity;
@@ -99147,7 +100157,7 @@ function fleetOrder(keys, parentOf, place) {
 	});
 	ranked.sort((a, b) => a.rank - b.rank || (a.since === b.since ? 0 : a.since < b.since ? -1 : 1) || a.i - b.i);
 	const out = ranked.flatMap((b) => b.members);
-	return same$1(out, keys) ? keys : out;
+	return same(out, keys) ? keys : out;
 }
 var collator = new Intl.Collator(void 0, {
 	numeric: true,
@@ -99163,7 +100173,7 @@ function namedOrder(keys, parentOf, nameOf, projectOf) {
 	const cmp = (a, b) => a === b ? 0 : !a ? 1 : !b ? -1 : collator.compare(a, b);
 	blocks.sort((a, b) => (projectOf ? cmp(a.project, b.project) : 0) || cmp(a.name, b.name) || a.i - b.i);
 	const out = blocks.flatMap((b) => b.members);
-	return same$1(out, keys) ? keys : out;
+	return same(out, keys) ? keys : out;
 }
 var FLEET_SETTLE_MS = 300;
 var samePlace = (a, b) => !!a && !!b && a.rank === b.rank && a.since === b.since;
@@ -99270,7 +100280,7 @@ function useFleetOrder(opts) {
 		const t = setTimeout(() => wake((n) => n + 1), Math.max(0, at - Date.now()) + 25);
 		return () => clearTimeout(t);
 	}, [at]);
-	if (!same$1(last.current, step.keys)) last.current = step.keys;
+	if (!same(last.current, step.keys)) last.current = step.keys;
 	return {
 		keys: last.current,
 		applied: step.state.applied
@@ -99735,7 +100745,7 @@ function useMoveRecords(on) {
 	}).data?.moves || [];
 }
 function cachedComputers() {
-	return otherComputers(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
+	return otherComputers$1(queryClient.getQueryData(["placement-devices", "move-to"]) ?? null, queryClient.getQueryData(["placement-takes"])?.targets ?? null, queryClient.getQueryData(["devices"]) ?? null);
 }
 function cachedTargets(inst) {
 	const decision = queryClient.getQueryData([DECIDE_KEY, inst.title || ""]) ?? null;
@@ -99750,7 +100760,7 @@ function addComputer$1() {
 		id: "add-computer",
 		label: "Add a computer…",
 		icon: "plus",
-		onSelect: () => openSettings("devices")
+		onSelect: openAddComputer
 	};
 }
 function targetRow(t, pick, current, pinned) {
@@ -100208,7 +101218,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		},
 		inst.check && inst.check.state !== "running" && !peer && {
 			key: "run-checks",
-			label: "Run the check command",
+			label: "Run the check",
+			title: "Runs the project's check command on this session now",
 			run: () => instApi(title, "/check", { method: "POST" }).then(() => toast("Checks running…")).catch((err) => errorPop("Check run failed", errMsg(err))).finally(() => refreshInstances())
 		},
 		peer && {
@@ -100309,8 +101320,8 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		},
 		!remote && !peer && !inst.pending && {
 			key: "sky",
-			label: "Show in the Overview",
-			title: "Switch to the Overview on this session's line alone, with the bird where it is",
+			label: "Open on the canvas",
+			title: "Routes › Canvas on this session's line alone, with the bird where it is",
 			run: () => showInSky(title)
 		},
 		leadsTeamRun(inst) && fromTable("thread", { note: actionNote("thread", ctx) }),
@@ -100362,8 +101373,9 @@ function sessionMenu$1(inst, ctx, opts = {}) {
 		},
 		inst.setup?.state === "failed" && !peer && {
 			key: "rerun-setup",
-			label: "Re-run worktree setup",
-			run: () => instApi(title, "/setup/rerun", { method: "POST" }).then(() => toast("Worktree setup re-running — watch the setup chip")).catch((err) => errorPop("Setup re-run failed", errMsg(err))).finally(() => refreshInstances())
+			label: "Run the setup again",
+			title: "Prepares its copy of the project again: pin files, dependencies, the setup commands",
+			run: () => instApi(title, "/setup/rerun", { method: "POST" }).then(() => toast("Setting up its copy of the project again")).catch((err) => errorPop("Setup re-run failed", errMsg(err))).finally(() => refreshInstances())
 		},
 		!!folder && {
 			key: "copy-path",
@@ -100715,7 +101727,7 @@ function prReviewMenuItem(inst) {
 	const title = inst.title;
 	return {
 		key: "pr-review",
-		label: "Run PR review",
+		label: "Have an agent review the PR",
 		note: "your team's review route on its PR",
 		title: "Runs the PR review route chosen in Settings → Workspace on this session's PR — right after its current stop when it is already on a route",
 		run: () => void startPrReview({ session: title })
@@ -101563,7 +102575,7 @@ async function routeMany(a, n, planId, name) {
 	refreshFlights();
 	refreshInstances();
 	const k = a.apply.length - failed.length;
-	let text = doneLine(planId === JUST_THE_AGENT ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
+	let text = doneLine(planId === JUST_THE_AGENT$1 ? ofThem(k, n).replace(/^./, (c) => c.toUpperCase()) + " on " + JUST_THE_AGENT_LABEL : routeManyHead(name, k - waiting, waiting, n), a.skip);
 	if (failed.length) text += " · couldn't start on " + bulkFailText(failed);
 	toast(text, {
 		duration: UNDO_MS$3,
@@ -101744,11 +102756,11 @@ function RouteMenu({ a, n, anchor, onClose }) {
 	const starred = starredRoutes(plans);
 	const entries = [
 		{
-			id: "route." + JUST_THE_AGENT,
+			id: "route." + JUST_THE_AGENT$1,
 			label: "No route: " + JUST_THE_AGENT_LABEL.toLowerCase(),
 			icon: "stop-agent",
 			shortcut: "0",
-			onSelect: () => void routeMany(a, n, JUST_THE_AGENT, JUST_THE_AGENT_LABEL)
+			onSelect: () => void routeMany(a, n, JUST_THE_AGENT$1, JUST_THE_AGENT_LABEL)
 		},
 		...starred.map((p, i) => ({
 			id: "route." + p.id,
@@ -102559,32 +103571,6 @@ function PresenceDots({ inst, me }) {
 		})]
 	});
 }
-function DriveButton({ inst, me }) {
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const ctl = driveControl(inst, me);
-	if (!ctl) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-		type: "button",
-		className: "drive-ctl" + (ctl.driving ? " driving" : " watching"),
-		title: ctl.tip,
-		"aria-label": ctl.tip,
-		disabled: busy,
-		onMouseDown: (e) => e.stopPropagation(),
-		onClick: async (e) => {
-			e.stopPropagation();
-			setBusy(true);
-			try {
-				await setDriver(inst.title, ctl.action);
-				refreshInstances();
-			} catch (err) {
-				toast("Couldn't " + (ctl.action === "take" ? "take control" : "let go") + ": " + errMsg(err));
-			} finally {
-				setBusy(false);
-			}
-		},
-		children: ctl.label
-	});
-}
 //#endregion
 //#region src/lib/chat.ts
 var EMPTY_CHAT = {
@@ -102965,7 +103951,7 @@ function verdictOf(check) {
 	if (seen.some(([, r]) => r === "" || r === "blocked")) return "needs_you";
 	return "verified";
 }
-var plural$7 = (n) => n + (n === 1 ? " behavior" : " behaviors");
+var plural$6 = (n) => n + (n === 1 ? " behavior" : " behaviors");
 function verdictLine(check, peerName) {
 	const name = (peerName || "").trim() || "your peer";
 	const steps = check?.steps || [];
@@ -102982,15 +103968,15 @@ function verdictLine(check, peerName) {
 	const who = (side) => side === "mine" ? "Needs you — " : "Needs " + name + " — ";
 	for (const side of ["mine", "theirs"]) {
 		const n = count(side, "agent", "blocked");
-		if (n) return who(side) + plural$7(n) + (side === "mine" ? " your" : " their") + " agent couldn't check";
+		if (n) return who(side) + plural$6(n) + (side === "mine" ? " your" : " their") + " agent couldn't check";
 	}
 	for (const side of ["mine", "theirs"]) {
 		const n = count(side, "human", "");
-		if (n) return who(side) + plural$7(n);
+		if (n) return who(side) + plural$6(n);
 	}
 	for (const side of ["mine", "theirs"]) {
 		const n = count(side, "human", "blocked");
-		if (n) return who(side) + plural$7(n) + " couldn't be checked";
+		if (n) return who(side) + plural$6(n) + " couldn't be checked";
 	}
 	return "Needs you";
 }
@@ -104066,7 +105052,7 @@ function chainColor(session) {
 	for (const c of session) h = h * 31 + c.charCodeAt(0) >>> 0;
 	return `hsl(${CHAIN_HUES[h % CHAIN_HUES.length]} 70% 60%)`;
 }
-var NONE = { op: "none" };
+var NONE$1 = { op: "none" };
 var isHead = (n) => n.id === HEAD_ID;
 var firstNodeOf = (c) => c.nodes.find((n) => !isBranchRow(n.node)) || null;
 var stopsOnlyChain = (c) => c.head.kind !== "session";
@@ -104097,12 +105083,12 @@ function parallelOk(c, next, kinds) {
 	return last.index !== void 0 && last.index + 1 >= (c.insertFrom ?? 0);
 }
 function wireIntent(src, dst, ctx = {}) {
-	if ("sky" in src) return NONE;
+	if ("sky" in src) return NONE$1;
 	const A = src.chain;
 	const X = src.node;
 	if (src.side === "in") {
-		if (!("sky" in dst) || isHead(X) || !isStopish$1(X.node) || !X.node.editable) return NONE;
-		if (stopsOnlyChain(A) && X.id === firstNodeOf(A)?.id) return NONE;
+		if (!("sky" in dst) || isHead(X) || !isStopish$1(X.node) || !X.node.editable) return NONE$1;
+		if (stopsOnlyChain(A) && X.id === firstNodeOf(A)?.id) return NONE$1;
 		return {
 			op: "split",
 			chain: A.key,
@@ -104110,9 +105096,9 @@ function wireIntent(src, dst, ctx = {}) {
 			at: dst.sky
 		};
 	}
-	if (!X.outPort) return NONE;
+	if (!X.outPort) return NONE$1;
 	if (isHead(X)) {
-		if (A.head.kind !== "session") return NONE;
+		if (A.head.kind !== "session") return NONE$1;
 		if ("sky" in dst) return {
 			op: "palette",
 			chain: A.key,
@@ -104120,14 +105106,14 @@ function wireIntent(src, dst, ctx = {}) {
 			at: dst.sky
 		};
 		const B = dst.chain;
-		if (B.key === A.key || !stopsOnlyChain(B) || !isChainStart(B, dst.node) || !A.head.session) return NONE;
+		if (B.key === A.key || !stopsOnlyChain(B) || !isChainStart(B, dst.node) || !A.head.session) return NONE$1;
 		return {
 			op: "attach",
 			session: A.head.session,
 			chain: B.key
 		};
 	}
-	if (!canFollow(X.node, insertFromOf(A))) return NONE;
+	if (!canFollow(X.node, insertFromOf(A))) return NONE$1;
 	const N = nextOf(A, X);
 	const Xa = groupLast(A, X).node;
 	if ("sky" in dst) {
@@ -104148,10 +105134,10 @@ function wireIntent(src, dst, ctx = {}) {
 	const B = dst.chain;
 	const Y = dst.node;
 	if (B.key === A.key && ctx.shift) {
-		if (isHead(Y) || isBranchRow(Y.node) || Y.node.kind !== "stop" || !Y.node.step || !Y.node.editable) return NONE;
-		if (!parallelOk(A, N, ctx.kinds) || Y.id === N.id || Y.id === X.id) return NONE;
-		if (Y.node.parallel && Y.node.parallel.id === N.node.parallel?.id) return NONE;
-		if (!isParallelSafe(Y.node.step.kind, ctx.kinds)) return NONE;
+		if (isHead(Y) || isBranchRow(Y.node) || Y.node.kind !== "stop" || !Y.node.step || !Y.node.editable) return NONE$1;
+		if (!parallelOk(A, N, ctx.kinds) || Y.id === N.id || Y.id === X.id) return NONE$1;
+		if (Y.node.parallel && Y.node.parallel.id === N.node.parallel?.id) return NONE$1;
+		if (!isParallelSafe(Y.node.step.kind, ctx.kinds)) return NONE$1;
 		return {
 			op: "parallel",
 			chain: A.key,
@@ -104161,7 +105147,7 @@ function wireIntent(src, dst, ctx = {}) {
 		};
 	}
 	if (B.key === A.key && isHead(Y)) {
-		if (A.head.kind !== "session" || !A.headNode || !loopable(X.node)) return NONE;
+		if (A.head.kind !== "session" || !A.headNode || !loopable(X.node)) return NONE$1;
 		return {
 			op: "loop",
 			chain: A.key,
@@ -104171,11 +105157,11 @@ function wireIntent(src, dst, ctx = {}) {
 		};
 	}
 	if (B.key === A.key) {
-		if (isHead(Y) || Y.node.index === void 0 || X.node.index === void 0 || isBranchRow(Y.node)) return NONE;
+		if (isHead(Y) || Y.node.index === void 0 || X.node.index === void 0 || isBranchRow(Y.node)) return NONE$1;
 		if (Y.node.index > X.node.index) {
-			if (Y.node.kind !== "stop" || !Y.node.editable) return NONE;
-			if (Y.node.parallel && Y.node.parallel.id === X.node.parallel?.id) return NONE;
-			if (Y.node.index === loopSlotAfter(Xa)) return NONE;
+			if (Y.node.kind !== "stop" || !Y.node.editable) return NONE$1;
+			if (Y.node.parallel && Y.node.parallel.id === X.node.parallel?.id) return NONE$1;
+			if (Y.node.index === loopSlotAfter(Xa)) return NONE$1;
 			return {
 				op: "move",
 				chain: A.key,
@@ -104183,7 +105169,7 @@ function wireIntent(src, dst, ctx = {}) {
 				after: Xa
 			};
 		}
-		if (!loopable(X.node) || !loopable(Y.node)) return NONE;
+		if (!loopable(X.node) || !loopable(Y.node)) return NONE$1;
 		return {
 			op: "loop",
 			chain: A.key,
@@ -104191,9 +105177,9 @@ function wireIntent(src, dst, ctx = {}) {
 			to: Y.node
 		};
 	}
-	if (!stopsOnlyChain(B) || !isChainStart(B, Y)) return NONE;
+	if (!stopsOnlyChain(B) || !isChainStart(B, Y)) return NONE$1;
 	if (!!ctx.shift || B.head.kind === "trigger") {
-		if (A.head.kind !== "session" || !B.flightId) return NONE;
+		if (A.head.kind !== "session" || !B.flightId) return NONE$1;
 		return {
 			op: "handoff",
 			chain: A.key,
@@ -104201,7 +105187,7 @@ function wireIntent(src, dst, ctx = {}) {
 			target: "flight:" + B.flightId
 		};
 	}
-	if (isHead(Y)) return NONE;
+	if (isHead(Y)) return NONE$1;
 	return {
 		op: "merge",
 		chain: A.key,
@@ -106801,6 +107787,57 @@ function useRowCard(rowRef) {
 	};
 }
 //#endregion
+//#region src/components/sidebar/rowLinks.ts
+function rowLinks(f) {
+	if (f.ending) return [];
+	if (f.waiting && !f.remote) return [{
+		id: "start-anyway",
+		label: "Start anyway",
+		title: "Start it now, without waiting its turn"
+	}, {
+		id: "stop-waiting",
+		label: "Stop waiting",
+		title: "It won't start by itself"
+	}];
+	if (f.lead) return [];
+	if (f.parentChip) return f.parentChip.kind === "wrap" ? [{
+		id: "wrap-up",
+		label: f.parentChip.label,
+		title: "Ask it to wrap up its workers"
+	}] : [];
+	if (f.agentBlocked) return [];
+	if (f.startFailed && !f.pending) return [{
+		id: "start-failed",
+		label: "Its actions…",
+		title: "Couldn't start: Start, Close and the rest of its menu"
+	}];
+	if (f.held && !f.paused) return [{
+		id: "restart",
+		label: "Restart",
+		title: "Closed after a crash; nothing starts it by itself"
+	}];
+	if (f.restartable && !f.paused) return [{
+		id: "restart",
+		label: f.restartLabel || "Restart",
+		title: "Start its agent again"
+	}];
+	if (f.sleeping && !f.remote && !f.paused) return [{
+		id: "wake",
+		label: "Wake",
+		title: "Wake the agent"
+	}];
+	if (f.uncommitted && !f.remote && !f.pending && !f.paused && !f.missing) return [{
+		id: "commit",
+		label: "Commit…",
+		title: "Keep the changes in a commit"
+	}, {
+		id: "carry-on",
+		label: "Carry on",
+		title: "Tell the agent to finish, or say what blocks it"
+	}];
+	return [];
+}
+//#endregion
 //#region src/components/sidebar/SidebarRow.tsx
 var ALT_HELD_CLASS = "mf-alt-held";
 var altWatch = false;
@@ -107103,7 +108140,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const answering = (inFamily(inst, isWorker, kids.length) || shipLane || !onScreen) && activity === "clarify" && !missing && !paused;
 	const askedWords = !answering && !onScreen && !missing && !paused ? askedQuestion(inst) : void 0;
 	const wait = ss.waiting && inst.waiting_for_memory ? inst.waiting_for_memory : null;
-	const waitText = wait ? waitLine(wait, Date.now()) : "";
+	const waitText = wait ? waitLine$1(wait, Date.now()) : "";
 	const failText = ss.startFailed && inst.start_failed ? startFailedHint(inst.start_failed).split("\n")[0] : "";
 	const orphan = orphanLine(inst);
 	const closing = closingLine(inst);
@@ -107426,6 +108463,63 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 		className: "stagechip " + chip.cls
 	});
 	const chipRemedy = !!(ending || ss.waiting && !inst.device || lchip || pchip || noAgent || ss.startFailed && !pending || ss.held && !paused || ss.state === "offline" && ss.restartable && !paused || inst.sleeping && !inst.device && !paused || ss.uncommitted);
+	const l2Links = rowLinks({
+		ending: !!ending,
+		waiting: !!ss.waiting,
+		lead: !!lchip,
+		parentChip: pchip ? {
+			kind: pchip.kind,
+			label: pchip.label
+		} : null,
+		agentBlocked: !!noAgent,
+		startFailed: !!ss.startFailed,
+		held: !!ss.held,
+		restartable: ss.state === "offline" && !!ss.restartable,
+		restartLabel: ss.restartLabel,
+		sleeping: !!inst.sleeping,
+		uncommitted: !!ss.uncommitted,
+		paused,
+		pending,
+		missing,
+		remote: !!inst.device
+	});
+	const runL2 = (id, e) => act(() => {
+		if (id === "start-anyway") return void startWaiting(title);
+		if (id === "stop-waiting") return void cancelWaiting(title, !!wait?.creates);
+		if (id === "wrap-up") return void pasteWrapup(title);
+		if (id === "start-failed") return openAtKebab(e.detail === 0);
+		if (id === "restart") return void (ss.held ? startSession(title) : reviveSession(title));
+		if (id === "wake") return void wakeSession(title);
+		if (id === "commit") return commitSession(title);
+		if (id === "carry-on") return void carryOn(title);
+	}, e);
+	const l2LinkEls = l2Links.length || noAgent && !ending && !(ss.waiting && !inst.device) && !lchip && !pchip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "row-l2-links",
+		children: noAgent && !l2Links.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"aria-hidden": "true",
+			children: "·"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentBlockedChip, {
+			block: noAgent,
+			title,
+			className: "row-l2-link",
+			hint: ss.hint
+		})] }) : l2Links.map((l) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "row-l2-link-wrap",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"aria-hidden": "true",
+				children: "·"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "row-l2-link",
+				"data-link": l.id,
+				title: l.title,
+				onMouseDown: (e) => e.stopPropagation(),
+				onDoubleClick: (e) => e.stopPropagation(),
+				onClick: (e) => void runL2(l.id, e),
+				children: l.label
+			})]
+		}, l.id))
+	}) : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 			className: rowCls,
@@ -107718,6 +108812,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 								className: "lineage row-ask",
 								children: status.line
 							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
+							!editing && !moveLine && !closing && !arriving && l2LinkEls,
 							!editing && !moveLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ComeBackLink, { inst }),
 							!editing && !moveLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Since, { place })
 						]
@@ -111132,7 +112227,7 @@ function SetupChecklist$1() {
 								agentName(defaultAgent || "claude"),
 								" first (①)."
 							]
-						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard$1, {
 							provider: defaultAgent,
 							gotoScreen: (n) => go("settings", n),
 							onChanged: () => void refreshSetup(true),
@@ -111525,7 +112620,7 @@ function goTo(id) {
 			openSettings("peer");
 			return;
 		case "computer":
-			openSettings("devices");
+			openAddComputer();
 			return;
 	}
 }
@@ -117985,7 +119080,7 @@ function ThreadTab({ title, active }) {
 		title
 	});
 	const chips = composeChips(title, parent, children.map((c) => c.title), nameOf);
-	const chip = chipFor(chips, toKey);
+	const chip = chipFor$1(chips, toKey);
 	const plan = sendPlan(chip.titles, actOf);
 	const seq = target?.seq ?? 0;
 	(0, import_react.useEffect)(() => {
@@ -129013,7 +130108,7 @@ function AddZoneRow(p) {
 }
 //#endregion
 //#region src/components/grid/codemap/TreeCards.tsx
-var plural$6 = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+var plural$5 = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 var linesTxt = (f) => f.kind === "a" ? "asset" : `~${(f.lines || 1).toLocaleString()} lines`;
 var nodeName = (M, n) => n === M.roots ? "roots" : n.kind === "root" ? n.label || n.name : n.depth === 0 ? M.name : n.disp || shortName$1(n.name);
 var rootWhat = (n) => {
@@ -129064,7 +130159,7 @@ function BirdIcon({ color }) {
 		"aria-hidden": "true"
 	});
 }
-function subLine(M, S) {
+function subLine$1(M, S) {
 	const bk = S.blocked[S.blocked.length - 1];
 	const name = S.status === "blocked" && bk ? bk.f ? dispName(M, bk.f) : bk.path : S.file ? dispName(M, S.file) : "";
 	return helperLine(S.status, name);
@@ -129476,7 +130571,7 @@ function FileCard(p) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: kind }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: used ? "gold" : "",
-					children: ["used by ", plural$6(used, "file")]
+					children: ["used by ", plural$5(used, "file")]
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["imports ", imp] })
 			]
@@ -129673,22 +130768,22 @@ function NodeCard(p) {
 			className: "ct-facts",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isTrunk ? n === M.roots ? "all roots" : "repo (the trunk)" : isRoot ? rootKind(n) : "folder" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: plural$6(n.nFiles, isTrunk && n === M.crown ? "code file" : "file") }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: plural$5(n.nFiles, isTrunk && n === M.crown ? "code file" : "file") }),
 				n.lines > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 					"~",
 					n.lines.toLocaleString(),
 					" lines"
 				] }),
-				n.kids.length > 0 && !isTrunk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: plural$6(n.kids.length, "sub-folder") })
+				n.kids.length > 0 && !isTrunk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: plural$5(n.kids.length, "sub-folder") })
 			]
 		}),
 		isTrunk && n === M.crown && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ct-facts",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [plural$6(M.roots.nFiles - nSupport, "test"), " (root tips)"] }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [plural$5(M.roots.nFiles - nSupport, "test"), " (root tips)"] }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [nSupport, " docs / config (root tips under the trunk)"] }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: plural$6(M.crown.kids.length, "top-level folder") })
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: plural$5(M.crown.kids.length, "top-level folder") })
 				]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h5", { children: "Agents" }),
@@ -129843,7 +130938,7 @@ function BlastCard(p) {
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
 			className: "ct-gold",
-			children: [plural$6(bd.n, "file"), " could break"]
+			children: [plural$5(bd.n, "file"), " could break"]
 		}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ct-path",
@@ -129920,7 +131015,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			"click to paint ⛔ keep out on ",
 			shortName$1(n.path || n.name),
 			" · ",
-			plural$6(n.nFiles, "file")
+			plural$5(n.nFiles, "file")
 		]
 	}) : tool === "only" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "act only",
@@ -129928,7 +131023,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			"click to paint only here on ",
 			shortName$1(n.path || n.name),
 			" · ",
-			plural$6(n.nFiles, "file")
+			plural$5(n.nFiles, "file")
 		]
 	}) : folded ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "folded — click to unfold" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "click for details · double-click to zoom in" });
 	if (hit.leaf) {
@@ -130021,7 +131116,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 	if (n && hit.viaLeaf) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: nodeName(M, n) }),
 		" ",
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: (n.kind === "root" ? rootKind(n) : "folder") + " · " + plural$6(n.nFiles, "file") }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: (n.kind === "root" ? rootKind(n) : "folder") + " · " + plural$5(n.nFiles, "file") }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: act(n) }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: "zoom in to pick a single file" }) })
 	] });
@@ -130031,7 +131126,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 			n.kind === "root" ? n.support ? rootWhat(n) : "tests" : "folder",
 			" · ",
-			plural$6(n.nFiles, "file"),
+			plural$5(n.nFiles, "file"),
 			n.lines ? ` · ~${n.lines.toLocaleString()} lines` : ""
 		] }),
 		n.kind === "crown" && n.depth > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("i", { children: n.path }) }),
@@ -130042,7 +131137,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 		" ",
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("i", { children: [
 			"the trunk = the whole repo · ",
-			plural$6(M.files.length, "file"),
+			plural$5(M.files.length, "file"),
 			" (",
 			M.crown.nFiles,
 			" code)"
@@ -130104,7 +131199,7 @@ function TipBody({ M, hit, agents, zones, tool, folded }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", {
 				className: "ct-gold",
 				children: [
-					plural$6(bd.n, "file"),
+					plural$5(bd.n, "file"),
 					" in ",
 					nodeName(M, bd.node)
 				]
@@ -130150,7 +131245,7 @@ var MapGuideContext = (0, import_react.createContext)({
 //#endregion
 //#region src/components/grid/codemap/BirdIndex.tsx
 var clip$1 = (s, n = 22) => s.length > n ? s.slice(0, n - 1) + "…" : s;
-var plural$5 = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+var plural$4 = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 var EXPANDED = /* @__PURE__ */ new Map();
 var RISK_DONE = /* @__PURE__ */ new Map();
 var ALL_FOLDERS = "\0folders";
@@ -130215,7 +131310,7 @@ function birdWords(st, primary, activity, word, helpersOut, idle) {
 	const w = word.toLowerCase();
 	const quiet = !!w && w !== "working" && w !== "starting";
 	const chip = w && (st === "done" || st === "waiting" || quiet && st === "thinking") ? w : STATUS_TXT[st];
-	const nest = helpersOut ? `in the nest — ${plural$5(helpersOut, "helper")} out working` : "in the nest, thinking";
+	const nest = helpersOut ? `in the nest — ${plural$4(helpersOut, "helper")} out working` : "in the nest, thinking";
 	const idleWord = (() => {
 		const sidebarIdle = w.startsWith("idle");
 		const long = !!idle && idle.secs > IDLE_SAY_S;
@@ -130417,7 +131512,7 @@ function BirdIndex(p) {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						className: "ct-rail-tile",
-						title: sum.total ? `${plural$5(sum.total, "file")} changed, all sessions — ${sum.tops.map(([k, n]) => `${k} ${n}`).join(", ")}\nthis session ${sum.mine} · other sessions ${sum.others}` : "No changes yet.",
+						title: sum.total ? `${plural$4(sum.total, "file")} changed, all sessions — ${sum.tops.map(([k, n]) => `${k} ${n}`).join(", ")}\nthis session ${sum.mine} · other sessions ${sum.others}` : "No changes yet.",
 						onClick: () => setRailOpen(true),
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("b", { children: ["✎", sum.total] }), " changed"]
 					}), rules.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -130627,7 +131722,7 @@ function AgentRow({ p, A, subs, open, onToggle }) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "st " + S.status,
-							children: subLine(M, S)
+							children: subLine$1(M, S)
 						}),
 						(helperWhere(M, S) || S.edits.size > 0) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "wh",
@@ -135700,627 +136795,871 @@ function chipRefusal(err) {
 	return "Couldn't switch: " + errMsg(err);
 }
 //#endregion
-//#region src/components/grid/PaneHead.tsx
-function PaneHead(p) {
-	const headRef = (0, import_react.useRef)(null);
-	const [fit, setFit] = (0, import_react.useState)(FIT_START);
-	const fitRef = (0, import_react.useRef)(fit);
-	fitRef.current = fit;
-	const fitKey = (0, import_react.useRef)("");
-	const measureFit = (0, import_react.useCallback)(() => {
-		const el = headRef.current;
-		if (!el) return;
-		let cur = fitRef.current;
-		if (drawnFitLevel(el) !== fitLevelOf(cur)) return;
-		const key = el.dataset.fitKey || "";
-		if (key !== fitKey.current) {
-			fitKey.current = key;
-			cur = fitForget(cur);
+//#region src/components/dialogs/FlagChips.tsx
+var SKIP = {
+	label: SKIP_PERMS_LABEL,
+	title: SKIP_PERMS_TITLE
+};
+var LAUNCH_FLAG_PRESETS = {
+	claude: [
+		{
+			...SKIP,
+			flag: "--dangerously-skip-permissions"
+		},
+		{
+			label: "Plan mode",
+			flag: "--permission-mode plan"
+		},
+		{
+			label: "Verbose",
+			flag: "--verbose"
 		}
-		const next = fitStep(cur, el.clientWidth, headNeed(el));
-		const was = fitRef.current;
-		if (next.some((x, i) => x.icons !== was[i].icons || x.textNeed !== was[i].textNeed)) {
-			fitRef.current = next;
-			setFit(next);
+	],
+	codex: [{
+		...SKIP,
+		flag: "--dangerously-bypass-approvals-and-sandbox"
+	}, {
+		label: "Web search",
+		flag: "--search"
+	}],
+	antigravity: [{
+		...SKIP,
+		flag: "--dangerously-skip-permissions"
+	}, {
+		label: "Sandbox",
+		flag: "--sandbox"
+	}],
+	aider: [{
+		...SKIP,
+		flag: "--yes-always"
+	}, {
+		label: "No auto-commit",
+		flag: "--no-auto-commits"
+	}],
+	opencode: [{
+		...SKIP,
+		flag: "--auto"
+	}]
+};
+function tokenize(s) {
+	if (!s) return [];
+	const out = [];
+	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+	let m;
+	while ((m = re.exec(s)) !== null) out.push(m[1] || m[2] || m[3] || "");
+	return out.filter(Boolean);
+}
+var quote = (t) => /\s/.test(t) ? "\"" + t + "\"" : t;
+function joinTokens(tokens) {
+	return tokens.map(quote).join(" ");
+}
+function seqIndex(tokens, seq) {
+	if (!seq.length) return -1;
+	for (let i = 0; i + seq.length <= tokens.length; i++) {
+		let ok = true;
+		for (let j = 0; j < seq.length; j++) if (tokens[i + j] !== seq[j]) {
+			ok = false;
+			break;
 		}
-	}, []);
-	const measuredSig = (0, import_react.useRef)(null);
-	(0, import_react.useLayoutEffect)(() => {
-		const el = headRef.current;
-		if (!el) return;
-		const sig = headMeasureSig(el);
-		if (sig === measuredSig.current) return;
-		measuredSig.current = sig;
-		measureFit();
-	});
-	(0, import_react.useEffect)(() => {
-		const el = headRef.current;
-		if (!el || typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(() => measureFit());
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, [measureFit]);
-	const level = fitLevelOf(fit);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref: headRef,
-		className: "pane-head tile-head pane-head-fit" + FIT_CLASS[level],
-		"data-fit-key": p.fitKey,
-		...p.drag,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "title",
-				title: p.nameTip,
-				children: p.title
-			}),
-			p.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "branch tile-branch",
-				title: p.nameTip,
-				children: p.branch
-			}) : null,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "head-spacer",
-				"aria-hidden": "true"
-			}),
-			p.chips,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-tabs",
-				"data-tour": "pane-tabs",
-				role: "tablist",
-				"aria-label": "Session views",
-				onKeyDown: tabArrowKey,
-				children: p.tabs.map((t) => {
-					const on = t.id === p.active;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "tile-tab-wrap" + (t.after ? " has-after" : ""),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
-							label: t.tip,
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								"data-tab": t.id,
-								role: "tab",
-								"aria-selected": on,
-								"aria-label": t.ariaLabel ?? t.label,
-								"data-situation": t.situation,
-								className: "tile-tab" + (on ? " active" : "") + (t.className ? " " + t.className : ""),
-								onClick: (e) => {
-									e.stopPropagation();
-									t.onClick();
-								},
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tab-icon",
-										"aria-hidden": "true",
-										children: t.icon
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "tab-label",
-										children: t.label
-									}),
-									t.badge
-								]
-							})
-						}), t.after]
-					}, t.id);
-				})
-			}),
-			p.buttons ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "actions tile-pinned",
-				children: p.buttons
-			}) : null,
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "head-tail",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "pane-menu-hook",
-					"data-tour": "pane-menu",
-					children: p.menu
-				})
-			})
-		]
-	});
-}
-function PaneChips({ inst, me, device }) {
-	const { data } = useAuthProfiles();
-	const switched = accountSwitched(inst.profile_id, data?.default_profile);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceChip, {
-			inst,
-			device
-		}),
-		switched ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AccountChip, { inst }) : null,
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DriveButton, {
-			inst,
-			me
-		})
-	] });
-}
-function tabArrowKey(e) {
-	if (![
-		"ArrowLeft",
-		"ArrowRight",
-		"Home",
-		"End"
-	].includes(e.key)) return;
-	const tabs = Array.from(e.currentTarget.querySelectorAll("[role=\"tab\"]"));
-	const i = tabs.indexOf(document.activeElement);
-	if (!tabs.length || i < 0) return;
-	e.preventDefault();
-	e.stopPropagation();
-	const n = tabs.length;
-	tabs[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + n) % n].focus();
-}
-var FIT_CLASS = [
-	" head-words",
-	" head-lean",
-	" head-tight",
-	" head-icons"
-];
-function drawnFitLevel(head) {
-	const i = FIT_CLASS.findIndex((c) => head.classList.contains(c.trim()));
-	return i < 0 ? 1 : i;
-}
-function headMeasureSig(head) {
-	return [
-		head.dataset.fitKey || "",
-		head.classList.contains("head-icons") ? "i" : head.classList.contains("head-words") ? "W" : head.classList.contains("head-tight") ? "t" : head.classList.contains("head-lean") ? "l" : "w",
-		head.childElementCount,
-		head.textContent || ""
-	].join("");
-}
-function headNeed(head) {
-	const cs = getComputedStyle(head);
-	const px = (v) => parseFloat(v) || 0;
-	let need = px(cs.paddingLeft) + px(cs.paddingRight);
-	let drawn = 0;
-	for (const el of Array.from(head.children)) {
-		if (!el.getClientRects().length) continue;
-		const ecs = getComputedStyle(el);
-		if (ecs.position === "absolute" || ecs.position === "fixed") continue;
-		drawn++;
-		if (el.classList.contains("head-spacer")) continue;
-		need += px(ecs.marginLeft) + px(ecs.marginRight);
-		const room = el.classList.contains("title") ? TITLE_ROOM_PX : el.classList.contains("tile-branch") ? BRANCH_ROOM_PX : 0;
-		if (room) need += Math.max(px(ecs.minWidth), Math.min(textWidth(el.textContent || "", ecs.font) + 2, room));
-		else need += el.getBoundingClientRect().width;
+		if (ok) return i;
 	}
-	return need + px(cs.columnGap) * Math.max(0, drawn - 1);
+	return -1;
 }
-var measureCtx;
-function textWidth(text, font) {
-	if (measureCtx === void 0) measureCtx = document.createElement("canvas").getContext("2d");
-	if (!measureCtx) return text.length * 7;
-	measureCtx.font = font;
-	return measureCtx.measureText(text).width;
-}
-//#endregion
-//#region src/components/grid/PaneVerifyStrip.tsx
-function PaneVerifyStrip({ inst }) {
-	const title = inst.title;
-	const formOpen = useVerifyForm((s) => s.open === title);
-	(0, import_react.useEffect)(() => markVerifyRowMounted(title), [title]);
-	if (!formOpen) return null;
+function FlagChips({ provider, value, onChange }) {
+	const presets = LAUNCH_FLAG_PRESETS[(provider || "").trim().toLowerCase()] || [];
+	if (!presets.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "flag-chips" });
+	const tokens = tokenize(value);
+	const toggle = (p) => {
+		let next = tokenize(value);
+		const seq = tokenize(p.flag);
+		const at = seqIndex(next, seq);
+		if (at >= 0) next.splice(at, seq.length);
+		else {
+			if (p.group) for (const other of presets) {
+				if (other === p || other.group !== p.group) continue;
+				const osq = tokenize(other.flag);
+				let oi;
+				while ((oi = seqIndex(next, osq)) >= 0) next.splice(oi, osq.length);
+			}
+			next = next.concat(seq);
+		}
+		onChange(next.map(quote).join(" "));
+	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "pv-strip is-form",
-		role: "group",
-		"aria-label": "Verify",
-		"data-no-drag": true,
-		onMouseDown: (e) => e.stopPropagation(),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyStartForm, {
-			title,
-			repo: inst.repo,
-			onClose: () => closeVerifyForm(null)
+		className: "flag-chips",
+		children: presets.map((p) => {
+			const on = seqIndex(tokens, tokenize(p.flag)) >= 0;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "flag-chip" + (on ? " active" : ""),
+				"data-flag": p.flag,
+				title: p.title,
+				"aria-pressed": on,
+				onClick: (e) => {
+					e.preventDefault();
+					toggle(p);
+				},
+				children: p.label
+			}, p.flag);
 		})
 	});
 }
 //#endregion
-//#region src/lib/prChecks.ts
-var inst = (title) => "/api/instances/" + encodeURIComponent(title);
-function fetchPrChecks(title, force = false) {
-	return api(inst(title) + "/pr-checks" + (force ? "?force=1" : ""));
+//#region src/lib/newBlock.ts
+var MORE_KEY = "mf_sky_new_more";
+var PARENT_FILTER_AT = 8;
+function defaultOptions() {
+	return {
+		profileId: "",
+		profileModel: "",
+		inPlace: false,
+		baseBranch: "",
+		baseRemote: false,
+		template: "",
+		provision: false,
+		strategy: "worktree",
+		initRepo: false,
+		device: ""
+	};
 }
-function fetchCheckLog(title, id) {
-	return api(inst(title) + "/pr-checks/log?id=" + encodeURIComponent(id));
+function readMoreOpen(kv = storage$1()) {
+	try {
+		return kv?.getItem(MORE_KEY) === "1";
+	} catch {
+		return false;
+	}
 }
-function fixChecks(title) {
-	return api(inst(title) + "/pr-checks/fix", { method: "POST" });
+function writeMoreOpen(open, kv = storage$1()) {
+	try {
+		kv?.setItem(MORE_KEY, open ? "1" : "0");
+	} catch {}
 }
-function resolveComments(title) {
-	return api(inst(title) + "/pr-comments/resolve", { method: "POST" });
+function storage$1() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
 }
-function setPrWatch(title, mode) {
-	return api(inst(title) + "/pr-watch", {
-		method: "POST",
-		json: {
-			mode,
-			by: "person"
+function modelOf(profileModel, launchArgs) {
+	if (profileModel.trim()) return profileModel.trim();
+	const toks = tokenize(launchArgs);
+	for (let i = 0; i < toks.length; i++) {
+		const t = toks[i];
+		if (t.startsWith("--model=")) return t.slice(8);
+		if ((t === "--model" || t === "-m") && toks[i + 1] && !toks[i + 1].startsWith("-")) return toks[i + 1];
+	}
+	return "";
+}
+function workspaceWords(o) {
+	if (o.provision) return "provisioned";
+	if (o.inPlace) return "in place";
+	return o.baseBranch.trim() ? "worktree from " + o.baseBranch.trim() : "worktree";
+}
+function optionsSummary$1(p) {
+	const o = p.options;
+	const parts = [
+		p.program.trim(),
+		modelOf(o.profileModel, p.launchArgs),
+		workspaceWords(o)
+	];
+	if (o.template) parts.push("“" + o.template + "”");
+	if (o.device) parts.push("on " + (p.deviceName || o.device));
+	return parts.filter(Boolean).join(" · ");
+}
+function branchChoices(b, max = 6) {
+	if (!b) return [];
+	const rank = (n) => n.name === b.default ? 0 : n.name === b.current ? 1 : n.remote ? 3 : 2;
+	const sorted = [...b.branches].sort((x, y) => rank(x) - rank(y));
+	const out = [];
+	for (const n of sorted) {
+		if (!n.name || out.some((o) => o.value === n.name)) continue;
+		out.push({
+			value: n.name,
+			label: n.name,
+			remote: n.remote
+		});
+		if (out.length >= max) break;
+	}
+	return out;
+}
+function parentChoices(rows, nameOf = (t) => t) {
+	return rows.filter((r) => !r.device && !r.hidden_by && !r.locked && !r.pending_create && !!r.path && !r.title.includes("::")).map((r) => ({
+		title: r.title,
+		name: nameOf(r.title) || r.title,
+		repo: r.path,
+		branch: r.branch || "",
+		provider: r.provider || r.program || ""
+	})).sort((a, b) => a.name.localeCompare(b.name));
+}
+function filterParents(choices, q) {
+	const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) return [...choices];
+	return choices.filter((c) => {
+		const hay = (c.name + " " + c.title + " " + c.repo).toLowerCase();
+		return words.every((w) => hay.includes(w));
+	});
+}
+function slug$1(text) {
+	return (text || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
+}
+function workerTitle(parent, taken) {
+	const s = slug$1(parent).slice(0, 40);
+	const prefix = s ? s + "-w" : "worker-";
+	const used = new Set(taken);
+	let n = 1;
+	while (used.has(prefix + n)) n++;
+	return prefix + n;
+}
+function forkOptions(o, parent) {
+	return {
+		...o,
+		inPlace: false,
+		provision: false,
+		strategy: "worktree",
+		initRepo: false,
+		device: "",
+		baseBranch: parent.branch,
+		baseRemote: false
+	};
+}
+function forkFields(parent) {
+	return {
+		parent: parent.title,
+		spawned: true
+	};
+}
+//#endregion
+//#region src/lib/nextWithRoom.ts
+function roomPickFor(resp, agent) {
+	if (!resp || (resp.profiles || []).length < 2) return null;
+	const p = resp.next_with_room?.[agent];
+	if (!p || typeof p.profile_id !== "string" || !p.profile_id) return null;
+	return p;
+}
+function roomLabel(p) {
+	return "Next with room (" + (p.label || p.profile_id) + ")";
+}
+function roomWhy(p) {
+	const to = p.label || p.profile_id;
+	const from = p.from || "the default account";
+	switch (p.why) {
+		case "": return to + " has room, so it starts there.";
+		case "limit": return from + " is at its limit, so it starts on " + to + ".";
+		case "early": return from + " has used most of its 5-hour window, so it starts on " + to + ".";
+		case "kept": return from + " is kept for sessions you start, so it starts on " + to + ".";
+		default: return p.why + ": it starts on " + to + ".";
+	}
+}
+var ACCOUNT_TITLE = "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits";
+function accountFace(profs, defaultId, picked, pick) {
+	const def = profs.find((p) => p.id === defaultId);
+	const mine = profs.find((p) => p.id === picked);
+	const room = !picked && pick ? pick : null;
+	if (room) return {
+		label: roomLabel(room),
+		title: roomWhy(room),
+		nowOn: room.label || room.profile_id
+	};
+	return {
+		label: "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room"),
+		title: ACCOUNT_TITLE,
+		nowOn: def ? def.label || def.id : ""
+	};
+}
+function batchProfile(picked, roomId) {
+	return picked || roomId || "";
+}
+function shownProfile(picked, pick) {
+	return picked || (pick ? pick.profile_id : "");
+}
+//#endregion
+//#region src/lib/couldntDo.ts
+var REASON_LABEL = {
+	unclear: "Unclear request",
+	no_check: "No way to check it",
+	model_limit: "Model can't yet",
+	"": "Not sorted"
+};
+var REASON_HINT = {
+	unclear: "The agent did not know exactly what was wanted.",
+	no_check: "Nothing could tell whether the work was right: no test, no command, nothing to look at.",
+	model_limit: "The request was clear and checkable, and the model still could not do it."
+};
+var REASONS = [
+	"unclear",
+	"no_check",
+	"model_limit"
+];
+function reasonSummary(c) {
+	if (!c) return "";
+	const parts = [];
+	if (c.unclear) parts.push(`${c.unclear} unclear`);
+	if (c.no_check) parts.push(`${c.no_check} no way to check`);
+	if (c.model_limit) parts.push(`${c.model_limit} model can't yet`);
+	if (c.unsorted) parts.push(`${c.unsorted} not sorted`);
+	return parts.join(" · ");
+}
+function fixableNote(c) {
+	if (!c) return "";
+	const fix = (c.unclear || 0) + (c.no_check || 0);
+	const sorted = fix + (c.model_limit || 0);
+	if (!sorted) return "";
+	if (fix === sorted) return "Every sorted one can be fixed now: a clearer request or a way to check it.";
+	if (!fix) return "";
+	return `${fix} of ${sorted} sorted can be fixed now: a clearer request or a way to check it.`;
+}
+function newestNewer(item) {
+	return item.newer_models?.[0] || "";
+}
+function tryAgainText(item) {
+	const parts = [item.task.trim()];
+	const wrong = item.what_went_wrong.trim();
+	if (wrong) parts.push("Last time this was tried, it did not get done. What went wrong:\n" + wrong);
+	if (item.reason === "unclear") parts.push("Last time the request was unclear. If anything here is still unclear, ask before you start.");
+	else if (item.reason === "no_check") parts.push("Last time there was no way to check the work. Set one up before you change anything.");
+	parts.push("Before you start, say how the result will be checked (a test, a command, or something a person can look at). If you still can't do it, say so plainly and say why.");
+	return parts.join("\n\n");
+}
+function triesLabel(tries) {
+	if (!tries.length) return "";
+	const last = tries[tries.length - 1];
+	return `${tries.length === 1 ? "1 try" : `${tries.length} tries`} · ${last.outcome === "done" ? "last one reported done" : last.outcome === "failed" ? "last one failed too" : last.outcome === "blocked" ? "last one is blocked" : "last one started"}`;
+}
+var COULDNT_DO_KEY = ["couldnt-do"];
+var COULDNT_DO_TODO_TARGET = "couldnt-do";
+var POLL_MS$5 = 6e4;
+var EMPTY$3 = {
+	items: [],
+	counts: {
+		unclear: 0,
+		no_check: 0,
+		model_limit: 0,
+		unsorted: 0
+	},
+	open: 0
+};
+async function fetchList$1() {
+	try {
+		const r = await api("/api/couldnt-do");
+		return r && Array.isArray(r.items) ? r : EMPTY$3;
+	} catch (e) {
+		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$3;
+		throw e;
+	}
+}
+function useCouldntDo() {
+	return useQuery({
+		queryKey: COULDNT_DO_KEY,
+		queryFn: fetchList$1,
+		refetchInterval: POLL_MS$5
+	});
+}
+function refreshCouldntDo() {
+	return queryClient.invalidateQueries({ queryKey: COULDNT_DO_KEY });
+}
+var itemPath = (id, what = "") => "/api/couldnt-do/" + encodeURIComponent(id) + (what ? "/" + what : "");
+async function done(p) {
+	const r = await p;
+	refreshCouldntDo();
+	return r;
+}
+function draftFor(session) {
+	return api("/api/couldnt-do/draft?session=" + encodeURIComponent(session));
+}
+function addItem(body) {
+	return done(api("/api/couldnt-do", { json: body }));
+}
+function patchItem(id, body) {
+	return done(api(itemPath(id), {
+		method: "PATCH",
+		json: body
+	}));
+}
+function dropItem(id) {
+	return done(api(itemPath(id, "drop"), { method: "POST" }));
+}
+function markDone(id) {
+	return done(api(itemPath(id, "done"), { method: "POST" }));
+}
+function recordTry(id, session, model) {
+	return done(api(itemPath(id, "try"), { json: {
+		session,
+		model
+	} }));
+}
+var pending = null;
+var PENDING_MS = 72e5;
+var squash = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
+function tryAgain(item) {
+	pending = {
+		id: item.id,
+		head: squash(item.task).slice(0, 40),
+		at: Date.now()
+	};
+	useUi.getState().openNewWith(tryAgainText(item), {
+		batch: false,
+		form: {
+			repo: item.repo,
+			program: item.program,
+			model: newestNewer(item) || item.model
 		}
 	});
 }
-function checksRowShown(i) {
-	return i.stage === "pr";
+function isPendingTry(p, prompt, now) {
+	if (!p || now - p.at > PENDING_MS) return false;
+	return !!p.head && squash(prompt).includes(p.head);
 }
-function durationWord(seconds) {
-	if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "";
-	const s = Math.floor(seconds);
-	if (s < 60) return s + "s";
-	if (s < 3600) return Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s";
-	return Math.floor(s / 3600) + "h " + String(Math.floor(s % 3600 / 60)).padStart(2, "0") + "m";
-}
-function checkGlyph(state) {
-	return state === "failed" ? "st-failed" : state === "pending" ? "…" : state === "passed" ? "check" : "–";
-}
-function plural$4(n, one) {
-	return n + " " + one + (n === 1 ? "" : "s");
-}
-function checksStripView(doc, fallbackVerdict = "", open = false) {
-	const s = doc?.summary;
-	const verdict = s?.verdict || fallbackVerdict || "unknown";
-	const failedRows = (doc?.checks || []).filter((r) => r.state === "failed");
-	const unresolved = doc?.comments?.unresolved ?? null;
-	let line;
-	if (doc?.why) line = "Checks: " + doc.why;
-	else if (!s) line = verdict === "failed" ? "Checks failing" : verdict === "pending" ? "Checks running" : verdict === "ok" ? "Checks passed" : "Checks";
-	else if (verdict === "failed") {
-		const names = failedRows.slice(0, 2).map((r) => r.name).join(", ");
-		line = plural$4(s.failed, "check") + " failing" + (names ? ": " + names + (failedRows.length > 2 ? "…" : "") : "") + " · " + s.passed + " of " + s.total + " passed";
-	} else if (verdict === "pending") line = plural$4(s.pending, "check") + " running · " + s.passed + " of " + s.total + " passed";
-	else if (verdict === "ok") line = "All " + plural$4(s.total, "check") + " passed";
-	else if (verdict === "none") line = "No checks report on this PR";
-	else line = "Checks";
-	if (unresolved) line += " · " + plural$4(unresolved, "review thread") + " open";
-	const tone = verdict === "failed" ? "failed" : verdict === "pending" ? "pending" : verdict === "ok" ? "ok" : "quiet";
-	const glyph = verdict === "failed" ? "st-failed" : verdict === "pending" ? "…" : verdict === "ok" ? "check" : "·";
-	const ns = doc?.next_step;
-	const showNext = !!ns && !!ns.label && ns.step !== "none" && ns.step !== "fix_checks" && ns.step !== "resolve_comments";
-	const actions = [];
-	if (failedRows.length) actions.push({
-		key: "fix",
-		label: "Fix checks",
-		title: "Send the agent the failed checks and the end of each log (first 5) — delivered when its turn ends",
-		primary: ns?.step === "fix_checks"
-	});
-	if (unresolved) actions.push({
-		key: "resolve",
-		label: "Resolve comments",
-		title: "Send the agent the unresolved review threads — delivered when its turn ends",
-		primary: ns?.step === "resolve_comments"
-	});
-	const watching = !!doc?.watch && doc.watch.mode !== "off";
-	if (doc) actions.push({
-		key: "watch",
-		label: watching ? "Watching" : "Watch",
-		title: watching ? "The agent hears when CI finishes, the PR conflicts, merges or gets a review — between its turns. Click to stop" : "Tell the agent when CI finishes, the PR conflicts, merges or gets a review — a short note between its turns",
-		pressed: watching
-	});
-	if (doc && doc.checks.length) actions.push({
-		key: "details",
-		label: open ? "Hide" : "Checks",
-		title: open ? "Hide the checks" : "Each check, how long it took, its link",
-		pressed: open
-	});
-	return {
-		tone,
-		glyph,
-		line,
-		next: showNext ? "Next: " + ns.label : "",
-		nextTitle: showNext ? ns.why : "",
-		actions
-	};
-}
-function checksRefetchMs(doc) {
-	return doc?.summary?.verdict === "pending" ? 2e4 : 12e4;
+function claimTry(title, body) {
+	const p = pending;
+	if (!isPendingTry(p, String(body.prompt || ""), Date.now())) return;
+	pending = null;
+	recordTry(p.id, title, String(body.profile_model || "")).catch(() => {});
 }
 //#endregion
-//#region src/components/checks/PaneChecksStrip.tsx
-function errText$2(err) {
-	return err instanceof Error ? err.message : String(err || "failed");
+//#region src/components/work/ManyLines.tsx
+var FENCE_RE = /^\s*(```|~~~)/;
+var BULLET_RE = /^\s*(?:[-*\u2022+]|\d{1,3}[.)])\s+\S/;
+var CODEISH_RE = /^(?:Traceback \(most recent call last\)|File "|at \S+\(|\w*(?:Error|Exception|Warning)\b[:(]|\$ |>>> |\.\.\. |[{}[\]()<>#=|/\\@`~;]|\d+\s*[:|] )|[{};]\s*$|=>|->|::|==|!=|\w\(\)/;
+var CARRY_RE = /^(?:because|since|so that|which|that|but|or|with|where|when|while|unless|until|e\.g\.|i\.e\.|for example)\b/i;
+var OPENS_RE = /[:,(\[{\\-]\s*$/;
+function lineBlocks(text) {
+	const groups = [];
+	let fenced = false;
+	let blank = false;
+	let intro = false;
+	for (const raw of String(text || "").replace(/\r\n/g, "\n").split("\n")) {
+		const line = raw.replace(/\s+$/, "");
+		if (FENCE_RE.test(line)) {
+			if (!groups.length) groups.push([]);
+			groups[groups.length - 1].push(line);
+			fenced = !fenced;
+			blank = false;
+			continue;
+		}
+		if (fenced) {
+			groups[groups.length - 1].push(line);
+			continue;
+		}
+		if (!line.trim()) {
+			blank = true;
+			continue;
+		}
+		const last = groups.length ? groups[groups.length - 1] : null;
+		const prev = last && last.length ? last[last.length - 1] : "";
+		const indented = line[0] === " " || line[0] === "	";
+		const bullet = BULLET_RE.test(line);
+		if (groups.length > 0 && (indented || CODEISH_RE.test(line.trim()) || bullet && intro || !blank && !bullet && (OPENS_RE.test(prev) || CARRY_RE.test(line)))) {
+			if (blank) groups[groups.length - 1].push("");
+			groups[groups.length - 1].push(line);
+		} else {
+			groups.push([line]);
+			intro = line.endsWith(":");
+		}
+		if (line.endsWith(":")) intro = true;
+		blank = false;
+	}
+	return groups.filter((g) => g.some((x) => x.trim()));
 }
-function LogTail({ title, row }) {
-	const q = useQuery({
-		queryKey: [
-			"pr-check-log",
-			title,
-			row.id
-		],
-		queryFn: () => fetchCheckLog(title, row.id),
-		staleTime: 3e5,
-		retry: false
-	});
-	if (q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "pc-log-note",
-		children: "Reading the log…"
-	});
-	if (q.error) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "pc-log-note",
-		children: errText$2(q.error)
-	});
-	const d = q.data;
-	if (!d?.tail) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "pc-log-note",
-		children: d?.error || "No log for this check."
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
-		className: "pc-log",
-		"aria-label": "The end of " + row.name + "'s log",
-		children: d.tail
-	});
+function lineTasks(text) {
+	return lineBlocks(text).map((g) => g.join("\n").replace(/^\n+|\n+$/g, "")).filter((t) => /[A-Za-z0-9]/.test(t));
 }
-function CheckRows({ title, doc }) {
-	const [logOf, setLogOf] = (0, import_react.useState)("");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: "pc-rows",
-		"aria-label": "Checks",
-		children: doc.checks.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-			className: "pc-check is-" + r.state,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "pc-check-line",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pc-check-glyph",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: checkGlyph(r.state) })
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pc-check-name",
-						title: r.summary ? r.name + " — " + r.summary : r.name,
-						children: r.name
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pc-check-state",
-						children: r.state === "failed" ? r.conclusion || "failed" : r.state
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "pc-check-dur",
-						children: durationWord(r.seconds)
-					}),
-					r.state === "failed" && r.job_id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "test-btn pc-btn",
-						"aria-expanded": logOf === r.id,
-						onClick: () => setLogOf(logOf === r.id ? "" : r.id),
-						title: "The end of this job's log",
-						children: "Log"
-					}) : null,
-					r.url ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
-						className: "pc-link",
-						href: r.url,
-						target: "_blank",
-						rel: "noreferrer",
-						title: "Open on GitHub",
-						"aria-label": "Open on GitHub",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "external",
-							size: 12
-						})
-					}) : null
-				]
-			}), logOf === r.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogTail, {
-				title,
-				row: r
-			}) : null]
-		}, r.id))
-	});
+function lineCount(text) {
+	return String(text || "").split(/\r?\n/).filter((l) => l.trim()).length;
 }
-function PaneChecksStrip({ inst }) {
-	const title = inst.title;
-	const shown = checksRowShown(inst);
-	const qc = useQueryClient();
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [busy, setBusy] = (0, import_react.useState)("");
-	const msChecks = String(inst.merge_state?.checks || "");
-	const q = useQuery({
-		queryKey: [
-			"pr-checks",
-			title,
-			msChecks
-		],
-		queryFn: () => fetchPrChecks(title),
-		enabled: shown,
-		staleTime: 15e3,
-		retry: false,
-		refetchInterval: (query) => checksRefetchMs(query.state.data)
-	});
-	if (!shown) return null;
-	const doc = q.data;
-	const view = checksStripView(doc, msChecks, open);
-	const refresh = (d) => {
-		if (d) qc.setQueryData([
-			"pr-checks",
-			title,
-			msChecks
-		], d);
-		else qc.invalidateQueries({ queryKey: ["pr-checks", title] });
+function pastedAsOne(pasted) {
+	const t = String(pasted || "").replace(/\r\n/g, "\n");
+	if (t.split("\n").filter((l) => l.trim()).length < 2) return false;
+	return /\n[ \t]*\n/.test(t.trim()) || /^[ \t]+\S/m.test(t) || /^\s*(```|~~~)/m.test(t);
+}
+var MANY_MAX = 20;
+var manyTitle = (n) => n + " new sessions";
+var MANY_PURPOSE = "One per line. Each starts on its own branch.";
+var manyStartLabel = (n) => "Start " + n + " sessions";
+var manyOption = (n) => n + " sessions, one per line";
+var oneOption = (lines) => "One session with all " + lines + " lines";
+function startNowCount(n, room) {
+	if (room === null || room === void 0 || !Number.isFinite(room)) return n;
+	return Math.max(1, Math.min(n, Math.floor(room)));
+}
+function waitWords(n, room) {
+	const now = startNowCount(n, room);
+	if (now >= n) return "";
+	const rest = n - now;
+	const tail = rest === 1 ? "the other one waits its turn and starts by itself." : "the other " + rest + " wait their turn and start by themselves.";
+	return now + " at a time is the limit on this computer now; " + tail;
+}
+function overMaxWords(n) {
+	return n > MANY_MAX ? "20 sessions at once is the most. Remove some lines, or start one session with all of them." : "";
+}
+function startedWords(titles, waiting) {
+	const wait = waiting > 0 ? " (" + waiting + (waiting === 1 ? " waits its turn" : " wait their turn") + ")" : "";
+	return "Started " + titles.length + " sessions" + wait + ": " + titles.join(", ");
+}
+function effectiveChoice(picked, pastedOne) {
+	return picked ?? (pastedOne ? "one" : "many");
+}
+function useManyLines(text, off = false) {
+	const [picked, setPicked] = (0, import_react.useState)(null);
+	const [pastedOne, setPastedOne] = (0, import_react.useState)(false);
+	const empty = !text.trim();
+	(0, import_react.useEffect)(() => {
+		if (empty) {
+			setPicked(null);
+			setPastedOne(false);
+		}
+	}, [empty]);
+	const tasks = off ? [] : lineTasks(text);
+	const shown = tasks.length >= 2;
+	const choice = effectiveChoice(picked, pastedOne);
+	const onPaste = (0, import_react.useCallback)((e) => {
+		if (pastedAsOne(e.clipboardData?.getData("text/plain") || e.clipboardData?.getData("text") || "")) setPastedOne(true);
+	}, []);
+	const keepOne = (0, import_react.useCallback)(() => setPastedOne(true), []);
+	return {
+		tasks,
+		lines: lineCount(text),
+		shown,
+		choice,
+		many: shown && choice === "many",
+		choose: setPicked,
+		onPaste,
+		keepOne
 	};
-	const run = async (key) => {
-		if (key === "details") {
-			setOpen(!open);
+}
+function useRoom(shown, read) {
+	const [room, setRoom] = (0, import_react.useState)(null);
+	const asked = (0, import_react.useRef)(false);
+	(0, import_react.useEffect)(() => {
+		if (!shown) {
+			asked.current = false;
 			return;
 		}
-		setBusy(key);
-		try {
-			if (key === "fix") {
-				const r = await fixChecks(title);
-				toast("Fix checks: " + r.checks + " failed check" + (r.checks === 1 ? "" : "s") + (r.held ? " queued — its queue is paused" : " sent when its turn ends"));
-			} else if (key === "resolve") {
-				const r = await resolveComments(title);
-				toast("Resolve comments: " + r.threads + " thread" + (r.threads === 1 ? "" : "s") + (r.held ? " queued — its queue is paused" : " sent when its turn ends"));
-			} else if (key === "watch") {
-				const on = !!doc?.watch && doc.watch.mode !== "off";
-				const w = await setPrWatch(title, on ? "off" : "standing");
-				if (doc) refresh({
-					...doc,
-					watch: w
-				});
-				toast(on ? "Stopped watching the PR" : "Watching the PR: the agent hears about changes between its turns");
-			}
-			refresh();
-		} catch (err) {
-			toast(errText$2(err), { error: true });
-		} finally {
-			setBusy("");
-		}
-	};
+		if (asked.current) return;
+		asked.current = true;
+		let live = true;
+		read().then((c) => {
+			if (live) setRoom(typeof c?.room === "number" ? c.room : null);
+		}).catch(() => {
+			if (live) setRoom(null);
+		});
+		return () => {
+			live = false;
+		};
+	}, [shown, read]);
+	return room;
+}
+function ManyLines({ state, names, room }) {
+	if (!state.shown) return null;
+	const n = state.tasks.length;
+	const over = overMaxWords(n);
+	const wait = state.many && !over ? waitWords(n, room) : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "pc-strip is-" + view.tone,
-		role: "group",
-		"aria-label": "Pull request checks",
-		"data-no-drag": true,
-		onMouseDown: (e) => e.stopPropagation(),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "pc-row",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "pc-glyph",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: view.glyph })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "pc-text",
-					title: view.line,
-					"aria-live": "polite",
-					children: view.line
-				}),
-				view.next ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "pc-next",
-					title: view.nextTitle,
-					children: view.next
-				}) : null,
-				view.actions.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: (a.primary ? "btn-primary" : "test-btn") + " pc-btn pc-" + a.key,
-					title: a.title,
-					disabled: !!busy,
-					"aria-busy": busy === a.key || void 0,
-					"aria-pressed": a.key === "watch" ? !!a.pressed : void 0,
-					"aria-expanded": a.key === "details" ? open : void 0,
-					onClick: () => void run(a.key),
-					children: a.label
-				}, a.key))
-			]
-		}), open && doc ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRows, {
-			title,
-			doc
-		}) : null]
-	});
-}
-//#endregion
-//#region src/components/grid/PaneStatus.tsx
-function PaneStatus({ status, focused, decision, route, line }) {
-	const card = status.needsYou && decision ? decision({ focused }) : null;
-	const inline = !card && !line && route ? route("inline") : null;
-	const strip = card && !line && route ? route("strip") : null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "tile-status-block",
-		"data-no-drag": true,
+		className: "ml-block",
+		id: "new-many",
+		"data-many": state.many ? "many" : "one",
 		children: [
-			card ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-decision",
-				children: card
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "tile-status",
-				"data-state": status.icon,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-icon",
-						title: status.word,
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: status.icon,
-							size: 16,
-							label: status.word
-						})
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-text",
-						title: status.tip ? status.sentence + "\n\n" + status.tip : status.sentence,
-						children: status.sentence
-					}),
-					inline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tile-status-route",
-						children: inline
-					}) : null
-				]
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "ml-head",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					label: "How many sessions",
+					className: "ml-seg",
+					value: state.choice,
+					onChange: state.choose,
+					options: [{
+						value: "many",
+						label: manyOption(n),
+						id: "new-many-each"
+					}, {
+						value: "one",
+						label: oneOption(state.lines),
+						id: "new-many-one"
+					}]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ml-note",
+					children: state.many ? "each on its own branch, with the choices below" : "one branch; the agent gets every line"
+				})]
 			}),
-			strip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-route-strip",
-				children: strip
-			}) : null,
-			line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "tile-full-line",
-				children: line
-			}) : null
-		]
-	});
-}
-function PaneFullLine({ inst, chip }) {
-	const row = inst.flight || null;
-	const shown = !!row && isShown$1(row);
-	const flights = useFlights(shown).data;
-	const kinds = useFlightKinds(shown).data;
-	if (!row || !shown) return null;
-	const flight = flights?.find((f) => f.id === row.id) || null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressLine, {
-		size: "full",
-		flight,
-		row: flight ? null : row,
-		kinds: kinds || null,
-		chip
-	});
-}
-function PaneStatusBody({ title, status, hidden }) {
-	const cls = "pane-term agent-term tile-body tile-body-" + (status.body || "none") + (hidden ? " hidden" : "");
-	if (status.body === "moving") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: cls,
-		role: "status",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
-			icon: "st-waiting",
-			title: status.sentence
-		})
-	});
-	if (status.body === "asleep") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: cls,
-		role: "status",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
-			icon: "st-waiting",
-			title: "Asleep",
-			line: "Wakes on your next message",
-			action: {
-				label: "Wake it now",
-				variant: "quiet",
-				onClick: () => void wakeSession(title)
-			}
-		})
-	});
-	return null;
-}
-//#endregion
-//#region src/lib/cardWords.ts
-function useCardWordSet() {
-	return (0, import_react.useSyncExternalStore)(subscribeCardWords, cardWordSet, () => "friendly");
-}
-//#endregion
-//#region src/components/dialogs/JobUsageLine.tsx
-function JobUsageLine({ summary, now }) {
-	const line = jobUsageLine(summary);
-	const recent = summary?.recent || [];
-	if (!recent.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "tpl-usage muted",
-		title: "How long a run takes and how much of your usage limits it uses, measured on each run",
-		children: line
-	});
-	const note = sharedNote(summary);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
-		className: "tpl-usage tpl-history",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
-				title: "How long a run takes and how much of your usage limits it uses — open for each run",
-				children: line
+			state.many && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+				className: "ml-rows",
+				"aria-label": "What will start",
+				children: state.tasks.map((t, i) => {
+					const [first, ...rest] = t.split("\n");
+					const more = rest.filter((x) => x.trim()).length;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+						className: "ml-row",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ml-n",
+								children: i + 1
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "ml-name",
+								title: names[i] || "",
+								children: names[i] || ""
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "ml-task",
+								title: t,
+								children: [first, more > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "ml-more",
+									children: [" · and ", more === 1 ? "1 more line" : more + " more lines"]
+								})]
+							})
+						]
+					}, i);
+				})
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: recent.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: jobRunLine(r, now) }, r.id || i)) }),
-			note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "muted tpl-usage-note",
-				children: note
+			(over || wait) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "ml-wait" + (over ? " ml-over" : ""),
+				id: "new-many-wait",
+				role: over ? "alert" : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: over ? "x" : "queue",
+					size: 14
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: over || wait })]
 			})
 		]
 	});
+}
+//#endregion
+//#region src/lib/runStart.ts
+var TICKET_TOKEN = /^(?:[A-Za-z][A-Za-z0-9]{0,15}-\d+|#\d+|[\w.-]+\/[\w.-]+#\d+|https?:\/\/\S+)$/;
+function isTicketToken(tok) {
+	return TICKET_TOKEN.test(tok.trim());
+}
+function localItems(text) {
+	const out = [];
+	const seen = /* @__PURE__ */ new Set();
+	for (const raw of String(text || "").split(/\r?\n/)) {
+		const line = raw.trim();
+		if (!line) continue;
+		const toks = line.split(/[\s,]+/).filter(Boolean);
+		if (toks.length && toks.every(isTicketToken)) for (const t of toks) {
+			const k = t.toLowerCase();
+			if (seen.has(k)) continue;
+			seen.add(k);
+			out.push({
+				kind: "ticket",
+				ref: t
+			});
+		}
+		else out.push({
+			kind: "task",
+			text: line
+		});
+	}
+	return out;
+}
+function itemRows(local, preview, repoLabel, sourceLabel = (k) => k) {
+	if (preview) return preview.items.map((it, i) => {
+		if (it.kind === "ticket") {
+			const ref = String(it.ref || it.id || "");
+			return {
+				key: "t" + i + ":" + ref,
+				kind: "ticket",
+				ref,
+				title: String(it.title || ""),
+				where: it.source ? sourceLabel(it.source) : "",
+				error: it.error ? String(it.error) : "",
+				pending: false,
+				token: ref
+			};
+		}
+		const text = String(it.text || "");
+		return {
+			key: "k" + i + ":" + text,
+			kind: "task",
+			ref: "",
+			title: text,
+			where: String(it.repo || repoLabel),
+			error: it.error ? String(it.error) : "",
+			pending: false,
+			token: text
+		};
+	});
+	return local.map((it, i) => it.kind === "ticket" ? {
+		key: "t" + i + ":" + it.ref,
+		kind: "ticket",
+		ref: it.ref,
+		title: "",
+		where: "",
+		error: "",
+		pending: true,
+		token: it.ref
+	} : {
+		key: "k" + i + ":" + it.text,
+		kind: "task",
+		ref: "",
+		title: it.text,
+		where: repoLabel,
+		error: "",
+		pending: false,
+		token: it.text
+	});
+}
+function removeItem(text, row) {
+	const lines = String(text || "").split(/\r?\n/);
+	const want = row.token.trim();
+	if (row.kind === "task") {
+		const i = lines.findIndex((l) => l.trim() === want);
+		if (i >= 0) lines.splice(i, 1);
+		return lines.join("\n");
+	}
+	const low = want.toLowerCase();
+	for (let i = 0; i < lines.length; i++) {
+		const toks = lines[i].split(/([\s,]+)/);
+		const j = toks.findIndex((t) => t.toLowerCase() === low);
+		if (j < 0) continue;
+		toks.splice(j, 1);
+		const next = toks.join("").replace(/^[\s,]+|[\s,]+$/g, "").replace(/\s*,\s*,\s*/g, ", ").replace(/ {2,}/g, " ");
+		if (next) lines[i] = next;
+		else lines.splice(i, 1);
+		break;
+	}
+	return lines.join("\n");
+}
+function fallbackName(items) {
+	const task = items.find((i) => i.kind === "task");
+	if (task) {
+		const words = task.text.split(/\s+/).slice(0, 4).join(" ");
+		return words.length > 40 ? words.slice(0, 40).trimEnd() : words;
+	}
+	const pre = items.map((i) => i.kind === "ticket" ? i.ref : "").map((r) => (/^([A-Za-z][A-Za-z0-9]*)-\d+$/.exec(r) || [])[1] || "");
+	if (pre.length && pre[0] && pre.every((p) => p.toLowerCase() === pre[0].toLowerCase())) return pre[0].toUpperCase() + " tickets";
+	return "Batch";
+}
+function startTogetherText(tickets) {
+	return tickets.map((t) => {
+		const id = String(t.id ?? "").trim();
+		const slug = String(t.slug || "").trim();
+		if (id && isTicketToken(id)) return id;
+		if (slug && isTicketToken(slug)) return slug;
+		if (t.url) return String(t.url);
+		return slug || id;
+	}).join(" ");
+}
+var SPLIT_MIN = 2;
+var SPLIT_DEFAULT = 3;
+var SPLIT_LIMIT_DEFAULT = 8;
+function clampSplit(n, limit = SPLIT_LIMIT_DEFAULT) {
+	const top = Math.max(SPLIT_MIN, Number.isFinite(limit) ? Math.floor(limit) : SPLIT_LIMIT_DEFAULT);
+	if (!Number.isFinite(n)) return Math.min(SPLIT_DEFAULT, top);
+	return Math.min(top, Math.max(SPLIT_MIN, Math.round(n)));
+}
+var CONCURRENCY_MIN = 1;
+var CONCURRENCY_MAX = 8;
+var CONCURRENCY_DEFAULT = 3;
+function clampConcurrency(n) {
+	if (!Number.isFinite(n)) return CONCURRENCY_DEFAULT;
+	return Math.min(CONCURRENCY_MAX, Math.max(CONCURRENCY_MIN, Math.round(n)));
+}
+function requestItems(preview) {
+	return preview.items.filter((it) => !it.error).map((it) => it.kind === "ticket" ? {
+		kind: "ticket",
+		source: String(it.source || ""),
+		id: String(it.id || it.ref || "")
+	} : {
+		kind: "task",
+		text: String(it.text || "")
+	});
+}
+function oneForAllLane(lane) {
+	return lane === "leave" ? "commit" : lane;
+}
+function runBody(o) {
+	const together = o.split || o.grouping === "together";
+	const lane = together ? oneForAllLane(o.lane) : o.lane;
+	const split = o.split ? {
+		split_optional: true,
+		max_pieces: clampSplit(o.maxPieces ?? SPLIT_DEFAULT),
+		...o.initRepo ? { init_repo: true } : {}
+	} : {};
+	return {
+		name: o.name.trim(),
+		items: o.items,
+		policy: {
+			lane,
+			ask_first: !together && lane !== "leave" && o.askFirst,
+			grouping: o.split ? "together" : o.grouping,
+			release: "ask"
+		},
+		concurrency: clampConcurrency(o.concurrency),
+		program: o.program.trim(),
+		repo_path: o.repoPath.trim(),
+		split: o.split,
+		...split
+	};
+}
+function defaultLaneFor(batch, setting, route) {
+	return batch ? laneDefault(setting) : laneOfRoute(route) || "leave";
+}
+function startLabel(n) {
+	if (n >= 2) return `Start ${n} sessions`;
+	return "Create session";
+}
+function summarySentence(o) {
+	const asks = !(o.split || o.n >= 2 && o.grouping === "together") && o.lane !== "leave" && o.askFirst ? " Before the first commit it stops and asks you first, in the bell." : "";
+	if (o.split) return {
+		lead: `One session in a new worktree. Its agent reads the code and decides: not worth splitting, it does the task itself; worth it, it proposes up to ${clampSplit(o.maxPieces ?? SPLIT_DEFAULT)} workers with separate paths — you approve the split in its Team run tab, then MindFlock starts the workers, fences each to its paths and merges them back.`,
+		tail: (o.lane === "pr" ? "Either way it then opens one PR — after you say go." : o.lane === "merge" ? "Either way it then opens one PR and merges it once checks pass — after you say go." : o.lane === "push" ? "Either way the branch is then pushed — after you say go." : "Either way it is committed on its branch and waits for you; nothing is pushed.") + asks
+	};
+	if (o.n >= 2) {
+		const c = clampConcurrency(o.concurrency);
+		const count = c >= o.n ? `${o.n} sessions, all at once.` : `${o.n} sessions, ${c} at a time.`;
+		if (o.grouping === "together") {
+			const [l, t] = {
+				leave: [" Each one is committed as it finishes and merged into one shared branch.", "Nothing is pushed."],
+				commit: [" Each one is committed as it finishes and merged into one shared branch.", "Nothing is pushed."],
+				push: [" Each one is committed as it finishes and merged into one shared branch, which is pushed once all are in.", "No PR is opened."],
+				pr: [" Each one is committed as it finishes and merged into one shared branch; when all are in and the tests pass, MindFlock opens one PR.", "It asks you before it opens it."],
+				merge: [" Each one is committed as it finishes and merged into one shared branch; when all are in and the tests pass, MindFlock opens one PR and merges it once checks pass.", "It asks you before it opens it."]
+			}[o.lane];
+			return {
+				lead: count + l,
+				tail: t + asks
+			};
+		}
+		const [l, t] = {
+			leave: [" Each one stops when its agent does — nothing is committed.", "You'll see each in the rail."],
+			commit: [" Each one is committed with a message written from its diff once its agent stops and your hooks pass.", "Nothing is pushed."],
+			push: [" Each one is committed with a message written from its diff and pushed once its agent stops and your hooks pass.", "No PRs are opened."],
+			pr: [" Each one is committed with a message written from its diff, pushed and opened as its own PR once its agent stops and your hooks pass.", "Nothing merges; each PR shows on its row."],
+			merge: [" Each one is committed with a message written from its diff, pushed, opened as its own PR and merged once its checks pass.", "Each PR shows on its row."]
+		}[o.lane];
+		return {
+			lead: count + l,
+			tail: t + asks
+		};
+	}
+	if (o.lane === "leave") return null;
+	const [l, t] = {
+		commit: ["When its agent stops and your hooks pass, MindFlock commits it with a message written from its diff.", "Nothing is pushed."],
+		push: ["When its agent stops and your hooks pass, MindFlock commits it with a message written from its diff and pushes it.", "No PR is opened."],
+		pr: ["When its agent stops and your hooks pass, MindFlock commits it with a message written from its diff, pushes it and opens a PR.", "Nothing merges."],
+		merge: ["When its agent stops and your hooks pass, MindFlock commits it, pushes it, opens a PR and merges it once checks pass.", ""]
+	}[o.lane];
+	return {
+		lead: l,
+		tail: (t + asks).trim()
+	};
+}
+var BROWSE_VALUE = "\0browse";
+function runRepoOptions(repoPath, suggestions, leaf = (p) => pathLeaf(p) || p) {
+	const out = [];
+	if (!suggestions.some((s) => s.path === repoPath)) out.push({
+		value: repoPath,
+		label: leaf(repoPath) || repoPath || "—"
+	});
+	for (const s of suggestions) out.push({
+		value: s.path,
+		label: s.name || leaf(s.path)
+	});
+	out.push({
+		value: BROWSE_VALUE,
+		label: "Browse…"
+	});
+	return out;
 }
 //#endregion
 //#region src/components/dialogs/newSession.ts
@@ -136853,216 +138192,364 @@ function openingMode(o) {
 	return "fresh";
 }
 //#endregion
-//#region src/components/dialogs/newSession/AgentAccount.tsx
-var MORE_AGENTS = "\0more-agents";
-function accountSetter(ctx) {
-	const { authProfiles, program, profileModels, canonAgent, setAgent, setProfileId, setProfileModel, setProfileModels } = ctx;
-	const setAccount = (id, agentNow) => {
-		setProfileId(id);
-		setProfileModel("");
-		const prof = (authProfiles?.profiles || []).find((p) => p.id === id);
-		if (!prof) return;
-		const supported = prof.supported_agents || [];
-		const hasEnv = !!prof.env && Object.keys(prof.env).length > 0;
-		if (supported.length && !hasEnv && !supported.includes(canonAgent(agentNow || program))) {
-			const preferred = prof.provider && supported.includes(prof.provider) ? prof.provider : supported[0];
-			setAgent(preferred);
+//#region src/components/dialogs/newSession/startWords.ts
+var NEW_TITLE = "New session";
+var NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
+var SEND_TITLE = "Send to a session";
+var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
+var BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
+var ROUTE_SAYS = "The steps after the agent is done: tests, a review, a PR";
+function routeName(id, plans) {
+	const r = String(id || "").trim();
+	if (!r || r === JUST_THE_AGENT$1) return JUST_THE_AGENT_LABEL;
+	return (plans ?? []).find((p) => p.id === r)?.name || r;
+}
+function defaultRouteFor(configured, plans) {
+	const r = String(configured || "").trim();
+	if (!r || r === JUST_THE_AGENT$1) return JUST_THE_AGENT$1;
+	if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT$1;
+	return r;
+}
+function routeWhose(defaultId, plans, project = "") {
+	if (project) return routeName(defaultId || JUST_THE_AGENT$1, plans) + " is " + project + "'s default";
+	if (!defaultId || defaultId === JUST_THE_AGENT$1) return "Just the agent: no default route set";
+	return routeName(defaultId, plans) + " is your default for new sessions";
+}
+var OUT_WORDS = {
+	push: "push the branch",
+	pr: "open a PR",
+	merge: "open a PR and merge it"
+};
+var OUT_RANK = [
+	"push",
+	"pr",
+	"merge"
+];
+function waitsForYou(s) {
+	const cfg = s.config || {};
+	if (s.halt) return true;
+	if (s.kind === "you") return true;
+	if (s.kind === "verify") return String(cfg.who || "both") !== "agent";
+	return s.kind === "ship" && cfg.ask_first === true;
+}
+function startNote(id, plans, o = {}) {
+	const r = String(id || "").trim();
+	if (!r || r === JUST_THE_AGENT$1) return "";
+	const plan = (plans ?? []).find((p) => p.id === r);
+	if (!plan) return "";
+	if (plan.lane && o.askFirst) return "";
+	const steps = plan.steps || [];
+	let most = -1;
+	if (!steps.length && plan.lane) most = OUT_RANK.indexOf(plan.lane);
+	for (const s of steps) {
+		if (waitsForYou(s)) break;
+		if (s.kind !== "ship") continue;
+		most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push")));
+	}
+	return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
+}
+function newRouteWhy(id, plans, o) {
+	const lane = (plans ?? []).find((p) => p.id === id)?.lane;
+	if (!lane) return "";
+	if (o.general) return "Needs a project: a General session has no branch to ship";
+	if (!o.git) return "Needs git, and git isn't installed here";
+	if ((lane === "pr" || lane === "merge") && !o.prOk) return o.prWhy || "Needs GitHub: connect it in Settings › Connections";
+	return "";
+}
+function startRefusal(body, fallback, route) {
+	const b = body && typeof body === "object" ? body : {};
+	const err = typeof b.error === "string" && b.error.trim() ? b.error.trim() : fallback;
+	switch (b.code) {
+		case "unknown_plan": return `The route ${route} no longer exists. Pick another route, or Just the agent.`;
+		case "unknown_step": return `${route} has no stop to start at by that name. Pick the route again.`;
+		case "needs_project": return `${route} ships a branch, and a General session has none. Pick a project folder, or Just the agent.`;
+		case "preflight": {
+			const words = (Array.isArray(b.problems) ? b.problems : []).map((p) => p && typeof p === "object" ? String(p.detail || "") : "").filter(Boolean);
+			return `${route} can't start here: ${(words.length ? words.join("; ") : err).replace(/\.$/, "")}. Nothing was started.`;
 		}
-		if (prof.kind === "openrouter" && !profileModels[id]) (async () => {
-			try {
-				const r = await api("/api/settings/test/openrouter", { json: { profile_id: id } });
-				if (r?.ok && r.models?.length) setProfileModels((m) => ({
-					...m,
-					[id]: r.models || []
-				}));
-			} catch {}
-		})();
+		case "bad_plan": return `That route can't be started from here (${err}). Nothing was started.`;
+		case "bad_from": return `The server didn't accept this start (${err}). Nothing was started.`;
+		default: return err;
+	}
+}
+function accountWords(a) {
+	if (!a || !(a.label || a.profile_id)) return "";
+	const on = a.label || a.profile_id;
+	const from = a.from ? a.from : "your default account";
+	const why = a.why === "limit" ? `${from} is at its limit` : a.why === "early" ? `${from} is past 90% of its 5-hour window` : a.why === "kept" ? `${from} is kept for sessions you start` : "";
+	return `Started on ${on}` + (why ? `: ${why}` : "");
+}
+function routeFailedWords(title, route, error) {
+	const e = String(error || "").trim().replace(/\.$/, "");
+	return `${title || "The session"} started on Just the agent: ${route} didn't start${e ? ` (${e})` : ""}.`;
+}
+function matchHint(match, text) {
+	if (!match || match.confidence !== "high" || match.how === "name") return null;
+	if (/^\s*@/.test(text)) return null;
+	return match;
+}
+function sendInsteadText(title, text) {
+	return `@${title} ${text.replace(/^\s+/, "")}`;
+}
+function addressed(match, text, liveTitles) {
+	const m = /^\s*@([^\s,]+)/.exec(text);
+	if (!m) return null;
+	if (match && match.how === "name" && match.title) return match.title;
+	return liveTitles.includes(m[1]) ? m[1] : null;
+}
+function unknownName(text, liveTitles) {
+	const m = /^\s*@([^\s,]+)/.exec(text);
+	if (!m || liveTitles.includes(m[1])) return "";
+	return `No session is called @${m[1]}. Nothing will be sent until the name matches.`;
+}
+function addressedBody(text) {
+	return text.replace(/^\s*@[^\s,]+[\s,]*/, "").trim();
+}
+//#endregion
+//#region src/lib/newSessionSubmit.ts
+var ShortHere = class extends Error {
+	there;
+	constructor(there) {
+		super("Memory: tight here");
+		this.there = there;
+	}
+};
+function newSessionSubmit(ctx) {
+	const { title, repoPath, general = false, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, autoRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
+	const startRun = async () => {
+		const fail = splitOn ? setError : setPlanError;
+		setPlanError("");
+		setError("");
+		if (splitOn && !prompt.trim()) {
+			setPromptOpen(true);
+			fail("Splitting into workers needs a task — write it in the Task below, or untick “Let it split”.");
+			return;
+		}
+		const r = await draft.start({
+			split: splitOn,
+			maxPieces: clampSplit(maxPieces, splitLimit),
+			name: title.trim(),
+			initRepo
+		});
+		if (!r.ok) {
+			if (r.error) fail(r.error);
+			return;
+		}
+		const n = Array.isArray(r.body.items) ? r.body.items.length : 0;
+		const name = String(r.body.name || "");
+		closeDialog();
+		refreshInstances();
+		if (splitOn) toast(`Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Team run tab`, { duration: 6e3 });
+		else if (n >= 2) {
+			const c = Math.min(n, draft.concurrency);
+			toast(`Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · route ${ROUTE_LABEL[draft.lane]}`, { duration: 6e3 });
+		} else toast("Starting it — the session appears in the rail", { duration: 4e3 });
 	};
-	return setAccount;
-}
-function AgentFields({ scope = "new", defaultLabel, program, providers, installed = null, setAgent, device, authProfiles, profileId, pendingProfile, setAccount, closeDialog, foldMissing = false }) {
-	const [showAll, setShowAll] = (0, import_react.useState)(false);
-	const hidden = (p) => foldMissing && !showAll && !!installed && installed[p.name] === false && p.name !== program;
-	const shown = providers.filter((p) => !hidden(p));
-	const folded = providers.length - shown.length;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "nf-agent",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "nf-agent-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-				htmlFor: scope + "-program",
-				children: "Agent"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: scope + "-agent-manage",
-				className: "linklike",
-				title: "Install, sign in and pick your default agent in Settings → Agents",
-				onClick: () => {
-					closeDialog();
-					openSettings("coding");
-				},
-				children: "Manage"
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-			id: scope + "-program",
-			title: defaultLabel ? "The agent each session from this template runs" : "The agent this session runs",
-			value: program,
-			onChange: (e) => {
-				if (e.target.value === MORE_AGENTS) {
-					setShowAll(true);
-					return;
+	const failCreate = (msg) => {
+		setError(msg);
+		toast(msg, { duration: 9e3 });
+	};
+	const buildBody = (p) => {
+		const body = {
+			title: p.title.trim(),
+			program: program.trim(),
+			repo_path: p.general ? "" : p.repoPath.trim()
+		};
+		if (p.general) body.general = true;
+		const promptVal = p.prompt.trim();
+		if (promptVal) body.prompt = promptVal;
+		if (planFirst && planOk) body.plan_first = true;
+		body.launch_args = tokenize(launchArgs);
+		if (profileId) body.profile_id = profileId;
+		if (profileModel.trim()) body.profile_model = profileModel.trim();
+		if (p.general) {} else if (p.provisioned) {
+			body.provisioned = true;
+			body.workspace_strategy = strategy;
+			if (body.repo_path) body.init_repo = p.initRepo;
+		} else {
+			body.init_repo = p.initRepo;
+			body.in_place = p.inPlace;
+			const base = (p.baseBranch || "").trim();
+			if (base && !p.inPlace) Object.assign(body, baseBranchFields(base, !!p.baseBranchRemote, !!p.continueBranch));
+		}
+		return body;
+	};
+	const postCreate = async (body) => {
+		const { askFirst, route, routeName } = laneAtPress.current;
+		body.plan = route || "none";
+		body.from = "new";
+		setError("Creating…");
+		const target = deviceRef.current;
+		if (!target && autoRef?.current) body.place = "auto";
+		const guess = startPendingCreate(pendingTitleFor(body), target);
+		closeDialog();
+		try {
+			const anywayNow = !target && !!ctx.startAnywayRef?.current;
+			if (ctx.startAnywayRef) ctx.startAnywayRef.current = false;
+			const made = await withMemoryConfirm("a new agent", async (anyway) => {
+				try {
+					return await deviceApi(target)("/api/instances", { json: anyway || anywayNow ? {
+						...body,
+						start_anyway: true
+					} : body });
+				} catch (e) {
+					const there = !target && !anyway ? memoryConfirmOf(e)?.elsewhere : void 0;
+					if (there && ctx.onShort?.(there)) throw new ShortHere(there);
+					throw e;
 				}
-				setAgent(e.target.value);
-			},
-			children: [
-				defaultLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: defaultLabel
-				}),
-				!providers.some((p) => p.name === program) && program && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: program,
-					children: program
-				}),
-				shown.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-					value: p.name,
-					children: [p.name, installed && installed[p.name] === false ? " (not installed)" : ""]
-				}, p.name)),
-				folded > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-					value: MORE_AGENTS,
-					children: [
-						"More agents… (",
-						folded,
-						" not installed)"
-					]
-				})
-			]
-		})]
-	}), !device && setAccount && (authProfiles?.profiles || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "nf-agent",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "nf-agent-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-				htmlFor: "new-account",
-				children: "Account"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: "new-account-manage",
-				className: "linklike",
-				title: "Manage accounts in Settings",
-				onClick: () => {
-					closeDialog();
-					openSettings("accounts");
-				},
-				children: "Manage"
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-			id: "new-account",
-			title: "Which identity this session's CLI runs as",
-			value: profileId,
-			onChange: (e) => {
-				if (pendingProfile) pendingProfile.current = null;
-				setAccount(e.target.value);
-			},
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: authProfiles?.default_profile ? `App default (${authProfiles.default_profile})` : "App default (CLI's own login)"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "default",
-					children: "CLI's own login"
-				}),
-				(authProfiles?.profiles || []).map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: p.id,
-					children: p.label || p.id
-				}, p.id))
-			]
-		})]
-	})] });
-}
-function ModelRow$1({ selectedProfile, profileId, profileModel, setProfileModel, profileModels, program, canonAgent, agentModels = [], accountPin = "" }) {
-	const routeWarning = (() => {
-		if (!selectedProfile) return "";
-		const supported = selectedProfile.supported_agents || [];
-		if (!!selectedProfile.env && Object.keys(selectedProfile.env).length > 0 || !supported.length) return "";
-		if (supported.includes(canonAgent(program))) return "";
-		return `“${selectedProfile.label || selectedProfile.id}” has no route for ${program || "this agent"} — the session would run on the CLI's own login. It works with: ${supported.join(", ")}.`;
-	})();
-	const keyAccount = !!selectedProfile && selectedProfile.kind !== "account";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		!keyAccount && agentModels.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "nf-quick",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "nf-agent",
-				style: { flex: 1 },
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "nf-agent-head",
-					children: "Model"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-					id: "new-model",
-					title: "The model this session starts on. Default sends nothing: the agent uses whatever it normally uses.",
-					value: profileModel,
-					onChange: (e) => setProfileModel(e.target.value),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: accountPin ? `Default (${accountPin})` : "Default (agent's own)"
-						}),
-						profileModel && !agentModels.includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-							value: profileModel,
-							children: [profileModel, " (custom)"]
-						}),
-						agentModels.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: m,
-							children: modelLabel$1(m)
-						}, m))
-					]
-				})]
-			})
-		}),
-		keyAccount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "nf-quick",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "nf-agent",
-				style: { flex: 1 },
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "nf-agent-head",
-					children: "Model"
-				}), (profileModels[profileId] || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-					id: "new-account-model",
-					title: "Model this session runs on (through the selected account)",
-					value: profileModel,
-					onChange: (e) => setProfileModel(e.target.value),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: selectedProfile.model ? `Account default (${selectedProfile.model})` : "Account default"
-						}),
-						profileModel && !(profileModels[profileId] || []).includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-							value: profileModel,
-							children: [profileModel, " (custom)"]
-						}),
-						(profileModels[profileId] || []).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: m,
-							children: m
-						}, m))
-					]
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					id: "new-account-model",
-					type: "text",
-					autoComplete: "off",
-					placeholder: selectedProfile.model ? `Account default (${selectedProfile.model})` : "anthropic/claude-sonnet-4.5",
-					value: profileModel,
-					onChange: (e) => setProfileModel(e.target.value)
-				})]
-			})
-		}),
-		routeWarning && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "nf-git-nudge",
-			children: routeWarning
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", { id: "provider-list" })
-	] });
+			});
+			const inst = {
+				...made,
+				title: deviceTitle$1(target, made.title)
+			};
+			const placed = placedToast(made.placement);
+			if (placed) toast(placed);
+			if (made.route?.error) toast(routeFailedWords(inst.title, routeName, made.route.error), {
+				error: true,
+				duration: 9e3
+			});
+			const moved = accountWords(made.account);
+			if (moved) toast(moved, { duration: 6e3 });
+			if (guess) landPendingSession(guess, inst);
+			planFolderDo({ t: "created" });
+			if (!target && !body.general) rememberNewSessionChoice(String(body.repo_path || ""), {
+				template: activeTemplate,
+				program: String(body.program || ""),
+				profile_id: String(body.profile_id || "")
+			});
+			if (!target) claimTry(inst.title, body);
+			clearStaleAlias(inst.title);
+			await refreshInstances();
+			if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
+			else selectSession(inst.title);
+			const lane = laneOfRoute(route);
+			if (askFirst && lane && lane !== "leave" && !body.general && !made.route?.error) setLaneWhenReady(inst.title, lane, true);
+			return true;
+		} catch (err) {
+			if (guess) failPendingSession(guess);
+			if (err instanceof ShortHere) {
+				setError("");
+				const ui = useUi.getState();
+				if (ui.openDialog !== "new-session") {
+					failedReopen.current = true;
+					setPage(1);
+					ui.openDialogFor("new-session");
+				}
+				return false;
+			}
+			failCreate(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : err.message);
+			const ui = useUi.getState();
+			if (ui.openDialog !== "new-session") {
+				failedReopen.current = true;
+				setPage(2);
+				ui.openDialogFor("new-session");
+			}
+			return false;
+		}
+	};
+	const postMany = async (body, many) => {
+		const { route, routeName } = laneAtPress.current;
+		delete body.title;
+		delete body.prompt;
+		body.plan = route || "none";
+		body.from = "new";
+		const target = deviceRef.current;
+		if (!target && autoRef?.current) body.place = "auto";
+		const account = batchProfile(String(body.profile_id || ""), ctx.roomProfileId || "");
+		if (account && !target) body.profile_id = account;
+		setError("");
+		try {
+			const made = await withMemoryConfirm(many.tasks.length + " new agents", (anyway) => deviceApi(target)("/api/instances/batch", { json: {
+				...body,
+				tasks: many.tasks,
+				request_id: many.requestId,
+				...anyway ? { start_anyway: true } : {}
+			} }));
+			closeDialog();
+			const titles = (made.titles || []).map((t) => deviceTitle$1(target, t));
+			const said = startedWords(titles, made.waiting || 0);
+			toast(said, {
+				duration: 8e3,
+				title: said
+			});
+			for (const f of made.failed || []) toast("Couldn't start “" + f.task.split("\n")[0] + "”: " + f.error, {
+				error: true,
+				duration: 9e3
+			});
+			await refreshInstances();
+			if (titles[0]) selectSession(titles[0]);
+			return true;
+		} catch (err) {
+			setError(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : err.message);
+			return false;
+		}
+	};
+	const submit = async (over = {}) => {
+		if (runMode) {
+			if (splitOn && isNameQuery(repoPath)) {
+				setError(`“${repoPath.trim()}” is a name to look up, not a folder — pick one of the matches, or type a full path.`);
+				return false;
+			}
+			startRun();
+			return true;
+		}
+		const held = submitHoldReason(submitArmAt.current, Date.now());
+		if (held) {
+			setError(held);
+			return false;
+		}
+		if (general) {
+			const body = buildBody({
+				title,
+				repoPath: "",
+				prompt: over.prompt ?? prompt,
+				inPlace: false,
+				initRepo: false,
+				provisioned: false,
+				general: true
+			});
+			await (over.many ? postMany(body, over.many) : postCreate(body));
+			return true;
+		}
+		if (newFolderBlocked) {
+			failCreate(newFolderBlocked);
+			return false;
+		}
+		if (provisionBlocked) {
+			failCreate(provisionBlocked);
+			return false;
+		}
+		if (isNameQuery(repoPath)) {
+			failCreate(`“${repoPath.trim()}” is a name to look up, not a folder — pick one of the matches, or type ${fullPathHint()} (Browse… fills one in).`);
+			return false;
+		}
+		const body = buildBody({
+			title,
+			repoPath,
+			prompt: over.prompt ?? prompt,
+			inPlace: inPlace && !laneNeedsWorktree,
+			initRepo,
+			provisioned: provision,
+			baseBranch,
+			baseBranchRemote: baseIsRemote,
+			continueBranch: !!baseBranch && continueOn === baseBranch
+		});
+		if (over.many) {
+			if (body.in_place) body.in_place = false;
+			return postMany(body, over.many);
+		}
+		await postCreate(body);
+		return true;
+	};
+	return {
+		failCreate,
+		buildBody,
+		postCreate,
+		postMany,
+		startRun,
+		submit
+	};
 }
 //#endregion
 //#region src/lib/folderPicker.ts
@@ -137591,6 +139078,2393 @@ function PathField({ value, onChange, onPicked, device = "", pickerTitle, browse
 				]
 			}),
 			comp.aids
+		]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/TemplatesStrip.tsx
+var LANES = [
+	"leave",
+	"commit",
+	"push",
+	"pr",
+	"merge"
+];
+function templateFiller(ctx) {
+	const { setAgent, folderDo, setPrompt, setProvision, setStrategy, setInPlace, setInitRepo, setActiveTemplate, setAdvancedOpen, setLane, setAskFirst } = ctx;
+	const fillFromTemplate = (t, opts = {}) => {
+		if (t.program) setAgent(t.program);
+		if (t.repo_path) folderDo({
+			t: "user-set",
+			path: t.repo_path
+		});
+		if (t.prompt) setPrompt(t.prompt);
+		setProvision(!!t.provisioned);
+		if (t.workspace_strategy) setStrategy(t.workspace_strategy);
+		setInPlace(!!t.in_place && !t.provisioned);
+		setInitRepo(!!t.init_repo);
+		const ft = t.autopilot;
+		setLane(ft && LANES.includes(ft) ? ft : "leave");
+		setAskFirst(false);
+		setActiveTemplate(t.name);
+		if (opts.quiet) return;
+		setAdvancedOpen(!!(t.provisioned || t.init_repo || ft));
+	};
+	return fillFromTemplate;
+}
+function chipScheduleText(t, line = templateScheduleLine(t)) {
+	if (!hasSchedule(t)) return "";
+	if (t.schedule?.paused || runInfoFor(t.name).paused) return "paused";
+	const hm = /\b\d\d:\d\d\b/.exec(line || "") || /\b\d\d:\d\d\b/.exec(t.schedule?.at || "");
+	return hm ? hm[0] : "on";
+}
+function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, landing }) {
+	if (!templates.length) return null;
+	const acts = !!(onRun || onSchedule);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-templates",
+		className: "new-templates" + (landing ? " nt-landing" : ""),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nt-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				title: "Your templates — one list on every computer",
+				children: [
+					"Templates",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							"— ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							}),
+							" runs one now · ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}),
+							" schedules it · its name fills the form"
+						] }) : "— click one to fill the form"
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "new-templates-manage",
+				className: "linklike",
+				title: "Run, schedule, edit and delete templates in Schedule — you come back here on Close",
+				onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
+					fromNew: true,
+					schedule: null
+				})),
+				children: "Open Schedule…"
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "new-templates-list",
+			className: "nt-list",
+			children: templates.map((t) => {
+				const problem = runProblem(t);
+				const line = templateScheduleLine(t);
+				const sched = chipScheduleText(t, line);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "nt-tpl" + (acts ? " nt-tpl-acts" : ""),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "nt-chip" + (activeTemplate === t.name ? " active" : ""),
+							"data-name": t.name,
+							"aria-pressed": activeTemplate === t.name,
+							title: "Fill the form from “" + t.name + "”" + (t.prompt ? ": " + t.prompt : ""),
+							onClick: () => onPick(t),
+							children: t.name
+						}),
+						onRun && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "nt-act nt-run",
+							"aria-label": "Run “" + t.name + "” now",
+							title: problem ? problem + " (Open Schedule… → Edit)" : "Run now — starts a new session from “" + t.name + "”",
+							disabled: !!problem,
+							onClick: () => onRun(t),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							})
+						}),
+						onSchedule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "nt-act nt-sched" + (sched ? " on" : ""),
+							"aria-label": sched ? "Change the schedule of “" + t.name + "”: " + line : "Schedule “" + t.name + "”",
+							title: sched ? line + " — change or stop it" : "Schedule… — start it by itself every day, weekdays, once or on a cron",
+							onClick: () => onSchedule(t),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}), sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "nt-sched-at",
+								children: [" ", sched]
+							})]
+						})
+					]
+				}, t.name);
+			})
+		})]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/WorkspaceFold.tsx
+function useBaseBranches({ open, page, repoPath, dapi, setBaseBranch, setBranches }) {
+	(0, import_react.useEffect)(() => {
+		if (!open || page !== 2) return;
+		const path = repoPath.trim();
+		setBaseBranch("");
+		if (!path || !looksLikePath(path)) {
+			setBranches(null);
+			return;
+		}
+		let live = true;
+		const h = window.setTimeout(async () => {
+			try {
+				const b = await dapi("/api/repos/branches?path=" + encodeURIComponent(path));
+				if (live) setBranches(b);
+			} catch {
+				if (live) setBranches({
+					path,
+					is_git: false,
+					current: "",
+					default: "",
+					branches: []
+				});
+			}
+		}, CHECK_DEBOUNCE_MS);
+		return () => {
+			live = false;
+			window.clearTimeout(h);
+		};
+	}, [
+		open,
+		page,
+		repoPath,
+		dapi
+	]);
+}
+function ModeText({ title, desc }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "nf-opt-text",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "nf-opt-title",
+			children: title
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "nf-opt-desc",
+			children: desc
+		})]
+	});
+}
+function nameClashText(title) {
+	return "A session called “" + title + "” already exists — give this one another name under More options, or clear it to name it from the task.";
+}
+var WORKTREE_HINT = "Its own branch, so several sessions can run at once";
+function WorktreeText() {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
+		title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Separate worktree ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "nf-rec",
+			children: "recommended"
+		})] }),
+		desc: WORKTREE_HINT
+	});
+}
+function StackedCheck({ id, rowId, checked, onChange, title, desc }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		id: rowId,
+		className: "check nf-opt nf-opt-check",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			type: "checkbox",
+			id,
+			checked,
+			onChange: (e) => onChange(e.target.checked)
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
+			title,
+			desc
+		})]
+	});
+}
+function ProvisionCheck({ id, rowId, checked, onChange, stacked }) {
+	if (stacked) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StackedCheck, {
+		id,
+		rowId,
+		checked,
+		onChange,
+		title: "Provision the worktree",
+		desc: "Also runs the repo's setup and warms test caches"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		id: rowId,
+		className: "check",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				id,
+				checked,
+				onChange: (e) => onChange(e.target.checked)
+			}),
+			"Provision the worktree",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				children: "— also run the repo's setup and warm test caches"
+			})
+		]
+	});
+}
+function StrategyPicker({ id, value, onChange }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Workspace strategy", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+		id,
+		value,
+		onChange: (e) => onChange(e.target.value),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+			value: "worktree",
+			children: "shared base clone (worktree) — fast, default"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+			value: "clone",
+			children: "full clone — standalone"
+		})]
+	})] });
+}
+function InitRepoCheck({ id, checked, onChange, stacked }) {
+	if (stacked) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StackedCheck, {
+		id,
+		checked,
+		onChange,
+		title: "Create a git repo in this folder",
+		desc: "git init + first commit — turns on diff, commit and PR"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "check",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				id,
+				checked,
+				onChange: (e) => onChange(e.target.checked)
+			}),
+			"Create a git repo in this folder",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "muted",
+				children: "(git init + first commit — turns on diff, commit and PR)"
+			})
+		]
+	});
+}
+var IN_PLACE_HINT = "Edits your checkout as it is, on its current branch";
+function BranchLine({ parts, muted }) {
+	const full = parts.join("") + (muted ? " · " + muted : "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "nf-opt-sub nf-branch-line",
+		id: "new-branch-preview",
+		title: full,
+		children: [parts.map((t, i) => !t ? null : i % 2 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: t }, i) : t), muted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "muted",
+			children: [" · ", muted]
+		}) : null]
+	});
+}
+function PlainWorksIn({ initRepo, setInitRepo, setInPlace, laneNeedsWorktree, draft }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-works-in",
+		className: "rt-row rt-row-top nf-works-in",
+		"data-caps": "git",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rt-label",
+			id: "new-mode-label",
+			children: "Works in"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rt-ctl nf-mode",
+			role: "radiogroup",
+			"aria-labelledby": "new-mode-label",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check nf-opt",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "radio",
+					name: "new-workspace-mode",
+					id: "new-git-first",
+					checked: initRepo,
+					onChange: () => {
+						setInitRepo(true);
+						setInPlace(false);
+					}
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
+					title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Make it a git repo first ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "nf-rec",
+						children: "recommended"
+					})] }),
+					desc: "Turns on diff, commit and PR — git init and a first commit here"
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "check nf-opt",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					type: "radio",
+					name: "new-workspace-mode",
+					id: "new-in-place",
+					checked: !initRepo,
+					onChange: () => {
+						setInitRepo(false);
+						setInPlace(true);
+						if (laneNeedsWorktree) draft.setLane("leave");
+					}
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
+					title: "Just run in the folder",
+					desc: laneNeedsWorktree ? "Sets the route to Just the agent — there is no repo to commit to" : "The agent edits the files as they are; no diff, commit or PR"
+				})]
+			})]
+		})]
+	});
+}
+function WorksIn({ inPlace, setInPlace, setProvision, provisionOn, laneNeedsWorktree, draft, splitOn, setSplit, worktreeClamped, isGit, name, prefix, baseLabel, continueBranch, sharers, others, plainFolder, initRepo, setInitRepo }) {
+	if (plainFolder && setInitRepo) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainWorksIn, {
+		initRepo: !!initRepo,
+		setInitRepo,
+		setInPlace,
+		laneNeedsWorktree,
+		draft
+	});
+	const worktree = !inPlace || laneNeedsWorktree || provisionOn;
+	const warn = sharedCheckoutWarning(sharers);
+	const othersLine = warn && !worktree ? "" : otherSessionsLine(others, worktree);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorksInGroup, {
+		scope: "new",
+		worktree,
+		onWorktree: () => setInPlace(false),
+		onInPlace: () => {
+			if (laneNeedsWorktree) draft.setLane("leave");
+			setSplit(false);
+			setInPlace(true);
+			setProvision(false);
+		},
+		inPlaceDesc: splitOn ? "Turns “Let it split into workers” off — a split works in its own worktree" : laneNeedsWorktree ? "Sets the route to Just the agent (a route that ships commits for this session, so it needs its own worktree)" : IN_PLACE_HINT,
+		underWorktree: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			worktree && isGit && !worktreeClamped && (name || continueBranch) && (continueBranch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchLine, {
+				parts: [
+					"Works on ",
+					continueBranch,
+					" itself"
+				],
+				muted: "shared with whoever pushed it"
+			}) : name && name.from === "none" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchLine, { parts: [
+				"New branch ",
+				prefix + "…",
+				" from your task" + (baseLabel ? " · cut from " : ""),
+				baseLabel
+			] }) : name ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchLine, {
+				parts: [
+					"New branch ",
+					name.branch,
+					baseLabel ? " · cut from " : "",
+					baseLabel
+				],
+				muted: name.renumbered ? "“" + name.renumbered + "” is taken, so this one is numbered" : ""
+			}) : null),
+			name?.clash && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "nf-opt-sub nf-git-nudge",
+				id: "new-name-clash",
+				role: "status",
+				children: nameClashText(name.title)
+			}),
+			othersLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "nf-opt-sub nf-branch-line nf-others",
+				id: "new-others",
+				role: "status",
+				children: othersLine
+			}),
+			worktree && worktreeClamped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "nf-opt-sub nf-git-nudge",
+				children: worktreeClamped
+			})
+		] }),
+		underInPlace: warn && !worktree ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "nf-opt-sub nf-git-nudge nf-share-warn",
+			id: "new-share-warn",
+			role: "status",
+			children: warn
+		}) : null
+	});
+}
+function WorksInGroup({ scope, worktree, onWorktree, onInPlace, inPlaceDesc, underWorktree, underInPlace, after }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: scope + "-works-in",
+		className: "rt-row rt-row-top nf-works-in",
+		"data-caps": "git",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "rt-label",
+			id: scope + "-mode-label",
+			children: "Works in"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rt-ctl nf-mode",
+			role: "radiogroup",
+			"aria-labelledby": scope + "-mode-label",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "check nf-opt",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "radio",
+						name: scope + "-workspace-mode",
+						id: scope + "-worktree",
+						checked: worktree,
+						onChange: onWorktree
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeText, {})]
+				}),
+				underWorktree,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "check nf-opt",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "radio",
+						name: scope + "-workspace-mode",
+						id: scope + "-in-place",
+						checked: !worktree,
+						onChange: onInPlace
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
+						title: "This folder directly",
+						desc: inPlaceDesc
+					})]
+				}),
+				underInPlace,
+				after
+			]
+		})]
+	});
+}
+function GitOptions({ provision, setProvision, setInPlace, provisionOn, offerProvision, provisionBlocked, armInitRepo, strategy, setStrategy, worktreeMode, branches, baseBranch, setBaseBranch, canContinue, continueOn, setContinueOn, initRepo, setInitRepo, isGit, plainFolder = false }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nf-git-opts",
+		"data-caps": "git",
+		children: [
+			offerProvision && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProvisionCheck, {
+				id: "new-provision",
+				rowId: "new-provision-row",
+				checked: provisionOn,
+				onChange: (on) => {
+					setProvision(on);
+					if (on) setInPlace(false);
+				}
+			}),
+			provisionBlocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "nf-git-nudge nf-provision-warn",
+				children: [
+					provisionBlocked,
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "linklike",
+						title: "Picks “Make it a git repo first”",
+						onClick: armInitRepo,
+						children: "Create one here"
+					})
+				]
+			}),
+			offerProvision && provision && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				id: "provision-opts",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StrategyPicker, {
+					id: "new-workspace-strategy",
+					value: strategy,
+					onChange: setStrategy
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "muted provision-hint",
+					children: [
+						"Tip: paste a full branch in ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Name" }),
+						" (e.g.",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "feature/sc-17436/grafana-dashboard-…" }),
+						") to use it as the branch verbatim — the session name becomes its last segment."
+					]
+				})]
+			}),
+			worktreeMode && isGit && branches === null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "nf-base-branch",
+				children: [
+					"Base branch",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "— the worktree is cut from it and diffed against it"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+						id: "new-base-branch",
+						disabled: true,
+						value: "",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "",
+							children: "Loading branches…"
+						})
+					})
+				]
+			}),
+			worktreeMode && branches?.is_git && branches.branches.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "nf-base-branch",
+				children: [
+					"Base branch",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "— the worktree is cut from it and diffed against it"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+						id: "new-base-branch",
+						value: baseBranch,
+						onChange: (e) => setBaseBranch(e.target.value),
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "",
+								children: (branches.current || branches.default || "the checked-out branch") + (branches.current ? " (checked out)" : "")
+							}),
+							branches.branches.some((b) => !b.remote && !b.current) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+								label: "Local",
+								children: branches.branches.filter((b) => !b.remote && !b.current).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: b.name,
+									children: b.name
+								}, b.name))
+							}),
+							branches.branches.some((b) => b.remote) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
+								label: "Remote",
+								children: branches.branches.filter((b) => b.remote).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+									value: b.name,
+									children: b.name
+								}, b.name))
+							})
+						]
+					}),
+					branches.truncated && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: "Showing the first 200 branches."
+					})
+				]
+			}), canContinue && remoteBranchName(baseBranch) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "nf-base-mode",
+				role: "radiogroup",
+				"aria-label": "What to do with the remote branch",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "check",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "radio",
+							name: "new-base-mode",
+							id: "new-base-mode-new",
+							checked: continueOn !== baseBranch,
+							onChange: () => setContinueOn("")
+						}),
+						"Start a new branch from ",
+						baseBranch
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+					className: "check",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "radio",
+							name: "new-base-mode",
+							id: "new-base-mode-continue",
+							checked: continueOn === baseBranch,
+							onChange: () => setContinueOn(baseBranch)
+						}),
+						"Work on ",
+						remoteBranchName(baseBranch),
+						" itself",
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "muted",
+							children: "(shared with whoever pushed it)"
+						})
+					]
+				})]
+			})] }),
+			!plainFolder && (!isGit || initRepo) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InitRepoCheck, {
+				id: "new-init-repo",
+				checked: initRepo,
+				onChange: setInitRepo
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/dialogs/newSession/AgentAccount.tsx
+var MORE_AGENTS = "\0more-agents";
+function accountSetter(ctx) {
+	const { authProfiles, program, profileModels, canonAgent, setAgent, setProfileId, setProfileModel, setProfileModels } = ctx;
+	const setAccount = (id, agentNow) => {
+		setProfileId(id);
+		setProfileModel("");
+		const prof = (authProfiles?.profiles || []).find((p) => p.id === id);
+		if (!prof) return;
+		const supported = prof.supported_agents || [];
+		const hasEnv = !!prof.env && Object.keys(prof.env).length > 0;
+		if (supported.length && !hasEnv && !supported.includes(canonAgent(agentNow || program))) {
+			const preferred = prof.provider && supported.includes(prof.provider) ? prof.provider : supported[0];
+			setAgent(preferred);
+		}
+		if (prof.kind === "openrouter" && !profileModels[id]) (async () => {
+			try {
+				const r = await api("/api/settings/test/openrouter", { json: { profile_id: id } });
+				if (r?.ok && r.models?.length) setProfileModels((m) => ({
+					...m,
+					[id]: r.models || []
+				}));
+			} catch {}
+		})();
+	};
+	return setAccount;
+}
+function AgentFields({ scope = "new", defaultLabel, program, providers, installed = null, setAgent, device, authProfiles, profileId, pendingProfile, setAccount, closeDialog, foldMissing = false }) {
+	const [showAll, setShowAll] = (0, import_react.useState)(false);
+	const hidden = (p) => foldMissing && !showAll && !!installed && installed[p.name] === false && p.name !== program;
+	const shown = providers.filter((p) => !hidden(p));
+	const folded = providers.length - shown.length;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nf-agent",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "nf-agent-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+				htmlFor: scope + "-program",
+				children: "Agent"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: scope + "-agent-manage",
+				className: "linklike",
+				title: "Install, sign in and pick your default agent in Settings → Agents",
+				onClick: () => {
+					closeDialog();
+					openSettings("coding");
+				},
+				children: "Manage"
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			id: scope + "-program",
+			title: defaultLabel ? "The agent each session from this template runs" : "The agent this session runs",
+			value: program,
+			onChange: (e) => {
+				if (e.target.value === MORE_AGENTS) {
+					setShowAll(true);
+					return;
+				}
+				setAgent(e.target.value);
+			},
+			children: [
+				defaultLabel !== void 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: "",
+					children: defaultLabel
+				}),
+				!providers.some((p) => p.name === program) && program && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: program,
+					children: program
+				}),
+				shown.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+					value: p.name,
+					children: [p.name, installed && installed[p.name] === false ? " (not installed)" : ""]
+				}, p.name)),
+				folded > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+					value: MORE_AGENTS,
+					children: [
+						"More agents… (",
+						folded,
+						" not installed)"
+					]
+				})
+			]
+		})]
+	}), !device && setAccount && (authProfiles?.profiles || []).length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nf-agent",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+			className: "nf-agent-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+				htmlFor: "new-account",
+				children: "Account"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "new-account-manage",
+				className: "linklike",
+				title: "Manage accounts in Settings",
+				onClick: () => {
+					closeDialog();
+					openSettings("accounts");
+				},
+				children: "Manage"
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			id: "new-account",
+			title: "Which identity this session's CLI runs as",
+			value: profileId,
+			onChange: (e) => {
+				if (pendingProfile) pendingProfile.current = null;
+				setAccount(e.target.value);
+			},
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: "",
+					children: authProfiles?.default_profile ? `App default (${authProfiles.default_profile})` : "App default (CLI's own login)"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: "default",
+					children: "CLI's own login"
+				}),
+				(authProfiles?.profiles || []).map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+					value: p.id,
+					children: p.label || p.id
+				}, p.id))
+			]
+		})]
+	})] });
+}
+function ModelRow$1({ selectedProfile, profileId, profileModel, setProfileModel, profileModels, program, canonAgent, agentModels = [], accountPin = "" }) {
+	const routeWarning = (() => {
+		if (!selectedProfile) return "";
+		const supported = selectedProfile.supported_agents || [];
+		if (!!selectedProfile.env && Object.keys(selectedProfile.env).length > 0 || !supported.length) return "";
+		if (supported.includes(canonAgent(program))) return "";
+		return `“${selectedProfile.label || selectedProfile.id}” has no route for ${program || "this agent"} — the session would run on the CLI's own login. It works with: ${supported.join(", ")}.`;
+	})();
+	const keyAccount = !!selectedProfile && selectedProfile.kind !== "account";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		!keyAccount && agentModels.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "nf-quick",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "nf-agent",
+				style: { flex: 1 },
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "nf-agent-head",
+					children: "Model"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					id: "new-model",
+					title: "The model this session starts on. Default sends nothing: the agent uses whatever it normally uses.",
+					value: profileModel,
+					onChange: (e) => setProfileModel(e.target.value),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "",
+							children: accountPin ? `Default (${accountPin})` : "Default (agent's own)"
+						}),
+						profileModel && !agentModels.includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+							value: profileModel,
+							children: [profileModel, " (custom)"]
+						}),
+						agentModels.map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: m,
+							children: modelLabel$1(m)
+						}, m))
+					]
+				})]
+			})
+		}),
+		keyAccount && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "nf-quick",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "nf-agent",
+				style: { flex: 1 },
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "nf-agent-head",
+					children: "Model"
+				}), (profileModels[profileId] || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					id: "new-account-model",
+					title: "Model this session runs on (through the selected account)",
+					value: profileModel,
+					onChange: (e) => setProfileModel(e.target.value),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: "",
+							children: selectedProfile.model ? `Account default (${selectedProfile.model})` : "Account default"
+						}),
+						profileModel && !(profileModels[profileId] || []).includes(profileModel) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+							value: profileModel,
+							children: [profileModel, " (custom)"]
+						}),
+						(profileModels[profileId] || []).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+							value: m,
+							children: m
+						}, m))
+					]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					id: "new-account-model",
+					type: "text",
+					autoComplete: "off",
+					placeholder: selectedProfile.model ? `Account default (${selectedProfile.model})` : "anthropic/claude-sonnet-4.5",
+					value: profileModel,
+					onChange: (e) => setProfileModel(e.target.value)
+				})]
+			})
+		}),
+		routeWarning && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "nf-git-nudge",
+			children: routeWarning
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", { id: "provider-list" })
+	] });
+}
+//#endregion
+//#region src/components/flights/newBlockOptions.tsx
+function optionSetter(set, k) {
+	return (v) => set((o) => ({
+		...o,
+		[k]: typeof v === "function" ? v(o[k]) : v
+	}));
+}
+function MoreOptions({ program, setProgram, options: o, setOptions, launchArgs, setLaunchArgs, authProfiles, branches, templates, onTemplate, devices, forkedFrom }) {
+	const [profileModels, setProfileModels] = (0, import_react.useState)({});
+	const [otherBranch, setOtherBranch] = (0, import_react.useState)("");
+	const profiles = authProfiles?.profiles || [];
+	const setAccount = accountSetter({
+		authProfiles,
+		program,
+		profileModels,
+		canonAgent: (raw) => (raw.trim().split(/\s+/)[0] || "").toLowerCase(),
+		setAgent: setProgram,
+		setProfileId: optionSetter(setOptions, "profileId"),
+		setProfileModel: optionSetter(setOptions, "profileModel"),
+		setProfileModels
+	});
+	const selected = profiles.find((p) => p.id === o.profileId);
+	const chips = (0, import_react.useMemo)(() => branchChoices(branches), [branches]);
+	const remoteOf = (name) => !!branches?.branches.some((b) => b.name === name && b.remote);
+	const setBase = (name) => setOptions((p) => ({
+		...p,
+		baseBranch: name,
+		baseRemote: remoteOf(name)
+	}));
+	const baseOptions = [{
+		value: "",
+		label: branches?.default ? "Default (" + branches.default + ")" : "Default"
+	}, ...chips];
+	if (o.baseBranch && !baseOptions.some((c) => c.value === o.baseBranch)) baseOptions.push({
+		value: o.baseBranch,
+		label: o.baseBranch,
+		remote: o.baseRemote
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "sky-new-more-body",
+		children: [
+			!o.device && profiles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Account"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-account",
+					label: "Account",
+					value: o.profileId,
+					options: [
+						{
+							value: "",
+							label: authProfiles?.default_profile ? "App default (" + authProfiles.default_profile + ")" : "App default"
+						},
+						{
+							value: "default",
+							label: "CLI's own login"
+						},
+						...profiles.map((p) => ({
+							value: p.id,
+							label: p.label || p.id
+						}))
+					],
+					onChange: (id) => setAccount(id)
+				})]
+			}),
+			selected && selected.kind !== "account" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+				className: "fl-fld fl-fld-wide",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "fl-fld-label",
+						children: "Model"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						className: "sky-new-input sky-new-model",
+						type: "text",
+						autoComplete: "off",
+						list: "sky-new-models",
+						placeholder: selected.model ? "Account default (" + selected.model + ")" : "Account default",
+						value: o.profileModel,
+						onChange: (e) => setOptions((p) => ({
+							...p,
+							profileModel: e.target.value
+						}))
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", {
+						id: "sky-new-models",
+						children: (profileModels[selected.id] || []).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: m }, m))
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Workspace"
+				}), forkedFrom ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "sky-new-note",
+					children: [
+						"A worktree of its own, cut at “",
+						forkedFrom,
+						"”'s HEAD"
+					]
+				}) : o.provision ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "sky-new-note",
+					children: [
+						"Provisioned (",
+						o.strategy,
+						") — from the template"
+					]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-workspace",
+					label: "Workspace",
+					value: o.inPlace ? "in-place" : "worktree",
+					options: [{
+						value: "worktree",
+						label: "Worktree",
+						title: "Its own branch, so several sessions can run at once"
+					}, {
+						value: "in-place",
+						label: "In place",
+						title: "Edits your checkout as it is, on its current branch"
+					}],
+					onChange: (v) => setOptions((p) => ({
+						...p,
+						inPlace: v === "in-place"
+					}))
+				})]
+			}),
+			!forkedFrom && !o.inPlace && !o.provision && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "fl-fld-label",
+						children: "Base branch"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+						className: "sky-new-base",
+						label: "Base branch",
+						value: o.baseBranch,
+						options: baseOptions,
+						onChange: setBase
+					}),
+					(branches?.branches.length || 0) > chips.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						className: "sky-new-input sky-new-base-other",
+						type: "text",
+						autoComplete: "off",
+						list: "sky-new-branches",
+						"aria-label": "Another base branch",
+						placeholder: "Another branch…",
+						value: otherBranch,
+						onChange: (e) => {
+							setOtherBranch(e.target.value);
+							if (branches?.branches.some((b) => b.name === e.target.value.trim())) setBase(e.target.value.trim());
+						}
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", {
+						id: "sky-new-branches",
+						children: (branches?.branches || []).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: b.name }, b.name))
+					})
+				]
+			}),
+			templates.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Template"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-templates",
+					label: "Template",
+					value: o.template,
+					options: [{
+						value: "",
+						label: "None"
+					}, ...templates.map((t) => ({
+						value: t.name,
+						label: t.name,
+						title: t.prompt || void 0
+					}))],
+					onChange: (name) => onTemplate(templates.find((t) => t.name === name) || null)
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "fl-fld-label",
+						children: "Launch flags"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						className: "sky-new-input sky-new-args",
+						type: "text",
+						autoComplete: "off",
+						"aria-label": "Launch flags",
+						placeholder: "e.g. --verbose — after the agent's saved defaults",
+						value: launchArgs,
+						onChange: (e) => setLaunchArgs(e.target.value)
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlagChips, {
+						provider: program,
+						value: launchArgs,
+						onChange: setLaunchArgs
+					})
+				]
+			}),
+			devices.length > 0 && !forkedFrom && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Computer"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-device",
+					label: "Computer",
+					value: o.device,
+					options: [{
+						value: "",
+						label: "This computer"
+					}, ...devices.map((d) => ({
+						value: d.device,
+						label: d.label
+					}))],
+					onChange: (device) => setOptions((p) => ({
+						...p,
+						device,
+						profileId: device ? "" : p.profileId,
+						profileModel: device ? "" : p.profileModel,
+						baseBranch: "",
+						baseRemote: false
+					}))
+				})]
+			})
+		]
+	});
+}
+function ParentPicker({ choices, value, onPick }) {
+	const [q, setQ] = (0, import_react.useState)("");
+	const shown = filterParents(choices, q);
+	if (!choices.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "sky-new-note sky-new-parents-none",
+		children: "No sessions running on this computer to fork from."
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "sky-new-parents",
+		children: [choices.length > PARENT_FILTER_AT && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			className: "sky-new-input sky-new-parent-filter",
+			type: "search",
+			autoComplete: "off",
+			"aria-label": "Filter sessions",
+			placeholder: "Filter " + choices.length + " sessions…",
+			value: q,
+			onChange: (e) => setQ(e.target.value)
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fl-chiprow sky-new-parent-list",
+			role: "radiogroup",
+			"aria-label": "Fork from a session",
+			children: [shown.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				role: "radio",
+				"aria-checked": c.title === value,
+				className: "fl-pick" + (c.title === value ? " on" : ""),
+				"data-value": c.title,
+				title: c.repo + (c.branch ? " · " + c.branch : ""),
+				onClick: () => onPick(c),
+				children: c.name
+			}, c.title)), !shown.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "sky-new-note",
+				children: [
+					"No session matches “",
+					q,
+					"”."
+				]
+			})]
+		})]
+	});
+}
+//#endregion
+//#region src/components/flights/NewSessionBlock.tsx
+var REPO_CHIPS = 6;
+function savedStopChoices(plans) {
+	return [{
+		value: "",
+		label: "Nothing more"
+	}, ...[...plans.filter((p) => p.builtin), ...plans.filter((p) => !p.builtin)].map((p) => ({
+		value: p.id,
+		label: p.name
+	}))];
+}
+function repoChoices(suggestions, max = REPO_CHIPS) {
+	const rank = (s) => s.source === "recent" ? 0 : s.source === "cwd" ? 1 : 2;
+	const seen = /* @__PURE__ */ new Set();
+	const out = [];
+	for (const s of [...suggestions].sort((a, b) => rank(a) - rank(b))) {
+		if (!s.path || seen.has(s.path)) continue;
+		seen.add(s.path);
+		out.push({
+			value: s.path,
+			label: s.name || pathLeaf(s.path) || s.path,
+			title: s.path
+		});
+		if (out.length >= max) break;
+	}
+	return out;
+}
+function flyBlocked(repo) {
+	if (!repo.trim()) return "Pick a repository first";
+	if (isNameQuery(repo)) return "Type " + fullPathHint() + " (Browse… fills one in)";
+	return "";
+}
+var promptDraft = "";
+var newBlockDraft = () => promptDraft;
+function keepNewBlockDraft(text) {
+	promptDraft = text.trim() ? text : "";
+}
+function cardKey$1(e, onCancel) {
+	if (e.key !== "Escape") return;
+	e.preventDefault();
+	e.stopPropagation();
+	onCancel();
+}
+function promptKey(e, fly) {
+	if (e.key !== "Enter" || e.shiftKey || e.nativeEvent?.isComposing) return;
+	e.preventDefault();
+	fly();
+}
+var noop = () => {};
+function blockBody(c) {
+	const ref = (v) => ({ current: v });
+	const o = c.parent ? forkOptions(c.options, c.parent) : c.options;
+	const repo = c.parent ? c.parent.repo : c.repo;
+	const body = newSessionSubmit({
+		title: c.title || "",
+		repoPath: repo,
+		prompt: c.prompt,
+		program: c.program,
+		planFirst: false,
+		planOk: false,
+		launchArgs: c.launchArgs,
+		profileId: o.device ? "" : o.profileId,
+		profileModel: o.device ? "" : o.profileModel,
+		strategy: o.strategy,
+		inPlace: o.inPlace,
+		initRepo: o.initRepo,
+		provision: o.provision,
+		baseBranch: o.baseBranch,
+		baseIsRemote: o.baseRemote,
+		continueOn: "",
+		activeTemplate: o.template,
+		maxPieces: 0,
+		splitLimit: 0,
+		runMode: false,
+		splitOn: false,
+		laneNeedsWorktree: false,
+		newFolderBlocked: "",
+		provisionBlocked: "",
+		draft: null,
+		laneAtPress: ref({
+			lane: "leave",
+			askFirst: false
+		}),
+		deviceRef: ref(o.device),
+		failedReopen: ref(false),
+		submitArmAt: ref(0),
+		setError: noop,
+		setPlanError: noop,
+		setPromptOpen: noop,
+		setPage: noop,
+		planFolderDo: noop,
+		closeDialog: noop
+	}).buildBody({
+		title: c.title || "",
+		repoPath: repo,
+		prompt: c.prompt,
+		inPlace: o.inPlace,
+		initRepo: o.initRepo,
+		provisioned: o.provision,
+		baseBranch: o.baseBranch,
+		baseBranchRemote: o.baseRemote
+	});
+	return c.parent ? {
+		...body,
+		...forkFields(c.parent)
+	} : body;
+}
+function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCancel, attach, onPending, onFailed, hidden }) {
+	const [repo, setRepo] = (0, import_react.useState)("");
+	const [prompt, setPrompt] = (0, import_react.useState)(newBlockDraft);
+	(0, import_react.useEffect)(() => keepNewBlockDraft(prompt), [prompt]);
+	const [plan, setPlan] = (0, import_react.useState)("");
+	const [picked, setPicked] = (0, import_react.useState)(null);
+	const [suggestions, setSuggestions] = (0, import_react.useState)([]);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)("");
+	const [made, setMade] = (0, import_react.useState)("");
+	const [options, setOptions] = (0, import_react.useState)(defaultOptions);
+	const [moreOpen, setMoreOpen] = (0, import_react.useState)(readMoreOpen);
+	const [fromOpen, setFromOpen] = (0, import_react.useState)(false);
+	const [parent, setParent] = (0, import_react.useState)(null);
+	const [argsEdit, setArgsEdit] = (0, import_react.useState)(null);
+	const [templates, setTemplates] = (0, import_react.useState)(() => templatesNow());
+	const [branches, setBranches] = (0, import_react.useState)(null);
+	const cardRef = (0, import_react.useRef)(null);
+	const agents = useAgentChoices$1().data;
+	const settings = useSettingsDoc(true).data;
+	const authProfiles = useAuthProfiles().data;
+	const rows = useInstances().data;
+	const startable = startableDevices(useDevices().data);
+	const names = agents?.names || [];
+	const program = picked ?? (agents?.fallback || names[0] || "");
+	const device = parent || !startable.some((d) => d.device === options.device) ? "" : options.device;
+	const shown = parent ? forkOptions(options, parent) : {
+		...options,
+		device
+	};
+	const folder = parent ? parent.repo : repo;
+	const dapi = (0, import_react.useMemo)(() => deviceApi(device), [device]);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		dapi("/api/repos/suggest").then((d) => {
+			if (!live) return;
+			const sug = d?.suggestions || [];
+			setSuggestions(sug);
+			setRepo((cur) => cur || sug[0]?.path || "");
+		}).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [dapi]);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		ensureTemplates().then((t) => live && setTemplates(t)).catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, []);
+	useBaseBranches({
+		open: true,
+		page: 2,
+		repoPath: folder,
+		dapi,
+		setBaseBranch: parent ? noop : optionSetter(setOptions, "baseBranch"),
+		setBranches
+	});
+	(0, import_react.useEffect)(() => {
+		cardRef.current?.querySelector("textarea")?.focus();
+	}, []);
+	const repoChips = (0, import_react.useMemo)(() => repoChoices(suggestions), [suggestions]);
+	const parents = (0, import_react.useMemo)(() => parentChoices(rows || [], windowName), [rows]);
+	const blocked = flyBlocked(folder);
+	const defaultArgs = (() => {
+		const raw = settings?.coding_cli?.default_launch_args || {};
+		const hit = Object.keys(raw).find((k) => k.toLowerCase() === program.trim().toLowerCase());
+		return hit ? String(raw[hit] || "").trim() : "";
+	})();
+	const launchArgs = argsEdit ?? defaultArgs;
+	const pickProgram = (name) => {
+		setPicked(name);
+		setArgsEdit(null);
+	};
+	const toggleMore = () => {
+		setMoreOpen((open) => {
+			writeMoreOpen(!open);
+			return !open;
+		});
+	};
+	const fillTemplate = templateFiller({
+		setAgent: pickProgram,
+		folderDo: (a) => {
+			if (a.t === "user-set" && !parent) setRepo(a.path);
+		},
+		setPrompt,
+		setProvision: optionSetter(setOptions, "provision"),
+		setStrategy: optionSetter(setOptions, "strategy"),
+		setInPlace: optionSetter(setOptions, "inPlace"),
+		setInitRepo: optionSetter(setOptions, "initRepo"),
+		setActiveTemplate: optionSetter(setOptions, "template"),
+		setAdvancedOpen: noop,
+		setLane: noop,
+		setAskFirst: noop
+	});
+	const forkFrom = (c) => {
+		setParent(c);
+		setFromOpen(false);
+		if (c.provider && names.includes(c.provider) && c.provider !== program) pickProgram(c.provider);
+	};
+	const deviceName = (d) => {
+		const hit = startable.find((s) => s.device === d);
+		return hit ? deviceLabel(hit, startable) : d;
+	};
+	const summary = optionsSummary$1({
+		program,
+		options: shown,
+		launchArgs,
+		deviceName: deviceName(device)
+	});
+	const onBarDown = (e) => {
+		if (!onMove || e.button !== 0 || e.target.closest("button")) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const g = {
+			pid: e.pointerId,
+			sx: e.clientX,
+			sy: e.clientY,
+			x,
+			y,
+			z: zoom || 1
+		};
+		const move = (ev) => {
+			if (ev.pointerId !== g.pid) return;
+			onMove({
+				x: Math.round(g.x + (ev.clientX - g.sx) / g.z),
+				y: Math.round(g.y + (ev.clientY - g.sy) / g.z)
+			});
+		};
+		const up = (ev) => {
+			if (ev.pointerId !== g.pid) return;
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", up);
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", up);
+	};
+	const fly = async () => {
+		if (busy || blocked) return;
+		if (made) return onCreated(made);
+		setBusy(true);
+		setError("");
+		const named = parent ? workerTitle(parent.title, (rows || []).map((r) => r.title)) : "";
+		const body = blockBody({
+			repo,
+			prompt,
+			program,
+			launchArgs,
+			options: {
+				...options,
+				device
+			},
+			title: named,
+			parent
+		});
+		const guess = startPendingCreate(pendingTitleFor({
+			title: named,
+			prompt,
+			repo_path: folder
+		}), device);
+		if (guess) onPending?.(guess);
+		let title = "";
+		try {
+			title = await postInstance(body, device);
+			keepNewBlockDraft("");
+			if (!device) rememberNewSessionChoice(String(body.repo_path || ""), {
+				template: shown.template,
+				program: String(body.program || ""),
+				profile_id: String(body.profile_id || "")
+			});
+			if (guess) landPendingSession(guess, { title });
+			clearStaleAlias(title);
+			await refreshInstances();
+		} catch (err) {
+			if (guess) failPendingSession(guess);
+			setError(errMsg(err));
+			setBusy(false);
+			onFailed?.(guess);
+			return;
+		}
+		if (!(attach ? await attachGrounded(attach.id, { title }) : plan ? await startFlightOn(title, plan) : true)) {
+			setMade(title);
+			setError("“" + windowName(title) + "” started, but " + (attach ? "“" + attach.name + "”" : "the stops") + " didn't start — the error card says why.");
+			setBusy(false);
+			onFailed?.(guess);
+			return;
+		}
+		setBusy(false);
+		onCreated(title, guess);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: cardRef,
+		className: "sky-new sky-new-block fl-form",
+		role: "dialog",
+		"aria-label": attach ? "A new session for “" + attach.name + "”" : "New session",
+		hidden,
+		style: {
+			left: x,
+			top: y
+		},
+		onKeyDown: (e) => cardKey$1(e, onCancel),
+		onDoubleClick: (e) => e.stopPropagation(),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "sky-new-head" + (onMove ? " is-movable" : ""),
+				title: onMove ? "Drag to move this — the session starts where it sits" : void 0,
+				onPointerDown: onBarDown,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, { size: 13 }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-new-name",
+						children: attach ? "New session for “" + attach.name + "”" : "New session"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "sky-new-close",
+						"aria-label": "Cancel the new session",
+						title: "Cancel (Esc) — a prompt you typed is kept for next time",
+						onClick: onCancel,
+						children: "×"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Repository"
+				}), parent ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "sky-new-forked",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "sky-new-forked-text",
+						title: parent.repo,
+						children: [
+							"forked from ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: parent.name }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "sky-new-forked-repo",
+								children: parent.repo + (parent.branch ? " · " + parent.branch : "")
+							})
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "btn btn-secondary btn-sm fl-btn sky-new-unfork",
+						title: "Back to a plain new session",
+						onClick: () => setParent(null),
+						children: "Clear"
+					})]
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [repoChips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-repos",
+					label: "Repository",
+					value: repo,
+					options: repoChips,
+					onChange: setRepo
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
+					className: "sky-new-path",
+					value: repo,
+					onChange: setRepo,
+					pickerTitle: "Pick the repository",
+					"aria-label": "Repository folder",
+					placeholder: "/path/to/repo"
+				})] })]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Task"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+					className: "fl-prompt sky-new-prompt",
+					"aria-label": "Task",
+					rows: 3,
+					value: prompt,
+					placeholder: "What should the agent do? Enter runs it, Shift+Enter for a new line.",
+					onChange: (e) => setPrompt(e.target.value),
+					onKeyDown: (e) => promptKey(e, () => void fly())
+				})]
+			}),
+			plans.length > 0 && !attach && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Then run"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-stops",
+					label: "Then run",
+					value: plan,
+					options: savedStopChoices(plans),
+					onChange: setPlan
+				})]
+			}),
+			names.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fl-fld fl-fld-wide",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fl-fld-label",
+					children: "Agent"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
+					className: "sky-new-agent",
+					label: "Agent",
+					value: program,
+					options: names.map((n) => ({
+						value: n,
+						label: n,
+						title: n === agents?.fallback ? "Your default agent" : void 0
+					})),
+					onChange: pickProgram
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "sky-new-folds",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "fl-icon-btn sky-new-fold sky-new-more",
+					"aria-expanded": moreOpen,
+					onClick: toggleMore,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-new-caret",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: moreOpen ? "chev-d" : "chev-r",
+							size: 12
+						})
+					}), "More options"]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "fl-icon-btn sky-new-fold sky-new-from" + (parent ? " is-on" : ""),
+					"aria-expanded": fromOpen,
+					title: "Start a worker forked from a running session — its repository, at its HEAD",
+					onClick: () => setFromOpen((o) => !o),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "sky-new-caret",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: fromOpen ? "chev-d" : "chev-r",
+							size: 12
+						})
+					}), "From a session"]
+				})]
+			}),
+			!moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "sky-new-summary",
+				title: "More options",
+				children: [summary, parent && " · as " + workerTitle(parent.title, (rows || []).map((r) => r.title))]
+			}),
+			fromOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ParentPicker, {
+				choices: parents,
+				value: parent?.title || "",
+				onPick: forkFrom
+			}),
+			moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreOptions, {
+				program,
+				setProgram: pickProgram,
+				options: shown,
+				setOptions,
+				launchArgs,
+				setLaunchArgs: setArgsEdit,
+				authProfiles,
+				branches,
+				templates,
+				onTemplate: (t) => t ? fillTemplate(t) : setOptions((o) => ({
+					...o,
+					template: "",
+					provision: false,
+					strategy: "worktree",
+					initRepo: false
+				})),
+				devices: startable.map((d) => ({
+					device: d.device,
+					label: deviceLabel(d, startable)
+				})),
+				forkedFrom: parent?.name
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "error fl-error sky-new-error",
+				role: "alert",
+				children: error
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "sky-new-actions",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-secondary btn-sm fl-btn",
+					onClick: onCancel,
+					children: "Cancel"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-primary btn-sm fl-btn sky-new-fly",
+					disabled: busy || !!blocked,
+					title: blocked || (attach ? "Start the session and run “" + attach.name + "” on it" : plan ? "Start the session, then run the saved route" : "Start the session"),
+					onClick: () => void fly(),
+					children: busy ? "Starting…" : made ? "Open session" : "Run"
+				})]
+			})
+		]
+	});
+}
+async function postInstance(body, device) {
+	if (device) return deviceTitle$1(device, (await deviceApi(device)("/api/instances", { json: body })).title);
+	return (await withMemoryConfirm("a new agent", async (anyway) => anyway ? await api("/api/instances", { json: {
+		...body,
+		start_anyway: true
+	} }) : await api("/api/instances", { json: body }))).title;
+}
+//#endregion
+//#region src/components/grid/TileMenuExtras.tsx
+function withTileVerify(model, inst) {
+	if (!model.groups.length) return model;
+	const start = verifyMenuItem(inst);
+	const plan = cachedPlanFor(inst);
+	const watch = plan ? watchSessionOf(plan) : "";
+	const watchItem = watch && watch !== inst.title ? {
+		key: "verify-watch",
+		label: "Open the agent verifying",
+		title: "Open " + displayName(watch) + " beside your sessions. Closing it doesn't stop Verify",
+		run: () => {
+			const ui = useUi.getState();
+			ui.openVerifyPane(watch);
+			ui.setView("grid");
+		}
+	} : null;
+	const at = Math.max(0, model.groups.findIndex((g) => g.id === "ship"));
+	return {
+		...model,
+		groups: model.groups.map((g, i) => {
+			const items = g.items.map((it) => it.key === "checklist" || it.key === "verify" ? {
+				...it,
+				key: "verify-steps",
+				label: "Verify steps…"
+			} : it);
+			if (i !== at) return {
+				...g,
+				items
+			};
+			return {
+				...g,
+				items: [
+					...start ? [start] : [],
+					...items,
+					...watchItem ? [watchItem] : []
+				]
+			};
+		})
+	};
+}
+function canStartWorker(inst) {
+	return !!inst.title && !!inst.path && !inst.device && !inst.peer_share && !inst.general && !inst.pending && !inst.workspace_missing;
+}
+function workerBody(inst, task, taken) {
+	const parent = {
+		title: inst.title,
+		repo: inst.path || "",
+		branch: inst.branch || ""
+	};
+	return blockBody({
+		repo: parent.repo,
+		prompt: task.trim(),
+		program: inst.provider || inst.program || "",
+		launchArgs: "",
+		options: defaultOptions(),
+		title: workerTitle(inst.title, taken),
+		parent
+	});
+}
+function StartWorkerDialog({ inst, onDone, inline }) {
+	const [task, setTask] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [error, setError] = (0, import_react.useState)("");
+	const name = displayName(inst.title);
+	const agent = agentName(inst.provider || inst.program || "");
+	const start = async () => {
+		if (busy) return;
+		setBusy(true);
+		setError("");
+		try {
+			const made = await postInstance(workerBody(inst, task, instances$2().map((r) => r.title)), "");
+			onDone();
+			toast("Started " + displayName(made || "a worker") + " from " + name);
+			refreshInstances();
+			if (made) selectSession(made, { noKeyboard: true });
+		} catch (err) {
+			setError(errMsg(err));
+			setBusy(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
+		inline,
+		title: "Start a worker from " + name,
+		purpose: "A new session in the same project, on a branch from " + (inst.branch || "its work") + (agent ? ", running " + agent : "") + ".",
+		onCancel: onDone,
+		verb: {
+			label: busy ? "Starting…" : "Start worker",
+			onRun: () => void start(),
+			disabled: busy
+		},
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			label: "Task",
+			value: task,
+			onChange: setTask,
+			placeholder: "What should the worker do? (it can wait for you)",
+			autoFocus: true
+		}), error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "ui-dlg-error",
+			role: "alert",
+			children: error
+		})]
+	});
+}
+function openStartWorker(inst) {
+	if (typeof document === "undefined") return;
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = (0, import_client.createRoot)(host);
+	const done = () => {
+		root.unmount();
+		host.remove();
+	};
+	root.render(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StartWorkerDialog, {
+		inst,
+		onDone: done
+	}));
+}
+function useModelChoices(inst, profiles) {
+	const eff = profiles.find((p) => p.id === (inst.profile_effective || ""));
+	const kind = eff && eff.kind !== "account" ? eff.kind || "" : "";
+	const catalog = useQuery({
+		queryKey: ["tile-models", inst.profile_effective || ""],
+		queryFn: () => api("/api/settings/test/openrouter", { json: { profile_id: inst.profile_effective } }).then((r) => r?.ok ? r.models || [] : []),
+		enabled: kind === "openrouter",
+		staleTime: 6e5,
+		retry: false
+	});
+	if (!kind) return null;
+	const pinned = inst.profile_model || "";
+	const list = catalog.data || [];
+	return {
+		current: pinned,
+		choices: pinned && !list.includes(pinned) ? [pinned, ...list] : list,
+		pick: (model) => void instApi(inst.title, "/profile", { json: {
+			profile_id: inst.profile_id || "",
+			profile_model: model
+		} }).then((r) => {
+			if (r?.unchanged) return;
+			toast(r?.note || "Now running " + (model || "the account's default model"));
+			refreshInstances();
+		}).catch((err) => toast("Couldn't change the model: " + errMsg(err)))
+	};
+}
+function watchingChip(inst, me, o) {
+	const ctl = driveControl(inst, me);
+	if (!ctl && !o.guests.length) return null;
+	const driving = !!ctl?.driving;
+	const label = driving ? "Driving" : inst.driver ? "Watching" : "Shared";
+	const entries = [];
+	if (ctl) entries.push(driving ? {
+		id: "let-go",
+		label: "Let go",
+		icon: "undo",
+		sub: "Someone watching can take the keyboard",
+		onSelect: () => o.onDrive("release")
+	} : {
+		id: "take-control",
+		label: "Take control",
+		icon: "keyboard",
+		sub: ctl.tip,
+		onSelect: () => o.onDrive("take")
+	});
+	if (o.guests.length) {
+		entries.push({ kind: "group" });
+		for (const g of o.guests) entries.push({
+			id: "follow-" + g.link,
+			label: (g.following ? "Following " : "Follow ") + guestName(g.label),
+			checked: g.following,
+			sub: g.following ? "Your selection moves with theirs. Click to stop" : "Your selection moves with theirs",
+			onSelect: () => o.onFollow(g.link)
+		});
+	}
+	entries.push({ kind: "group" }, {
+		id: "chat",
+		label: "Open the chat",
+		icon: "send",
+		onSelect: o.onChat
+	});
+	return {
+		label,
+		tip: ctl ? ctl.tip : "Guests are on this session",
+		take: !!ctl && !driving,
+		entries
+	};
+}
+function WatchingChip({ inst, me }) {
+	const slot = (0, import_react.useRef)(null);
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const { focus, following } = useGuestFocus();
+	const guests = Object.values(focus).filter((f) => f.title === inst.title).map((f) => ({
+		link: f.link,
+		label: f.label,
+		following: following === f.link
+	}));
+	const drive = async (action) => {
+		setBusy(true);
+		try {
+			await setDriver(inst.title, action);
+			refreshInstances();
+		} catch (err) {
+			toast("Couldn't " + (action === "take" ? "take control" : "let go") + ": " + errMsg(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+	const chip = watchingChip(inst, me, {
+		guests,
+		onDrive: (a) => void drive(a),
+		onFollow: (link) => void toggleFollow(link),
+		onChat: () => openChatByHand(inst.title)
+	});
+	if (!chip || !othersPresent(inst, me) && !guests.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+		className: "tile-chip-slot tile-watching",
+		ref: slot,
+		onMouseDown: (e) => e.stopPropagation(),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Chip, {
+				title: chip.tip,
+				className: "tile-chip tile-drive" + (chip.label === "Driving" ? " is-driving" : ""),
+				selected: chip.label === "Driving",
+				onClick: (e) => {
+					e.stopPropagation();
+					setOpen((v) => !v);
+				},
+				children: [chip.label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "chev-d",
+					size: 12
+				})]
+			}),
+			chip.take && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "tile-watching-sep",
+				"aria-hidden": "true",
+				children: "·"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "tile-take-control",
+				title: chip.tip,
+				disabled: busy,
+				onClick: (e) => {
+					e.stopPropagation();
+					drive("take");
+				},
+				children: "Take control"
+			})] }),
+			open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+				label: "Who is on " + inst.title,
+				anchor: { ref: slot },
+				entries: chip.entries,
+				onClose: () => setOpen(false)
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/grid/PaneHead.tsx
+function PaneHead(p) {
+	const headRef = (0, import_react.useRef)(null);
+	const [fit, setFit] = (0, import_react.useState)(FIT_START);
+	const fitRef = (0, import_react.useRef)(fit);
+	fitRef.current = fit;
+	const fitKey = (0, import_react.useRef)("");
+	const measureFit = (0, import_react.useCallback)(() => {
+		const el = headRef.current;
+		if (!el) return;
+		let cur = fitRef.current;
+		if (drawnFitLevel(el) !== fitLevelOf(cur)) return;
+		const key = el.dataset.fitKey || "";
+		if (key !== fitKey.current) {
+			fitKey.current = key;
+			cur = fitForget(cur);
+		}
+		const next = fitStep(cur, el.clientWidth, headNeed(el));
+		const was = fitRef.current;
+		if (next.some((x, i) => x.icons !== was[i].icons || x.textNeed !== was[i].textNeed)) {
+			fitRef.current = next;
+			setFit(next);
+		}
+	}, []);
+	const measuredSig = (0, import_react.useRef)(null);
+	(0, import_react.useLayoutEffect)(() => {
+		const el = headRef.current;
+		if (!el) return;
+		const sig = headMeasureSig(el);
+		if (sig === measuredSig.current) return;
+		measuredSig.current = sig;
+		measureFit();
+	});
+	(0, import_react.useEffect)(() => {
+		const el = headRef.current;
+		if (!el || typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(() => measureFit());
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [measureFit]);
+	const level = fitLevelOf(fit);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: headRef,
+		className: "pane-head tile-head pane-head-fit" + FIT_CLASS[level],
+		"data-fit-key": p.fitKey,
+		...p.drag,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "title",
+				title: p.nameTip,
+				children: p.title
+			}),
+			p.branch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "branch tile-branch",
+				title: p.nameTip,
+				children: p.branch
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "head-spacer",
+				"aria-hidden": "true"
+			}),
+			p.chips,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tile-tabs",
+				"data-tour": "pane-tabs",
+				role: "tablist",
+				"aria-label": "Session views",
+				onKeyDown: tabArrowKey,
+				children: p.tabs.map((t) => {
+					const on = t.id === p.active;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "tile-tab-wrap" + (t.after ? " has-after" : ""),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+							label: t.tip,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								"data-tab": t.id,
+								role: "tab",
+								"aria-selected": on,
+								"aria-label": t.ariaLabel ?? t.label,
+								"data-situation": t.situation,
+								className: "tile-tab" + (on ? " active" : "") + (t.className ? " " + t.className : ""),
+								onClick: (e) => {
+									e.stopPropagation();
+									t.onClick();
+								},
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "tab-icon",
+										"aria-hidden": "true",
+										children: t.icon
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "tab-label",
+										children: t.label
+									}),
+									t.badge
+								]
+							})
+						}), t.after]
+					}, t.id);
+				})
+			}),
+			p.buttons ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "actions tile-pinned",
+				children: p.buttons
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "head-tail",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pane-menu-hook",
+					"data-tour": "pane-menu",
+					children: p.menu
+				})
+			})
+		]
+	});
+}
+function PaneChips({ inst, me, device }) {
+	const { data } = useAuthProfiles();
+	const switched = accountSwitched(inst.profile_id, data?.default_profile);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DeviceChip, {
+			inst,
+			device
+		}),
+		switched ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AccountChip, { inst }) : null,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WatchingChip, {
+			inst,
+			me
+		})
+	] });
+}
+function tabArrowKey(e) {
+	if (![
+		"ArrowLeft",
+		"ArrowRight",
+		"Home",
+		"End"
+	].includes(e.key)) return;
+	const tabs = Array.from(e.currentTarget.querySelectorAll("[role=\"tab\"]"));
+	const i = tabs.indexOf(document.activeElement);
+	if (!tabs.length || i < 0) return;
+	e.preventDefault();
+	e.stopPropagation();
+	const n = tabs.length;
+	tabs[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + n) % n].focus();
+}
+var FIT_CLASS = [
+	" head-words",
+	" head-lean",
+	" head-tight",
+	" head-icons"
+];
+function drawnFitLevel(head) {
+	const i = FIT_CLASS.findIndex((c) => head.classList.contains(c.trim()));
+	return i < 0 ? 1 : i;
+}
+function headMeasureSig(head) {
+	return [
+		head.dataset.fitKey || "",
+		head.classList.contains("head-icons") ? "i" : head.classList.contains("head-words") ? "W" : head.classList.contains("head-tight") ? "t" : head.classList.contains("head-lean") ? "l" : "w",
+		head.childElementCount,
+		head.textContent || ""
+	].join("");
+}
+function headNeed(head) {
+	const cs = getComputedStyle(head);
+	const px = (v) => parseFloat(v) || 0;
+	let need = px(cs.paddingLeft) + px(cs.paddingRight);
+	let drawn = 0;
+	for (const el of Array.from(head.children)) {
+		if (!el.getClientRects().length) continue;
+		const ecs = getComputedStyle(el);
+		if (ecs.position === "absolute" || ecs.position === "fixed") continue;
+		drawn++;
+		if (el.classList.contains("head-spacer")) continue;
+		need += px(ecs.marginLeft) + px(ecs.marginRight);
+		const room = el.classList.contains("title") ? TITLE_ROOM_PX : el.classList.contains("tile-branch") ? BRANCH_ROOM_PX : 0;
+		if (room) need += Math.max(px(ecs.minWidth), Math.min(textWidth(el.textContent || "", ecs.font) + 2, room));
+		else need += el.getBoundingClientRect().width;
+	}
+	return need + px(cs.columnGap) * Math.max(0, drawn - 1);
+}
+var measureCtx;
+function textWidth(text, font) {
+	if (measureCtx === void 0) measureCtx = document.createElement("canvas").getContext("2d");
+	if (!measureCtx) return text.length * 7;
+	measureCtx.font = font;
+	return measureCtx.measureText(text).width;
+}
+//#endregion
+//#region src/components/grid/PaneVerifyStrip.tsx
+function PaneVerifyStrip({ inst }) {
+	const title = inst.title;
+	const formOpen = useVerifyForm((s) => s.open === title);
+	(0, import_react.useEffect)(() => markVerifyRowMounted(title), [title]);
+	if (!formOpen) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "pv-strip is-form",
+		role: "group",
+		"aria-label": "Verify",
+		"data-no-drag": true,
+		onMouseDown: (e) => e.stopPropagation(),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyStartForm, {
+			title,
+			repo: inst.repo,
+			onClose: () => closeVerifyForm(null)
+		})
+	});
+}
+//#endregion
+//#region src/components/checks/PaneChecksStrip.tsx
+function errText$2(err) {
+	return err instanceof Error ? err.message : String(err || "failed");
+}
+function LogTail({ title, row }) {
+	const q = useQuery({
+		queryKey: [
+			"pr-check-log",
+			title,
+			row.id
+		],
+		queryFn: () => fetchCheckLog(title, row.id),
+		staleTime: 3e5,
+		retry: false
+	});
+	if (q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "pc-log-note",
+		children: "Reading the log…"
+	});
+	if (q.error) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "pc-log-note",
+		children: errText$2(q.error)
+	});
+	const d = q.data;
+	if (!d?.tail) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "pc-log-note",
+		children: d?.error || "No log for this check."
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", {
+		className: "pc-log",
+		"aria-label": "The end of " + row.name + "'s log",
+		children: d.tail
+	});
+}
+function CheckRows({ title, doc }) {
+	const [logOf, setLogOf] = (0, import_react.useState)("");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "pc-rows",
+		"aria-label": "Checks",
+		children: doc.checks.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+			className: "pc-check is-" + r.state,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "pc-check-line",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pc-check-glyph",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: checkGlyph(r.state) })
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pc-check-name",
+						title: r.summary ? r.name + " — " + r.summary : r.name,
+						children: r.name
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pc-check-state",
+						children: r.state === "failed" ? r.conclusion || "failed" : r.state
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "pc-check-dur",
+						children: durationWord$1(r.seconds)
+					}),
+					r.state === "failed" && r.job_id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "test-btn pc-btn",
+						"aria-expanded": logOf === r.id,
+						onClick: () => setLogOf(logOf === r.id ? "" : r.id),
+						title: "The end of this job's log",
+						children: "Log"
+					}) : null,
+					r.url ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("a", {
+						className: "pc-link",
+						href: r.url,
+						target: "_blank",
+						rel: "noreferrer",
+						title: "Open on GitHub",
+						"aria-label": "Open on GitHub",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "external",
+							size: 12
+						})
+					}) : null
+				]
+			}), logOf === r.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogTail, {
+				title,
+				row: r
+			}) : null]
+		}, r.id))
+	});
+}
+function PaneChecksStrip({ inst }) {
+	const title = inst.title;
+	const shown = checksRowShown(inst);
+	const qc = useQueryClient();
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [busy, setBusy] = (0, import_react.useState)("");
+	const msChecks = String(inst.merge_state?.checks || "");
+	const q = useQuery({
+		queryKey: [
+			"pr-checks",
+			title,
+			msChecks
+		],
+		queryFn: () => fetchPrChecks(title),
+		enabled: shown,
+		staleTime: 15e3,
+		retry: false,
+		refetchInterval: (query) => checksRefetchMs(query.state.data)
+	});
+	if (!shown) return null;
+	const doc = q.data;
+	const view = checksStripView(doc, msChecks, open);
+	const refresh = (d) => {
+		if (d) qc.setQueryData([
+			"pr-checks",
+			title,
+			msChecks
+		], d);
+		else qc.invalidateQueries({ queryKey: ["pr-checks", title] });
+	};
+	const run = async (key) => {
+		if (key === "details") {
+			setOpen(!open);
+			return;
+		}
+		setBusy(key);
+		try {
+			if (key === "fix") {
+				const r = await fixChecks(title);
+				toast("Fix checks: " + r.checks + " failed check" + (r.checks === 1 ? "" : "s") + (r.held ? " queued — its queue is paused" : " sent when its turn ends"));
+			} else if (key === "resolve") {
+				const r = await resolveComments(title);
+				toast("Resolve comments: " + r.threads + " thread" + (r.threads === 1 ? "" : "s") + (r.held ? " queued — its queue is paused" : " sent when its turn ends"));
+			} else if (key === "watch") {
+				const on = !!doc?.watch && doc.watch.mode !== "off";
+				const w = await setPrWatch(title, on ? "off" : "standing");
+				if (doc) refresh({
+					...doc,
+					watch: w
+				});
+				toast(on ? "Stopped watching the PR" : "Watching the PR: the agent hears about changes between its turns");
+			}
+			refresh();
+		} catch (err) {
+			toast(errText$2(err), { error: true });
+		} finally {
+			setBusy("");
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pc-strip is-" + view.tone,
+		role: "group",
+		"aria-label": "Pull request checks",
+		"data-no-drag": true,
+		onMouseDown: (e) => e.stopPropagation(),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "pc-row",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pc-glyph",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Mark, { mark: view.glyph })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pc-text",
+					title: view.line,
+					"aria-live": "polite",
+					children: view.line
+				}),
+				view.next ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "pc-next",
+					title: view.nextTitle,
+					children: view.next
+				}) : null,
+				view.actions.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: (a.primary ? "btn-primary" : "test-btn") + " pc-btn pc-" + a.key,
+					title: a.title,
+					disabled: !!busy,
+					"aria-busy": busy === a.key || void 0,
+					"aria-pressed": a.key === "watch" ? !!a.pressed : void 0,
+					"aria-expanded": a.key === "details" ? open : void 0,
+					onClick: () => void run(a.key),
+					children: a.label
+				}, a.key))
+			]
+		}), open && doc ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRows, {
+			title,
+			doc
+		}) : null]
+	});
+}
+//#endregion
+//#region src/components/grid/PaneStatus.tsx
+function PaneStatus({ status, focused, decision, route, line }) {
+	const card = status.needsYou && decision ? decision({ focused }) : null;
+	const inline = !card && !line && route ? route("inline") : null;
+	const strip = card && !line && route ? route("strip") : null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "tile-status-block",
+		"data-no-drag": true,
+		children: [
+			card ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tile-decision",
+				children: card
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tile-status",
+				"data-state": status.icon,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tile-status-icon",
+						title: status.word,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: status.icon,
+							size: 16,
+							label: status.word
+						})
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tile-status-text",
+						title: status.tip ? status.sentence + "\n\n" + status.tip : status.sentence,
+						children: status.sentence
+					}),
+					inline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tile-status-route",
+						children: inline
+					}) : null
+				]
+			}),
+			strip ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tile-route-strip",
+				children: strip
+			}) : null,
+			line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tile-full-line",
+				children: line
+			}) : null
+		]
+	});
+}
+function PaneFullLine({ inst, chip }) {
+	const row = inst.flight || null;
+	const shown = !!row && isShown$1(row);
+	const flights = useFlights(shown).data;
+	const kinds = useFlightKinds(shown).data;
+	if (!row || !shown) return null;
+	const flight = flights?.find((f) => f.id === row.id) || null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProgressLine, {
+		size: "full",
+		flight,
+		row: flight ? null : row,
+		kinds: kinds || null,
+		chip
+	});
+}
+function PaneStatusBody({ title, status, hidden }) {
+	const cls = "pane-term agent-term tile-body tile-body-" + (status.body || "none") + (hidden ? " hidden" : "");
+	if (status.body === "moving") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: cls,
+		role: "status",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+			icon: "st-waiting",
+			title: status.sentence
+		})
+	});
+	if (status.body === "asleep") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: cls,
+		role: "status",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
+			icon: "st-waiting",
+			title: "Asleep",
+			line: "Wakes on your next message",
+			action: {
+				label: "Wake it now",
+				variant: "quiet",
+				onClick: () => void wakeSession(title)
+			}
+		})
+	});
+	return null;
+}
+//#endregion
+//#region src/lib/cardWords.ts
+function useCardWordSet() {
+	return (0, import_react.useSyncExternalStore)(subscribeCardWords, cardWordSet, () => "friendly");
+}
+//#endregion
+//#region src/components/dialogs/JobUsageLine.tsx
+function JobUsageLine({ summary, now }) {
+	const line = jobUsageLine(summary);
+	const recent = summary?.recent || [];
+	if (!recent.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "tpl-usage muted",
+		title: "How long a run takes and how much of your usage limits it uses, measured on each run",
+		children: line
+	});
+	const note = sharedNote(summary);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "tpl-usage tpl-history",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", {
+				title: "How long a run takes and how much of your usage limits it uses — open for each run",
+				children: line
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", { children: recent.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: jobRunLine(r, now) }, r.id || i)) }),
+			note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "muted tpl-usage-note",
+				children: note
+			})
 		]
 	});
 }
@@ -138147,479 +142021,6 @@ function PlanFirstRow({ prompt, planOk, planFirst, setPlanFirst }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "muted",
 				children: !planOk ? "(needs an agent with plan support — Claude)" : prompt.trim() ? "— the agent lists the files it will change and waits for your OK (Map tab)" : "— needs a task: the agent lists the files it will change and waits for your OK"
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/dialogs/newSession/WorkspaceFold.tsx
-function useBaseBranches({ open, page, repoPath, dapi, setBaseBranch, setBranches }) {
-	(0, import_react.useEffect)(() => {
-		if (!open || page !== 2) return;
-		const path = repoPath.trim();
-		setBaseBranch("");
-		if (!path || !looksLikePath(path)) {
-			setBranches(null);
-			return;
-		}
-		let live = true;
-		const h = window.setTimeout(async () => {
-			try {
-				const b = await dapi("/api/repos/branches?path=" + encodeURIComponent(path));
-				if (live) setBranches(b);
-			} catch {
-				if (live) setBranches({
-					path,
-					is_git: false,
-					current: "",
-					default: "",
-					branches: []
-				});
-			}
-		}, CHECK_DEBOUNCE_MS);
-		return () => {
-			live = false;
-			window.clearTimeout(h);
-		};
-	}, [
-		open,
-		page,
-		repoPath,
-		dapi
-	]);
-}
-function ModeText({ title, desc }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "nf-opt-text",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "nf-opt-title",
-			children: title
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "nf-opt-desc",
-			children: desc
-		})]
-	});
-}
-function nameClashText(title) {
-	return "A session called “" + title + "” already exists — give this one another name under More options, or clear it to name it from the task.";
-}
-var WORKTREE_HINT = "Its own branch, so several sessions can run at once";
-function WorktreeText() {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-		title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Separate worktree ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "nf-rec",
-			children: "recommended"
-		})] }),
-		desc: WORKTREE_HINT
-	});
-}
-function StackedCheck({ id, rowId, checked, onChange, title, desc }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		id: rowId,
-		className: "check nf-opt nf-opt-check",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			type: "checkbox",
-			id,
-			checked,
-			onChange: (e) => onChange(e.target.checked)
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-			title,
-			desc
-		})]
-	});
-}
-function ProvisionCheck({ id, rowId, checked, onChange, stacked }) {
-	if (stacked) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StackedCheck, {
-		id,
-		rowId,
-		checked,
-		onChange,
-		title: "Provision the worktree",
-		desc: "Also runs the repo's setup and warms test caches"
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		id: rowId,
-		className: "check",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				id,
-				checked,
-				onChange: (e) => onChange(e.target.checked)
-			}),
-			"Provision the worktree",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				children: "— also run the repo's setup and warm test caches"
-			})
-		]
-	});
-}
-function StrategyPicker({ id, value, onChange }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: ["Workspace strategy", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-		id,
-		value,
-		onChange: (e) => onChange(e.target.value),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: "worktree",
-			children: "shared base clone (worktree) — fast, default"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: "clone",
-			children: "full clone — standalone"
-		})]
-	})] });
-}
-function InitRepoCheck({ id, checked, onChange, stacked }) {
-	if (stacked) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StackedCheck, {
-		id,
-		checked,
-		onChange,
-		title: "Create a git repo in this folder",
-		desc: "git init + first commit — turns on diff, commit and PR"
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-		className: "check",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				id,
-				checked,
-				onChange: (e) => onChange(e.target.checked)
-			}),
-			"Create a git repo in this folder",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "muted",
-				children: "(git init + first commit — turns on diff, commit and PR)"
-			})
-		]
-	});
-}
-var IN_PLACE_HINT = "Edits your checkout as it is, on its current branch";
-function BranchLine({ parts, muted }) {
-	const full = parts.join("") + (muted ? " · " + muted : "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "nf-opt-sub nf-branch-line",
-		id: "new-branch-preview",
-		title: full,
-		children: [parts.map((t, i) => !t ? null : i % 2 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: t }, i) : t), muted ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-			className: "muted",
-			children: [" · ", muted]
-		}) : null]
-	});
-}
-function PlainWorksIn({ initRepo, setInitRepo, setInPlace, laneNeedsWorktree, draft }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "new-works-in",
-		className: "rt-row rt-row-top nf-works-in",
-		"data-caps": "git",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "rt-label",
-			id: "new-mode-label",
-			children: "Works in"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "rt-ctl nf-mode",
-			role: "radiogroup",
-			"aria-labelledby": "new-mode-label",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "check nf-opt",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "radio",
-					name: "new-workspace-mode",
-					id: "new-git-first",
-					checked: initRepo,
-					onChange: () => {
-						setInitRepo(true);
-						setInPlace(false);
-					}
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-					title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Make it a git repo first ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "nf-rec",
-						children: "recommended"
-					})] }),
-					desc: "Turns on diff, commit and PR — git init and a first commit here"
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "check nf-opt",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "radio",
-					name: "new-workspace-mode",
-					id: "new-in-place",
-					checked: !initRepo,
-					onChange: () => {
-						setInitRepo(false);
-						setInPlace(true);
-						if (laneNeedsWorktree) draft.setLane("leave");
-					}
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-					title: "Just run in the folder",
-					desc: laneNeedsWorktree ? "Sets the route to Just the agent — there is no repo to commit to" : "The agent edits the files as they are; no diff, commit or PR"
-				})]
-			})]
-		})]
-	});
-}
-function WorksIn({ inPlace, setInPlace, setProvision, provisionOn, laneNeedsWorktree, draft, splitOn, setSplit, worktreeClamped, isGit, name, prefix, baseLabel, continueBranch, sharers, others, plainFolder, initRepo, setInitRepo }) {
-	if (plainFolder && setInitRepo) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainWorksIn, {
-		initRepo: !!initRepo,
-		setInitRepo,
-		setInPlace,
-		laneNeedsWorktree,
-		draft
-	});
-	const worktree = !inPlace || laneNeedsWorktree || provisionOn;
-	const warn = sharedCheckoutWarning(sharers);
-	const othersLine = warn && !worktree ? "" : otherSessionsLine(others, worktree);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorksInGroup, {
-		scope: "new",
-		worktree,
-		onWorktree: () => setInPlace(false),
-		onInPlace: () => {
-			if (laneNeedsWorktree) draft.setLane("leave");
-			setSplit(false);
-			setInPlace(true);
-			setProvision(false);
-		},
-		inPlaceDesc: splitOn ? "Turns “Let it split into workers” off — a split works in its own worktree" : laneNeedsWorktree ? "Sets the route to Just the agent (a route that ships commits for this session, so it needs its own worktree)" : IN_PLACE_HINT,
-		underWorktree: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			worktree && isGit && !worktreeClamped && (name || continueBranch) && (continueBranch ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchLine, {
-				parts: [
-					"Works on ",
-					continueBranch,
-					" itself"
-				],
-				muted: "shared with whoever pushed it"
-			}) : name && name.from === "none" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchLine, { parts: [
-				"New branch ",
-				prefix + "…",
-				" from your task" + (baseLabel ? " · cut from " : ""),
-				baseLabel
-			] }) : name ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchLine, {
-				parts: [
-					"New branch ",
-					name.branch,
-					baseLabel ? " · cut from " : "",
-					baseLabel
-				],
-				muted: name.renumbered ? "“" + name.renumbered + "” is taken, so this one is numbered" : ""
-			}) : null),
-			name?.clash && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "nf-opt-sub nf-git-nudge",
-				id: "new-name-clash",
-				role: "status",
-				children: nameClashText(name.title)
-			}),
-			othersLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "nf-opt-sub nf-branch-line nf-others",
-				id: "new-others",
-				role: "status",
-				children: othersLine
-			}),
-			worktree && worktreeClamped && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "nf-opt-sub nf-git-nudge",
-				children: worktreeClamped
-			})
-		] }),
-		underInPlace: warn && !worktree ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-			className: "nf-opt-sub nf-git-nudge nf-share-warn",
-			id: "new-share-warn",
-			role: "status",
-			children: warn
-		}) : null
-	});
-}
-function WorksInGroup({ scope, worktree, onWorktree, onInPlace, inPlaceDesc, underWorktree, underInPlace, after }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: scope + "-works-in",
-		className: "rt-row rt-row-top nf-works-in",
-		"data-caps": "git",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "rt-label",
-			id: scope + "-mode-label",
-			children: "Works in"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "rt-ctl nf-mode",
-			role: "radiogroup",
-			"aria-labelledby": scope + "-mode-label",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "check nf-opt",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "radio",
-						name: scope + "-workspace-mode",
-						id: scope + "-worktree",
-						checked: worktree,
-						onChange: onWorktree
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeText, {})]
-				}),
-				underWorktree,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "check nf-opt",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						type: "radio",
-						name: scope + "-workspace-mode",
-						id: scope + "-in-place",
-						checked: !worktree,
-						onChange: onInPlace
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-						title: "This folder directly",
-						desc: inPlaceDesc
-					})]
-				}),
-				underInPlace,
-				after
-			]
-		})]
-	});
-}
-function GitOptions({ provision, setProvision, setInPlace, provisionOn, offerProvision, provisionBlocked, armInitRepo, strategy, setStrategy, worktreeMode, branches, baseBranch, setBaseBranch, canContinue, continueOn, setContinueOn, initRepo, setInitRepo, isGit, plainFolder = false }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "nf-git-opts",
-		"data-caps": "git",
-		children: [
-			offerProvision && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProvisionCheck, {
-				id: "new-provision",
-				rowId: "new-provision-row",
-				checked: provisionOn,
-				onChange: (on) => {
-					setProvision(on);
-					if (on) setInPlace(false);
-				}
-			}),
-			provisionBlocked && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "nf-git-nudge nf-provision-warn",
-				children: [
-					provisionBlocked,
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "linklike",
-						title: "Picks “Make it a git repo first”",
-						onClick: armInitRepo,
-						children: "Create one here"
-					})
-				]
-			}),
-			offerProvision && provision && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				id: "provision-opts",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StrategyPicker, {
-					id: "new-workspace-strategy",
-					value: strategy,
-					onChange: setStrategy
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-					className: "muted provision-hint",
-					children: [
-						"Tip: paste a full branch in ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Name" }),
-						" (e.g.",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "feature/sc-17436/grafana-dashboard-…" }),
-						") to use it as the branch verbatim — the session name becomes its last segment."
-					]
-				})]
-			}),
-			worktreeMode && isGit && branches === null && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "nf-base-branch",
-				children: [
-					"Base branch",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: "— the worktree is cut from it and diffed against it"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-						id: "new-base-branch",
-						disabled: true,
-						value: "",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "",
-							children: "Loading branches…"
-						})
-					})
-				]
-			}),
-			worktreeMode && branches?.is_git && branches.branches.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "nf-base-branch",
-				children: [
-					"Base branch",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: "— the worktree is cut from it and diffed against it"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-						id: "new-base-branch",
-						value: baseBranch,
-						onChange: (e) => setBaseBranch(e.target.value),
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "",
-								children: (branches.current || branches.default || "the checked-out branch") + (branches.current ? " (checked out)" : "")
-							}),
-							branches.branches.some((b) => !b.remote && !b.current) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-								label: "Local",
-								children: branches.branches.filter((b) => !b.remote && !b.current).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: b.name,
-									children: b.name
-								}, b.name))
-							}),
-							branches.branches.some((b) => b.remote) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-								label: "Remote",
-								children: branches.branches.filter((b) => b.remote).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: b.name,
-									children: b.name
-								}, b.name))
-							})
-						]
-					}),
-					branches.truncated && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: "Showing the first 200 branches."
-					})
-				]
-			}), canContinue && remoteBranchName(baseBranch) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "nf-base-mode",
-				role: "radiogroup",
-				"aria-label": "What to do with the remote branch",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "check",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "radio",
-							name: "new-base-mode",
-							id: "new-base-mode-new",
-							checked: continueOn !== baseBranch,
-							onChange: () => setContinueOn("")
-						}),
-						"Start a new branch from ",
-						baseBranch
-					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-					className: "check",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "radio",
-							name: "new-base-mode",
-							id: "new-base-mode-continue",
-							checked: continueOn === baseBranch,
-							onChange: () => setContinueOn(baseBranch)
-						}),
-						"Work on ",
-						remoteBranchName(baseBranch),
-						" itself",
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "muted",
-							children: "(shared with whoever pushed it)"
-						})
-					]
-				})]
-			})] }),
-			!plainFolder && (!isGit || initRepo) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InitRepoCheck, {
-				id: "new-init-repo",
-				checked: initRepo,
-				onChange: setInitRepo
 			})
 		]
 	});
@@ -143892,7 +147293,7 @@ function useOpenRequests(title, open) {
 	}, [title, open]);
 }
 function currentId(current, plans) {
-	if (!current) return JUST_THE_AGENT;
+	if (!current) return JUST_THE_AGENT$1;
 	if (current.id) return current.id;
 	return (plans ?? []).find((x) => x.name === current.name)?.id || "current:" + current.name;
 }
@@ -143905,15 +147306,15 @@ function switchEntries(p, pick, openMore) {
 		return {
 			id: "route-" + id,
 			label,
-			icon: id === JUST_THE_AGENT ? "stop-agent" : "route",
+			icon: id === JUST_THE_AGENT$1 ? "stop-agent" : "route",
 			checked: on ? true : void 0,
-			detail: on ? id === JUST_THE_AGENT ? "now" : now : detail,
+			detail: on ? id === JUST_THE_AGENT$1 ? "now" : now : detail,
 			shortcut: digit !== void 0 && !on ? String(digit) : void 0,
 			onSelect: on ? void 0 : () => pick(id)
 		};
 	};
-	const out = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? void 0 : c.detail, c.digit));
-	if (cur !== JUST_THE_AGENT && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, void 0));
+	const out = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT$1 ? void 0 : c.detail, c.digit));
+	if (cur !== JUST_THE_AGENT$1 && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, void 0));
 	const rest = more.filter((m) => m.id !== cur);
 	if (rest.length) out.push({
 		id: "route-more",
@@ -143952,7 +147353,7 @@ function SwitchMenu(props) {
 		onClose();
 		if (props.onPick) return props.onPick(id, startAt);
 		const lane = laneOfRoute(id);
-		const to = id === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : names.get(id) || (lane ? ROUTE_LABEL[lane] : id);
+		const to = id === JUST_THE_AGENT$1 ? JUST_THE_AGENT_LABEL : names.get(id) || (lane ? ROUTE_LABEL[lane] : id);
 		switchRoute(title, id, {
 			startAt,
 			to,
@@ -144012,7 +147413,7 @@ function SwitchMenu(props) {
 		head: {
 			icon: "route",
 			title: current ? "Switch route" : "Put it on a route",
-			sub: switchHint(doneStops(current?.line || null), !!current && current.id !== JUST_THE_AGENT)
+			sub: switchHint(doneStops(current?.line || null), !!current && current.id !== JUST_THE_AGENT$1)
 		},
 		entries,
 		anchor,
@@ -146865,245 +150266,6 @@ function PlanSelect({ kind, target, depth, plan, onChange, className, field }) {
 			})
 		]
 	});
-}
-//#endregion
-//#region src/lib/runStart.ts
-var TICKET_TOKEN = /^(?:[A-Za-z][A-Za-z0-9]{0,15}-\d+|#\d+|[\w.-]+\/[\w.-]+#\d+|https?:\/\/\S+)$/;
-function isTicketToken(tok) {
-	return TICKET_TOKEN.test(tok.trim());
-}
-function localItems(text) {
-	const out = [];
-	const seen = /* @__PURE__ */ new Set();
-	for (const raw of String(text || "").split(/\r?\n/)) {
-		const line = raw.trim();
-		if (!line) continue;
-		const toks = line.split(/[\s,]+/).filter(Boolean);
-		if (toks.length && toks.every(isTicketToken)) for (const t of toks) {
-			const k = t.toLowerCase();
-			if (seen.has(k)) continue;
-			seen.add(k);
-			out.push({
-				kind: "ticket",
-				ref: t
-			});
-		}
-		else out.push({
-			kind: "task",
-			text: line
-		});
-	}
-	return out;
-}
-function itemRows(local, preview, repoLabel, sourceLabel = (k) => k) {
-	if (preview) return preview.items.map((it, i) => {
-		if (it.kind === "ticket") {
-			const ref = String(it.ref || it.id || "");
-			return {
-				key: "t" + i + ":" + ref,
-				kind: "ticket",
-				ref,
-				title: String(it.title || ""),
-				where: it.source ? sourceLabel(it.source) : "",
-				error: it.error ? String(it.error) : "",
-				pending: false,
-				token: ref
-			};
-		}
-		const text = String(it.text || "");
-		return {
-			key: "k" + i + ":" + text,
-			kind: "task",
-			ref: "",
-			title: text,
-			where: String(it.repo || repoLabel),
-			error: it.error ? String(it.error) : "",
-			pending: false,
-			token: text
-		};
-	});
-	return local.map((it, i) => it.kind === "ticket" ? {
-		key: "t" + i + ":" + it.ref,
-		kind: "ticket",
-		ref: it.ref,
-		title: "",
-		where: "",
-		error: "",
-		pending: true,
-		token: it.ref
-	} : {
-		key: "k" + i + ":" + it.text,
-		kind: "task",
-		ref: "",
-		title: it.text,
-		where: repoLabel,
-		error: "",
-		pending: false,
-		token: it.text
-	});
-}
-function removeItem(text, row) {
-	const lines = String(text || "").split(/\r?\n/);
-	const want = row.token.trim();
-	if (row.kind === "task") {
-		const i = lines.findIndex((l) => l.trim() === want);
-		if (i >= 0) lines.splice(i, 1);
-		return lines.join("\n");
-	}
-	const low = want.toLowerCase();
-	for (let i = 0; i < lines.length; i++) {
-		const toks = lines[i].split(/([\s,]+)/);
-		const j = toks.findIndex((t) => t.toLowerCase() === low);
-		if (j < 0) continue;
-		toks.splice(j, 1);
-		const next = toks.join("").replace(/^[\s,]+|[\s,]+$/g, "").replace(/\s*,\s*,\s*/g, ", ").replace(/ {2,}/g, " ");
-		if (next) lines[i] = next;
-		else lines.splice(i, 1);
-		break;
-	}
-	return lines.join("\n");
-}
-function fallbackName(items) {
-	const task = items.find((i) => i.kind === "task");
-	if (task) {
-		const words = task.text.split(/\s+/).slice(0, 4).join(" ");
-		return words.length > 40 ? words.slice(0, 40).trimEnd() : words;
-	}
-	const pre = items.map((i) => i.kind === "ticket" ? i.ref : "").map((r) => (/^([A-Za-z][A-Za-z0-9]*)-\d+$/.exec(r) || [])[1] || "");
-	if (pre.length && pre[0] && pre.every((p) => p.toLowerCase() === pre[0].toLowerCase())) return pre[0].toUpperCase() + " tickets";
-	return "Batch";
-}
-function startTogetherText(tickets) {
-	return tickets.map((t) => {
-		const id = String(t.id ?? "").trim();
-		const slug = String(t.slug || "").trim();
-		if (id && isTicketToken(id)) return id;
-		if (slug && isTicketToken(slug)) return slug;
-		if (t.url) return String(t.url);
-		return slug || id;
-	}).join(" ");
-}
-var SPLIT_MIN = 2;
-var SPLIT_DEFAULT = 3;
-var SPLIT_LIMIT_DEFAULT = 8;
-function clampSplit(n, limit = SPLIT_LIMIT_DEFAULT) {
-	const top = Math.max(SPLIT_MIN, Number.isFinite(limit) ? Math.floor(limit) : SPLIT_LIMIT_DEFAULT);
-	if (!Number.isFinite(n)) return Math.min(SPLIT_DEFAULT, top);
-	return Math.min(top, Math.max(SPLIT_MIN, Math.round(n)));
-}
-var CONCURRENCY_MIN = 1;
-var CONCURRENCY_MAX = 8;
-var CONCURRENCY_DEFAULT = 3;
-function clampConcurrency(n) {
-	if (!Number.isFinite(n)) return CONCURRENCY_DEFAULT;
-	return Math.min(CONCURRENCY_MAX, Math.max(CONCURRENCY_MIN, Math.round(n)));
-}
-function requestItems(preview) {
-	return preview.items.filter((it) => !it.error).map((it) => it.kind === "ticket" ? {
-		kind: "ticket",
-		source: String(it.source || ""),
-		id: String(it.id || it.ref || "")
-	} : {
-		kind: "task",
-		text: String(it.text || "")
-	});
-}
-function oneForAllLane(lane) {
-	return lane === "leave" ? "commit" : lane;
-}
-function runBody(o) {
-	const together = o.split || o.grouping === "together";
-	const lane = together ? oneForAllLane(o.lane) : o.lane;
-	const split = o.split ? {
-		split_optional: true,
-		max_pieces: clampSplit(o.maxPieces ?? SPLIT_DEFAULT),
-		...o.initRepo ? { init_repo: true } : {}
-	} : {};
-	return {
-		name: o.name.trim(),
-		items: o.items,
-		policy: {
-			lane,
-			ask_first: !together && lane !== "leave" && o.askFirst,
-			grouping: o.split ? "together" : o.grouping,
-			release: "ask"
-		},
-		concurrency: clampConcurrency(o.concurrency),
-		program: o.program.trim(),
-		repo_path: o.repoPath.trim(),
-		split: o.split,
-		...split
-	};
-}
-function defaultLaneFor(batch, setting, route) {
-	return batch ? laneDefault(setting) : laneOfRoute(route) || "leave";
-}
-function startLabel(n) {
-	if (n >= 2) return `Start ${n} sessions`;
-	return "Create session";
-}
-function summarySentence(o) {
-	const asks = !(o.split || o.n >= 2 && o.grouping === "together") && o.lane !== "leave" && o.askFirst ? " Before the first commit it stops and asks you first, in the bell." : "";
-	if (o.split) return {
-		lead: `One session in a new worktree. Its agent reads the code and decides: not worth splitting, it does the task itself; worth it, it proposes up to ${clampSplit(o.maxPieces ?? SPLIT_DEFAULT)} workers with separate paths — you approve the split in its Team run tab, then MindFlock starts the workers, fences each to its paths and merges them back.`,
-		tail: (o.lane === "pr" ? "Either way it then opens one PR — after you say go." : o.lane === "merge" ? "Either way it then opens one PR and merges it once checks pass — after you say go." : o.lane === "push" ? "Either way the branch is then pushed — after you say go." : "Either way it is committed on its branch and waits for you; nothing is pushed.") + asks
-	};
-	if (o.n >= 2) {
-		const c = clampConcurrency(o.concurrency);
-		const count = c >= o.n ? `${o.n} sessions, all at once.` : `${o.n} sessions, ${c} at a time.`;
-		if (o.grouping === "together") {
-			const [l, t] = {
-				leave: [" Each one is committed as it finishes and merged into one shared branch.", "Nothing is pushed."],
-				commit: [" Each one is committed as it finishes and merged into one shared branch.", "Nothing is pushed."],
-				push: [" Each one is committed as it finishes and merged into one shared branch, which is pushed once all are in.", "No PR is opened."],
-				pr: [" Each one is committed as it finishes and merged into one shared branch; when all are in and the tests pass, MindFlock opens one PR.", "It asks you before it opens it."],
-				merge: [" Each one is committed as it finishes and merged into one shared branch; when all are in and the tests pass, MindFlock opens one PR and merges it once checks pass.", "It asks you before it opens it."]
-			}[o.lane];
-			return {
-				lead: count + l,
-				tail: t + asks
-			};
-		}
-		const [l, t] = {
-			leave: [" Each one stops when its agent does — nothing is committed.", "You'll see each in the rail."],
-			commit: [" Each one is committed with a message written from its diff once its agent stops and your hooks pass.", "Nothing is pushed."],
-			push: [" Each one is committed with a message written from its diff and pushed once its agent stops and your hooks pass.", "No PRs are opened."],
-			pr: [" Each one is committed with a message written from its diff, pushed and opened as its own PR once its agent stops and your hooks pass.", "Nothing merges; each PR shows on its row."],
-			merge: [" Each one is committed with a message written from its diff, pushed, opened as its own PR and merged once its checks pass.", "Each PR shows on its row."]
-		}[o.lane];
-		return {
-			lead: count + l,
-			tail: t + asks
-		};
-	}
-	if (o.lane === "leave") return null;
-	const [l, t] = {
-		commit: ["When its agent stops and your hooks pass, MindFlock commits it with a message written from its diff.", "Nothing is pushed."],
-		push: ["When its agent stops and your hooks pass, MindFlock commits it with a message written from its diff and pushes it.", "No PR is opened."],
-		pr: ["When its agent stops and your hooks pass, MindFlock commits it with a message written from its diff, pushes it and opens a PR.", "Nothing merges."],
-		merge: ["When its agent stops and your hooks pass, MindFlock commits it, pushes it, opens a PR and merges it once checks pass.", ""]
-	}[o.lane];
-	return {
-		lead: l,
-		tail: (t + asks).trim()
-	};
-}
-var BROWSE_VALUE = "\0browse";
-function runRepoOptions(repoPath, suggestions, leaf = (p) => pathLeaf(p) || p) {
-	const out = [];
-	if (!suggestions.some((s) => s.path === repoPath)) out.push({
-		value: repoPath,
-		label: leaf(repoPath) || repoPath || "—"
-	});
-	for (const s of suggestions) out.push({
-		value: s.path,
-		label: s.name || leaf(s.path)
-	});
-	out.push({
-		value: BROWSE_VALUE,
-		label: "Browse…"
-	});
-	return out;
 }
 //#endregion
 //#region src/components/intake/picks.ts
@@ -153042,7 +156204,7 @@ function IncomingPage() {
 	});
 }
 function sourcePatchOf(id) {
-	if (id === JUST_THE_AGENT) return {
+	if (id === JUST_THE_AGENT$1) return {
 		depth: "",
 		plan: ""
 	};
@@ -153138,7 +156300,7 @@ function ticketStartEntries(o) {
 			kind: "group",
 			label: "This ticket only. New stories still take " + o.sourceWords + "."
 		},
-		...routeEntries(o.plans, o.kinds, o.sourceRoute, (id) => o.start(id === JUST_THE_AGENT ? { depth: "off" } : { plan: id })),
+		...routeEntries(o.plans, o.kinds, o.sourceRoute, (id) => o.start(id === JUST_THE_AGENT$1 ? { depth: "off" } : { plan: id })),
 		{ kind: "group" },
 		{
 			id: "idea",
@@ -155432,6 +158594,7 @@ function useSchedule(target) {
 		onPause: (name, paused) => void flag(name, { paused }, paused ? `Paused “${name}” — it starts nothing until you resume it` : `Resumed “${name}”`),
 		onSkip: (name, until) => void flag(name, { skip_until: until }, until ? `“${name}” will skip ${whenLabel(until)} — the run after it goes ahead` : `“${name}” runs next time as usual`),
 		onUsageSkip: (name, pct) => void flag(name, { usage_skip: pct }, usageSkipSaid(name, pct)),
+		usageSkipDefault: config?.schedule_usage_skip,
 		runs,
 		jobUsage,
 		running,
@@ -155679,13 +158842,14 @@ function timerMenu(t, info, acts, now = /* @__PURE__ */ new Date()) {
 	const usageSkip = Number(t.schedule?.usage_skip) || 0;
 	if (acts.onUsageSkip && !info.once_done) {
 		const set = acts.onUsageSkip;
+		const dflt = acts.usageSkipDefault || USAGE_SKIP_DEFAULT;
 		out.push({
 			id: "usage-skip",
-			label: "Skip when usage is over " + (usageSkip || USAGE_SKIP_DEFAULT) + "%",
+			label: "Skip when usage is over " + (usageSkip || dflt) + "%",
 			checked: usageSkip > 0,
 			sub: usageSkip > 0 ? "A scheduled run waits for the next time when its account is that full" : void 0,
 			disabled: acts.busy ? "saving…" : void 0,
-			onSelect: () => set(usageSkip > 0 ? 0 : USAGE_SKIP_DEFAULT)
+			onSelect: () => set(usageSkip > 0 ? 0 : dflt)
 		});
 	}
 	if (acts.onEdit) out.push({
@@ -155981,6 +159145,7 @@ function ScheduledTabView(p) {
 			onSkip: (until) => p.onSkipPlan?.(e.f, until),
 			onPause: (v) => p.onPausePlan?.(e.f, v),
 			onUsageSkip: p.onUsageSkipPlan ? (pct) => p.onUsageSkipPlan?.(e.f, pct) : void 0,
+			usageSkipDefault: p.usageSkipDefault,
 			onDelete: builtin ? null : () => p.onAskDeletePlan?.(e.f),
 			busy: p.planFlagging === e.f.id
 		} : {
@@ -155991,6 +159156,7 @@ function ScheduledTabView(p) {
 			onSkip: (until) => p.onSkip?.(t.name, until),
 			onPause: (v) => p.onPause?.(t.name, v),
 			onUsageSkip: p.onUsageSkip ? (pct) => p.onUsageSkip?.(t.name, pct) : void 0,
+			usageSkipDefault: p.usageSkipDefault,
 			onEdit: () => p.dispatch({
 				t: "edit",
 				name: t.name
@@ -163730,9 +166896,9 @@ function read() {
 	}
 	return cache;
 }
-var EMPTY$3 = [];
+var EMPTY$2 = [];
 function dismissedFor(title) {
-	return read()[title] || EMPTY$3;
+	return read()[title] || EMPTY$2;
 }
 function dismissMapSituation(title, key) {
 	const s = { ...read() };
@@ -164127,9 +167293,11 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		lookup
 	]);
 	const pinBody = ghostIsLatest ? inst.last_prompt ? inst.last_prompt_full || inst.last_prompt : inst.task || task : lookup?.q === ghostCore ? lookup.text : ghost;
+	const promptLineOn = promptLineShown(useUi((s) => s.paneHeader));
+	const hasPin = !!ghost || !ghost && !!task && promptLineOn;
 	(0, import_react.useEffect)(() => {
 		fitSoon();
-	}, [!!ghost, fitSoon]);
+	}, [hasPin, fitSoon]);
 	(0, import_react.useEffect)(() => {
 		if (!focused || missing || loading || histPane) return;
 		const onKey = (e) => {
@@ -164286,6 +167454,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 	const calm = useCalm();
 	const paneHeader = useUi((s) => s.paneHeader);
 	const { data: authProfiles } = useAuthProfiles();
+	const modelChoices = useModelChoices(inst, authProfiles?.profiles || []);
 	const { data: setupStatus } = useSetup();
 	const noAgent = agentBlocked(inst, setupStatus?.logins);
 	const decision = usePaneDecision(inst, {
@@ -164485,7 +167654,7 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		kind: tab === "shell" ? "shell" : "agent",
 		dragSel: null
 	});
-	const menu = () => withPrReviewItem(withVerifyItem(withVerifyVerdict(sessionMenu$1(inst, menuCtx, {
+	const menu = () => withPrReviewItem(withTileVerify(withVerifyVerdict(sessionMenu$1(inst, menuCtx, {
 		visibleTabs,
 		onHistory: shows("history") ? void 0 : openHistory,
 		onCopyHistory: termTab ? copyHistory : void 0,
@@ -164531,12 +167700,14 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 		accounts,
 		onAccount: swapAccount,
 		onAccountSettings: () => openSettings("accounts"),
+		models: modelChoices,
 		reset: rs && !rs.disabled ? {
 			title: rs.title,
 			run: () => void rs.run()
 		} : null,
 		behind: inst.behind || 0,
 		workers: flockShown ? workersModes(inst, menuCtx) : [],
+		onStartWorker: flockShown && canStartWorker(inst) ? () => openStartWorker(inst) : null,
 		team: teamShown ? {
 			count: family.children.length,
 			open: () => showTab("thread"),
@@ -164878,8 +168049,8 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 					}, "rest") : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "pane-term agent-term" + (tab !== "agent" ? " hidden" : ""),
 						ref: adopt("agent"),
-						children: [ghost ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "prompt-pin" + (pinOpen ? " pin-open" : ""),
+						children: [hasPin ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "prompt-pin" + (pinOpen ? " pin-open" : "") + (ghost ? "" : " pin-live"),
 							children: [
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
@@ -164901,10 +168072,10 @@ function PaneImpl({ inst, drag = NO_DRAG, dragging = false, embedded = false }) 
 									className: "prompt-pin-body",
 									children: pinBody
 								}) : null,
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								ghost ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 									className: "ghost-row-mask",
 									"aria-hidden": "true"
-								})
+								}) : null
 							]
 						}) : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TermCover, {
 							title,
@@ -166052,324 +169223,47 @@ function sentinel(kind, ref = "") {
 	return windowKey(kind, ref);
 }
 //#endregion
-//#region src/components/work/ManyLines.tsx
-var FENCE_RE = /^\s*(```|~~~)/;
-var BULLET_RE = /^\s*(?:[-*\u2022+]|\d{1,3}[.)])\s+\S/;
-var CODEISH_RE = /^(?:Traceback \(most recent call last\)|File "|at \S+\(|\w*(?:Error|Exception|Warning)\b[:(]|\$ |>>> |\.\.\. |[{}[\]()<>#=|/\\@`~;]|\d+\s*[:|] )|[{};]\s*$|=>|->|::|==|!=|\w\(\)/;
-var CARRY_RE = /^(?:because|since|so that|which|that|but|or|with|where|when|while|unless|until|e\.g\.|i\.e\.|for example)\b/i;
-var OPENS_RE = /[:,(\[{\\-]\s*$/;
-function lineBlocks(text) {
-	const groups = [];
-	let fenced = false;
-	let blank = false;
-	let intro = false;
-	for (const raw of String(text || "").replace(/\r\n/g, "\n").split("\n")) {
-		const line = raw.replace(/\s+$/, "");
-		if (FENCE_RE.test(line)) {
-			if (!groups.length) groups.push([]);
-			groups[groups.length - 1].push(line);
-			fenced = !fenced;
-			blank = false;
-			continue;
-		}
-		if (fenced) {
-			groups[groups.length - 1].push(line);
-			continue;
-		}
-		if (!line.trim()) {
-			blank = true;
-			continue;
-		}
-		const last = groups.length ? groups[groups.length - 1] : null;
-		const prev = last && last.length ? last[last.length - 1] : "";
-		const indented = line[0] === " " || line[0] === "	";
-		const bullet = BULLET_RE.test(line);
-		if (groups.length > 0 && (indented || CODEISH_RE.test(line.trim()) || bullet && intro || !blank && !bullet && (OPENS_RE.test(prev) || CARRY_RE.test(line)))) {
-			if (blank) groups[groups.length - 1].push("");
-			groups[groups.length - 1].push(line);
-		} else {
-			groups.push([line]);
-			intro = line.endsWith(":");
-		}
-		if (line.endsWith(":")) intro = true;
-		blank = false;
-	}
-	return groups.filter((g) => g.some((x) => x.trim()));
-}
-function lineTasks(text) {
-	return lineBlocks(text).map((g) => g.join("\n").replace(/^\n+|\n+$/g, "")).filter((t) => /[A-Za-z0-9]/.test(t));
-}
-function lineCount(text) {
-	return String(text || "").split(/\r?\n/).filter((l) => l.trim()).length;
-}
-function pastedAsOne(pasted) {
-	const t = String(pasted || "").replace(/\r\n/g, "\n");
-	if (t.split("\n").filter((l) => l.trim()).length < 2) return false;
-	return /\n[ \t]*\n/.test(t.trim()) || /^[ \t]+\S/m.test(t) || /^\s*(```|~~~)/m.test(t);
-}
-var MANY_MAX = 20;
-var manyTitle = (n) => n + " new sessions";
-var MANY_PURPOSE = "One per line. Each starts on its own branch.";
-var manyStartLabel = (n) => "Start " + n + " sessions";
-var manyOption = (n) => n + " sessions, one per line";
-var oneOption = (lines) => "One session with all " + lines + " lines";
-function startNowCount(n, room) {
-	if (room === null || room === void 0 || !Number.isFinite(room)) return n;
-	return Math.max(1, Math.min(n, Math.floor(room)));
-}
-function waitWords(n, room) {
-	const now = startNowCount(n, room);
-	if (now >= n) return "";
-	const rest = n - now;
-	const tail = rest === 1 ? "the other one waits its turn and starts by itself." : "the other " + rest + " wait their turn and start by themselves.";
-	return now + " at a time is the limit on this computer now; " + tail;
-}
-function overMaxWords(n) {
-	return n > MANY_MAX ? "20 sessions at once is the most. Remove some lines, or start one session with all of them." : "";
-}
-function startedWords(titles, waiting) {
-	const wait = waiting > 0 ? " (" + waiting + (waiting === 1 ? " waits its turn" : " wait their turn") + ")" : "";
-	return "Started " + titles.length + " sessions" + wait + ": " + titles.join(", ");
-}
-function effectiveChoice(picked, pastedOne) {
-	return picked ?? (pastedOne ? "one" : "many");
-}
-function useManyLines(text, off = false) {
-	const [picked, setPicked] = (0, import_react.useState)(null);
-	const [pastedOne, setPastedOne] = (0, import_react.useState)(false);
-	const empty = !text.trim();
+//#region src/lib/projectRoute.ts
+var PROJECT_ROUTE_DEBOUNCE_MS = 300;
+var NONE = {
+	route: "",
+	project: ""
+};
+function useProjectRoute(open, repoPath, fetcher) {
+	const [found, setFound] = (0, import_react.useState)(NONE);
 	(0, import_react.useEffect)(() => {
-		if (empty) {
-			setPicked(null);
-			setPastedOne(false);
-		}
-	}, [empty]);
-	const tasks = off ? [] : lineTasks(text);
-	const shown = tasks.length >= 2;
-	const choice = effectiveChoice(picked, pastedOne);
-	const onPaste = (0, import_react.useCallback)((e) => {
-		if (pastedAsOne(e.clipboardData?.getData("text/plain") || e.clipboardData?.getData("text") || "")) setPastedOne(true);
-	}, []);
-	const keepOne = (0, import_react.useCallback)(() => setPastedOne(true), []);
-	return {
-		tasks,
-		lines: lineCount(text),
-		shown,
-		choice,
-		many: shown && choice === "many",
-		choose: setPicked,
-		onPaste,
-		keepOne
-	};
-}
-function useRoom(shown, read) {
-	const [room, setRoom] = (0, import_react.useState)(null);
-	const asked = (0, import_react.useRef)(false);
-	(0, import_react.useEffect)(() => {
-		if (!shown) {
-			asked.current = false;
+		const path = repoPath.trim();
+		if (!open || !path || !/[/\\~]/.test(path)) {
+			setFound(NONE);
 			return;
 		}
-		if (asked.current) return;
-		asked.current = true;
 		let live = true;
-		read().then((c) => {
-			if (live) setRoom(typeof c?.room === "number" ? c.room : null);
-		}).catch(() => {
-			if (live) setRoom(null);
-		});
+		const h = setTimeout(async () => {
+			try {
+				const r = await fetcher("/api/repos/project?path=" + encodeURIComponent(path));
+				const route = typeof r?.route === "string" ? r.route : "";
+				const repo = typeof r?.repo === "string" ? r.repo : "";
+				if (live) setFound(route ? {
+					route,
+					project: repo.replace(/[/\\]+$/, "").split(/[/\\]/).pop() || repo
+				} : NONE);
+			} catch {
+				if (live) setFound(NONE);
+			}
+		}, PROJECT_ROUTE_DEBOUNCE_MS);
 		return () => {
 			live = false;
+			clearTimeout(h);
 		};
-	}, [shown, read]);
-	return room;
+	}, [
+		open,
+		repoPath,
+		fetcher
+	]);
+	return found;
 }
-function ManyLines({ state, names, room }) {
-	if (!state.shown) return null;
-	const n = state.tasks.length;
-	const over = overMaxWords(n);
-	const wait = state.many && !over ? waitWords(n, room) : "";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "ml-block",
-		id: "new-many",
-		"data-many": state.many ? "many" : "one",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "ml-head",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
-					label: "How many sessions",
-					className: "ml-seg",
-					value: state.choice,
-					onChange: state.choose,
-					options: [{
-						value: "many",
-						label: manyOption(n),
-						id: "new-many-each"
-					}, {
-						value: "one",
-						label: oneOption(state.lines),
-						id: "new-many-one"
-					}]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "ml-note",
-					children: state.many ? "each on its own branch, with the choices below" : "one branch; the agent gets every line"
-				})]
-			}),
-			state.many && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
-				className: "ml-rows",
-				"aria-label": "What will start",
-				children: state.tasks.map((t, i) => {
-					const [first, ...rest] = t.split("\n");
-					const more = rest.filter((x) => x.trim()).length;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-						className: "ml-row",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "ml-n",
-								children: i + 1
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "ml-name",
-								title: names[i] || "",
-								children: names[i] || ""
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "ml-task",
-								title: t,
-								children: [first, more > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "ml-more",
-									children: [" · and ", more === 1 ? "1 more line" : more + " more lines"]
-								})]
-							})
-						]
-					}, i);
-				})
-			}),
-			(over || wait) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "ml-wait" + (over ? " ml-over" : ""),
-				id: "new-many-wait",
-				role: over ? "alert" : void 0,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: over ? "x" : "queue",
-					size: 14
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: over || wait })]
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/dialogs/newSession/startWords.ts
-var NEW_TITLE = "New session";
-var NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
-var SEND_TITLE = "Send to a session";
-var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
-var BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
-var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
-var ROUTE_SAYS = "The steps after the agent is done: tests, a review, a PR";
-function routeName(id, plans) {
-	const r = String(id || "").trim();
-	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
-	return (plans ?? []).find((p) => p.id === r)?.name || r;
-}
-function defaultRouteFor(configured, plans) {
-	const r = String(configured || "").trim();
-	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT;
-	if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT;
-	return r;
-}
-function routeWhose(defaultId, plans) {
-	if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
-	return routeName(defaultId, plans) + " is your default for new sessions";
-}
-var OUT_WORDS = {
-	push: "push the branch",
-	pr: "open a PR",
-	merge: "open a PR and merge it"
-};
-var OUT_RANK = [
-	"push",
-	"pr",
-	"merge"
-];
-function waitsForYou(s) {
-	const cfg = s.config || {};
-	if (s.halt) return true;
-	if (s.kind === "you") return true;
-	if (s.kind === "verify") return String(cfg.who || "both") !== "agent";
-	return s.kind === "ship" && cfg.ask_first === true;
-}
-function startNote(id, plans, o = {}) {
-	const r = String(id || "").trim();
-	if (!r || r === JUST_THE_AGENT) return "";
-	const plan = (plans ?? []).find((p) => p.id === r);
-	if (!plan) return "";
-	if (plan.lane && o.askFirst) return "";
-	const steps = plan.steps || [];
-	let most = -1;
-	if (!steps.length && plan.lane) most = OUT_RANK.indexOf(plan.lane);
-	for (const s of steps) {
-		if (waitsForYou(s)) break;
-		if (s.kind !== "ship") continue;
-		most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push")));
-	}
-	return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
-}
-function newRouteWhy(id, plans, o) {
-	const lane = (plans ?? []).find((p) => p.id === id)?.lane;
-	if (!lane) return "";
-	if (o.general) return "Needs a project: a General session has no branch to ship";
-	if (!o.git) return "Needs git, and git isn't installed here";
-	if ((lane === "pr" || lane === "merge") && !o.prOk) return o.prWhy || "Needs GitHub: connect it in Settings › Connections";
-	return "";
-}
-function startRefusal(body, fallback, route) {
-	const b = body && typeof body === "object" ? body : {};
-	const err = typeof b.error === "string" && b.error.trim() ? b.error.trim() : fallback;
-	switch (b.code) {
-		case "unknown_plan": return `The route ${route} no longer exists. Pick another route, or Just the agent.`;
-		case "unknown_step": return `${route} has no stop to start at by that name. Pick the route again.`;
-		case "needs_project": return `${route} ships a branch, and a General session has none. Pick a project folder, or Just the agent.`;
-		case "preflight": {
-			const words = (Array.isArray(b.problems) ? b.problems : []).map((p) => p && typeof p === "object" ? String(p.detail || "") : "").filter(Boolean);
-			return `${route} can't start here: ${(words.length ? words.join("; ") : err).replace(/\.$/, "")}. Nothing was started.`;
-		}
-		case "bad_plan": return `That route can't be started from here (${err}). Nothing was started.`;
-		case "bad_from": return `The server didn't accept this start (${err}). Nothing was started.`;
-		default: return err;
-	}
-}
-function accountWords(a) {
-	if (!a || !(a.label || a.profile_id)) return "";
-	const on = a.label || a.profile_id;
-	const from = a.from ? a.from : "your default account";
-	const why = a.why === "limit" ? `${from} is at its limit` : a.why === "early" ? `${from} is past 90% of its 5-hour window` : a.why === "kept" ? `${from} is kept for sessions you start` : "";
-	return `Started on ${on}` + (why ? `: ${why}` : "");
-}
-function routeFailedWords(title, route, error) {
-	const e = String(error || "").trim().replace(/\.$/, "");
-	return `${title || "The session"} started on Just the agent: ${route} didn't start${e ? ` (${e})` : ""}.`;
-}
-function matchHint(match, text) {
-	if (!match || match.confidence !== "high" || match.how === "name") return null;
-	if (/^\s*@/.test(text)) return null;
-	return match;
-}
-function sendInsteadText(title, text) {
-	return `@${title} ${text.replace(/^\s+/, "")}`;
-}
-function addressed(match, text, liveTitles) {
-	const m = /^\s*@([^\s,]+)/.exec(text);
-	if (!m) return null;
-	if (match && match.how === "name" && match.title) return match.title;
-	return liveTitles.includes(m[1]) ? m[1] : null;
-}
-function unknownName(text, liveTitles) {
-	const m = /^\s*@([^\s,]+)/.exec(text);
-	if (!m || liveTitles.includes(m[1])) return "";
-	return `No session is called @${m[1]}. Nothing will be sent until the name matches.`;
-}
-function addressedBody(text) {
-	return text.replace(/^\s*@[^\s,]+[\s,]*/, "").trim();
+function routeForNew(projectRoute, yourDefault) {
+	return projectRoute || yourDefault;
 }
 //#endregion
 //#region src/components/work/NewWorkWindow.tsx
@@ -167045,160 +169939,6 @@ function keepEntries(o) {
 	];
 }
 //#endregion
-//#region src/lib/nextWithRoom.ts
-function roomPickFor(resp, agent) {
-	if (!resp || (resp.profiles || []).length < 2) return null;
-	const p = resp.next_with_room?.[agent];
-	if (!p || typeof p.profile_id !== "string" || !p.profile_id) return null;
-	return p;
-}
-function roomLabel(p) {
-	return "Next with room (" + (p.label || p.profile_id) + ")";
-}
-function roomWhy(p) {
-	const to = p.label || p.profile_id;
-	const from = p.from || "the default account";
-	switch (p.why) {
-		case "": return to + " has room, so it starts there.";
-		case "limit": return from + " is at its limit, so it starts on " + to + ".";
-		case "early": return from + " has used most of its 5-hour window, so it starts on " + to + ".";
-		case "kept": return from + " is kept for sessions you start, so it starts on " + to + ".";
-		default: return p.why + ": it starts on " + to + ".";
-	}
-}
-var ACCOUNT_TITLE = "Which account it runs on: the next one with room unless you pick one. Settings › Accounts & limits";
-function accountFace(profs, defaultId, picked, pick) {
-	const def = profs.find((p) => p.id === defaultId);
-	const mine = profs.find((p) => p.id === picked);
-	const room = !picked && pick ? pick : null;
-	if (room) return {
-		label: roomLabel(room),
-		title: roomWhy(room),
-		nowOn: room.label || room.profile_id
-	};
-	return {
-		label: "@" + (mine ? mine.label || mine.id : picked === "default" ? "CLI's own login" : def ? def.label || def.id : "Next with room"),
-		title: ACCOUNT_TITLE,
-		nowOn: def ? def.label || def.id : ""
-	};
-}
-function batchProfile(picked, roomId) {
-	return picked || roomId || "";
-}
-function shownProfile(picked, pick) {
-	return picked || (pick ? pick.profile_id : "");
-}
-//#endregion
-//#region src/components/dialogs/FlagChips.tsx
-var SKIP = {
-	label: SKIP_PERMS_LABEL,
-	title: SKIP_PERMS_TITLE
-};
-var LAUNCH_FLAG_PRESETS = {
-	claude: [
-		{
-			...SKIP,
-			flag: "--dangerously-skip-permissions"
-		},
-		{
-			label: "Plan mode",
-			flag: "--permission-mode plan"
-		},
-		{
-			label: "Verbose",
-			flag: "--verbose"
-		}
-	],
-	codex: [{
-		...SKIP,
-		flag: "--dangerously-bypass-approvals-and-sandbox"
-	}, {
-		label: "Web search",
-		flag: "--search"
-	}],
-	antigravity: [{
-		...SKIP,
-		flag: "--dangerously-skip-permissions"
-	}, {
-		label: "Sandbox",
-		flag: "--sandbox"
-	}],
-	aider: [{
-		...SKIP,
-		flag: "--yes-always"
-	}, {
-		label: "No auto-commit",
-		flag: "--no-auto-commits"
-	}],
-	opencode: [{
-		...SKIP,
-		flag: "--auto"
-	}]
-};
-function tokenize(s) {
-	if (!s) return [];
-	const out = [];
-	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-	let m;
-	while ((m = re.exec(s)) !== null) out.push(m[1] || m[2] || m[3] || "");
-	return out.filter(Boolean);
-}
-var quote = (t) => /\s/.test(t) ? "\"" + t + "\"" : t;
-function joinTokens(tokens) {
-	return tokens.map(quote).join(" ");
-}
-function seqIndex(tokens, seq) {
-	if (!seq.length) return -1;
-	for (let i = 0; i + seq.length <= tokens.length; i++) {
-		let ok = true;
-		for (let j = 0; j < seq.length; j++) if (tokens[i + j] !== seq[j]) {
-			ok = false;
-			break;
-		}
-		if (ok) return i;
-	}
-	return -1;
-}
-function FlagChips({ provider, value, onChange }) {
-	const presets = LAUNCH_FLAG_PRESETS[(provider || "").trim().toLowerCase()] || [];
-	if (!presets.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "flag-chips" });
-	const tokens = tokenize(value);
-	const toggle = (p) => {
-		let next = tokenize(value);
-		const seq = tokenize(p.flag);
-		const at = seqIndex(next, seq);
-		if (at >= 0) next.splice(at, seq.length);
-		else {
-			if (p.group) for (const other of presets) {
-				if (other === p || other.group !== p.group) continue;
-				const osq = tokenize(other.flag);
-				let oi;
-				while ((oi = seqIndex(next, osq)) >= 0) next.splice(oi, osq.length);
-			}
-			next = next.concat(seq);
-		}
-		onChange(next.map(quote).join(" "));
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "flag-chips",
-		children: presets.map((p) => {
-			const on = seqIndex(tokens, tokenize(p.flag)) >= 0;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "flag-chip" + (on ? " active" : ""),
-				"data-flag": p.flag,
-				title: p.title,
-				"aria-pressed": on,
-				onClick: (e) => {
-					e.preventDefault();
-					toggle(p);
-				},
-				children: p.label
-			}, p.flag);
-		})
-	});
-}
-//#endregion
 //#region src/components/dialogs/SplitCheck.tsx
 function SplitCheck({ id, split, onSplit, gate, maxPieces, onMaxPieces, limit, text }) {
 	if (!gate.ok && gate.reason === SERVER_NO_SPLIT) return null;
@@ -167289,7 +170029,9 @@ function useRunDraft(o) {
 	const asked = text.trim();
 	const [preview, setPreview] = (0, import_react.useState)(null);
 	const [laneChoice, setLaneChoice] = (0, import_react.useState)(null);
-	const [askFirst, setAskFirst] = (0, import_react.useState)(false);
+	const [askFirst, setAskFirst] = (0, import_react.useState)(o.askFirstDefault === true);
+	const askDefault = (0, import_react.useRef)(o.askFirstDefault === true);
+	askDefault.current = o.askFirstDefault === true;
 	const [groupingRaw, setGrouping] = (0, import_react.useState)("each");
 	const togetherOk = o.togetherOk === true;
 	const grouping = togetherOk ? groupingRaw : "each";
@@ -167300,7 +170042,7 @@ function useRunDraft(o) {
 	const reset = (0, import_react.useCallback)(() => {
 		setPreview(null);
 		setLaneChoice(null);
-		setAskFirst(false);
+		setAskFirst(askDefault.current);
 		setGrouping("each");
 		setConcurrencyRaw(CONCURRENCY_DEFAULT);
 		setNameRaw("");
@@ -167735,394 +170477,6 @@ function RunOptions({ draft, n, split, maxPieces, splitBox, repoPicker }) {
 			})]
 		})
 	});
-}
-//#endregion
-//#region src/lib/couldntDo.ts
-var REASON_LABEL = {
-	unclear: "Unclear request",
-	no_check: "No way to check it",
-	model_limit: "Model can't yet",
-	"": "Not sorted"
-};
-var REASON_HINT = {
-	unclear: "The agent did not know exactly what was wanted.",
-	no_check: "Nothing could tell whether the work was right: no test, no command, nothing to look at.",
-	model_limit: "The request was clear and checkable, and the model still could not do it."
-};
-var REASONS = [
-	"unclear",
-	"no_check",
-	"model_limit"
-];
-function reasonSummary(c) {
-	if (!c) return "";
-	const parts = [];
-	if (c.unclear) parts.push(`${c.unclear} unclear`);
-	if (c.no_check) parts.push(`${c.no_check} no way to check`);
-	if (c.model_limit) parts.push(`${c.model_limit} model can't yet`);
-	if (c.unsorted) parts.push(`${c.unsorted} not sorted`);
-	return parts.join(" · ");
-}
-function fixableNote(c) {
-	if (!c) return "";
-	const fix = (c.unclear || 0) + (c.no_check || 0);
-	const sorted = fix + (c.model_limit || 0);
-	if (!sorted) return "";
-	if (fix === sorted) return "Every sorted one can be fixed now: a clearer request or a way to check it.";
-	if (!fix) return "";
-	return `${fix} of ${sorted} sorted can be fixed now: a clearer request or a way to check it.`;
-}
-function newestNewer(item) {
-	return item.newer_models?.[0] || "";
-}
-function tryAgainText(item) {
-	const parts = [item.task.trim()];
-	const wrong = item.what_went_wrong.trim();
-	if (wrong) parts.push("Last time this was tried, it did not get done. What went wrong:\n" + wrong);
-	if (item.reason === "unclear") parts.push("Last time the request was unclear. If anything here is still unclear, ask before you start.");
-	else if (item.reason === "no_check") parts.push("Last time there was no way to check the work. Set one up before you change anything.");
-	parts.push("Before you start, say how the result will be checked (a test, a command, or something a person can look at). If you still can't do it, say so plainly and say why.");
-	return parts.join("\n\n");
-}
-function triesLabel(tries) {
-	if (!tries.length) return "";
-	const last = tries[tries.length - 1];
-	return `${tries.length === 1 ? "1 try" : `${tries.length} tries`} · ${last.outcome === "done" ? "last one reported done" : last.outcome === "failed" ? "last one failed too" : last.outcome === "blocked" ? "last one is blocked" : "last one started"}`;
-}
-var COULDNT_DO_KEY = ["couldnt-do"];
-var COULDNT_DO_TODO_TARGET = "couldnt-do";
-var POLL_MS$5 = 6e4;
-var EMPTY$2 = {
-	items: [],
-	counts: {
-		unclear: 0,
-		no_check: 0,
-		model_limit: 0,
-		unsorted: 0
-	},
-	open: 0
-};
-async function fetchList$1() {
-	try {
-		const r = await api("/api/couldnt-do");
-		return r && Array.isArray(r.items) ? r : EMPTY$2;
-	} catch (e) {
-		if (e && typeof e === "object" && "status" in e && [404, 405].includes(e.status)) return EMPTY$2;
-		throw e;
-	}
-}
-function useCouldntDo() {
-	return useQuery({
-		queryKey: COULDNT_DO_KEY,
-		queryFn: fetchList$1,
-		refetchInterval: POLL_MS$5
-	});
-}
-function refreshCouldntDo() {
-	return queryClient.invalidateQueries({ queryKey: COULDNT_DO_KEY });
-}
-var itemPath = (id, what = "") => "/api/couldnt-do/" + encodeURIComponent(id) + (what ? "/" + what : "");
-async function done(p) {
-	const r = await p;
-	refreshCouldntDo();
-	return r;
-}
-function draftFor(session) {
-	return api("/api/couldnt-do/draft?session=" + encodeURIComponent(session));
-}
-function addItem(body) {
-	return done(api("/api/couldnt-do", { json: body }));
-}
-function patchItem(id, body) {
-	return done(api(itemPath(id), {
-		method: "PATCH",
-		json: body
-	}));
-}
-function dropItem(id) {
-	return done(api(itemPath(id, "drop"), { method: "POST" }));
-}
-function markDone(id) {
-	return done(api(itemPath(id, "done"), { method: "POST" }));
-}
-function recordTry(id, session, model) {
-	return done(api(itemPath(id, "try"), { json: {
-		session,
-		model
-	} }));
-}
-var pending = null;
-var PENDING_MS = 72e5;
-var squash = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
-function tryAgain(item) {
-	pending = {
-		id: item.id,
-		head: squash(item.task).slice(0, 40),
-		at: Date.now()
-	};
-	useUi.getState().openNewWith(tryAgainText(item), {
-		batch: false,
-		form: {
-			repo: item.repo,
-			program: item.program,
-			model: newestNewer(item) || item.model
-		}
-	});
-}
-function isPendingTry(p, prompt, now) {
-	if (!p || now - p.at > PENDING_MS) return false;
-	return !!p.head && squash(prompt).includes(p.head);
-}
-function claimTry(title, body) {
-	const p = pending;
-	if (!isPendingTry(p, String(body.prompt || ""), Date.now())) return;
-	pending = null;
-	recordTry(p.id, title, String(body.profile_model || "")).catch(() => {});
-}
-//#endregion
-//#region src/lib/newSessionSubmit.ts
-var ShortHere = class extends Error {
-	there;
-	constructor(there) {
-		super("Memory: tight here");
-		this.there = there;
-	}
-};
-function newSessionSubmit(ctx) {
-	const { title, repoPath, general = false, prompt, program, planFirst, planOk, launchArgs, profileId, profileModel, strategy, inPlace, initRepo, provision, baseBranch, baseIsRemote, continueOn, activeTemplate, maxPieces, splitLimit, runMode, splitOn, laneNeedsWorktree, newFolderBlocked, provisionBlocked, draft, laneAtPress, deviceRef, autoRef, failedReopen, submitArmAt, setError, setPlanError, setPromptOpen, setPage, planFolderDo, closeDialog } = ctx;
-	const startRun = async () => {
-		const fail = splitOn ? setError : setPlanError;
-		setPlanError("");
-		setError("");
-		if (splitOn && !prompt.trim()) {
-			setPromptOpen(true);
-			fail("Splitting into workers needs a task — write it in the Task below, or untick “Let it split”.");
-			return;
-		}
-		const r = await draft.start({
-			split: splitOn,
-			maxPieces: clampSplit(maxPieces, splitLimit),
-			name: title.trim(),
-			initRepo
-		});
-		if (!r.ok) {
-			if (r.error) fail(r.error);
-			return;
-		}
-		const n = Array.isArray(r.body.items) ? r.body.items.length : 0;
-		const name = String(r.body.name || "");
-		closeDialog();
-		refreshInstances();
-		if (splitOn) toast(`Starting it${name ? " — “" + name + "”" : ""}. Its agent decides whether to split; a plan shows in its Team run tab`, { duration: 6e3 });
-		else if (n >= 2) {
-			const c = Math.min(n, draft.concurrency);
-			toast(`Started “${name}” — ${n} sessions, ${c === n ? "all at once" : c + " at a time"} · route ${ROUTE_LABEL[draft.lane]}`, { duration: 6e3 });
-		} else toast("Starting it — the session appears in the rail", { duration: 4e3 });
-	};
-	const failCreate = (msg) => {
-		setError(msg);
-		toast(msg, { duration: 9e3 });
-	};
-	const buildBody = (p) => {
-		const body = {
-			title: p.title.trim(),
-			program: program.trim(),
-			repo_path: p.general ? "" : p.repoPath.trim()
-		};
-		if (p.general) body.general = true;
-		const promptVal = p.prompt.trim();
-		if (promptVal) body.prompt = promptVal;
-		if (planFirst && planOk) body.plan_first = true;
-		body.launch_args = tokenize(launchArgs);
-		if (profileId) body.profile_id = profileId;
-		if (profileModel.trim()) body.profile_model = profileModel.trim();
-		if (p.general) {} else if (p.provisioned) {
-			body.provisioned = true;
-			body.workspace_strategy = strategy;
-			if (body.repo_path) body.init_repo = p.initRepo;
-		} else {
-			body.init_repo = p.initRepo;
-			body.in_place = p.inPlace;
-			const base = (p.baseBranch || "").trim();
-			if (base && !p.inPlace) Object.assign(body, baseBranchFields(base, !!p.baseBranchRemote, !!p.continueBranch));
-		}
-		return body;
-	};
-	const postCreate = async (body) => {
-		const { askFirst, route, routeName } = laneAtPress.current;
-		body.plan = route || "none";
-		body.from = "new";
-		setError("Creating…");
-		const target = deviceRef.current;
-		if (!target && autoRef?.current) body.place = "auto";
-		const guess = startPendingCreate(pendingTitleFor(body), target);
-		closeDialog();
-		try {
-			const anywayNow = !target && !!ctx.startAnywayRef?.current;
-			if (ctx.startAnywayRef) ctx.startAnywayRef.current = false;
-			const made = await withMemoryConfirm("a new agent", async (anyway) => {
-				try {
-					return await deviceApi(target)("/api/instances", { json: anyway || anywayNow ? {
-						...body,
-						start_anyway: true
-					} : body });
-				} catch (e) {
-					const there = !target && !anyway ? memoryConfirmOf(e)?.elsewhere : void 0;
-					if (there && ctx.onShort?.(there)) throw new ShortHere(there);
-					throw e;
-				}
-			});
-			const inst = {
-				...made,
-				title: deviceTitle$1(target, made.title)
-			};
-			const placed = placedToast(made.placement);
-			if (placed) toast(placed);
-			if (made.route?.error) toast(routeFailedWords(inst.title, routeName, made.route.error), {
-				error: true,
-				duration: 9e3
-			});
-			const moved = accountWords(made.account);
-			if (moved) toast(moved, { duration: 6e3 });
-			if (guess) landPendingSession(guess, inst);
-			planFolderDo({ t: "created" });
-			if (!target && !body.general) rememberNewSessionChoice(String(body.repo_path || ""), {
-				template: activeTemplate,
-				program: String(body.program || ""),
-				profile_id: String(body.profile_id || "")
-			});
-			if (!target) claimTry(inst.title, body);
-			clearStaleAlias(inst.title);
-			await refreshInstances();
-			if (body.plan_first) useUi.getState().openMap(inst.title, { section: "plan" });
-			else selectSession(inst.title);
-			const lane = laneOfRoute(route);
-			if (askFirst && lane && lane !== "leave" && !body.general && !made.route?.error) setLaneWhenReady(inst.title, lane, true);
-			return true;
-		} catch (err) {
-			if (guess) failPendingSession(guess);
-			if (err instanceof ShortHere) {
-				setError("");
-				const ui = useUi.getState();
-				if (ui.openDialog !== "new-session") {
-					failedReopen.current = true;
-					setPage(1);
-					ui.openDialogFor("new-session");
-				}
-				return false;
-			}
-			failCreate(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : err.message);
-			const ui = useUi.getState();
-			if (ui.openDialog !== "new-session") {
-				failedReopen.current = true;
-				setPage(2);
-				ui.openDialogFor("new-session");
-			}
-			return false;
-		}
-	};
-	const postMany = async (body, many) => {
-		const { route, routeName } = laneAtPress.current;
-		delete body.title;
-		delete body.prompt;
-		body.plan = route || "none";
-		body.from = "new";
-		const target = deviceRef.current;
-		if (!target && autoRef?.current) body.place = "auto";
-		const account = batchProfile(String(body.profile_id || ""), ctx.roomProfileId || "");
-		if (account && !target) body.profile_id = account;
-		setError("");
-		try {
-			const made = await withMemoryConfirm(many.tasks.length + " new agents", (anyway) => deviceApi(target)("/api/instances/batch", { json: {
-				...body,
-				tasks: many.tasks,
-				request_id: many.requestId,
-				...anyway ? { start_anyway: true } : {}
-			} }));
-			closeDialog();
-			const titles = (made.titles || []).map((t) => deviceTitle$1(target, t));
-			const said = startedWords(titles, made.waiting || 0);
-			toast(said, {
-				duration: 8e3,
-				title: said
-			});
-			for (const f of made.failed || []) toast("Couldn't start “" + f.task.split("\n")[0] + "”: " + f.error, {
-				error: true,
-				duration: 9e3
-			});
-			await refreshInstances();
-			if (titles[0]) selectSession(titles[0]);
-			return true;
-		} catch (err) {
-			setError(err instanceof ApiError ? startRefusal(err.body, err.message, routeName) : err.message);
-			return false;
-		}
-	};
-	const submit = async (over = {}) => {
-		if (runMode) {
-			if (splitOn && isNameQuery(repoPath)) {
-				setError(`“${repoPath.trim()}” is a name to look up, not a folder — pick one of the matches, or type a full path.`);
-				return false;
-			}
-			startRun();
-			return true;
-		}
-		const held = submitHoldReason(submitArmAt.current, Date.now());
-		if (held) {
-			setError(held);
-			return false;
-		}
-		if (general) {
-			const body = buildBody({
-				title,
-				repoPath: "",
-				prompt: over.prompt ?? prompt,
-				inPlace: false,
-				initRepo: false,
-				provisioned: false,
-				general: true
-			});
-			await (over.many ? postMany(body, over.many) : postCreate(body));
-			return true;
-		}
-		if (newFolderBlocked) {
-			failCreate(newFolderBlocked);
-			return false;
-		}
-		if (provisionBlocked) {
-			failCreate(provisionBlocked);
-			return false;
-		}
-		if (isNameQuery(repoPath)) {
-			failCreate(`“${repoPath.trim()}” is a name to look up, not a folder — pick one of the matches, or type ${fullPathHint()} (Browse… fills one in).`);
-			return false;
-		}
-		const body = buildBody({
-			title,
-			repoPath,
-			prompt: over.prompt ?? prompt,
-			inPlace: inPlace && !laneNeedsWorktree,
-			initRepo,
-			provisioned: provision,
-			baseBranch,
-			baseBranchRemote: baseIsRemote,
-			continueBranch: !!baseBranch && continueOn === baseBranch
-		});
-		if (over.many) {
-			if (body.in_place) body.in_place = false;
-			return postMany(body, over.many);
-		}
-		await postCreate(body);
-		return true;
-	};
-	return {
-		failCreate,
-		buildBody,
-		postCreate,
-		postMany,
-		startRun,
-		submit
-	};
 }
 //#endregion
 //#region src/lib/placeGuess.ts
@@ -168738,135 +171092,6 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 	});
 }
 //#endregion
-//#region src/components/dialogs/newSession/TemplatesStrip.tsx
-var LANES = [
-	"leave",
-	"commit",
-	"push",
-	"pr",
-	"merge"
-];
-function templateFiller(ctx) {
-	const { setAgent, folderDo, setPrompt, setProvision, setStrategy, setInPlace, setInitRepo, setActiveTemplate, setAdvancedOpen, setLane, setAskFirst } = ctx;
-	const fillFromTemplate = (t, opts = {}) => {
-		if (t.program) setAgent(t.program);
-		if (t.repo_path) folderDo({
-			t: "user-set",
-			path: t.repo_path
-		});
-		if (t.prompt) setPrompt(t.prompt);
-		setProvision(!!t.provisioned);
-		if (t.workspace_strategy) setStrategy(t.workspace_strategy);
-		setInPlace(!!t.in_place && !t.provisioned);
-		setInitRepo(!!t.init_repo);
-		const ft = t.autopilot;
-		setLane(ft && LANES.includes(ft) ? ft : "leave");
-		setAskFirst(false);
-		setActiveTemplate(t.name);
-		if (opts.quiet) return;
-		setAdvancedOpen(!!(t.provisioned || t.init_repo || ft));
-	};
-	return fillFromTemplate;
-}
-function chipScheduleText(t, line = templateScheduleLine(t)) {
-	if (!hasSchedule(t)) return "";
-	if (t.schedule?.paused || runInfoFor(t.name).paused) return "paused";
-	const hm = /\b\d\d:\d\d\b/.exec(line || "") || /\b\d\d:\d\d\b/.exec(t.schedule?.at || "");
-	return hm ? hm[0] : "on";
-}
-function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, landing }) {
-	if (!templates.length) return null;
-	const acts = !!(onRun || onSchedule);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "new-templates",
-		className: "new-templates" + (landing ? " nt-landing" : ""),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "nt-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				title: "Your templates — one list on every computer",
-				children: [
-					"Templates",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-							"— ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "play",
-								size: 12
-							}),
-							" runs one now · ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "schedule",
-								size: 12
-							}),
-							" schedules it · its name fills the form"
-						] }) : "— click one to fill the form"
-					})
-				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: "new-templates-manage",
-				className: "linklike",
-				title: "Run, schedule, edit and delete templates in Schedule — you come back here on Close",
-				onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
-					fromNew: true,
-					schedule: null
-				})),
-				children: "Open Schedule…"
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "new-templates-list",
-			className: "nt-list",
-			children: templates.map((t) => {
-				const problem = runProblem(t);
-				const line = templateScheduleLine(t);
-				const sched = chipScheduleText(t, line);
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "nt-tpl" + (acts ? " nt-tpl-acts" : ""),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "nt-chip" + (activeTemplate === t.name ? " active" : ""),
-							"data-name": t.name,
-							"aria-pressed": activeTemplate === t.name,
-							title: "Fill the form from “" + t.name + "”" + (t.prompt ? ": " + t.prompt : ""),
-							onClick: () => onPick(t),
-							children: t.name
-						}),
-						onRun && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "nt-act nt-run",
-							"aria-label": "Run “" + t.name + "” now",
-							title: problem ? problem + " (Open Schedule… → Edit)" : "Run now — starts a new session from “" + t.name + "”",
-							disabled: !!problem,
-							onClick: () => onRun(t),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "play",
-								size: 12
-							})
-						}),
-						onSchedule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							className: "nt-act nt-sched" + (sched ? " on" : ""),
-							"aria-label": sched ? "Change the schedule of “" + t.name + "”: " + line : "Schedule “" + t.name + "”",
-							title: sched ? line + " — change or stop it" : "Schedule… — start it by itself every day, weekdays, once or on a cron",
-							onClick: () => onSchedule(t),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "schedule",
-								size: 12
-							}), sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "nt-sched-at",
-								children: [" ", sched]
-							})]
-						})
-					]
-				}, t.name);
-			})
-		})]
-	});
-}
-//#endregion
 //#region src/components/dialogs/newSession/LaunchFold.tsx
 var SKIP_PERMS_FLAGS = [
 	"--dangerously-skip-permissions",
@@ -169446,14 +171671,16 @@ function NewSessionDialog() {
 	const splitLimit = teamRunCaps(config?.caps).maxPieces;
 	const plans = useFlightPlans();
 	const kinds = useFlightKinds();
-	const defaultRoute = defaultRouteFor(config?.default_route, plans.data);
+	const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);
+	const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
 	const draft = useRunDraft({
 		open,
 		text: page === 1 ? describe : prompt,
 		repoPath,
 		program: canonAgent(program),
 		fasttrackDefault: config?.fasttrack_default,
-		defaultRoute: config?.default_route,
+		defaultRoute: routeForNew(projectRoute, config?.default_route),
+		askFirstDefault: config?.ship_ask_first,
 		single: page !== 1,
 		batch: page === 1 && batch,
 		split: page === 2 && split && mcpOk.ok,
@@ -170539,7 +172766,7 @@ function NewSessionDialog() {
 				plans: plans.data,
 				kinds: kinds.data,
 				routeWhy,
-				routeWhose: routeWhose(defaultRoute, plans.data),
+				routeWhose: routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : ""),
 				startNote: startNote(route, plans.data, { askFirst: draft.askFirst }),
 				recent,
 				onRecent: (r) => {
@@ -170992,134 +173219,6 @@ function NewHead({ onClose, help }) {
 	});
 }
 //#endregion
-//#region src/lib/repoBranches.ts
-function normalizeRepo(raw) {
-	let v = raw.trim().replace(/\/+$/, "").replace(/\.git$/, "");
-	const scp = /^[^\s/@]+@[^\s/:]+:(.+)$/.exec(v);
-	if (scp) v = scp[1];
-	else v = v.replace(/^[a-z+]+:\/\/[^/]+\//i, "");
-	const parts = v.split("/").filter(Boolean);
-	if (parts.length < 2) return "";
-	const slug = parts.slice(-2).join("/");
-	return /^[^\s/]+\/[^\s/]+$/.test(slug) ? slug : "";
-}
-function rowsFrom(stored) {
-	if (!stored || typeof stored !== "object" || Array.isArray(stored)) return [];
-	return Object.entries(stored).map(([repo, block]) => {
-		const b = block && typeof block === "object" ? block : {};
-		return {
-			repo,
-			base: String(b.base_branch || ""),
-			pr: String(b.pr_base_branch || "")
-		};
-	});
-}
-function mapFrom(rows) {
-	const out = {};
-	for (const r of rows) {
-		const slug = normalizeRepo(r.repo);
-		const block = {};
-		if (r.base.trim()) block.base_branch = r.base.trim();
-		if (r.pr.trim()) block.pr_base_branch = r.pr.trim();
-		if (slug && Object.keys(block).length) out[slug] = block;
-	}
-	return out;
-}
-function usedLine(row) {
-	if (!row.base.branch) return "no base branch found — set one below";
-	const pr = row.pr.branch && row.pr.branch !== row.base.branch ? " · PRs: " + row.pr.why : "";
-	return row.base.why + pr;
-}
-function usedNote(row) {
-	const notes = [row.base.note, row.pr.note].filter(Boolean);
-	return Array.from(new Set(notes)).join(". ");
-}
-//#endregion
-//#region src/lib/settingsSchema.ts
-var SCOPE_WORDS = {
-	computer: "This computer",
-	browser: "This browser",
-	synced: "All computers"
-};
-var FOLD_WORDS = "More options";
-var SEARCH_LIMIT = 50;
-function fetchSettingsSchema(opts = {}) {
-	const q = new URLSearchParams();
-	if (opts.changed) q.set("changed", "1");
-	if (opts.section) q.set("section", opts.section);
-	const qs = q.toString();
-	return api("/api/settings/schema" + (qs ? "?" + qs : ""));
-}
-function defaultStorage() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-function readBrowserValue(def, kv = defaultStorage()) {
-	let raw = null;
-	try {
-		raw = kv?.getItem(def.storage_key) ?? null;
-	} catch {
-		raw = null;
-	}
-	if (raw === null) return def.default;
-	if (def.storage_format === "text") return raw;
-	if (def.storage_format === "flag") return raw === "1";
-	let parsed;
-	try {
-		parsed = JSON.parse(raw);
-	} catch {
-		return def.default;
-	}
-	if (def.storage_field) {
-		if (!parsed || typeof parsed !== "object") return def.default;
-		const v = parsed[def.storage_field];
-		return v === void 0 ? def.default : v;
-	}
-	return parsed;
-}
-function same(a, b) {
-	return JSON.stringify(a) === JSON.stringify(b);
-}
-function withBrowserValues(schema, kv = defaultStorage()) {
-	let extra = 0;
-	const settings = schema.settings.map((d) => {
-		if (d.storage !== "localStorage") return d;
-		const value = readBrowserValue(d, kv);
-		const changed = !same(value, d.default);
-		if (changed) extra++;
-		return {
-			...d,
-			value,
-			changed
-		};
-	});
-	return {
-		...schema,
-		settings,
-		changed: schema.changed + extra
-	};
-}
-function sectionOf(schema, def) {
-	return schema.sections.find((s) => s.id === def.section);
-}
-function scopeChip(schema, def, always = false) {
-	const norm = sectionOf(schema, def)?.norm;
-	if (!always && norm === def.scope) return null;
-	return SCOPE_WORDS[def.scope];
-}
-function whereLine(schema, def) {
-	const parts = [sectionOf(schema, def)?.label ?? def.section];
-	if (def.card && def.card !== parts[0]) parts.push(def.card);
-	if (def.fold) parts.push(FOLD_WORDS);
-	return parts.join(" · ");
-}
-function changedSettings(schema) {
-	return schema.settings.filter((d) => d.changed === true);
-}
-//#endregion
 //#region src/components/onboarding/VisionPicture.tsx
 function SessionSketch() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
@@ -171461,6 +173560,7 @@ function Help() {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "general-hints",
+					setting: "prefs.hints",
 					label: "Show hints",
 					help: "Small tips beside the controls they explain",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
@@ -171473,6 +173573,7 @@ function Help() {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "general-feature-tips",
+					setting: "browser.feature_tips",
 					label: "Show feature tips",
 					help: "Now and then, one line about something you haven't tried",
 					chips: ["This browser"],
@@ -171548,6 +173649,7 @@ function FairShareRow({ chips }) {
 	const pinned = st?.pinned ?? [];
 	const help = st?.mode === "unavailable" ? "Not available here: it needs Linux with systemd user scopes" : "Busy sessions step back so a new or small job starts first";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.fair_share",
 		id: "general-fair-share",
 		chips,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [FAIR_SHARE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [FAIR_SHARE_NOTE, " On Linux each session runs in its own systemd scope; MindFlock lowers a heavy session's CPU weight and gives a new session a higher one for its first minutes. Weights come back once the CPU has been calm for a minute, when you turn this off, and whenever MindFlock restarts."] })] }),
@@ -172862,6 +174964,7 @@ function VoiceSectionView({ model, view, onClearKey, install, fast, assistant, t
 				id: "voice-approve-card",
 				title: "Approve by voice",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					setting: "voice.approve_dialogs",
 					id: "voice-approve-row",
 					label: "Approve dialogs by voice",
 					help: "A spoken yes or no answers a permission dialog after it is read aloud",
@@ -172994,6 +175097,7 @@ function MicPrefs() {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "voice-replies-row",
+				setting: "browser.mic_replies",
 				label: "Read replies aloud",
 				help: "Off by default here. A question read out opens the mic",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -173472,6 +175576,7 @@ function LiveWordsRow({ model, view }) {
 	if (!line) return null;
 	if (accurateOff(view, model.get("voice", "stt_final"))) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "voice-accurate-off",
+		setting: "voice.stt_final",
 		label: line,
 		help: ACCURATE_OFF_LINE,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -173616,6 +175721,7 @@ function AssistantCard({ model, view }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "voice-assistant-talk-row",
+				setting: "voice.assistant_talk",
 				label: "How much it talks",
 				help: TALK_CHOICES.find((c) => c.value === talk)?.hint,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -177401,6 +179507,7 @@ async function saveRules(path, body, from, words) {
 		return false;
 	}
 }
+var RULE_ROW = "notifications.rule.";
 function Notifications({ gotoScreen }) {
 	const [state, setState] = (0, import_react.useState)(notifState());
 	const config = useNotifyConfig();
@@ -177434,6 +179541,18 @@ function Notifications({ gotoScreen }) {
 		document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
 	};
 	const back = () => open("");
+	const groupsRef = (0, import_react.useRef)(null);
+	groupsRef.current = groups;
+	(0, import_react.useEffect)(() => {
+		const onDrill = (e) => {
+			const { drill: to, row } = e.detail || {};
+			const rule = row?.startsWith(RULE_ROW) ? row.slice(19) : "";
+			const target = to === "phone" ? to : rule ? groupsRef.current?.find((g) => g.rules.some((r) => r.id === rule))?.id : void 0;
+			if (target) setDrill((d) => d === target ? d : target);
+		};
+		document.addEventListener(DRILL_EVENT, onDrill);
+		return () => document.removeEventListener(DRILL_EVENT, onDrill);
+	}, []);
 	const [setupTick, setSetupTick] = (0, import_react.useState)(0);
 	const showPhone = () => {
 		setSetupTick((n) => n + 1);
@@ -177491,6 +179610,7 @@ function Notifications({ gotoScreen }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "notif-browser-row",
+				setting: "browser.desktop_alerts",
 				label: "This computer",
 				help: status,
 				chips: ["This browser"],
@@ -177503,6 +179623,7 @@ function Notifications({ gotoScreen }) {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 				id: "notif-phone-row",
+				setting: "notifications.ntfy_enabled",
 				label: "Your phone",
 				help: phoneOn ? "On: pushes through ntfy" + (phoneTopic ? " · topic " + phoneTopic : "") : "Pushes through the free ntfy app, even with MindFlock closed",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
@@ -177663,7 +179784,7 @@ function GroupDrill({ group, whyOff, onSetUp, gotoScreen }) {
 }
 function RuleRow({ rule, whyOff }) {
 	const { label, desc } = ruleCopy(rule);
-	const rowId = "notifications.rule." + rule.id;
+	const rowId = RULE_ROW + rule.id;
 	const help = rule.id === "needs_input" ? [desc, NEEDS_INPUT_EXTRA].filter(Boolean).join(" ") : desc;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: rowId,
@@ -177793,6 +179914,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 					id: "ntfy-topic-row",
+					setting: "notifications.ntfy_topic",
 					label: "Topic",
 					help: "A long random name: on the public server it keeps strangers out",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -177820,6 +179942,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "ntfy-server-row",
+					setting: "notifications.ntfy_server",
 					label: "Server",
 					help: "Leave as it is for the public server, or point at your own",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -177836,6 +179959,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 					id: "ntfy-token-row",
+					setting: "notifications.ntfy_token",
 					label: "Access token",
 					help: "Only for a protected topic. Blank keeps the saved one",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -177862,6 +179986,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "ntfy-click-row",
+					setting: "notifications.ntfy_click_url",
 					label: "Tapping opens",
 					help: "The link a tapped alert opens. Never put a token in it",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
@@ -177878,6 +180003,7 @@ function Ntfy({ onChange, setup = 0 } = {}) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 					id: "ntfy-agent-words-row",
+					setting: "notifications.ntfy_agent_words",
 					label: AGENT_WORDS_LABEL,
 					help: agentWordsHint(!!view.public_server),
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
@@ -179484,6 +181610,218 @@ function EarlyRow({ agent, value, onSave }) {
 	});
 }
 //#endregion
+//#region src/components/settings/screens/accounts/remoteSignInModel.ts
+function otherComputers(devices) {
+	return devices.filter((d) => d.member && d.same_fleet);
+}
+function computerName(d) {
+	return d.host || d.device;
+}
+function computerLine(d) {
+	const name = computerName(d);
+	if (!d.reachable) return {
+		kind: "away",
+		text: name + " isn't connected right now."
+	};
+	if (d.remote_login) return { kind: "add" };
+	return {
+		kind: "older",
+		text: "Open " + name + "'s settings to add an account there."
+	};
+}
+function minutes(seconds) {
+	return Math.max(1, Math.ceil(seconds / 60)) + " min";
+}
+function waitLine(name, leftSeconds) {
+	return "Waiting for you to sign in on " + name + ". It ends by itself in " + minutes(leftSeconds) + ".";
+}
+function remoteTerminalPath(ref) {
+	return "/api/remote-login/" + encodeURIComponent(ref) + "/terminal";
+}
+//#endregion
+//#region src/components/settings/screens/accounts/RemoteSignIn.tsx
+function OtherComputers() {
+	const devices = useDevices();
+	const [adding, setAdding] = (0, import_react.useState)(null);
+	const rows = otherComputers(devices.data?.devices || []);
+	if (!rows.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Accounts on your other computers",
+		sub: "Sign in there from here. The login stays on that computer.",
+		id: "accounts-other-computers",
+		children: [rows.map((d) => {
+			const line = computerLine(d);
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "acct-computer-" + d.device,
+				label: computerName(d),
+				help: line.kind === "add" ? "Its own Claude Code accounts sign in on it" : line.text,
+				children: line.kind === "add" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					icon: "plus",
+					id: "acct-remote-add-" + d.device,
+					onClick: () => setAdding(d),
+					children: "Add a Claude Code account…"
+				})
+			}, d.device);
+		}), adding && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RemoteSignIn, {
+			device: adding,
+			onClose: () => setAdding(null)
+		})]
+	});
+}
+function RemoteSignIn({ device, onClose }) {
+	const name = computerName(device);
+	const [label, setLabel] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [signIn, setSignIn] = (0, import_react.useState)(null);
+	const open = signIn?.state === "open";
+	const live = (0, import_react.useRef)("");
+	live.current = open && signIn ? signIn.ref : "";
+	(0, import_react.useEffect)(() => () => {
+		if (live.current) api("/api/remote-login/" + live.current + "/close", { method: "POST" }).catch(() => {});
+	}, []);
+	const start = async () => {
+		setBusy(true);
+		setError("");
+		try {
+			setSignIn(await api("/api/remote-login", {
+				method: "POST",
+				json: {
+					device: device.device,
+					agent: "claude",
+					label: label.trim()
+				}
+			}));
+		} catch (err) {
+			setError(err.message || "Couldn't open the sign-in there.");
+		} finally {
+			setBusy(false);
+		}
+	};
+	const close = async () => {
+		if (open && signIn) {
+			live.current = "";
+			await api("/api/remote-login/" + signIn.ref + "/close", { method: "POST" }).catch(() => {});
+		}
+		onClose();
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Dialog, {
+		size: "M",
+		title: "Add a Claude Code account on " + name,
+		purpose: signIn ? "Step 2 of 2 · Sign in on " + name : "Step 1 of 2 · Name",
+		onCancel: () => void close(),
+		cancelLabel: signIn && !open ? "Close" : "Cancel",
+		verb: !signIn ? {
+			label: "Next",
+			onRun: () => void start(),
+			disabled: busy || !label.trim()
+		} : {
+			label: "Done",
+			onRun: () => void close(),
+			disabled: open
+		},
+		className: "add-acct",
+		children: [
+			!signIn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "add-acct-step",
+				"data-step": "name",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+					label: "Name",
+					help: "How it shows in " + name + "'s lists and on its sessions",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+						id: "remote-acct-name",
+						value: label,
+						onChange: setLabel,
+						placeholder: "Work",
+						autoComplete: "off"
+					})
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+					className: "add-acct-note",
+					children: [
+						"The sign-in runs on ",
+						name,
+						". Only its terminal shows here: the login stays on ",
+						name,
+						", and nothing is copied to this computer."
+					]
+				})]
+			}),
+			signIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInThere, {
+				signIn,
+				onState: setSignIn
+			}),
+			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "add-acct-error",
+				role: "alert",
+				children: error
+			})
+		]
+	});
+}
+function SignInThere({ signIn, onState }) {
+	const hostRef = (0, import_react.useRef)(null);
+	const state = useWsTerm(hostRef, remoteTerminalPath(signIn.ref), true);
+	const conn = termStateText(state);
+	const open = signIn.state === "open";
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		let gone = false;
+		const look = async () => {
+			try {
+				const s = await api("/api/remote-login/" + signIn.ref);
+				if (!gone) onState(s);
+			} catch {}
+		};
+		const t = setInterval(() => void look(), 1500);
+		if (state === "disconnected") look();
+		return () => {
+			gone = true;
+			clearInterval(t);
+		};
+	}, [
+		open,
+		signIn.ref,
+		state,
+		onState
+	]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "add-acct-step",
+		"data-step": "signin",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "add-acct-lede",
+				children: [
+					"Claude Code runs on ",
+					signIn.name,
+					". Open the link it prints, sign in with the account you want as ",
+					signIn.label,
+					", then paste the code it shows back into the terminal."
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "add-acct-status is-" + (open ? "wait" : signIn.state === "signed_in" ? "ok" : "same"),
+				id: "remote-acct-status",
+				role: "status",
+				children: [signIn.state === "signed_in" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+					name: "check",
+					size: 12
+				}), " "] }), open ? waitLine(signIn.name, signIn.left) : signIn.text]
+			}),
+			open && conn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "add-acct-hint",
+				children: conn
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "add-acct-term login-term-dark",
+				ref: hostRef,
+				id: "remote-acct-term",
+				hidden: !open
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/settings/screens/Accounts.tsx
 function accountId(id, label) {
 	const typed = (id || "").trim().toLowerCase();
@@ -179644,6 +181982,7 @@ function Accounts(_) {
 				onRemove: (p) => setRemoving({ profile: p }),
 				setError
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherComputers, {}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanWent, { views: planWent(poolsOf(meters.data)) }),
 			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "acct-error",
@@ -179862,6 +182201,7 @@ function ModelRow({ model, models, onSave }) {
 	(0, import_react.useEffect)(() => setV(model), [model]);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "lm-model-row",
+		setting: "local_model.model",
 		label: "Model",
 		help: models.length ? "Served by your local server right now" : "As your server names it; Test lists what it has",
 		children: models.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
@@ -180312,6 +182652,7 @@ function WorkersRows() {
 	const decide = storedOn(s.get("general", "workers_decide"), true);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			setting: "general.workers_decide",
 			id: "orch-workers-decide",
 			className: "workers-decide-row",
 			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Let the agent decide where each prompt goes", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
@@ -180386,6 +182727,7 @@ function AutoCloseRows() {
 	const s = useSettings();
 	const on = storedOn(s.get("general", "auto_close_children"), true);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.auto_close_children",
 		id: "orch-auto-close",
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [AUTO_CLOSE_LABEL, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [AUTO_CLOSE_NOTE, " Blocked workers, unpushed work, a worker with a wakeup scheduled and a worker you have open stay. Turn it off for one worker from its More menu: Keep open."] })] }),
 		help: "Once it reported done and its work is merged, pushed or in a PR",
@@ -180449,6 +182791,7 @@ function AgentMcpRows() {
 	const providers = config?.caps?.agent_mcp?.providers;
 	const clis = providers && providers.length ? providers.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" and ") : "Claude and Codex";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.agent_mcp",
 		id: "orch-allow-workers",
 		className: "agent-mcp-row",
 		chips: envOff ? ["Set by environment"] : void 0,
@@ -180468,6 +182811,7 @@ function AgentMcpScopeRow() {
 	const s = useSettings();
 	const raw = s.get("general", "agent_mcp_scope");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "general.agent_mcp_scope",
 		id: "orch-agent-mcp-scope",
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Agent MCP scope", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them. Applies on each session's next launch. A guard-rail, not a security boundary." })] }),
 		help: "Which sessions an agent may manage",
@@ -180485,6 +182829,49 @@ function AgentMcpScopeRow() {
 			})
 		})
 	});
+}
+//#endregion
+//#region src/lib/repoBranches.ts
+function normalizeRepo(raw) {
+	let v = raw.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+	const scp = /^[^\s/@]+@[^\s/:]+:(.+)$/.exec(v);
+	if (scp) v = scp[1];
+	else v = v.replace(/^[a-z+]+:\/\/[^/]+\//i, "");
+	const parts = v.split("/").filter(Boolean);
+	if (parts.length < 2) return "";
+	const slug = parts.slice(-2).join("/");
+	return /^[^\s/]+\/[^\s/]+$/.test(slug) ? slug : "";
+}
+function rowsFrom(stored) {
+	if (!stored || typeof stored !== "object" || Array.isArray(stored)) return [];
+	return Object.entries(stored).map(([repo, block]) => {
+		const b = block && typeof block === "object" ? block : {};
+		return {
+			repo,
+			base: String(b.base_branch || ""),
+			pr: String(b.pr_base_branch || "")
+		};
+	});
+}
+function mapFrom(rows) {
+	const out = {};
+	for (const r of rows) {
+		const slug = normalizeRepo(r.repo);
+		const block = {};
+		if (r.base.trim()) block.base_branch = r.base.trim();
+		if (r.pr.trim()) block.pr_base_branch = r.pr.trim();
+		if (slug && Object.keys(block).length) out[slug] = block;
+	}
+	return out;
+}
+function usedLine(row) {
+	if (!row.base.branch) return "no base branch found — set one below";
+	const pr = row.pr.branch && row.pr.branch !== row.base.branch ? " · PRs: " + row.pr.why : "";
+	return row.base.why + pr;
+}
+function usedNote(row) {
+	const notes = [row.base.note, row.pr.note].filter(Boolean);
+	return Array.from(new Set(notes)).join(". ");
 }
 //#endregion
 //#region src/components/settings/screens/RepoBranches.tsx
@@ -180554,6 +182941,15 @@ function RepoBranches() {
 						note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-hint ws-repo-note",
 							children: [" — ", note]
+						}),
+						" ",
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "linklike",
+							"data-project-page": u.repo,
+							"aria-label": "Open the page of " + u.repo,
+							onClick: () => showSettingsPlace("projects/" + u.repo),
+							children: "Its page ›"
 						}),
 						!hasRow && normalizeRepo(u.repo) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -180741,18 +183137,6 @@ function WorktreeHome() {
 						id: "workspace-dir-check",
 						hidden: true
 					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-					id: "workspace-copy-mode",
-					label: "How ticket sessions copy the repo",
-					help: "Worktree or full clone, with the rest of ticket setup",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						variant: "quiet",
-						"data-open-intake": "autostart",
-						onClick: () => openIntakeAt("autostart", "#ik-copy-mode"),
-						children: "Set in Incoming ›"
-					})
 				})
 			]
 		})
@@ -180868,6 +183252,7 @@ var FAST_TRACK_OPTIONS = [
 function FastTrackRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
 		id: "workspace-goes-as-far",
+		setting: "repository.fasttrack_depth",
 		group: "repository",
 		field: "fasttrack_depth",
 		options: FAST_TRACK_OPTIONS,
@@ -180883,6 +183268,7 @@ var ROUTE_ROWS = {
 function FailureNotesRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
 		id: "workspace-failure-notes",
+		setting: "repository.fasttrack_failure_notes",
 		group: "repository",
 		field: "fasttrack_failure_notes",
 		dflt: true,
@@ -180909,6 +183295,7 @@ function PrReviewRoute() {
 	});
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 		id: "workspace-pr-review-route",
+		setting: "flights.pr_review_plan",
 		label: "PR review route",
 		help: plans === null ? "This server has no saved routes yet" : "The saved route Run PR review runs on an open PR",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -181742,13 +184129,49 @@ function Ide(_) {
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
 			})]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SetInIntake, {
-			id: "ide-ticket-row",
-			label: "Open IDE when a ticket starts",
-			hint: "Opens each new ticket, issue or PR session in your editor as soon as it is ready.",
-			selector: "#ik-ide-on-ticket-row"
-		})
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OpenOnTicketRow, {})
 	] });
+}
+function OpenOnTicketRow() {
+	const [on, setOn] = (0, import_react.useState)(null);
+	(0, import_react.useEffect)(() => {
+		let live = true;
+		api("/api/ide/open-on-ticket").then((r) => live && setOn(!!r?.enabled)).catch(() => live && setOn(false));
+		return () => {
+			live = false;
+		};
+	}, []);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-row set-switch-row",
+		id: "ide-ticket-row",
+		"data-setting": "engine.open_cursor",
+		title: "Opens each new ticket, issue or PR session in your editor as soon as it is ready",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-label",
+			children: "Open IDE when a ticket starts"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: "ca-switch",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				id: "ide-ticket",
+				checked: !!on,
+				disabled: on === null,
+				onChange: async (e) => {
+					const el = e.target;
+					const want = el.checked;
+					setOn(want);
+					try {
+						const r = await api("/api/ide/open-on-ticket", { json: { enabled: want } });
+						setOn(!!r?.enabled);
+						if (!flashSaved(el)) toast(r?.enabled ? "New tickets open in your editor" : "New tickets no longer open your editor");
+					} catch (err) {
+						setOn(!want);
+						toast("Couldn't save: " + (err.message || "Open IDE when a ticket starts"));
+					}
+				}
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "ca-slider" })]
+		})]
+	});
 }
 //#endregion
 //#region src/lib/providerRows.ts
@@ -182204,7 +184627,7 @@ function Providers({ gotoScreen }) {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "set-agent-card",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard$1, {
 								provider: row.name,
 								here: "providers",
 								gotoScreen,
@@ -183622,12 +186045,7 @@ function takersEntries(computers, onToggle) {
 	}));
 }
 function addComputer() {
-	const btn = typeof document !== "undefined" ? document.getElementById("devices-invite-new") : null;
-	(typeof document !== "undefined" ? document.getElementById("devices-roster") : null)?.scrollIntoView?.({
-		block: "center",
-		behavior: "smooth"
-	});
-	if (btn instanceof HTMLButtonElement && !btn.disabled) btn.click();
+	openAddComputer();
 }
 function Step({ n, label }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -183667,7 +186085,7 @@ function MemoryLow() {
 	});
 	const back = useComeBack();
 	const devices = useDevices().data ?? null;
-	const computers = otherComputers(placementQ.data ?? null, takesQ.data?.targets ?? null, devices);
+	const computers = otherComputers$1(placementQ.data ?? null, takesQ.data?.targets ?? null, devices);
 	const alone = computers.length === 0;
 	const [choose, setChoose] = (0, import_react.useState)(false);
 	const [which, setWhich] = (0, import_react.useState)(false);
@@ -184129,6 +186547,7 @@ function Devices(p) {
 	}, [loadAll]);
 	const now = useNow(liveInvite(st) ? 1e3 : false) / 1e3;
 	const invite = liveInvite(st, now);
+	const addOpen = useAddComputerOpen();
 	const joinState = st?.join?.state || "idle";
 	const lastJoin = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
@@ -184562,6 +186981,7 @@ function Devices(p) {
 						children: here
 					}) : null,
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+						setting: "general.serve_mode",
 						id: "devices-reachable-row",
 						label: "Reachable from your other computers",
 						help: "Over Tailscale, with the access gate on. Off: this computer only",
@@ -184624,10 +187044,8 @@ function Devices(p) {
 				icon: "plus",
 				id: "devices-invite-new",
 				disabled: !!busy,
-				onClick: () => void run("invite", async () => {
-					if ((await api("/api/fleet/invite", { json: {} }))?.warning === "local_only") setReachAsk(true);
-				}),
-				children: busy === "invite" ? "Making a code…" : "Add a computer"
+				onClick: openAddComputer,
+				children: "Add a computer"
 			}) : void 0,
 			more: {
 				summary: "A computer that isn't on this network",
@@ -184708,7 +187126,7 @@ function Devices(p) {
 						},
 						children: "Make reachable"
 					})]
-				}) : invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				}) : invite && !addOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "devices-invite",
 					id: "devices-invite",
 					children: [
@@ -185906,6 +188324,7 @@ function DevicesAnywhere({ active }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
 				id: "devices-anywhere-row",
+				setting: "general.devices_anywhere",
 				label: ANYWHERE_LABEL,
 				help: !st.on ? "Off" : line && !warn ? line : "On",
 				children: [st.on && st.retry ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
@@ -186944,6 +189363,7 @@ function UpdatesBlock() {
 				children: [
 					mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
 						id: "upd-mode-row",
+						setting: "updates.mode",
 						label: "Install updates",
 						help: UPDATE_MODES.find((m) => m.value === mode)?.hint,
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -187247,62 +189667,44 @@ function Spending(_) {
 }
 //#endregion
 //#region src/components/settings/SettingsSearch.tsx
-var HIT_MS = LANDED_MS;
 var SEARCH_PLACEHOLDER = "Search settings… (Ctrl+F)";
 function isFindKey(e) {
 	return (e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey;
 }
-function highlight(selector) {
-	let tries = 0;
-	const look = () => {
-		const el = document.querySelector("#settings-screens " + selector);
-		if (!el) {
-			if (++tries < 30) setTimeout(look, 35);
-			return;
-		}
-		const row = el.closest(".ui-row") || (el.classList.contains("ui-row") ? el : null);
-		const mark = row || el;
-		if (row) row.classList.add("is-landed");
-		else mark.setAttribute("data-search-hit", "");
-		setTimeout(() => {
-			mark.removeAttribute("data-search-hit");
-			mark.classList.remove("is-landed");
-		}, HIT_MS);
-	};
-	setTimeout(look, 0);
-}
-function matchCount(query) {
-	const q = query.trim().toLowerCase();
-	return q ? SETTINGS_SEARCH.filter((e) => settingsMatchScore(e, q) >= 0).length : 0;
-}
 function matchLine(n, query) {
 	return n + (n === 1 ? " setting matches" : " settings match") + " “" + query.trim() + "”";
 }
-function hitTitle(e) {
-	const i = e.label.indexOf(" → ");
-	return i < 0 ? e.label : e.label.slice(i + 3);
-}
-function hitSection(e, sections) {
-	const p = resolvePlace(e.key, sections);
+function hitSection(h, sections) {
+	const p = resolvePlace(openTarget(h.open), sections);
 	return p && p.kind === "section" ? sections.find((s) => s.id === p.section) : void 0;
 }
-function Marked({ text, query }) {
-	const q = query.trim().toLowerCase();
-	const at = q ? text.toLowerCase().indexOf(q) : -1;
-	if (at < 0) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
+function subLine(h, sec) {
+	if (h.kind === "setting") return h.sub;
+	if (h.kind === "section") return sec?.lede || "";
+	return [sec?.label, h.sub].filter(Boolean).join(" · ");
+}
+function Marked({ text, mark }) {
+	if (!mark) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		text.slice(0, at),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(at, at + q.length) }),
-		text.slice(at + q.length)
+		text.slice(0, mark[0]),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(mark[0], mark[1]) }),
+		text.slice(mark[1])
 	] });
 }
-function SettingsSearch({ onPick }) {
+function SettingsSearch({ onPick, schema }) {
 	const [q, setQ] = (0, import_react.useState)("");
 	const [cursor, setCursor] = (0, import_react.useState)(0);
 	const query = q.trim();
-	const hits = query ? searchSettings(query, SEARCH_LIMIT) : [];
-	const total = query ? matchCount(query) : 0;
 	const sections = liveSections();
+	const found = query ? searchIndex(query, schema, {
+		limit: SEARCH_LIMIT,
+		sections
+	}) : {
+		hits: [],
+		total: 0
+	};
+	const hits = found.hits;
+	const total = found.total;
 	const inputRef = (0, import_react.useRef)(null);
 	(0, import_react.useEffect)(() => {
 		const onKey = (e) => {
@@ -187315,14 +189717,11 @@ function SettingsSearch({ onPick }) {
 		document.addEventListener("keydown", onKey, true);
 		return () => document.removeEventListener("keydown", onKey, true);
 	}, []);
-	const pick = (e) => {
+	const pick = (h) => {
 		setQ("");
 		setCursor(0);
-		onPick(e.key);
-		if (e.anchor) {
-			revealInSettings(e.anchor);
-			highlight(e.anchor);
-		} else document.getElementById("settings-screens")?.scrollTo?.({ top: 0 });
+		onPick(openTarget(h.open));
+		landOnHit(h);
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "set-search",
@@ -187375,6 +189774,7 @@ function SettingsSearch({ onPick }) {
 					type: "button",
 					role: "option",
 					"aria-selected": i === cursor,
+					"data-hit": h.row || h.open,
 					className: "set-search-hit" + (i === cursor ? " active" : ""),
 					onMouseEnter: () => setCursor(i),
 					onClick: () => pick(h),
@@ -187383,18 +189783,21 @@ function SettingsSearch({ onPick }) {
 						size: 14
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "set-search-text",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "set-search-title",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
-								text: hitTitle(h),
-								query
-							})
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
+								text: h.title,
+								mark: h.mark
+							}), h.chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+								outline: true,
+								children: c
+							}, c))]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "set-search-sub",
-							children: [sec?.label, h.sub].filter(Boolean).join(" · ")
+							children: subLine(h, sec)
 						})]
 					})]
-				}, h.label);
+				}, h.key);
 			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "set-search-none",
 				children: [
@@ -187411,9 +189814,1257 @@ function SettingsSearch({ onPick }) {
 	}) : null] });
 }
 //#endregion
+//#region src/components/settings/project/LooksGoodCard.tsx
+var carryKey = (project) => ["carry", project];
+function optionWords(label) {
+	return label ? label[0].toUpperCase() + label.slice(1) : label;
+}
+function ruleValue(info, rule) {
+	if (!rule) return "";
+	if (rule.source === "before") return optionWords(info.before);
+	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
+	return rule.source === "default" ? words + " (default)" : words;
+}
+function ruleMenu(info, rule, pick) {
+	const out = info.options.map((o) => ({
+		id: "rule-" + (o.id || "reviewed"),
+		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
+		checked: rule?.source === "project" ? rule.far === o.id : false,
+		onSelect: () => pick(o.id)
+	}));
+	if (rule?.source === "project") out.push({ kind: "group" }, {
+		id: "rule-default",
+		label: "Back to the default",
+		icon: "undo",
+		onSelect: () => pick(null)
+	});
+	return out;
+}
+function LooksGoodCard({ project }) {
+	const q = useQuery({
+		queryKey: carryKey(project),
+		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
+		staleTime: 1e4
+	});
+	const m = useMenuTrigger();
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const info = q.data;
+	const rule = info?.project;
+	const pick = (far) => {
+		if (busy) return;
+		setBusy(true);
+		api("/api/carry/rules", {
+			method: "PUT",
+			json: {
+				project,
+				far
+			}
+		}).then(() => {
+			queryClient.invalidateQueries({ queryKey: carryKey(project) });
+			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
+	};
+	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "When you say it looks good",
+		id: "project-looks-good",
+		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+				id: "project-carry",
+				label: "Carry the work this far",
+				help: "One button on the check card does all of it. A pick on the card changes it for that card only.",
+				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					icon: "chev-d",
+					disabled: busy,
+					...m.triggerProps,
+					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
+					children: ruleValue(info, rule)
+				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+					...m.menuProps,
+					label: "Carry the work this far",
+					entries: ruleMenu(info, rule, pick)
+				}) : null]
+			}),
+			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
+				help: "Kept as it was. Use it here too?",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					disabled: busy,
+					onClick: () => pick(o.far),
+					children: "Use it"
+				})
+			}, o.what + o.far)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				label: "Ask first when a check failed",
+				help: "Always. The button then reads “Do it anyway: …” and has no key.",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: "Always"
+				})
+			})
+		] })
+	});
+}
+//#endregion
+//#region src/components/settings/kit/ScopeChip.tsx
+var CHANGED_CHIP = "changed";
+var ENV_CHIP = "Set by environment";
+var PROJECT_CHIP = "Project: ";
+function rowChips(schema, def, opts = {}) {
+	const out = [];
+	const scope = scopeChip(schema, def, !!opts.list);
+	if (scope) out.push(scope);
+	if (opts.project) out.push(PROJECT_CHIP + opts.project);
+	else if (!opts.list && def.changed === true && !def.set_by_env) out.push(CHANGED_CHIP);
+	if (def.set_by_env) out.push(ENV_CHIP);
+	return out;
+}
+function copiedWords(key) {
+	return "Copied " + key;
+}
+async function copyKey(key) {
+	toast(await copyText(key) ? copiedWords(key) : "Couldn't copy the key");
+}
+function KeyMenu({ id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "set-row-more",
+		"data-key-menu": id,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
+			label: "More for this setting",
+			items: [{
+				key: "copy-key",
+				label: "Copy key",
+				onSelect: () => void copyKey(id)
+			}]
+		})
+	});
+}
+function rowExtras(schema) {
+	const byId = new Map(schema.settings.map((d) => [d.id, d]));
+	return (key, own) => {
+		const def = byId.get(key);
+		if (!def) return null;
+		const mine = (own || []).filter((c) => typeof c === "string");
+		const project = mine.find((c) => c.startsWith(PROJECT_CHIP));
+		return {
+			chips: rowChips(schema, def, { project: project ? project.slice(9) : void 0 }).filter((c) => !mine.includes(c)),
+			menu: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: key })
+		};
+	};
+}
+//#endregion
+//#region src/components/settings/SectionRows.tsx
+var CARD_ROWS = 6;
+function settingsKey(def) {
+	if (def.storage !== "settings.json") return null;
+	const dot = def.id.indexOf(".");
+	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
+	return {
+		group: def.id.slice(0, dot),
+		field: def.id.slice(dot + 1)
+	};
+}
+function liveRow(def) {
+	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
+	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
+	return def.control === "select" && !!def.options?.length;
+}
+var OPTION_WORDS = {
+	pr: "Open a PR",
+	off: "Off",
+	auto: "Automatically",
+	ask: "Ask me",
+	on: "On"
+};
+function optionLabel(v) {
+	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
+	if (!v) return "Default";
+	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
+}
+function valueWords(def, value) {
+	if (def.secret) return value ? "Set" : "Not set";
+	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
+	if (value && typeof value === "object") {
+		const n = Object.keys(value).length;
+		return n ? n + " set" : "None yet";
+	}
+	if (typeof value === "boolean") return value ? "On" : "Off";
+	if (value === null || value === void 0 || value === "") return "Not set";
+	return String(value) + (def.unit ? " " + def.unit : "");
+}
+function envHelp(def) {
+	return "Set by " + (def.env_override || "an environment variable") + ": unset it to change this here";
+}
+function RegistryRow({ def, door }) {
+	const key = settingsKey(def);
+	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	const chips = def.set_by_env ? [ENV_CHIP] : void 0;
+	if (def.set_by_env) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help: envHelp(def),
+		chips,
+		className: "is-env-locked",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			"data-env": def.env_override || "",
+			children: valueWords(def, def.value)
+		})
+	});
+	if (key && liveRow(def)) {
+		const common = {
+			id: def.id,
+			group: key.group,
+			field: key.field,
+			label: def.label,
+			help,
+			chips
+		};
+		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+			...common,
+			dflt: def.default === true
+		});
+		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+			...common,
+			unit: def.unit || void 0,
+			min: def.min ?? 0,
+			max: def.max ?? void 0,
+			default: dflt
+		});
+		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+			...common,
+			dflt: String(def.default ?? ""),
+			options: (def.options || []).map((v) => ({
+				value: v,
+				label: optionLabel(v)
+			}))
+		});
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+			...common,
+			wide: def.control === "path",
+			placeholder: def.default ? String(def.default) : void 0
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help,
+		default: dflt,
+		chips,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: valueWords(def, def.value)
+		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: door.open,
+			children: door.label
+		}) : null]
+	});
+}
+function cardDefs(schema, section, card) {
+	return schema.settings.filter((d) => d.section === section && d.card === card && !d.file_only);
+}
+function RegistryCard({ title, sub, action, id, defs, lead = [], door, custom = {} }) {
+	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
+		def: d,
+		door: door?.(d)
+	}, d.id);
+	const open = [];
+	const more = [];
+	for (const d of defs) if (!d.fold && lead.length + open.length < CARD_ROWS) open.push(d);
+	else more.push(d);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title,
+		sub,
+		action,
+		id,
+		more: more.length ? {
+			summary: more.slice(0, 3).map((d) => d.label).join(", ") + (more.length > 3 ? ", …" : ""),
+			count: more.length,
+			children: more.map(draw)
+		} : void 0,
+		children: [lead, open.map(draw)]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/NewWork.tsx
+var SECTION$1 = "new-work";
+function openIntakeAt(tab, selector) {
+	useUi.getState().openDialogFor("intake", tab);
+	if (!selector || typeof document === "undefined") return;
+	let tries = 0;
+	const look = () => {
+		const el = document.querySelector("#intake-panel " + selector);
+		if (!el) {
+			if (++tries < 30) setTimeout(look, 35);
+			return;
+		}
+		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+		el.scrollIntoView?.({ block: "center" });
+	};
+	setTimeout(look, 0);
+}
+var PROVIDER_WORDS = {
+	shortcut: "Shortcut",
+	jira: "Jira",
+	linear: "Linear",
+	asana: "Asana",
+	github: "GitHub"
+};
+function sourcesWords(value) {
+	const list = Array.isArray(value) ? value : [];
+	if (!list.length) return "None yet";
+	const names = list.map((s) => {
+		const o = s && typeof s === "object" ? s : {};
+		const label = typeof o.label === "string" ? o.label.trim() : "";
+		const provider = typeof o.provider === "string" ? o.provider : "";
+		return label || PROVIDER_WORDS[provider] || provider || "A source";
+	});
+	return names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
+}
+function watchWords(on, repos) {
+	if (on !== true) return "Off";
+	const n = Array.isArray(repos) ? repos.length : 0;
+	return "On · " + (n ? n + (n === 1 ? " repo" : " repos") : "every repo");
+}
+function valueOf(schema, id) {
+	return schema.settings.find((d) => d.id === id)?.value;
+}
+var FAILURE_CHOICES = [{
+	value: "",
+	label: "Needs you"
+}, {
+	value: "bell",
+	label: "Only in the bell"
+}];
+function StoreRow({ def, value, save, help }) {
+	const known = value !== void 0 && value !== null;
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help: help ?? def.help,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: value === true,
+			disabled: !known,
+			onChange: (v) => void save(v)
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreNumber, {
+		def,
+		value: known ? Number(value) : null,
+		save,
+		help: help ?? def.help,
+		dflt
+	});
+}
+function StoreNumber({ def, value, save, help, dflt }) {
+	const shown = value === null ? "" : String(value);
+	const [v, setV] = (0, import_react.useState)(shown);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => setV(shown), [shown]);
+	const lo = def.min ?? 0;
+	const hi = def.max ?? Number.MAX_SAFE_INTEGER;
+	const commit = () => {
+		const n = Math.round(Number(v));
+		if (v.trim() === "" || !Number.isFinite(n) || n < lo || n > hi) {
+			setErr("A whole number from " + lo + " to " + hi);
+			return;
+		}
+		setErr("");
+		if (String(n) !== shown) save(n);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		id: def.id,
+		label: def.label,
+		help: err || help,
+		default: err ? void 0 : dflt,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-num",
+			type: "number",
+			inputMode: "numeric",
+			min: lo,
+			max: def.max ?? void 0,
+			value: v,
+			disabled: value === null,
+			invalid: !!err,
+			end: def.unit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-unit",
+				children: def.unit
+			}) : void 0,
+			onChange: (x) => {
+				setV(x);
+				if (err) setErr("");
+			},
+			onBlur: commit,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") e.target.blur();
+			}
+		})
+	});
+}
+function withIdeaSettings(old, next) {
+	return old ? {
+		...old,
+		settings: {
+			...old.settings,
+			...next
+		}
+	} : old;
+}
+function IdeasCard({ schema }) {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: IDEAS_KEY,
+		queryFn: () => api(IDEAS_PATH),
+		retry: false
+	});
+	const settings = q.data?.settings;
+	const defs = cardDefs(schema, SECTION$1, "Ideas");
+	const save = (field) => async (v) => {
+		try {
+			const next = await api(IDEAS_PATH + "/settings", {
+				method: "PUT",
+				json: { [field]: v }
+			});
+			qc.setQueryData(IDEAS_KEY, (old) => withIdeaSettings(old, next));
+			toast("Saved");
+		} catch (err) {
+			toast("Couldn't save: " + (err.message || field));
+		} finally {
+			qc.invalidateQueries({ queryKey: IDEAS_KEY });
+			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
+		}
+	};
+	const rows = defs.map((d) => {
+		const field = d.storage_field || d.id.split(".")[1];
+		const value = settings ? settings[field] : q.isError ? d.value : void 0;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
+			def: d,
+			value,
+			save: save(field)
+		}, d.id);
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Ideas",
+		sub: "The limits apply while the switch is on",
+		defs: [],
+		lead: rows
+	});
+}
+function SendingCard({ schema, door }) {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: ["router-state"],
+		queryFn: loadSent,
+		retry: false
+	});
+	const defs = cardDefs(schema, SECTION$1, "Sending tasks");
+	const ask = defs.find((d) => d.id === "work.send_ask_first");
+	const rest = defs.filter((d) => d !== ask).map((d) => ({
+		...d,
+		fold: true
+	}));
+	const save = async (v) => {
+		try {
+			const st = await setAskFirst(v === true);
+			qc.setQueryData(["router-state"], st);
+			toast(st.ask_first ? "The top box asks before it sends" : "The top box may pick Send to by itself");
+		} catch (err) {
+			toast("Couldn't save: " + (err.message || "Always ask before sending"));
+		} finally {
+			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
+		}
+	};
+	const value = q.data ? q.data.ask_first : q.isError ? ask?.value : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Sending tasks",
+		defs: rest,
+		door,
+		lead: ask ? [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
+			def: ask,
+			value,
+			save
+		}, ask.id)] : []
+	});
+}
+function SourcesCard({ schema, door }) {
+	const SUMMARY = [
+		"ticketing.sources",
+		"github.enabled",
+		"github.issues_enabled"
+	];
+	const defs = cardDefs(schema, SECTION$1, "Sources").filter((d) => !SUMMARY.includes(d.id)).map((d) => ({
+		...d,
+		fold: true
+	}));
+	const env = (id) => schema.settings.find((d) => d.id === id);
+	const summary = (id, label, help, words, tab) => {
+		const d = env(id);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id,
+			label,
+			help: d?.set_by_env ? envHelp(d) : help,
+			chips: d?.set_by_env ? [ENV_CHIP] : void 0,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: words
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-open-intake": tab,
+				onClick: () => openIntakeAt(tab),
+				children: "Edit in Incoming ›"
+			})]
+		}, id);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Sources",
+		sub: "Where new work comes from",
+		id: "new-work-sources",
+		action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			id: "door-incoming",
+			"data-door": "incoming",
+			onClick: () => openIntakeAt("tickets"),
+			children: "Edit in Incoming"
+		}),
+		defs,
+		door,
+		lead: [
+			summary("ticketing.sources", "Ticket sources", "Trackers whose tickets come in", sourcesWords(valueOf(schema, "ticketing.sources")), "tickets"),
+			summary("github.enabled", "Pull requests", "Review comments on your PRs come in", watchWords(valueOf(schema, "github.enabled"), valueOf(schema, "github.repos")), "prs"),
+			summary("github.issues_enabled", "Issues", "GitHub issues come in", watchWords(valueOf(schema, "github.issues_enabled"), valueOf(schema, "github.issue_repos")), "issues")
+		]
+	});
+}
+function CopyModeRow({ def }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+		id: def.id,
+		group: "engine",
+		field: "mode",
+		label: def.label,
+		help: "A worktree shares your repo's history; a full clone is separate",
+		dflt: "",
+		options: [{
+			value: "",
+			label: "Worktree"
+		}, {
+			value: "clone",
+			label: "Full clone"
+		}]
+	});
+}
+function NewWork(_p) {
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	if (!schema) return q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	});
+	const incoming = {
+		label: "Edit in Incoming ›",
+		open: () => openIntakeAt("autostart")
+	};
+	const door = (d) => d.editor_surface === "incoming" ? incoming : void 0;
+	const ticketDefs = cardDefs(schema, SECTION$1, "Ticket sessions");
+	const mode = ticketDefs.find((d) => d.id === "engine.mode");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-new-work",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SourcesCard, {
+				schema,
+				door
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+				title: "Ticket sessions",
+				defs: ticketDefs,
+				door: (d) => d.editor_surface === "settings" ? incoming : door(d),
+				custom: mode && !mode.set_by_env ? { "engine.mode": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyModeRow, { def: mode }) } : void 0
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasCard, { schema }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SendingCard, {
+				schema,
+				door
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+				title: "Schedule",
+				sub: "Routes and setups that run on a timer",
+				defs: cardDefs(schema, SECTION$1, "Schedule"),
+				custom: { "flights.schedule_failures": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+					id: "flights.schedule_failures",
+					group: "flights",
+					field: "schedule_failures",
+					label: "When a scheduled run fails",
+					help: "Or does not start; Incoming › Scheduled lists it either way",
+					dflt: "",
+					options: FAILURE_CHOICES
+				}, "flights.schedule_failures") }
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/RoutesChecks.tsx
+var SECTION = "routes";
+var JUST_THE_AGENT = "Just the agent";
+function DefaultRouteRow({ id = "repository.default_route" }) {
+	const s = useSettings();
+	const plans = useFlightPlans().data;
+	const stored = String(s.get("repository", "default_route") ?? "").trim();
+	const match = (plans || []).find((p) => p.id === stored || p.name === stored);
+	const value = stored === "none" ? "" : match ? match.id : stored;
+	const items = [{
+		id: "",
+		label: JUST_THE_AGENT
+	}, ...(plans || []).map((p) => ({
+		id: p.id,
+		label: p.name || p.id
+	}))];
+	if (value && !match && plans) items.push({
+		id: value,
+		label: value + " (no longer saved)"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		setting: "repository.default_route",
+		id,
+		label: "Default route for new sessions",
+		help: "The route New picks for you; a project's page can pick its own",
+		default: JUST_THE_AGENT,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-group": "repository",
+			"data-field": "default_route",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+				value,
+				items,
+				placeholder: JUST_THE_AGENT,
+				onChange: (v) => void s.saveField("repository", "default_route", v)
+			})
+		})
+	});
+}
+var ROUTE_DEFAULT_ROWS = {
+	...ROUTE_ROWS,
+	"repository.default_route": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DefaultRouteRow, {})
+};
+var DEFAULTS_ORDER = [
+	"repository.default_route",
+	"repository.ship_ask_first",
+	"flights.pr_review_plan",
+	"repository.fasttrack_failure_notes",
+	"repository.fasttrack_depth"
+];
+function ordered(defs) {
+	const at = (d) => {
+		const i = DEFAULTS_ORDER.indexOf(d.id);
+		return i < 0 ? DEFAULTS_ORDER.length : i;
+	};
+	return [...defs].sort((a, b) => at(a) - at(b));
+}
+function RoutesChecks(_p) {
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	const openRoutes = () => {
+		useUi.getState().closeDialog();
+		openRoutesView();
+	};
+	const head = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Routes",
+		sub: "Make or change a route on the Routes page",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			id: "door-routes",
+			label: "Make or change a route",
+			help: "Each route's steps, its checks and when it runs",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				"data-door": "routes",
+				onClick: openRoutes,
+				children: "Open Routes"
+			})
+		})
+	});
+	if (!schema) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [head, q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	})] });
+	const incoming = {
+		label: "Edit in Incoming ›",
+		open: () => useUi.getState().openDialogFor("intake")
+	};
+	const door = (d) => d.editor_surface === "incoming" ? incoming : d.editor_surface === "routes" ? {
+		label: "Open Routes",
+		open: openRoutes
+	} : void 0;
+	const custom = (defs) => Object.fromEntries(defs.filter((d) => ROUTE_DEFAULT_ROWS[d.id] && !d.set_by_env).map((d) => [d.id, ROUTE_DEFAULT_ROWS[d.id]]));
+	const defaults = ordered(cardDefs(schema, SECTION, "Defaults"));
+	const verify = cardDefs(schema, SECTION, "Verify");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		head,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+			title: "Defaults",
+			defs: defaults,
+			door,
+			custom: custom(defaults)
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+			title: "Verify",
+			sub: "A project's own Verify settings are on its page",
+			defs: verify,
+			door,
+			custom: custom(verify)
+		})
+	] });
+}
+//#endregion
+//#region src/components/settings/screens/Project.tsx
+var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function projectKey(map, repo) {
+	if (!isObj(map)) return void 0;
+	if (repo in map) return repo;
+	const want = normalizeRepo(repo).toLowerCase() || repo.toLowerCase();
+	return Object.keys(map).find((k) => (normalizeRepo(k).toLowerCase() || k.toLowerCase()) === want);
+}
+function projectEntry(map, repo) {
+	const k = projectKey(map, repo);
+	return k === void 0 || !isObj(map) ? void 0 : map[k];
+}
+function withEntry(map, repo, value) {
+	const out = isObj(map) ? { ...map } : {};
+	const k = projectKey(out, repo) ?? repo;
+	if (value === void 0 || value === null || value === "" || isObj(value) && !Object.keys(value).length) delete out[k];
+	else out[k] = value;
+	return out;
+}
+function withKey(block, key, value) {
+	const out = isObj(block) ? { ...block } : {};
+	if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) delete out[key];
+	else out[key] = value;
+	return out;
+}
+var FIELD_WORDS = {
+	"repository.repo_branches": {
+		base_branch: "Base branch",
+		pr_base_branch: "PR base branch"
+	},
+	"repository.repo_routes": { "": "Default route" },
+	"github.repo_settings": {
+		agent: "Agent for PR reviews",
+		base_branch: "Base branch for PR work",
+		min_age_minutes: "PR minimum age",
+		skip_authors: "Skip PRs from",
+		depth: "How far PR work goes",
+		plan: "Route for PR work",
+		changes_requested: "New review rounds"
+	},
+	"github.issue_repo_settings": {
+		agent: "Agent for issues",
+		base_branch: "Base branch for issues",
+		min_age_minutes: "Issue minimum age",
+		skip_authors: "Skip issues from",
+		depth: "How far issue work goes",
+		plan: "Route for issues"
+	},
+	"repository.verify_repo_settings": {
+		live_branch: "Live branch",
+		target: "Where it checks",
+		deploy_delay_minutes: "Wait after a deploy",
+		prompt: "Notes for the check",
+		environments: "Environments"
+	},
+	"repository.worktree_setup": {
+		setup_commands: "Setup commands",
+		copy_untracked: "Files to copy",
+		dependencies: "Install dependencies"
+	}
+};
+function projectOverrides(get, repo) {
+	const out = [];
+	for (const [id, words] of Object.entries(FIELD_WORDS)) {
+		const [group, field] = id.split(".");
+		const entry = projectEntry(get(group, field), repo);
+		if (entry === void 0 || entry === null || entry === "") continue;
+		if (!isObj(entry)) {
+			out.push({
+				id,
+				key: "",
+				label: words[""] || field,
+				value: entry
+			});
+			continue;
+		}
+		for (const [key, value] of Object.entries(entry)) {
+			if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) continue;
+			out.push({
+				id,
+				key,
+				label: words[key] || key,
+				value
+			});
+		}
+	}
+	const tracked = get("repository", "verify_repos");
+	if (Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase())) out.push({
+		id: "repository.verify_repos",
+		key: "",
+		label: "Check work after it ships",
+		value: true
+	});
+	return out;
+}
+function overridesWords(n) {
+	return n ? n + (n === 1 ? " override" : " overrides") : "";
+}
+var PROJECT_CARDS = [
+	"looks-good",
+	"branches",
+	"route",
+	"agent",
+	"incoming",
+	"verify",
+	"worktree"
+];
+function chipFor(own, repo) {
+	return own ? ["Project: " + repoName$1(repo)] : void 0;
+}
+function said$1(v) {
+	if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
+	if (typeof v === "boolean") return v ? "On" : "Off";
+	if (isObj(v)) return Object.keys(v).length + " set";
+	return v === void 0 || v === null || v === "" ? "" : String(v);
+}
+function TextSetting({ value, placeholder, onSave }) {
+	const [v, setV] = (0, import_react.useState)(value);
+	(0, import_react.useEffect)(() => setV(value), [value]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+		className: "set-text",
+		value: v,
+		placeholder,
+		autoComplete: "off",
+		spellCheck: false,
+		onChange: setV,
+		onBlur: () => {
+			if (v.trim() !== value) onSave(v.trim());
+		},
+		onKeyDown: (e) => {
+			if (e.key === "Enter") e.target.blur();
+		}
+	});
+}
+function BranchesCard({ repo, get, save, row, loading }) {
+	const map = get("repository", "repo_branches");
+	const own = projectEntry(map, repo);
+	const block = isObj(own) ? own : {};
+	const set = (key) => (v) => void save("repository", "repo_branches", withEntry(map, repo, withKey(block, key, v)));
+	const base = String(block.base_branch || "");
+	const pr = String(block.pr_base_branch || "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Branches",
+		sub: normalizeRepo(repo) && !repo.startsWith("/") ? repo : void 0,
+		id: "project-branches",
+		children: [
+			row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "project-base",
+				label: "New sessions start from",
+				help: usedNote(row) || void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: usedLine(row)
+				})
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: loading ? "Reading this project…" : "MindFlock has not seen this project on this computer" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "repository.repo_branches",
+				label: "Base branch",
+				help: base ? "This project's own, over your default" : "Blank uses your default (Projects & git)",
+				chips: chipFor(!!base, repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
+					value: base,
+					placeholder: "Your default",
+					onSave: set("base_branch")
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "project-pr-base",
+				setting: "repository.repo_branches",
+				label: "PR base branch",
+				help: pr ? "PRs from this project open against it" : "Blank uses the base branch above",
+				chips: chipFor(!!pr, repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
+					value: pr,
+					placeholder: base || "Your default",
+					onSave: set("pr_base_branch")
+				})
+			})
+		]
+	});
+}
+function RouteCard({ repo, get, save }) {
+	const plans = useFlightPlans().data;
+	const map = get("repository", "repo_routes");
+	const own = String(projectEntry(map, repo) ?? "");
+	const yours = String(get("repository", "default_route") ?? "").trim();
+	const nameOf = (id) => !id || id === "none" ? JUST_THE_AGENT : (plans || []).find((p) => p.id === id || p.name === id)?.name || id;
+	const items = [
+		{
+			id: "",
+			label: "Your default · " + nameOf(yours)
+		},
+		{
+			id: "none",
+			label: JUST_THE_AGENT
+		},
+		...(plans || []).map((p) => ({
+			id: p.id,
+			label: p.name || p.id
+		}))
+	];
+	const match = (plans || []).find((p) => p.id === own || p.name === own);
+	const value = own === "none" || !own ? own : match ? match.id : own;
+	if (value && value !== "none" && !match && plans) items.push({
+		id: value,
+		label: value + " (no longer saved)"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Default route",
+		id: "project-route",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			id: "repository.repo_routes",
+			label: "Default route",
+			help: own ? "New picks it for a session in this project" : "New picks your default here",
+			chips: chipFor(!!own, repo),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"data-group": "repository",
+				"data-field": "repo_routes",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					value,
+					items,
+					placeholder: items[0].label,
+					onChange: (v) => void save("repository", "repo_routes", withEntry(map, repo, v))
+				})
+			})
+		})
+	});
+}
+function IncomingRow({ id, label, value, repo, tab, setting }) {
+	const own = said$1(value);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+		id,
+		setting,
+		label,
+		help: own ? "This project's own" : "Your default",
+		chips: chipFor(!!own, repo),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: own || "Your default"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			"data-open-intake": tab,
+			onClick: () => openIntakeAt(tab),
+			children: "Edit in Incoming ›"
+		})]
+	});
+}
+function AgentCard({ repo, get }) {
+	const pr = projectEntry(get("github", "repo_settings"), repo);
+	const issue = projectEntry(get("github", "issue_repo_settings"), repo);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Agent",
+		sub: "Who works on what comes in from this project",
+		id: "project-agent",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+			id: "project-pr-agent",
+			setting: "github.repo_settings",
+			label: "Agent for PR reviews",
+			value: isObj(pr) ? pr.agent : "",
+			repo,
+			tab: "prs"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+			id: "project-issue-agent",
+			setting: "github.issue_repo_settings",
+			label: "Agent for issues",
+			value: isObj(issue) ? issue.agent : "",
+			repo,
+			tab: "issues"
+		})]
+	});
+}
+function IncomingCard({ repo, get }) {
+	const rows = [];
+	for (const [field, tab] of [["repo_settings", "prs"], ["issue_repo_settings", "issues"]]) {
+		const id = "github." + field;
+		const block = projectEntry(get("github", field), repo);
+		if (!isObj(block)) continue;
+		for (const [key, value] of Object.entries(block)) {
+			if (key === "agent" || !said$1(value)) continue;
+			rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+				id: "project-" + field + "-" + key,
+				setting: id,
+				label: FIELD_WORDS[id]?.[key] || key,
+				value,
+				repo,
+				tab
+			}, id + key));
+		}
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Incoming",
+		sub: "Pull requests and issues from this project",
+		id: "project-incoming",
+		children: rows.length ? rows : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id: "project-incoming-defaults",
+			setting: "github.repo_settings",
+			label: "Pull requests and issues",
+			help: "Minimum age, whose to skip, how far it goes: your defaults",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: "Your defaults"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-open-intake": "prs",
+				onClick: () => openIntakeAt("prs"),
+				children: "Edit in Incoming ›"
+			})]
+		})
+	});
+}
+function VerifyCard({ repo, get }) {
+	const tracked = get("repository", "verify_repos");
+	const on = Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase());
+	const block = projectEntry(get("repository", "verify_repo_settings"), repo);
+	const own = isObj(block) ? Object.entries(block).filter(([, v]) => said$1(v)) : [];
+	const open = () => useUi.getState().openDialogFor("intake");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Verify",
+		sub: "Whether merged work is checked, and how",
+		id: "project-verify",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+			id: "project-verify-on",
+			setting: "repository.verify_repos",
+			label: "Check work after it ships",
+			help: on ? "Merged work in this project gets a check" : "This project is not on the list",
+			chips: chipFor(on, repo),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: on ? "On" : "Off"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: open,
+				children: "Edit in Incoming ›"
+			})]
+		}), own.map(([key, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+			id: "project-verify-" + key,
+			setting: "repository.verify_repo_settings",
+			label: FIELD_WORDS["repository.verify_repo_settings"][key] || key,
+			help: "This project's own",
+			chips: chipFor(true, repo),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: key === "environments" && Array.isArray(value) ? value.length + " set" : said$1(value)
+			})
+		}, key))]
+	});
+}
+function ListSetting({ id, setting, label, help, items, placeholder, onSave, repo }) {
+	const [draft, setDraft] = (0, import_react.useState)("");
+	const add = () => {
+		const v = draft.trim();
+		if (!v) return;
+		onSave([...items, v]);
+		setDraft("");
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
+		id,
+		setting,
+		label,
+		help,
+		chips: chipFor(items.length > 0, repo),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-text",
+			value: draft,
+			placeholder,
+			autoComplete: "off",
+			spellCheck: false,
+			onChange: setDraft,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") add();
+			}
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: add,
+			disabled: !draft.trim(),
+			children: "Add"
+		})]
+	}), items.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+			className: "set-code",
+			children: it
+		}),
+		className: "set-list-item",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: () => onSave(items.filter((_, j) => j !== i)),
+			children: "Remove"
+		})
+	}, i + it))] });
+}
+var DEPENDENCIES = [
+	{
+		value: "",
+		label: "As the repo says"
+	},
+	{
+		value: "install",
+		label: "Install"
+	},
+	{
+		value: "off",
+		label: "Don't install"
+	}
+];
+function WorktreeCard({ repo, get, save }) {
+	const map = get("repository", "worktree_setup");
+	const own = projectEntry(map, repo);
+	const block = isObj(own) ? own : {};
+	const list = (k) => Array.isArray(block[k]) ? block[k].map(String) : [];
+	const set = (key, v) => void save("repository", "worktree_setup", withEntry(map, repo, withKey(block, key, v)));
+	const dep = String(block.dependencies || "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Worktree setup",
+		sub: "Before the agent starts in a new copy of this repo",
+		id: "project-worktree",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
+				id: "repository.worktree_setup",
+				setting: "repository.worktree_setup",
+				label: "Setup commands",
+				help: "Run in order, after the repo's own .mindflock.toml ones",
+				items: list("setup_commands"),
+				placeholder: "e.g. make dev-db",
+				onSave: (v) => set("setup_commands", v),
+				repo
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
+				id: "project-worktree-copy",
+				setting: "repository.worktree_setup",
+				label: "Files to copy",
+				help: "Untracked files the copy gets from your checkout, like .env",
+				items: list("copy_untracked"),
+				placeholder: "e.g. .env.local",
+				onSave: (v) => set("copy_untracked", v),
+				repo
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
+				id: "project-worktree-deps",
+				setting: "repository.worktree_setup",
+				label: "Install dependencies",
+				help: "Auto unless this project says otherwise",
+				chips: chipFor(!!dep && dep !== "auto", repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					value: dep === "auto" ? "" : dep,
+					options: DEPENDENCIES,
+					onChange: (v) => set("dependencies", v)
+				})
+			})
+		]
+	});
+}
+function ProjectScreen({ repo }) {
+	const repos = useKnownRepos(true);
+	const s = useSettings();
+	const get = (g, f) => s.get(g, f);
+	const save = (g, f, v) => s.saveField(g, f, v);
+	const row = (repos.data || []).find((r) => r.repo === repo);
+	const outer = (0, import_react.useContext)(RowExtrasContext);
+	const extras = (0, import_react.useMemo)(() => outer ? (key, own) => {
+		const e = outer(key, own);
+		return e ? {
+			...e,
+			chips: e.chips.filter((c) => c !== CHANGED_CHIP)
+		} : null;
+	} : null, [outer]);
+	const cards = {
+		"looks-good": /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }, "looks-good"),
+		branches: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchesCard, {
+			repo,
+			get,
+			save,
+			row,
+			loading: repos.isLoading
+		}, "branches"),
+		route: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteCard, {
+			repo,
+			get,
+			save
+		}, "route"),
+		agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+			repo,
+			get
+		}, "agent"),
+		incoming: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingCard, {
+			repo,
+			get
+		}, "incoming"),
+		verify: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyCard, {
+			repo,
+			get
+		}, "verify"),
+		worktree: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeCard, {
+			repo,
+			get,
+			save
+		}, "worktree")
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowExtrasContext.Provider, {
+		value: extras,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "set-project",
+			"data-project": repo,
+			children: PROJECT_CARDS.map((c) => cards[c])
+		})
+	});
+}
+//#endregion
 //#region src/components/settings/SettingsNav.tsx
 var BACK_WORDS = "Back to your flock";
-var SCHEMA_KEY = ["settings-schema"];
 function useSettingsSchema(enabled) {
 	return useQuery({
 		queryKey: SCHEMA_KEY,
@@ -187443,6 +191094,8 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 	const schema = useSettingsSchema(open).data;
 	const changed = schema ? changedSettings(schema).length : null;
 	const at = place.kind === "section" ? place.section : "";
+	const settings = (0, import_react.useContext)(SettingsCtx);
+	const overrides = (repo) => settings ? projectOverrides((g, f) => settings.get(g, f), repo).length : 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		id: "settings-nav",
 		className: "set-nav",
@@ -187461,7 +191114,10 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 					}), BACK_WORDS]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupCount, { open })]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSearch, { onPick: onSearchPick }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSearch, {
+				onPick: onSearchPick,
+				schema
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 				id: "settings-nav-select",
 				className: "set-nav-select",
@@ -187516,13 +191172,21 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 						"aria-current": on ? "page" : void 0,
 						title: r.repo,
 						onClick: () => go("projects/" + r.repo),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "folder",
-							size: 14
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-nav-label",
-							children: repoName$1(r.repo)
-						})]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "folder",
+								size: 14
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-nav-label",
+								children: repoName$1(r.repo)
+							}),
+							overrides(r.repo) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-nav-count",
+								"data-overrides": r.repo,
+								children: overridesWords(overrides(r.repo))
+							}) : null
+						]
 					}, r.repo);
 				})] }) : null]
 			}),
@@ -189670,6 +193334,18 @@ var SCREENS = [
 		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Connections, { ...p })
 	},
 	{
+		key: "newwork",
+		label: "Tickets, ideas and schedule",
+		lede: "Tickets, ideas, sending tasks and the schedule.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWork, { ...p })
+	},
+	{
+		key: "routeschecks",
+		label: "Routes & checks",
+		lede: "How far work goes by itself, and how it is checked.",
+		el: (p) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutesChecks, { ...p })
+	},
+	{
 		key: "workspace",
 		label: "Workspace",
 		lede: "Folders, branches and shipping.",
@@ -189978,7 +193654,10 @@ var SECTIONS = [
 		label: "New work",
 		icon: "incoming",
 		lede: "Tickets, ideas, sending tasks and the schedule.",
-		door: "incoming"
+		parts: [{
+			screen: "newwork",
+			bare: true
+		}]
 	},
 	{
 		id: "routes",
@@ -189986,7 +193665,10 @@ var SECTIONS = [
 		label: "Routes & checks",
 		icon: "route",
 		lede: "How far work goes by itself, and how it is checked.",
-		door: "routes"
+		parts: [{
+			screen: "routeschecks",
+			bare: true
+		}]
 	},
 	{
 		id: "projects-git",
@@ -190217,246 +193899,200 @@ function placeScreen(p, sections) {
 	return sections.find((s) => s.id === p.section)?.parts?.[0]?.screen || "";
 }
 //#endregion
-//#region src/components/settings/project/LooksGoodCard.tsx
-var carryKey = (project) => ["carry", project];
-function optionWords(label) {
-	return label ? label[0].toUpperCase() + label.slice(1) : label;
+//#region src/lib/settingsWrite.ts
+var RULE_PREFIX = "notifications.rule.";
+function canReset(def) {
+	return !def.secret && !def.set_by_env;
 }
-function ruleValue(info, rule) {
-	if (!rule) return "";
-	if (rule.source === "before") return optionWords(info.before);
-	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
-	return rule.source === "default" ? words + " (default)" : words;
+function storage() {
+	try {
+		return typeof localStorage === "undefined" ? null : localStorage;
+	} catch {
+		return null;
+	}
 }
-function ruleMenu(info, rule, pick) {
-	const out = info.options.map((o) => ({
-		id: "rule-" + (o.id || "reviewed"),
-		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
-		checked: rule?.source === "project" ? rule.far === o.id : false,
-		onSelect: () => pick(o.id)
-	}));
-	if (rule?.source === "project") out.push({ kind: "group" }, {
-		id: "rule-default",
-		label: "Back to the default",
-		icon: "undo",
-		onSelect: () => pick(null)
-	});
-	return out;
+function writeBrowser(def, value, kv = storage()) {
+	if (!kv) return;
+	const key = def.storage_key;
+	if (def.storage_field) {
+		let obj = {};
+		try {
+			const raw = kv.getItem(key);
+			const parsed = raw ? JSON.parse(raw) : {};
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) obj = parsed;
+		} catch {
+			obj = {};
+		}
+		if (value === void 0) delete obj[def.storage_field];
+		else obj[def.storage_field] = value;
+		if (Object.keys(obj).length) kv.setItem(key, JSON.stringify(obj));
+		else kv.removeItem(key);
+	} else if (value === void 0) kv.removeItem(key);
+	else if (def.storage_format === "text") kv.setItem(key, String(value));
+	else if (def.storage_format === "flag") kv.setItem(key, value ? "1" : "0");
+	else kv.setItem(key, JSON.stringify(value));
+	try {
+		window.dispatchEvent(new StorageEvent("storage", { key }));
+	} catch {}
 }
-function LooksGoodCard({ project }) {
-	const q = useQuery({
-		queryKey: carryKey(project),
-		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
-		staleTime: 1e4
-	});
-	const m = useMenuTrigger();
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const info = q.data;
-	const rule = info?.project;
-	const pick = (far) => {
-		if (busy) return;
-		setBusy(true);
-		api("/api/carry/rules", {
+async function writeSetting(def, value) {
+	if (!canReset(def)) throw new Error(def.label + " can't be changed from here");
+	const reset = value === null || value === void 0;
+	const v = reset ? def.default : value;
+	if (def.storage === "localStorage") {
+		writeBrowser(def, reset ? void 0 : v);
+		return;
+	}
+	if (def.storage === "ideas.json") {
+		await api("/api/ideas/settings", {
 			method: "PUT",
-			json: {
-				project,
-				far
-			}
-		}).then(() => {
-			queryClient.invalidateQueries({ queryKey: carryKey(project) });
-			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
-		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
-	};
-	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "When you say it looks good",
-		id: "project-looks-good",
-		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
-				id: "project-carry",
-				label: "Carry the work this far",
-				help: "One button on the check card does all of it. A pick on the card changes it for that card only.",
-				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "secondary",
-					icon: "chev-d",
-					disabled: busy,
-					...m.triggerProps,
-					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
-					children: ruleValue(info, rule)
-				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-					...m.menuProps,
-					label: "Carry the work this far",
-					entries: ruleMenu(info, rule, pick)
-				}) : null]
-			}),
-			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
-				help: "Kept as it was. Use it here too?",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					disabled: busy,
-					onClick: () => pick(o.far),
-					children: "Use it"
-				})
-			}, o.what + o.far)),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "Ask first when a check failed",
-				help: "Always. The button then reads “Do it anyway: …” and has no key.",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-row-value",
-					children: "Always"
-				})
-			})
-		] })
+			json: { [def.storage_field]: v }
+		});
+		queryClient.invalidateQueries({ queryKey: ["ideas"] });
+		return;
+	}
+	if (def.storage === "router.json") {
+		await api("/api/router/settings", {
+			method: "POST",
+			json: { ask_first: v === true }
+		});
+		queryClient.invalidateQueries({ queryKey: ["router-state"] });
+		return;
+	}
+	if (def.id.startsWith(RULE_PREFIX)) {
+		await api("/api/notify/rules/" + encodeURIComponent(def.id.slice(19)), {
+			method: "POST",
+			json: { enabled: v === true }
+		});
+		return;
+	}
+	const dot = def.id.indexOf(".");
+	await api("/api/settings", {
+		method: "POST",
+		json: { [def.id.slice(0, dot)]: { [def.id.slice(dot + 1)]: reset ? null : v } }
 	});
 }
 //#endregion
-//#region src/components/settings/SectionRows.tsx
-var CARD_ROWS = 6;
-function settingsKey(def) {
-	if (def.storage !== "settings.json") return null;
-	const dot = def.id.indexOf(".");
-	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
-	return {
-		group: def.id.slice(0, dot),
-		field: def.id.slice(dot + 1)
-	};
+//#region src/components/settings/screens/Changed.tsx
+function changedTitle(n) {
+	return n === null ? "Changed from default" : "Changed from default · " + n;
 }
-function liveRow(def) {
-	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
-	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
-	return def.control === "select" && !!def.options?.length;
+function said(def, value) {
+	if (def.secret) return valueWords(def, value);
+	if (def.control === "select" && typeof value === "string") return value ? optionLabel(value) : "Automatic";
+	if (Array.isArray(value) && !value.length) return "None";
+	if (value && typeof value === "object" && !Object.keys(value).length) return "None";
+	return valueWords(def, value);
 }
-var OPTION_WORDS = {
-	pr: "Open a PR",
-	off: "Off",
-	auto: "Automatically",
-	ask: "Ask me",
-	on: "On"
-};
-function optionLabel(v) {
-	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
-	if (!v) return "Default";
-	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
+function nowLine(def) {
+	if (def.secret) return "Set · Default: not set";
+	return "Now: " + said(def, def.value) + " · Default: " + said(def, def.default);
 }
-function valueWords(def, value) {
-	if (def.secret) return value ? "Set" : "Not set";
-	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
-	if (value && typeof value === "object") {
-		const n = Object.keys(value).length;
-		return n ? n + " set" : "None yet";
-	}
-	if (typeof value === "boolean") return value ? "On" : "Off";
-	if (value === null || value === void 0 || value === "") return "Not set";
-	return String(value) + (def.unit ? " " + def.unit : "");
-}
-function sectionCards(schema, section, max = CARD_ROWS) {
-	const cards = [];
-	for (const d of schema.settings) {
-		if (d.section !== section || d.file_only) continue;
-		let c = cards.find((x) => x.card === d.card);
-		if (!c) cards.push(c = {
-			card: d.card,
-			rows: [],
-			more: []
-		});
-		if (!d.fold && c.rows.length < max) c.rows.push(d);
-		else c.more.push(d);
-	}
-	return cards;
-}
-function RegistryRow({ def, door }) {
-	const key = settingsKey(def);
-	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
-	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
-	const chips = def.set_by_env ? ["Set by environment"] : void 0;
-	if (key && liveRow(def)) {
-		const common = {
-			id: def.id,
-			group: key.group,
-			field: key.field,
-			label: def.label,
-			help,
-			chips
-		};
-		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
-			...common,
-			dflt: def.default === true
-		});
-		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
-			...common,
-			unit: def.unit || void 0,
-			min: def.min ?? 0,
-			max: def.max ?? void 0,
-			default: dflt
-		});
-		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
-			...common,
-			dflt: String(def.default ?? ""),
-			options: (def.options || []).map((v) => ({
-				value: v,
-				label: optionLabel(v)
-			}))
-		});
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
-			...common,
-			wide: def.control === "path",
-			placeholder: def.default ? String(def.default) : void 0
+function changedGroups(schema) {
+	const list = changedSettings(schema);
+	const out = [];
+	for (const s of schema.sections) {
+		const rows = list.filter((d) => d.section === s.id);
+		if (rows.length) out.push({
+			section: s.id,
+			label: s.label,
+			rows
 		});
 	}
+	const placed = new Set(out.map((g) => g.section));
+	const rest = list.filter((d) => !placed.has(d.section));
+	if (rest.length) out.push({
+		section: "",
+		label: "Elsewhere",
+		rows: rest
+	});
+	return out;
+}
+async function writeAll(defs, reload) {
+	let failed = 0;
+	for (const [d, v] of defs) try {
+		await writeSetting(d, v);
+	} catch {
+		failed++;
+	}
+	await queryClient.invalidateQueries({ queryKey: SCHEMA_KEY });
+	await reload();
+	return failed;
+}
+async function resetWithUndo(defs, what, reload) {
+	const todo = defs.filter(canReset);
+	if (!todo.length) return;
+	const before = todo.map((d) => [d, d.value]);
+	const failed = await writeAll(todo.map((d) => [d, null]), reload);
+	if (failed) {
+		toast(failed === todo.length ? "Couldn't reset " + what : "Couldn't reset " + failed + " of them", { error: true });
+		return;
+	}
+	toast(what + (todo.length === 1 ? " is back to its default" : " are back to their defaults"), { action: {
+		label: "Undo",
+		onClick: () => {
+			writeAll(before, reload).then((n) => {
+				if (n) toast("Couldn't put " + what + " back", { error: true });
+			});
+		}
+	} });
+}
+function ChangedRow({ schema, def, open, reload }) {
+	const chips = rowChips(schema, def, { list: true });
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row$1, {
-		id: def.id,
+		id: "changed-" + def.id,
 		label: def.label,
-		help,
-		default: dflt,
-		chips,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-row-value",
-			children: valueWords(def, def.value)
-		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			onClick: door.open,
-			children: door.label
-		}) : null]
+		help: nowLine(def),
+		chips: chips.length ? chips : void 0,
+		children: [
+			open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-changed-open": def.id,
+				onClick: open,
+				children: "Open"
+			}) : null,
+			canReset(def) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-changed-reset": def.id,
+				onClick: () => void resetWithUndo([def], def.label, reload),
+				children: "Reset"
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: def.id })
+		]
 	});
 }
-function SectionRows({ section, doors, lead, custom = {} }) {
-	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
-		def: d,
-		door: doors[d.editor_surface]
-	}, d.id);
-	const q = useSettingsSchema(true);
-	const schema = q.data;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [lead, schema ? sectionCards(schema, section).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: c.card,
-		more: c.more.length ? {
-			summary: c.more.slice(0, 3).map((d) => d.label).join(", ") + (c.more.length > 3 ? ", …" : ""),
-			count: c.more.length,
-			children: c.more.map(draw)
-		} : void 0,
-		children: c.rows.map(draw)
-	}, c.card)) : q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "set-hint",
-		role: "alert",
-		children: [
-			"Couldn't read these settings.",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "linklike",
-				onClick: () => void q.refetch(),
-				children: "Read them again"
-			})
-		]
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "set-hint",
-		role: "status",
-		children: "Reading settings…"
-	})] });
+function ChangedScreen({ schema, sections }) {
+	const s = useSettings();
+	const reload = () => s.reload();
+	const groups = changedGroups(schema);
+	if (!groups.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Settings",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Everything is at its default." })
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: groups.map((g) => {
+		const live = sections.some((x) => x.id === g.section);
+		const resettable = g.rows.filter(canReset);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+			id: "changed-section-" + (g.section || "elsewhere"),
+			title: g.label,
+			sub: g.rows.length === 1 ? "1 setting" : g.rows.length + " settings",
+			action: resettable.length > 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-changed-reset-all": g.section,
+				onClick: () => void resetWithUndo(resettable, resettable.length + " settings in " + g.label, reload),
+				children: "Reset all"
+			}) : void 0,
+			children: g.rows.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedRow, {
+				schema,
+				def: d,
+				reload,
+				open: live ? () => openSettingRow(g.section, d.id) : void 0
+			}, d.id))
+		}, g.section || "elsewhere");
+	}) });
 }
 //#endregion
 //#region src/components/settings/SettingsPage.tsx
@@ -190498,26 +194134,14 @@ function PageHead({ crumb, title, lede, help }) {
 		]
 	});
 }
-var DOORS = {
-	incoming: {
-		card: "Where new work comes from",
-		label: "Sources",
-		line: "Ticket sources, pull requests and issues are set in Incoming",
-		button: "Edit in Incoming"
-	},
-	routes: {
-		card: "Routes",
-		label: "Make or change a route",
-		line: "Routes are made and changed on the Routes page",
-		button: "Open Routes"
-	}
-};
 function SettingsPage({ onOpenSysLogsPane }) {
 	const open = useUi((s) => s.openDialog === "settings");
 	const target = useUi((s) => s.dialogTarget);
 	const closeDialog = useUi((s) => s.closeDialog);
 	const openDialogFor = useUi((s) => s.openDialogFor);
 	const model = useSettingsModel(open);
+	const schemaForRows = useSettingsSchema(open).data;
+	const extras = (0, import_react.useMemo)(() => schemaForRows ? rowExtras(schemaForRows) : null, [schemaForRows]);
 	const sections = (0, import_react.useMemo)(() => liveSections(), []);
 	const place = (0, import_react.useMemo)(() => landingPlace(target, sections), [target, sections]);
 	const canonical = placeTarget(place);
@@ -190581,39 +194205,6 @@ function SettingsPage({ onOpenSysLogsPane }) {
 			closeDialog();
 		}
 	};
-	const openDoor = (d) => {
-		if (d === "incoming") openDialogFor("intake");
-		else {
-			closeDialog();
-			openRoutesView();
-		}
-	};
-	const surfaceDoors = {
-		incoming: {
-			label: "Edit in Incoming",
-			open: () => openDoor("incoming")
-		},
-		routes: {
-			label: "Open Routes",
-			open: () => openDoor("routes")
-		},
-		keyboard: {
-			label: "Open",
-			open: () => go("keyboard")
-		},
-		layout: {
-			label: "Customize…",
-			open: () => openDialogFor("customize")
-		},
-		accounts: {
-			label: "Open",
-			open: () => go("accounts")
-		},
-		project: {
-			label: "Open",
-			open: () => go("projects-git")
-		}
-	};
 	const part = (p, head) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScreenSection, {
 		screen: p.screen,
 		title: p.title,
@@ -190621,14 +194212,8 @@ function SettingsPage({ onOpenSysLogsPane }) {
 		props
 	}, p.screen);
 	let body;
-	if (place.kind === "changed") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedList, {
-		go,
-		sections
-	});
-	else if (place.kind === "project") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectPage, {
-		repo: place.repo,
-		go
-	});
+	if (place.kind === "changed") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedPage, { sections });
+	else if (place.kind === "project") body = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectPage, { repo: place.repo });
 	else if (section && drill) {
 		const def = screenDef(drill.screen);
 		body = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
@@ -190652,25 +194237,7 @@ function SettingsPage({ onOpenSysLogsPane }) {
 			crumb: "Settings › " + section.label,
 			title: section.label,
 			lede: section.lede
-		}), section.door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SectionRows, {
-			section: section.id,
-			doors: surfaceDoors,
-			custom: section.id === "routes" ? ROUTE_ROWS : void 0,
-			lead: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-				title: DOORS[section.door].card,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-					id: "door-" + section.door,
-					label: DOORS[section.door].label,
-					help: DOORS[section.door].line,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						size: "sm",
-						"data-door": section.door,
-						onClick: () => openDoor(section.door),
-						children: DOORS[section.door].button
-					})
-				})
-			})
-		}) : model.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [stacked.map((p) => part(p, stacked.length > 1)), drills.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		}), model.status === "ready" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [stacked.map((p) => part(p, stacked.length > 1)), drills.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 			className: "set-drills",
 			children: drills.map((p) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 				type: "button",
@@ -190695,173 +194262,85 @@ function SettingsPage({ onOpenSysLogsPane }) {
 	}
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsCtx.Provider, {
 		value: model,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
-			id: "settings-page",
-			className: "set-page",
-			role: "region",
-			"aria-labelledby": "settings-title",
-			closeOnBackdrop: false,
-			onClose: closeDialog,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				id: "settings-panel",
-				ref: panel,
-				children: [
-					firstRunShowing() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HoldFocus, { panel }) : null,
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsNav, {
-						sections,
-						place,
-						go,
-						open,
-						onBack: closeDialog,
-						onFinish: () => openDialogFor("setup"),
-						onSearchPick: (key) => go(key)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						id: "settings-screens",
-						className: "set-page-content",
-						ref: content,
-						"data-place": canonical,
-						onChangeCapture: (e) => noteTouched(e.target),
-						onBlurCapture: (e) => noteTouched(e.target),
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "set-page-col",
-							children: [
-								body,
-								model.status === "loading" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "set-hint",
-									id: "settings-load-state",
-									role: "status",
-									children: "Loading settings…"
-								}),
-								model.status === "error" && place.kind === "section" && !section?.door && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-									className: "set-hint",
-									id: "settings-load-state",
-									role: "alert",
-									children: [
-										"Couldn't read settings.",
-										" ",
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-											type: "button",
-											className: "linklike",
-											onClick: () => void model.reload(),
-											children: "Retry"
-										})
-									]
-								})
-							]
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowExtrasContext.Provider, {
+			value: extras,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Modal, {
+				id: "settings-page",
+				className: "set-page",
+				role: "region",
+				"aria-labelledby": "settings-title",
+				closeOnBackdrop: false,
+				onClose: closeDialog,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					id: "settings-panel",
+					ref: panel,
+					children: [
+						firstRunShowing() ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HoldFocus, { panel }) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsNav, {
+							sections,
+							place,
+							go,
+							open,
+							onBack: closeDialog,
+							onFinish: () => openDialogFor("setup"),
+							onSearchPick: (key) => go(key)
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							id: "settings-screens",
+							className: "set-page-content",
+							ref: content,
+							"data-place": canonical,
+							onChangeCapture: (e) => noteTouched(e.target),
+							onBlurCapture: (e) => noteTouched(e.target),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "set-page-col",
+								children: [
+									body,
+									model.status === "loading" && place.kind === "section" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "set-hint",
+										id: "settings-load-state",
+										role: "status",
+										children: "Loading settings…"
+									}),
+									model.status === "error" && place.kind === "section" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "set-hint",
+										id: "settings-load-state",
+										role: "alert",
+										children: [
+											"Couldn't read settings.",
+											" ",
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												className: "linklike",
+												onClick: () => void model.reload(),
+												children: "Retry"
+											})
+										]
+									})
+								]
+							})
 						})
-					})
-				]
+					]
+				})
 			})
 		})
 	});
 }
-var PROJECT_MAPS = [
-	{
-		group: "github",
-		field: "repo_settings",
-		label: "Pull requests",
-		help: "Minimum age, whose comments to skip, the agent",
-		door: "incoming"
-	},
-	{
-		group: "github",
-		field: "issue_repo_settings",
-		label: "Issues",
-		help: "Minimum age, whose issues to skip, the agent",
-		door: "incoming"
-	},
-	{
-		group: "repository",
-		field: "verify_repo_settings",
-		label: "Verify",
-		help: "Environments, the wait after a deploy, notes",
-		door: "incoming"
-	},
-	{
-		group: "repository",
-		field: "worktree_setup",
-		label: "Worktree setup",
-		help: "What runs in a new copy of this repo",
-		door: ""
-	}
-];
-function projectEntry(map, repo) {
-	if (!map || typeof map !== "object") return void 0;
-	const m = map;
-	if (repo in m) return m[repo];
-	const want = normalizeRepo(repo);
-	const k = Object.keys(m).find((x) => normalizeRepo(x) === want);
-	return k === void 0 ? void 0 : m[k];
+function ProjectPage({ repo }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
+		crumb: "Settings › Projects",
+		title: repoName$1(repo),
+		lede: "This project's own settings. Everything else comes from your defaults."
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ProjectScreen, { repo })] });
 }
-function ProjectPage({ repo, go }) {
-	const repos = useKnownRepos(true);
-	const s = useSettings();
-	const openDialogFor = useUi((x) => x.openDialogFor);
-	const row = (repos.data || []).find((r) => r.repo === repo);
-	const note = row ? usedNote(row) : "";
-	const own = PROJECT_MAPS.map((m) => ({
-		m,
-		v: projectEntry(s.get(m.group, m.field), repo)
-	})).filter((x) => x.v !== void 0 && x.v !== null);
-	const branchOverride = projectEntry(s.get("repository", "repo_branches"), repo);
-	const changed = own.length + (branchOverride ? 1 : 0);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
-			crumb: "Settings › Projects",
-			title: repoName$1(repo),
-			lede: "This project's own settings. Everything else comes from your defaults."
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-			title: "Branches",
-			sub: repo,
-			children: [row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "project-base",
-				label: "New sessions start from",
-				help: note || void 0,
-				chips: branchOverride ? ["Project: " + repoName$1(repo)] : void 0,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-row-value",
-					children: usedLine(row)
-				})
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: repos.isLoading ? "Reading this project…" : "MindFlock has not seen this project on this computer." }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				label: "Branches for each project",
-				help: "Set in Projects & git",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					onClick: () => go("projects-git"),
-					children: "Open Projects & git"
-				})
-			})]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-			title: "Different from your defaults",
-			sub: changed ? changed + (changed === 1 ? " setting" : " settings") : void 0,
-			children: own.length ? own.map(({ m }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "project-" + m.field,
-				label: m.label,
-				help: m.help,
-				chips: ["Project: " + repoName$1(repo)],
-				children: m.door === "incoming" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					onClick: () => openDialogFor("intake"),
-					children: "Edit in Incoming"
-				}) : null
-			}, m.field)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Nothing else. This project uses your defaults." })
-		})
-	] });
-}
-function ChangedList({ go, sections }) {
+function ChangedPage({ sections }) {
 	const q = useSettingsSchema(true);
 	const schema = q.data;
-	const list = schema ? changedSettings(schema) : [];
+	const n = schema ? changedSettings(schema).length : null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PageHead, {
 		crumb: "Settings",
-		title: "Changed from default",
-		lede: schema ? list.length === 1 ? "1 setting is not at its default." : list.length + " settings are not at their default." : "Settings that are not at their default."
+		title: changedTitle(n),
+		lede: n === null ? "Settings that are not at their default." : n === 1 ? "1 setting is not at its default. Reset puts it back, with Undo." : n + " settings are not at their default. Reset puts one back, with Undo."
 	}), q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 		className: "set-hint",
 		role: "alert",
@@ -190872,27 +194351,12 @@ function ChangedList({ go, sections }) {
 				type: "button",
 				className: "linklike",
 				onClick: () => void q.refetch(),
-				children: "Retry"
+				children: "Try again"
 			})
 		]
-	}) : schema ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "Settings",
-		children: list.length ? list.map((d) => {
-			const home = sections.some((s) => s.id === d.section);
-			const chip = scopeChip(schema, d, true);
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, {
-				id: "changed-" + d.id,
-				label: d.label,
-				help: whereLine(schema, d),
-				chips: chip ? [chip] : void 0,
-				children: home ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					onClick: () => go(d.section),
-					children: "Open"
-				}) : null
-			}, d.id);
-		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row$1, { label: "Everything is at its default." })
+	}) : schema ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangedScreen, {
+		schema,
+		sections
 	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 		className: "set-hint",
 		role: "status",
@@ -197123,6 +200587,322 @@ function Flock({ id, className, options, apiRef }) {
 	});
 }
 //#endregion
+//#region src/components/firstrun/JoinFlock.tsx
+function JoinStepper({ step }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
+		className: "fr-stepper",
+		"aria-label": `Step ${step} of 2`,
+		children: ["Code", "Sign in"].map((name, i) => {
+			const n = i + 1;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: "fr-st fr-st-" + (n === step ? "on" : n < step ? "done" : "todo"),
+				"aria-current": n === step ? "step" : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "fr-n",
+					"aria-hidden": "true",
+					children: n < step ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "check",
+						size: 12
+					}) : n
+				}), name]
+			}, name);
+		})
+	});
+}
+var held = false;
+var holdListeners = /* @__PURE__ */ new Set();
+function setHold(on) {
+	if (held === on) return;
+	held = on;
+	holdListeners.forEach((fn) => fn());
+}
+function useJoinHold() {
+	return (0, import_react.useSyncExternalStore)((fn) => {
+		holdListeners.add(fn);
+		return () => void holdListeners.delete(fn);
+	}, () => held, () => held);
+}
+function JoinFlock({ onBack, onDone }) {
+	(0, import_react.useEffect)(() => {
+		setHold(true);
+		return () => setHold(false);
+	}, []);
+	const [text, setText] = (0, import_react.useState)("");
+	const [error, setError] = (0, import_react.useState)("");
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [choices, setChoices] = (0, import_react.useState)([]);
+	const [device, setDevice] = (0, import_react.useState)("");
+	const [joined, setJoined] = (0, import_react.useState)(null);
+	const field = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		field.current?.focus({ preventScroll: true });
+	}, []);
+	const kind = codeKind(text);
+	const code = codeToSend(text);
+	const peer = kind === "peer";
+	const canJoin = !!code && !busy && (!choices.length || !!device);
+	const join = async (e) => {
+		e?.preventDefault();
+		if (!canJoin) return;
+		setBusy(true);
+		setError("");
+		try {
+			const j = await api("/api/fleet/join", { json: device ? {
+				code,
+				device
+			} : { code } });
+			setJoined(j);
+			refreshSetup(true);
+		} catch (err) {
+			const body = err instanceof ApiError ? err.body : null;
+			if (body?.code === "choose" && body.choices?.length) {
+				setChoices(body.choices);
+				setError("");
+			} else {
+				setError(errorLine(err instanceof Error ? err.message : ""));
+				field.current?.focus({ preventScroll: true });
+			}
+		}
+		setBusy(false);
+	};
+	const onKeyDown = (e) => {
+		if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			if (!busy) onBack();
+		}
+	};
+	if (joined) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Joined, {
+		along: joined.along ?? null,
+		synced: !joined.error,
+		host: joined.host || joined.device,
+		onDone
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fr-join",
+		onKeyDown,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(JoinStepper, { step: 1 }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				className: "fr-top",
+				onSubmit: join,
+				id: "fr-join-form",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-ask",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "fr-q",
+						children: JOIN_TITLE
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+						className: "fr-lead",
+						children: JOIN_LEAD
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-body fr-join-body",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+							inputRef: field,
+							className: "fr-join-field",
+							id: "fr-join-code",
+							value: text,
+							onChange: (v) => {
+								setText(/\s|:/.test(v) ? v : formatTyped(v));
+								setError("");
+								setChoices([]);
+								setDevice("");
+							},
+							invalid: !!error || peer,
+							maxLength: 2048,
+							spellCheck: false,
+							autoComplete: "off",
+							autoCapitalize: "characters",
+							label: "The code from your other computer",
+							"aria-describedby": "fr-join-line",
+							placeholder: "XXXX-XXXX"
+						}),
+						choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("fieldset", {
+							className: "fr-join-choose",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("legend", {
+								className: "fr-agent-note",
+								children: "Which computer made the code?"
+							}), choices.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "fr-join-choice",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "radio",
+									name: "fr-join-device",
+									value: c.device,
+									checked: device === c.device,
+									onChange: () => setDevice(c.device)
+								}), c.host || c.device]
+							}, c.device))]
+						}) : null,
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "fr-join-line" + (error || peer ? " is-bad" : ""),
+							id: "fr-join-line",
+							role: error || peer ? "alert" : void 0,
+							children: [error || peer ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "st-failed",
+								size: 12
+							}) : null, error || (peer ? PEER_NOT_COMPUTER : JOIN_HINT)]
+						})
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fr-foot",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "quiet",
+						icon: "chev-l",
+						className: "fr-back",
+						onClick: onBack,
+						disabled: busy,
+						children: "Back"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "primary",
+						size: "lg",
+						className: "fr-next",
+						type: "submit",
+						form: "fr-join-form",
+						kbd: "Enter",
+						"aria-keyshortcuts": "Enter",
+						disabled: !canJoin,
+						children: busy ? "Joining…" : "Join"
+					})
+				]
+			})
+		]
+	});
+}
+function Joined({ along, synced, host, onDone }) {
+	const { data: status } = useQuery({
+		queryKey: SETUP_KEY,
+		queryFn: () => api("/api/setup"),
+		refetchInterval: 3e3
+	}, queryClient);
+	const [installing, setInstalling] = (0, import_react.useState)(false);
+	const [term, setTerm] = (0, import_react.useState)(false);
+	const agent = along?.agent || status?.default_provider || "claude";
+	const tile = agentTiles(status, { installing: installing ? agent : "" }).find((t) => t.name === agent) || {
+		name: agent,
+		label: agentName(agent),
+		state: installing ? "installing" : "missing"
+	};
+	const name = tile.label;
+	const ready = tile.state === "signed-in" || tile.state === "api-key";
+	(0, import_react.useEffect)(() => {
+		if (installing && isInstalled(tile)) setInstalling(false);
+	}, [installing, tile]);
+	const signIn = () => {
+		if (ready) return onDone();
+		if (tile.state === "missing" || tile.state === "failed") {
+			setInstalling(true);
+			installAgent(agent);
+			return;
+		}
+		if (tile.state !== "installing") setTerm(true);
+	};
+	const w = stateWords(tile);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fr-join",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(JoinStepper, { step: 2 }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fr-top",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-ask",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "fr-q",
+						id: "fr-joined",
+						children: "You're in."
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "fr-lead",
+						children: [
+							cameAlong(along, synced),
+							" ",
+							ready ? `${name} is signed in on this computer too.` : `Sign in to ${name} on this computer to start.`
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "fr-body fr-join-body",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "fr-agents fr-join-agent",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "fr-agent is-on",
+								"data-agent": tile.name,
+								"data-state": tile.state,
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+										agent: tile.name,
+										name,
+										size: 40,
+										decorative: true
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "fr-agent-name",
+										children: name
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "fr-agent-state",
+										children: [w.icon ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+											name: w.icon,
+											size: 12
+										}) : null, w.text]
+									})
+								]
+							})
+						}),
+						term ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SignInTerm, {
+							provider: tile.name,
+							onClose: () => setTerm(false)
+						}) : ready ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "fr-join-line fr-join-lock",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+									name: "account",
+									size: 14
+								}),
+								" ",
+								LOGINS_STAY
+							]
+						}),
+						tile.state === "missing" || tile.state === "failed" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "fr-agent-consent",
+							children: CONSENT_LINE
+						}) : null
+					]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "fr-foot",
+				"data-joined": host,
+				children: [
+					ready ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "quiet",
+						className: "fr-skip",
+						onClick: onDone,
+						title: "Sign in later, from Finish setting up",
+						children: "Skip setup"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
+					term && !ready ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+						variant: "primary",
+						size: "lg",
+						className: "fr-next",
+						kbd: "Enter",
+						"aria-keyshortcuts": "Enter",
+						disabled: tile.state === "installing",
+						onClick: signIn,
+						children: ready ? "Start" : tile.state === "installing" ? "Installing…" : "Sign in"
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/dialogs/newSession/FolderBrowser.tsx
 function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, fallback = false, onListing }) {
 	const [data, setData] = (0, import_react.useState)(null);
@@ -197878,7 +201658,7 @@ function ownBranch(p, git) {
 	return p.kind === "empty" || p.isGit;
 }
 function routeWords(plan, plans) {
-	if (!plan || plan === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
+	if (!plan || plan === JUST_THE_AGENT$1) return JUST_THE_AGENT_LABEL;
 	return plans?.find((p) => p.id === plan)?.name || plan;
 }
 function defaultSources(p) {
@@ -197904,7 +201684,7 @@ function sourceSteps(on, steps) {
 function startBody(o) {
 	const body = {
 		prompt: o.task.trim(),
-		plan: o.plan || JUST_THE_AGENT
+		plan: o.plan || JUST_THE_AGENT$1
 	};
 	if (o.agent) body.program = o.agent;
 	if (o.name.trim()) body.title = o.name.trim();
@@ -197919,7 +201699,7 @@ function startBody(o) {
 var kept = {
 	task: "",
 	name: "",
-	plan: JUST_THE_AGENT,
+	plan: JUST_THE_AGENT$1,
 	noAsk: false,
 	sources: null
 };
@@ -198053,7 +201833,7 @@ function StepTaskLive({ setReady, setOnNext, next, go }) {
 			kept = {
 				task: "",
 				name: "",
-				plan: JUST_THE_AGENT,
+				plan: JUST_THE_AGENT$1,
 				noAsk: false,
 				sources: null
 			};
@@ -198298,6 +202078,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	const [step, setStep] = (0, import_react.useState)(() => clampStep(initialStep));
 	const [ready, setReady] = (0, import_react.useState)(() => readyByDefault(clampStep(initialStep)));
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [joining, setJoining] = (0, import_react.useState)(false);
 	const onNextRef = (0, import_react.useRef)(null);
 	const card = (0, import_react.useRef)(null);
 	const body = (0, import_react.useRef)(null);
@@ -198337,6 +202118,10 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	};
 	const skip = () => onClose("skipped");
 	const onKeyDown = (e) => {
+		if (joining) {
+			if (e.key === "Tab" && card.current) trapTab(e, card.current);
+			return;
+		}
 		const act = cardKey({
 			...e,
 			isComposing: e.nativeEvent.isComposing,
@@ -198352,8 +202137,9 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 		} else if (e.key === "Tab" && card.current) trapTab(e, card.current);
 	};
 	(0, import_react.useEffect)(() => {
+		if (joining) return;
 		(body.current?.querySelector("input:not([disabled]), textarea:not([disabled])") ?? card.current)?.focus({ preventScroll: true });
-	}, [step]);
+	}, [step, joining]);
 	const lastHeight = (0, import_react.useRef)(null);
 	(0, import_react.useLayoutEffect)(() => {
 		const el = card.current;
@@ -198373,7 +202159,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 			el.style.overflow = "";
 		}, 280);
 		return () => window.clearTimeout(t);
-	}, [step]);
+	}, [step, joining]);
 	const q = FIRST_RUN_QUESTIONS[step];
 	const Body = STEP_BODIES[step];
 	const goFromBody = (0, import_react.useCallback)((to) => {
@@ -198394,7 +202180,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flock, {
 				className: "fr-flock",
 				options: FIRST_RUN_FLOCK
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				ref: card,
 				className: "fr-card",
 				role: "dialog",
@@ -198403,7 +202189,10 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 				"aria-describedby": uid + "-lead",
 				tabIndex: -1,
 				onKeyDown,
-				children: [
+				children: joining ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(JoinFlock, {
+					onBack: () => setJoining(false),
+					onDone: () => onClose("done")
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ol", {
 						className: "fr-stepper",
 						"aria-label": `Step ${step} of 3`,
@@ -198456,7 +202245,8 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 									setReady,
 									setOnNext,
 									next: () => void next(),
-									go: goFromBody
+									go: goFromBody,
+									join: () => setJoining(true)
 								})
 							}) : null
 						]
@@ -198480,6 +202270,13 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 								children: "Skip setup"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
+							step === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+								size: "lg",
+								className: "fr-join-open",
+								onClick: () => setJoining(true),
+								disabled: busy,
+								children: "Join your flock…"
+							}) : null,
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								variant: "primary",
 								size: "lg",
@@ -198492,7 +202289,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 							})
 						]
 					})
-				]
+				] })
 			})]
 		})
 	});
@@ -198545,7 +202342,8 @@ function FirstRunGate() {
 		guest: !!config?.guest
 	});
 	const [closed, setClosed] = (0, import_react.useState)(null);
-	const open = due === true && closed === null;
+	const holding = useJoinHold();
+	const open = (due === true || holding) && closed === null;
 	const [handoff] = (0, import_react.useState)(() => takeFirstRunHandoff());
 	const setupOpen = useUi((s) => s.openDialog === "setup");
 	(0, import_react.useEffect)(() => {
@@ -209770,6 +213568,7 @@ function App() {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MakePrDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RenameDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveSessionDialog, {}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AddComputerHost, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveToRepoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CouldntDoDialog, {}),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuestNameDialog, {}),
@@ -210254,4 +214053,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { gestureFor as $, useOutbox as $a, setHalt as $i, findNode as $n, fillWidth as $r, groundedIdOf as $t, useNodeMoves as A, useFlightKinds as Aa, toPlane as Ai, fetchPeerSessions as An, NOTE_W as Ar, accountSetter as At, StopShelf as B, failPendingSession as Ba, DEFAULT_SESSION as Bi, liveBoxParts as Bn, SKY_MARGIN as Br, ChipRow as Bt, ChainPanels as C, useSettingsModel as Ca, sameCamera as Ci, SkyGuide as Cn, useQuery as Co, LANDING_MIN as Cr, HeadAction as Ct, runWireIntent as D, useAgentChoices$1 as Da, skyLineTitles as Di, OVERVIEW_EMPTY_LEAD as Dn, require_react as Do, NOTE_H as Dr, useClickOrDouble as Dt, HEAD as E, refreshInstances as Ea, skyIsNarrow as Ei, OVERVIEW_EMPTY_DETAIL as En, require_react_dom as Eo, NEW_SESSION_MIME as Er, TakeoffDialog as Et, stopTileBoxes as F, usePeerLinks as Fa, BehaviorsCard as Fi, overlayOpen as Fn, PLACE_GAP as Fr, onShelf as Ft, pushUndo as G, selectSession as Ga, dropStop as Gi, SPRITE_W$1 as Gn, boundsOf as Gr, chainRunFor as Gt, useShelfPick as H, moveErrorText as Ha, controlFlight as Hi, Bird as Hn, ZOOM_MAX as Hr, ROUTE_EDITS_KEY as Ht, TileIcon as I, useSettingsDoc as Ia, flightChip as Ii, reducedMotion$3 as In, QUICK_ADD_SIZE as Ir, savedChainLabel as It, NO_SELECTION as J, behaviorSummary as Ja, patchStop as Ji, startSavedRoute as Jn, clampZoom as Jr, editedPlanOf as Jt, undoAction as K, startPendingCreate as Ka, getIntakeDefault as Ki, StopIcon as Kn, catalogFrame as Kr, defaultChanged as Kt, pillAimer as L, useTestPlans as La, headChip as Li, registerSkyHost as Ln, ROUTE_FIT_MIN as Lr, toggleShelf as Lt, useTourHooks as M, useFlights as Ma, zoomAt as Mi, shareableSessions as Mn, PALETTE_MAX as Mr, pendingTitleFor as Mt, groupByDevice as N, useGithubConnected as Na, OverflowMenu as Ni, viewTearProps as Nn, PALETTE_MIN as Nr, tinted as Nt, useChainEntry as O, useAuthProfiles as Oa, spotNear as Oi, MODE_CHOICES as On, __toESM as Oo, NOTE_MAX as Or, useBaseBranches as Ot, SkyChain as P, useInstances as Pa, useNow as Pi, onSessionRenamed as Pn, PALETTE_W as Pr, catalogMatch as Pt, deleteFor as Q, planName as Qa, saveStop as Qi, drawnCanvas as Qn, estimateLine as Qr, groundedFlights as Qt, useChainMenu as R, useUsage as Ra, askBehaviorsForBranch as Ri, needsYouTitles as Rn, SKY_DRAWER_KEY as Rr, StopPalette as Rt, withoutSteps as S, useSettings as Sa, rightColumn as Si, StateChip$1 as Sn, pathLeaf as So, LANDING_MAX as Sr, AutomationSwitch as St, handoffWires as T, queryClient as Ta, skyDrawerOpen as Ti, OVERVIEW_EMPTY_ACTION as Tn, require_jsx_runtime as To, LINES_LEFT as Tr, StopCatalogBody as Tt, popRedo as U, moveRefusal as Ua, deleteFlight as Ui, HINGE$1 as Un, ZOOM_MIN as Ur, addedToRouteText as Ut, sessionDragData as V, landPendingSession as Va, attachGrounded as Vi, useCancelAsk as Vn, SKY_MODES$1 as Vr, TextField as Vt, popUndo as W, popOutView as Wa, dropGroup as Wi, SPRITE_H$1 as Wn, assignSpots as Wr, buildingRoute as Wt, addSelection as X, orphanPlans as Xa, renameFlight as Xi, birdPerch as Xn, closeSkyWindows as Xr, editorTitle as Xt, SKY_TOOLS as Y, nextNeedingYou as Ya, patchStopGroup as Yi, atHaltPoint as Yn, clearRightColumn as Yr, editorLabel as Yt, clickSelect as Z, planForSession as Za, savePlan as Zi, collapseGroups as Zn, easeOut as Zr, groundedDiagram as Zt, StopDialog as _, Menu as _a, paletteFrame as _i, NODE_H as _n, newStep as _o, INTAKE_MIN_W as _r, AddRepoFlow as _t, newSessionSubmit as a, stepRetry as aa, grownOver as ai, isGroundedKey as an, openBehaviors as ao, askRetries as ar, pruneSelection as at, stopToOpen as b, templatesNow as ba, pinnedPositions as bi, openConnectGitHub as bn, relTime as bo, LANDING_H as br, openDefaultEditor as bt, SkySelectionBar as c, tackOnNew as ca, intakeSize as ci, perchWhy as cn, viewPopoutSupported as co, BLOCK_W as cr, saveSkyTool as ct, atGlance as d, tackOnSteps as da, linePerched as di, runChip as dn, instApi as do, FULL_DETAIL_LODS as dr, selectLines as dt, setIntakeDefault as ea, firstFit as ei, groundedKey as en, withMemoryConfirm as eo, firstStepOf as er, isStopNode as et, legibleFit as f, ungroupStops as fa, loadSkyLayout as fi, savedStopOrder as fn, toast as fo, GROUNDED_HIDDEN_LINE as fr, selectionEmpty as ft, shelfPlanFor as g, startableDevices as ga, objectFrame as gi, BIRD_LANE as gn, isShown$1 as go, INTAKE_MIN_H as gr, openRoutes as gt, orderedPlans as h, deviceTitle$1 as ha, nearLines as hi, triggerHeadFor as hn, canFixStep as ho, INTAKE_MAX_W as hr, undoAt as ht, templateFiller as i, stepFix as ia, groundedLanding as ii, isFreeRun as in, findPlan as io, askOffers as ir, planeToScreen as it, useSkyWiring as j, useFlightPlans as ja, withLiveFlights as ji, sharePeerSession as jn, PALETTE_H as jr, isNameQuery as jt, useChainRegistry as k, useDevices as ka, tidySkyLayout as ki, canShare as kn, NOTE_MIN as kr, PathField as kt, moveSelectedStops as l, tackOnParallel as la, lerpCamera as li, planToSave as ln, experimentOn as lo, CAM_EASE_MS as lr, screenToPlane as lt, inspectorDef as m, deviceLabel as ma, menuSpot as mi, sourcePlanId as mn, STOP_MIME as mo, INTAKE_MAX_H as mr, toggleLine as mt, SkyDrawer as n, startGrounded as na, fitRoute as ni, handoffLinks as nn, rememberNewSessionChoice as no, loopStepTo as nr, mergeTargetAt as nt, FlagChips as o, stepSkip as oa, inSky as oi, isRemoveKey as on, useBehaviorsFocus as oo, flightAsk as or, rectFrom as ot, NEW_ROUTE_STARTS_ON as p, deviceApi as pa, lodFor as pi, savedWords$1 as pn, PICKED_STARTS_ON as po, INTAKE_KEY as pr, stopSelection as pt, MARQUEE_MIN as q, windowName as qa, moveStop as qi, prefersReducedMotion$1 as qn, centerOn as qr, defaultStepFor as qt, VisionPicture as r, stepDone as ra, fitSelection as ri, isDefaultEditor as rn, useUi as ro, sessionDiagram as rr, nodeById as rt, tokenize as s, tackOn as sa, intakeFrame as si, lastRunWords as sn, deriveSessionState as so, BLOCK_H as sr, removableBox as st, DrawerBandTab as t, startFlightOn as ta, fitCamera as ti, groundedShown as tn, effectiveViewMode as to, loopSlotAfter as tr, loadSkyTool as tt, SkyLine as u, tackOnPlan as ua, lineLayout as ui, readRouteEdits as un, api as uo, FLYWAY_MIME as ur, select as ut, optimistic as v, useMenuTrigger as va, patchSkyLine as vi, PITCH_X as vn, toneClass as vo, INTAKE_OPEN_W as vr, RepoEditor as vt, SkyWires as w, Icon as wa, screenBoxCovers as wi, SkyGuideButton as wn, QueryClientContext as wo, LANDING_W as wr, WorkGroup as wt, withSteps as x, SettingsCtx as xa, renameSkyLine as xi, TOUR_REVEAL as xn, fullPathHint as xo, LANDING_KEY as xr, useWaiting as xt, optimisticDelete as y, ensureTemplates as ya, pickThisSession as yi, chainGraph as yn, errMsg as yo, INTAKE_W as yr, IntakeLane as yt, SaveRouteAsk as z, clearStaleAlias as za, fetchVerifyRepos as zi, useNeedsYou as zn, SKY_GAP as zr, kindName as zt };
+export { nodeById as $, QueryClientContext as $a, tackOn as $i, BLOCK_H as $n, intakeFrame as $r, lastRunWords as $t, SkyChain as A, planForSession as Aa, askBehaviorsForBranch as Ai, needsYouTitles as An, SKY_DRAWER_KEY as Ar, StopPalette as At, popUndo as B, experimentOn as Ba, patchStop as Bi, startSavedRoute as Bn, clampZoom as Br, editedPlanOf as Bt, runWireIntent as C, moveRefusal as Ca, withLiveFlights as Ci, sharePeerSession as Cn, PALETTE_H as Cr, useClickOrDouble as Ct, useSkyWiring as D, behaviorSummary as Da, BehaviorsCard as Di, overlayOpen as Dn, PLACE_GAP as Dr, onShelf as Dt, useNodeMoves as E, windowName as Ea, useNow as Ei, onSessionRenamed as En, PALETTE_W as Er, catalogMatch as Et, SaveRouteAsk as F, findPlan as Fa, deleteFlight as Fi, HINGE$1 as Fn, ZOOM_MIN as Fr, addedToRouteText as Ft, SKY_TOOLS as G, STOP_MIME as Ga, setHalt as Gi, findNode as Gn, fillWidth as Gr, groundedIdOf as Gt, undoAction as H, instApi as Ha, renameFlight as Hi, birdPerch as Hn, closeSkyWindows as Hr, editorTitle as Ht, StopShelf as I, openBehaviors as Ia, dropGroup as Ii, SPRITE_H$1 as In, assignSpots as Ir, buildingRoute as It, deleteFor as J, newStep as Ja, startGrounded as Ji, loopStepTo as Jn, fitRoute as Jr, handoffLinks as Jt, addSelection as K, canFixStep as Ka, setIntakeDefault as Ki, firstStepOf as Kn, firstFit as Kr, groundedKey as Kt, sessionDragData as L, useBehaviorsFocus as La, dropStop as Li, SPRITE_W$1 as Ln, boundsOf as Lr, chainRunFor as Lt, TileIcon as M, useOutbox as Ma, DEFAULT_SESSION as Mi, liveBoxParts as Mn, SKY_MARGIN as Mr, ChipRow as Mt, pillAimer as N, effectiveViewMode as Na, attachGrounded as Ni, useCancelAsk as Nn, SKY_MODES$1 as Nr, TextField as Nt, useTourHooks as O, nextNeedingYou as Oa, flightChip as Oi, reducedMotion$3 as On, QUICK_ADD_SIZE as Or, savedChainLabel as Ot, useChainMenu as P, useUi as Pa, controlFlight as Pi, Bird as Pn, ZOOM_MAX as Pr, ROUTE_EDITS_KEY as Pt, mergeTargetAt as Q, useQuery as Qa, stepSkip as Qi, flightAsk as Qn, inSky as Qr, isRemoveKey as Qt, useShelfPick as R, deriveSessionState as Ra, getIntakeDefault as Ri, StopIcon as Rn, catalogFrame as Rr, defaultChanged as Rt, HEAD as S, moveErrorText as Sa, toPlane as Si, fetchPeerSessions as Sn, NOTE_W as Sr, TakeoffDialog as St, useChainRegistry as T, selectSession as Ta, OverflowMenu as Ti, viewTearProps as Tn, PALETTE_MIN as Tr, tinted as Tt, MARQUEE_MIN as U, toast as Ua, savePlan as Ui, collapseGroups as Un, easeOut as Ur, groundedDiagram as Ut, pushUndo as V, api as Va, patchStopGroup as Vi, atHaltPoint as Vn, clearRightColumn as Vr, editorLabel as Vt, NO_SELECTION as W, PICKED_STARTS_ON as Wa, saveStop as Wi, drawnCanvas as Wn, estimateLine as Wr, groundedFlights as Wt, isStopNode as X, errMsg as Xa, stepFix as Xi, askOffers as Xn, groundedLanding as Xr, isFreeRun as Xt, gestureFor as Y, toneClass as Ya, stepDone as Yi, sessionDiagram as Yn, fitSelection as Yr, isDefaultEditor as Yt, loadSkyTool as Z, relTime as Za, stepRetry as Zi, askRetries as Zn, grownOver as Zr, isGroundedKey as Zt, withSteps as _, useInstances as _a, skyDrawerOpen as _i, OVERVIEW_EMPTY_ACTION as _n, LINES_LEFT as _r, useWaiting as _t, moveSelectedStops as a, Menu as aa, lodFor as ai, savedWords$1 as an, INTAKE_KEY as ar, screenToPlane as at, SkyWires as b, useTestPlans as ba, spotNear as bi, MODE_CHOICES as bn, NOTE_MAX as br, WorkGroup as bt, legibleFit as c, useSettings as ca, objectFrame as ci, BIRD_LANE as cn, INTAKE_MIN_H as cr, selectionEmpty as ct, orderedPlans as d, queryClient as da, pickThisSession as di, chainGraph as dn, INTAKE_W as dr, undoAt as dt, tackOnNew as ea, intakeSize as ei, perchWhy as en, require_jsx_runtime as eo, BLOCK_W as er, planeToScreen as et, shelfPlanFor as f, useDevices as fa, pinnedPositions as fi, openConnectGitHub as fn, LANDING_H as fr, openRoutes as ft, stopToOpen as g, useGithubConnected as ga, screenBoxCovers as gi, SkyGuideButton as gn, LANDING_W as gr, openDefaultEditor as gt, optimisticDelete as h, useFlights as ha, sameCamera as hi, SkyGuide as hn, LANDING_MIN as hr, IntakeLane as ht, SkySelectionBar as i, ungroupStops as ia, loadSkyLayout as ii, savedStopOrder as in, GROUNDED_HIDDEN_LINE as ir, saveSkyTool as it, stopTileBoxes as j, planName as ja, fetchVerifyRepos as ji, useNeedsYou as jn, SKY_GAP as jr, kindName as jt, groupByDevice as k, orphanPlans as ka, headChip as ki, registerSkyHost as kn, ROUTE_FIT_MIN as kr, toggleShelf as kt, NEW_ROUTE_STARTS_ON as l, useSettingsModel as la, paletteFrame as li, NODE_H as ln, INTAKE_MIN_W as lr, stopSelection as lt, optimistic as m, useFlightPlans as ma, rightColumn as mi, StateChip$1 as mn, LANDING_MAX as mr, RepoEditor as mt, SkyDrawer as n, tackOnPlan as na, lineLayout as ni, readRouteEdits as nn, require_react as no, FLYWAY_MIME as nr, rectFrom as nt, SkyLine as o, useMenuTrigger as oa, menuSpot as oi, sourcePlanId as on, INTAKE_MAX_H as or, select as ot, StopDialog as p, useFlightKinds as pa, renameSkyLine as pi, TOUR_REVEAL as pn, LANDING_KEY as pr, AddRepoFlow as pt, clickSelect as q, isShown$1 as qa, startFlightOn as qi, loopSlotAfter as qn, fitCamera as qr, groundedShown as qt, VisionPicture as r, tackOnSteps as ra, linePerched as ri, runChip as rn, __toESM as ro, FULL_DETAIL_LODS as rr, removableBox as rt, atGlance as s, SettingsCtx as sa, nearLines as si, triggerHeadFor as sn, INTAKE_MAX_W as sr, selectLines as st, DrawerBandTab as t, tackOnParallel as ta, lerpCamera as ti, planToSave as tn, require_react_dom as to, CAM_EASE_MS as tr, pruneSelection as tt, inspectorDef as u, Icon as ua, patchSkyLine as ui, PITCH_X as un, INTAKE_OPEN_W as ur, toggleLine as ut, withoutSteps as v, usePeerLinks as va, skyIsNarrow as vi, OVERVIEW_EMPTY_DETAIL as vn, NEW_SESSION_MIME as vr, AutomationSwitch as vt, useChainEntry as w, popOutView as wa, zoomAt as wi, shareableSessions as wn, PALETTE_MAX as wr, NewSessionBlock as wt, handoffWires as x, useUsage as xa, tidySkyLayout as xi, canShare as xn, NOTE_MIN as xr, StopCatalogBody as xt, ChainPanels as y, useSettingsDoc as ya, skyLineTitles as yi, OVERVIEW_EMPTY_LEAD as yn, NOTE_H as yr, HeadAction as yt, popRedo as z, viewPopoutSupported as za, moveStop as zi, prefersReducedMotion$1 as zn, centerOn as zr, defaultStepFor as zt };

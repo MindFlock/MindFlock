@@ -26,6 +26,9 @@
  *                      session heads. Home ends with its Notices group
  *                      (MindFlockWork.notices, noticesSig in the paint sig).
  *   T-168 (parity)     ⋯ More is mobile.js flockMenu; hooks.menu opens it.
+ *                      "Your list · 9" under the block (hooks.listCount):
+ *                      a tap opens the "list" view, which mobile.js fills
+ *                      with the To-do group (hooks.listInto, mobile-todo.js).
  *   T-173 (one count)  needsYouCount() is the one place the number is read;
  *                      the pill, the block and the back badge (mobile.js)
  *                      print it and nothing the page counts itself.
@@ -79,6 +82,7 @@ var MindFlockHome = (function () {
     "push": '<path d="M12 15V4.5M7.5 9L12 4.5 16.5 9M5 19.5h14"/>',
     "send-back": '<path d="M10 6l-5.5 5.5L10 17M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1"/>',
     "x": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    "shared": '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><circle cx="9.5" cy="13.5" r="1.6"/><circle cx="15" cy="13.5" r="1.6"/><path d="M11.1 13.5h2.3"/>',
     "stop-add": '<path d="M12 5v14M5 12h14"/>',
     "stop-agent": '<path d="M12 4l2.1 5.9L20 12l-5.9 2.1L12 20l-2.1-5.9L4 12l5.9-2.1z"/>',
     "stop-budget": '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.3c-.5-.9-1.4-1.3-2.5-1.3-1.6 0-2.6.8-2.6 1.9 0 2.6 5.3 1.3 5.3 4 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.5-2.8-1.5M12 6v12"/>',
@@ -416,7 +420,7 @@ var MindFlockHome = (function () {
       return;
     }
     if (stackOpen() && typeof window.MindFlockStack.close === "function") window.MindFlockStack.close();
-    H.view = view === "needs" || view === "routes" || (view === "away" && away()) ? view : "home";
+    H.view = view === "needs" || view === "routes" || view === "list" || (view === "away" && away()) ? view : "home";
     H.sig = "";
     if (H.model) paint(H.model, true);
     if (H.els && H.els.list) H.els.list.scrollTop = 0;
@@ -445,7 +449,7 @@ var MindFlockHome = (function () {
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
     var a = away();
-    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || ""]);
+    var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || "", listCount()]);
     if (sig === H.sig && !force) return;
     H.sig = sig;
     var list = H.els.list;
@@ -453,12 +457,16 @@ var MindFlockHome = (function () {
     if (!m.loaded || m.settling) { skeleton(list); return; }
     if (H.view === "needs") { paintNeeds(list, need); return; }
     if (H.view === "routes") { paintRoutes(list, routes); return; }
+    if (H.view === "list") { paintList(list); return; }
     if (H.view === "away" && a) { paintAway(list, a); return; }
     if (!rows.length && need == null) { skeleton(list); return; }
     if (!rows.length && !need) { list.appendChild(hook("empty")() || el("p", "v1-empty", "No sessions yet")); return; }
     // After an absence: the four numbers, above the block (SPEC §6.4.1).
     if (a) list.appendChild(awayStrip(a));
     list.appendChild(block(need, working.length));
+    // Your list (SPEC §12.2 PH4): under the block, while it holds anything.
+    var yl = yourList();
+    if (yl) list.appendChild(yl);
     group(list, "Working" /*w:state.working*/, working);
     group(list, "Waiting to start", waiting);
     group(list, "Quiet", quiet);
@@ -531,6 +539,40 @@ var MindFlockHome = (function () {
     go.addEventListener("click", function () { show("needs"); });
     box.appendChild(go);
     return box;
+  }
+
+  // ---- Your list ------------------------------------------------------------
+  // How many open items the person's own list holds (mobile-todo.js counts,
+  // through hooks.listCount), or 0 when the list is not on this page.
+  function listCount() {
+    var n = Number(hook("listCount")());
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+  // "Your list · 9", one row under the block; a tap opens the list.
+  function yourList() {
+    var n = listCount();
+    if (!n) return null;
+    var b = el("button", "v1-row v1-list-row");
+    b.type = "button";
+    b.setAttribute("aria-label", "Your list, " + n + (n === 1 ? " item" : " items") + ": open it");
+    var st = el("span", "v1-st");
+    st.appendChild(icon("check", 18));
+    b.appendChild(st);
+    var nm = el("span", "v1-name", "Your list");
+    nm.appendChild(el("span", "v1-list-n", " · " + n));
+    b.appendChild(nm);
+    var chev = el("span", "v1-dots");
+    chev.setAttribute("aria-hidden", "true");
+    chev.appendChild(icon("chev-r", 14));
+    b.appendChild(chev);
+    b.addEventListener("click", function () { show("list"); });
+    return b;
+  }
+  function paintList(list) {
+    back(list, "Your list");
+    var box = el("div", "v1-your-list");
+    list.appendChild(box);
+    hook("listInto")(box);
   }
 
   function group(list, head, rows) {

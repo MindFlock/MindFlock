@@ -30,6 +30,7 @@ import {
   type SetStateAction,
 } from "react";
 import type { Config, PlanAnswer, RepoBranches } from "../../api/types";
+import { routeForNew, useProjectRoute } from "../../lib/projectRoute";
 import {
   refreshConfig,
   queryClient,
@@ -1084,8 +1085,11 @@ export function NewSessionDialog() {
   const splitLimit = teamRunCaps(config?.caps).maxPieces;
   const plans = useFlightPlans();
   const kinds = useFlightKinds();
-  /** What New preselects: Settings' default route for new sessions. */
-  const defaultRoute = defaultRouteFor(config?.default_route, plans.data);
+  /** What New preselects: the project's own Default route (its page in
+   * Settings, for the folder in the field), else Settings' default route for
+   * new sessions. */
+  const { route: projectRoute, project: routeProject } = useProjectRoute(open, repoPath, dapi);
+  const defaultRoute = defaultRouteFor(routeForNew(projectRoute, config?.default_route), plans.data);
 
   /** A batch's box read as a list, and every choice about how the things in
    * it ship. Any other box is one prompt: unticked, the single-session flow
@@ -1100,8 +1104,11 @@ export function NewSessionDialog() {
     // What a BATCH starts on (Settings → Workspace; Off when unset). Never
     // the resolved `fasttrack_depth`, which reads "pr" when nothing is set.
     fasttrackDefault: config?.fasttrack_default,
-    // What ONE session starts on: Settings' default route for new sessions.
-    defaultRoute: config?.default_route,
+    // What ONE session starts on: the project's own Default route (its page
+    // in Settings), else Settings' default route for new sessions.
+    defaultRoute: routeForNew(projectRoute, config?.default_route),
+    // Where "Ask me before it ships" starts (Settings › Routes & checks).
+    askFirstDefault: config?.ship_ask_first,
     // The "Set it up myself" form makes ONE session: it starts Off.
     single: page !== 1,
     batch: page === 1 && batch,
@@ -2400,7 +2407,7 @@ export function NewSessionDialog() {
             plans={plans.data}
             kinds={kinds.data}
             routeWhy={routeWhy}
-            routeWhose={routeWhose(defaultRoute, plans.data)}
+            routeWhose={routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : "")}
             startNote={startNote(route, plans.data, { askFirst: draft.askFirst })}
             recent={recent}
             onRecent={(r) => {

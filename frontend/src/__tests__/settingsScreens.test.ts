@@ -14,11 +14,11 @@
  *    from their own files);
  *  - the nav labels and the palette labels say Your devices / Your phone /
  *    People;
- *  - the ticket settings Intake owns (consolidation round): the ticket-session
- *    limit, worktree vs clone, Open IDE when a ticket starts and Ticket
- *    sessions in MindFlock are each drawn on ONE screen — Intake › Auto-start
- *    — and the Settings screens they left keep a "Set in Intake ›" row under
- *    the old name (which settings search still finds). */
+ *  - the ticket settings (the ticket-session limit, worktree vs clone, Open
+ *    IDE when a ticket starts, Ticket sessions in MindFlock) are drawn in
+ *    Incoming and mirrored at most once in Settings (New work, Editor) since
+ *    T-071 retired the "Set in Intake ›" pointers; settings search still
+ *    finds them by their old names. */
 
 import { describe, expect, it } from "vitest";
 import { LEGACY_SCREEN_KEYS, resolveScreenKey } from "../components/settings/screenKeys";
@@ -201,7 +201,7 @@ describe("each trust control is rendered by exactly one screen", () => {
   });
 });
 
-describe("each ticket setting Intake owns is drawn on exactly one screen", () => {
+describe("each ticket setting is drawn in Incoming and mirrored once in Settings (T-071)", () => {
   /** Every Settings screen module plus every Intake module: the screens a
    * control could be drawn on. */
   const INTAKE_SRC: Record<string, string> = Object.fromEntries(
@@ -215,57 +215,52 @@ describe("each ticket setting Intake owns is drawn on exactly one screen", () =>
   };
   const drawnIn = (marker: RegExp) => Object.keys(ALL).filter((f) => marker.test(ALL[f]));
 
-  const ONCE: Array<[string, RegExp, string]> = [
-    ["engine.max_sessions", /group="engine"\s+field="max_sessions"/, "intake/QueueTab.tsx"],
-    ["engine.mode (worktree or clone)", /group="engine"\s+field="mode"/, "intake/AutoStartSwitches.tsx"],
-    ["engine.enabled (Ticket sessions in MindFlock)", /saveField\("engine", "enabled"/, "intake/AutoStartSwitches.tsx"],
-    ["Open IDE when a ticket starts", /"\/api\/ide\/open-on-ticket", \{ json/, "intake/AutoStartSwitches.tsx"],
+  // The Incoming control, and at most one Settings mirror on the same field
+  // (New work's registry rows draw engine.max_sessions and engine.enabled by
+  // their registry id, with no literal field here).
+  const ONCE: Array<[string, RegExp, string[]]> = [
+    ["engine.max_sessions", /group="engine"\s+field="max_sessions"/, ["intake/QueueTab.tsx"]],
+    ["engine.mode (worktree or clone)", /group="engine"\s+field="mode"/, ["intake/AutoStartSwitches.tsx", "settings/NewWork.tsx"]],
+    ["engine.enabled (Ticket sessions in MindFlock)", /saveField\("engine", "enabled"/, ["intake/AutoStartSwitches.tsx"]],
+    ["Open IDE when a ticket starts", /"\/api\/ide\/open-on-ticket", \{ json/, ["intake/AutoStartSwitches.tsx", "settings/Ide.tsx"]],
   ];
-  for (const [what, marker, owner] of ONCE) {
-    it(what + " → " + owner, () => {
-      expect(drawnIn(marker)).toEqual([owner]);
-      expect(ALL[owner].match(new RegExp(marker.source, "g"))?.length).toBe(1);
+  for (const [what, marker, owners] of ONCE) {
+    it(what + " → " + owners.join(" + "), () => {
+      expect(drawnIn(marker).sort()).toEqual([...owners].sort());
+      for (const o of owners) expect(ALL[o].match(new RegExp(marker.source, "g"))?.length).toBe(1);
     });
   }
 
-  const LINKED: Array<[string, string, string]> = [["Ide.tsx", "ide-ticket-row", "Open IDE when a ticket starts"]];
-
-  it("Agents keeps its Ticket sessions at once row on ui/Row, opening Incoming at the limit (T-066)", () => {
+  it("Agents keeps its Ticket sessions at once row on ui/Row, opening New work at the limit", () => {
     expect(SCREEN_SRC["CodingCli.tsx"]).toMatch(
-      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[^>]*>\s*<Button[^>]*onClick=\{\(\) => openIntakeAt\("autostart", "#ik-max-sessions-row"\)\}>\s*Edit in Incoming ›/
-    );
-  });
-  it.each(LINKED)("%s keeps a Set in Intake › row for %s", (file, id, label) => {
-    expect(SCREEN_SRC[file]).toMatch(
-      new RegExp('<SetInIntake\\s+id="' + id + '"\\s+label="' + label + '"')
+      /<Row\s+id="coding-ticket-sessions-at-once"\s+label="Ticket sessions at once"[^>]*>\s*<Button[^>]*onClick=\{\(\) => openSettingRow\("new-work", "engine\.max_sessions"\)\}>\s*Ticket sessions ›/
     );
   });
 
-  it("Projects & git keeps its Set in Incoming row on ui/Row; Ticket sessions is New work's (T-061)", () => {
-    expect(SCREEN_SRC["Workspace.tsx"]).toMatch(
-      /<Row id="workspace-copy-mode" label="How ticket sessions copy the repo"[^>]*>\s*<Button[^>]*onClick=\{\(\) => openIntakeAt\("autostart", "#ik-copy-mode"\)\}>\s*Set in Incoming ›/
-    );
+  it("the Set in Intake › pointers retired: no SetInIntake, the Editor has its switch", () => {
+    expect(SCREEN_SRC["SetInIntake.tsx"]).toBeUndefined();
+    expect(Object.values(SCREEN_SRC).join("\n")).not.toContain("<SetInIntake");
+    expect(SCREEN_SRC["Ide.tsx"]).toMatch(/id="ide-ticket-row"\s+data-setting="engine\.open_cursor"/);
+    expect(SCREEN_SRC["Workspace.tsx"]).not.toContain('id="workspace-copy-mode"');
     expect(SCREEN_SRC["Advanced.tsx"]).not.toContain("engine-ticket-sessions");
     expect(SCREEN_SRC["Advanced.tsx"]).not.toContain('"engine"');
   });
 
-  it("the link opens Intake (on Auto-start) and reveals the control", () => {
-    const link = SCREEN_SRC["SetInIntake.tsx"];
-    expect(link).toContain('useUi.getState().openDialogFor("intake", tab);');
-    expect(link).toContain('tab = "autostart"');
-    expect(link).toContain("Set in Intake ›");
-    // Every selector a row names exists in the Intake modules.
-    for (const m of Object.values(SCREEN_SRC).join("\n").matchAll(/selector="#([a-z-]+)"|openIntakeAt\("[a-z]+", "#([a-z-]+)"\)/g))
-      expect(Object.values(INTAKE_SRC).join("\n"), m[1] || m[2]).toContain('id="' + (m[1] || m[2]) + '"');
+  it("New work's links open Incoming on a tab, and every selector named exists there", () => {
+    const nw = SCREEN_SRC["NewWork.tsx"];
+    expect(nw).toContain('useUi.getState().openDialogFor("intake", tab);');
+    for (const m of Object.values(SCREEN_SRC).join("\n").matchAll(/openIntakeAt\("[a-z]+", "#([a-z-]+)"\)/g))
+      expect(Object.values(INTAKE_SRC).join("\n"), m[1]).toContain('id="' + m[1] + '"');
   });
 
   it("settings search still finds them by their old words, on the linking row", () => {
     const top = (q: string) => searchSettings(q)[0];
     expect(top("max sessions")?.anchor).toBe("#coding-sessions-at-once");
     expect(top("ticket sessions at once")?.anchor).toBe("#coding-sessions-at-once");
-    expect(top("copy the repo")?.anchor).toBe("#workspace-copy-mode");
+    // Keyed by its screen (Tickets, ideas and schedule), in New work.
+    expect(top("copy the repo")).toMatchObject({ key: "newwork", anchor: '[id="engine.mode"]' });
     expect(top("open ide when a ticket starts")?.anchor).toBe("#ide-ticket-row");
-    expect(top("ticket sessions in mindflock")).toMatchObject({ key: "new-work", anchor: '[data-door="incoming"]' });
+    expect(top("ticket sessions in mindflock")).toMatchObject({ key: "new-work", anchor: '[id="engine.enabled"]' });
     expect(top("pr review and issue handling")?.anchor).toBe("#devices-run-here");
     expect(top("live branch")).toMatchObject({ label: "Projects & git → Default live branch", anchor: "#workspace-live-branch" });
   });

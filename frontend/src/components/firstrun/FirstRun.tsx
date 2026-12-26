@@ -43,6 +43,7 @@ import { Button } from "../ui/Button";
 import { Flock } from "../breaks/Flock";
 import { ModalPortal, enterRunsVerb, trapTab, useModalFocus } from "../ui/Dialog";
 import type { FirstRunExit } from "./FirstRunGate";
+import JoinFlock from "./JoinFlock";
 import StepAgent from "./StepAgent";
 import StepProject from "./StepProject";
 import StepTask from "./StepTask";
@@ -66,6 +67,8 @@ export interface FirstRunStepProps {
   /** Open another step: step 3's summary line goes back to the agent or the
    * project. */
   go?(step: FirstRunStep): void;
+  /** Join your flock instead (T-145): step 1's "Join it" line. */
+  join?(): void;
 }
 
 /** Each step's body; a step without one shows its question alone. */
@@ -121,6 +124,9 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
   const [step, setStep] = useState<FirstRunStep>(() => clampStep(initialStep));
   const [ready, setReady] = useState(() => readyByDefault(clampStep(initialStep)));
   const [busy, setBusy] = useState(false);
+  // Join your flock (T-145): a second computer gives the code instead of
+  // the three steps; the card keeps its frame and top line.
+  const [joining, setJoining] = useState(false);
   const onNextRef = useRef<(() => boolean | Promise<boolean>) | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -161,6 +167,11 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
   const skip = () => onClose("skipped");
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (joining) {
+      // JoinFlock has its own keys (Enter joins, Esc goes back).
+      if (e.key === "Tab" && card.current) trapTab(e, card.current);
+      return;
+    }
     const act = cardKey({ ...e, isComposing: e.nativeEvent.isComposing, target: e.target as HTMLElement });
     if (act === "skip") {
       e.preventDefault();
@@ -177,9 +188,10 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
   // A new step: focus its first field, else the card (so Enter and Esc keep
   // working when the button that had focus is gone or disabled).
   useEffect(() => {
+    if (joining) return;
     const first = body.current?.querySelector<HTMLElement>("input:not([disabled]), textarea:not([disabled])");
     (first ?? card.current)?.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, joining]);
 
   // The card's top never moves; its height eases to the new step's content.
   const lastHeight = useRef<number | null>(null);
@@ -201,7 +213,7 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
       el.style.overflow = "";
     }, HEIGHT_EASE_MS + 30);
     return () => window.clearTimeout(t);
-  }, [step]);
+  }, [step, joining]);
 
   const q = FIRST_RUN_QUESTIONS[step];
   const Body = STEP_BODIES[step];
@@ -229,6 +241,10 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
           tabIndex={-1}
           onKeyDown={onKeyDown}
         >
+          {joining ? (
+            <JoinFlock onBack={() => setJoining(false)} onDone={() => onClose("done")} />
+          ) : (
+            <>
           <ol className="fr-stepper" aria-label={`Step ${step} of 3`}>
             {FIRST_RUN_STEPS.map((name, i) => {
               const n = i + 1;
@@ -260,7 +276,7 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
             </div>
             {Body ? (
               <div className="fr-body" ref={body}>
-                <Body step={step} setReady={setReady} setOnNext={setOnNext} next={() => void next()} go={goFromBody} />
+                <Body step={step} setReady={setReady} setOnNext={setOnNext} next={() => void next()} go={goFromBody} join={() => setJoining(true)} />
               </div>
             ) : null}
           </div>
@@ -274,6 +290,11 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
               Skip setup
             </Button>
             <span className="fr-grow" />
+            {step === 1 ? (
+              <Button size="lg" className="fr-join-open" onClick={() => setJoining(true)} disabled={busy}>
+                Join your flock…
+              </Button>
+            ) : null}
             <Button
               variant="primary"
               size="lg"
@@ -286,6 +307,8 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
               {step < 3 ? "Continue" : "Start"}
             </Button>
           </div>
+            </>
+          )}
         </div>
       </div>
     </ModalPortal>

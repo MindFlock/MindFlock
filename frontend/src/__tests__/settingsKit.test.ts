@@ -30,7 +30,7 @@ vi.mock("../api/client", () => ({ api: vi.fn(async () => ({})) }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
 const { CARD_ROWS, sectionCards } = await import("../components/settings/SectionRows");
-const { projectEntry } = await import("../components/settings/SettingsPage");
+const { projectEntry } = await import("../components/settings/screens/Project");
 const { matchLine, matchCount } = await import("../components/settings/SettingsSearch");
 const { SettingsCtx } = await import("../components/settings/useSettings");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");

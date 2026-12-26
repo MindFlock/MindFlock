@@ -1408,6 +1408,13 @@ async def lifespan(app: FastAPI):
             await asyncio.to_thread(_shared_link.withdraw)
         except Exception:  # noqa: BLE001
             pass
+        # End every sign-in opened here for another of your computers.
+        try:
+            from backend.web.core import remote_login as _remote_login
+
+            await _remote_login.shutdown()
+        except Exception:  # noqa: BLE001
+            pass
         # Close the remote-proxy HTTP session (owned by backend.web.core.remote).
         try:
             await _remote.shutdown()
@@ -5213,6 +5220,12 @@ def get_config(request: Request) -> JSONResponse:
             # fast-track default above, as its route).
             "default_route": _default_route(),
             "batch_route": _lanes.route_of_lane(_fasttrack_default()),
+            # The percent a schedule's "Skip when usage is over" turns on at
+            # (Settings › New work › Schedule).
+            "schedule_usage_skip": _template_schedule_usage_skip(),
+            # Where New's "Ask me before it ships" starts (Settings › Routes &
+            # checks).
+            "ship_ask_first": _ship_ask_first(),
             # A guest link (backend.web.core.guests): {label, sessions} — the
             # rail crosses out every other session; None for the owner.
             "guest": _guests.public_scope(request),
@@ -5711,6 +5724,29 @@ async def repo_branches(path: str = "") -> JSONResponse:
             }
         )
     return JSONResponse(await asyncio.to_thread(_list_branches, path))
+
+
+@app.get("/api/repos/project")
+async def repo_project(path: str = "") -> JSONResponse:
+    """What a project's page set for the repo in the folder ``path`` (the New
+    dialog's Folder field): ``{"repo": "owner/name" | "<checkout>" | "", "route":
+    "<route id>" | ""}`` — ``route`` is the page's Default route, ``""`` for your
+    default. Same folders as ``/api/repos/branches`` (a forwarded caller never
+    makes git run in an arbitrary folder); anything else answers blanks."""
+    blank = {"repo": "", "route": ""}
+    if not (path or "").strip() or not _branches_path_allowed(path):
+        return JSONResponse(blank)
+
+    def _find() -> dict:
+        from backend import repo_base
+        from backend.config import settings as _settings
+
+        # A repo with no forge remote is keyed by its main checkout's path,
+        # as /api/repos/bases (the projects list) names it.
+        key = repo_base.project_key(os.path.realpath(os.path.expanduser(path)))
+        return {"repo": key, "route": _settings.repo_route_for(key) if key else ""}
+
+    return JSONResponse(await asyncio.to_thread(_find))
 
 
 @app.get("/api/repos/bases")
@@ -13573,6 +13609,21 @@ async def instance_set_lane(title: str, payload: Optional[dict] = None) -> JSONR
     )
 
 
+def _ship_ask_first() -> bool:
+    try:
+        from backend.config import settings as _settings
+
+        return _settings.load_settings().repository.ship_ask_first is True
+    except Exception:  # noqa: BLE001 — New starts unticked, as in 0.24
+        return False
+
+
+def _template_schedule_usage_skip() -> int:
+    from backend.web.core import template_schedule as _ts
+
+    return _ts.usage_skip_default()
+
+
 def _default_route() -> str:
     """Settings › Routes & checks "Default route for new sessions": a saved
     route's id, else ``"none"`` (Just the agent) — blank, unreadable, or a
@@ -13819,6 +13870,10 @@ app.include_router(_session_ports_routes.router)
 from backend.web.routes import ports as _ports_routes  # noqa: E402  (GET /api/ports)
 
 app.include_router(_ports_routes.router)
+# --- Sign in another of your computers' accounts from here: routes/remote_login.py
+from backend.web.routes import remote_login as _remote_login_routes  # noqa: E402
+
+app.include_router(_remote_login_routes.router)
 
 # --- Add a device over SSH (owner-only; its router's lifespan adopts/stops the
 # supervised ssh forwards): routes/ssh_device.py, core/ssh_device.py ----------

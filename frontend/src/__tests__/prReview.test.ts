@@ -152,17 +152,18 @@ describe("the ⋯ menus", () => {
     expect(canRunPrReview(row({ status: "paused" }))).toBe(false);
     expect(canRunPrReview(row({ device: "mac-mini" } as Partial<Instance>))).toBe(false);
     expect(canRunPrReview(row({ workspace_missing: true }))).toBe(false);
-    expect(prReviewMenuItem(row())).toMatchObject({ key: "pr-review", label: "Run PR review" });
+    // The session menu's words (SPEC §12.2 M9); Intake's PR row keeps its own.
+    expect(prReviewMenuItem(row())).toMatchObject({ key: "pr-review", label: "Have an agent review the PR" });
   });
 
   it("sits after Verify in Ship, and runs the review on the session", async () => {
     const item = (key: string, label: string) => ({ key, label, run() {} });
     const model = { groups: [{ id: "ship" as const, label: "Ship", items: [item("push", "Push"), item("verify", "Verify"), item("checklist", "Behaviors…")] }], more: [] };
     const labels = (inst: Partial<Instance>) => withPrReviewItem(model, inst).groups[0].items.map((i) => i.label);
-    expect(labels(row())).toEqual(["Push", "Verify", "Run PR review", "Behaviors…"]);
+    expect(labels(row())).toEqual(["Push", "Verify", "Have an agent review the PR", "Behaviors…"]);
     expect(labels(row({ status: "paused" }))).toEqual(["Push", "Verify", "Behaviors…"]);
     const noVerify = { ...model, groups: [{ ...model.groups[0], items: [item("push", "Push"), item("checklist", "Behaviors…")] }] };
-    expect(withPrReviewItem(noVerify, row()).groups[0].items.map((i) => i.label)).toEqual(["Push", "Run PR review", "Behaviors…"]);
+    expect(withPrReviewItem(noVerify, row()).groups[0].items.map((i) => i.label)).toEqual(["Push", "Have an agent review the PR", "Behaviors…"]);
 
     api.mockResolvedValue(result());
     prReviewMenuItem(row())!.run();
@@ -172,7 +173,8 @@ describe("the ⋯ menus", () => {
 
   it("both the rail row's and the pane's menu carry it", () => {
     expect(code("components/sidebar/verifyMenu.ts")).toContain("withPrReviewItem(withVerifyItem(baseSessionMenu(...args), args[0]), args[0])");
-    expect(code("components/grid/Pane.tsx")).toMatch(/withPrReviewItem\(\s*withVerifyItem\(/);
+    // The tile gathers Verify's rows under ⋯ › Verify ▸ (grid/TileMenuExtras, T-163).
+    expect(code("components/grid/Pane.tsx")).toMatch(/withPrReviewItem\(\s*withTileVerify\(/);
   });
 });
 
@@ -199,7 +201,7 @@ describe("Settings → Workspace → PR review route", () => {
     // Defined beside Projects & git; drawn in Routes & checks (ROUTE_ROWS).
     const ws = code("components/settings/screens/Workspace.tsx");
     expect(ws).toContain('"flights.pr_review_plan": () => <PrReviewRoute />');
-    expect(code("components/settings/SettingsPage.tsx")).toContain('custom={section.id === "routes" ? ROUTE_ROWS : undefined}');
+    expect(code("components/settings/screens/RoutesChecks.tsx")).toContain("...ROUTE_ROWS,");
     expect(ws).toContain("useFlightPlans()");
     expect(ws).toContain('onChange={(v) => void s.saveField("flights", "pr_review_plan", v)}');
     expect(ws).toContain('id="workspace-pr-review-route"');

@@ -2001,6 +2001,17 @@ def gap_kinds(name: str) -> Optional[frozenset]:
     return GAP_KINDS.get(str(name), None)
 
 
+def _schedule_failures_in_bell() -> bool:
+    """Whether a scheduled run that failed or did not start is told only in
+    the bell (``flights.schedule_failures``), not as a Needs you card."""
+    try:
+        from backend.config import settings as _settings
+
+        return _settings.load_settings().flights.schedule_failures == "bell"
+    except Exception:  # noqa: BLE001 — the list never fails on a setting
+        return False
+
+
 def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[dict]:
     """:func:`build` over the live server's state (internal plan included;
     :func:`public` strips it).
@@ -2029,6 +2040,14 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001 — the list never fails on one source
         gap("waiting")
         waiting = []
+    if _schedule_failures_in_bell():
+        # Settings › New work › Schedule: "Only in the bell". The run still
+        # rings the bell and stays a red row in Incoming › Scheduled.
+        waiting = [
+            w
+            for w in waiting
+            if not (isinstance(w, dict) and w.get("kind") == "unattended")
+        ]
     try:
         from backend.web.core import flights as _flights
 

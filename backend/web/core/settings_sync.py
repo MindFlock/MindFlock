@@ -121,7 +121,7 @@ NUDGE_DELAY = 1.0
 #: Shareable fields per group — the same everywhere once sync is on.
 SYNCED: Dict[str, Tuple[str, ...]] = {
     # Saved routes sync (store:flight_plans), so the plan id is portable.
-    "flights": ("pr_review_plan",),
+    "flights": ("pr_review_plan", "schedule_usage_skip", "schedule_failures"),
     "coding_cli": ("default_provider", "assistant_provider", "default_launch_args"),
     # A source's fields (``depth``, its flight ``plan``…) ride the source: one
     # keyed unit per source, never classified one by one.
@@ -137,6 +137,8 @@ SYNCED: Dict[str, Tuple[str, ...]] = {
         "default_route",
         "precommit_retry_hooks",
         "fasttrack_failure_notes",
+        "ship_ask_first",
+        "repo_routes",
         "verify_repos",
         "verify_enabled",
         "verify_use_conversation",
@@ -452,6 +454,8 @@ GROUP_LABELS: Dict[str, str] = {
 
 LABELS: Dict[str, str] = {
     "flights.pr_review_plan": "PR review route",
+    "flights.schedule_usage_skip": "Schedule: skip a run when usage is over",
+    "flights.schedule_failures": "Schedule: when a scheduled run fails",
     "coding_cli.default_provider": "Default agent",
     "coding_cli.assistant_provider": "Assistant agent",
     "coding_cli.default_launch_args": "Agent launch flags",
@@ -466,6 +470,8 @@ LABELS: Dict[str, str] = {
     "repository.default_route": "Default route for new sessions",
     "repository.precommit_retry_hooks": "Pre-commit retry hooks",
     "repository.fasttrack_failure_notes": "Tell the agent when shipping halts",
+    "repository.ship_ask_first": "Ask me before it ships",
+    "repository.repo_routes": "Default route per project",
     "repository.verify_repos": "Verify: repositories",
     "repository.verify_enabled": "Verify on/off",
     "repository.verify_use_conversation": "Verify: use the conversation",

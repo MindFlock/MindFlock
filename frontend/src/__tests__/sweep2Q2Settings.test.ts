@@ -92,7 +92,10 @@ describe("#19 a save reports once, by the control", () => {
     // The failure-notes switch is the row kit's: it saves on change and the
     // save itself cues by the row (settings/rows.tsx SettingSwitchRow).
     const ws = flat(SCREENS + "Workspace.tsx");
-    expect(ws).toMatch(/<SettingSwitchRow\s+id="workspace-failure-notes"\s+group="repository"\s+field="fasttrack_failure_notes"/);
+    // `setting` is its registry key: search and Changed from default land on it.
+    expect(ws).toMatch(
+      /<SettingSwitchRow\s+id="workspace-failure-notes"\s+setting="repository\.fasttrack_failure_notes"\s+group="repository"\s+field="fasttrack_failure_notes"/
+    );
     expect(flat("components/settings/rows.tsx")).toContain("<Switch checked={on} onChange={(v) => void s.saveField(group, field, v)} />");
     expect(ws).not.toContain("MindFlock will tell the agent what failed");
   });

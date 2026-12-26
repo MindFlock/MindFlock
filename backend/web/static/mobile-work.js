@@ -1218,7 +1218,8 @@ var MindFlockWork = (function () {
     ".wk-state { display: none; } html.v1.wk-head #app.flock .wk-state { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; } html.v1.wk-head #app.flock #dot, html.v1.wk-head #app.flock #state-chip { display: none; }",
     "html.v1 #app.flock.wk-card-on[data-screen=\"session\"] #ship-btn { display: none; }",
     ".wk-ro-line { display: none; }",
-    "html.v1 #app.flock.wk-ro[data-screen=\"session\"] :is(#composer, #chat-stop-row, #keys, #smart-keys, #ship-btn, #hub-attach) { display: none !important; }",
+    // The Shell's socket is refused to such a phone (core/phone_gate.py): no tab for it (T-168).
+    "html.v1 #app.flock.wk-ro[data-screen=\"session\"] :is(#composer, #chat-stop-row, #keys, #smart-keys, #ship-btn, #hub-attach, #tabs .tab[data-tab=\"shell\"]) { display: none !important; }",
     "html.v1 #app.flock.wk-ro[data-screen=\"session\"] .wk-ro-line { display: block; margin: 0; padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); color: var(--muted); font-size: var(--fs-sm); }",
     ".wk-card { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--hair); border-radius: var(--r12); background: var(--dialog); margin-bottom: var(--s3); }",
     ".wk-card-head { display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--fs-sm); } .wk-card-more { margin-left: auto; }",

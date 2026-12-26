@@ -2102,6 +2102,35 @@ changed-file count goes (its tooltip still says it) and Copy all goes (it is
 in the ⋯ too), so the name keeps room for about a dozen characters; the full
 name is on hover. A route's strip under the header keeps its ⋯ in the
 top-right corner when its buttons wrap.
+**The tile's ⋯** (`lib/paneHeader.ts` `tileMenuEntries`, with the rows only a
+tile has in `components/grid/TileMenuExtras.tsx`) holds every 0.24 session
+action, the rare ones one level down: Rename… · Open in its own window ·
+**Route ▸** · **Git ▸** (Commit… · Push · Open pull request… · Merge · **Run
+the check** · **Have an agent review the PR** · …) · **Verify ▸** (Verify, or
+Verify again once it has run, or Stop verifying while its agent works the
+steps · Verify steps… with the verdict · Open the agent verifying when another
+session does the checking) · **Bring work home…** (a peer's shared folder
+only) · History · Copy history · Cost · Memory · **Account ▸** (and, on a
+session that runs on a key, its **Model** rows) · **Move to ▸** (your
+computers · A folder… · **Another project…**) · **Keep open** (a worker that
+closes by itself) · **Add to Favorites** (✓ *In Favorites* once it is one) ·
+Hide · Reset · **Workers ▸** or *Team · 3 workers ▸* (… · **Start a worker
+from here…**: a session forked from this one, in its project, on a branch
+from its work, running its agent) · **Project setup ▸** (Setup log · Run the
+setup again) · **More ▸** (everything else: Open on the canvas, Duplicate,
+Open in your editor, Move out of its group…) · **Close session…**.
+
+On a session someone else is on, the head shows **Watching ▾ · Take
+control** (or **Driving ▾** while you hold the keyboard): Take control is one
+click; the chip's menu also lets go, follows a guest who is on the session,
+and opens the chat. **Your last prompt** stays pinned above the terminal,
+one line, its ❯ showing the whole prompt (scrolled back, it follows the
+prompt of the part you are reading); Customize › Tile head › Lines switches
+it off. The bottom bar's branch item says **· 3 behind** when origin has
+commits the session lacks, and its menu adds **Sync** (rebase on origin,
+then push; never a force-push) and, at the PR, **Fix checks**, **Resolve
+comments** and **Watch the PR**.
+
 Under the header, the **status line** (28 px, `components/grid/PaneStatus.tsx`,
 words from `lib/tileState.ts`) says what is happening in one plain sentence,
 after the state icon: *Wants to run: uv add redis*, *Paused before Push, as you
@@ -2240,8 +2269,8 @@ that headline came from, as typed.
   checklist** and **Open PR anyway** (`withVerifyVerdict`, lib/stage.ts). When a checklist
   exists, its verdict chip (*✓ Verified*, *✗ Failed*, *3/5 checked*) sits beside
   the PR chip and opens it in one click.
-- **⋯ → Run PR review** (Ship, right after **Verify**; also on the row's ⋮
-  menu) runs your team's saved PR review route on the session's PR — see
+- **⋯ → Git ▸ Have an agent review the PR** (on the row's ⋯ in Ship,
+  right after **Verify**) runs your team's saved PR review route on the session's PR — see
   [Run PR review](#run-pr-review). Offered when the session has a PR and isn't
   paused, even while its agent is working.
 - **An agent that isn't installed, or isn't signed in.** When the session's
@@ -2521,7 +2550,8 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
   window** (`Ctrl+K H`; the session keeps running) · **Setup log** once
   the worktree has been prepared (the tail of `.mindflock_setup.log`: pin
   files carried, each dependency step cloned or installed, and why it
-  stopped) · **Re-run worktree setup** after a failed one · **Copy folder path** · on a pane's ⋯ only, **Customize
+  stopped) · **Run the setup again** after a failed one (both under **Project
+  setup ▸** on the tile's ⋯) · **Copy folder path** · on a pane's ⋯ only, **Customize
   header…** (Customize opened on its Pane header page)
 - then the two ways to leave a session: **✕ Close** and **Delete…**.
 
@@ -6962,8 +6992,8 @@ Customize → Pane header, after Map). It shows once the session has a diagram
 worth drawing — a flight in the air, workers, a parent, or an armed
 fast-track (`hasSessionDiagram`) — with a gold **!** badge while the flight is
 perched on you or halted; the session ⋯ menu's **Fly a flyway…** opens it on
-any session (and **Show in the Overview** switches to the Overview on this session's
-line alone).
+any session (and **Open on the canvas**, in More ▸, switches to the canvas on
+this session's line alone).
 It draws the session diagram full width (the perch where the flight is opens
 wide, with its checklist and Done / Skip) with the bird on the box it is at,
 the flight's name, progress and ⋯ above it — and **Open in the Overview** at the
@@ -7143,7 +7173,7 @@ All through `lib/viewMode.ts` (`setView`, `toggleView`, `showInSky`):
   (Back is for leaving a surface, not undoing a toggle); a dialog opened over
   the Overview closes back onto `#sky`. Old `#flights/sky/<title>` and
   `#flights/board` links open the view and are rewritten to `#sky…`.
-- **Show in the Overview** (the session ⋯ menu, the pane's Flight tab **Open in
+- **Open on the canvas** (the session ⋯ menu's More ▸; the pane's Flight tab **Open in
   the Overview**): the Overview on that session's line alone. A line's ⋯ **Open in
   Terminals** goes back with it focused.
 
@@ -9755,6 +9785,30 @@ value, else the value in words and a button to where it is changed. The
 row kit (`components/settings/rows.tsx`) saves on change and marks the row
 **✓ Saved**.
 
+**Chips, ⋯ and Changed from default** (T-063). A row's chips say where its
+value lives (**This computer**, **This browser**, **All devices** — on a
+section's page only when it differs from the section's own norm, on every
+row of search results and Changed from default), **Project: X** on a
+project's page, **changed** when it is not at its default, and **Set by
+environment** (then the row shows that value, locked). Every row whose id
+is a registry key gets them, and a **⋯** with **Copy key** (the key only,
+never a value), from `components/settings/kit/ScopeChip.tsx` through
+`RowExtrasContext` (`ui/Row`), with nothing on the screen's part. **Changed
+from default · N** (`screens/Changed.tsx`) lists exactly the settings the
+nav counts, by section, each with *Now* and *Default*: **Open** lands on the
+row, **Reset** writes exactly the default through the entry's own store
+(`lib/settingsWrite.ts`: settings.json, a notification rule, ideas.json,
+router.json, this browser) and offers **Undo**; a section with two or more
+has **Reset all**, one Undo for all of it. A secret is listed as set and
+never reset from there; a value an environment variable sets is listed,
+locked.
+
+**One page per project** (T-068). Settings › Projects › a repo shows what
+that repo sets apart from your defaults: Branches, Default route (New
+preselects it for a session in that repo), Agent, Incoming, Verify and
+Worktree setup (`screens/Project.tsx`); the nav says **N overrides** beside
+it.
+
 Labels follow the shared glossary; keys never change: **Agents** is key
 `coding` (was "Agent CLI"), **Installed agents** is `providers` (was "Custom
 agents", before that "Agent providers"), **Editor** is `ide` (was "IDE"),
@@ -9826,14 +9880,22 @@ A few screens got quieter:
   or leave it blank for no limit.* — instead of saving `-2` as "no limit".
 - **Search settings…** heads the nav (`#settings-search`, placeholder *Search
   settings… ( Ctrl+F )*: `Ctrl+F` / `⌘+F` anywhere in Settings jumps to it instead of
-  opening the browser's find bar, as the list dialogs' filters do; on the command
-  palette's own index, `palette/settingsSearch.ts`, synonyms included): the
-  matches list under the box as you type, each with the same one-line
-  subtitle as the palette's rows ("tour" → **General → Show the welcome
-  again** *The first-session card, with its one-minute look around*, "dark" → **Appearance → Mode** *Light or
-  dark*); ↑/↓ and Enter (or a click) open the
-  screen, scroll to the control (opening a fold around it) and outline it for
-  a moment; Escape clears the box before it closes Settings. Everyday words
+  opening the browser's find bar, as the list dialogs' filters do). It
+  searches the settings index (`lib/settingsSearch.ts`, T-062): the sections,
+  every registry row — its label, help and aliases (which hold its old 0.24
+  names) and its settings.json key ("ntfy_topic"), Incoming's sources, New's
+  defaults, Layout and Keyboard included — and the palette's curated entries
+  (`palette/settingsSearch.ts`, synonyms included), ranked section > label >
+  help > aliases, one hit per place. It never holds a value: a secret is
+  found by its name, never by what it is set to. The matches list under the
+  box as you type, the match marked, each with its line ("Section · Card"
+  for a registry row, the curated entry's own line otherwise) and where the
+  value lives (**All devices**); the first is preselected. ↑/↓ and Enter (or
+  a click) land on the row itself: its section, and the drill-in its card
+  sits in (Notifications › Your phone, on `mf-settings-drill`), its fold
+  opened, the row tinted for 3 s and its control focused ("yolo" → **Ask
+  before it acts**, "ntfy topic" → the topic field). The top box's settings
+  rows read the same index. Escape clears the box before it closes Settings. Everyday words
   find the technical rows: "log in" / "second login" → Accounts, "quiet" /
   "do not disturb" → Notifications, "darker" → Appearance, "pre-commit" →
   Workspace's retryable hooks, "ticket source" → Connections.
@@ -10405,7 +10467,21 @@ labels above the inputs.
   pair.*: name, git author name and email for MindFlock's own commits, the
   person id with Copy — `GET/POST /api/person`, see [people.md](people.md))
   comes LAST, after **Add a computer** and Settings sync — you come here to add a
-  computer, not to fill in a form. It opens with **Tailscale on this computer** (`GET
+  computer, not to fill in a form. **Add a computer** (here, the bottom bar's
+  devices item, Move to's last row, Finish setting up and When this computer
+  runs short) opens one dialog (`devices/AddComputer.tsx`, T-145): an
+  8-character code good for 10 minutes and once, `mindflock join CODE`, and
+  the install line for a computer without MindFlock. When the other computer
+  joins, the same dialog says *<name> joined.* and asks the one question —
+  *Can it take sessions when this computer runs short of memory or CPU?* —
+  whose default is **Not now** (×, Esc and Not now say no; Enter never says
+  yes); **Yes, it can** puts it under When this computer runs short → *Move
+  them to*. Closed before anyone joined, it cancels the code. On the new
+  computer, the first run's **Join your flock…** (left of Continue on step
+  1, or *MindFlock is already on <name>. Join it* when exactly one is found)
+  takes the code alone: a wrong or expired code says so under the field and
+  keeps it; a person's invite is refused there before anything is sent. Then
+  *You're in.* says what came along and asks only for the agent sign-in. It opens with **Tailscale on this computer** (`GET
   /api/tailscale/health`; the same list the doctor's tailscale row reads):
   signed in as whom (a tagged device shows its tag), the tailnet, this
   computer's name and IP, then each problem with its fix, worst first. Signed
@@ -11789,8 +11865,8 @@ the 1.0 page; `?layout=classic` and `?layout=one` never load its look.
   (`POST /api/instances/<title>/route/retry|skip`). The line is drawn from
   `GET /api/flights/<id>`, or from the row's `flight` alone (the current
   stop and the count) on a phone that may only answer or for a session on
-  another computer. Under the line, the Chat, Agent, Terminal and Diff tabs
-  are as before; the box under Chat says "Tell it something…".
+  another computer. Under the line come the tabs (below); the box says
+  "Tell it something…".
 - **"+"** (the small + on Home's Dispatch bar) opens the box for new work:
   one task, several (one line each), or `@name task` to send it to a
   session. **Save as an idea** (`POST /api/ideas`; "Add as 3 ideas" for
@@ -11811,6 +11887,61 @@ A phone that may only answer gets no "+" (a tap says "This phone can only
 answer. Start new work on your computer."), no Bring back and no stop
 actions: everything `core/phone_gate.py` would refuse it. Its card answers
 are the stack's. `tests/unit/test_mobile_work.py` runs the rules under node.
+
+### What the 0.24 phone did, on the 1.0 page (T-168)
+
+Nothing the 0.24 phone page did is missing from the 1.0 page, and so from the
+iPhone app (SPEC §12.2, ledger rows PH4–PH16).
+`tests/unit/test_phone_parity_taps.py` walks each as taps at 390 px in
+headless Chrome, for a phone that may type and one that may only answer.
+
+- **Your list · 9** under the Needs you block, while the list holds anything
+  (`GET /api/todo`, `mobile-todo.js`): a tap opens the list on the phone,
+  with Home's back above it; ⋯ More › *Your list* opens the same list. A ✓
+  ticks an item off, with Undo for five seconds; an approval wanted has its
+  Approve, I'll do it myself and Not needed.
+- **The tabs: Terminal · Reader · Shell · Diff** (OD-76). A session opens on
+  **Terminal**, the agent's own terminal, with the key bar under it.
+  **Reader** is the phone's one re-rendered view: the conversation set as
+  text, easier to read on a small screen (0.24's Chat); ⋯ › *Reader text*
+  has its A− / A+, and the head's full-screen button gives it the whole screen.
+  **Shell** is the desktop tile's Shell, a shell in the session's folder.
+  Home's ⋯ › *Open sessions on the Reader* makes the Reader the tab a
+  session opens on (localStorage `mf_m_view`: `chat`; 0.24's page kept its
+  own default, Chat).
+- **A session's ⋯:** Stop (while it works), Verify, **Commit…**, **Push**,
+  **Open PR**, **Merge** (the next one marked; "Push, Open PR, Merge" greyed
+  with "This folder has no remote" when it has none), Move to ›, Close
+  session, Delete…; under *This phone*, Shared files, Recently closed,
+  **Edit keys…**, Paired phones, Scroll speed, Reader text; under
+  *Experimental*, Classic layout. **Push asks once** ("Push this branch?")
+  before it pushes, as **Merge** does ("Merge this PR?"): the second tap
+  sends the work off the computer; a red zone or failing checks still ask
+  their own question after it.
+- **Stop** is ⋯ › Stop, the Reader's ■ Stop above the box, and the agent's
+  Stop in the agent keys when no key on the bar already sends it.
+- **The paperclip** in "Tell it something…" and in Dispatch: a photo or file
+  goes into Shared files (`POST /api/hub/items`) and its code (`file:k7m2`)
+  into the box. Dispatch expands the codes on Send (`POST /api/hub/expand`)
+  before it places the thoughts, so the agent gets the file's path.
+- **⋯ More** (Home's ⋯): Your list · Recently closed · Extensions · Reports
+  · Settings, then *This phone*: New session, Shared files, Decisions,
+  Voice, Edit keys…, Paired phones, Open sessions on the Reader, page
+  notifications; then *Experimental*: Classic layout.
+- **In the iPhone app** (`docs/ios-bridge.md`, cap `follow`): a session's ⋯
+  has **Follow on the Lock Screen**; the session the page asked the app to
+  follow has **Stop following on the Lock Screen** in its place
+  (`mfshell.unfollow`). The app has no call that says what it follows, so
+  the page keeps the one it asked for (localStorage `mf_followed`, per
+  computer).
+- **A phone that may only answer** gets no button `core/phone_gate.py` would
+  refuse: Your list reads with no ✓ and no buttons (a line says to tick them
+  off on the computer); ⋯ More holds only Your list, Paired phones (where it
+  may sign itself out, not rename), Open sessions on the Reader and Classic
+  layout; no Shell tab (the gate refuses its socket), no Dispatch bar, no
+  box, no key bar; a session's ⋯ is its head and one line. Its Reader and
+  Diff read through the gate's watch routes (`/conversation`, `/history`,
+  `/diff`).
 
 **Layouts.** ⋯ → *Classic layout* (Experimental, kept one release after 1.0)
 or `?layout=classic` gives the Flock layout's Home as 0.24 had it; from

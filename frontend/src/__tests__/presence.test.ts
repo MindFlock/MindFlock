@@ -5,9 +5,9 @@
  * What is pinned: nothing is drawn while you are alone on a session; the
  * driver's dot comes first and is ringed, with "Alice (laptop) · driving" as
  * its tooltip; three dots at most, the rest "+N"; a driver without a
- * terminal is still a dot; the header says "Driving" (click lets go) or
- * "Watching — take control" (click takes it) and the click posts the driver
- * route. The vitest environment is node, so the views are checked through
+ * terminal is still a dot; the tile head says "Driving ▾" or "Watching ▾ ·
+ * Take control" (grid/TileMenuExtras WatchingChip) and its click posts the
+ * driver route. The vitest environment is node, so the views are checked through
  * react-dom/server. */
 
 import { createElement } from "react";
@@ -24,7 +24,8 @@ vi.mock("../api/client", async (orig) => ({
 const { MAX_DOTS, driveControl, initials, presenceDots, setDriver } = await import(
   "../lib/presence"
 );
-const { DriveButton, PresenceDots } = await import("../components/presence/Presence");
+const { PresenceDots } = await import("../components/presence/Presence");
+const { WatchingChip } = await import("../components/grid/TileMenuExtras");
 const { controlNotice } = await import("../lib/wsTerm");
 
 const ME = "00000000-0000-4000-8000-00000000000a";
@@ -113,9 +114,12 @@ describe("the pane header's drive control", () => {
     const ctl = driveControl(i, ME)!;
     expect(ctl).toMatchObject({ label: "Driving", driving: true, action: "release" });
     expect(ctl.tip).toBe("You hold the keyboard — Bob watching. Click to let go.");
-    const html = renderToStaticMarkup(createElement(DriveButton, { inst: i, me: ME }));
-    expect(html).toContain('class="drive-ctl driving"');
-    expect(html).toContain(">Driving</button>");
+    // The tile head's chip (grid/TileMenuExtras, SPEC §12.2 DV17): "Driving ▾",
+    // and no Take control beside it.
+    const html = renderToStaticMarkup(createElement(WatchingChip, { inst: i, me: ME }));
+    expect(html).toContain("tile-drive is-driving");
+    expect(html).toContain(">Driving<");
+    expect(html).not.toContain("tile-take-control");
   });
 
   it("says Watching — take control to everyone else", () => {
@@ -123,9 +127,10 @@ describe("the pane header's drive control", () => {
     const ctl = driveControl(i, ME)!;
     expect(ctl).toMatchObject({ label: "Watching — take control", action: "take" });
     expect(ctl.tip).toContain("Bob is driving");
-    const html = renderToStaticMarkup(createElement(DriveButton, { inst: i, me: ME }));
-    expect(html).toContain('class="drive-ctl watching"');
-    expect(html).toContain(">Watching — take control</button>");
+    // "Watching ▾ · Take control": the chip, then the one-click link.
+    const html = renderToStaticMarkup(createElement(WatchingChip, { inst: i, me: ME }));
+    expect(html).toContain(">Watching<");
+    expect(html).toMatch(/class="tile-take-control"[^>]*>Take control<\/button>/);
   });
 
   it("offers Take control while nobody drives and others watch", () => {

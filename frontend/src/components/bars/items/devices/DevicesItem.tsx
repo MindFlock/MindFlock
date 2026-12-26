@@ -3,14 +3,15 @@
  * not connected. It opens Devices upward: each computer with its memory, its
  * CPU and its "Takes sessions when another runs short" switch (read-only
  * until T-110), then This computer › (the This computer popover,
- * memory/MemoryPopover), Add a computer… (Settings › Your devices
- * until T-145's dialog lands) and Your phone… (Settings › Your phone). */
+ * memory/MemoryPopover), Add a computer… (the Add a computer dialog,
+ * devices/AddComputer) and Your phone… (Settings › Your phone). */
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDevices, useMemory } from "../../../../state/queries";
 import { placementApi } from "../../../../lib/placement";
 import { openSettings } from "../../../../lib/openSettings";
+import { openAddComputer } from "../../../devices/AddComputer";
 import { Icon } from "../../../../icons";
 import { Popover } from "../../../ui/Popover";
 import { Switch } from "../../../ui/Switch";
@@ -57,7 +58,7 @@ export function DevicesItem() {
 export function devicesFooter(onThisComputer: () => void): MenuItem[] {
   return [
     { id: "this-computer", label: "This computer", icon: "memory", onSelect: onThisComputer },
-    { id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: () => openSettings("devices") },
+    { id: "add-computer", label: "Add a computer…", icon: "plus", onSelect: openAddComputer },
     { id: "phone", label: "Your phone…", icon: "phone", onSelect: () => openSettings("mobile") },
   ];
 }

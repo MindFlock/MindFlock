@@ -105,6 +105,56 @@ MindFlock's own **Assistant** window is a session too: with an app-wide default
 account configured it runs as that account rather than spending the CLI's
 ambient login.
 
+### Adding an account on another of your computers
+
+Settings › **Accounts & limits** › **Accounts on your other computers** lists
+each of your own computers (on your "Your computers" roster). For
+one that knows how, *Add a Claude Code account…* signs an account in **on that
+computer** from here: name it, then its sign-in runs there and only its
+terminal shows here. The login stays on that computer; nothing is copied to
+this one, and this computer's accounts list does not change. When it lands
+the window reads **"Signed in. mac-mini's accounts list shows Work."** An
+older MindFlock there reads *Open mac-mini's settings to add an account
+there.*, as one that isn't connected reads *mac-mini isn't connected right
+now.*
+
+Only Claude Code: Codex's `codex login` finishes through a browser page on
+its own computer's `localhost`, which a browser here can't reach.
+
+**Who can open one.** The computer the sign-in runs on (`core/remote_login`,
+the host half) accepts it only from another of your own computers: the
+fleet key as the `Authorization: Bearer` header (never a cookie or
+`?token=`, which a phone's link carries), the `X-MindFlock-Remote` marker
+naming a live member that isn't itself, and the link agreeing (the devices
+tunnel, a tailnet address that maps to that same member, or this machine).
+A person (peer link), a guest, an answer-only phone and a plain access token
+are refused. The computer you start it from sends the key only to a member
+under its recorded tailnet name in the same group, and checks the answer's
+proof (an HMAC with the fleet key over a fresh nonce, both names and the
+sign-in's id), so a computer that isn't one of yours can't pose as one.
+Starting one is for the person at this computer only: a relayed request, a
+phone or a guest gets **403**.
+
+**What runs there.** The far side makes the account itself: it checks the
+name (no control or direction characters, at most 60 characters, a letter
+or digit in it), makes the id and folder from it the way *Add an account*
+does, and runs the agent's own sign-in command for that folder, built from
+its provider and its stored entry. Nothing the caller sends reaches a
+command line, a path or an environment variable. The window has no shell
+after the sign-in (`provider_login.ensure_login_session(..., then_shell=False)`).
+
+**It ends by itself** when signed in (input is cut the moment the login
+lands), when either side closes it, when the link drops, when its terminal
+never opens within a minute, and after 15 minutes. One at a time per
+account, three at most per computer. An account it made that didn't sign
+in is removed as *Add an account* does (`discard_new_account`).
+
+**Nothing is kept.** Only the terminal's bytes cross. No login file, token
+or key comes to this computer; the sign-in's id travels in a header, never
+a URL; neither side logs the terminal's text or what was typed, and sign-in
+windows (this one, the local one and GitHub's) are never saved to disk as
+scrollback (`scrollback_store.SIGN_IN_PREFIX`).
+
 ## Which profile a session runs under
 
 The same tri-state as per-session launch flags:
