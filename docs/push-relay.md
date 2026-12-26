@@ -120,8 +120,10 @@ same random answers).
   at all (no card, clear, Live Activity or proving note), and its Settings says
   so in one sentence ("Another MindFlock server on this computer sends the
   notifications to your phones, so this one sends none."). When the holder
-  stops, the other takes over within seconds. Nothing takes the lock while the
-  switch is off or no address is set.
+  stops, the other takes over within seconds. Nothing takes the lock with no
+  address set, nor while the switch is off and no phone needs marking. Only the
+  holder writes what the switch did; a server with no address, or a
+  `settings.json` that can't be parsed, sends nothing and marks nothing.
 
 Settings reads `GET /api/mobile/push` (each phone's state in one plain sentence) and
 can send one harmless test notification to a phone with `POST /api/mobile/push/test`
@@ -137,26 +139,36 @@ events, so one card gives at most one notification per phone:
 - a card that can be answered with a plain Yes or No goes once it has waited 5
   seconds (answered at the desk sooner: nothing), if the notify rule for its kind is on
   for the app ([web-api.md](web-api.md) lists which rule governs which card);
-- a card goes to a phone **at most once**, whatever the relay answered: it is
-  written down before the call, and if that can't be saved nothing is sent. A phone
-  holds at most 64 of them at once; a card over that is never pushed;
-- turning the switch back on sends only cards that are new since: the ones already
-  waiting while it was off (also across a restart) are never pushed;
-- like ntfy, nothing about a session someone is looking at, and while a desktop window
-  is in use the notification waits until it is idle (at most an hour);
+- the rule that wins over the others: a card that waits in the list and was never
+  put on a phone while the switch was on is tried once on it;
+- a card goes to a phone **at most once while it stays in the list**, whatever the
+  relay answered: it is written down before the call, and if that can't be saved
+  nothing is sent. A phone holds at most 64 cards still in the list; one more waits
+  until one of them is answered;
+- turning the switch back on never sends the cards that opened while it was off
+  (each phone keeps its off periods, also across a restart); a card that was
+  already waiting before it went off, or opened after it came on, goes. The
+  computer looks at once when the switch comes on;
+- like ntfy, a card about a session someone is looking at waits while they look,
+  and while a desktop window is in use it waits until it is idle (at most an hour,
+  then it goes);
 - when the card is answered anywhere, or asks something else, the phone gets a
-  background `clear` for it, also for cards answered while the computer was off; only
-  when the whole list could be read: while part of it can't be (just after a start,
-  before the sessions are first read, a store that fails) nothing is cleared, and an
-  answer to a card it lacks is told to try again rather than that the card is gone. A
-  `clear` with no answer is tried at most three times (again after a minute, then
-  after five);
+  background `clear` for it, also for cards answered while the computer was off,
+  once the card is missing from two looks five seconds apart (answered from the
+  phone: at once). A card still in the list is never cleared. While part of the
+  list can't be read (just after a start, before the sessions are first read, a
+  store that fails) nothing is cleared for ten minutes, then only the cards that
+  part makes wait; new cards are never held back, and an answer to a card it lacks
+  is told to try again rather than that the card is gone. A `clear` with no answer
+  is tried at most three times (again after a minute, then after five). A card
+  that comes back after its clear is sent again quietly, at most three times an
+  hour;
 - a restart numbers questions anew, so the same question (same session, kind,
   headline, Yes and No) comes back under a new id: its notification is replaced at
   once and quietly (a `clear` for the old id, the new one marked quiet), never rung
   again. The same question asked again while the server runs is a new notification;
-- twenty cards at once are twenty notifications but one sound: the others are marked
-  quiet inside the sealed note.
+- twenty cards at once are twenty notifications but one sound: the first the relay
+  accepts rings, the others are marked quiet inside the sealed note.
 
 Inside the sealed note: the card's answer id, the session's name, the computer's name,
 the headline, its Look at line, the card's own Yes and No words, whether the No needs a
@@ -170,7 +182,9 @@ one try every 15 seconds (a try that failed counts), and looks again every 30 se
 while anything is followed, so a change whose row came late, or a try that failed, is
 never lost. It ends it when the session closes or the app stops following; the end is
 tried up to three times (again after 30 seconds, then after two minutes), since a lost
-end leaves a wrong Lock Screen. Just after a start nothing ends a follow for a missing
+end leaves a wrong Lock Screen. A server that does not send (another holds the
+lock, or the switch is off) leaves the end written down, and the sending server
+ends it. Just after a start nothing ends a follow for a missing
 row until the sessions have been read once. A renamed session is still followed,
 under its new name. The follow call waits for the relay's answer to the start: a start
 the computer could not even send in time is called off, never sent later, and one that

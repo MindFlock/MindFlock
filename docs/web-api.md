@@ -3969,38 +3969,63 @@ The source is the card list itself: when `decisions.changed` says it changed
 (and at least once a minute while a phone has push keys), the computer looks at
 it and, per paired phone with push keys:
 
+The rules, in full at the top of `addons/notify_app.py`; the first wins over
+the others: **a card that waits in the list and was never put on a phone while
+the switch was on is tried once on it.**
+
 - **pushes** each pushed card once it has stayed in the list 5 s (a card answered
   within that time gives nothing), while the rule below is on for the `app`
-  channel (a kind no rule covers goes on the app switch alone) and the delivery
-  switches allow: a card about a session someone is looking at is never pushed
+  channel (a kind no rule covers goes on the app switch alone; a card whose
+  rule is off does not wait for the phone) and the delivery switches allow: a
+  card about a session someone is looking at waits while they look
   (`quiet_while_viewing`); while a desktop window is in use it waits until it is
-  idle, at most an hour (`push_only_when_away`); a card about no session always
-  goes. One push per card per phone, whatever the relay answers: it is written
-  on disk per phone (`phone_push.json` `cards`) before the call, nothing is sent
-  when that can't be saved, and nothing dropped is sent again. A phone holds at
-  most 64 at once; a card over that is never pushed (`seen`). Turning the switch
-  on again sends only new cards: the ones in the list when it comes on (the
-  phone's `backlog`, kept across a restart) are marked `seen`, never pushed
-  (`relay/CONTRACT.md` §6.3). One server per MindFlock home sends
-  (`push_sender.lock`); another on the same home sends nothing;
+  idle, at most an hour, and goes then (`push_only_when_away`); a card about no
+  session always goes. One push per card per phone in one stay in the list,
+  whatever the relay answers: it is written on disk per phone
+  (`phone_push.json` `cards`) before the call, nothing is sent when that can't
+  be saved, and nothing dropped is sent again. A phone holds at most 64 cards
+  that are still in the list; one more waits until one of them leaves.
+  **Backlog by time**: the sender keeps each phone's off periods (`windows`:
+  from the latest moment the switch was known on to the latest moment it was
+  known off, kept across a restart); a card whose `since` falls in one opened
+  while the switch was off and is never pushed (`relay/CONTRACT.md` §6.3).
+  Any other card is new, also one that was still waiting when the switch went
+  off and on again, and one with no `since`. A look follows switching on at
+  once. One server per MindFlock home sends (`push_sender.lock`); another on
+  the same home sends nothing and writes no mark;
 - **clears** (a background `clear` whose sealed card is only `{id}`) each card it
   pushed that left the list or now asks something else (its answer id changed),
-  including those answered while the server was down. Only from a **complete**
-  list: while a source of it can't be read (`decisions.decisions(gaps=…)`: a
-  store that fails, a builder that raises, or the session rows before the
-  server's first instances tick after a start), a card absent from it is not
-  known to be answered, so it is not cleared and no badge goes; the list is
-  read again within 15 s. A clear is tried at most 3 times: again after 60 s,
-  then after 300 s;
+  including those answered while the server was down, once it is missing from
+  two looks at least 5 s apart (one read that lacks it, such as a prompt not yet
+  parsed, clears nothing); a card answered from the phone
+  (`POST /api/mobile/answer`) is cleared at the first look it is missing from. A
+  card still in the list is never cleared. **Gaps are per source**: while a
+  source of the list can't be read (`decisions.decisions(gaps=…)`, each gap
+  named for its source: a store that fails, a builder that raises, the outbox's
+  helper watch, to-do list, unattended runs and flights, the limit switch's
+  store, or the session rows before the server's first instances tick after a
+  start), a card absent from it is not known to be answered: for its first 10
+  minutes the gap holds back every clear, then only the clears of the kinds that
+  source makes (`decisions.GAP_KINDS`); it never holds back a new card. No badge
+  goes while any part can't be read; the list is read again within 15 s. A clear
+  is tried at most 3 times: again after 60 s, then after 300 s. A card cleared
+  whose answer id comes back is pushed again, quietly, at most 3 times an hour;
 - **replaces** a notification when a restart gave its question a new id: a card
   that left (pushed before this server started) and one that appears with the
   same session, kind, headline and Yes/No (`asks`, a digest kept per pushed
   card) give a `clear` for the old id and, at once, the new one with
   `"quiet": true`, so it can still be answered and nobody hears it twice. The same
   question asked again while the server runs is a new notification;
-- **in a burst** each card still gets its push, but only the first in 30 s per
-  phone has a sound: the others carry `"quiet": true` in the sealed note and the
-  phone shows them without one.
+- **in a burst** each card still gets its push, but only the first the relay
+  accepts in 30 s per phone has a sound: the others carry `"quiet": true` in the
+  sealed note and the phone shows them without one. A push that failed leaves
+  the sound to the next one.
+
+Off means the setting `notifications.app_push` says off. With no relay address,
+or a `settings.json` that can't be parsed, nothing is sent and nothing is
+marked: the phones keep what they had. A Live Activity stopped by a server
+that does not send (another holds the lock, or it is off) leaves its end on
+disk, and the sending server ends it.
 
 The sealed note (`relay/CONTRACT.md` §3.3): `kind` (the relay kind), `badge` (the
 one count every badge prints, `GET /api/decisions`' `count`), `thread` (the
