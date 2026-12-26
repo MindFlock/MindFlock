@@ -93,7 +93,7 @@ describe("the full card", () => {
     // No left, Yes right, each with what it will do.
     expect(h.indexOf("dc-btn dc-no")).toBeLessThan(h.indexOf("dc-btn dc-yes"));
     expect(h).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it<\/span>/);
-    expect(h).toMatch(/<span class="dc-btn-label">Do it anyway: commit, push, open PR<\/span><span class="dc-btn-click">click<\/span><\/span><span class="dc-btn-effect">[^<]+<\/span>/);
+    expect(h).toMatch(/<span class="dc-btn-label">Do it anyway: commit, push, open PR<\/span><span class="dc-btn-click">no key<\/span><\/span><span class="dc-btn-effect">[^<]+<\/span>/);
   });
 
   it("a failed check: Do it anyway is an amber outline, never the filled button", () => {

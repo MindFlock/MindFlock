@@ -9,22 +9,15 @@
  *    nobody has typed to it since — answered by typing (POST /send).
  * An older server sends no `asking`: a clarify row still reads as a dialog.
  *
- * The pop-up opens by itself only for a DIALOG — the agent's permission or
- * choice prompt, Claude's question prompt included — and not even then
- * when (`askSuppressed`):
- *  - the setting `notifications.ask_popup` is off;
- *  - that very ask was answered from here, put off with "Later", or opened in
- *    its pane — one ask pops up once, never again after you dealt with it;
- *  - it is the focused session and you typed into it in the last
- *    TYPED_RECENTLY_MS — you are already handling it, in its pane;
- *  - another dialog is open (it waits for that one to close, never on top);
- *  - the server could not parse the dialog (`parsed` false: no options to
- *    answer here, the pop-up could only say "open the pane") — it stays in
- *    the bell, the rail and the toasts. A misread frame of a busy screen
- *    used to pop up this way, with a line of output as its "question".
- * A question in plain words never pops up by itself (the word "question" in
- * a reply is no prompt): its bell row, rail strip, toast and notification
- * stay, and their Reply opens the pop-up on it (`openAsk`).
+ * Nothing opens by itself over your work (SPEC §6.6.1, OD-83). An ask from
+ * a session you can't see is the corner card (components/decisions/
+ * CornerCard): it never takes focus, and its keys answer only after a click
+ * on it or Alt+A (`cornerCard` says whether one is up, so Alt+A goes to it).
+ * The pop-up opens only when you ask for it: the bell's Reply, a toast or a
+ * notification (`openAsk`), Choose… in Needs you (`openAskFromStack`), or
+ * Alt+A with no corner card up. `askSuppressed` still says what would hold
+ * an ask back (the setting, the deck, a pane you are typing in, another
+ * dialog); no surface opens the pop-up by itself any more.
  * Several asking at once share ONE pop-up, stepped "1 of N", in the bell's
  * order: every ask is an answer the bell lists first, so by time — the one
  * waiting longest first. Only dialogs count there, and a question you opened
@@ -469,6 +462,19 @@ export function sendAnswer(title: string, text: string, say = false) {
     keepalive: true,
   });
 }
+
+// --- The corner card (SPEC §6.6.1) ------------------------------------------------- //
+
+let cornerUp = false;
+
+/** Whether the corner card shows an ask now: Alt+A goes to it then, not to
+ * the pop-up (components/decisions/CornerCard sets it). */
+export const cornerCard = {
+  up: (): boolean => cornerUp,
+  set(v: boolean): void {
+    cornerUp = v;
+  },
+};
 
 // --- The pop-up's door -------------------------------------------------------------- //
 

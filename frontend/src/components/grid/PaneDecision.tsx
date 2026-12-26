@@ -34,6 +34,7 @@ import { pushedDialog } from "../../lib/askPush";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
+import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
 import { tooSoon } from "../../lib/deckHold";
 import { NOT_SENT, notSentToast, UNDO_MS } from "../../lib/deckSend";
@@ -319,7 +320,9 @@ export function PaneDecisionCard({
   onPress(c: Card, b: FaceButton | FaceRow, words?: string): void;
 }) {
   const set = useCardWordSet();
-  const face = useMemo(() => cardFace(card, set), [card, set]);
+  // Whether its Yes sends work out is the server's word (lib/outwardKeys).
+  const served = useServerCards();
+  const face = useMemo(() => cardFace(card, set, serverKeysFor(card, served)), [card, set, served]);
   return (
     <div className="pane-decision" data-size={alone ? "full" : "compact"} data-focused={focused ? "true" : "false"}>
       <DecisionCard

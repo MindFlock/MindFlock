@@ -1597,8 +1597,9 @@ export function titlesToRead(src: Pick<DecisionSources, "instances" | "waiting" 
 // --- Keys -------------------------------------------------------------------------
 
 export type DeckCommand =
-  /** Yes (Y) and No (N): the card's two buttons. */
-  | { cmd: "approve" }
+  /** Yes (Y) and No (N): the card's two buttons. `shift`: Shift+Y, the
+   * one key a clean outward Yes answers to (lib/outwardKeys). */
+  | { cmd: "approve"; shift?: true }
   | { cmd: "reject" }
   /** Open the note form for words to the agent: "Tell it something…" (S,
    * and in ⋯; not a decision — 0.24's Steer key). */
@@ -1632,7 +1633,7 @@ export function deckKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; 
   switch (k) {
     case "y":
     case "Y":
-      return { cmd: "approve" };
+      return e.shiftKey ? { cmd: "approve", shift: true } : { cmd: "approve" };
     case "n":
     case "N":
       return { cmd: "reject" };
