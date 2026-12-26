@@ -16142,7 +16142,7 @@ p.dc-muted {
   padding: 2px 4px;
   margin: 0 -4px;
   border: 0;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--r4);
   background: none;
   color: var(--text);
   font: inherit;
