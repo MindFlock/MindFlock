@@ -312,8 +312,8 @@ describe("Customize's two pages are Appearance › Layout's cards (T-070)", () =
       expect(code(f), f).toContain("<CustomizeRow");
     const row = code("components/customize/CustomizeRow.tsx");
     expect(row).toContain('role="switch"');
-    expect(row).toContain("onClick={() => onMove(-1)}");
-    expect(row).toContain("onClick={() => onMove(1)}");
+    expect(row).toMatch(/pressed\.current = "up";\s*onMove\(-1\);/);
+    expect(row).toMatch(/pressed\.current = "down";\s*onMove\(1\);/);
     expect(row).toContain("draggable");
   });
 });

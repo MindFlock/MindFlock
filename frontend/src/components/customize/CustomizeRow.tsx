@@ -3,11 +3,20 @@
  * shows), and ↑ ↓ for the keyboard. A drop lands the dragged row where this
  * one is. DOM only (no window.prompt / confirm: the desktop app has none). */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../icons";
 
 /** The drag payload type: rows only accept rows from their own list. */
 const ROW_MIME = "application/x-mf-customize-row";
+
+/** Where focus goes after a move: the arrow pressed (`focused`) may now be
+ * disabled (the row reached the top or the bottom); then the other arrow,
+ * when it is enabled. null: leave it where it is. */
+export function moveFocusTarget(focused: "up" | "down", first: boolean, last: boolean): "up" | "down" | null {
+  if (focused === "up" && first && !last) return "down";
+  if (focused === "down" && last && !first) return "up";
+  return null;
+}
 
 export function CustomizeRow({
   id,
@@ -41,6 +50,23 @@ export function CustomizeRow({
 }) {
   const [over, setOver] = useState(false);
   const inputId = "cz-" + list + "-" + id;
+  // A move to the end disables the arrow just pressed: hand focus to the
+  // other one, so it never rests on a disabled button.
+  // The arrow pressed is remembered at the press: a browser may already
+  // have moved focus to the page when the button turned disabled.
+  const upRef = useRef<HTMLButtonElement>(null);
+  const downRef = useRef<HTMLButtonElement>(null);
+  const pressed = useRef<"up" | "down" | null>(null);
+  useEffect(() => {
+    const focused = pressed.current;
+    pressed.current = null;
+    if (!focused || typeof document === "undefined") return;
+    const active = document.activeElement;
+    const own = focused === "up" ? upRef.current : downRef.current;
+    if (active && active !== document.body && active !== own) return;
+    const to = moveFocusTarget(focused, first, last);
+    if (to) (to === "up" ? upRef : downRef).current?.focus();
+  }, [first, last]);
   return (
     <li
       className={"cz-row" + (on ? "" : " is-off") + (over ? " drop-over" : "")}
@@ -90,10 +116,20 @@ export function CustomizeRow({
         <span className="cz-note">{note}</span>
       </span>
       <span className="cz-move">
-        <button className="cz-move-btn" type="button" aria-label={"Move " + label + " up"} title="Move up" disabled={first} onClick={() => onMove(-1)}>
+        <button ref={upRef} className="cz-move-btn" type="button" aria-label={"Move " + label + " up"} title="Move up" disabled={first}
+          onClick={() => {
+            pressed.current = "up";
+            onMove(-1);
+          }}
+        >
           ↑
         </button>
-        <button className="cz-move-btn" type="button" aria-label={"Move " + label + " down"} title="Move down" disabled={last} onClick={() => onMove(1)}>
+        <button ref={downRef} className="cz-move-btn" type="button" aria-label={"Move " + label + " down"} title="Move down" disabled={last}
+          onClick={() => {
+            pressed.current = "down";
+            onMove(1);
+          }}
+        >
           ↓
         </button>
       </span>
