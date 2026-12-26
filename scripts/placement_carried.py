@@ -104,6 +104,7 @@ class Wire:
         self.lose_answers = 0
         self.lose_requests = 0
         self.cut = False
+        self.cut_on_loss = False  # cut in the instant an answer is lost
         self.lost: List[str] = []
         self.creates = 0
         self._open: set = set()
@@ -160,6 +161,12 @@ class Wire:
                             self.lose_answers -= 1
                             self.lost.append("answer")
                             state["lose"] = True
+                            if self.cut_on_loss:
+                                # Before a retry can hear; this one still arrives.
+                                self.cut_on_loss, self.cut = False, True
+                                for x in list(self._open):
+                                    if x not in (w, up_w):
+                                        x.close()
                     up_w.write(data)
                     await up_w.drain()
 
@@ -484,12 +491,12 @@ def part_routes(w: World, r: Run) -> None:
     del wire.lost[:]
     plan = hook_plan(laptop, "Laptop restart")
     w.fresh(laptop)
+    wire.cut_on_loss = True
     wire.lose_answers = 1
     out: Dict[str, Any] = {}
     t = threading.Thread(target=lambda: out.update(r=_quiet_fire(laptop, plan)))
     t.start()
     wait("the answer to be lost", lambda: "answer" in wire.lost, 60, 0.05)
-    wire.set_cut(True)
     time.sleep(1)
     laptop.restart()
     t.join(130)
@@ -499,7 +506,7 @@ def part_routes(w: World, r: Run) -> None:
     e = once_there(w, laptop, "Laptop restart")
     r.step(
         "R8. the laptop restarts before it hears: one session, one route, there",
-        counts(e, laptop) == [0, 1, 0, 1],
+        counts(e, laptop) == [0, 1, 0, 1] and bool(open_before),
         waiting_after_restart=[x.get("sentence") for x in open_before],
         **e,
     )
@@ -520,7 +527,7 @@ def part_routes(w: World, r: Run) -> None:
     c = counts(e, laptop)
     r.step(
         "R9. the mac-mini restarts as it answers: one start, one route, one place",
-        c in ([0, 1, 0, 1], [1, 0, 1, 0], [1, 0, 0, 0]),
+        c in ([0, 1, 0, 1], [1, 0, 1, 0]),
         answer=out.get("r"),
         **e,
     )
@@ -669,6 +676,7 @@ def part_tickets(w: World, r: Run) -> None:
 
     del wire.lost[:]
     w.fresh(laptop)
+    wire.cut_on_loss = True
     wire.lose_answers = 1
     out: Dict[str, Any] = {}
     t = threading.Thread(
@@ -676,7 +684,6 @@ def part_tickets(w: World, r: Run) -> None:
     )
     t.start()
     wait("the answer to be lost", lambda: "answer" in wire.lost, 60, 0.05)
-    wire.set_cut(True)
     time.sleep(1)
     laptop.restart()
     t.join(200)
