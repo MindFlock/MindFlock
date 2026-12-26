@@ -769,6 +769,11 @@ class _NewInst:
 def create(reg, monkeypatch, tmp_path):
     """create_instance with every side effect stubbed; the real lineage logic
     runs. ``repo_path`` points at a real (non-git) folder by default."""
+    from backend.web.core import pending
+
+    # A create whose queue is stubbed leaves its starting row behind, and the
+    # next test file would list it as a session.
+    monkeypatch.setattr(pending, "_PENDING", {})
     captured: list = []
 
     def _new(opts):
