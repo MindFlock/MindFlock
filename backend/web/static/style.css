@@ -17169,6 +17169,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   line-height: calc(15px * var(--sky-g));
 }
 .skl[data-glance] .sky-head-chip.mf-chip,
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > .skl-state-chip.mf-chip,
 .skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .skl-state-chip.mf-chip {
   height: calc(18px * var(--sky-g));
   padding: 0 calc(7px * var(--sky-g));
@@ -18235,6 +18236,10 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.skl-chainline > .skl-bar.skl-label .skl-where:not(.skl-clock) {
+  flex: 1 1 0;
+  width: 0;
 }
 .skl-chainline > .skl-bar.skl-label .skl-where.skl-clock {
   flex: none;
