@@ -80,6 +80,10 @@ from backend.web.core.send_session import Refusal
 PATCH_NAME = "handoff.patch"
 #: How long the device has to create the worktree, apply and verify.
 VERIFY_TIMEOUT = 180.0
+#: The target's proof wait (session_handoff.RESUME_PROOF_WAIT_S) ends at the
+#: latest this many seconds before the sender's VERIFY_TIMEOUT, counted from
+#: when the copy was armed here: room for the poll (VERIFY_POLL, a 6 s read).
+PROOF_MARGIN_S = 15.0
 VERIFY_POLL = 1.0
 #: The device may restart mid-move (its handoff record survives it): the
 #: proof waits this long for it to answer again before giving up.
@@ -1028,11 +1032,12 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
     nothing of it runs): its agent and shell (tmux) end, its brief leaves
     the queue, and the record goes (logged). Never raises."""
     title = str(rec.get("title") or "")
+    closed = True
     if kill:
         try:
             _srv()._kill_agent_session(title)
         except Exception:  # noqa: BLE001
-            pass
+            closed = False
     # Its shell's tmux session ends only when it is certainly the copy's too
     # (the same test as the agent's): a shell of that name started elsewhere,
     # or before the move, is a person's.
@@ -1048,10 +1053,15 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
             _srv()._prompt_queue.remove_item(title, str(item_id))
         except Exception:  # noqa: BLE001
             pass
-    # T-103: the conversation placed for this copy goes with it.
+    # T-103: the conversation placed for this copy goes with it, once its
+    # agent is closed (a close that failed leaves it where that agent uses
+    # it). This runs in the sweep: the undo never waits for the lock here.
     from backend.web.core import session_handoff as _handoff_conv
 
-    _handoff_conv.unplace_conversation(rec.get("conversation"), title)
+    if closed:
+        _handoff_conv.unplace_conversation(
+            rec.get("conversation"), title, key=hid, wait=False
+        )
     _drop_received(hid)
     try:
         from backend.web.core import placement_log as _log
@@ -1107,7 +1117,7 @@ def receive_now(hid: str, wt: str, handoff: Dict[str, Any]) -> Dict[str, Any]:
             _received(
                 hid,
                 conversation=_handoff_conv.receive_conversation(
-                    inst, title, wt, conv, sender, sender_verified
+                    inst, title, wt, conv, sender, sender_verified, key=hid
                 ),
             )
         else:
@@ -1269,7 +1279,13 @@ def status_of(hid: str) -> Optional[Dict[str, Any]]:
             if not since:
                 since = now
                 _received(hid, launched_seen=now)
-            proof, why = _handoff_conv.decide(conv, now - since)
+            # The sender waits VERIFY_TIMEOUT for "ok" from the moment its
+            # create returned, after this record was armed: the proof's wait
+            # ends PROOF_MARGIN_S before that, so a slow worktree here never
+            # ends in a rollback of a good copy (the summary instead).
+            armed = float(rec.get("armed_at") or rec.get("at") or now)
+            left = armed + VERIFY_TIMEOUT - PROOF_MARGIN_S - now
+            proof, why = _handoff_conv.decide(conv, now - since, left)
             if not proof:
                 out["state"] = "pending"
                 out["conversation"] = "waiting"
@@ -1312,6 +1328,9 @@ def release(hid: str) -> Dict[str, Any]:
         except Exception as err:  # noqa: BLE001 — still held: say so
             return {"ok": False, "error": "could not start its queue: %s" % err}
     _drop_received(hid)
+    from backend.web.core import session_handoff as _handoff_conv
+
+    _handoff_conv.keep_placement(title, hid)
     return {"ok": True, "title": title}
 
 
@@ -1490,10 +1509,9 @@ def abort(hid: str) -> Dict[str, Any]:
             "why": why,
             "error": "%s here was taken over (%s): it was not closed" % (title, why),
         }
-    # T-103: the conversation placed for the copy goes with it.
-    from backend.web.core import session_handoff as _handoff_conv
-
-    _handoff_conv.unplace_conversation(rec.get("conversation"), title)
+    # T-103: the conversation placed for the copy is NOT undone here: only
+    # once the copy's agent is closed (finish_abort), so a failed close
+    # leaves it where that agent uses it.
     brief = set(rec.get("brief_ids") or [])
     queued: List[str] = []
     try:
@@ -1579,8 +1597,25 @@ def _reopen(hid: str) -> None:
 
 def abort_failed(hid: str) -> None:
     """The abort's close failed: nothing was closed — the record is as it
-    was, its input free again (when its hold had ended)."""
+    was, its input free again (when its hold had ended). Its conversation
+    stays placed (the copy's agent runs on it), and the record keeps what
+    undoes it: a later abort, or the orphan settle at the next start, still
+    can."""
     _reopen(hid)
+
+
+def finish_abort(hid: str, conv: Any, title: str) -> bool:
+    """The copy of ``hid`` is closed (or is not here): its conversation's
+    placement is undone now (``conv``: the record's, read before the
+    close) → whether it was done now (False: it finishes in the
+    background once a placement still running lets go). Blocking: call it
+    off the event loop. Never raises."""
+    from backend.web.core import session_handoff as _handoff_conv
+
+    try:
+        return _handoff_conv.unplace_conversation(conv, title, key=hid)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def settle_missing(hid: str) -> None:
@@ -2109,6 +2144,7 @@ STAYS_WORDS = {
     "draft": "text typed in its box",
     "unchecked": "couldn't check it",
     "in_flight": "at a running stop",
+    "switching": "its account is being switched",
     "watched": "it's the one you're looking at",
     "pinned": "you pinned it",
     "boot_asleep": "asleep since the computer was turned off",
@@ -2161,6 +2197,22 @@ async def _refuse_bundle_only(inst, title: str, dev: dict, run) -> None:
         )
 
 
+def _refuse_switching(title: str) -> None:
+    """Refuse a move while ``title``'s account is being switched
+    (``limit_switch.in_flight``: relaunched on the new account, its
+    continue line not typed yet): the switch's record and line stay with
+    the session here."""
+    from backend.web.core import limit_switch as _switch
+
+    if _switch.in_flight(title):
+        raise Refusal(
+            409,
+            "switching",
+            "%s is switching to another account — move it once the switch is "
+            "done" % title,
+        )
+
+
 def checks(
     title: str, *, auto: bool = False, unchecked_ok: bool = False
 ) -> Tuple[Any, Dict[str, Any]]:
@@ -2202,6 +2254,7 @@ def checks(
             "recovering",
             "a move cut short by a restart is still being resolved — try again in a moment",
         )
+    _refuse_switching(title)
     unknown: List[str] = []
     fenced = _fenced(inst, title)
     if fenced:
@@ -2463,6 +2516,16 @@ async def _rollback_remote(
                         except Exception:  # noqa: BLE001
                             pass
             return ""  # the device closed the copy it made for this move
+        if st == 409 and isinstance(body, dict) and body.get("code") == "close_failed":
+            # The device could not close its copy: it keeps running there,
+            # held, on the conversation placed for it. The original here
+            # stays as it is.
+            there = str(body.get("title") or name or "the copy")
+            return (
+                "%s could not close the copy of %s there: it keeps running "
+                "there, held — close it there; %s here is unchanged"
+                % (dev["key"], there, keep_into or "the original")
+            )
         if st == 409 and isinstance(body, dict) and body.get("code") == "in_use":
             # A person there took the copy over (its brief went to its agent,
             # its queue resumed, someone typed into it): nothing is closed —
@@ -3286,6 +3349,9 @@ async def move(
         carried = await run(carried_input, title) if dorm else None
         if dorm:
             _refuse_carry(title, carried, dorm)
+        # The last look, with no await between it and the hold below: a
+        # switch that started during the checks keeps the session here.
+        _refuse_switching(title)
     except Refusal as r:
         # With what couldn't be checked (``unchecked``, ``ask``): a move back
         # asked over the device link carries the question to that device.

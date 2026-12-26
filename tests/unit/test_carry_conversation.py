@@ -29,6 +29,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -899,8 +900,13 @@ class TestReceiving:
         assert _file_sha(mine) == _sha(TRANSCRIPT)
         assert os.path.isfile(mine + ".kept-1")
         name = tmux.to_mindflock_tmux_name("moved")
+        conv = Hd.received(self.HID)["conversation"]
         res = Hd.abort(self.HID)
         assert res["ok"], res
+        # The abort alone undoes nothing: the copy's agent is not closed yet
+        # (the route closes it, then finish_abort undoes).
+        assert _file_sha(mine) == _sha(TRANSCRIPT)
+        assert Hd.finish_abort(self.HID, conv, "moved")
         # … and the rollback puts it back, the rest gone, nothing resumed.
         assert _tree(there.dst) == before
         assert C.moved_conversation(name) == "" and TM.read(name) == ""
@@ -915,7 +921,9 @@ class TestReceiving:
         self._arm(there, _conv(rec))
         assert Hd.status_of(self.HID)["conversation"] == "continued"
         assert not os.path.exists(mine + ".kept-1")
+        conv = Hd.received(self.HID)["conversation"]
         Hd.abort(self.HID)
+        Hd.finish_abort(self.HID, conv, "moved")
         assert _file_sha(mine) == _sha(TRANSCRIPT)  # not ours to remove
 
     def test_a_shared_history_folder_is_fine(self, there, tmp_path):
@@ -1077,6 +1085,29 @@ class TestReceiving:
         Hd._received(self.HID, verified=True)
         assert Hd.release(self.HID)["ok"]
         assert there.queue["items"][0]["text"] == "Continued from a summary. BRIEF"
+
+    def test_a_slow_start_here_never_outlasts_the_senders_wait(self, there):
+        """Third read of #584, Low: the sender waits VERIFY_TIMEOUT (180 s)
+        for "ok" from when its create returned, after the copy was armed
+        here. The proof's wait ends PROOF_MARGIN_S (15 s) before that, so a
+        worktree that took long here ends in the summary, never in a
+        rollback of a good copy; with time left it still waits."""
+        rec = _land(_bundle_files())
+        self._arm(there, _conv(rec))
+        name = tmux.to_mindflock_tmux_name("moved")
+        assert "--resume %s" % SID in _launch(name)
+        there.inst.Started = lambda: True
+        now = time.time()
+        budget = Hd.VERIFY_TIMEOUT - Hd.PROOF_MARGIN_S
+        Hd._received(self.HID, armed_at=now - budget + 30)  # 30 s left
+        st = Hd.status_of(self.HID)
+        assert st["state"] == "pending" and st["conversation"] == "waiting"
+        # Launched only 5 s ago, but the sender's time is nearly up.
+        Hd._received(self.HID, armed_at=now - budget - 1)
+        st = Hd.status_of(self.HID)
+        assert st["state"] == "ok" and st["conversation"] == "summary"
+        assert st["conversation_reason"] == SH.OUT_OF_TIME
+        assert Hd.VERIFY_TIMEOUT == 180 and Hd.PROOF_MARGIN_S == 15
 
     def test_no_runtime_sign_waits_then_keeps_the_summary(self, there):
         """Lead's #584 item 6: a launch command that resumes it is not proof.

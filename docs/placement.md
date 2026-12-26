@@ -668,13 +668,29 @@ functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
   last: an old file first gets its `.kept-N` name as a second name (a hard
   link, or a copy where links are not offered) and stays where it is, then
   the new file replaces it in one step. At every moment either the old
-  file or the new one is in place. The plan goes once all is placed. Any
+  file or the new one is in place. Once all is placed, the plan is no
+  longer one to undo at start (below). Any
   doubt undoes it from the plan at once; a crash leaves the plan, and the
   next start (a plan whose process is gone), the next abort or the next
   placement for that session undoes it: the old files back, nothing else
   left. A placed file gets the permissions the CLI gives its own files
   there (the file it replaces, else another file in that folder, else
-  0600). The inbox copy is removed either way. Then the session's thread
+  0600). The inbox copy is removed either way. When it is whole, the plan
+  becomes the record of the placement (`<session>.carry-placed`, the move's
+  id in it) in one rename: what an abort of that move undoes, until the
+  sender releases the copy. Placing and undoing one session's conversation
+  take one lock (`<session>.carry-lock`, `flock`): never at the same time,
+  across threads and across two servers on one home; the kernel frees the
+  lock of a process that died. An abort first marks the move aborted
+  (`<session>.carry-abort`), then waits for the lock (up to 60 s, then it
+  finishes in the background; the orphan sweep never waits). A placement
+  reads that mark under the lock before its first change to a file that
+  was already there, and stops. After an undo, the person's old file is
+  back under its own name; if the copy's agent wrote to the placed file
+  meanwhile, that file is kept as a new `.kept-N` first. The plan keeps
+  the start time of the process that wrote it, so a pid that another
+  process took since does not keep a crashed plan from being repaired at
+  start. Then the session's thread
   marker names the id, and its first launch there is `claude --resume
   <id>` (Codex: `codex -C <folder> resume <id>`). Which id that launch
   resumes is kept on disk (`<session>.claude-moved` / `.codex-moved`
@@ -691,8 +707,15 @@ functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
   Code, its own list of live sessions (`claude agents --json`, the same
   probe as the activity signal) names the carried conversation's id —
   `--resume <id>` keeps the id, and a resume that finds no transcript
-  exits. The target waits for it up to 45 s
-  (`session_handoff.RESUME_PROOF_WAIT_S`) after the copy's agent launched;
+  exits. Claude Code lists only the sessions of its own config dir, so the
+  list is asked with the `CLAUDE_CONFIG_DIR` the copy's agent was launched
+  with: the account its tmux session's launch record names, else the copy's
+  stored account; the person's own login is asked as before. Each config
+  dir's answer is cached apart. The target waits for it up to 45 s
+  (`session_handoff.RESUME_PROOF_WAIT_S`) after the copy's agent launched,
+  and never past 165 s after the copy was armed here (the sender's 180 s,
+  `VERIFY_TIMEOUT`, less `PROOF_MARGIN_S`, 15 s): a slow start here ends in
+  the summary, not in a rollback of a good copy;
   meanwhile it answers the sender "pending" and the move shows "waiting up
   to 45 s for its agent there to show it resumed the conversation".
   Without the sign by then, or for an agent that gives none (Codex shows
@@ -718,8 +741,14 @@ functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
   was. Right before the close here (step 8) every file sent must still be
   exactly what was sent, or the move stays here ("its conversation changed
   while it moved"). A rollback (the target's abort, or a copy closed as an
-  orphan) removes what was placed there, puts a kept-aside copy back (in
-  one step, over the placed one), and clears the copy's thread marker.
+  orphan) first closes the copy's agent, and only once that close
+  succeeded removes what was placed there, puts a kept-aside copy back (in
+  one step, over the placed one), and clears the copy's thread marker. If
+  the close fails, nothing is undone: the copy keeps running, held, on its
+  conversation, its record keeps what undoes it (a later abort, the orphan
+  settle at the next start), and the sender's rollback says "<device> could
+  not close the copy of <session> there: it keeps running there, held —
+  close it there"; the original here is unchanged and takes input again.
 - **What was proven, and what was not.** Spike T-008
   (`docs/notes/spike-resume.md`) ran the real CLIs on ONE machine, with
   scratch config dirs standing in for the second device and accounts, and
@@ -761,6 +790,7 @@ refusal is a 409 with one of these codes:
 | `in_flight` | at a running stop | refused |
 | `pinned` | you pinned it | refused |
 | `moving` / `recovering` | it is being moved / a move is still being resolved | refused |
+| `switching` | its account is being switched | refused (asked once more right before the session is held) |
 | `watched` | it's the one you're looking at | allowed |
 | `in_place` | works in your own folder | asked: "Move it anyway?" (`ask: true`) |
 | `moved_recently` | moved here in the last hour | allowed |
