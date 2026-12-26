@@ -1312,7 +1312,7 @@ def elsewhere(payload: Optional[dict] = None) -> Optional[dict]:
     for it among those that take sessions, held to the same target rules as
     a move made unasked (switched on under Can take sessions, memory ok,
     room, not on battery, an account with room) → ``{"device", "label"}``,
-    or None (one computer, none qualifies, or this one wins anyway). The New
+    or None (one computer, or none qualifies). The New
     session dialog presets its Where chip to it instead of asking. Blocking
     (a git config read for the repo key); never raises."""
     try:
@@ -1322,7 +1322,10 @@ def elsewhere(payload: Optional[dict] = None) -> Optional[dict]:
         if _placement.reachable_count(cands) < 2:
             return None
         needs = dict(_placement.task_for(dict(payload or {}), cands), automatic=True)
-        d = _placement.decide(needs, cands)
+        # Among the others only: the gate has just said this one is short,
+        # and placement's score would keep it here for "no transfer needed".
+        others = [c for c in cands if not c.get("here")]
+        d = _placement.decide(needs, others)
         if not d or d.get("here") or d.get("blocked") or not d.get("device"):
             return None
         return {"device": str(d["device"]), "label": str(d.get("label") or d["device"])}

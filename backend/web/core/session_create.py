@@ -2892,7 +2892,11 @@ async def create_requested(
         if body is not None:
             # A computer of yours with room: New presets its Where chip to
             # it rather than asking (OD-64). None: the app asks, as before.
-            there = await asyncio.to_thread(_launch_gate.elsewhere, payload)
+            there = (
+                None
+                if handoff
+                else await asyncio.to_thread(_launch_gate.elsewhere, payload)
+            )
             if there:
                 body["elsewhere"] = there
             return JSONResponse(body, status_code=409)
