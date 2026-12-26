@@ -903,6 +903,11 @@ def _commit_count(work: dict) -> int:
 
 
 async def _send_git(inst, title, dev, facts, found, note, last_reply, run):
+    # A placement store that can't be read refuses the send BEFORE anything
+    # is pushed or sent (its create could not be settled once).
+    from backend.web.core import placement_apply as _placement_apply
+
+    _placement_apply.store_check()
     path, there_remote, matched = found
     pushed = await run(push, facts)
     work = await run(work_summary, facts)
@@ -955,6 +960,11 @@ async def _send_git(inst, title, dev, facts, found, note, last_reply, run):
 
 
 async def _send_bundle(inst, title, dev, facts, note, paths, reason, last_reply, run):
+    # A placement store that can't be read refuses the send BEFORE anything
+    # is pushed or sent (its create could not be settled once).
+    from backend.web.core import placement_apply as _placement_apply
+
+    _placement_apply.store_check()
     import shutil
     import tempfile
 

@@ -978,13 +978,14 @@ def _placed_unknown(title: str) -> bool:
         return False
 
 
-def _start_outcome(task: str, live: set) -> Optional[str]:
+def _start_outcome(task: str, live: set, since: float) -> Optional[str]:
     """core.placement_apply.start_outcome: the session a lost start became,
-    "" none, None not known yet."""
+    "" none, None not known yet. Only a start begun at ``since`` or later
+    (the idea's ``started_at``): an older one of the same title is not it."""
     try:
         from backend.web.core import placement_apply
 
-        return placement_apply.start_outcome(task, live)
+        return placement_apply.start_outcome(task, live, since)
     except ImportError:
         return ""
 
@@ -1172,7 +1173,9 @@ def reconcile(
                 # A claim that never got its answer (a restart mid-start).
                 # Its start may still run, there or here: placement's record
                 # of it says so, and it is never started a second time.
-                found = _start_outcome(idea.get("trying") or "", live)
+                found = _start_outcome(
+                    idea.get("trying") or "", live, float(idea["started_at"] or 0)
+                )
                 if found is None:
                     continue  # not known yet: its device has not answered
                 if found:

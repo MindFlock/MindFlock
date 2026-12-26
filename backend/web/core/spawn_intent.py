@@ -286,7 +286,94 @@ _PLACE_NOW: "_contextvars.ContextVar[str]" = _contextvars.ContextVar(
 class StoreUnreadable(OSError):
     """A placement store that is there but can't be read now (no free file
     handle, a lost permission, a damaged file). It is not an empty store:
-    nothing is written over it, and what it would answer is "not known"."""
+    nothing is written over it, and what it would answer is "not known".
+    Its message is one plain sentence naming the file (:func:`store_trouble`)."""
+
+
+#: When each store's trouble was last written to the decision log (once an
+#: hour per file: the settle loop reads every 30 s).
+_TROUBLE_LOGGED: dict = {}
+
+
+def store_trouble(path: str, err: Exception) -> str:
+    """The sentence for a placement store that can't be read, written to the
+    decision log (core.placement_log) at most once an hour per file."""
+    damaged = isinstance(err, ValueError)
+    sentence = (
+        "MindFlock can't read %s (%s): starts sent between your devices wait "
+        "until it can, and nothing is written over it. %s"
+        % (
+            path,
+            "it is damaged" if damaged else str(err) or type(err).__name__,
+            (
+                "It is set aside by itself once nothing in it can matter any more "
+                "(%d days after its last change), or move it away to start again."
+                % int(PLACE_KEEP_S // 86400)
+                if damaged
+                else "Fix what keeps it from being read (a full disk, too many open "
+                "files, its permissions)."
+            ),
+        )
+    )
+    now = _time.time()
+    if now - _TROUBLE_LOGGED.get(path, 0.0) >= 3600:
+        _TROUBLE_LOGGED[path] = now
+        try:
+            from backend.web.core import placement_log as _log
+
+            _log.record("place.store", "", "", sentence)
+        except Exception:  # noqa: BLE001
+            pass
+    return sentence
+
+
+def load_store(path: str, keep_s: float) -> dict:
+    """A placement store's JSON object. Missing = ``{}``. Unreadable raises
+    :class:`StoreUnreadable` with :func:`store_trouble`'s sentence. A DAMAGED
+    file (not valid JSON, or not an object) heals once its last change is
+    older than ``keep_s``, the longest any record in it is kept: nothing in
+    it can matter any more, so it is moved aside (``<file>.damaged-<time>``,
+    kept) and the store starts empty. A file that merely can't be read is
+    never set aside."""
+    import json as _json
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        return {}
+    except OSError as err:
+        raise StoreUnreadable(store_trouble(path, err)) from err
+    try:
+        data = _json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+        return data
+    except ValueError as err:
+        try:
+            old = _time.time() - _os.path.getmtime(path) > keep_s
+        except OSError:
+            old = False
+        if old:
+            try:
+                aside = "%s.damaged-%d" % (path, int(_time.time()))
+                _os.replace(path, aside)
+                try:
+                    from backend.web.core import placement_log as _log
+
+                    _log.record(
+                        "place.store",
+                        "",
+                        "",
+                        "%s was damaged and older than anything in it is kept: "
+                        "it is set aside as %s, and starts again empty" % (path, aside),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+                return {}
+            except OSError:
+                pass
+        raise StoreUnreadable(store_trouble(path, err)) from err
 
 
 def new_place_id() -> str:
@@ -314,17 +401,7 @@ def _place_load() -> dict:
     """The receipts. A missing file is no receipts; any other read error
     raises :class:`StoreUnreadable` (writing over it would forget every
     receipt, and a forgotten one reads as "never seen")."""
-    import json as _json
-
-    try:
-        with open(place_path(), "r", encoding="utf-8") as f:
-            data = _json.load(f)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as err:
-        raise StoreUnreadable("placement requests can't be read: %s" % err) from err
-    if not isinstance(data, dict):
-        raise StoreUnreadable("placement requests can't be read: not an object")
+    data = load_store(place_path(), PLACE_KEEP_S)
     return {k: v for k, v in data.items() if is_place_id(k) and isinstance(v, dict)}
 
 
@@ -383,6 +460,11 @@ def _place_begin(request_id: str, now: float, meta: Optional[dict]):
         _place_save(data)
         _PLACE_NOW.set(request_id)
         return None
+
+
+def place_now() -> str:
+    """The placement request whose create runs in this task now, or ""."""
+    return _PLACE_NOW.get()
 
 
 def place_made(title: str) -> None:
