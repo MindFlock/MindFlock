@@ -460,7 +460,7 @@ function PeopleCard({ on, onToggle, st, busy, error }: { on: boolean; onToggle(o
             {relayAddr && (
               <Row id="peer-relay-address" label="Relay address" help="Someone who joined you at an older address pastes this into Reconnect">
                 <code className="peer-addr">{relayAddr}</code>
-                <Button size="sm" variant="quiet" onClick={() => copyText(relayAddr).then((ok) => toast(ok ? "Relay address copied" : "Copy failed"))}>
+                <Button size="sm" onClick={() => copyText(relayAddr).then((ok) => toast(ok ? "Relay address copied" : "Copy failed"))}>
                   Copy
                 </Button>
               </Row>

@@ -257,7 +257,7 @@ export function PastSessionDialog() {
             </span>
           )}
           <button
-            className="btn btn-ghost btn-sm past-copy"
+            className="btn btn-secondary btn-sm past-copy"
             type="button"
             disabled={!prompt || loading}
             onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy"))}

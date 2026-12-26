@@ -478,7 +478,7 @@ export function RecentDialog() {
         <span id="recent-note" className="muted" role="status" aria-live="polite">
           {note}
         </span>
-        <button className="btn btn-ghost btn-sm" type="button" id="recent-refresh" disabled={refreshing} onClick={() => void refresh()}>
+        <button className="btn btn-secondary btn-sm" type="button" id="recent-refresh" disabled={refreshing} onClick={() => void refresh()}>
           Refresh
         </button>
       </div>

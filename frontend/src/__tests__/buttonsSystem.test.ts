@@ -399,3 +399,22 @@ describe("the system's look, not a local imitation", () => {
     expect(css("styles/system.css")).toMatch(/\.btn\.btn-ghost\.btn-broken \{[^}]*color: var\(--/);
   });
 });
+
+describe("Refresh, Copy, Test and Duplicate look the same everywhere", () => {
+  // A button whose whole label is one of these words: the ui/ secondary kind
+  // (btn btn-secondary, or <Button> with no other variant).
+  const WORDS = "Refresh|Copy|Test|Duplicate";
+  // The attributes may hold an arrow (=>) but no other ">".
+  const ATTRS = "((?:=>|[^>])*)";
+  const plain = new RegExp("<button\\b" + ATTRS + ">\\s*(?:" + WORDS + ")\\s*</button>", "g");
+  const kit = new RegExp("<Button\\b" + ATTRS + ">\\s*(?:" + WORDS + ")\\s*</Button>", "g");
+  it("every one is the secondary kind", () => {
+    const off: string[] = [];
+    for (const [path, text] of Object.entries(SRC)) {
+      if (!path.endsWith(".tsx")) continue;
+      for (const m of text.matchAll(plain)) if (!/className="[^"]*\bbtn btn-secondary\b/.test(m[1])) off.push(path + ": " + m[0].replace(/\s+/g, " ").slice(0, 120));
+      for (const m of text.matchAll(kit)) if (/variant="(?!secondary")/.test(m[1])) off.push(path + ": " + m[0].replace(/\s+/g, " ").slice(0, 120));
+    }
+    expect(off).toEqual([]);
+  });
+});
