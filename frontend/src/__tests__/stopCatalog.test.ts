@@ -320,7 +320,8 @@ describe("StopCatalog", () => {
     expect(src).toContain("if (!c) clicks.current.set(key, (c = clickOrDouble(() => addRef.current?.(drop))));");
     expect(src).toContain("onClick={(e) => mine(e) && cd.onClick(e)}");
     expect(src).toContain("onDoubleClick={(e) => mine(e) && cd.onDoubleClick()}");
-    expect(src).toContain("const mine = (e: MouseEvent) => !!onAdd && !naming && !asking && !inner(e.target);");
+    // A card whose click is off (a lane route while placing) takes no click.
+    expect(src).toContain("const mine = (e: MouseEvent) => !!onAdd && !off && !naming && !asking && !inner(e.target);");
     expect(src).toContain('closest?.("button, input, summary, .vf-menu")');
     // A drag drops a waiting click.
     expect(src).toMatch(/const onDragStart = \(e: DragEvent, key: string, data: Array<\[string, string\]>\) => \{\s*clicks\.current\.get\(key\)\?\.cancel\(\);/);
