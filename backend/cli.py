@@ -27,6 +27,11 @@ Installed via ``[project.scripts]``::
     mindflock open TITLE          # open the session workspace in the IDE
     mindflock events [--follow]   # print the /api/events stream
     mindflock msg TITLE "text…"   # message a session's agent (typed in when idle)
+    mindflock msg A B -- "text…"  # …several sessions: "2 of 2 sessions got it"
+    mindflock logs NAME [-n N] [--follow] [--since 10m]  # its terminal as text
+    mindflock diff NAME [--stat] [FILE...]   # its changes against its base branch
+    mindflock wait NAME... [--for asks|review|idle|landed|any] [--timeout 30m]
+    mindflock answer NAME yes|no [--note TEXT] [--pick N] [--yes]  # its card's button
     mindflock inbox TITLE [--all] # read a session's messages (doesn't mark them read)
 
     mindflock flights             # routes running (saved route, subject, session, stop)
@@ -311,6 +316,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "'default' = the CLI's own login; unset = the app-wide default)",
     )
     _start_anyway_arg(new)
+    from backend import cli_plain
+
+    cli_plain.add_new_from(new)
 
     ls = sub.add_parser(
         "ls",
@@ -677,10 +685,15 @@ def _build_parser() -> argparse.ArgumentParser:
         parents=[server_opts],
         help="send a message to a session's agent (typed into it when it is idle)",
     )
-    msg.add_argument("title", metavar="TITLE", help="session (unambiguous prefix ok)")
+    msg.add_argument(
+        "title",
+        nargs="?",
+        metavar="TITLE",
+        help="session (unambiguous prefix ok); several: msg NAME... -- TEXT",
+    )
     msg.add_argument(
         "text",
-        nargs="+",
+        nargs="*",
         metavar="TEXT",
         help="message text (several words are joined; a lone '-' reads stdin). "
         'More sessions: put their exact titles first (msg a b "text") and '
@@ -693,6 +706,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="auto = type it in once the agent is idle (default); inbox = store "
         "only; now = type it immediately (never into an open dialog)",
     )
+    cli_plain.add_select(msg)
 
     inbox = sub.add_parser(
         "inbox",
@@ -1157,6 +1171,8 @@ def _build_parser() -> argparse.ArgumentParser:
         help="don't ask before installing or starting MindFlock there",
     )
 
+    cli_plain.add_parsers(sub, server_opts)
+
     from backend import cli_clean
 
     cli_clean.add_parser(sub, server_opts)
@@ -1353,6 +1369,11 @@ _HELP_GROUPS = (
         (
             "new",
             "ls",
+            "status",
+            "logs",
+            "diff",
+            "wait",
+            "answer",
             "attach",
             "msg",
             "inbox",
@@ -5325,7 +5346,11 @@ def _cmd_devices(args: argparse.Namespace) -> int:
 
 
 _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
-    "new": _cmd_new,
+    "new": lambda args: _cli_plain().cmd_new(args),
+    "logs": lambda args: _cli_plain().cmd_logs(args),
+    "diff": lambda args: _cli_plain().cmd_diff(args),
+    "wait": lambda args: _cli_plain().cmd_wait(args),
+    "answer": lambda args: _cli_plain().cmd_answer(args),
     "ls": _cmd_ls,
     "status": _cmd_status,
     "attach": _cmd_attach,
@@ -5344,7 +5369,7 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "search": _cmd_search,
     "open": _cmd_open,
     "events": _cmd_events,
-    "msg": _cmd_msg,
+    "msg": lambda args: _cli_plain().cmd_msg(args),
     "inbox": _cmd_inbox,
     "run": _cmd_run,
     "templates": _cmd_templates,
@@ -5356,6 +5381,12 @@ _SESSION_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "update": lambda args: _cli_update().cmd_update(args),
     "restart": lambda args: _cli_update().cmd_restart(args),
 }
+
+
+def _cli_plain():
+    from backend import cli_plain
+
+    return cli_plain
 
 
 def _cli_hub_mod():
@@ -5429,6 +5460,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return agent_cli.agent_main(argv[1:])
         return agent_cli.guide_main(argv[1:])
     args = _build_parser().parse_args(argv)
+    args.raw_argv = argv  # `msg NAME... -- TEXT`: argparse drops the `--`
     if args.command == "doctor":
         return _cmd_doctor(fix=args.fix, show_all=args.show_all)
     if args.command == "wsl-drive":
