@@ -148,6 +148,12 @@ ANSWER_ONLY_ALLOWED = (
     ),
     (
         "POST",
+        r"/api/mobile/follow",
+        "follow a session on the Lock Screen, or stop: this phone's own Live "
+        "Activity, and nothing in the session",
+    ),
+    (
+        "POST",
         r"/api/mobile/phones/[^/]+/revoke",
         "sign itself out (the route allows only its own id)",
     ),
