@@ -284,9 +284,12 @@ describe("orchestrator leftovers", () => {
     expect(html).not.toContain(">Connected<");
   });
 
-  it("Other agents stays visible in basic mode (a plain fold, not AdvancedFold)", () => {
+  it("Other agents sit in What MindFlock talks to's More options fold, under their own heading (T-067)", () => {
     const conns = src("components/settings/screens/Connections.tsx");
-    expect(conns).toContain('<details className="pr-advanced set-adv-fold" id="connections-other-agents">');
+    const fold = conns.slice(conns.indexOf('<div id="connections-advanced" className="conn-fold">'));
+    expect(fold).toContain('<section className="conn-group" data-kind="other-agents" id="connections-other-agents">');
+    expect(fold).toContain("{`Other agents on this computer (${otherHere.length})`}");
+    expect(fold).toContain("Only if you want to try another agent. Nothing here needs fixing.");
   });
 
   it("warns once a flag lets the agent act without asking", async () => {

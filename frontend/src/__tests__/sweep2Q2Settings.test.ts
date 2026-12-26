@@ -132,7 +132,10 @@ describe("#19 a save reports once, by the control", () => {
 
 describe("#20 one load-failure line, with Retry", () => {
   it("each screen says Couldn't load … and offers Retry", () => {
-    expectRetryLine(SCREENS + "SystemLogs.tsx", "Couldn't load the log.", "void load()");
+    // System logs says what its button does (the words table: no "Retry").
+    expect(squash(src(SCREENS + "SystemLogs.tsx"))).toContain(
+      `role="alert"> Couldn't load the log.{" "} <button type="button" className="linklike" onClick={() => void load()}> Read it again </button>`
+    );
     expectRetryLine(SCREENS + "SharedLink.tsx", "Couldn't load the shared link.", "void load()");
     expectRetryLine(SCREENS + "Traffic.tsx", "Couldn't load traffic data.", "void q.refetch()");
     expectRetryLine(SCREENS + "Providers.tsx", "Couldn't load agents.", "void load()");
