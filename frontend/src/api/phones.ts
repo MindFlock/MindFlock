@@ -22,6 +22,8 @@ export interface PairedPhone {
   created: number;
   last_seen: number;
   via: "ticket" | "old-link";
+  /** "app": paired from the iPhone app; "browser": the phone page. */
+  kind?: "app" | "browser";
   this?: boolean;
 }
 

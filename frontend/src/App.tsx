@@ -46,7 +46,7 @@ import { PeerSessionViewer } from "./components/PeerSessionViewer";
 import { MakePrDialog } from "./components/dialogs/MakePrDialog";
 import { AskDialog } from "./components/dialogs/AskDialog";
 import { CornerCard } from "./components/decisions/CornerCard";
-import { MemoryConfirm } from "./components/MemoryConfirm";
+import { MemoryLowDialog } from "./components/dialogs/MemoryLowDialog";
 import { TeamCloseAsk } from "./components/grid/TeamTab";
 import { ChatPanel } from "./components/chat/ChatPanel";
 import { RenameDialog } from "./components/dialogs/RenameDialog";
@@ -435,7 +435,7 @@ export default function App() {
       <AskDialog />
       <CornerCard />
       {/* "Memory is low": a person's start asks first (lib/memoryConfirm). */}
-      <MemoryConfirm />
+      <MemoryLowDialog />
       <TeamCloseAsk />
       {/* The people on a session talking (lib/chat.ts): pops up by itself. */}
       <ChatPanel />

@@ -19,12 +19,6 @@
   color: #d7dae3 !important;
 }
 
-/* The window's title stays on one line ("Sign in to GitHub" wrapped). */
-#gh-signin-dialog .ws-head h2,
-#signin-dialog .ws-head h2 {
-  white-space: nowrap;
-}
-
 /* What the gh terminal will ask, in order, under the window's head. */
 .gh-cli-steps {
   margin: 6px 0 8px;
@@ -91,11 +85,6 @@
 .gh-identity .gh-step-title {
   display: block;
   margin-bottom: 4px;
-}
-
-/* The install window's next step after a success. */
-.install-next {
-  margin: 6px 0 8px;
 }
 
 /* The status read failed: the sentence and its Retry, the reason under it. */

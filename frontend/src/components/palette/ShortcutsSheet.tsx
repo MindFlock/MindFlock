@@ -33,6 +33,7 @@ export const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
   ["View", "Ctrl+-", "Zoom out (desktop app)"],
   ["View", "Ctrl+0", "Reset zoom (desktop app)"],
   ["View", "Ctrl+Shift+R", "Reload the desktop shell"],
+  ["View", "Ctrl+Shift+O", "Open the app's log folder (desktop app)"],
   // The sidebar row's own clicks (SPEC §5.2; §12.2 S31): not keys, but
   // nowhere else says them.
   ["Navigation", "Double-click a row", "Open the session in your editor"],
@@ -152,7 +153,9 @@ export function cardRows(help: string = DECK_KEYS_HELP): { rows: SheetRow[]; not
 /** The live sheet as the three columns: Navigation, View and Dialogs are
  * Anywhere; the card keys; Focused session is A session. */
 export function sheetColumns(sheet: Array<[string, SheetRow[]]>, help: string = DECK_KEYS_HELP): Array<{ title: string; rows: SheetRow[]; note?: string }> {
-  const by = Object.fromEntries(sheet);
+  // An action with no key yet (Canvas) has nothing to press: Settings ›
+  // Keyboard lists it, the read-only sheet does not.
+  const by = Object.fromEntries(sheet.map(([g, rows]) => [g, rows.filter((r) => r[0] !== "")]));
   const card = cardRows(help);
   return [
     { title: SHEET_COLUMNS[0], rows: [...(by["Navigation"] || []), ...(by["View"] || []), ...(by["Dialogs"] || [])] },

@@ -10,7 +10,8 @@ import { api } from "../../../api/client";
 import { copyText } from "../../../lib/clipboard";
 import { rotatedToast } from "../../../lib/fleet";
 import { toast } from "../../../lib/toast";
-import { InlineConfirm, useSettings } from "../useSettings";
+import { useSettings } from "../useSettings";
+import { Confirm } from "../../ui/Confirm";
 import type { ScreenProps } from "../SettingsDialog";
 import { InfoTip } from "../../InfoTip";
 import { Button } from "../../ui/Button";
@@ -47,7 +48,7 @@ export function Security(p: ScreenProps) {
   const [shown, setShown] = useState(false);
   const [tokenText, setTokenText] = useState(AUTH_TOKEN_MASK);
   const authMode = String(s.get("general", "auth_mode") ?? "auto") || "auto";
-  // The two guarded actions ask inline (see InlineConfirm for why not a native
+  // The two guarded actions ask with ui/Confirm (the desktop app has no native
   // confirm). Nothing is saved or sent until the go-ahead: picking "off" leaves
   // the select on the stored mode, so Cancel has nothing to undo.
   const [confirmOff, setConfirmOff] = useState(false);
@@ -107,7 +108,7 @@ export function Security(p: ScreenProps) {
           </span>
         </Row>
         {confirmOff && (
-          <InlineConfirm
+          <Confirm
             id="auth-mode-confirm"
             title="Turn the access-token gate off?"
             body={
@@ -115,12 +116,13 @@ export function Security(p: ScreenProps) {
               "to drive your agents and commit code with no sign-in. Only do this on a network " +
               "you fully trust."
             }
-            confirmLabel="Turn it off"
+            verb="Turn it off"
             onConfirm={() => {
               setConfirmOff(false);
               s.saveField("general", "auth_mode", "off");
             }}
             onCancel={() => setConfirmOff(false)}
+            destructive
           />
         )}
         <div id="auth-token-row" data-control="access-token" className="set-token-row">
@@ -190,7 +192,7 @@ export function Security(p: ScreenProps) {
             </Button>
           </Row>
           {confirmRotate && (
-            <InlineConfirm
+            <Confirm
               id="auth-token-rotate-confirm"
               title="Regenerate the access token?"
               body={
@@ -200,10 +202,11 @@ export function Security(p: ScreenProps) {
                 "get the new one on their own (one that's offline, when it's back). This browser " +
                 "stays signed in."
               }
-              confirmLabel={rotating ? "Regenerating…" : "Regenerate"}
+              verb={rotating ? "Regenerating…" : "Regenerate"}
               busy={rotating}
               onConfirm={() => void rotate()}
               onCancel={() => setConfirmRotate(false)}
+              destructive
             />
           )}
         </div>

@@ -380,3 +380,50 @@ describe("a person's own 0.24 keys keep their actions", () => {
     }
   });
 });
+
+describe("what an update keeps on the page", () => {
+  it("shows the bars 0.24 showed to someone who never chose, and only to them", async () => {
+    const { defaultHiddenBars, setUpdaterBarDefaults } = await import("../components/sidebar/barDefs");
+    const old = ["ingestion", "assistant", "hub"];
+    expect(old.every((k) => defaultHiddenBars().includes(k))).toBe(true);
+    expect(setUpdaterBarDefaults(true)).toBe(true);
+    try {
+      expect(old.some((k) => defaultHiddenBars().includes(k))).toBe(false);
+      expect(defaultHiddenBars()).toContain("prompts");
+    } finally {
+      setUpdaterBarDefaults(false);
+    }
+  });
+
+  it("opens a pane left on Map on Diff while the Code tree is off", async () => {
+    const { openableTabs } = await import("../lib/codeTreeSwitch");
+    const saved = { a: "map", b: "shell" };
+    expect(openableTabs(saved, false)).toEqual({ a: "diff", b: "shell" });
+    expect(openableTabs(saved, true)).toBe(saved);
+  });
+
+  it("an old card address typed over Incoming lands on that card", () => {
+    fresh();
+    let pop: () => void = () => {};
+    const loc = { pathname: "/", search: "", hash: "" };
+    const set = (_d: unknown, _u: string, url: string) => {
+      loc.hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
+    };
+    const off = installSurfaceHash({
+      location: loc,
+      history: { pushState: set, replaceState: set, back: () => {} },
+      addEventListener: (_n: string, fn: () => void) => (pop = fn),
+      removeEventListener: () => {},
+    } as unknown as Window);
+    useUi.getState().showSky("");
+    useUi.getState().openDialogFor("intake", "scheduled");
+    expect(loc.hash).toBe("#incoming/scheduled");
+    loc.hash = "#decisions/release-notes";
+    pop();
+    expect(useUi.getState().openDialog).toBeNull();
+    expect(useUi.getState().view).toBe("decisions");
+    expect(useUi.getState().deckStart?.target).toBe("release-notes");
+    expect(loc.hash).toBe("#needs-you/release-notes");
+    off();
+  });
+});

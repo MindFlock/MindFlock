@@ -63,6 +63,21 @@ export const FOLLOWS: Record<string, string[]> = {
  * them. Membership only (see `defaultHiddenBars`). */
 export const DEFAULT_VISIBLE_BARS = ["usage", "memory"];
 
+/** What 0.24 showed someone who never opened Customize. A home used before
+ * 1.0 keeps them (SPEC §5.2, §14.3): nothing of theirs goes away by itself. */
+export const BEFORE_1_0_BARS = ["ingestion", "assistant", "hub"];
+
+/** This MindFlock was used before 1.0 (`config.used_before_1_0`, set by the
+ * sidebar). Module state for the same reason as the calm extras below. */
+let keepsOldBars = false;
+
+/** Set it (see above); returns whether it changed. */
+export function setUpdaterBarDefaults(usedBefore: boolean): boolean {
+  if (keepsOldBars === usedBefore) return false;
+  keepsOldBars = usedBefore;
+  return true;
+}
+
 /** Bars the calm first hour (lib/calm.ts) adds to the default hidden set —
  * set by the sidebar while the screen is calm, [] after. Module state rather
  * than an argument so every reader of the default (the store at boot, a prefs
@@ -107,7 +122,7 @@ export const GAUGE_BARS = ["usage", "memory"];
 /** The default hidden set for a user who never chose: every bar not in the
  * essentials, plus the calm first hour's extras while it lasts. */
 export function defaultHiddenBars(): string[] {
-  const visible = new Set(DEFAULT_VISIBLE_BARS);
+  const visible = new Set([...DEFAULT_VISIBLE_BARS, ...(keepsOldBars ? BEFORE_1_0_BARS : [])]);
   const out = SIDEBAR_BARS.map((b) => b.key).filter((k) => !visible.has(k));
   for (const k of DEFAULT_HIDDEN_EXT_BARS) if (!out.includes(k)) out.push(k);
   for (const k of extDefaults) if (!out.includes(k)) out.push(k);

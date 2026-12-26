@@ -35,7 +35,7 @@
 .fl-box.fl-box-selected,
 .sky-object.is-selected,
 .sky .sky-intake.is-selected > .sky-lane {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(2px / var(--sky-z, 1));
 }
 

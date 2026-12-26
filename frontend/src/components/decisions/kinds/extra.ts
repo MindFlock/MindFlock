@@ -32,12 +32,12 @@
  * (no network): the answers are carried out by ./extraRun. */
 
 import type { Instance, OutboxWaiting } from "../../../api/types";
-import type { DecisionAction, DecisionCard, DecisionExtra, DecisionFamily, DecisionKind, DecisionSteer } from "../../../lib/decisions";
+import type { DecisionAction, DecisionCard, DecisionExtra, DecisionFamily, DecisionKind, DecisionOp, DecisionSteer } from "../../../lib/decisions";
 import type { CardFace, FaceButton, FaceTone } from "../../../lib/cardFace";
 import type { StateTone } from "../../../lib/stateWords";
 import { deviceOfTitle } from "../../../lib/needsYou";
 import type { OneList, ServerCard } from "../../../lib/oneList";
-import { BUTTON_WORDS } from "../../../lib/buttonWords";
+import { BUTTON_WORDS, EXTRA_WORDS } from "../../../lib/buttonWords";
 
 // --- The kinds --------------------------------------------------------------------
 
@@ -98,7 +98,13 @@ export type ExtraOp =
   | { op: "extra"; act: "fix_pr_checks" }
   | { op: "extra"; act: "helper_budget"; id: string; label: string }
   /** An answer of a card the server built (POST /api/decisions/{id}/{answer}). */
-  | { op: "extra"; act: "card"; id: string; answer: string };
+  | { op: "extra"; act: "card"; id: string; answer: string }
+  /** A card to check: an agent checks every claim on a clean copy of the
+   * branch (POST /api/todo/review/{id}/check). The card stays. */
+  | { op: "extra"; act: "agent_check"; id: string }
+  /** A team run paused at its budget: resume it with a new one (POST
+   * /api/runs/{id}/resume {budget_usd}; 0 = resume as it is). */
+  | { op: "extra"; act: "raise_run"; id: string; name: string; usd: number };
 
 /** "2 GB", "1500", "1.5gb", "800 MB" → megabytes (0: not a size). */
 export function allowanceMb(text: string): number {
@@ -437,6 +443,23 @@ export function extraOpButton(x: DecisionExtra): FaceButton | null {
   const b: FaceButton = { label: x.label, effect: x.why || "", key: x.key || "", run: { do: "op", op: x.op } };
   if (x.op.op === "extra" && x.op.act === "helper_budget") b.note = { ask: "How much may " + x.op.label + " hold? (e.g. 800 MB or 2 GB)", send: "Set" };
   return b;
+}
+
+/** Does this op leave its card in the list (an agent check: the card waits
+ * for that agent's verdict, at the back of the deck)? */
+export function keepsCard(op: DecisionOp | null | undefined): boolean {
+  return !!op && op.op === "extra" && op.act === "agent_check";
+}
+
+/** "Have an agent review it" on a card to check (SPEC §6.2's ⋯ extras;
+ * 0.24's "Have an agent check all"). */
+export function agentCheckButton(id: string): FaceButton {
+  return {
+    label: EXTRA_WORDS.agentReview,
+    effect: "An agent checks every claim on a clean copy of the branch; the card stays until it reports",
+    key: "",
+    run: { do: "op", op: { op: "extra", act: "agent_check", id } },
+  };
 }
 
 // --- Show on the canvas -------------------------------------------------------------------

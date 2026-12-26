@@ -77,7 +77,8 @@ import { groupHaltStep, type StopDrop } from "../../lib/stopEditing";
 import { startSavedRoute } from "../../lib/routeStart";
 import { pushUndo, takeUndo, undoAction } from "../../lib/skyUndo";
 import { removalNeedsAsk, undoAt } from "../../lib/skySelect";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { DialogIsland } from "./DialogIsland";
 import { savedWords } from "../../lib/groundedLines";
 import { errMsg } from "../../lib/format";
 import type { FlywayCanvasProps } from "./FlywayCanvas";
@@ -229,11 +230,13 @@ export interface RemoveAsk {
   then?: () => void;
 }
 
-/** The question's words for a `RemoveAsk`. */
-export function removeAskWords(kind: RemoveAsk["kind"], name: string): { title: string; body: string; confirm: string } {
+/** The question's words for a `RemoveAsk` (a ui/Confirm: the title asks
+ * with the name, the verb says what goes). */
+export function removeAskWords(kind: RemoveAsk["kind"], name: string, group = false): { title: string; body: string; confirm: string } {
+  const what = group ? "group" : "stop";
   return kind === "clear"
-    ? { title: "Clear the finished route?", body: "Its record goes.", confirm: "Clear" }
-    : { title: "Remove “" + name + "”?", body: "The route is at it right now: it pauses before what follows. Undo puts it back.", confirm: "Remove" };
+    ? { title: "Clear the finished route?", body: "Its record goes. The session stays.", confirm: "Clear route" }
+    : { title: "Remove the " + what + " “" + name + "”?", body: "The route is at it right now: it pauses before what follows. Undo puts it back.", confirm: "Remove " + what };
 }
 
 /** The saved stop a group's "Save as a route" writes: the plan it came
@@ -632,12 +635,13 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
     setRemoveAsk((a) => (a?.inDialog ? null : a));
   }, [dialogId]);
   const askNode = (a: RemoveAsk): ReactNode => {
-    const words = removeAskWords(a.kind, (a.n.kind === "group" ? a.n.group?.name : a.n.step?.title) || "this stop");
+    const words = removeAskWords(a.kind, (a.n.kind === "group" ? a.n.group?.name : a.n.step?.title) || "this stop", a.n.kind === "group");
     return (
-      <InlineConfirm
+      <Confirm
         title={words.title}
         body={words.body}
-        confirmLabel={words.confirm}
+        verb={words.confirm}
+        destructive
         busy={busy}
         onConfirm={() => {
           setRemoveAsk(null);
@@ -649,12 +653,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
       />
     );
   };
-  const removeAskNode: ReactNode =
-    removeAsk && !removeAsk.inDialog ? (
-      <div className="skl-close-confirm skl-remove-confirm" data-no-drag>
-        {askNode(removeAsk)}
-      </div>
-    ) : null;
+  const removeAskNode: ReactNode = removeAsk && !removeAsk.inDialog ? <DialogIsland>{askNode(removeAsk)}</DialogIsland> : null;
   const dialogAsk: ReactNode = removeAsk?.inDialog ? askNode(removeAsk) : null;
 
   // "+ Join" on a Split: a Join right after it, one click.

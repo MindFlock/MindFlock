@@ -974,6 +974,18 @@ def _gate_full(title: str) -> bool:
     return bool(cap) and len(its) >= cap and all(it.get("title") != title for it in its)
 
 
+#: What a released worker's note says while the launch gate holds its agent.
+WAITS_FOR_MEMORY = "its agent waits for memory to start"
+
+
+def _after_wait(note) -> str:
+    """``note`` without :data:`WAITS_FOR_MEMORY`: its agent is up."""
+    text = str(note or "")
+    if not text.startswith(WAITS_FOR_MEMORY):
+        return text
+    return text[len(WAITS_FOR_MEMORY) :].removeprefix(" — ")
+
+
 def start_on_turn(srv, title: str, inst, parent: str = "") -> str:
     """Start ``title``'s agent for its turn, as an automatic start through
     the launch gate: launched now when the gate says go, else queued there
@@ -1001,7 +1013,7 @@ def start_on_turn(srv, title: str, inst, parent: str = "") -> str:
     except _launch_gate.QueueFull as err:
         raise _NotYet("the launch queue is full (%s)" % err) from err
     if queued is not None:
-        return "its agent waits for memory to start"
+        return WAITS_FOR_MEMORY
     err = start_agent(title, inst)
     if err:
         # The gate noted it as starting: take that back, or it reads as an
@@ -1295,6 +1307,14 @@ def _pass_sync() -> None:
             dead = {
                 t for t in rec.get("workers") or {} if t in view.live and _looks_dead(t)
             }
+        # Agents the gate has started since their note said they wait.
+        up = [
+            t
+            for t, w in (rec.get("workers") or {}).items()
+            if isinstance(w, dict)
+            and str(w.get("note") or "").startswith(WAITS_FOR_MEMORY)
+            and (w.get("state") != "running" or _agent_live(srv, t))
+        ]
         with _order.edit() as d2:
             live = (d2.get("parents") or {}).get(parent)
             if not isinstance(live, dict):
@@ -1323,6 +1343,10 @@ def _pass_sync() -> None:
                 elif _fence_key(lf) == key:
                     lf.update(upd)
                 # else: replaced meanwhile — left unapplied, next pass lands it
+            for t in up:
+                w = _order.worker_rec(live, t)
+                if w is not None and _same_worker(t, w):
+                    w["note"] = _after_wait(w.get("note"))
             for kind, t, detail in acts:
                 w = _order.worker_rec(live, t)
                 if w is None or not _same_worker(t, w):

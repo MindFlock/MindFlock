@@ -16,7 +16,7 @@ import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
 import { useUi } from "../../state/store";
 import { useInstances } from "../../state/queries";
-import { DialogHead, Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { PathField } from "../PathField";
 import { MOVE_MID_TURN, moveToRepoSession } from "../../lib/sessionActions";
 import { windowName } from "../../lib/windowName";
@@ -55,6 +55,8 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
   const [force, setForce] = useState(false);
   const [midTurn, setMidTurn] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Typed into the field: a stray click on the scrim keeps the dialog.
+  const [typed, setTyped] = useState(false);
   const task = inst?.task || "";
 
   useEffect(() => {
@@ -89,82 +91,77 @@ function MoveRepoForm({ title, inst, onClose }: { title: string; inst: Instance 
   };
 
   return (
-    <Modal id="move-repo-dialog" onClose={onClose}>
-      <form
-        id="move-form"
-        className="move-repo-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <DialogHead title={"Move “" + name + "” to a repo"} onClose={onClose} closeId="move-repo-close" />
-        <div className="move-now">
-          <span className="move-now-label">Now in</span>
-          <code className="move-now-path" title={inst?.path || ""}>
-            {inst?.general ? "General (no repo)" : inst?.path || inst?.folder || "(folder unknown)"}
-          </code>
-        </div>
-        <label>
-          Repository
-          <PathField
-            id="move-repo-dest"
-            value={repo}
-            onChange={(v) => {
-              setRepo(v);
-              setMidTurn(false);
-            }}
-            pickerTitle="Pick the repository"
-            placeholder="/path/to/repo"
-            aria-invalid={midTurn}
-          />
-        </label>
-        {repos.length > 0 && (
-          <div className="move-repo-chips" id="move-repo-chips">
-            {repos.map((c) => (
-              <button
-                key={c.path}
-                type="button"
-                className={"nt-chip" + (c.path === repo ? " active" : "")}
-                title={c.path}
-                onClick={() => setRepo(c.path)}
-              >
-                {c.label}
-                {c.why && <span className="move-repo-why"> · {c.why}</span>}
-              </button>
-            ))}
-          </div>
-        )}
-        <p className="move-says" id="move-repo-says">
+    <Dialog
+      size="M"
+      id="move-repo-dialog"
+      panelId="move-form"
+      className="move-repo-form"
+      title={"Move “" + name + "” to a repo"}
+      purpose={
+        <span id="move-repo-says">
           {moveRepoChatLine(inst?.provider || "")}
           {inst?.general ? " Files it saved stay in its General folder for a few days." : ""}
-        </p>
-        <label className="move-force">
-          <input
-            type="checkbox"
-            id="move-repo-force"
-            checked={force}
-            onChange={(e) => {
-              setForce(e.target.checked);
-              setMidTurn(false);
-            }}
-          />
-          Even if it is mid-turn
-        </label>
-        {midTurn && (
-          <p className="move-midturn" role="alert">
-            {MOVE_MID_TURN}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" id="move-repo-cancel" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" id="move-repo-submit" disabled={!!why || busy} title={why || undefined}>
-            {busy ? "Moving…" : "Move"}
-          </button>
+        </span>
+      }
+      onCancel={onClose}
+      cancelId="move-repo-cancel"
+      dirty={force || typed}
+      verb={{ id: "move-repo-submit", label: busy ? "Moving…" : "Move", onRun: () => void submit(), disabled: !!why, busy, title: why || undefined }}
+    >
+      <div className="move-now">
+        <span className="move-now-label">Now in</span>
+        <code className="move-now-path" title={inst?.path || ""}>
+          {inst?.general ? "General (no repo)" : inst?.path || inst?.folder || "(folder unknown)"}
+        </code>
+      </div>
+      <label>
+        Repository
+        <PathField
+          id="move-repo-dest"
+          value={repo}
+          onChange={(v) => {
+            setRepo(v);
+            setTyped(true);
+            setMidTurn(false);
+          }}
+          pickerTitle="Pick the repository"
+          placeholder="/path/to/repo"
+          aria-invalid={midTurn}
+        />
+      </label>
+      {repos.length > 0 && (
+        <div className="move-repo-chips" id="move-repo-chips">
+          {repos.map((c) => (
+            <button
+              key={c.path}
+              type="button"
+              className={"nt-chip" + (c.path === repo ? " active" : "")}
+              title={c.path}
+              onClick={() => setRepo(c.path)}
+            >
+              {c.label}
+              {c.why && <span className="move-repo-why"> · {c.why}</span>}
+            </button>
+          ))}
         </div>
-      </form>
-    </Modal>
+      )}
+      <label className="check move-force">
+        <input
+          type="checkbox"
+          id="move-repo-force"
+          checked={force}
+          onChange={(e) => {
+            setForce(e.target.checked);
+            setMidTurn(false);
+          }}
+        />
+        Even if it is mid-turn
+      </label>
+      {midTurn && (
+        <p className="move-midturn" role="alert">
+          {MOVE_MID_TURN}
+        </p>
+      )}
+    </Dialog>
   );
 }

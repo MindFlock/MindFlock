@@ -15,7 +15,7 @@ const mc = await import("../lib/memoryConfirm");
 const { holdingLine, launchGateDeps, startWaiting, cancelWaiting } = await import("../lib/launchGate");
 const { deriveSessionState, WAITING_FOR_MEMORY_LABEL } = await import("../lib/sessionState");
 const { sweepToast } = await import("../components/sidebar/OfflineBar");
-const { MemoryConfirm } = await import("../components/MemoryConfirm");
+const { MemoryLowDialog: MemoryConfirm } = await import("../components/dialogs/MemoryLowDialog");
 
 const LOW = {
   memory_confirm: true,
@@ -136,7 +136,11 @@ describe("the dialog", () => {
     expect(html).toContain("3.1 GB free");
     expect(html).toContain("Start anyway");
     expect(html).toContain("Put idle agents to sleep first");
-    expect(html).toContain("Cancel");
+    // A ui/Confirm: the title asks with the name, the safe answer says what
+    // it keeps (no start), the go-ahead is the verb.
+    expect(html).toContain("Memory is low. Start s1?");
+    expect(html).toContain("Don&#x27;t start");
+    expect(html).toMatch(/btn-primary ui-dlg-verb[^>]*>Start anyway<kbd/);
     mc.currentMemoryConfirm()!.resolve("sleep");
     await expect(p).resolves.toBe("sleep");
     expect(mc.currentMemoryConfirm()).toBeNull();
@@ -148,14 +152,17 @@ describe("the dialog", () => {
     const html = renderToStaticMarkup(createElement(MemoryConfirm));
     expect(html).toContain("Memory is critically low");
     expect(html).not.toContain("Put idle agents to sleep first");
+    // Red, and Enter never starts it: no Enter on the verb.
+    expect(html).toMatch(/btn-danger ui-dlg-verb"[^>]*>Start anyway<\/button>/);
     mc.currentMemoryConfirm()!.resolve("cancel");
     await expect(p).resolves.toBe("cancel");
   });
 
   it("is the app's own dialog, never window.confirm", () => {
-    const src = code("lib/memoryConfirm.ts") + code("components/MemoryConfirm.tsx");
+    const src = code("lib/memoryConfirm.ts") + code("components/dialogs/MemoryLowDialog.tsx");
     expect(src).not.toMatch(/window\.(confirm|prompt|alert)\(/);
-    expect(code("App.tsx")).toContain("<MemoryConfirm />");
+    expect(code("components/dialogs/MemoryLowDialog.tsx")).toContain("<Confirm");
+    expect(code("App.tsx")).toContain("<MemoryLowDialog />");
   });
 });
 

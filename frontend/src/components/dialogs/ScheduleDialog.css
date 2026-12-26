@@ -241,14 +241,14 @@
 
 .tpl-folder-wrap.tpl-flash {
   border-radius: var(--radius-md);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   animation: tpl-flash 1.6s ease-out 1;
 }
 
 @keyframes tpl-flash {
   0% { outline-color: transparent; }
-  25% { outline-color: var(--accent); }
+  25% { outline-color: var(--ring); }
 }
 
 /* "Use: 📦 repo" — one line of one-click folders under Folder. */
@@ -380,7 +380,7 @@
 }
 
 .tpl-sched-extras > summary.tpl-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }

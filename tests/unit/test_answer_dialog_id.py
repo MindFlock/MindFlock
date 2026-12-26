@@ -887,3 +887,68 @@ def test_the_follow_thread_is_off_under_pytest(env, monkeypatch):
     monkeypatch.setattr(server.threading, "Thread", lambda **kw: started.append(kw))
     server._announce_answered("a", "d1", 1, "user")
     assert started == []
+
+
+# --------------------------------------------------------------------------- #
+# Claude's countdown inside a prompt is not part of what is asked
+# --------------------------------------------------------------------------- #
+_RULE, _DASH = "─" * 80, "╌" * 80
+
+
+def _countdown_screen(note: str, command: str = "rm -rf $S/wt $S/*.patch") -> str:
+    return f"""⏺ Cleaning up.
+
+{_RULE}
+ Bash command
+ Delete my scratch output
+{_DASH}
+ │ {command}
+{_DASH}
+ │ Dangerous rm operation on possibly-empty variable path: $S/*.patch
+{note}
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ tab to amend · esc to cancel
+"""
+
+
+def _note(left: str) -> str:
+    return (
+        f" ⚠ Claude Code will automatically block this request in {left}, to avoid"
+        " holding\n up an unattended session\n"
+    )
+
+
+def _id_of(screen: str) -> str:
+    from backend import providers
+
+    parsed = providers.resolve("claude").parse_dialog(screen)
+    assert parsed and parsed["options"]
+    return dialogs.dialog_id(parsed, screen)
+
+
+def test_a_prompts_countdown_does_not_change_its_id():
+    """Else every Yes was refused as "the prompt changed": a second had gone
+    by between the card and the click."""
+    ids = {_id_of(_countdown_screen(_note(t))) for t in ("1:54", "1:47", "0:09")}
+    assert len(ids) == 1
+    # The note wraps elsewhere in a narrow pane, and may not be there yet.
+    wrapped = (
+        " ⚠ Claude Code will automatically block this request\n in 1:12, to avoid\n"
+        " holding up an unattended session\n"
+    )
+    assert _id_of(_countdown_screen(wrapped)) in ids
+    assert _id_of(_countdown_screen("")) in ids
+    # Another command under the same countdown is another prompt.
+    assert _id_of(_countdown_screen(_note("1:54"), "rm -rf $S/other")) not in ids
+
+
+def test_an_unread_prompts_countdown_does_not_change_its_id():
+    a, b = (_countdown_screen(_note(t)) for t in ("1:54", "0:03"))
+    assert dialogs.dialog_id(None, a) == dialogs.dialog_id(None, b)
+    assert dialogs.dialog_id(None, a) != dialogs.dialog_id(
+        None, _countdown_screen(_note("1:54"), "rm -rf $S/other")
+    )

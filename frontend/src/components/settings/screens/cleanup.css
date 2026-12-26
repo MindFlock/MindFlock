@@ -136,10 +136,6 @@
   overflow-wrap: anywhere;
 }
 
-.cleanup-item .set-confirm {
-  margin-top: 6px;
-}
-
 /* A look inside a folder that can't be checked (UncheckedLook). */
 .cleanup-look {
   margin: 6px 0 2px;

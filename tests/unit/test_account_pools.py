@@ -416,8 +416,9 @@ def test_on_limit_follows_the_old_hidden_option_until_chosen(tmp_path):
     assert ap.pool("claude")["on_limit"] == "switch"  # a new pool
     ph.set_limit_swap_mode("off")
     assert ap.pool("claude")["on_limit"] == "wait"
+    # Never switching by itself: in 0.24 the option did nothing.
     ph.set_limit_swap_mode("auto")
-    assert ap.pool("claude")["on_limit"] == "switch"
+    assert ap.pool("claude")["on_limit"] == "ask"
     ph.set_limit_swap_mode("ask")
     assert ap.pool("claude")["on_limit"] == "ask"
     assert _swap("personal")["on_limit"] == "ask"
@@ -545,9 +546,7 @@ def test_an_updater_with_the_own_login_and_one_account_waits(tmp_path, _home):
     assert p["on_limit"] == "wait" and p["on_limit_default"] is True
 
 
-@pytest.mark.parametrize(
-    "old, new", [("off", "wait"), ("ask", "ask"), ("auto", "switch")]
-)
+@pytest.mark.parametrize("old, new", [("off", "wait"), ("ask", "ask"), ("auto", "ask")])
 def test_the_old_option_still_maps_and_is_a_choice(tmp_path, old, new):
     _updater(tmp_path, "personal", "work")
     ph.set_limit_swap_mode(old)

@@ -38,6 +38,16 @@
                ReferencedContainer = "container:MindFlock.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A10000000000000000000072"
+               BuildableName = "MindFlockUITests.xctest"
+               BlueprintName = "MindFlockUITests"
+               ReferencedContainer = "container:MindFlock.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

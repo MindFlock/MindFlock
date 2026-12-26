@@ -34,8 +34,10 @@ struct FlockSnapshot: Codable, Equatable {
     let rows: [Row]
 
     var needs: [Row] { rows.filter(\.needsYou) }
-    var working: [Row] { rows.filter { $0.group == .working } }
-    var quiet: [Row] { rows.filter { $0.group != .working } }
+    // As the phone home (mobile-flock.js group): a session that needs you is
+    // in the Needs you block only, never under Working or Quiet.
+    var working: [Row] { rows.filter { $0.group == .working && !$0.needsYou } }
+    var quiet: [Row] { rows.filter { $0.group != .working && !$0.needsYou } }
 
     /// Longest a headline is kept.
     static let lineMax = 160

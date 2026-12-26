@@ -488,6 +488,25 @@ def place_made(title: str) -> None:
         pass
 
 
+def place_note(**kw) -> None:
+    """Keep ``kw`` (short strings) on the record of the placement request
+    running in this task: the route a carried start armed here (``flight``,
+    core.placement_apply.receive_carried), so cancelling the request
+    cancels that route too. No request running: nothing. Never raises."""
+    rid = _PLACE_NOW.get()
+    if not rid or not kw:
+        return
+    try:
+        with _PLACE_LOCK:
+            data = _place_load()
+            rec = data.get(rid)
+            if rec is not None and rec.get("state") == "running":
+                rec.update({str(k): str(v)[:200] for k, v in kw.items()})
+                _place_save(data)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _place_finish(request_id: str, status: int, body, now: float) -> None:
     _PLACE_NOW.set("")
     if int(status) >= 500:

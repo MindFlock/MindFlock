@@ -427,6 +427,17 @@ var MindFlockHome = (function () {
   }
   function view() { return H.view; }
 
+  // Quiet: idle, asleep, landed (SPEC §11). A session with a card (it stopped,
+  // or its work waits to be checked) is counted in the block above and gone
+  // through there: it is not quiet.
+  function quietRows(rows, body) {
+    var held = {};
+    ((body && body.cards) || []).forEach(function (c) {
+      if (c && c.session && c.session.title) held["t:" + c.session.title] = true;
+    });
+    return (rows || []).filter(function (r) { return r.group === "quiet" && !held["t:" + r.title]; });
+  }
+
   // ---- paint ---------------------------------------------------------------
   // m (mobile.js): {
   //   loaded: bool       the session list has come
@@ -445,7 +456,7 @@ var MindFlockHome = (function () {
     var rows = m.rows || [];
     var working = rows.filter(function (r) { return r.group === "working"; });
     var waiting = rows.filter(function (r) { return r.group === "waiting"; });
-    var quiet = rows.filter(function (r) { return r.group === "quiet"; });
+    var quiet = quietRows(rows, H.decisions);
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
     paintHead(need, working.length, routes.length, m.incoming);
     var a = away();
@@ -468,7 +479,10 @@ var MindFlockHome = (function () {
     var yl = yourList();
     if (yl) list.appendChild(yl);
     group(list, "Working" /*w:state.working*/, working);
-    group(list, "Waiting to start", waiting);
+    // With them, the starts waiting to hear from another computer whether it
+    // began them (mobile-work.js): each opens to its Start it here.
+    var N0 = work();
+    group(list, "Waiting to start", waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);
     group(list, "Quiet", quiet);
     // T-092: Notices (a session that moved to another computer, sessions that
     // continued on another account), mobile-work.js's group.
@@ -479,7 +493,8 @@ var MindFlockHome = (function () {
   function work() { return typeof window !== "undefined" ? window.MindFlockWork : null; }
   function noticesSig() {
     var N = work();
-    return N && typeof N.noticesSig === "function" ? N.noticesSig() : "";
+    return (N && typeof N.noticesSig === "function" ? N.noticesSig() : "") +
+      (N && typeof N.startsSig === "function" ? N.startsSig() : "");
   }
 
   function paintHead(need, working, routes, incoming) {
@@ -575,12 +590,14 @@ var MindFlockHome = (function () {
     hook("listInto")(box);
   }
 
-  function group(list, head, rows) {
-    if (!rows.length) return;
+  function group(list, head, rows, more) {
+    more = more || [];
+    if (!rows.length && !more.length) return;
     var sec = el("section", "v1-group");
     var h = el("h2", "v1-group-head", head);
     sec.appendChild(h);
     rows.forEach(function (r) { sec.appendChild(row(r)); });
+    more.forEach(function (n) { sec.appendChild(n); });
     list.appendChild(sec);
   }
 
@@ -697,7 +714,7 @@ var MindFlockHome = (function () {
   return {
     mount: mount, paint: paint, refresh: refresh, show: show, view: view, take: take, decisions: decisions,
     redraw: function () { H.sig = ""; if (H.model) paint(H.model, true); },
-    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts,
+    needsYouCount: needsYouCount, needsYouGroups: needsYouGroups, needsYouParts: needsYouParts, quietRows: quietRows,
     away: away, awayCount: awayCount, awayRows: awayRows, openAway: openAway,
     icon: icon, agentLogo: agentLogo, el: el, GLYPHS: GLYPHS,
   };

@@ -17,11 +17,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { formatDue, snoozeChoices } from "../../lib/todoTime";
 import { openTodo } from "../../lib/todoHub";
 import "./todoReminder.css";
-import { Icon } from "../../icons";
 
 interface DueTodo {
   id: string;
@@ -107,82 +106,88 @@ export function TodoReminder() {
   if (!due.length || Date.now() < hiddenUntil) return null;
   const choices = snoozeChoices();
 
+  const later = () => setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
   return (
     // keepFocus: the reminder pops up on its own, maybe mid-sentence to an
     // agent, so it must not take the keys. Escape and its buttons work once
     // the person clicks into it.
-    <Modal
+    <Dialog
+      size="M"
       id="todo-reminder"
-      role="dialog"
-      aria-label="Reminder"
+      panelId="todo-reminder-card"
+      className="todo-reminder"
+      title={due.length === 1 ? "Reminder" : due.length + " reminders"}
+      purpose="Due now. Mark it done, snooze it, or stop reminding."
       keepFocus
-      onClose={() => setHiddenUntil(Date.now() + CLOSE_HIDE_MS)}
+      onCancel={later}
+      cancelLabel="Later"
+      quiet={{
+        label: "Open your list",
+        onClick: () => {
+          later();
+          openTodo();
+        },
+      }}
     >
-      <div className="todo-reminder">
-        <div className="tr-head">
-          <h2>
-            <Icon name="schedule" size={16} /> {due.length === 1 ? "Reminder" : due.length + " reminders"}
-          </h2>
-        </div>
-        <ul className="tr-list">
-          {due.map((t) => (
-            <li key={t.id} className="tr-item">
-              <div className="tr-text">{t.text}</div>
-              <div className="tr-when muted">Due {formatDue(t.due)}</div>
-              <div className="tr-acts">
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act(t.id, "done")}>
-                  Done
+      <ul className="tr-list">
+        {due.map((t) => (
+          <li key={t.id} className="tr-item">
+            <div className="tr-text">{t.text}</div>
+            <div className="tr-when muted">Due {formatDue(t.due)}</div>
+            <div className="tr-acts">
+              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void act(t.id, "done")}>
+                Done
+              </button>
+              {choices.map((c) => (
+                <button
+                  className="btn btn-secondary btn-sm"
+                  key={c.label}
+                  type="button"
+                  disabled={busy}
+                  title={"Remind me again " + (c.label === "Tomorrow 9 AM" ? c.label.toLowerCase() : "in " + c.label)}
+                  onClick={() => void act(t.id, "snooze", { until: c.until })}
+                >
+                  {c.label}
                 </button>
-                {choices.map((c) => (
-                  <button className="btn btn-secondary btn-sm" key={c.label} type="button" disabled={busy} title={"Remind me again " + (c.label === "Tomorrow 9 AM" ? c.label.toLowerCase() : "in " + c.label)} onClick={() => void act(t.id, "snooze", { until: c.until })}>
-                    {c.label}
-                  </button>
-                ))}
-                {picking === t.id ? (
-                  <input
-                    type="datetime-local"
-                    autoFocus
-                    className="tr-pick"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && e.currentTarget.value) void act(t.id, "snooze", { until: e.currentTarget.value });
-                      else if (e.key === "Escape") {
-                        e.stopPropagation();
-                        setPicking(null);
-                      }
-                    }}
-                    onBlur={(e) => {
-                      if (e.currentTarget.value) void act(t.id, "snooze", { until: e.currentTarget.value });
-                      else setPicking(null);
-                    }}
-                  />
-                ) : (
-                  <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => setPicking(t.id)}>
-                    Pick a time…
-                  </button>
-                )}
-                <button type="button" className="btn btn-ghost btn-sm tr-dismiss" disabled={busy} title="Stop reminding me (the todo stays on the list)" onClick={() => void act(t.id, "dismiss")}>
-                  Dismiss
+              ))}
+              {picking === t.id ? (
+                <input
+                  type="datetime-local"
+                  autoFocus
+                  className="tr-pick"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && e.currentTarget.value) {
+                      e.preventDefault();
+                      void act(t.id, "snooze", { until: e.currentTarget.value });
+                    } else if (e.key === "Escape") {
+                      // Leaves the picker, not the reminder.
+                      e.preventDefault();
+                      setPicking(null);
+                    }
+                  }}
+                  onBlur={(e) => {
+                    if (e.currentTarget.value) void act(t.id, "snooze", { until: e.currentTarget.value });
+                    else setPicking(null);
+                  }}
+                />
+              ) : (
+                <button className="btn btn-secondary btn-sm" type="button" disabled={busy} onClick={() => setPicking(t.id)}>
+                  Pick a time…
                 </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-        <div className="tr-foot">
-          <button
-            type="button"
-            className="btn btn-ghost tr-open"
-            onClick={() => {
-              setHiddenUntil(Date.now() + CLOSE_HIDE_MS);
-              openTodo();
-            }}
-          >
-            Open your list
-          </button>
-          <button className="btn btn-secondary" type="button" onClick={() => setHiddenUntil(Date.now() + CLOSE_HIDE_MS)}>
-            Later
-          </button>
-        </div>
-      </div>
-    </Modal>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm tr-dismiss"
+                disabled={busy}
+                title="Stop reminding me (the todo stays on the list)"
+                onClick={() => void act(t.id, "dismiss")}
+              >
+                Dismiss
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   );
 }

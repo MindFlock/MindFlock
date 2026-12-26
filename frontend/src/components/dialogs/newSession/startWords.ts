@@ -182,24 +182,62 @@ export function sendInsteadText(title: string, text: string): string {
   return `@${title} ${text.replace(/^\s+/, "")}`;
 }
 
+/** The `@name`s at the front of a box, in order, each once: "@api-auth
+ * @worker-ui use it" names two (T-176). */
+export function frontNames(text: string): string[] {
+  const run = /^\s*((?:@[^\s,]+[\s,]*)+)/.exec(text);
+  if (!run) return [];
+  const out: string[] = [];
+  for (const m of run[1].matchAll(/@([^\s,]+)/g)) if (!out.includes(m[1])) out.push(m[1]);
+  return out;
+}
+
 /** The running session a box that starts with `@name` goes to: the work
- * box's own answer when it says the person named it. null = a new session. */
+ * box's own answer when it says the person named it. null = a new session,
+ * or several names (`addressedAll`). */
 export function addressed(match: BoxMatch | null | undefined, text: string, liveTitles: readonly string[]): string | null {
-  const m = /^\s*@([^\s,]+)/.exec(text);
-  if (!m) return null;
+  const names = frontNames(text);
+  if (names.length !== 1) return null;
   if (match && match.how === "name" && match.title) return match.title;
-  return liveTitles.includes(m[1]) ? m[1] : null;
+  return liveTitles.includes(names[0]) ? names[0] : null;
+}
+
+/** Every running session the box is addressed to: one name (`addressed`),
+ * or each of several names at the front when every one of them matches a
+ * session. [] = a new session, or a name that matches none. */
+export function addressedAll(match: BoxMatch | null | undefined, text: string, liveTitles: readonly string[]): string[] {
+  const names = frontNames(text);
+  if (names.length <= 1) {
+    const one = addressed(match, text, liveTitles);
+    return one ? [one] : [];
+  }
+  return names.every((n) => liveTitles.includes(n)) ? names : [];
 }
 
 /** A name at the front that matches no session: said under the box, and
- * nothing is sent until it does. */
+ * nothing is sent — to any of them — until every name does. */
 export function unknownName(text: string, liveTitles: readonly string[]): string {
-  const m = /^\s*@([^\s,]+)/.exec(text);
-  if (!m || liveTitles.includes(m[1])) return "";
-  return `No session is called @${m[1]}. Nothing will be sent until the name matches.`;
+  const names = frontNames(text);
+  const bad = names.find((n) => !liveTitles.includes(n));
+  if (!bad) return "";
+  return `No session is called @${bad}. Nothing will be sent until ${names.length > 1 ? "every name matches" : "the name matches"}.`;
 }
 
-/** The words after the name, which is what the session gets. */
+/** The words after the names, which is what each session gets. */
 export function addressedBody(text: string): string {
-  return text.replace(/^\s*@[^\s,]+[\s,]*/, "").trim();
+  return text.replace(/^\s*(?:@[^\s,]+[\s,]*)+/, "").trim();
+}
+
+/** "a and b", "a, b and c": who the box goes to, by name. */
+export function namesAnd(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] || "";
+  return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+
+/** The toast after a send to several sessions: "2 of 2 sessions got it",
+ * and who did not, with why. */
+export function sentToWords(got: readonly string[], failed: readonly { title: string; error: string }[]): string {
+  const n = got.length + failed.length;
+  const head = `${got.length} of ${n} sessions got it`;
+  return failed.length ? head + ". " + failed.map((f) => `${f.title} didn't: ${f.error}`).join("; ") : head;
 }

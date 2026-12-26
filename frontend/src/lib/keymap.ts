@@ -219,7 +219,7 @@ export function terminalFocused(): boolean {
  *
  * Visible = present, no `hidden` attribute, no `.hidden` class on it or an
  * ancestor, and not `display:none` where computed style is available. */
-export const OVERLAY_SELECTOR = '[role="dialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
+export const OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], .modal, .dialog, .palette, [data-modal], .mf-menu';
 const POPOVER_IDS = ["break-screen", "prompts-menu", "notif-pop", "help-menu", "more-menu"];
 
 function elementVisible(el: Element): boolean {
@@ -721,6 +721,18 @@ export const KEYMAP: KeymapEntry[] = [
     run: () => toggleView(),
   },
   {
+    // The Canvas and back (parity K9; SPEC §12.2(b)): 0.24's Ctrl+Y went
+    // straight from the panes to every route on one map. Ctrl+Y keeps the
+    // loop, so this has NO default key (key "": the dispatcher never matches
+    // it, and nothing clashes); Settings › Keyboard gives it one. Guarded
+    // like Ctrl+Y.
+    key: "",
+    id: "canvas",
+    help: ["Navigation", "", "Canvas — every route on one map (Routes › Canvas); again to go back to Terminals"],
+    when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+    run: () => setView(useUi.getState().view === "sky" ? "grid" : "sky"),
+  },
+  {
     // Routes (components/routes/RoutesPage): the lower bar's middle tab of
     // the loop, on the tab it was last on. Alt like Alt+I / J (SPEC §14.2);
     // guarded like Alt+I — a terminal or text field keeps the key (readline's
@@ -1116,6 +1128,7 @@ export function shortcutLabels(id: string, usable: (label: string) => boolean = 
   for (const b of KEYMAP) {
     if (b.id !== id && b.aliasOf !== id) continue;
     for (const c of effBindings(b)) {
+      if (!c.key) continue; // no key (yet): nothing to advertise
       const l = comboLabel(c);
       if (usable(l) && !out.includes(l)) out.push(l);
     }
@@ -1180,7 +1193,8 @@ export function sameCombo(a: Combo, b: Combo): boolean {
  * browser-safe aliases — used to seed "+ add" so adding an extra combo
  * keeps the defaults working instead of silently replacing them. */
 export function defaultCombosFor(id: string): Combo[] {
-  return KEYMAP.filter((x) => x.id === id || x.aliasOf === id).map((x) => ({
+  // An action with no default key (key "") seeds nothing.
+  return KEYMAP.filter((x) => (x.id === id || x.aliasOf === id) && x.key !== "").map((x) => ({
     key: x.key,
     mod: x.mod,
     shift: x.shift,

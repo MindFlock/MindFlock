@@ -16,24 +16,30 @@
  *    folds its settings into "Its settings". The current stop can change
  *    when it failed or the route waits at its halt point (`saveHint`).
  *    Save checks the cheap things first (`clientCheck`) and shows a refusal
- *    (`SaveResult`) under the field it names — never a card; Esc, the
- *    backdrop and Cancel ask before dropping changed settings; a stop the
- *    route reached mid-edit keeps the draft on screen (`SAVE_LOST`).
+ *    (`SaveResult`) under the field it names — never a card; Esc, the × and
+ *    Cancel ask before dropping changed settings (a ui/Confirm), and a press
+ *    outside keeps them (`dirty`); a stop the route reached mid-edit keeps
+ *    the draft on screen (`SAVE_LOST`).
  *  - A GROUP (a stop with sub-steps): its name (renamed with Save), its
  *    sub-steps — the kind's icon, the title, the state, ✎ opens that
  *    sub-step's own dialog, 🗑 removes it — and Ungroup, Save as a route,
  *    Remove (the whole group).
  *
- * Esc and a press on the backdrop close it (Modal). No window.confirm /
- * prompt / alert anywhere: the desktop app has none. */
+ * One ui/Dialog (M): the title names the stop, a line says what it does
+ * now; the body's foot holds what else it can do (Remove, Duplicate, a
+ * remedy); the footer Cancel and Save (Enter), nothing when it is read-only
+ * (the × closes). Esc and a press on the scrim close it. A `DialogIsland`
+ * keeps its presses and keys out of the Overview it was opened from. No
+ * window.confirm / prompt / alert anywhere: the desktop app has none. */
 
 import { useState, type ReactNode } from "react";
 import { isSaveResult } from "../../lib/flightsApi";
 import { LOOP_AGENT, loopsToAgent, type DiagramNode } from "../../lib/flightDiagram";
 import type { SessionVerify } from "../../api/types";
 import type { FlightStep, StepKindDef } from "../../lib/flights";
-import { InlineConfirm } from "../InlineConfirm";
-import { Modal } from "../Modal";
+import { Confirm } from "../ui/Confirm";
+import { Dialog, type DialogVerb } from "../ui/Dialog";
+import { DialogIsland } from "./DialogIsland";
 import { StopIcon } from "./Bird";
 import { FlField, PromptBox, TextField, Toggle } from "./controls";
 import { StopForm, formFieldNames, kindName } from "./StopParts";
@@ -169,13 +175,42 @@ export function StopDialog(p: StopDialogProps) {
   return p.node.kind === "group" ? <GroupDialog {...p} /> : <StepDialog {...p} />;
 }
 
-function Shell({ p, title, children, onClose, onEscape }: { p: StopDialogProps; title: string; children: ReactNode; onClose?(): void; onEscape?(e: KeyboardEvent): boolean | void }) {
+function Shell({
+  p,
+  title,
+  purpose,
+  children,
+  onClose,
+  onEscape,
+  dirty,
+  verb,
+}: {
+  p: StopDialogProps;
+  title: string;
+  purpose: string;
+  children: ReactNode;
+  onClose?(): void;
+  onEscape?(): boolean | void;
+  dirty?: boolean;
+  verb?: DialogVerb;
+}) {
   return (
-    <Modal id="stop-dialog" className="stop-dialog-modal" onClose={onClose || p.onClose} onEscape={onEscape} portal={p.portal !== false} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="stop-dialog" onKeyDown={(e) => e.key === "Escape" || e.stopPropagation()}>
+    <DialogIsland>
+      <Dialog
+        size="M"
+        id="stop-dialog"
+        className="stop-dialog"
+        inline={p.portal === false}
+        title={title}
+        purpose={purpose}
+        onCancel={onClose || p.onClose}
+        onEscape={onEscape}
+        dirty={dirty}
+        verb={verb}
+      >
         {children}
-      </div>
-    </Modal>
+      </Dialog>
+    </DialogIsland>
   );
 }
 
@@ -269,7 +304,7 @@ function StepDialog(p: StopDialogProps) {
   };
   const perch = (p.def?.actor || (n.step?.kind === "you" ? "you" : "robot")) === "you";
   const kind = n.step?.kind || n.icon;
-  const title = (editable ? "Edit “" : "“") + (n.step?.title || n.title) + "”";
+  const title = (editable ? "Edit the stop “" : "The stop “") + (n.step?.title || n.title) + "”";
   const state = STOP_STATE_WORD[n.state];
   const acts = remedies(p);
   // Halted, waiting on you, paused: why and what to do lead; the settings fold.
@@ -312,6 +347,15 @@ function StepDialog(p: StopDialogProps) {
     else go();
   };
   const close = () => (dirty ? setAsking(true) : p.onClose());
+  // Save (the verb; Enter in a field): with nothing changed it keeps the
+  // stop as it is — a stop just added opens here with its defaults, and
+  // those are a fine answer.
+  const submit = () => {
+    if (!editable || p.busy) return;
+    if (check) setRefused(check);
+    else if (dirty) void save();
+    else p.onClose();
+  };
   const remedyButtons = acts.map((a) =>
     a.primary ? (
       <button key={a.key} type="button" className="btn-primary" data-remedy={a.key} disabled={p.busy} title={a.title} onClick={() => run(a.key)}>
@@ -385,114 +429,94 @@ function StepDialog(p: StopDialogProps) {
     </>
   );
   return (
-    <Shell p={p} title={title} onClose={close} onEscape={() => (asking ? (setAsking(false), true) : false)}>
-      <form
-        className="stop-dialog-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          // Save with nothing changed keeps the stop as it is: a stop just
-          // added opens here with its defaults, and those are a fine answer.
-          if (!editable || p.busy) return;
-          if (check) setRefused(check);
-          else if (dirty) void save();
-          else p.onClose();
-        }}
-      >
-        <h2>{editable ? "Edit stop" : "Stop"}</h2>
-        <div className={"stop-dialog-kind" + (perch ? " stop-dialog-perch" : "")}>
-          <span className="fl-box-icon">
-            <StopIcon kind={perch ? "perch" : kind} />
-          </span>
-          <span className="stop-dialog-kind-words">
-            <strong>{kindName(p.def, kind)}</strong>
-            {p.def?.summary && <span className="muted">{p.def.summary}</span>}
-          </span>
-        </div>
-        {(!editable || parked) && (state || p.note) && (
-          <p className="stop-dialog-state" role="status">
-            {state && <strong className={"stop-dialog-chip fl-st-" + n.state}>{state}</strong>}
-            {p.note && <span>{p.note}</span>}
-          </p>
-        )}
-        {!!p.repeats?.length && (
-          <div className="stop-dialog-repeats">
-            <span className="muted">Why it ran again</span>
-            <ul className="stop-dialog-asks">
-              {p.repeats.map((t, i) => (
-                <li key={i}>{t}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {parked && !!p.asks?.length && (
+    <Shell
+      p={p}
+      title={title}
+      onClose={close}
+      onEscape={() => (asking ? (setAsking(false), true) : false)}
+      purpose={editable ? "Change what this stop does, then Save." : "Its settings can't change now."}
+      dirty={dirty}
+      verb={editable ? { label: "Save", onRun: submit, busy: p.busy, title: dirty ? "Save the changes" : "Keep it as it is" } : undefined}
+    >
+      <div className={"stop-dialog-kind" + (perch ? " stop-dialog-perch" : "")}>
+        <span className="fl-box-icon">
+          <StopIcon kind={perch ? "perch" : kind} />
+        </span>
+        <span className="stop-dialog-kind-words">
+          <strong>{kindName(p.def, kind)}</strong>
+          {p.def?.summary && <span className="muted">{p.def.summary}</span>}
+        </span>
+      </div>
+      {(!editable || parked) && (state || p.note) && (
+        <p className="stop-dialog-state" role="status">
+          {state && <strong className={"stop-dialog-chip fl-st-" + n.state}>{state}</strong>}
+          {p.note && <span>{p.note}</span>}
+        </p>
+      )}
+      {!!p.repeats?.length && (
+        <div className="stop-dialog-repeats">
+          <span className="muted">Why it ran again</span>
           <ul className="stop-dialog-asks">
-            {p.asks.map((t, i) => (
+            {p.repeats.map((t, i) => (
               <li key={i}>{t}</li>
             ))}
           </ul>
-        )}
-        {parked && p.askBody}
-        {parked && <div className="stop-dialog-remedies fl-chiprow">{remedyButtons}</div>}
-        {lost && (
-          <p className="fl-note stop-dialog-lost" role="alert">
-            {SAVE_LOST}
-          </p>
-        )}
-        {problem && !inForm && <Problem problem={problem} def={p.def} />}
-        {parked ? (
-          <details className="stop-dialog-settings" open={dirty || !!refused || inForm || lost || undefined}>
-            <summary>Its settings</summary>
-            {editable && p.saveHint && <p className="fl-note muted stop-dialog-save-hint">{p.saveHint}</p>}
-            {settings}
-          </details>
-        ) : (
-          <>
-            {editable && p.saveHint && <p className="fl-note muted stop-dialog-save-hint">{p.saveHint}</p>}
-            {settings}
-          </>
-        )}
-        {p.extra}
-        {asking && (
-          <InlineConfirm
-            title="Discard your changes?"
-            body="What you changed in this stop is not saved."
-            confirmLabel="Discard"
-            cancelLabel="Keep editing"
-            onConfirm={p.onClose}
-            onCancel={() => setAsking(false)}
-          />
-        )}
-        {p.confirm}
-        <div className="modal-actions stop-dialog-actions">
-          <span className="stop-dialog-side">
-            {p.onRemove && (
-              <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
-                Remove
-              </button>
-            )}
-            {editable && p.onDuplicate && (
-              <button type="button" className="test-btn" disabled={p.busy} onClick={p.onDuplicate}>
-                Duplicate
-              </button>
-            )}
-          </span>
-          {!parked && remedyButtons}
-          <button type="button" className="test-btn" onClick={close}>
-            {editable ? "Cancel" : "Close"}
-          </button>
-          {editable &&
-            (parked ? (
-              // The remedy up top is the primary here; Save is the second tier.
-              <button type="submit" className="test-btn" disabled={p.busy} title={dirty ? "Save the changes" : "Keep it as it is"}>
-                Save
-              </button>
-            ) : (
-              <button type="submit" className="btn-primary" disabled={p.busy} title={dirty ? "Save the changes" : "Keep it as it is"}>
-                Save
-              </button>
-            ))}
         </div>
-      </form>
+      )}
+      {parked && !!p.asks?.length && (
+        <ul className="stop-dialog-asks">
+          {p.asks.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      )}
+      {parked && p.askBody}
+      {parked && <div className="stop-dialog-remedies fl-chiprow">{remedyButtons}</div>}
+      {lost && (
+        <p className="fl-note stop-dialog-lost" role="alert">
+          {SAVE_LOST}
+        </p>
+      )}
+      {problem && !inForm && <Problem problem={problem} def={p.def} />}
+      {parked ? (
+        <details className="stop-dialog-settings" open={dirty || !!refused || inForm || lost || undefined}>
+          <summary>Its settings</summary>
+          {editable && p.saveHint && <p className="fl-note muted stop-dialog-save-hint">{p.saveHint}</p>}
+          {settings}
+        </details>
+      ) : (
+        <>
+          {editable && p.saveHint && <p className="fl-note muted stop-dialog-save-hint">{p.saveHint}</p>}
+          {settings}
+        </>
+      )}
+      {p.extra}
+      {asking && (
+        <Confirm
+          title={"Discard your changes to “" + (n.step?.title || n.title) + "”?"}
+          body="What you changed in this stop is not saved."
+          verb="Discard changes"
+          destructive
+          onConfirm={p.onClose}
+          onCancel={() => setAsking(false)}
+        />
+      )}
+      {p.confirm}
+      {(p.onRemove || (editable && p.onDuplicate) || (!parked && acts.length > 0)) && (
+        <div className="stop-dialog-actions">
+          {p.onRemove && (
+            <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
+              Remove
+            </button>
+          )}
+          {editable && p.onDuplicate && (
+            <button type="button" className="test-btn" disabled={p.busy} onClick={p.onDuplicate}>
+              Duplicate
+            </button>
+          )}
+          {!parked && remedyButtons}
+        </div>
+      )}
     </Shell>
   );
 }
@@ -503,88 +527,77 @@ function GroupDialog(p: StopDialogProps) {
   const [name, setName] = useState(g?.name || n.title);
   const next = name.trim();
   const renamed = !!next && next !== (g?.name || n.title);
-  const title = "“" + n.title + "”";
+  const title = (p.onRename ? "Edit the group “" : "The group “") + n.title + "”";
   return (
-    <Shell p={p} title={title}>
-      <form
-        className="stop-dialog-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (p.onRename && renamed && !p.busy) void p.onRename(next);
-        }}
-      >
-        <h2>{p.onRename ? "Edit group" : "Group"}</h2>
-        <div className="stop-dialog-kind">
-          <span className="fl-box-icon">
-            <StopIcon kind="group" />
-          </span>
-          <span className="stop-dialog-kind-words">
-            <strong>A group of {g?.total || 0} stops</strong>
-            <span className="muted">the chain runs them one by one{g?.current ? " — " + g.done + " of " + g.total + " done" : ""}</span>
-          </span>
-        </div>
-        {p.note && (
-          <p className="stop-dialog-state" role="status">
-            <span>{p.note}</span>
-          </p>
-        )}
-        <FlField label="Name" wide={false}>
-          <TextField label="Group name" value={name} onChange={(t) => p.onRename && setName(t)} />
-        </FlField>
-        <ol className="stop-dialog-subs" aria-label={"The stops in " + n.title}>
-          {(g?.nodes || []).map((s) => {
-            const def = s.step ? p.kindOf?.get(s.step.kind) : undefined;
-            const perch = (def?.actor || (s.step?.kind === "you" ? "you" : "robot")) === "you";
-            return (
-              <li key={s.id} className={"stop-dialog-sub fl-st-" + s.state}>
-                <span className="fl-box-icon">
-                  <StopIcon kind={perch ? "perch" : s.icon} size={13} />
-                </span>
-                <span className="stop-dialog-sub-title">{s.title}</span>
-                <span className="stop-dialog-sub-state">{STOP_STATE_WORD[s.state] || ""}</span>
-                {p.onOpenSub && (
-                  <button type="button" className="fl-icon-btn" aria-label={"Edit “" + s.title + "”"} title={s.editable ? "Edit this stop" : "Open this stop (read-only)"} onClick={() => p.onOpenSub!(s)}>
-                    ✎
-                  </button>
-                )}
-                {p.onRemoveSub && (
-                  <button type="button" className="fl-icon-btn stop-dialog-danger" aria-label={"Remove “" + s.title + "”"} title="Remove this stop from the route" disabled={p.busy} onClick={() => p.onRemoveSub!(s)}>
-                    🗑
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-        {p.confirm}
-        <div className="modal-actions stop-dialog-actions">
-          <span className="stop-dialog-side">
-            {p.onRemove && (
-              <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
-                Remove
-              </button>
-            )}
-            {p.onUngroup && (
-              <button type="button" className="test-btn" disabled={p.busy} title="Its stops go back on the route one by one" onClick={p.onUngroup}>
-                Ungroup
-              </button>
-            )}
-            {p.onSaveShelf && (
-              <button type="button" className="test-btn" disabled={p.busy || !next} title="Keep these stops as a saved route under the name above, to drag onto any route" onClick={() => void p.onSaveShelf!(next)}>
-                Save as a route
-              </button>
-            )}
-          </span>
-          <button type="button" className="test-btn" onClick={p.onClose}>
-            {p.onRename ? "Cancel" : "Close"}
-          </button>
-          {p.onRename && (
-            <button type="submit" className="btn-primary" disabled={!renamed || p.busy}>
-              Save
+    <Shell
+      p={p}
+      title={title}
+      purpose={p.onRename ? "Rename it, or change the stops in it." : "The stops in it run one by one."}
+      dirty={renamed}
+      verb={p.onRename ? { label: "Save", onRun: () => void p.onRename!(next), disabled: !renamed, busy: p.busy } : undefined}
+    >
+      <div className="stop-dialog-kind">
+        <span className="fl-box-icon">
+          <StopIcon kind="group" />
+        </span>
+        <span className="stop-dialog-kind-words">
+          <strong>A group of {g?.total || 0} stops</strong>
+          <span className="muted">the chain runs them one by one{g?.current ? " — " + g.done + " of " + g.total + " done" : ""}</span>
+        </span>
+      </div>
+      {p.note && (
+        <p className="stop-dialog-state" role="status">
+          <span>{p.note}</span>
+        </p>
+      )}
+      <FlField label="Name" wide={false}>
+        <TextField label="Group name" value={name} onChange={(t) => p.onRename && setName(t)} />
+      </FlField>
+      <ol className="stop-dialog-subs" aria-label={"The stops in " + n.title}>
+        {(g?.nodes || []).map((s) => {
+          const def = s.step ? p.kindOf?.get(s.step.kind) : undefined;
+          const perch = (def?.actor || (s.step?.kind === "you" ? "you" : "robot")) === "you";
+          return (
+            <li key={s.id} className={"stop-dialog-sub fl-st-" + s.state}>
+              <span className="fl-box-icon">
+                <StopIcon kind={perch ? "perch" : s.icon} size={13} />
+              </span>
+              <span className="stop-dialog-sub-title">{s.title}</span>
+              <span className="stop-dialog-sub-state">{STOP_STATE_WORD[s.state] || ""}</span>
+              {p.onOpenSub && (
+                <button type="button" className="fl-icon-btn" aria-label={"Edit “" + s.title + "”"} title={s.editable ? "Edit this stop" : "Open this stop (read-only)"} onClick={() => p.onOpenSub!(s)}>
+                  ✎
+                </button>
+              )}
+              {p.onRemoveSub && (
+                <button type="button" className="fl-icon-btn stop-dialog-danger" aria-label={"Remove “" + s.title + "”"} title="Remove this stop from the route" disabled={p.busy} onClick={() => p.onRemoveSub!(s)}>
+                  🗑
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {p.confirm}
+      {(p.onRemove || p.onUngroup || p.onSaveShelf) && (
+        <div className="stop-dialog-actions">
+          {p.onRemove && (
+            <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
+              Remove
+            </button>
+          )}
+          {p.onUngroup && (
+            <button type="button" className="test-btn" disabled={p.busy} title="Its stops go back on the route one by one" onClick={p.onUngroup}>
+              Ungroup
+            </button>
+          )}
+          {p.onSaveShelf && (
+            <button type="button" className="test-btn" disabled={p.busy || !next} title="Keep these stops as a saved route under the name above, to drag onto any route" onClick={() => void p.onSaveShelf!(next)}>
+              Save as a route
             </button>
           )}
         </div>
-      </form>
+      )}
     </Shell>
   );
 }

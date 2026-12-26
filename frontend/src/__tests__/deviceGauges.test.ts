@@ -10,9 +10,7 @@ import {
   rowsOnDevice,
 } from "../lib/deviceGauges";
 import { machineFromDetail, memoryRowText, type MemoryDetail } from "../components/usage/memoryModel";
-import { memoryRowShown } from "../components/usage/OverallMemory";
 import MEM from "../components/usage/OverallMemory.tsx?raw";
-import USE from "../components/usage/OverallUsage.tsx?raw";
 import LIB from "../lib/deviceGauges.ts?raw";
 
 const row = (o: Partial<Instance> & Record<string, unknown> = {}) => ({ title: "s", status: "ready", ...o }) as Instance;
@@ -72,13 +70,6 @@ describe("another device's memory", () => {
     expect(memoryRowText(m).head).toBe("Memory 16 / 32 GB");
     expect(memoryRowText(m).title).toMatch(/^This machine's memory/);
   });
-
-  it("the low-memory notice opens its own popover while the row reads another device", () => {
-    const el = (dev: string | null) =>
-      ({ offsetParent: {}, getAttribute: (k: string) => (k === "data-device" ? dev : null) }) as unknown as HTMLElement;
-    expect(memoryRowShown(el(null))).toBe(true);
-    expect(memoryRowShown(el("rig"))).toBe(false);
-  });
 });
 
 describe("a device that can't be read", () => {
@@ -88,12 +79,10 @@ describe("a device that can't be read", () => {
     expect(cantReadText("ML-Rig", "usage").title).toMatch(/Claude usage/);
   });
 
-  it("the rows show the failure state before any reading, and pause this machine's polls", () => {
-    expect(MEM).toContain("if (device && failed)");
+  it("another device's numbers pause this machine's polls, and a failure is never this machine's", () => {
     expect(MEM).toContain("useMemoryDetail(detailOn && !dk)");
     expect(MEM).toContain("useMemoryHistory(open && !!detail && !dk)");
-    expect(USE).toContain("useUsage(allRows.length > 0 && !dk)");
-    expect(USE).toContain('cantReadText(device.label, "usage")');
+    expect(MEM).toContain("const failed = !!dk && detailQ.isError;");
   });
 
   it("reads through the relay, one device at a time", () => {

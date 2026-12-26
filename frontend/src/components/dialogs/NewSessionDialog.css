@@ -423,7 +423,7 @@
 }
 
 :is(#new-form, .tpl-editor) label.check input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -498,7 +498,7 @@
 }
 
 :is(#new-form, .tpl-editor) label.check input[type="radio"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -668,7 +668,7 @@
 }
 
 .nf-folders .nt-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -914,7 +914,7 @@
 }
 
 .rb-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   /* Inset: the rows sit flush against #rb-list's scroll edge, and an outward
      ring gets clipped by the overflow. */
   outline-offset: -2px;
@@ -2293,7 +2293,7 @@
 }
 
 .nf-where .nf-where-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

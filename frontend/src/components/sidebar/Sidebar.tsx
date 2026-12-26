@@ -7,6 +7,7 @@
  * (Help is the upper bar's ?, components/help/HelpMenu). */
 
 import { MemoryWaitBar } from "./MemoryWaitBar";
+import { UnsettledRows } from "./UnsettledStarts";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
@@ -95,12 +96,12 @@ import { isQuiet } from "../../lib/quietSession";
 import { Hint } from "../onboarding/Hint";
 import { sidebarDeviceNote } from "../../lib/fleet";
 import { SetupChip } from "../setup/SetupChip";
-import { MODAL_OPEN_EVENT } from "../Modal";
+import { MODAL_OPEN_EVENT } from "../ui/Dialog";
 import { showSetupCard, showSetupChip } from "../setup/setupModel";
 import { useSetup } from "../setup/useSetup";
 import { useCalm } from "../../lib/useCalm";
 import { CALM_HIDDEN_BARS, calmHidesBar } from "../../lib/calm";
-import { setCalmBarDefaults, setExtBarDefaults } from "./barDefs";
+import { setCalmBarDefaults, setExtBarDefaults, setUpdaterBarDefaults } from "./barDefs";
 import { useRailFollow, type RailFold } from "./railFollow";
 
 interface Props {
@@ -272,9 +273,11 @@ export function Sidebar({ onOpenChat }: Props) {
     setCalmBarDefaults(calm ? [...CALM_HIDDEN_BARS, ...extKeys] : []);
     // Extension bars start off for a new install too (barDefs).
     setExtBarDefaults(extKeys);
+    // Someone who used 0.x keeps the bars it showed.
+    setUpdaterBarDefaults(!!config?.used_before_1_0);
     useUi.getState().applyDefaultBars();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [calm, extSig, ui.barsExplicit]);
+  }, [calm, extSig, ui.barsExplicit, config?.used_before_1_0]);
 
   // Sessions the rail is FOR: the user's work. A verify run is a real session
   // (it needs a worktree and an agent that can run commands) but it is not work
@@ -974,6 +977,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     label={deviceTitle(devices?.self?.host || "", true)}
                     count={localRows.length}
                     needs={localNeeds}
+                    needsScope=""
                     collapsed={local.collapsed}
                     title={"This computer" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
@@ -984,6 +988,9 @@ export function Sidebar({ onOpenChat }: Props) {
                 {renderRail(local.pinned)}
                 {!local.collapsed && renderLocal()}
                 {quietLine(local)}
+                {/* Starts sent to another computer that never said whether it
+                    started them: here, where Start it here would put them. */}
+                {!local.collapsed && <UnsettledRows />}
                 {grouped &&
                   remoteDevs.map((dev, di) => {
                     const devRows = byDev.get(dev.device) || [];
@@ -1006,6 +1013,7 @@ export function Sidebar({ onOpenChat }: Props) {
                           count={offline ? null : devRows.length}
                           offline={offline}
                           needs={needsCount(devRows.map((i) => i.title), needsSet)}
+                          needsScope={dkey}
                           collapsed={sec.collapsed}
                           title={
                             dev.host +

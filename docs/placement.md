@@ -3,8 +3,40 @@
 You have more than one computer: a laptop you work on, a Mac mini that is
 usually idle, a rig with a GPU. Placement starts each new session on the
 computer that fits it best. It can also move a running session to another
-computer when this one is overloaded. Each pick comes with one sentence saying
+computer when this one runs short. Each pick comes with one sentence saying
 why. You can always override it, and every automatic move can be undone.
+
+## When this computer runs short: the short version
+
+When memory is tight or the CPU is busy, the bottom bar shows **● Memory
+tight** or **● CPU busy**. Click it to see what uses memory and CPU, and what
+MindFlock did about it. MindFlock eases it by itself, gentlest first. The
+steps are in Settings › Your computers › **When this computer runs short**:
+
+1. **New starts wait.** Always on. A waiting session says so and has **Start
+   anyway**.
+2. **Put idle sessions to sleep.** On unless you turn it off. A sleeping
+   session wakes on your next message.
+3. **Move sessions to another computer:** **Automatically**, **Ask me** or
+   **Never**. A session moves only to a computer you said may take sessions.
+   Needs you asks that once for each computer you link ("Can mac-mini take
+   sessions when this computer runs low on memory?"), and **Move them to ›
+   Choose** changes it. **Never moved** lists what never moves by itself,
+   such as sessions you pinned. **Coming back** says whether moved sessions
+   return when this computer has room again.
+4. **Pause new turns.** Always on, and the last step.
+
+**What moved, and why ›** lists every move, each with **Bring back**. After
+MindFlock eases things, the bottom bar says "Eased · 1 moved" for 10
+minutes.
+
+A route that starts by itself (a schedule, a ticket) may start on another
+computer while this one is short, and takes its route with it. A route you
+start yourself stays here
+([A start that carries its route](#a-start-that-carries-its-route)).
+
+The rest of this page is the design, for developers. It says "machine" in
+places where it means a computer.
 
 This page covers:
 
@@ -108,6 +140,7 @@ dynamic parts for 20 s. It reports:
 | `creds` | **names only**: AWS profile headers, `gh` signed in (exit code), docker, gcloud config names, azure, kube | config file headers and CLI presence; never a value |
 | `rules` | this computer's "stays here" repos and hints | `placement.json` |
 | `sessions` | count per repo key | the engine |
+| `starts` | what a start forwarded here may carry: `route` (its route, armed here) and `ticket` (an Incoming ticket's session). An older MindFlock lists none and is never sent one | fixed |
 
 The exchange (`placement_exchange.py`) pulls every connected computer's report
 every 30 s.
@@ -165,8 +198,8 @@ plain and explainable:
 | New dialog | "Runs on" defaults to **Auto** while more than one computer answers. A live line under it gives the pick and why. Create sends `place: "auto"`, and a toast says where it started. |
 | Phone (`/m`) | The same Auto option in its "Runs on". The status line says where and why. |
 | Agents (`spawn_session`) | `device="auto"` asks placement. The task either becomes a child here, or starts on the picked computer in that computer's own checkout, with all of `spawn_session(device=)`'s rules (no fence, no red zones, your own program, the ship lane). A worker with a parent stays with its lead by default, because its branch is merged there. |
-| Automatic starts (Ideas, Scheduled, Incoming) | When this computer has no room for an automatic start (the launch gate would make it wait), the one start path (`session_create._create_gated`) first asks `placement_apply.place_held`. It is offered to another computer only when one is switched on under "Can take sessions" and passes the target rules (memory ok, room, not on battery, an account with room; see "Which computers may receive a move"). Waiting here is never better than such a computer, so it wins even when the score alone would keep it here. The create goes there with its route (`plan`: that computer's driver flies it) and its `from`, and the caller gets that computer's 202 (`title` `<device>::<name>`, `placed: true`, `placement`). Nothing is queued here. The Ideas picker, which would otherwise wait for room, starts the next idea when `room_elsewhere()` names a computer ("Starting the next idea on mac-mini: no room here."). |
-| What stays here | A start aimed at a computer (`place` other than `auto`, a `device`), a person's own start (`from: new`), an agent's (`from: agent`, which uses `spawn_session(device="auto")`), a worker (it has a parent) and anything `task_for` keeps here. A **route's own session** (`from: route`, the flight driver's creates) stays too, because this computer's driver flies it: when it would wait, the decision log says so ("Auto → this device: its route is flown on this computer"). Ticket starts from Incoming arm their route here, so they stay as well. |
+| Automatic starts (Ideas, Scheduled, Incoming, a route's own session) | When this computer has no room for an automatic start (the launch gate would make it wait), the one start path (`session_create._create_gated`) first asks `placement_apply.place_held`. It is offered to another computer only when one is switched on under "Can take sessions" and passes the target rules (memory ok, room, not on battery, an account with room; see "Which computers may receive a move"). Waiting here is never better than such a computer, so it wins even when the score alone would keep it here. The create goes there with its route (`plan`: that computer's driver flies it) and its `from`, and the caller gets that computer's 202 (`title` `<device>::<name>`, `placed: true`, `placement`). Nothing is queued here. The Ideas picker, which would otherwise wait for room, starts the next idea when `room_elsewhere()` names a computer ("Starting the next idea on mac-mini: no room here."). |
+| What stays here | A start aimed at a computer (`place` other than `auto`, a `device`), a person's own start (`from: new`), an agent's (`from: agent`, which uses `spawn_session(device="auto")`), a worker (it has a parent) and anything `task_for` keeps here. A route's own session started by a person (Run, Fly now) or an agent stays too. A route that started by itself (a schedule, a trigger, Incoming) carries its route with its session and may go (see "A start that carries its route" below); a session a running route makes mid-way (a fresh agent stop, a worker) stays, because this computer's driver flies that route. A start that stays says why in the decision log ("Auto → this computer: …"). |
 | Never twice, never lost | A computer that answers with anything but a 2xx started nothing, so the start goes on here (it starts or waits as before). Before the create, the computer's own session list is read, and the name is stepped past one it already uses. A computer that does not answer that first list is not sent the start. Every forwarded create carries a **request id** made here (`place-<hex>`), written to disk here before it is sent (see "One start, never twice" below). A create that gets **no answer** is settled by that id, never by a guess: started there = it runs there (the create is never sent twice); never seen there after every probe **and** a confirmed cancel = it goes on here; anything else (the computer is silent, or still creating it) = the start **waits** as unknown. Each outcome is one decision-log row (`held: true`; a fallback adds `fell_back: true`, a wait `unknown: true`). |
 | fair-share's gate hook | `launch_gate.gate_auto` still asks `placement.where(task)` when an automatic start would queue. Placement takes it only if the task carries its create payload as plain data. No current caller does that, so the hook stays idle. If a forward it scheduled fails, the start goes back through the gate as an automatic start (`create_result(auto="schedule")`), not as a person's create that low memory would refuse. |
 
@@ -290,6 +323,77 @@ A forwarded create (`placement_apply.forward`):
 - falls back to starting HERE on a refusal or any error before it is sent,
   and says so; a create that got no answer is settled by its request id
   (above).
+
+### A start that carries its route
+
+SPEC §13.1 step 1 for a **route's own session** and an **Incoming ticket's
+session** (T-111): when this computer has no room, they start on another
+computer of yours as ideas do. They go through the same `place_held`, with
+the same rules (only a computer switched on to take sessions, with the
+project there, with room; an automatic start only) and the same request id
+and settling as above. What is added is what the start carries:
+
+- `route_start` (`placement_apply.route_block`): the route as plain data:
+  `{v: 1, plan: {id, name, steps}, start_at, subject, by, start_on, seeded,
+  no_prompt, note, auto}`. No credential and no path of this computer.
+- `ticket` (Incoming only): `{source, id, name, url, repo_url, branch,
+  attachments, branch_here, red_zones, follows}`: what the session and the
+  rules need of the ticket. The prompt was built here from the ticket; the
+  tracker's credentials never leave.
+- `plan: "carried:route"` with a route: a MindFlock that knows `plan` but not
+  `route_start` refuses the create (no such route) instead of starting the
+  session without its route. A computer whose report lists no `starts` is
+  not sent one at all ("mac-mini runs an older MindFlock that can't take a
+  start with its route yet").
+
+**On the computer that receives it** (`session_create.create_requested`,
+only for a create placed by one of your linked computers;
+`placement_apply.receive_carried`): the route is checked as a saved route
+is (its stops, the stop it starts at, the route's own pre-checks against
+the translated folder), then armed on the session's name **before** the
+session is made, inside the create's receipt, with the route's id noted on
+the receipt. A refusal (4xx) of the create cancels that route. A route
+without a linked sender is refused (400 `not_placed`). A name with a route
+already waiting is 409 "a session named … already exists", so the sender
+steps past it. The 202 says `route: {plan, flight, carried: true}`.
+
+**Exactly once.** The sending computer arms nothing until it knows where the
+start runs:
+
+| What happens | Where the route flies |
+|---|---|
+| It starts there and answers | there only; `flight_driver.start` answers `{placed: true, id: ""}` |
+| The answer is lost | asked by its request id: started → there only |
+| The other computer restarts after arming, before the session | its receipt answers never seen; the cancel cancels the route it armed (`received_cancel`); started here once, the route armed here (`_run_here`) |
+| The other computer restarts after making the session | its receipt answers started (the session exists): there only |
+| This computer restarts mid-send | the record is on disk (`sending`); `settle_once` asks by its id |
+| The other computer is full (409) | refused: its armed route is cancelled; here, armed here |
+| A late create after the cancel | refused there (cancelled id): nothing armed there |
+| Both sides settle at once, a person presses Start it here | one claim per record (`_take`): once |
+
+**What stays here, always**, with the reason in the decision log and in the
+answer (`place_held_why`):
+
+- a route with a Ticket stop on a ticket ("only this computer signs in to
+  the tracker"), a Call stop with headers ("may hold a secret"), a Listen or
+  Someone stop ("waits … for a call to this computer");
+- a ticket with files attached (downloaded here after the start), a
+  repository with no remote address, its branch already holding work here, a
+  follow-up on a session here, red zones or Plan first set here;
+- everything "What Auto keeps here" names (a branch, account or flags picked
+  here), a person's start, an agent's, a worker.
+
+**An Incoming ticket** (`POST /api/placement/ticket-start`,
+`placement_apply.place_ticket`): the ticket pipeline asks before it waits for
+room. The answer is `{placed: true, title, device, placement}` (it started
+there: the pipeline starts nothing here, records the ticket and does the
+tracker's write-back — moving the ticket, saying who is on it — itself,
+once, from this computer), `{placed: false, unknown: true, waiting}` (start
+nothing now; the next scan asks again) or `{placed: false, reason}` (start it
+here). Asks for one ticket run one at a time; an ask whose start already
+went somewhere gets that answer again (a lost answer never becomes a second
+start). A ticket start settled here is never made by the server: it goes
+back to the pipeline (`returned`), which starts it on its next scan.
 
 ### Per-repo pins and hints
 
@@ -1483,6 +1587,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `GET /api/placement/unsettled` | `{items: [{id, device, label, title, name, task, since, state, sentence, actions, local_title, cancel_owed}]}`: the automatic starts sent to another computer that did not say whether it started them; `sentence` "Waiting to hear from mac-mini whether it started this" (plus that computer's sentence when it can't read its receipts); `actions: ["here"]`. 503 `{error}` naming the file when placement_unsettled.json can't be read |
 | `POST /api/placement/unsettled/{id}/here` | Start it here: starts the waiting start on this computer (as the automatic start it was) and owes its computer a cancel → 202 `{id, title, cancel_owed: true}`; 404 `{code: "unknown"}`, 409 `{code: "settled" \| "busy"}`; this computer only (403 over the link) |
+| `POST /api/placement/ticket-start` | the ticket pipeline's ask (this computer only, 403 over the link): `{title, prompt, repo_url, program, branch, attachments, branch_here, red_zones, plan_id, subject, source, id, name, url}` → `{placed: true, title, device, placement}`, `{placed: false, unknown: true, waiting}` or `{placed: false, reason}`; 503 `{unknown: true, error}` when placement_unsettled.json can't be read. See "A start that carries its route" |
 | `GET /api/placement/requests/{id}` | (receiver) a create another computer placed here, by its `place-` request id → `{request_id, state: "started" \| "in_progress" \| "never_seen" \| "cancelled", title?, queued?}`; 400 for another id, 403 for a computer other than the one that sent it, `{state: "not_known", error}` (the sentence naming the file) when its receipts can't be read. `POST …/{id}/cancel` also takes a waiting start of that id out of the launch-gate queue when its receipt is gone or orphaned |
 | `POST /api/placement/requests/{id}/cancel` | (receiver) cancel it: one never seen (or whose create died with an earlier run of this server and left no session) becomes `cancelled`, and a create with that id is refused from then on (409 `{cancelled: true}`); one that started answers `started`, one being created `in_progress` (nothing is cancelled) |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |

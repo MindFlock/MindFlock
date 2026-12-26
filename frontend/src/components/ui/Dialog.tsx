@@ -15,8 +15,8 @@
  *
  * Keys: Esc = Cancel (the ×, Cancel and Esc all call `onCancel`). Enter runs
  * the verb unless focus is on something Enter already means something for (a
- * button, a link, a multi-line field, a select); Ctrl/⌘+Enter runs it from
- * anywhere. Tab stays inside the dialog, and when it closes focus goes back
+ * button, a link, a multi-line field, a select) or a field spent it itself
+ * (`preventDefault`); Ctrl/⌘+Enter runs it from anywhere. Tab stays inside the dialog, and when it closes focus goes back
  * to whatever had it when it opened (the button that opened it).
  *
  *   <Dialog size="M" title="Rename the session" purpose="The branch keeps its name."
@@ -24,11 +24,29 @@
  *     …fields…
  *   </Dialog>
  *
+ * What every old `.modal` did, kept (T-025 moved them all here):
+ *  - A press on the scrim cancels, never a click that started inside the
+ *    panel (a text selection that overshoots the edge keeps the dialog). With
+ *    `dirty` (something typed) the scrim never cancels: text is not lost to a
+ *    stray click; the ×, Cancel and Esc still do.
+ *  - Esc closes only the dialog on top: the panel answers keys from inside
+ *    itself, and a key an inner control already claimed (an open menu's Esc,
+ *    `defaultPrevented`) is left alone. `onEscape` runs first and returns true
+ *    when it spent the key (closed a picker, left an inline edit).
+ *  - `verb.busy` (saving): the verb is disabled and Enter does nothing, so
+ *    the same thing cannot be sent twice.
+ *  - `keepFocus`: a dialog that opens by itself (a reminder) leaves the keys
+ *    where the person is typing; it answers once they click into it.
+ *  - Opening one fires `MODAL_OPEN_EVENT` (the narrow sidebar drawer closes,
+ *    so a dialog is never drawn under it).
+ *  - `id` names the layer and `panelId` the panel, so the ids the old dialogs
+ *    wore (and the journeys select) carry over.
+ *
  * Mount it to open it, unmount it to close it. The focus and key helpers
  * below (`useModalFocus`, `trapTarget`, `enterRunsVerb`) are shared with
  * ui/Sheet. */
 
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, type HTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../icons";
 import { Button } from "./Button";
@@ -44,6 +62,12 @@ export interface DialogVerb {
   /** Destroys something: drawn red (a destructive Confirm's verb). */
   danger?: boolean;
   disabled?: boolean;
+  /** Saving: drawn disabled and Enter does nothing (never sent twice). */
+  busy?: boolean;
+  /** The button's id (the old dialog's, which tests and journeys use). */
+  id?: string;
+  /** Its tooltip: why it is greyed ("Add the new folder's name"). */
+  title?: string;
   /** A yes Enter must never give for the person (a question whose default
    * is no, Add a computer's): no Enter hint, and Enter doesn't run it. */
   noEnter?: boolean;
@@ -67,8 +91,11 @@ export interface DialogProps {
   verb?: DialogVerb;
   /** Defaults to "Cancel". A Confirm says "Keep it". */
   cancelLabel?: string;
+  cancelId?: string;
   /** A dialog that only tells (What moved): the verb is its one button and
-   * there is nothing to cancel; the × and Esc still call `onCancel`. */
+   * there is nothing to cancel; the × and Esc still call `onCancel`. With no
+   * verb, a footer (a `quiet` link) still shows Cancel ("Later") unless this
+   * is set. */
   noCancel?: boolean;
   quiet?: DialogQuiet;
   /** What takes focus when the dialog opens. Default: the first field in the
@@ -78,7 +105,28 @@ export interface DialogProps {
   className?: string;
   /** Draw in place instead of in a portal on <body> (tests, the ui sheet). */
   inline?: boolean;
+  /** The layer's id (the old `.modal`'s: "rename-dialog"). */
+  id?: string;
+  /** The panel's id (the old card's: "rename-form"). */
+  panelId?: string;
+  /** "alertdialog" for a question that interrupts (Memory is low). */
+  role?: "dialog" | "alertdialog";
+  /** Something is typed: a press on the scrim keeps the dialog. */
+  dirty?: boolean;
+  /** Runs before Esc cancels; return true when the key was spent inside. */
+  onEscape?(): boolean | void;
+  /** Opened by itself: don't take the keys (see the header). */
+  keepFocus?: boolean;
+  /** Must be answered (a guest's name): no ×, and Esc and the scrim do
+   * nothing. Use with `noCancel`. */
+  locked?: boolean;
+  /** Plain attributes for the panel (data-*, aria-label without a title). */
+  panelProps?: HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | undefined>;
 }
+
+/** Fired on window when any dialog opens (the narrow sidebar drawer closes
+ * on it, so a dialog is never drawn under it). */
+export const MODAL_OPEN_EVENT = "mf:modal-open";
 
 /** Labels no dialog button may wear (SPEC §4.7): the × closes, and every
  * verb says what it does. Returns why, or null when the label is fine. */
@@ -132,20 +180,38 @@ export function enterRunsVerb(el: { tagName?: string; type?: string; isContentEd
 /** The open modals, newest last: only the top one keeps focus inside it. */
 const openModals: HTMLElement[] = [];
 
+/** Another modal layer (a dialog, a sheet, a legacy `.modal`) holds `t`:
+ * focus there is that modal's, not a stray to pull back. */
+function inOtherModal(t: EventTarget | null, el: HTMLElement): boolean {
+  const layer = t instanceof Element ? t.closest(".ui-dlg-layer, .ui-sheet-layer, .modal") : null;
+  return !!layer && !layer.contains(el);
+}
+
 /** While mounted: focus `initial` (or the first field, or the panel), keep
- * focus inside the panel, and on unmount hand focus back to what had it. */
-export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: RefObject<HTMLElement | null>) {
+ * focus inside the panel, and on unmount hand focus back to what had it
+ * when the dialog opened, unless the way it closed put focus somewhere on
+ * purpose. `keepFocus`: take nothing (a dialog that opened by itself). */
+export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: RefObject<HTMLElement | null>, keepFocus = false) {
+  // What had focus when the dialog opened: read at the first render, before
+  // a field inside it (autoFocus) can take focus in the commit.
+  const opener = useRef<HTMLElement | null | undefined>(undefined);
+  if (opener.current === undefined) opener.current = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
   useEffect(() => {
     const el = panel.current;
     if (!el || typeof document === "undefined") return;
-    const opener = document.activeElement as HTMLElement | null;
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(MODAL_OPEN_EVENT));
+    // Opened by itself: leave focus (and the keys) where the person is.
+    if (keepFocus) return;
+    const from = opener.current;
     openModals.push(el);
     const first = initial?.current ?? el.querySelector<HTMLElement>(FIELD) ?? el;
-    first.focus({ preventScroll: true });
+    // A field the dialog already focused itself (and selected) keeps it.
+    if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
     // Focus that wanders out (a click on the page behind, a script) comes
     // back to the top modal.
     const onFocusIn = (e: FocusEvent) => {
       if (openModals[openModals.length - 1] !== el) return;
+      if (inOtherModal(e.target, el)) return;
       if (e.target instanceof Node && !el.contains(e.target)) el.focus({ preventScroll: true });
     };
     document.addEventListener("focusin", onFocusIn);
@@ -153,7 +219,9 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
       document.removeEventListener("focusin", onFocusIn);
       const at = openModals.lastIndexOf(el);
       if (at >= 0) openModals.splice(at, 1);
-      if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+      const now = document.activeElement;
+      const orphaned = !now || now === document.body || el.contains(now);
+      if (orphaned && from && from !== document.body && from.isConnected && typeof from.focus === "function") from.focus({ preventScroll: true });
     };
     // Mount-only: the opener is whatever had focus when the modal opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,8 +241,100 @@ export function trapTab(e: KeyboardEvent<HTMLElement>, panel: HTMLElement) {
 /** In place during SSR and when asked; otherwise in a portal on <body>, so no
  * parent's overflow or stacking context can clip the scrim. */
 export function ModalPortal({ inline, children }: { inline?: boolean; children: ReactNode }) {
-  if (inline || typeof document === "undefined") return <>{children}</>;
-  return createPortal(children, document.body);
+  // No real <body> to draw on (a server render, a test's stand-in document):
+  // in place.
+  const body = typeof document === "undefined" ? null : document.body;
+  if (inline || !body || typeof body.nodeType !== "number") return <>{children}</>;
+  return createPortal(children, body);
+}
+
+// ---- The decisions (pure, for the tests) -----------------------------------
+
+/** The verb can run now: there is one, and it is neither greyed nor saving. */
+export function verbLive(verb: DialogVerb | undefined): boolean {
+  return !!verb && !verb.disabled && !verb.busy;
+}
+
+/** Whether a press on the scrim cancels: never while something is typed
+ * (`dirty`) or the dialog must be answered (`locked`). */
+export function scrimCancels(o: { dirty?: boolean; locked?: boolean }): boolean {
+  return !o.dirty && !o.locked;
+}
+
+export interface DialogKey {
+  key: string;
+  defaultPrevented?: boolean;
+  composing?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+  mod?: boolean;
+  target?: { tagName?: string; type?: string; isContentEditable?: boolean } | null;
+}
+
+/** What a key pressed inside the dialog does:
+ *  - "cancel": Esc (onEscape may still spend it; a locked dialog stays);
+ *  - "run": Enter runs the verb;
+ *  - "keep": this dialog takes the key and does nothing with it (Enter
+ *    on a button, a greyed or saving verb, a verb Enter must never give);
+ *  - "pass": not this dialog's key (an inner control claimed it, or it is
+ *    some other key) — it goes on to whoever wants it. */
+export function dialogKeyAction(e: DialogKey, o: { verb?: DialogVerb; locked?: boolean }): "cancel" | "run" | "keep" | "pass" {
+  if (e.key === "Escape") return e.defaultPrevented ? "pass" : "cancel";
+  if (e.key !== "Enter") return "pass";
+  // A field that spent Enter itself (a combobox picking a row) keeps it.
+  if (e.defaultPrevented || e.composing || e.alt || e.shift) return "keep";
+  if (!verbLive(o.verb) || o.verb!.noEnter) return "keep";
+  return e.mod || enterRunsVerb(e.target ?? null) ? "run" : "keep";
+}
+
+/** Ends a press at the dialog's layer (see the layer's comment). */
+const stopPress = (e: SyntheticEvent) => e.stopPropagation();
+
+// ---- The head ---------------------------------------------------------------
+
+/** The dialog's head: the title (a plain sentence), one muted line saying
+ * what it does, and the × (never a "Close" word). ui/Dialog draws it; a
+ * drawer that is no modal (Shared files) draws the same row at its top. */
+export function DialogTitleRow({
+  title,
+  purpose,
+  titleId,
+  purposeId,
+  onClose,
+  closeId,
+  closeLabel = "Close",
+  className,
+}: {
+  title: ReactNode;
+  purpose?: ReactNode;
+  titleId?: string;
+  purposeId?: string;
+  /** The ×. Omitted: no × (a dialog that must be answered). */
+  onClose?: () => void;
+  closeId?: string;
+  /** The ×'s accessible name, when "Close" alone is ambiguous. */
+  closeLabel?: string;
+  className?: string;
+}) {
+  return (
+    <div className={"ui-dlg-head" + (className ? " " + className : "")}>
+      <div className="ui-dlg-titles">
+        <h2 id={titleId} className="ui-dlg-title">
+          {title}
+        </h2>
+        {purpose ? (
+          <p id={purposeId} className="ui-dlg-purpose">
+            {purpose}
+          </p>
+        ) : null}
+      </div>
+      {onClose ? (
+        <button type="button" id={closeId} className="ui-dlg-x" aria-label={closeLabel} title="Close · Esc" onClick={onClose}>
+          <Icon name="x" size={16} />
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 // ---- The frame -------------------------------------------------------------
@@ -187,76 +347,95 @@ export function Dialog({
   onCancel,
   verb,
   cancelLabel = "Cancel",
+  cancelId,
   noCancel,
   quiet,
   initialFocus,
   className,
   inline,
+  id,
+  panelId,
+  role = "dialog",
+  dirty,
+  onEscape,
+  keepFocus,
+  panelProps,
+  locked,
 }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const uid = useId();
   const titleId = uid + "-title";
   const purposeId = uid + "-purpose";
-  useModalFocus(panel, initialFocus);
+  useModalFocus(panel, initialFocus, keepFocus);
   warnLabel(verb?.label);
   warnLabel(cancelLabel);
   warnLabel(quiet?.label);
 
+  const live = verbLive(verb);
   const run = () => {
-    if (verb && !verb.disabled) verb.onRun();
+    if (live) verb!.onRun();
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      onCancel();
-    } else if (e.key === "Enter") {
-      // A dialog opened over this one is drawn in a portal but still sits
-      // inside it in React's tree: stop here so only the top one acts.
-      e.stopPropagation();
-      if (e.nativeEvent.isComposing || e.altKey || e.shiftKey) return;
-      const mod = e.ctrlKey || e.metaKey;
-      if (verb && !verb.disabled && !verb.noEnter && (mod || enterRunsVerb(e.target as HTMLElement))) {
-        e.preventDefault();
-        verb.onRun();
-      }
-    } else if (e.key === "Tab" && panel.current) {
+    if (e.key === "Tab") {
+      if (!panel.current) return;
       e.stopPropagation();
       trapTab(e, panel.current);
+      return;
     }
+    const act = dialogKeyAction(
+      {
+        key: e.key,
+        defaultPrevented: e.defaultPrevented,
+        composing: e.nativeEvent.isComposing,
+        alt: e.altKey,
+        shift: e.shiftKey,
+        mod: e.ctrlKey || e.metaKey,
+        target: e.target as HTMLElement,
+      },
+      { verb, locked }
+    );
+    if (act === "pass") return;
+    // Only this dialog acts on the key: one opened over another is drawn in a
+    // portal but still sits inside it in React's tree.
+    e.stopPropagation();
+    if (act === "keep") return;
+    e.preventDefault();
+    if (act === "run") verb!.onRun();
+    else if (act === "cancel" && onEscape?.() !== true && !locked) onCancel();
   };
 
   const hasFooter = !!verb || !!quiet;
   return (
     <ModalPortal inline={inline}>
-      <div className="ui-dlg-layer">
-        <div className="ui-dlg-scrim" onMouseDown={onCancel} aria-hidden="true" />
+      {/* A portal still bubbles React events up the tree it was rendered
+          in: a press inside the dialog must not reach the row, card or
+          canvas that opened it (a row's select, a drag, a marquee). Presses
+          only — keys keep bubbling as an inline confirm's did, and a
+          pointerup / mouseup ending a drag over the dialog still lands. */}
+      <div
+        className="ui-dlg-layer"
+        id={id}
+        onPointerDown={stopPress}
+        onMouseDown={stopPress}
+        onClick={stopPress}
+        onDoubleClick={stopPress}
+        onContextMenu={stopPress}
+      >
+        <div className="ui-dlg-scrim" onMouseDown={scrimCancels({ dirty, locked }) ? onCancel : undefined} aria-hidden="true" />
         <div
+          {...panelProps}
           ref={panel}
+          id={panelId}
           className={"ui-dlg ui-dlg-" + size.toLowerCase() + (className ? " " + className : "")}
-          role="dialog"
+          role={role}
           aria-modal="true"
           aria-labelledby={titleId}
           aria-describedby={purpose ? purposeId : undefined}
           tabIndex={-1}
           onKeyDown={onKeyDown}
         >
-          <div className="ui-dlg-head">
-            <div className="ui-dlg-titles">
-              <h2 id={titleId} className="ui-dlg-title">
-                {title}
-              </h2>
-              {purpose ? (
-                <p id={purposeId} className="ui-dlg-purpose">
-                  {purpose}
-                </p>
-              ) : null}
-            </div>
-            <button type="button" className="ui-dlg-x" aria-label="Close" title="Close · Esc" onClick={onCancel}>
-              <Icon name="x" size={16} />
-            </button>
-          </div>
+          <DialogTitleRow titleId={titleId} purposeId={purposeId} title={title} purpose={purpose} onClose={locked ? undefined : onCancel} />
           {children != null && children !== false ? <div className="ui-dlg-body">{children}</div> : null}
           {hasFooter ? (
             <div className="ui-dlg-foot">
@@ -266,28 +445,29 @@ export function Dialog({
                 </Button>
               ) : null}
               <span className="ui-dlg-spacer" />
+              {noCancel ? null : (
+                <Button id={cancelId} variant="secondary" className="ui-dlg-cancel" onClick={onCancel}>
+                  {cancelLabel}
+                </Button>
+              )}
               {verb ? (
-                <>
-                  {noCancel ? null : (
-                    <Button variant="secondary" className="ui-dlg-cancel" onClick={onCancel}>
-                      {cancelLabel}
-                    </Button>
+                <Button
+                  id={verb.id}
+                  title={verb.title}
+                  variant={verb.danger ? "danger" : "primary"}
+                  className="ui-dlg-verb"
+                  disabled={verb.disabled || verb.busy}
+                  aria-busy={verb.busy || undefined}
+                  aria-keyshortcuts={verb.noEnter ? undefined : "Enter"}
+                  onClick={run}
+                >
+                  {verb.label}
+                  {verb.noEnter ? null : (
+                    <kbd className="ui-dlg-kbd" aria-hidden="true">
+                      Enter
+                    </kbd>
                   )}
-                  <Button
-                    variant={verb.danger ? "danger" : "primary"}
-                    className="ui-dlg-verb"
-                    disabled={verb.disabled}
-                    aria-keyshortcuts={verb.noEnter ? undefined : "Enter"}
-                    onClick={run}
-                  >
-                    {verb.label}
-                    {verb.noEnter ? null : (
-                      <kbd className="ui-dlg-kbd" aria-hidden="true">
-                        Enter
-                      </kbd>
-                    )}
-                  </Button>
-                </>
+                </Button>
               ) : null}
             </div>
           ) : null}

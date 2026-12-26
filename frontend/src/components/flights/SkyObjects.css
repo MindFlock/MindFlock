@@ -20,12 +20,12 @@
 /* Hover the object's head (the handle it is dragged by): the hover ring.
    Zero weight, so the selection ring (SkySelection.css) wins over it. */
 .sky-object:where(:has(:is(.sky-block-head, .sky-note-head, .sky-lane-head):hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus inside it: the hover ring in the selection's colour. */
 .sky-object:where(:has(:focus-visible)) {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* They glide only under Tidy, as the slots do (Sky.css). */

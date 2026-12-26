@@ -1,14 +1,15 @@
 /**
- * The one dialog frame (pass-1 M10–M12, m2–m5, m13): a title row of title,
- * "?", spacer, primary action, Close (Modal.tsx DialogHead); views as tabs
- * under the title (DialogTabs) for To-do and Intake; To-do's one row for every
- * blocking item, its chip words and its head counts (todo/todoWords.ts).
+ * The one dialog frame (SPEC §4.7, T-025): every dialog is a ui/Dialog, its
+ * head a title, one line and the × (ui/Dialog DialogTitleRow; the old
+ * DialogHead and its "Close" word are gone — dialogsOneFrame.test.ts keeps
+ * them out); views as tabs under the title (ui/DialogTabs) for To-do; To-do's
+ * one row for every blocking item, its chip words and its head counts
+ * (todo/todoWords.ts).
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DialogHead, DialogTabs, tabKeyTarget } from "../components/Modal";
-import { HelpTip } from "../components/InfoTip";
+import { DialogTabs, tabKeyTarget } from "../components/ui/DialogTabs";
 import { isQuestion, rowAsk, rowChip, rowPurpose } from "../components/todo/todoWords";
 import { SURFACE_NOTES } from "../components/settings/screens/Appearance";
 import type { NeedsYouRow } from "../lib/needsYou";
@@ -17,143 +18,79 @@ import { code, css, CSS, SRC } from "./sourceText";
 const row = (kind: NeedsYouRow["kind"], extra: Partial<NeedsYouRow> = {}) =>
   ({ key: extra.title ?? "s", title: "s", kind, rank: 0, ...extra }) as NeedsYouRow;
 
-describe("the dialog title row", () => {
-  it("reads title, ?, spacer, primary action, Close — in that order", () => {
-    const html = renderToStaticMarkup(
-      createElement(DialogHead, {
-        title: "To-do",
-        titleId: "t-title",
-        help: createElement(HelpTip, { id: "t-help", children: "What waits on you." }),
-        actions: createElement("button", { id: "t-act" }, "Pin as pane"),
-        onClose: () => {},
-        closeId: "t-close",
-      })
-    );
-    const order = ['<h2 id="t-title">To-do</h2>', 'id="t-help"', 'class="dlg-head-sp"', 'id="t-act"', 'id="t-close"'].map((s) =>
-      html.indexOf(s)
-    );
-    for (const at of order) expect(at).toBeGreaterThan(-1);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(html).toContain('class="ws-head dlg-head');
-    expect(html).toContain(">Close</button>");
-    // The help is a "?" button, not the ⓘ glyph.
-    expect(html).toContain("infotip-help");
-  });
-
-  it("an embedded dialog (no title, no Close) draws neither", () => {
-    const html = renderToStaticMarkup(createElement(DialogHead, { title: null }));
-    expect(html).not.toContain("<h2");
-    expect(html).not.toContain("Close");
-  });
-
-  it("every dialog of the pass uses it: Shared files (Needs you is a view with its own head, T-034; Settings is a page, T-060; New has ui/Dialog's head, T-051; Incoming is a view, T-053)", () => {
-    for (const f of ["components/hub/HubPanel.tsx"]) expect(code(f), f).toContain("<DialogHead");
+describe("the views that are pages, not dialogs", () => {
+  it("Incoming and Settings draw their own page heads (Needs you is a view with its own head, T-034; Settings is a page, T-060; Incoming is a view, T-053)", () => {
     // Incoming is a view drawn as a page (SPEC §8.4.2): its own title row
     // (IncomingHead), no dialog head, no top edge.
-    expect(code("components/intake/IntakeDialog.tsx")).not.toContain("<DialogHead");
     expect(code("components/intake/IntakeDialog.tsx")).toContain("<IncomingHead");
     expect(code("components/work/IncomingTab.tsx")).not.toContain("top-dialog");
-    // The drawer closes with the word, like the dialogs.
-    expect(code("components/hub/HubPanel.tsx")).toContain('closeId="hub-close"');
-    // Settings is a page now (SPEC §9.1): no dialog head, no top edge.
-    expect(code("components/settings/SettingsPage.tsx")).not.toContain("<DialogHead");
+    // Settings is a page now (SPEC §9.1): no top edge.
     expect(code("components/settings/SettingsPage.tsx")).not.toContain("top-dialog");
   });
 });
 
-// Every file that opens a <Modal>, sorted by what its top row is (pass 2,
-// M9: "the dialogs still have no single frame"). A new dialog fails the
-// first test until it is put in one of these lists — and FRAMED is the
-// default answer.
-/** A title row with Close: DialogHead, nothing hand-made. */
-const FRAMED = [
-  "components/dialogs/MoveToRepoDialog.tsx",
+/** Every ui/Dialog of T-025's move, by file: each draws its head through
+ * ui/Dialog (a title prop), never an <h2> or a head row of its own. */
+const MOVED = [
+  "components/PeerSessionViewer.tsx",
   "components/dialogs/AgentSignIn.tsx",
+  "components/dialogs/AskDialog.tsx",
   "components/dialogs/AssistantAgentDialog.tsx",
+  "components/dialogs/CommitDialog.tsx",
   "components/dialogs/ConnectGitHub.tsx",
+  "components/dialogs/CouldntDoDialog.tsx",
   "components/dialogs/FavoritesDialog.tsx",
+  "components/dialogs/GuestNameDialog.tsx",
   "components/dialogs/InstallTerminal.tsx",
+  "components/dialogs/MakePrDialog.tsx",
+  "components/dialogs/MemoryLowDialog.tsx",
+  "components/dialogs/MoveSessionDialog.tsx",
+  "components/dialogs/MoveToRepoDialog.tsx",
   "components/dialogs/PromptsDialog.tsx",
   "components/dialogs/RecentDialog.tsx",
   "components/dialogs/RedZonesDialog.tsx",
-  "components/dialogs/SetupDialog.tsx",
-  "components/hub/HubPanel.tsx",
-];
-/** A question or a short form: a title, the fields, and its buttons
- * (Cancel among them) at the foot — no head row, no Close. */
-const FORM = [
-  "components/MemoryConfirm.tsx",
-  "components/dialogs/AskDialog.tsx",
-  "components/dialogs/CommitDialog.tsx",
-  "components/dialogs/CouldntDoDialog.tsx",
-  "components/dialogs/GuestNameDialog.tsx",
-  "components/dialogs/MakePrDialog.tsx",
-  "components/dialogs/MoveSessionDialog.tsx",
   "components/dialogs/RenameDialog.tsx",
+  "components/dialogs/SetupDialog.tsx",
   "components/dialogs/TodoReminder.tsx",
-  "components/flights/StopDialog.tsx",
-  "components/settings/screens/peer/GuestLinks.tsx",
-  "components/settings/screens/peer/InviteSessions.tsx",
-  "components/settings/screens/peer/ShareSessions.tsx",
-];
-/** Not a dialog card: a tour, a picture, the palette, a full-size viewer,
- * a page (Settings). */
-const OWN_LOOK = [
-  "components/PeerSessionViewer.tsx",
   "components/feedback/FeedbackDialog.tsx",
   "components/flights/SkyGuide.tsx",
   "components/flights/StopCatalog.tsx",
-  "components/onboarding/HowItWorks.tsx",
-  "components/onboarding/WelcomeTour.tsx",
-  "components/palette/CommandPalette.tsx",
+  "components/flights/StopDialog.tsx",
   "components/omnibox/PastSessionDialog.tsx",
-  "components/settings/SettingsPage.tsx",
+  "components/onboarding/HowItWorks.tsx",
+  "components/settings/screens/peer/GuestLinks.tsx",
+  "components/settings/screens/peer/InviteSessions.tsx",
+  "components/settings/screens/peer/ShareSessions.tsx",
   "components/whatsNew/WhatsNew.tsx",
-  "components/work/IncomingTab.tsx",
+  "extensions/ExtensionDialog.tsx",
 ];
-/** Still its own head, outside pass 2's dialogs worker's files: the
- * integrator moves it to DialogHead. Shrinks, never grows. */
-const NOT_YET = ["extensions/ExtensionDialog.tsx"];
 
-describe("every dialog's head (pass 2, M9)", () => {
-  const modals = Object.keys(SRC)
-    .filter((p) => p !== "components/Modal.tsx" && /<Modal\b/.test(code(p)))
-    .sort();
+describe("every dialog's head (T-025)", () => {
+  it("each moved dialog opens a ui/Dialog (or ui/Confirm) and draws no head of its own", () => {
+    for (const p of MOVED) {
+      const c = code(p);
+      expect(c, p).toMatch(/<(Dialog|UiDialog|Confirm)\b/);
+      expect(c, p).not.toMatch(/<h2[\s>]/);
+      expect(c, p).not.toContain('className="ws-head');
+      expect(c, p).not.toMatch(/<div className="(tpl-head|nf-head|todo-head)/);
+    }
+  });
 
-  it("every file that opens a <Modal> is in exactly one list", () => {
-    const listed = [...FRAMED, ...FORM, ...OWN_LOOK, ...NOT_YET];
-    expect(new Set(listed).size).toBe(listed.length);
-    for (const p of modals) expect(listed, p).toContain(p);
-    // NewSessionDialog draws its head inside a host's <Modal>.
-    for (const p of listed) expect(SRC[p], p).toBeDefined();
+  it("no file hand-draws a .ws-head row", () => {
+    const hand = Object.keys(SRC).filter((p) => p !== "components/Modal.tsx" && /className="ws-head[ "]/.test(code(p)));
+    expect(hand).toEqual([]);
   });
 
   it("New (1.0, T-051) draws ui/Dialog's head: a title, one line, its \"?\", the ×", () => {
     // SPEC §8.4.1: New is a ui/Dialog M. Its head is NewWorkHead (ui/Dialog's
-    // classes) on both pages, never DialogHead's "Close" word nor a hand-made row.
+    // classes) on both pages, never a "Close" word nor a hand-made row.
     const c = code("components/dialogs/NewSessionDialog.tsx");
     expect(c).toContain("<NewWorkHead");
-    expect(c).not.toContain("<DialogHead");
     expect(c).not.toMatch(/<h2[\s>]/);
     const head = code("components/work/NewWorkWindow.tsx");
     expect(head).toContain('className="ui-dlg-head nw-head"');
     expect(head).toContain('className="ui-dlg-x" aria-label="Close"');
     expect(head).not.toMatch(/>\s*Close\s*</);
-  });
-
-  it("a framed dialog draws DialogHead and no head of its own", () => {
-    for (const p of FRAMED) {
-      const c = code(p);
-      expect(c, p).toContain("<DialogHead");
-      expect(c, p).not.toMatch(/<h2[\s>]/);
-      expect(c, p).not.toContain('className="ws-head"');
-      expect(c, p).not.toMatch(/<div className="(tpl-head|nf-head|todo-head)/);
-    }
-  });
-
-  it("no file but NOT_YET hand-draws a .ws-head row", () => {
-    const hand = Object.keys(SRC).filter((p) => p !== "components/Modal.tsx" && /className="ws-head[ "]/.test(code(p)));
-    expect(hand.sort()).toEqual([...NOT_YET].sort());
   });
 
   it("the top-bar dialogs share one top inset, so their titles sit at one height", () => {
@@ -273,7 +210,7 @@ describe("the shared words and count fill (lib/stateWords)", () => {
     expect(code("components/todo/TodoDialog.tsx")).toContain('<span className={"todo-count " + NEED_YOU_COUNT_CLASS}>{list.count}</span>');
     expect(code("lib/waiting.ts")).toContain("count: needsYouCount(");
     expect(code("components/todo/TodoDialog.css")).toContain(".todo-count.mf-count-need-you {");
-    expect(code("components/Modal.tsx")).toContain('t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS');
+    expect(code("components/ui/DialogTabs.tsx")).toContain('t.tone === "attention" ? " " + NEED_YOU_COUNT_CLASS');
   });
 
   it("Answer has no ellipsis: the pop-up answers, it opens no further choice", () => {

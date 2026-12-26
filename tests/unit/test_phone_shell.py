@@ -669,3 +669,23 @@ def test_mobile_js_hands_the_home_plain_rows():
         and 'flockLayoutGo("one")' in js
         and 'flockLayoutGo("v1")' in js
     )
+
+
+@needs_node
+def test_a_session_with_a_card_is_not_quiet():
+    """A session that stopped, or whose work waits to be checked, is counted
+    in "N need you" and gone through there: never listed as Quiet too."""
+    got = node(
+        "globalThis.window = {};\n"
+        f"require('vm').runInThisContext(require('fs').readFileSync({json.dumps(str(HOME))}, 'utf8'));\n"
+        "const H = window.MindFlockHome;\n"
+        "const rows = [['stopped', 'quiet'], ['busy', 'working'], ['idle', 'quiet'], ['mac::x', 'quiet']]\n"
+        "  .map(([title, group]) => ({ title, group }));\n"
+        "const names = (b) => H.quietRows(rows, b).map((r) => r.title);\n"
+        "const card = (title) => ({ session: { title } });\n"
+        "process.stdout.write(JSON.stringify([\n"
+        "  names({ cards: [card('stopped'), card('busy'), { session: null }, card('mac::x')] }),\n"
+        "  names(null),\n"
+        "]));"
+    )
+    assert got == [["idle"], ["stopped", "idle", "mac::x"]]

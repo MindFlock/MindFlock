@@ -6,7 +6,10 @@
  *                     in: /api/notify/ntfy) · Show a card when asked
  *   What sends one    "The bell always lists everything" + the matrix: the
  *                     server's 8 groups (addons/notify.py NOTIFY_GROUPS) ×
- *                     This computer / Phone. A cell is on, off or "2 of 6";
+ *                     This computer / Phone, and iPhone app (the `app`
+ *                     channel) once a phone with the app is paired or the
+ *                     push relay address is set; then one line names the
+ *                     cards no rule covers. A cell is on, off or "2 of 6";
  *                     a channel that is off is greyed with its own Set up….
  *                     Each group opens to its events, each with the same
  *                     two switches and its default. More options: count a
@@ -18,7 +21,9 @@
  * /api/notify/rules/<id>, and a rule a 0.24 settings file saved keeps its
  * effect on both channels (tests/unit/test_notify_groups.py). `enabled` on a
  * rule is This computer's switch, which the addon, the toasts and the tab
- * badge read as before; `phone` is the push's.
+ * badge read as before; `phone` is the ntfy push's, `app` the iPhone app's.
+ * The app's switches stay usable while its notifications are not set up:
+ * a rule turned off everywhere is off for the app too, before it ever sends.
  *
  * The drill-ins (a group, Your phone) open inside this screen with a way
  * back; the page's crumb and the URL stay on Notifications. */
@@ -29,6 +34,8 @@ import { toast } from "../../../lib/toast";
 import { relTime } from "../../../lib/format";
 import { queryClient } from "../../../state/queries";
 import { useNotifyConfig } from "../../../state/runs";
+import { listPhones, type PairedPhone } from "../../../api/phones";
+import { getPushStatus, type PushStatus } from "../../../api/phonePush";
 import { SECRET_MASK } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 import { revealInSettings } from "../../palette/settingsSearch";
@@ -50,6 +57,7 @@ import {
   BELL_LINE,
   CHANNELS,
   MORE_SUMMARY,
+  NO_RULE_LINE,
   NEEDS_INPUT_EXTRA,
   PROSE_QUESTIONS_HINT,
   PROSE_QUESTIONS_LABEL,
@@ -59,13 +67,16 @@ import {
   cellState,
   channelOffWhy,
   groupRules,
+  matrixChannels,
   nextCellValue,
   partialWords,
   ruleChanged,
   ruleCopy,
   ruleDefault,
   ruleOnFor,
+  showAppColumn,
   type Channel,
+  type ChannelCol,
   type RuleGroup,
   type RuleLike,
 } from "./notifyCopy";
@@ -158,6 +169,28 @@ export function Notifications({ gotoScreen }: ScreenProps) {
     };
   }, [notePhone]);
 
+  // The iPhone app's column: shown once a phone with the app is paired or
+  // the relay address is set (notifyCopy showAppColumn); its head greys
+  // while the app's notifications can't go. Either read failing (a guest,
+  // an older server) leaves the column out, as before.
+  const [appPhones, setAppPhones] = useState<PairedPhone[] | null>(null);
+  const [push, setPush] = useState<PushStatus | null>(null);
+  useEffect(() => {
+    let live = true;
+    listPhones()
+      .then((r) => live && setAppPhones(r.phones || []))
+      .catch(() => live && setAppPhones([]));
+    getPushStatus()
+      .then((r) => live && setPush(r))
+      .catch(() => live && setPush(null));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const withApp = showAppColumn(appPhones, push);
+  const channels = matrixChannels(withApp);
+  const appOn = push ? push.on && push.relay_set : null;
+
   useEffect(() => {
     const paint = () => setState(notifState());
     document.addEventListener("mf-notify-state", paint);
@@ -213,8 +246,13 @@ export function Notifications({ gotoScreen }: ScreenProps) {
     else revealInSettings("#notif-browser-row");
   };
 
-  const whyOff = (ch: Channel) => channelOffWhy(ch, state, phoneOn);
-  const setUp = (ch: Channel) => (ch === "phone" ? showPhone() : setUpComputer());
+  const whyOff = (ch: Channel) => channelOffWhy(ch, state, phoneOn, appOn);
+  // The app column's Set up… is Settings › Your phone, where its state is.
+  const setUpApp = () => {
+    gotoScreen("mobile");
+    revealInSettings("#phone-push");
+  };
+  const setUp = (ch: Channel) => (ch === "phone" ? showPhone() : ch === "app" ? setUpApp() : setUpComputer());
 
   if (drill === "phone")
     return (
@@ -229,7 +267,7 @@ export function Notifications({ gotoScreen }: ScreenProps) {
     return (
       <div className="notif-drill" data-drill={drilled.id}>
         <BackTo onBack={back} />
-        <GroupDrill group={drilled} whyOff={whyOff} onSetUp={setUp} gotoScreen={gotoScreen} />
+        <GroupDrill group={drilled} whyOff={whyOff} onSetUp={setUp} gotoScreen={gotoScreen} channels={channels} />
       </div>
     );
 
@@ -290,13 +328,18 @@ export function Notifications({ gotoScreen }: ScreenProps) {
           <Row label="No alerts to choose from" />
         ) : (
           <>
-            <ColumnHead first="Group" whyOff={whyOff} onSetUp={setUp} />
+            <ColumnHead first="Group" whyOff={whyOff} onSetUp={setUp} channels={channels} />
             {groups.map((g) => (
-              <GroupRow key={g.id} group={g} whyOff={whyOff} onOpen={() => open(g.id)} />
+              <GroupRow key={g.id} group={g} whyOff={whyOff} onOpen={() => open(g.id)} channels={channels} />
             ))}
           </>
         )}
       </Card>
+      {withApp && groups?.length ? (
+        <p className="set-hint" id="notif-app-norule">
+          {NO_RULE_LINE}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -310,13 +353,34 @@ function BackTo({ onBack }: { onBack(): void }) {
   );
 }
 
-/** The matrix's head: the first column's word, then This computer and Phone,
- * each with its own Set up… while that channel is off. */
-export function ColumnHead({ first, whyOff, onSetUp }: { first: string; whyOff(ch: Channel): string; onSetUp(ch: Channel): void }) {
+/** Whether a channel's switches can't be pressed: This computer and Phone
+ * while off. The iPhone app's never: its rules can be chosen before its
+ * notifications are set up. */
+function locked(ch: Channel, whyOff: (ch: Channel) => string): boolean {
+  return ch !== "app" && !!whyOff(ch);
+}
+
+/** Three columns, not two: the class that widens the grid. */
+const appCols = (channels: ReadonlyArray<ChannelCol>) => (channels.length > 2 ? " has-app" : "");
+
+/** The matrix's head: the first column's word, then This computer, Phone
+ * and (when shown) iPhone app, each with its own Set up… while that channel
+ * is off. */
+export function ColumnHead({
+  first,
+  whyOff,
+  onSetUp,
+  channels = CHANNELS,
+}: {
+  first: string;
+  whyOff(ch: Channel): string;
+  onSetUp(ch: Channel): void;
+  channels?: ReadonlyArray<ChannelCol>;
+}) {
   return (
-    <div className="notif-mx-head" role="presentation">
+    <div className={"notif-mx-head" + appCols(channels)} role="presentation">
       <span className="notif-mx-first">{first}</span>
-      {CHANNELS.map((c) => {
+      {channels.map((c) => {
         const why = whyOff(c.id);
         return (
           <span key={c.id} className={"notif-mx-col" + (why ? " is-off" : "")} data-channel={c.id} title={why || undefined}>
@@ -334,12 +398,22 @@ export function ColumnHead({ first, whyOff, onSetUp }: { first: string; whyOff(c
 }
 
 /** One matrix row: the group (opens its events) and a switch per channel. */
-export function GroupRow({ group, whyOff, onOpen }: { group: RuleGroup<RuleLike>; whyOff(ch: Channel): string; onOpen(): void }) {
+export function GroupRow({
+  group,
+  whyOff,
+  onOpen,
+  channels = CHANNELS,
+}: {
+  group: RuleGroup<RuleLike>;
+  whyOff(ch: Channel): string;
+  onOpen(): void;
+  channels?: ReadonlyArray<ChannelCol>;
+}) {
   const [busy, setBusy] = useState<Channel | "">("");
   return (
     <Row
       id={"notifications.group." + group.id}
-      className="notif-mx-row"
+      className={"notif-mx-row" + appCols(channels)}
       label={
         <button type="button" className="notif-mx-open" data-group={group.id} onClick={onOpen}>
           {group.title}
@@ -349,14 +423,14 @@ export function GroupRow({ group, whyOff, onOpen }: { group: RuleGroup<RuleLike>
       }
       help={group.help}
     >
-      {CHANNELS.map((c) => {
+      {channels.map((c) => {
         const cell = cellState(group.rules, c.id);
         return (
           <span key={c.id} className="notif-mx-cell" data-channel={c.id} data-state={cell.state}>
             <Switch
               checked={cell.state === "on"}
               className={cell.state === "partial" ? "notif-mixed" : undefined}
-              disabled={!!whyOff(c.id) || busy === c.id}
+              disabled={locked(c.id, whyOff) || busy === c.id}
               label={cellLabel(group.title, c.id, cell)}
               onChange={async () => {
                 const want = nextCellValue(cell);
@@ -385,11 +459,13 @@ export function GroupDrill({
   whyOff,
   onSetUp,
   gotoScreen,
+  channels = CHANNELS,
 }: {
   group: RuleGroup<RuleLike>;
   whyOff(ch: Channel): string;
   onSetUp(ch: Channel): void;
   gotoScreen: ScreenProps["gotoScreen"];
+  channels?: ReadonlyArray<ChannelCol>;
 }) {
   return (
     <Card title={group.title} sub={group.help} id={"notif-group-" + group.id}>
@@ -411,29 +487,36 @@ export function GroupDrill({
           </Button>
         </Row>
       ) : null}
-      <ColumnHead first="Event" whyOff={whyOff} onSetUp={onSetUp} />
+      <ColumnHead first="Event" whyOff={whyOff} onSetUp={onSetUp} channels={channels} />
       {group.rules.map((rule) => (
-        <RuleRow key={rule.id} rule={rule} whyOff={whyOff} />
+        <RuleRow key={rule.id} rule={rule} whyOff={whyOff} channels={channels} />
       ))}
     </Card>
   );
 }
 
-function RuleRow({ rule, whyOff }: { rule: RuleLike; whyOff(ch: Channel): string }) {
+function RuleRow({ rule, whyOff, channels }: { rule: RuleLike; whyOff(ch: Channel): string; channels: ReadonlyArray<ChannelCol> }) {
   // Never the server's body: that is the notification's own template text
   // ("{detail}"), not a description (notifyCopy.ts).
   const { label, desc } = ruleCopy(rule);
   const rowId = RULE_ROW + rule.id;
   const help = rule.id === "needs_input" ? [desc, NEEDS_INPUT_EXTRA].filter(Boolean).join(" ") : desc;
   return (
-    <Row id={rowId} className="notif-mx-row" label={label} help={help} default={ruleDefault(rule)} chips={ruleChanged(rule) ? ["changed"] : undefined}>
-      {CHANNELS.map((c) => {
+    <Row
+      id={rowId}
+      className={"notif-mx-row" + appCols(channels)}
+      label={label}
+      help={help}
+      default={ruleDefault(rule)}
+      chips={ruleChanged(rule, channels.length > 2) ? ["changed"] : undefined}
+    >
+      {channels.map((c) => {
         const on = ruleOnFor(rule, c.id);
         return (
           <span key={c.id} className="notif-mx-cell" data-channel={c.id} data-rule={rule.id}>
             <Switch
               checked={on}
-              disabled={!!whyOff(c.id)}
+              disabled={locked(c.id, whyOff)}
               label={label + " on " + c.label}
               onChange={(want) => {
                 const row = document.getElementById(rowId);

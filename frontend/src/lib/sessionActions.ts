@@ -411,15 +411,16 @@ export function hasPrSupport(c?: Partial<Caps>): boolean {
 /** Open `url` in a new tab, and if the popup blocker ate it (we are in an
  * async continuation, not a click handler) fall back to a clickable toast —
  * the user's click then counts as the gesture. Never blocks the UI. */
-export function offerUrl(url: string, msg: string) {
+export function offerUrl(url: string, msg: string, id?: string) {
   const win = window.open(url, "_blank");
   if (win) {
-    toast(msg, { duration: 6000 });
+    toast(msg, { duration: 6000, ...(id ? { id } : {}) });
     return;
   }
   toast(msg + " — click to open", {
     onClick: () => window.open(url, "_blank"),
     duration: 9000,
+    ...(id ? { id } : {}),
   });
 }
 

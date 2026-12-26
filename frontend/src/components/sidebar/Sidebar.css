@@ -81,7 +81,9 @@ body.sidebar-resizing * {
 }
 
 #new-btn:hover {
-  filter: brightness(1.1);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 /* The session-list section: a fixed anchor in the movable-section order that
@@ -222,7 +224,7 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
 }
 
 #sidebar .recent-link:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -316,46 +318,8 @@ body.narrow .sidebar-resizer {
 }
 
 .device-group .dev-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: 2px;
-}
-
-/* Disconnect asks first, on the row ✕'s calm strip, under the header. */
-.device-forget-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  list-style: none;
-  margin: 2px 8px 4px 22px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.device-forget-confirm .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.device-forget-confirm .del-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.device-forget-confirm .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.device-forget-confirm .del-acts button.danger {
-  border-color: var(--red);
 }
 
 /* A peer's group header: a dot (connected / offline) before "Erik ·
@@ -427,7 +391,7 @@ body.narrow .sidebar-resizer {
 }
 
 #rail-tools-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: -2px;
 }
 
@@ -553,7 +517,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-needs-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -579,7 +543,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -670,7 +634,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .far-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

@@ -24,6 +24,13 @@ struct CardNote: Equatable {
     let isChoice: Bool
     let badge: Int?
     let thread: String?
+    /// `quiet: true` in the note (§3.3): shown without a sound or vibration,
+    /// in place of a notification of the same card.
+    let quiet: Bool
+    /// The computer's test notification (`push_sender.test_now`): a
+    /// `k-followup` card with `test: true` and an empty id. Nothing to answer:
+    /// no buttons, and a tap opens the app.
+    let isTest: Bool
 
     struct Button: Equatable {
         let label: String
@@ -38,8 +45,13 @@ struct CardNote: Equatable {
 
     init?(message m: [String: Any]) {
         guard let kind = m["kind"] as? String, let card = m["card"] as? [String: Any],
-              let id = card["id"] as? String, !id.isEmpty
+              let id = card["id"] as? String
         else { return nil }
+        let isTest = kind == "k-followup" && (card["test"] as? Bool) == true
+        // An empty id is only the test card (a `clear` with one is a proving clear).
+        guard !id.isEmpty || isTest else { return nil }
+        self.isTest = isTest
+        quiet = (m["quiet"] as? Bool) == true
         func text(_ v: Any?, _ key: String) -> String? {
             let s = (v as? String) ?? ((v as? [String: Any])?[key] as? String)
             return s.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
@@ -52,8 +64,8 @@ struct CardNote: Equatable {
         lookAt = text(card["look_at"], "text")
         let yesObj = card["yes"] as? [String: Any]
         let noObj = card["no"] as? [String: Any]
-        yes = text(card["yes"], "label").map { Button(label: $0, op: yesObj?["op"] as? String ?? "yes") }
-        no = text(card["no"], "label").map { label in
+        yes = isTest ? nil : text(card["yes"], "label").map { Button(label: $0, op: yesObj?["op"] as? String ?? "yes") }
+        no = isTest ? nil : text(card["no"], "label").map { label in
             Button(label: label, op: noObj?["op"] as? String ?? "no",
                    noteRequired: (noObj?["note_required"] as? Bool) ?? label.hasSuffix("…"))
         }
@@ -130,6 +142,9 @@ struct NoteContent: Equatable {
     var thread: String?
     var badge: Int?
     var actions: CardActions
+    /// Shown without a sound or vibration, replacing a notification of the
+    /// same card (§3.3 `quiet`).
+    var quiet = false
     /// `userInfo["mf"]`: what an answer needs. Never a key, a token or the
     /// sign-in: those stay in the Keychain.
     var info: [String: String]
@@ -176,10 +191,26 @@ struct NoteContent: Equatable {
         thread = card.thread
         badge = card.badge
         self.actions = actions
+        quiet = card.quiet
+        if card.isTest {
+            // No card id: nothing to answer, nothing to clear; a tap opens the app.
+            self.info = ["pairing": pairing, "computer": computerName, "test": "1"]
+            return
+        }
         var info = ["pairing": pairing, "card": card.id, "kind": card.kind, "computer": computerName]
         if let yes = card.yes, actions.yes != nil { info["yes"] = yes.op; info["yesLabel"] = yes.label }
         if let no = card.no, actions.no != nil { info["no"] = no.op; info["noLabel"] = no.label }
         if let s = card.session { info["session"] = s }
         self.info = info
+    }
+
+    /// Whether a delivered notification (its `userInfo["mf"]`) shows the same
+    /// card from the same computer as this one, so this quiet one takes its
+    /// place.
+    func replaces(_ other: [String: String]) -> Bool {
+        guard quiet, let pairing = info["pairing"], let card = info["card"], !card.isEmpty,
+              other["pairing"] == pairing, let theirs = other["card"], !theirs.isEmpty
+        else { return false }
+        return AnswerID.sameCard(theirs, card)
     }
 }

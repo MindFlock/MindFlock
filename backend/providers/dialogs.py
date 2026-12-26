@@ -687,16 +687,30 @@ def _id_key(lines: Sequence[str], options: Sequence[dict], capped=None) -> str:
     return "\n".join(out)
 
 
+#: Claude's own countdown inside a waiting prompt ("⚠ Claude Code will
+#: automatically block this request in 1:54, to avoid holding up an unattended
+#: session"): it ticks every second and is no part of what is asked. Matched
+#: with or without its spaces (:func:`_id_part` drops them).
+_COUNTDOWN = re.compile(
+    r"⚠?\s*"
+    + r"\s*".join("Claude Code will automatically block this request in".split())
+    + r"\s*[^,\n]{1,24},?(?:\s*"
+    + r"\s*".join("to avoid holding up an unattended session".split())
+    + r"\.?)?"
+)
+
+
 def dialog_id(parsed: Optional[dict], screen: str = "") -> str:
     """A short id that stays the same while the SAME dialog is up.
 
     The digest of the dialog's screen region (a parse's ``region``: its
     heading down to its last option), else — unparsed — of the screen's last
     15 non-empty lines; either way with the selection cursor removed, so
-    arrowing through the options keeps the id. A different dialog (the next
-    command, another file, another diff) gets a different id, which is what
-    lets ``/answer`` refuse a click meant for the dialog that was there a
-    moment ago."""
+    arrowing through the options keeps the id, and without the CLI's own
+    countdown (:data:`_COUNTDOWN`), so a click is not refused because a second
+    went by. A different dialog (the next command, another file, another diff)
+    gets a different id, which is what lets ``/answer`` refuse a click meant
+    for the dialog that was there a moment ago."""
     if parsed is not None and parsed.get("region"):
         key = str(parsed["region"])
     elif parsed is not None:
@@ -715,7 +729,7 @@ def dialog_id(parsed: Optional[dict], screen: str = "") -> str:
     else:
         tail = [ln for ln in normalize_lines(screen) if ln.strip()][-15:]
         key = _region_key(tail)
-    digest = hashlib.sha256(key.encode("utf-8", "replace"))
+    digest = hashlib.sha256(_COUNTDOWN.sub("", key).encode("utf-8", "replace"))
     return digest.hexdigest()[:12]
 
 

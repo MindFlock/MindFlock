@@ -107,7 +107,7 @@
 .sky-lane-toggle:focus-visible,
 .sky-lane-more:focus-visible,
 .sky-lane-rail-icon:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -296,7 +296,7 @@
 }
 
 .sky-lane-chips .sky-lane-flyway-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -605,7 +605,7 @@
 }
 
 .sky .sky-intake > .sky-lane:where(:has(> .sky-lane-head:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 .sky .sky-intake.is-dragging > .sky-lane {

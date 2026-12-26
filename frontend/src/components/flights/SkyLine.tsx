@@ -85,7 +85,8 @@ import { ageOf, ageWord, fmtDuration, routeClock, segmentTitle, segmentsFor, tot
 import type { Flight, FlightPlan, FlightRow, FlightState, StepKindDef } from "../../lib/flights";
 import { sessionGone } from "../../lib/flights";
 import { routeMenuItems } from "./FlightStrip";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { DialogIsland } from "./DialogIsland";
 import { planToSave, savedWords } from "../../lib/groundedLines";
 import { savePlan } from "../../lib/flightsApi";
 import { errMsg } from "../../lib/format";
@@ -944,8 +945,6 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
           startRename();
         }}
       >
-        {/* Round 21: the session's identity colour, only as this dot. */}
-        <span className="skl-id-dot" aria-hidden="true" />
         {naming === null ? (
           <span className="skl-name">{name}</span>
         ) : (
@@ -1051,19 +1050,21 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
       {line.removeAsk}
       {savingAs !== null && <SaveRouteAsk initial={savingAs} plans={p.plans} busy={saveBusy} onSave={(n) => void saveRoute(n)} onCancel={() => setSavingAs(null)} />}
       {closing && (
-        <div className="skl-close-confirm" data-no-drag>
-          <InlineConfirm
+        <DialogIsland>
+          <Confirm
             title={"Close “" + windowName(closing) + "”?"}
             body={"Its agent " + runningWord(p.rows.find((r) => r.title === closing)) + " right now: it stops, and the session moves to Recently closed (Ctrl+Z or Ctrl+Shift+T brings it back)."}
-            confirmLabel="Close session"
+            verb="Close session"
+            destructive
             busy={closeBusy}
             onConfirm={() => void closeNow()}
             onCancel={() => {
               setClosing("");
-              rootRef.current?.focus({ preventScroll: true });
+              // Once the question is gone (it hands focus back as it goes): the line.
+              setTimeout(() => rootRef.current?.focus({ preventScroll: true }), 0);
             }}
           />
-        </div>
+        </DialogIsland>
       )}
       {row ? (
         <div

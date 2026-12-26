@@ -170,6 +170,8 @@ describe("#22 a closed session's Stop the route asks first", () => {
     const html = withClient(createElement(YouStepActions, { flight: halted, gone: true }));
     expect(html).toContain(">Stop the route</button>");
     expect(html).not.toContain("Stop this route?");
+    expect(html).not.toContain("Stop the route “");
+    expect(html).not.toContain("ui-dlg");
   });
 
   it("goes through useCancelAsk, never straight to /cancel", () => {

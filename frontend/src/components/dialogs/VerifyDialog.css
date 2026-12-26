@@ -203,7 +203,7 @@
 }
 
 .vf-plan-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius);
 }
@@ -1245,7 +1245,7 @@
 
 .vf-step-edit-text:focus,
 .vf-step-edit-expect:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -1259,12 +1259,7 @@
    inside an `aria-modal` dialog, whose entire vocabulary was OK and Cancel.
    These are drawn by the app, so they can use the app's words and more than two
    of them, and they cannot be suppressed by a browser that has decided this
-   page shows too many dialogs. The two one-way doors (and the bulk delete) are
-   the app's shared InlineConfirm — `.set-confirm` in screens.css — given the
-   breathing room the rewrite box has. */
-#verify-body .set-confirm {
-  margin: 8px 0;
-}
+   page shows too many dialogs. */
 
 .vf-rewrite {
   margin: 8px 0;
@@ -1298,7 +1293,7 @@
 }
 
 .vf-rewrite-text:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -1395,7 +1390,7 @@
 }
 
 .vf-step:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -1649,7 +1644,7 @@ button.vchip:hover {
 }
 
 button.vchip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

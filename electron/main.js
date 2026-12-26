@@ -752,7 +752,7 @@ function diagnosticsText() {
 //   brew-skip         needs-homebrew, or Homebrew's installer running in
 //                     Terminal → continue the engine install without it
 //   xcode-reopen      waiting on Apple's developer tools → open its installer again
-//   open-logs         the app's own log folder (what Ctrl+Shift+L opens)
+//   open-logs         the app's own log folder (what Ctrl+Shift+O opens)
 //   retry-load        the server-error page's Retry: load the sending
 //                     window's own page now (main window or pop-out)
 //   firstrun-agent:<id> / firstrun-step:<n> / firstrun-skip
@@ -793,7 +793,7 @@ ipcMain.handle('diag:action', (_e, name) => {
   }
 })
 
-// The app's own log folder in Finder/Explorer: Ctrl+Shift+L, and the offline
+// The app's own log folder in Finder/Explorer: Ctrl+Shift+O, and the offline
 // page's "Open log folder". Resolves '' when it opened, else the reason.
 function openLogFolder() {
   let dir = ''
@@ -3287,8 +3287,9 @@ function wireWindow(w, ctx) {
     // the session back), and the macOS Window menu (role windowMenu) has no
     // Close item to grab it first.
 
-    // Ctrl+Shift+L opens the logs folder (support hook).
-    if (input.shift && (input.key === 'L' || input.key === 'l')) {
+    // Ctrl+Shift+O opens the logs folder (support hook). Not Ctrl+Shift+L:
+    // that is the page's theme key (lib/keymap "theme"), one key, one action.
+    if (input.shift && (input.key === 'O' || input.key === 'o')) {
       openLogFolder()
       return
     }
@@ -4100,7 +4101,7 @@ app.whenReady().then(() => {
   // (Ctrl+Shift+I / F12) and reload (Ctrl+R) accelerators — the first is a
   // user-facing hole, the second steals bash reverse-i-search from the
   // terminal panes. Our own shortcuts (zoom, Ctrl+Shift+R reload,
-  // Ctrl+Shift+L logs) are hand-rolled in before-input-event. macOS keeps a
+  // Ctrl+Shift+O logs) are hand-rolled in before-input-event. macOS keeps a
   // minimal menu because Cmd+C/V/Q only work through menu roles there.
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([

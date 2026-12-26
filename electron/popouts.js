@@ -131,7 +131,7 @@ function errorPage (title, info) {
     '<button id="retry">Retry</button>' +
     '<small>This window keeps trying by itself and opens the session as soon as the server answers properly.</small>' +
     '<small>The full error is in ' + log + ' (Settings → System logs in the main window, once MindFlock opens). ' +
-    'Ctrl+Shift+L opens the app’s own log folder.</small></div>' +
+    'Ctrl+Shift+O opens the app’s own log folder.</small></div>' +
     '<script>(function(){var b=document.getElementById("retry");b.addEventListener("click",function(){' +
     'if(b.disabled||!window.mfdiag)return;b.disabled=true;b.textContent="Retrying…";' +
     'Promise.resolve(window.mfdiag.action("retry-load")).catch(function(){}).then(function(){' +

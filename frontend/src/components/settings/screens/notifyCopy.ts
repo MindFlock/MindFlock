@@ -3,9 +3,10 @@
  *
  * The server owns the groups (backend/web/addons/notify.py NOTIFY_GROUPS:
  * their ids, labels and which rule is in which) and sends each rule's
- * `group`, its two switches (`enabled` = This computer, `phone`) and
- * `default_on`. This file adds what the screen says about a group (one line
- * of help) and decides what a matrix cell shows: on, off, or "2 of 6".
+ * `group`, its switches (`enabled` = This computer, `phone` = ntfy, `app` =
+ * the iPhone app) and `default_on`. This file adds what the screen says
+ * about a group (one line of help) and decides what a matrix cell shows:
+ * on, off, or "2 of 6".
  *
  * The server's rules carry a plain `label` and a one-line `description` for
  * this screen. Their `title`/`body` are the NOTIFICATION's text — templates
@@ -22,13 +23,59 @@ export interface RuleCopy {
   desc: string;
 }
 
-/** The two places a rule sends to, in the matrix's column order. */
-export type Channel = "computer" | "phone";
+/** The places a rule sends to, in the matrix's column order: This computer,
+ * the phone's ntfy push, and the iPhone app (the server's `app` channel,
+ * addons/notify_app.py). */
+export type Channel = "computer" | "phone" | "app";
 
-export const CHANNELS: ReadonlyArray<{ id: Channel; label: string }> = [
+export interface ChannelCol {
+  id: Channel;
+  label: string;
+}
+
+/** This computer and Phone: the matrix's columns while no iPhone app is in
+ * the picture. */
+export const CHANNELS: ReadonlyArray<ChannelCol> = [
   { id: "computer", label: "This computer" },
   { id: "phone", label: "Phone" },
 ];
+
+/** The third column, shown only while it can matter (`showAppColumn`). */
+export const APP_CHANNEL: ChannelCol = { id: "app", label: "iPhone app" };
+
+/** The matrix's columns: the iPhone app's only when `withApp`. */
+export function matrixChannels(withApp: boolean): ReadonlyArray<ChannelCol> {
+  return withApp ? [...CHANNELS, APP_CHANNEL] : CHANNELS;
+}
+
+/** Whether the iPhone app column shows: a phone with the app is paired, or
+ * the push relay address (Settings › Your phone › Advanced) is set, even
+ * one that was refused. Otherwise nothing can reach the app and the column
+ * would only be noise. */
+export function showAppColumn(phones: ReadonlyArray<{ kind?: string }> | null | undefined, push: { relay_set?: boolean; relay_problem?: string } | null | undefined): boolean {
+  if ((phones || []).some((p) => p && p.kind === "app")) return true;
+  return !!(push && (push.relay_set || push.relay_problem));
+}
+
+/** The card kinds no rule covers (addons/notify_app.py RULE_OF, the kinds
+ * mapped to None): only the app's own switch decides whether they go to the
+ * iPhone app. Said in one short line under the matrix, in this order;
+ * tests/unit/test_notify_app_screen.py holds the kinds to the server's. */
+export const NO_RULE_KINDS: ReadonlyArray<[string, string]> = [
+  ["setup", "setup"],
+  ["ship", "ship"],
+  ["ready_for_pr", "ready for a PR"],
+  ["branch_moved", "branch moved"],
+  ["checks", "checks"],
+  ["pr_checks", "checks"],
+  ["share_history", "shared history"],
+  ["memory_move", "moves"],
+  ["device_takes", "moves"],
+];
+
+/** That line: each word once (a PR's checks are checks too; a computer
+ * asking to take sessions is about moves). */
+export const NO_RULE_LINE = "No switch here; the iPhone app gets these while on: " + [...new Set(NO_RULE_KINDS.map(([, w]) => w))].join(", ") + ".";
 
 /** The 8 groups in screen order: the server's ids and labels (a label the
  * server sends wins), and one line on what each holds. */
@@ -59,8 +106,10 @@ export interface RuleLike {
   body?: string;
   /** This computer's switch. */
   enabled?: boolean;
-  /** The phone's switch. */
+  /** The phone's switch (ntfy). */
   phone?: boolean;
+  /** The iPhone app's switch. */
+  app?: boolean;
   /** The server's group id. */
   group?: string;
   /** What a new install starts with. */
@@ -84,6 +133,7 @@ export function ruleCopy(rule: RuleLike): RuleCopy {
 
 /** Whether `rule` sends to `channel` (a missing flag is on, as before). */
 export function ruleOnFor(rule: RuleLike, channel: Channel): boolean {
+  if (channel === "app") return rule.app !== false;
   return channel === "phone" ? rule.phone !== false : rule.enabled !== false;
 }
 
@@ -132,7 +182,7 @@ export function partialWords(c: CellState): string {
 /** A matrix switch's name for a screen reader: "Sessions on This computer:
  * 2 of 6 on". */
 export function cellLabel(group: string, channel: Channel, c: CellState): string {
-  const where = CHANNELS.find((x) => x.id === channel)?.label || channel;
+  const where = matrixChannels(true).find((x) => x.id === channel)?.label || channel;
   const what = c.state === "partial" ? partialWords(c) + " on" : c.state === "on" ? "on" : "off";
   return `${group} on ${where}: ${what}`;
 }
@@ -147,15 +197,18 @@ export function ruleDefault(rule: RuleLike): string {
   return rule.default_on === false ? "off" : "on";
 }
 
-/** Whether a rule differs from its default on either channel (the row's
- * `changed` chip). */
-export function ruleChanged(rule: RuleLike): boolean {
+/** Whether a rule differs from its default on a channel the screen shows
+ * (the row's `changed` chip): the app's only while its column is there. */
+export function ruleChanged(rule: RuleLike, withApp = false): boolean {
   const d = rule.default_on !== false;
-  return ruleOnFor(rule, "computer") !== d || ruleOnFor(rule, "phone") !== d;
+  return matrixChannels(withApp).some((c) => ruleOnFor(rule, c.id) !== d);
 }
 
-/** Why a channel's column is greyed, or "" when it can send. */
-export function channelOffWhy(channel: Channel, computerState: string, phoneOn: boolean | null): string {
+/** Why a channel's column is greyed, or "" when it can send. `appOn`: the
+ * iPhone app's notifications are on and can go (GET /api/mobile/push `on`
+ * and `relay_set`); null while not known. */
+export function channelOffWhy(channel: Channel, computerState: string, phoneOn: boolean | null, appOn: boolean | null = null): string {
+  if (channel === "app") return appOn === false ? "Notifications to the iPhone app are off. Set them up to use this column." : "";
   if (channel === "phone") return phoneOn === false ? "Phone alerts are off. Set them up to use this column." : "";
   return computerState === "on" ? "" : "Alerts on this computer are off. Set them up to use this column.";
 }

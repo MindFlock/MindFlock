@@ -24,7 +24,7 @@ import * as actions from "../../lib/verifyActions";
 import { useFlights, useInstances } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { StopMenu, type SkyMenuItem } from "../flights/StopMenu";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
 import { BehaviorRow } from "./BehaviorRow";
 import { markPlanMerged } from "./markMerged";
 import { cardMenuItems, haltedLine, verifyCardView, verifyStopStand, watchSessionOf, type CardMenuItem, type CardMenuKey } from "./cardModel";
@@ -302,11 +302,11 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
       <FailedSteps steps={s.failedSteps} />
 
       {confirmDelete ? (
-        <InlineConfirm
+        <Confirm
           title="Delete these steps?"
           body={"Their results go too" + (running ? ", and the Verify under way stops." : ".")}
-          confirmLabel="Delete"
-          cancelLabel="Keep them"
+          verb="Delete steps"
+          keepLabel="Keep them"
           busy={busy === "delete"}
           onConfirm={() =>
             void withBusy("delete", async () => {
@@ -316,6 +316,7 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
             })
           }
           onCancel={() => setConfirmDelete(false)}
+          destructive
         />
       ) : null}
 

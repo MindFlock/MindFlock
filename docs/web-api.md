@@ -4878,6 +4878,18 @@ The capability report, scoring, Auto and live handoff are covered in
   hear from mac-mini whether it started this"}`: it is not started here and
   waits in `GET /api/placement/unsettled` until that device answers or a
   person sends `POST /api/placement/unsettled/{id}/here`.
+- A route's own session (a schedule, a trigger, Incoming) and an Incoming
+  ticket's session may start on another computer the same way, carrying
+  their route: the create sent there has `route_start` (the route's stops
+  and where it starts), `plan: "carried:route"` and, for a ticket, `ticket`
+  (its source, id, name and link; never a credential). Only a create placed
+  by one of your computers may carry them (400 `{code: "not_placed"}`
+  otherwise). That computer arms the route before it makes the session and
+  answers `route: {plan, flight, carried: true}`; this computer stores no
+  route, and `POST /api/flights/start` answers `{id: "", placed: true,
+  state: "placed", session: "<computer>::<name>", device, reason}`. The
+  ticket pipeline asks `POST /api/placement/ticket-start` before it waits
+  for room ([placement.md](placement.md#a-start-that-carries-its-route)).
 - `/api/placement/*` holds the reports, the decisions, the settings, the log
   and the moves, and which devices may receive an automatic move
   (`GET /api/placement/takes`, `POST /api/placement/takes/{device}`).
@@ -6440,7 +6452,8 @@ every card change: `new: "ready"` when a card opened or reopened, else
 `"changed"`; `data: {reason, id, session, open, detail?}`; `reason: "outcome"` adds `outcome` (the line) and `final` (the ship finished or stopped). The
 `todo_review_ready` notify rule ("Work ready to check") pushes the `ready`
 ones: **on** for a new install (SPEC §6.6), while an install that saved any
-rule choice before 1.0 keeps it off unless it was turned on (`was_opt_in`).
+rule choice before 1.0 keeps it off unless it was turned on (`was_opt_in`), and so
+does a home used before 1.0 with no choice saved (`off_for_updaters`, SPEC §14.3).
 
 ### Follow-ups
 

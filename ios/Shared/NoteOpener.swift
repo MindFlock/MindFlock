@@ -154,6 +154,21 @@ enum NoteCategories {
         _ = await center.notificationCategories()
     }
 
+    /// Removes the delivered notifications a quiet note takes the place of:
+    /// the same card from the same computer (`NoteContent.replaces`).
+    static func removeReplaced(by c: NoteContent, center: UNUserNotificationCenter = .current()) async {
+        let delivered = await center.deliveredNotifications()
+        let ids = replacedIDs(by: c, delivered: delivered.map {
+            ($0.request.identifier, $0.request.content.userInfo["mf"] as? [String: String] ?? [:])
+        })
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    /// The identifiers of `delivered` (identifier, `userInfo["mf"]`) that `c` replaces.
+    static func replacedIDs(by c: NoteContent, delivered: [(String, [String: String])]) -> [String] {
+        delivered.filter { c.replaces($0.1) }.map(\.0)
+    }
+
     /// The notification as iOS shows it.
     static func apply(_ c: NoteContent, to out: UNMutableNotificationContent) {
         out.title = c.title

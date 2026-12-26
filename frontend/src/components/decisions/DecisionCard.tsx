@@ -828,8 +828,9 @@ function devicePageUrl(device: string): string {
   return "http://" + encodeURIComponent(device) + ":8765/#decisions";
 }
 
-/** The command it wants to run, lightly tinted: program, flags, strings,
- * operators. The text is the command exactly (copy gets what runs). */
+/** The command it wants to run, its pieces told apart by weight and tone
+ * (Decisions.css): the program, flags, strings, operators. The text is the
+ * command exactly (copy gets what runs). */
 function CommandBlock({ command }: { command: string }) {
   const toks = useMemo(() => shellTokens(command), [command]);
   return (

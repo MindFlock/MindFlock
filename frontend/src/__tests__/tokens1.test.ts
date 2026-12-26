@@ -89,7 +89,7 @@ describe("the calm palette (Swallow)", () => {
 
 describe("derived from the theme, so every surface and accent works unchanged", () => {
   it("each is a mix of the theme's own variables", () => {
-    expect(ROOT["--float"]).toBe("color-mix(in srgb, var(--panel-2) 94%, var(--text))");
+    expect(ROOT["--float"]).toBe("color-mix(in srgb, var(--panel-2) 96%, var(--text))");
     expect(ROOT["--dialog"]).toBe("var(--float)");
     expect(ROOT["--hair"]).toBe("color-mix(in srgb, var(--border) 75%, transparent)");
     expect(ROOT["--hover"]).toBe("color-mix(in srgb, var(--text) 6%, transparent)");

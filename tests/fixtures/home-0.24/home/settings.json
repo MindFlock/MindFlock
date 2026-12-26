@@ -1,0 +1,174 @@
+{
+  "auth_profiles": {
+    "default_profile": "work",
+    "profiles": [
+      {
+        "id": "work",
+        "kind": "account",
+        "label": "Work",
+        "provider": "claude"
+      },
+      {
+        "id": "personal",
+        "kind": "account",
+        "label": "Personal",
+        "provider": "claude"
+      }
+    ]
+  },
+  "cleanup": {
+    "after_days": 21,
+    "mode": "ask"
+  },
+  "general": {
+    "auto_close_children": false,
+    "auto_close_grace_minutes": 30,
+    "default_folder": "/home0/repos/acme-api",
+    "ingestion_autostart": false,
+    "last_repo_path": "/home0/repos/acme-web",
+    "long_command_minutes": 20,
+    "max_live_agents": 6,
+    "memory_low_pct": 70,
+    "model_downshift": false,
+    "onboarded": true,
+    "resume_on_usage_reset": false,
+    "save_scrollback": true,
+    "session_budget_usd": 12.5,
+    "sleep_idle_minutes": 45,
+    "workers_decide": false
+  },
+  "github": {
+    "repo_settings": {
+      "acme/api": {
+        "depth": "pr"
+      },
+      "acme/web": {
+        "depth": "commit"
+      }
+    }
+  },
+  "notifications": {
+    "enabled_rules": [
+      "pr_changes_requested"
+    ],
+    "muted_rules": [
+      "followup_needs_you",
+      "session_idle"
+    ]
+  },
+  "person": {
+    "id": "00000000-0000-4000-8000-000000000024"
+  },
+  "prefs": {
+    "bar_order": [
+      "hub",
+      "usage",
+      "ingestion",
+      "sessions",
+      "prompts"
+    ],
+    "break_every": 50,
+    "break_on": true,
+    "diff_mode": "split",
+    "hidden_bars": [
+      "memory",
+      "assistant",
+      "ext:todo"
+    ],
+    "hints": false,
+    "idle_flock": false,
+    "keymap": {
+      "chords": {
+        "p": "u"
+      },
+      "keys": {
+        "decisions": [
+          {
+            "alt": true,
+            "key": "d"
+          }
+        ],
+        "new": [
+          {
+            "alt": true,
+            "key": "n"
+          },
+          {
+            "alt": true,
+            "key": "b"
+          }
+        ],
+        "palette": [
+          {
+            "key": "e",
+            "mod": true
+          }
+        ],
+        "schedule": [
+          {
+            "alt": true,
+            "key": "s",
+            "shift": true
+          }
+        ]
+      }
+    },
+    "pane_header": {
+      "hidden": [
+        "ports"
+      ],
+      "order": [
+        "branch",
+        "ports",
+        "usage"
+      ]
+    },
+    "prompt_presets": [
+      {
+        "name": "Review",
+        "prompt": "Review the diff for bugs and say what you'd change."
+      },
+      {
+        "name": "Tests",
+        "prompt": "Write the missing tests for what you just changed."
+      }
+    ],
+    "reduce_motion": true,
+    "settings_advanced": true,
+    "theme": "light",
+    "tours_seen": [
+      "welcome",
+      "map"
+    ],
+    "whats_new_seen": "0.24.0"
+  },
+  "repository": {
+    "base_branch": "main",
+    "deploy_delay_minutes": 9,
+    "fasttrack_depth": "push",
+    "verify_enabled": false
+  },
+  "ticketing": {
+    "sources": [
+      {
+        "api_token": "not-a-real-token",
+        "depth": "push",
+        "id": "bugs",
+        "label": "Bugs board",
+        "project": "ENG",
+        "provider": "linear",
+        "repo_url": "https://github.com/acme/api",
+        "workflow_state": "Todo"
+      }
+    ]
+  },
+  "ui": {
+    "accent": "flamingo",
+    "cursor_autoadopt": false,
+    "scroll_speed": 2,
+    "surface": "heron"
+  },
+  "updates": {
+    "mode": "off"
+  }
+}

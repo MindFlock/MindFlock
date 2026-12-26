@@ -39,7 +39,7 @@
 import { questionChips, reviewEffect, TROUBLE_KINDS, type DecisionCard, type DecisionExtra, type DecisionKind, type DecisionOp } from "./decisions";
 import { UNREAD_DONE, UNREAD_FIX, UNREAD_RETRY } from "./stopAsks";
 import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordKind, type WordSet } from "./buttonWords";
-import { CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
+import { agentCheckButton, CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
 import type { ServerReview } from "./oneList";
 
@@ -511,6 +511,8 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       // check failed and it would still ship.
       face.yes = { label: reviewYes(set, card.ships || "", !!failed), effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" }, outward: !!card.ships };
       face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+      // Have an agent review it (SPEC §6.2), for a card on this computer.
+      if (card.review && !card.device) face.extras.push(agentCheckButton(card.review));
       face.extras.push(...diffIf, ...openIf);
       return face;
     }

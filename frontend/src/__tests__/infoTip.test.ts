@@ -114,7 +114,7 @@ describe("the InfoTip markup", () => {
 
   it("has a focus ring and a bubble in the app's own tokens", () => {
     const css = src("components/InfoTip.css");
-    expect(cssRule(css, "button.infotip-btn:focus-visible")).toContain("outline: 2px solid var(--accent);");
+    expect(cssRule(css, "button.infotip-btn:focus-visible")).toContain("outline: 2px solid var(--ring);");
     const bubble = cssRule(css, ".infotip");
     expect(bubble).toContain("position: fixed;");
     expect(bubble).toContain("max-width: min(320px, calc(100vw - 16px));");

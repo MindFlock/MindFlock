@@ -204,15 +204,18 @@ describe("each source becomes a card", () => {
     expect(c.run).toEqual({ id: "r1", task: "", name: "Split" });
   });
 
-  it("an escalation: Retry / Skip are the row's own; a budget pause can only Stop here", () => {
+  it("an escalation: Retry / Skip are the row's own; a budget pause raises (twice the budget it hit) or stops", () => {
     const stuck: OutboxWaiting = { key: "stuck:w", title: "w", kind: "stuck", run: { id: "r1", task: "t1" }, actions: ["retry", "retry_fresh", "skip", "open"], reason: "stuck for 20 min" };
     const [s] = decisionCards({ instances: [inst("w")], waiting: [stuck] });
     expect(s.approve.op).toEqual({ op: "wait", key: "retry" });
     expect(s.reject.op).toEqual({ op: "wait", key: "skip" });
-    const budget: OutboxWaiting = { key: "budget:r1", title: "", kind: "budget", run: { id: "r1" }, actions: ["raise_budget", "stop"] };
+    const budget: OutboxWaiting = { key: "budget:r1", title: "", kind: "budget", run: { id: "r1", name: "Split" }, actions: ["raise_budget", "stop"], reason: "Split hit $5.00" };
     const [b] = decisionCards({ instances: [], waiting: [budget] });
-    expect(b.approve.op).toBeNull();
-    expect(b.approve.why).toMatch(/bell/);
+    // The bell no longer holds it: the card's own Yes raises, as the server's card does.
+    expect(b.approve).toEqual({ label: "Raise the budget", op: { op: "extra", act: "raise_run", id: "r1", name: "Split", usd: 10 }, why: "Resumes the run with a $10.00 budget" });
+    const [plain] = decisionCards({ instances: [], waiting: [{ ...budget, reason: "the budget is used up" }] });
+    expect(plain.approve.op).toEqual({ op: "extra", act: "raise_run", id: "r1", name: "Split", usd: 0 });
+    expect(plain.approve.why).toBe("Resumes the run");
     expect(b.reject.op).toEqual({ op: "cancel_run" });
     // No session to tell.
     expect(b.steer.op).toBeNull();

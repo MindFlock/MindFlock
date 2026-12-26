@@ -1,24 +1,13 @@
-/* Red zones dialog (RedZonesDialog.tsx) — a modal like #recent-panel: one
-   card per repo, its zones as rows, an inline add row, and the per-repo
+/* Red zones dialog (RedZonesDialog.tsx) — ui/Dialog's L card (#red-zones-panel):
+   one card per repo, its zones as rows, an inline add row, and the per-repo
    Plan-first switch. The hatched swatch is .cm-zone-swatch from
    CodeMapTab.css, so a zone looks the same here as on the map. */
-#red-zones-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 720px;
-  max-width: 92vw;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 
-/* Focused programmatically on open (so keys land in the dialog), never by
-   the user tabbing — no ring for that. */
-#red-zones-panel:focus {
-  outline: none;
+/* How many zones, then Refresh. */
+#red-zones-panel .rzd-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 #red-zones-panel .rzd-total {

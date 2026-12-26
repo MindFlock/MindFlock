@@ -83,7 +83,8 @@ const flight = (over: Partial<Flight>, step: FlightStep = test, r: StepRunState 
   }) as Flight;
 const node = (over: Partial<DiagramNode> = {}, step: FlightStep = test): DiagramNode => ({ id: "stop:s2", kind: "stop", row: "main", title: step.title, sub: "", state: "current", icon: step.kind, step, index: 1, editable: false, ...over });
 const render = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(SD.StopDialog, { portal: false, onClose: () => {}, ...props } as never));
-const buttons = (html: string) => [...html.matchAll(/<button type="(?:button|submit)"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
+// A button's words (the dialog's verb ends in its Enter key cap).
+const buttons = (html: string) => [...html.matchAll(/<button type="(?:button|submit)"[^>]*>([^<]+)(?:<kbd class="ui-dlg-kbd" aria-hidden="true">Enter<\/kbd>)?<\/button>/g)].map((m) => m[1]);
 const noop = () => {};
 
 describe("hereStop: what the current stop's dialog offers", () => {
@@ -202,15 +203,18 @@ describe("the parked dialog leads with why and what to do", () => {
     });
     expect(html).toContain('<p class="fl-note muted stop-dialog-save-hint">Save, then Retry runs it with these settings</p>');
     expect(html).toContain('aria-label="Stop title"');
-    expect(html).toMatch(/<button type="submit" class="test-btn"[^>]*>Save<\/button>/);
+    // Save is the dialog's verb (Enter); the one remedy up top is the only
+    // other primary.
+    expect(html).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb"[^>]*>Save<kbd/);
     expect(html.match(/class="btn-primary"/g)).toHaveLength(1);
   });
 
   it("a paused route's stop ahead offers Carry on next to Save (Save stays primary)", () => {
     const html = render({ node: node({ state: "pending", editable: true }), def: COMMAND, onSave: noop, onResume: noop });
-    const acts = html.slice(html.indexOf('class="modal-actions'));
+    const acts = html.slice(html.indexOf('class="stop-dialog-actions'));
     expect(buttons(acts)).toEqual(["Carry on", "Cancel", "Save"]);
-    expect(acts).toMatch(/<button type="submit" class="btn-primary"/);
+    expect(acts).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb"/);
+    expect(acts).toContain('<button type="button" class="test-btn" data-remedy="resume"');
     expect(html).not.toContain("<details");
   });
 
@@ -240,7 +244,7 @@ describe("validation as you type", () => {
     // Under the Command field itself (StopForm's errors), not above the form.
     expect(html).toContain('<span class="fl-fld-error" role="alert">Needs a command</span>');
     expect(html).not.toContain("stop-dialog-error");
-    expect(code("components/flights/StopDialog.tsx")).toContain("if (check) setRefused(check);\n          else if (dirty) void save();\n          else p.onClose();");
+    expect(code("components/flights/StopDialog.tsx")).toContain("if (check) setRefused(check);\n    else if (dirty) void save();\n    else p.onClose();");
   });
 
   it("an empty Agent prompt is a hint, not an error", () => {
@@ -264,11 +268,14 @@ describe("validation as you type", () => {
 describe("never lose an edit", () => {
   const src = code("components/flights/StopDialog.tsx");
 
-  it("Esc, the backdrop and Cancel ask before dropping a changed draft (the repo's InlineConfirm)", () => {
+  it("Esc, the × and Cancel ask before dropping a changed draft (a ui/Confirm); a press outside keeps it", () => {
     expect(src).toContain("const close = () => (dirty ? setAsking(true) : p.onClose());");
-    expect(src).toContain("<Shell p={p} title={title} onClose={close}");
-    expect(src).toContain('title="Discard your changes?"');
-    expect(src).toContain("<InlineConfirm");
+    expect(src).toMatch(/<Shell\s+p=\{p\}\s+title=\{title\}\s+onClose=\{close\}/);
+    expect(src).toMatch(/purpose=\{[^}]*\}\s+dirty=\{dirty\}/);
+    expect(src).toMatch(
+      /<Confirm\s+title=\{"Discard your changes to “" \+ \(n\.step\?\.title \|\| n\.title\) \+ "”\?"\}\s+body="What you changed in this stop is not saved\."\s+verb="Discard changes"\s+destructive\s+onConfirm=\{p\.onClose\}\s+onCancel=\{\(\) => setAsking\(false\)\}/
+    );
+    expect(src).not.toContain("InlineConfirm");
     expect(src).not.toMatch(/\b(window\.)?(confirm|prompt|alert)\(/);
   });
 

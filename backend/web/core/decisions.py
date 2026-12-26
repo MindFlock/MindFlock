@@ -1610,6 +1610,12 @@ def _closed_card(ctx: _Ctx, row: dict) -> dict:
     )
 
 
+def _pr_on_the_way(rec: dict) -> bool:
+    """Is a running autopilot record carrying its session to a PR (or past
+    it, to a merge)? Halted or done: no, nothing will open it by itself."""
+    return rec.get("state") == "running" and rec.get("depth") in ("pr", "merge")
+
+
 def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
     """Pushed, ready for a PR (and nobody said to stop at push)."""
     if row.get("stage") != "pushed" or row.get("pr_merged") or row.get("pr_url"):
@@ -1620,7 +1626,14 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
     if lane.get("target") == "push":
         return None
     title = str(row.get("title") or "")
-    base = str((ctx.autopilot.get(title) or {}).get("base") or "")
+    rec = ctx.autopilot.get(title) or {}
+    if _pr_on_the_way(rec):
+        # The autopilot is opening this PR (a Yes that ships, Fast-track):
+        # asking for it again would be a second press for one job and one
+        # more on the count. It comes back if the run stops (the PR failed,
+        # or nothing can open one: the halt says why).
+        return None
+    base = str(rec.get("base") or "")
     acts = {
         "yes": [_post("/api/instances/%s/make-pr" % _enc(title))],
         "no": [_send(title, "Not yet: " + NOTE)],

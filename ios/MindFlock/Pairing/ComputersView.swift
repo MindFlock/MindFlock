@@ -52,6 +52,15 @@ struct ComputersView: View {
                     }
                     .listRowBackground(Brand.panel)
                 }
+                Section {
+                    NavigationLink {
+                        AboutView()
+                    } label: {
+                        Label("About", systemImage: "info.circle")
+                            .foregroundStyle(Brand.text)
+                    }
+                    .listRowBackground(Brand.panel)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Brand.background.ignoresSafeArea())

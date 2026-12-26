@@ -203,3 +203,29 @@
   flex: none;
   color: var(--muted);
 }
+
+/* ---- Details (U5): the last-hour graph, Outside MindFlock, MindFlock itself -- */
+
+.mf-comp-details > summary {
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--r4);
+}
+.mf-comp-details > summary::-webkit-details-marker {
+  display: none;
+}
+.mf-comp-details > summary:hover {
+  color: var(--text);
+}
+.mf-comp-details > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-comp-details > summary .mf-icon,
+.mf-comp-details > summary svg {
+  transition: transform 0.12s ease;
+}
+.mf-comp-details[open] > summary .mf-icon,
+.mf-comp-details[open] > summary svg {
+  transform: rotate(90deg);
+}

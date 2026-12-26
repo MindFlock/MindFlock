@@ -795,6 +795,20 @@ export function todoCard(w: OutboxWaiting): DecisionCard {
   };
 }
 
+/** A team run paused at its budget: its Yes resumes it with twice the
+ * budget it hit ("<run> hit $5.00"), as the server's own card does
+ * (backend core/decisions, kind budget); no amount in the row: it resumes as
+ * it is. */
+export function raiseRun(runId: string, name: string, reason: string): DecisionAction {
+  const hit = /\$([0-9]+(?:\.[0-9]+)?)/.exec(reason);
+  const usd = hit ? Math.round(parseFloat(hit[1]) * 2 * 100) / 100 : 0;
+  return {
+    label: "Raise the budget",
+    op: { op: "extra", act: "raise_run", id: runId, name, usd },
+    why: usd ? "Resumes the run with a $" + usd.toFixed(2) + " budget" : "Resumes the run",
+  };
+}
+
 function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
   const runId = w.run?.id || "";
   const task = w.run?.task || inst?.run?.task || "";
@@ -828,7 +842,9 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
       diff: diffOf(inst),
     },
     approve: budget
-      ? off("Approve", "Choose the new budget in the bell — it resumes the run")
+      ? runId
+        ? raiseRun(runId, name, w.reason || "")
+        : off("Raise the budget", "This row has no team run to act on")
       : primary
         ? { label: primary.label, op: { op: "wait", key: primary.key }, why: primary.title }
         : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
@@ -1228,7 +1244,7 @@ export function waitingWords(since: number, nowMs = Date.now()): string {
 
 export type ShellTok = { t: string; k: "cmd" | "flag" | "str" | "op" | "var" | "path" | "text" | "space" };
 
-/** A command split into tinted pieces: the program, its flags, strings,
+/** A command split into its pieces: the program, its flags, strings,
  * operators and variables. Presentation only — it never changes the text
  * (the pieces join back to the command exactly). Pure. */
 export function shellTokens(cmd: string): ShellTok[] {
@@ -1567,7 +1583,9 @@ export function cardFor(cards: readonly DecisionCard[], target: string | null | 
   const t = String(target || "");
   if (!t) return null;
   const items = cards.map((c) => ({ key: c.rowKey || c.key, title: c.title, run: c.run?.id }));
-  const own = cards.findIndex((c) => c.key === t);
+  // A card drawn from the server's own (two sessions, one file) is keyed
+  // `card:<its id>`; a link carries the bare id.
+  const own = cards.findIndex((c) => c.key === t || c.key === "card:" + t);
   const at = own >= 0 ? own : startIndex(items, t);
   return at >= 0 ? cards[at] : null;
 }

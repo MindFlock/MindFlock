@@ -85,12 +85,15 @@ test('the offline page offers Open log folder in its three log-pointing states',
   assert.ok(mainJs.includes("case 'open-logs':"))
 })
 
-test('Open log folder and Ctrl+Shift+L open the same folder the same way', () => {
+test('Open log folder and Ctrl+Shift+O open the same folder the same way', () => {
   const open = topFn('openLogFolder')
   assert.ok(open.includes('logger.paths().dir') && open.includes('shell.openPath(dir)'))
   assert.ok(mainJs.includes("case 'open-logs':\n      return openLogFolder()"))
-  const shortcut = mainJs.slice(mainJs.indexOf('// Ctrl+Shift+L opens the logs folder'))
-  assert.ok(shortcut.slice(0, 200).includes('openLogFolder()'))
+  const shortcut = mainJs.slice(mainJs.indexOf('// Ctrl+Shift+O opens the logs folder'))
+  const branch = shortcut.slice(0, shortcut.indexOf('openLogFolder()') + 20)
+  assert.ok(branch.length < 400 && branch.includes("input.key === 'O' || input.key === 'o'"))
+  // One key, one action: Ctrl+Shift+L is the page's theme key, never the logs.
+  assert.ok(!/input\.key === 'L'/.test(mainJs))
 })
 
 test('engine:update-info re-runs a failed check before answering', () => {

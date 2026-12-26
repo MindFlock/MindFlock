@@ -45,8 +45,9 @@ describe("the Mem popover's MindFlock itself rows", () => {
     expect(selfTotalLine({})).toBe("");
   });
 
-  it("is mounted in the popover for this machine only", () => {
+  it("is mounted in the popover for this machine only, and in This computer's Details fold", () => {
     expect(SRC["components/usage/OverallMemory.tsx"]).toContain("{!where && <SelfMemorySection open />}");
+    expect(SRC["components/usage/OverallMemory.tsx"]).toMatch(/export function MemoryDetails\(\)[\s\S]*<SelfMemorySection open \/>/);
   });
 });
 

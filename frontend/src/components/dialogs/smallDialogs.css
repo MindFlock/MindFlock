@@ -1,26 +1,7 @@
 /* Commit dialog (multiline message) */
-#commit-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 480px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#commit-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
+/* Commit (CommitDialog): ui/Dialog draws the card, the head and the footer. */
 #commit-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -61,21 +42,11 @@
 }
 
 #commit-form textarea {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 13px;
   resize: vertical;
   min-height: 140px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: var(--fs-sm);
   line-height: 1.5;
-}
-
-#commit-form textarea:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 /* "Then fast-track to": the same segmented control and "Ask me before it
@@ -122,96 +93,7 @@
   cursor: not-allowed;
 }
 
-/* Rename dialog (single-line display name; same card style as #commit-form),
-   and the guest's "what should we call you?" (GuestNameDialog), one card. */
-#guest-name-form,
-#rename-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 420px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#guest-name-form h2,
-#rename-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#guest-name-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-
-#guest-name-form label,
-#rename-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-#guest-name-form .rename-taken,
-#rename-form .rename-taken {
-  margin: 0;
-  font-size: 12px;
-  color: var(--red);
-  overflow-wrap: anywhere;
-}
-
-#guest-name-form input[aria-invalid="true"],
-#rename-form input[aria-invalid="true"] {
-  border-color: var(--red);
-}
-
-#guest-name-form input,
-#rename-form input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#guest-name-form input:focus,
-#rename-form input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* Make-PR dialog (branch picker; same card style as #rename-form) */
-#make-pr-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 440px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#make-pr-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#make-pr-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
+/* Make-PR dialog (ui/Dialog draws the frame): the branch combobox. */
 .mpr-combo {
   position: relative;
 }
@@ -283,48 +165,9 @@
   font-family: system-ui, sans-serif;
 }
 
-#make-pr-form .modal-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Dialog header row — shared by every list dialog (Recently closed,
-   Intake, Verify, Prompts, Settings…). */
-.ws-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-.ws-head button:where(:not(.btn)) {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.ws-head button:where(:not(.btn)):hover {
-  border-color: var(--accent);
-}
-
-/* Close sits at the far right of every dialog head, whatever else the head
-   carries; the tour's "?" sits beside the title. */
-.ws-head > .dlg-close {
-  margin-left: auto;
-}
-
 /* Ctrl+F filter row for the list dialogs (Recently closed / Workspaces on
-   disk). Its own row rather than a slot in .ws-head: the head already carries a
-   title, a count and three buttons, and at 580px there was nothing left for an
+   disk). Its own row rather than a slot in the head: the head already carries a
+   title and a line, and at 580px there was nothing left for an
    input you can actually read a branch name in. */
 .dlg-filter {
   display: flex;
@@ -532,36 +375,12 @@
   cursor: not-allowed;
 }
 
-/* Recently-closed panel — closed sessions AND what is left on disk. */
-#recent-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 860px;
-  max-width: 92vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+/* Recently-closed panel — closed sessions AND what is left on disk. The card
+   is ui/Dialog's (L, #recent-panel). */
 
-/* Favorites (FavoritesDialog): the sessions you starred, open or closed. */
-#favorites-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 620px;
-  max-width: 92vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ws-head #favorites-total {
-  flex: 1;
+/* Favorites (FavoritesDialog): the sessions you starred, open or closed.
+   The card is ui/Dialog's (M). */
+#favorites-total {
   font-size: 12px;
 }
 
@@ -616,7 +435,14 @@
   flex: none;
 }
 
-.ws-head #recent-total {
+/* How many rows (and their size), then the sweep and Refresh. */
+.recent-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#recent-total {
   flex: 1;
   font-size: 12px;
 }

@@ -179,7 +179,7 @@ button.assist-chip:hover {
 .assist-confirm .btn:focus-visible,
 .assist-chip:focus-visible,
 .assist-close:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -201,7 +201,7 @@ button.assist-chip:hover {
 /* A thing the assistant pressed ({do:"click"}): outlined a moment, so the
    owner sees what it was (lib/assistantHost FLASH_MS). */
 .assist-flash {
-  outline: 2px solid var(--accent) !important;
+  outline: 2px solid var(--ring) !important;
   outline-offset: 2px;
   transition: outline-color 300ms ease-out;
 }

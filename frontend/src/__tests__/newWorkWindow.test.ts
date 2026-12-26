@@ -24,7 +24,10 @@ import {
   ROUTE_SAYS,
   accountWords,
   addressed,
+  addressedAll,
   addressedBody,
+  frontNames,
+  sentToWords,
   defaultRouteFor,
   matchHint,
   newRouteWhy,
@@ -235,6 +238,27 @@ describe("the box: a hint for the session already on it, and @name", () => {
     expect(unknownName("@api-auth use it", live)).toBe("");
     expect(addressedBody("@api-auth, use the new error format")).toBe("use the new error format");
   });
+
+  it("reads several @names at the front as a send to each of them (T-176)", () => {
+    const live = ["api-auth", "flaky-ci", "worker-ui"];
+    expect(frontNames("@api-auth @flaky-ci use the new error format")).toEqual(["api-auth", "flaky-ci"]);
+    expect(frontNames("@api-auth, @flaky-ci, @api-auth go")).toEqual(["api-auth", "flaky-ci"]);
+    // An @name later in the text is part of the words, not an address.
+    expect(frontNames("tell @api-auth hi")).toEqual([]);
+    expect(addressedAll(null, "@api-auth @flaky-ci use the new error format", live)).toEqual(["api-auth", "flaky-ci"]);
+    expect(addressedAll(null, "@api-auth use it", live)).toEqual(["api-auth"]);
+    expect(addressedAll(null, "use it", live)).toEqual([]);
+    // Two names are never one send: `addressed` (one session) says null.
+    expect(addressed(null, "@api-auth @flaky-ci use it", live)).toBeNull();
+    // One name wrong: nothing to anyone, and the line names the wrong one.
+    expect(addressedAll(null, "@api-auth @api-uath use it", live)).toEqual([]);
+    expect(unknownName("@api-auth @api-uath use it", live)).toBe("No session is called @api-uath. Nothing will be sent until every name matches.");
+    expect(unknownName("@api-auth @flaky-ci use it", live)).toBe("");
+    expect(addressedBody("@api-auth @flaky-ci use the new error format")).toBe("use the new error format");
+    expect(addressedBody("@api-auth, @flaky-ci, use it")).toBe("use it");
+    expect(sentToWords(["api-auth", "flaky-ci"], [])).toBe("2 of 2 sessions got it");
+    expect(sentToWords(["api-auth"], [{ title: "flaky-ci", error: "gone" }])).toBe("1 of 2 sessions got it. flaky-ci didn't: gone");
+  });
 });
 
 describe("the box's keys and size, and Recently sent", () => {
@@ -339,6 +363,23 @@ describe("the one screen's markup", () => {
     expect(html).not.toContain('id="new-startnote"');
     expect(html).toContain("Send to api-auth");
     expect(html).not.toContain('id="new-start-more"');
+  });
+
+  it("with several @names it says who gets it and sends to all: Send to 2 sessions", () => {
+    const html = renderToStaticMarkup(
+      h(NewWorkWindow, base({ text: "@api-auth @worker-ui use it", sendTo: "api-auth", sendToAgent: "claude", sendAlso: [{ title: "worker-ui", agent: "codex" }] })),
+    );
+    expect(html).toContain("Send to a session");
+    expect(html).toContain("Send to 2 sessions");
+    expect(html).not.toContain("Send to api-auth");
+    const line = /id="new-sendto"[\s\S]*?<\/div>/.exec(html)?.[0] || "";
+    expect(line.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain("Goes to api-auth and worker-ui.");
+    expect(line.match(/class="nw-logo"/g)?.length).toBe(2);
+    expect(html).not.toContain('id="new-chips"');
+    // The dialog sends to each one, and says how many got it.
+    expect(DIALOG).toContain("addressedAll(boxMatch, describe, liveTitles)");
+    expect(DIALOG).toContain("sendToSessions(sendAll, addressedBody(describe))");
+    expect(DIALOG).toContain("toast(sentToWords(got, failed)");
   });
 
   it("a name that matches nothing holds Send and says why", () => {

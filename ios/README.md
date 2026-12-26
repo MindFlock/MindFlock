@@ -111,6 +111,10 @@ files appear.
 | `ShareExtension/` | T-158 | the share extension: the sheet that sends to Dispatch |
 | `ExtensionAssets/` | T-158 | the extensions' copy of the app's colour sets (kept equal by `test_ios_project.py`) |
 | `Config/` | — | the xcconfig, the Info.plists and the entitlements (outside the synced folders on purpose) |
+| `MindFlockUITests/` | T-159 | the reviewer's path: a fresh install, About, the demo all the way through; writes the App Store screenshots when asked |
+| `Shared/PrivacyInfo.xcprivacy` | T-159 | the privacy manifest; in `Shared/`, so the app and every extension carry it (docs/ios-privacy.md) |
+| `fastlane/` | T-159 | the App Store listing as plain text files and the screenshots (APP-STORE.md); not compiled, and nothing in it needs fastlane |
+| `scripts/app_store_shots.sh` | T-159 | makes the screenshots again, size by size, each on a simulator of its own |
 
 An app extension (the notification service, widgets, share) is its own
 target with its own folder **outside** `MindFlock/` and its own synchronised
@@ -132,6 +136,20 @@ The widget views are drawn to PNGs, light and dark, at the default and the
 largest text size, by `GlanceShotTests` when a folder is given:
 `TEST_RUNNER_MF_SHOTS=/tmp/mf-shots xcodebuild test ...
 -only-testing:MindFlockTests/GlanceShotTests`.
+
+## The App Store
+
+[APP-STORE.md](APP-STORE.md): the listing, the name decision, export
+compliance, the review notes, the likely refusals and every blank the owner
+fills. What only the owner's Apple account can do, in order:
+[docs/iphone.md › For the owner](../docs/iphone.md#for-the-owner-what-only-your-apple-account-can-do).
+The privacy policy and the App Privacy answers:
+[docs/ios-privacy.md](../docs/ios-privacy.md).
+
+```bash
+ios/scripts/app_store_shots.sh            # the screenshots, light, both sizes
+ios/scripts/app_store_shots.sh --dark --size 6.3-inch --out /tmp/dark --review-out /tmp/review
+```
 
 ## Keys and secrets
 

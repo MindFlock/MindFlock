@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { renameSession } from "../../lib/renameSession";
 import { nameTakenBy, windowName } from "../../lib/windowName";
 import { MAX_TITLE_LEN } from "../../lib/sessionActions";
@@ -47,43 +47,36 @@ export function RenameDialog() {
   };
 
   return (
-    <Modal id="rename-dialog" onClose={closeDialog}>
-      <form
-        id="rename-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <h2>Rename session</h2>
-        <label>
-          New name
-          <input
-            type="text"
-            id="rename-input"
-            ref={inputRef}
-            maxLength={MAX_TITLE_LEN}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={!!taken}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </label>
-        {taken && (
-          <p className="rename-taken" role="alert">
-            Another session is already named “{next}”.
-          </p>
-        )}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" id="rename-cancel" onClick={closeDialog}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" type="submit" disabled={!!taken || !next}>
-            Rename
-          </button>
-        </div>
-      </form>
-    </Modal>
+    <Dialog
+      size="S"
+      id="rename-dialog"
+      panelId="rename-form"
+      title="Rename the session"
+      purpose="The name shows in the list and on its tile. The branch keeps its own name."
+      onCancel={closeDialog}
+      dirty={value !== shown}
+      initialFocus={inputRef}
+      verb={{ label: "Rename", onRun: submit, disabled: !!taken || !next }}
+    >
+      <label>
+        New name
+        <input
+          type="text"
+          id="rename-input"
+          ref={inputRef}
+          maxLength={MAX_TITLE_LEN}
+          autoComplete="off"
+          spellCheck={false}
+          aria-invalid={!!taken}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      {taken && (
+        <p className="rename-taken" role="alert">
+          Another session is already named “{next}”.
+        </p>
+      )}
+    </Dialog>
   );
 }

@@ -5,8 +5,8 @@
  * can't see is the corner card (components/decisions/CornerCard), which
  * takes no focus; one on screen asks in its own pane. This pop-up opens
  * when you ask for it — a Reply in the bell, a toast or a notification
- * (`openAsk`), Choose… on a choice card in Needs you (`openAskFromStack`),
- * or Alt+A when no corner card is up — and is armed from the start. Several
+ * (`openAsk`) or Choose… on a choice card in Needs you (`openAskFromStack`)
+ * — and is armed from the start. Alt+A never opens it (SPEC §14.2). Several
  * asking: ONE pop-up, "1 of N", oldest first (`cardQueue`: the dialogs, and
  * a question you opened). No answer is taken for ANSWER_GUARD_MS after a
  * card appears or changes, by key or by click (lib/askGuard).
@@ -49,7 +49,7 @@ import { ApiError } from "../../api/client";
 import { refreshInstances, useInstances, type EventEnvelope } from "../../state/queries";
 import { useOutbox } from "../../state/runs";
 import { useUi } from "../../state/store";
-import { Modal } from "../Modal";
+import { Dialog as UiDialog } from "../ui/Dialog";
 import { MicGlyph, talkHotkey } from "../TopBarMic";
 import { optionLabel, pairWords, primaryIndex, questionText, retryWords, useAnswerStrip, yesNoPair } from "../AnswerStrip";
 import { btnClass } from "../ui/Button";
@@ -61,10 +61,8 @@ import {
   askMemory,
   askQueue,
   cardQueue,
-  cornerCard,
   dismissQuestion,
   nextAfter,
-  openAsk,
   sendAnswer,
   stackAsk,
   stepAsk,
@@ -92,7 +90,7 @@ import { forceActivity } from "../../lib/sessionState";
 import { selectSession } from "../../lib/sessionActions";
 import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
-import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive } from "../../lib/askGuard";
+import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive, notYet } from "../../lib/askGuard";
 import { toast } from "../../lib/toast";
 import "./AskDialog.css";
 import { Icon } from "../../icons";
@@ -246,30 +244,22 @@ export function AskDialog() {
     const a = stackAsk.get();
     if (!open && a) stackAsk.end(a.title, "later");
   }, [open]);
-  // Alt+A — "go to the ask": arms the pop-up that is up, or opens the oldest
-  // ask (armed) when no corner card is up (the corner card takes Alt+A
-  // then). Window capture, so it works from a terminal too.
-  // The oldest ask not dealt with; else any prompt still up (one this page
-  // counted as handled because its own pane had the keyboard): the shortcut
-  // is "go to the ask", and it goes to one whenever there is one.
-  const firstAsk = queue[0]?.title || all.find((i) => i.kind === "dialog")?.title || "";
+  // Alt+A arms the pop-up that is up (SPEC §14.2: Alt+A goes to the corner
+  // card, which takes the key itself). With neither, it opens nothing: the
+  // pop-up came up as a modal with "Sure, just this once" under the
+  // keyboard (round 8), and an ask never takes your typing (§6.6.1).
+  // Window capture, so it works from a terminal too.
   useEffect(() => {
-    if (!firstAsk && !open) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!isGoToAsk(e)) return;
-      const ui = useUi.getState();
-      if (ui.openDialog === "ask") {
-        if (askArm.get()) return;
-        askArm.set(true);
-      } else if (!ui.openDialog && firstAsk && !cornerCard.up()) {
-        openAsk(firstAsk);
-      } else return;
+      if (!isGoToAsk(e) || useUi.getState().openDialog !== "ask" || askArm.get()) return;
+      askArm.set(true);
       e.preventDefault();
       e.stopPropagation();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [firstAsk, open]);
+  }, [open]);
 
   // --- open: follow the queue ---------------------------------------------- //
   const shown = useRef<string[]>([]);
@@ -325,19 +315,19 @@ export function AskDialog() {
     }
   };
   return (
-    <Modal
+    <UiDialog
+      size="M"
       id="ask-dialog"
       className="ask-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ask-title"
-      escapeCapture
+      title={windowName(current.title) + " is asking"}
+      purpose="Answer here, or put it off with Later: the bell keeps it."
       // Opened by itself: focus stays where the person is typing.
       keepFocus={!armed}
-      data-armed={armed ? "1" : "0"}
-      closeOnBackdrop={false}
+      panelProps={{ "data-armed": armed ? "1" : "0" }}
+      // A stray press beside the card never puts a question off.
+      dirty
       onEscape={() => askMic()?.cancel() === true}
-      onClose={() => laterRef.current?.()}
+      onCancel={() => laterRef.current?.()}
     >
       <AskPanel
         key={current.title + "|" + current.key}
@@ -353,7 +343,7 @@ export function AskDialog() {
         laterRef={laterRef}
         armed={armed}
       />
-    </Modal>
+    </UiDialog>
   );
 }
 
@@ -619,7 +609,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
         if (!k) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!live) return;
+        if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
         byHand();
         if (k.type === "toggle") selectFlows.toggle(title, k.key);
         else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -630,7 +620,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       if (!key) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!live) return;
+      if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
       byHand();
       pickRef.current(key);
     };
@@ -655,7 +645,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
     if (!armed) return;
     const t = setTimeout(() => {
       const el = cardRef.current;
-      if (el && !el.closest(".modal")?.contains(document.activeElement)) el.focus({ preventScroll: true });
+      if (el && !el.closest(".ui-dlg")?.contains(document.activeElement)) el.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(t);
   }, [armed]);
@@ -710,9 +700,6 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
             {slot}
           </span>
         )}
-        <h2 id="ask-title" title={title}>
-          {name}
-        </h2>
         <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")}>
           {kind}
         </span>
@@ -873,7 +860,8 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
           {ARM_HINT}
         </div>
       )}
-      <div className="modal-actions">
+      {/* The frame's footer: the keys, the quiet way out, Later, Send. */}
+      <div className="ask-foot ui-dlg-foot">
         <span className="ask-keys">
           {d && isSelect(d)
             ? selectStage(d) === "multi" && /^submit$/i.test(String(d.button || "").trim())

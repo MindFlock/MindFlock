@@ -68,8 +68,8 @@ describe("#2 Commit keeps your message", () => {
 
   it("Escape, the backdrop and Cancel keep the box's text for that session", () => {
     const src = code("components/dialogs/CommitDialog.tsx");
-    expect(norm(src)).toContain('<Modal id="commit-dialog" onClose={dismiss}>');
-    expect(tagsWithId(src, "commit-cancel")[0].text).toContain("onClick={dismiss}");
+    // ui/Dialog: the scrim, Esc, the × and Cancel all call onCancel.
+    expect(norm(src)).toMatch(/<Dialog [^>]*id="commit-dialog"[^>]*onCancel=\{dismiss\}[^>]*cancelId="commit-cancel"/);
     expect(norm(src)).toContain("if (target) rememberCommitMessage(target, msg);");
     Commit.rememberCommitMessage("s2", "Half a message");
     expect(Commit.rememberedCommitMessage("s2")).toBe("Half a message");
@@ -86,14 +86,16 @@ describe("#1 Assistant instructions", () => {
     expect(assistantSaveStatus(false, null)).toContain("next time the assistant starts");
   });
 
-  it("a failed load says so with Retry, and Save stays off until a load succeeds", () => {
+  it("a failed load says so with Read them again, and Save stays off until a load succeeds", () => {
     const src = code("components/dialogs/AssistantAgentDialog.tsx");
     const body = norm(src);
     expect(src).toContain("Couldn't load the instructions.");
-    expect(body).toContain('onClick={() => void loadInstructions()}> Retry');
+    expect(body).toContain("onClick={() => void loadInstructions()}> Read them again");
+    expect(body).not.toMatch(/>\s*Retry\s*</);
     expect(body).toContain('const canSave = load === "ok" && !saving;');
-    for (const id of ["assistant-agent-restart", "assistant-agent-save"])
-      expect(tagsWithId(src, id)[0].text).toContain("disabled={!canSave}");
+    expect(tagsWithId(src, "assistant-agent-restart")[0].text).toContain("disabled={!canSave}");
+    // Save is the dialog's verb (ui/Dialog): off until loaded, busy while saving.
+    expect(body).toMatch(/verb=\{\{ id: "assistant-agent-save", label: [^}]*disabled: !canSave, busy: saving \}\}/);
     // A failed load never blanks the box.
     expect(body).not.toMatch(/catch \{ setText\(""\)/);
   });
@@ -102,7 +104,7 @@ describe("#1 Assistant instructions", () => {
     const body = normCode("components/dialogs/AssistantAgentDialog.tsx");
     expect(body).toContain("if (!typed.current) setText(file);");
     expect(body).toContain("typed.current = true;");
-    expect(body).toContain("closeOnBackdrop={!dirty}");
+    expect(body).toContain("dirty={dirty}");
     expect(body).toContain("if (!canSave) return;");
   });
 });

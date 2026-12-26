@@ -1,31 +1,12 @@
 /* --------------------------------------------------------------------------- *
- * A peer's shared session, watched from here (PeerSessionViewer): a large
- * card with Session / Files / Changes tabs and a message line at the bottom.
+ * A peer's shared session, watched from here (PeerSessionViewer): ui/Dialog
+ * (L) draws the card, the head and the ×; the body holds the Session / Files
+ * / Changes tabs at its top, their view, and the message line at the bottom.
  * --------------------------------------------------------------------------- */
-#peer-session-dialog .psv-card {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, calc(100vw - 32px));
-  height: min(86vh, 760px);
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
-  overflow: hidden;
-}
-
-#peer-session-dialog .psv-head {
+#peer-session-dialog .psv-tabbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-#peer-session-dialog .psv-title {
-  font-weight: 700;
-  font-size: 13.5px;
 }
 
 #peer-session-dialog .psv-state {
@@ -40,11 +21,13 @@
 #peer-session-dialog .psv-tabs {
   display: flex;
   gap: 4px;
+}
+
+#peer-session-dialog .psv-state {
   margin-left: auto;
 }
 
-#peer-session-dialog .psv-tab,
-#peer-session-dialog .psv-close {
+#peer-session-dialog .psv-tab {
   cursor: pointer;
   font-size: 12px;
   padding: var(--ctl-pad-sm);
@@ -66,18 +49,14 @@
   opacity: 0.5;
 }
 
-#peer-session-dialog .psv-close {
-  font-size: 15px;
-  line-height: 1;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
+/* The view: a fixed height, so a tab switch doesn't make the card jump. */
 #peer-session-dialog .psv-body {
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: min(52vh, 460px);
   overflow: auto;
   background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 #peer-session-dialog .psv-msg {
@@ -114,8 +93,8 @@
   min-height: 0;
 }
 
-#peer-session-dialog .psv-filelist input {
-  margin: 8px;
+#peer-session-dialog .psv-filter {
+  padding: 8px;
 }
 
 #peer-session-dialog .psv-filelist ul {
@@ -185,9 +164,8 @@
 
 #peer-session-dialog .psv-say {
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
 }
 
 #peer-session-dialog .psv-say input {
@@ -196,8 +174,7 @@
 
 /* The conversation, right above the send box: a reply shows where you look. */
 #peer-session-dialog .psv-thread {
-  padding: 6px 14px 0;
-  border-top: 1px solid var(--border);
+  min-width: 0;
 }
 #peer-session-dialog .psv-thread .peer-msg-log {
   max-height: 120px;

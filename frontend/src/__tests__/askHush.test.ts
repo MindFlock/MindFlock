@@ -371,7 +371,7 @@ describe("a hand on the ask card", () => {
     expect(ASK).toMatch(/onKeyDownCapture=\{\(e\) => \{\s*if \(handKey\(e\) && !\(e\.target as Element \| null\)\?\.closest\?\.\("\.ask-voice"\)\) byHand\(\);/);
     expect(ASK).toContain('t.closest(".ask-voice")) return false;');
     // The window's digit keys (focus anywhere) are a hand too.
-    expect(ASK.match(/e\.stopPropagation\(\);\s*if \(!live\) return;\s*byHand\(\);/g)).toHaveLength(2); // past the key guard (lib/askGuard)
+    expect(ASK.match(/e\.stopPropagation\(\);\s*if \(!live\) return notYet\([^;]*;\s*byHand\(\);/g)).toHaveLength(2); // past the key guard (lib/askGuard)
     // The read-out: never within 3 s of a hand.
     expect(ASK).toMatch(/if \(readOut\.has\(readKey\)\) return;\s*if \(!narrate\(handAt\.get\(title\), Date\.now\(\)\)\)/);
   });

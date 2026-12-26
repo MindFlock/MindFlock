@@ -1,0 +1,62 @@
+{
+  "templates": [
+    {
+      "in_place": false,
+      "init_repo": false,
+      "name": "Nightly test sweep",
+      "program": "claude",
+      "prompt": "Run the full test suite and fix anything flaky.",
+      "provisioned": false,
+      "repo_path": "/home0/repos/acme-api",
+      "schedule": {
+        "at": "21:00",
+        "days": "weekdays"
+      },
+      "workspace_strategy": "worktree"
+    },
+    {
+      "in_place": false,
+      "init_repo": false,
+      "name": "Update dependencies",
+      "program": "",
+      "prompt": "Bump outdated dependencies and run the tests.",
+      "provisioned": false,
+      "repo_path": "/home0/repos/acme-api",
+      "schedule": {
+        "cron": "0 7 * * 1",
+        "spread": true
+      },
+      "workspace_strategy": "worktree"
+    },
+    {
+      "in_place": false,
+      "init_repo": false,
+      "name": "Triage helper",
+      "program": "claude",
+      "prompt": "Read the new issues and label them.",
+      "provisioned": false,
+      "repo_path": "/home0/repos/acme-api",
+      "workspace_strategy": "worktree"
+    },
+    {
+      "in_place": false,
+      "init_repo": false,
+      "name": "Review",
+      "program": "",
+      "prompt": "Review the diff for bugs and say what you'd change.",
+      "provisioned": false,
+      "repo_path": "",
+      "workspace_strategy": "worktree"
+    },
+    {
+      "in_place": false,
+      "init_repo": false,
+      "name": "Tests",
+      "program": "",
+      "prompt": "Write the missing tests for what you just changed.",
+      "provisioned": false,
+      "repo_path": "",
+      "workspace_strategy": "worktree"
+    }
+  ]
+}

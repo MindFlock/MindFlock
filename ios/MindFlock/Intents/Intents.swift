@@ -87,7 +87,11 @@ struct TellMyAgentsIntent: AppIntent {
         if #available(iOS 18.0, *) {
             try await requestConfirmation(actionName: .send, dialog: ask)
         } else {
-            try await requestConfirmation(result: .result(dialog: ask), confirmationActionName: .send)
+            // iOS 17 has no non-deprecated intent-level confirmation with a
+            // dialog; the parameter's own confirmation asks the same question.
+            guard try await $text.requestConfirmation(for: text, dialog: ask) else {
+                return .result(dialog: "Not sent.")
+            }
         }
         let line = await IntentSupport.tell(String(words.prefix(AppLink.textMax)), to: c)
         return .result(dialog: "\(line)")

@@ -701,6 +701,34 @@ title (it lost a race; that session flies the route). The provisioning row in th
 the first second. Settings are read fresh on every pipeline launch (the
 settings cache is per-process, so the pipeline drops it first).
 
+### When this computer has no room
+
+Before the pipeline holds a ticket for memory, it asks this computer's
+server whether another of your computers takes it
+(`SessionRunner._try_elsewhere` → `POST /api/placement/ticket-start`; see
+[placement.md](placement.md#a-start-that-carries-its-route)). It asks only
+while it would wait here, and only computers you switched on to take
+sessions, with the repository checked out and room, are candidates.
+
+- **It started there.** The session there gets the prompt built here (the
+  ticket's text) and the ticket's route, armed there before the session
+  exists; no route is armed here. The pipeline records the ticket as started
+  and does the tracker's write-back itself, once, from this computer, which
+  is the one that signs in to the tracker: it moves the ticket to its start
+  state and says who is on it (the claim names `<computer>::<name>`). The
+  session there never touches the tracker. Its branch follows the other
+  computer's naming (the session's name), not `feature/<slug>/…`.
+- **It stays here** (the reason is in the pipeline log and the placement
+  log): files attached to the ticket (they are downloaded here after the
+  start), a repository with no remote address, the ticket's branch already
+  in a checkout here, red zones or Plan first set here, a route with a
+  Ticket stop, or no computer with room. The launch then goes on as before.
+- **Not known yet** (the other computer did not answer, or this computer's
+  server did not answer in time): nothing starts and nothing is recorded;
+  the next scan asks again and gets the settled answer. A start that was
+  never made there comes back to the pipeline, which starts it here.
+- No server running, or an older one: the launch goes on here as before.
+
 ### A source spanning several repos
 
 A ticketing source can point at a SET of repos instead of one — a board whose

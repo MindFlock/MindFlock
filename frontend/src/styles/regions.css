@@ -26,6 +26,10 @@
   --border: var(--topbar-border);
   --text: var(--topbar-text);
   --muted: var(--topbar-muted);
+  /* The focus ring has to show against the bar's own colour (tokens.css
+     --topbar-ring). */
+  --ring: var(--topbar-ring);
+  --focus-ring: 0 0 0 2px var(--topbar-ring);
 }
 
 /* The window buttons – □ ✕ (WindowControls) live INSIDE #topbar and read
@@ -40,6 +44,15 @@
   --muted: var(--sidebar-muted);
 }
 
+/* The top box is a well of the window inside the bar: TopBar.css fills it with
+   the window's --bg, so its words take the window's text back. With the bar's
+   they vanish on every coloured bar in light mode (white on near-white,
+   T-120). Its edge and focus ring stay the bar's: they meet the bar. */
+#topbar .tb-box {
+  --text: var(--app-text);
+  --muted: var(--app-muted);
+}
+
 /* Popovers that open out of a recolored region are app furniture, not bar
    chrome — a menu the size of the notifications list looks wrong wearing a loud
    region hue, and it floats over the window anyway. Each opts back into the
@@ -52,4 +65,6 @@
   --border: var(--app-border);
   --text: var(--app-text);
   --muted: var(--app-muted);
+  --ring: var(--app-ring);
+  --focus-ring: 0 0 0 2px var(--app-ring);
 }

@@ -1,0 +1,30 @@
+HOW TO TRY THE APP WITHOUT A COMPUTER
+
+MindFlock for iPhone is the phone side of MindFlock, a program people run on their own computer to manage coding agents. There is no MindFlock account and no cloud server holding anyone's data: the app pairs with the person's own computer. A reviewer has no such computer, so the app has a built-in demo:
+
+1. Open the app. The first screen is "Scan the code on your computer".
+2. Tap "Try a demo flock". A band at the top says "DEMO · Demo flock · nothing here is real".
+3. "3 need you": tap "Go through them". Each card has No and Yes. Yes answers at once; No asks for a note first (Send stays off until there are words).
+4. Back on the home, tap a session (for example search-index) to see its page: its route step and what the agent did.
+5. Type in "Tell your agents anything…" and send: in the demo it is kept as an idea.
+6. "Leave the demo" returns to the first screen.
+
+The demo is drawn by the app itself from data bundled in the app. It needs no network and stores nothing. "About MindFlock" on the first screen shows the privacy policy and what the push server can see.
+
+No sign-in is needed, so there is no demo account.
+
+WHAT IS NATIVE
+
+The main screen, once paired, is the phone page the person's own computer serves, shown in a WKWebView that loads only the computers the person paired. Everything a page cannot do on an iPhone is native Swift:
+
+• Pairing: the camera scanner (AVFoundation), the computer's identity check (an Ed25519 signature over a fresh nonce), and a per-iPhone sign-in kept in the Keychain.
+• Notifications with the card's own Yes / No actions, answered from the Lock Screen without opening the app; a notification service extension that decrypts the end-to-end-encrypted note (CryptoKit).
+• Face ID lock (LocalAuthentication), with a cover over the app switcher picture.
+• The "Can't reach" screen: why the computer does not answer, when it last did, a read-only view of the last state, and Dispatch text held on the phone until the computer is back.
+• Home Screen and Lock Screen widgets (WidgetKit), a Live Activity and Dynamic Island (ActivityKit).
+• The share extension (send links and text to Dispatch), Siri and Shortcuts (App Intents), on-device dictation (Speech), haptics, and mindflock:// links.
+• The first-launch screens, Computers (several computers, sign out), About, and the demo described above.
+
+The app does not stream or mirror the computer's screen. It does not download or run code: the page is the person's own computer's interface, shown in WebKit, as a browser would show it.
+
+[OWNER: optional, recommended: a link to a short screen recording of the app paired with a real computer, answering a notification. Paste it here before submitting.]

@@ -1,28 +1,6 @@
-/* A stop's dialog (StopDialog.tsx): the same card as #rename-form
-   (smallDialogs.css), wider for a stop's fields. The fields keep the
-   inspector's look (.fl-form, StopParts.css). */
-
-.stop-dialog {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 560px;
-  max-width: 94vw;
-  max-height: 88vh;
-  overflow: auto;
-}
-
-.stop-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.stop-dialog h2 {
-  margin: 0;
-  font-size: 16px;
-}
+/* A stop's dialog (StopDialog.tsx): its frame is ui/Dialog's (M); these
+   are its own parts. The fields keep the inspector's look (.fl-form,
+   StopParts.css). */
 
 .stop-dialog-kind {
   display: flex;
@@ -130,16 +108,14 @@
   border-color: var(--fl-ink-working, var(--green));
 }
 
+/* What else it can do — Remove, Duplicate / Ungroup / Save as a route, a
+   remedy — in a row at the body's foot; Cancel and Save are the dialog's
+   footer. */
 .stop-dialog-actions {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-}
-
-/* Remove / Duplicate / Ungroup on the left; Cancel and Save on the right. */
-.stop-dialog-side {
-  display: flex;
   gap: 8px;
-  margin-right: auto;
 }
 
 .stop-dialog-danger {
@@ -153,22 +129,6 @@
   color: var(--fl-ink-red, var(--red));
   background: color-mix(in srgb, var(--red) 13%, transparent);
   border-color: color-mix(in srgb, var(--red) 40%, transparent);
-}
-
-.modal-actions button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.modal-actions button.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.modal-actions button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 /* What a flying / flown stop did (round 12): the flight's history on it, a
@@ -313,7 +273,7 @@
 }
 
 .stop-dialog-settings > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }

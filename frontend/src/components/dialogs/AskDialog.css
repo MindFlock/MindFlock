@@ -1,36 +1,27 @@
-/* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
-   — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
-   "needs your answer" surface (the answer strip, the bell's Needs you). */
+/* The ask pop-up (AskDialog.tsx): ui/Dialog M draws the card, the head (the
+   session's name, one line, the ×) and the scrim; this is the card's own
+   content. Its footer row is the frame's (.ui-dlg-foot), drawn to the
+   panel's edges from inside the body. */
+.ask-modal .ui-dlg-body {
+  padding-bottom: 0;
+}
+
 .ask-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--tone-attention);
-  border-radius: var(--radius-lg);
-  padding: 18px 22px 20px;
-  width: 520px;
-  max-width: 92vw;
-  max-height: 86vh;
-  overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  gap: var(--s3);
+  min-width: 0;
 }
 
 .ask-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
   min-width: 0;
 }
 
-.ask-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ask-head:empty {
+  display: none;
 }
 
 /* The rail slot — the number on the row you'd look for. */
@@ -133,7 +124,7 @@
 }
 
 .ask-opt:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -257,22 +248,18 @@
   color: var(--muted);
 }
 
-.ask-card .modal-actions {
-  align-items: center;
+.ask-card > .ask-foot {
   flex-wrap: wrap;
+  margin: 0 calc(var(--dlg-pad) * -1);
 }
 
 /* The key hint takes the slack, pushing the buttons right. */
-.ask-card .modal-actions .ask-keys {
+.ask-card > .ask-foot .ask-keys {
   margin-right: auto;
 }
 
 @media (max-width: 480px) {
-  .ask-card {
-    padding: 14px 14px 16px;
-  }
-
-  .ask-card .modal-actions .ask-keys {
+  .ask-card > .ask-foot .ask-keys {
     flex-basis: 100%;
   }
 }

@@ -29,11 +29,9 @@ const ALLOWED: Record<string, string> = {
   "shortcut-add": "18px icon + on a shortcut row",
   "shortcut-reset": "18px icon ↺ on a shortcut row",
   "kb-keys": "a Settings › Keyboard row's keys, drawn as key chips: click, then press new ones",
-  "wn-x": "icon ×: closes What's new",
   "hint-dismiss": "icon ×: dismisses a hint",
   "tour-btn": "the round ? beside the Overview's toolbar that opens its guide",
-  "dlg-tab": "a dialog's tab strip (Modal.tsx DialogTabs)",
-  "dlg-close": "icon ×: a dialog head's Close (Modal.tsx)",
+  "dlg-tab": "a dialog's tab strip (ui/DialogTabs)",
   "infotip-btn": "the ? beside a title (InfoTip)",
   "dc-session": "the deck card's session name, a link to it",
   "dc-row": "a choice card's answer: a whole row with its key, the first one filled",
@@ -98,7 +96,6 @@ const ALLOWED: Record<string, string> = {
   "path-cand": "a Tab-completion candidate chip",
   "mic-pop-close": "icon ×: closes the mic popover",
   "mic-commands-btn": "a menu item of the mic popover (role menuitemcheckbox)",
-  "psv-close": "icon ×: closes the session viewer",
   "psv-tab": "the session viewer's tab strip",
   "psv-file": "a file row in the session viewer",
   "fpw-close": "icon ✕: closes the folder window",
@@ -360,7 +357,7 @@ describe("every button is the design system's", () => {
   it("passes the system's tiers, the allowed controls and the menu roles", () => {
     expect(offenders('<button type="button" className="btn btn-secondary btn-sm">Edit</button>')).toEqual([]);
     expect(offenders('<button type="button" className={busy ? "btn btn-danger" : "btn btn-ghost btn-broken"}>Remove</button>')).toEqual([]);
-    expect(offenders('<button type="button" className="dlg-close" aria-label="Close">×</button>')).toEqual([]);
+    expect(offenders('<button type="button" className="infotip-btn" aria-label="About">?</button>')).toEqual([]);
     expect(offenders('<button type="button" role="menuitem" className="danger">Remove</button>')).toEqual([]);
     expect(offenders('const cls = "btn btn-secondary";\n<button type="button" className={cls}>Retry</button>')).toEqual([]);
   });

@@ -627,7 +627,7 @@
 }
 
 .ct-canvas:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 
 .ct-canvas.dragging {
@@ -2082,7 +2082,7 @@ button.ct-chip:hover {
 }
 
 .stagechip.rzchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* --- LIT PATHS: the bird index, a compact LEFT column (wide) / slim LEFT rail (small panes) --- */
@@ -2225,7 +2225,7 @@ button.ct-chip:hover {
 .ct-bix-more:focus-visible,
 .ct-bix-sub:focus-visible,
 .ct-rail-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -2839,7 +2839,7 @@ button.ct-chip:hover {
 .ct-bix-risk-tog:focus-visible,
 .ct-bix-ranked button:focus-visible,
 .ct-rail-tile:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

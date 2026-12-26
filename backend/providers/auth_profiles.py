@@ -657,14 +657,18 @@ def _own_login_present(agent: str) -> bool:
 
 def _legacy_on_limit() -> str:
     """The pool's ``on_limit`` for a person who set the old hidden limit-swap
-    option (``off``/``ask``/``auto`` in ``profile_home.json``), else ""."""
+    option (``off``/``ask``/``auto`` in ``profile_home.json``), else "".
+
+    ``auto`` reads as Ask me: in 0.24 the option did nothing, so switching
+    accounts by itself would start with the update (SPEC §14.3: nobody's
+    reach grows by updating). Switch and continue is one click away."""
     try:
         from . import profile_home
 
         raw = profile_home._load_options().get("limit_swap")
     except Exception:  # noqa: BLE001
         return ""
-    return {"off": "wait", "ask": "ask", "auto": "switch"}.get(str(raw or ""), "")
+    return {"off": "wait", "ask": "ask", "auto": "ask"}.get(str(raw or ""), "")
 
 
 #: ``on_limit`` of a pool that a second account makes from now on (stamped

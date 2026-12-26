@@ -9,7 +9,7 @@
 
 .skl.skl-grounded:focus-visible {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* A Session chip over it: the head box lights up to take the drop. */

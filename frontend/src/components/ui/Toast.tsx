@@ -23,9 +23,10 @@
  *   <ToastStack />   // once, at the app root
  */
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Icon, type IconName } from "../../icons";
 import { Button } from "./Button";
+import { ANSWER_BUTTONS, toastRoom } from "./toastRoom";
 import "./dialog.css";
 
 /** How many toasts show at once; the rest fold into the bell. */
@@ -222,11 +223,56 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
   );
 }
 
-/** The stack, bottom-right. Mount once. */
+/** How often the stack looks again for a card's Yes or No under it, for a
+ * move no DOM change shows (a transition, a scroll). */
+const ROOM_LOOK_MS = 100;
+
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** Keeps the stack off every card's Yes and No (ui/toastRoom): measured in
+ * its own corner, then moved, in one step before the frame is painted —
+ * as a toast comes, and as a card comes up or changes (a DOM change is
+ * seen before anything else runs). */
+function useToastRoom(ref: { current: HTMLDivElement | null }, count: number): void {
+  useBeforePaint(() => {
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const answers = document.querySelectorAll<HTMLElement>(ANSWER_BUTTONS);
+      if (el.style.top || el.style.bottom) {
+        el.style.top = "";
+        el.style.bottom = "";
+      }
+      if (!el.childElementCount || !answers.length) return;
+      const toasts = Array.from(el.children).map((c) => c.getBoundingClientRect());
+      const at = toastRoom(toasts, Array.from(answers).map((b) => b.getBoundingClientRect()), window.innerHeight);
+      if (at === "top") {
+        el.style.top = "var(--s3)";
+        el.style.bottom = "auto";
+      } else if (at !== null) el.style.bottom = at + "px";
+    };
+    place();
+    if (!count) return;
+    const iv = window.setInterval(place, ROOM_LOOK_MS);
+    // Not "style": the stack's own move must not wake it again.
+    const seen = new MutationObserver(place);
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden", "data-size", "data-place"] });
+    window.addEventListener("resize", place);
+    return () => {
+      window.clearInterval(iv);
+      seen.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  });
+}
+
+/** The stack, bottom-right, and never over a card's Yes or No. Mount once. */
 export function ToastStack({ store = toastStore }: { store?: ToastStore }) {
   const { shown } = useToasts(store);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useToastRoom(ref, shown.length);
   return (
-    <div className="ui-toasts" role="region" aria-label="Notices">
+    <div ref={ref} className="ui-toasts" role="region" aria-label="Notices">
       {shown.map((t) => (
         <Toast key={t.id} item={t} onDismiss={() => store.dismiss(t.id)} />
       ))}

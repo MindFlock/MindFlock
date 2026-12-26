@@ -92,11 +92,20 @@ describe("Your computers opens on This computer and the roster (the ticket's acc
 describe("Your phone leads with the iPhone app, then the QR (SPEC §9.3)", () => {
   it("Get MindFlock for iPhone first; the pairing card says the one sentence", async () => {
     const { Mobile, SCAN_LINE } = await import("../components/settings/screens/Mobile");
+    const { SettingsCtx } = await import("../components/settings/useSettings");
     expect(SCAN_LINE).toBe("Scan this with your iPhone's camera or in the MindFlock app.");
     const g = globalThis as Record<string, unknown>;
     g.window ??= {};
     const html = renderToStaticMarkup(
-      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Mobile as never, { active: false, gotoScreen: () => {} } as never))
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(
+          SettingsCtx.Provider,
+          { value: { get: () => undefined, saveField: () => {} } as never },
+          createElement(Mobile as never, { active: false, gotoScreen: () => {} } as never)
+        )
+      )
     );
     const cards = [...html.matchAll(/<section id="([^"]+)" class="ui-card-wrap"/g)].map((m) => m[1]);
     expect(cards.slice(0, 2)).toEqual(["mobile-get-app", "mobile-pair"]);

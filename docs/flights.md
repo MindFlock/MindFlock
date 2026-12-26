@@ -1,172 +1,203 @@
-# Flights — one route from waiting to finished
+# Routes
 
-> How routes work — for people using them (start at [Using Flights](#using-flights))
-> and for code. "Flights" is the feature's internal name (the `/api/flights/*`
-> routes, `flights.py`); on screen it is a **route**. The sections marked
-> *contract* are what the backend, the frontend and the integration are built
-> against; change them only by editing this file first.
+A **route** is the row of steps a piece of work goes through after the agent
+is done: for example commit, push, open a pull request, wait for the checks,
+ask you, merge. Each step is a **stop**. A route runs its stops in order,
+by itself, and stops to ask you only where it has to.
 
-## Vocabulary
+A session with no route does nothing after its agent finishes. The picker
+calls that **Just the agent**.
 
-The words a person reads are decided in [vocabulary.md](vocabulary.md)
-(2026-11-03), which replaces the table that stood here (2026-11-02). Internal
-names stay as they are: types, ids, CSS classes, the `/api/flights/*` routes,
-`plans` and `steps` on the wire, store keys, the `#flyways` deep link and the
-hook URL `/api/hooks/flyway/`.
+This page shows how to use routes. Further down is the
+[reference](#reference-for-developers-and-tests) that the code and the tests
+are built against.
 
-The sections after [Using Flights](#using-flights) record each round in the
-words of its day. Read them with this key: a *flyway*, *plan* or *saved chain*
-is a **saved route**; a *flight*, *line* or *chain* is a **route** (running on
-a session, or on the Overview (formerly the Sky) with no session); a *block*, *tile* or *step* is a
-**stop**; a *perch* is a **Wait for me** stop and *perched on you* is **Needs
-you**; *Fly* / *Take off* is **Run**; *Fast-track* (the control) is **Goes as
-far as**; a *checklist*, *test plan* or *behaviors* is the session's **Verify
-steps** (its agent's own steps since 2026-11-10);
-*Checks* is the **CI checks** stop; *Land* is the **Finish** stop and the
-*landing strip* is **Finished**.
+## Put a session on a route
 
-## The idea
+**When you start it.** Click **+ New** (Alt+N). Under the box is the **Route**
+row: **Just the agent**, your starred routes, and **More** for every other
+saved route. Pick one and click **Start**. The line under the row says how
+many stops the route has and when it will ask you, for example "5 stops ·
+asks you once, at green CI".
 
-MindFlock had three top-bar surfaces that were really one thing seen from
-three sides:
+**A session that is already running.** Use any of these:
 
-- **Incoming work** — work *arrives* (tickets, pull requests, issues) and becomes a
-  session.
-- **Verify** — the session's own agent *checks its work*, and a person confirms
-  what only a person can.
-- **Schedule** — work *starts by itself* on a timer.
+- On the tile, rest the pointer on the line under the tile's head. A quiet
+  **Put on a route ▾** shows. Click it and pick a route.
+- Tile ⋯ › **Route** › **Put on a route…**
+- Right-click the session's row in the sidebar › **Route…**, or press
+  Ctrl+K F. This opens the session's **Route** tab, where you pick one.
+- For several sessions at once: Ctrl+click their rows, then **Put on a route ▾**
+  in the bar that appears.
 
-Each of them was one step of the same journey, and the journey itself was
-nowhere: once a ticket had become a session, nothing in the app knew whether
-it was meant to be tested in the sandbox, wait for reviewers, answer the
-CodeRabbit comments, or stop and ask before merging.
+The route starts at once, at its first stop. You have 10 seconds to undo.
 
-A **route** is that journey, drawn as a row of stops:
+In the picker, a digit picks: **0** is Just the agent, **1** to **9** are your
+starred routes. To put a route in the picker, open it in **Routes › Saved**
+and switch on **In the picker**.
 
+**To change the route** of a running session, click the route's name on the
+tile (for a route called "Docs review", that is **Docs review ▾**) and pick
+another. **Start at…** in the
+same menu starts the route at a later stop.
+
+From a terminal, give the route's name and the session's name:
+
+```bash
+mindflock flight start "Docs review" --title docs-refresh
 ```
-Ticket → Agent works → Commit → Push → Verify → Open PR → Reviews settle → CI checks → Wait for me: approve → Merge when green → Ticket: Done
-```
 
-| Word | Is | On the wire |
-|---|---|---|
-| **route** | the row of stops one piece of work goes through — one ticket, one PR, one scheduled job, or something you started by hand | a *flight* |
-| **saved route** | a route kept on the shelf to reuse (Ticket to merge, Nightly chores, …) | a *plan* (`plans`, `plan_id`, `FlightPlan`) |
-| **stop** | one box on a route: a *robot* stop the server carries out by itself, or one that asks a person | a *step* |
-| **Wait for me** | a stop that waits on you: the route pings you and carries on when you press **Done** | a step of kind `you` |
-| **Needs you** | everything waiting on a person — the bell's word | step state `waiting_you` |
-| **Overview** | the open space where every route is drawn: the main area's second view beside the Terminals view (the same sessions), a pannable, zoomable plane | (UI only) |
+Without `--title`, it starts a new session for the route.
 
-The bird flavour stays where it explains itself: the small bird that moves
-along a route to show where the work is (never ✈), the Overview, and "takes off"
-as a verb in a sentence. Only the words changed: every field and route keeps
-its name (`plans`, `steps`, `/api/flights/...`).
+## Watch it
 
-Every route that is running has exactly one session (a worktree + an agent),
-and the Overview draws every session with its route, a bird on the stop it is at.
+- **On the tile.** Under the head is the route's name and a short line with a
+  mark for each stop: "Step 1 of 2 · Look over the new guide". The tile's
+  **Route** tab shows the whole route.
+- **In the bottom bar.** The left side shows the route of the session you are
+  on: "Docs review 1/2".
+- **Routes › Running by itself.** One page lists every session on a route, on
+  all your computers, and everything else that works without you. Each row says where the route is and what it does
+  next. The next stop is shown in amber when it sends work out without asking.
+  **End route** ends one route; **Stop all** ends everything that runs by itself.
+  The session, its work and its branch stay.
+- **Routes › Canvas.** Every session is drawn with its route as a line of
+  stops. See [On the Canvas](#on-the-canvas).
+- **On the phone.** The phone's home page says how many sessions are on routes.
 
-### What stays, what folds in
+From a terminal, `mindflock flights` lists every route, the stop it is at,
+and what waits on you.
 
-Nothing is deleted, and nothing is nested: Incoming work (formerly Intake) and Schedule stay the flat
-top-bar dialogs they always were, their stores untouched, and each carries its
-side of the journey. Routes are drawn in the Overview.
+## Answer a stop
 
-| Surface | Its part in a route | Store (unchanged) |
-|---|---|---|
-| Incoming work lists (tickets / PRs / issues ready to start) | **Overview → the Incoming work lane and the drawer's waiting items**: each eligible item is a route that has not started, under its kind's heading with a kind badge, a **Run** button and the saved route as chips | pipeline `state.json`, settings sources |
-| Incoming work source cards + Auto-start switches | the **Incoming work** dialog, each source card saying which saved route its items take | settings |
-| Verify | a **Verify** stop on a route: the session's agent verifies its own work; steps only you can do make the route **Need you** until you confirm (the Overview's drawer lists it) | `test_plans.json` |
-| Schedule (templates) | the **Schedule** dialog; a saved route may carry its own schedule trigger, and Schedule lists those beside the templates | `session_templates.json` |
-| Goes as far as (Agent only · Commit · Push · Open PR · Merge when green) | the **ship** stops of a route; a per-source setting still works and maps to the plain ladder at that rung (the agent, then Commit → … → that rung — nothing else); an armed session's rungs are drawn as stops on its route ([The session diagram](#the-session-diagram)) | `autopilot.json` |
+When a route needs you, the session goes to **Needs you** (Alt+J). The same
+card shows on the tile, in Running by itself and on the phone. Every button
+says what it will do. **Y** presses the main button and **N** the other one.
 
-The top bar is **New · Terminals (formerly the Grid) / Overview · Incoming work · Schedule · Settings** (the
-Terminals / Overview toggle only on a phone-narrow window; on desktop it sits on the
-sidebar's View row): `Alt+I` / `Alt+S` open the dialogs, `Ctrl+Y` (⌘Y)
-switches to the Overview (the main area's other view). The Overview half of the toggle
-counts the routes that need you. Saved routes are made, edited and run from
-the Overview's shelf. (Overview rounds 4–7 put Incoming work / Verify / Schedule behind one
-Flights button as tabs of a Flights dialog; round 8 retired it — see
-[Round 8: flat again](#round-8-flat-again).)
+| The card says | Its buttons |
+|---|---|
+| **Waiting for you at "Look over the new guide"** (a **Wait for me** stop: one that waits for you on purpose) | **All good** goes on to the next stop. **Not quite…** asks you why; the agent fixes it, then asks again |
+| **Stopped at "Run the tests"** (a stop failed) | **Please fix it**: the agent fixes it, then the stop runs again. **Run it again** (R): runs the stop again as it is. **Skip this stop**: moves on, and the stop is marked skipped, not done. **Stop here…**: ends the route; the work and the branch stay |
+| **Paused before "Push"** (you asked it to wait there) | **Carry on** runs that stop now. **Wait a bit…** keeps it paused and tells the agent why |
+| **Ready to review** (at the end) | **Looks great: …** carries the work as far as the words after the colon say, for example "commit, push, open PR". **Not quite…** sends it back with your note |
 
-## Using Flights
+Y never presses a button that pushes, opens a pull request or merges. Click
+that button yourself. On a card with no failed check, Shift+Y presses it.
 
-### On the Overview: build, run, and a stop that fails
+To make a route wait before a stop, open the route in Routes › Saved, open
+the stop, and switch on **Pause before it**.
 
-- **Build a route from nothing.** Right-click empty space and type in **Add a
-  stop…** (Enter places it where you clicked), drag a chip from the
-  **Stops** shelf at the bottom, or open **All stops…** for every kind and the
-  **saved routes** (Ticket to merge, Nightly chores, …) at its foot. A route
-  with no session yet shows under **All** and **Mine**. **This session** (the
-  default) shows one session's route only: with no session at all, placing a
-  stop moves the view to All; otherwise a toast says where it went, with
-  **Show all**. A **click** on a shelf chip adds that stop to the end of the
-  route you are building (the focused route with no session — the one a click
-  just placed, or one you clicked); with none focused it places a new route
-  and focuses it, so the next click joins it. A toast says where it went;
-  click empty space first to start another route. **Dragging** still places a
-  stop anywhere: on empty space a new route, on a route onto that route. A route
-  with no session shows its name and its **▶ Run** quietly at rest (full on
-  hover), so it can be run without hunting for it.
-- **Know what a stop will do.** Open a stop (double-click) and its first
-  line says it with your settings — "Commits, pushes and opens the pull
-  request.", "Waits up to 60 min for the PR's CI checks to pass." — then its
-  halt point, "Only when" and what a failure does. A kind that cannot fail
-  (the server's `can_fail: false` on the kind — a Wait and a Wait for me)
-  offers no "If it fails".
-- **Run it.** A route on a session runs its stops in order; the bird shows
-  where the work is, and a stop with a ✓ is done.
-- **Wait for me** stops the route until you press **Done** (or **Skip**) on
-  the stop or in the bell; the session then reads **Needs you: <stop>**
-  everywhere (the Overview, the rail, the bell, the phone, voice) — "Wait for me"
-  is the stop's kind, never a session's state.
-- **The route's first Agent stop** ("Agent works the ticket") wears a task
-  face — a clipboard and "gives the agent the ticket" — so it is not read as
-  the agent tile beside it said twice: the tile is the session's agent, the
-  stop is the work handed to it.
-- **A stop that fails halts the route** (its *If it fails* option, Halt by
-  default): the route is **Halted** — the stop turns red with the reason, and
-  offers **Retry**, **Skip** and **Let the agent fix it**. On a test, CI
-  checks or Verify failure **Let the agent fix it** leads (re-running alone
-  rarely mends those), Retry beside it; on any other kind Retry leads. The
-  stop, its dialog, its menu, the Overview's Needs you panel, the bell and the
-  phone offer them in that order.
-- **Paused** is a person's hold: **Pause** (the stop's menu, the bird) stops
-  the route where it is, and **Carry on** picks it up. A **halt point**
-  (**Add halt point** / **Remove halt point** on a stop) pauses the route when
-  it reaches that stop, before doing it ([Halt points](#halt-points)). A paused
-  route offers Carry on and Skip right on its stop and in the pane strip. One
-  paused at a halt point **needs you**: its session's chip is amber "Paused
-  before <stop>" (the bell: "Paused before <stop> — Carry on"), as the frame
-  says. A pause you made yourself stays calm: "Paused by you" (a pause the
-  server made — a stop removed while it ran — "Paused route").
-- **Every stop that waits says why**, in plain words, with an action that
-  works: the stop's own reason ("2 steps for you to check, then confirm"),
-  "Failed: …" on a failure handed to you (Retry, Let the agent fix it, Skip),
-  and the pane's route strip leads with "Halted · <why>", "Needs you · <what>"
-  or "Paused". A stop's dialog shows the reason first, then the remedies (the
-  one that usually works first), then its settings folded under **Its
-  settings**.
-- **Read a line at a glance.** Its bar says the session's state, where the
-  route is and for how long: "Working · at Verify · 2 of 4 steps done · for 4
-  min", "Halted · at CI checks · failed: test_export_empty · for 3 h",
-  "Paused route · before Open PR · your halt point", "route finished 15 min
-  ago". The agent tile shows only what the agent is doing; the stop that
-  waits shows why, with its buttons.
-- **When the agent itself is down** (Offline), the route waits at its stop;
-  the chip on the Overview says **Offline · Restart** — press it. The stop it waits
-  at is **held**: never the green "working" glow, but a still, dashed tile in
-  the waiting tone reading "Held · agent offline" with **Restart** on it
-  (**Start** for an agent held offline after a crash), or "Held · usage
-  limit, resumes 14:30" (it goes on by itself); the bird sits still, the bar
-  says "held at <stop>", the phone's row "Held at <stop> · agent offline". A
-  route whose session was closed says so in Needs you: a halted one leads
-  with **Run again** (the server reopens the session from Recently closed and
-  runs the route from that stop), Retry beside it only on a stop that needs
-  no session (the kind's `needs_session: false` — elsewhere Retry would only
-  wait for the session), then Skip and **Stop the route**. A route that ended
-  offers **Run again** in its ⋯.
-- **Edit the stop the route is on** when it failed, or when the route is
-  paused before it with nothing run yet: Save, then Retry or Carry on runs it
-  with the new settings ([Flow polish](#flow-polish-2026-11-10-as-built)).
+From a terminal: `mindflock flight done`, `skip`, `retry`, `resume` or
+`cancel`, followed by the session's name.
+
+## Run it again
+
+- **A stop that failed:** **Run it again** (R) on its card.
+- **A route that ended:** open the session's **Route** tab and click **Run
+  again** (it may say **Run again from "Push"**). On the Canvas, a stop's
+  menu has **Run again from here**.
+- **From a terminal:** `mindflock flight again docs-refresh`. Add
+  `--at STOP` to start at another stop.
+
+If the session was closed, running the route again reopens it from Recently
+closed.
+
+## Save a route
+
+Open **Routes** (Alt+R) › **Saved**. The list on the left holds the built-in
+routes and your own. Click one to see it as a list of stops.
+
+- **A new route:** **New route ▾** › **Blank**, **Describe it in a sentence**,
+  or **Duplicate…** an existing one. Name it at the top.
+- **Add a stop:** **+ Add a stop** lists every kind of stop. Drag a row to
+  move it. Each row's ⋯ has Move up, Move down, Duplicate, Pause before it and
+  Remove.
+- **If a stop fails:** open the stop and pick **Stop and ask me**, **Let the
+  agent fix it** or **Skip**.
+- **A route you built on the Canvas:** the line's ⋯ › **Save as a route…**
+  keeps its stops as a saved route.
+
+Every change saves at once. The four short routes **Commit**, **Push**, **Open
+a PR** and **Merge when green** are fixed; duplicate one to change it.
+
+To give a route to someone else, use the route's ⋯ › **Export to a file**.
+They use **New route ▾** › **Import…** with the file or a link to it.
+Importing never starts anything.
+
+## Schedule a route
+
+Open the route in Routes › Saved. The **Starts** row has three choices:
+
+- **By hand:** it runs when you pick it.
+- **On a schedule:** every day, on weekdays, once, or a cron line. Under
+  **More options** you can make it check a command first and skip the run when
+  that command fails, or spread the start over a few minutes.
+- **When something happens:** a new ticket, a new pull request, main turning
+  red, a push to main, or a call to its own web address.
+
+Each run starts a new session that runs the route. A scheduled route also
+shows in **Incoming › Scheduled** (Alt+S), with its next run, its last result,
+and **Run now**. A run never starts while the last one is still going.
+Routes › Running by itself lists every route that starts by itself, with
+**Stop**.
+
+## On the Canvas
+
+**Routes › Canvas** draws every session as a line of stops, with a mark on the
+stop it is at.
+
+- **This session · All · Mine · Needs you** at the top choose what is drawn.
+  **Find a route…** finds one by name.
+- A stop that waits for you or failed shows its buttons right on the line.
+- Double-click a stop to see what it does and change it. Right-click empty
+  space to add a stop; drag stops from **Stops** at the bottom.
+- Drag a session's frame onto one of your computers to move it there.
+- The Canvas has no default key. Give it one in Settings › Keyboard ›
+  Navigation › **Canvas**.
+
+## When a route starts on another computer
+
+A route that starts **by itself** (a schedule, a trigger, a new ticket) needs a
+new session. If this computer is short of memory when that happens, the
+session may start on another of your computers, with its route. The other
+computer must:
+
+- take sessions: you said Yes when Needs you asked "Can it take sessions
+  when this computer runs low on memory?", or ticked it in Settings › Your
+  computers › When this computer runs short › **Move them to**,
+- have the project checked out,
+- have room.
+
+A route you start yourself stays on this computer, and so does a route that
+needs something only this computer has, like your tracker's sign-in. The
+session shows under that computer's name in the sidebar, and you answer its
+stops here as usual.
+
+A session moves to another computer only between turns, and not while its
+route is at a running stop. To move one by hand, pause its route first
+(Tile ⋯ › Route › **Pause the route**), then use Tile ⋯ › **Move to ›**.
+
+---
+
+## Reference for developers and tests
+
+Everything below is the reference the backend, the frontend and the tests
+are built against. "Flights" is the feature's name in the code (the
+`/api/flights/*` API, `flights.py`). On screen it is always a **route**. The
+sections marked *contract* change only by editing this file first.
+
+Older sections use the words of their day. Read them with this key: a
+*flyway*, *plan* or *saved chain* is a **saved route**; a *flight*, *line* or
+*chain* is a **route**; a *block*, *tile* or *step* is a **stop**; a *perch* is
+a **Wait for me** stop and *perched on you* is **Needs you**; *Fly* or *Take
+off* is **Run**; *Fast-track* and *Goes as far as* are the four short routes
+(Commit, Push, Open a PR, Merge when green); a *checklist*, *test plan* or
+*behaviors* is the session's **Verify steps**; *Checks* is the **CI checks**
+stop; *Land* is the **Finish** stop and the *landing strip* is **Finished**;
+*the Overview* and *the Sky* are **Routes › Canvas**; *Decisions* is **Needs
+you**; *Incoming work* and *Intake* are **Incoming**.
+
+## How routes start, run and are shared
 
 ### How a ticket gets its route
 
@@ -592,9 +623,12 @@ code is `backend/web/core/flight_share.py`.
 What 0.24 did from the Overview's menus has a home on the 1.0 screens too:
 
 * **Run again.** On an ended route, a stop's popover on the full line has
-  **Run again from here**, and the route's row in Routes › Running ›
-  Finished today has **Run it again**, a menu: from where it stopped, from the
-  beginning, or from any stop. Both are `POST /api/flights/{id}/again`.
+  **Run again from here**, and the session's Route tab shows **Run again**
+  (or "Run again from <stop>"). `RunAgainButton` in `routes/RouteActions.tsx`
+  is a menu (from where it stopped, from the beginning, or from any stop) for
+  a place that lists ended routes; Routes › Running by itself (T-184) lists
+  only what still runs, so it is not drawn there now. All of them are
+  `POST /api/flights/{id}/again`.
 * **This session only.** On a live route, a stop's popover has a **This
   session only** ⋯: **Edit…** (opens the Canvas at the session), **Add a stop
   after ›** (pick a kind; it goes right after that stop) and **Remove** (with
@@ -842,7 +876,7 @@ source's `plan` (a team run's `"off"` must stay off) — the full order is in
 
 ## Contract: the UI
 
-**Words.** Birds, never planes (see [The idea](#the-idea)): flyway, flight,
+**Words.** Birds, never planes (see [the key above](#reference-for-developers-and-tests)): flyway, flight,
 stop, perch; the glyph is a small bird (`components/flights/Bird.tsx`). The
 wire keeps its names; only what a person reads changed.
 
@@ -1949,6 +1983,41 @@ moved on is a 409 `moved_on`, said as "That stop has moved on — showing
 where the route is now". Editing a route, starting one, jumping, Run again
 and the agent fix stay on the computer the route runs on. A peer's shared
 session stays read-only. See docs/web-api.md.
+
+### When this computer has no room: the route starts on another one
+
+A route that starts **by itself** (a schedule, a push to main, red checks on
+main, a hook, an Incoming ticket) needs a new session. When this computer is
+short of memory and that session would wait for room, it may start on
+another of your computers instead, **with its route**, as an idea does
+([placement.md](placement.md#a-start-that-carries-its-route)). Only a
+computer you switched on under "Can take sessions", with the project checked
+out and room, takes it. A route you start yourself (Run, Fly now) and a
+route an agent starts stay here.
+
+- The create sent there carries the route as plain data (`route_start`: the
+  route's stops, the stop it starts at, who started it and what it is
+  about). That computer arms the route on the session's name **before** it
+  makes the session, so the session flies it from its first moment.
+- Exactly one computer flies it. This computer arms nothing while it waits
+  to hear: `POST /api/flights/start` (and a schedule's run) answers
+  `{id: "", placed: true, state: "placed", session: "<computer>::<name>",
+  device, reason}` and no route is stored here. If that computer never
+  started it, it is cancelled there (its armed route with it) and the start
+  goes on here, with the route armed here.
+- It stays here, and the decision log says why, when the route needs
+  something only this computer has: a Ticket stop on a ticket ("only this
+  computer signs in to the tracker"), a Call stop with headers (they may
+  hold a secret), a Listen or Someone stop (it waits for a call to this
+  computer), or anything that keeps any start here (a branch picked here,
+  an account picked here, launch flags).
+- An older MindFlock on the other computer is skipped (its report lists no
+  `starts`), and it would refuse the create anyway: never the session
+  without its route.
+- Moving it on afterwards works as for any route on another computer (see
+  above). A scheduled route placed elsewhere does not hold back the next
+  run on this computer: the "previous run still in the air" check reads
+  this computer's routes only.
 
 ## Where it lives
 
@@ -3591,9 +3660,9 @@ next fetch. Now:
 > (`StopForm`), `lib/flightDiagram.ts`, `lib/stopEditing.ts`; tests in
 > `__tests__/stopDialog.test.ts` and `__tests__/stopGroups.test.ts`.
 
-**The dialog (`StopDialog`).** Every box on a session's line edits in a `Modal`
-(`#stop-dialog`, rendered into `document.body` so the Overview's zoom transform can't
-carry the backdrop), never the inline inspector. `FlywayCanvas` gained
+**The dialog (`StopDialog`).** Every box on a session's line edits in a dialog
+(a ui/Dialog M since T-025, `#stop-dialog`, rendered into `document.body` so the Overview's zoom transform can't
+carry the scrim), never the inline inspector. `FlywayCanvas` gained
 `onEdit?(n)`: ✎ on the toolbar, Enter / Space on a focused box, a double-click
 and the menu's Edit call it, while a click only selects (`onSelect`). A host
 without `onEdit` (the flyway editor) keeps the old behaviour (everything calls
@@ -4089,7 +4158,7 @@ the Overview's selection is on a box that is not the session itself.
   shelf and its catalog, a grounded line, the Incoming work lane, selection, the
   tools, the zoom, the ⋯ menu — one plain sentence each, with targets that
   exist on an empty space too (`""` centres the card when a target is missing).
-- `SkyGuide` (a `Modal`, `components/flights/SkyGuide.tsx`): the long-form
+- `SkyGuide` (a ui/Dialog L since T-025, `components/flights/SkyGuide.tsx`): the long-form
   tutorial — sections with a small inline SVG sketch each: What the Overview is ·
   Lines and boxes · Stops and saved stops · The bird · Halt points and Remove ·
   Grounded stops · Selection · Tools and the keyboard · The Incoming work lane ·
@@ -4295,8 +4364,8 @@ sits after every line in the page. `tours.test.ts` pins the fourteen first
 selectors and that no later step names `view-sky`; the tour-length rule
 allows the Overview up to fifteen.
 
-**The guide** (`components/flights/SkyGuide.tsx` + `.css`): a wide `Modal`
-(`#sky-guide`, `.sky-guide-modal`, portalled) with the section list on the
+**The guide** (`components/flights/SkyGuide.tsx` + `.css`): a wide ui/Dialog
+(L, `#sky-guide`, `.sky-guide-dlg`, portalled) with the section list on the
 left and the section on the right, each with an inline SVG sketch (built
 from three small parts — a box, a bar, the bird — in `currentColor` and the
 theme tokens). Exports:
@@ -5148,10 +5217,27 @@ palette-only owner still reaches the TakeoffDialog). `onDrag(on, landed)` and
 card (`reveal`, from the rects over the list's own scale — `scrollIntoView`
 would also scroll the Overview the palette floats in).
 
-**`StopCatalog`** is now a thin Modal around the body (the shelf's fallback):
+**`StopCatalog`** is now a thin dialog around the body (the shelf's fallback):
 `min(920px, 70vw) × min(680px, 72vh)` instead of 92vw × 86vh, so the board
 shows around it; the drag-through (`.is-dragging`), drop-closes and Esc-answers-
 the-question rules are as before, through `onDrag` / `escRef`.
+
+**T-025: one frame.** The Overview's dialogs are ui/Dialog and its "are you
+sure" questions ui/Confirm (SPEC §4.7): `StopDialog` (M; Remove / Duplicate /
+a remedy in a row at the body's foot, Cancel and Save the footer, no footer
+when read-only), `StopCatalog` (L, `#sky-catalog`; while a card drags the
+layer lets the pointer through and the panel fades), `SkyGuide` (L) and
+"Save as a route" (`SaveRouteAsk`, S). Every question that sat inline under a
+control is a ui/Confirm opened by the same state — Stop the route, Remove a
+stop the route is at, Clear a finished route, Close a running session, the
+selection's Remove, Rewind to here, Delete a saved route (shelf and catalog),
+Delete behaviors, Discard your changes — titled with the name, answered
+**Keep it** (or Keep it running / Keep them) and the verb, red with no Enter
+when it destroys something. Each one opened from inside the Overview sits in
+a `DialogIsland` (`components/flights/DialogIsland.tsx`): the dialog draws in
+a portal, but React bubbles its presses and keys up the tree it was rendered
+in, so the island stops them before they reach a line's drag, the marquee or
+the canvas's Delete.
 
 **Click or double-click, once** (`lib/clickOrDouble.ts`): `clickOrDouble(place,
 {delay = 250, pair = 500}) → {onClick, onDoubleClick, cancel}`. A click arms a
@@ -8803,7 +8889,7 @@ history event "done by the agent — …"; the face shows the agent glyph and
 ## Flow polish (2026-11-10): as built
 
 A round to make routes and Verify easy to steer and follow. The current
-model is in [Using Flights](#using-flights), [Verify stops](#verify-stops),
+model is in [How routes start, run and are shared](#how-routes-start-run-and-are-shared), [Verify stops](#verify-stops),
 [Halt points](#halt-points) and the HTTP API table; this lists what changed.
 
 **Waits and reasons.**

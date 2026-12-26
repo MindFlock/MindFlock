@@ -142,23 +142,6 @@ button.linklike {
   text-decoration: underline;
 }
 
-#setup-panel-dlg {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px 22px;
-  width: 560px;
-  max-width: 92vw;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#setup-dialog-body {
-  overflow-y: auto;
-}
-
 /* Doctor check list (setup panel + Settings → Doctor). */
 .doctor-list {
   list-style: none;
@@ -252,20 +235,11 @@ button.linklike {
   gap: 6px;
   margin: 0 0 8px;
 }
-#install-dialog .ws-head,
-#signin-dialog .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-#install-dialog .ws-head h2,
-#signin-dialog .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
+/* The terminal windows' status line, over the terminal (InstallTerminal,
+   AgentSignIn, ConnectGitHub's gh window). */
 #install-status,
-#signin-status {
-  flex: 1;
+#signin-status,
+#gh-signin-status {
   font-size: 12px;
 }
 
@@ -343,37 +317,6 @@ button.linklike {
 
 .connect-github .setup-acct-row {
   flex-wrap: wrap;
-}
-
-/* The standalone Connect GitHub dialog (ConnectGitHubDialog): the same step
-   Setup shows, in its own card. */
-.connect-github-panel {
-  background: var(--bg, #1e1e1e);
-  color: inherit;
-  border: 1px solid var(--border, #333);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.connect-github-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.connect-github-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-.connect-github-panel .ws-head button {
-  margin-left: auto;
 }
 
 .gh-device-unconfigured {

@@ -47,7 +47,7 @@ import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
-import { guarded } from "../lib/askGuard";
+import { guarded, notYet } from "../lib/askGuard";
 import { Icon } from "../icons";
 
 /** Where a strip is drawn. "rail" is retired (the row's state icon and its
@@ -648,7 +648,14 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
   const shownAt = useRef({ id: "", at: 0 });
   const shownId = state.dialog?.id ?? "";
   if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
-  const keyPick = (key: string) => !retired && !guarded(shownAt.current.at) && pick(key);
+  const keyPick = (key: string) => {
+    if (retired) return false;
+    if (guarded(shownAt.current.at)) {
+      notYet(root.current, shownAt.current.at);
+      return false;
+    }
+    return pick(key);
+  };
   useImperativeHandle(ref, () => ({ answerKey: keyPick }));
   // The registry holds one stable handle per mount; it reads the newest
   // `pick` (and through it the newest state) at press time.

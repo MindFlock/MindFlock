@@ -37,7 +37,7 @@
  * "new"`). The menus are ui/Menu, the buttons ui/Button, the route picker
  * routes/RoutePicker. */
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Icon, type IconName } from "../../icons";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { AgentLogo } from "../ui/AgentLogo";
@@ -167,6 +167,8 @@ export type NewWorkWindowProps = {
   /** The running session the box is addressed to (`@name …`), or null. */
   sendTo: string | null;
   sendToAgent?: string;
+  /** The other sessions named with it (`@a @b …`, T-176): each gets it too. */
+  sendAlso?: readonly { title: string; agent: string }[];
   /** A name at the front that matches nothing (Send is disabled). */
   unknownName?: string;
   /** A confident match for "This looks like …'s work". */
@@ -244,7 +246,8 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
     if (canGo) p.onStart();
   };
 
-  const startLabel = sending ? "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
+  const sendTargets = p.sendTo ? [{ title: p.sendTo, agent: p.sendToAgent || "" }, ...(p.sendAlso || [])] : [];
+  const startLabel = sending ? (sendTargets.length > 1 ? "Send to " + sendTargets.length + " sessions" : "Send to " + p.sendTo) : several ? manyStartLabel(n) : "Start";
   const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
   const purpose = sending ? SEND_PURPOSE : several ? MANY_PURPOSE : NEW_PURPOSE;
   return (
@@ -275,11 +278,19 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             <Icon name="send" size={14} />
             <span>
               <b>
-                Goes to {p.sendToAgent ? (
-                  <span className="nw-logo">
-                    <AgentLogo agent={p.sendToAgent} size={14} decorative />
-                  </span>
-                ) : null} {p.sendTo}.
+                Goes to{" "}
+                {sendTargets.map((t, i) => (
+                  <Fragment key={t.title}>
+                    {i === 0 ? "" : i === sendTargets.length - 1 ? " and " : ", "}
+                    {t.agent ? (
+                      <span className="nw-logo">
+                        <AgentLogo agent={t.agent} size={14} decorative />
+                      </span>
+                    ) : null}{" "}
+                    {t.title}
+                  </Fragment>
+                ))}
+                .
               </b>{" "}
               No new session starts.
             </span>

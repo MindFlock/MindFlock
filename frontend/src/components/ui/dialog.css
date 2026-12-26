@@ -192,6 +192,77 @@
   }
 }
 
+/* ---- Plain controls in a dialog body (T-025) -----------------------------
+   Every dialog moved onto this frame keeps its own fields; these give the
+   plain ones (a label over an input, a text area, a select, an error line)
+   one look in every dialog, so no dialog draws its own card or field again.
+   :where() keeps them weak: a dialog's own rule for its own control wins. */
+
+.ui-dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.ui-dlg-body > :where(p, h3, ul, ol) {
+  margin: 0;
+}
+.ui-dlg-body > :where(label:not(.check)) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ui-dlg-body
+  :where(
+    input:not([type]),
+    input[type="text"],
+    input[type="search"],
+    input[type="url"],
+    input[type="number"],
+    input[type="password"],
+    input[type="email"],
+    input[type="datetime-local"],
+    textarea,
+    select
+  ):where(:not(.ui-field-input)) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: var(--s1) calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.light .ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input, [type="checkbox"], [type="radio"])) {
+  background: var(--panel);
+}
+.ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input)):focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.ui-dlg-body :where(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.ui-dlg-body :where([role="alert"]) {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.ui-dlg-body :where(label.check) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
 /* ---- Toast ------------------------------------------------------------- */
 
 .ui-toasts {

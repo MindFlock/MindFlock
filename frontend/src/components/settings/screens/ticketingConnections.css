@@ -144,53 +144,24 @@
   flex: none;
 }
 
-/* Assistant "agent file" editor (standing instructions / CLAUDE.md). */
-#assistant-agent-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px 20px;
-  width: min(760px, 94vw);
-  max-height: 88vh;
-  overflow-y: auto;
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-#assistant-agent-panel .ws-head h2 {
-  flex: 1;
-}
-
-#assistant-agent-panel .ws-head #assistant-agent-close {
-  margin-left: auto;
-}
-
+/* Assistant "agent file" editor (standing instructions / CLAUDE.md). The
+   card, its head and the plain field look are ui/Dialog's (L). */
 #assistant-agent-text {
-  width: 100%;
-  box-sizing: border-box;
   resize: vertical;
   min-height: 260px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.5;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
 }
 
-#assistant-agent-dialog .modal-actions {
+/* What the last save said, then Save & restart (Save is the verb). */
+.assistant-agent-acts {
   display: flex;
   align-items: center;
   gap: 10px;
-  justify-content: flex-end;
 }
 
-#assistant-agent-dialog #assistant-agent-status {
+#assistant-agent-status {
   margin-right: auto;
 }
 

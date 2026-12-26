@@ -14,7 +14,7 @@
  * By hand: openWhatsNew() — the palette's "What's new", Settings → Help, a
  * click on the version in the top bar — shows the latest release's entries.
  *
- * "Got it", ×, Esc and the backdrop all record the running version as seen
+ * "Got it", ×, Esc and the scrim all record the running version as seen
  * (components/whatsNew/seen.ts: the synced prefs + this browser). A
  * feature's "Show me" closes the window the same way, then runs its action. */
 
@@ -33,7 +33,7 @@ import {
 } from "../../lib/whatsNew";
 import { planWhatMoved, seenFloor } from "../../lib/whatMoved";
 import { RELEASES, type WhatsNewFeature, type WhatsNewRelease } from "../../whatsNew/releases";
-import { Modal } from "../Modal";
+import { Dialog } from "../ui/Dialog";
 import { isKnownAction, runWhatsNewAction } from "./actions";
 import { loadSeen, saveSeen, useWhatsNew } from "./seen";
 import "./WhatsNew.css";
@@ -121,7 +121,7 @@ function useAutoWhatsNew() {
         useWhatsNew.setState({ auto: "done" });
         return;
       }
-      // Seen on another device but not past first-run here: wait for
+      // Seen on another computer but not past first-run here: wait for
       // onboarding (this runs again when it flips).
       if (!onboarded) return;
       decided.current = true;
@@ -188,19 +188,39 @@ export function WhatsNew() {
   const { big, small } = splitEntries(shown);
   const many = big.length > 1;
   return (
-    <Modal id="whats-new" portal role="dialog" aria-modal="true" aria-labelledby="wn-title" onClose={closeWhatsNew}>
-      <div className="wn-card">
-        <button type="button" className="wn-x" aria-label="Close" title="Close" onClick={closeWhatsNew}>
-          ×
-        </button>
-        <h2 className="wn-title" id="wn-title">
-          {whatsNewTitle(shown)}
-        </h2>
-        <div className="wn-body">
-          {(big.length ? big : small.slice(0, 1)).map((r) => (
+    <Dialog
+      size="M"
+      id="whats-new"
+      title={whatsNewTitle(shown)}
+      purpose="The big changes in this release, and a way to try each one."
+      onCancel={closeWhatsNew}
+      verb={{ label: "Got it", onRun: closeWhatsNew }}
+      noCancel
+      quiet={{
+        // The one place the app asks for anything: stars are how a solo
+        // open-source project learns whether to keep going, and this window
+        // only reaches people who already chose to update.
+        label: "Finding MindFlock useful? A star on GitHub helps.",
+        onClick: () => window.open(STAR_URL, "_blank", "noreferrer"),
+      }}
+    >
+      {(big.length ? big : small.slice(0, 1)).map((r) => (
+        <section className="wn-release" key={r.version}>
+          {many && <h3 className="wn-version">{r.version}</h3>}
+          <p className="wn-headline">{r.headline}</p>
+          <ul className="wn-features">
+            {r.features.map((f) => (
+              <FeatureRow key={f.title} f={f} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      {big.length > 0 && small.length > 0 && (
+        <details className="wn-also">
+          <summary>Also in this release</summary>
+          {small.map((r) => (
             <section className="wn-release" key={r.version}>
-              {many && <h3 className="wn-version">{r.version}</h3>}
-              <p className="wn-headline">{r.headline}</p>
+              <h4 className="wn-version">{r.version}</h4>
               <ul className="wn-features">
                 {r.features.map((f) => (
                   <FeatureRow key={f.title} f={f} />
@@ -208,34 +228,8 @@ export function WhatsNew() {
               </ul>
             </section>
           ))}
-          {big.length > 0 && small.length > 0 && (
-            <details className="wn-also">
-              <summary>Also in this release</summary>
-              {small.map((r) => (
-                <section className="wn-release" key={r.version}>
-                  <h4 className="wn-version">{r.version}</h4>
-                  <ul className="wn-features">
-                    {r.features.map((f) => (
-                      <FeatureRow key={f.title} f={f} />
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </details>
-          )}
-        </div>
-        <div className="wn-actions">
-          {/* The one place the app asks for anything: stars are how a solo
-              open-source project learns whether to keep going, and this
-              window only reaches people who already chose to update. */}
-          <a className="wn-star" href={STAR_URL} target="_blank" rel="noreferrer">
-            Finding MindFlock useful? A star on GitHub helps.
-          </a>
-          <button type="button" className="btn btn-primary wn-got-it" onClick={closeWhatsNew} autoFocus>
-            Got it
-          </button>
-        </div>
-      </div>
-    </Modal>
+        </details>
+      )}
+    </Dialog>
   );
 }

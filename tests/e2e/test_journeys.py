@@ -83,9 +83,10 @@ def test_first_run(mf_server, page, open_app):
     expect(page.locator(".fr-layer canvas.fr-flock")).to_have_count(1)
     # The card replaces the Setup modal and the welcome card on a first run:
     # neither opens under or over it.
-    assert page.locator(".modal").count() == 0, [
-        page.locator(".modal").nth(i).get_attribute("id")
-        for i in range(page.locator(".modal").count())
+    # (a ui/Dialog is a .ui-dlg-layer; .modal is the old frame.)
+    modals = page.locator(".modal, .ui-dlg-layer")
+    assert modals.count() == 0, [
+        modals.nth(i).get_attribute("id") for i in range(modals.count())
     ]
 
     # Skip setup (Esc): the empty Terminals view and the chip, for good.

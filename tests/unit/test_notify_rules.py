@@ -597,12 +597,22 @@ def test_one_tap_allowed_fails_closed(monkeypatch):
 
 
 # --- ready to review: on for a new install, kept for an updated one ------- #
+def _seed_home(seed):
+    """Record this test's MindFlock home as a new install or an update (the
+    once-per-home reading core.carry keeps; tests start as an update)."""
+    from backend.web.core import carry
+
+    carry.store_path().write_text('{"seed": "%s", "seed_at": 1}\n' % seed)
+    notify_addon._UPDATED_HOME.clear()
+
+
 def test_ready_to_review_is_on_for_a_new_install_and_kept_on_update():
     """SPEC §6.6 / OD-21: a fresh install is told when work is ready to
     check; an install that saved any rule choice before 1.0 kept it off by
     not opting in, and keeps that."""
     rule = next(r for r in notify_addon.NOTIFY_RULES if r["id"] == "todo_review_ready")
     assert rule["default_enabled"] is True and rule["was_opt_in"] is True
+    _seed_home("new")
     # Fresh: nothing saved.
     assert notify_addon._rule_enabled(rule, set(), set()) is True
     # Updated: some rule choice saved, this one never opted in -> stays off.
@@ -611,6 +621,29 @@ def test_ready_to_review_is_on_for_a_new_install_and_kept_on_update():
     # Updated, and it had been turned on -> stays on; muted -> off.
     assert notify_addon._rule_enabled(rule, set(), {"todo_review_ready"}) is True
     assert notify_addon._rule_enabled(rule, {"todo_review_ready"}, set()) is False
+
+
+def test_ready_to_review_stays_off_on_an_updated_home_that_never_chose():
+    """SPEC §14.3: "unchanged for updaters". A 0.24 person who never saved a
+    rule choice (both lists empty, the common case) had it off; 1.0 must not
+    start pushing "Ready to check" to them by itself. The rules that turned
+    on in 0.x (session_idle) keep reading on, as 0.24 did."""
+    rule = next(r for r in notify_addon.NOTIFY_RULES if r["id"] == "todo_review_ready")
+    idle = next(r for r in notify_addon.NOTIFY_RULES if r["id"] == "session_idle")
+    _seed_home("before")
+    assert notify_addon._rule_enabled(rule, set(), set()) is False
+    assert notify_addon._rule_enabled(idle, set(), set()) is True
+    assert notify_addon.rule_default_here(rule) is False
+    # Through the API: off, and turning it on (then off) round-trips.
+    rules = {r["id"]: r for r in client.get("/api/notify/config").json()["rules"]}
+    assert rules["todo_review_ready"]["enabled"] is False
+    assert rules["todo_review_ready"]["phone"] is False
+    assert rules["session_idle"]["enabled"] is True
+    r = client.post("/api/notify/rules/todo_review_ready", json={"enabled": True})
+    assert _enabled(r.json()["rules"], "todo_review_ready") is True
+    assert "todo_review_ready" in S.load_settings().notifications.enabled_rules
+    r = client.post("/api/notify/rules/todo_review_ready", json={"enabled": False})
+    assert _enabled(r.json()["rules"], "todo_review_ready") is False
 
 
 def test_dialog_push_has_no_no_button_without_a_phone_link(monkeypatch):

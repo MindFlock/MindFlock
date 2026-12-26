@@ -1200,6 +1200,171 @@ body:has(.mf-bottom-bar) {
 body:has(.mf-bottom-bar) #machine-notices {
   bottom: calc(var(--bottom-bar-h) + var(--s4));
 }
+/* The bottom bar's Usage popover (SPEC §5.5.1; components/usage/UsagePopover
+ * UsagePopoverBody). Inside ui/Popover's body: per agent its logo and name,
+ * per account a line and its two bars. Colour only where a bar is at 80% or
+ * more (the amber the bar's dot uses). */
+
+.mf-usage-pop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  font-size: var(--fs-sm);
+}
+
+.mf-usage-agent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.mf-usage-agent-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: var(--fw-medium);
+  color: var(--text);
+}
+.mf-usage-agent-line {
+  margin-left: auto;
+  font-weight: var(--fw-regular);
+  color: var(--muted);
+}
+
+.mf-usage-acct {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.mf-usage-acct-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  color: var(--text);
+}
+.mf-usage-acct-pos {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mf-usage-acct-tag,
+.mf-usage-acct-note {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-usage-acct-tag {
+  margin-left: auto;
+}
+
+.mf-usage-bar {
+  display: grid;
+  grid-template-columns: 4.5em 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.mf-usage-bar-text {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.mf-usage-meter {
+  height: var(--s1);
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  overflow: hidden;
+}
+.mf-usage-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.mf-usage-bar[data-hot] .mf-usage-meter > span {
+  background: var(--attn);
+}
+
+.mf-usage-ideas,
+.mf-usage-empty {
+  color: var(--muted);
+}
+.mf-usage-ideas {
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s2);
+}
+
+.mf-usage-sec {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+}
+
+/* Today: the switches that happened ("11:02 · 4 sessions continued on Work"). */
+.mf-usage-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  border-top: 1px solid var(--hair);
+  padding-top: var(--s2);
+}
+.mf-usage-today-line {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the item in the bar ---------------------------------------------------- */
+
+.mf-usage-item .mf-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-usage-one {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+/* The hairline between two agents ("[C] 42% │ [Codex] 18%"). */
+.mf-usage-sep {
+  width: 1px;
+  height: var(--s3);
+  background: var(--hair);
+}
+
+/* The 10 s flash after an automatic switch: the same quiet text, the swap
+   glyph in place of the logo (no colour, SPEC §5.5). */
+.mf-usage-flash {
+  color: var(--text);
+}
+
+/* ---- Usage history's table (U2): each span, its cost and four kinds ---------- */
+
+.mf-usage-history th {
+  padding: 2px 0;
+  font-weight: var(--fw-regular, 400);
+  color: var(--muted);
+  text-align: left;
+  vertical-align: bottom;
+}
+.mf-usage-history thead th {
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+}
+.mf-usage-history thead th.num {
+  text-align: right;
+  padding-left: var(--s2);
+}
+.mf-usage-history tbody th {
+  white-space: nowrap;
+}
+.mf-usage-history td.num {
+  padding-left: var(--s2);
+}
+.mf-usage-history td.mf-usage-history-none {
+  color: var(--muted);
+  font-family: inherit;
+}
 /* The This computer popover (MemoryPopover.tsx; SPEC §13.1 "What you see").
  * Inside ui/Popover's body. Quiet text; the only colour is the amber of the
  * meter that runs short (the bottom bar's dot's own). */
@@ -1405,6 +1570,32 @@ body:has(.mf-bottom-bar) #machine-notices {
   flex: none;
   color: var(--muted);
 }
+
+/* ---- Details (U5): the last-hour graph, Outside MindFlock, MindFlock itself -- */
+
+.mf-comp-details > summary {
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--r4);
+}
+.mf-comp-details > summary::-webkit-details-marker {
+  display: none;
+}
+.mf-comp-details > summary:hover {
+  color: var(--text);
+}
+.mf-comp-details > summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-comp-details > summary .mf-icon,
+.mf-comp-details > summary svg {
+  transition: transform 0.12s ease;
+}
+.mf-comp-details[open] > summary .mf-icon,
+.mf-comp-details[open] > summary svg {
+  transform: rotate(90deg);
+}
 /* The bars' optional items that start off (OptionalBarItems.tsx). */
 
 /* The version beside the logo: quiet, tabular. */
@@ -1463,7 +1654,7 @@ body:has(.mf-bottom-bar) #machine-notices {
 }
 
 .fl-stopmenu-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
   background: var(--panel-2);
 }
@@ -1489,6 +1680,467 @@ body:has(.mf-bottom-bar) #machine-notices {
   white-space: normal;
   font-weight: var(--fw-regular);
   color: var(--muted);
+}
+/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
+   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
+   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
+
+   Stacking: the dialog and sheet layers (800) draw over every older .modal
+   (60–70) and under the folder picker window (900) a dialog can open, and the
+   toasts (1000) draw over all of them. */
+
+/* ---- Dialog ------------------------------------------------------------ */
+
+/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
+   the 4 px grid. */
+.ui-dlg-layer,
+.ui-toasts {
+  --dlg-pad: calc(var(--s4) + var(--s1));
+  --toast-pad: calc(var(--s2) + var(--s1) / 2);
+}
+
+.ui-dlg-layer,
+.ui-sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+}
+
+.ui-dlg-layer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh var(--s4) var(--s4);
+  box-sizing: border-box;
+}
+
+.ui-dlg-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(var(--scrim-blur));
+  animation: ui-dlg-fade 120ms ease-out;
+}
+
+.ui-dlg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - var(--s6));
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r12);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  animation: ui-rise 120ms ease-out;
+  outline: none;
+}
+
+.ui-dlg-s {
+  width: 400px;
+}
+.ui-dlg-m {
+  width: 560px;
+}
+.ui-dlg-l {
+  width: 800px;
+}
+
+.ui-dlg-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
+}
+
+.ui-dlg-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-dlg-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh);
+  text-wrap: pretty;
+}
+
+.ui-dlg-purpose {
+  margin: calc(var(--s1) / 2) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+/* The × — the one close (SPEC §4.5), an icon button the size of a small
+   button. */
+.ui-dlg-x,
+.ui-toast-x {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ui-dlg-x:hover,
+.ui-toast-x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ui-dlg-x:active,
+.ui-toast-x:active {
+  background: var(--press);
+}
+.ui-dlg-x:focus-visible,
+.ui-toast-x:focus-visible,
+.ui-sheet-grab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ui-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
+}
+
+.ui-dlg-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--hair);
+}
+
+/* A head with no body: the footer's hairline sits under the purpose line. */
+.ui-dlg-head + .ui-dlg-foot {
+  margin-top: var(--s1);
+}
+
+.ui-dlg-spacer {
+  flex: 1;
+}
+
+.ui-dlg-quiet {
+  color: var(--muted);
+}
+
+/* The verb's Enter hint: a key cap in the button's own ink. */
+.ui-dlg-kbd {
+  display: inline-block;
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: var(--r4);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 16px;
+  opacity: 0.8;
+}
+
+/* No keyboard, no key hint. */
+@media (hover: none) and (pointer: coarse) {
+  .ui-dlg-kbd {
+    display: none;
+  }
+}
+
+/* Full screen on a narrow window, whatever the size. */
+@media (max-width: 600px) {
+  .ui-dlg-layer {
+    padding: 0;
+  }
+  .ui-dlg,
+  .ui-dlg-s,
+  .ui-dlg-m,
+  .ui-dlg-l {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---- Plain controls in a dialog body (T-025) -----------------------------
+   Every dialog moved onto this frame keeps its own fields; these give the
+   plain ones (a label over an input, a text area, a select, an error line)
+   one look in every dialog, so no dialog draws its own card or field again.
+   :where() keeps them weak: a dialog's own rule for its own control wins. */
+
+.ui-dlg-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+.ui-dlg-body > :where(p, h3, ul, ol) {
+  margin: 0;
+}
+.ui-dlg-body > :where(label:not(.check)) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ui-dlg-body
+  :where(
+    input:not([type]),
+    input[type="text"],
+    input[type="search"],
+    input[type="url"],
+    input[type="number"],
+    input[type="password"],
+    input[type="email"],
+    input[type="datetime-local"],
+    textarea,
+    select
+  ):where(:not(.ui-field-input)) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--field-h);
+  padding: var(--s1) calc(var(--s2) + var(--s1) / 2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r6);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+}
+.light .ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input, [type="checkbox"], [type="radio"])) {
+  background: var(--panel);
+}
+.ui-dlg-body :where(input, textarea, select):where(:not(.ui-field-input)):focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: var(--focus-ring);
+}
+.ui-dlg-body :where(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.ui-dlg-body :where([role="alert"]) {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.ui-dlg-body :where(label.check) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* ---- Toast ------------------------------------------------------------- */
+
+.ui-toasts {
+  position: fixed;
+  right: var(--s3);
+  bottom: calc(var(--lower-bar-h) + var(--s3));
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  pointer-events: none;
+}
+
+.ui-toast {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - var(--s5));
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s1) 10px;
+  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
+  background: var(--float);
+  color: var(--text);
+  border: 1px solid var(--hair);
+  border-radius: var(--r10);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  pointer-events: auto;
+  animation: ui-rise 120ms ease-out;
+}
+
+/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
+   colour with an mf-icon-<tone> class, which this must not override). */
+.ui-toast-icon:not([class*="mf-icon-"]) {
+  color: var(--muted);
+}
+
+.ui-toast-title {
+  font-weight: var(--fw-semibold);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-toast-msg {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* The time left to press the action: a hairline along the foot that runs
+   out. Held while the pointer or focus is on the toast. */
+.ui-toast-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+  transform-origin: left center;
+  animation-name: ui-toast-run;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.ui-toast:hover .ui-toast-timer,
+.ui-toast:focus-within .ui-toast-timer {
+  animation-play-state: paused;
+}
+
+@keyframes ui-toast-run {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-toasts {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  .ui-toast {
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* ---- Sheet (the phone) --------------------------------------------------- */
+
+.ui-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+  box-sizing: border-box;
+  --sheet-safe: env(safe-area-inset-bottom, 0px);
+  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
+  background: var(--dialog);
+  color: var(--text);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  outline: none;
+  animation: ui-sheet-up 180ms ease-out;
+  transition: transform 180ms ease-out;
+}
+.ui-sheet.is-dragging {
+  transition: none;
+}
+
+.ui-sheet-top {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+/* The grab handle: a full-width strip, so the thumb finds it. */
+.ui-sheet-grab {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r6);
+  background: transparent;
+  cursor: inherit;
+}
+
+.ui-sheet-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--press);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  padding: var(--s1) var(--s2) var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+}
+
+.ui-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* ---- Motion ------------------------------------------------------------ */
+
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes ui-dlg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dlg,
+  .ui-dlg-scrim,
+  .ui-toast,
+  .ui-sheet {
+    animation: none;
+    transition: none;
+  }
+  /* No running line either: the toast still waits its time. */
+  .ui-toast-timer {
+    display: none;
+  }
 }
 /* The Behaviors card (docs/behaviors.md §2) — opened in place on the Sky (a
    tile's slot, a Verify stop, a board row) and in a plain panel. On the
@@ -1630,7 +2282,7 @@ body:has(.mf-bottom-bar) #machine-notices {
   border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
 }
 .bh-row:focus-visible {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 .bh-row.is-yours {
   border-left-color: var(--accent);
@@ -1984,21 +2636,22 @@ body:has(.mf-bottom-bar) #machine-notices {
 .fl-check-row:focus-visible,
 .fl-strip-line:focus-visible,
 .sky-perch-name:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-/* A link-styled button in the flights' surfaces: the accent as text holds
-   4.5:1 only as --fl-ink-accent (FlywayCanvas.css). */
+/* A link-styled button in the flights' surfaces ("Incoming work ›"): the
+   text colour, its underline saying it is a link. Not the accent: SPEC §4.3
+   keeps the accent to four places (T-120). */
 .sky button.linklike,
 .fl-session button.linklike,
 button.linklike.fl-open-sky {
-  color: var(--fl-ink-accent, var(--accent));
+  color: var(--text);
 }
 
 .sky button.linklike:focus-visible,
 .fl-session button.linklike:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -2080,7 +2733,7 @@ details.fl-group-landed > summary {
 }
 
 .fl-strip-body:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -2464,7 +3117,7 @@ a.fl-waiting-ref:hover {
 }
 
 .fl-tick input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -3258,7 +3911,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 
 /* The hover ring: 1px at half the accent (an open box is never restyled). */
 .fl-box:where(:not(.fl-box-open):hover) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. The one
@@ -3267,7 +3920,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 .fl-box:focus-visible,
 .fl-box.selected {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .fl-draggable {
@@ -3284,7 +3937,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 /* A box in the hand wears the selection ring over the raised shadow. */
 .fl-box.fl-lifted {
   outline-width: calc(2px / var(--sky-z, 1));
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .fl-box-head {
@@ -3556,7 +4209,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-described {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--ring), 0 0 18px rgba(var(--accent-rgb), 0.45);
 }
 
 @keyframes fl-box-glow {
@@ -3606,7 +4259,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-box-add:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -3653,7 +4306,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-gap-add:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -3795,7 +4448,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-tool:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4020,7 +4673,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4082,7 +4735,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -4181,7 +4834,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-bird-marker[role="button"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -4219,13 +4872,13 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 
 /* Every stop it can land on, and the one under it. */
 .fl-box.fl-jump-target {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: 3px;
 }
 
 .fl-box.fl-jump-over {
   outline-style: solid;
-  outline-color: var(--accent);
+  outline-color: var(--ring);
   box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -4284,7 +4937,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   border-style: solid;
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.16);
-  box-shadow: 0 0 0 2px var(--accent), 0 0 18px rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 0 2px var(--ring), 0 0 18px rgba(var(--accent-rgb), 0.45);
 }
 
 /* An open box: a card around whatever it holds (the Sky's pane). */
@@ -4434,7 +5087,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-loop-pill:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -4486,7 +5139,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-box.fl-loop-target {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 
 .fl-wire-loop.fl-loop-drawing {
@@ -4753,31 +5406,9 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
   transition: left 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), top 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* "Rewind to here" asks on the stage, at the menu's spot: the app's inline
-   confirm row (never window.confirm), the server's refusal under it.
-   Screen-sized at any zoom, like the menu. */
-.fl-rewind {
-  position: absolute;
-  z-index: 30;
-  width: 300px;
-  max-width: 80vw;
-  padding: 8px 10px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  transform: scale(calc(1 / var(--sky-z, 1)));
-  transform-origin: 0 0;
-  cursor: auto;
-  user-select: text;
-}
-
-.fl-rewind .set-confirm {
-  margin: 0;
-}
-
+/* "Rewind to here" asks in a ui/Confirm (never window.confirm); the
+   server's refusal shows in its body. */
 .fl-rewind-error {
-  margin: 6px 0 0;
   font-size: 12px;
   color: var(--fl-ink-red);
 }
@@ -4880,7 +5511,7 @@ button.linklike.fl-owed-note[aria-expanded="true"] {
 }
 
 .fl-box-flown:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 /* The bottom bar's "Your agents" popover (FleetItem.tsx; SPEC §5.5). Quiet
@@ -4958,396 +5589,6 @@ button.mf-agents-row:focus-visible {
   margin-left: auto;
   color: var(--muted);
   white-space: nowrap;
-}
-/* ui/Dialog, ui/Confirm, ui/Toast, ui/Sheet (SPEC §4.7). Tokens only: every
-   size, colour and radius comes from styles/tokens.css. Floats rise 4 px over
-   120 ms (SPEC §4.4); prefers-reduced-motion drops every movement.
-
-   Stacking: the dialog and sheet layers (800) draw over every older .modal
-   (60–70) and under the folder picker window (900) a dialog can open, and the
-   toasts (1000) draw over all of them. */
-
-/* ---- Dialog ------------------------------------------------------------ */
-
-/* The dialog body's 20 px (SPEC §4.7) and the toast's 10 px, built from
-   the 4 px grid. */
-.ui-dlg-layer,
-.ui-toasts {
-  --dlg-pad: calc(var(--s4) + var(--s1));
-  --toast-pad: calc(var(--s2) + var(--s1) / 2);
-}
-
-.ui-dlg-layer,
-.ui-sheet-layer {
-  position: fixed;
-  inset: 0;
-  z-index: 800;
-}
-
-.ui-dlg-layer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh var(--s4) var(--s4);
-  box-sizing: border-box;
-}
-
-.ui-dlg-scrim {
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  backdrop-filter: blur(var(--scrim-blur));
-  animation: ui-dlg-fade 120ms ease-out;
-}
-
-.ui-dlg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  max-width: 100%;
-  max-height: calc(100vh - 12vh - var(--s6));
-  background: var(--dialog);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r12);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  animation: ui-rise 120ms ease-out;
-  outline: none;
-}
-
-.ui-dlg-s {
-  width: 400px;
-}
-.ui-dlg-m {
-  width: 560px;
-}
-.ui-dlg-l {
-  width: 800px;
-}
-
-.ui-dlg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  padding: var(--s4) var(--s4) var(--s3) var(--dlg-pad);
-}
-
-.ui-dlg-titles {
-  flex: 1;
-  min-width: 0;
-}
-
-.ui-dlg-title {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh);
-  text-wrap: pretty;
-}
-
-.ui-dlg-purpose {
-  margin: calc(var(--s1) / 2) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-wrap: pretty;
-}
-
-/* The × — the one close (SPEC §4.5), an icon button the size of a small
-   button. */
-.ui-dlg-x,
-.ui-toast-x {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: var(--button-h-sm);
-  height: var(--button-h-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.ui-dlg-x:hover,
-.ui-toast-x:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-.ui-dlg-x:active,
-.ui-toast-x:active {
-  background: var(--press);
-}
-.ui-dlg-x:focus-visible,
-.ui-toast-x:focus-visible,
-.ui-sheet-grab:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-.ui-dlg-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--s1) var(--dlg-pad) var(--dlg-pad);
-}
-
-.ui-dlg-foot {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  padding: var(--s3) var(--s4);
-  border-top: 1px solid var(--hair);
-}
-
-/* A head with no body: the footer's hairline sits under the purpose line. */
-.ui-dlg-head + .ui-dlg-foot {
-  margin-top: var(--s1);
-}
-
-.ui-dlg-spacer {
-  flex: 1;
-}
-
-.ui-dlg-quiet {
-  color: var(--muted);
-}
-
-/* The verb's Enter hint: a key cap in the button's own ink. */
-.ui-dlg-kbd {
-  display: inline-block;
-  margin-left: var(--s1);
-  padding: 0 var(--s1);
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--r4);
-  font: inherit;
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 16px;
-  opacity: 0.8;
-}
-
-/* No keyboard, no key hint. */
-@media (hover: none) and (pointer: coarse) {
-  .ui-dlg-kbd {
-    display: none;
-  }
-}
-
-/* Full screen on a narrow window, whatever the size. */
-@media (max-width: 600px) {
-  .ui-dlg-layer {
-    padding: 0;
-  }
-  .ui-dlg,
-  .ui-dlg-s,
-  .ui-dlg-m,
-  .ui-dlg-l {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-}
-
-/* ---- Toast ------------------------------------------------------------- */
-
-.ui-toasts {
-  position: fixed;
-  right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-  pointer-events: none;
-}
-
-.ui-toast {
-  position: relative;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: 340px;
-  max-width: calc(100vw - var(--s5));
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s1) 10px;
-  padding: var(--toast-pad) var(--s2) var(--toast-pad) var(--s3);
-  background: var(--float);
-  color: var(--text);
-  border: 1px solid var(--hair);
-  border-radius: var(--r10);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  pointer-events: auto;
-  animation: ui-rise 120ms ease-out;
-}
-
-/* Neutral unless the glyph is a state's own (Icon.css gives st-* their
-   colour with an mf-icon-<tone> class, which this must not override). */
-.ui-toast-icon:not([class*="mf-icon-"]) {
-  color: var(--muted);
-}
-
-.ui-toast-title {
-  font-weight: var(--fw-semibold);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-toast-msg {
-  grid-column: 2 / 4;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-/* The time left to press the action: a hairline along the foot that runs
-   out. Held while the pointer or focus is on the toast. */
-.ui-toast-timer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--muted);
-  opacity: 0.5;
-  transform-origin: left center;
-  animation-name: ui-toast-run;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-.ui-toast:hover .ui-toast-timer,
-.ui-toast:focus-within .ui-toast-timer {
-  animation-play-state: paused;
-}
-
-@keyframes ui-toast-run {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
-@media (max-width: 600px) {
-  .ui-toasts {
-    left: var(--s3);
-    align-items: stretch;
-  }
-  .ui-toast {
-    width: auto;
-    max-width: none;
-  }
-}
-
-/* ---- Sheet (the phone) --------------------------------------------------- */
-
-.ui-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 85vh;
-  box-sizing: border-box;
-  --sheet-safe: env(safe-area-inset-bottom, 0px);
-  padding: 0 var(--s3) calc(var(--s4) + var(--sheet-safe));
-  background: var(--dialog);
-  color: var(--text);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-md);
-  line-height: var(--lh);
-  outline: none;
-  animation: ui-sheet-up 180ms ease-out;
-  transition: transform 180ms ease-out;
-}
-.ui-sheet.is-dragging {
-  transition: none;
-}
-
-.ui-sheet-top {
-  flex: none;
-  touch-action: none;
-  cursor: grab;
-}
-
-/* The grab handle: a full-width strip, so the thumb finds it. */
-.ui-sheet-grab {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r6);
-  background: transparent;
-  cursor: inherit;
-}
-
-.ui-sheet-bar {
-  width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--press);
-}
-
-.ui-sheet-title {
-  margin: 0;
-  padding: var(--s1) var(--s2) var(--s2);
-  font-size: var(--fs-lg);
-  font-weight: var(--fw-semibold);
-}
-
-.ui-sheet-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-/* ---- Motion ------------------------------------------------------------ */
-
-@keyframes ui-rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-@keyframes ui-dlg-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes ui-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ui-dlg,
-  .ui-dlg-scrim,
-  .ui-toast,
-  .ui-sheet {
-    animation: none;
-    transition: none;
-  }
-  /* No running line either: the toast still waits its time. */
-  .ui-toast-timer {
-    display: none;
-  }
 }
 /* Add a computer (components/devices/AddComputer.tsx, SPEC §13.1.2).
    Tokens only, inside ui/Dialog's frame. Colour only in the joined check
@@ -5561,143 +5802,6 @@ button.mf-agents-row:focus-visible {
   flex: 1;
   min-width: 0;
 }
-/* The bottom bar's Usage popover (SPEC §5.5.1; components/usage/UsagePopover
- * UsagePopoverBody). Inside ui/Popover's body: per agent its logo and name,
- * per account a line and its two bars. Colour only where a bar is at 80% or
- * more (the amber the bar's dot uses). */
-
-.mf-usage-pop {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  font-size: var(--fs-sm);
-}
-
-.mf-usage-agent {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-}
-
-.mf-usage-agent-head {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  font-weight: var(--fw-medium);
-  color: var(--text);
-}
-.mf-usage-agent-line {
-  margin-left: auto;
-  font-weight: var(--fw-regular);
-  color: var(--muted);
-}
-
-.mf-usage-acct {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-}
-.mf-usage-acct-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s2);
-  color: var(--text);
-}
-.mf-usage-acct-pos {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.mf-usage-acct-tag,
-.mf-usage-acct-note {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.mf-usage-acct-tag {
-  margin-left: auto;
-}
-
-.mf-usage-bar {
-  display: grid;
-  grid-template-columns: 4.5em 1fr auto;
-  align-items: center;
-  gap: var(--s2);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-.mf-usage-bar-text {
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.mf-usage-meter {
-  height: var(--s1);
-  border-radius: var(--radius-pill);
-  background: var(--hover);
-  overflow: hidden;
-}
-.mf-usage-meter > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--muted);
-}
-.mf-usage-bar[data-hot] .mf-usage-meter > span {
-  background: var(--attn);
-}
-
-.mf-usage-ideas,
-.mf-usage-empty {
-  color: var(--muted);
-}
-.mf-usage-ideas {
-  border-top: 1px solid var(--hair);
-  padding-top: var(--s2);
-}
-
-.mf-usage-sec {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-medium);
-}
-
-/* Today: the switches that happened ("11:02 · 4 sessions continued on Work"). */
-.mf-usage-today {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-  border-top: 1px solid var(--hair);
-  padding-top: var(--s2);
-}
-.mf-usage-today-line {
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---- the item in the bar ---------------------------------------------------- */
-
-.mf-usage-item .mf-bar-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-}
-.mf-usage-one {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
-  font-variant-numeric: tabular-nums;
-}
-/* The hairline between two agents ("[C] 42% │ [Codex] 18%"). */
-.mf-usage-sep {
-  width: 1px;
-  height: var(--s3);
-  background: var(--hair);
-}
-
-/* The 10 s flash after an automatic switch: the same quiet text, the swap
-   glyph in place of the logo (no colour, SPEC §5.5). */
-.mf-usage-flash {
-  color: var(--text);
-}
 /* The "drop to pop out" edge (grid/TearOffEdge.tsx): a strip down the
    window's right edge, only while a session or a view is being dragged and
    could go into a window of its own. Under the top bar, over everything else
@@ -5830,7 +5934,7 @@ button.mf-agents-row:focus-visible {
 }
 
 .moved-hint-link:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -6120,7 +6224,7 @@ button.assist-chip:hover {
 .assist-confirm .btn:focus-visible,
 .assist-chip:focus-visible,
 .assist-close:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -6142,7 +6246,7 @@ button.assist-chip:hover {
 /* A thing the assistant pressed ({do:"click"}): outlined a moment, so the
    owner sees what it was (lib/assistantHost FLASH_MS). */
 .assist-flash {
-  outline: 2px solid var(--accent) !important;
+  outline: 2px solid var(--ring) !important;
   outline-offset: 2px;
   transition: outline-color 300ms ease-out;
 }
@@ -6392,41 +6496,20 @@ button.assist-chip:hover {
     transition: none;
   }
 }
-/* The Sky guide (SkyGuide.tsx): a wide card, the section list on the left,
+/* The Sky guide (SkyGuide.tsx): a wide dialog, the section list on the left,
    the section on the right scrolling on its own. The sketches draw in
    currentColor and the theme tokens, so both themes work. */
 
-.sky-guide {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  width: 880px;
-  max-width: 96vw;
+/* The frame is ui/Dialog's (L); the guide fills it edge to edge, a fixed
+   height so paging through sections doesn't make it jump. */
+.sky-guide-dlg {
   height: 600px;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
+}
+
+.sky-guide-dlg > .ui-dlg-body {
+  padding: 0;
+  border-top: 1px solid var(--border);
   overflow: hidden;
-}
-
-.sky-guide-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sky-guide-head h2 {
-  margin: 0;
-  margin-right: auto;
-  font-size: 16px;
-}
-
-/* Close: the quiet tier (.fl-icon-btn), a bigger glyph. */
-.sky-guide-head .sky-guide-x {
-  font-size: 20px;
-  line-height: 1;
 }
 
 .sky-guide-body {
@@ -6751,6 +6834,13 @@ button.assist-chip:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* Full screen on a narrow window, like every dialog. */
+@media (max-width: 600px) {
+  .sky-guide-dlg {
+    height: 100%;
+  }
+}
+
 @media (max-width: 640px) {
   .sky-guide-body {
     grid-template-columns: 1fr;
@@ -6768,82 +6858,13 @@ button.assist-chip:hover {
     white-space: nowrap;
   }
 }
-/* What's new (components/whatsNew/WhatsNew.tsx): one card on the shared .modal
-   backdrop. Theme tokens only, so light and dark both follow the theme; a
-   phone-narrow window (480px) gets the full width less a 16px gutter. */
+/* What's new (components/whatsNew/WhatsNew.tsx): ui/Dialog draws the card,
+   the head, the × and the footer (the star link, Got it); the releases keep
+   their own look inside the body. Theme tokens only, so light and dark both
+   follow the theme. */
 
-#whats-new {
-  z-index: 150;
-}
-
-.wn-card {
-  position: relative;
-  width: min(540px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 48px);
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px 22px 16px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-  animation: wn-in 180ms ease-out;
-}
-
-@keyframes wn-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wn-card {
-    animation: none;
-  }
-}
-
-.wn-x {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--muted);
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.wn-x:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-
-.wn-title {
-  margin: 0 32px 4px 0;
-  font-size: 18px;
-  font-weight: 650;
-}
-
-/* The features scroll inside the card; the title and Got it stay put. */
-.wn-body {
-  overflow-y: auto;
-  min-height: 0;
-  margin: 0 -6px;
-  padding: 0 6px;
-}
-
-.wn-release + .wn-release {
+/* Inside "Also in this release" (the body's own gap spaces the rest). */
+.wn-also .wn-release + .wn-release {
   margin-top: 14px;
 }
 
@@ -6855,7 +6876,7 @@ button.assist-chip:hover {
 }
 
 .wn-headline {
-  margin: 4px 0 10px;
+  margin: 0 0 10px;
   font-size: 13px;
   color: var(--muted);
 }
@@ -6904,7 +6925,6 @@ button.assist-chip:hover {
 }
 
 .wn-also {
-  margin-top: 12px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
@@ -6915,32 +6935,8 @@ button.assist-chip:hover {
   color: var(--muted);
 }
 
-.wn-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
-  margin-top: 14px;
-}
-
-.wn-star {
-  margin-right: auto;
-  font-size: 12.5px;
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.wn-star:hover,
-.wn-star:focus-visible {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 /* A phone: the "Show me" drops under its words rather than squeezing them. */
 @media (max-width: 480px) {
-  .wn-card {
-    padding: 18px 16px 14px;
-  }
   .wn-feature {
     flex-direction: column;
     gap: 6px;
@@ -7181,24 +7177,12 @@ button.assist-chip:hover {
   padding: var(--s1) var(--s2) 0;
 }
 /* "Past session" (PastSessionDialog.tsx): a search result or a Recently
-   closed row, its way back, and its hand-off prompt. A panel like
-   #recent-panel, drawn in a portal over whatever opened it. */
-.past-session {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 760px;
-  max-width: 92vw;
-  max-height: 86vh;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow: auto;
-}
+   closed row, its way back, and its hand-off prompt. ui/Dialog draws the
+   card, the head and the footer (Cancel, Start new session); these are only
+   the parts it has of its own. */
 
-.past-session .past-title {
-  margin: 0;
+/* A session's title can be one long word. */
+.past-session .ui-dlg-title {
   overflow-wrap: anywhere;
 }
 
@@ -7210,7 +7194,6 @@ button.assist-chip:hover {
 }
 
 .past-session .past-snippet {
-  margin: 0;
   padding: 8px 10px;
   border-left: 3px solid var(--border);
   background: var(--bg);
@@ -7238,7 +7221,6 @@ button.assist-chip:hover {
   gap: 6px;
   border-top: 1px solid var(--border);
   padding-top: 10px;
-  margin-top: 4px;
 }
 
 .past-session .past-handoff-head {
@@ -7268,15 +7250,15 @@ button.assist-chip:hover {
 }
 
 .past-session .past-prompt {
-  width: 100%;
   min-height: 260px;
   resize: vertical;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 12px;
   line-height: 1.4;
-  box-sizing: border-box;
 }
 
+/* The count at the left; Copy, then the agent the new session starts in, at
+   the right (Start new session is the footer's verb). */
 .past-session .past-actions {
   display: flex;
   align-items: center;
@@ -7284,15 +7266,20 @@ button.assist-chip:hover {
   flex-wrap: wrap;
 }
 
+.past-session .past-copy {
+  margin-left: auto;
+}
+
 .past-session .past-agent {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
-/* Copy stays left; Close, then the agent and Start, at the right. */
-.past-session .past-close {
-  margin-left: auto;
+.past-session .past-agent select {
+  width: auto;
 }
 
 .past-session .past-memory {
@@ -7984,12 +7971,6 @@ body:has(.dsp-dock) #root > main {
   color: #d7dae3 !important;
 }
 
-/* The window's title stays on one line ("Sign in to GitHub" wrapped). */
-#gh-signin-dialog .ws-head h2,
-#signin-dialog .ws-head h2 {
-  white-space: nowrap;
-}
-
 /* What the gh terminal will ask, in order, under the window's head. */
 .gh-cli-steps {
   margin: 6px 0 8px;
@@ -8056,11 +8037,6 @@ body:has(.dsp-dock) #root > main {
 .gh-identity .gh-step-title {
   display: block;
   margin-bottom: 4px;
-}
-
-/* The install window's next step after a success. */
-.install-next {
-  margin: 6px 0 8px;
 }
 
 /* The status read failed: the sentence and its Retry, the reason under it. */
@@ -8213,11 +8189,6 @@ a.conn-docs {
 .signin-ok {
   color: var(--green);
   font-weight: 600;
-}
-#signin-close.signin-done {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
 }
 
 /* The agent card's one next action, when it is Install: the same button
@@ -8576,7 +8547,7 @@ a.conn-docs {
   color: var(--text);
 }
 .pl-hit:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .pl-discs {
@@ -8918,7 +8889,7 @@ a.conn-docs {
 }
 
 .mf-winctl-app .mf-wb:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -9138,6 +9109,38 @@ body:has(#topbar) {
   line-height: 16px;
 }
 
+/* .tb-item, the quiet-icon tier (the mic, the popped-out count, a behavior's
+   quiet buttons): no fill and a transparent edge until hovered, then the
+   raised fill and the border. Without it these draw as the browser's grey
+   button, a blank square on a coloured bar by day (T-120). :where() keeps it
+   at zero specificity, so a sheet that styles its own (#notif-btn, .ask-mic)
+   still wins. */
+:where(.tb-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(.tb-item):hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:where(.tb-item):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 #topbar .tb-icon {
   position: relative;
   width: var(--button-h-sm);
@@ -9228,6 +9231,40 @@ body:has(#topbar) {
 @media (max-width: 700px) {
   #topbar .tb-word {
     display: none;
+  }
+}
+
+/* Under 600 px (SPEC §5.1 "Narrow windows"; parity T18). + New, the top box,
+   the bell, ⋯ More, Help and Settings never fold, so the rest shrinks to make
+   room for them: the hairline goes, + New keeps its + (its name stays in the
+   tooltip and the aria label), the side paddings narrow, and the top box
+   gives way down to its icon. Checked at 390 and 320 px. */
+@media (max-width: 599px) {
+  #topbar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(36px, 540px) minmax(max-content, 1fr);
+  }
+  #topbar .tb-side-l {
+    padding-left: var(--s1);
+  }
+  #topbar .tb-side-r {
+    padding-right: var(--s1);
+  }
+  #topbar .tb-side {
+    gap: 0;
+  }
+  #topbar .tb-hair {
+    display: none;
+  }
+  #topbar .tb-new {
+    width: var(--button-h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  #topbar .tb-new-word {
+    display: none;
+  }
+  #topbar .tb-box {
+    padding: 0 var(--s1);
   }
 }
 /* The lower bar (LowerBar.tsx; SPEC §5.1): 34 px on --bg, a hairline under
@@ -9389,6 +9426,22 @@ body:has(#topbar):has(.mf-lower-bar) {
 .lb-seg {
   flex: none;
 }
+/* A start another computer never confirmed (UnsettledStarts.tsx): a row like
+   every other, with nothing to select or open, so the pointer says the
+   click opens its card. Its card is the row card of SidebarRow.css. */
+
+.inst.unsettled-start .inst-row {
+  cursor: pointer;
+}
+
+/* The task in the card: at most three lines. */
+.inst .row-card .unsettled-task {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 /* First run, step 1's body (components/firstrun/StepAgent.tsx, SPEC §10.1).
    Tokens only. Colour lives in the status icons on the tiles; the chosen
    tile carries the selection (the accent edge, as the focus ring does);
@@ -9442,12 +9495,12 @@ body:has(#topbar):has(.mf-lower-bar) {
   background: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
 .fr-agent:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .fr-agent.is-on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .fr-agent-name {
@@ -9798,7 +9851,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 #sidebar .device-group.is-drop.is-over {
   background: var(--sel);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--ring);
 }
 #sidebar .device-group.is-drop.is-cant {
   opacity: 0.5;
@@ -9832,6 +9885,28 @@ body:has(#topbar):has(.mf-lower-bar) {
 /* A drop line is only a place to drop: its ⋯ steps aside while it shows. */
 #sidebar .device-group.is-drop .dev-more {
   display: none;
+}
+
+/* S19: while some of a computer's sessions need you, its session count is a
+   button to Needs you for that computer (its tooltip says how many). It
+   reads exactly like the count it replaces. */
+#sidebar .device-group .dev-count-jump {
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+#sidebar .device-group .dev-count-jump:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+#sidebar .device-group .dev-count-jump:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 /* The selection bar (SelectionBar.tsx; SPEC §5.2.1): in the middle of the
    lower bar, one row of bar buttons. It takes the bar's own height, so
@@ -10368,7 +10443,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .fl-icon-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -10449,7 +10524,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 
 .fl-palette-item:focus-visible {
   border-color: var(--accent);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -10753,7 +10828,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .vf-who-opt:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -11204,22 +11279,12 @@ body:has(#topbar):has(.mf-lower-bar) {
   word-break: break-all;
 }
 
-#install-dialog .install-manual {
-  padding: 0 14px;
-}
-
 /* Step ②: the default agent's card (the same card Settings shows). */
 .setup-checklist .agent-card {
   margin: 4px 0 6px;
 }
 .setup-checklist .agent-card .conn-row {
   background: var(--panel);
-}
-
-/* The Setup modal's Close sits top-right, like every other dialog's (it
-   followed the title because the head has no status line to push it). */
-#setup-panel-dlg .ws-head #setup-close {
-  margin-left: auto;
 }
 
 /* Step ①'s first paint before anything is known: the install row's shape,
@@ -12066,7 +12131,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 @keyframes cm-sec-flash {
   0%,
   30% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   100% {
     box-shadow: 0 0 0 2px transparent;
@@ -12076,7 +12141,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 @media (prefers-reduced-motion: reduce) {
   .cm-sec.cm-sec-flash {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 
@@ -12271,7 +12336,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .sky-new-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -13546,7 +13611,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 
 .fl-more-sum:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
@@ -13585,34 +13650,42 @@ body:has(#topbar):has(.mf-lower-bar) {
   font-style: italic;
 }
 /* All blocks (StopCatalog.tsx): the catalog's body — Blocks and Multi-step,
-   each a grid of cards — in the app's Modal (a dialog-sized card, not the
-   window: the board shows around it, so a drag out of it reads as the move),
+   each a grid of cards — in a ui/Dialog (L: dialog-sized, not the window:
+   the board shows around it, so a drag out of it reads as the move),
    and, `.compact`, as the floating palette's whole body (SkyPalette.css). */
 
+/* The frame is ui/Dialog's (L); a fixed height, so filtering doesn't make
+   it jump. Its body is the filter row, then the list scrolling on its own. */
 .sky-catalog {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: min(920px, 70vw);
   height: min(680px, 72vh);
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  box-sizing: border-box;
-  padding: 18px 22px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
   transition: opacity 0.12s;
 }
 
-/* A card is being dragged: the Modal lets the pointer through to the sky (its
-   backdrop would take the drop) and fades, so the lines under it show. */
-.modal.sky-catalog-modal.is-dragging {
-  background: transparent;
+.sky-catalog > .ui-dlg-body,
+.sky-catalog-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sky-catalog-in {
+  flex: 1;
+}
+
+/* A card is being dragged: the dialog lets the pointer through to the sky
+   (its scrim would take the drop) and fades, so the lines under it show. */
+.ui-dlg-layer:has(> .sky-catalog.is-dragging) {
   pointer-events: none;
 }
 
-.sky-catalog-modal.is-dragging .sky-catalog {
+.ui-dlg-layer:has(> .sky-catalog.is-dragging) > .ui-dlg-scrim {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.sky-catalog.is-dragging {
   opacity: 0.35;
 }
 
@@ -13620,12 +13693,6 @@ body:has(#topbar):has(.mf-lower-bar) {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.sky-catalog-head h2 {
-  flex: none;
-  margin: 0;
-  font-size: 17px;
 }
 
 .sky-catalog-filter.fl-input.fl-input {
@@ -13897,11 +13964,6 @@ body:has(#topbar):has(.mf-lower-bar) {
   }
 }
 
-/* Delete's question, on the card itself. */
-.sky-catalog-card .set-confirm {
-  margin: 2px 0 0;
-}
-
 .sky-catalog-empty {
   margin: 4px 2px;
   font-size: 12.5px;
@@ -14000,19 +14062,10 @@ body:has(#topbar):has(.mf-lower-bar) {
   border-color: var(--accent);
 }
 
-/* A phone: the card fills the screen. */
-@media (max-width: 640px) {
+/* A narrow window: full screen, like every dialog. */
+@media (max-width: 600px) {
   .sky-catalog {
-    width: 100vw;
-    height: 100vh;
-    max-width: none;
-    max-height: none;
-    padding: 12px;
-    border-radius: 0;
-  }
-
-  .sky-catalog-head h2 {
-    display: none;
+    height: 100%;
   }
 }
 
@@ -14456,25 +14509,18 @@ body:has(#topbar):has(.mf-lower-bar) {
   color: var(--muted);
   user-select: none;
 }
-/* A light shell tint: the program, its flags, strings, operators. */
+/* The command's pieces in one ink, told apart by weight and tone, never by
+   colour: the program semibold, flags and operators muted, the rest the
+   terminal's text. Green, amber and red mean a state and the accent has its
+   four places (SPEC §4.3; T-120), so none of them tints code. */
 .dc-command .sh-cmd {
-  color: var(--accent);
   font-weight: var(--fw-semibold);
 }
-.dc-command .sh-flag {
-  color: var(--tone-waiting);
-}
-.dc-command .sh-str {
-  color: var(--tone-working-text);
-}
-.dc-command .sh-op {
-  color: var(--tone-attention-text);
+.dc-command :is(.sh-flag, .sh-op) {
+  color: var(--muted);
 }
 .dc-command .sh-var {
-  color: color-mix(in srgb, var(--accent) 55%, var(--red));
-}
-.dc-command .sh-path {
-  color: var(--text);
+  font-style: italic;
 }
 
 .dc-question {
@@ -14535,7 +14581,7 @@ body:has(#topbar):has(.mf-lower-bar) {
   border-color: var(--dc-accent);
 }
 .dc-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .dc-chip-yes {
@@ -15696,7 +15742,7 @@ p.dc-muted {
 .dc-q-btn:focus-visible,
 .dc-quiet:focus-visible,
 .dc-later:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .dc-btn:disabled {
@@ -15859,7 +15905,7 @@ p.dc-muted {
   font: inherit;
 }
 .dc-note textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .dc-note-row {
@@ -16283,7 +16329,7 @@ p.dc-muted {
 }
 .dc-card[data-size="full"]:focus-visible,
 .dcc:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .dc-card[data-size="full"]:focus:not(:focus-visible) {
@@ -16615,7 +16661,7 @@ p.dc-muted {
   background: var(--hover);
 }
 .dcr-file:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
+  outline: 2px solid var(--focus, var(--ring));
   outline-offset: 1px;
 }
 .dcr-path {
@@ -16957,7 +17003,7 @@ p.dc-muted {
 .sky-lane-toggle:focus-visible,
 .sky-lane-more:focus-visible,
 .sky-lane-rail-icon:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -17146,7 +17192,7 @@ p.dc-muted {
 }
 
 .sky-lane-chips .sky-lane-flyway-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -17455,7 +17501,7 @@ p.dc-muted {
 }
 
 .sky .sky-intake > .sky-lane:where(:has(> .sky-lane-head:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 .sky .sky-intake.is-dragging > .sky-lane {
@@ -17986,7 +18032,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   cursor: pointer;
 }
 .rl-name:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--r4);
 }
@@ -18107,6 +18153,42 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   justify-self: end;
 }
 
+/* 390 px: two lines, so nothing is cut to a letter — logo · name · state ·
+   the button, then what it does under the name, wrapping. */
+@media (max-width: 600px) {
+  .rbi-head {
+    grid-template-columns: 16px minmax(0, 1fr) 16px auto;
+    grid-template-areas:
+      "logo name state act"
+      ". what what what";
+    row-gap: var(--s1);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .rbi-head > :nth-child(1) {
+    grid-area: logo;
+  }
+  .rbi-head > .rbi-name {
+    grid-area: name;
+  }
+  .rbi-head > .rbi-what {
+    grid-area: what;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .rbi-what > *,
+  .rbi-sub {
+    max-width: none;
+    overflow: visible;
+  }
+  .rbi-head > :nth-child(4) {
+    grid-area: state;
+  }
+  .rbi-head > .rbi-act {
+    grid-area: act;
+  }
+}
+
 /* A stopped row stays on the page, quieter, with Start again. */
 .rbi-stopped .rbi-name,
 .rbi-stopped .rbi-sub {
@@ -18175,6 +18257,20 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   margin-left: var(--s1);
   color: var(--muted);
   font-weight: 400;
+}
+
+/* The same tabs at the page's top, drawn only while the lower bar has
+   folded its own into the ▾ (too narrow: 390 px; RoutesPage's useBarTabs). */
+.rp-page-tabs {
+  display: flex;
+  flex: none;
+  height: var(--lower-bar-h);
+  padding: 0 var(--s2);
+  border-bottom: 1px solid var(--hair);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  white-space: nowrap;
+  overflow-x: auto;
 }
 
 /* ---- the list tabs ----------------------------------------------------------- */
@@ -18503,7 +18599,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .sky-shelf-fold:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -18607,7 +18703,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .sky-stop-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -18745,9 +18841,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   line-height: 1;
 }
 
-.sky-stops-confirm {
-  padding-top: 6px;
-}
 /* Round 18 — a chain in the Sky, n8n-style (SkyChain.tsx, lib/skyGraph):
  * free-floating icon tiles with the name and a muted summary UNDER them, a
  * square in-port on the left, a round out-port on the right, bézier wires,
@@ -19276,27 +19369,27 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 /* Selection, the Sky's multi-selection, a wire's possible drop. */
 .sky-node.is-selected .sky-tile,
 .sky-node:focus-visible .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 
 /* In a multi-selection (Ctrl/⌘ / Shift+click, the marquee): the accent
    ring, an accent edge and a faint wash — plainly picked, at any zoom. */
 .sky-node.is-highlighted .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   border-color: var(--accent);
   background-image: linear-gradient(rgba(var(--accent-rgb), 0.14), rgba(var(--accent-rgb), 0.14));
 }
 
 .sky-node.is-target .sky-tile {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 75%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--ring) 75%, transparent);
   outline-offset: 4px;
 }
 
 .sky-node.is-over .sky-tile,
 .sky-node.sky-aim-over .sky-tile {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent);
 }
@@ -19593,7 +19686,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .sky-loop-pill:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -19656,9 +19749,11 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   align-items: center;
   gap: 5px;
 }
+/* Ready is a state word: the text colour on the chip's neutral edge, never
+   the accent (SPEC §4.3: the accent has four places; T-120). */
 .sky-head-chip.tone-ready {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  color: var(--fl-ink-accent, var(--accent));
+  border-color: var(--border);
+  color: var(--text);
 }
 .sky-ready-run {
   box-sizing: border-box;
@@ -19679,7 +19774,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   background: color-mix(in srgb, var(--tone-working) 14%, var(--panel));
 }
 .sky-ready-run:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .sky-ready-run:disabled {
@@ -19709,7 +19804,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   text-decoration: underline;
 }
 .sky-start-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -20003,7 +20098,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 
 .sky-chain.is-wiring .sky-node.is-target.is-over::after {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
-  outline: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline: 1.5px dashed color-mix(in srgb, var(--ring) 55%, transparent);
 }
 
 .sky-node.is-agent-target .sky-tile::after {
@@ -20094,9 +20189,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   color: var(--text);
   text-align: left;
   cursor: auto;
-}
-.sky-bh-open.sky-bh-ask {
-  padding: 10px 12px;
 }
 
 /* The frame carries the tone: a thin red top edge when a behavior failed
@@ -20361,31 +20453,9 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-frame:has(> .skl-frame-bar .skl-state-chip) > .skl-chain-wrap > .sky-chain > .sky-head > .sky-head-extra > :is(.sky-head-chip, .sky-restart) {
   display: none;
 }
-/* A stop's dialog (StopDialog.tsx): the same card as #rename-form
-   (smallDialogs.css), wider for a stop's fields. The fields keep the
-   inspector's look (.fl-form, StopParts.css). */
-
-.stop-dialog {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 560px;
-  max-width: 94vw;
-  max-height: 88vh;
-  overflow: auto;
-}
-
-.stop-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.stop-dialog h2 {
-  margin: 0;
-  font-size: 16px;
-}
+/* A stop's dialog (StopDialog.tsx): its frame is ui/Dialog's (M); these
+   are its own parts. The fields keep the inspector's look (.fl-form,
+   StopParts.css). */
 
 .stop-dialog-kind {
   display: flex;
@@ -20493,16 +20563,14 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   border-color: var(--fl-ink-working, var(--green));
 }
 
+/* What else it can do — Remove, Duplicate / Ungroup / Save as a route, a
+   remedy — in a row at the body's foot; Cancel and Save are the dialog's
+   footer. */
 .stop-dialog-actions {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-}
-
-/* Remove / Duplicate / Ungroup on the left; Cancel and Save on the right. */
-.stop-dialog-side {
-  display: flex;
   gap: 8px;
-  margin-right: auto;
 }
 
 .stop-dialog-danger {
@@ -20516,22 +20584,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   color: var(--fl-ink-red, var(--red));
   background: color-mix(in srgb, var(--red) 13%, transparent);
   border-color: color-mix(in srgb, var(--red) 40%, transparent);
-}
-
-.modal-actions button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.modal-actions button.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.modal-actions button:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 /* What a flying / flown stop did (round 12): the flight's history on it, a
@@ -20676,7 +20728,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .stop-dialog-settings > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -20870,7 +20922,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .skl-size:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -21044,7 +21096,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-box-resize:focus-visible,
 .skl-resize:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -21124,7 +21176,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 
 .skl-card-fold:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -21531,18 +21583,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   zoom: calc(1 / var(--sky-near));
 }
 
-/* Delete on the line or its session's box (round 12): the close question,
-   inline, under the bar (as a grounded line's Remove asks). */
-.skl-close-confirm {
-  padding: 0 0 8px;
-}
-
-/* "Save as a route…": the name field, a name's width (not the bar's). */
-.skl-save-route input {
-  width: 16em;
-  max-width: 100%;
-}
-
 /* The line takes the focus (a press on its bar) so Delete lands on it; the
    pointer's focus draws no ring, the keyboard's does. Round 17: only the
    colour, at the lowest weight, so a selected or hovered line pressed on
@@ -21660,12 +21700,12 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 /* Hover the bar (the line's handle): the hover ring, 1px at half the accent.
    Zero weight, so the selection ring always wins over it. */
 .skl:where(:has(> .skl-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. */
 .skl:focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* In the hand: raised. */
@@ -21737,7 +21777,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-chainline.is-selected > .skl-bar.skl-label,
 .skl-chainline:focus-visible > .skl-bar.skl-label {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .skl-chainline > .skl-bar.skl-label .skl-name {
@@ -21769,7 +21809,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 .skl-chainline.is-merge-target .sky-head,
 .skl-chainline.is-drop .sky-head,
 .skl-chainline.is-session-over .sky-socket {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
   border-radius: var(--radius-lg);
 }
@@ -21879,8 +21919,9 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 
 /* Round 21 (JUDGE-R21-1 #5): the box is NEUTRAL — theme surfaces, the same
    in every session — so its border can say the route's STATE (below,
-   `[data-frame]`, SkyLine.tsx `frameState`). The session's identity colour
-   is only the dot by its name (`.skl-id-dot`). */
+   `[data-frame]`, SkyLine.tsx `frameState`). The bar carries no identity
+   colour either: SPEC §4.3 keeps colour to status icons and route dots, so
+   the name alone says whose route it is (T-120). */
 .skl-frame-box {
   position: absolute;
   right: 0;
@@ -21895,8 +21936,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 
 .skl-frame > .skl-chain-wrap,
 .skl-frame > .skl-ruler,
-.skl-frame > .skl-cards,
-.skl-frame > .skl-close-confirm {
+.skl-frame > .skl-cards {
   position: relative;
   z-index: 1;
 }
@@ -21926,15 +21966,6 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   max-width: 21em;
   font-size: clamp(12.5px, calc(12px / var(--sky-z, 1)), 24px);
   line-height: 1.15;
-}
-
-/* The session's identity colour: a 6px dot (screen-sized) before its name. */
-.skl-frame-bar .skl-id-dot {
-  flex: none;
-  width: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  height: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  border-radius: 50%;
-  background: var(--sky-chain-color, var(--accent));
 }
 
 /* A ready route's ▶ Run on the bar (round 21, JUDGE-R21-2 #8): ReadyHead's
@@ -22034,11 +22065,11 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
    an accent ring OUTSIDE the box, so the state's border still shows. */
 .skl-chainline.skl-frame.is-focused > .skl-frame-box,
 .skl-chainline.skl-frame:focus-visible > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl-chainline.skl-frame.is-selected > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl.skl-chainline.skl-frame.is-merge-target {
@@ -22111,7 +22142,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   text-underline-offset: 2px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:disabled {
@@ -22371,7 +22402,7 @@ body.view-switch #sky-view {
 .view-ghost.is-focused {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 1px var(--accent),
+    0 0 0 1px var(--ring),
     0 10px 30px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -22473,7 +22504,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .sky-modes .fl-pick:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 0;
 }
 
@@ -22512,7 +22543,7 @@ body.view-switch #sky-view {
 }
 
 .sky-toolbar .fl-btn.sky-tool-on:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -22555,7 +22586,7 @@ body.view-switch #sky-view {
 
 /* Inside the group's clip: the ring sits within the key. */
 .sky-toolbar .sky-zoom-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -22624,7 +22655,7 @@ body.view-switch #sky-view {
 }
 
 .sky-flypick .fl-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -22717,7 +22748,7 @@ body.view-switch #sky-view {
 
 .sky-line.is-flash {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
@@ -23011,14 +23042,14 @@ body.view-switch #sky-view {
 .sky-line-slot.is-flash .skl,
 .sky-line-slot.is-flash .sky-line {
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 0 26px rgba(var(--accent-rgb), 0.45);
 }
 
 .sky-line.is-drop-target {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     0 12px 32px rgba(var(--accent-rgb), 0.3);
 }
 
@@ -23110,7 +23141,7 @@ body.view-switch #sky-view {
 }
 
 .sky-drawer-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -23324,7 +23355,7 @@ details.fl-group-waiting > summary {
 }
 
 .sky-intake.is-selected > .sky-lane {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: 5px;
 }
 
@@ -23469,6 +23500,55 @@ details.fl-group-waiting > summary {
 
 .sky-empty.sky-empty-plain .sky-empty-new {
   pointer-events: auto;
+}
+
+/* --- Colour only where it means something (SPEC §4.3; T-120) -------------
+   The Canvas (#sky-view: the map, its band and its drawer) has no leading
+   card, so no Yes on it is filled: each one is the outlined Yes, "a purple
+   outline with purple text" (SPEC "Every Yes is the purple one"), and one
+   session's strip never outshouts the next. The words are --accent-text
+   (4.5:1 on every surface), the outline the ring (3:1); scripts/qa/contrast.py
+   measures both. */
+#sky-view .btn.btn-primary {
+  border-color: var(--ring);
+  background: transparent;
+  color: var(--accent-text);
+}
+
+#sky-view .btn.btn-primary:hover:not(:disabled) {
+  filter: none;
+  background: var(--hover);
+}
+
+/* A state chip on the Canvas: its words in the text colour on a neutral
+   chip, the state's colour only in a small dot before them (no coloured
+   state words). */
+#sky-view .mf-chip:is(.mf-tone-attention, .mf-tone-failed, .mf-tone-working, .mf-tone-quiet) {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+#sky-view .mf-chip:is(.mf-tone-attention, .mf-tone-failed, .mf-tone-working, .mf-tone-quiet)::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--mf-tone);
+  vertical-align: 1px;
+}
+
+/* A state chip on a frame's bar keeps its whole words beside the where-line
+   (the where gives way first), and when it alone is wider than the room it
+   ends in an ellipsis, its words in full in its tooltip (skyChip.ts), instead
+   of being cut mid-word at the bar's edge ("Waiting for a free a"). Never
+   flex-shrink: any shrink at all, even a fraction of a pixel, draws the
+   ellipsis. */
+#sky-view .skl-chainline.skl-frame > .skl-bar.skl-frame-bar .skl-state-chip {
+  flex: none;
+  max-width: 100%;
 }
 /* The empty main window's loop as three cards (SPEC §3.1, T-053):
    Comes in › Flies a route › Stops at Needs you, each with its button,
@@ -23942,32 +24022,9 @@ details.fl-group-waiting > summary {
 
 /* --- How MindFlock works (Settings → Help) --------------------------------- */
 
-#how-it-works {
-  z-index: 200;
-}
-
-.hiw-card {
-  position: relative;
-  width: min(500px, calc(100vw - 32px));
-  box-sizing: border-box;
-  max-height: calc(100vh - 40px);
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px 24px 18px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  color: var(--text);
-}
-
-.hiw-card h2 {
-  margin: 0 0 14px;
-  font-size: 18px;
-  text-align: center;
-}
-
-.hiw-breath {
-  margin: 16px 0 0;
+/* ui/Dialog draws the card, the head and Got it; the picture and its lines
+   keep their own look inside the body. */
+#how-it-works .hiw-breath {
   font-size: 13.5px;
   line-height: 1.6;
   color: var(--muted);
@@ -23977,8 +24034,7 @@ details.fl-group-waiting > summary {
   color: var(--text);
 }
 
-.hiw-views {
-  margin: 14px 0 0;
+#how-it-works .hiw-views {
   padding: 0;
   list-style: none;
   display: grid;
@@ -23990,13 +24046,6 @@ details.fl-group-waiting > summary {
 
 .hiw-views b {
   color: var(--text);
-}
-
-.hiw-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 18px;
 }
 
 /* --- The empty Sky and the empty Grid --------------------------------------- */
@@ -24077,6 +24126,52 @@ details.fl-group-waiting > summary {
    scrolls to and the Settings tour's hook (General.tsx Tours). */
 .general-help {
   display: block;
+}
+/* Settings › Your phone › Notifications to the app (PhonePush.tsx): the
+   test's result beside its button, and "What the push relay sees" inside
+   the card's More options. Rows are ui/Row. */
+
+.phone-push-result {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  max-width: calc(var(--s6) * 10);
+  text-align: right;
+}
+
+/* A phone's whole sentence (the version message, its last problem) under
+   its row, at the row's inset, read in full. */
+.phone-push-phone > .phone-push-note {
+  margin: 0;
+  padding: 0 var(--ui-row-pad-x) var(--ui-row-pad-y);
+}
+
+.phone-push-sees {
+  padding: var(--s3) var(--ui-row-pad-x);
+  border-top: 1px solid var(--hair);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.phone-push-sees p {
+  margin: 0;
+}
+
+.phone-push-sees .phone-push-sees-title {
+  margin-bottom: var(--s1);
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+/* Phone width: the field takes the row's width under its words. */
+@media (max-width: 640px) {
+  #phone-push-relay.ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone-push-result {
+    text-align: left;
+  }
 }
 /* "Tailscale on this device" (TailscaleCard.tsx). Reuses .sl-snippet,
    .sl-admin-link and .qr-card from mobileLogs.css. */
@@ -24569,7 +24664,7 @@ details.fl-group-waiting > summary {
 }
 @keyframes peer-fresh {
   from {
-    box-shadow: 0 0 0 3px var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
   }
   to {
     box-shadow: 0 0 0 0 transparent;
@@ -24578,7 +24673,7 @@ details.fl-group-waiting > summary {
 @media (prefers-reduced-motion: reduce) {
   .peer-card-fresh {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 /* The conversation (Talk, and the shared-session viewer). */
@@ -24921,59 +25016,16 @@ details.fl-group-waiting > summary {
 .peer-guests {
   margin-top: 18px;
 }
-/* The picker dialog (opened by ticking "I understand"): the same card as
-   #rename-form — a Modal is only the backdrop, its child is the card. */
-#peer-guests-pick-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 460px;
-  max-width: 92vw;
-  max-height: 85vh;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-guests-pick-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-guests-pick-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-#peer-guests-pick-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-#peer-guests-pick-form > label input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 9px 12px;
-  font-size: 13px;
-}
-#peer-guests-pick-form > label input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
+/* The picker dialog (opened by ticking "I understand"): ui/Dialog draws the
+   card, the head and the footer; only its list is its own. */
 #peer-guests-pick-form .peer-guest-pick {
   max-height: 40vh;
+  margin: 0;
   font-size: 13px;
   color: var(--text);
 }
 #peer-guests-pick-form .peer-guest-pick li {
   padding: 4px 0;
-}
-#peer-guests-pick-form .modal-actions {
-  margin-top: 4px;
 }
 
 .peer-guest-pick {
@@ -25022,65 +25074,23 @@ details.fl-group-waiting > summary {
   margin: 8px 0;
 }
 
-/* Shared sessions (peer/ShareSessions.tsx): the same card as the guest
-   picker; one session (radio), how (gated / full), the full-join warning. */
-#peer-sessions-share-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 500px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-sessions-share-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-sessions-share-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-#peer-sessions-share-form .peer-guest-pick {
-  max-height: 30vh;
-  font-size: 13px;
-}
-/* The invite picker (peer/InviteSessions.tsx): the same card as the guest
-   picker. */
-#peer-invite-pick-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 500px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  color: var(--text);
-}
-#peer-invite-pick-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-#peer-invite-pick-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
+/* Shared sessions (peer/ShareSessions.tsx) and the invite picker
+   (peer/InviteSessions.tsx): ui/Dialog draws the card, the head and the
+   footer. Shared sessions: one session (radio), how (gated / full), the
+   full-join warning. */
+#peer-sessions-share-form .peer-guest-pick,
 #peer-invite-pick-form .peer-guest-pick {
   max-height: 30vh;
+  margin: 0;
   font-size: 13px;
 }
+/* The warning keeps its own ink (the frame's alert line is red text). */
+#peer-sessions-share-form .peer-guest-warn {
+  margin: 0;
+  color: var(--text);
+}
 #peer-invite-pick-form .peer-guest-pick select {
+  width: auto;
   margin-left: 22px;
 }
 .peer-share-modes {
@@ -25121,13 +25131,12 @@ details.fl-group-waiting > summary {
    line, at the rows' inset. */
 .ui-card > .peer-actions,
 .ui-card > .error,
-.ui-card > .set-confirm,
 .ui-card-fold > .devices-card-note {
   margin: 0;
   padding: var(--ui-row-pad-y) var(--ui-row-pad-x);
 }
 /* Settings › Notifications (T-065): the matrix of groups × This computer /
-   Phone inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
+   Phone (/ iPhone app) inside a ui/Card, its drill-ins, and Your phone. Rows are ui/Row;
    this sheet only lays the two channel columns out and draws a partly-on
    switch. The QR card itself is the shared .qr-card from mobileLogs.css. */
 
@@ -25154,6 +25163,18 @@ details.fl-group-waiting > summary {
   font-size: var(--fs-sm);
 }
 
+/* The line under the matrix naming the cards no rule covers: the card's
+   width, so it stays as short on screen as it is in words. */
+#notif-app-norule {
+  max-width: none;
+  margin: 0;
+}
+
+/* The iPhone app's column makes three. */
+.notif-mx-head.has-app {
+  grid-template-columns: minmax(0, 1fr) var(--notif-col) var(--notif-col) var(--notif-col);
+}
+
 .notif-mx-col {
   display: flex;
   flex-direction: column;
@@ -25175,6 +25196,10 @@ details.fl-group-waiting > summary {
   display: grid;
   grid-template-columns: var(--notif-col) var(--notif-col);
   column-gap: var(--s4);
+}
+
+.notif-mx-row.has-app .ui-row-ctl {
+  grid-template-columns: var(--notif-col) var(--notif-col) var(--notif-col);
 }
 
 .notif-mx-cell {
@@ -25285,6 +25310,16 @@ details.fl-group-waiting > summary {
 
   #notif-phone .ui-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Three columns leave a group's name too little room: its switches go
+     under it, at the right, so each still sits under its column's name. */
+  .notif-mx-row.has-app.ui-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notif-mx-row.has-app .ui-row-ctl {
+    justify-self: end;
   }
 }
 /* Add an account (SPEC §9.4). Tokens only: sizes, colours and radii come
@@ -25818,10 +25853,6 @@ span.acct-grip {
   overflow-wrap: anywhere;
 }
 
-.cleanup-item .set-confirm {
-  margin-top: 6px;
-}
-
 /* A look inside a folder that can't be checked (UncheckedLook). */
 .cleanup-look {
   margin: 6px 0 2px;
@@ -26248,11 +26279,6 @@ span.acct-grip {
   color: var(--text);
 }
 
-/* A kept-separate source's Unpin confirm: its own line under the row. */
-.devices-plain > li > .set-confirm {
-  flex-basis: 100%;
-}
-
 /* Devices that left on their own: plain lines, no warning box. */
 .devices-left {
   display: flex;
@@ -26380,7 +26406,7 @@ span.acct-grip {
 
 /* The candidate the sidebar's "Add to my devices…" pointed at. */
 .devices-list li.devices-focus {
-  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 60%, transparent);
   border-radius: var(--radius);
 }
 
@@ -26610,7 +26636,6 @@ span.acct-grip {
 .ui-card > .devices-join,
 .ui-card > .devices-list,
 .ui-card > .devices-paste-row,
-.ui-card > .set-confirm,
 .ui-card-fold > #devices-far,
 .ui-card > .mobile-ts-details,
 .ui-card > .sl-snippet,
@@ -26760,7 +26785,7 @@ span.acct-grip {
 }
 
 .kb-keys:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -26798,39 +26823,36 @@ span.acct-grip {
 .kb-row .ui-kbd.kbd-desktop {
   opacity: 0.6;
 }
-/* The ask pop-up (AskDialog.tsx): a small card in the middle of the screen
-   — the plain centred `.modal`, never `.top-dialog` — gold-edged like every
-   "needs your answer" surface (the answer strip, the bell's Needs you). */
+
+/* An action with no key yet (Canvas): quiet words where the keys go. */
+.kb-nokey {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+/* The ask pop-up (AskDialog.tsx): ui/Dialog M draws the card, the head (the
+   session's name, one line, the ×) and the scrim; this is the card's own
+   content. Its footer row is the frame's (.ui-dlg-foot), drawn to the
+   panel's edges from inside the body. */
+.ask-modal .ui-dlg-body {
+  padding-bottom: 0;
+}
+
 .ask-card {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--tone-attention);
-  border-radius: var(--radius-lg);
-  padding: 18px 22px 20px;
-  width: 520px;
-  max-width: 92vw;
-  max-height: 86vh;
-  overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  gap: var(--s3);
+  min-width: 0;
 }
 
 .ask-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
   min-width: 0;
 }
 
-.ask-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ask-head:empty {
+  display: none;
 }
 
 /* The rail slot — the number on the row you'd look for. */
@@ -26933,7 +26955,7 @@ span.acct-grip {
 }
 
 .ask-opt:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -27057,22 +27079,18 @@ span.acct-grip {
   color: var(--muted);
 }
 
-.ask-card .modal-actions {
-  align-items: center;
+.ask-card > .ask-foot {
   flex-wrap: wrap;
+  margin: 0 calc(var(--dlg-pad) * -1);
 }
 
 /* The key hint takes the slack, pushing the buttons right. */
-.ask-card .modal-actions .ask-keys {
+.ask-card > .ask-foot .ask-keys {
   margin-right: auto;
 }
 
 @media (max-width: 480px) {
-  .ask-card {
-    padding: 14px 14px 16px;
-  }
-
-  .ask-card .modal-actions .ask-keys {
+  .ask-card > .ask-foot .ask-keys {
     flex-basis: 100%;
   }
 }
@@ -27328,7 +27346,7 @@ span.acct-grip {
   cursor: default;
   border-color: var(--accent);
   box-shadow:
-    0 0 0 2px var(--accent),
+    0 0 0 2px var(--ring),
     var(--shadow-float);
 }
 
@@ -27405,46 +27423,6 @@ span.acct-grip {
  * while it sits there. */
 :root:has(.corner-card[data-place="bottom"]) .ui-toasts {
   bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
-}
-/* The "Memory is low" confirm (components/MemoryConfirm.tsx). */
-#memory-confirm .mc-card {
-  width: 440px;
-  max-width: calc(100vw - 32px);
-  padding: 16px 18px 14px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--yellow, #d6a53c);
-  border-radius: var(--radius-lg);
-}
-
-#memory-confirm .mc-card.critical {
-  border-left-color: var(--red);
-}
-
-#memory-confirm h2 {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-#memory-confirm .mc-message {
-  margin: 0 0 6px;
-  line-height: 1.45;
-}
-
-#memory-confirm .mc-what {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-#memory-confirm .modal-actions {
-  flex-wrap: wrap;
-}
-
-#memory-confirm .mc-sleep {
-  margin-right: auto;
 }
 /* The session chat's floating windows (ChatPanel.tsx). Above the grid and
    the sidebar, under the folder picker (900) and every notice/toast. */
@@ -27664,110 +27642,39 @@ span.acct-grip {
     border-bottom: 0;
   }
 }
-/* Move to a folder… (MoveSessionDialog): the Rename card's shape, a little
-   wider for a path. */
-#move-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 520px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#move-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-  overflow-wrap: anywhere;
-}
-
-#move-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
+/* Move to a folder… (MoveSessionDialog) and Move to repo… (MoveToRepoDialog):
+   ui/Dialog draws the card, the head, the fields and the footer; these are
+   only the parts the two dialogs have of their own. */
 
 #move-form .move-now {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
 #move-form .move-now-path {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
-#move-form #move-dest {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#move-form #move-dest:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-#move-form #move-dest[aria-invalid="true"] {
-  border-color: var(--red);
-}
-
 #move-form .move-says {
-  margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
-#move-form > label.move-force {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-}
-
-#move-form .move-midturn {
-  margin: 0;
-  font-size: 12px;
-  color: var(--red);
-}
-
-/* Move to repo… (MoveToRepoDialog): the same card; its field and the guessed
-   repos under it. */
-#move-form #move-repo-dest {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#move-form #move-repo-dest:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
+/* Move to repo…: the guessed repos under its field. */
 #move-form .move-repo-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--s1);
 }
 
 #move-form .move-repo-chips .nt-chip {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   padding: var(--ctl-pad-xs);
   min-height: var(--ctl-h-xs);
   border-radius: var(--radius-pill);
@@ -27788,46 +27695,11 @@ span.acct-grip {
 #move-form .move-repo-why {
   color: var(--muted);
 }
-/* "Couldn't do this…" (CouldntDoDialog): the Move card's shape. */
-#couldnt-do-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 560px;
-  max-width: 92vw;
-  max-height: 90vh;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#couldnt-do-form h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#couldnt-do-form .cd-intro {
-  margin: 0;
-  font-size: 12px;
-}
-
-#couldnt-do-form > label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
+/* "Couldn't do this…" (CouldntDoDialog): ui/Dialog draws the card, the head,
+   the fields and the footer; this is the list of reasons. */
 #couldnt-do-form textarea {
-  padding: 6px 8px;
   resize: vertical;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
+  line-height: var(--lh);
 }
 
 #couldnt-do-form .cd-reasons {
@@ -27871,11 +27743,6 @@ span.acct-grip {
   font-size: 12px;
 }
 
-#couldnt-do-form .cd-error {
-  margin: 0;
-  color: var(--red);
-  font-size: 12px;
-}
 /* Connect GitHub's numbered token steps (components/dialogs/ConnectGitHub.tsx):
    1 make a token → 2 paste it → 3 Save & test, the answer under step 3. The
    dialog's card and the rest of its rows are styled in SetupDialog.css. */
@@ -27950,20 +27817,8 @@ span.acct-grip {
 .gh-token-fold > .gh-steps {
   margin-top: 10px;
 }
-/* The reminder dialog for timed todos (TodoReminder.tsx). */
-#todo-reminder .todo-reminder {
-  width: min(460px, calc(100vw - 32px));
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 16px 18px 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-}
-#todo-reminder .tr-head h2 {
-  margin: 0 0 10px;
-  font-size: var(--dlg-title-size, 16px);
-}
+/* The reminder dialog for timed todos (TodoReminder.tsx): ui/Dialog draws the
+   card, the head and the footer; this is the list of due todos. */
 #todo-reminder .tr-list {
   list-style: none;
   margin: 0;
@@ -28000,14 +27855,6 @@ span.acct-grip {
 #todo-reminder .tr-pick {
   font-size: 12px;
 }
-#todo-reminder .tr-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
 /* Join your flock (components/firstrun/JoinFlock.tsx, SPEC §10.1 "1 (join)").
    Inside the first-run card's frame (firstRun.css): the same stepper, top
    and footer classes. Tokens only; colour only in the agent's status icon. */
@@ -28131,12 +27978,12 @@ span.acct-grip {
   background: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
 .fr-repo:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .fr-repo.is-on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .fr-repo-name {
@@ -28276,7 +28123,7 @@ span.acct-grip {
   background: var(--hover);
 }
 .fr-part:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .fr-part[aria-expanded="true"] {
@@ -28582,7 +28429,7 @@ span.acct-grip {
 @keyframes wm-pulse {
   0%,
   35% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 
   100% {
@@ -28593,7 +28440,7 @@ span.acct-grip {
 @media (prefers-reduced-motion: reduce) {
   .wm-pulse {
     animation: none;
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 }
 /* While you were away (AwayStrip.tsx; SPEC §6.4.1). Neutral: no colour but
@@ -28652,7 +28499,7 @@ span.acct-grip {
 }
 .mf-away-n.is-on {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px var(--ring);
 }
 /* ✕ in the top right corner at every width (the tooltip's host draws no box). */
 .mf-away .mf-away-x {
@@ -29791,7 +29638,7 @@ td.rpt-proj .rpt-ic {
 }
 
 .rv-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -30266,7 +30113,7 @@ td.rpt-proj .rpt-ic {
 }
 
 .cd-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -30453,7 +30300,7 @@ td.rpt-proj .rpt-ic {
 /* The session picked on the rail while Decisions shows (lib/decisionsPick). */
 .tidy-row.is-picked {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 /* Centred on the title's line (24px, the Open button's height). */
@@ -30497,7 +30344,7 @@ td.rpt-proj .rpt-ic {
     center / 11px 11px no-repeat;
 }
 .tidy-check:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -30636,7 +30483,7 @@ td.rpt-proj .rpt-ic {
 }
 
 #hub-panel.hub-drop {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: -6px;
 }
 
@@ -30653,8 +30500,16 @@ td.rpt-proj .rpt-ic {
   pointer-events: none;
 }
 
+/* The head is ui/Dialog's (DialogTitleRow). Outside a dialog layer it
+   needs the frame's inset, here the drawer's 14 px so the title lines up
+   with the rows under it. */
 .hub-head {
-  padding: 12px 14px 6px;
+  flex: none;
+  --dlg-pad: 14px;
+}
+
+.hub-head .ui-dlg-head {
+  padding-right: var(--s2);
 }
 
 #hub-panel code,
@@ -30682,7 +30537,7 @@ td.rpt-proj .rpt-ic {
 
 .hub-ref:focus-visible,
 .hub-menu button:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -31051,7 +30906,7 @@ td.rpt-proj .rpt-ic {
 
 .hub-send-row.on {
   background: var(--panel-2);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 .hub-send-title {
@@ -31161,7 +31016,7 @@ td.rpt-proj .rpt-ic {
 
 .hub-pick li[aria-selected="true"] {
   background: var(--panel-2);
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 .hub-pick .hub-pick-ref {
@@ -31229,7 +31084,7 @@ td.rpt-proj .rpt-ic {
    terminal). */
 .hub-drop-target,
 [data-hub-drop] {
-  outline: 2px dashed var(--accent) !important;
+  outline: 2px dashed var(--ring) !important;
   outline-offset: -2px;
 }
 
@@ -31330,7 +31185,7 @@ td.rpt-proj .rpt-ic {
 .hub-thumb-btn:focus-visible,
 .hub-name-btn:focus-visible,
 .hub-att-x:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -31342,7 +31197,7 @@ td.rpt-proj .rpt-ic {
 @keyframes hub-flash {
   0%,
   60% {
-    box-shadow: 0 0 0 3px var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
@@ -31513,39 +31368,18 @@ td.rpt-proj .rpt-ic {
   font-size: 12px;
 }
 
-/* The picture viewer. */
-.modal.hub-viewer {
-  z-index: 1100;
-  background: rgba(0, 0, 0, 0.7);
-}
-
+/* The picture viewer (a ui/Dialog L): the picture, as large as it fits. */
 .hub-viewer-card {
   margin: 0;
-  max-width: 92vw;
-  max-height: 88vh;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
+  justify-content: center;
 }
 
 .hub-viewer-card img {
-  max-width: calc(92vw - 20px);
-  max-height: calc(88vh - 70px);
+  max-width: 100%;
+  max-height: calc(100vh - 12vh - 160px);
   object-fit: contain;
   background: var(--bg);
-}
-
-.hub-viewer-card figcaption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--text);
 }
 
 /* Send to session…: each session's state, the labels and help. */
@@ -31866,8 +31700,8 @@ td.rpt-proj .rpt-ic {
   padding-top: 8px;
 }
 
-#hub-panel.is-sending .hub-head {
-  padding-bottom: 2px;
+#hub-panel.is-sending .hub-head .ui-dlg-head {
+  padding-bottom: var(--s1);
 }
 
 
@@ -31932,33 +31766,29 @@ td.rpt-proj .rpt-ic {
   color: var(--muted);
   cursor: pointer;
 }
-/* The feedback box (components/feedback/FeedbackDialog.tsx). */
-.feedback-card {
-  width: min(560px, calc(100vw - 24px));
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: 16px 18px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
+/* The feedback box (components/feedback/FeedbackDialog.tsx): ui/Dialog draws
+   the card, the head, the fields and the footer; these are only the parts
+   the box has of its own. */
+
+/* An agent's draft: whose it is, and Discard draft beside it. */
+#feedback-card .feedback-from {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.feedback-card h3 {
-  margin: 0 0 2px;
-  font-size: 15px;
-}
-
-.feedback-from {
-  margin: 0;
+  align-items: flex-start;
+  gap: var(--s2);
   padding: 7px 9px;
   border-radius: var(--radius-md);
   background: var(--panel-2);
   font-size: 12.5px;
+}
+
+#feedback-card .feedback-from p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+#feedback-card .feedback-from .feedback-discard {
+  flex: none;
 }
 
 .feedback-kinds {
@@ -31987,39 +31817,9 @@ td.rpt-proj .rpt-ic {
   margin: 0;
 }
 
-.feedback-label {
-  margin-top: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.feedback-label .muted {
-  font-weight: 400;
-}
-
-.feedback-input {
-  width: 100%;
-  box-sizing: border-box;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  padding: 6px 8px;
-  font: inherit;
-  font-size: 13px;
-}
-
-.feedback-body {
+#feedback-card .feedback-body {
   min-height: 130px;
   resize: vertical;
-}
-
-.feedback-about {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  font-size: 12.5px;
-  cursor: pointer;
 }
 
 .feedback-about code {
@@ -32031,38 +31831,7 @@ td.rpt-proj .rpt-ic {
 }
 
 .feedback-where {
-  margin: 0;
   font-size: 12px;
-}
-
-.feedback-err {
-  margin: 0;
-  color: var(--red);
-  font-size: 13px;
-}
-
-.feedback-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.feedback-grow {
-  flex: 1;
-}
-
-/* The footer's buttons are the app's own (.btn tiers, styles/system.css):
-   Send primary, Cancel secondary, the rest quiet. They were bare <button>s
-   wearing the browser's look (owner, 2026-12-15). Discard is destructive but
-   small, so it is a quiet button in the broken tone, not a red slab beside
-   Send. */
-.feedback-actions .feedback-discard {
-  color: var(--red);
-}
-
-.feedback-actions .feedback-next {
-  color: var(--accent);
 }
 /* "Ask how something works" (components/helpAsk/AskHelp.tsx): a small card
    beside the sidebar's foot (left set in JS), bottom-anchored. Above the
@@ -32844,7 +32613,8 @@ body.popout-window {
      Each one with the ink that sits on it as a fill, and a -text twin for when
      it is read as words: a dot holds 3:1 on every surface, words need 4.5:1,
      so where the colour alone falls short on some theme's panels the twin
-     leans toward the text colour (red by night; all three by day). */
+     leans toward the text colour (red and green by night; all three by day:
+     green by night held 4.04:1 on Owl's menus, scripts/qa/contrast.py). */
   --attn: #d4a64a;
   --danger: #d9644f;
   --done: #5ea97a;
@@ -32853,7 +32623,7 @@ body.popout-window {
   --done-ink: #0b1a10;
   --attn-text: var(--attn);
   --danger-text: color-mix(in srgb, var(--danger) 70%, var(--text));
-  --done-text: var(--done);
+  --done-text: color-mix(in srgb, var(--done) 85%, var(--text));
 
   /* Terminal canvas colours — read by termTheme() so xterm follows the
      surface theme (theme.css html[data-surface=…] blocks override these). */
@@ -32879,6 +32649,11 @@ body.popout-window {
   --sidebar-border: var(--border);
   --sidebar-text: var(--text);
   --sidebar-muted: var(--muted);
+  /* The focus ring in the upper bar (styles/regions.css). The ring itself by
+     default; a set whose bar wears a colour of its own sets it to
+     var(--topbar-text) in theme.css, because no accent clears 3:1 against
+     every coloured bar (Bluejay's blue band holds none of them). */
+  --topbar-ring: var(--ring);
 
   /* Unshadowed copies of the app palette. A region rebinds --panel & friends on
      itself, which shadows them for everything nested inside; popovers that are
@@ -32888,6 +32663,7 @@ body.popout-window {
   --app-border: var(--border);
   --app-text: var(--text);
   --app-muted: var(--muted);
+  --app-ring: var(--ring);
 
   /* --- Derived surfaces and tints -----------------------------------------
      All of them mixes of the theme's own variables, computed on <html> where
@@ -32899,7 +32675,7 @@ body.popout-window {
        --sel           the selection tint (one of the accent's four places)
        --scrim         under dialogs, with --scrim-blur as a backdrop blur
        --shadow-float  floating surfaces only */
-  --float: color-mix(in srgb, var(--panel-2) 94%, var(--text));
+  --float: color-mix(in srgb, var(--panel-2) 96%, var(--text));
   --dialog: var(--float);
   --hair: color-mix(in srgb, var(--border) 75%, transparent);
   --hover: color-mix(in srgb, var(--text) 6%, transparent);
@@ -32908,7 +32684,18 @@ body.popout-window {
   --scrim: color-mix(in srgb, #000000 45%, transparent);
   --scrim-blur: 2px;
   --shadow-float: 0 8px 24px color-mix(in srgb, #000000 32%, transparent);
-  --focus-ring: 0 0 0 2px var(--accent);
+  /* The focus ring's colour: the accent, a little toward the text colour so
+     it holds 3:1 on every surface it rings, a lit menu and a raised row
+     included (by night the bare accent fell to 2.5:1 on some sets' menus).
+     30% by night, 5% by day: the least that holds every accent on every set
+     (scripts/qa/contrast.py). */
+  --ring: color-mix(in srgb, var(--accent) 70%, var(--text));
+  --focus-ring: 0 0 0 2px var(--ring);
+  /* The accent as words: an outlined Yes ("every other Yes is a purple
+     outline with purple text", SPEC §4.3). The accent leans toward the text
+     until it reads at 4.5:1 for every accent on every window surface: 40% by
+     night, 65% by day (scripts/qa/contrast.py). */
+  --accent-text: color-mix(in srgb, var(--accent) 40%, var(--text));
 
   /* --- Type ---------------------------------------------------------------
        --fs-micro 11  bar pills, group labels, ages, chips, kbd hints
@@ -33001,20 +32788,22 @@ body.popout-window {
 
   /* Tone surfaces (styles/tones.css, the StateChip): -text the tone as text,
      -tint a soft band, -edge its line, -chip a StateChip fill, -chip-ink the
-     chip's text. By night the tone itself reads as text, and the tint and chip
-     are the tone at low strength over whatever sits behind them. */
+     chip's text. By night the tint and chip are the tone at low strength over
+     whatever sits behind them, so the chip's ink leans toward the text colour
+     the way it does by day: the tone itself fell to 3.4:1 on a lit menu or a
+     selected row (scripts/qa/contrast.py). */
   --tone-attention-text: var(--attn-text);
   --tone-attention-tint: color-mix(in srgb, var(--attn) 12%, transparent);
   --tone-attention-edge: var(--attn);
   --tone-attention-chip: color-mix(in srgb, var(--attn) 17%, transparent);
-  --tone-attention-chip-ink: var(--attn-text);
+  --tone-attention-chip-ink: color-mix(in srgb, var(--attn) 70%, var(--text));
   --tone-attention-count: var(--attn);
   --tone-attention-count-ink: var(--attn-ink);
   --tone-failed-text: var(--danger-text);
   --tone-failed-tint: color-mix(in srgb, var(--danger) 13%, transparent);
   --tone-failed-edge: var(--danger);
   --tone-failed-chip: color-mix(in srgb, var(--danger) 20%, transparent);
-  --tone-failed-chip-ink: var(--danger-text);
+  --tone-failed-chip-ink: color-mix(in srgb, var(--danger) 45%, var(--text));
   --tone-working-text: var(--text);
   --tone-working-tint: color-mix(in srgb, var(--text) 8%, transparent);
   --tone-working-edge: var(--muted);
@@ -33024,7 +32813,7 @@ body.popout-window {
   --tone-quiet-tint: color-mix(in srgb, var(--muted) 10%, transparent);
   --tone-quiet-edge: color-mix(in srgb, var(--muted) 60%, var(--bg));
   --tone-quiet-chip: color-mix(in srgb, var(--muted) 15%, transparent);
-  --tone-quiet-chip-ink: var(--muted);
+  --tone-quiet-chip-ink: color-mix(in srgb, var(--muted) 50%, var(--text));
 
   /* Type: --fs-xs was the 11px step. */
   --fs-xs: var(--fs-micro);
@@ -33085,11 +32874,17 @@ body.popout-window {
   --done: #2f7d4f;
   --danger-ink: #ffffff;
   --done-ink: #ffffff;
-  --attn-text: color-mix(in srgb, var(--attn) 70%, var(--text));
+  --attn-text: color-mix(in srgb, var(--attn) 65%, var(--text));
   --danger-text: color-mix(in srgb, var(--danger) 75%, var(--text));
   --done-text: color-mix(in srgb, var(--done) 75%, var(--text));
   /* A float is the white panel itself, lifted by its shadow. */
   --float: var(--panel);
+  --ring: color-mix(in srgb, var(--accent) 95%, var(--text));
+  --accent-text: color-mix(in srgb, var(--accent) 65%, var(--text));
+  /* The selection tint by day: 12%, not 16%. At 16% the light amber
+     (#a87410) fell to 2.9:1 on a selected row in every set; at 12% the
+     selected row still reads, and amber holds 3:1 (scripts/qa/contrast.py). */
+  --sel: color-mix(in srgb, var(--accent) 12%, transparent);
   --scrim: color-mix(in srgb, #141828 28%, transparent);
   --shadow-float: 0 8px 24px color-mix(in srgb, #141828 12%, transparent);
   /* Tone surfaces by day: opaque, so their text holds 4.5:1 on them. */
@@ -33192,11 +32987,12 @@ button {
   line-height: 1.2;
 }
 
-/* The focus ring is one of the accent's four places (SPEC §4.3). Anything
-   that draws its own ring (a .btn, a chip) still wins: this is the base
-   layer, under every component sheet. */
+/* The focus ring is one of the accent's four places (SPEC §4.3), drawn in
+   --ring: the accent, nudged toward the text so it holds 3:1 on every
+   surface (tokens.css). Anything that draws its own ring (a .btn, a chip)
+   still wins: this is the base layer, under every component sheet. */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -33412,6 +33208,38 @@ body:has(#topbar) {
   line-height: 16px;
 }
 
+/* .tb-item, the quiet-icon tier (the mic, the popped-out count, a behavior's
+   quiet buttons): no fill and a transparent edge until hovered, then the
+   raised fill and the border. Without it these draw as the browser's grey
+   button, a blank square on a coloured bar by day (T-120). :where() keeps it
+   at zero specificity, so a sheet that styles its own (#notif-btn, .ask-mic)
+   still wins. */
+:where(.tb-item) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--button-h-sm);
+  height: var(--button-h-sm);
+  padding: 0 var(--s1);
+  border: 1px solid transparent;
+  border-radius: var(--r6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(.tb-item):hover {
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:where(.tb-item):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 #topbar .tb-icon {
   position: relative;
   width: var(--button-h-sm);
@@ -33504,6 +33332,40 @@ body:has(#topbar) {
     display: none;
   }
 }
+
+/* Under 600 px (SPEC §5.1 "Narrow windows"; parity T18). + New, the top box,
+   the bell, ⋯ More, Help and Settings never fold, so the rest shrinks to make
+   room for them: the hairline goes, + New keeps its + (its name stays in the
+   tooltip and the aria label), the side paddings narrow, and the top box
+   gives way down to its icon. Checked at 390 and 320 px. */
+@media (max-width: 599px) {
+  #topbar {
+    grid-template-columns: minmax(max-content, 1fr) minmax(36px, 540px) minmax(max-content, 1fr);
+  }
+  #topbar .tb-side-l {
+    padding-left: var(--s1);
+  }
+  #topbar .tb-side-r {
+    padding-right: var(--s1);
+  }
+  #topbar .tb-side {
+    gap: 0;
+  }
+  #topbar .tb-hair {
+    display: none;
+  }
+  #topbar .tb-new {
+    width: var(--button-h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  #topbar .tb-new-word {
+    display: none;
+  }
+  #topbar .tb-box {
+    padding: 0 var(--s1);
+  }
+}
 }
 
 /* 020 */
@@ -33592,7 +33454,9 @@ body.sidebar-resizing * {
 }
 
 #new-btn:hover {
-  filter: brightness(1.1);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 /* The session-list section: a fixed anchor in the movable-section order that
@@ -33733,7 +33597,7 @@ body:has(.modal:not(.hidden)) .sidebar-resizer {
 }
 
 #sidebar .recent-link:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -33827,46 +33691,8 @@ body.narrow .sidebar-resizer {
 }
 
 .device-group .dev-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: 2px;
-}
-
-/* Disconnect asks first, on the row ✕'s calm strip, under the header. */
-.device-forget-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  list-style: none;
-  margin: 2px 8px 4px 22px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.device-forget-confirm .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.device-forget-confirm .del-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.device-forget-confirm .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.device-forget-confirm .del-acts button.danger {
-  border-color: var(--red);
 }
 
 /* A peer's group header: a dot (connected / offline) before "Erik ·
@@ -33938,7 +33764,7 @@ body.narrow .sidebar-resizer {
 }
 
 #rail-tools-toggle:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
   outline-offset: -2px;
 }
 
@@ -34064,7 +33890,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-needs-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -34090,7 +33916,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .device-group .dev-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -34181,7 +34007,7 @@ body.narrow .sidebar-resizer {
 }
 
 #sidebar .far-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -35052,7 +34878,7 @@ p.set-hint {
 
 /* The control a search landed on, outlined for a moment. */
 #settings-screens [data-search-hit] {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
   border-radius: var(--radius);
   transition: outline-color 0.3s;
@@ -35228,10 +35054,6 @@ p.set-hint {
   color: var(--accent-ink);
   font-weight: 600;
   font-family: inherit;
-}
-
-.btn-primary:hover {
-  filter: brightness(1.08);
 }
 
 /* Narrow numeric/time input (e.g. refresh interval, fresh-window time) —
@@ -35438,7 +35260,9 @@ p.set-hint {
 }
 
 .repo-add-row button:where(:not(.btn)):hover {
-  filter: brightness(1.08);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .repo-add-row button:where(:not(.btn)):active {
@@ -35589,7 +35413,9 @@ p.set-hint {
 }
 
 .pr-review-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .pr-review-btn:disabled {
@@ -35766,17 +35592,15 @@ p.set-hint {
   gap: 8px;
 }
 
-/* Provider-login terminal modal. */
+/* The terminal windows (sign-in, installer): ui/Dialog's L card at a fixed
+   height, so the terminal below the steps has room. */
 .prov-login-panel {
-  display: flex;
-  flex-direction: column;
-  width: min(860px, 92vw);
   height: min(600px, 82vh);
-  background: var(--panel, var(--bg));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 14px 16px;
-  gap: 8px;
+}
+@media (max-width: 600px) {
+  .prov-login-panel {
+    height: 100%;
+  }
 }
 .prov-login-term {
   flex: 1;
@@ -35929,34 +35753,6 @@ p.set-hint {
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-/* InlineConfirm (useSettings.tsx): the "are you sure?" a guarded Settings
-   action draws under itself, because the desktop app has no native confirm.
-   A tinted box in the warning colour so it reads as a question the app is
-   asking, not as one more hint; the go-ahead is the red verb, Cancel stays the
-   plain button (and holds focus). */
-.set-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--red) 8%, transparent);
-}
-
-.set-confirm-text {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.set-confirm-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 /* Settings → Peer links: the two things people come here to do, side by side,
@@ -36157,11 +35953,6 @@ p.set-hint {
   font-family: var(--mono, monospace);
   font-size: var(--fs-sm);
   font-weight: normal;
-}
-
-/* A guest link's Revoke asks on its own line under the link. */
-.peer-guest-links .set-confirm {
-  margin-top: 6px;
 }
 
 /* Settings → Agent orchestration → Guard hooks (GuardHooks.tsx): one row
@@ -36399,7 +36190,7 @@ p.set-hint {
 #pr-review-bar .dc-open:focus-visible,
 #git-issue-bar .dc-open:focus-visible,
 #verify-bar .dc-open:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -36896,7 +36687,8 @@ p.set-hint {
    it never reflows the list or shifts rows under the cursor. */
 .prompt-pop {
   position: fixed;
-  z-index: 60;
+  /* Over the dialog layer (800), under the folder picker (900). */
+  z-index: 850;
   max-height: 50vh;
   overflow-y: auto;
   padding: 10px 12px;
@@ -36923,22 +36715,8 @@ p.set-hint {
   padding-top: 12px;
 }
 
-.prompts-add input,
 .prompts-add textarea {
-  font-size: 13px;
-  padding: 8px 10px;
-  font-family: inherit;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-  color: var(--text);
   resize: vertical;
-}
-
-.prompts-add input:focus,
-.prompts-add textarea:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 .prompts-add .btn {
@@ -37137,7 +36915,7 @@ p.set-hint {
 }
 
 .inst .stagechip.chip-restart:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37156,7 +36934,7 @@ p.set-hint {
 }
 
 .inst button.stagechip.chip-uncommitted:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37175,7 +36953,7 @@ p.set-hint {
 }
 
 .inst .stagechip.chip-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37390,7 +37168,7 @@ p.set-hint {
 }
 
 .inst:focus-visible {
-  outline: 1px dashed var(--accent);
+  outline: 1px dashed var(--ring);
 }
 
 /* Worker status line (replaces "↳ parent"): what the worker is doing, or
@@ -37427,7 +37205,7 @@ p.set-hint {
 }
 
 .inst .lineage.workers:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -37445,7 +37223,7 @@ p.set-hint {
 }
 
 .inst .lineage.opens-bell:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
   border-radius: var(--radius-sm);
 }
@@ -37516,11 +37294,13 @@ p.set-hint {
 }
 
 .inst .stagechip.wrapchip:hover {
-  filter: brightness(1.15);
+  /* Darkens, never brightens: brightening sinks the white words on a light
+     accent (styles/system.css .btn-primary; scripts/qa/contrast.py). */
+  filter: brightness(0.97);
 }
 
 .inst .stagechip.wrapchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37822,7 +37602,7 @@ p.set-hint {
 }
 
 .inst .fold-needs:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -37861,7 +37641,7 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.peerchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* :5173 — a port a process in the session listens on (PortChips,
@@ -37922,7 +37702,7 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.portchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* ⧉ — the session is in a window of its own (lib/popout); click goes there. */
@@ -37944,7 +37724,7 @@ p.set-hint {
   filter: brightness(1.15);
 }
 .stagechip.popchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* A job the agent backgrounded and left running past its turn
@@ -38008,7 +37788,7 @@ button.stagechip.bgchip:hover {
   filter: brightness(1.15);
 }
 button.stagechip.bgchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 button.stagechip.bgchip.bg-stuck:focus-visible {
   outline-color: var(--red);
@@ -38153,44 +37933,6 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   color: var(--accent, inherit);
   text-decoration: underline;
   cursor: pointer;
-}
-
-/* The ✕ on a session with uncommitted changes asks first — the same calm strip
-   as Delete's, under the row. */
-.inst-tail .close-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 2px 8px 4px 28px;
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
-}
-
-.inst-tail .close-confirm .del-q {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.inst-tail .close-confirm .del-acts {
-  display: flex;
-  gap: 6px;
-}
-
-.inst-tail .close-confirm .del-acts button {
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--text);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.inst-tail .close-confirm .del-acts button.danger {
-  border-color: var(--red);
 }
 
 /* A guest's pill (lib/guestFocus, presence/GuestPill): their name on the
@@ -38602,11 +38344,16 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   padding: 0;
   font: inherit;
   font-size: var(--fs-sm);
-  color: var(--accent, inherit);
+  /* The text colour with a faint underline: a link, not an accent (SPEC
+     §4.3 keeps the accent to four places; T-120). */
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
   cursor: pointer;
   white-space: nowrap;
 }
-.inst .row-l2 .row-l2-link:hover { text-decoration: underline; }
+.inst .row-l2 .row-l2-link:hover { text-decoration-color: currentColor; }
 .inst .row-l2 .row-l2-link:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r4); }
 .inst .row-l2 .row-l2-link .chip-act { font: inherit; }
 
@@ -38772,7 +38519,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .pane-head button.tok.usage-trigger:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -39203,7 +38950,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 /* A file dragged over the tab: the whole console is the drop target, so mark
    the whole console. */
 .queue-console.file-hover {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ring);
   outline-offset: -8px;
   border-radius: var(--radius-lg);
 }
@@ -39786,7 +39533,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 @keyframes notif-flash {
   0%,
   35% {
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
 
   100% {
@@ -40011,7 +39758,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .mic-pop .mic-seg-opt input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -40136,7 +39883,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .flock-answer button:where(:not(.btn)):focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -40478,7 +40225,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 
 #offline-bar .ob-x:focus-visible,
 #offline-bar .ob-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -43812,7 +43559,7 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .ct-canvas:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ring);
 }
 
 .ct-canvas.dragging {
@@ -45267,7 +45014,7 @@ button.ct-chip:hover {
 }
 
 .stagechip.rzchip:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
 }
 
 /* --- LIT PATHS: the bird index, a compact LEFT column (wide) / slim LEFT rail (small panes) --- */
@@ -45410,7 +45157,7 @@ button.ct-chip:hover {
 .ct-bix-more:focus-visible,
 .ct-bix-sub:focus-visible,
 .ct-rail-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -46024,7 +45771,7 @@ button.ct-chip:hover {
 .ct-bix-risk-tog:focus-visible,
 .ct-bix-ranked button:focus-visible,
 .ct-rail-tile:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -48347,7 +48094,7 @@ button.ct-chip:hover {
 }
 
 .pane-head.tile-head .tile-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -49036,7 +48783,7 @@ button.ct-chip:hover {
 }
 
 :is(#new-form, .tpl-editor) label.check input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -49111,7 +48858,7 @@ button.ct-chip:hover {
 }
 
 :is(#new-form, .tpl-editor) label.check input[type="radio"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -49281,7 +49028,7 @@ button.ct-chip:hover {
 }
 
 .nf-folders .nt-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -49527,7 +49274,7 @@ button.ct-chip:hover {
 }
 
 .rb-item:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   /* Inset: the rows sit flush against #rb-list's scroll edge, and an outward
      ring gets clipped by the overflow. */
   outline-offset: -2px;
@@ -50906,7 +50653,7 @@ button.ct-chip:hover {
 }
 
 .nf-where .nf-where-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -51095,40 +50842,7 @@ button.ct-chip:hover {
   --dlg-screen-size: var(--fs-lg);
 }
 
-/* THE DIALOG FRAME's title row (DialogHead, Modal.tsx): title · ? · counts ·
-   spacer · primary action · Close, in that order in every dialog. Settings,
-   Intake, New, To-do and the Shared files drawer draw it; a sentence about
-   the dialog lives in its "?", never in this row, so nothing in it is ever
-   cut off. */
-.dlg-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  min-height: 30px;
-}
-
-.dlg-head > h2 {
-  flex: none;
-  margin: 0;
-  font-size: var(--dlg-title-size, 18px);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.dlg-head > .dlg-head-sp {
-  flex: 1 1 auto;
-  min-width: var(--sp-4);
-}
-
-.dlg-head > button,
-.dlg-head > .btn-primary {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* The views under the title (DialogTabs): Intake's tabs, shared. */
+/* The views under the title (ui/DialogTabs): Your list's tabs. */
 .dlg-tabs {
   flex: none;
   display: flex;
@@ -51170,7 +50884,7 @@ button.ct-chip:hover {
 }
 
 .dlg-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -51284,28 +50998,9 @@ button.ct-chip:hover {
 
 @layer components{
 /* Commit dialog (multiline message) */
-#commit-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 480px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#commit-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
+/* Commit (CommitDialog): ui/Dialog draws the card, the head and the footer. */
 #commit-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -51346,21 +51041,11 @@ button.ct-chip:hover {
 }
 
 #commit-form textarea {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 13px;
   resize: vertical;
   min-height: 140px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace);
+  font-size: var(--fs-sm);
   line-height: 1.5;
-}
-
-#commit-form textarea:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 /* "Then fast-track to": the same segmented control and "Ask me before it
@@ -51407,96 +51092,7 @@ button.ct-chip:hover {
   cursor: not-allowed;
 }
 
-/* Rename dialog (single-line display name; same card style as #commit-form),
-   and the guest's "what should we call you?" (GuestNameDialog), one card. */
-#guest-name-form,
-#rename-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 420px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#guest-name-form h2,
-#rename-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#guest-name-form > .set-hint {
-  margin: 0;
-  font-size: 12px;
-}
-
-#guest-name-form label,
-#rename-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-#guest-name-form .rename-taken,
-#rename-form .rename-taken {
-  margin: 0;
-  font-size: 12px;
-  color: var(--red);
-  overflow-wrap: anywhere;
-}
-
-#guest-name-form input[aria-invalid="true"],
-#rename-form input[aria-invalid="true"] {
-  border-color: var(--red);
-}
-
-#guest-name-form input,
-#rename-form input {
-  background: var(--bg);
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  font-size: 14px;
-}
-
-#guest-name-form input:focus,
-#rename-form input:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-/* Make-PR dialog (branch picker; same card style as #rename-form) */
-#make-pr-form {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  width: 440px;
-  max-width: 92vw;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#make-pr-form h2 {
-  margin: 0 0 4px;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-#make-pr-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
+/* Make-PR dialog (ui/Dialog draws the frame): the branch combobox. */
 .mpr-combo {
   position: relative;
 }
@@ -51568,48 +51164,9 @@ button.ct-chip:hover {
   font-family: system-ui, sans-serif;
 }
 
-#make-pr-form .modal-actions button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Dialog header row — shared by every list dialog (Recently closed,
-   Intake, Verify, Prompts, Settings…). */
-.ws-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-.ws-head button:where(:not(.btn)) {
-  border-radius: var(--radius);
-  padding: var(--ctl-pad);
-  min-height: var(--ctl-h);
-  font-size: 12px;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.ws-head button:where(:not(.btn)):hover {
-  border-color: var(--accent);
-}
-
-/* Close sits at the far right of every dialog head, whatever else the head
-   carries; the tour's "?" sits beside the title. */
-.ws-head > .dlg-close {
-  margin-left: auto;
-}
-
 /* Ctrl+F filter row for the list dialogs (Recently closed / Workspaces on
-   disk). Its own row rather than a slot in .ws-head: the head already carries a
-   title, a count and three buttons, and at 580px there was nothing left for an
+   disk). Its own row rather than a slot in the head: the head already carries a
+   title and a line, and at 580px there was nothing left for an
    input you can actually read a branch name in. */
 .dlg-filter {
   display: flex;
@@ -51817,36 +51374,12 @@ button.ct-chip:hover {
   cursor: not-allowed;
 }
 
-/* Recently-closed panel — closed sessions AND what is left on disk. */
-#recent-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 860px;
-  max-width: 92vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+/* Recently-closed panel — closed sessions AND what is left on disk. The card
+   is ui/Dialog's (L, #recent-panel). */
 
-/* Favorites (FavoritesDialog): the sessions you starred, open or closed. */
-#favorites-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 620px;
-  max-width: 92vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.ws-head #favorites-total {
-  flex: 1;
+/* Favorites (FavoritesDialog): the sessions you starred, open or closed.
+   The card is ui/Dialog's (M). */
+#favorites-total {
   font-size: 12px;
 }
 
@@ -51901,7 +51434,14 @@ button.ct-chip:hover {
   flex: none;
 }
 
-.ws-head #recent-total {
+/* How many rows (and their size), then the sweep and Refresh. */
+.recent-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#recent-total {
   flex: 1;
   font-size: 12px;
 }
@@ -51991,27 +51531,17 @@ button.ct-chip:hover {
 /* 180 */
 
 @layer components{
-/* Red zones dialog (RedZonesDialog.tsx) — a modal like #recent-panel: one
-   card per repo, its zones as rows, an inline add row, and the per-repo
+
+/* Red zones dialog (RedZonesDialog.tsx) — ui/Dialog's L card (#red-zones-panel):
+   one card per repo, its zones as rows, an inline add row, and the per-repo
    Plan-first switch. The hatched swatch is .cm-zone-swatch from
    CodeMapTab.css, so a zone looks the same here as on the map. */
-#red-zones-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px;
-  width: 720px;
-  max-width: 92vw;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 
-/* Focused programmatically on open (so keys land in the dialog), never by
-   the user tabbing — no ring for that. */
-#red-zones-panel:focus {
-  outline: none;
+/* How many zones, then Refresh. */
+#red-zones-panel .rzd-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 #red-zones-panel .rzd-total {
@@ -52553,14 +52083,14 @@ button.ct-chip:hover {
 
 .tpl-folder-wrap.tpl-flash {
   border-radius: var(--radius-md);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   animation: tpl-flash 1.6s ease-out 1;
 }
 
 @keyframes tpl-flash {
   0% { outline-color: transparent; }
-  25% { outline-color: var(--accent); }
+  25% { outline-color: var(--ring); }
 }
 
 /* "Use: 📦 repo" — one line of one-click folders under Folder. */
@@ -52692,7 +52222,7 @@ button.ct-chip:hover {
 }
 
 .tpl-sched-extras > summary.tpl-more:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
@@ -52959,7 +52489,7 @@ body.conn-lost #cs-errors {
 
 /* Cards take focus on open (Cancel first): show where it is. */
 #cs-errors .cs-error-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 }
@@ -53023,7 +52553,7 @@ body.conn-lost #cs-errors {
 
 #cs-toast .cs-toast-act:focus-visible,
 #cs-toast-held .cs-toast-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -53095,33 +52625,14 @@ body.conn-lost #cs-errors {
 
 @layer components{
 /* --------------------------------------------------------------------------- *
- * A peer's shared session, watched from here (PeerSessionViewer): a large
- * card with Session / Files / Changes tabs and a message line at the bottom.
+ * A peer's shared session, watched from here (PeerSessionViewer): ui/Dialog
+ * (L) draws the card, the head and the ×; the body holds the Session / Files
+ * / Changes tabs at its top, their view, and the message line at the bottom.
  * --------------------------------------------------------------------------- */
-#peer-session-dialog .psv-card {
-  display: flex;
-  flex-direction: column;
-  width: min(1100px, calc(100vw - 32px));
-  height: min(86vh, 760px);
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
-  overflow: hidden;
-}
-
-#peer-session-dialog .psv-head {
+#peer-session-dialog .psv-tabbar {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-#peer-session-dialog .psv-title {
-  font-weight: 700;
-  font-size: 13.5px;
 }
 
 #peer-session-dialog .psv-state {
@@ -53136,11 +52647,13 @@ body.conn-lost #cs-errors {
 #peer-session-dialog .psv-tabs {
   display: flex;
   gap: 4px;
+}
+
+#peer-session-dialog .psv-state {
   margin-left: auto;
 }
 
-#peer-session-dialog .psv-tab,
-#peer-session-dialog .psv-close {
+#peer-session-dialog .psv-tab {
   cursor: pointer;
   font-size: 12px;
   padding: var(--ctl-pad-sm);
@@ -53162,18 +52675,14 @@ body.conn-lost #cs-errors {
   opacity: 0.5;
 }
 
-#peer-session-dialog .psv-close {
-  font-size: 15px;
-  line-height: 1;
-  padding: var(--ctl-pad-sm);
-  min-height: var(--ctl-h-sm);
-}
-
+/* The view: a fixed height, so a tab switch doesn't make the card jump. */
 #peer-session-dialog .psv-body {
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  height: min(52vh, 460px);
   overflow: auto;
   background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 #peer-session-dialog .psv-msg {
@@ -53210,8 +52719,8 @@ body.conn-lost #cs-errors {
   min-height: 0;
 }
 
-#peer-session-dialog .psv-filelist input {
-  margin: 8px;
+#peer-session-dialog .psv-filter {
+  padding: 8px;
 }
 
 #peer-session-dialog .psv-filelist ul {
@@ -53281,9 +52790,8 @@ body.conn-lost #cs-errors {
 
 #peer-session-dialog .psv-say {
   display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
 }
 
 #peer-session-dialog .psv-say input {
@@ -53292,8 +52800,7 @@ body.conn-lost #cs-errors {
 
 /* The conversation, right above the send box: a reply shows where you look. */
 #peer-session-dialog .psv-thread {
-  padding: 6px 14px 0;
-  border-top: 1px solid var(--border);
+  min-width: 0;
 }
 #peer-session-dialog .psv-thread .peer-msg-log {
   max-height: 120px;
@@ -53668,23 +53175,6 @@ button.linklike {
   text-decoration: underline;
 }
 
-#setup-panel-dlg {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px 22px;
-  width: 560px;
-  max-width: 92vw;
-  max-height: 82vh;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#setup-dialog-body {
-  overflow-y: auto;
-}
-
 /* Doctor check list (setup panel + Settings → Doctor). */
 .doctor-list {
   list-style: none;
@@ -53778,20 +53268,11 @@ button.linklike {
   gap: 6px;
   margin: 0 0 8px;
 }
-#install-dialog .ws-head,
-#signin-dialog .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-#install-dialog .ws-head h2,
-#signin-dialog .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
+/* The terminal windows' status line, over the terminal (InstallTerminal,
+   AgentSignIn, ConnectGitHub's gh window). */
 #install-status,
-#signin-status {
-  flex: 1;
+#signin-status,
+#gh-signin-status {
   font-size: 12px;
 }
 
@@ -53869,37 +53350,6 @@ button.linklike {
 
 .connect-github .setup-acct-row {
   flex-wrap: wrap;
-}
-
-/* The standalone Connect GitHub dialog (ConnectGitHubDialog): the same step
-   Setup shows, in its own card. */
-.connect-github-panel {
-  background: var(--bg, #1e1e1e);
-  color: inherit;
-  border: 1px solid var(--border, #333);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
-  width: min(640px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.connect-github-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.connect-github-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
-}
-
-.connect-github-panel .ws-head button {
-  margin-left: auto;
 }
 
 .gh-device-unconfigured {
@@ -54341,53 +53791,24 @@ button.linklike {
   flex: none;
 }
 
-/* Assistant "agent file" editor (standing instructions / CLAUDE.md). */
-#assistant-agent-panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 18px 20px;
-  width: min(760px, 94vw);
-  max-height: 88vh;
-  overflow-y: auto;
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-#assistant-agent-panel .ws-head h2 {
-  flex: 1;
-}
-
-#assistant-agent-panel .ws-head #assistant-agent-close {
-  margin-left: auto;
-}
-
+/* Assistant "agent file" editor (standing instructions / CLAUDE.md). The
+   card, its head and the plain field look are ui/Dialog's (L). */
 #assistant-agent-text {
-  width: 100%;
-  box-sizing: border-box;
   resize: vertical;
   min-height: 260px;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 12.5px;
   line-height: 1.5;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 12px;
 }
 
-#assistant-agent-dialog .modal-actions {
+/* What the last save said, then Save & restart (Save is the verb). */
+.assistant-agent-acts {
   display: flex;
   align-items: center;
   gap: 10px;
-  justify-content: flex-end;
 }
 
-#assistant-agent-dialog #assistant-agent-status {
+#assistant-agent-status {
   margin-right: auto;
 }
 }
@@ -54602,7 +54023,7 @@ button.linklike {
 }
 
 .ik-groups .tk-bucket-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -55356,7 +54777,7 @@ button.linklike {
 }
 
 #intake-panel .tk-advanced > summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -55633,7 +55054,7 @@ button.linklike {
   margin: 3px 0;
 }
 .ik-detail-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -56684,7 +56105,7 @@ button.linklike {
 }
 
 .vf-plan-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius);
 }
@@ -57726,7 +57147,7 @@ button.linklike {
 
 .vf-step-edit-text:focus,
 .vf-step-edit-expect:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -57740,12 +57161,7 @@ button.linklike {
    inside an `aria-modal` dialog, whose entire vocabulary was OK and Cancel.
    These are drawn by the app, so they can use the app's words and more than two
    of them, and they cannot be suppressed by a browser that has decided this
-   page shows too many dialogs. The two one-way doors (and the bulk delete) are
-   the app's shared InlineConfirm — `.set-confirm` in screens.css — given the
-   breathing room the rewrite box has. */
-#verify-body .set-confirm {
-  margin: 8px 0;
-}
+   page shows too many dialogs. */
 
 .vf-rewrite {
   margin: 8px 0;
@@ -57779,7 +57195,7 @@ button.linklike {
 }
 
 .vf-rewrite-text:focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -1px;
 }
 
@@ -57876,7 +57292,7 @@ button.linklike {
 }
 
 .vf-step:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -58130,7 +57546,7 @@ button.vchip:hover {
 }
 
 button.vchip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -58427,39 +57843,19 @@ span.pr-open-ref.ob-ref {
 
 @layer components{
 
-/* The Prompts dialog's frame, and the Customize pages (Sidebar · Tile head)
+/* The Prompts dialog's height, and the Customize pages (Sidebar · Tile head)
  * as Settings › Appearance › Layout draws them inside its cards
- * (settings/screens/Layout.tsx `.lay-editor`). The frame mirrors
- * #intake-panel (the same family as Verify): the shared `.ws-head` and
- * `.ik-subtitle` kit, and only the inner list scrolls. Imported right after
+ * (settings/screens/Layout.tsx `.lay-editor`). The Prompts card is ui/Dialog's
+ * L at a fixed height, so only the inner list scrolls. Imported right after
  * Outbox.css, so it can shape the panels inside it. */
 
 #prompts-dialog-panel {
-  width: 760px;
-  max-width: 94vw;
-  max-height: 86vh;
   height: min(620px, 86vh);
-  padding: 18px 22px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-sizing: border-box;
 }
-
-#prompts-dialog-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-#prompts-dialog-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
+@media (max-width: 600px) {
+  #prompts-dialog-panel {
+    height: 100%;
+  }
 }
 
 /* The Prompts dialog's first line (its target). */
@@ -58632,7 +58028,7 @@ span.pr-open-ref.ob-ref {
 }
 
 .cz-switch input:focus-visible + .cz-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -59773,7 +59169,7 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 
 .accent-swatch.active {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .accent-swatch .sw-dot {
@@ -60588,40 +59984,18 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
   flex: none;
 }
 
-/* The shared extension dialog: a FIXED-size centered card like #settings-panel
-   and #intake-panel — the body scrolls, the frame never resizes with what the
-   extension renders (an explorer tree that grows on expand must not walk the
-   dialog around the screen). Wider than both because a database explorer is a
-   tree beside a form. */
+/* The shared extension dialog: ui/Dialog's L card at a FIXED height, like
+   #settings-panel and #intake-panel — the body scrolls, the frame never
+   resizes with what the extension renders (an explorer tree that grows on
+   expand must not walk the dialog around the screen). */
 #ext-dialog-panel {
-  width: min(960px, 94vw);
   height: min(86vh, 720px);
-  padding: 18px 22px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
-#ext-dialog-panel .ws-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex: none;
-}
-
-#ext-dialog-panel .ws-head h2 {
-  margin: 0;
-  flex: 1;
-  min-width: 0;
-  font-size: 14.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+@media (max-width: 600px) {
+  #ext-dialog-panel {
+    height: 100%;
+  }
 }
 
 #ext-dialog-body {
@@ -60714,9 +60088,7 @@ body.no-ticketing .ik-panel[data-caps-need~="ticketing"]>.caps-gate[data-caps-ga
 
    The icon rides the text it follows — inline, sized to the line, muted until
    you reach for it — so a row reads as one plain line with a quiet "there is
-   more" at its end, not as a row plus a widget. `button.infotip-btn` beats the
-   header rule that paints every button in a dialog head as a pill
-   (`.ws-head button`, smallDialogs.css) by coming later at equal specificity. */
+   more" at its end, not as a row plus a widget. */
 button.infotip-btn {
   display: inline-flex;
   align-items: center;
@@ -60749,7 +60121,7 @@ button.infotip-btn:focus {
 button.infotip-btn:focus-visible {
   color: var(--accent);
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -60928,7 +60300,7 @@ button.infotip-btn.infotip-help.open {
 }
 
 .fpw:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -61032,7 +60404,7 @@ button.infotip-btn.infotip-help.open {
 }
 
 .fpw-close:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 }
@@ -61246,7 +60618,7 @@ input.path-miss {
 }
 
 .todo-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -61352,7 +60724,7 @@ input.path-miss {
 }
 
 .todo-choice.picked {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -61817,7 +61189,7 @@ button.mf-chip {
 }
 
 button.mf-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -61852,7 +61224,7 @@ button.mf-chip:focus-visible {
 
 .btn:focus-visible,
 .btn-primary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -61876,12 +61248,16 @@ button.mf-chip:focus-visible {
   min-height: var(--ctl-h-sm);
 }
 
+/* Hover darkens a touch. Brightening put white on violet, blue, red and pink
+   at 4.1:1, and darkening further puts the dark ink of the light-mode green,
+   orange, gold and silver under 4.5:1; 0.97–1.02 holds every accent
+   (scripts/qa/contrast.py measures them all). */
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  filter: brightness(0.97);
 }
 
 /* Secondary is the outline tier the app already had as `.test-btn`
-   (dialogs/SetupDialog.css): the raised panel, a border that turns accent on
+   (dialogs/SetupDialog.css): the raised panel, a border that darkens on
    hover, regular weight. `.test-btn` is its older spelling, the same look. */
 .btn.btn-secondary {
   border-color: var(--border);
@@ -61890,8 +61266,10 @@ button.mf-chip:focus-visible {
   font-weight: var(--fw-regular);
 }
 
+/* A neutral edge, not the accent: the accent has four places only (SPEC
+   §4.3), and a hovered outline button is none of them. */
 .btn.btn-secondary:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--muted);
 }
 
 .btn.btn-ghost {
@@ -61951,6 +61329,13 @@ button.mf-chip:focus-visible {
   opacity: 0.6;
 }
 
+/* A card that dropped a key in its first half second (lib/askGuard
+   `notYet`): its buttons dim until it takes answers, and come back the
+   moment it does — the one sign that the press was not taken. */
+[data-not-yet] button {
+  opacity: 0.45;
+}
+
 /* --- Section label --------------------------------------------------------
    ONE heading style for a section inside a dialog or list (pass-2 m8):
    sentence case, semibold, muted, 12px — never uppercase letter-spaced.
@@ -62000,6 +61385,10 @@ button.mf-chip:focus-visible {
   --border: var(--topbar-border);
   --text: var(--topbar-text);
   --muted: var(--topbar-muted);
+  /* The focus ring has to show against the bar's own colour (tokens.css
+     --topbar-ring). */
+  --ring: var(--topbar-ring);
+  --focus-ring: 0 0 0 2px var(--topbar-ring);
 }
 
 /* The window buttons – □ ✕ (WindowControls) live INSIDE #topbar and read
@@ -62014,6 +61403,15 @@ button.mf-chip:focus-visible {
   --muted: var(--sidebar-muted);
 }
 
+/* The top box is a well of the window inside the bar: TopBar.css fills it with
+   the window's --bg, so its words take the window's text back. With the bar's
+   they vanish on every coloured bar in light mode (white on near-white,
+   T-120). Its edge and focus ring stay the bar's: they meet the bar. */
+#topbar .tb-box {
+  --text: var(--app-text);
+  --muted: var(--app-muted);
+}
+
 /* Popovers that open out of a recolored region are app furniture, not bar
    chrome — a menu the size of the notifications list looks wrong wearing a loud
    region hue, and it floats over the window anyway. Each opts back into the
@@ -62026,6 +61424,8 @@ button.mf-chip:focus-visible {
   --border: var(--app-border);
   --text: var(--app-text);
   --muted: var(--app-muted);
+  --ring: var(--app-ring);
+  --focus-ring: 0 0 0 2px var(--app-ring);
 }
 }
 
@@ -62337,7 +61737,7 @@ button.mf-chip:focus-visible {
   border-radius: var(--radius-lg);
 }
 .sky-object-behaviors:where(:has(.sky-bh-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 .sky-object-behaviors.is-dragging > .sky-bh {
   box-shadow: var(--sky-shadow-raised);
@@ -62744,7 +62144,7 @@ button.mf-chip:focus-visible {
   border-radius: var(--radius-lg);
 }
 .sky-object-landing:where(:has(.sky-landing-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 .sky-object-landing.is-dragging > .sky-landing {
   box-shadow: var(--sky-shadow-raised);
@@ -62993,12 +62393,12 @@ button.mf-chip:focus-visible {
 /* Hover the object's head (the handle it is dragged by): the hover ring.
    Zero weight, so the selection ring (SkySelection.css) wins over it. */
 .sky-object:where(:has(:is(.sky-block-head, .sky-note-head, .sky-lane-head):hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus inside it: the hover ring in the selection's colour. */
 .sky-object:where(:has(:focus-visible)) {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* They glide only under Tidy, as the slots do (Sky.css). */
@@ -63160,7 +62560,7 @@ button.mf-chip:focus-visible {
    (SkyObjects.css .sky-object), in the selection's colour — one ring, not a
    second one drawn by the note. */
 .sky-object:has(> .sky-note:focus) {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .sky-note.is-attached {
@@ -63369,7 +62769,7 @@ button.mf-chip:focus-visible {
 
 .sky-palette-resize:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 /* Selecting on the Sky (SkySelection.tsx, lib/skySelect): the marquee, the
@@ -63409,7 +62809,7 @@ button.mf-chip:focus-visible {
 .fl-box.fl-box-selected,
 .sky-object.is-selected,
 .sky .sky-intake.is-selected > .sky-lane {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(2px / var(--sky-z, 1));
 }
 
@@ -63506,7 +62906,7 @@ button.mf-chip:focus-visible {
 
 .skl.skl-grounded:focus-visible {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* A Session chip over it: the head box lights up to take the drop. */
@@ -63779,7 +63179,7 @@ button.mf-chip:focus-visible {
 }
 
 .sky-minimap .sky-minimap-glyph:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -63826,7 +63226,7 @@ button.mf-chip:focus-visible {
 }
 
 .sky-minimap-block:hover {
-  outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   outline-offset: 1px;
 }
 
@@ -63836,7 +63236,7 @@ button.mf-chip:focus-visible {
 }
 
 .sky-minimap-block.is-selected {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -63922,13 +63322,13 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 
 .sky-offscreen .sky-offscreen-chip:hover,
 .sky-offscreen .sky-offscreen-chip:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ring) 50%, transparent);
   outline-offset: 1px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 
 .sky-offscreen .sky-offscreen-chip:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -64077,7 +63477,7 @@ body:has(.modal:not(.hidden), [role="dialog"], [role="menu"], [role="listbox"], 
 }
 
 .sky-keys-filter:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 

@@ -41,6 +41,13 @@
 			remoteGlobalIDString = A10000000000000000000054;
 			remoteInfo = Share;
 		};
+		A10000000000000000000076 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1000000000000000000000B;
+			remoteInfo = MindFlock;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -74,6 +81,7 @@
 		A10000000000000000000066 /* Widgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widgets.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000067 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
 		A10000000000000000000068 /* Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000070 /* MindFlockUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MindFlockUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -117,6 +125,11 @@
 			path = ExtensionAssets;
 			sourceTree = "<group>";
 		};
+		A10000000000000000000071 /* MindFlockUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MindFlockUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -155,6 +168,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000074 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -170,6 +190,7 @@
 				A10000000000000000000063 /* ShareExtension */,
 				A10000000000000000000064 /* ExtensionAssets */,
 				A1000000000000000000000A /* MindFlockTests */,
+				A10000000000000000000071 /* MindFlockUITests */,
 				A10000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -182,6 +203,7 @@
 				A10000000000000000000030 /* NotificationService.appex */,
 				A10000000000000000000041 /* Widgets.appex */,
 				A10000000000000000000051 /* Share.appex */,
+				A10000000000000000000070 /* MindFlockUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -329,6 +351,29 @@
 			productReference = A10000000000000000000051 /* Share.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A10000000000000000000072 /* MindFlockUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000078 /* Build configuration list for PBXNativeTarget "MindFlockUITests" */;
+			buildPhases = (
+				A10000000000000000000073 /* Sources */,
+				A10000000000000000000074 /* Frameworks */,
+				A10000000000000000000075 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000077 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000071 /* MindFlockUITests */,
+			);
+			name = MindFlockUITests;
+			packageProductDependencies = (
+			);
+			productName = MindFlockUITests;
+			productReference = A10000000000000000000070 /* MindFlockUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -355,6 +400,10 @@
 					A10000000000000000000054 = {
 						CreatedOnToolsVersion = 26.0;
 					};
+					A10000000000000000000072 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = A1000000000000000000000B;
+					};
 				};
 			};
 			buildConfigurationList = A10000000000000000000015 /* Build configuration list for PBXProject "MindFlock" */;
@@ -376,6 +425,7 @@
 				A10000000000000000000033 /* NotificationService */,
 				A10000000000000000000044 /* Widgets */,
 				A10000000000000000000054 /* Share */,
+				A10000000000000000000072 /* MindFlockUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -410,6 +460,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A1000000000000000000005B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000075 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -454,6 +511,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000073 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -476,6 +540,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000054 /* Share */;
 			targetProxy = A10000000000000000000053 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000000077 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1000000000000000000000B /* MindFlock */;
+			targetProxy = A10000000000000000000076 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -693,6 +762,26 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000079 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MF_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = MindFlock;
+			};
+			name = Debug;
+		};
+		A1000000000000000000007A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(MF_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = MindFlock;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -746,6 +835,15 @@
 			buildConfigurations = (
 				A10000000000000000000057 /* Debug */,
 				A10000000000000000000058 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000078 /* Build configuration list for PBXNativeTarget "MindFlockUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000079 /* Debug */,
+				A1000000000000000000007A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -25,6 +25,10 @@
  * before the ticket expires and whenever a phone pairs, so the QR on screen
  * always works.
  *
+ * Then "Notifications to the app" (screens/PhonePush.tsx): whether the
+ * iPhone app gets notifications, each phone's last problem, Send a test,
+ * and the push relay under More options.
+ *
  * Below that, one line (`#mobile-voice`) points at Settings → Voice. */
 
 import { useCallback, useEffect, useState } from "react";
@@ -34,6 +38,7 @@ import { toast } from "../../../lib/toast";
 import { useConfig } from "../../../state/queries";
 import type { ScreenProps } from "../SettingsDialog";
 import { PhonePairing, ticketRefreshDelayMs } from "./PhonePairing";
+import { PhonePush } from "./PhonePush";
 import { TailscaleCard, type TailscaleHealth } from "./TailscaleCard";
 import { Icon, type IconName } from "../../../icons";
 import { Button, btnClass } from "../../ui/Button";
@@ -274,6 +279,9 @@ export function Mobile(p: ScreenProps) {
       </Card>
       {/* 4. Each phone signs in on its own, and is signed out here. */}
       <PhonePairing active={p.active} onChange={load} />
+      {/* 5. Notifications to the iPhone app: on or not, each phone's last
+          problem, Send a test, and the relay under More options. */}
+      <PhonePush active={p.active} />
       {/* Voice used to live here; the mic and old links still scroll to this. */}
       <p className="set-hint voice-moved" id="mobile-voice">
         Voice settings moved to{" "}

@@ -25,7 +25,7 @@ import { quoteBarCol } from "./claudeCopy";
 import { findQuoteBlock, quoteBlockText, quoteFromTranscript } from "./quoteBlock";
 import { apiText } from "../api/client";
 import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, setTermStall, showTermNotice, stallNotice } from "./wsTerm";
-import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT } from "./termPalette";
+import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT, withStateColours } from "./termPalette";
 import { onTermFontChange, restyleTerm, TERM_FONT_FAMILY, termFontSize } from "./terminalFont";
 
 export type TermKind = "agent" | "shell";
@@ -128,6 +128,32 @@ function cssVar(name: string, fallback: string): string {
   }
 }
 
+let colourCtx: CanvasRenderingContext2D | null | undefined;
+
+/** A colour token as #rrggbb, or "" when it can't be read. A custom property
+ * reads back as written (`color-mix(…)` unevaluated), which xterm can't
+ * parse, so a 1 px canvas paints it and the pixel says what it is. */
+function cssColour(name: string): string {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (!v) return "";
+    colourCtx ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const ctx = colourCtx;
+    if (!ctx) return "";
+    const unset = "#010203";
+    ctx.fillStyle = unset;
+    ctx.fillStyle = v;
+    if (ctx.fillStyle === unset) return ""; // not a colour this canvas reads
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    if (a < 255) return "";
+    return "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+
 export function termTheme() {
   const light = document.documentElement.classList.contains("light");
   return {
@@ -135,7 +161,7 @@ export function termTheme() {
     foreground: cssVar("--term-fg", light ? "#1f2430" : "#d7dae3"),
     cursor: cssVar("--accent", "#7d56f4"),
     selectionBackground: light ? SELECTION_LIGHT : SELECTION_DARK,
-    ...ansiPalette(light),
+    ...withStateColours(ansiPalette(light), cssColour),
   };
 }
 

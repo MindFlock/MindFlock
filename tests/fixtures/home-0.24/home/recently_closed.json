@@ -1,0 +1,15 @@
+[
+  {
+    "branch": "someone/theme-toggle",
+    "closed_at": "2026-12-26T01:49:16.973806-05:00",
+    "folder": "/home0/home/.mindflock/worktrees/someone/theme-toggle_18f4bafd9b9c79b0",
+    "hidden_by": "",
+    "id": "theme-toggle-1798267756973",
+    "in_place": false,
+    "person": "00000000-0000-4000-8000-000000000024",
+    "provisioned": false,
+    "shared_branch": {},
+    "title": "theme-toggle",
+    "wiped": false
+  }
+]

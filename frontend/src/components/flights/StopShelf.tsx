@@ -47,7 +47,9 @@ import { SHELF_KEY, onShelf, readShelf, savedChainLabel, savedDragData, shelfKin
 import { errMsg } from "../../lib/format";
 import { toast } from "../../lib/toast";
 import { useFlightKinds, useFlightPlans } from "../../state/queries";
-import { InlineConfirm } from "../InlineConfirm";
+import { Confirm } from "../ui/Confirm";
+import { Dialog } from "../ui/Dialog";
+import { DialogIsland } from "./DialogIsland";
 import { StopIcon } from "./Bird";
 import { kindName } from "./StopParts";
 import { PlanNameField, StopCatalog, exportSavedRoutes, resetSavedRoute } from "./StopCatalog";
@@ -352,14 +354,17 @@ export function useSavedActions(changeShelf: (next: (p: ShelfPick) => ShelfPick)
   };
 
   const confirm = deleting ? (
-    <InlineConfirm
-      title={"Delete “" + deleting.name + "”?"}
-      body="It leaves the shelf. Stops already on the Overview stay."
-      confirmLabel="Delete"
-      busy={busy}
-      onConfirm={() => void remove()}
-      onCancel={() => setDeleting(null)}
-    />
+    <DialogIsland>
+      <Confirm
+        title={"Delete the saved route “" + deleting.name + "”?"}
+        body="It leaves the shelf. Stops already on the Overview stay."
+        verb="Delete route"
+        destructive
+        busy={busy}
+        onConfirm={() => void remove()}
+        onCancel={() => setDeleting(null)}
+      />
+    </DialogIsland>
   ) : null;
 
   const overlays = (
@@ -392,14 +397,15 @@ export function useSavedActions(changeShelf: (next: (p: ShelfPick) => ShelfPick)
   };
 }
 
-/** "Save as a route": the name asked inline (never window.prompt) — the
- * app's InlineConfirm with a field in it. Enter saves, Esc cancels; a name
- * that is empty, too long or another saved route's is refused in place. */
+/** "Save as a route": the name asked in a small ui/Dialog (S; never
+ * window.prompt). Enter saves, Esc cancels; a name that is empty, too long or
+ * another saved route's is refused in place. Its island keeps its keys and
+ * presses off the line it was opened from. */
 export function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }: { initial: string; plans: readonly FlightPlan[]; busy?: boolean; onSave(name: string): void; onCancel(): void }) {
   const [name, setName] = useState(initial);
   const [err, setErr] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  // After InlineConfirm's own autoFocus (on Cancel): the name is what is typed.
+  // The name is what is typed: all of it picked, to type over.
   useEffect(() => {
     field.current?.focus();
     field.current?.select();
@@ -410,49 +416,31 @@ export function SaveRouteAsk({ initial, plans, busy, onSave, onCancel }: { initi
     onSave(c.name);
   };
   return (
-    <div className="skl-close-confirm skl-save-route" data-no-drag onPointerDown={(e) => e.stopPropagation()}>
-      <InlineConfirm
+    <DialogIsland>
+      <Dialog
+        size="S"
+        className="skl-save-route"
         title="Save as a route"
-        body={
-          <>
-            <input
-              ref={field}
-              className="fl-input skl-save-name"
-              aria-label="The saved route's name"
-              aria-invalid={!!err}
-              value={name}
-              maxLength={140}
-              onChange={(e) => {
-                setName(e.target.value);
-                setErr("");
-              }}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  go();
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  onCancel();
-                }
-              }}
-            />
-            {err ? (
-              <span className="error" role="alert">
-                {" "}
-                {err}
-              </span>
-            ) : (
-              <span className="muted"> It goes on the shelf; routes already running keep their own copy.</span>
-            )}
-          </>
-        }
-        confirmLabel="Save"
-        busy={busy}
-        onConfirm={go}
+        purpose="It goes on the shelf; routes already running keep their own copy."
         onCancel={onCancel}
-      />
-    </div>
+        dirty={name !== initial}
+        verb={{ label: "Save", onRun: go, busy }}
+      >
+        <input
+          ref={field}
+          className="skl-save-name"
+          aria-label="The saved route's name"
+          aria-invalid={!!err}
+          value={name}
+          maxLength={140}
+          onChange={(e) => {
+            setName(e.target.value);
+            setErr("");
+          }}
+        />
+        {err && <p role="alert">{err}</p>}
+      </Dialog>
+    </DialogIsland>
   );
 }
 
@@ -611,7 +599,7 @@ export function StopShelf({ onTack, onTackPlan, onSession, folded = false, onFol
           )}
         </div>
       )}
-      {acts.confirm && <div className="sky-stops-confirm">{acts.confirm}</div>}
+      {acts.confirm}
       {acts.overlays}
       {catalog && (
         <StopCatalog

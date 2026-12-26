@@ -156,7 +156,7 @@
 }
 
 .skl-size:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -330,7 +330,7 @@
 .skl-box-resize:focus-visible,
 .skl-resize:focus-visible {
   opacity: 1;
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -410,7 +410,7 @@
 }
 
 .skl-card-fold:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
@@ -817,18 +817,6 @@
   zoom: calc(1 / var(--sky-near));
 }
 
-/* Delete on the line or its session's box (round 12): the close question,
-   inline, under the bar (as a grounded line's Remove asks). */
-.skl-close-confirm {
-  padding: 0 0 8px;
-}
-
-/* "Save as a route…": the name field, a name's width (not the bar's). */
-.skl-save-route input {
-  width: 16em;
-  max-width: 100%;
-}
-
 /* The line takes the focus (a press on its bar) so Delete lands on it; the
    pointer's focus draws no ring, the keyboard's does. Round 17: only the
    colour, at the lowest weight, so a selected or hovered line pressed on
@@ -946,12 +934,12 @@
 /* Hover the bar (the line's handle): the hover ring, 1px at half the accent.
    Zero weight, so the selection ring always wins over it. */
 .skl:where(:has(> .skl-bar:hover)) {
-  outline-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
 }
 
 /* Keyboard focus: the hover ring in the selection's colour. */
 .skl:focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 /* In the hand: raised. */
@@ -1023,7 +1011,7 @@
 .skl-chainline.is-selected > .skl-bar.skl-label,
 .skl-chainline:focus-visible > .skl-bar.skl-label {
   border-color: var(--accent);
-  outline-color: var(--accent);
+  outline-color: var(--ring);
 }
 
 .skl-chainline > .skl-bar.skl-label .skl-name {
@@ -1055,7 +1043,7 @@
 .skl-chainline.is-merge-target .sky-head,
 .skl-chainline.is-drop .sky-head,
 .skl-chainline.is-session-over .sky-socket {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
   border-radius: var(--radius-lg);
 }
@@ -1165,8 +1153,9 @@
 
 /* Round 21 (JUDGE-R21-1 #5): the box is NEUTRAL — theme surfaces, the same
    in every session — so its border can say the route's STATE (below,
-   `[data-frame]`, SkyLine.tsx `frameState`). The session's identity colour
-   is only the dot by its name (`.skl-id-dot`). */
+   `[data-frame]`, SkyLine.tsx `frameState`). The bar carries no identity
+   colour either: SPEC §4.3 keeps colour to status icons and route dots, so
+   the name alone says whose route it is (T-120). */
 .skl-frame-box {
   position: absolute;
   right: 0;
@@ -1181,8 +1170,7 @@
 
 .skl-frame > .skl-chain-wrap,
 .skl-frame > .skl-ruler,
-.skl-frame > .skl-cards,
-.skl-frame > .skl-close-confirm {
+.skl-frame > .skl-cards {
   position: relative;
   z-index: 1;
 }
@@ -1212,15 +1200,6 @@
   max-width: 21em;
   font-size: clamp(12.5px, calc(12px / var(--sky-z, 1)), 24px);
   line-height: 1.15;
-}
-
-/* The session's identity colour: a 6px dot (screen-sized) before its name. */
-.skl-frame-bar .skl-id-dot {
-  flex: none;
-  width: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  height: clamp(6px, calc(6px / var(--sky-z, 1)), 12px);
-  border-radius: 50%;
-  background: var(--sky-chain-color, var(--accent));
 }
 
 /* A ready route's ▶ Run on the bar (round 21, JUDGE-R21-2 #8): ReadyHead's
@@ -1320,11 +1299,11 @@
    an accent ring OUTSIDE the box, so the state's border still shows. */
 .skl-chainline.skl-frame.is-focused > .skl-frame-box,
 .skl-chainline.skl-frame:focus-visible > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: calc(2px / var(--sky-z, 1)) solid color-mix(in srgb, var(--ring) 70%, transparent);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl-chainline.skl-frame.is-selected > .skl-frame-box {
-  outline: calc(2px / var(--sky-z, 1)) solid var(--accent);
+  outline: calc(2px / var(--sky-z, 1)) solid var(--ring);
   outline-offset: calc(3px / var(--sky-z, 1));
 }
 .skl.skl-chainline.skl-frame.is-merge-target {
@@ -1397,7 +1376,7 @@
   text-underline-offset: 2px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 .skl-frame-bar button.linklike.skl-uncommitted-act:disabled {

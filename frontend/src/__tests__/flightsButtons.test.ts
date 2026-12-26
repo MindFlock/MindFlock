@@ -165,7 +165,7 @@ describe("the toolbar is the secondary tier", () => {
 });
 
 describe("quiet-icon: the house hover and the accent ring", () => {
-  const ring = /outline: 2px solid var\(--accent\)/;
+  const ring = /outline: 2px solid var\(--ring\)/;
   const cases: Array<[string, string]> = [
     ["components/flights/StopParts.css", ".fl-icon-btn"],
     ["components/flights/FlywayCanvas.css", ".fl-tool"],
@@ -211,10 +211,12 @@ describe("both themes: accent text holds 4.5:1", () => {
     expect(cssRule(canvas, ".light")).toContain("--fl-ink-accent: var(--accent-deep)");
   });
 
-  it("the + and the flights' links use it, not the raw accent", () => {
+  it("the + uses it, not the raw accent; the flights' links are the text colour (T-120)", () => {
     expect(cssRule(canvas, ".fl-box-add")).toContain("color: var(--fl-ink-accent)");
     expect(cssRule(canvas, ".fl-gap-add")).toContain("color: var(--fl-ink-accent)");
-    expect(cssRule(css("components/flights/Flights.css"), ".sky button.linklike")).toContain("var(--fl-ink-accent");
+    const link = cssRule(css("components/flights/Flights.css"), ".sky button.linklike");
+    expect(link).toContain("color: var(--text)");
+    expect(link).not.toContain("accent");
   });
 
   it("the Session chip is primary-tinted, the rename field the house input", () => {

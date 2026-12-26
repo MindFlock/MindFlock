@@ -16,7 +16,6 @@
     "backend/web/static/mobile.js": {
       "not:Asks permission": 1,
       "not:Awaiting task": 2,
-      "not:Decisions": 1,
       "not:Step failed": 2,
       "not:waiting for you": 1,
       "state:Paused": 1,
@@ -54,15 +53,8 @@
     "frontend/src/components/decisions/DecisionCard.tsx": {
       "state:Failed": 1
     },
-    "frontend/src/components/dialogs/AssistantAgentDialog.tsx": {
-      "not:Retry": 1
-    },
     "frontend/src/components/dialogs/ConnectGitHub.tsx": {
-      "not:Retry": 1,
       "not:waiting for you": 1
-    },
-    "frontend/src/components/dialogs/MakePrDialog.tsx": {
-      "not:Retry": 1
     },
     "frontend/src/components/dialogs/NewTicketPane.tsx": {
       "not:Retry": 2
@@ -100,7 +92,7 @@
       "not:the Overview": 3
     },
     "frontend/src/components/flights/SessionFlight.tsx": {
-      "not:the Overview": 2
+      "not:the Overview": 1
     },
     "frontend/src/components/flights/SkyChain.tsx": {
       "state:Asleep": 1
@@ -193,7 +185,7 @@
     },
     "frontend/src/components/palette/CommandPalette.tsx": {
       "not:Decisions": 1,
-      "not:the Overview": 3
+      "not:the Overview": 2
     },
     "frontend/src/components/palette/settingsSearch.ts": {
       "not:New work": 1,
@@ -284,9 +276,6 @@
     "frontend/src/components/todo/review/ReadyToCheckGroup.tsx": {
       "not:Ready to check": 1
     },
-    "frontend/src/components/usage/OverallMemory.tsx": {
-      "not:Mem": 1
-    },
     "frontend/src/components/usage/cpuModel.ts": {
       "not:overloaded": 5
     },
@@ -311,7 +300,7 @@
       "state:Paused": 1
     },
     "frontend/src/lib/helpPlaces.ts": {
-      "not:the Overview": 3
+      "not:the Overview": 2
     },
     "frontend/src/lib/lineTime.ts": {
       "not:Halted": 1
@@ -385,7 +374,7 @@
       "state:Working": 1
     },
     "frontend/src/lib/todoHub.ts": {
-      "not:Decisions": 2
+      "not:Decisions": 1
     },
     "frontend/src/lib/viewMode.ts": {
       "not:Decisions": 1,

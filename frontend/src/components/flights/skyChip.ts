@@ -28,7 +28,9 @@ export interface HeadChip {
   /** The chip's word. */
   label: string;
   tone: StateTone;
-  /** The tooltip: the full sentence (when the chip cut it) and the hint. */
+  /** The tooltip: the whole sentence, then the hint. Always the words first:
+   * a narrow frame ends the chip with an ellipsis (Sky.css), and the tooltip
+   * is where its words are read in full. */
   title: string;
 }
 
@@ -38,7 +40,7 @@ export function headChip(ss: ChipState, inst?: { asking?: { kind?: unknown } | n
   const c = chipOf(ss, inst);
   const label = c.key ? c.label : railChipWords(ss.label).chip || ss.label;
   const full = String(ss.label || "");
-  const title = [full !== label ? full : "", ss.hint || ""].filter(Boolean).join("\n");
+  const title = [full || label, ss.hint || ""].filter(Boolean).join("\n");
   return { label, tone: c.tone, title };
 }
 

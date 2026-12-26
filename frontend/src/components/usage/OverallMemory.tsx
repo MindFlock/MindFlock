@@ -1,26 +1,17 @@
-/** The top bar's machine gauges — CPU and Mem, beside the agent's usage
- * (TopGauges): each a short label, a small meter and a number ("CPU 31%",
- * "Mem 3.3/25 GB", Gauge), amber / red when the machine is short. Either
- * opens the same body-mounted popover (UsagePopover, dropping down from the
- * bar): the machine line, the sessions biggest first (a click opens one, as
- * its rail row does), the processes "Outside MindFlock", and a last-hour
- * sparkline. Its own bar key ("memory" in sidebar/barDefs) so Customize
- * hides it like Usage. The model is pure in ./memoryModel and ./cpuModel.
+/** What this machine's memory is spent on, in two places:
  *
- * The low-memory notice's "See what's using it" opens the same popover:
- * through the store (askMemoryPop) on the Mem gauge when it is on screen,
- * else anchored at the notice's own button (MemoryPopAt).
+ *  - MemoryPopAt: the low-memory notice's "See what's using it" popover —
+ *    the machine line, a last-hour sparkline, the sessions biggest first (a
+ *    click opens one, as its rail row does), the processes "Outside
+ *    MindFlock", "MindFlock itself" and your other devices.
+ *  - MemoryDetails: the bottom bar's This computer popover's Details fold
+ *    (SPEC §12.2(b) U5) — the sparkline, Outside MindFlock and MindFlock
+ *    itself, read only while the fold is open.
  *
- * While a session on another of your devices is focused, the gauges read THAT
- * device's memory, named for it (lib/deviceGauges) — this machine's polls
- * pause meanwhile; a device that can't answer reads "can't read memory". The
- * notice is about this machine, so it then opens its own popover.
- *
- * Without focusing anything, the popover's "Your other devices" section
- * (OtherDevices) has one line per linked device from the placement reports
- * this server already pulls. */
+ * The model is pure in ./memoryModel. (The top bar's CPU and Mem gauges that
+ * first drew this popover are gone: SPEC §5.1 puts them in the bottom bar.) */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useMemory, useMemoryDetail, useMemoryHistory } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { selectSession } from "../../lib/sessionActions";
@@ -30,23 +21,18 @@ import {
   machineFromReading,
   memoryPopModel,
   memoryReasons,
-  memoryGauge,
   sparkPoints,
   type MemoryPopRow,
 } from "./memoryModel";
 import { fmtMb } from "../../lib/sessionMemory";
-import { cpuGauge, cpuLine } from "./cpuModel";
-import { Gauge } from "./Gauge";
 import { SelfMemorySection } from "./SelfMemory";
 import { OtherDevicesSection } from "./OtherDevices";
 import { gateWhy } from "../../lib/waitWhy";
 import {
-  cantReadText,
   namespaceDetail,
   useDeviceMemory,
   useDeviceMemoryDetail,
   useDeviceMemoryHistory,
-  useGaugeDevice,
   type GaugeDevice,
 } from "../../lib/deviceGauges";
 
@@ -165,19 +151,7 @@ function MemoryPopBody({ model, spark, onPick, where }: {
     <>
       <div className={"usage-pop-head" + (model.tone ? " mem-" + model.tone : "")}>{where || "This machine"}</div>
       <UsagePopTable rows={model.machine} />
-      {spark && (
-        <div className="mem-spark" title={"Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb)}>
-          <svg
-            viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
-            preserveAspectRatio="none"
-            role="img"
-            aria-label="Memory in use over the last hour"
-          >
-            <polyline points={spark.points} fill="none" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <span className="mem-spark-cap">last hour</span>
-        </div>
-      )}
+      {spark && <MemorySpark spark={spark} />}
       {model.sessions.length > 0 && (
         <>
           <div className="usage-pop-head mem-pop-sec">Sessions</div>
@@ -203,16 +177,40 @@ function MemoryPopBody({ model, spark, onPick, where }: {
   );
 }
 
-/** Whether the top bar's Mem gauge is on screen to open its popover from:
- * it is drawn (Customize can hide it; the bar shows only its dot on a narrow
- * window, still a box) and it is reading THIS machine (`data-device` names
- * another device it reads). The rail no longer matters: the gauge is not in it. */
-export function memoryRowShown(row: HTMLElement | null): boolean {
-  return !!row && row.offsetParent !== null && !row.getAttribute("data-device");
+/** The This computer popover's Details fold (SPEC §12.2(b) U5): the
+ * last-hour graph, "Outside MindFlock" and "MindFlock itself". Mounted only
+ * while the fold is open, so its reads (the history, /api/self/memory) run
+ * only then. */
+export function MemoryDetails() {
+  const { model, spark } = useMemoryPopData(true, true);
+  if (!model) return null;
+  return (
+    <div className="mem-details">
+      {spark && <MemorySpark spark={spark} />}
+      {model.others.length > 0 && (
+        <>
+          <div className="usage-pop-head mem-pop-sec">Outside MindFlock</div>
+          <BarRows rows={model.others} />
+        </>
+      )}
+      <SelfMemorySection open />
+    </div>
+  );
 }
 
-/** The Memory popover anchored somewhere else (the low-memory notice's
- * button), for when the sidebar's row is not on screen. */
+function MemorySpark({ spark }: { spark: NonNullable<ReturnType<typeof useMemoryPopData>["spark"]> }) {
+  return (
+    <div className="mem-spark" title={"Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb)}>
+      <svg viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} preserveAspectRatio="none" role="img" aria-label="Memory in use over the last hour">
+        <polyline points={spark.points} fill="none" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="mem-spark-cap">last hour</span>
+    </div>
+  );
+}
+
+/** The Memory popover anchored at the low-memory notice's "See what's
+ * using it". */
 export function MemoryPopAt({ anchor, className, onClose }: { anchor: HTMLElement; className?: string; onClose: () => void }) {
   const { model, spark } = useMemoryPopData(true, true);
   if (!model) return null;
@@ -227,114 +225,5 @@ export function MemoryPopAt({ anchor, className, onClose }: { anchor: HTMLElemen
         }}
       />
     </UsagePopover>
-  );
-}
-
-export function OverallMemory() {
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const cpuRef = useRef<HTMLButtonElement | null>(null);
-  // The popover hangs from whichever gauge opened it (CPU or Mem: the same
-  // machine, one popover); null = closed.
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const open = anchor != null;
-  const device = useGaugeDevice();
-  // The top bar is always on screen, so the detail polls as the rail's row
-  // did whenever the rail showed.
-  const { detailQ, machine, ctx, model, spark, failed, reading } = useMemoryPopData(open, true, device);
-  const where = device?.label;
-  const mem = memoryGauge(machine, ctx, where);
-  // The CPU beside it (cpuModel): quiet when normal, amber / red when the
-  // machine is choking — the 2026-12-14 load of 34 read "8.1 / 25.4 GB" here.
-  const cpu = cpuLine(reading?.cpu, where);
-  // Another device: its popover closes when the focus moves to another one.
-  const shownKey = device?.key ?? "";
-  const lastKey = useRef(shownKey);
-  useEffect(() => {
-    if (lastKey.current === shownKey) return;
-    lastKey.current = shownKey;
-    setAnchor(null);
-  }, [shownKey]);
-
-  // Asked from elsewhere (the low-memory notice): open, with fresh numbers.
-  const ask = useUi((s) => s.memoryPopAsk);
-  const seenAsk = useRef(ask);
-  useEffect(() => {
-    if (ask === seenAsk.current) return;
-    seenAsk.current = ask;
-    if (!btnRef.current) return;
-    setAnchor(btnRef.current);
-    void detailQ.refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask]);
-
-  // Opening is the moment someone reads these numbers: fresh ones.
-  const toggleFrom = (el: HTMLElement | null) => {
-    if (!el) return;
-    if (anchor === el) return setAnchor(null);
-    if (!anchor) void detailQ.refetch();
-    setAnchor(el);
-  };
-
-  // Another device that does not answer (offline, or too old to share it):
-  // say so, under its name — never this machine's numbers.
-  if (device && failed) {
-    const cant = cantReadText(device.label, "memory");
-    return (
-      <Gauge
-        id="overall-memory"
-        className="device-cant-read"
-        device={device.key}
-        view={{ label: "Mem", share: null, value: "—", tone: "", title: cant.title }}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          void detailQ.refetch();
-        }}
-      />
-    );
-  }
-  // Nothing measured at all (memory unreadable — a kernel without
-  // /proc/meminfo, psutil failing — or the server down): no Mem gauge.
-  // Another device still being asked keeps its gauge ("Mem —"). The CPU
-  // gauge can still stand alone (a load average needs no memory reading).
-  if (machine.totalMb == null && !device) return cpu ? <Gauge id="overall-cpu" view={cpuGauge(cpu)} /> : null;
-
-  return (
-    <>
-      {cpu && (
-        <Gauge
-          id="overall-cpu"
-          btnRef={cpuRef}
-          device={device?.key}
-          view={cpuGauge(cpu)}
-          onClick={(ev) => {
-            ev.stopPropagation();
-            toggleFrom(cpuRef.current);
-          }}
-        />
-      )}
-      <Gauge
-        id="overall-memory"
-        btnRef={btnRef}
-        device={device?.key}
-        view={mem}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          toggleFrom(btnRef.current);
-        }}
-      />
-      {open && anchor && model && (
-        <UsagePopover anchor={anchor} onClose={() => setAnchor(null)}>
-          <MemoryPopBody
-            model={model}
-            spark={spark}
-            where={where}
-            onPick={(t) => {
-              pickSession(t);
-              setAnchor(null);
-            }}
-          />
-        </UsagePopover>
-      )}
-    </>
   );
 }

@@ -340,8 +340,8 @@ describe("the bell is a feed", () => {
     expect(bell).not.toContain("<WaitingRow");
     expect(bell).toContain('className={"notif-badge unread" + (needCount === 0 ? " hidden" : "")}');
     expect(bell).toContain("{waitingLine(needN)}");
-    expect(hub.waitingLine(3)).toBe("3 need you → Decisions");
-    expect(hub.waitingLine(1)).toBe("1 needs you → Decisions");
+    expect(hub.waitingLine(3)).toBe("3 need you → Needs you");
+    expect(hub.waitingLine(1)).toBe("1 needs you → Needs you");
   });
   it("an mf-open-bell naming a Needs-you row opens Decisions on it instead", () => {
     const rs = [row("asking", "fix-login"), row("approval", "run::r1", { title: "", waiting: { run: { id: "r1" } } as never })];

@@ -168,9 +168,10 @@ describe("the invite block", () => {
   it("ticking opens the picker; cancelling unticks", () => {
     expect(INVITE_SRC).toMatch(/const ack = \(on: boolean\) => \{\s+setUnderstood\(on\);\s+setPickOpen\(on\);/);
     expect(INVITE_SRC).toMatch(/const cancelPick = \(\) => \{\s+setPickOpen\(false\);\s+setUnderstood\(false\);/);
-    expect(INVITE_SRC).toContain('<Modal id="peer-invite-pick" role="dialog" aria-modal="true" portal onClose={cancelPick}>');
+    expect(INVITE_SRC).toMatch(/<Dialog\s+size="M"\s+id="peer-invite-pick"\s+panelId="peer-invite-pick-form"/);
+    expect(INVITE_SRC).toMatch(/onCancel=\{cancelPick\}\s+cancelId="peer-invite-cancel"/);
     // Make is refused without the tick, and without a reach when one is needed.
-    expect(INVITE_SRC).toContain("disabled={busy || !understood || !reach}");
+    expect(INVITE_SRC).toContain("disabled: busy || !understood || !reach,");
     expect(INVITE_SRC).toContain("if (!understood || !reach || busy) return;");
   });
 

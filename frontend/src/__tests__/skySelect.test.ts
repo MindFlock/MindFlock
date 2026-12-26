@@ -214,12 +214,17 @@ describe("the bar", () => {
   it("lines' Remove asks only when a session in it is running, names it, and says what happens to each kind of line", () => {
     const working = (id: string) => (id === "me" ? { activity: "working" } : { activity: "idle" });
     const html = render({ selection: selectLines(["me", "flight:f1"]), ask: "remove", rowOf: working });
-    expect(html).toContain('role="alertdialog"');
-    expect(html).toContain('aria-label="Remove 2 routes? line me is working."');
+    // A ui/Confirm (S): the title asks, the body says who runs and what happens.
+    expect(html).toContain('class="ui-dlg ui-dlg-s ui-confirm" role="alertdialog"');
+    expect(html).toMatch(/class="ui-dlg-title">Remove 2 routes\?<\/h2>/);
+    expect(html).toContain('<span class="sky-selbar-says">line me is working right now.</span>');
     expect(html).toContain("1 session closes (line me): its agent stops and it moves to Recently closed.");
     expect(html).toContain("1 route with no session leaves the Overview (line flight:f1)");
+    // Red, and Enter never removes; "Keep it" is the safe answer.
+    expect(html).toMatch(/<button type="button" class="btn btn-danger ui-dlg-verb">Remove routes<\/button>/);
+    expect(html).toContain('<button type="button" class="btn btn-secondary ui-dlg-cancel">Keep it</button>');
     const asking = render({ selection: selectLines(["me", "you"]), ask: "remove", rowOf: () => ({ activity: "clarify" }) });
-    expect(asking).toContain('aria-label="Remove 2 routes? line me, line you are running."');
+    expect(asking).toContain('<span class="sky-selbar-says">line me, line you are running right now.</span>');
     // Idle sessions and grounded lines: no question (they go at once, with Undo).
     const idle = render({ selection: selectLines(["me", "flight:f1"]), ask: "remove", rowOf: () => ({ activity: "idle" }) });
     expect(idle).not.toContain('role="alertdialog"');
@@ -229,8 +234,10 @@ describe("the bar", () => {
     const flying = { id: "f1", state: "running", cursor: 4, steps: STEPS, step_states: {} } as unknown as Flight;
     const at = { lines: new Set<string>(), stops: new Map([["me", new Set(["stop:s5"])]]) };
     const html = render({ selection: at, flightOf: () => flying, ask: "remove" });
-    expect(html).toContain('role="alertdialog"');
+    expect(html).toContain('class="ui-dlg ui-dlg-s ui-confirm" role="alertdialog"');
+    expect(html).toMatch(/class="ui-dlg-title">Remove 1 stop from “line me”\?<\/h2>/);
     expect(html).toContain("The route is at “" + STEPS[4].title + "” right now.");
+    expect(html).toMatch(/<button type="button" class="btn btn-danger ui-dlg-verb">Remove stop<\/button>/);
     const ahead = { lines: new Set<string>(), stops: new Map([["me", new Set(["stop:s1", "group:g1", "stop:s5"])]]) };
     const paused = { ...flying, state: "paused" } as unknown as Flight;
     expect(render({ selection: ahead, flightOf: () => paused, ask: "remove" })).not.toContain('role="alertdialog"');
@@ -254,7 +261,8 @@ describe("the bar", () => {
   it("never reaches for window.confirm / prompt / alert", () => {
     const src = code("components/flights/SkySelection.tsx");
     expect(src).not.toMatch(/window\.(confirm|prompt|alert)|\bconfirm\(|\bprompt\(|\balert\(/);
-    expect(src).toContain("<InlineConfirm");
+    expect(src).not.toContain("InlineConfirm");
+    expect(src.match(/<DialogIsland>\s*<Confirm\b/g)).toHaveLength(2);
   });
 });
 
@@ -307,7 +315,7 @@ describe("the wiring", () => {
     const sheet = css("components/flights/SkySelection.css");
     // Round 17 polish: ONE selection ring (2 screen px, solid accent) for every
     // ringable thing, in one selector list; skyPolish.test.ts pins the rule.
-    expect(sheet).toContain("outline: calc(2px / var(--sky-z, 1)) solid var(--accent)");
+    expect(sheet).toContain("outline: calc(2px / var(--sky-z, 1)) solid var(--ring)");
     expect(sheet).toMatch(/\.skl\.is-selected/);
     expect(sheet).toMatch(/\.fl-box\.fl-box-selected/);
     expect(sheet).toMatch(/\.sky-marquee \{[^}]*pointer-events: none/);
@@ -384,7 +392,8 @@ describe("Delete wiring (round 12)", () => {
     expect(line).toContain("gc.onRemove(n!);");
     // Round 18: the head tile ("head") is the line itself.
     expect(line).toContain("const t = node && node !== HEAD ? nodeSession(node) : p.title;");
-    expect(line).toMatch(/<InlineConfirm\s+title=\{"Close “" \+ windowName\(closing\) \+ "”\?"\}/);
+    expect(line).toMatch(/<DialogIsland>\s*<Confirm\s+title=\{"Close “" \+ windowName\(closing\) \+ "”\?"\}/);
+    expect(line).toMatch(/verb="Close session"\s+destructive\s+busy=\{closeBusy\}/);
     // Round 14: an idle session closes at once (undoable); a running one asks.
     expect(line).toContain('if (removalNeedsAsk({ kind: "session", row: p.rows.find((r) => r.title === t) })) setClosing(t);');
     expect(line).toContain("else void closeLine(t);");

@@ -6,14 +6,16 @@
  *  - Two buttons: "Keep it" and the verb ("Close session"). The verb is red
  *    when it destroys something. Never "OK".
  *
- * Esc, the × and "Keep it" all call `onCancel`; Enter runs the verb.
+ * Esc, the × and "Keep it" all call `onCancel`. Enter runs the verb, except
+ * a destructive one: Enter never confirms something that deletes (T-025), so
+ * a red verb shows no Enter and takes a click.
  *
  *   <Confirm title="Close api-auth?"
  *            body="The branch and its 3 commits stay on disk. Recently closed can reopen it."
  *            verb="Close session" destructive onConfirm={close} onCancel={keep} /> */
 
 import type { ReactNode, RefObject } from "react";
-import { Dialog } from "./Dialog";
+import { Dialog, type DialogQuiet } from "./Dialog";
 
 export interface ConfirmProps {
   /** Asks with the name: "Close api-auth?", "Delete the route “Nightly”?". */
@@ -32,6 +34,17 @@ export interface ConfirmProps {
   children?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
   inline?: boolean;
+  /** Working on it: the verb is disabled (never sent twice). */
+  busy?: boolean;
+  /** Not ready to answer yet (a box left to tick). */
+  disabled?: boolean;
+  /** The layer's and the panel's ids (ui/Dialog). */
+  id?: string;
+  panelId?: string;
+  role?: "dialog" | "alertdialog";
+  /** The other way on, as the quiet link at the left ("Put idle agents to
+   * sleep first"). */
+  quiet?: DialogQuiet;
 }
 
 export const KEEP_IT = "Keep it";
@@ -47,6 +60,12 @@ export function Confirm({
   children,
   initialFocus,
   inline,
+  busy,
+  disabled,
+  id,
+  panelId,
+  role = "alertdialog",
+  quiet,
 }: ConfirmProps) {
   return (
     <Dialog
@@ -56,9 +75,13 @@ export function Confirm({
       purpose={body}
       onCancel={onCancel}
       cancelLabel={keepLabel}
-      verb={{ label: verb, onRun: onConfirm, danger: destructive }}
+      verb={{ label: verb, onRun: onConfirm, danger: destructive, noEnter: destructive, busy, disabled }}
       initialFocus={initialFocus}
       inline={inline}
+      id={id}
+      panelId={panelId}
+      role={role}
+      quiet={quiet}
     >
       {children}
     </Dialog>

@@ -7,19 +7,359 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+### The new look: one window, three bars
 
+- **Three bars.** The upper bar is what you do anywhere: + New, the top box,
+  the bell, ⋯ More, Help and Settings. The lower bar is where you are:
+  Incoming, Routes, Needs you, Terminals ▾ and Reports, then the open view's
+  own controls. The quiet bottom bar says what is true now: the focused
+  session's branch, PR, route and ports, what is working, your computers,
+  memory and usage. Optional bar items are kept in `ui.bars`.
+- **The Overview is now Routes › Canvas,** and Decisions is now Needs you.
+  The old words have left the screen.
+- **The app is the window's title bar.** On Windows and Linux MindFlock draws
+  its own minimise, maximise and close buttons in the upper bar; macOS keeps
+  its own buttons.
+- **A calmer palette.** One type scale, one spacing grid, one accent colour,
+  and three state colours used only in small status icons and route dots:
+  amber needs you, red failed, green done. A new install opens in dark
+  Swallow. Inter and JetBrains Mono ship with the app, so text looks the
+  same on every OS.
+- **One icon set.** About 80 original glyphs replace the Unicode symbols and
+  emoji the UI used to draw. Each agent shows its vendor's own logo,
+  unchanged; 22 more built-in agents now have one, and the rest show a grey
+  monogram.
+- **One menu, one dialog, one toast.** Every menu, popover, dialog and
+  confirm uses the same frame: a title that is a sentence, × in the corner,
+  Cancel and a verb. Closing a session asks "Close api-auth?".
+- **No toast for what MindFlock did by itself.** A memory move, an account
+  switch or an idea that started by itself goes to the bell and the
+  session's own line. Toasts are for what you just did, with its Undo. The
+  bell lists everything.
+- **A sidebar that sorts what waits on you first.** Each row is a status
+  icon, the route dots and one line that says what the session needs, with
+  since when. Rows rank waiting on you, stopped or failing, to check, then
+  working, longest wait first, and never jump while your pointer is on the
+  list. Sort ▾ offers By name and By project; a saved Manual order keeps
+  working. Auto shows up to four panes. The sidebar keeps every 0.24 power.
+- **A quieter tile.** A 32 px head (title, branch, tabs, ⋯) and one plain
+  sentence about what is happening. The ⋯ menu still has every 0.24 session
+  action. The bottom bar's branch says how far behind it is and syncs.
+- **The selection bar.** Pick several rows (Ctrl+click, Space, Shift+arrows,
+  or Select by state) and the lower bar offers Message…, Sleep, Wake, Pause,
+  Move to, Put on a route and Close, with Hide, Delete missing… and Delete…
+  in its ⋯. Close takes the rows at once, and one Undo brings them all back.
+- **Compact density.** Settings › Appearance › Density (`ui.density`) has
+  Comfortable and Compact (30 px rows, smaller text and tile head).
+- **One word per thing.** A state or an action has one word on the web, the
+  phone, the iPhone app, the CLI, help and notifications, and a check in CI
+  keeps it so. Whatever runs your sessions is called a "computer" everywhere.
+- **Help in one place.** The upper bar's ? (or F1) opens Help: Ask how
+  something works…, Keyboard shortcuts (Ctrl+/ from anywhere), Docs, What's
+  new, Report a problem… and About this page. Report a problem shows the
+  cleaned report before anything leaves; it opens a filled-in GitHub page
+  or saves a file. Every view has an About this page.
+- **Faster at the click.** Close, Delete, card answers, pause, sleep and wake
+  act at the click while the slow part runs behind. A long diff draws only
+  the files near the view, and the Diff tab shows a new edit within a second
+  or two. Fewer terminal processes run while agents work.
+
+### Needs you: one card at a time
+
+- **One list of everything that waits on you.** Questions, stopped agents,
+  failed stops, work to check and approvals from Your list sit in four
+  groups (Waiting on you · Stopped or failing · To check · From your list).
+  Every badge, the bell, the phone, the iPhone app and `mindflock status`
+  print the same count.
+- **One card shape, two buttons that say what they do.** Each card says what
+  happened and the one thing to look at. Its Yes and No name their effect,
+  and after you answer, the toast says what really happened. Undo is offered
+  where it is real. Settings › General › Card buttons (`browser.card_words`, kept in this browser)
+  picks the words: Plain, Friendly (the default) or Casual.
+- **The stack.** Needs you (Alt+J) is a queue on the left, oldest first in
+  each group, and one card in the middle. Y and N answer, and the next card
+  is from the same group. A notification opens Needs you at the card it is
+  about.
+- **A No that sends work back asks why.** The note goes to the agent.
+  MindFlock's own questions (switch account, move a session) are one-click
+  answers with no note.
+- **Nothing is sent out by a stray key.** A Yes that commits, pushes or
+  opens a PR takes Shift+Y on a clean card, and only a click when a check
+  failed. MindFlock never answers a prompt you did not see.
+- **An ask from a session you can't see** shows as a card in the corner. It
+  never takes your typing; click it or press Alt+A. The centred pop-up no
+  longer opens by itself.
+- **Every wait is a card.** Follow-ups, approvals from Your list, Verify,
+  plans, failed scheduled runs, failing PR checks, an agent that closed, and
+  every question 0.24 could ask (setup, budget, zone, branch moved) arrive
+  as two-answer cards. A choice with more answers opens the ask pop-up from
+  Choose… and comes back. A tile that needs you shows the same compact card,
+  with Allow always in its ⋯.
+- **A check card is the whole review.** It shows what changed, the checks
+  and who else changed the same file. Its one Yes carries the work as far as
+  the project's rule says ("Looks great: commit, push, open PR"), and no
+  further. The How far it goes chip changes it for this card; Settings › the
+  project › When you say it looks good sets the rule. A project with no
+  remote stops at commit and says why. ⋯ offers Have an agent review it.
+- **Two sessions, one file.** When two sessions of a project change the same
+  file, one card says so and lets you pick which goes first (nothing is
+  merged now), and both rows carry a mark. Each Diff file header says "also
+  changed by billing-export" and how many files import it.
+- **While you were away.** After 30 minutes or more with no input, Needs you
+  leads with four numbers: what finished, what stopped or failed, what needs
+  you and what is still working. Each one filters the list. Terminals shows
+  them in the lower bar, and the phone's Home shows them too.
+
+### Starting work: New, the top box, Incoming, Your list
+
+- **New is one screen.** Type the task, check the chips (agent, account,
+  folder, computer) and the Route row, and press Start. Several lines start
+  several sessions, one per line; a paste with code stays one task. Start ▾
+  can save it as an idea, schedule it, save the setup or file it as a
+  ticket. Saved setups ▾ brings back every setup saved in 0.24, and New and
+  Incoming keep every 0.24 option. An amber line says when the chosen route
+  sends work out by itself.
+- **The top box (Dispatch).** One box in the middle of the upper bar
+  (Ctrl+P, Ctrl+Space, / or Alt+P; ⌘K or ⌘P on macOS) tells your agents, or
+  finds a session, command, setting or route. Type a stream of thoughts:
+  each piece goes to the right session, a new session, an idea or a
+  schedule, waits 5 seconds with Undo, and the trail says where it went. A
+  piece MindFlock is unsure of is held with its two best places.
+  Ctrl+Shift+Space opens the docked Dispatch panel with the whole history.
+- **The Router window is now the top box.** Its work is done there: `@name` in
+  front sends to a running session, and Wrong one? picks another. Every
+  place you type a task offers the same four destinations: Send to a
+  session, Start a new session, Save as an idea and Schedule it….
+- **Incoming is a view of its own** (Alt+I) for work that arrives or starts
+  by itself: Arrived (tickets, pull requests, issues, epics) and Scheduled
+  (Alt+S). The Schedule window moved into Scheduled, where each row shows its
+  next run, its last result and about how much of a 5-hour window a run
+  costs. A failed scheduled run is a red row on top and a Needs you card.
+- **Skip a scheduled run when usage is over.** "Skip when usage is over" in a
+  scheduled row's Run now ▾ skips a run whose account is past the limit
+  (80% unless you set it) instead of starting it to fail.
+- **Ideas are a section of Your list** (Alt+T), under your own to-dos. An
+  idea waits until you start it, unless you turn on "Start ideas by
+  themselves when usage is low". Each idea has its own route and Start ▾.
+
+### Routes, Running by itself and the Canvas
+
+- **Routes is a page** (Alt+R) with Saved, Running by itself and Canvas.
+  Saved edits a route as a list of rows; each route shows what starts it,
+  what uses it and what it usually costs.
+- **One route picker everywhere.** Your starred routes, in your order;
+  digits 0–9 pick while it is open. Picking a route starts it at once, with
+  Undo for 10 seconds. "Picked routes wait for Run" is in Settings ›
+  Experimental if you want the old two steps.
+- **One route line in three sizes:** dots in rows and on the phone, a strip
+  on each tile, and the full line on the Route tab. Switch a running
+  session's route from its tile in two clicks.
+- **Commit, Push, Open a PR and Merge when green are built-in routes.** They
+  replace "Goes as far as"; saved 0.x choices are read as routes and do
+  what they did.
+- **Running by itself** lists everything that works or starts without you:
+  sessions on a route, agents working with no route, schedules and sources
+  that start by themselves, and helpers still running. Each row has one
+  Stop, and Stop all ends them all with one confirm. A row on another
+  computer names it.
+- **A failed stop says Run it again** on its card, in route messages and on
+  the phone. Please fix it, Skip this stop and Stop here… are beside it. A
+  stop whose result can't be read asks you instead of counting as failed,
+  and a finished stop is never run again by mistake.
+- **Routes keep their 0.24 powers,** and a 0.24 route file imports into 1.0
+  and runs.
+- **The Canvas** keeps what it did in the 1.0 look: solid stop dots, neutral
+  frames and a bird over the current stop. Birds on the Canvas, the flock
+  in the background, stays off until you turn it on.
+- **Teams act as one.** A lead's workers show as chips by state. The Team tab
+  lists each worker's state, report and files. Pause team, Message the
+  team…, and closing a lead asks once: the lead only, or the lead and its
+  workers, with one Undo.
+
+### Settings is a page
+
+- **A full page with 20 sections in 5 groups** (You, Agents, Work, Computers
+  & people, MindFlock), every one visible; there is no basic mode. Each card
+  shows at most six rows, the rest under More options.
+- **Search lands on the exact row,** even rows whose control lives on another
+  screen.
+- **Changed from default** lists what you changed, with Reset and Undo. Chips
+  say where a value lives (This computer, This browser, All computers, a
+  project, Set by environment), and each row's ⋯ has Copy key.
+- **One page per project** for its own rules.
+- **New sections and cards:** Accounts & limits; Notifications (8 groups,
+  with a switch per channel); Agents and Agent teams; Health (connections,
+  tools, logs, and This computer's memory rows); Keyboard (the shortcut
+  editor; the ? sheet only reads); Appearance › Sidebar, Tile head and
+  Optional items (every Customize… lands there); Voice, Your computers, Your phone and
+  People as cards; New work and Routes & checks as screens of their own.
+  Memory thresholds and "sleep sooner" now have rows under Health › This
+  computer, and terminal font size is one synced setting for every
+  terminal.
+- **Settings › Experimental** holds the advanced and unfinished things, each
+  off until you turn it on. On the first 1.0 start, what this computer
+  already used is turned on for you.
+- **Settings › Extensions** has a card per extension, and ⋯ More lists the
+  enabled ones. Ctrl+Shift+D opens Database. A new database connection
+  starts read-only, and the Explorer opens as a pane.
+- **The code tree (Map) is off on a new install** and lives in Settings ›
+  Experimental › Code tree. It is no longer built for every session at start
+  (`MINDFLOCK_CODE_MAP_WARM=1` brings that back).
+
+### Reports
+
+- **Reports is one page** with five tabs: Projects (checks on main, failing
+  PRs, last merge, merged this week, sent back, median time to commit),
+  Work (with a project filter), Sent back, Usage (with usage history and
+  scheduled-run costs) and Couldn't do. Each tab exports CSV. Without GitHub
+  the checks column says "Connect GitHub to see checks".
+
+### Your computers: moving sessions, memory and CPU
+
+- **Move to › another computer** from a session's ⋯, its tile or a drag onto
+  a computer in the sidebar. The move happens at the session's next pause
+  ("To mac-mini at its next pause · Cancel"), with no dialog and no toast.
+  The server keeps the waiting move, so a closed window or a restart loses
+  nothing. Bring back returns it. Never move this one pins a session to this
+  computer, through rename, sleep and restart.
+- **The conversation comes along.** A moved Claude Code or Codex session
+  continues the same conversation on the other computer, and stays the same
+  session to everything that points at it.
+- **When this computer runs short,** MindFlock eases it in steps: automatic
+  starts wait, idle sessions sleep, a session moves (only to computers you
+  opted in that have room; it asks first by default), and as a last step
+  working sessions finish their turn and wait. A person typing is never
+  held. Low memory starts this on every OS, and a busy CPU uses the same
+  steps, acting only on MindFlock's own load.
+- **Coming back.** Once this computer has been fine for 15 minutes, moved
+  sessions come back, or (the default) their rows offer Bring back.
+- **This computer** shows in the bottom bar only when it runs short ("Memory
+  tight" or "CPU busy", then "Eased · 1 moved"). Its popover says what
+  MindFlock did and why each session stays. One quiet notice per episode,
+  never a toast per event.
+- **Starts go where there is room.** Automatic starts, a route's sessions and
+  ticket starts with no room here start on a computer that may take them.
+  When memory is short, New offers a computer with room; one click still
+  starts it here.
+- **Add a computer: one code, one question.** The code is good for 10
+  minutes; `mindflock join CODE` takes it alone and ends with what came
+  along. Then one question asks whether the new computer may take sessions
+  when this one runs short (Not now is the default).
+- **Heavy-job gate for agents' test runs and builds.** When a Claude Code
+  agent runs `pytest`, `tsc`, `vitest`, `npm ci`, `npm test` or
+  `npm run build`, the command waits its turn in `mindflock slot --pool
+  heavy`, the same queue the commit hooks use, and until memory reads OK.
+  An agent's `pytest -n` is capped at a quarter of the CPUs, from 1 to 4
+  (`general.agent_memory.test_workers`). A `timeout` without a kill-after
+  gets `-k 30`. The agent is told what changed, and your own permission
+  rules still apply to the rewritten command. Turn it off with
+  `general.agent_memory.heavy_gate = false` or `MINDFLOCK_HEAVY_GATE=0`.
+  Another CLI can opt in with `tool_hook_events = {PreToolUse =
+  "pre-gate"}` if its PreToolUse hook accepts a rewritten command. See
+  docs/session-engine.md, "Heavy-job gate".
+
+### Accounts and limits
+
+- **Account pools.** Each agent's accounts on a computer form an ordered
+  pool. Settings › Accounts & limits shows a card per pool: the accounts in
+  order (drag to reorder), each with its 5-hour and weekly room and reset,
+  the pool's rules, and where the plan went. Spending holds model downshift
+  and Keep usage windows warm.
+- **A session at its limit continues on the next account,** same
+  conversation, when the pool is set to switch. Ask me and Wait for the
+  reset are the other choices. A pool you had before 1.0 waits by default;
+  nobody gets switching they did not choose.
+- **New work starts where there is room.** New sessions start on the next
+  account once the current one reaches 90% of its 5-hour window, New's
+  account chip picks the next account with room, and holds at a limit
+  survive a restart. Ideas and scheduled runs read the same numbers.
+- **Add an account in three steps** (Name, Sign in, Place in order). It says
+  who signed in, refuses a second login of the same account, and leaves
+  nothing behind if you stop half way. You can also sign in an account on
+  another of your computers from this one; only the terminal crosses.
+  Background helpers never sign you out, and a sign-in window's text is
+  never saved.
+- **See which account is in use.** The usage item shows each pool and
+  flashes on a switch, and a banner above the sessions says when every
+  account is at its limit and when they reset.
+
+### The phone page and the iPhone app
+
+- **The phone page leads with what needs you.** Home shows While you were
+  away, the Needs you block, Your list · 9, then Working and Quiet. Go
+  through Needs you one card at a time, with the same cards and words as
+  the desktop. A session page shows the full route line, a + box and
+  Notices. Dispatch has a bar at the bottom of Home and a full screen. Home
+  can pick several sessions at once, and Move to works from the phone.
 - **The phone keeps everything its 0.24 page did** (and so does the iPhone
-  app, which shows the same page). Home shows **Your list · 9** under the
-  Needs you block, and the list opens on the phone. A session opens on its
-  **Terminal**; the conversation set as text is the second tab, **Reader**,
-  and Home's ⋯ › *Open sessions on the Reader* makes it the first. The
-  shell tab is called **Shell**, as on the desktop. The ⋯ sheets say **Edit
-  keys…**, **Reader text**, and put Classic layout under **Experimental**.
-  **Push now asks once** before it pushes, as Merge does. Dispatch has a
-  **paperclip**: a photo or file goes into Shared files and the agent gets
-  its path. In the iPhone app, a session you follow has **Stop following on
-  the Lock Screen** in its ⋯.
+  app, which shows the same page). The list opens on the phone. A session
+  opens on its **Terminal**; the conversation as text is the second tab,
+  **Reader**, and Home's ⋯ › *Open sessions on the Reader* makes it the
+  first. The shell tab is called **Shell**, as on the desktop. The ⋯ sheets
+  say **Edit keys…**, **Reader text**, and put Classic layout under
+  **Experimental**. **Push now asks once** before it pushes, as Merge does.
+  Dispatch has a **paperclip**: a photo or file goes into Shared files and
+  the agent gets its path. In the iPhone app, a session you follow has
+  **Stop following on the Lock Screen** in its ⋯.
+- **Each phone pairs on its own.** Scan the code on Settings › Your phone;
+  each phone gets its own sign-in, which you can sign out from the computer.
+  A phone may be answer-only.
+- **The iPhone app (not on the App Store yet).** It shows your computer's
+  phone page in a native shell and adds a code scanner, several computers in
+  one app, a Face ID lock, an honest "Can't reach" screen that says why,
+  Dispatch text held until the computer answers, widgets, a Live Activity
+  for a followed session, sharing to Dispatch from any app, Siri,
+  `mindflock://` links and a demo flock. It needs Tailscale on the computer
+  and the phone. Notifications you answer from the Lock Screen go through a
+  push relay that is not running yet; until it is, the app pairs and works
+  but gets no notifications. Settings › Your phone and Notifications have
+  its rows (`notifications.app_push`, on by default, and
+  `notifications.app_push_relay`, empty).
+
+### The CLI
+
+- **Read, wait for and answer a session from a terminal.** `mindflock logs
+  NAME`, `mindflock diff NAME [--stat]`, `mindflock wait NAME... [--for …]`
+  (exit 124 on timeout) and `mindflock answer NAME yes|no [--note]
+  [--pick] [--far]` use the same card and rules as the app, and print what
+  really happened.
+- **`mindflock new --from FILE`** starts one session per line;
+  `mindflock msg NAME... -- TEXT` sends to several sessions; `--state`
+  works on every verb that reads. `mindflock status` prints the one Needs
+  you count.
+- **`mindflock settings get|set|list|reset`** reaches every setting. Secrets
+  are never printed.
+- **`mindflock init`** asks the same first-run questions as the app and ends
+  on a started session.
+- **`mindflock resume`** starts a session that is offline or held offline,
+  and a relaunch keeps the conversation and the task when the agent CLI
+  can't start.
+- **The CLI says "computer"** in help and output; command names and the
+  output layout are unchanged, so `mindflock devices` still works.
+
+### First run
+
+- **One card, four questions:** Who does the work?, How much should it ask
+  you?, Which project? (recent repos, or clone from a URL) and What should
+  it do first?, ending in a working session. `mindflock init` asks the same
+  four. No theme step. On a computer without the engine, the desktop app
+  installs it underneath while you choose.
+- **Nothing opens by itself.** The tours that opened on their own are gone;
+  one welcome card in the corner offers Show me around.
+- **Finish setting up · N** in the sidebar and Settings lists what is left:
+  GitHub, your tracker, your phone.
+
+### Updating from 0.24
+
+- **What moved.** On the first 1.0 start after 0.x, one sheet lists where
+  things went. Help reopens it.
+- **Old addresses and keys still work.** Every 0.x link and every 0.24
+  shortcut goes to its new place, and settings, notification rules, routes,
+  accounts, ideas and schedules read the same.
+- **An update changes no behaviour by itself.** It keeps the sidebar's bars,
+  old card links and a pane left on Map; it never turns on account
+  switching; and the ready-to-check notification stays off as it was (it is
+  on for a new install).
 
 ### Fixed
 
@@ -29,12 +369,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connection was refused, so it said "reconnecting…" forever).
 - **The phone's ⋯ › Classic layout now switches at once.** It saved the
   choice, but the page stayed as it was until the next reload.
-
 - **A setting you just saved can't go back to its old value.** A save that
   landed while another part of MindFlock was reading the settings file could
   be ignored until the next save or restart.
 - **Reading a session's text no longer waits for its status.** On a busy
-  machine that could take up to 8 seconds; it now takes 1 at most.
+  computer that could take up to 8 seconds; it now takes 1 at most.
 - **Claude no longer stops on "Trust this repository?" in a new repo.** Newer
   Claude Code asks this about the repo a session's folder belongs to, with
   "No, exit" selected, and the session looked idle. Starting a session in a
@@ -42,22 +381,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   session starts, MindFlock answers Yes. The repo stays trusted after the
   session closes, also when you run `claude` there yourself.
 - **WSL: the drive repair now works on a drive that has gone completely
-  dead.** On one machine a `/mnt/c` mount answered an I/O error to every
+  dead.** On one computer a `/mnt/c` mount answered an I/O error to every
   request, a look at `/mnt/c` itself included, and no Claude Code session
   started for 17 hours. The repair script checked that `/mnt/c` was a
   directory before it unmounted; on a dead mount that check fails, so it
   stopped with "/mnt/c is not a directory" and never remounted. It now
   unmounts first and checks after. It also takes off a second dead mount of
-  the same drive left under the first. **On a WSL machine, run `mindflock
-  wsl-drive install` once in a real terminal on that computer to get the
-  new script (version 2); it asks for your password once.**
+  the same drive left under the first. **On WSL, run `mindflock wsl-drive
+  install` once in a real terminal on that computer to get the new script
+  (version 2); it asks for your password once.**
 - **WSL: a missing or old drive repair is said loudly.** Before, it was one
   `!` line in `mindflock doctor`. Now it is a To-do in the app until it is
   done, it is printed at the end of an install and of `mindflock update`,
   and `mindflock doctor` and `mindflock wsl-drive status` say "NOT READY"
   with the installed and the bundled version. Each one gives the command
   and says it needs your password once, in a real terminal. Nothing changes
-  on a machine that is not WSL.
+  on a computer without WSL.
 - **`mindflock wsl-drive install` without a terminal says where to run it.**
   Before, it failed with "sudo: a terminal is required to read the
   password". Now, when there is no terminal to type the password in and
@@ -67,7 +406,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a job that waited past `--timeout`, or past 10 minutes of low memory, ran
   anyway. On 2026-12-21 four post-commit code-graph re-indexes that had
   queued together each gave up at the same 30-minute mark, and all four
-  started at once on a machine that was already out of memory. Now
+  started at once on a computer that was already out of memory. Now
   `--on-timeout` decides what happens. `skip` prints one line and exits 0;
   it is the default for the `gitnexus` pool, so a skipped re-index never
   fails a commit. `fail` prints one line and exits 75; it is the default
@@ -89,21 +428,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each port a local MindFlock server process listens on, starting with the
   server from this install. `--port` and `MINDFLOCK_PORT` still win, and
   `MINDFLOCK_DISCOVER_SCAN=0` turns the search off.
-
-### Added
-
-- **Heavy-job gate for agents' test runs and builds.** When a Claude Code
-  agent runs `pytest`, `tsc`, `vitest`, `npm ci`, `npm test` or
-  `npm run build`, the command now waits its turn in `mindflock slot --pool
-  heavy`, the same queue the commit hooks use. It also waits until memory
-  reads OK. An agent's `pytest -n` is capped at a quarter of the CPUs, from
-  1 to 4 (`general.agent_memory.test_workers` changes this). A `timeout`
-  without a kill-after gets `-k 30`. The agent is told what changed, and
-  your own permission rules still apply to the rewritten command. Turn it
-  off with `general.agent_memory.heavy_gate = false` or
-  `MINDFLOCK_HEAVY_GATE=0`. Another CLI can opt in with
-  `tool_hook_events = {PreToolUse = "pre-gate"}` if its PreToolUse hook
-  accepts a rewritten command. See docs/session-engine.md, "Heavy-job gate".
+- **Sessions.** One message to several sessions reaches each of them. A
+  session name with a colon works. A prompt typed into the agent's terminal
+  marks the row Working at the Enter. Push and Open PR ask before leaving
+  work behind, and always finish.
+- **Memory.** On macOS one burst of swap-in no longer reads as low memory. A
+  worker whose agent has started no longer says it waits for memory.
+- **Windows and the phone.** A window you just opened stays on screen in
+  Auto, however many sessions need you. The phone's Home never lists a
+  session that needs you as Quiet, and a card link opens the phone page at
+  that card.
 
 ## [0.24.0] - 2026-12-21
 

@@ -15,10 +15,14 @@ const src = (p: string) => {
 };
 
 describe("a dialog never opens under the narrow sidebar drawer", () => {
-  it("every Modal announces itself when it opens", () => {
+  it("every dialog announces itself when it opens", () => {
+    // ui/Dialog (and ui/Sheet, which shares the hook) owns the name; the
+    // old Modal shell re-exports it and fires it too.
+    const dlg = src("components/ui/Dialog.tsx");
+    expect(dlg).toContain('export const MODAL_OPEN_EVENT = "mf:modal-open";');
+    // In the mount effect, before anything else (even a keepFocus dialog).
+    expect(dlg).toMatch(/if \(!el \|\| typeof document === "undefined"\) return;\s*if \(typeof window !== "undefined"\) window\.dispatchEvent\(new CustomEvent\(MODAL_OPEN_EVENT\)\);\s*\/\/ Opened by itself[^\n]*\n\s*if \(keepFocus\) return;/);
     const modal = src("components/Modal.tsx");
-    expect(modal).toContain('export const MODAL_OPEN_EVENT = "mf:modal-open";');
-    // In the mount effect, beside the Escape stack push.
     expect(modal).toMatch(/const pop = pushModal\(token\);\s*window\.dispatchEvent\(new CustomEvent\(MODAL_OPEN_EVENT\)\);/);
   });
 
@@ -103,7 +107,9 @@ describe("the install window", () => {
 
   it("stays open on success with a Sign in button, instead of closing itself", () => {
     const win = src("components/dialogs/InstallTerminal.tsx");
-    expect(win).toContain('id="install-signin"');
+    // The next step is the window's verb (ui/Dialog), once the run exited 0.
+    expect(win).toContain('{ id: "install-signin", label: "Sign in to " + agentName(agent), onRun: () => onSignIn(agent) }');
+    expect(win).toContain("exit !== 0\n      ? undefined");
     expect(win).not.toContain("toast(installedMessage(planned))");
     // The checklist keeps step ①'s body (and so this window) mounted while it is up.
     expect(src("components/setup/SetupChecklist.tsx")).toContain("keepBody={installOpen}");

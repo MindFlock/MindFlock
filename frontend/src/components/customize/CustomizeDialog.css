@@ -1,36 +1,16 @@
-/* The Prompts dialog's frame, and the Customize pages (Sidebar · Tile head)
+/* The Prompts dialog's height, and the Customize pages (Sidebar · Tile head)
  * as Settings › Appearance › Layout draws them inside its cards
- * (settings/screens/Layout.tsx `.lay-editor`). The frame mirrors
- * #intake-panel (the same family as Verify): the shared `.ws-head` and
- * `.ik-subtitle` kit, and only the inner list scrolls. Imported right after
+ * (settings/screens/Layout.tsx `.lay-editor`). The Prompts card is ui/Dialog's
+ * L at a fixed height, so only the inner list scrolls. Imported right after
  * Outbox.css, so it can shape the panels inside it. */
 
 #prompts-dialog-panel {
-  width: 760px;
-  max-width: 94vw;
-  max-height: 86vh;
   height: min(620px, 86vh);
-  padding: 18px 22px 20px;
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-sizing: border-box;
 }
-
-#prompts-dialog-panel .ws-head {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-#prompts-dialog-panel .ws-head h2 {
-  margin: 0;
-  font-size: var(--dlg-title-size, 16px);
+@media (max-width: 600px) {
+  #prompts-dialog-panel {
+    height: 100%;
+  }
 }
 
 /* The Prompts dialog's first line (its target). */
@@ -203,7 +183,7 @@
 }
 
 .cz-switch input:focus-visible + .cz-track {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

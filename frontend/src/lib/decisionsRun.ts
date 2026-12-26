@@ -22,6 +22,7 @@ import { confirmVerified, dismissVerify, fixInSession } from "./verifyActions";
 import { openBehaviors } from "./behaviorsFocus";
 import { errorPop } from "./errorPop";
 import { errMsg } from "./format";
+import { answerToastId } from "./answerToast";
 import { toast } from "./toast";
 import { windowName } from "./windowName";
 import { queryClient, refreshInstances } from "../state/queries";
@@ -340,7 +341,7 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
           const seen = op.verdict === "looks_good" && op.far !== undefined ? { far: op.far, words: op.words } : undefined;
           let r: { shipping?: string | null; detail?: string; already?: boolean } | null;
           try {
-            r = (await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : undefined, seen)) as typeof r;
+            r = (await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : undefined, seen, answerToastId(title || card.key))) as typeof r;
           } catch (e) {
             // How far it goes changed since the card was drawn: nothing was
             // sent; the list is read again so the button says the new words

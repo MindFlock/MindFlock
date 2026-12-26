@@ -82,40 +82,7 @@
   --dlg-screen-size: var(--fs-lg);
 }
 
-/* THE DIALOG FRAME's title row (DialogHead, Modal.tsx): title · ? · counts ·
-   spacer · primary action · Close, in that order in every dialog. Settings,
-   Intake, New, To-do and the Shared files drawer draw it; a sentence about
-   the dialog lives in its "?", never in this row, so nothing in it is ever
-   cut off. */
-.dlg-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  min-height: 30px;
-}
-
-.dlg-head > h2 {
-  flex: none;
-  margin: 0;
-  font-size: var(--dlg-title-size, 18px);
-  font-weight: var(--fw-semibold);
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.dlg-head > .dlg-head-sp {
-  flex: 1 1 auto;
-  min-width: var(--sp-4);
-}
-
-.dlg-head > button,
-.dlg-head > .btn-primary {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* The views under the title (DialogTabs): Intake's tabs, shared. */
+/* The views under the title (ui/DialogTabs): Your list's tabs. */
 .dlg-tabs {
   flex: none;
   display: flex;
@@ -157,7 +124,7 @@
 }
 
 .dlg-tab:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 

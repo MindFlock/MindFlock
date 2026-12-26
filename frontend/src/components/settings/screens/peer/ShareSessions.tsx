@@ -1,9 +1,9 @@
 /** Settings → People → a link card → **Share a session…** (docs/peer-link.md
- * "Shared sessions — CONTRACT"): put one of this device's sessions on the
+ * "Shared sessions — CONTRACT"): put one of this computer's sessions on the
  * other person's rail, as a row they open and type into.
  *
  * The dialog picks ONE root session (the guest-link picker's rule — not
- * another device's or a peer's row, not a sub-session) and how:
+ * another computer's or a peer's row, not a sub-session) and how:
  *  - Gated to its folder: a sandboxed copy of its folder and branch (the
  *    link's one shared folder) — they type into an agent confined to it;
  *  - Full join: the session as it is — they type into my agent, on my
@@ -33,7 +33,7 @@ import { toast } from "../../../../lib/toast";
 import type { Instance } from "../../../../api/types";
 import { queryClient, useInstances } from "../../../../state/queries";
 import { displayName, useUi } from "../../../../state/store";
-import { Modal } from "../../../Modal";
+import { Dialog } from "../../../ui/Dialog";
 import { errText } from "./useAct";
 
 const EMPTY: SessionsView = { mine: [], theirs: [], connected: false };
@@ -108,126 +108,121 @@ export function ShareSessionsDialog(props: {
   };
 
   return (
-    <Modal id="peer-sessions-share" role="dialog" aria-modal="true" portal onClose={onClose}>
-      <form
-        id="peer-sessions-share-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void share();
-        }}
-      >
-        <h2>Share a session with {link.peer_name}</h2>
+    <Dialog
+      size="M"
+      id="peer-sessions-share"
+      panelId="peer-sessions-share-form"
+      title={"Share a session with " + link.peer_name}
+      purpose={"It shows on " + link.peer_name + "’s rail under your name; they open it and type into it."}
+      onCancel={onClose}
+      cancelId="peer-sessions-cancel"
+      cancelLabel="Done"
+      dirty={!!title || understood}
+      verb={{
+        id: "peer-sessions-share-btn",
+        label: busy === "share" ? "Sharing…" : "Share",
+        onRun: () => void share(),
+        disabled: !ok,
+        busy: busy === "share",
+        title: !title ? "Pick a session" : mode === "full" && !understood ? "Tick “I understand” first" : undefined,
+      }}
+    >
+      {sessions.length === 0 ? (
+        <span className="set-hint">Start a session first — you share sessions that exist.</span>
+      ) : (
+        <ul className="peer-guest-pick" aria-label="Sessions">
+          {sessions.map((s) => (
+            <li key={s.title}>
+              <label>
+                <input
+                  type="radio"
+                  name="peer-share-session"
+                  checked={title === s.title}
+                  onChange={() => setTitle(s.title)}
+                  data-session={s.title}
+                />{" "}
+                {displayName(s.title)}
+                {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
+                {shared.has(s.title) ? <span className="set-hint"> · shared</span> : null}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <fieldset className="peer-share-modes">
+        <legend className="set-hint">How</legend>
+        {MODE_CHOICES.map((c) => {
+          const off = c.mode === "gated" && !sandbox;
+          return (
+            <label key={c.mode} className={off ? "muted" : undefined}>
+              <input
+                type="radio"
+                name="peer-share-mode"
+                value={c.mode}
+                checked={mode === c.mode}
+                disabled={off}
+                onChange={() => setMode(c.mode)}
+              />{" "}
+              {c.label}
+              <span className="set-hint peer-share-mode-hint">
+                {off ? "Needs Linux or macOS (the sandbox)." : c.hint}
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      {mode === "gated" && link.shared && (
         <p className="set-hint">
-          It shows on {link.peer_name}’s rail under your name; they open it and type into it. Withdraw it here
-          whenever you like.
+          This link already has a shared folder: a link carries one gated session, so withdraw it first — or
+          share this one in full.
         </p>
-        {sessions.length === 0 ? (
-          <span className="set-hint">Start a session first — you share sessions that exist.</span>
-        ) : (
-          <ul className="peer-guest-pick" aria-label="Sessions">
-            {sessions.map((s) => (
-              <li key={s.title}>
-                <label>
-                  <input
-                    type="radio"
-                    name="peer-share-session"
-                    checked={title === s.title}
-                    onChange={() => setTitle(s.title)}
-                    data-session={s.title}
-                  />{" "}
-                  {displayName(s.title)}
-                  {s.branch && s.branch !== s.title ? <span className="set-hint"> · {s.branch}</span> : null}
-                  {shared.has(s.title) ? <span className="set-hint"> · shared</span> : null}
-                </label>
+      )}
+      {mode === "full" && (
+        <>
+          <div className="peer-danger peer-guest-warn" id="peer-sessions-warn" role="alert">
+            <strong>This lets {link.peer_name} act on your computer.</strong> In that session they type at your
+            agent as you: they can read and change the files in its worktree, run commands, and spend your
+            agent’s credits — exactly what a guest link gives. Only share a session with someone you would hand
+            your keyboard to, and withdraw it when you’re done.
+          </div>
+          <label className="check peer-guest-ack">
+            <input
+              type="checkbox"
+              id="peer-sessions-ack"
+              checked={understood}
+              onChange={(e) => setUnderstood(e.target.checked)}
+            />{" "}
+            I understand this lets {link.peer_name} act on my machine
+          </label>
+        </>
+      )}
+      {err && (
+        <p className="error" role="alert">
+          {err}
+        </p>
+      )}
+      {view.mine.length > 0 && (
+        <>
+          <h3 className="peer-share-sub">Shared with {link.peer_name}</h3>
+          <ul className="peer-guest-links" id="peer-sessions-mine">
+            {view.mine.map((m) => (
+              <li key={m.title} className="peer-row">
+                <span className="peer-grow">{mineLine(m)}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm btn-broken"
+                  disabled={!!busy}
+                  data-withdraw={m.title}
+                  onClick={() => void withdraw(m.title)}
+                >
+                  {busy === "withdraw:" + m.title ? "Withdrawing…" : "Withdraw"}
+                </button>
               </li>
             ))}
           </ul>
-        )}
-        <fieldset className="peer-share-modes">
-          <legend className="set-hint">How</legend>
-          {MODE_CHOICES.map((c) => {
-            const off = c.mode === "gated" && !sandbox;
-            return (
-              <label key={c.mode} className={off ? "muted" : undefined}>
-                <input
-                  type="radio"
-                  name="peer-share-mode"
-                  value={c.mode}
-                  checked={mode === c.mode}
-                  disabled={off}
-                  onChange={() => setMode(c.mode)}
-                />{" "}
-                {c.label}
-                <span className="set-hint peer-share-mode-hint">
-                  {off ? "Needs Linux or macOS (the sandbox)." : c.hint}
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-        {mode === "gated" && link.shared && (
-          <p className="set-hint">
-            This link already has a shared folder: a link carries one gated session, so withdraw it first — or
-            share this one in full.
-          </p>
-        )}
-        {mode === "full" && (
-          <>
-            <div className="peer-danger peer-guest-warn" id="peer-sessions-warn" role="alert">
-              <strong>This lets {link.peer_name} act on your computer.</strong> In that session they type at your
-              agent as you: they can read and change the files in its worktree, run commands, and spend your
-              agent’s credits — exactly what a guest link gives. Only share a session with someone you would hand
-              your keyboard to, and withdraw it when you’re done.
-            </div>
-            <label className="peer-guest-ack">
-              <input
-                type="checkbox"
-                id="peer-sessions-ack"
-                checked={understood}
-                onChange={(e) => setUnderstood(e.target.checked)}
-              />{" "}
-              I understand this lets {link.peer_name} act on my machine
-            </label>
-          </>
-        )}
-        {err && <p className="error">{err}</p>}
-        <div className="modal-actions">
-          <button className="btn btn-secondary" type="button" id="peer-sessions-cancel" onClick={onClose}>
-            Close
-          </button>
-          <button
-            type="submit"
-            className="btn-primary"
-            id="peer-sessions-share-btn"
-            disabled={!ok}
-            title={!title ? "Pick a session" : mode === "full" && !understood ? "Tick “I understand” first" : undefined}
-          >
-            {busy === "share" ? "Sharing…" : "Share"}
-          </button>
-        </div>
-        {view.mine.length > 0 && (
-          <>
-            <h3 className="peer-share-sub">Shared with {link.peer_name}</h3>
-            <ul className="peer-guest-links" id="peer-sessions-mine">
-              {view.mine.map((m) => (
-                <li key={m.title} className="peer-row">
-                  <span className="peer-grow">{mineLine(m)}</span>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm btn-broken"
-                    disabled={!!busy}
-                    data-withdraw={m.title}
-                    onClick={() => void withdraw(m.title)}
-                  >
-                    {busy === "withdraw:" + m.title ? "Withdrawing…" : "Withdraw"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </form>
-    </Modal>
+        </>
+      )}
+    </Dialog>
   );
 }
 

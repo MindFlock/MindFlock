@@ -28,7 +28,7 @@ import { useTodoBadge } from "./useTodoBadge";
 import { extensionEnabled, hostVersion, subscribeHost } from "../../extensions/host";
 import { TODO_EXT_ID } from "../../lib/todoExt";
 import { TodoRow } from "./TodoRow";
-import { type DialogTab } from "../Modal";
+import { type DialogTab } from "../ui/DialogTabs";
 import { BlockingDetail } from "./BlockingDetail";
 import { TodoListEmbed, type TodoListControls } from "./TodoListEmbed";
 import { CheckCardDetail, ReadyToCheckList, type ReviewCard } from "./review";

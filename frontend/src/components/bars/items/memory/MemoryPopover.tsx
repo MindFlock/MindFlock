@@ -29,6 +29,7 @@ import { Button } from "../../../ui/Button";
 import { Popover } from "../../../ui/Popover";
 import type { MenuItem } from "../../../ui/Menu";
 import { OtherComputersSection } from "../../../usage/OtherDevices";
+import { MemoryDetails } from "../../../usage/OverallMemory";
 import { placementApi, uncheckedAsk, type MoveProposal } from "../../../../lib/placement";
 import { deriveSessionState } from "../../../../lib/sessionState";
 import { isRemote } from "../../../../lib/playbooks";
@@ -292,7 +293,24 @@ export function ThisComputerBody({
       {short ? <Steps steps={view.steps} /> : null}
       {short ? <Biggest rows={view.biggest} sleepIdle={view.sleepIdle.length > 0} h={h} /> : null}
       {short ? null : <OtherComputersSection rows={view.others} onOpen={onOpen} />}
+      <DetailsFold />
     </div>
+  );
+}
+
+/** Details (SPEC §12.2(b) U5): the last-hour graph, Outside MindFlock and
+ * MindFlock itself, calm or short. Closed by default; what it reads loads
+ * only while it is open. */
+export function DetailsFold({ defaultOpen = false }: { defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details className="mf-comp-sec mf-comp-details" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="mf-comp-sec-head mf-comp-details-head">
+        <Icon name="chev-r" size={12} />
+        <span>Details</span>
+      </summary>
+      {open ? <MemoryDetails /> : null}
+    </details>
   );
 }
 

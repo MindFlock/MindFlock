@@ -16,11 +16,14 @@
  * one line says what to do; messages work, so you can compare it over them.
  * Watching is read-only: what you type goes to them as a message, and the
  * conversation sits right above the send box (People's MessageThread), so a
- * reply shows where you are looking. */
+ * reply shows where you are looking.
+ *
+ * The frame is ui/Dialog's (L): the head names whose session it is, the ×
+ * closes it, and the tabs sit at the top of the body. */
 
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
-import { Modal } from "./Modal";
+import { Dialog } from "./ui/Dialog";
 import { useUi } from "../state/store";
 import { usePeerLinks } from "../state/queries";
 import { ansiLines, runCss } from "../lib/ansiSpans";
@@ -79,70 +82,69 @@ function Viewer({ linkId, onClose }: { linkId: string; onClose(): void }) {
   };
 
   return (
-    <Modal id="peer-session-dialog" onClose={onClose}>
-      <div className="psv-card" role="dialog" aria-label={name + "'s shared session"}>
-        <div className="psv-head">
-          <span className="psv-title">{name}’s shared session</span>
-          <span className={"psv-state" + (link?.connected ? " on" : "")}>
-            {link?.connected ? "connected" : "offline"}
-          </span>
-          <div className="psv-tabs" role="tablist">
-            {(["session", "files", "changes"] as Tab[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={!gated && tab === t}
-                disabled={gated}
-                title={gated ? viewerGateText(name) : undefined}
-                className={"psv-tab" + (!gated && tab === t ? " active" : "")}
-                onClick={() => setTab(t)}
-              >
-                {t === "session" ? "Session" : t === "files" ? "Files" : "Changes"}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="psv-close" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
+    <Dialog
+      size="L"
+      id="peer-session-dialog"
+      title={name + "’s shared session"}
+      purpose="Watch their screen, files and changes. What you type goes to them as a message."
+      onCancel={onClose}
+      dirty={!!draft.trim()}
+    >
+      <div className="psv-tabbar">
+        <div className="psv-tabs" role="tablist">
+          {(["session", "files", "changes"] as Tab[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={!gated && tab === t}
+              disabled={gated}
+              title={gated ? viewerGateText(name) : undefined}
+              className={"psv-tab" + (!gated && tab === t ? " active" : "")}
+              onClick={() => setTab(t)}
+            >
+              {t === "session" ? "Session" : t === "files" ? "Files" : "Changes"}
+            </button>
+          ))}
         </div>
-        <div className="psv-body">
-          {gated ? (
-            <p className="psv-msg psv-gate">
-              {viewerGateText(name)}{" "}
-              <button type="button" className="linklike" onClick={() => openSettings(PEER_SCREEN)}>
-                Open People
-              </button>
-            </p>
-          ) : (
-            <>
-              {tab === "session" && <SessionTab base={base} name={name} />}
-              {tab === "files" && <FilesTab base={base} />}
-              {tab === "changes" && <ChangesTab base={base} />}
-            </>
-          )}
-        </div>
-        <div className="psv-thread" aria-label={"Messages with " + name}>
-          <MessageThread linkId={linkId} peerName={name} connected={!!link?.connected} refresh={sent} />
-        </div>
-        <form
-          className="psv-say"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          <input
-            placeholder={"Message " + name + " (their agent sees it too)"}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <button className="btn btn-primary btn-sm" type="submit" disabled={!draft.trim() || sending}>
-            {sending ? "Sending…" : "Send"}
-          </button>
-        </form>
+        <span className={"psv-state" + (link?.connected ? " on" : "")}>{link?.connected ? "connected" : "offline"}</span>
       </div>
-    </Modal>
+      <div className="psv-body">
+        {gated ? (
+          <p className="psv-msg psv-gate">
+            {viewerGateText(name)}{" "}
+            <button type="button" className="linklike" onClick={() => openSettings(PEER_SCREEN)}>
+              Open People
+            </button>
+          </p>
+        ) : (
+          <>
+            {tab === "session" && <SessionTab base={base} name={name} />}
+            {tab === "files" && <FilesTab base={base} />}
+            {tab === "changes" && <ChangesTab base={base} />}
+          </>
+        )}
+      </div>
+      <div className="psv-thread" aria-label={"Messages with " + name}>
+        <MessageThread linkId={linkId} peerName={name} connected={!!link?.connected} refresh={sent} />
+      </div>
+      <form
+        className="psv-say"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <input
+          placeholder={"Message " + name + " (their agent sees it too)"}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button className="btn btn-primary btn-sm" type="submit" disabled={!draft.trim() || sending}>
+          {sending ? "Sending…" : "Send"}
+        </button>
+      </form>
+    </Dialog>
   );
 }
 
@@ -248,7 +250,9 @@ function FilesTab({ base }: { base: string }) {
   return (
     <div className="psv-files">
       <div className="psv-filelist">
-        <input placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className="psv-filter">
+          <input placeholder="Filter files" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </div>
         <ul>
           {shown.slice(0, 2000).map((f) => (
             <li key={f}>

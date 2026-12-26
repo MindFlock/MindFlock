@@ -57,21 +57,22 @@
 .fl-check-row:focus-visible,
 .fl-strip-line:focus-visible,
 .sky-perch-name:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
-/* A link-styled button in the flights' surfaces: the accent as text holds
-   4.5:1 only as --fl-ink-accent (FlywayCanvas.css). */
+/* A link-styled button in the flights' surfaces ("Incoming work ›"): the
+   text colour, its underline saying it is a link. Not the accent: SPEC §4.3
+   keeps the accent to four places (T-120). */
 .sky button.linklike,
 .fl-session button.linklike,
 button.linklike.fl-open-sky {
-  color: var(--fl-ink-accent, var(--accent));
+  color: var(--text);
 }
 
 .sky button.linklike:focus-visible,
 .fl-session button.linklike:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -153,7 +154,7 @@ details.fl-group-landed > summary {
 }
 
 .fl-strip-body:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -537,7 +538,7 @@ a.fl-waiting-ref:hover {
 }
 
 .fl-tick input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
 
