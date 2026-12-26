@@ -448,7 +448,8 @@ export function CoachTour({
   const pos = place(rect, box.W, box.H, cardH);
   const c = (part: string) => prefix + "-" + part;
   const layer = (
-    <div className={c("layer")} aria-live="polite">
+    // It walks over dialogs: it stays reachable above them (ui/inert.ts).
+    <div className={c("layer")} aria-live="polite" data-keep-reachable="">
       {rect && (
         <div
           className={c("ring")}

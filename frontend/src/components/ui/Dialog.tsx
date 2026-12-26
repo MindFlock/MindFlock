@@ -50,6 +50,7 @@ import { useEffect, useId, useRef, type HTMLAttributes, type KeyboardEvent, type
 import { createPortal } from "react-dom";
 import { Icon } from "../../icons";
 import { Button } from "./Button";
+import { holdInert } from "./inert";
 import "./dialog.css";
 
 export type DialogSize = "S" | "M" | "L";
@@ -216,6 +217,9 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
     if (keepFocus) return;
     const from = opener.current;
     openModals.push(el);
+    // The page under it is out of reach while it is open (ui/inert.ts): the
+    // whole layer (scrim and panel) is what stays.
+    const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);
     const first = initial?.current ?? el.querySelector<HTMLElement>(FIELD) ?? el;
     // A field the dialog already focused itself (and selected) keeps it.
     if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
@@ -229,6 +233,7 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
     document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("focusin", onFocusIn);
+      unhold();
       const at = openModals.lastIndexOf(el);
       if (at >= 0) openModals.splice(at, 1);
       const now = document.activeElement;
