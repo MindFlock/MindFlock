@@ -183,3 +183,21 @@ describe("the plan said elsewhere: voice and the row", async () => {
     expect(deriveSessionState(inst("p", { asking: { ...asking, dialog: bare } })).hint).toBe("The agent asks permission — answer it in its pane or from To-do");
   });
 });
+
+describe("the plan reaches the desktop's own read of the prompt", async () => {
+  const { normDialog } = await import("../lib/flockActions");
+
+  it("normDialog keeps the server's plan, checked against the prompt's answers", () => {
+    const raw = JSON.parse(JSON.stringify(dialog()));
+    const d = normDialog(raw);
+    expect(d.plan?.title).toBe("Per-key rate limiter");
+    expect(d.plan?.choices.map((c) => c.role)).toEqual(["auto", "auto", "manual", "keep"]);
+    expect(decisionCards({ instances: [inst("t")], dialogs: { t: d } })[0].kind).toBe("plan_prompt");
+    // A reading that names an answer the prompt does not have is dropped.
+    raw.plan.choices[0].key = "9";
+    expect(normDialog(raw).plan).toBeUndefined();
+    raw.plan.choices[0].key = "1";
+    raw.plan.choices[0].role = "yolo";
+    expect(normDialog(raw).plan).toBeUndefined();
+  });
+});

@@ -24,8 +24,13 @@ const { cardFace, CARD_WORDS, WORD_SETS } = await import("../lib/cardFace");
 const { PLAN_ROLE_WORDS } = await import("../lib/planPrompt");
 const { isTrustPrompt } = await import("../lib/promptTruth");
 
+const { normDialog } = await import("../lib/flockActions");
+
 const NOW = 1_797_000_000;
-const ALL = prompts as unknown as Record<string, Dialog>;
+// As the app reads them: every dialog the desktop gets goes through
+// normDialog (GET /dialog, the row's pushed copy).
+const RAW = prompts as Record<string, { plan?: unknown }>;
+const ALL: Record<string, Dialog> = Object.fromEntries(Object.entries(prompts as Record<string, unknown>).map(([k, v]) => [k, normDialog(v)]));
 const inst = (d: Dialog) =>
   ({
     title: "t",
@@ -78,6 +83,8 @@ describe("every recorded prompt's desktop card", () => {
       const d = ALL[name];
       const card = decisionCards({ instances: [inst(d)], dialogs: { t: d } })[0];
       expect(card, name).toBeTruthy();
+      // A prompt the server reads as a plan is a plan card here too.
+      if (RAW[name].plan) expect(card.kind, name).toBe("plan_prompt");
       for (const set of WORD_SETS) {
         const f = cardFace(card, set);
         const keyOf = (run: { do: string; key?: string }) =>
@@ -100,13 +107,15 @@ describe("every recorded prompt's desktop card", () => {
 // (components/AnswerStrip): the sheet's Yes/No pair and each option's short
 // label are held to the same promise.
 const { optionLabel, pairWords, yesNoPair } = await import("../components/AnswerStrip");
+// The prompts the server reads as plans (whatever the reader kept).
+const RAW_PLAN = new Set(Object.keys(ALL).filter((n) => RAW[n].plan).map((n) => ALL[n]));
 
 function stripAgrees(label: string, o: DialogOption, d: Dialog): boolean {
   const text = o.label.toLowerCase().replace(/’/g, "'");
   const role = ROLE_OF.get(label.replace(/…$/, "…").replace("Start fresh", "Start"));
   // A plan's buttons say how it starts, in the plan card's words, never a
   // permission's "Yes" or "Always".
-  if (d.plan || role || label === "Keep planning") return d.plan?.choices.find((c) => c.key === o.key)?.role === (role || (label === "Keep planning" ? "keep" : "?"));
+  if (d.plan || RAW_PLAN.has(d) || role || label === "Keep planning") return d.plan?.choices.find((c) => c.key === o.key)?.role === (role || (label === "Keep planning" ? "keep" : "?"));
   if (ONCE.has(label) || label === "Yes, once") return o.kind === "yes" && !isTrustPrompt(d.question, o) && !STANDING.some((h) => text.includes(h));
   if (label === "Yes") return o.kind === "yes";
   if (NO.has(label) || label === "No…" || label === "No, say why…") return o.kind === "no" && !QUITS.test(text);
