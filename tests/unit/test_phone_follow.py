@@ -53,12 +53,14 @@ class Rig:
         self.mono = Mono()
         self.live = set()  # the engine's titles
         self.renamed = {}  # old title -> new (core.rename's map)
+        self.published = True  # the server's first tick ran
         self.follows = self.new()
 
     def new(self):
         return PF.Follows(
             self.sender,
             rows=lambda: list(self.rows),
+            published=lambda: self.published,
             computer=lambda: "ethan-laptop",
             monotonic=self.mono,
             live=lambda: set(self.live),
@@ -142,8 +144,15 @@ def test_follow_refusals():
         status, body, _ = rig.follows.follow("p1", "api", True)
         assert (status, body["code"]) == want
         assert pp.get("p1").follows == {} and pp.get("p1").activities == {}
+    rig.script.requests.clear()
     rig.script.answers = [OSError("down")]
     assert rig.follows.follow("p1", "api", True)[:1] == (502,)
+    assert rig.sender.wait_idle()
+    # No answer: it may have started, so it is ended, never left alone.
+    start, end = rig.sent()
+    assert start[0]["event"] == "start" and end[0]["event"] == "end"
+    assert end[0]["activity_id"] == start[2]["aid"]
+    assert pp.get("p1").follows == {}
     rig.script.answers = [(429, b"{}", {"Retry-After": "30"})]
     status, body, retry = rig.follows.follow("p1", "api", True)
     assert (status, body["code"], retry) == (429, "rate_limited", 30)
@@ -193,6 +202,7 @@ def test_no_activity_stops_updating():
     rig = Rig()
     rig.follows.follow("p1", "api", True)
     rig.sent()
+    rig.sender.clock.advance(PF.START_GRACE)  # the phone had time to say
     rig.mono.t += 60
     rig.row("api", activity="idle")
     rig.script.answers = [(404, b'{"error":"no_activity"}')]

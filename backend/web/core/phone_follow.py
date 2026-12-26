@@ -90,6 +90,15 @@ NO_START = (
 RELAY = (502, "relay", "The push relay could not start the Live Activity.")
 BUSY = (503, "busy", "This computer could not read its phone list just now. Try again.")
 BUSY_RETRY = 5
+ELSEWHERE = (409, "elsewhere", push_sender.ELSEWHERE)
+#: An end is tried at most this many times; the waits between tries.
+END_TRIES = 3
+END_SPACING = (30.0, 120.0)
+#: How often the follows are looked at while anything is followed.
+FOLLOW_EVERY = 30.0
+#: A ``404 no_activity`` this soon after the start is the phone not having
+#: sent the activity's address yet: tried again, not the end of it.
+START_GRACE = 120.0
 
 
 def _cut(text: Any, limit: int) -> str:
@@ -182,6 +191,26 @@ def _rows() -> List[dict]:
     return [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
 
 
+def _published() -> bool:
+    from backend.web.core import decisions as _decisions
+
+    return _decisions.rows_published()
+
+
+def _started(f: Dict[str, str]) -> float:
+    """When a follow's activity started (wall clock; 0: not known)."""
+    try:
+        return float(f.get("at") or 0)
+    except ValueError:
+        return 0.0
+
+
+def _expired(f: Dict[str, str], wall: float) -> bool:
+    """The activity is over on the phone: Live Activities last
+    :data:`push_e2e.ACTIVITY_TTL` from their start."""
+    return wall - _started(f) >= push_e2e.ACTIVITY_TTL
+
+
 def _live() -> Optional[set]:
     """The titles the engine holds now, or None when no server runs here. A
     session there whose row is not published yet (a rename under way: the
@@ -220,9 +249,11 @@ def _computer() -> str:
 class Follows:
     """The follows of every phone. ``sender``: the push sender (its lanes,
     its switch, its relay calls). ``rows``: the live session rows.
-    ``live``: the titles the engine holds (None: not known). ``resolve``:
-    the session an old title names now. ``clock``: wall clock (``iat``);
-    ``monotonic``: the update spacing.
+    ``published``: whether those rows are known (core.decisions
+    ``rows_published``: the server's first tick ran); before that a missing
+    row says nothing. ``live``: the titles the engine holds (None: not
+    known). ``resolve``: the session an old title names now. ``clock``: wall
+    clock (``iat``); ``monotonic``: the update spacing.
 
     A follow survives a rename: core.rename's registry moves it
     (:func:`push_pairs.rename_session`), and a look that finds its title
@@ -234,6 +265,7 @@ class Follows:
         sender: Optional[push_sender.Sender] = None,
         *,
         rows: Callable[[], List[dict]] = _rows,
+        published: Callable[[], bool] = _published,
         computer: Callable[[], str] = _computer,
         monotonic: Callable[[], float] = time.monotonic,
         live: Callable[[], Optional[set]] = _live,
@@ -241,16 +273,28 @@ class Follows:
     ) -> None:
         self._sender = sender
         self._rows = rows
+        self._published = published
         self._live = live
         self._resolve = resolve
         self._computer = computer
         self._mono = monotonic
         self._lock = threading.Lock()
-        #: activity id -> when its last state went (monotonic).
+        #: activity id -> when its last call was tried (monotonic): updates
+        #: and ends are spaced by tries, not successes.
         self._sent_at: Dict[str, float] = {}
         #: activity ids with a call in flight or waiting on their lane.
         self._busy: set = set()
-        self._timer: Optional[threading.Timer] = None
+        #: activity ids whose start is not answered yet: nothing updates them.
+        self._starting: set = set()
+        #: whether any phone follows anything (None: not known yet).
+        self._any: Optional[bool] = None
+        #: titles a session.deleted event named, for the next look.
+        self._closed: set = set()
+        self._queued = False
+        self._last_look = 0.0
+        self._wake_at = float("inf")
+        self._timer: Optional[threading.Thread] = None
+        self._stop = threading.Event()
         self._unsub: Optional[Callable[[], None]] = None
 
     @property
@@ -276,18 +320,21 @@ class Follows:
             if rec is not None:
                 for aid, f in list(rec.follows.items()):
                     if f.get("session") in (title, str(session or "")):
-                        self._end(pid, rec.sender_token, aid, f.get("session"))
+                        self._end(pid, rec.sender_token, aid)
             return 200, {"ok": True}, None
         if title not in rows:
             return self._refusal(NOT_FOUND)
         if rec is None or not rec.push:
             return self._refusal(NO_PUSH)
         if not self.sender.is_on():
-            return self._refusal(PUSH_OFF)
+            return self._refusal(ELSEWHERE if self.sender.switch_now() else PUSH_OFF)
+        wall = self.sender.clock()
         for aid, f in rec.follows.items():
-            if f.get("session") == title:
-                return 200, {"ok": True, "activity_id": aid}, None
-        if len(rec.follows) >= MAX_FOLLOWS:
+            if f.get("session") == title and "end" not in f:
+                if not _expired(f, wall):
+                    return 200, {"ok": True, "activity_id": aid}, None
+                self._forget(pid, aid)  # over on the phone: its place is free
+        if sum(1 for f in rec.follows.values() if not _expired(f, wall)) >= MAX_FOLLOWS:
             return self._refusal(TOO_MANY)
         aid = push_e2e.new_activity_id()
         state = shown_state(title, rows[title])
@@ -295,52 +342,98 @@ class Follows:
         claimed = [False]
 
         def claim(r):
-            if r.push and r.sender_token == token and len(r.follows) < MAX_FOLLOWS:
-                r.follows[aid] = {"session": title, "shown": _digest(state)}
+            if not (r.push and r.sender_token == token):
+                return
+            for a in [a for a, f in r.follows.items() if _expired(f, wall)]:
+                r.follows.pop(a, None)
+                r.activities.pop(a, None)
+            if len(r.follows) < MAX_FOLLOWS:
+                r.follows[aid] = {
+                    "session": title,
+                    "shown": _digest(state),
+                    "at": str(int(wall)),
+                }
                 r.activities[aid] = 0
                 claimed[0] = True
 
+        with self._lock:
+            self._starting.add(aid)
         try:
-            push_pairs.update(pid, claim)
-        except OSError:
-            return self._try_later()
-        if not claimed[0]:
-            return self._refusal(TOO_MANY)
+            try:
+                push_pairs.update(pid, claim)
+            except OSError:
+                return self._try_later()
+            if not claimed[0]:
+                return self._refusal(TOO_MANY)
+            with self._lock:
+                self._any = True
+            return self._start(pid, token, aid, title, state)
+        finally:
+            with self._lock:
+                self._starting.discard(aid)
+
+    def _start(self, pid, token, aid, title, state):
+        """Send the start on the phone's lane and wait for its answer. A
+        start that never left (the lane stayed busy :data:`START_WAIT`) is
+        called off before it can go; one that left and got no answer may
+        have started an activity, so it is ended (spaced tries), never left
+        for nobody to update or end."""
         attrs = {
             "session": _cut(title, NAME_MAX),
             "computer": _cut(self._computer(), 40),
         }
         done: concurrent.futures.Future = concurrent.futures.Future()
+        gate = {"off": False, "left": False}
 
         def job():
+            with self._lock:
+                if gate["off"]:
+                    return
+                gate["left"] = True
+            with self._lock:
+                self._sent_at[aid] = self._mono()
             try:
                 done.set_result(self._send(pid, token, "start", aid, 0, state, attrs))
             except Exception as err:  # noqa: BLE001
                 done.set_exception(err)
 
         a = None
+        left = False
         if self.sender.submit(pid, job):
             try:
                 a = done.result(START_WAIT)
             except Exception:  # noqa: BLE001 - no answer in time
-                a = None
-        if a is not None and a.result is push_sender.Result.SENT:
+                with self._lock:
+                    gate["off"] = not gate["left"]
+                    left = gate["left"]
+                if left:  # on the wire: its own timeouts end it soon
+                    try:
+                        a = done.result(2 * push_sender.TIMEOUT_S + 1)
+                    except Exception:  # noqa: BLE001
+                        a = None
+        R = push_sender.Result
+        if a is not None and a.result is R.SENT:
             with self._lock:
-                self._sent_at[aid] = self._mono()
+                self._sent_at[aid] = self._mono()  # the first update waits
             return 200, {"ok": True, "activity_id": aid}, None
-        self._forget(pid, aid)
-        if a is None or a.result is push_sender.Result.FAILED:
+        if (a is None and left) or (
+            a is not None and a.result is R.FAILED and a.code == "network"
+        ):
+            self._end(pid, token, aid)  # it may have started: end it
             return self._refusal(RELAY)
-        if a.result is push_sender.Result.OFF:
+        self._forget(pid, aid)
+        if a is None or a.result is R.FAILED:
+            return self._refusal(RELAY)
+        if a.result is R.OFF:
             return self._refusal(PUSH_OFF)
-        if a.result is push_sender.Result.RATE_LIMITED:
+        if a.result is R.RATE_LIMITED:
             status, body, _ = self._refusal(RELAY)
             return 429, dict(body, code="rate_limited"), a.retry_after
         if a.code == "too_many_activities":
             return self._refusal(TOO_MANY)
         if a.code == "no_start_address":
             return self._refusal(NO_START)
-        if a.result is push_sender.Result.NO_PUSH:
+        if a.result is R.NO_PUSH:
             return self._refusal(NO_PUSH)
         return self._refusal(RELAY)
 
@@ -358,27 +451,52 @@ class Follows:
 
     def look(self) -> int:
         """Send what is due: an update where the shown state changed and the
-        last one went :data:`UPDATE_EVERY` ago, an end where the session
-        closed. Never blocks (the calls go on the phones' lanes). Returns
+        last try was :data:`UPDATE_EVERY` ago, an end where the session
+        closed, an end tried again (:data:`END_SPACING`). A follow over on
+        the phone (:data:`push_e2e.ACTIVITY_TTL` after its start) is
+        forgotten. Never blocks (the calls go on the phones' lanes). Returns
         how many calls were handed over. Costs a store read when nobody
         follows anything."""
         recs = {p: r for p, r in push_pairs.all().items() if r.push and r.follows}
+        with self._lock:
+            self._any = bool(recs)
         if not recs or not self.sender.is_on():
-            return 0
+            return 0  # a session deleted meanwhile stays noted for the next look
+        with self._lock:
+            closed, self._closed = self._closed, set()
         rows = {str(r.get("title") or ""): r for r in self._rows()}
+        complete = bool(rows) and self._published()
         now = self._mono()
+        wall = self.sender.clock()
+        with self._lock:
+            self._last_look = now
         n = 0
-        wait: Optional[float] = None
+        wake: List[float] = [FOLLOW_EVERY]  # while anything is followed
         live: List[Optional[set]] = []  # read once, when first needed
         for pid, rec in recs.items():
+            token = rec.sender_token
             for aid, f in list(rec.follows.items()):
                 title = f.get("session") or ""
                 with self._lock:
-                    if aid in self._busy:
+                    if aid in self._busy or aid in self._starting:
                         continue
+                    last = self._sent_at.get(aid)
+                if "end" in f:
+                    spacing = END_SPACING[min(int(f["end"]), len(END_SPACING)) - 1]
+                    if int(f["end"]) and last is not None and now - last < spacing:
+                        wake.append(spacing - (now - last))
+                        continue
+                    n += self._end_try(pid, token, aid, title)
+                    continue
+                if _expired(f, wall):
+                    self._forget(pid, aid)  # over on the phone: nothing to send
+                    continue
+                if title in closed:  # deleted: its row may linger a tick
+                    n += self._end(pid, token, aid)
+                    continue
                 if title not in rows:
-                    if not rows:
-                        continue  # no rows yet (just started): nothing is known
+                    if not complete:
+                        continue  # the rows are not all known yet: nothing is
                     new = self._resolve(title)
                     if new != title and new in rows:
                         self._moved(title, new)  # renamed: it follows the new
@@ -388,21 +506,17 @@ class Follows:
                             live.append(self._live())
                         if live[0] is not None and title in live[0]:
                             continue  # its row is not published yet
-                        n += self._end(pid, rec.sender_token, aid, title)
+                        n += self._end(pid, token, aid)
                         continue
                 state = shown_state(title, rows[title])
                 digest = _digest(state)
                 if digest == f.get("shown"):
                     continue
-                with self._lock:
-                    last = self._sent_at.get(aid)
                 if last is not None and now - last < UPDATE_EVERY:
-                    left = UPDATE_EVERY - (now - last)
-                    wait = left if wait is None else min(wait, left)
+                    wake.append(UPDATE_EVERY - (now - last))
                     continue
-                n += self._update(pid, rec.sender_token, aid, title, state, digest)
-        if wait is not None:
-            self._arm(wait)
+                n += self._update(pid, token, aid, title, state, digest)
+        self._arm(max(0.0, min(wake)))
         return n
 
     @staticmethod
@@ -419,8 +533,8 @@ class Follows:
         n = 0
         for pid, rec in push_pairs.all().items():
             for aid, f in list(rec.follows.items()):
-                if rec.push and f.get("session") == title:
-                    n += self._end(pid, rec.sender_token, aid, title)
+                if rec.push and f.get("session") == title and "end" not in f:
+                    n += self._end(pid, rec.sender_token, aid)
         return n
 
     def _next_seq(self, pid: str, token: str, aid: str) -> Optional[int]:
@@ -428,7 +542,8 @@ class Follows:
         got: List[int] = []
 
         def fn(r):
-            if r.push and r.sender_token == token and aid in r.follows:
+            f = r.follows.get(aid)
+            if r.push and r.sender_token == token and f and "end" not in f:
                 seq = r.activities.get(aid, 0) + 1
                 r.activities[aid] = seq
                 got.append(seq)
@@ -442,6 +557,8 @@ class Follows:
                 seq = self._next_seq(pid, token, aid)
                 if seq is None:
                     return
+                with self._lock:
+                    self._sent_at[aid] = self._mono()  # a try, whatever comes
                 a = self._send(pid, token, "update", aid, seq, state, None)
                 self._after(pid, token, aid, a, digest)
             finally:
@@ -450,36 +567,88 @@ class Follows:
 
         return self._hand(pid, aid, job)
 
-    def _end(self, pid, token, aid, title) -> int:
-        """End ``aid``: the follow is forgotten now (so nothing updates it
-        again) and its last ``seq`` claimed; the end goes on the phone's
-        lane, after any update already on it."""
-        rows = {str(r.get("title") or ""): r for r in self._rows()}
-        # Unfollowed: the last state as it is; closed: "Closed".
-        state = shown_state(title, rows.get(title))
-        got: List[int] = []
+    def _end(self, pid, token, aid) -> int:
+        """End ``aid``: from now on nothing updates it (``end`` on disk, with
+        its ``seq`` claimed), and its end is tried, at most
+        :data:`END_TRIES` times, spaced (it is the call that leaves a wrong
+        Lock Screen when lost). Returns 1 when its first try was handed
+        over."""
 
         def fn(r):
-            if aid in r.follows:
+            f = r.follows.get(aid)
+            if f is None or "end" in f:
+                return
+            if not (r.push and r.sender_token == token):
                 r.follows.pop(aid, None)
-                seq = r.activities.pop(aid, 0) + 1
-                if r.push and r.sender_token == token:
-                    got.append(seq)
+                r.activities.pop(aid, None)
+                return
+            f["end"] = "0"
+            r.activities[aid] = r.activities.get(aid, 0) + 1
 
         try:
             push_pairs.update(pid, fn)
         except OSError:
             return 0
-        with self._lock:
-            self._sent_at.pop(aid, None)
-        if not got:
+        rec = push_pairs.get(pid)
+        f = (rec.follows.get(aid) if rec is not None else None) or {}
+        if "end" not in f:
             return 0
-        seq = got[0]
-        return int(
-            self.sender.submit(
-                pid, lambda: self._send(pid, token, "end", aid, seq, state, None)
-            )
-        )
+        return self._end_try(pid, token, aid, f.get("session") or "")
+
+    def _end_try(self, pid, token, aid, title) -> int:
+        def job():
+            try:
+                cur = push_pairs.get(pid)
+                wall = self.sender.clock()
+                if cur is not None and push_sender._paused(cur, wall):
+                    self._arm(cur.quiet_until - wall)  # a 429's pause: no try spent
+                    return
+                tries: List[int] = []
+
+                def claim(r):
+                    f = r.follows.get(aid)
+                    if f is None or "end" not in f:
+                        return
+                    if int(f["end"]) >= END_TRIES or not (
+                        r.push and r.sender_token == token
+                    ):
+                        r.follows.pop(aid, None)  # given up
+                        r.activities.pop(aid, None)
+                        return
+                    f["end"] = str(int(f["end"]) + 1)
+                    tries.append(int(f["end"]))
+
+                try:
+                    rec = push_pairs.update(pid, claim)
+                except OSError as err:
+                    push_sender._log(
+                        "follow: phone %s end not saved (%s)", pid, type(err).__name__
+                    )
+                    return
+                if not tries or rec is None:
+                    return
+                with self._lock:
+                    self._sent_at[aid] = self._mono()
+                rows = {str(r.get("title") or ""): r for r in self._rows()}
+                # Unfollowed: the last state as it is; closed: "Closed".
+                state = shown_state(title, rows.get(title))
+                seq = rec.activities.get(aid, 1)
+                a = self._send(pid, token, "end", aid, seq, state, None)
+                R = push_sender.Result
+                if tries[0] >= END_TRIES or a.result not in (
+                    R.FAILED,
+                    R.RATE_LIMITED,
+                    R.TIMEOUT,
+                    R.BUSY,
+                ):
+                    self._forget(pid, aid)  # ended, or never to be
+                else:
+                    self._arm(END_SPACING[min(tries[0], len(END_SPACING)) - 1])
+            finally:
+                with self._lock:
+                    self._busy.discard(aid)
+
+        return self._hand(pid, aid, job)
 
     def _hand(self, pid: str, aid: str, job: Callable[[], None]) -> int:
         with self._lock:
@@ -501,8 +670,6 @@ class Follows:
     def _after(self, pid, token, aid, a: push_sender.Answer, digest: str) -> None:
         R = push_sender.Result
         if a.result is R.SENT:
-            with self._lock:
-                self._sent_at[aid] = self._mono()
 
             def fn(r):
                 if r.sender_token == token and aid in r.follows:
@@ -514,8 +681,17 @@ class Follows:
                 push_sender._log(
                     "follow: phone %s state not saved (%s)", pid, type(err).__name__
                 )
-        elif a.result in (R.NO_ACTIVITY, R.NO_LIVE_ACTIVITY, R.INVALID):
-            self._forget(pid, aid)  # stop updating this Live Activity
+        elif a.result in (R.NO_ACTIVITY, R.NO_LIVE_ACTIVITY):
+            rec = push_pairs.get(pid)
+            f = (rec.follows.get(aid) if rec is not None else None) or {}
+            if self.sender.clock() - _started(f) < START_GRACE:
+                self._arm(UPDATE_EVERY)  # the phone has not sent its address yet
+            else:
+                self._forget(pid, aid)  # stop updating this Live Activity
+        elif a.result is R.INVALID:
+            self._forget(pid, aid)
+        else:
+            self._arm(UPDATE_EVERY)  # no answer: the next try, spaced
 
     def _forget(self, pid: str, aid: str) -> None:
         def fn(r):
@@ -533,34 +709,77 @@ class Follows:
 
     def _arm(self, seconds: float) -> None:
         with self._lock:
-            if self._timer is not None:
+            self._wake_at = min(self._wake_at, self._mono() + seconds)
+
+    def poke(self) -> None:
+        """Look again soon, on a lane of its own (one look waiting at most)."""
+        with self._lock:
+            if self._queued:
                 return
-            t = threading.Timer(max(0.05, seconds), self._fire)
-            t.daemon = True
+            self._queued = True
+        if not self.sender.submit("~follow", self._run):
+            with self._lock:
+                self._queued = False
+
+    def _run(self) -> None:
+        with self._lock:
+            self._queued = False
+        self.look()
+
+    def start(self, every: float = 1.0) -> None:
+        """The follows' own timer: a look when one was asked for (an update
+        or an end to try again) and every :data:`FOLLOW_EVERY` while
+        anything is followed (a change whose event came before its row was
+        published). Each wake between is a comparison in memory.
+        Idempotent."""
+        with self._lock:
+            if self._timer is not None and self._timer.is_alive():
+                return
+            self._stop.clear()
+            t = threading.Thread(
+                target=self._loop, args=(every,), name="push-follows", daemon=True
+            )
             self._timer = t
         t.start()
 
-    def _fire(self) -> None:
+    def _loop(self, every: float) -> None:
+        while not self._stop.wait(every):
+            try:
+                now = self._mono()
+                with self._lock:
+                    due = now >= self._wake_at or (
+                        self._any is not False and now - self._last_look >= FOLLOW_EVERY
+                    )
+                    if due:
+                        self._wake_at = float("inf")
+                        self._last_look = now
+                if due:
+                    self.poke()
+            except Exception:  # noqa: BLE001 - the timer never dies
+                pass
+
+    def stop(self) -> None:
+        self._stop.set()
         with self._lock:
-            self._timer = None
-        try:
-            self.look()
-        except Exception:  # noqa: BLE001 - a timer never raises
-            pass
+            t, self._timer = self._timer, None
+        if t is not None:
+            t.join(2.0)
 
     def on_event(self, envelope: dict) -> None:
         """A bus event: a session closed ends its follows; any change to a
-        session looks again (on a lane, never on the emitting thread)."""
+        session looks again. Tiny: no store read, no file, no lock but this
+        object's own (never held across a call); the look runs on a lane of
+        its own. Nothing while nobody follows anything."""
         try:
             event = str(envelope.get("event") or "")
             if not event.startswith("session."):
                 return
-            if not any(r.follows for r in push_pairs.all().values()):
-                return
-            if event == "session.deleted":
-                self.session_closed(str(envelope.get("session") or ""))
-                return
-            self.sender.submit("~follow", self.look)
+            with self._lock:
+                if self._any is False:
+                    return
+                if event == "session.deleted":
+                    self._closed.add(str(envelope.get("session") or ""))
+            self.poke()
         except Exception:  # noqa: BLE001 - a subscriber never breaks an emit
             pass
 
@@ -575,11 +794,8 @@ class Follows:
     def unwatch(self) -> None:
         with self._lock:
             unsub, self._unsub = self._unsub, None
-            t, self._timer = self._timer, None
         if callable(unsub):
             unsub()
-        if t is not None:
-            t.cancel()
 
 
 _FOLLOWS: List[Optional[Follows]] = [None]
