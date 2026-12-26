@@ -12,22 +12,30 @@ relay sent one.
 The off switch (CONTRACT.md §6) is ``is_on``: a callable read at the moment of
 each call, before anything touches the network. When it says off,
 ``ComputerClient`` returns ``Result.OFF`` and makes no request at all, not even
-an unregister, and keeps nothing to send later.
+an unregister. The one thing it keeps is a proving clear that is due: kept,
+not sent, until the switch is on (§6.3).
 
 Proving a registration (CONTRACT.md §4.1): the relay deletes a registration
 a day after it started unless Apple accepts a notification for it. The
-register answer says whether it is ``proven``; the phone passes that on to
-the computer after every register answered ``200`` (``PhoneClient.tell`` →
-``ComputerClient.phone_registered``), and again at its next contact if the
-computer could not be reached. The computer keeps ``unproven`` on disk until
-a ``/v1/send`` is answered ``202`` and sends a ``clear`` to prove it: at once
-when told, again ``PROVE_RETRY`` after a try that failed, and once a day, on
-a timer (``tick``), after a ``404 not_registered`` or ``410``. A ``410`` also
-holds every other push to that phone until the phone's word or a ``202``.
+computer keeps "needs proving" (``unproven``) on disk from the moment of
+pairing and of switching on, and after a ``404 not_registered`` or ``410``,
+until a ``/v1/send`` is answered ``202``; nothing else clears it. While it
+is set, ``tick`` sends a ``clear``: at once after pairing, switching on, or
+the phone's word ``proven: false``; ``PROVE_RETRY`` after a try that failed;
+``DAILY_TRY`` (23 hours) after one answered 404 or 410. Every ``/v1/send``
+counts as a try. The tries stop ``STOP_AFTER`` (30 days) after the last
+``202`` or word, and start again at the phone's next word. The phone's word
+(``PhoneClient.tell`` → ``ComputerClient.phone_registered``) ends a hold
+after a ``410``; ``proven: true`` changes nothing else.
 
-The phone's unregister (CONTRACT.md §4.2, §6): owed until ``200``. Switching
-the relay on again cancels one owed for switching it off; removing the
-computer is final, and its unregister is never cancelled.
+The switch is a state (§6): the computer reports its current value at every
+contact with a phone, and the phone acts on any difference from what it last
+acted on (``PhoneClient.heard_switch``). The phone's unregister (§4.2): owed
+until ``200``. Switching on again cancels one owed for switching off;
+removing the computer is final, and its unregister is never cancelled.
+
+A phone that pairs again with the same computer (CONTRACT.md §2.9) replaces
+its old pairing there: ``replace_pairing``.
 """
 
 from __future__ import annotations
@@ -48,14 +56,23 @@ Post = Callable[
 #: Lifetimes the computer puts inside each message (the phone enforces them).
 NOTIFY_TTL = 86400
 ACTIVITY_TTL = 8 * 3600
-#: After a 404 not_registered or 410, the computer tries one proving clear
-#: per this many seconds, on a timer (CONTRACT.md §4.1). Equal to the relay's
-#: life of an unproven registration, so every registration made since the
-#: last try is still there at the next.
-GONE_RETRY = 86400
+#: After a /v1/send answered 404 not_registered or 410, the next proving
+#: clear is due this many seconds later, and so on about once a day
+#: (CONTRACT.md §4.1). It goes at or up to ``TRY_LATE`` after it is due, so
+#: two tries are at most 23 h 5 min apart: less than the relay's day for an
+#: unproven registration (86 400 s) by 55 minutes, and every registration
+#: made after one try is still there at the next, purge or no purge.
+DAILY_TRY = 23 * 3600
+#: How late a due try may go: T-153 checks at least once a minute, or sets a
+#: timer for the due time; a sleeping computer is the exception (§4.1).
+TRY_LATE = 300
 #: A proving clear that got no answer, or 502, 503, 408 or 429, is tried
 #: again after this many seconds (or ``Retry-After``, if longer).
 PROVE_RETRY = 600
+#: Proving tries stop this many seconds after the last 202 or word from the
+#: phone, and start again at its next word: a phone that is gone for good
+#: is not sent a clear every day for ever.
+STOP_AFTER = 30 * 86400
 
 
 class Result(Enum):
@@ -175,21 +192,25 @@ class ComputerClient:
     #: The last 410 holds this phone's pushes: nothing but the proving clear
     #: goes until the phone's word or a ``/v1/send`` answered 202.
     gone: bool = False
-    #: The relay may hold, or soon hold, a registration for this pairing that
-    #: no notification has proven, which it deletes a day after it started:
-    #: set by the phone's word ``proven: false`` and by a 404 not_registered
-    #: or 410; cleared only by a ``/v1/send`` answered 202.
-    unproven: bool = False
+    #: "Needs proving": the relay may hold, or soon hold, a registration for
+    #: this pairing that no notification has proven, which it deletes a day
+    #: after it started. True from the moment of pairing (a new client) and
+    #: of switching on, set again by the word ``proven: false`` and by a 404
+    #: not_registered or 410; cleared only by a ``/v1/send`` answered 202.
+    unproven: bool = True
     #: When the next proving clear is due: ``retry_in`` seconds after
-    #: ``tried_at`` (wall clock); None while none is pending. A clock that
-    #: steps back before ``tried_at`` makes it due at once rather than late.
+    #: ``tried_at`` (wall clock); None: due at once. A clock that steps back
+    #: before ``tried_at`` makes it due at once rather than late.
     tried_at: Optional[float] = None
     retry_in: float = 0.0
+    #: The last 202 or word from the phone, or the pairing or switching on:
+    #: tries stop ``STOP_AFTER`` after it. None: set at the first ``tick``.
+    heard_at: Optional[float] = None
     clock: Callable[[], float] = time.time
 
-    # ``gone``, ``unproven``, ``tried_at`` and ``retry_in`` are storage: T-153
-    # keeps them with the pairing on disk, so a restart neither forgets a
-    # proof that is owed nor restarts a day.
+    # ``gone``, ``unproven``, ``tried_at``, ``retry_in`` and ``heard_at`` are
+    # storage: T-153 keeps them with the pairing on disk, so a restart
+    # neither forgets a proof that is owed nor restarts a day.
 
     def held(self) -> bool:
         """True while this phone's pushes are held after a 410."""
@@ -199,10 +220,20 @@ class ComputerClient:
         """True when a proving clear should go now (``tick``)."""
         if not self.unproven:
             return False
-        if self.tried_at is None:  # owed but never scheduled: go now
-            return True
         now = self.clock()
+        if self.heard_at is None:
+            self.heard_at = now
+        if now - self.heard_at >= STOP_AFTER:  # quiet for 30 days: stop
+            return False
+        if self.tried_at is None:  # needs proving, never tried: go now
+            return True
         return not (self.tried_at <= now < self.tried_at + self.retry_in)
+
+    def switched_on(self) -> None:
+        """T-153 calls this when the person turns the relay switch on (and a
+        new pairing starts the same way): needs proving, due at once, since
+        the relay may have deleted or never had this phone's registration."""
+        self.unproven, self.tried_at, self.heard_at = True, None, self.clock()
 
     def _schedule(self, seconds: float) -> None:
         self.tried_at, self.retry_in = self.clock(), seconds
@@ -214,17 +245,17 @@ class ComputerClient:
         r = result.result
         if r is Result.SENT:
             self.gone = self.unproven = False
-            self.tried_at = None
+            self.tried_at, self.heard_at = None, self.clock()
         elif r in (Result.GONE, Result.NOT_REGISTERED):
             # The relay holds no registration: the phone's next one is new and
             # unproven, and the phone's word about it may be lost, so a clear
-            # is tried a day from now, and every day after (GONE_RETRY).
+            # is tried about a day from now, and so on (DAILY_TRY).
             self.unproven = True
             self.gone = self.gone or r is Result.GONE
-            self._schedule(GONE_RETRY)
+            self._schedule(DAILY_TRY)
         elif self.unproven:
             if r is Result.INVALID:  # a bug in this code: not retried soon
-                self._schedule(GONE_RETRY)
+                self._schedule(DAILY_TRY)
             else:  # 502, 503, 408, 429, other: the proof is still owed
                 self._schedule(max(PROVE_RETRY, result.retry_after or 0))
 
@@ -264,22 +295,23 @@ class ComputerClient:
         register for this pairing was answered 200, and whether that answer
         said ``proven`` (CONTRACT.md §4.1).
 
-        Ends any hold after a 410. When not proven, sends one ``clear`` now,
-        so that the registration is proven before the relay deletes it a day
-        after it started; ``unproven`` stays on disk until a ``/v1/send`` is
-        answered 202, and ``tick`` tries again after a failure."""
-        self.gone = False
+        Ends any hold after a 410 and restarts the 30 days. ``proven: true``
+        does nothing more: the word may be older than a 410 the computer has
+        seen since, so it never clears "needs proving" or moves its timer.
+        ``proven: false`` sets "needs proving" and sends one ``clear`` now."""
+        self.gone, self.heard_at = False, self.clock()
         if proven:
-            self.unproven, self.tried_at = False, None
             return None
         self.unproven = True
         return await self._prove(now)
 
     async def tick(self, *, now: Optional[float] = None) -> Optional[Answer]:
         """T-153 calls this for each pairing at least once a minute (or on a
-        timer set for the due time). Sends the proving clear when one is due:
-        ``GONE_RETRY`` after a 404 not_registered or 410, then every day;
-        ``PROVE_RETRY`` (or ``Retry-After``) after a try that failed."""
+        timer set for the due time): a due clear goes at or just after its
+        time, at most ``TRY_LATE`` late. Due: at once after pairing,
+        switching on or ``proven: false``; ``DAILY_TRY`` after a 404
+        not_registered or 410; ``PROVE_RETRY`` (or ``Retry-After``) after a
+        try that failed; never ``STOP_AFTER`` after the last 202 or word."""
         if not self.due():
             return None
         return await self._prove(now)
@@ -368,6 +400,24 @@ def new_activity_id() -> str:
     return os.urandom(16).hex()
 
 
+async def replace_pairing(
+    pairings: Dict[bytes, ComputerClient], phone_id: bytes, new: ComputerClient
+) -> Optional[Answer]:
+    """The computer's side of a new pairing (CONTRACT.md §2.9): one pairing
+    per phone id. A new pairing with an id the computer already holds
+    replaces the old one: the old pairing's unregister is sent once with its
+    own sender token (nothing when the switch is off: the relay deletes a
+    registration nobody uses 30 days after its last use), then its keys are
+    forgotten and its daily clears end with it. T-151 also revokes the old
+    pairing's phone credential. Returns the old unregister's answer, or None
+    when there was no old pairing."""
+    old = pairings.get(phone_id)
+    pairings[phone_id] = new
+    if old is None:
+        return None
+    return await old.unregister()
+
+
 @dataclass
 class PhoneClient:
     """The phone's side, for tests and as the reference for the Swift app.
@@ -390,7 +440,8 @@ class PhoneClient:
     #: Set when the phone starts to unregister this pairing; cleared by 200,
     #: and by switching the relay on again unless the computer was removed.
     unregister_owed: bool = False
-    #: The computer said its relay switch is off (CONTRACT.md §6).
+    #: The switch state the phone last acted on (CONTRACT.md §6): True after
+    #: it heard "off" and unregistered, False after "on".
     off: bool = False
     #: The person removed this computer: final, its unregister is never
     #: cancelled and the pairing never registers again.
@@ -444,8 +495,25 @@ class PhoneClient:
             await self.register(device_token, env, la_start_token)
         await self.contact_computer()
 
+    async def heard_switch(
+        self,
+        on: bool,
+        device_token: str,
+        env: str = "production",
+        la_start_token: Optional[str] = None,
+    ) -> int:
+        """Every answer of the computer's API to this phone carries the
+        computer's switch as it is now (CONTRACT.md §6); the phone acts on any
+        difference from what it last acted on, and on nothing else. Returns
+        the status of the call it made, or 0 for none."""
+        if on == (not self.off):
+            return 0
+        if on:
+            return await self.relay_on(device_token, env, la_start_token)
+        return await self.relay_off()
+
     async def relay_off(self) -> int:
-        """The computer said its relay switch is off (CONTRACT.md §6.4)."""
+        """The computer's switch is off (CONTRACT.md §6.4)."""
         self.off = True
         return await self.unregister()
 
@@ -455,9 +523,9 @@ class PhoneClient:
         env: str = "production",
         la_start_token: Optional[str] = None,
     ) -> int:
-        """The computer said its relay switch is on again: this cancels an
-        unregister still owed for switching it off, then registers. Never
-        for a removed computer (returns 0)."""
+        """The computer's switch is on again: this cancels an unregister still
+        owed for switching it off, then registers. Never for a removed
+        computer (returns 0)."""
         if self.removed:
             return 0
         self.off, self.unregister_owed = False, False

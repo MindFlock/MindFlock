@@ -32,9 +32,11 @@ Each sentence is held to the code by a test; the table is in
    relay is not part of pairing.
 2. **The phone registers** its Apple push address with the relay, using the sender
    token. The relay keeps the address and a hash of the token. The phone tells the
-   computer whether the relay said the registration is proven; if not, the computer
-   sends a background note, because the relay deletes a registration a day after it
-   started unless Apple accepts a notification for it.
+   computer whether the relay said the registration is proven. From pairing until
+   Apple accepts a notification, the computer sends a background note to prove it
+   (at once when told it is not proven, then about once a day), because the relay
+   deletes a registration a day after it started unless Apple accepts a
+   notification for it.
 3. **A card opens** on the computer. The computer seals the card (session, headline,
    buttons) with the lock key, pads it to one of four sizes, and sends the relay the
    sealed note and the card's kind.
@@ -53,8 +55,8 @@ shows the newest.
 OD-69 asks for the relay on by default, with a plain off switch on the computer.
 **Not built yet:** the switch is T-153's and the phone's side T-157's, and the
 paragraph above leaves it out until both ship. Off will mean the computer sends the
-relay nothing at all, keeps nothing to send later, and the phone asks the relay to
-delete its push addresses; notifications then come only while the app is open.
+relay nothing at all, keeps nothing to send later but that background note, and the
+phone asks the relay to delete its push addresses; notifications then come only while the app is open.
 [relay/CONTRACT.md](../relay/CONTRACT.md) §6 defines exactly what the switch must do.
 
 ## Running your own

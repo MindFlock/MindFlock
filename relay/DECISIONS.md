@@ -11,7 +11,8 @@ D13, D15, D17, D26 and D31–D34 came from the independent read of that hardenin
 D33 and D36 came from the lead's review of the hardening
 (`tests/unit/relay/test_lead_review.py`). D44–D50 and the changes to D20, D33, D37,
 D39 and D40 came from the independent read of that review's fixes
-(`tests/unit/relay/test_hardening_read.py`).
+(`tests/unit/relay/test_hardening_read.py`). D51 and the changes to D44–D47 came
+from the fourth read (`tests/unit/relay/test_fourth_read.py`).
 
 ## Who can read a push
 
@@ -769,7 +770,9 @@ its tests fail on 80f862182 (the `forget` case of
 `test_h1_the_operators_purge_and_forget_vacuum_before_they_return`, where ten single
 forgets happen to leave no copy; its `purge` case fails there).
 
-**D44. A deleted row leaves the database file within a minute: a VACUUM.** Before
+**D44. A deleted row leaves the database file within a minute: a VACUUM**
+(amended by the fourth read: VACUUMs spaced by their duration, `dirty` at every
+start, a VACUUM at a normal stop; see the end of this file). Before
 (the read, reproduced): with `secure_delete = ON` and the rollback journal, deleting
 half of 2 000 mixed rows (push addresses of 32, 64 or 100 bytes, start and Live
 Activity addresses) left deleted push addresses, start and Live Activity addresses or
@@ -827,7 +830,9 @@ the paragraph lists); `auto_vacuum` (it moves free pages, not the unused space i
 pages).
 
 **D45. The register answer says whether the registration is proven, and the
-computer proves it on a timer.** Before (the read, reproduced): the computer sent
+computer proves it on a timer** (amended by the fourth read: "needs proving" from
+pairing and switching on, never cleared by the word, a try every 23 hours, a stop
+after 30 quiet days; see the end of this file). Before (the read, reproduced): the computer sent
 its proving `clear` only when the phone's word was "fresh" (a new address) or its own
 last push had been answered `404` or `410`. So a registration made again with the
 same address after switching the relay off and on, or after another computer's `410`
@@ -856,7 +861,9 @@ Rejected: halving the try to 12 hours (the lead settled one a day, and the timer
 makes a day enough); "fresh" kept beside `proven` (only the relay knows whether a
 registration is proven; the phone's guess was what failed).
 
-**D46. Every pair answer means one thing** (CONTRACT.md §2.7's table). Before (the
+**D46. Every pair answer means one thing** (CONTRACT.md §2.7's table; amended by
+the fourth read: a refused pairing is `403 pair_refused`, and "no push" beside a key
+is told to the computer). Before (the
 read): an answer carrying only `push_contract` after the computer saw another version
 read as a forged pairing on the phone; if only the phone saw a mismatch, nothing told
 the computer to drop the key it made; a pairing by typed code read as "version 2,
@@ -871,7 +878,8 @@ a pairing without notifications instead of a refused one (as D36 already accepte
 for removing `push_contract`); they still get no key.
 
 **D47. Switching the relay on again cancels an owed unregister; removing a computer
-is final.** Before (the read): CONTRACT.md §4.2 said a phone owing an unregister does
+is final** (amended by the fourth read: the switch is a state reported at every
+contact). Before (the read): CONTRACT.md §4.2 said a phone owing an unregister does
 not register that pairing again, §6 said each phone registers again when the switch
 goes on, and `PhoneClient.register` succeeded with an unregister owed, so the next
 launch's owed unregister deleted the live registration. Now `relay_on` cancels an
@@ -925,3 +933,94 @@ tests are joined by `test_h1_*` (thousands of mixed rows, half deleted);
 `test_r1_the_contract_…`, which only matched text, is gone (the r1, h2 and h3 tests
 hold the behaviour), and `test_r6` now checks the Caddyfile's blocks, not one line of
 text (it still does not run Caddy).
+
+## From the fourth read
+
+The read of d82abe449 (no blocker, five majors, three minors). Every finding was
+reproduced in a test before it was fixed: `tests/unit/relay/test_fourth_read.py`
+(f1 … f5, the minors). The lead settled the rules (no feature added; the simplest
+rule two people cannot read two ways).
+
+**D44, amended. VACUUM spacing, a restart, a stop.** Before (the read, probed):
+`dirty` lived only in memory, so a restart before the tick (or a crash mid-VACUUM)
+left deleted data in `relay.db` for good, 3 of 3 runs; `gone_start_token` never set
+it; and one address sending a new Live Activity token every minute caused 1 379
+VACUUMs in 1 380 minutes, which at the largest size would hold requests 2–4 s each
+minute. Now:
+- `Store.dirty` starts `True` for a file database, so the first tick after every
+  start VACUUMs; `gone_start_token` marks it like every other removal
+  (`test_f5_*`).
+- The relay's own VACUUMs are spaced: the next starts no sooner than
+  `max(60 s, 20 × the last one's duration)` after the last one started, and never
+  waits more than an hour for the spacing (`app.VACUUM_GAP_FACTOR`, `_MIN`,
+  `_MAX`). So VACUUM holds requests at most a twentieth of the time, whoever triggers it.
+  The operator's `purge`, `forget` and `vacuum` are not spaced.
+- **How long a deleted address can remain in the file:** until the first VACUUM
+  that starts after the deletion and finishes: with nothing else holding the file,
+  at most the spacing plus one VACUUM's time. At a realistic size (5 000
+  registrations, 17–20 ms each) the spacing is 60 s, so still about a minute; at
+  50 000 (0.15–0.18 s) also 60 s; at the most allowed registrations (1.9–3.8 s)
+  up to 76 s; an hour only if one VACUUM took 3 minutes or more, which no measured
+  size comes near.
+- A normal stop (the server's shutdown) runs an owed VACUUM when the last one took
+  at most `STOP_VACUUM_MAX` (5 s, half of Docker's 10 s from its stop signal to its
+  kill). A VACUUM killed midway leaves the file as it was (the read: intact in 3 of
+  3), and the next start does it.
+`test_fourth_read.py::test_f5_*`, `test_f_minor_vacuums_are_spaced_*`,
+`test_f_minor_a_live_activity_churn_*`, `test_f_minor_a_normal_stop_*`.
+
+**D45, amended. "Needs proving" is cleared only by a `202`, and set from the
+start.** Before (the read, probed): the word `proven: true` cleared "needs proving",
+so a stale word arriving after a `410` stopped every `clear` (none in 3 days); and
+nothing set it at pairing, so a lost first word left the registration to be deleted
+a day later. Now (CONTRACT.md §4.1): it is set at pairing, at switching on (both
+due at once), by `proven: false` and by a `404` or `410`; only a `/v1/send`
+answered `202` clears it; the word ends a hold and restarts the 30 days, nothing
+more. The daily try is every `82 800` seconds (23 hours), sent at or at most `300`
+seconds after it is due, so two tries are at most 23 h 5 min apart, 55 minutes
+inside the relay's day for an unproven registration: a try `60` s late (the read's
+probe, which missed registrations 1 s and 30 s after the previous try) and one
+`300` s late, each with a purge just before, find them. Tries stop 30 days after the
+last `202` or word, and the next word starts them again. One `clear` too many is
+harmless (the lead). `test_fourth_read.py::test_f1_*`,
+`test_f_minor_a_late_daily_try_*`. Rejected: a try every 12 hours (twice the
+`clear`s for the same margin the 23 hours already gives).
+
+**D46, amended. A refused pairing has one answer; "no push" beside a key is told.**
+Before (the read, probed): `computer_pair` returned an empty answer for a refused
+pairing, which, sent as a normal response, the phone read as "older version" and
+paired without push while the computer had refused everything; and a no-push answer
+with a key beside it told the computer nothing, so it kept a key nobody uses. Now a
+refused pairing is HTTP `403` with exactly `{"error": "pair_refused"}`, no session,
+credential or key created, and the phone reads the status before any field; a
+no-push answer with a key beside it makes the phone tell the computer "no push".
+`test_fourth_read.py::test_f2_*`, `test_f_minor_no_push_beside_a_key_*`.
+
+**D47, amended. The switch is a state.** Before (the read): "the computer tells the
+phones" left open whether a phone that missed "on" ever heard it again, and §6.3's
+"nothing is kept for later" contradicted §4.1's proving `clear` kept due while off.
+Now every answer of the computer's API to a phone carries the switch's current
+value and the phone acts on any difference from what it last acted on
+(`PhoneClient.heard_switch`); §6.3 names the due proving `clear` as the one thing
+kept, not sent, while off. `test_fourth_read.py::test_f4_*`.
+
+**D51. One pairing per phone on each computer; a reinstall starts clean.** Before
+(the read): nothing retired an old pairing when the same phone paired again, so the
+computer could send every card twice; and after a reinstall (iOS keeps Keychain
+items, deletes the app group) one builder might revive a removed pairing from the
+Keychain and another start clean, while the old pairing got a `clear` every day for
+ever. Now (CONTRACT.md §2.9): the phone makes one random 16-byte id, keeps it in the
+Keychain, and sends it only to the computer, in every pair request, inside the
+phone's key proof (HMAC input `label ‖ phone public key ‖ phone id`: fixed lengths,
+no new primitive, so nobody on the way can change which pairing a new one
+replaces); a new pairing with an id the computer holds replaces the old one (the
+old unregister sent once with the old token, nothing when the switch is off; the
+old keys deleted; the old phone credential revoked; its tries end); a launch with
+no app-group state deletes every push key and pairing left in the Keychain but
+keeps the id. The relay never sees the id: the paragraph shown to users is
+unchanged. `contract/vectors.toml` gains `phone_id_hex` and its label; the
+phone's proof and the request JSON change. `test_fourth_read.py::test_f3_*`.
+Rejected: keeping the old unregister owed until `200` on the computer (the relay
+deletes an unused registration after 30 days anyway, and the old pairing's keys
+are deleted, so nothing uses it); the id outside the proof (anyone on the way could
+make a pairing replace another phone's).

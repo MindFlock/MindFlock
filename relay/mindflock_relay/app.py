@@ -82,6 +82,18 @@ STATUS_HUNG_UP = 499
 
 #: ``Retry-After`` on ``503 busy``: another process holds the database (D48).
 BUSY_RETRY_AFTER = 5
+#: Spacing of the relay's own VACUUMs (D44): the next may start this many
+#: times the last one's duration after the last one started, at least
+#: ``VACUUM_GAP_MIN`` and at most ``VACUUM_GAP_MAX`` seconds, so anyone who can
+#: make the relay delete something cannot keep it VACUUMing.
+VACUUM_GAP_FACTOR = 20
+VACUUM_GAP_MIN = 60
+VACUUM_GAP_MAX = 3600
+#: A normal stop runs an owed VACUUM when the last one took at most this long:
+#: half of Docker's 10 s between its stop signal and a kill. A VACUUM killed
+#: midway leaves the file as it was (rollback journal), and the next start
+#: does it (``Store.dirty`` starts True).
+STOP_VACUUM_MAX = 5.0
 #: Writes owed after Apple accepted a push but the database was busy, kept in
 #: memory and tried again every minute (D48). Past this many, more are dropped.
 MAX_OWED_WRITES = 10_000
@@ -121,6 +133,7 @@ class Relay:
         ``monotonic`` runs every rate limit, so a wall-clock step neither
         blocks callers nor refills a bucket (D38)."""
         self.cfg, self.apple, self.store, self.clock = cfg, apple, store, clock
+        self.monotonic = monotonic
         lim = cfg.limits
         mk = lambda burst, rate: Buckets(  # noqa: E731
             burst, rate, monotonic, lim.forget_after, lim.max_buckets
@@ -176,6 +189,9 @@ class Relay:
         #: process held the database: tried again at each maintenance tick, so
         #: the push is answered 202 and still proves its registration (D48).
         self.owed: Dict[Tuple[str, bytes, str], Tuple[Any, ...]] = {}
+        #: The last VACUUM's start (monotonic) and how long it took (D44).
+        self.vacuum_started: Optional[float] = None
+        self.vacuum_took = 0.0
 
     def now(self) -> int:
         return int(self.clock())
@@ -215,18 +231,38 @@ class Relay:
             while self._waiting:  # each waiter's store calls run in one step
                 await asyncio.sleep(0)
 
-    async def vacuum_async(self) -> bool:
-        """VACUUM the database if a write removed anything since the last one,
-        in a worker thread with requests held, like a purge batch (D37). A
-        busy database (another process holds it) is logged by type and tried
-        at the next tick: ``dirty`` stays set."""
+    def vacuum_gap(self) -> float:
+        """Seconds from the last VACUUM's start to the earliest next one."""
+        gap = VACUUM_GAP_FACTOR * self.vacuum_took
+        return min(VACUUM_GAP_MAX, max(VACUUM_GAP_MIN, gap))
+
+    async def vacuum_async(self, *, now_or_never: bool = False) -> bool:
+        """VACUUM the database if a write removed anything since the last one
+        and the last one started at least ``vacuum_gap`` ago, in a worker
+        thread with requests held, like a purge batch (D37, D44). A busy
+        database (another process holds it) is logged by type and tried at
+        the next tick: ``dirty`` stays set. ``now_or_never``: the stop's
+        VACUUM, which ignores the gap."""
         if not self.store.dirty:
             return False
+        started = self.monotonic()
+        last = self.vacuum_started
+        if not now_or_never and last is not None and started - last < self.vacuum_gap():
+            return False
+        self.vacuum_started = started
         try:
             return await self._hold(self.store.vacuum)
         except sqlite3.OperationalError as exc:
             log.error("event=vacuum error=%s", type(exc).__name__)
             return False
+        finally:
+            self.vacuum_took = self.monotonic() - started
+
+    async def stop(self) -> None:
+        """A normal stop: the owed VACUUM, when the last one took at most
+        ``STOP_VACUUM_MAX`` (D44)."""
+        if self.store.dirty and self.vacuum_took <= STOP_VACUUM_MAX:
+            await self.vacuum_async(now_or_never=True)
 
     def later(self, fn, *args) -> None:
         """Owe a store write that hit a busy database after Apple accepted a
@@ -806,6 +842,10 @@ def create_app(
         finally:
             if task:
                 task.cancel()
+            try:
+                await relay.stop()
+            except Exception as exc:  # logged by type; the stop goes on
+                log.error("event=vacuum error=%s", type(exc).__name__)
             await apple.aclose()
             store.close()
 

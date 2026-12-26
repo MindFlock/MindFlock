@@ -19,7 +19,8 @@ document is what they must follow; the relay's side is built and tested.
 
 The version is the `v` inside every sealed message. The `v2` in the AAD and
 proof labels (`mindflock-push/v2|…`) names their layout, which last changed in
-version 2; the HKDF salt `mindflock-push/v1` and the blob's version byte `0x01`
+version 2, except that the phone key proof's input gained the phone id in
+version 3 (its fourth amendment, §2.6.2) under the same label; the HKDF salt `mindflock-push/v1` and the blob's version byte `0x01`
 name what last changed in version 1.
 
 - **3** (2026-12-24, before the relay is first deployed; amended the same day,
@@ -55,16 +56,29 @@ name what last changed in version 1.
     `{"push_contract": 3, "push": "none"}`, then the key proof. A proof that does
     not match refuses the whole pairing; a version mismatch or the no-push answer
     means "pair without push"; the phone tells the computer "no push" when the
-    computer made a key the phone will not use (reference: `e2e.computer_pair`,
-    `e2e.phone_pair`, every row tested in `test_hardening_read.py::test_h4_*`).
+    computer made a key the phone will not use, or may have (a no-push answer
+    with a key beside it) (reference: `e2e.computer_pair`, `e2e.phone_pair`,
+    every row tested in `test_hardening_read.py::test_h4_*`). A refused pairing
+    is HTTP `403` `{"error": "pair_refused"}` with no session, credential or key
+    created, and the phone reads the status before any push field (§2.7, row 7).
+    The phone sends its `phone_id` in every pair request, and the phone's key
+    proof covers it; the computer keeps one pairing per phone id, and a new
+    pairing with an id it holds replaces the old one: the old unregister sent
+    once, the old keys deleted, the old phone credential revoked (§2.9,
+    `client.replace_pairing`).
   - **T-153 (computer)**: derive with the push secret at the end of the info; put
     `"v": 3` in every message. Keep, per pairing on disk, whether the relay's
-    registration still needs proving and when the next proving `clear` is due
-    (§4.1); run a timer that sends it when due: at once when the phone's word says
-    `proven: false`, `600` seconds (or `Retry-After`, if longer) after one that
-    failed, and exactly a day after a `404 not_registered` or `410`, then every
-    day; only a `/v1/send` answered `202` ends it (reference:
-    `ComputerClient.phone_registered`, `tick`). Act on each answer as §4 says:
+    registration needs proving, when the next proving `clear` is due, and when
+    the phone was last heard from (§4.1). "Needs proving" is set at pairing, at
+    switching on, by the word `proven: false` and by a `404 not_registered` or
+    `410`; only a `/v1/send` answered `202` clears it. Run a timer that sends the
+    `clear` at or at most `300` seconds after it is due: at once after pairing,
+    switching on or `proven: false`; `600` seconds (or `Retry-After`, if longer)
+    after a failed try; `82 800` seconds (23 hours) after a `404` or `410`; and
+    stop 30 days after the last `202` or word, until the next word (reference:
+    `ComputerClient.phone_registered`, `switched_on`, `tick`). Put the switch's
+    current value in every answer of your API to a phone (§6.4). Keep one
+    pairing per phone id (§2.9). Act on each answer as §4 says:
     `410` holds that phone's pushes until the phone's word or a `202`; `502`
     drops only that push; `404 no_activity` stops updating that Live
     Activity (it does not mean the phone is not set up); `429` drops the push and
@@ -78,10 +92,15 @@ name what last changed in version 1.
     T-151's checks of the response (§2.7). After every register answered `200`,
     tell that computer whether the answer said `proven`, and again at the next
     contact if it could not be reached (§4.1); call `/v1/unregister` again until it
-    answers `200`, registering that pairing again only when the computer's switch
-    goes on again (which cancels an unregister owed for switching it off) and
+    answers `200`, registering that pairing again only when the computer reports
+    its switch on again (which cancels an unregister owed for switching it off) and
     never after the person removed the computer (§4.2) (reference:
-    `client.PhoneClient`).
+    `client.PhoneClient`). Act on the switch value in every answer from the
+    computer, on any difference from the value last acted on (§6.4,
+    `PhoneClient.heard_switch`). Keep one phone id in the Keychain and send it in
+    every pair request; at a launch with no app-group state, delete every push key
+    and pairing left in the Keychain but keep the id (§2.9,
+    `e2e.phone_first_launch`).
 
   Amended once more the same day, before anything was built on it, from the lead's
   review of the hardening: the words above for T-151, T-153 and T-155/T-157 (the
@@ -114,6 +133,23 @@ name what last changed in version 1.
   field added to an answer is read only by the phone, which ignores what it does
   not know, and the phone of version 3 is not built yet. `v`, every key, label,
   AAD, blob and vector are unchanged.
+
+  Amended a fourth time, 2026-12-25, before anything was built on it, from the
+  fourth read of the hardening (DECISIONS.md D44–D47 amended, D51): the phone's key
+  proof covers a new `phone_id`, which every pair request carries, and a computer
+  keeps one pairing per phone id (§2.2, §2.6.2, §2.9); a refused pairing is HTTP
+  `403` `{"error": "pair_refused"}`, read by the phone before any field (§2.7);
+  "needs proving" is set from pairing and switching on, cleared only by a `202`,
+  never by the word, and the proving `clear` comes about once a day (every
+  `82 800` seconds, at most `300` late) and stops after 30 quiet days (§4.1); the
+  switch is a state the computer reports at every contact, and a due proving
+  `clear` is the one thing kept while it is off (§6.3, §6.4); a no-push answer with
+  a key beside it makes the phone tell the computer "no push" (§2.7).
+  `contract/vectors.toml` is regenerated: changed `phone_key_proof_hex` and
+  `pair_request_push_json`; added `phone_id_hex` and `labels.phone_id`; nothing
+  else changed. Still version 3: nothing has shipped and nothing was built on
+  version 3 but this reference code; no request to the relay and no answer from it
+  changed, and the phone id goes only to the computer, so the relay is as before.
 - **2** (2026-12-24, after the second security read): pairing binds both public
   keys to a secret only the QR carries, and both checks are a **must** (§2.6); a
   Live Activity state is sealed for its activity (in the AAD), carries its event and
@@ -142,6 +178,8 @@ The relay is never part of pairing and never sees an answer.
    extension share, with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
    (`notes/iphone-spikes.md`: readable while locked, never leaves the device).
 2. The pair request (T-151, `POST /api/mobile/pair`) carries
+   `phone_id`: the phone's id, 32 lowercase hex characters (§2.9), in every pair
+   request the app sends, with or without push; and, with push,
    `push_public_key`: the raw 32-byte public key as 64 lowercase hex characters, and
    `push_contract`: `3` (§2.7).
 3. The computer makes a new X25519 key pair for this phone when the pair request
@@ -187,8 +225,12 @@ The relay is never part of pairing and never sees an answer.
       pairing's keys (§2.5), or when the pairing fails.
    2. The pair request carries, beside `push_public_key`,
       `push_key_proof` = HMAC-SHA256(key = push secret,
-      `"mindflock-push/v2|phone key|"` ‖ phone public key), as 64 lowercase hex.
-   3. The computer **must** recompute it and compare in constant time
+      `"mindflock-push/v2|phone key|"` ‖ phone public key ‖ phone id), as 64
+      lowercase hex. The phone id is its 16 raw bytes (§2.9); both parts have a
+      fixed length, so the concatenation reads one way. The proof covers the id
+      so nobody on the way can change which old pairing a new one replaces.
+   3. The computer **must** recompute it (with the request's `phone_id`, which
+      must be 32 lowercase hex characters) and compare in constant time
       (`hmac.compare_digest`, CryptoKit `HMAC.isValidAuthenticationCode`); on a
       mismatch it refuses the whole pairing, not only push, and makes no key
       (reference: `accept_pair_request` raises an `E2EError` that is not a
@@ -224,8 +266,14 @@ The relay is never part of pairing and never sees an answer.
    - **no push**, on purpose: exactly `{"push_contract": 3, "push": "none"}` among
      its push fields, with no key and no proof. The phone reads it as "pair without
      push", never as a forged pairing; a `"push": "none"` wins over any key beside
-     it;
+     it, and when a key is beside it the phone tells the computer "no push" as in
+     row 5 (the computer may hold a key);
    - **none at all**: no push field, when the request carried none.
+
+   A **refused** pairing (row 7) is not a pair response: the computer answers HTTP
+   `403` with exactly the body `{"error": "pair_refused"}`, and creates no
+   session, no phone credential and no key (reference: `e2e.PAIR_REFUSED_STATUS`,
+   `e2e.PAIR_REFUSED`).
 
    Each end makes its checks **in this order** (reference: `e2e.computer_pair`,
    `e2e.phone_pair`; `accept_pair_request`, `accept_pair_response` and
@@ -235,8 +283,11 @@ The relay is never part of pairing and never sees an answer.
    - **The computer**: (1) does it hold a push secret for this pairing's code? (2)
      does the request carry any push field? (3) the version; (4) the phone's key
      proof.
-   - **The phone**: (1) did it send push fields (it holds a push secret)? (2) the
-     version; (3) the no-push form; (4) the computer's key proof.
+   - **The phone**: (0) the HTTP status, before any field: `403` with the body
+     `{"error": "pair_refused"}` is row 7, any other status but `200` is a
+     pairing that failed for T-151's own reasons, and either way nothing is
+     paired and no field is read; (1) did it send push fields (it holds a push
+     secret)? (2) the version; (3) the no-push form; (4) the computer's key proof.
 
    | # | Case | The computer | The phone | Told to the person |
    |---|---|---|---|---|
@@ -246,7 +297,7 @@ The relay is never part of pairing and never sees an answer.
    | 4 | Only the computer sees another version (the request's `push_contract` missing or not `3`; with a version 3 phone, someone changed it on the way) | makes no key; answers **no push** | its own version matches, so it reads the no-push form: pairs without push, deletes its key pair and the secret | computer: the version message; phone: "not set up, pair again" (row 2's words) |
    | 5 | Only the phone sees another version (the answer's `push_contract` missing or not `3`, while the computer made a key) | made a key | pairs without push; deletes its key pair and the secret; **must** tell the computer "no push" for this pairing through the computer's own API (T-153), kept owed in the app group until the computer has it | phone: the version message; computer, when told: the version message |
    | 6 | Both see another version (each speaks a version the other does not) | makes no key; answers **no push** with its own `push_contract` | the version check comes first: pairs without push, deletes its key pair and the secret; tells the computer nothing (it made no key) | both: the version message |
-   | 7 | The phone's key or proof is malformed or does not match the QR | refuses the **whole pairing**; makes no key | the pairing fails; deletes its key pair and the secret | both: the pairing was refused, try again from the QR |
+   | 7 | The phone's key, id or proof is missing, malformed or does not match the QR | refuses the **whole pairing**: answers `403` `{"error": "pair_refused"}`; creates no session, no phone credential, no key | reads the status first: the pairing fails; deletes its key pair and the secret | both: the pairing was refused, try again from the QR |
    | 8 | The computer's key or proof is missing, malformed or does not match the QR, in an answer with `"push_contract": 3` and no `"push": "none"` | made a key, and may list the phone | refuses the **whole pairing**; deletes its key pair and the secret | phone: refused, and "if the computer lists this phone, remove it there" |
    | 9 | Everything matches | makes its key pair, derives, answers **with push** | derives; deletes the secret; keeps its private key | nothing |
 
@@ -260,7 +311,8 @@ The relay is never part of pairing and never sees an answer.
    then pairing again, brings notifications. **The computer** keeps the push
    secret in every row until the QR screen closes or its code expires (§2.6.1),
    makes a push key only in row 9, and deletes it when the phone tells it "no push"
-   (row 5) or the phone is signed out (§2.8); "no push" also deletes that pairing's
+   (row 5, or a no-push answer with a key beside it) or the phone is signed out
+   (§2.8); "no push" also deletes that pairing's
    lock key and sender token, and the computer sends no unregister for it (the
    phone never registered). **The phone** deletes the push secret once it has
    handled the answer in every row (or when the pairing fails with no answer), and
@@ -277,6 +329,27 @@ The relay is never part of pairing and never sees an answer.
 8. Signing a phone out on the computer deletes that pairing's private key and
    tokens on the computer, and the computer sends `/v1/unregister` once (if the
    switch is on).
+9. **Must: one pairing per phone on each computer.** The phone makes one
+   **phone id** the first time it needs one: 16 bytes from a secure random
+   source, kept in the Keychain (the access group of §2.1,
+   `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), so it survives a
+   reinstall. It sends it, as `phone_id`, only to the computer, in every pair
+   request (§2.2), inside the key proof's input (§2.6.2); never to the relay,
+   never in a log.
+   - **The computer**, when a pairing succeeds with a `phone_id` it already holds
+     a pairing for, replaces the old pairing: it sends the old pairing's
+     `/v1/unregister` once, with the old sender token (nothing when the switch is
+     off; the relay deletes a registration nobody uses 30 days after its last use,
+     §4.1), then deletes the old pairing's private key, lock key and sender token,
+     revokes the old phone credential (T-151), and stops the old pairing's proving
+     tries (reference: `client.replace_pairing`). A typed-code pairing (row 1)
+     replaces the old pairing the same way.
+   - **The phone, at a launch that finds no app-group state** (a new install, or a
+     reinstall: iOS keeps Keychain items and deletes the app group), deletes every
+     push key pair and pairing left in the Keychain and starts with no pairing,
+     but keeps its phone id, so its next pairing with a computer replaces the old
+     one there (reference: `e2e.phone_first_launch`). It sends no unregister for
+     what it deleted: the computer does, at the next pairing.
 
 ## 3. Sealed notes
 
@@ -392,11 +465,11 @@ under the byte cap, and `Authorization: Bearer <sender_token>`. Answers are JSON
 | 400 `bad_request`, `bad_json`, `missing_field`, `unknown_field`, `bad_kind`, `bad_blob`, `bad_env`, `bad_device_token`, `bad_start_token`, `bad_event`, `bad_activity_id`, `bad_token` | the caller's mistake (`bad_env` for `development` also when the relay does not accept development builds, its default) | fix the code; do not retry |
 | 401 `unauthorized` | no or malformed token | fix the code |
 | 408 `timeout` | the body did not arrive within 2 seconds | drop this call |
-| 404 `not_registered` | the phone has not registered (yet), or was removed | computer: show "Your phone is not set up for notifications" on the phone's row, and send one proving `clear` a day on a timer (§4.1); phone: register again |
+| 404 `not_registered` | the phone has not registered (yet), or was removed | computer: show "Your phone is not set up for notifications" on the phone's row (not for the proving `clear`'s own `404`), and send a proving `clear` about once a day on a timer (§4.1); phone: register again |
 | 404 `no_activity` | the relay holds no address for this Live Activity (the phone has not sent it yet, or it ended, expired or died) | computer: stop updating this Live Activity; the phone's registration is not affected |
 | 409 `no_start_address` / `too_many_activities` | no Live Activity start address; more than 8 Live Activities | computer: do not start one by push |
 | 409 `too_many_pairings` | this push address already has 32 registrations | phone: tell the person to remove a computer they no longer use |
-| 410 `gone` | Apple says the phone's address is dead, and the relay deleted this pairing's registration | computer: hold this phone's pushes: send nothing to it until the phone's word or a `202`; a timer sends one proving `clear` a day, so a lost word heals by itself (§4.1) |
+| 410 `gone` | Apple says the phone's address is dead, and the relay deleted this pairing's registration | computer: hold this phone's pushes: send nothing to it until the phone's word or a `202`; a timer sends a proving `clear` about once a day, so a lost word heals by itself (§4.1) |
 | 413 `too_large` | over the byte cap | fix the code |
 | 429 `rate_limited` | too many calls (from this pairing, from this internet address, to this phone's push address, or more than 8 at once from one address); `Retry-After` (seconds) says when to call again. On register it can also mean the relay is taking new registrations slowly, from this address or for everyone | computer: drop this push (cards are also on the computer) and send nothing more to this pairing until `Retry-After` has passed; never queue. Phone: register again at the next launch; unregister again after `Retry-After` (§4.2) |
 | 502 `apple` | Apple refused or could not be reached; or Apple called an address dead that this registration no longer holds (the phone registered a new one meanwhile, or again after Apple's verdict), or only a Live Activity's address died: the registration stands | drop this push; keep sending later ones |
@@ -439,47 +512,60 @@ later register replaces an owed word with its own `proven`, which says what the
 relay holds now. Reference: `PhoneClient.register`, `PhoneClient.contact_computer`.
 
 **Proving, on the computer** (reference: `ComputerClient.phone_registered`,
-`tick`, `client.GONE_RETRY`, `client.PROVE_RETRY`). The computer keeps, per pairing
-on disk, whether the relay's registration **needs proving**, and when the next
-proving `clear` is due (`send_clear` with an empty id is fine). It sets "needs
-proving" when the phone's word says `proven: false`, and when a `/v1/send` is
-answered `404 not_registered` or `410` (the relay holds no registration, so the
-phone's next one is new). It clears it **only** when a `/v1/send` is answered
-`202`; a Live Activity push answered `202` proves nothing and clears nothing (§4.4).
-While it needs proving, a timer sends the `clear`:
+`tick`, `switched_on`, `client.DAILY_TRY`, `TRY_LATE`, `PROVE_RETRY`,
+`STOP_AFTER`). The computer keeps, per pairing on disk, whether the relay's
+registration **needs proving**, when the next proving `clear` is due
+(`send_clear` with an empty id is fine), and when it last heard from the phone.
+"Needs proving" is **set**: at the moment of pairing; at the moment the person
+turns the switch on; when the phone's word says `proven: false`; and when a
+`/v1/send` is answered `404 not_registered` or `410` (the relay holds no
+registration, so the phone's next one is new). It is **cleared only** when a
+`/v1/send` is answered `202`. Nothing else clears it: not the word `proven:
+true` (a word can be older than a `410` the computer has seen since), not a Live
+Activity push answered `202`, which reaches another push address (§4.4). Sending
+one `clear` too many is harmless.
 
-- **at once** when the phone's word says `proven: false` (the word also ends any
-  hold after a `410`); a word with `proven: true` sends nothing;
-- **`600` seconds later**, or after `Retry-After` if that is longer, when a
-  `/v1/send` (the proving `clear`, or a card) got any other answer (`502`, `503`,
-  `500`, `408`, `429`), got no answer at all (a network error,
-  which the computer **must** count as a failed try, scheduled before the call so a
-  second sender meanwhile finds nothing due), or could not go because the switch
-  was off;
-- **exactly `86 400` seconds after** a `/v1/send` was answered `404 not_registered`
-  or `410`, and again `86 400` seconds after each such try that was answered `404`
-  again; a `400`, `401` or `413` (a bug) also waits a day.
+While it needs proving, the computer sends a `clear` when it is due, at that time
+or **at most `300` seconds after it** (`TRY_LATE`). Every `/v1/send`, a card or
+the proving `clear`, counts as a try and sets the next due time from its answer:
 
-A clock that steps back before the time a try was scheduled makes it due at once,
-never later. The computer **must** run this timer itself (a check at least once a
-minute is enough): no card has to come for the proof to go.
+| What happened | The next `clear` is due |
+|---|---|
+| pairing; the switch turned on; the word `proven: false` | **at once** |
+| a `/v1/send` answered `404 not_registered` or `410` | **`82 800` seconds (23 hours) later**, and the same after each try answered so again |
+| a `/v1/send` answered `502`, `503`, `500`, `408` or `429`; no answer at all (a network error, which **must** count as a failed try, scheduled before the call so a second sender meanwhile finds nothing due); or it could not go because the switch was off | **`600` seconds later**, or after `Retry-After` if that is longer |
+| a `/v1/send` answered `400`, `401` or `413` (a bug) | `82 800` seconds later |
 
-Why a day is enough: the relay deletes an unproven registration once more than
-`86 400` seconds have passed since it was first registered, and registering again
-does not restart that day. A registration made at any moment after a try is still
-there `86 400` seconds after that try, when the next one goes, so the first try
-after the phone registers finds it and proves it, however many words were lost
-(`test_hardening_read.py::test_h3_*`, on a fake clock over 30 register times, with
-the relay's purge run first at every step). This holds while the computer is awake
-and its clock agrees with the relay's within seconds; a try that goes late by some
-time misses a registration made within that time after the previous try, which the
-relay then deletes, and the phone's next register (at its next launch) starts a new
-one and tells the computer again.
+The tries **stop** once `2 592 000` seconds (30 days) have passed since the last
+`/v1/send` answered `202`, the last word from the phone (`proven` true or false),
+or the pairing or switching on, whichever is latest; the next word starts them
+again. A clock that steps back before the time a try was scheduled makes it due at
+once, never later. The computer **must** run this timer itself (a check at least
+once a minute, or a timer set for the due time): no card has to come for the proof
+to go. While the switch is off the due `clear` is kept, not sent (§6.3).
+
+The word from the phone ends any hold after a `410` and restarts the 30 days;
+`proven: true` does nothing more, and `proven: false` also sets "needs proving"
+with its `clear` due at once.
+
+Why about once a day is enough: the relay deletes an unproven registration once
+more than `86 400` seconds have passed since it was first registered, and
+registering again does not restart that day. Two tries are at most `82 800 + 300`
+seconds apart, `3 300` seconds less than that day, so a registration made at any
+moment after one try is still there at the next, even with the relay's purge
+running just before it, and the first try after the phone registers proves it
+however many words were lost (`test_hardening_read.py::test_h3_*`, 30 register
+times; `test_fourth_read.py::test_f_minor_a_late_daily_try_*`, tries up to
+`300` seconds late with a purge just before). This holds while the computer is
+awake and its clock agrees with the relay's within minutes; a computer that sleeps
+through a try sends it when it wakes, and a registration the relay deleted
+meanwhile is replaced at the phone's next launch, whose register tells the
+computer again.
 
 **After a `410`** the relay has deleted the registration; only the phone can make a
 new one, and the computer cannot see it do so. So the computer also **holds** that
 phone's pushes: it sends nothing else to it (no card, no Live Activity) until the
-phone's word arrives or a `/v1/send` is answered `202`. The daily proving `clear`
+phone's word arrives or a `/v1/send` is answered `202`. The proving `clear`
 goes through the hold. An unregister is never held. Reference:
 `ComputerClient.held`.
 
@@ -498,9 +584,9 @@ pairing's sender token until then (reference: `PhoneClient.unregister`,
 While an unregister is owed, the phone does not register that pairing, with one
 exception, by why it unregistered:
 
-- **The computer's relay switch went off** (§6): when the computer says the switch
-  is on again, that cancels the owed unregister, and the phone registers the
-  pairing (reference: `PhoneClient.relay_off`, `relay_on`).
+- **The computer's relay switch went off** (§6): when the computer reports the
+  switch on again, that cancels the owed unregister, and the phone registers the
+  pairing (reference: `PhoneClient.heard_switch`, `relay_off`, `relay_on`).
 - **The person removed the computer, or signed out:** final. The owed unregister is
   never cancelled, the pairing never registers again, and the phone sends it no
   word (reference: `PhoneClient.remove`).
@@ -565,7 +651,7 @@ Register (§4.1) for each computer at launch, and tell that computer after every
 `200` whether the answer said `proven`; send Live Activity addresses (§4.4);
 unregister, until the relay answers `200` (§4.2), when the person removes a
 computer from the app, signs out, or when the computer reports that its relay
-switch is off (§6); register again only when that switch goes on again. Open every note with the
+switch is off (§6); register again only when it reports the switch on again. Open every note with the
 checks in §3.4. Never send an answer through the relay: answers go to the
 computer's own answer route (T-153), as `notes/iphone-spikes.md` spike 2 measured.
 
@@ -580,17 +666,24 @@ default, a plain off switch). **Off means:**
    moment may finish; nothing starts after it.
 2. The switch is read at the moment of each call, in the process that sends; never
    cached at start (reference: `ComputerClient.is_on`, read before sealing).
-3. Nothing is kept for later: a push that would have gone while off is dropped,
-   and turning the switch on again sends only new cards.
-4. The computer tells its paired phones that the relay is off, through its own API
-   (T-153), and each phone unregisters that pairing (§4.2: again until `200`) and
-   then makes no relay call for it until the switch is on again. This is the
+3. Nothing is kept for later, with one exception: a push that would have gone
+   while off is dropped, and turning the switch on again sends only new cards. The
+   exception is the proving `clear` of §4.1: one that falls due while off is kept,
+   not sent, and goes when the switch is on.
+4. The switch is a **state**, not an event: every answer of the computer's own API
+   to a paired phone (T-153) carries the switch as it is at that moment, `on` or
+   `off`, and the phone acts on any difference from the value it last acted on,
+   and on nothing else (reference: `PhoneClient.heard_switch`). A phone that was
+   unreachable when the switch changed learns it at its next contact. On `off`
+   the phone unregisters that pairing (§4.2: again until `200`) and then makes no
+   relay call for it until it learns `on`. This is the
    phone's own request, and it removes the push address at once instead of after
    30 days.
 5. While off, the phone gets notifications only while the app is open (the app
    shows this as one line in Settings › Notifications).
 
-Turning the switch back on: the computer tells the phones, and each registers again.
+Turning the switch back on: the computer sets "needs proving" for every pairing,
+due at once (§4.1); each phone learns `on` at its next contact and registers again.
 For each phone this cancels an unregister still owed for switching off (§4.2); the
 register's answer says `proven: false` (the relay deleted the registration), so the
 phone's word makes the computer send its proving `clear` (§4.1). A computer the

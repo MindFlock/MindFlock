@@ -362,7 +362,7 @@ def _ends():
 
 def test_f9_two_version_3_ends_pair():
     secret, c_pub, p_pub = _ends()
-    request = e2e.pair_request_fields(secret, p_pub)
+    request = e2e.pair_request_fields(secret, p_pub, bytes(16))
     assert request[e2e.CONTRACT_FIELD] == 3
     assert e2e.accept_pair_request(secret, request) == p_pub
     response = e2e.pair_response_fields(secret, c_pub, p_pub)
@@ -374,14 +374,16 @@ def test_f9_another_version_is_refused_with_a_plain_reason(theirs):
     """A version 2 end sends no ``push_contract`` and the same proofs, which
     pass; without the field the two ends pair and then silently get nothing."""
     secret, c_pub, p_pub = _ends()
-    request = e2e.pair_request_fields(secret, p_pub)
+    request = e2e.pair_request_fields(secret, p_pub, bytes(16))
     response = e2e.pair_response_fields(secret, c_pub, p_pub)
     for fields in (request, response):
         if theirs is None:
             del fields[e2e.CONTRACT_FIELD]
         else:
             fields[e2e.CONTRACT_FIELD] = theirs
-    e2e.check_phone_key(secret, p_pub, bytes.fromhex(request["push_key_proof"]))
+    e2e.check_phone_key(
+        secret, p_pub, bytes(16), bytes.fromhex(request["push_key_proof"])
+    )
     with pytest.raises(e2e.E2EError, match="different versions.*update the older"):
         e2e.accept_pair_request(secret, request)
     with pytest.raises(e2e.E2EError, match="different versions"):
@@ -392,7 +394,7 @@ def test_f9_the_version_is_checked_before_the_keys():
     secret, _, p_pub = _ends()
     with pytest.raises(e2e.E2EError, match="different versions"):
         e2e.accept_pair_request(secret, {"push_public_key": "zz"})
-    fields = e2e.pair_request_fields(secret, p_pub)
+    fields = e2e.pair_request_fields(secret, p_pub, bytes(16))
     fields["push_key_proof"] = "00" * 32
     with pytest.raises(e2e.E2EError, match="does not match the QR"):
         e2e.accept_pair_request(secret, fields)

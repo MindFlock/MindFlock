@@ -20,6 +20,9 @@ from .conftest import RELAY_DIR, Clock, pair
 S = bytes(range(32))
 
 
+PID = bytes(range(16))  # a phone id for these tests (CONTRACT.md §2.9)
+
+
 def test_both_ends_derive_the_same_keys_and_pairings_differ():
     ck, pk = pair()
     assert ck == pk
@@ -302,8 +305,8 @@ def pairing():
 def test_m6_an_honest_pairing_passes_both_checks():
     secret, c, p, c_pub, p_pub = pairing()
     assert len(secret) == 32
-    proof = e2e.phone_key_proof(secret, p_pub)  # in the pair request
-    e2e.check_phone_key(secret, p_pub, proof)  # the computer
+    proof = e2e.phone_key_proof(secret, p_pub, PID)  # in the pair request
+    e2e.check_phone_key(secret, p_pub, PID, proof)  # the computer
     answer = e2e.computer_key_proof(secret, c_pub, p_pub)  # in the pair response
     e2e.check_computer_key(secret, c_pub, p_pub, answer)  # the phone
     ck = e2e.derive(
@@ -317,12 +320,16 @@ def test_m6_an_honest_pairing_passes_both_checks():
 
 def test_m6_a_swapped_phone_key_is_refused_by_the_computer():
     secret, _, _, _, p_pub = pairing()
-    proof = e2e.phone_key_proof(secret, p_pub)
+    proof = e2e.phone_key_proof(secret, p_pub, PID)
     mallory = e2e.public_bytes(X25519PrivateKey.generate())
     with pytest.raises(e2e.E2EError, match="phone"):
-        e2e.check_phone_key(secret, mallory, proof)
+        e2e.check_phone_key(secret, mallory, PID, proof)
     with pytest.raises(e2e.E2EError, match="phone"):  # its own proof, wrong secret
-        e2e.check_phone_key(secret, mallory, e2e.phone_key_proof(bytes(32), mallory))
+        e2e.check_phone_key(
+            secret, mallory, PID, e2e.phone_key_proof(bytes(32), mallory, PID)
+        )
+    with pytest.raises(e2e.E2EError, match="phone"):  # the id swapped on the way
+        e2e.check_phone_key(secret, p_pub, bytes(16), proof)
 
 
 def test_m6_a_swapped_computer_key_is_refused_by_the_phone():
@@ -342,7 +349,9 @@ def test_m6_a_swapped_computer_key_is_refused_by_the_phone():
 
 def test_m6_the_secret_must_be_32_bytes():
     with pytest.raises(e2e.E2EError):
-        e2e.phone_key_proof(b"short", bytes(32))
+        e2e.phone_key_proof(b"short", bytes(32), PID)
+    with pytest.raises(e2e.E2EError):
+        e2e.phone_key_proof(bytes(32), bytes(32), b"short id")
 
 
 def _load_vector_maker():
@@ -451,11 +460,14 @@ def test_vectors_recomputed_without_e2e():
     )
 
     mac = lambda data: hmac.new(secret, data, hashlib.sha256).hexdigest()  # noqa: E731
-    phone_proof = mac(b"mindflock-push/v2|phone key|" + p_pub)
+    phone_id = seed(labels["phone_id"])[:16]
+    assert v["phone_id_hex"] == phone_id.hex()
+    phone_proof = mac(b"mindflock-push/v2|phone key|" + p_pub + phone_id)
     computer_proof = mac(b"mindflock-push/v2|computer key|" + c_pub + p_pub)
     assert v["phone_key_proof_hex"] == phone_proof
     assert v["computer_key_proof_hex"] == computer_proof
     assert json.loads(v["pair_request_push_json"]) == {
+        "phone_id": phone_id.hex(),
         "push_public_key": p_pub.hex(),
         "push_key_proof": phone_proof,
         "push_contract": 3,

@@ -254,10 +254,10 @@ All from the environment. The relay refuses to start if an Apple setting is miss
     `sqlite3` shell, a backup tool, a long operator command), and the relay answers
     `503 busy` after waiting 0.2 s (DECISIONS.md D48). Close whatever has
     `relay.db` open. A push Apple already accepted is still answered `202`.
-  - an `event=vacuum error=…` line: the minute's VACUUM could not run (most often
-    another process held the database); it is tried at the next tick, and deleted
-    rows stay in the file's unused space until one finishes (§7). If it repeats,
-    find what holds the file.
+  - an `event=vacuum error=…` line: a VACUUM could not run (most often another
+    process held the database); it is tried at the next tick, and deleted rows stay
+    in the file's unused space until one finishes (§7). If it repeats, find what
+    holds the file.
   - any `status=500`: a bug; the line names only the exception type.
   - `status=499`: a caller hung up before its body arrived; nothing was answered.
     Normal now and then (a phone losing signal); many of them, like many `408`, point
@@ -278,10 +278,13 @@ All from the environment. The relay refuses to start if an Apple setting is miss
   needs the database waits for at most one batch (20–110 ms on the build laptop, longer
   only while the disk is slow to `fsync`, which a call's own write waits for anyway;
   DECISIONS.md D33) instead of failing. **The VACUUM** that follows it, and that runs
-  at the minute's tick after any deletion, holds calls the same way for its own time:
+  at a minute's tick after any deletion, holds calls the same way for its own time:
   17–20 ms at 5 000 registrations, 0.15–0.18 s at 50 000, 1.9–3.8 s at 500 000, the
   most allowed (DECISIONS.md D44). So no call waits longer than one batch or one
-  VACUUM.
+  VACUUM. VACUUMs start at least `max(60 s, 20 × the last one's time)` apart (at
+  most an hour), so they hold calls at most a twentieth of the time, whoever causes
+  the deletions. The first tick after every start VACUUMs, and a normal stop
+  (`docker stop`) runs one that is owed when the last one took 5 s or less.
 - **Disk**: the database is small (well under 1 GB for 500 000 phones); alert at 80 %.
 - Log retention: 14 days, enforced by the relay (one file per UTC day under
   `MFR_LOG_DIR`, older files deleted when a day's first line is written and by the
@@ -297,13 +300,13 @@ All from the environment. The relay refuses to start if an Apple setting is miss
 | A registration (push addresses, test-build flag, check value, times) | until 30 days with no register and no notification; one that Apple never accepted a notification for, a day after its push address was registered | deleted by the hourly clean-up (`purge`) |
 | A Live Activity's push address | until it ends, or 24 h after its last update | deleted |
 | A push address Apple calls dead | until Apple says so on the next send | deleted at once (410: every registration with it in that environment; 400: the registration that sent) |
-| What a deletion leaves in the database file's unused space | until the next VACUUM finishes: at most 60 seconds plus the VACUUM's own time after the deletion, while nothing else holds the file | the relay's maintenance tick VACUUMs whenever anything was deleted (DECISIONS.md D44); `purge` and `forget` VACUUM before they return |
+| What a deletion leaves in the database file's unused space | until the next VACUUM finishes: at most the spacing (`max(60 s, 20 ×` the last VACUUM's time`)`, at most an hour) plus one VACUUM's time after the deletion, while nothing else holds the file: about a minute at a realistic size, up to 76 s at the most allowed registrations | the relay's maintenance tick VACUUMs whenever anything was deleted, and at every start (DECISIONS.md D44); `purge` and `forget` VACUUM before they return |
 | A caller's internet address | never stored; a scrambled form of its network in memory until an hour after its last call, or a day after a phone last started a new registration from it (swept every minute) | dropped from memory |
 | Log lines (route, kind, status, time) | 14 days | the relay deletes the day files |
 | Backups | **none**: phones register again at every launch, and a backup would keep deleted phones' data | — |
 
 SQLite runs with `secure_delete` and its rollback journal, not WAL, and the relay
-VACUUMs the file within a minute of any deletion, since `secure_delete` alone can
+VACUUMs the file about a minute after any deletion (see the table), since `secure_delete` alone can
 leave an old copy of a row in a page's unused space (DECISIONS.md D37, D44); no other
 file keeps a deleted row. The files are readable by the relay's user only (mode
 0600).

@@ -5,9 +5,11 @@ QR's push secret is part of the HKDF info, so a pairing that skips the key
 checks (``check_phone_key``, ``check_computer_key``) fails closed: whoever
 swapped a key still cannot derive the keys the other end uses; the pair
 request and response carry ``"push_contract": 3`` and each end refuses push
-set-up on any other value (``accept_pair_request``, ``ContractMismatch``). Unchanged since
-version 2: every AAD and proof label (``mindflock-push/v2|…``, which names the
-AAD layout), the HKDF salt and labels, and the blob's version byte.
+set-up on any other value (``accept_pair_request``, ``ContractMismatch``); the
+phone's key proof also covers the phone's id (``phone_key_proof``, §2.9).
+Unchanged since version 2: every AAD and proof label (``mindflock-push/v2|…``,
+which names the AAD layout), the HKDF salt and labels, and the blob's version
+byte.
 
 This module is the reference for both ends. The relay itself never calls
 ``seal`` or ``open_sealed`` and never holds a key: it only checks that a blob
@@ -83,6 +85,10 @@ CLOCK_SKEW = 300
 
 #: The QR's push secret (CONTRACT.md §2.6), also part of the HKDF info.
 PUSH_SECRET_LEN = 32
+#: The phone's own random id (CONTRACT.md §2.9): 16 bytes, made once, kept in
+#: the Keychain, sent only to the computer in the pair request (``phone_id``,
+#: 32 lowercase hex) and covered by the phone's key proof.
+PHONE_ID_LEN = 16
 
 
 class E2EError(ValueError):
@@ -201,15 +207,28 @@ def new_push_secret() -> bytes:
     return os.urandom(PUSH_SECRET_LEN)
 
 
+def new_phone_id() -> bytes:
+    """The phone's id: 16 random bytes, made once per phone (CONTRACT.md §2.9)."""
+    return os.urandom(PHONE_ID_LEN)
+
+
+def _id_ok(phone_id: bytes) -> bytes:
+    if not isinstance(phone_id, bytes) or len(phone_id) != PHONE_ID_LEN:
+        raise E2EError("the phone id is 16 bytes")
+    return phone_id
+
+
 def _mac(secret: bytes, data: bytes) -> bytes:
     if len(secret) != PUSH_SECRET_LEN:
         raise E2EError("the push secret is 32 bytes")
     return hmac.new(secret, data, hashlib.sha256).digest()
 
 
-def phone_key_proof(secret: bytes, phone_public: bytes) -> bytes:
-    """Sent by the phone with its public key in the pair request."""
-    return _mac(secret, LABEL_PHONE_KEY + phone_public)
+def phone_key_proof(secret: bytes, phone_public: bytes, phone_id: bytes) -> bytes:
+    """Sent by the phone with its public key in the pair request; it covers
+    the phone's id too, so nobody on the way can change which pairing a new
+    one replaces (CONTRACT.md §2.9)."""
+    return _mac(secret, LABEL_PHONE_KEY + phone_public + _id_ok(phone_id))
 
 
 def computer_key_proof(
@@ -220,9 +239,12 @@ def computer_key_proof(
     return _mac(secret, LABEL_COMPUTER_KEY + computer_public + phone_public)
 
 
-def check_phone_key(secret: bytes, phone_public: bytes, proof: bytes) -> None:
+def check_phone_key(
+    secret: bytes, phone_public: bytes, phone_id: bytes, proof: bytes
+) -> None:
     """The computer's check of the pair request. Refuse the pairing if it raises."""
-    if not hmac.compare_digest(phone_key_proof(secret, phone_public), proof):
+    expected = phone_key_proof(secret, phone_public, phone_id)
+    if not hmac.compare_digest(expected, proof):
         raise E2EError("the phone's key does not match the QR")
 
 
@@ -264,13 +286,23 @@ def _key_hex(value: Any, what: str) -> bytes:
     return bytes.fromhex(value)
 
 
-def pair_request_fields(secret: bytes, phone_public: bytes) -> Dict[str, Any]:
-    """What the phone adds to the pair request (CONTRACT.md §2.2, §2.6, §2.7)."""
+def pair_request_fields(
+    secret: bytes, phone_public: bytes, phone_id: bytes
+) -> Dict[str, Any]:
+    """What the phone adds to the pair request (CONTRACT.md §2.2, §2.6, §2.7,
+    §2.9)."""
     return {
+        "phone_id": _id_ok(phone_id).hex(),
         "push_public_key": phone_public.hex(),
-        "push_key_proof": phone_key_proof(secret, phone_public).hex(),
+        "push_key_proof": phone_key_proof(secret, phone_public, phone_id).hex(),
         CONTRACT_FIELD: VERSION,
     }
+
+
+def _phone_id_hex(value: Any) -> bytes:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{32}", value):
+        raise E2EError("phone_id is not 32 lowercase hex characters")
+    return bytes.fromhex(value)
 
 
 def pair_response_fields(
@@ -298,7 +330,10 @@ def accept_pair_request(secret: bytes, fields: Dict[str, Any]) -> bytes:
     check_contract(fields.get(CONTRACT_FIELD))
     phone_public = _key_hex(fields.get("push_public_key"), "push_public_key")
     check_phone_key(
-        secret, phone_public, _key_hex(fields.get("push_key_proof"), "push_key_proof")
+        secret,
+        phone_public,
+        _phone_id_hex(fields.get("phone_id")),
+        _key_hex(fields.get("push_key_proof"), "push_key_proof"),
     )
     return phone_public
 
@@ -331,6 +366,10 @@ def accept_pair_response(
 #: reads it as "pair without push", never as a forged pairing.
 NO_PUSH = "none"
 PUSH_FIELDS = ("push_public_key", "push_key_proof", CONTRACT_FIELD, "push")
+#: A refused pairing (CONTRACT.md §2.7, row 7): the computer answers this
+#: status and body, creates no session or credential, and makes no key.
+PAIR_REFUSED_STATUS = 403
+PAIR_REFUSED = {"error": "pair_refused"}
 
 #: What each end tells the person (CONTRACT.md §2.7). T-151 and T-155 word them
 #: in the app's voice; the meaning must stay.
@@ -359,7 +398,7 @@ class ComputerPairing:
     ``outcome`` is ``PUSH``, ``NO_PUSH_SET_UP`` (the pairing goes ahead
     without notifications) or ``REFUSE`` (refuse the whole pairing).
     ``answer`` holds the push fields to put in the pair response (empty for
-    none at all). ``private`` and ``keys`` exist only for ``PUSH``: the
+    none at all), or for ``REFUSE`` the whole body of the 403 answer. ``private`` and ``keys`` exist only for ``PUSH``: the
     computer makes no push key in any other case. ``message``: what to tell
     the person on the computer, or None."""
 
@@ -368,6 +407,13 @@ class ComputerPairing:
     message: Optional[str] = None
     private: Optional[X25519PrivateKey] = field(default=None, repr=False)
     keys: Optional[PushKeys] = field(default=None, repr=False)
+    #: The HTTP status of the pair response: 200, or ``PAIR_REFUSED_STATUS``
+    #: with ``answer`` = ``PAIR_REFUSED`` for ``REFUSE``.
+    status: int = 200
+    #: The phone's id from the request (CONTRACT.md §2.9), or None for a
+    #: request without one (a page without notifications). A new pairing with
+    #: the same id replaces the old one on the computer.
+    phone_id: Optional[bytes] = None
 
 
 @dataclass(frozen=True)
@@ -388,16 +434,17 @@ class PhonePairing:
 
 
 def phone_request(
-    secret: Optional[bytes],
+    secret: Optional[bytes], phone_id: bytes
 ) -> Tuple[Optional[X25519PrivateKey], Dict[str, Any]]:
-    """The phone's push fields for a pair request, and its new key pair.
+    """The phone's fields for a pair request, and its new key pair.
 
-    A pairing by typed code or link has no push secret: no key pair and no
-    push field at all (CONTRACT.md §2.6.6)."""
+    The app always sends its ``phone_id`` (CONTRACT.md §2.9). A pairing by
+    typed code or link has no push secret: no key pair and no push field at
+    all (§2.6.6)."""
     if secret is None:
-        return None, {}
+        return None, {"phone_id": _id_ok(phone_id).hex()}
     private = X25519PrivateKey.generate()
-    return private, pair_request_fields(secret, public_bytes(private))
+    return private, pair_request_fields(secret, public_bytes(private), phone_id)
 
 
 def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerPairing:
@@ -411,23 +458,34 @@ def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerP
        notifications): no key, no push field in the answer, no message.
     3. ``push_contract`` missing or not 3: no key, the ``NO_PUSH`` answer, and
        the version message.
-    4. The phone's key or proof malformed or not matching the QR: refuse the
-       whole pairing, no key.
+    4. The phone's key, id or proof malformed or not matching the QR: refuse
+       the whole pairing with ``PAIR_REFUSED_STATUS`` and ``PAIR_REFUSED``,
+       no key, no session, no credential.
     5. Otherwise: make the key pair, derive, and answer with the key and proof.
     The computer keeps the secret until the QR screen closes or its code
     expires in every case (§2.6.1)."""
     asked = any(name in request for name in PUSH_FIELDS)
     no_push = {CONTRACT_FIELD: VERSION, "push": NO_PUSH}
+    try:
+        phone_id = _phone_id_hex(request["phone_id"]) if "phone_id" in request else None
+    except E2EError:
+        phone_id = None  # checked by the proof when push is asked for
     if secret is None:
-        return ComputerPairing(NO_PUSH_SET_UP, dict(no_push) if asked else {})
+        return ComputerPairing(
+            NO_PUSH_SET_UP, dict(no_push) if asked else {}, phone_id=phone_id
+        )
     if not asked:
-        return ComputerPairing(NO_PUSH_SET_UP)
+        return ComputerPairing(NO_PUSH_SET_UP, phone_id=phone_id)
     try:
         phone_public = accept_pair_request(secret, request)
     except ContractMismatch:
-        return ComputerPairing(NO_PUSH_SET_UP, dict(no_push), MSG_VERSION)
+        return ComputerPairing(
+            NO_PUSH_SET_UP, dict(no_push), MSG_VERSION, phone_id=phone_id
+        )
     except E2EError:
-        return ComputerPairing(REFUSE, message=MSG_REFUSED)
+        return ComputerPairing(
+            REFUSE, dict(PAIR_REFUSED), MSG_REFUSED, status=PAIR_REFUSED_STATUS
+        )
     private = X25519PrivateKey.generate()
     computer_public = public_bytes(private)
     keys = derive(
@@ -442,6 +500,7 @@ def computer_pair(secret: Optional[bytes], request: Dict[str, Any]) -> ComputerP
         pair_response_fields(secret, computer_public, phone_public),
         private=private,
         keys=keys,
+        phone_id=phone_id,
     )
 
 
@@ -449,32 +508,41 @@ def phone_pair(
     secret: Optional[bytes],
     private: Optional[X25519PrivateKey],
     response: Dict[str, Any],
+    status: int = 200,
 ) -> PhonePairing:
     """The phone's side of every row of CONTRACT.md §2.7's table, in order.
 
+    0. The status, before any field: ``PAIR_REFUSED_STATUS`` with
+       ``PAIR_REFUSED`` is a refused pairing (row 7); any other status but
+       200 is a pairing that failed for another reason (T-151's). Either way
+       nothing is paired.
     1. No push secret (typed code): every push field in the response is
        ignored; no push and no message.
     2. ``push_contract`` missing or not 3: no push, the version message; and
        if the response carries a push key, the computer made one, so tell it
        "no push" (``tell_computer``).
     3. ``push`` is ``NO_PUSH``: no push, "pair again" (the computer did not
-       get this phone's version or holds no secret for the code), nothing to
-       tell the computer, which made no key. It wins over any key beside it.
+       get this phone's version or holds no secret for the code). It wins
+       over any key beside it, and a key beside it means the computer may
+       have made one, so the phone tells it "no push" then.
     4. The computer's key or proof missing, malformed or not matching the
        QR: refuse the whole pairing (the computer may list the phone).
     5. Otherwise: derive the pairing's keys.
     In every case the phone deletes the push secret now, and in every case
     but 5 the key pair it made."""
+    if status != 200:
+        refused = status == PAIR_REFUSED_STATUS and response == PAIR_REFUSED
+        return PhonePairing(REFUSE, MSG_REFUSED if refused else None)
     if secret is None or private is None:
         return PhonePairing(NO_PUSH_SET_UP)
     phone_public = public_bytes(private)
+    made_key = "push_public_key" in response  # the computer may hold a key
     try:
         check_contract(response.get(CONTRACT_FIELD))
     except ContractMismatch:
-        made_key = "push_public_key" in response and response.get("push") != NO_PUSH
         return PhonePairing(NO_PUSH_SET_UP, MSG_VERSION, tell_computer=made_key)
     if response.get("push") == NO_PUSH:
-        return PhonePairing(NO_PUSH_SET_UP, MSG_NOT_SET_UP)
+        return PhonePairing(NO_PUSH_SET_UP, MSG_NOT_SET_UP, tell_computer=made_key)
     try:
         computer_public = accept_pair_response(secret, phone_public, response)
     except E2EError:
@@ -487,6 +555,19 @@ def phone_pair(
         push_secret=secret,
     )
     return PhonePairing(PUSH, keys=keys)
+
+
+def phone_first_launch(keychain: Dict[str, Any]) -> Dict[str, Any]:
+    """A launch that finds no app-group state (a new install, or a reinstall:
+    iOS keeps Keychain items but deletes the app group). The phone deletes
+    every push key and pairing left in the Keychain and starts clean, but
+    keeps its id (made now if there is none), so its next pairing with a
+    computer replaces the old one there (CONTRACT.md §2.9). Returns what the
+    Keychain holds afterwards."""
+    phone_id = keychain.get("phone_id")
+    if not isinstance(phone_id, bytes) or len(phone_id) != PHONE_ID_LEN:
+        phone_id = new_phone_id()
+    return {"phone_id": phone_id}
 
 
 # --- padding ------------------------------------------------------------------
