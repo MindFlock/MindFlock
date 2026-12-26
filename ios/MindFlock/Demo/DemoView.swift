@@ -29,6 +29,7 @@ struct DemoView: View {
                 .padding(.horizontal, Brand.s4)
                 .padding(.vertical, Brand.s3)
             }
+            .scrollDismissesKeyboard(.immediately)
             // The bar: the effect line and Dispatch on one opaque panel with a
             // hairline above, so the list ends above it and no row sits under
             // the line.

@@ -94,6 +94,10 @@ final class ReviewerPathUITests: XCTestCase {
         XCTAssertTrue(box.waitForExistence(timeout: 5))
         box.tap()
         box.typeText("Tidy the README and open a PR")
+        // A drag on the list puts the keyboard away (the words stay in the
+        // box), so the whole list shows above the bar, no row cut.
+        app.scrollViews.firstMatch.swipeDown()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         shot("05-dispatch")
         onTop("Send").tap()
         XCTAssertTrue(app.staticTexts["Kept in the demo. With your computer, Dispatch sends it to an agent."]
