@@ -727,6 +727,10 @@ class SessionRunner:
             "prompt": prompt,
             "repo_url": repo_url,
             "program": program,
+            # The rung, not flags: the computer it runs on translates it for
+            # its own CLI, once (core.placement_apply.launch_for). The
+            # prompt here is undecorated for the same reason.
+            "effort": self._effort_for(story) or "",
             "branch": branch,
             "attachments": len(getattr(story, "attachments", None) or []),
             "branch_here": await loop.run_in_executor(
@@ -1340,6 +1344,16 @@ class SessionRunner:
         # was configured.
         prompt = _effort.decorate_prompt(prompt, program, effort)
         args = _effort.launch_args(program, effort)
+        if args:
+            # An explicit launch_args is taken verbatim by InstanceOptions, so
+            # the Settings → Coding CLI flags are folded back in first (as the
+            # intake force-starts do); without this every ticket that had an
+            # effort silently lost them.
+            from backend.session import instance as _instance
+
+            args = _instance.merge_launch_args(
+                _instance.provider_default_launch_args(program), args
+            )
 
         # Red-zone / plan-first decoration (roadmap: Code Map + red zones). The
         # provisioned worktree does not exist yet, so key off a local checkout
