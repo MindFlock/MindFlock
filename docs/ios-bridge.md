@@ -33,7 +33,7 @@ window.mfshell = {
   v: 1,                   // this contract's version
   app: { version: "1.0 (1)" },
   computer: { name: "ethan-laptop", computers: 2 },  // the computer showing, and how many are paired
-  caps: { haptics: true, scan: true, speech: false, shareIn: false, follow: false, computers: true },
+  caps: { haptics: true, scan: true, speech: true, shareIn: true, follow: true, computers: true },
 
   haptic(kind),           // → Promise<Reply>
   scan(),                 // → Promise<Reply>
@@ -58,9 +58,19 @@ with `Error("refused")`.
 | `haptics` | `haptic` | yes (T-155) |
 | `scan` | `scan` | yes (T-155) |
 | `computers` | `openComputers` | yes (T-155) |
-| `speech` | `speech.start`, `speech.stop` | not yet (T-158) |
-| `shareIn` | `shareIn.take` | not yet (T-158) |
-| `follow` | `follow`, `unfollow` | not yet (T-158, Live Activity) |
+| `speech` | `speech.start`, `speech.stop` | where this iPhone recognises its language **on the device** (T-158) |
+| `shareIn` | `shareIn.take` | yes (T-158) |
+| `follow` | `follow`, `unfollow` | on iOS 17.2 or later, with Live Activities allowed, for a computer whose notifications are set up (T-158) |
+
+The app sets the caps for each page it shows, so they can differ between
+computers and change when the person changes a setting. `speech`: false
+where the iPhone's language has no on-device recogniser; the app never
+sends audio to Apple's servers, so the page then uses its own recogniser.
+`follow`: false before iOS 17.2 (a computer can only start a Live Activity
+by push from 17.2), with Live Activities turned off for MindFlock in
+Settings, or when this computer has no notifications set up (an older
+MindFlock, no relay key, the relay off). `shareIn`: always true; what fills
+it is below.
 
 A later build turns a cap on without changing this version. A call that is
 added later comes with a new cap; a page that does not know the cap ignores
@@ -73,29 +83,38 @@ it.
 | `haptic` | `{kind: "tap" \| "success" \| "warning"}` | `{ok: true}` | A light tap, a success or a warning buzz. Any other kind is `bad_request`. |
 | `scan` | none | `{ok: true, kind: "text", text}` or `{ok: true, kind: "pair"}` | Opens the camera full screen. A MindFlock pairing code never reaches the page: the app pairs that computer itself and replies `kind: "pair"`. Closing the camera replies `{ok: false, error: "cancelled"}`. |
 | `openComputers` | none | `{ok: true}` | Opens the app's Computers sheet (switch, add, sign out). |
-| `speech.start` | `{lang?: "en-US"}` | `{ok: true}`, then `speech` events | T-158. Spoken words arrive as events; the page decides what to do with them. |
-| `speech.stop` | none | `{ok: true}` | T-158. |
-| `shareIn.take` | none | `{ok: true, items: [...]}` | T-158. What was shared to the app from another app, taken once. |
-| `follow` | `{session: "<name>"}` | `{ok: true}` | T-158. Shows the session on the Lock Screen until it stops or `unfollow`. |
-| `unfollow` | none | `{ok: true}` | T-158. |
+| `speech.start` | `{lang?: "en-US"}` | `{ok: true}`, then `speech` events | T-158. Listens with the iPhone's on-device recogniser (`lang`, else the iPhone's language); iOS asks for the microphone and speech recognition the first time. Words arrive as `speech` events, each with the text so far; the last has `final: true`, and listening stops by itself after it. The page decides what to do with them: nothing is sent. `unsupported` where that language has no on-device recogniser, `denied` when the person said no. |
+| `speech.stop` | none | `{ok: true}` | T-158. Stops listening; a last `final` event may follow. |
+| `shareIn.take` | none | `{ok: true, items: ["<text>", ...]}` | T-158. The text a `mindflock://dispatch?text=` link left for the Dispatch box of the computer showing, oldest first, each taken once. The page puts it in the box; the person sends it. The share sheet does not use this: it sends to Dispatch itself, after the person presses Send (see [Sharing into Dispatch](#sharing-into-dispatch)). |
+| `follow` | `{session: "<name>"}` | `{ok: true}` | T-158. Asks the computer to follow the session (`POST /api/mobile/follow`); the computer starts its Live Activity by push. One session at a time: following another stops the first. Following the one already followed replies `{ok: true}` and asks nothing. |
+| `unfollow` | none | `{ok: true}` | T-158. Stops following on the computer and ends the Live Activity here at once. `{ok: true}` when nothing was followed. |
 
 ### Errors
 
 | `error` | Means |
 |---|---|
-| `unsupported` | this build cannot do it (its cap is `false`) |
+| `unsupported` | this build cannot do it (its cap is `false`); from `follow`, also a computer whose MindFlock has no follow route |
 | `bad_request` | the message is not version 1, or an argument is missing or wrong |
 | `unknown` | no such call |
 | `cancelled` | the person closed what the call opened |
+| `denied` | `speech.start`: the person said no to the microphone or speech recognition (Settings › MindFlock turns it back on) |
+| `too_many` | `follow`: the computer already follows 8 sessions for this iPhone (409 `too_many`) |
+| `no_session` | `follow`: the computer has no session by that name (404) |
+| `unreachable` | `follow`, `unfollow`: the computer could not be reached over a proven address; nothing changed |
+| `signed_out` | `follow`, `unfollow`: the computer signed this iPhone out (401 `signed_out`) |
+| `not_taken` | `follow`, `unfollow`: the computer answered, but not with a follow it took (another status, or no `activity_id`) |
 | `refused` | (a rejection, not a reply) the message did not come from the main frame of the computer showing |
 
 ### Events
 
 `mfshell.on(type, fn)` listens for one type and returns a function that stops
 listening. The app sends an event as a `CustomEvent("mfshell")` on `window`
-whose `detail` is `{type, ...}`; `on` filters it by `type`. No event types
-are sent in version 1; T-158 adds `speech` (`{text, final}`) and `share`
-(`{count}`, then `shareIn.take()`).
+whose `detail` is `{type, ...}`; `on` filters it by `type`.
+
+| Event | Fields | Sent when |
+|---|---|---|
+| `speech` | `{text, final}` | the recogniser heard more; `text` is everything so far, `final` on the last one |
+| `share` | `{count}` | a `mindflock://dispatch` link left text for the computer showing while its page was open: call `shareIn.take()`. When the page was not open, the app opens it and the page takes the text at load. |
 
 ## On the wire
 
@@ -131,6 +150,114 @@ code on `/m` that touches `window.mfshell`. Every other file asks it, by cap:
 | `speech` | Dispatch's mic | the page's own speech recognition |
 | `shareIn` | shared text opens Dispatch with it in the box | the web manifest's `share_target` (`/m?text=…`) |
 | `follow` | a session's ⋯ › **Follow on the Lock Screen** | not offered; the page's own notifications stay |
+
+The native screens' own haptics: the share sheet buzzes success or warning
+with its outcome (and VoiceOver says it).
+
+## Links (`mindflock://`)
+
+Each link opens a screen; **none answers, sends or pairs by itself**. A
+link that opens a page waits for Face ID first when the app is locked.
+`computer=<id>`, where given, switches to that computer if it is on this
+iPhone; else the computer showing is used. Any other host or shape is
+ignored.
+
+| Link | Opens | Page |
+|---|---|---|
+| `mindflock://session/<name>` | that session's page | `/m?s=<name>` |
+| `mindflock://needs-you` | Needs you | `/m` |
+| `mindflock://needs-you/<card id>` | Needs you, at that card. An answer id (`<card id>.<8 hex>`) is cut to the card id. | `/m#card=<card id>`: the page does not read this fragment yet, so it opens on Needs you |
+| `mindflock://dispatch?text=<words>` | the page, with the words in the Dispatch box (`shareIn`); at most 20 000 characters | `/m`, then `shareIn.take()` |
+| `mindflock://computers` | the Computers sheet | — |
+| `mindflock://pair#…` | the pairing sheet, which asks first (T-155) | — |
+
+A tap on a notification opens `mindflock://needs-you/<card id>` for its
+computer. The widgets open `mindflock://needs-you`.
+
+## Sharing into Dispatch
+
+The share sheet (a share extension, `ios/ShareExtension/`) takes text and one
+web link from any app; pictures and files are left out and it says so. It
+shows where the thought goes (**To: Dispatch on <computer>**, a picker when
+several are paired, starting at the one the app shows), what goes, and an
+optional line of the person's own. **Send to Dispatch** posts it with this
+iPhone's sign-in over a proven address (the hello check of T-156):
+
+1. `GET /api/dispatch`. A 404 means a MindFlock without Dispatch: nothing is sent.
+2. `POST /api/dispatch {"message"}`, with `"request_id"` (8–64 letters,
+   digits or `-`, one per text) when the list said `request_ids: true`.
+3. A lost answer with a request id: **Send again** repeats the same request,
+   which the computer answers once (`replayed: true`). Without request ids
+   (an older computer), a lost answer is not repeated: the sheet says to look
+   at Dispatch on the computer.
+
+An answer-only iPhone cannot send. Siri's **Tell my agents** sends the same
+way after asking *"Send … to Dispatch on <computer>?"*, and repeats once by
+itself on a lost answer with a request id.
+
+## What the widgets and the Live Activity read (T-158)
+
+### The summary
+
+`GET /api/mobile/summary` with this iPhone's sign-in, each time the app
+refreshes the computer showing (as its page opens, then every 30 seconds
+while the app is in front), and for Siri's **What needs me?**:
+
+```json
+{"v": 1, "at": 1767225600, "computer": {"name": "ethan-laptop"},
+ "count": 3, "counts": {"incoming": 2, "routes": 4, "needs": 3},
+ "top": {"id": "c_9.0a1b2c3d", "kind": "k-permission", "headline": "Run npm install?"},
+ "usage": "Claude 42%", "computers": [{"name": "mac-mini", "state": "off"}]}
+```
+
+- `v` must be 1; any other answer is ignored and the last summary stays.
+- `at`: unix seconds or ISO 8601. Every widget shows it (**As of 2:14 pm**);
+  after 5 minutes the number is drawn grey with a clock beside the time, so
+  an old number is never shown as now.
+- `count` is the Needs you count; `counts` may say `incoming`, `routes`
+  (also read as `on_routes` or `flying`) and `needs` (also `need_you`,
+  `needs_you`). **A part that is missing, empty or `null` is not known and
+  shows `–`, never 0.**
+- `top.id` is an answer id; a widget tap opens Needs you. The headline is
+  shown only as far as the Lock Screen setting allows.
+- `computers[].state` is `on`, `off` or `no_access`; another word shows `–`.
+
+A note's `badge` (CONTRACT.md §3.2) updates the kept count as the
+notification arrives (in the notification service extension), when the note
+is newer than the summary and comes from the computer shown; a changed count
+drops the kept top card and the other counts until the next summary. So the
+widget's number equals the page's within one push.
+
+### Following
+
+`POST /api/mobile/follow {"session", "on": true|false}` → `{"ok": true,
+"activity_id": "<32 hex>"}` (on) or `{"ok": true}` (off). 409 `too_many` at 8
+per iPhone; 404 no such session; 401 `signed_out`.
+
+The computer then starts the Live Activity by push through the relay
+(CONTRACT.md §4.4): the app registers its start address as `la_start_token`
+(iOS 17.2+) and, for each activity iOS starts, hands the relay that
+activity's own push address (`POST /v1/activity/token`, never while the relay
+switch is off). The Swift type is `SessionActivityAttributes`, the relay's
+`attributes-type`. The app and the widget extension open the sealed
+attributes and states with the pairing key and draw them by CONTRACT.md §3.4:
+the newest `seq` wins, an `end` stays, the memory lives in the app group, and
+an activity that replays a start already shown (rule 5) is ended at once.
+Swiping the Live Activity away stops following on the computer.
+
+The state fields read: `step`, `n`, `of`, `state` (`working`, `needs_you`,
+`failed`, `done`), `headline`, `dots` (`done`, `now`, `you`, `todo`,
+`failed`). The attributes give the session's `title`.
+
+### The Lock Screen setting
+
+Computers › **Lock Screen and Siri**: *Session and headline* (the default)
+or *Only "A session needs you"*. iOS's Show Previews for MindFlock counts
+too, and the stricter of the two wins: with previews *Never* or the minimal
+choice, the widgets, the Live Activity and notifications show no session
+name or headline ("A session needs you", "A session you follow"); with
+*When Unlocked*, they are marked private, so iOS hides them while the iPhone
+is locked. Siri's **What needs me?** follows the app setting.
 
 The install basics ride along: `mobile.webmanifest` (standalone, the icons,
 the share target) and, in Safari on an iPhone outside the app, a one-line
