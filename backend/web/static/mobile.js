@@ -1946,11 +1946,21 @@
   }
 
   function poll() {
-    return fetch("/api/instances")
+    // ?marks=1: the answer's X-MindFlock-Marks header says which of the
+    // other reads moved (window.MindFlockMarks, mobile-home.js); an older
+    // server ignores the query and sends none.
+    return fetch("/api/instances?marks=1")
       // Only a 2xx list replaces `instances`: a 401, a 5xx or an error body
       // used to become [] here, and renderPicker then closed the open
       // terminal to show "No sessions yet".
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) {
+        if (!r.ok) return null;
+        return r.json().then(function (list) {
+          var M = typeof window !== "undefined" ? window.MindFlockMarks : null;
+          if (Array.isArray(list) && M) M.take(r);
+          return list;
+        });
+      })
       .catch(function () { return null; })
       .then(function (list) {
         if (!Array.isArray(list)) { pollFailed(); return; }
@@ -1974,7 +1984,8 @@
         // sheet is selected the tick it shows up, and both of those read the
         // selection.
         claimPending();
-        pollApprovals();
+        var marks = typeof window !== "undefined" ? window.MindFlockMarks : null;
+        if (!marks || marks.due("fleet", approveAt, 0)) pollApprovals();
         // ...and after claimPending, because the session it just selected is
         // exactly the one that is still provisioning.
         attachWhenReady();
@@ -2079,11 +2090,15 @@
         pollApprovals();
       });
   }
+  var approveAt = 0;   // the last answered GET /api/fleet (MindFlockMarks "fleet")
   function pollApprovals() {
     if (!approveEl) return;
+    var M = window.MindFlockMarks;
+    var under = M ? M.mark("fleet") : undefined;
     fetch("/api/fleet")
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
+        if (j) { approveAt = Date.now(); if (M) M.saw("fleet", under); }
         var reqs = (j && Array.isArray(j.requests)) ? j.requests : [];
         renderApprovals(reqs.filter(function (r) { return r && r.id; }));
       })
@@ -17155,11 +17170,10 @@
     var folds = flockFolds();
     var f = FL.fold(rows, { closed: folds.devices, open: folds.workers });
     var seen = flockSeenMap();
-    if (window.MindFlockHomeTodo) window.MindFlockHomeTodo.refresh();
-    if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
-    // What needs you that is about no session (otherNeeds): counted and
-    // listed with the sessions, so the phone's number is the desktop's.
-    flockOtherRefresh();
+    // To-do, Ready to check, and what needs you that is about no session
+    // (otherNeeds: counted and listed with the sessions, so the phone's
+    // number is the desktop's), each when its mark moved.
+    flockSideReads();
     var others = flockOther.rows;
     var needCount = all.count + others.length;
     if (flock.v1) { flockBadge(all); v1Paint(rows, all, others); return; }
@@ -17793,7 +17807,10 @@
   var flockOther = { rows: [], at: 0, busy: false };
   var FLOCK_OTHER_MS = 10000;
   function flockOtherRefresh(force) {
-    if (flockOther.busy || (!force && Date.now() - flockOther.at < FLOCK_OTHER_MS)) return;
+    var M = window.MindFlockMarks;
+    if (flockOther.busy) return;
+    if (!force && (M ? !M.due("outbox", flockOther.at, FLOCK_OTHER_MS) : Date.now() - flockOther.at < FLOCK_OTHER_MS)) return;
+    var under = M ? M.mark("outbox") : undefined;
     flockOther.busy = true;
     fetch("/api/outbox")
       .then(function (r) { return r.ok ? r.json() : null; })
@@ -17802,12 +17819,33 @@
         flockOther.busy = false;
         flockOther.at = Date.now();
         if (!body) return;
+        if (M) M.saw("outbox", under);
         var next = otherNeeds(body.groups && body.groups.waiting);
         var changed = JSON.stringify(next.map(function (w) { return [w.key, w.reason, w.text]; })) !==
           JSON.stringify(flockOther.rows.map(function (w) { return [w.key, w.reason, w.text]; }));
         flockOther.rows = next;
         if (changed && flock.on && flock.state.screen === "home") flockHome(true);
       });
+  }
+  // The Home's reads beside the session list, after every poll (flockHome):
+  // the To-do list, Ready to check and the outbox's waiting rows, each when
+  // its mark moved (window.MindFlockMarks) or on its own clock from a server
+  // without marks. mobile-todo.js reads at most every 15 s whatever it is
+  // asked, so a moved mark keeps asking it for FLOCK_TODO_CHASE_MS.
+  var FLOCK_TODO_CHASE_MS = 20000;
+  var flockTodoMark = { seen: undefined, until: 0, at: 0 };
+  function flockSideReads() {
+    var M = window.MindFlockMarks, T = window.MindFlockHomeTodo;
+    if (T) {
+      if (!M || !M.on("todo")) T.refresh();
+      else if (!document.hidden) {
+        var now = Date.now(), m = M.mark("todo");
+        if (m !== flockTodoMark.seen) { flockTodoMark.seen = m; flockTodoMark.until = now + FLOCK_TODO_CHASE_MS; }
+        if (now < flockTodoMark.until || now - flockTodoMark.at > M.SAFETY_MS) { flockTodoMark.at = now; T.refresh(); }
+      }
+    }
+    if (window.MindFlockHomeReview) window.MindFlockHomeReview.refresh();
+    flockOtherRefresh();
   }
   function flockOtherAct(w, what, btn) {
     var u = w.unattended || {};
@@ -18340,16 +18378,20 @@
   }
   flockInit();
 
-  // Visibility-aware cadence: 4s while visible, ~30s while the tab is hidden
-  // (a backgrounded phone browser doesn't need a fresh session list) — 10s
-  // while page notifications are on, or an ask would wait half a minute.
+  // Visibility-aware cadence: 4s while visible, nothing at all while the
+  // page is hidden (a backgrounded phone doesn't need a fresh session list;
+  // the iPhone app and ntfy push what needs you) — except every 10s while
+  // this page's own notifications are on, or an ask would never show.
   // Self-rescheduling timeout re-reads the cadence every cycle; returning to
-  // the tab polls immediately and re-arms at 4s.
+  // the page polls once at once and re-arms at 4s.
+  var POLL_MS = 4000;
   var _pollTimer = null;
   function schedulePoll() {
     clearTimeout(_pollTimer);
-    _pollTimer = setTimeout(function () { poll(); schedulePoll(); },
-      document.hidden ? (askNotifyAllowed() ? ASK_HIDDEN_POLL_MS : 30000) : 4000);
+    _pollTimer = null;
+    var wait = !document.hidden ? POLL_MS : askNotifyAllowed() ? ASK_HIDDEN_POLL_MS : 0;
+    if (!wait) return;
+    _pollTimer = setTimeout(function () { poll(); schedulePoll(); }, wait);
   }
   schedulePoll();
   document.addEventListener("visibilitychange", function () {
