@@ -390,9 +390,9 @@ export function WeatherLabel({ weather }: { weather: Weather }): JSX.Element | n
   if (!weather.word) return null;
   const cloudy = weather.clouds > 0;
   const title = cloudy
-    ? `The plan window is ${weather.word.slice("usage ".length)} used — clouds over the Overview` +
+    ? `The plan window is ${weather.word.slice("usage ".length)} used — clouds over the Canvas` +
       (weather.night ? " (and it is quiet hours)" : "")
-    : "Notification quiet hours — the Overview dims";
+    : "Notification quiet hours — the Canvas dims";
   return (
     <span className={"sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night")} title={title}>
       <Icon name={cloudy ? "cloud" : "moon"} size={12} /> {weather.word}

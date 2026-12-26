@@ -115,7 +115,8 @@ export function SettingsSearch({ onPick, schema }: { onPick(key: string): void; 
           placeholder={SEARCH_PLACEHOLDER}
           aria-keyshortcuts="Control+F Meta+F"
           aria-label="Search settings"
-          aria-controls="settings-search-results"
+          // The list exists only while something is typed: point at it then.
+          aria-controls={query ? "settings-search-results" : undefined}
           autoComplete="off"
           spellCheck={false}
           value={q}

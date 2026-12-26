@@ -425,7 +425,8 @@
 }
 
 .inst:focus-visible {
-  outline: 1px dashed var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 /* Worker status line (replaces "↳ parent"): what the worker is doing, or
@@ -1561,7 +1562,33 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   line-height: 18px;
   color: var(--muted);
   white-space: nowrap;
-  overflow: hidden;
+  /* Cut sideways only: a Restart or Wake link's 28 px hit area
+     (styles/base.css) reaches above and below the 18 px line. */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* A row with workers: the status icon sits 2 px above the fold button, so
+   the icon reaches up and the button down (SPEC §15.1, no two hit areas
+   overlap). The icon has 6 px above it in the row: 25 px. */
+.inst:has(.row-flock) .row-status::before {
+  top: -6px;
+  bottom: -1px;
+}
+/* A row's second line ends 4 px above the next row: its links reach 6 px up
+   and 4 px down, not 5 and 5 into the next row. */
+.inst .row-l2-link::before {
+  top: -6px;
+  bottom: -4px;
+}
+.inst .row-flock::before {
+  top: -1px;
+  bottom: -9px;
+}
+/* The row's menu and close buttons sit 2 px apart: 26 px wide each. */
+.inst .row-kebab,
+.inst .kill {
+  --hit-x: 26px;
 }
 
 .inst .row-l2:empty {

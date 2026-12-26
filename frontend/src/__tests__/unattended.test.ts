@@ -282,6 +282,6 @@ describe("the rail chip's tooltip", () => {
   it("a failed scheduled route's chip says why and the fix", async () => {
     const { haltedHint } = await import("../lib/sessionState");
     const hint = haltedHint({ plan_name: "Weekly blog post", reason: "Halted at Draft the post", step: { title: "Draft the post" }, failure: SIGNED_OUT });
-    expect(hint.split("\n")[0]).toBe("Step failed at Draft the post — " + failureLine(SIGNED_OUT));
+    expect(hint.split("\n")[0]).toBe("Stopped at Draft the post — " + failureLine(SIGNED_OUT));
   });
 });

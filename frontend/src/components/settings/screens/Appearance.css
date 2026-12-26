@@ -13,6 +13,11 @@
   margin: 0;
 }
 
+/* In a card the tiles keep the inner margin its rows have. */
+.ui-card .set-swatch-grid {
+  padding: var(--s3) var(--ui-row-pad-x, var(--s4));
+}
+
 /* The paragraph that introduces a swatch set sits closer to it (12px) than
    to the set above (the screen's 24px rhythm). */
 .set-screen > p.set-hint + .accent-swatches {

@@ -107,7 +107,7 @@ export function LooksGoodCard({ project }: { project: string }) {
           <Row
             id="project-carry"
             label="Carry the work this far"
-            help="One button on the check card does all of it. A pick on the card changes it for that card only."
+            help="One button on the check card does it all; a pick there is for that card"
             chips={rule?.source === "project" ? ["Project: " + (rule.name || project)] : undefined}
           >
             <Button size="sm" variant="secondary" icon="chev-d" disabled={busy} {...m.triggerProps} aria-label={"Carry the work this far: " + ruleValue(info, rule)}>

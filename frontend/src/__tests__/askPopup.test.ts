@@ -434,7 +434,7 @@ describe("answering", () => {
   it("the kind label comes from the dialog", () => {
     expect(askKindLabel("question")).toBe("Question");
     // The pop-up's kind heading (Plan approval · Permission · Question), not
-    // the state chip (lib/stateWords' "Asks permission").
+    // the state chip (lib/stateWords' "Asks you").
     expect(askKindLabel("dialog", DIALOG)).toBe("Permission");
     expect(askKindLabel("dialog", { ...DIALOG, command: null, heading: "Ready to code? Here is Claude's plan" })).toBe("Plan approval");
     expect(askKindLabel("dialog", { question: "Pick a colour", command: null, options: [{ key: "1", label: "Red", kind: "other" }] })).toBe(
@@ -448,10 +448,10 @@ describe("answering", () => {
 describe("a question in words reads Question, like a dialog", () => {
   it("in the one session state — the chip, the toast and the bell", () => {
     const ss = deriveSessionState(q("s", 1), { activity: "idle", now: NOW });
-    expect(ss).toMatchObject({ state: "needs_you", reason: "question", label: "Question", inBell: true });
+    expect(ss).toMatchObject({ state: "needs_you", reason: "question", label: "Asks you", inBell: true });
     // A dialog is still Question; truly idle stays Idle.
-    expect(deriveSessionState(inst({ title: "d" }), { activity: "clarify" }).label).toBe("Question");
-    expect(deriveSessionState(inst({ title: "i" }), { activity: "idle", now: NOW }).label).toBe("Awaiting task");
+    expect(deriveSessionState(inst({ title: "d" }), { activity: "clarify" }).label).toBe("Asks you");
+    expect(deriveSessionState(inst({ title: "i" }), { activity: "idle", now: NOW }).label).toBe("Idle");
   });
 
   it("outranks the 20-minute idle-on-uncommitted-work rule", () => {
@@ -496,15 +496,15 @@ describe("a question in words reads Question, like a dialog", () => {
 // --- Notifications ------------------------------------------------------------------ //
 
 describe("the OS notification and the toast", () => {
-  it("a dialog and a question: '[3] name needs you: Question' (Permission once its row shows a dialog), the question as the body, the click opens Needs you on its card", () => {
+  it("a dialog and a question: '[3] name asks you', the question as the body, the click opens Needs you on its card", () => {
     useUi.setState({ railOrder: ["x", "y", "bot"] });
     expect(desktopNoteFor("session.question", { text: "Use Postgres or SQLite?" }, { session: "bot" })).toEqual({
-      title: "[3] bot needs you: Question",
+      title: "[3] bot asks you",
       body: "Use Postgres or SQLite?",
       target: DECISIONS_TARGET + "bot",
     });
     expect(desktopNoteFor("session.activity_changed", { question: "Allow git push?" }, { session: "bot", new: "clarify" })).toEqual({
-      title: "[3] bot needs you: Question",
+      title: "[3] bot asks you",
       body: "Allow git push?",
       target: DECISIONS_TARGET + "bot",
     });

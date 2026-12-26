@@ -158,6 +158,26 @@ def test_internal_links_and_anchors_resolve(built):
     assert broken == []
 
 
+def test_every_in_page_link_in_docs_lands_on_a_heading():
+    """A `[text](#anchor)` link in any Markdown file under docs/ (the pages
+    the site skips too) names a heading of its own page, by GitHub's anchor,
+    or an explicit `<a id>`. Two in web-ui.md once pointed at a Schedule
+    heading that had moved."""
+    broken = []
+    for md in sorted((ROOT / "docs").rglob("*.md")):
+        text = re.sub(r"```.*?```", "", md.read_text(encoding="utf-8"), flags=re.S)
+        seen: dict = {}
+        ids = {
+            SITE.slugify(h, seen)
+            for h in re.findall(r"^#{1,6}\s+(.+?)\s*#*\s*$", text, re.M)
+        }
+        ids |= set(re.findall(r'<a\s+(?:id|name)="([^"]+)"', text))
+        for anchor in re.findall(r"\]\(#([^)\s]+)\)", text):
+            if anchor not in ids:
+                broken.append("%s -> #%s" % (md.relative_to(ROOT), anchor))
+    assert broken == []
+
+
 def test_images_are_copied(built):
     html = (built / "index.html").read_text(encoding="utf-8")
     for src in re.findall(r'\bsrc(?:set)?="([^"\s]+)"', html):

@@ -83,15 +83,21 @@ var MindFlockHomeReview = (function () {
     return !!(a && state.host && state.host.contains(a) && a.tagName === "TEXTAREA");
   }
 
+  // Unforced: when the cards' mark moved (window.MindFlockMarks,
+  // mobile-home.js), or every REFRESH_MS from a server without marks.
+  function marks() { return typeof window !== "undefined" ? window.MindFlockMarks : null; }
   function fetchNow(force) {
     if (state.busy) return;
-    if (!force && Date.now() - state.at < REFRESH_MS) return;
+    var M = marks();
+    if (!force && (M ? !M.due("review", state.at, REFRESH_MS) : Date.now() - state.at < REFRESH_MS)) return;
+    var under = M ? M.mark("review") : undefined;
     state.busy = true;
     fetch(API, { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         state.busy = false;
         state.at = Date.now();
+        if (j && M) M.saw("review", under);
         // No endpoint (an older server, 404) or no cards: no group.
         state.cards = j && Array.isArray(j.cards) ? j.cards : [];
         paint();
@@ -403,7 +409,7 @@ var MindFlockHomeReview = (function () {
     if (state.hooks && state.hooks.changed) state.hooks.changed();
     if (state.undo) host.appendChild(undoLine());
     if (!list.length) return;
-    var head = el("h2", "fl-head", "Ready to check");
+    var head = el("h2", "fl-head", "To check" /*w:group.check*/);
     head.appendChild(el("span", "fl-count", String(list.length)));
     host.appendChild(head);
     var shown = state.more ? list : list.slice(0, MAX_SHOWN);

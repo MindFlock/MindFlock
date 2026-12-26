@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /** Round 12's Sky guide (components/flights/SkyGuide.tsx): its sections and
  * sketches, the keyboard table, the little store that opens it, and the
- * ways in — the Overview's ? (SkyGuideButton) and the palette's "Learn the
+ * ways in — the Canvas's ? (SkyGuideButton) and the palette's "Learn the
  * Overview". There is no Sky tour to replay (SPEC §10.3). */
 
 import { createElement } from "react";
@@ -30,7 +30,7 @@ describe("the guide's sections", () => {
   it("lead with Start here, then the ten the contract names, in its order", () => {
     expect(SKY_GUIDE_SECTIONS.map((s) => s.title)).toEqual([
       "Start here",
-      "What the Overview is for",
+      "What the Canvas is for",
       "Routes, stops and wires",
       "Stops and saved routes",
       "The bird",
@@ -38,7 +38,7 @@ describe("the guide's sections", () => {
       "Routes on their own, and handoffs",
       "Selection",
       "Tools and the keyboard",
-      "The Incoming work lane",
+      "The Incoming lane",
       "Where things are saved",
     ]);
     expect(new Set(SKY_GUIDE_SECTIONS.map((s) => s.id)).size).toBe(SKY_GUIDE_SECTIONS.length);
@@ -50,7 +50,7 @@ describe("the guide's sections", () => {
       expect(html, s.id).toContain('id="sky-guide"');
       expect(html, s.id).toContain('class="ui-dlg-layer"');
       expect(html, s.id).toContain('class="ui-dlg ui-dlg-l sky-guide-dlg"');
-      expect(html, s.id).toContain(">Learn the Overview</h2>");
+      expect(html, s.id).toContain(">Learn the Canvas</h2>");
       expect(html, s.id).toContain(`<h3 id="sky-guide-page-title">${s.title.replace("&", "&amp;")}</h3>`);
       expect(html, s.id).toContain(`data-section="${s.id}"`);
       expect(html, s.id).toMatch(/<svg class="sg-sketch"[^>]*role="img"[^>]*aria-label="[^"]+"/);
@@ -72,7 +72,7 @@ describe("the guide's sections", () => {
     for (const w of ["Each session has a route.", "+ adds a stop.", "Wire it.", "The bird shows where the work is.", "Help.", "<b>Loop</b>", "Double-click empty space for a new session"]) expect(html, w).toContain(w);
   });
 
-  it("Start here opens with the picture in one breath, what the Overview is for, and the stop test", () => {
+  it("Start here opens with the picture in one breath, what the Canvas is for, and the stop test", () => {
     const html = render("start");
     const words = html.slice(html.indexOf('class="sky-guide-words"'));
     // the breath comes first, before the five steps
@@ -81,8 +81,8 @@ describe("the guide's sections", () => {
       "<b>MindFlock runs AI agents for you, several at once, side by side.</b>",
       "Each session is one agent on one task, on its own branch (its own copy of the code).",
       "Its route is the steps the work goes through until it is merged",
-      "The Overview shows every route at once, and what needs you.",
-      "The Overview is air traffic control for your agents",
+      "Routes › Canvas shows every route at once, and what needs you.",
+      "The Canvas is air traffic control for your agents",
       "<b>a stop moves the work, checks the work, or asks you.</b>",
     ])
       expect(words, w).toContain(w.replace(/'/g, "&#x27;"));
@@ -99,7 +99,7 @@ describe("the guide's sections", () => {
 
   it("says the things a newcomer needs, in the house words", () => {
     const words = SKY_GUIDE_SECTIONS.map((s) => render(s.id)).join(" ");
-    for (const w of ["same sessions as Terminals", "saved route", "<b>Wait for me</b>", "<b>Needs you</b>", "<b>group</b>", "Pause", "Add halt point", "Remove halt point", "pauses the route right before the next stop", "<b>halted</b>", "out port here to run it", "Start a route", "in port", "out port", "Group into a stop", "Save as a route…", "Edit in Routes", "<b>Run</b>", "synced", "this browser", "Verify"])
+    for (const w of ["same sessions as Terminals", "saved route", "<b>Wait for me</b>", "<b>Needs you</b>", "<b>group</b>", "Pause", "Add halt point", "Remove halt point", "pauses the route right before the next stop", "<b>failed</b>", "out port here to run it", "Start a route", "in port", "out port", "Group into a stop", "Save as a route…", "Edit in Routes", "<b>Run</b>", "synced", "this browser", "Verify"])
       expect(words, w).toContain(w);
     // the vocabulary pass (docs/vocabulary.md): no retired word is taught
     // (the sketches' <line> elements are markup, not copy; "in flight" is the
@@ -173,15 +173,15 @@ describe("the guide's store", () => {
 });
 
 describe("the ways in", () => {
-  it("the palette has Learn the Overview: shows the Overview, then opens the guide", () => {
-    expect(PALETTE_SRC).toContain('label: "Learn the Overview"');
-    expect(PALETTE_SRC).toMatch(/label: "Learn the Overview",[\s\S]{0,200}setView\("sky"\);\s*openSkyGuide\(\);/);
+  it("the palette has Learn the Canvas: shows the Canvas, then opens the guide", () => {
+    expect(PALETTE_SRC).toContain('label: "Learn the Canvas"');
+    expect(PALETTE_SRC).toMatch(/label: "Learn the Canvas",[\s\S]{0,200}setView\("sky"\);\s*openSkyGuide\(\);/);
   });
 
-  it("the Overview's ? opens the guide, and only when pressed", () => {
+  it("the Canvas's ? opens the guide, and only when pressed", () => {
     const html = renderToStaticMarkup(createElement(SkyGuideButton));
     expect(html).toContain('class="tour-btn"');
-    expect(html).toContain('aria-label="Learn the Overview"');
+    expect(html).toContain('aria-label="Learn the Canvas"');
     expect(html).toContain('data-tour="sky-guide"');
     expect(html).not.toContain("aria-haspopup");
     expect(GUIDE_SRC).toContain("onClick={() => openSkyGuide()}");

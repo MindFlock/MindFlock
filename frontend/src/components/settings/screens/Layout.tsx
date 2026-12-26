@@ -128,6 +128,7 @@ export function BarsCard() {
   return (
     <Card
       id="appearance-layout-bars"
+      setting="ui.bars"
       title="Bars"
       sub="What the bars show. Right-click a bar for the same list"
       more={
@@ -155,16 +156,18 @@ export function LayoutCards() {
     <>
       <Card
         id="appearance-layout-sidebar"
+        setting="prefs.hidden_bars"
         title="Sidebar"
         sub="Which bars sit around your session list, and in what order"
         action={<ResetButton page="sidebar" />}
       >
-        <div className="lay-editor">
+        <div className="lay-editor" data-setting="prefs.bar_order">
           <SidebarBarsPicker />
         </div>
       </Card>
       <Card
         id="appearance-layout-tile"
+        setting="prefs.pane_header"
         title="Tile head"
         sub="The tabs and buttons along the top of a session tile. The rest stay in its More menu"
         action={<ResetButton page="pane" />}

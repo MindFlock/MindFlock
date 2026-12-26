@@ -519,13 +519,13 @@ def test_the_quiet_count_breaks_down_by_each_rows_own_word():
     non-programmers read "idle" as stuck — and a tap (or the tooltip) tells
     experts which quiet: each session's own chip word, most common first."""
     rows = [
-        {"title": "a", "ss": {"label": "Awaiting task"}},
+        {"title": "a", "ss": {"label": "Idle"}},
         {"title": "b", "ss": {"label": "Agent closed"}},
-        {"title": "c", "ss": {"label": "Awaiting task"}},
+        {"title": "c", "ss": {"label": "Idle"}},
         {"title": "d", "ss": {}},
     ]
     assert run(f"F.quietBreakdown({json.dumps(rows)})") == (
-        "2 Awaiting task · 1 Agent closed · 1 Quiet"
+        "2 Idle · 1 Agent closed · 1 Quiet"
     )
     assert run("F.quietBreakdown([])") == ""
     js = (ROOT / "backend" / "web" / "static" / "mobile.js").read_text()

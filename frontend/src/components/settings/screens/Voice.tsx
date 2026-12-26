@@ -648,7 +648,7 @@ export function MicPrefs() {
         ),
       }}
     >
-      <Row id="voice-replies-row" setting="browser.mic_replies" label="Read replies aloud" help="Off by default here. A question read out opens the mic">
+      <Row id="voice-replies-row" setting="browser.mic_replies" label="Read replies aloud" help="Nothing, replies to what you said, or every finished turn">
         <span id="voice-replies">
           <Picker
             value={prefs.replies}
@@ -712,7 +712,7 @@ function PhoneWhere({ kind, title }: { kind: VoiceKind; title: string }) {
  * (`.mobile-row-glyph`): colour only in status icons (SPEC §4.3). */
 function StatusGlyph({ ok }: { ok: boolean }) {
   return (
-    <span className={"mobile-row-glyph st-" + (ok ? "ok" : "fail")} aria-label={ok ? "ready" : "not ready"}>
+    <span className={"mobile-row-glyph st-" + (ok ? "ok" : "fail")} role="img" aria-label={ok ? "ready" : "not ready"}>
       <Icon name={ok ? "check" : "st-failed"} size={12} />
     </span>
   );

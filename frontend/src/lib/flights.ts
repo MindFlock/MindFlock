@@ -419,7 +419,7 @@ export function perchLabel(title: string | null | undefined): string {
 export function perchedOnYou(stepTitle: string | null | undefined): string {
   const t = String(stepTitle || "")
     .trim()
-    .replace(/^(you|perch|wait for me|your step|your turn|needs you):\s*/i, "");
+    .replace(/^(you|perch|wait for me|your step|your turn|asks you|needs you):\s*/i, "");
   return STATE_WORDS.your_step.label + (t ? ": " + t : "");
 }
 
@@ -860,9 +860,9 @@ export const EVENT_GROUP_HINT = "A ticket, a PR, an issue, main moves or goes re
 export const TRIGGER_HINT: Record<TriggerKind, string> = {
   manual: "Nothing starts it by itself: you run it from Stops, or on a session's route.",
   schedule: "",
-  ticket: "Incoming work starts it for a new ticket, when that ticket's source takes this route.",
-  pr: "Incoming work starts it for a pull request, when that repository's PR source takes this route.",
-  issue: "Incoming work starts it for a new issue, when that repository's issue source takes this route.",
+  ticket: "Incoming starts it for a new ticket, when that ticket's source takes this route.",
+  pr: "Incoming starts it for a pull request, when that repository's PR source takes this route.",
+  issue: "Incoming starts it for a new issue, when that repository's issue source takes this route.",
   main_push: "Its default branch (origin/HEAD, else main) is fetched every minute; a new tip starts it.",
   main_red: "The CI checks of its default branch's tip, once per commit; red starts it.",
   hook: "POST anything here — Grafana, Slack, CI; a JSON title or text (else the first 80 characters) names the run.",

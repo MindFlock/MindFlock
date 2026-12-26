@@ -286,7 +286,7 @@ def test_the_palette_lists_commands_before_focus_rows():
     src = _src("components/palette/CommandPalette.tsx")
     order = [
         'label: "New session…"',
-        'label: "Incoming work…"',
+        'label: "Incoming…"',
         'label: "Customize…"',
         "label: `${actionLabel(id, c)} — ${name}`",
         'label: "Focus: " + windowName(inst.title)',

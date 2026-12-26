@@ -9,6 +9,7 @@
 import type { CSSProperties, HTMLAttributes } from "react";
 import { Icon, stopIconName, type IconSize } from "../../icons";
 import "./SkyFlock.css";
+import { motionReduced } from "../../lib/motion";
 
 /** The sprite (backend/web/static/bird.png) and its wing hinge, as flock.ts
  * reads them. */
@@ -41,9 +42,10 @@ export function spriteMask(size: string, position: string): CSSProperties {
   };
 }
 
-/** The viewer asked for no motion (false on a server render). */
+/** The viewer asked for no motion: the app's switch or the system setting
+ * (lib/motion; false on a server render). */
 export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return motionReduced();
 }
 
 /** The still bird, ~16px, inline wherever a flight or a flyway is named. */

@@ -32,6 +32,7 @@
  * mounts again (in the other view) adopts the same xterm. */
 
 import { useUi, type MainView } from "../state/store";
+import { motionReduced } from "./motion";
 
 /** The views Ctrl+Y steps through, in the lower bar's order: Terminals →
  * Routes → Needs you (SPEC §14.2). */
@@ -139,11 +140,7 @@ export const FLIP_MS = 250;
 const MAX_GHOSTS = 12;
 
 export function reducedMotion(): boolean {
-  try {
-    return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
+  return motionReduced();
 }
 
 const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });

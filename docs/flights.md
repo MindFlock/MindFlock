@@ -59,7 +59,7 @@ Without `--title`, it starts a new session for the route.
 - **Routes › Running by itself.** One page lists every session on a route, on
   all your computers, and everything else that works without you. Each row says where the route is and what it does
   next. The next stop is shown in amber when it sends work out without asking.
-  **End route** ends one route; **Stop all** ends everything that runs by itself.
+  **Stop** ends one route; **Stop all** ends everything that runs by itself.
   The session, its work and its branch stay.
 - **Routes › Canvas.** Every session is drawn with its route as a line of
   stops. See [On the Canvas](#on-the-canvas).
@@ -93,9 +93,9 @@ From a terminal: `mindflock flight done`, `skip`, `retry`, `resume` or
 ## Run it again
 
 - **A stop that failed:** **Run it again** (R) on its card.
-- **A route that ended:** open the session's **Route** tab and click **Run
-  again** (it may say **Run again from "Push"**). On the Canvas, a stop's
-  menu has **Run again from here**.
+- **A route that ended:** open the session's **Route** tab and click **Run it
+  again** (it may say **Run it again from "Push"**). On the Canvas, a stop's
+  menu has **Run it again from here**.
 - **From a terminal:** `mindflock flight again docs-refresh`. Add
   `--at STOP` to start at another stop.
 
@@ -163,7 +163,7 @@ session may start on another of your computers, with its route. The other
 computer must:
 
 - take sessions: you said Yes when Needs you asked "Can it take sessions
-  when this computer runs low on memory?", or ticked it in Settings › Your
+  when this computer runs short?", or ticked it in Settings › Your
   computers › When this computer runs short › **Move them to**,
 - have the project checked out,
 - have room.
@@ -212,7 +212,7 @@ you**; *Incoming work* and *Intake* are **Incoming**.
 Every way work arrives ends in the same start path, and every one of them can
 put the new session on a route:
 
-- **Incoming work / the Overview's waiting items** (its Incoming work lane and drawer) — **Run**
+- **Incoming / the Canvas's waiting items** (its Incoming lane and drawer) — **Run**
   on a ticket, pull request or issue (`POST /api/tickets/start`,
   `/api/github/prs/review`, `/api/github/issues/start`, or
   `POST /api/flights/start` with a `subject`, which runs the very same code).
@@ -626,13 +626,13 @@ From a terminal: `mindflock flight export "Ticket to PR" -o pr.json`, then
 `mindflock flight import pr.json` (or a link) on the other machine. The
 code is `backend/web/core/flight_share.py`.
 
-### Run again, and this session only (1.0)
+### Run it again, and this session only (1.0)
 
-What 0.24 did from the Overview's menus has a home on the 1.0 screens too:
+What 0.24 did from the Overview's menus (the Canvas now) has a home on the 1.0 screens too:
 
-* **Run again.** On an ended route, a stop's popover on the full line has
-  **Run again from here**, and the session's Route tab shows **Run again**
-  (or "Run again from <stop>"). `RunAgainButton` in `routes/RouteActions.tsx`
+* **Run it again.** On an ended route, a stop's popover on the full line has
+  **Run it again from here**, and the session's Route tab shows **Run it again**
+  (or "Run it again from <stop>"). `RunAgainButton` in `routes/RouteActions.tsx`
   is a menu (from where it stopped, from the beginning, or from any stop) for
   a place that lists ended routes; Routes › Running by itself (T-184) lists
   only what still runs, so it is not drawn there now. All of them are

@@ -154,7 +154,9 @@ These are the moves people ask about:
 | To-do | **Your list** |
 | Goes as far as | a **route**: Commit, Push, Open a PR or Merge when green. "Just the agent" means no route |
 | Agent only | **Just the agent** |
-| Retry | **Run it again** |
+| Retry, Run again | **Run it again** (a stop or a route); **Try again** when a list did not load |
+| End route, Stop the route… | **Stop** (one route); **Stop all** (everything that runs by itself) |
+| New work (the Settings section) | **New** |
 | Approve & ship | **Looks great: commit, push, open PR** (the words after the colon say how far) |
 | Running routes, Autopilot | **Running by itself** |
 | Ready to check | **Review it** |
@@ -187,7 +189,7 @@ It does none of these:
   **Ask me**.
 - **No session moves to another computer**, and no computer is set to take
   sessions from this one. Needs you asks once for each computer you linked:
-  "Can mac-mini take sessions when this computer runs low on memory?" Only a
+  "Can mac-mini take sessions when this computer runs short?" Only a
   Yes turns it on. You can change it later in Settings › Your computers ›
   When this computer runs short › **Move them to**.
 - **No new notification.** "Work ready to check" stays off for you. It is on

@@ -611,7 +611,7 @@ export function Providers({ gotoScreen }: ScreenProps) {
         <p className="set-hint" id="prov-load-state" role="alert">
           Couldn't load agents.{" "}
           <button type="button" className="linklike" onClick={() => void load()}>
-            Retry
+            Try again
           </button>
         </p>
       )}

@@ -85,7 +85,7 @@ describe("ranking", () => {
 
   it("the match is marked in the title", () => {
     const h = search("topic").find((x) => x.row === "notifications.ntfy_topic")!;
-    expect(h.title.slice(...h.mark!)).toBe("topic");
+    expect(h.title.slice(...h.mark!)).toBe("Topic");
   });
 });
 
@@ -126,9 +126,13 @@ describe("chips", () => {
 
 describe("the top box", () => {
   it("reads the same index, each row landing on its place", () => {
+    // Its old words ("ntfy topic", its label before 1.0) still find it first.
     const rows = S.settingsIndexActions("ntfy topic", SCHEMA);
-    expect(rows[0].label).toBe("Settings → Notifications → ntfy topic");
-    expect(rows[0].strong).toBe(true);
+    expect(rows[0].label).toBe("Settings → Notifications → Topic");
+    // Its label's own word is a strong hit.
+    const byLabel = S.settingsIndexActions("topic", SCHEMA);
+    expect(byLabel[0].label).toBe("Settings → Notifications → Topic");
+    expect(byLabel[0].strong).toBe(true);
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).toContain("settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX)");
     expect(box).toContain("useSettingsIndexSchema(open && text.trim().length >= 2)");

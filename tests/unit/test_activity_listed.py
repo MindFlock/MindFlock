@@ -132,6 +132,13 @@ def test_a_tick_is_one_listing_and_one_batched_capture(flock):
     assert _verbs(flock) == ["list-panes", "batch"]
 
 
+def test_no_session_no_listing(flock):
+    """An idle server with no session asks tmux nothing on its tick."""
+    assert agent_state.prefetch_screens([]) == 0
+    assert agent_state.prefetch_screens(iter(())) == 0
+    assert _verbs(flock) == []
+
+
 def test_a_caller_that_did_not_ask_for_the_listing_asks_tmux_itself(flock):
     inst = flock.insts[0]
     assert agent_state._agent_activity(inst, inst.Title) == "idle"

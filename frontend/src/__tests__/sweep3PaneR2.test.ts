@@ -273,7 +273,7 @@ describe("#20 errors that repeat", () => {
   it("are shown with Retry, and the shell tab has its own cover", () => {
     const html = renderToStaticMarkup(createElement(TermCover, { title: "s", kind: "shell", state: "failed", booted: true }));
     expect(html).toContain("The shell didn&#x27;t start");
-    expect(html).toContain("Retry");
+    expect(html).toContain("Try again");
     const loading = renderToStaticMarkup(createElement(TermCover, { title: "s", kind: "shell", state: "connecting", booted: false }));
     expect(loading).toContain("Loading shell…");
     const pane = code("components/grid/Pane.tsx");

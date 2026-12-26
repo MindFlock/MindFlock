@@ -155,7 +155,7 @@ export function JointStart(props: JointProps & { again?: boolean; formOpen?: boo
         ).then((ok) => ok && setOpen(false));
       }}
     >
-      <h4 className="set-subtitle">Start a joint task with {link.peer_name}</h4>
+      <h3 className="set-subtitle">Start a joint task with {link.peer_name}</h3>
       <label className="peer-field">
         <span className="set-label">What you're building together</span>
         <textarea

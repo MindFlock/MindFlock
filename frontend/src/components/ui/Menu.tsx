@@ -314,7 +314,11 @@ function MenuSurface(props: SurfaceProps) {
 
   const focusRow = useCallback((i: number) => {
     setActive(i);
-    rowRefs.current[i]?.focus({ preventScroll: false });
+    const row = rowRefs.current[i];
+    row?.focus({ preventScroll: true });
+    // The active row stays in view in a menu taller than the window (it
+    // scrolls, placement.ts): End lands on the last row, on screen.
+    row?.scrollIntoView?.({ block: "nearest" });
   }, []);
 
   // Focus a row once the menu is placed (a hidden element cannot take focus).

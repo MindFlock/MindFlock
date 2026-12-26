@@ -41,7 +41,7 @@ WORDS_NOT = [
     r"Approve & ",
 ]
 #: The words of a Running by itself row's own button (SPEC §7.2).
-ROW_STOPS = {"End route", "Pause", "Stop", "Close", "Start again"}
+ROW_STOPS = {"Pause", "Stop", "Close", "Start again"}
 IDEA_STARTS = re.compile(
     r"Ideas? start(s)? (when|by themselves, one)|starts next|in line"
 )
@@ -515,7 +515,7 @@ def test_g_running_by_itself_lists_every_unattended_thing_with_one_stop(
     fleet, surface, kind
 ):
     """P19g: the page lists exactly the server's unattended rows, each with
-    one Stop / Pause / End route; every working agent is on it; the tab and
+    one Stop / Pause / Close; every working agent is on it; the tab and
     the heading say the same count."""
     api = fleet.get("/api/unattended/running")
     rows = api["rows"]

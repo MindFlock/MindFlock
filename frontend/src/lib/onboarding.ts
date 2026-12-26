@@ -94,7 +94,7 @@ export const VISION_BREATH: readonly string[] = [
   "MindFlock runs AI agents for you, several at once, side by side.",
   "Each session is one agent on one task, on its own branch (its own copy of the code).",
   "Its route is the steps the work goes through until it is merged — the agent, its checks, your OK, the pull request (PR).",
-  "The Overview shows every route at once, and what needs you.",
+  "Routes › Canvas shows every route at once, and what needs you.",
 ];
 
 /** The Sky in one line. */
@@ -116,7 +116,7 @@ export const OVERVIEW_EMPTY_DETAIL =
   "Each session is one agent on its own branch; its route is the agent, its checks, your OK, the PR.";
 
 /** How the two views relate. */
-export const VIEWS_LINE = "Same sessions, two views: Ctrl+Y switches between Terminals and the Overview.";
+export const VIEWS_LINE = "Same sessions, seen three ways: Ctrl+Y cycles Terminals, Routes and Needs you.";
 
 /** The test for anything on a route. */
 export const STOP_TEST = "A stop moves the work, checks the work, or asks you.";

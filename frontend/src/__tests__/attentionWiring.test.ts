@@ -33,7 +33,7 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
     // The words are lib/sessionState's labels — one per state, the same on
     // the chip, in the bell and in the toast.
     expect(REASON_LABEL).toMatchObject({
-      question: "Question",
+      question: "Asks you",
       setup_failed: "Setup failed",
       checks_failing: "Checks failing",
       precommit_failed: "Pre-commit failed",
@@ -44,7 +44,7 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
       inst("asks", { activity: "clarify", last_turn: "which db?" }),
     ]);
     expect(items.map((i) => i.title)).toEqual(["asks", "checks", "pushed"]);
-    expect(items[0]).toMatchObject({ reason: "Question", snippet: "which db?" });
+    expect(items[0]).toMatchObject({ reason: "Asks you", snippet: "which db?" });
     expect(items[2].reason).toBe("pushed — ready for PR");
     expect(has(fn("components/sidebar/ordering.ts", "attentionItems"), 'reason: "pushed — ready for PR"')).toBe(true);
   });
@@ -82,8 +82,8 @@ describe("O1: needs-attention, surfaced via the notification bell", () => {
   it("the clarify notification carries the snippet", () => {
     // The toast is "<slot> <name>: <label> — “<last turn>”" (attentionToast).
     const ss = deriveSessionState(inst("a", { activity: "clarify" }), { activity: "clarify" });
-    expect(attentionToast("1 a", ss, "which db?")).toBe("1 a: Question — “which db?”");
-    expect(attentionToast("1 a", ss)).toBe("1 a: Question");
+    expect(attentionToast("1 a", ss, "which db?")).toBe("1 a: Asks you — “which db?”");
+    expect(attentionToast("1 a", ss)).toBe("1 a: Asks you");
     // The ask's own question when the row has one (lib/ask.ts), else the last turn.
     expect(
       has(normCode("components/EventToasts.tsx"), "attentionToast(namedSlot(env.session), ss, inst.asking?.text || inst.last_turn)")

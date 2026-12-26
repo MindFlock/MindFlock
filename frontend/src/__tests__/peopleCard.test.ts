@@ -74,7 +74,7 @@ describe("the card's three groups", () => {
 
   it("each group says its name", () => {
     const html = card();
-    for (const g of ["Trust", "Share", "Talk"]) expect(html).toContain(`<h5 class="peer-group-title">${g}</h5>`);
+    for (const g of ["Trust", "Share", "Talk"]) expect(html).toContain(`<h4 class="peer-group-title">${g}</h4>`);
   });
 });
 
@@ -223,7 +223,7 @@ describe("the screen", () => {
     expect(SETTINGS_DIALOG_SRC).toContain('lede: "Invite someone or join them, then share sessions, a folder or a feature."');
     // The invite is made in the picker (peer/InviteSessions), its verb.
     expect(INVITE_SRC).toMatch(/verb=\{\{\s+id: "peer-invite",\s+label: makeInviteLabel\(picked\.size, busy\),/);
-    expect(PEOPLE_SRC).toContain('<h4 className="set-subtitle">Join someone</h4>');
+    expect(PEOPLE_SRC).toContain('<h3 className="set-subtitle">Join someone</h3>');
     expect(PEOPLE_SRC).not.toContain("Join a peer</h4>");
   });
 

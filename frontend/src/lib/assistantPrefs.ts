@@ -59,12 +59,12 @@ const voice = (patch: Partial<ReturnType<typeof loadVoicePrefs>>) => saveVoicePr
 /** The catalog, read fresh (values are live). */
 export function assistantPrefs(): AssistantPref[] {
   return [
-    bool("sky_birds", "Birds in the Overview", () => ui().skyBirds, (on) => ui().setSkyBirds(on)),
+    bool("sky_birds", "Birds on the Canvas", () => ui().skyBirds, (on) => ui().setSkyBirds(on)),
     bool("sidebar", "Sidebar shown", () => !ui().sidebarHidden, (on) => {
       if (on === ui().sidebarHidden) ui().toggleSidebar();
     }),
-    select("view", "Main view (grid of panes or the Overview)", ["grid", "sky"] as const, () => ui().view, (v) => ui().setView(v)),
-    select("sky_mode", "Overview shows (" + SKY_MODES.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES.map((m) => m.id), () => ui().skyMode, (m: SkyMode) => ui().setSkyMode(m)),
+    select("view", "Main view (grid of panes or the Canvas)", ["grid", "sky"] as const, () => ui().view, (v) => ui().setView(v)),
+    select("sky_mode", "Canvas shows (" + SKY_MODES.map((m) => m.id + " = " + m.label).join(", ") + ")", SKY_MODES.map((m) => m.id), () => ui().skyMode, (m: SkyMode) => ui().setSkyMode(m)),
     select("grid_panes", "Panes in Terminals", ["auto", "2", "4", "9"] as const, () => ui().viewMode, (v: ViewMode) => ui().setViewMode(v)),
     select("theme", "Light or dark", ["dark", "light"] as const, () => (isLightNow() ? "light" : "dark"), (v) => setTheme(v === "light")),
     bool("reduce_motion", "Reduce motion", () => ui().reduceMotion, (on) => ui().setReduceMotion(on)),

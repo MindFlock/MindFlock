@@ -20,7 +20,7 @@
  * the rename, still the word some people look for; the palette and voice keep
  * it as a search word). */
 export const INTAKE_TITLE =
-  "Incoming work (was Intake) — tickets, pull requests and issues from your tracker or GitHub; can start an agent on each one";
+  "Incoming (was Intake) — tickets, pull requests and issues from your tracker or GitHub; can start an agent on each one";
 
 import type { TicketingSource, TicketingWorkflowState } from "../../api/types";
 
@@ -94,8 +94,8 @@ export function friendlyStartError(name: string, raw: string): string {
   const text = String(raw || "").trim();
   const status = text.match(/\bAPI returned (\d{3})\b/i)?.[1] || "";
   if (status === "401" || (!!status && /unauthori[sz]ed|bad credentials/i.test(text)))
-    return name + " rejected the API token. Fix it in Incoming work → Tickets — press Fix on the source's heading.";
-  if (status === "403") return name + " refused access with this token. Check its permissions in Incoming work → Tickets.";
+    return name + " rejected the API token. Fix it in Incoming › Arrived › Tickets: press Fix on the source's heading.";
+  if (status === "403") return name + " refused access with this token. Check its permissions in Incoming › Arrived › Tickets.";
   if (status === "404") return name + " couldn't find this ticket — it may have been deleted or moved.";
   if (status === "429") return name + " is rate-limiting requests — try again in a minute.";
   if (status.startsWith("5")) return name + " is having trouble (server error) — try again later.";

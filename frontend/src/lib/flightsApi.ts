@@ -172,7 +172,7 @@ export function controlFlight(flightId: string, verb: "pause" | "resume" | "canc
         : verb === "run"
           ? "Route started"
           : "Route stopped — its session is kept";
-  const what = verb === "pause" ? "Pause" : verb === "resume" ? "Carry on" : verb === "run" ? "Run" : "Stop the route";
+  const what = verb === "pause" ? "Pause" : verb === "resume" ? "Carry on" : verb === "run" ? "Run" : "Stop";
   return flightAction(what, flightPath(flightId, "/" + verb), {}, said);
 }
 

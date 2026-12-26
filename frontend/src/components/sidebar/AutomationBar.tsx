@@ -105,7 +105,7 @@ export function AutomationBar() {
         id="mindflock-tickets-btn"
         type="button"
         className="dc-label dc-open"
-        title="Open Incoming work → Tickets"
+        title="Open Incoming › Arrived › Tickets"
         onClick={() => openDialogFor("intake", "tickets")}
       >
         Tickets
@@ -114,7 +114,7 @@ export function AutomationBar() {
         <span className="dc-sw-label">Auto-start</span>
         <label
           className="dc-switch"
-          title="Auto-start tickets — checks for new tickets on its own. Same switch as Incoming work → Auto-start."
+          title="Auto-start tickets — checks for new tickets on its own. Same switch as Incoming › Auto-start."
         >
           <input
             type="checkbox"

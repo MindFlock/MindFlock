@@ -372,12 +372,12 @@ export function RouteActions({
     return (
       <>
         {lead === "again" ? (
-          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title="Run the route again — its session reopens" onClick={() => void run(() => flyAgain(id))}>
-            Run again
+          <button type="button" className={btnClass("primary", "sm")} disabled={busy} title="Run the route again: its session reopens" onClick={() => void run(() => flyAgain(id))}>
+            Run it again
           </button>
         ) : lead === "fix" ? (
           <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix"} onClick={() => void run(() => stepFix(id, stepId))}>
-            Ask agent to fix
+            Let the agent fix it
           </button>
         ) : (
           <button type="button" className={btnClass("primary", "sm")} disabled={busy} title={"Run “" + (at || "this stop") + "” again"} onClick={() => void run(there("retry", () => stepRetry(id, stepId)))}>
@@ -397,7 +397,7 @@ export function RouteActions({
           Carry on
         </button>
         {/* A skip alone leaves a paused route paused at the next stop: carry
-            on after it, as the Overview does (skipPausedStop). */}
+            on after it, as the Canvas does (skipPausedStop). */}
         {skip(there("skip_paused", () => skipPausedStop({ id, step: { id: stepId } }, full)), "Skip “" + (at || "this stop") + "” — the route goes on without it")}
         {open}
       </>

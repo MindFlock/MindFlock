@@ -29,7 +29,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from backend.web import server
-from tests._bundle import in_bundle
+from tests._bundle import bundle_text, in_bundle
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / "backend" / "web" / "static"
@@ -64,7 +64,7 @@ CODEMAP_MODULES = (
 
 @pytest.fixture(scope="module")
 def js() -> str:
-    return (STATIC / "app.js").read_text(encoding="utf-8")
+    return bundle_text(STATIC)
 
 
 def _region(js: str, module: str) -> str:

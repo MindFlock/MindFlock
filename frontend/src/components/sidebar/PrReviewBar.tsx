@@ -56,7 +56,7 @@ export function PrReviewBar() {
         id="pr-review-prs-btn"
         type="button"
         className="dc-label dc-open"
-        title="Open Incoming work → GitHub PRs"
+        title="Open Incoming › Arrived › Pull requests"
         onClick={() => openDialogFor("intake", "prs")}
       >
         GitHub PRs
@@ -65,7 +65,7 @@ export function PrReviewBar() {
         <span className="dc-sw-label">Auto-address</span>
         <label
           className="dc-switch"
-          title="Auto-address review comments — the same switch as Incoming work → GitHub PRs (your repositories are kept either way)"
+          title="Auto-address review comments — the same switch as Incoming › Arrived › Pull requests (your repositories are kept either way)"
         >
           <input
             type="checkbox"

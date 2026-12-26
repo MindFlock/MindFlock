@@ -34,7 +34,7 @@ describe("notifFromEvent", () => {
 
   it("keeps clarify — a question needs answering now", () => {
     const n = notifFromEvent(env({ event: "session.activity_changed", new: "clarify" }));
-    expect(n?.text).toBe("Question"); // lib/sessionState's word, same as the chip
+    expect(n?.text).toBe("Asks you"); // lib/sessionState's word, same as the chip
     expect(n?.cls).toBe("n-warn");
   });
 

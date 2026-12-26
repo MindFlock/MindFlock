@@ -497,9 +497,10 @@ var MindFlockFlock = (function () {
 
   // ---- the words ---------------------------------------------------------
   // One table for a session's chip and its one button, the same on the desktop
-  // and here (.100x common rules): Asks permission / Question / Your turn / Paused
-  // in the attention tone, Halted / Offline in the failed one; the buttons
-  // Answer, Done, Carry on, Retry, Restart, Open. An ellipsis only on a button
+  // and here (.100x common rules): Asks you / Paused in the attention tone,
+  // Failed / Agent closed in the failed one, Review it quiet (the words
+  // table's state words, stamped); the buttons Answer, Done, Carry on, Run it
+  // again, Restart, Open. An ellipsis only on a button
   // that opens a further choice, so none of these has one: each does its
   // thing in one tap (Answer opens the answer sheet, which IS the answer).
   // s: { needs: "" | kind, reason: sessionState reason, dialog: bool (a
@@ -512,20 +513,20 @@ var MindFlockFlock = (function () {
   //   not one of the table's states, the caller keeps its own words.
   function words(s) {
     s = s || {};
-    if (s.needs === "asking") return { chip: s.dialog ? "Asks permission" : "Question", tone: "attention", act: "answer", verb: "Answer" };
-    if (s.reason === "flight_paused") return { chip: "Paused", tone: "attention", act: "carry_on", verb: "Carry on" };
+    if (s.needs === "asking") return { chip: "Asks you" /*w:state.asks*/, tone: "attention", act: "answer", verb: "Answer" };
+    if (s.reason === "flight_paused") return { chip: "Paused" /*w:state.paused*/, tone: "attention", act: "carry_on", verb: "Carry on" };
     // A stop whose result could not be read: Run it again leads, never Done
     // (Done would count it as passed in one tap).
-    if (s.needs === "wait_for_me" && s.unread) return { chip: "Your turn", tone: "attention", act: "retry", verb: "Run it again" };
+    if (s.needs === "wait_for_me" && s.unread) return { chip: "Asks you" /*w:state.asks*/, tone: "attention", act: "retry", verb: "Run it again" };
     if (s.needs === "wait_for_me")
-      return s.verifyStop ? { chip: "Your turn", tone: "attention", act: "open", verb: "Open" }
-                          : { chip: "Your turn", tone: "attention", act: "done", verb: "Done" };
-    if (s.needs === "halted") return { chip: "Step failed", tone: "failed", act: "retry", verb: "Run it again" };
+      return s.verifyStop ? { chip: "Asks you" /*w:state.asks*/, tone: "attention", act: "open", verb: "Open" }
+                          : { chip: "Asks you" /*w:state.asks*/, tone: "attention", act: "done", verb: "Done" };
+    if (s.needs === "halted") return { chip: "Failed" /*w:state.failed*/, tone: "failed", act: "retry", verb: "Run it again" };
     // Offline is NOT needs-you: red, with its Restart, but never counted.
     if (s.offline) return { chip: "Agent closed" /*w:state.offline*/, tone: "failed", act: "restart", verb: "Restart" };
     // Finished and not looked at yet: what the summary line's "N to check"
     // counts, so each of them can be found on Home. Quiet: it asks nothing.
-    if (s.checkable && !s.needs && !BUSY[s.state]) return { chip: "Ready to check", tone: "quiet", act: "open", verb: "Open" };
+    if (s.checkable && !s.needs && !BUSY[s.state]) return { chip: "Review it" /*w:state.review*/, tone: "quiet", act: "open", verb: "Open" };
     return null;
   }
 

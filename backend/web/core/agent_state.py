@@ -1372,9 +1372,12 @@ def prefetch_screens(insts) -> int:
     (:func:`note_screen`), so the ``listed`` probes that follow take no
     capture of their own. Called by the instances tick before it fans the
     probes out; returns how many screens it holds. A session it could not
-    capture is simply captured by its own probe. Never raises."""
+    capture is simply captured by its own probe. With no session it asks
+    tmux nothing: an idle server with none would otherwise list every 4 s
+    for no one (T-122). Never raises."""
     try:
-        if not _pane_table_enabled():
+        insts = list(insts)
+        if not insts or not _pane_table_enabled():
             return 0
         table = _pane_table.fresh(_LISTED_MAX_AGE_S)
         if not table:

@@ -113,7 +113,7 @@ describe("each source becomes a card", () => {
     expect(c.approve.op).toEqual({ op: "answer", key: "1" });
     expect(c.reject.op).toEqual({ op: "answer", key: "3" });
     expect(c.steer.op).toEqual({ op: "answer_then_send", key: "3" });
-    expect(c.chip.label).toBe("Asks permission");
+    expect(c.chip.label).toBe("Asks you");
     expect(c.prep.diff).toEqual({ files: 2, add: 30, del: 4 });
     // A new prompt on the same session is a new card.
     const [again] = decisionCards({ instances: [asking("api")], dialogs: { api: { ...permission, id: "d2" } } });
@@ -259,7 +259,7 @@ describe("each source becomes a card", () => {
   it("a failed stop: fix it / stop the route, Run it again (R) and Skip this stop shown on the full card; paused: Carry on / Wait a bit… (words), Skip an extra", () => {
     const [h] = decisionCards({ instances: [inst("r", { flight: flightRow("halted") })] });
     expect(h.kind).toBe("halted");
-    expect(h.chip).toEqual({ label: "Step failed", tone: "failed" });
+    expect(h.chip).toEqual({ label: "Failed", tone: "failed" });
     // OD-6: Yes is the server's op/fix — the agent fixes it, then the stop
     // runs again by itself.
     expect(h.approve).toMatchObject({ label: "Please fix it", op: { op: "flight", verb: "fix" } });

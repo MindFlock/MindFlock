@@ -4,7 +4,7 @@
  * extension — open state lives in the UI store; the sidebar's Windows rows
  * close them), and feeding the extension host its enabled set. */
 
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api } from "./api/client";
 import { setWheelDamping } from "./lib/terminals";
 import { installAliasSync } from "./lib/aliasSync";
@@ -37,7 +37,8 @@ import { TopBox, toggleTopBox } from "./components/omnibox/TopBox";
 import { DispatchPanel } from "./components/dispatch/Dispatch";
 import { ShortcutsSheet } from "./components/palette/ShortcutsSheet";
 import { NewSessionDialog } from "./components/dialogs/NewSessionDialog";
-import { SettingsPage } from "./components/settings/SettingsPage";
+import { SettingsSlot } from "./components/settings/SettingsSlot";
+import { installPageWarming } from "./lib/pagesChunk";
 import { IncomingPage } from "./components/work/IncomingTab";
 import { CustomizeDialog } from "./components/customize/CustomizeDialog";
 import { PromptsDialog } from "./components/dialogs/PromptsDialog";
@@ -74,6 +75,7 @@ import { FolderPickerWindow } from "./components/FolderPickerWindow";
 import { installSurfaceHash } from "./lib/surfaceHash";
 import { installVerifyRedirect } from "./lib/behaviorsFocus";
 import { installViewFlip } from "./lib/viewMode";
+import { focusHomeSoon, installFocusHome } from "./lib/focusHome";
 import { RoutesPage } from "./components/routes/RoutesPage";
 import { DecisionsView } from "./components/decisions/DecisionsView";
 import { ReportsPage } from "./components/reports/ReportsPage";
@@ -113,6 +115,9 @@ export default function App() {
   // welcome card (WelcomeTour) opens when the first-run card starts the first
   // session, and again only when asked (the palette, the ? sheet, Settings →
   // General → Help). Nothing else opens by itself (SPEC §10.3).
+  // The pages that load on first open start loading when the pointer or the
+  // keyboard reaches one of their doors (lib/pagesChunk).
+  useEffect(installPageWarming, []);
   // Seed the server's alias mirror once per load: renames made before the
   // mirror existed live only in this browser's localStorage, and ntfy pushes
   // are formatted server-side. Merge-only on the server, so this cannot erase
@@ -362,6 +367,16 @@ export default function App() {
   // Grid ⇄ sky: each session's pane flies to its line and back (lib/viewMode).
   useEffect(() => installViewFlip(), []);
   const view = useUi((s) => s.view);
+  // Focus never falls to the page body (SPEC §15.1, lib/focusHome): a removed
+  // control hands it to what is left near it, and a view opened by a key
+  // while nothing had focus (Alt+J from a terminal) takes it in its main area.
+  useEffect(() => installFocusHome(), []);
+  const viewSeen = useRef(view);
+  useEffect(() => {
+    if (viewSeen.current === view) return; // the first paint takes nothing
+    viewSeen.current = view;
+    return focusHomeSoon();
+  }, [view]);
   // The Sky in a window of its own (lib/popout): this window keeps the grid.
   const popped = usePoppedViews();
   const skyOut = popped.has("sky");
@@ -381,8 +396,6 @@ export default function App() {
           where you are (the views and the open view's own controls). */}
       <TopBar />
       <LowerBar />
-      {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and memory. */}
-      <BottomBar />
       <Sidebar onOpenChat={() => toggleSpecial("chat")} />
       {/* The main area: the grid of panes, or the Routes page — Saved,
           Running, and the Canvas: the same sessions, the same focused one,
@@ -398,13 +411,17 @@ export default function App() {
       ) : (
         <TerminalGrid specialPanes={specialPanes} />
       )}
+      {/* The bottom bar (SPEC §5.5): the focused session's facts, usage and
+          memory. Fixed to the window's foot, so it comes after the main area
+          here: Tab reaches it where the eye does, last (SPEC §15.1). */}
+      <BottomBar />
       {/* While a session or a view is dragged: "drop to open in a new window". */}
       <TearOffEdge />
 
       {/* Dialogs (each renders null unless open) */}
       <NewSessionDialog />
       {/* Settings: a page over the view, under the two top bars (SPEC §9.1). */}
-      <SettingsPage onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
+      <SettingsSlot onOpenSysLogsPane={() => toggleSpecial("syslogs")} />
       <IncomingPage />
       {/* To-do: what waits on you (the top bar's item after Intake). */}
       <CustomizeDialog />

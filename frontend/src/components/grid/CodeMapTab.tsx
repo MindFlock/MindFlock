@@ -94,6 +94,7 @@ import { MapTour } from "./codemap/MapTour";
 import { MapGuideContext, type MapGuide } from "./codemap/mapGuide";
 import "./codemap/guidance.css";
 import { Icon } from "../../icons";
+import { motionReduced } from "../../lib/motion";
 
 // --- Module-level state (survives tab switches and pane remounts) ----------
 
@@ -286,7 +287,7 @@ export function CodeMapTab({ title, active }: { title: string; active: boolean }
   return <CodeMap title={title} active={active} />;
 }
 
-function CodeMap({ title, active }: { title: string; active: boolean }) {
+export function CodeMap({ title, active }: { title: string; active: boolean }) {
   const e0 = entryFor(title);
   const [snap, setSnap] = useState<CodeMapSnapshot | null>(e0.snap);
   const [live, setLive] = useState<CodeMapLive | null>(e0.live);
@@ -1371,7 +1372,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             <b>Code map unavailable.</b>
             <span className="muted">{err}</span>
             <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={retry}>
-              Retry
+              Try again
             </button>
           </div>
         ) : (
@@ -1424,7 +1425,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
             <b>Couldn't read the worktree.</b>
             <span className="muted">{snapErr}</span>
             <button type="button" className="btn btn-secondary btn-sm cm-btn" onClick={() => void loadSnap()}>
-              Retry
+              Try again
             </button>
           </div>
         )}
@@ -1432,7 +1433,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
           <div className="cm-note cm-note-bottom cm-note-stale" role="status" title={err}>
             map may be out of date ·{" "}
             <button type="button" className="ct-link" onClick={retry}>
-              Retry
+              Try again
             </button>
           </div>
         )}
@@ -1509,11 +1510,7 @@ function CodeMap({ title, active }: { title: string; active: boolean }) {
 }
 
 function prefersReducedMotion(): boolean {
-  try {
-    return !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
+  return motionReduced();
 }
 
 const EMPTY_CHANGED: CodeMapLive["changed"] = [];

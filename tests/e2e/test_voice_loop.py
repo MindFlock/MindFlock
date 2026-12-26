@@ -321,7 +321,7 @@ def test_voice_loop_from_flag_to_push(mf_server):
                     # A turn that ends on a question pushes ONE alert, the
                     # question (needs_input via session.question) — not
                     # "has finished" too.
-                    if str(r.get("title", "")).startswith("talk needs you")
+                    if str(r.get("title", "")).startswith("talk asks you")
                 ),
                 None,
             )

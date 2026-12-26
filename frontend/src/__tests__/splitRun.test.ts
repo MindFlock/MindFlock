@@ -289,7 +289,7 @@ describe("the bell's group-level waiting rows", () => {
 
   it("an escalation's buttons sit in ONE row, primary first: Retry · Open ↗ · Skip", () => {
     const acts = waitingActions(w("ship_halted", ["retry", "open", "skip"]), can);
-    expect(acts.map((a) => a.label)).toEqual(["Retry", "Open", "Skip"]);
+    expect(acts.map((a) => a.label)).toEqual(["Run it again", "Open", "Skip"]);
     expect(acts.map((a) => a.primary)).toEqual([true, false, false]);
     expect(waitingActions(w("restart", ["retry", "retry_fresh", "skip"]), can).map((a) => a.key)).toEqual([
       "retry",
@@ -313,7 +313,7 @@ describe("the bell's group-level waiting rows", () => {
     ]);
     // Retry puts a conflicted piece back in the merge queue.
     expect(waitingActions(w("conflict", ["retry", "open", "skip"]), can).map((a) => a.label)).toEqual([
-      "Retry",
+      "Run it again",
       "Open the team run",
       "Skip",
     ]);

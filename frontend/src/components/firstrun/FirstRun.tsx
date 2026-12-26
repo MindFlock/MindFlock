@@ -48,6 +48,7 @@ import StepAgent from "./StepAgent";
 import StepProject from "./StepProject";
 import StepTask from "./StepTask";
 import "./firstRun.css";
+import { motionReduced } from "../../lib/motion";
 
 /** The flock behind the card: a loose few dozen, light enough that the card
  * stays the thing to read. */
@@ -108,7 +109,7 @@ export function cardKey(e: {
 export const HEIGHT_EASE_MS = 250;
 
 function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return motionReduced();
 }
 
 export interface FirstRunProps {

@@ -166,7 +166,7 @@ describe("the card", () => {
     expect(order).toEqual(["personal", "work", "spare"]);
     expect(html).toContain("5-hour · 72% · 3:40 pm");
     expect(html).toContain("Week · 41% · Mon");
-    for (const label of ["When an account hits its limit", "Start new sessions on the next account early", "Use accounts", "Keep one account for sessions I start"]) {
+    for (const label of ["When an account hits its limit", "Switch accounts early at", "Use accounts", "Keep one account for me"]) {
       expect(html).toContain(label);
     }
     expect(html).toContain("3 accounts");
@@ -174,7 +174,7 @@ describe("the card", () => {
   });
 
   it("hides the early switch under Spread evenly", () => {
-    expect(render({ ...POOL, policy: "spread" })).not.toContain("Start new sessions on the next account early");
+    expect(render({ ...POOL, policy: "spread" })).not.toContain("Switch accounts early at");
   });
 
   it("with one account: what happens at its limit, and '+ Add a second Claude account', no rules", () => {
@@ -208,7 +208,7 @@ describe("the card", () => {
     expect(render({ ...POOL, on_limit: "wait", on_limit_default: true })).toContain("Not chosen yet");
     // A pool that says nothing waits (the server's own default for one it
     // never stamped). (The early-switch row shows only under Switch and continue.)
-    expect(render({ ...POOL, on_limit: undefined })).not.toContain("Start new sessions on the next account early");
+    expect(render({ ...POOL, on_limit: undefined })).not.toContain("Switch accounts early at");
     // Each help fits its one line.
     for (const v of ["switch", "ask", "wait"]) for (const d of [true, false]) expect(M.onLimitHelp(v, d).length).toBeLessThanOrEqual(60);
     expect(M.allOutHelp("offer", "claude").length).toBeLessThanOrEqual(60);

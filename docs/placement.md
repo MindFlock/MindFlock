@@ -20,7 +20,7 @@ steps are in Settings › Your computers › **When this computer runs short**:
 3. **Move sessions to another computer:** **Automatically**, **Ask me** or
    **Never**. A session moves only to a computer you said may take sessions.
    Needs you asks that once for each computer you link ("Can mac-mini take
-   sessions when this computer runs low on memory?"), and **Move them to ›
+   sessions when this computer runs short?"), and **Move them to ›
    Choose** changes it. **Never moved** lists what never moves by itself,
    such as sessions you pinned. **Coming back** says whether moved sessions
    return when this computer has room again.
@@ -227,7 +227,12 @@ run twice, once there and once here, on the same repository. So:
    core.spawn_intent.place_made). The name the request asked for is never
    used for this: it may be an older session's ("started" would lose the
    work), or be cleaned on the way (`feature/sc-1/x` → `feature-sc-1-x`;
-   "never seen" would start a second one). A repeat of that id whose
+   "never seen" would start a second one). A create is answered while its
+   session still starts, and only a started session is saved, so the receipt
+   also says when a restart would bring the session back (`kept`,
+   core.spawn_intent.place_kept). Until then it answers `in_progress`; a
+   receiver that restarted before that answers by whether the session is
+   there, never `started` for one it lost. A repeat of that id whose
    session exists replays it. A create that waits in the receiving
    computer's launch-gate queue notes its title when it is queued: a queued
    start counts as existing there (it starts by itself later), and its
@@ -1192,7 +1197,7 @@ Settings (`PUT /api/placement/settings {targets: {...}}`, a key set to `null`
 is removed). They never sync.
 
 **Asked once.** When a computer is linked, MindFlock asks once: "Can mac-mini
-take sessions when this computer runs low on memory?", with the computer's
+take sessions when this computer runs short?", with the computer's
 real name (its label, else its host name). `placement.takes_asks` raises the
 question the first time it sees a linked computer that has never been asked
 about and whose switches you have not set in Settings. It writes the question

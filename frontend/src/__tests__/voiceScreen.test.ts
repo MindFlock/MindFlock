@@ -378,11 +378,14 @@ describe("VoiceSectionView", () => {
     const html = render({}, BUILTIN);
     expect(html).toContain('id="voice-engines"');
     // The engine is a ui/Picker showing the choice, named by its row.
-    expect(html).toMatch(/data-field="stt_backend"[^>]*><button type="button" class="ui-picker"[^>]*><span class="ui-picker-value">This computer \(built in\)<\/span>/);
+    // Named by the value it shows and then its row's label: the name starts
+    // with the words on it (SPEC §15.1, label in name).
+    expect(html).toMatch(/data-field="stt_backend"[^>]*><button type="button" class="ui-picker"[^>]*aria-labelledby="([^" ]+) [^" ]+-label"[^>]*><span id="\1" class="ui-picker-value">This computer \(built in\)<\/span>/);
     for (const f of ["stt_url", "stt_api_key", "stt_model", "tts_url", "tts_api_key", "tts_model"]) expect(field(html, f)).toBe(false);
-    // The voice name is a select of the system's voices, default first.
+    // The voice name is a select of the system's voices, default first,
+    // named by its row (SettingField reads the row's label, SPEC §15.1).
     expect(html).toMatch(
-      /<select data-group="voice" data-field="tts_voice"><option value="" selected="">The system&#x27;s default<\/option><option value="Microsoft David Desktop">/
+      /<select aria-labelledby="[^"]+-label" aria-describedby="[^"]+-help" data-group="voice" data-field="tts_voice"><option value="" selected="">The system&#x27;s default<\/option><option value="Microsoft David Desktop">/
     );
     expect(html).toContain("Server voice ready (system): Windows voices.");
     expect(tag(html, "voice-try-say")).not.toContain("disabled");
@@ -461,7 +464,7 @@ describe("VoiceSectionView", () => {
 });
 
 describe("the layout is Settings' cards and rows (T-061 kit, T-069)", () => {
-  const titles = (html: string) => [...html.matchAll(/<h3 id="[^"]+" class="ui-card-title">([^<]*)/g)].map((m) => m[1].trim());
+  const titles = (html: string) => [...html.matchAll(/<h2 id="[^"]+" class="ui-card-title">([^<]*)/g)].map((m) => m[1].trim());
   const KOKORO: VoiceView = { ...BUILTIN, kokoro: { available: true, reason: "" } } as VoiceView;
 
   it("one card per concern, in SPEC §9.3's order, opening on the engines", () => {
@@ -533,7 +536,7 @@ describe("the layout is Settings' cards and rows (T-061 kit, T-069)", () => {
     for (const k of ["say", "hear"])
       expect(html, k).toMatch(new RegExp(`<div id="voice-try-${k}-row" class="ui-row" data-ui-row="">[\\s\\S]*?class="ui-row-help"[^>]*>[^<]+</p></div><div class="ui-row-ctl"><button[^>]*id="voice-try-${k}"`));
     // The readiness verdict is plain words with its glyph; the server's sentence is its ⓘ.
-    expect(html).toMatch(/<div id="voice-engine-stt" class="ui-row"[\s\S]*?<span class="mobile-row-glyph st-ok" aria-label="ready"><svg[^>]*data-icon="check"[\s\S]*?class="ui-row-help"[^>]*>Recognition is ready\.<\/p>[\s\S]*?<span id="voice-ready-stt" data-ready="ok"><button[^>]*id="voice-ready-stt-detail"/);
+    expect(html).toMatch(/<div id="voice-engine-stt" class="ui-row"[\s\S]*?<span class="mobile-row-glyph st-ok" role="img" aria-label="ready"><svg[^>]*data-icon="check"[\s\S]*?class="ui-row-help"[^>]*>Recognition is ready\.<\/p>[\s\S]*?<span id="voice-ready-stt" data-ready="ok"><button[^>]*id="voice-ready-stt-detail"/);
     expect(html).toMatch(/id="voice-ready-stt-detail-tip"[^>]*>Server recognition ready/);
   });
 });
@@ -773,12 +776,12 @@ describe("this computer's mic (the popover's prefs, in Settings too)", () => {
 
   it("shows Read replies aloud (Off by default, three ways) and the push-to-talk choice before Approve by voice", async () => {
     const html = render({}, BUILTIN);
-    expect(html).toMatch(/<section id="voice-mic" class="ui-card-wrap"[^>]*><header class="ui-card-head"><h3 id="[^"]+" class="ui-card-title">This computer&#x27;s mic /);
+    expect(html).toMatch(/<section id="voice-mic" class="ui-card-wrap"[^>]*><header class="ui-card-head"><h2 id="[^"]+" class="ui-card-title">This computer&#x27;s mic /);
     expect(html.indexOf('id="voice-mic"')).toBeLessThan(html.indexOf('id="voice-approve-card"'));
     expect(html).toMatch(/<div id="voice-replies-row" class="ui-row" data-ui-row="" data-setting="browser.mic_replies"><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Read replies aloud<\/span>/);
     // A ui/Picker named by its row, showing Off by default; its three choices
     // are REPLIES_CHOICES, the popover's own.
-    expect(html).toMatch(/<span id="voice-replies"><button type="button" class="ui-picker"[^>]*aria-labelledby="[^"]+-label"[^>]*><span class="ui-picker-value">Off<\/span>/);
+    expect(html).toMatch(/<span id="voice-replies"><button type="button" class="ui-picker"[^>]*aria-labelledby="([^" ]+) [^" ]+-label"[^>]*><span id="\1" class="ui-picker-value">Off<\/span>/);
     expect(voiceSrc).toMatch(/items=\{REPLIES_CHOICES\.map\(\(c\) => \(\{ id: c\.value, label: c\.label \}\)\)\}/);
     const { REPLIES_CHOICES } = await import("../lib/voiceDesktop");
     expect(REPLIES_CHOICES.map((c) => c.value)).toEqual(["off", "mine", "all"]);

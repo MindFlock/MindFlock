@@ -47,20 +47,20 @@ describe("chipState (persistent status chip)", () => {
     expect(run.label).toBe("Working");
     expect(run.cls).toBe("s-running tone-working");
     const ask = chipState(inst({ title: "a2", activity: "clarify" }));
-    expect(ask.label).toBe("Question");
+    expect(ask.label).toBe("Asks you");
     expect(ask.cls).toBe("s-clarify tone-attention");
     expect(ask.title).toContain("answer it in its pane or from To-do");
     const lim = chipState(inst({ title: "a2b", activity: "limit" }));
     expect(lim.label).toBe("Waiting on limit");
     expect(lim.cls).toBe("s-limit tone-waiting");
-    expect(chipState(inst({ title: "a3", stage: "agent", activity: "idle" })).label).toBe("Awaiting task");
+    expect(chipState(inst({ title: "a3", stage: "agent", activity: "idle" })).label).toBe("Idle");
     const off = chipState(inst({ title: "a4", stage: "agent", activity: "offline" }));
     expect(off.label).toBe("Agent closed");
     expect(off.cls).toBe("s-offline tone-broken");
     // "Committed" is no chip word any more (pass-2 judge M2): an idle
     // committed branch reads Idle, the stage rides in the tooltip.
     const done = chipState(inst({ title: "a5", stage: "committed", activity: "idle" }));
-    expect(done.label).toBe("Awaiting task");
+    expect(done.label).toBe("Idle");
     expect(done.title).toContain("Committed");
     const pc = chipState(inst({ title: "a6", stage: "interrupt", activity: "idle", failed_step: "typecheck" }));
     expect(pc.label).toBe("Pre-commit failed");
@@ -187,7 +187,7 @@ describe("back-to-idle pin", () => {
       activity: "idle",
     });
     expect(nextStep(pinned)?.label).toBe("Commit…");
-    expect(chipState(pinned).label).toBe("Awaiting task");
+    expect(chipState(pinned).label).toBe("Idle");
     // Released (a new commit landed): the real stage takes over again with no
     // client-side bookkeeping involved.
     expect(nextStep(inst({ title: "sr1", status: "running", stage: "pr" }))?.label).toBe("Merge");
@@ -198,7 +198,7 @@ describe("back-to-idle pin", () => {
     markLoopReset("loopy");
     // Echo: the header flips on the click, before the round trip lands.
     expect(nextStep(row)?.label).toBe("Commit…");
-    expect(chipState(row).label).toBe("Awaiting task");
+    expect(chipState(row).label).toBe("Idle");
     // A row that does NOT yet carry the pin must not cancel the echo — that is
     // exactly the in-flight window the echo exists for.
     reconcileLoopReset(row);
@@ -248,12 +248,12 @@ describe("activityChip (the Assistant window's pill)", () => {
   });
 
   it("distinguishes a parked agent from one that isn't running", () => {
-    expect(activityChip("idle").label).toBe("Awaiting task");
+    expect(activityChip("idle").label).toBe("Idle");
     expect(activityChip("offline").label).toBe("Agent closed");
     // Anything the server hasn't taught it is parked, never "running": a chip
     // that invents work is worse than one that under-reports it.
-    expect(activityChip("").label).toBe("Awaiting task");
-    expect(activityChip("something-new").label).toBe("Awaiting task");
+    expect(activityChip("").label).toBe("Idle");
+    expect(activityChip("something-new").label).toBe("Idle");
   });
 });
 
@@ -282,7 +282,7 @@ describe("stageMeta", () => {
   });
 
   it("speaks like the state chips: sentence case, the verdict mark after the word", () => {
-    // The stage chip sits in the state chip's slot ("Working", "Question"):
+    // The stage chip sits in the state chip's slot ("Working", "Asks you"):
     // one capitalisation for both, and ✗ / ✓ always trail ("Checks ✗").
     for (const s of ["provisioning", "agent", "precommit", "interrupt", "committed", "pushed", "pr", "merged"]) {
       const l = stageMeta(s).label;

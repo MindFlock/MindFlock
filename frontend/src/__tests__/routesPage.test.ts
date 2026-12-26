@@ -186,23 +186,26 @@ describe("the page", () => {
 
   it("Running by itself draws the server's list: a session on a route, and not one that is idle", async () => {
     const { queryClient } = await import("../state/queries");
-    const row = { id: "route:api-auth", group: "route", name: "Ship it", title: "api-auth", agent: "claude", device: "", device_name: "", state: "running", what: "Step 1 of 2", next: "", sends_out: false, stop: "End route", can_start: true };
+    const row = { id: "route:api-auth", group: "route", name: "Ship it", title: "api-auth", agent: "claude", device: "", device_name: "", state: "running", what: "Step 1 of 2", next: "", sends_out: false, stop: "Stop", can_start: true };
     queryClient.setQueryData(["unattended-running"], { rows: [row], count: 1, parts: { route: 1, working: 0, schedules: 0, sources: 0, helpers: 0, total: 1 }, line: "", device: "" });
     const html = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "running" }));
     queryClient.removeQueries({ queryKey: ["unattended-running"] });
     expect(html).toContain('data-tab="running"');
     expect(html).toContain("api-auth");
-    expect(html).toContain("End route");
+    expect(html).toMatch(/>Stop<\/button>/);
     expect(html).not.toContain("idle-one");
   });
 
   it("the Canvas is today's Overview, fetched when its tab is first opened", () => {
     const page = code("components/routes/RoutesPage.tsx");
-    expect(page).toContain('lazy(() => import("../flights/SkyView").then((m) => ({ default: m.SkyView })))');
-    // Nothing imports SkyView up front, so its code is a chunk of its own.
+    expect(page).toContain("const pages = usePagesChunk(true);");
+    expect(page).toContain("const { SkyView } = pages;");
+    // Nothing but the lazy entry imports SkyView, so its code is in the chunk
+    // of pages that load on first open (lazyPages.ts).
+    expect(code("lazyPages.ts")).toContain('export { SkyView } from "./components/flights/SkyView";');
     const statics = codeFilesWith('from "../flights/SkyView"')
       .concat(codeFilesWith('from "./components/flights/SkyView"'), codeFilesWith('from "../components/flights/SkyView"'), codeFilesWith('from "./SkyView"'))
-      .filter((p) => !p.startsWith("__tests__/"));
+      .filter((p) => !p.startsWith("__tests__/") && p !== "lazyPages.ts");
     expect(statics).toEqual([]);
     expect(code("popout/ViewApp.tsx")).toContain("<CanvasView />");
     const canvas = renderToStaticMarkup(createElement(RP.RoutesPageView, { on: "canvas" }));

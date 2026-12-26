@@ -289,6 +289,18 @@ export const isSubSession = (n: Pick<DiagramNode, "kind" | "session">) => (n.kin
 const MINI_WORD: Record<string, string> = { done: "done", current: "running now", perched: "your step", halted: "halted", paused: "paused", failed: "failed", skipped: "skipped", pending: "to come" };
 
 /** A sub-session's own chain, small: one square per stop, a line through them. */
+/** One more item of a chain's list beside its tiles (▶, +, a Loop's pill, a
+ * return wire's words, the bird): the chain is a `list`, so every child a
+ * reader meets is a `listitem` (SPEC §15.1). `display: contents` keeps the
+ * thing it holds placed against the chain, as before. */
+function ChainItem({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <div role="listitem" className="sky-chain-item">
+      {children}
+    </div>
+  );
+}
+
 function MiniChain({ stops }: { stops: readonly MiniStop[] }): JSX.Element {
   const shown = stops.length > MINI_MAX + 1 ? stops.slice(0, MINI_MAX) : stops;
   const more = stops.length - shown.length;
@@ -856,8 +868,9 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           data-port="in"
           data-node={firstStop.id}
           data-socket=""
-          role="img"
-          aria-label="Wire a session's out port here to run it"
+          // A target for a dragged wire only (a pointer's; the keyboard runs
+          // the route with ▶): not one of the list's items.
+          aria-hidden="true"
           title="Wire a session's out port here to run it"
         />
       )}
@@ -865,6 +878,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
         const at = inPortOf(firstStop);
         const r = p.run;
         return (
+          <ChainItem>
           <button
             type="button"
             className={"sky-run fl-icon-btn" + (r.running ? " is-running" : "") + (r.starting ? " is-starting" : "")}
@@ -886,9 +900,11 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           >
             <Icon name={r.running ? "stop" : "play"} size={12} />
           </button>
+          </ChainItem>
         );
       })()}
       {g.plus && (
+        <ChainItem>
         <button
           type="button"
           className="sky-plus fl-icon-btn"
@@ -929,6 +945,7 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
             <path d="M6 1.5v9M1.5 6h9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
         </button>
+        </ChainItem>
       )}
       {g.wires.map((w) => {
         if (w.kind !== "loop" || !w.loop) return null;
@@ -941,8 +958,8 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
         const style = { left: w.mid.x, top: w.mid.y };
         return v ? (
           // A span with a button's role, as the classic canvas's pill is.
+          <ChainItem key={"pill:" + w.id}>
           <span
-            key={"pill:" + w.id}
             role="button"
             tabIndex={0}
             className={cls}
@@ -978,10 +995,13 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           >
             {idle && <><Icon name="stop-loop" size={12} />{" "}</>}{text}
           </span>
+          </ChainItem>
         ) : (
-          <span key={"pill:" + w.id} className={cls} style={style} title={title} aria-label={title} role="img">
+          <ChainItem key={"pill:" + w.id}>
+          <span className={cls} style={style} title={title} aria-label={title} role="img">
             {idle && <><Icon name="stop-loop" size={12} />{" "}</>}{text}
           </span>
+          </ChainItem>
         );
       })}
       {g.wires.map((w) =>
@@ -989,8 +1009,8 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           // The words on a return wire: why it goes back (quiet), or the real
           // reason and round while the agent fixes it. Plane-sized, inside its
           // own run (lib/skyGraph `wireLabel`).
+          <ChainItem key={"label:" + w.id}>
           <span
-            key={"label:" + w.id}
             className={"sky-ret-label sky-ret-label-" + w.kind + (w.ret ? " sky-ret-" + w.ret.shown : w.loop ? " sky-loop-" + w.loop.state : "")}
             style={{ left: w.label.at.x, top: w.label.at.y, maxWidth: w.label.w }}
             data-label={w.id}
@@ -1000,9 +1020,10 @@ export function SkyChain(p: SkyChainProps): JSX.Element {
           >
             {w.label.text}
           </span>
+          </ChainItem>
         ) : null,
       )}
-      {birdOn && p.bird && <BirdMarker tone={p.bird.tone} x={birdOn.x + birdOn.w / 2} y={birdOn.y} size={BIRD_W} label={"The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”"} className="sky-chain-bird" />}
+      {birdOn && p.bird && <ChainItem><BirdMarker tone={p.bird.tone} x={birdOn.x + birdOn.w / 2} y={birdOn.y} size={BIRD_W} label={"The route is at “" + (birdOn.id === HEAD_ID ? head.title : birdOn.node.title) + "”"} className="sky-chain-bird" /></ChainItem>}
     </div>
   );
 }

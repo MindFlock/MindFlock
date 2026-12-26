@@ -118,15 +118,19 @@ export function SelectAllCheck({
   state,
   onChange,
   label,
+  disabled,
 }: {
   state: SelectAllState;
   onChange: (on: boolean) => void;
   label: string;
+  /** No row on screen: nothing to select, so the box does not take a press. */
+  disabled?: boolean;
 }) {
   return (
     <input
       className="row-check row-check-all"
       type="checkbox"
+      disabled={disabled}
       checked={state === "all"}
       // "some" must render as a dash, not a tick: a ticked box over a partial
       // selection is how people delete rows they never chose.

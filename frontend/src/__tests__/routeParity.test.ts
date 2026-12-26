@@ -153,11 +153,11 @@ describe("Run again (R18)", () => {
     expect(labels(A.runAgainEntries(DONE, vi.fn()))).toEqual(["From the beginning", "Run the tests", "Check it"]);
   });
 
-  it("the stop popover of an ended route: Run again from here, on any stop", () => {
+  it("the stop popover of an ended route: Run it again from here, on any stop", () => {
     const stop = routeLineOfFlight(DONE).stops[1];
     const onRunAgainFrom = vi.fn();
     const m = renderToStaticMarkup(createElement(StopPopover, { size: "full", stop, at: { x: 0, y: 0 }, onClose: noop, onRunAgainFrom }));
-    expect(words(m)).toEqual(["Run again from here"]);
+    expect(words(m)).toEqual(["Run it again from here"]);
   });
 
   it("the button draws nothing for a live route, and a menu trigger for an ended one", () => {
@@ -249,7 +249,7 @@ describe("⋯ › Route › Add a stop for this session… (M22)", () => {
   it("is the last row of the Route submenu when the tile wires it", () => {
     const onAddStop = vi.fn();
     const sub = routeSub(tileMenuEntries({ groups: [], more: [] } as never, { ...extras, route: { ...route, onAddStop } } as never));
-    expect(sub.map((e) => e.label)).toEqual(["Switch route…", "Pause the route", "Stop the route…", "Edit “Ship it”…", "Add a stop for this session…"]);
+    expect(sub.map((e) => e.label)).toEqual(["Switch route…", "Pause the route", "Stop…", "Edit “Ship it”…", "Add a stop for this session…"]);
     sub[4].onSelect!();
     expect(onAddStop).toHaveBeenCalledOnce();
     expect(routeSub(tileMenuEntries({ groups: [], more: [] } as never, { ...extras, route } as never)).map((e) => e.label)).not.toContain("Add a stop for this session…");

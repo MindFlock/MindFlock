@@ -597,11 +597,9 @@ def test_the_setting_is_synced_with_a_label():
 def test_the_bundle_shows_the_told_note_on_the_chip_and_the_toast():
     from pathlib import Path
 
-    from tests._bundle import in_bundle
+    from tests._bundle import bundle_text, in_bundle
 
-    js = (Path(__file__).resolve().parents[2] / "backend/web/static/app.js").read_text(
-        encoding="utf-8"
-    )
+    js = bundle_text(Path(__file__).resolve().parents[2] / "backend/web/static")
     assert in_bundle(
         '"Shipping halted: " + (run.reason || "unknown reason") '
         '+ (run.note ? "\\n" + run.note : "")',

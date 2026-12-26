@@ -64,13 +64,14 @@ NOTIFY_RULES: List[dict] = [
         # its toast and badge gating): the agent process is gone and the chip
         # offers Restart.
         "id": "session_offline",
-        "label": "A session stops unexpectedly",
-        "description": "The agent closed. Restart it from the sidebar.",
+        "label": "A session's agent closes",
+        "was": ["A session stops unexpectedly"],
+        "description": "The agent closed by itself. Restart it from the sidebar.",
         "event": "session.activity_changed",
         "old": None,
         "new": "offline",
-        "title": "{session} is offline",
-        "body": "The agent process is gone — Restart it from the rail.",
+        "title": "{session}: agent closed",
+        "body": "Its agent closed by itself — Restart it from the sidebar.",
         "default_enabled": True,
         "priority": 3,
         "tags": ["zzz"],
@@ -81,13 +82,14 @@ NOTIFY_RULES: List[dict] = [
         # (``session.question``, core.asking) — ``also`` lists the second
         # event shape. One identity per dialog/question: see _NEEDS_INPUT_MEMORY_S.
         "id": "needs_input",
-        "label": "A session asks you a question",
-        "description": "The agent is waiting for your answer.",
+        "label": "A session asks you something",
+        "was": ["A session asks you a question"],
+        "description": "The agent waits for your answer.",
         "event": "session.activity_changed",
         "old": None,
         "new": "clarify",
         "also": [{"event": "session.question", "old": None, "new": None}],
-        "title": "{session} needs you: Question",
+        "title": "{session} asks you",
         "body": "The agent is waiting on a clarification.",
         "default_enabled": True,
         "priority": 4,
@@ -102,7 +104,8 @@ NOTIFY_RULES: List[dict] = [
         # the whole time — then fired again as the session climbed back to "pr".
         # `old: "OPEN"` covers both real endings (MERGED and CLOSED).
         "id": "pr_closed",
-        "label": "A pull request is merged or closed",
+        "label": "A pull request merges or closes",
+        "was": ["A pull request is merged or closed"],
         "description": "The pull request is no longer open.",
         "event": "session.pr_state_changed",
         "old": "OPEN",
@@ -153,13 +156,14 @@ NOTIFY_RULES: List[dict] = [
         # J5 — cost guardrail: emitted once per session when its estimated
         # cost crosses the configured per-session budget (data: {cost, budget}).
         "id": "budget_exceeded",
-        "label": "A session goes over its cost budget",
-        "description": "Set the budget in Settings → General.",
+        "label": "A session passes its cost budget",
+        "was": ["A session goes over its cost budget"],
+        "description": "Set the budget in Settings › Accounts & limits.",
         "event": "session.budget_exceeded",
         "old": None,
         "new": None,
-        "title": "{session} exceeded its cost budget",
-        "body": "The session's estimated cost crossed its configured budget.",
+        "title": "{session} passed its cost budget",
+        "body": "The session's estimated cost passed its budget.",
         "default_enabled": True,
         "priority": 4,
         "tags": ["moneybag"],
@@ -470,7 +474,8 @@ NOTIFY_RULES: List[dict] = [
         # because of it. Default-on, said once per process; the app's card
         # and the row's chip hold Stop / Leave.
         "id": "long_command",
-        "label": "A command an agent started runs long",
+        "label": "An agent's command runs long",
+        "was": ["A command an agent started runs long"],
         "description": "It has run for minutes and still uses CPU or disk.",
         "event": "session.long_command",
         "old": None,
@@ -489,7 +494,8 @@ NOTIFY_RULES: List[dict] = [
         # to once per (session, zone) per work cycle, so turning it on is one
         # push per zone per turn, not one per attempt.
         "id": "red_zone_blocked",
-        "label": "An edit to an off-limits file is blocked",
+        "label": "An off-limits edit is blocked",
+        "was": ["An edit to an off-limits file is blocked"],
         "description": "An agent tried to change a file in a zone you protected.",
         "event": "session.red_zone_blocked",
         "old": None,
@@ -547,7 +553,8 @@ NOTIFY_RULES: List[dict] = [
         # emitter's "<host> · code 123 456" — the code is how the user checks
         # it's the computer in front of them (core.fleet.open_request).
         "id": "device_join",
-        "label": "A computer asks to join your computers",
+        "label": "A computer asks to join",
+        "was": ["A computer asks to join your computers"],
         "description": "Approve it on this computer within 10 minutes.",
         "event": "device.join_requested",
         "old": None,
@@ -564,7 +571,8 @@ NOTIFY_RULES: List[dict] = [
         # on by default — Change key on Your devices is the answer
         # (core.devices_pair).
         "id": "device_pair_unfinished",
-        "label": "A pairing code was used but the join didn't finish",
+        "label": "A join started but didn't finish",
+        "was": ["A pairing code was used but the join didn't finish"],
         "description": "If that wasn't you, change your computers' key.",
         "event": "device.pair_unfinished",
         "old": None,
@@ -596,8 +604,9 @@ NOTIFY_RULES: List[dict] = [
         # todo list (addons/assistant.py), once per due time. You asked to be
         # reminded, so it rings by default.
         "id": "todo_due",
-        "label": "A todo comes due",
-        "description": 'A todo you gave a time to ("Tuesday at 9 AM") is due.',
+        "label": "A list item comes due",
+        "was": ["A todo comes due"],
+        "description": 'An item you gave a time to ("Tuesday at 9 AM") is due.',
         "event": "todo.due",
         "old": None,
         "new": None,
@@ -612,12 +621,13 @@ NOTIFY_RULES: List[dict] = [
         # (addons/todo/ask.py). You asked and are waiting, so it rings by
         # default. ``detail``: who answered, the to-do, the answer's start.
         "id": "todo_answered",
-        "label": "An agent answers your to-do question",
-        "description": "You asked about a to-do and the agent that added it answered.",
+        "label": "An agent answers your list question",
+        "was": ["An agent answers your to-do question"],
+        "description": "You asked about an item on Your list and its agent answered.",
         "event": "todo.answered",
         "old": None,
         "new": None,
-        "title": "To-do answered",
+        "title": "Your list: answered",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 4,
@@ -629,12 +639,13 @@ NOTIFY_RULES: List[dict] = [
         # and are waiting, so it rings by default. ``detail``: who, the
         # verdict, the to-do, the report's start.
         "id": "todo_checked",
-        "label": "An agent checks a to-do for you",
-        "description": "You had an agent check a to-do and it reported back.",
+        "label": "An agent checks a list item",
+        "was": ["An agent checks a to-do for you"],
+        "description": "You had an agent check an item on Your list and it reported.",
         "event": "todo.checked",
         "old": None,
         "new": None,
-        "title": "To-do checked",
+        "title": "Your list: checked",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 4,
@@ -647,13 +658,14 @@ NOTIFY_RULES: List[dict] = [
         # default. Generic words: the to-do and its action stay off the push
         # server; the card in Your list says exactly what Approve does.
         "id": "todo_approval_wanted",
-        "label": "A to-do is ready for your approval",
-        "description": "What a to-do waited for happened; its one action waits for your approval in Your list.",
+        "label": "A list item waits for approval",
+        "was": ["A to-do is ready for your approval"],
+        "description": "What it waited for happened; its one action waits for you in Your list.",
         "event": "todo.approval_wanted",
         "old": None,
         "new": None,
         "title": "Approval wanted",
-        "body": "A to-do is ready for your approval",
+        "body": "An item on Your list waits for your approval",
         "default_enabled": True,
         "priority": 4,
         "tags": ["raised_hand"],
@@ -673,7 +685,7 @@ NOTIFY_RULES: List[dict] = [
         "event": "todo.review",
         "old": None,
         "new": "ready",
-        "title": "Ready to check",
+        "title": "To check",
         "body": "{detail}",
         "default_enabled": True,
         "was_opt_in": True,
@@ -702,7 +714,7 @@ NOTIFY_RULES: List[dict] = [
         # A flight landed, halted or was cancelled — once per finish.
         "id": "flight_finished",
         "label": "A route finishes",
-        "description": "A route finished, halted on a problem or was stopped.",
+        "description": "A route finished, failed on a problem or was stopped.",
         "event": "flight.finished",
         "old": None,
         "new": None,
@@ -718,12 +730,13 @@ NOTIFY_RULES: List[dict] = [
         # can't refill memory. ONE notice per boot (core.revive.announce_held,
         # after the quiet window) instead of an Offline alarm per session.
         "id": "sessions_held",
-        "label": "Sessions stay offline after a crash",
+        "label": "Sessions stay closed after a crash",
+        "was": ["Sessions stay offline after a crash"],
         "description": "After a restart, sessions whose agent died wait for you to press Start.",
         "event": "system.sessions_held",
         "old": None,
         "new": None,
-        "title": "Sessions stayed offline",
+        "title": "Sessions stayed closed",
         "body": "{detail}",
         "default_enabled": True,
         "priority": 3,
@@ -735,8 +748,9 @@ NOTIFY_RULES: List[dict] = [
         # wake on use, so nothing is lost, but the person should know where
         # their agents went.
         "id": "sessions_slept",
-        "label": "Idle agents are put to sleep to free memory",
-        "description": "When memory runs low, the longest-idle agents sleep; they wake when you use them.",
+        "label": "Idle agents sleep to free memory",
+        "was": ["Idle agents are put to sleep to free memory"],
+        "description": "When memory is tight, the longest-idle agents sleep; using one wakes it.",
         "event": "system.sessions_slept",
         "old": None,
         "new": None,
@@ -752,8 +766,9 @@ NOTIFY_RULES: List[dict] = [
         # restarted it (core.self_watch): said once, after the fact — the
         # next call brings it back, so nothing waits on the person.
         "id": "helper_restarted",
-        "label": "A MindFlock helper is restarted to free memory",
-        "description": "A shared MCP server holding far too much memory with nothing running was restarted.",
+        "label": "A helper restarts to free memory",
+        "was": ["A MindFlock helper is restarted to free memory"],
+        "description": "A shared MCP server holding too much memory, with nothing running, restarted.",
         "event": "system.helper_restarted",
         "old": None,
         "new": None,
@@ -768,8 +783,9 @@ NOTIFY_RULES: List[dict] = [
         # mode) found leftover worktrees worth reclaiming that it can remove
         # without losing anything. Said once; the person decides in Settings.
         "id": "cleanup_available",
-        "label": "Leftover worktrees can be cleaned up",
-        "description": "Once, when merged and unused worktrees add up to enough disk to be worth reclaiming.",
+        "label": "Old copies can be cleaned up",
+        "was": ["Leftover worktrees can be cleaned up"],
+        "description": "Once, when merged and unused copies take enough disk to be worth removing.",
         "event": "system.cleanup_available",
         "old": None,
         "new": None,
@@ -786,8 +802,9 @@ NOTIFY_RULES: List[dict] = [
         # Templates dialog until someone happens to look. Default-on: only a
         # user with a schedule can ever get one.
         "id": "template_run_failed",
-        "label": "A scheduled template run can't start",
-        "description": "A template's scheduled run was refused. Its card in Templates says why.",
+        "label": "A scheduled run can't start",
+        "was": ["A scheduled template run can't start"],
+        "description": "A scheduled run was refused. Incoming › Scheduled says why.",
         "event": "template.run_failed",
         "old": None,
         "new": None,
@@ -808,7 +825,8 @@ NOTIFY_RULES: List[dict] = [
         # failure is one notification. Only the device the run belongs to
         # pushes the phone (``push`` false on a copy from another device).
         "id": "unattended_failed",
-        "label": "A scheduled or automatic run didn't succeed",
+        "label": "An automatic run didn't succeed",
+        "was": ["A scheduled or automatic run didn't succeed"],
         "description": "A scheduled, hook or pipeline run failed or never started: why, and the fix.",
         "event": "run.unattended_failed",
         "old": None,
@@ -824,7 +842,8 @@ NOTIFY_RULES: List[dict] = [
         # Opt-in: a skip is the guard working (it stops a slow job stacking
         # sessions), and the card already says so.
         "id": "template_run_skipped",
-        "label": "A scheduled template run is skipped",
+        "label": "A scheduled run is skipped",
+        "was": ["A scheduled template run is skipped"],
         "description": "Its previous run hadn't finished, so this one didn't start.",
         "event": "template.run_skipped",
         "old": None,
@@ -951,9 +970,11 @@ def _channel_key(rule_id: str, channel: str) -> str:
 
 
 #: Rule fields the client never needs: opt-in/opt-out semantics (it gets the
-#: resolved ``enabled``) and the ntfy-only presentation hints.
+#: resolved ``enabled``), the ntfy-only presentation hints, and a renamed
+#: rule's old names (``was``: the settings registry's search aliases).
 _INTERNAL_RULE_FIELDS = (
     "default_enabled",
+    "was",
     "was_opt_in",
     "off_for_updaters",
     "priority",

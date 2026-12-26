@@ -305,6 +305,13 @@
 .re-row-more {
   margin-right: var(--s2);
 }
+/* The ⋯ meets the row's own button on its left and has its 8 px margin on
+   the right: its 28 px hit area reaches right, never over the row. The
+   pseudo-element is placed from inside the 1 px border. */
+.re-row .re-row-more::before {
+  left: -1px;
+  right: -5px;
+}
 
 /* `+` between rows: a thin gap that shows its button on hover or focus. */
 .re-plus {

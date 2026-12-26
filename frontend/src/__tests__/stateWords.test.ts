@@ -20,17 +20,17 @@ describe("the words table", () => {
   it("is common.md's table, word for word", () => {
     const table = Object.fromEntries(Object.entries(STATE_WORDS).map(([k, v]) => [k, [v.label, v.tone, v.needsYou]]));
     expect(table).toEqual({
-      permission: ["Asks permission", "attention", true],
-      question: ["Question", "attention", true],
-      your_step: ["Your turn", "attention", true],
+      permission: ["Asks you", "attention", true],
+      question: ["Asks you", "attention", true],
+      your_step: ["Asks you", "attention", true],
       paused: ["Paused", "attention", true],
-      halted: ["Step failed", "failed", true],
+      halted: ["Failed", "failed", true],
       offline: ["Agent closed", "failed", false],
       couldnt_start: ["Couldn't start", "failed", false],
       trying_again: ["Trying again", "quiet", false],
       working: ["Working", "working", false],
-      idle: ["Awaiting task", "quiet", false],
-      ready_to_check: ["Ready to check", "quiet", false],
+      idle: ["Idle", "quiet", false],
+      ready_to_check: ["Review it", "quiet", false],
     });
     expect(Object.values(ACTION_WORDS)).toEqual(["Answer", "Done", "Carry on", "Run it again", "Skip", "Restart", "Open"]);
     // No action word carries an ellipsis: that is the call site's, when the
@@ -114,20 +114,20 @@ describe("the bell's feed says the same word as the chip", () => {
       { title: "words", activity: "clarify", asking: { kind: "question" } },
     ]);
     const ev = (session: string) => ({ event: "session.activity_changed", session, new: "clarify", ts: 1, data: {} }) as never;
-    expect(notifFromEvent(ev("dlg"))?.text).toBe("Asks permission");
-    expect(notifFromEvent(ev("words"))?.text).toBe("Question");
-    expect(notifFromEvent(ev("unknown"))?.text).toBe("Question");
+    expect(notifFromEvent(ev("dlg"))?.text).toBe("Asks you");
+    expect(notifFromEvent(ev("words"))?.text).toBe("Asks you");
+    expect(notifFromEvent(ev("unknown"))?.text).toBe("Asks you");
     const { desktopNoteFor } = await import("../lib/desktopNotify");
-    expect(desktopNoteFor("session.activity_changed", {}, { session: "dlg", new: "clarify" })?.title).toMatch(/ asks permission$/);
-    expect(desktopNoteFor("session.activity_changed", {}, { session: "words", new: "clarify" })?.title).toMatch(/needs you: Question$/);
+    expect(desktopNoteFor("session.activity_changed", {}, { session: "dlg", new: "clarify" })?.title).toMatch(/^dlg asks you$/);
+    expect(desktopNoteFor("session.activity_changed", {}, { session: "words", new: "clarify" })?.title).toMatch(/^words asks you$/);
     queryClient.setQueryData(["instances"], []);
   });
 });
 
 describe("a sub-line never repeats the chip's state (withoutChipWords)", () => {
   const working = chipSaidWords({ state: "working", label: "Working", tone: "working" }, "Working");
-  const idle = chipSaidWords({ state: "idle", label: "Awaiting task", tone: "neutral" }, "Awaiting task");
-  const asks = chipSaidWords({ state: "needs_you", reason: "question", label: "Question", tone: "attention" }, "Question");
+  const idle = chipSaidWords({ state: "idle", label: "Idle", tone: "neutral" }, "Idle");
+  const asks = chipSaidWords({ state: "needs_you", reason: "question", label: "Asks you", tone: "attention" }, "Asks you");
 
   it("same state → only the age", () => {
     expect(withoutChipWords("working · 32m", working)).toBe("32m");
@@ -155,7 +155,7 @@ describe("a sub-line never repeats the chip's state (withoutChipWords)", () => {
   });
 
   it("a chip naming a git stage or a group step says only its own words", () => {
-    const pr = chipSaidWords({ state: "idle", label: "Awaiting task", tone: "neutral" }, "PR open", false);
+    const pr = chipSaidWords({ state: "idle", label: "Idle", tone: "neutral" }, "PR open", false);
     expect(withoutChipWords("→ PR · idle", pr)).toBe("→ PR · idle");
   });
 });

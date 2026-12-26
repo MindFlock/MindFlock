@@ -153,7 +153,7 @@ export function WorkTab() {
       {!data && q.isLoading ? (
         <Loading line="Loading the workflow timeline…" />
       ) : !data ? (
-        <Empty title="Couldn't load workflow" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Retry", onClick: () => void q.refetch() }} />
+        <Empty title="Couldn't load workflow" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Try again", onClick: () => void q.refetch() }} />
       ) : (
         <WorkBody data={data} rangeLabel={rangeLabel} view={view} setView={(v) => (setViewState(v), saveLs(VIEW_KEY, v))} hidden={hidden || new Set()} onHide={toggleHidden} onCount={toggleCounted} qs={qs} />
       )}
@@ -209,7 +209,7 @@ function WorkBody({
   if (!items.length)
     return (
       <section className="rpt-card">
-        <h3 className="rpt-h">Nothing recorded yet</h3>
+        <h2 className="rpt-h">Nothing recorded yet</h2>
         <p className="rpt-muted">{workEmptyLine(data)}</p>
       </section>
     );
@@ -233,7 +233,7 @@ function WorkBody({
           </div>
         ))}
       </div>
-      <h3 className="rpt-h">Where time to commit goes</h3>
+      <h2 className="rpt-h">Where time to commit goes</h2>
       <section className="rpt-card">
         <p className="rpt-muted">{workBasisNote(data, rangeLabel, hidden)}</p>
         <StackBar big pieces={pieces} label="Where time to commit goes" />
@@ -271,7 +271,7 @@ function WorkBody({
       </section>
       {data.advice && data.advice.length > 0 && (
         <>
-          <h3 className="rpt-h">Bottlenecks — what to change</h3>
+          <h2 className="rpt-h">Bottlenecks — what to change</h2>
           <ol className="rpt-list rpt-advice">
             {data.advice.map((a, i) => (
               <li key={i} className="rpt-advice-row">
@@ -289,7 +289,7 @@ function WorkBody({
         </>
       )}
       <div className="rpt-h-row">
-        <h3 className="rpt-h">Phases</h3>
+        <h2 className="rpt-h">Phases</h2>
         <Segment
           label="Phases"
           options={[
@@ -304,7 +304,7 @@ function WorkBody({
         <PhaseTable rows={view === "after_commit" ? data.after_commit : data.to_commit} shade={shade} />
       </section>
       <TrendCard data={data} />
-      <h3 className="rpt-h">{"Units of work (" + items.length + ")"}</h3>
+      <h2 className="rpt-h">{"Units of work (" + items.length + ")"}</h2>
       <section className="rpt-list">
         {items.map((it) => (
           <UnitRow key={it.id} it={it} lab={lab} shade={shade} qs={qs} />
@@ -360,7 +360,7 @@ function TrendCard({ data }: { data: WorkSummary }) {
   const max = Math.max(...(vals.filter((v) => v !== null && v !== undefined) as number[]), 1);
   return (
     <>
-      <h3 className="rpt-h">Median time to commit, by week</h3>
+      <h2 className="rpt-h">Median time to commit, by week</h2>
       <section className="rpt-card">
         <Columns
           label="Median time to commit, by week"

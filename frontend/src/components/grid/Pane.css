@@ -409,11 +409,14 @@
   transform: rotate(90deg);
 }
 
-/* The ❯ is 13px square: a 24px hit area around it, layout unchanged. */
+/* The ❯ is 14 px square: a 28 px hit area round it (SPEC §15.1), layout
+   unchanged. It sits 4 px below the top of its line, under a route strip's
+   chip, so it reaches 4 px up and 10 px down, into the terminal's padding
+   above its screen. */
 .prompt-pin .prompt-pin-mark::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -4px -7px -10px;
 }
 
 /* "Task:" — what the pinned line is. */

@@ -10,12 +10,13 @@ in ``frontend/src/__tests__/multiCliUi.test.ts``.
 from starlette.testclient import TestClient
 
 from backend.web import server
+from tests._bundle import served_bundle
 
 client = TestClient(server.app)
 
 
 def _js() -> str:
-    return client.get("/app.js").text
+    return served_bundle(client)
 
 
 def _paths() -> dict:

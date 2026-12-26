@@ -52,7 +52,7 @@ describe("StateChip (M6: one chip)", () => {
     const html = renderToStaticMarkup(
       createElement(StateChip, { state: { state: "needs_you", reason: "flight_halted", label: "Halted", tone: "attention" } })
     );
-    expect(html).toBe('<span class="mf-chip mf-chip-sm mf-tone-failed">Step failed</span>');
+    expect(html).toBe('<span class="mf-chip mf-chip-sm mf-tone-failed">Failed</span>');
   });
 
   it("a host's classes go FIRST, so `stagechip …` still leads the class list", () => {

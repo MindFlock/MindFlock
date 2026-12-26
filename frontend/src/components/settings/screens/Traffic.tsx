@@ -895,7 +895,7 @@ export function Traffic(_: ScreenProps) {
         <p className="set-hint" id="traffic-load-state" role="alert">
           Couldn't load traffic data.{" "}
           <button type="button" className="linklike" onClick={() => void q.refetch()}>
-            Retry
+            Try again
           </button>
         </p>
       )}

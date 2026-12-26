@@ -715,13 +715,20 @@ export function moveManyEntries(titles: string[], onDone?: () => void): MenuEntr
   const all = rows();
   const local = titles.filter((t) => !isRemote({ title: t }));
   // A pinned one stays (Never move this one): left out, said when it is all.
-  const mine = local.filter((t) => !isPinned(all.find((r) => r.title === t)));
+  // One in a folder shared with another person stays too: the server refuses
+  // to move it out of there.
+  const shared = local.filter((t) => all.find((r) => r.title === t)?.peer_share);
+  const mine = local.filter((t) => !shared.includes(t) && !isPinned(all.find((r) => r.title === t)));
   const targets = moveTargets({ computers: cachedComputers() });
   const out: MenuEntry[] = [];
   if (!mine.length) {
+    const one = local.length === 1;
+    const whyNone = !shared.length
+      ? one ? "you pinned it here" : "you pinned them here"
+      : shared.length < local.length ? "pinned here, or in a shared folder" : one ? "it is in a shared folder" : "they are in shared folders";
     out.push(
       local.length
-        ? { id: "move-none", label: "Nothing here to move", disabled: local.length === 1 ? "you pinned it here" : "you pinned them here" }
+        ? { id: "move-none", label: "Nothing here to move", disabled: whyNone }
         : { id: "move-none", label: "Nothing here to move", disabled: "they run on other computers" }
     );
     return out;

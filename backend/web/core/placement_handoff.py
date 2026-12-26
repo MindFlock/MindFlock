@@ -2380,7 +2380,7 @@ def checks(
         "flying",
         "active",
     ):
-        raise Refusal(409, "in_flight", "%s is flying a route — pause it first" % title)
+        raise Refusal(409, "in_flight", "%s is on a route — pause it first" % title)
     if auto and row.get("viewers"):
         raise Refusal(
             409,

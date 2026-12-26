@@ -324,7 +324,7 @@ describe("UX unity pass 2 (M7, M8): the card reads what the session is for, on w
     const html = line([rowOf("me", { purpose: "Ship the login fix", activity: "clarify" })]);
     expect(html).toMatch(/class="skl-purpose" title="[^"]*">Ship the login fix</);
     // The tile says the step; the chip says the state — neither takes the purpose's place.
-    expect(html).toContain(">Question<");
+    expect(html).toContain(">Asks you<");
   });
 
   it("no purpose, no task, no prompt: no empty subtitle row", () => {

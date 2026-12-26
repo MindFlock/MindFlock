@@ -89,7 +89,7 @@ describe("Starts: the three triggers' fields", () => {
     const html = fields({ kind: "issue", schedule: null, paused: false });
     expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>When something happens</);
     expect(html).toContain('class="ui-picker rs-event"');
-    expect(html).toContain('aria-label="When this happens: ' + EVENT_LABEL.issue + '"');
+    expect(html).toContain('aria-label="' + EVENT_LABEL.issue + ', When this happens"'); // the words on it first
     expect(EVENT_TRIGGERS).toEqual(["ticket", "pr", "issue", "main_push", "main_red", "hook"]);
     expect(html).toContain(esc(TRIGGER_HINT.issue));
     // An Incoming-work kind has no on/off of its own and starts no session here.
@@ -108,7 +108,7 @@ describe("Starts: the three triggers' fields", () => {
     expect(html).toContain('<span class="re-set-value">Starts by itself</span>');
     // Its own session: the Repository / Agent rows follow; quiet waits under More options.
     expect(html).toContain('id="rs-repo-p_t"');
-    expect(html).toContain('aria-label="Agent: Default"');
+    expect(html).toContain('aria-label="Default, Agent"');
     expect(html).toMatch(/class="re-more-toggle rs-more-toggle" aria-expanded="false"/);
     expect(html).not.toContain('aria-label="Quiet minutes"');
     // No hook address, no schedule.

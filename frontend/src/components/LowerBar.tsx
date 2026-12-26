@@ -168,9 +168,7 @@ function ViewTab({ t, iconOnly }: { t: TabSpec; iconOnly: boolean }) {
         <Icon name={t.icon} size={14} className={t.attn ? "lb-attn" : undefined} />
         {!iconOnly && <span className="lb-label">{t.label}</span>}
         {t.count > 0 && (
-          <span className="lb-n" aria-live={t.key === "needs-you" ? "polite" : undefined}>
-            {t.count}
-          </span>
+          <span className="lb-n">{t.count}</span>
         )}
       </button>
     </Tooltip>
@@ -315,6 +313,13 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
         <span className="lb-hair" aria-hidden="true" />
         <ViewTab t={terminals} iconOnly={iconOnly} />
       </div>
+      {/* The one place the Needs you count is announced (SPEC §15.1): in
+          words, politely, once per change, and always in the page so the
+          first card is heard too. The tab's number and the page head's pill
+          are not live regions: they were two, saying a bare "9" twice. */}
+      <span className="mf-sr-only" role="status" aria-live="polite" id="needs-you-live">
+        {needs.count > 0 ? needs.countWords || String(needs.count) : ""}
+      </span>
       <PanesMenu />
     </div>
   );

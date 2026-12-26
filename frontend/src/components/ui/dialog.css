@@ -347,6 +347,21 @@
   }
 }
 
+/* A narrow window (1280 px at 200 % zoom): a narrower toast, its message
+   two lines at most, so the work under the corner stays readable. */
+@media (max-width: 720px) {
+  .ui-toast {
+    width: 260px;
+  }
+  .ui-toast-msg {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+}
+
 @media (max-width: 600px) {
   .ui-toasts {
     left: var(--s3);

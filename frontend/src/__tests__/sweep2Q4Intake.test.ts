@@ -106,7 +106,7 @@ describe("#8 the stale re-poll backs off", () => {
     );
     expect(html).toContain("ik-stalled-refresh");
     expect(html).toContain("Couldn&#x27;t refresh");
-    expect(html).toContain(">Retry<");
+    expect(html).toContain(">Try again<");
     expect(html.indexOf("rows")).toBeLessThan(html.indexOf("ik-stalled-refresh"));
     const quiet = renderToString(createElement(kit.WorkListPanel, { label: "x", onRefresh: () => {}, hint: "h", children: "rows" }));
     expect(quiet).not.toContain("ik-stalled-refresh");

@@ -202,7 +202,7 @@ function Help() {
           />
         </Row>
         {/* Feature tips (lib/featureTips): their own switch, per browser. */}
-        <Row id="general-feature-tips" setting="browser.feature_tips" label="Show feature tips" help="Now and then, one line about something you haven't tried" chips={["This browser"]}>
+        <Row id="general-feature-tips" setting="browser.feature_tips" label="Show feature tips" help="One tip at a time about a feature you have not used yet" chips={["This browser"]}>
           <Switch
             checked={tipsOn}
             onChange={(on) => {

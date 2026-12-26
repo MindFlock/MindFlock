@@ -3849,10 +3849,17 @@ export interface CommandDeps {
   submitted(title: string, say: boolean): void;
 }
 
+/** This server keeps `title`'s Say line (GET /instances/{t}/voice): not
+ * for another computer's session (`<device>::<title>`) nor a queued one
+ * (`row.pending`: no agent yet), which both answer 404. */
+export function hasLocalSayLine(title: string, row?: { pending?: boolean } | null): boolean {
+  return !!title && !title.includes("::") && !row?.pending;
+}
+
 /** The session's last Say line asks a question (GET /instances/{t}/voice
  * `has_question`) and it is not already working on something else. */
 export async function questionPending(title: string, activity: string): Promise<boolean> {
-  if (activity === "working") return false;
+  if (activity === "working" || !hasLocalSayLine(title)) return false;
   try {
     const j = await instApi<{ has_question?: boolean }>(title, "/voice");
     return !!j?.has_question;

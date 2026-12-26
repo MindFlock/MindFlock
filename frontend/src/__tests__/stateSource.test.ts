@@ -3,7 +3,7 @@
  * M1: an agent that died reads Offline — never Idle — and never folds as
  *     quiet. Its chip is the word "Agent closed"; Restart is the button.
  * M2: finished work with an open check card (the row's `ready_to_check`,
- *     the cards "N to check" counts) reads "Ready to check"; "Committed" is
+ *     the cards "N to check" counts) reads "Review it"; "Committed" is
  *     no chip word.
  * M3: the finder's chip is the table's word (lib/stateWords `chipOf`). */
 
@@ -82,31 +82,31 @@ describe("M2: finished work with an open check card reads Ready to check", () =>
   it("an idle session with an open card: the table's Ready to check, on every surface", () => {
     const r = row({ title: "release-notes", activity: "idle", stage: "committed", ready_to_check: ready } as Partial<Instance>);
     const ss = deriveSessionState(r, { activity: "idle" });
-    expect(ss.label).toBe("Ready to check");
+    expect(ss.label).toBe("Review it");
     expect(ss.inBell).toBe(false);
     expect(ss.hint).toBe(READY_TO_CHECK_HINT);
-    expect(chipOf(ss, r)).toEqual({ key: "ready_to_check", label: "Ready to check", tone: STATE_WORDS.ready_to_check.tone });
-    expect(chipState(r, ss).label).toBe("Ready to check"); // rail + grid: not "Committed"
+    expect(chipOf(ss, r)).toEqual({ key: "ready_to_check", label: "Review it", tone: STATE_WORDS.ready_to_check.tone });
+    expect(chipState(r, ss).label).toBe("Review it"); // rail + grid: not "Committed"
     expect(tileStatus(r, ss)).toMatchObject({ icon: "st-review", word: "Review it" }); // the tile says it as its icon
-    expect(finderState(ss, r).label).toBe("Ready to check"); // the finder said "Awaiting task"
+    expect(finderState(ss, r).label).toBe("Review it"); // the finder said "Idle"
     expect(STATE_WORDS.ready_to_check.needsYou).toBe(false); // calm: it asks nothing
   });
 
   it("anything that waits on you, works, or died outranks it", () => {
     const base = { ready_to_check: ready } as Partial<Instance>;
     expect(deriveSessionState(row({ ...base, activity: "working" }), { activity: "working" }).label).toBe("Working");
-    expect(deriveSessionState(row({ ...base, activity: "clarify" }), { activity: "clarify" }).label).toBe("Question");
+    expect(deriveSessionState(row({ ...base, activity: "clarify" }), { activity: "clarify" }).label).toBe("Asks you");
     expect(deriveSessionState(row({ ...base, activity: "offline" }), { activity: "offline" }).label).toBe("Agent closed");
   });
 
   it('"Committed" is no chip word: an idle committed branch without a card reads Idle', () => {
     const r = row({ title: "c1", activity: "idle", stage: "committed" });
     const c = chipState(r, deriveSessionState(r, { activity: "idle" }));
-    expect(c.label).toBe("Awaiting task");
+    expect(c.label).toBe("Idle");
     expect(c.title).toContain("Committed");
     // The rail's run-piece override still says "Committed": the rail cuts
     // it to the table's word, the fact in the tooltip.
-    expect(railChipWords("Committed")).toEqual({ chip: "Awaiting task", detail: "Committed", line: false });
+    expect(railChipWords("Committed")).toEqual({ chip: "Idle", detail: "Committed", line: false });
   });
 });
 
@@ -122,11 +122,11 @@ describe("M3: the finder speaks the table", () => {
       row({ activity: "idle", flight: { id: "f2", state: "waiting_you", plan_name: "Docs", step: { title: "Look over the new guide", actor: "you" } } } as unknown as Partial<Instance>),
       { activity: "idle" }
     );
-    expect(finderState(step)).toEqual({ label: "Your turn", tone: "attention" });
+    expect(finderState(step)).toEqual({ label: "Asks you", tone: "attention" });
     const off = deriveSessionState(row({ activity: "offline" }), { activity: "offline" });
     expect(finderState(off)).toEqual({ label: "Agent closed", tone: "broken" });
     const idle = deriveSessionState(row({ activity: "idle" }), { activity: "idle" });
-    expect(finderState(idle).label).toBe("Awaiting task");
+    expect(finderState(idle).label).toBe("Idle");
   });
 
   it("a rarer state keeps its own label and fine tone", () => {

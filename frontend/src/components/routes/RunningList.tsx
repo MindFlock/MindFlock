@@ -333,7 +333,7 @@ export type RowProps = {
   primary: boolean;
   instances: readonly Instance[];
   plans: readonly FlightPlan[] | null | undefined;
-  /** Running by itself (RunningByItself, T-184): its End route button, at
+  /** Running by itself (RunningByItself, T-184): its Stop button, at
    * the row's right end (inside the actions while the row is open). */
   extra?: ReactNode;
   /** …and the line under the head: what happens next. */

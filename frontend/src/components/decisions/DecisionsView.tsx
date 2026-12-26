@@ -1409,7 +1409,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
         <h1 className="dc-title" id="dc-title">
           Needs you
           {h.pill && (
-            <span className={"dc-pill" + (h.pill.tone === "check" ? " is-check" : "")} id="dc-count" aria-label={h.pill.label} aria-live="polite">
+            <span className={"dc-pill" + (h.pill.tone === "check" ? " is-check" : "")} id="dc-count" aria-label={h.pill.label}>
               {h.pill.n}
             </span>
           )}

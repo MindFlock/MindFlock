@@ -69,11 +69,11 @@ function withClient(el: ReactElement) {
 describe("1. a session at a Wait for me stop reads Needs you", () => {
   const perched = rowOf({ flight: flRow({ state: "waiting_you", step: { id: "s5", kind: "you", title: "Approve the merge", state: "waiting_you", actor: "you" } }) });
 
-  it("its chip says Your turn: <stop>, its remedy Done", () => {
+  it("its chip says Asks you: <stop>, its remedy Done", () => {
     const ss = S.deriveSessionState(perched);
-    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Your turn: Approve the merge", perch: true, inBell: true });
-    expect(S.needsYouAction(ss)?.aria).toBe("Your turn: Approve the merge — press Done in the bell");
-    expect(S.flightYouLabel("")).toBe("Your turn"); // REASON_LABEL.flight_you: the phone mirror's word
+    expect(ss).toMatchObject({ state: "needs_you", reason: "flight_you", label: "Asks you: Approve the merge", perch: true, inBell: true });
+    expect(S.needsYouAction(ss)?.aria).toBe("Asks you: Approve the merge — press Done in the bell");
+    expect(S.flightYouLabel("")).toBe("Asks you"); // REASON_LABEL.flight_you: the phone mirror's word
   });
 
   it("the stop keeps its kind's name; the strip and the drawer say Needs you while parked there", () => {
@@ -196,11 +196,11 @@ describe("7. a closed session's route: Run again leads", () => {
   it("the drawer's row: Run again primary, no Retry on a stop that needs the session", () => {
     const f = flight({ state: "halted", cursor: 1, step_states: { s1: rec("done"), s2: rec("failed") }, reason: "CI checks failed: 2 red" });
     const html = withClient(createElement(YouStepActions, { flight: f, gone: true }));
-    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fly-again"[^>]*>Run again</);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fly-again"[^>]*>Run it again</);
     expect(html).not.toContain(">Retry<");
-    expect(html).toContain(">Stop the route<");
+    expect(html).toContain(">Stop<");
     expect(html).toContain(GONE_LINE);
-    expect(GONE_LINE).toContain("Run again reopens it");
+    expect(GONE_LINE).toContain("Run it again reopens it");
   });
 });
 

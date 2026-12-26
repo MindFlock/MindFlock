@@ -471,6 +471,13 @@ export function Picker(props: PickerProps) {
   };
 
   const naming = controlNaming({ label: undefined }, row);
+  // The name starts with the words on the field, the value it shows, and
+  // then says what it is for ("Claude Code, Default agent"): a screen reader
+  // says what is chosen, and a person who speaks a control by the words they
+  // see on it reaches it (SPEC §15.1, label in name).
+  const valueId = useId();
+  const shown = picked?.label ?? props.placeholder ?? "Choose…";
+  const labelledBy = naming["aria-labelledby"] ? valueId + " " + naming["aria-labelledby"] : undefined;
   return (
     <>
       <button
@@ -481,9 +488,9 @@ export function Picker(props: PickerProps) {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-labelledby={naming["aria-labelledby"]}
+        aria-labelledby={labelledBy}
         aria-describedby={naming["aria-describedby"]}
-        aria-label={naming["aria-labelledby"] ? undefined : [label, picked?.label].filter(Boolean).join(": ") || undefined}
+        aria-label={naming["aria-labelledby"] ? undefined : [shown, label].filter(Boolean).join(", ") || undefined}
         disabled={disabled}
         onClick={() => {
           setSeed("");
@@ -494,7 +501,9 @@ export function Picker(props: PickerProps) {
         {picked?.logo || picked?.icon ? (
           <span className="ui-picker-lead">{picked.logo ?? <Icon name={picked.icon!} size={14} />}</span>
         ) : null}
-        <span className={"ui-picker-value" + (picked ? "" : " is-empty")}>{picked?.label ?? props.placeholder ?? "Choose…"}</span>
+        <span id={valueId} className={"ui-picker-value" + (picked ? "" : " is-empty")}>
+          {shown}
+        </span>
         <Icon name="chev-d" size={12} />
       </button>
       {open ? (

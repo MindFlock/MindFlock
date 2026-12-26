@@ -117,12 +117,12 @@ describe("a route whose session is closed can be ended from the bell", () => {
     const row = { title: "sc-12" } as Instance;
     const html = render(waiting("flight_halted", f, "sc-12"), f, [row], row);
     expect(html).toContain(">Run it again<");
-    expect(html).not.toContain("Stop the route");
+    expect(html).not.toMatch(/>Stop</);
   });
 
   it("session closed: says so and offers Stop the route", () => {
     const html = render(waiting("flight_halted", f), f, [{ title: "other" }]);
-    expect(html).toContain(">Stop the route<");
+    expect(html).toContain(">Stop<");
     expect(html).toContain("Its session is closed — end this route");
     expect(html).toContain("sc-12 is closed");
   });
@@ -130,11 +130,11 @@ describe("a route whose session is closed can be ended from the bell", () => {
   it("a waiting route too", () => {
     const g = flight({ state: "waiting_you", steps: [step("s1"), step("s2", "you"), step("s3")], step_states: { s1: rec("done"), s2: rec("running"), s3: rec("pending") } });
     const html = render(waiting("flight_you", g), g, [{ title: "other" }]);
-    expect(html).toContain(">Stop the route<");
+    expect(html).toContain(">Stop<");
   });
 
   it("rows still loading: not taken for closed", () => {
-    expect(render(waiting("flight_halted", f), f, undefined)).not.toContain("Stop the route");
+    expect(render(waiting("flight_halted", f), f, undefined)).not.toMatch(/>Stop</);
   });
 });
 

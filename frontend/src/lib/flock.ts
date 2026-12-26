@@ -24,6 +24,8 @@
  *   than nothing, so the flock never flickers in from an empty canvas.
  */
 
+import { motionReduced } from "./motion";
+
 /** Species = the app's bird-named theme presets (theme.css). Each entry is
  * {d: dark-mode plumage (the preset's accent), l: light-mode plumage}.
  *
@@ -193,9 +195,7 @@ export function startFlock(canvas: HTMLCanvasElement, opts: FlockOptions = {}): 
   let hatchFrom: { x: number; y: number } | null = null;
   let hatchEnd = 0;
 
-  const reduced =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = motionReduced();
 
   /* Steer each bird toward a random point on the canvas so the flock crosses
      the whole screen instead of settling into one corner. */

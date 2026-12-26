@@ -139,7 +139,7 @@ describe("the list", () => {
 
   it("the group is headed like Ready to check, its count THE count in the need-you fill; no head line repeats it", () => {
     rows = [row("asking", "fix-login")];
-    expect(render()).toMatch(/<h3 class="todo-group-head mf-section-label" id="todo-group-blocking-h">Needs you<span class="todo-count mf-count-need-you">1<\/span><\/h3>/);
+    expect(render()).toMatch(/<h2 class="todo-group-head mf-section-label" id="todo-group-blocking-h">Needs you<span class="todo-count mf-count-need-you">1<\/span><\/h2>/);
     expect(render()).not.toContain("todo-tally");
     vi.stubGlobal("localStorage", memStorage({ mf_decisions_mode_pick: "list" }));
     const view = renderView();

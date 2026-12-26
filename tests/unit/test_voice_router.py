@@ -336,7 +336,7 @@ def test_list(text):
     assert ans(text) == {
         "kind": "list",
         "say": "Sessions: invoice-parser (working), API docs (needs you), "
-        "login-fix (waiting on failing checks), login-page (closed), billing (awaiting a task).",
+        "login-fix (waiting on failing checks), login-page (closed), billing (idle).",
     }
 
 
@@ -366,7 +366,7 @@ def test_idle_on_uncommitted_changes_is_noted_but_never_in_the_bell():
     ss = vr.session_state(row, NOW)
     assert ss["reason"] == "uncommitted"
     assert ss["in_bell"] is False
-    assert ss["label"] == "Awaiting task"
+    assert ss["label"] == "Idle"
     assert vr.session_state(dict(row, activity_since=NOW - 60), NOW)["reason"] == ""
     assert vr.session_state(dict(row, diff_stat=None), NOW)["reason"] == ""
     # Where it says nothing about the session's own work.
@@ -3068,13 +3068,13 @@ def test_heard_kinds_include_the_new_ones():
 
 
 def test_the_new_chip_words_read_as_a_sentence():
-    """The chip words from the usability study's follow-up (lib/stateWords:
-    Awaiting task, Agent closed, Step failed) are no words after "is": voice
-    says them as a sentence, the same as mobile.js voiceStateWord."""
+    """The words table's chip words (lib/stateWords: Idle, Agent closed,
+    Failed) read as a sentence after "is", the same as mobile.js
+    voiceStateWord."""
     say = vr._state_word
-    assert say({"reason": "", "label": "Awaiting task"}) == "awaiting a task"
+    assert say({"reason": "", "label": "Idle"}) == "idle"
     assert say({"reason": "", "label": "Agent closed"}) == "closed"
-    assert say({"reason": "flight_halted", "label": "Step failed"}) == (
+    assert say({"reason": "flight_halted", "label": "Failed"}) == (
         "stopped on a failed step"
     )
     assert say({"reason": "", "label": "Working"}) == "working"

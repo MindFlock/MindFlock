@@ -170,6 +170,7 @@ def main() -> None:
             return 409, out
         make(title)
         SI.place_made(title)
+        SI.place_kept(title)  # sessions.json is written: a restart keeps it
         if m == "crash_after_create":
             os._exit(3)
         from fastapi.responses import JSONResponse

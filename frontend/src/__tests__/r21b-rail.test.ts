@@ -1,8 +1,8 @@
 /** Round 21b (JUDGE-R21-3 #4 and a pass-1 leftover): the rail says Halted.
  *
- *  - A session whose ROUTE is halted showed "Awaiting task" or "Pushed" on its rail
+ *  - A session whose ROUTE is halted showed "Idle" or "Pushed" on its rail
  *    row, while a Wait for me session showed its amber chip. Now its chip
- *    says "Step failed" in red (the broken tone), with the full reason in the
+ *    says "Failed" in red (the broken tone), with the full reason in the
  *    tooltip, at the same rank as Wait for me (ahead of Working).
  *  - The Sky's Needs you card (and the bell's halted row) said the stop's
  *    name twice: "CI checks — CI checks failed: …". Now "CI checks —
@@ -41,28 +41,28 @@ describe("a halted route's rail chip", () => {
     for (const stage of ["agent", "pushed", "committed"]) {
       const i = inst("h", { stage, flight: haltedRow() as FlightRow });
       const ss = deriveSessionState(i);
-      expect(ss).toMatchObject({ state: "needs_you", reason: "flight_halted", label: "Step failed", tone: "broken", inBell: true });
+      expect(ss).toMatchObject({ state: "needs_you", reason: "flight_halted", label: "Failed", tone: "broken", inBell: true });
       const chip = chipState(i, ss);
-      expect(chip.label).toBe("Step failed");
+      expect(chip.label).toBe("Failed");
       expect(chip.cls).toContain("tone-broken");
     }
-    expect(REASON_LABEL.flight_halted).toBe("Step failed");
+    expect(REASON_LABEL.flight_halted).toBe("Failed");
   });
 
   it("keeps the full reason in the tooltip, the stop's name said once", () => {
     const ss = deriveSessionState(inst("h", { flight: haltedRow() as FlightRow }));
-    expect(ss.hint).toContain("Step failed at CI checks — Failed: 2 of 14 checks red (test-unit, lint)");
+    expect(ss.hint).toContain("Stopped at CI checks — Failed: 2 of 14 checks red (test-unit, lint)");
     expect(ss.hint).toContain("Ticket to merge");
     expect(ss.hint).not.toMatch(/CI checks.*CI checks/);
     expect(chipState(inst("h", { flight: haltedRow() as FlightRow })).title).toBe(ss.hint);
     // A reason that doesn't start with the stop's name is kept whole.
-    expect(haltedHint({ plan_name: "P", reason: "3 tests failed", step: { title: "Run the tests" } })).toMatch(/^Step failed at Run the tests — 3 tests failed\n/);
+    expect(haltedHint({ plan_name: "P", reason: "3 tests failed", step: { title: "Run the tests" } })).toMatch(/^Stopped at Run the tests — 3 tests failed\n/);
     // No reason at all: just where.
-    expect(haltedHint({ plan_name: "P", step: { title: "Push" } })).toMatch(/^Step failed at Push\n/);
+    expect(haltedHint({ plan_name: "P", step: { title: "Push" } })).toMatch(/^Stopped at Push\n/);
   });
 
   it("has the same rank as Wait for me: ahead of Working, behind a Question", () => {
-    expect(deriveSessionState(inst("h", { activity: "working", flight: haltedRow() as FlightRow })).label).toBe("Step failed");
+    expect(deriveSessionState(inst("h", { activity: "working", flight: haltedRow() as FlightRow })).label).toBe("Failed");
     expect(
       deriveSessionState(inst("h", { activity: "clarify", flight: haltedRow() as FlightRow })).reason
     ).toBe("question");
@@ -73,14 +73,14 @@ describe("a halted route's rail chip", () => {
   });
 
   it("only for the session's own route (a worker's branch-only dto has no id), and only while halted", () => {
-    expect(deriveSessionState(inst("h", { flight: haltedRow({ id: "" }) as FlightRow })).label).toBe("Awaiting task");
-    expect(deriveSessionState(inst("h", { flight: haltedRow({ state: "running" }) as FlightRow })).label).toBe("Awaiting task");
-    expect(deriveSessionState(inst("h", { flight: haltedRow({ state: "done" }) as FlightRow })).label).toBe("Awaiting task");
+    expect(deriveSessionState(inst("h", { flight: haltedRow({ id: "" }) as FlightRow })).label).toBe("Idle");
+    expect(deriveSessionState(inst("h", { flight: haltedRow({ state: "running" }) as FlightRow })).label).toBe("Idle");
+    expect(deriveSessionState(inst("h", { flight: haltedRow({ state: "done" }) as FlightRow })).label).toBe("Idle");
   });
 
   it("is a door to the bell (Retry / Skip there), rings as a route's finish", () => {
     const ss = deriveSessionState(inst("h", { flight: haltedRow() as FlightRow }));
-    expect(needsYouAction(ss)).toEqual({ act: "bell", aria: "Halted — Run it again or Skip in the bell" });
+    expect(needsYouAction(ss)).toEqual({ act: "bell", aria: "Failed: Run it again or Skip in the bell" });
     expect(notifyRuleFor(ss)).toBe("flight_finished");
   });
 

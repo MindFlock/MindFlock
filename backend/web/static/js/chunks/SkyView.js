@@ -1,4 +1,4 @@
-import { $ as nodeById, $a as QueryClientContext, $i as tackOnNew, $n as BLOCK_H, $r as intakeFrame, $t as lastRunWords, A as SkyChain, Aa as planForSession, Ai as fetchVerifyRepos, An as needsYouTitles, Ar as SKY_DRAWER_KEY, At as StopPalette, B as popUndo, Ba as experimentOn, Bi as patchStopGroup, Bn as startSavedRoute, Br as clampZoom, Bt as editedPlanOf, C as runWireIntent, Ca as moveRefusal, Ci as withLiveFlights, Cn as sharePeerSession, Cr as PALETTE_H$1, Ct as useClickOrDouble, D as useSkyWiring, Da as behaviorSummary, Di as flightChip, Dn as overlayOpen, Dr as PLACE_GAP, Dt as onShelf, E as useNodeMoves, Ea as windowName, Ei as BehaviorsCard, En as onSessionRenamed, Er as PALETTE_W$1, Et as catalogMatch, F as SaveRouteAsk, Fa as findPlan, Fi as dropGroup, Fn as HINGE, Fr as ZOOM_MIN, Ft as addedToRouteText, G as SKY_TOOLS, Ga as STOP_MIME, Gi as setIntakeDefault, Gn as findNode, Gr as fillWidth, Gt as groundedIdOf, H as undoAction, Ha as instApi, Hi as savePlan, Hn as birdPerch, Hr as closeSkyWindows, Ht as editorTitle, I as StopShelf, Ia as openBehaviors, Ii as dropStop, In as SPRITE_H, Ir as assignSpots, It as buildingRoute, J as deleteFor, Ja as newStep, Ji as stepDone, Jn as loopStepTo, Jr as fitRoute, Jt as handoffLinks, K as addSelection, Ka as canFixStep, Ki as startFlightOn, Kn as firstStepOf, Kr as firstFit, Kt as groundedKey, L as sessionDragData, La as useBehaviorsFocus, Li as getIntakeDefault, Ln as SPRITE_W, Lr as boundsOf, Lt as chainRunFor, M as TileIcon, Ma as useOutbox, Mi as attachGrounded, Mn as liveBoxParts, Mr as SKY_MARGIN, Mt as ChipRow, N as pillAimer, Na as effectiveViewMode, Ni as controlFlight, Nn as useCancelAsk, Nr as SKY_MODES, Nt as TextField, O as useTourHooks, Oa as nextNeedingYou, Oi as headChip, On as reducedMotion, Or as QUICK_ADD_SIZE, Ot as savedChainLabel, P as useChainMenu, Pa as useUi, Pi as deleteFlight, Pn as Bird, Pr as ZOOM_MAX, Pt as ROUTE_EDITS_KEY, Q as mergeTargetAt, Qa as useQuery, Qi as tackOn, Qn as flightAsk, Qr as inSky, Qt as isRemoveKey, R as useShelfPick, Ra as deriveSessionState, Ri as moveStop, Rn as StopIcon, Rr as catalogFrame, Rt as defaultChanged, S as HEAD, Sa as moveErrorText, Si as toPlane, Sn as fetchPeerSessions, Sr as NOTE_W, St as TakeoffDialog, T as useChainRegistry, Ta as selectSession, Ti as OverflowMenu, Tn as viewTearProps, Tr as PALETTE_MIN, Tt as tinted, U as MARQUEE_MIN, Ua as toast, Ui as saveStop, Un as collapseGroups, Ur as easeOut, Ut as groundedDiagram, V as pushUndo, Va as api, Vi as renameFlight, Vn as atHaltPoint, Vr as clearRightColumn, Vt as editorLabel, W as NO_SELECTION, Wa as PICKED_STARTS_ON, Wi as setHalt, Wn as drawnCanvas, Wr as estimateLine, Wt as groundedFlights, X as isStopNode, Xa as errMsg, Xi as stepRetry, Xn as askOffers, Xr as groundedLanding, Xt as isFreeRun, Y as gestureFor, Ya as toneClass, Yi as stepFix, Yn as sessionDiagram, Yr as fitSelection, Yt as isDefaultEditor, Z as loadSkyTool, Za as relTime, Zi as stepSkip, Zn as askRetries, Zr as grownOver, Zt as isGroundedKey, _ as withSteps, _a as useInstances, _i as skyDrawerOpen, _n as OVERVIEW_EMPTY_ACTION, _r as LINES_LEFT, _t as useWaiting, a as moveSelectedStops, aa as Menu, ai as lodFor, an as savedWords, ar as INTAKE_KEY, at as screenToPlane, b as SkyWires, ba as useTestPlans, bi as spotNear, bn as MODE_CHOICES, br as NOTE_MAX, bt as WorkGroup, c as legibleFit, ca as useSettings, ci as objectFrame, cn as BIRD_LANE, cr as INTAKE_MIN_H, ct as selectionEmpty, d as orderedPlans, da as queryClient, di as pickThisSession, dn as chainGraph, dr as INTAKE_W, dt as undoAt, ea as tackOnParallel, ei as intakeSize, en as perchWhy, eo as require_jsx_runtime, er as BLOCK_W, et as planeToScreen, f as shelfPlanFor, fa as useDevices, fi as pinnedPositions, fn as openConnectGitHub, fr as LANDING_H, ft as openRoutes, g as stopToOpen, ga as useGithubConnected, gi as screenBoxCovers, gn as SkyGuideButton, gr as LANDING_W, gt as openDefaultEditor, h as optimisticDelete, ha as useFlights, hi as sameCamera, hn as SkyGuide, hr as LANDING_MIN, ht as IntakeLane, i as SkySelectionBar, ia as useNow, ii as loadSkyLayout, in as savedStopOrder, ir as GROUNDED_HIDDEN_LINE, it as saveSkyTool, j as stopTileBoxes, ja as planName, ji as DEFAULT_SESSION, jn as useNeedsYou, jr as SKY_GAP, jt as kindName, k as groupByDevice, ka as orphanPlans, ki as askBehaviorsForBranch, kn as registerSkyHost, kr as ROUTE_FIT_MIN, kt as toggleShelf, l as NEW_ROUTE_STARTS_ON, la as useSettingsModel, li as paletteFrame$1, ln as NODE_H, lr as INTAKE_MIN_W, lt as stopSelection, m as optimistic, ma as useFlightPlans, mi as rightColumn, mn as StateChip, mr as LANDING_MAX, mt as RepoEditor, n as SkyDrawer, na as tackOnSteps, ni as lineLayout, nn as readRouteEdits, no as require_react, nr as FLYWAY_MIME, nt as rectFrom, o as SkyLine, oa as useMenuTrigger, oi as menuSpot, on as sourcePlanId, or as INTAKE_MAX_H, ot as select, p as StopDialog, pa as useFlightKinds, pi as renameSkyLine, pn as TOUR_REVEAL, pr as LANDING_KEY, pt as AddRepoFlow, q as clickSelect, qa as isShown, qi as startGrounded, qn as loopSlotAfter, qr as fitCamera, qt as groundedShown, r as VisionPicture, ra as ungroupStops, ri as linePerched, rn as runChip, ro as __toESM, rr as FULL_DETAIL_LODS, rt as removableBox, s as atGlance, sa as SettingsCtx, si as nearLines, sn as triggerHeadFor, sr as INTAKE_MAX_W, st as selectLines, t as DrawerBandTab, ta as tackOnPlan, ti as lerpCamera, tn as planToSave, to as require_react_dom, tr as CAM_EASE_MS, tt as pruneSelection, u as inspectorDef, ua as Icon, ui as patchSkyLine, un as PITCH_X, ur as INTAKE_OPEN_W, ut as toggleLine, v as withoutSteps, va as usePeerLinks, vi as skyIsNarrow, vn as OVERVIEW_EMPTY_DETAIL, vr as NEW_SESSION_MIME, vt as AutomationSwitch, w as useChainEntry, wa as popOutView, wi as zoomAt, wn as shareableSessions, wr as PALETTE_MAX, wt as NewSessionBlock, x as handoffWires, xa as useUsage, xi as tidySkyLayout, xn as canShare, xr as NOTE_MIN, xt as StopCatalogBody, y as ChainPanels, ya as useSettingsDoc, yi as skyLineTitles, yn as OVERVIEW_EMPTY_LEAD, yr as NOTE_H, yt as HeadAction, z as popRedo, za as viewPopoutSupported, zi as patchStop, zn as prefersReducedMotion, zr as centerOn, zt as defaultStepFor } from "../../app.js";
+import { $ as nodeById, $a as useQuery, $i as tackOn, $n as flightAsk, $r as inSky, $t as lastRunWords, A as SkyChain, Aa as orphanPlans, Ai as askBehaviorsForBranch, An as needsYouTitles, Ar as ROUTE_FIT_MIN, At as StopPalette, B as popUndo, Ba as viewPopoutSupported, Bi as patchStop, Bn as watchMotion, Br as centerOn, Bt as editedPlanOf, C as runWireIntent, Ca as moveErrorText, Ci as toPlane, Cn as sharePeerSession, Cr as NOTE_W, Ct as useClickOrDouble, D as useSkyWiring, Da as windowName, Di as BehaviorsCard, Dn as overlayOpen, Dr as PALETTE_W$1, Dt as onShelf, E as useNodeMoves, Ea as selectSession, Ei as OverflowMenu, En as onSessionRenamed, Er as PALETTE_MIN, Et as catalogMatch, F as SaveRouteAsk, Fa as useUi, Fi as deleteFlight, Fn as HINGE, Fr as ZOOM_MAX, Ft as addedToRouteText, G as SKY_TOOLS, Ga as PICKED_STARTS_ON, Gi as setHalt, Gn as drawnCanvas, Gr as estimateLine, Gt as groundedIdOf, H as undoAction, Ha as api, Hi as renameFlight, Hn as atHaltPoint, Hr as clearRightColumn, Ht as editorTitle, I as StopShelf, Ia as findPlan, Ii as dropGroup, In as SPRITE_H, Ir as ZOOM_MIN, It as buildingRoute, J as deleteFor, Ja as isShown, Ji as startGrounded, Jn as loopSlotAfter, Jr as fitCamera, Jt as handoffLinks, K as addSelection, Ka as STOP_MIME, Ki as setIntakeDefault, Kn as findNode, Kr as fillWidth, Kt as groundedKey, L as sessionDragData, La as openBehaviors, Li as dropStop, Ln as SPRITE_W, Lr as assignSpots, Lt as chainRunFor, M as TileIcon, Ma as planName, Mi as DEFAULT_SESSION, Mn as liveBoxParts, Mr as SKY_GAP, Mt as ChipRow, N as pillAimer, Na as useOutbox, Ni as attachGrounded, Nn as useCancelAsk, Nr as SKY_MARGIN, Nt as TextField, O as useTourHooks, Oa as behaviorSummary, Oi as flightChip, On as reducedMotion, Or as PLACE_GAP, Ot as savedChainLabel, P as useChainMenu, Pa as effectiveViewMode, Pi as controlFlight, Pn as Bird, Pr as SKY_MODES, Pt as ROUTE_EDITS_KEY, Q as mergeTargetAt, Qa as relTime, Qi as stepSkip, Qn as askRetries, Qr as grownOver, Qt as isRemoveKey, R as useShelfPick, Ra as useBehaviorsFocus, Ri as getIntakeDefault, Rn as StopIcon, Rr as boundsOf, Rt as defaultChanged, S as HEAD, Sa as useUsage, Si as tidySkyLayout, Sn as fetchPeerSessions, Sr as NOTE_MIN, St as TakeoffDialog, T as useChainRegistry, Ta as popOutView, Ti as zoomAt, Tn as viewTearProps, Tr as PALETTE_MAX, Tt as tinted, U as MARQUEE_MIN, Ua as instApi, Ui as savePlan, Un as birdPerch, Ur as closeSkyWindows, Ut as groundedDiagram, V as pushUndo, Va as experimentOn, Vi as patchStopGroup, Vn as startSavedRoute, Vr as clampZoom, Vt as editorLabel, W as NO_SELECTION, Wa as toast, Wi as saveStop, Wn as collapseGroups, Wr as easeOut, Wt as groundedFlights, X as isStopNode, Xa as toneClass, Xi as stepFix, Xn as sessionDiagram, Xr as fitSelection, Xt as isFreeRun, Y as gestureFor, Ya as newStep, Yi as stepDone, Yn as loopStepTo, Yr as fitRoute, Yt as isDefaultEditor, Z as loadSkyTool, Za as errMsg, Zi as stepRetry, Zn as askOffers, Zr as groundedLanding, Zt as isGroundedKey, _ as withSteps, _a as useGithubConnected, _i as screenBoxCovers, _n as OVERVIEW_EMPTY_ACTION, _r as LANDING_W, _t as useWaiting, a as moveSelectedStops, aa as useNow, ai as loadSkyLayout, an as savedWords, ar as GROUNDED_HIDDEN_LINE, at as screenToPlane, b as SkyWires, ba as useSettingsDoc, bi as skyLineTitles, bn as MODE_CHOICES, br as NOTE_H, bt as WorkGroup, c as legibleFit, ca as SettingsCtx, ci as nearLines, cn as BIRD_LANE, cr as INTAKE_MAX_W, ct as selectionEmpty, d as orderedPlans, da as Icon, di as patchSkyLine, dn as chainGraph, dr as INTAKE_OPEN_W, dt as undoAt, ea as tackOnNew, ei as intakeFrame, en as perchWhy, eo as QueryClientContext, er as BLOCK_H, et as planeToScreen, f as shelfPlanFor, fa as queryClient, fi as pickThisSession, fn as openConnectGitHub, fr as INTAKE_W, ft as openRoutes, g as stopToOpen, ga as useFlights, gi as sameCamera, gn as SkyGuideButton, gr as LANDING_MIN, gt as openDefaultEditor, h as optimisticDelete, ha as useFlightPlans, hi as rightColumn, hn as SkyGuide, hr as LANDING_MAX, ht as IntakeLane, i as SkySelectionBar, ia as ungroupStops, ii as linePerched, in as savedStopOrder, io as __toESM, ir as FULL_DETAIL_LODS, it as saveSkyTool, j as stopTileBoxes, ja as planForSession, ji as fetchVerifyRepos, jn as useNeedsYou, jr as SKY_DRAWER_KEY, jt as kindName, k as groupByDevice, ka as nextNeedingYou, ki as headChip, kn as registerSkyHost, kr as QUICK_ADD_SIZE, kt as toggleShelf, l as NEW_ROUTE_STARTS_ON, la as useSettings, li as objectFrame, ln as NODE_H, lr as INTAKE_MIN_H, lt as stopSelection, m as optimistic, ma as useFlightKinds, mi as renameSkyLine, mn as StateChip, mr as LANDING_KEY, mt as RepoEditor, n as SkyDrawer, na as tackOnPlan, ni as lerpCamera, nn as readRouteEdits, no as require_react_dom, nr as CAM_EASE_MS, nt as rectFrom, o as SkyLine, oa as Menu, oi as lodFor, on as sourcePlanId, or as INTAKE_KEY, ot as select, p as StopDialog, pa as useDevices, pi as pinnedPositions, pn as TOUR_REVEAL, pr as LANDING_H, pt as AddRepoFlow, q as clickSelect, qa as canFixStep, qi as startFlightOn, qn as firstStepOf, qr as firstFit, qt as groundedShown, r as VisionPicture, ra as tackOnSteps, ri as lineLayout, rn as runChip, ro as require_react, rr as FLYWAY_MIME, rt as removableBox, s as atGlance, sa as useMenuTrigger, si as menuSpot, sn as triggerHeadFor, sr as INTAKE_MAX_H, st as selectLines, t as DrawerBandTab, ta as tackOnParallel, ti as intakeSize, tn as planToSave, to as require_jsx_runtime, tr as BLOCK_W, tt as pruneSelection, u as inspectorDef, ua as useSettingsModel, ui as paletteFrame$1, un as PITCH_X, ur as INTAKE_MIN_W, ut as toggleLine, v as withoutSteps, va as useInstances, vi as skyDrawerOpen, vn as OVERVIEW_EMPTY_DETAIL, vr as LINES_LEFT, vt as AutomationSwitch, w as useChainEntry, wa as moveRefusal, wi as withLiveFlights, wn as shareableSessions, wr as PALETTE_H$1, wt as NewSessionBlock, x as handoffWires, xa as useTestPlans, xi as spotNear, xn as canShare, xr as NOTE_MAX, xt as StopCatalogBody, y as ChainPanels, ya as usePeerLinks, yi as skyIsNarrow, yn as OVERVIEW_EMPTY_LEAD, yr as NEW_SESSION_MIME, yt as HeadAction, z as popRedo, za as deriveSessionState, zi as moveStop, zn as prefersReducedMotion, zr as catalogFrame, zt as defaultStepFor } from "../../app.js";
 //#region src/api/skyApi.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 function fetchLanding() {
@@ -298,7 +298,7 @@ var BEHAVIORS_MAX = {
 	w: 900,
 	h: 1600
 };
-var BEHAVIORS_EXPLAIN = "What to verify that has no session in the Overview — a closed session, another branch, a watched repo's push";
+var BEHAVIORS_EXPLAIN = "What to verify that has no session on the Canvas — a closed session, another branch, a watched repo's push";
 var VERIFIED_TODAY_S = 86400;
 var REVEAL_AFTER_MS = 320;
 var FLY_GIVE_UP_MS = 3e3;
@@ -612,7 +612,7 @@ function BehaviorsBoard({ plans, expanded, onExpand, onHide, width, height, zoom
 				className: "sky-bh-rows sky-own-scroll",
 				children: !groups.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-bh-empty",
-					children: "Nothing here: what each session should verify is on its frame in the Overview."
+					children: "Nothing here: what each session should verify is on its frame on the Canvas."
 				}) : groups.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 					className: "sky-bh-group is-" + g.tone,
 					"aria-label": g.label,
@@ -1059,7 +1059,7 @@ function LandingStrip({ data, error = "", width, height, zoom = 1, open = false,
 					children: "Looking at the repos…"
 				}) : !(data.repos || []).length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 					className: "sky-landing-empty",
-					children: "No repo in the Overview yet."
+					children: "No repo on the Canvas yet."
 				}) : data.repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RepoRow, {
 					repo: r,
 					open,
@@ -1508,7 +1508,7 @@ function SessionCard({ onSession }) {
 		className: "sky-catalog-card sky-catalog-session" + (onSession ? "" : " drag-only"),
 		"data-tour": "flights-newblock",
 		draggable: true,
-		title: "A new session: drag it onto the Overview (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
+		title: "A new session: drag it onto the Canvas (or onto stops with no session yet)" + (onSession ? ", or click" : ""),
 		onDragStart: (e) => {
 			cd.cancel();
 			for (const [type, value] of sessionDragData()) e.dataTransfer.setData(type, value);
@@ -1654,7 +1654,7 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 						items: [{
 							key: "dock",
 							label: "Dock at the bottom",
-							title: "Put the stops back in the shelf at the Overview's foot",
+							title: "Put the stops back in the shelf at the Canvas's foot",
 							onSelect: onDock
 						}]
 					}),
@@ -2296,13 +2296,7 @@ function stepClouds(clouds, w) {
 //#region src/components/flights/useWeather.ts
 function useReducedMotion() {
 	const [reduced, setReduced] = (0, import_react.useState)(prefersReducedMotion);
-	(0, import_react.useEffect)(() => {
-		if (typeof window.matchMedia !== "function") return;
-		const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-		const on = () => setReduced(mq.matches);
-		mq.addEventListener("change", on);
-		return () => mq.removeEventListener("change", on);
-	}, []);
+	(0, import_react.useEffect)(() => watchMotion(setReduced), []);
 	return reduced;
 }
 function useWeather() {
@@ -2613,7 +2607,7 @@ function LiveWeatherWord() {
 function WeatherLabel({ weather }) {
 	if (!weather.word) return null;
 	const cloudy = weather.clouds > 0;
-	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Overview` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Overview dims";
+	const title = cloudy ? `The plan window is ${weather.word.slice(6)} used — clouds over the Canvas` + (weather.night ? " (and it is quiet hours)" : "") : "Notification quiet hours — the Canvas dims";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 		className: "sky-weather-word" + (weather.clouds === 2 ? " is-storm" : cloudy ? " is-cloudy" : " is-night"),
 		title,
@@ -3160,7 +3154,7 @@ function GroundedLine(p) {
 						...edits_default ? { edits_default } : {}
 					})
 				});
-				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Overview") });
+				toast("Removed “" + name + "”", { action: undoAction(entry, "Undo: put “" + name + "” back on the Canvas") });
 			}
 		} finally {
 			setBusy(false);
@@ -3205,14 +3199,14 @@ function GroundedLine(p) {
 			label: "Discard",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take this editor off the Overview — the default stops stay as they are (Ctrl+Z puts it back)",
+			title: "Take this editor off the Canvas — the default stops stay as they are (Ctrl+Z puts it back)",
 			onSelect: () => void remove()
 		} : {
 			key: "remove",
 			label: "Remove",
 			danger: true,
 			className: "skl-mi-group",
-			title: "Take these stops off the Overview (Ctrl+Z puts them back)",
+			title: "Take these stops off the Canvas (Ctrl+Z puts them back)",
 			onSelect: () => void remove()
 		}
 	];
@@ -3448,7 +3442,7 @@ function GroundedLine(p) {
 								className: "fl-icon-btn skl-default-discard",
 								disabled: busy,
 								"aria-label": "Discard this edit",
-								title: "Discard — take this editor off the Overview; the default stops stay as they are (Ctrl+Z puts it back)",
+								title: "Discard — take this editor off the Canvas; the default stops stay as they are (Ctrl+Z puts it back)",
 								onClick: () => void remove(),
 								children: "×"
 							})
@@ -3634,7 +3628,7 @@ function Minimap({ rects, cam, viewport, onCamera, onJump, open, onToggle }) {
 			children: [
 				empty ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "sky-minimap-empty",
-					children: "Nothing on the Overview yet"
+					children: "Nothing on the Canvas yet"
 				}) : null,
 				blocks.map((b) => {
 					const r = byId.get(b.id);
@@ -4038,7 +4032,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["Ctrl", "N"],
-				what: "A new session on the Overview (Alt+N in a browser tab)"
+				what: "A new session on the Canvas (Alt+N in a browser tab)"
 			},
 			{
 				keys: ["double-click"],
@@ -4046,7 +4040,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["Ctrl", "Y"],
-				what: "Switch between Terminals and the Overview"
+				what: "Cycle Terminals, Routes and Needs you"
 			},
 			{
 				keys: [
@@ -4071,7 +4065,7 @@ var SKY_SHORTCUT_GROUPS = [
 			},
 			{
 				keys: ["click"],
-				what: "Place a stop on the Overview"
+				what: "Place a stop on the Canvas"
 			},
 			{
 				keys: ["drag"],
@@ -4704,7 +4698,7 @@ function scrollToShow(scroll, width, left, right, pad = 12) {
 function skyEmptyShows(o) {
 	return o.blank && o.waiting === 0;
 }
-var SKY_EMPTY_TITLE = "Nothing in the Overview yet";
+var SKY_EMPTY_TITLE = "Nothing on the Canvas yet";
 var ADD_TICKET_SOURCE = "Add a ticket source";
 function SkyEmpty({ blank, className, children, newSession = false }) {
 	const { waiting } = useWaiting(false);
@@ -4766,6 +4760,7 @@ function SkyEmpty({ blank, className, children, newSession = false }) {
 }
 //#endregion
 //#region src/components/flights/SkyView.tsx
+var SKY_HEADING = "Canvas";
 var LINE_MIN_W = 280;
 var GRID = 24;
 var PAN_STEP = 80;
@@ -6043,7 +6038,7 @@ function SkyView() {
 	const groundedLanded = (f) => {
 		const how = groundedLanding(useUi.getState().skyMode, instQ.data?.length === 0);
 		if (how === "switch") setSkyMode("all");
-		else if (how === "say") toast("“" + groundedName(f) + "” is on the Overview — All or Mine shows it", { action: {
+		else if (how === "say") toast("“" + groundedName(f) + "” is on the Canvas — All or Mine shows it", { action: {
 			label: "Show all",
 			onClick: () => setSkyMode("all")
 		} });
@@ -6217,7 +6212,7 @@ function SkyView() {
 			},
 			redo: () => deleteFlight(cur)
 		});
-		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Overview") });
+		toast("Removed “" + shown + "”", { action: undoAction(entry, "Undo: put “" + shown + "” back on the Canvas") });
 	};
 	const mergeGrounded = async (key, title, was, at) => {
 		const f = flights?.find((x) => x.id === groundedIdOf(key));
@@ -6248,7 +6243,7 @@ function SkyView() {
 			},
 			redo: async () => cur ? deleteFlight(cur) : false
 		});
-		toast(msg, { action: undoAction(entry, "Undo: put “" + (name || "the stops") + "” back on the Overview") });
+		toast(msg, { action: undoAction(entry, "Undo: put “" + (name || "the stops") + "” back on the Canvas") });
 	};
 	const onShelfDragEnd = () => {
 		dragged.current = null;
@@ -6846,7 +6841,7 @@ function SkyView() {
 			...r,
 			kind: o.def.kind,
 			tone: "",
-			label: o.key === INTAKE_KEY ? "Incoming work" : o.key,
+			label: o.key === INTAKE_KEY ? "Incoming" : o.key,
 			selected: sel.lines.has(o.key)
 		}] : [];
 	})];
@@ -7128,12 +7123,12 @@ function SkyView() {
 	}, [narrow]);
 	const noSessions = instQ.data !== void 0 && instQ.data.length === 0;
 	const groundedHidden = mode === "one" && groundedIds.size > 0;
-	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't in the Overview right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions in the Overview yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
+	const empty = lines.length > 0 ? "" : groundedHidden && noSessions && !focused && !query ? GROUNDED_HIDDEN_LINE : mode === "one" && focused ? "“" + windowName(focused) + "” isn't on the Canvas right now." : mode === "one" && !noSessions ? instQ.data === void 0 ? "" : narrow ? "Pick a session in the list to show its route here." : "Pick a session on the left to show its route here." : query ? "No route matches “" + query + "”." : mode === "perched" ? "Nothing needs you." : instQ.data === void 0 ? "" : "No sessions on the Canvas yet — a route is the stops a session's work goes through, from the agent to the PR. Double-click anywhere, or press the Session chip in the shelf below, to start one.";
 	const blank = lines.length === 0 && !query && mode !== "perched" && noSessions && !(mode === "one" && focused) && !groundedHidden;
 	const toolbar = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "sky-toolbar",
 		role: "toolbar",
-		"aria-label": "The Overview",
+		"aria-label": "The Canvas",
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
 				className: "sky-modes",
@@ -7223,8 +7218,8 @@ function SkyView() {
 				type: "button",
 				id: "sky-popout",
 				className: "sky-zoom-btn sky-popout",
-				"aria-label": "Open the Overview in a new window",
-				title: "Open the Overview in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
+				"aria-label": "Open the Canvas in a new window",
+				title: "Open the Canvas in a window of its own, to keep it on another screen beside Terminals (Alt+O)",
 				onClick: () => popOutView("sky"),
 				...viewTearProps("sky"),
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
@@ -7259,7 +7254,7 @@ function SkyView() {
 					{
 						key: "keys",
 						label: "Keyboard shortcuts…",
-						title: "Every key the Overview knows (?)",
+						title: "Every key the Canvas knows (?)",
 						onSelect: () => setShortcutsOpen(true)
 					},
 					{
@@ -7500,7 +7495,7 @@ function SkyView() {
 		y: selY(selScreen),
 		ask: selAsk,
 		setAsk: setSelAsk,
-		nameOf: (id) => id === INTAKE_KEY ? "Incoming work" : lines.find((l) => l.id === id)?.name || windowName(id),
+		nameOf: (id) => id === INTAKE_KEY ? "Incoming" : lines.find((l) => l.id === id)?.name || windowName(id),
 		flightOf: (id) => lines.find((l) => l.id === id)?.flight || liveFlightOf(id),
 		kinds,
 		onTidy: tidyThese,
@@ -7652,6 +7647,10 @@ function SkyView() {
 		className: "sky sky-narrow",
 		"data-tour": "flights-sky",
 		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "mf-sr-only",
+				children: SKY_HEADING
+			}),
 			toolbar,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyGuide, {}),
 			pick,
@@ -7686,6 +7685,10 @@ function SkyView() {
 		onDragOver: onSkyDragOver,
 		onDrop: onSkyDrop,
 		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "mf-sr-only",
+				children: SKY_HEADING
+			}),
 			toolbar,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyGuide, {}),
 			pick,
@@ -7702,7 +7705,7 @@ function SkyView() {
 							tabIndex: -1,
 							role: "application",
 							"aria-roledescription": "sky",
-							"aria-label": "The Overview: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
+							"aria-label": "The Canvas: every session as a route — " + (liveTool === "click" ? "drag anywhere to pan, Shift+drag to select" : "drag empty space to select, the wheel or the arrows to pan") + ", Ctrl+wheel or + / − to zoom, double-click for a new session, Tab for the stops, ? for every key",
 							style: {
 								backgroundSize: `${GRID * cam.z}px ${GRID * cam.z}px`,
 								backgroundPosition: `${cam.x}px ${cam.y}px`

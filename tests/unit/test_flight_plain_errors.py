@@ -43,7 +43,7 @@ def test_the_cli_and_mcp_say_run_again_and_finished():
     cli = (ROOT / "backend/cli.py").read_text()
     mcp = (ROOT / "backend/mcp/flights.py").read_text()
     assert (
-        'help="run an ended (stopped, halted or finished) route again, from the "'
+        'help="Run it again: an ended (stopped, failed or finished) route, from "'
         in cli
     )
     assert "fly an ended" not in cli and "fly it on this session" not in cli

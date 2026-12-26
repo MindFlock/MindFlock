@@ -187,11 +187,20 @@ export function idleHere(insts: Instance[]): string[] {
     .map((i) => i.title);
 }
 
+/** The idle sessions of this computer that are still awake: what Sleep
+ * idle sessions can put to sleep (an asleep one's sleep answers 409). */
+export function sleepableHere(insts: Instance[]): string[] {
+  const asleep = new Set(insts.filter((i) => i.sleeping).map((i) => i.title));
+  return idleHere(insts).filter((t) => !asleep.has(t));
+}
+
 /** This computer's group ⋯ (SPEC §13.1.1): Move idle sessions to › (the
- * computers; each goes at once, it is idle) · Sleep idle sessions. Greyed,
- * saying why, when none is idle. */
-export function sessionsMenuEntries(idle: string[], hasOthers: boolean): MenuEntry[] {
+ * computers; each goes at once, it is idle) · Sleep idle sessions (the
+ * `sleepable` ones: idle and still awake). Greyed, saying why, when none is
+ * idle or all are asleep already. */
+export function sessionsMenuEntries(idle: string[], hasOthers: boolean, sleepable: string[] = idle): MenuEntry[] {
   const none = idle.length ? undefined : "none is idle";
+  const noneAwake = none ?? (sleepable.length ? undefined : "they are asleep already");
   const out: MenuEntry[] = [];
   if (hasOthers)
     out.push({
@@ -205,9 +214,9 @@ export function sessionsMenuEntries(idle: string[], hasOthers: boolean): MenuEnt
     id: "sleep-idle",
     label: "Sleep idle sessions",
     icon: "moon",
-    disabled: none,
-    detail: idle.length ? String(idle.length) : undefined,
-    onSelect: () => idle.forEach((t) => void sleepSession(t)),
+    disabled: noneAwake,
+    detail: sleepable.length ? String(sleepable.length) : undefined,
+    onSelect: () => sleepable.forEach((t) => void sleepSession(t)),
   });
   return out;
 }

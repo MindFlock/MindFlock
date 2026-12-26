@@ -8,6 +8,7 @@ import { api } from "../../api/client";
 import type { Json } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { flashSaved } from "./savedCue";
+import { controlNaming, useRowLabels } from "../ui/Row";
 import {
   fetchSettingsDoc,
   putSettingsDoc,
@@ -178,6 +179,9 @@ export function SettingField(props: {
   min?: number;
 }) {
   const s = useSettings();
+  // Named by the ui/Row it sits in, as every ui/ control is (SPEC §15.1): a
+  // bare select or input read out as "popup button" with no words.
+  const naming = controlNaming({}, useRowLabels());
   const stored = s.get(props.group, props.field);
   const isSecret = props.type === "password";
   const display = isSecret ? "" : stored == null ? "" : String(stored);
@@ -203,6 +207,7 @@ export function SettingField(props: {
   if (props.options) {
     return (
       <select
+        {...naming}
         data-group={props.group}
         data-field={props.field}
         className={props.className}
@@ -221,6 +226,7 @@ export function SettingField(props: {
 
   const input = (
     <input
+      {...naming}
       data-group={props.group}
       data-field={props.field}
       type={props.type || "text"}

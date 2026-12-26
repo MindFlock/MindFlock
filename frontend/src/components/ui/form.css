@@ -181,10 +181,6 @@
     transition: none;
   }
 }
-.reduce-motion .ui-switch,
-.reduce-motion .ui-switch-knob {
-  transition: none;
-}
 
 /* --- Chip: 22 px, radius 4, no box border --------------------------------- */
 .ui-chip {

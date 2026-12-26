@@ -110,11 +110,11 @@ def test_state_labels_match_the_rail():
     for word in (
         "Starting",
         "Working",
-        "Question",
+        "Asks you",
         "Pre-commit failed",
         "Checks failing",
         "Setup failed",
-        "Awaiting task",
+        "Idle",
         "Waiting on limit",
         "Agent closed",
     ):
@@ -195,12 +195,12 @@ def test_session_state_reads_like_the_rail():
     out = json.loads(res.stdout)
     assert out["loading"][:2] == ["Starting", "muted"]
     assert out["working"][:2] == ["Working", "working"]
-    assert out["clarify"][:2] == ["Question", "attention"] and out["clarify"][3] == 0
+    assert out["clarify"][:2] == ["Asks you", "attention"] and out["clarify"][3] == 0
     assert out["precommit"][:2] == ["Pre-commit failed", "attention"]
     assert out["checks"][:2] == ["Checks failing", "attention"]
     assert out["checks"][3] == 2
     assert out["setup"][:2] == ["Setup failed", "attention"]
-    assert out["idle"][:2] == ["Awaiting task", "neutral"] and out["idle"][3] == 9
+    assert out["idle"][:2] == ["Idle", "neutral"] and out["idle"][3] == 9
     assert out["limit"][:2] == ["Waiting on limit", "waiting"]
     # Offline is the one with Restart, and it is in the bell (ranked).
     # Offline is red and restartable but NOT needs-you, so it is not ranked
@@ -212,9 +212,9 @@ def test_session_state_reads_like_the_rail():
     # Halted: red, ranked with the halted Needs-you kind (after your steps and
     # a plan's Go: THE order, lib/needsYou byUrgency), and its tooltip says
     # what failed without the stop's name twice.
-    assert out["halted"][:4] == ["Step failed", "broken", False, 0.5]
-    assert out["halted"][4].startswith("Step failed at CI checks — Failed: 2 of 14 red")
-    assert out["halted_noid"][:2] == ["Awaiting task", "neutral"]
+    assert out["halted"][:4] == ["Failed", "broken", False, 0.5]
+    assert out["halted"][4].startswith("Stopped at CI checks — Failed: 2 of 14 red")
+    assert out["halted_noid"][:2] == ["Idle", "neutral"]
 
 
 # --------------------------------------------------------------------------- #

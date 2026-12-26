@@ -168,9 +168,9 @@ describe("#22 a closed session's Stop the route asks first", () => {
   it("draws the button, and no question until it is pressed", () => {
     const halted = flight({ state: "halted", reason: "Stop s2 failed", step_states: { s1: rec("done"), s2: rec("failed"), s3: rec("pending") } });
     const html = withClient(createElement(YouStepActions, { flight: halted, gone: true }));
-    expect(html).toContain(">Stop the route</button>");
+    expect(html).toContain(">Stop</button>");
     expect(html).not.toContain("Stop this route?");
-    expect(html).not.toContain("Stop the route “");
+    expect(html).not.toContain("Stop “");
     expect(html).not.toContain("ui-dlg");
   });
 
@@ -195,7 +195,7 @@ describe("#26 a Sky line's ⋯ has the route's controls", () => {
   it("a running route: Pause, then Stop the route (which asks)", () => {
     const ask = vi.fn();
     const items = lineRouteItems(flight(), ask, [{ title: "me" } as never]);
-    expect(labels(items)).toEqual(["Pause", "Stop the route"]);
+    expect(labels(items)).toEqual(["Pause", "Stop"]);
     expect(items[0].className).toContain("skl-mi-group");
     expect(items[1].danger).toBe(true);
     items[1].onSelect();
@@ -209,7 +209,7 @@ describe("#26 a Sky line's ⋯ has the route's controls", () => {
   it("an ended route: Fly again, and its pick", () => {
     const done = flight({ state: "done", cursor: 3, step_states: { s1: rec("done"), s2: rec("done"), s3: rec("done") } });
     const items = lineRouteItems(done, () => {}, []);
-    expect(labels(items)).toContain("Run again from another stop…");
+    expect(labels(items)).toContain("Run it again from another stop…");
     expect(labels(items)).not.toContain("Pause");
     expect(items[0].className).toContain("skl-mi-group");
   });

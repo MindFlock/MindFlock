@@ -474,7 +474,7 @@ describe("the view", () => {
     // The head (T-034): "Needs you 2", its parts, then Keys ▾ (folded: the
     // key line opens under it); every key is in the ? help too. The queue's
     // group heading has its own number.
-    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill" id="dc-count" aria-label="2 need you" aria-live="polite">2<\/span><\/h1>/);
+    expect(html).toMatch(/<h1 class="dc-title" id="dc-title">Needs you<span class="dc-pill" id="dc-count" aria-label="2 need you">2<\/span><\/h1>/);
     // Two failed stops: Stopped or failing (SPEC §6.4), still THE count.
     expect(html).toContain('<span class="dc-parts" id="dc-parts">2 stopped</span>');
     expect(html).toMatch(/id="dc-keys-tog" aria-expanded="false"[^>]*>[\s\S]*? Keys /);

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.web import server
 from backend.web.core import window_refresh as wr
+from tests._bundle import served_bundle
 
 client = TestClient(server.app)
 
@@ -124,6 +125,6 @@ def test_settings_ui_calls_the_route():
     """The settings block reads and writes /api/window-refresh: the bundle calls
     it and the server serves it. (The block's controls are pinned against the
     source in frontend/src/__tests__/windowRefreshUi.test.ts.)"""
-    js = client.get("/app.js").text
+    js = served_bundle(client)
     assert "/api/window-refresh" in js
     assert "/api/window-refresh" in server.app.openapi()["paths"]

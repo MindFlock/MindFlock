@@ -9,9 +9,8 @@
  *                  rotation · Remove
  *   the rules      inside the card, two accounts or more: When an account
  *                  hits its limit (Switch and continue · Ask me · Wait for
- *                  reset) · Start new sessions on the next account early (In
- *                  order only) · Use accounts · Keep one account for
- *                  sessions I start · When every account is out (Wait ·
+ *                  reset) · Switch accounts early at (In order only)
+ *                  · Use accounts · Keep one account for me · When every account is out (Wait ·
  *                  Offer Codex); More options: Share conversations between
  *                  accounts
  *   one account    the row, what happens at its limit, and "+ Add a second
@@ -289,7 +288,7 @@ export function PoolCard({ view, pool, savePool, onAction, onAdd }: PoolCardProp
           onChange={(v) => savePool(agent, { policy: v }, document.getElementById("acct-" + agent + "-policy"))}
         />
       </Row>
-      <Row id={"acct-" + agent + "-reserve"} label="Keep one account for sessions I start" help="Work that starts by itself never uses it">
+      <Row id={"acct-" + agent + "-reserve"} label="Keep one account for me" help="Work that starts by itself never uses it">
         <Picker
           label="Kept account"
           value={reserve}
@@ -312,7 +311,7 @@ export function PoolCard({ view, pool, savePool, onAction, onAdd }: PoolCardProp
   );
 }
 
-/** "Start new sessions on the next account early": at [90] % of the 5-hour
+/** "Switch accounts early at": new sessions start on the next account at [90] % of the 5-hour
  * limit. Saved on blur or Enter, 1–100. */
 function EarlyRow({ agent, value, onSave }: { agent: string; value: number; onSave(v: number, el: Element | null): void }) {
   const [v, setV] = useState(String(value));
@@ -329,7 +328,7 @@ function EarlyRow({ agent, value, onSave }: { agent: string; value: number; onSa
     if (n !== value) onSave(n, document.getElementById(id));
   };
   return (
-    <Row id={id} label="Start new sessions on the next account early" help={err || "At this share of the 5-hour limit"} default={err ? undefined : 90}>
+    <Row id={id} label="Switch accounts early at" help={err || "New sessions start on the next account at this share of the 5-hour limit"} default={err ? undefined : 90}>
       <Field
         className="set-num"
         type="number"

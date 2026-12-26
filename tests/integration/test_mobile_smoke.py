@@ -275,7 +275,7 @@ def test_mobile_view_smoke(server, chrome):
 _FAKE_LIST = (
     "(function(){var real=window.fetch;window.__dialogs=0;"
     "window.confirm=window.alert=window.prompt=function(){window.__dialogs++;return false;};"
-    "window.fetch=function(u,o){if(String(u)==='/api/instances'&&!(o&&o.method)){"
+    "window.fetch=function(u,o){if(String(u).split('?')[0]==='/api/instances'&&!(o&&o.method)){"
     "return Promise.resolve(new Response(JSON.stringify([{title:'demo',status:'running',"
     "activity:'offline',repo:'acme',stage:'agent'}]),{status:200,"
     "headers:{'Content-Type':'application/json'}}));}return real.apply(this,arguments);};})();"

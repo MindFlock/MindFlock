@@ -18,10 +18,10 @@ const mobileSrc: string = Object.values(MOBILE_JS_RAW)[0] ?? "";
 describe("railChipWords", () => {
   it("a route parked on you: Your step, the stop on the second line", () => {
     const label = flightYouLabel("Look at the screenshots");
-    expect(label).toBe("Your turn: Look at the screenshots");
-    expect(railChipWords(label)).toEqual({ chip: "Your turn", detail: label, line: true });
+    expect(label).toBe("Asks you: Look at the screenshots");
+    expect(railChipWords(label)).toEqual({ chip: "Asks you", detail: label, line: true });
     // A row cached with the old words reads the same.
-    expect(railChipWords("Needs you: Look at the screenshots")).toEqual({ chip: "Your turn", detail: label, line: true });
+    expect(railChipWords("Needs you: Look at the screenshots")).toEqual({ chip: "Asks you", detail: label, line: true });
   });
 
   it("a route at its halt point: Paused, the stop on the second line", () => {
@@ -46,7 +46,7 @@ describe("railChipWords", () => {
   });
 
   it("leaves short words alone", () => {
-    for (const w of ["Working", "Question", "Step failed", "Ready to check", "Awaiting task", "Needs you", "Paused by you", "Agent closed"])
+    for (const w of ["Working", "Asks you", "Failed", "Review it", "Idle", "Needs you", "Paused by you", "Agent closed"])
       expect(railChipWords(w)).toEqual({ chip: w, detail: "", line: false });
   });
 

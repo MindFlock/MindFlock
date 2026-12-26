@@ -438,7 +438,7 @@ function UpdatesBlock() {
         <Row id="upd-version-row" label={versionLine || "This version"} help={versionHelp}>
           {showButton && (
             <Button size="sm" id="upd-install" disabled={busy} onClick={() => (path === "shell" ? viaShell() : void viaServer())}>
-              {busy ? "Updating…" : failed ? "Retry" : buttonLabel}
+              {busy ? "Updating…" : failed ? "Try again" : buttonLabel}
             </Button>
           )}
           <Button size="sm" variant="quiet" disabled={checking || busy || waiting} onClick={checkNow}>

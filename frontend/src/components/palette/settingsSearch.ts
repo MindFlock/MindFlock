@@ -75,7 +75,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     key: "orchestration",
     label: "Agent teams → Guard hooks",
     sub: "Your own scripts, run before a session starts or a prompt is sent",
-    terms: ["guard hooks", "guard", "hooks", "script", "scripts", "policy", "before a prompt"],
+    terms: ["guard hooks", "guard", "guards", "hooks", "script", "scripts", "policy", "before a prompt", "block a prompt", "user guards"],
     anchor: "#orch-guard-hooks",
   },
   {
@@ -169,7 +169,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "connections",
     label: "Connections → Ticket tracker",
-    sub: "Tickets from Jira, Linear, Shortcut, Asana or GitHub Issues, via Incoming work",
+    sub: "Tickets from Jira, Linear, Shortcut, Asana or GitHub Issues, via Incoming",
     terms: ["ticket source", "add a ticket source", "add tickets", "ticket tracker", "tracker", "jira", "linear", "shortcut", "asana", "issues", "github issues", "backlog"],
     anchor: "#connections-core",
   },
@@ -361,7 +361,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   {
     key: "appearance",
     label: "Appearance → Mode",
-    sub: "Light or dark (the moon in the top bar switches too)",
+    sub: "Light or dark (Ctrl+Shift+L or More in the top bar switches too)",
     terms: ["dark", "light", "dark mode", "light mode", "night mode", "mode"],
     anchor: "#mode-swatches",
   },
@@ -540,6 +540,14 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["engine", "engine & updates", "engine and updates", "restart", "update", "updates", "upgrade", "version", "restart server", "uninstall"],
   },
   {
+    // The section was "New work" before 1.0: its old name still finds it.
+    key: "new-work",
+    label: "New work → Sources",
+    sub: "Where new work comes from: tickets, pull requests and issues",
+    terms: ["new work", "incoming work", "sources", "where work comes from"],
+    anchor: "#new-work-sources",
+  },
+  {
     key: "new-work",
     label: "New work → Ticket sessions",
     sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
@@ -565,7 +573,6 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     [
       ["own-ext", "Your own extensions", "Load your own code from ~/.mindflock/extensions, with no sandbox", ["own extensions", "user extensions", "custom extension", "extensions folder", "plugin", "plugins"]],
       ["shell-hooks", "Shell hooks folder", "Run your scripts in ~/.mindflock/hooks when a session event happens", ["hooks", "shell hooks", "hooks folder", "event scripts", "script on event"]],
-      ["guard-hooks", "Guard hooks", "Scripts that can stop a launch or a prompt (edited in Agent teams)", ["guard hooks", "guards", "block a prompt", "user guards"]],
       ["placement", "Placement details", "Each computer's fit score in New, and its report in Your computers", ["placement", "fit score", "scores", "device report", "computer report", "why here", "where it ran"]],
       ["wait-run", "Picked routes wait for Run", "A route picked for a session waits for you to press Run", ["ready", "press run", "start on run", "two step", "wait for run", "wait for run after picking a route"]],
       ["loops", "Queue loops", "Keep re-running a queued prompt, or every N min", ["loop", "loops", "keep re-running", "repeat prompt", "every n minutes", "queue loop"]],

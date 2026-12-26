@@ -74,7 +74,7 @@ function BarItemRow({ id, it }: { id: string; it: Extract<OptionalItem, { kind: 
 /** The card, under Layout's Customize rows. */
 export function OptionalItemsCard() {
   return (
-    <Card title="Optional items" sub="Off until you turn them on">
+    <Card title="Optional items" sub="Off until you turn them on" setting="ui.row_items">
       <OptionalRow id="appearance-layout-state-word" item="state-word" />
       <OptionalRow id="appearance-layout-running-time" item="running-time" />
       <OptionalRow id="appearance-layout-upper-version" item={VERSION_ITEM_ID} />

@@ -641,7 +641,7 @@ def test_needs_input_rule_matches_a_prose_question():
 def test_question_push_says_the_question(pushes):
     notify_addon.NotifyAddon()._on_event(_question_event())
     (push,) = pushes
-    assert push["title"] == "alpha needs you: Question"
+    assert push["title"] == "alpha asks you"
     assert push["message"] == "Should I push?"
     assert push["click"] == _PHONE + "?s=alpha&voice=1"
     assert push["priority"] == 4
@@ -660,7 +660,7 @@ def test_a_finished_turn_that_asks_is_one_push(pushes):
     addon = notify_addon.NotifyAddon()
     addon._on_event(_question_event())
     addon._on_event(_turn_ended(say="Done. Should I push?", question="Should I push?"))
-    assert [p["title"] for p in pushes] == ["alpha needs you: Question"]
+    assert [p["title"] for p in pushes] == ["alpha asks you"]
     # A finished turn that asks nothing still says "has finished".
     addon._on_event(_turn_ended(session="beta", say="Done.", question=None))
     assert pushes[-1]["title"] == "beta has finished"
@@ -722,7 +722,7 @@ def test_voice_router_reads_a_prose_question():
         "asking": {"kind": "question", "text": "Should I push?", "ts": 1.0},
     }
     ss = voice_router.session_state(row)
-    assert ss["label"] == "Question" and ss["in_bell"] is True
+    assert ss["label"] == "Asks you" and ss["in_bell"] is True
     needs = voice_router.answer("what needs me", "", [row])
     assert "api is asking: Should I push?" in needs["say"]
     dialog = {

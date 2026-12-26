@@ -9,25 +9,24 @@
  * scripts/check_words.py stamps into the phone files.
  *
  *   state                        key             chip            tone
- *   tool-approval prompt         permission      Asks permission attention
- *   free-text prompt             question        Question        attention
- *   route stop waiting on you    your_step       Your turn       attention
+ *   tool-approval prompt         permission      Asks you        attention
+ *   free-text prompt             question        Asks you        attention
+ *   route stop waiting on you    your_step       Asks you        attention
  *   route paused before a step   paused          Paused          attention
- *   halted or failed             halted          Step failed     failed
+ *   halted or failed             halted          Failed          failed
  *   crashed or not running       offline         Agent closed    failed
  *   couldn't start, gave up      couldnt_start   Couldn't start  failed
  *   couldn't start, retrying     trying_again    Trying again    quiet
  *   working                      working         Working         working
- *   idle                         idle            Awaiting task   quiet
- *   finished, unreviewed         ready_to_check  Ready to check  quiet
+ *   idle                         idle            Idle            quiet
+ *   finished, unreviewed         ready_to_check  Review it       quiet
  *
- * One or two words each. Five of the words were picked in the usability
- * study's per-word follow-up (ux-lab Orla A/B, 20 personas, each word tried
- * in the full chip set): Step failed (was Halted, 20-0 over each rival) and
- * Agent closed (was Offline, 19-0) were clear wins; Asks permission (was
- * Permission) and Awaiting task (was Idle) scored best in every group but
- * short of the clear-win bar; Your turn (was Your step) was within noise
- * (non-programmers and switchers preferred it, programmers did not).
+ * Every word that names one of SPEC §17.1's states is that state's word in
+ * words/words.json (`stateWord`): a permission, a question and a stop that
+ * waits on you are all "Asks you" (the card's glyph tells them apart), a
+ * failed stop is "Failed", a finished session with work to check is
+ * "Review it". Only Couldn't start and Trying again, which the table does
+ * not name, keep words of their own.
  *
  * Couldn't start / Trying again: the agent CLI refused to start for a
  * reason outside its task (backend core/start_guard: a file it reads first
@@ -87,17 +86,17 @@ export interface StateWord {
 }
 
 export const STATE_WORDS: Readonly<Record<StateWordKey, StateWord>> = {
-  permission: { label: "Asks permission", tone: "attention", needsYou: true },
-  question: { label: "Question", tone: "attention", needsYou: true },
-  your_step: { label: "Your turn", tone: "attention", needsYou: true },
-  paused: { label: "Paused", tone: "attention", needsYou: true },
-  halted: { label: "Step failed", tone: "failed", needsYou: true },
+  permission: { label: stateWord("asks"), tone: "attention", needsYou: true },
+  question: { label: stateWord("asks"), tone: "attention", needsYou: true },
+  your_step: { label: stateWord("asks"), tone: "attention", needsYou: true },
+  paused: { label: stateWord("paused"), tone: "attention", needsYou: true },
+  halted: { label: stateWord("failed"), tone: "failed", needsYou: true },
   offline: { label: stateWord("offline"), tone: "failed", needsYou: false },
   couldnt_start: { label: "Couldn't start", tone: "failed", needsYou: false },
   trying_again: { label: "Trying again", tone: "quiet", needsYou: false },
-  working: { label: "Working", tone: "working", needsYou: false },
-  idle: { label: "Awaiting task", tone: "quiet", needsYou: false },
-  ready_to_check: { label: "Ready to check", tone: "quiet", needsYou: false },
+  working: { label: stateWord("working"), tone: "working", needsYou: false },
+  idle: { label: stateWord("idle"), tone: "quiet", needsYou: false },
+  ready_to_check: { label: stateWord("review"), tone: "quiet", needsYou: false },
 };
 
 /** The action words, the same on every surface. An ellipsis ("Carry on…")

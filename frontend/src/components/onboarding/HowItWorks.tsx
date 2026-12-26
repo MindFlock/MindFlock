@@ -44,7 +44,7 @@ export function HowItWorks(p: { open?: boolean; onClose?(): void; portal?: boole
       </p>
       <ul className="hiw-views">
         <li>
-          <b>Overview</b>: {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)}
+          <b>Canvas</b>: {SKY_LINE.charAt(0).toLowerCase() + SKY_LINE.slice(1)}
         </li>
         <li>
           <b>Terminals</b>: {GRID_LINE.charAt(0).toLowerCase() + GRID_LINE.slice(1)}

@@ -30,6 +30,11 @@
   border-color: var(--accent);
   outline: none;
 }
+/* The keyboard's ring is the 2px one every control has (SPEC §15.1). */
+#rail-find:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
 
 #rail-find .rail-find-glyph {
   flex: none;

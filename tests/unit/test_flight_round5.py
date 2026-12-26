@@ -5,7 +5,7 @@ side of the owner's ten decisions (the Sky's own: frontend
 * the kinds carry ``can_fail`` (a Wait for me and a Wait cannot fail) and
   ``needs_session`` (Retry on a closed session's stop only where it works),
   over HTTP and in ``describe_flight``;
-* a session at a Wait for me stop reads "Your turn: <stop>" on the phone
+* a session at a Wait for me stop reads "Asks you: <stop>" on the phone
   and the Sky (voice still says "needs you: <stop>"), one at a halt point
   "Paused before <stop>" (needs you), a person's pause "Paused by you";
 * the phone leads with Let the agent fix it on a test / CI / Verify failure,
@@ -106,7 +106,7 @@ def test_voice_a_wait_for_me_stop_needs_you():
     )
     assert ss == {
         "state": "needs_you",
-        "label": "Needs you: Approve the merge",
+        "label": "Asks you: Approve the merge",
         "reason": "flight_you",
         "in_bell": True,
     }
@@ -136,9 +136,9 @@ def test_voice_a_halt_point_needs_you_and_a_pause_of_yours_is_calm():
 
 
 def test_the_phone_says_your_step_and_paused_by_you():
-    # The shared words table: a route stop waiting on you is "Your turn" on
+    # The shared words table: a route stop waiting on you is "Asks you" on
     # the phone and the desktop (lib/sessionState.ts REASON_LABEL) alike.
-    assert 'flight_you: "Your turn",' in JS
+    assert 'flight_you: "Asks you" /*w:state.asks*/,' in JS
     assert 'flight_paused: "Paused before its halt point",' in JS
     assert (
         'return t ? REASON_LABEL.flight_you + ": " + t : REASON_LABEL.flight_you;' in JS

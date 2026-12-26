@@ -558,7 +558,7 @@ function row(item: SessionItem, x: Pick<TileMenuExtras, "onConfirm">, label?: st
  *
  *   Resume / Wake (only when it is paused or asleep)
  *   Rename… · Open in its own window
- *   Route ▸ (Switch route… · Pause the route · Stop the route… · Edit "…"…)
+ *   Route ▸ (Switch route… · Pause the route · Stop… · Edit "…"…)
  *   Git ▸ (Commit… · Push · Open pull request… · Merge · Run the check ·
  *          Have an agent review the PR · …)
  *   Verify ▸ (Verify / Verify again / Stop verifying · Verify steps… ·
@@ -612,7 +612,7 @@ export function tileMenuEntries(model: SessionMenuModel, x: TileMenuExtras): Men
         r.paused
           ? { id: "route-resume", label: "Carry on with the route", icon: "play", onSelect: r.onResume }
           : { id: "route-pause", label: "Pause the route", icon: "pause", onSelect: r.onPause },
-        { id: "route-stop", label: "Stop the route…", icon: "stop", onSelect: r.onStop },
+        { id: "route-stop", label: "Stop…", icon: "stop", onSelect: r.onStop },
         { id: "route-edit", label: "Edit \u201c" + r.name + "\u201d…", icon: "edit", onSelect: r.onEdit },
         ...(r.onAddStop ? [{ id: "route-add-stop", label: "Add a stop for this session…", icon: "plus" as const, onSelect: r.onAddStop }] : []),
       ],

@@ -369,14 +369,14 @@ describe("a line in the Overview", () => {
       ...(html.includes("Save as a route…") ? ["Save as a route…"] : []),
       // UI sweep P3: the route's own controls, as the pane strip's ⋯ has them.
       "Pause",
-      "Stop the route",
+      "Stop",
       "Close session",
     ]);
     const cls = Object.fromEntries(labels);
     expect(cls["Fold finished stops"]).toContain("skl-mi-group");
     expect(cls["Add a stop…"]).toContain("skl-mi-group");
     expect(cls["Pause"]).toContain("skl-mi-group");
-    expect(cls["Stop the route"]).toContain("ofm-danger");
+    expect(cls["Stop"]).toContain("ofm-danger");
     expect(cls["Close session"]).toContain("skl-mi-group");
     expect(cls["Close session"]).toContain("ofm-danger");
   });

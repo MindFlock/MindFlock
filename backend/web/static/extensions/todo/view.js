@@ -1021,7 +1021,7 @@ export function renderList(api, host) {
         el(
           "section",
           { class: "mfx-todo-section is-needs", "aria-label": "Needs you" },
-          el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Needs you" }), el("span", { class: "mfx-todo-count is-needs", text: String(n) })),
+          el("h2", { class: "mfx-todo-section-head" }, el("span", { text: "Needs you" }), el("span", { class: "mfx-todo-count is-needs", text: String(n) })),
           approvals.length ? el("div", { class: "mfx-todo-rows", role: "list" }, approvals.map((t) => approvalCard(t, known))) : null,
           fuNeedsN ? fuNeeds : null,
           s.needsYou.map((g) =>
@@ -1044,7 +1044,7 @@ export function renderList(api, host) {
         el(
           "section",
           { class: "mfx-todo-section", "aria-label": "To do" },
-          s.needsYou.length ? el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "To do" })) : null,
+          s.needsYou.length ? el("h2", { class: "mfx-todo-section-head" }, el("span", { text: "To do" })) : null,
           s.rest.map((g) =>
             el(
               "div",
@@ -1134,7 +1134,7 @@ export function renderList(api, host) {
       el(
         "section",
         { class: "mfx-todo-section is-yours", "aria-label": "Your list" },
-        el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Your list" }), open ? el("span", { class: "mfx-todo-count", text: String(open) }) : null),
+        el("h2", { class: "mfx-todo-section-head" }, el("span", { text: "Your list" }), open ? el("span", { class: "mfx-todo-count", text: String(open) }) : null),
         yours
       ),
     ];
@@ -1698,7 +1698,7 @@ export function renderList(api, host) {
     if (q.trim() && st.loaded && !open) return null;
     const rest = st.checking + st.watching;
     const head = el(
-      "h3",
+      "h2",
       { class: "mfx-todo-section-head mfx-todo-fu-head" },
       el("span", { text: "Watching" }),
       st.loaded && open ? el("span", { class: "mfx-todo-fu-line", text: st.line }) : null,
@@ -2581,7 +2581,7 @@ export function renderList(api, host) {
     if (q.trim() && st.loaded && !open) return null;
     const rest = st.checking + st.watching;
     const head = el(
-      "h3",
+      "h2",
       { class: "mfx-todo-section-head mfx-todo-fu-head" },
       el("span", { text: "Follow-ups" }),
       st.loaded && open ? el("span", { class: "mfx-todo-fu-line", text: st.line }) : null,
@@ -2602,7 +2602,7 @@ export function renderList(api, host) {
         el(
           "section",
           { class: "mfx-todo-day mfx-todo-fu", "aria-label": "Closed follow-ups" },
-          el("h3", { class: "mfx-todo-section-head" }, el("span", { text: "Closed follow-ups" }), fuState.closed ? el("span", { class: "mfx-todo-tier-n", text: String(fuState.closed) }) : null),
+          el("h2", { class: "mfx-todo-section-head" }, el("span", { text: "Closed follow-ups" }), fuState.closed ? el("span", { class: "mfx-todo-tier-n", text: String(fuState.closed) }) : null),
           fuClosed
         )
       );
@@ -2637,7 +2637,7 @@ export function renderList(api, host) {
       el(
         "section",
         { class: "mfx-todo-day", "aria-label": day.label },
-        el("h3", { class: "mfx-todo-section-head" }, el("span", { text: day.label }), el("span", { class: "mfx-todo-tier-n", text: String(day.items.length) })),
+        el("h2", { class: "mfx-todo-section-head" }, el("span", { text: day.label }), el("span", { class: "mfx-todo-tier-n", text: String(day.items.length) })),
         el(
           "div",
           { class: "mfx-todo-rows", role: "list" },

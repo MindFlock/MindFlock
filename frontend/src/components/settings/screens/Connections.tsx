@@ -654,7 +654,7 @@ export function Connections({ gotoScreen }: ScreenProps) {
         // usability study, U1): the tracker's sources and auto-start live in
         // Incoming work, so say so here and open it.
         action={
-          <Button size="sm" variant="quiet" id="connections-incoming-door" title="Tickets, PRs and issues come in through Incoming work" onClick={() => deps.openDialogFor("intake", "tickets")}>
+          <Button size="sm" variant="quiet" id="connections-incoming-door" title="Tickets, PRs and issues come in through Incoming" onClick={() => deps.openDialogFor("intake", "tickets")}>
             Connect a tracker ›
           </Button>
         }

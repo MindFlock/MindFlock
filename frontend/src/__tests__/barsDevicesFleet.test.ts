@@ -135,27 +135,37 @@ describe("the Devices popover", () => {
     expect(gone.memory).toBeNull();
   });
 
+  it("takes the person's switch over the report's seat, as Settings reads it", () => {
+    const r = resp([dev("mac-mini"), dev("air")]);
+    const p = { peers: [peer("mac-mini", report()), peer("air", report())] } as unknown as PlacementDevices;
+    const rows = computerRows(r, READING, p, { "mac-mini": { takes: false }, air: { takes: true } });
+    expect(rows.find((x) => x.key === "mac-mini")?.takes).toBe(false);
+    expect(rows.find((x) => x.key === "air")?.takes).toBe(true);
+  });
+
   it("lists this computer first, then the connected ones, then the rest", () => {
     const r = resp([dev("work-pc", { connected: false }), dev("mac-mini"), dev("air")]);
     const rows = computerRows(r, READING, { peers: [peer("mac-mini", report())] } as unknown as PlacementDevices);
     expect(rows.map((x) => x.name)).toEqual(["preview-laptop", "air", "mac-mini", "work-pc"]);
   });
 
-  it("draws each computer with its Memory and CPU rows and a read-only switch", () => {
+  it("draws each computer with its Memory and CPU rows, and another computer's switch, live", () => {
     const rows = computerRows(resp([dev("mac-mini"), dev("work-pc", { connected: false })]), READING, {
       self: report({ seat: false }),
       peers: [peer("mac-mini", report())],
     } as unknown as PlacementDevices);
-    const html = renderToStaticMarkup(createElement(DevicesPopoverBody, { rows }));
+    const html = renderToStaticMarkup(createElement(DevicesPopoverBody, { rows, onTakes: () => {} }));
     expect(html).toContain("Memory 11.8 / 25.4 GB");
     expect(html).toContain("CPU 31%");
     expect(html).toContain("this one");
     expect(html).toContain(TAKES_LABEL);
     expect(TAKES_LABEL).toBe("Takes sessions when another runs short");
-    // Read-only until T-110: every switch is disabled.
+    // A control nobody can press never stays: the other computer's switch
+    // works (the tick Settings › Your computers keeps), and this computer,
+    // whose own is not a choice made here, has none.
     const switches = html.match(/role="switch"[^>]*/g) || [];
-    expect(switches.length).toBe(2);
-    for (const s of switches) expect(s).toContain("disabled");
+    expect(switches.length).toBe(1);
+    for (const s of switches) expect(s).not.toContain("disabled");
     // The computer that is not connected says so with the red icon.
     expect(html).toContain('data-icon="st-offline"');
     expect(html).toContain("Not connected");
