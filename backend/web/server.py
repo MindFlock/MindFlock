@@ -1408,6 +1408,13 @@ async def lifespan(app: FastAPI):
             await asyncio.to_thread(_shared_link.withdraw)
         except Exception:  # noqa: BLE001
             pass
+        # End every sign-in opened here for another of your computers.
+        try:
+            from backend.web.core import remote_login as _remote_login
+
+            await _remote_login.shutdown()
+        except Exception:  # noqa: BLE001
+            pass
         # Close the remote-proxy HTTP session (owned by backend.web.core.remote).
         try:
             await _remote.shutdown()
@@ -13794,6 +13801,10 @@ app.include_router(_session_ports_routes.router)
 from backend.web.routes import ports as _ports_routes  # noqa: E402  (GET /api/ports)
 
 app.include_router(_ports_routes.router)
+# --- Sign in another of your computers' accounts from here: routes/remote_login.py
+from backend.web.routes import remote_login as _remote_login_routes  # noqa: E402
+
+app.include_router(_remote_login_routes.router)
 
 # --- Add a device over SSH (owner-only; its router's lifespan adopts/stops the
 # supervised ssh forwards): routes/ssh_device.py, core/ssh_device.py ----------
