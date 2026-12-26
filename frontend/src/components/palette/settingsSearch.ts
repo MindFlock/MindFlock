@@ -508,6 +508,13 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     sub: "MindFlock's own logs, to paste into a bug report",
     terms: ["logs", "log", "errors", "debug"],
   },
+  // Health (T-067): what moved into folds or gained a row there.
+  { key: "connections", label: "Health → Install everything missing", sub: "One button on Health's summary installs the tools this computer lacks", terms: ["install everything", "install missing", "missing tools", "dependencies", "tmux", "git"], anchor: "#health-summary" },
+  { key: "connections", label: "Health → Other agents on this computer", sub: "Agent CLIs found here besides your default, with Test", terms: ["other agents", "codex", "gemini", "installed agents", "agent cli"], anchor: "#connections-other-agents" },
+  { key: "connections", label: "Health → More connections", sub: "Devices and people, agent orchestration, databases, phone push, extensions", terms: ["mcp", "database", "databases", "ntfy", "phone push", "orchestration", "devices", "system"], anchor: "#connections-advanced" },
+  { key: "thiscomputer", label: "Health → Agents running at once", sub: "How many agents run at once on this computer; more wait in line", terms: ["agents at once", "how many agents", "max agents", "live agents"], anchor: "#health-agents-at-once" },
+  { key: "thiscomputer", label: "Health → Memory thresholds", sub: "When free memory counts as low or critical, and sleeping sooner then", terms: ["memory threshold", "low memory", "critical memory", "out of memory", "memory pressure", "ram"], anchor: "#health-memory-low" },
+  { key: "logs", label: "Health → First-start report", sub: "What mindflock serve printed the first time it ran", terms: ["first start", "first-start", "serve report", "startup report"], anchor: "#logs-first-start" },
   {
     key: "advanced",
     label: "Updates → Updates",

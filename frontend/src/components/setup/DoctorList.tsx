@@ -198,7 +198,7 @@ function CopyFix({ command }: { command: string }) {
 
 /** One doctor row: icon, label, detail, the fix, a sign-in button on an
  * agent row, and the name/email form on the git identity row. */
-function CheckRow({ c, onSignedIn }: { c: DoctorCheckItem; onSignedIn(): void }) {
+export function CheckRow({ c, onSignedIn }: { c: DoctorCheckItem; onSignedIn(): void }) {
   const identity = asksGitIdentity(c);
   return (
     <li className={"doctor-check st-" + (c.status || "info")}>

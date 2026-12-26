@@ -311,8 +311,8 @@ export const SECTIONS = [
     icon: "ci",
     lede: "What MindFlock talks to, and how this computer copes.",
     parts: [
-      { screen: "connections", title: "What MindFlock talks to" },
-      { screen: "doctor", title: "Tools on this computer" },
+      { screen: "connections", title: "What MindFlock talks to", bare: true },
+      { screen: "doctor", title: "Tools on this computer", bare: true },
       { screen: "thiscomputer", title: "This computer", bare: true },
       { screen: "logs", title: "System logs", drill: true },
     ],

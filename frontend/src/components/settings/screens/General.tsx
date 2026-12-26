@@ -255,16 +255,20 @@ function CardWordsCard() {
 
 /** Keep awake, make room when the CPU is busy, keep helpers in check and
  * sleep idle agents: one card's rows (screens/ThisComputer.tsx). */
-export function ThisComputerRows() {
+export function ThisComputerRows({ envChip = () => undefined }: { envChip?: EnvChip } = {}) {
   return (
     <>
-      <KeepAwakeRow />
-      <FairShareRow />
-      <SelfWatchRow />
+      <KeepAwakeRow chips={envChip("general.keep_awake")} />
+      <FairShareRow chips={envChip("general.fair_share")} />
+      <SelfWatchRow chips={envChip("general.self_watch")} />
       <SleepIdleRow />
     </>
   );
 }
+
+/** The "Set by environment" chip a row carries when an environment variable
+ * overrides its setting (SPEC §9.1), by registry id. */
+export type EnvChip = (id: string) => string[] | undefined;
 
 /** Sleeping agents (backend/web/core/sleep.py): an agent whose turn ended
  * and that has sat idle, unwatched, with nothing queued or waiting for it
@@ -302,7 +306,7 @@ export const FAIR_SHARE_LABEL = "Make room for new work when the CPU is busy";
 export const FAIR_SHARE_NOTE =
   "A session whose commands have kept the CPU busy for minutes steps back while the machine is busy, so a new or small job gets the CPU first. Nothing is stopped or capped: it still uses every idle cycle.";
 
-function FairShareRow() {
+function FairShareRow({ chips }: { chips?: string[] }) {
   const s = useSettings();
   const on = storedOn(s.get("general", "fair_share"), true);
   const [st, setSt] = useState<FairShareStatus | null>(null);
@@ -322,6 +326,7 @@ function FairShareRow() {
     <>
       <Row
         id="general-fair-share"
+        chips={chips}
         label={
           <>
             {FAIR_SHARE_LABEL}
@@ -363,12 +368,13 @@ export const SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
 export const SELF_WATCH_NOTE =
   "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. One that keeps growing back, one with a call running, or MindFlock itself is asked about instead. Sizes are in the Mem gauge.";
 
-function SelfWatchRow() {
+function SelfWatchRow({ chips }: { chips?: string[] }) {
   const s = useSettings();
   const on = storedOn(s.get("general", "self_watch"), true);
   return (
     <SettingSwitchRow
       id="general-self-watch"
+      chips={chips}
       group="general"
       field="self_watch"
       dflt={true}
@@ -404,7 +410,7 @@ export function keepAwakeLine(st: KeepAwakeStatus | null): string {
   return "";
 }
 
-function KeepAwakeRow() {
+function KeepAwakeRow({ chips }: { chips?: string[] }) {
   const s = useSettings();
   const mode = String(s.get("general", "keep_awake") ?? "");
   const [st, setSt] = useState<KeepAwakeStatus | null>(null);
@@ -425,6 +431,7 @@ function KeepAwakeRow() {
   return (
     <SettingChoiceRow
       id="general-keep-awake"
+      chips={chips}
       group="general"
       field="keep_awake"
       options={KEEP_AWAKE_OPTIONS}
