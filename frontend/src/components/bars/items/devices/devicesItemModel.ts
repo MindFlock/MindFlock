@@ -8,9 +8,11 @@
  *   `▭ ethan-laptop`           no other computer linked
  *
  * The Devices popover: each computer (this one first) with
- * "Memory 11.8 / 25.4 GB", its CPU, and its "Takes sessions when another
- * runs short" switch (read-only until T-110), then This computer ›, Add a
- * computer…, Your phone….
+ * "Memory 11.8 / 25.4 GB", its CPU, and, for your other computers, its
+ * "Takes sessions when another runs short" switch: the person's own choice
+ * (`targets`, GET /api/placement/takes), the same tick as Settings › Your
+ * computers › When this computer runs short › Move them to. Then This
+ * computer ›, Add a computer…, Your phone….
  *
  * Reads what the server already serves: GET /api/devices (the computers and
  * which are connected), GET /api/system/memory (this computer, live) and,
@@ -19,6 +21,7 @@
 
 import type { Device, DevicesResponse, MemoryReading } from "../../../../api/types";
 import type { CapabilityReport, PeerEntry, PlacementDevices } from "../../../../lib/placement";
+import type { Targets } from "../memory/thisComputerModel";
 import { deviceLabel } from "../../../../lib/devices";
 import { fmtUsedOfTotal, machineFromReading } from "../../../usage/memoryModel";
 
@@ -166,11 +169,16 @@ export function computerRows(
   resp: DevicesResponse | null | undefined,
   reading: MemoryReading | null | undefined,
   placement: PlacementDevices | null | undefined,
+  targets?: Targets | null,
 ): ComputerRow[] {
   const others = linkedDevices(resp);
   const peers = new Map((placement?.peers || []).map((p) => [p.device, p]));
   const selfHost = resp?.self?.host || "";
-  const rows = others.map((d) => otherComputerRow(d, others, peers.get(d.device), selfHost));
+  const rows = others.map((d) => {
+    const row = otherComputerRow(d, others, peers.get(d.device), selfHost);
+    // The person's switch, when the server says it (as Settings reads it).
+    return targets ? { ...row, takes: !!targets[d.device]?.takes } : row;
+  });
   rows.sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name));
   return [thisComputerRow(resp, reading, placement), ...rows];
 }

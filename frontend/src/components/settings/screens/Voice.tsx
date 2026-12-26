@@ -648,7 +648,7 @@ export function MicPrefs() {
         ),
       }}
     >
-      <Row id="voice-replies-row" setting="browser.mic_replies" label="Read replies aloud" help="Off by default here. A question read out opens the mic">
+      <Row id="voice-replies-row" setting="browser.mic_replies" label="Read replies aloud" help="Nothing, replies to what you said, or every finished turn">
         <span id="voice-replies">
           <Picker
             value={prefs.replies}

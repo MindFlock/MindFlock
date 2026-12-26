@@ -212,7 +212,7 @@ export function Security(p: ScreenProps) {
         </div>
         <Row
           id="general.serve_mode"
-          label="Who may open MindFlock in a browser"
+          label="Who may open MindFlock"
           help="Changed in Your computers, where MindFlock restarts to take it"
         >
           <span className="set-row-value" id="security-devices-pointer">

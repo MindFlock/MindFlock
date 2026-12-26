@@ -255,7 +255,7 @@ export function Appearance(_: ScreenProps) {
   return (
     <>
       <Card title="Mode">
-        <Row id="mode-swatches" label="Light or dark" help="Every bird has both. The theme button in the top bar switches too.">
+        <Row id="mode-swatches" setting="prefs.theme" label="Light or dark" help="Every bird has both. Ctrl+Shift+L or More in the top bar switches too">
           <Segment
             value={themeLight ? "light" : "dark"}
             onChange={(v) => setTheme(v === "light")}

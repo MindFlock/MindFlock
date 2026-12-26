@@ -301,7 +301,7 @@ def test_dialog_push_carries_the_question_and_three_buttons(pushes, phone, monke
     monkeypatch.setattr(notify_addon, "_read_dialog", lambda title: _dialog())
     notify_addon.NotifyAddon()._on_event(_clarify())
     (push,) = pushes
-    assert push["title"] == "alpha needs you: Question"
+    assert push["title"] == "alpha asks you"
     assert push["message"] == (
         "Bash command — git push origin main. Do you want to proceed?"
         " — git push origin main"

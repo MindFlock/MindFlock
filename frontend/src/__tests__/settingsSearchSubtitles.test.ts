@@ -45,7 +45,7 @@ describe("settings search subtitles", () => {
 
   it("'tour' and 'dark' land on the control, not a bare screen name", () => {
     expect(hits("tour")[0]).toEqual(["General → Show the welcome again", "The first-session card, with its one-minute look around"]);
-    expect(hits("dark")[0]).toEqual(["Appearance → Mode", "Light or dark (the moon in the top bar switches too)"]);
+    expect(hits("dark")[0]).toEqual(["Appearance → Mode", "Light or dark (Ctrl+Shift+L or More in the top bar switches too)"]);
     expect(hits("parallel").map((h) => h[0])).toEqual(["Agents → Sessions running at once", "Agent teams"]);
   });
 

@@ -75,7 +75,7 @@ def test_it_syncs_with_its_own_label():
 def test_the_registry_places_it_under_appearance_layout():
     d = settings_schema.get_def("ui.bars")
     assert d is not None
-    assert (d.section, d.card, d.label) == ("appearance", "Layout", "Bars")
+    assert (d.section, d.card, d.label) == ("appearance", "Bars", "Bars")
     assert d.scope == "synced"
     assert d.editor_surface == "layout"
 

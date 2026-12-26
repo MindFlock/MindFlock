@@ -48,7 +48,7 @@ export function ThisComputer(_: ScreenProps) {
         placeholder="auto"
         default="by memory"
         chips={envChip("general.max_live_agents")}
-        label="Agents running at once"
+        label="Sessions running at once"
         help="More wait in line; 0 is no limit"
       />
     </Card>

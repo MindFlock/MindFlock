@@ -149,7 +149,7 @@ export function PhonePush({ active }: { active: boolean }) {
         />
       </Row>
       {status && !phones.length ? (
-        <Row id="phone-push-none" label="No iPhone with the app is paired yet" help="Pair one with the QR above, from the MindFlock app" />
+        <Row id="phone-push-none" label="No iPhone paired yet" help="Pair one with the QR above, from the MindFlock app" />
       ) : null}
       {phones.map((p) => (
         <PhoneRow key={p.phone_id} phone={p} status={status} onTested={load} />

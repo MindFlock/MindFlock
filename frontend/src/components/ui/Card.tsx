@@ -46,6 +46,9 @@ export type CardProps = {
   moreOpen?: boolean;
   onMoreOpenChange?(open: boolean): void;
   id?: string;
+  /** The registry id of the setting a whole card edits (an editor, not a
+   * row), so search and a `#<id>` link land on the card. */
+  setting?: string;
   className?: string;
 };
 
@@ -90,7 +93,7 @@ export function moreLabel(count?: number): string {
   return count ? `More options · ${count}` : "More options";
 }
 
-export function Card({ title, sub, action, children, more, moreOpen, onMoreOpenChange, id, className }: CardProps) {
+export function Card({ title, sub, action, children, more, moreOpen, onMoreOpenChange, id, setting, className }: CardProps) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = moreOpen ?? ownOpen;
   const setOpen = useCallback(
@@ -133,7 +136,7 @@ export function Card({ title, sub, action, children, more, moreOpen, onMoreOpenC
   }, [setOpen]);
 
   return (
-    <section ref={wrap} id={id} className={"ui-card-wrap" + (className ? " " + className : "")} aria-labelledby={titleId}>
+    <section ref={wrap} id={id} className={"ui-card-wrap" + (className ? " " + className : "")} aria-labelledby={titleId} data-setting={setting}>
       <header className="ui-card-head">
         <h3 id={titleId} className="ui-card-title">
           {title}
