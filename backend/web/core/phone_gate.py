@@ -6,7 +6,8 @@ else:
 
 * **An answer-only phone is deny-by-default.** It reaches only
   :data:`ANSWER_ONLY_ALLOWED`: the phone page and its own static files, the
-  decision cards and their answer route, signing itself out, the event stream,
+  decision cards and their answer routes (the card's own and the
+  notification's), the widgets' summary, signing itself out, the event stream,
   a read-only watch of this computer's own sessions, and the reads the phone
   page draws from (each named with why). Everything else, any method, is
   403: the device forwarder, ``/extensions/…``, mounted apps, anything
@@ -132,6 +133,18 @@ ANSWER_ONLY_ALLOWED = (
         r"/api/decisions/[^/]+/[^/]+",
         "answer a card with one of the ops it offers (the route checks the "
         "op; a No needing a note gets the server's note)",
+    ),
+    (
+        "POST",
+        r"/api/mobile/cards/answer",
+        "answer a card from a notification: the same op, rules and note rule "
+        "as the card's own answer route (core.card_answer)",
+    ),
+    (
+        "GET",
+        r"/api/mobile/summary",
+        "the widgets' summary: the count, the top card's headline, the usage "
+        "line, the computers' states (no credential)",
     ),
     (
         "POST",

@@ -13702,6 +13702,10 @@ app.include_router(_unattended_routes.router)
 from backend.web.routes import decisions as _decisions_routes  # noqa: E402
 
 app.include_router(_decisions_routes.router)
+# The iPhone app's card answer and widget summary: routes/phone_app.py (T-153).
+from backend.web.routes import phone_app as _phone_app_routes  # noqa: E402
+
+app.include_router(_phone_app_routes.router)
 # The Ask-me answer for a switch at a usage limit (core.limit_switch).
 from backend.web.routes import limit_switch as _limit_switch_routes  # noqa: E402
 
