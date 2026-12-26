@@ -439,22 +439,36 @@ def test_e_an_unknown_name_sends_nothing(fleet, surface, kind):
     page.keyboard.press("Escape")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T-176 is not built: New reads only the first @name (frontend/src/components/"
-    "dialogs/newSession/startWords.ts addressed()); SPEC §8.4.1 wants 'Send to 2 sessions'",
-)
 def test_e_two_names_send_to_both(fleet, surface):
-    """P19e: "@api-auth @worker-ui …" goes to both, says so, and starts none."""
+    """P19e (T-176): "@api-auth @worker-ui …" says it goes to both, one wrong
+    name holds the send for all of them, and Enter sends the words (the names
+    taken off) to each and starts none."""
+    titles = {r["title"] for r in fleet.rows()}
+    sent_before = len(fleet.get("/api/router").get("items") or [])
     page = surface("desk", "")
     box = _new(page)
+    box.type("@api-auth @worker-uix use the new error format")
+    expect(page.locator("#new-sendto")).to_contain_text(
+        "No session is called @worker-uix", timeout=1_500
+    )
+    start = page.locator("#new-describe-start")
+    expect(start).to_be_disabled()
+    box.fill("")
     box.type("@api-auth @worker-ui use the new error format")
     expect(page.locator("#new-sendto")).to_contain_text(
         "Goes to api-auth and worker-ui", timeout=1_500
     )
-    expect(page.locator("#new-describe-start")).to_contain_text(
-        "Send to 2 sessions", timeout=500
-    )
+    expect(start).to_contain_text("Send to 2 sessions", timeout=500)
+    box.press("Enter")
+    # Both at once: each send waits (about 5 s here) for its session to take it.
+    expect(
+        page.locator(".ui-toast").filter(has_text="2 of 2 sessions got it")
+    ).to_be_visible(timeout=12_000)
+    expect(box).to_be_hidden()
+    items = (fleet.get("/api/router").get("items") or [])[sent_before:]
+    assert sorted(i["target"] for i in items) == ["api-auth", "worker-ui"], items
+    assert {i["text"] for i in items} == {"use the new error format"}, items
+    assert {r["title"] for r in fleet.rows()} == titles
 
 
 # --------------------------------------------------------------------------- #

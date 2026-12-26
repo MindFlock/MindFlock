@@ -107,3 +107,32 @@ def test_running_by_itself_at_390_keeps_its_tabs_and_whole_rows(fleet, surface):
     expect(desk.locator(".mf-bar--lower .rp-tabs")).to_be_visible(timeout=15_000)
     expect(desk.locator("#routes-page .rp-page-tabs")).to_have_count(0)
     expect(desk.locator("button.rp-tab")).to_have_count(3)
+
+
+# --------------------------------------------------------------------------- #
+# T-176 in the top box: several @names go to each of them (already so; kept)
+# --------------------------------------------------------------------------- #
+def test_the_top_box_sends_several_names_to_each_of_them(fleet, surface):
+    """"@api-auth @worker-ui …" in the top box says it goes to both, and
+    Enter sends the words, names taken off, to each and starts none."""
+    titles = {r["title"] for r in fleet.rows()}
+    sent_before = len(fleet.get("/api/router").get("items") or [])
+    page = surface("desk", "")
+    page.locator("#palette-btn").click()
+    box = page.locator("#palette-input")
+    expect(box).to_be_visible(timeout=10_000)
+    box.type("@api-auth @worker-ui pull the latest main")
+    expect(page.locator("[data-row=dispatch] .tbx-sub")).to_contain_text(
+        "api-auth and worker-ui", timeout=10_000
+    )
+    box.press("Enter")
+    items: list = []
+    for _ in range(40):
+        items = (fleet.get("/api/router").get("items") or [])[sent_before:]
+        if len(items) >= 2:
+            break
+        time.sleep(0.5)
+    assert sorted(i["target"] for i in items) == ["api-auth", "worker-ui"], items
+    # (The top box tidies a thought: its first letter becomes a capital.)
+    assert {i["text"].lower() for i in items} == {"pull the latest main"}, items
+    assert {r["title"] for r in fleet.rows()} == titles
