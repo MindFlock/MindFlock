@@ -6,6 +6,7 @@
  * The server-side guarantees are asserted in tests/unit/test_workspaces.py. */
 
 import { describe, it, expect } from "vitest";
+import { code } from "./sourceText";
 import {
   dirNote,
   dirtyChoices,
@@ -294,5 +295,27 @@ describe("prunedMessage", () => {
     expect(msg).toContain("Removed 2 worktrees");
     expect(msg).toContain("1.0 KB freed");
     expect(msg).toContain("kept 1 with uncommitted work");
+  });
+});
+
+describe("Recently closed › Refresh says when nothing changed", () => {
+  const row = (id: string, at = 1) => ({ id, source: "closed", name: id, path: "/w/" + id, folder: "/w", kind: "worktree", closed_at: at }) as never;
+  it("“Up to date” when the rows are the same ones, in any order", async () => {
+    const { refreshNote } = await import("../components/dialogs/recentRows");
+    expect(refreshNote([row("a"), row("b")], [row("b"), row("a")])).toBe("Up to date");
+  });
+  it("says what changed otherwise", async () => {
+    const { refreshNote } = await import("../components/dialogs/recentRows");
+    expect(refreshNote([row("a")], [row("a"), row("b")])).toBe("1 new");
+    expect(refreshNote([row("a"), row("b")], [row("a")])).toBe("1 gone");
+    expect(refreshNote([row("a")], [row("b"), row("c")])).toBe("2 new · 1 gone");
+    // Nothing on screen before (the first load): nothing to compare.
+    expect(refreshNote(null, [row("a")])).toBe("");
+  });
+  it("the dialog keeps the list while it reads again and shows the note in a polite status", () => {
+    const src = code("components/dialogs/RecentDialog.tsx");
+    expect(src).toContain('id="recent-refresh"');
+    expect(src).toContain("refreshNote(before, after.rows)");
+    expect(src).toMatch(/id="recent-note"[^>]*role="status"/);
   });
 });
