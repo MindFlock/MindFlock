@@ -1189,8 +1189,37 @@ def _map_agents_entry(e: dict) -> Optional[str]:
     return None
 
 
-def _agents_state_map() -> dict:
+#: The same cache per config dir other than the ambient login's (a probe
+#: asked with ``CLAUDE_CONFIG_DIR``: Claude Code lists only the sessions of
+#: its own config dir). The ambient one stays :data:`_agents_cache`.
+_agents_caches_by_dir: dict = {}
+
+
+def _agents_cache_for(config_dir: str) -> dict:
+    """(with ``_agents_lock`` held) The cache of ``config_dir``'s list:
+    :data:`_agents_cache` for ``""`` (the ambient login), else its own."""
+    if not config_dir:
+        return _agents_cache
+    cache = _agents_caches_by_dir.get(config_dir)
+    if cache is None:
+        cache = {
+            "at": float("-inf"),
+            "map": {},
+            "good": {},
+            "good_at": float("-inf"),
+            "inflight": False,
+        }
+        _agents_caches_by_dir[config_dir] = cache
+    return cache
+
+
+def _agents_state_map(config_dir: str = "") -> dict:
     """``{claude_session_uuid: state}`` from ``claude agents --json``, TTL-cached.
+
+    ``config_dir``: ask the list of the sessions launched with that
+    ``CLAUDE_CONFIG_DIR`` (Claude Code lists only its own config dir's),
+    cached apart; ``""`` = the ambient login, run with the server's own
+    environment exactly as before.
 
     Never raises; returns ``{}`` when disabled, when the binary is missing/old,
     or on any error — the caller then uses the hook marker. The subprocess runs
@@ -1200,19 +1229,21 @@ def _agents_state_map() -> dict:
         return {}
     import time
 
+    config_dir = str(config_dir or "")
     now = time.time()
     with _agents_lock:
-        if now - _agents_cache["at"] <= _agents_json_ttl():
-            return _agents_cache["map"]
+        cache = _agents_cache_for(config_dir)
+        if now - cache["at"] <= _agents_json_ttl():
+            return cache["map"]
         # A probe is already outstanding (it may run up to the 8s timeout, well
         # past the 2s TTL): serve the stale cached map rather than spawning
         # another concurrent subprocess. ``.get`` tolerates a partial cache dict.
-        if _agents_cache.get("inflight"):
-            return _agents_cache["map"]
+        if cache.get("inflight"):
+            return cache["map"]
         # Claim this refresh; concurrent pollers use the (slightly stale) cached
         # map until it lands, rather than each spawning the binary.
-        _agents_cache["at"] = now
-        _agents_cache["inflight"] = True
+        cache["at"] = now
+        cache["inflight"] = True
     m: dict = {}
     ok = False
     try:
@@ -1220,7 +1251,10 @@ def _agents_state_map() -> dict:
         import subprocess
 
         argv = ["claude", "agents", "--json"]
-        if helper_skip_reason(argv):
+        extra: dict = {}
+        if config_dir:
+            extra["env"] = dict(os.environ, CLAUDE_CONFIG_DIR=config_dir)
+        if helper_skip_reason(argv, env=extra.get("env")):
             # The login is about to expire: a failed probe (the last good map
             # for its grace, then the hook marker) rather than a renewal.
             raise RuntimeError("helper run skipped")
@@ -1229,6 +1263,7 @@ def _agents_state_map() -> dict:
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=_AGENTS_JSON_TIMEOUT,
+            **extra,
         )
         if cp.returncode == 0:
             arr = json.loads(cp.stdout.decode("utf-8", "replace") or "[]")
@@ -1246,28 +1281,29 @@ def _agents_state_map() -> dict:
         m = {}
     now2 = time.time()
     with _agents_lock:
+        cache = _agents_cache_for(config_dir)
         # The probe is done (success, failure, or timeout — the except above is
         # total) — release the in-flight claim so the NEXT expiry can re-probe.
-        _agents_cache["inflight"] = False
+        cache["inflight"] = False
         # Re-stamp the attempt time to when the (possibly slow) probe FINISHED so
         # a binary that runs near its timeout isn't re-spawned on the very next
         # poll — one probe per TTL, measured from completion, not claim.
-        _agents_cache["at"] = now2
+        cache["at"] = now2
         if ok:
-            _agents_cache["map"] = m
-            _agents_cache["good"] = m
-            _agents_cache["good_at"] = now2
+            cache["map"] = m
+            cache["good"] = m
+            cache["good_at"] = now2
             return m
         # Probe failed: reuse the last good live map for a grace window instead
         # of wiping it (which would flip every live session to marker-fallback).
         # ``.get`` defaults keep a hand-constructed/partial cache dict from
         # raising here (the module global always carries these keys).
-        good = _agents_cache.get("good") or {}
-        good_at = _agents_cache.get("good_at", float("-inf"))
+        good = cache.get("good") or {}
+        good_at = cache.get("good_at", float("-inf"))
         if good and (now2 - good_at) < _AGENTS_JSON_GRACE:
-            _agents_cache["map"] = good
+            cache["map"] = good
             return good
-        _agents_cache["map"] = {}
+        cache["map"] = {}
         return {}
 
 
@@ -1782,17 +1818,55 @@ def moved_resumed(session_name: str) -> str:
     return carried.launched(session_name, _MOVED_SUFFIX)
 
 
-def moved_resume_seen(session_name: str, thread_id: str) -> bool:
+def launched_config_dir(session_name: str, profile_id: Optional[str] = None) -> str:
+    """The ``CLAUDE_CONFIG_DIR`` the agent in tmux session ``session_name``
+    was launched with: the account its launch record names
+    (``auth_profiles.LAUNCH_RECORD_OPTION``, read by
+    ``profile_home._launch_profile``), or, with no record, the stored
+    profile ``profile_id`` of the session (None: unknown). Its dir is what
+    the launch's own overlay sets (``auth_profiles.overlay_for``); ``""``
+    for the ambient login, which launches with the server's own
+    environment. Never raises."""
+    try:
+        from . import auth_profiles as ap
+        from . import profile_home
+
+        launched = profile_home._launch_profile(session_name)
+        if launched is None:
+            if profile_id is None:
+                return ""
+            launched = ap.effective_profile_id(profile_id)
+        if not launched or launched == ap.AMBIENT_ID:
+            return ""
+        prof = ap.get_profile(launched)
+        if prof is None:
+            return ""
+        env, _args = ap.overlay_for("claude", prof)
+        cfg = str(env.get("CLAUDE_CONFIG_DIR") or "").strip()
+        return os.path.expanduser(cfg) if cfg else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def moved_resume_seen(
+    session_name: str, thread_id: str, profile_id: Optional[str] = None
+) -> bool:
     """The runtime proof that the agent launched for a moved session is IN
     the carried conversation: Claude Code's own list of its live sessions
     (``claude agents --json``, :func:`_agents_state_map`) names that
     conversation id. ``--resume <id>`` keeps the id (spike A0), and a resume
     that finds no transcript exits ("No conversation found", spike A0), so a
-    live session with that id is the resumed one. ``session_name`` is not
-    used (the id is the key). False while it is not listed (not yet, not at
-    all, the list unavailable). Never raises."""
+    live session with that id is the resumed one. The list is asked with
+    the config dir the agent was launched with
+    (:func:`launched_config_dir`; ``profile_id``: the copy's stored
+    profile, used when its tmux session has no launch record): Claude Code
+    lists only its own config dir's sessions. False while it is not listed
+    (not yet, not at all, the list unavailable). Never raises."""
     try:
-        return bool(thread_id) and thread_id in _agents_state_map()
+        if not thread_id:
+            return False
+        cfg = launched_config_dir(session_name, profile_id)
+        return thread_id in (_agents_state_map(cfg) if cfg else _agents_state_map())
     except Exception:  # noqa: BLE001
         return False
 

@@ -360,6 +360,10 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
         return JSONResponse(res, status_code=409)
     from backend.web import server as _srv
 
+    # The conversation placed for the copy is undone only AFTER its agent
+    # is closed (core.placement_handoff.finish_abort): read its record now,
+    # the close drops it.
+    conv = (_handoff.received(hid) or r).get("conversation")
     # Closed while held (abort re-took the hold of a copy whose hold had
     # ended, and looked again under it) — only the copy made for THIS move
     # (pinned by its creation time), never a later session of the same
@@ -377,16 +381,21 @@ async def post_abort(hid: str, request: Request) -> JSONResponse:
         except Exception:  # noqa: BLE001
             failed = True
         if failed:
+            # Nothing undone: the copy keeps running on its conversation,
+            # and its record keeps what undoes it (a later abort, the
+            # orphan settle at the next start).
             _handoff.abort_failed(hid)
             return JSONResponse(
                 {
                     "ok": False,
                     "code": "close_failed",
                     "title": title,
-                    "error": "the copy of %s here could not be closed" % title,
+                    "error": "the copy of %s here could not be closed: it keeps "
+                    "running, with its conversation" % title,
                 },
                 status_code=409,
             )
+    await asyncio.to_thread(_handoff.finish_abort, hid, conv, title)
     _handoff.drop_received(hid)
     return JSONResponse(res)
 

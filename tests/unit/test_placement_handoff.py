@@ -206,6 +206,12 @@ class TestTheWorkSurvives:
             Hd._patch_path("t1", "../../.ssh/id_ed25519")
 
 
+def json_dumps(obj) -> str:
+    import json
+
+    return json.dumps(obj, default=str)
+
+
 # --------------------------------------------------------------------------- #
 # The protocol, with the far side faked
 # --------------------------------------------------------------------------- #
@@ -458,6 +464,90 @@ class TestMove:
         assert w.rolled_back == ["build"]  # the half-made session there is closed
         assert w.closed_here == []  # and nothing here was touched
         assert "nothing lost" in L.rows()[0]["reason"]
+
+    def test_a_close_that_failed_there_leaves_the_original_usable(
+        self, tmp_path, monkeypatch
+    ):
+        """Third read of #584, finding 6, the sender's side: the device
+        answers the abort "close_failed" (its copy keeps running, held,
+        on its conversation). The move here rolls back with a sentence
+        that says so, and the original here is untouched and free."""
+        from backend.web.core import input_hold
+        from backend.web.core import remote as R
+
+        w = _World(tmp_path, monkeypatch, verify="rig stopped answering", real=True)
+        posted = []
+
+        async def post_json(dev, path, body, timeout=0):
+            posted.append(path)
+            return 409, {
+                "ok": False,
+                "code": "close_failed",
+                "title": "build",
+                "error": "the copy of build here could not be closed",
+            }
+
+        monkeypatch.setattr(R, "post_json", post_json)
+        res = w.move()
+        assert res["state"] == "rolled_back", res
+        assert posted == ["/api/placement/handoff/%s/abort" % res["id"]]
+        said = json_dumps(res)
+        assert "could not close the copy of build there" in said, said
+        assert w.closed_here == []  # the original here was never closed
+        assert "build" in w.srv.ENGINE.instances
+        assert input_hold.reason("build") == ""  # and takes input again
+        assert w.queue["build"]["enabled"] is True
+
+    def test_a_switch_under_way_refuses_the_move(self, tmp_path, monkeypatch):
+        """Third read of #584, finding 9: while the session's account is
+        being switched (limit_switch.in_flight), it is not moved, by hand
+        or by itself, and This computer says why."""
+        from backend.web.core import limit_switch as LS
+
+        w = _World(tmp_path, monkeypatch)
+        monkeypatch.setattr(LS, "in_flight", lambda title: title == "build")
+        with pytest.raises(Hd.Refusal) as got:
+            Hd.checks("build")
+        assert got.value.code == "switching"
+        assert "switching to another account" in got.value.message
+        assert Hd.stays("build") == "its account is being switched"
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "switching"
+        monkeypatch.setattr(Hd, "_has_remote", lambda inst: True)
+        monkeypatch.setattr(Hd, "serving_ports", lambda title: [])
+
+        async def _has_repo(inst, title, dev, run):
+            return None
+
+        monkeypatch.setattr(Hd, "_refuse_bundle_only", _has_repo)
+        monkeypatch.setattr(Hd, "_refuse_target", lambda *a: None)
+        res = w.move(auto=True, reason="this machine is short of memory")
+        assert res["state"] == "refused" and res["code"] == "switching"
+        assert w.created == []
+
+    def test_a_switch_that_starts_during_the_checks_is_seen_last(
+        self, tmp_path, monkeypatch
+    ):
+        """The last look before the session is held: a switch that started
+        while the move's checks ran keeps it here, nothing is held or
+        sent."""
+        from backend.web.core import input_hold
+        from backend.web.core import limit_switch as LS
+        from backend.web.core import send_session as SS
+
+        w = _World(tmp_path, monkeypatch)
+        switching = {"on": False}
+        monkeypatch.setattr(LS, "in_flight", lambda title: switching["on"])
+        dev = SS.resolve_device("rig")
+
+        def resolve(d):
+            switching["on"] = True  # the switch starts meanwhile
+            return dev
+
+        monkeypatch.setattr(SS, "resolve_device", resolve)
+        res = w.move()
+        assert res["state"] == "refused" and res["code"] == "switching"
+        assert w.created == [] and input_hold.reason("build") == ""
 
     def test_typing_during_the_move_keeps_it_here(self, tmp_path, monkeypatch):
         w = _World(tmp_path, monkeypatch, change_during=True)
@@ -2762,6 +2852,47 @@ class TestRoutes4:
         r = c.post("/api/placement/handoff/abc123def456/abort")
         assert r.status_code == 409 and r.json()["code"] == "close_failed"
         assert calls == ["back"]
+
+    def test_the_conversation_is_undone_only_after_the_close(self, client, monkeypatch):
+        """Third read of #584, finding 6: the abort closes the copy's agent
+        FIRST and undoes its conversation's placement only once that close
+        succeeded; a close that failed undoes nothing (the copy keeps
+        running on it) and keeps the record that undoes it later."""
+        from fastapi.responses import JSONResponse
+
+        from backend.web import server
+
+        c, inst = client
+        calls = []
+        status = {"code": 200}
+        conv = {"name": "mindflock_moved", "state": "continued"}
+
+        async def end(title, wipe=False):
+            calls.append("close")
+            return JSONResponse({}, status_code=status["code"])
+
+        monkeypatch.setattr(server, "_end_session_response", end)
+        monkeypatch.setattr(
+            Hd, "received", lambda hid: {"title": "moved", "conversation": conv}
+        )
+        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": "moved"})
+        monkeypatch.setattr(Hd, "is_copy", lambda hid, i: True)
+        monkeypatch.setattr(
+            Hd,
+            "finish_abort",
+            lambda hid, cv, title: calls.append(("undo", hid, cv, title)) or True,
+        )
+        monkeypatch.setattr(Hd, "abort_failed", lambda hid: calls.append("back"))
+        monkeypatch.setattr(Hd, "drop_received", lambda hid: calls.append("drop"))
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 200
+        assert calls == ["close", ("undo", "abc123def456", conv, "moved"), "drop"]
+        calls.clear()
+        status["code"] = 500
+        r = c.post("/api/placement/handoff/abc123def456/abort")
+        assert r.status_code == 409 and r.json()["code"] == "close_failed"
+        assert "keeps running" in r.json()["error"]
+        assert calls == ["close", "back"]  # nothing undone, the record kept
 
     def test_undo_says_what_the_other_device_said(self, client, monkeypatch):
         """Review S5b: the toast reads ``error``."""

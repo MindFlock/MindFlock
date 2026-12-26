@@ -36,6 +36,7 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -1013,6 +1014,183 @@ def _drop_plan(name: str) -> None:
         pass
 
 
+#: The record of a WHOLE placement (``<session>.carry-placed``: the plan,
+#: renamed in one step once every file is in place): what an abort of that
+#: move (its ``key``) undoes, until the sender releases the copy
+#: (:func:`keep_placement`). Never undone at start: the copy may be running
+#: on it.
+PLACED_SUFFIX = ".carry-placed"
+#: An abort's mark (``<session>.carry-abort``, ``{key, at}``): written
+#: before the abort waits for the lock, read by a placement under the lock
+#: before it changes any existing file.
+ABORT_SUFFIX = ".carry-abort"
+#: The lock placing and undoing a session's conversation take
+#: (``<session>.carry-lock``, ``flock``): one at a time, across threads and
+#: across two servers on one home. The kernel frees it when its holder
+#: dies, so a dead holder never blocks.
+LOCK_SUFFIX = ".carry-lock"
+#: How long an undo or a placement waits for that lock before it goes on
+#: in the background (an undo) or gives up (a placement: the summary).
+LOCK_WAIT_S = 60.0
+#: Why a placement stopped: the move was called off meanwhile.
+CALLED_OFF = "the move was called off while its conversation was being placed"
+
+
+def _named_path(name: str, suffix: str) -> str:
+    from backend.providers import thread_markers
+
+    return str(thread_markers.marker_dir() / (thread_markers._safe(name) + suffix))
+
+
+class _Busy(Exception):
+    """The session's placement lock was not free in time."""
+
+
+_HELD_LOCK = threading.Lock()
+#: ``{name: [thread id, depth, fd]}``: this process's holds (a thread that
+#: holds a name's lock takes it again without waiting for itself).
+_HELD: Dict[str, list] = {}
+
+
+class _carry_lock:
+    """``with _carry_lock(name, wait):`` the placement lock of session
+    ``name``. ``wait``: seconds to wait (None: as long as it takes; 0:
+    only if free now) → raises :class:`_Busy`. Polls without blocking, so
+    a waiter never holds a thread lock while it waits."""
+
+    def __init__(self, name: str, wait: Optional[float] = LOCK_WAIT_S) -> None:
+        self.name = name
+        self.wait = wait
+
+    def __enter__(self) -> "_carry_lock":
+        from backend import compat
+
+        me = threading.get_ident()
+        with _HELD_LOCK:
+            cur = _HELD.get(self.name)
+            if cur is not None and cur[0] == me:
+                cur[1] += 1
+                return self
+        path = _named_path(self.name, LOCK_SUFFIX)
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags, 0o600)
+        end = None if self.wait is None else time.monotonic() + self.wait
+        try:
+            while True:
+                try:
+                    compat.flock(fd, compat.LOCK_EX | compat.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if end is not None and time.monotonic() >= end:
+                        raise _Busy(self.name) from None
+                    time.sleep(0.02)
+        except BaseException:
+            os.close(fd)
+            raise
+        with _HELD_LOCK:
+            _HELD[self.name] = [me, 1, fd]
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        from backend import compat
+
+        with _HELD_LOCK:
+            cur = _HELD.get(self.name)
+            if cur is None:
+                return
+            cur[1] -= 1
+            if cur[1] > 0:
+                return
+            _HELD.pop(self.name, None)
+        try:
+            compat.flock(cur[2], compat.LOCK_UN)
+        finally:
+            os.close(cur[2])
+
+
+def _read_json(path: str) -> Optional[Dict[str, Any]]:
+    import json
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _mark_aborted(name: str, key: str) -> None:
+    """The abort of move ``key`` for session ``name`` is under way: a
+    placement of it that has not changed any existing file yet stops.
+    Flushed before the abort waits. Never raises."""
+    import json
+
+    from backend import osflags
+
+    try:
+        path = _named_path(name, ABORT_SUFFIX)
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"key": str(key or ""), "at": time.time()}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        osflags.fsync_dir(os.path.dirname(path))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _aborted(name: str, key: str, since: float) -> bool:
+    """Whether the placement of move ``key`` that started at ``since`` was
+    called off: a mark of that move (a mark without a key: one written
+    after it started)."""
+    mark = _read_json(_named_path(name, ABORT_SUFFIX))
+    if not mark or str(mark.get("key") or "") != str(key or ""):
+        return False
+    if key:
+        return True
+    try:
+        return float(mark.get("at") or 0) >= since
+    except (TypeError, ValueError):
+        return True
+
+
+def _unlink_quiet(path: str) -> None:
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
+def _proc_start(pid: Any) -> Optional[int]:
+    """When process ``pid`` started (``launch_gate._proc_start``), None
+    where it can't be read."""
+    try:
+        from backend.web.core import launch_gate
+
+        return launch_gate._proc_start(int(pid))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _plan_alive(plan: Dict[str, Any]) -> bool:
+    """Whether the process that wrote ``plan`` still runs: its pid is alive
+    and, when the plan has it, started when it did (a pid another process
+    took since is not it)."""
+    from backend import osflags
+
+    pid = plan.get("pid")
+    if not osflags.pid_alive(pid):
+        return False
+    want = plan.get("pid_start")
+    if want is None:
+        return True
+    got = _proc_start(pid)
+    return got is None or got == want
+
+
 def _is_file(path: str, sha: str) -> bool:
     """Whether ``path`` is a plain file holding exactly the bytes ``sha``."""
     try:
@@ -1054,8 +1232,13 @@ def _undo_plan(plan: Dict[str, Any]) -> None:
     file: a kept-aside old file comes back in ONE step (``os.replace``) over
     the new one or into its empty place; a second name for an old file that
     never left goes; a new file this placement wrote goes; its temp file
-    goes. A file that is neither (someone wrote there meanwhile) stays, and
-    so does the old copy beside it: nothing is lost. Never raises."""
+    goes. Where the old file was kept aside and the file in its place is
+    neither the new one nor the old one (written there meanwhile: the copy's
+    agent added to it), that file is kept under a new ``.kept-N`` name first,
+    then the old one comes back: the old file always ends under its own
+    name, and nothing is lost. The old file's second name goes only once
+    the file in place is proven to be the old one. Run under the session's
+    lock (:class:`_carry_lock`). Never raises."""
     for e in reversed([e for e in plan.get("files") or [] if isinstance(e, dict)]):
         dst = str(e.get("dst") or "")
         tmp = str(e.get("tmp") or "")
@@ -1068,10 +1251,13 @@ def _undo_plan(plan: Dict[str, Any]) -> None:
                 if not os.path.lexists(dst) or _is_file(dst, sha):
                     os.replace(aside, dst)
                 elif _same_file(aside, dst):
-                    os.unlink(aside)
+                    os.unlink(aside)  # the old file never left: proven
+                elif os.path.isfile(dst) and not os.path.islink(dst):
+                    _keep_aside(dst, _free_kept(dst))
+                    os.replace(aside, dst)
             elif _is_file(dst, sha):
                 os.unlink(dst)
-        except OSError:
+        except (OSError, _Refused):
             pass
         if tmp and os.path.basename(tmp).startswith(".mf-incoming-"):
             try:
@@ -1090,10 +1276,30 @@ def _undo_plan(plan: Dict[str, Any]) -> None:
     )
 
 
+def _free_kept(dst: str) -> str:
+    """The first ``<dst>.kept-N`` name not taken."""
+    n = 1
+    while os.path.lexists("%s.kept-%d" % (dst, n)):
+        n += 1
+    return "%s.kept-%d" % (dst, n)
+
+
 def repair_placement(name: str) -> bool:
     """A placement for session ``name`` that stopped half-way is undone
-    from its plan, and the plan goes → whether there was one. Never
-    raises."""
+    from its plan, and the plan goes → whether there was one. Takes the
+    session's lock (waits up to :data:`LOCK_WAIT_S`; busy: nothing is
+    done, False). Never raises."""
+    if not name or not os.path.lexists(_plan_path(name)):
+        return False
+    try:
+        with _carry_lock(name):
+            return _repair_locked(name)
+    except Exception:  # noqa: BLE001 — busy, or the lock can't be had
+        return False
+
+
+def _repair_locked(name: str) -> bool:
+    """(the session's lock held) :func:`repair_placement`."""
     if not name or not os.path.lexists(_plan_path(name)):
         return False
     plan = _read_plan(name)
@@ -1111,8 +1317,9 @@ def repair_placements() -> List[str]:
     """At start: every placement whose process is gone (it stopped
     half-way) is undone from its plan → the sessions repaired. A plan of a
     process still running (this one, or another server on the same home)
-    is left to it. Never raises."""
-    from backend import osflags
+    is left to it (a pid that another process took since is not it: the
+    plan keeps its process's start time). A placement whose lock is held
+    right now is left too. Never raises."""
     from backend.providers import thread_markers
 
     done: List[str] = []
@@ -1134,10 +1341,14 @@ def repair_placements() -> List[str]:
                 continue
             if age < 60:
                 continue
-        elif plan.get("pid") == os.getpid() or osflags.pid_alive(plan.get("pid")):
+        elif _plan_alive(plan):
             continue
-        if repair_placement(name):
-            done.append(name)
+        try:
+            with _carry_lock(name, 0):
+                if _repair_locked(name):
+                    done.append(name)
+        except Exception:  # noqa: BLE001 — held: its placement is running
+            continue
     return done
 
 
@@ -1239,7 +1450,9 @@ def _put_new(tmp: str, dst: str) -> None:
     os.rename(tmp, dst)
 
 
-def _place_all(name: str, agent: str, sid: str, files: List[tuple], out) -> None:
+def _place_all(
+    name: str, agent: str, sid: str, files: List[tuple], out, check=None
+) -> None:
     """Place every ``(is transcript, history folder, destination, received
     file, sha256)``, all or nothing, in three steps:
 
@@ -1253,8 +1466,11 @@ def _place_all(name: str, agent: str, sid: str, files: List[tuple], out) -> None
        new one replaces it in one step (``os.replace``). At every moment
        either the old file or the new one is at the destination.
 
-    A file of the same name with the same bytes is left as it is. Raises;
-    the caller undoes from the plan."""
+    A file of the same name with the same bytes is left as it is. ``check``
+    (the session's lock held) raises when the move was called off: asked
+    before step 1 and again right before step 3, the first change to a
+    file that was already there. Raises; the caller undoes from the
+    plan."""
     import secrets
 
     entries: List[Dict[str, Any]] = []
@@ -1281,12 +1497,16 @@ def _place_all(name: str, agent: str, sid: str, files: List[tuple], out) -> None
             taken.add(aside)
         tmp = os.path.join(os.path.dirname(dst), ".mf-incoming-" + secrets.token_hex(6))
         entries.append({"dst": dst, "tmp": tmp, "aside": aside, "sha": sha, "src": src})
+    if check is not None:
+        check()
     plan = {
         "v": 1,
         "name": name,
         "agent": agent,
         "id": sid,
+        "key": str(out.get("key") or ""),
         "pid": os.getpid(),
+        "pid_start": _proc_start(os.getpid()),
         "made": made,
         "files": [{k: e[k] for k in ("dst", "tmp", "aside", "sha")} for e in entries],
     }
@@ -1303,6 +1523,8 @@ def _place_all(name: str, agent: str, sid: str, files: List[tuple], out) -> None
     out["made"] = list(made)
     for e in entries:  # 2.
         _stage(e["src"], e["tmp"], e["sha"], _cli_mode(e["dst"]))
+    if check is not None:
+        check()  # the last moment before an existing file changes
     for e in entries:  # 3.
         dst, tmp, aside = e["dst"], e["tmp"], e["aside"]
         if aside and os.path.lexists(dst):
@@ -1322,20 +1544,75 @@ def _place_all(name: str, agent: str, sid: str, files: List[tuple], out) -> None
         out["placed"].append(dst)
 
 
-def unplace_conversation(rec: Any, title: str = "") -> None:
+def unplace_conversation(
+    rec: Any, title: str = "", key: str = "", wait: bool = True
+) -> bool:
     """Undo a placement (the move rolled back): the files placed here go,
     the copies kept aside come back (each in one step, over the placed
-    one), the folders made empty go, and the copy's resume is forgotten. A
-    placement that stopped half-way is undone from its plan instead
-    (:func:`repair_placement`) — also one a crash cut off before its record
-    was kept (``rec`` None: found by the copy's ``title``). Never raises."""
+    one), the folders made empty go, and the copy's resume is forgotten.
+
+    First the move ``key`` is marked aborted, so a placement of it that has
+    not changed any existing file yet stops by itself; then, under the
+    session's lock (never while a placement of it runs, here or in another
+    server on this home), the placement is undone from what is on disk: a
+    plan that stopped half-way (:func:`repair_placement`, also one a crash
+    cut off before its record was kept: ``rec`` None, found by the copy's
+    ``title``), else the whole placement of that move
+    (``<session>.carry-placed``), else ``rec`` itself (a record kept by an
+    older MindFlock).
+
+    ``wait``: wait for the lock up to :data:`LOCK_WAIT_S`; otherwise (and
+    past that wait) the undo goes on in a background thread once the lock
+    is free → whether it was done now. Never raises."""
     name = str((rec or {}).get("name") or "") if isinstance(rec, dict) else ""
     if not name and title:
         from backend.session import tmux
 
         name = tmux.to_mindflock_tmux_name(title)
-    if name and repair_placement(name):
+    if not name:
+        _undo_record(rec, "")
+        return True
+    _mark_aborted(name, key)
+
+    def undo() -> None:
+        _unplace_locked(name, rec, key)
+
+    try:
+        with _carry_lock(name, LOCK_WAIT_S if wait else 0):
+            undo()
+        return True
+    except _Busy:
+        pass
+    except Exception:  # noqa: BLE001 — the lock can't be had at all
+        return False
+
+    def later() -> None:
+        try:
+            with _carry_lock(name, None):
+                undo()
+        except Exception:  # noqa: BLE001
+            pass
+
+    threading.Thread(target=later, name="carry-undo", daemon=True).start()
+    return False
+
+
+def _unplace_locked(name: str, rec: Any, key: str) -> None:
+    """(the session's lock held) :func:`unplace_conversation`'s undo."""
+    if _repair_locked(name):
         return
+    placed_path = _named_path(name, PLACED_SUFFIX)
+    placed = _read_json(placed_path)
+    if placed is not None and str(placed.get("key") or "") == str(key or ""):
+        _undo_plan(dict(placed, name=name))
+        _unlink_quiet(placed_path)
+        return
+    _undo_record(rec, name)
+
+
+def _undo_record(rec: Any, name: str) -> None:
+    """Undo from the move's record (``placed``, ``kept``, ``made``): a
+    placement recorded before its plan was kept."""
     if not isinstance(rec, dict):
         return
     kept = {}
@@ -1386,14 +1663,26 @@ def release_moved(rec: Any) -> None:
 
 
 def receive_conversation(
-    inst, title: str, wt: str, conv: Any, sender: str = "", verified: bool = False
+    inst,
+    title: str,
+    wt: str,
+    conv: Any,
+    sender: str = "",
+    verified: bool = False,
+    key: str = "",
 ) -> Dict[str, Any]:
     """On the TARGET, once the move's work is verified in ``wt`` and before
     the copy's agent launches: place the conversation that came with it
     (``handoff.conversation``) under the account the copy runs as (the
     provider's ``conversation_dest``), and arrange the first launch to
     resume that id. ``sender``/``verified``: the device that sent the move
-    (the link's word), whose inbox transfer alone is used.
+    (the link's word), whose inbox transfer alone is used. ``key``: the
+    move's id, which an abort names (:func:`unplace_conversation`).
+
+    The whole placement runs under the session's lock: never at the same
+    time as an undo of it, here or in another server on this home. A move
+    called off meanwhile (its abort's mark) stops before any existing file
+    changes, and what it made goes.
 
     → the record kept with the move: ``{state: "continued"|"summary",
     reason, agent, id, name, path, placed, kept, made, prompt}``
@@ -1410,18 +1699,42 @@ def receive_conversation(
         "agent": "",
         "id": "",
         "name": tmux.to_mindflock_tmux_name(title) if title else "",
+        "key": str(key or ""),
+        # The copy's stored account: whose config dir its agent's list of
+        # live sessions is asked in when its launch left no record (decide).
+        "profile": str(getattr(inst, "ProfileId", "") or ""),
         "path": "",
         "placed": [],
         "kept": [],
         "made": [],
         "prompt": "",
     }
+    since = time.time()
+    name = out["name"]
+
+    def check() -> None:
+        if _aborted(name, out["key"], since):
+            raise _Refused(CALLED_OFF)
+
     try:
-        if out["name"]:
-            repair_placement(out["name"])  # an earlier one that stopped half-way
-        _receive(inst, wt, conv, out, sender, verified)
+        if not name:
+            raise _Refused("no session here to continue it")
+        try:
+            with _carry_lock(name):
+                _repair_locked(name)  # an earlier one that stopped half-way
+                _settle_marks(name, out["key"], since)
+                try:
+                    check()
+                    _receive(inst, wt, conv, out, sender, verified, check)
+                except Exception:
+                    # Undone while the lock is still held: from the plan
+                    # (it stopped half-way), else from this record.
+                    if not _repair_locked(name):
+                        _undo_record(out, name)
+                    raise
+        except _Busy:
+            raise _Refused("another placement for this session is under way") from None
     except Exception as err:  # noqa: BLE001 — every doubt is a summary
-        unplace_conversation(out)
         out.update(
             state="summary",
             placed=[],
@@ -1437,7 +1750,9 @@ def receive_conversation(
     return out
 
 
-def _receive(inst, wt: str, conv: Any, out: Dict[str, Any], sender, verified) -> None:
+def _receive(
+    inst, wt: str, conv: Any, out: Dict[str, Any], sender, verified, check=None
+) -> None:
     from backend.providers import carried
 
     if not isinstance(conv, dict):
@@ -1531,7 +1846,7 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any], sender, verified) ->
             raise _Refused(why)
     if total > max_bytes():
         raise _Refused("the conversation is over %s" % _human(max_bytes()))
-    _place_all(out["name"], agent, sid, plan, out)
+    _place_all(out["name"], agent, sid, plan, out, check)
     out["path"] = next(dst for is_t, _r, dst, _s, _h in plan if is_t)
     from backend.providers import thread_markers
 
@@ -1542,9 +1857,41 @@ def _receive(inst, wt: str, conv: Any, out: Dict[str, Any], sender, verified) ->
     prov.expect_moved_conversation(name, sid)
     out["state"] = "continued"
     # The inbox copy goes while the plan still stands (a crash in between
-    # undoes the placement); the plan goes last: whole, nothing to undo.
+    # undoes the placement); the plan goes last, in one step, to the record
+    # of the whole placement an abort of this move undoes.
     discard_inbox_copy(conv, sender, verified)
-    _drop_plan(name)
+    os.replace(_plan_path(name), _named_path(name, PLACED_SUFFIX))
+
+
+def _settle_marks(name: str, key: str, since: float) -> None:
+    """(the session's lock held, before a placement) A whole placement of
+    an earlier move is no longer one to undo (superseded: its record goes,
+    not its files), and an abort mark of another move goes."""
+    _unlink_quiet(_named_path(name, PLACED_SUFFIX))
+    mark = _read_json(_named_path(name, ABORT_SUFFIX))
+    if mark is not None and not _aborted(name, key, since):
+        _unlink_quiet(_named_path(name, ABORT_SUFFIX))
+
+
+def keep_placement(title: str, key: str = "") -> None:
+    """The sender released the copy of move ``key``: its placement is
+    final. Its record and its abort mark go (the files stay). Never
+    raises."""
+    try:
+        from backend.session import tmux
+
+        name = tmux.to_mindflock_tmux_name(title) if title else ""
+        if not name:
+            return
+        with _carry_lock(name):
+            placed = _read_json(_named_path(name, PLACED_SUFFIX))
+            if placed is not None and str(placed.get("key") or "") == str(key or ""):
+                _unlink_quiet(_named_path(name, PLACED_SUFFIX))
+            mark = _read_json(_named_path(name, ABORT_SUFFIX))
+            if mark is not None and str(mark.get("key") or "") == str(key or ""):
+                _unlink_quiet(_named_path(name, ABORT_SUFFIX))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # -- did it really continue? ------------------------------------------------- #
@@ -1565,6 +1912,13 @@ NOT_SEEN = (
 #: Why: this agent gives no such sign (Codex shows nothing before its first
 #: turn).
 NO_SIGNAL = "this agent can't show it resumed the conversation before its first turn"
+#: Why: the sender's own wait for this device's answer was about to run
+#: out (``placement_handoff.status_of``): a good copy is not rolled back for
+#: the proof's sake.
+OUT_OF_TIME = (
+    "the device it came from could not wait longer for its agent here to "
+    "show it had resumed the conversation"
+)
 #: What the sender's move says meanwhile.
 WAITING = (
     "waiting up to %d s for its agent there to show it resumed the conversation"
@@ -1572,13 +1926,16 @@ WAITING = (
 )
 
 
-def decide(rec: Any, waited: float) -> Tuple[str, str]:
+def decide(rec: Any, waited: float, left: Optional[float] = None) -> Tuple[str, str]:
     """Whether the copy of placement record ``rec``, whose agent launched
     ``waited`` seconds ago, continued the conversation → ``("continued",
     "")`` once the provider's runtime sign names that conversation,
     ``("summary", why)`` when it can't (nothing was placed, its launch was
     not a resume of it, the agent gives no sign, or none came within
-    :data:`RESUME_PROOF_WAIT_S`), ``("", "")`` while it is undecided. A
+    :data:`RESUME_PROOF_WAIT_S`, or ``left``, the seconds the sender still
+    waits for this device's answer, ran out: :data:`OUT_OF_TIME`), ``("",
+    "")`` while it is undecided. The sign is asked with the copy's own
+    account (``rec["profile"]``, where its launch left no record). A
     decision recorded in ``rec["proof"]`` stands. Never raises."""
     try:
         if not isinstance(rec, dict) or rec.get("state") != "continued":
@@ -1594,10 +1951,13 @@ def decide(rec: Any, waited: float) -> Tuple[str, str]:
         seen = getattr(prov, "moved_resume_seen", None)
         if seen is None:
             return "summary", NO_SIGNAL
-        if seen(name, sid):
+        profile = rec.get("profile")
+        if seen(name, sid, profile_id=None if profile is None else str(profile)):
             return "continued", ""
         if waited >= RESUME_PROOF_WAIT_S:
             return "summary", NOT_SEEN
+        if left is not None and left <= 0:
+            return "summary", OUT_OF_TIME
         return "", ""
     except Exception:  # noqa: BLE001 — unsure: the summary
         return "summary", NOT_SEEN
