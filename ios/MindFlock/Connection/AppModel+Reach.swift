@@ -179,6 +179,7 @@ extension AppModel {
             let waiting = Set(cards.compactMap { $0["id"] as? String })
             await NotificationHub.shared.prune(pairing: c.id, waiting: waiting)
         }
+        await refreshSummary(c, origin)
         guard let snap = FlockSnapshot.from(instances: a.raw, decisions: d?.status == 200 ? d?.json : nil,
                                             computerID: c.id, computerName: c.name, at: Date())
         else { return }

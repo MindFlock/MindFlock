@@ -44,6 +44,13 @@ struct ComputersView: View {
                             .foregroundStyle(Brand.text)
                     }
                     .listRowBackground(Brand.panel)
+                    NavigationLink {
+                        LockScreenSettingsView()
+                    } label: {
+                        Label("Lock Screen and Siri", systemImage: "rectangle.on.rectangle")
+                            .foregroundStyle(Brand.text)
+                    }
+                    .listRowBackground(Brand.panel)
                 }
             }
             .scrollContentBackground(.hidden)
