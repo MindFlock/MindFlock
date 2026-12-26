@@ -199,6 +199,11 @@ PERSON_PIN_ASKS = True
 #: How long a journal write waits for another process's file lock (s). Past
 #: it the step that needed the write is not taken this pass.
 LOCK_WAIT_S = 0.5
+#: How long the profile route waits (off the event loop) to write a person's
+#: choice of account (:func:`note_person_pin`). Not written by then, the
+#: route changes nothing and says to try again: a choice MindFlock could not
+#: record must never let a switch treat that account as its own.
+PERSON_PIN_WAIT_S = 2.0
 
 _LOCK = threading.RLock()
 _DOC: Dict[str, dict] = {}
@@ -225,6 +230,12 @@ _SWITCHING: contextvars.ContextVar = contextvars.ContextVar(
 
 class _Busy(Exception):
     """The journal's file lock was not taken within :data:`LOCK_WAIT_S`."""
+
+
+class TryAgain(RuntimeError):
+    """A person's answer could not be written to the journal now (its lock
+    stayed busy, or the disk refused): nothing was recorded, the question
+    stays open, and the person can answer again."""
 
 
 #: Start times of recent switches (pacing).
@@ -419,18 +430,22 @@ def _txn(wait: Optional[float] = None) -> Iterator[dict]:
             os.close(fd)  # releases the flock
 
 
-def _note(fn: Callable[[dict], None], wait: Optional[float] = 0.0) -> bool:
+def _note(
+    fn: Callable[[dict], None], wait: Optional[float] = 0.0, defer: bool = True
+) -> bool:
     """Apply ``fn`` (a change to the document) under the lock now when it can
     be taken within ``wait``, else keep it for the next write (from the
-    pass: :func:`tick` writes waiting notes before it acts). ``wait`` None:
-    :data:`LOCK_WAIT_S`. True when written now. Never raises."""
+    pass: :func:`tick` writes waiting notes first, also on a server that
+    does not switch; ``defer`` False: dropped, the caller says so). ``wait``
+    None: :data:`LOCK_WAIT_S`. True when written now. Never raises."""
     try:
         with _txn(wait) as doc:
             fn(doc)
         return True
     except _Busy:
-        with _PENDING_LOCK:
-            _PENDING.append(fn)
+        if defer:
+            with _PENDING_LOCK:
+                _PENDING.append(fn)
         return False
     except Exception:  # noqa: BLE001
         return False
@@ -700,6 +715,22 @@ def _launched_on(title: str) -> Optional[str]:
     return launched or ap.AMBIENT_ID
 
 
+def _on_account(inst, title: str, profile_id: str) -> bool:
+    """Whether ``title`` is on account ``profile_id``: its stored pin names
+    it (the profile route saves a person's choice there first) and the
+    launch record on its tmux session, when there is one, agrees."""
+    from backend.providers import auth_profiles as ap
+
+    try:
+        pin = ap.effective_profile_id(getattr(inst, "ProfileId", "") or "")
+    except Exception:  # noqa: BLE001
+        return False
+    if (pin or ap.AMBIENT_ID) != profile_id:
+        return False
+    launched = _launched_on(title)
+    return launched is None or launched == profile_id
+
+
 def note_pool_pin(title: str, profile_id: str) -> None:
     """The agent's pool picked ``profile_id`` for ``title`` when it started
     (core.session_create.pool_account): a pin MindFlock saved, not a
@@ -716,18 +747,28 @@ def note_pool_pin(title: str, profile_id: str) -> None:
     _note(pin)
 
 
-def note_person_pin(title: str, now: Optional[float] = None) -> None:
+def note_person_pin(
+    title: str, now: Optional[float] = None, wait: Optional[float] = 0.0
+) -> bool:
     """The profile route chose ``title``'s account, called by anything but
     this switch (:func:`_route_switch`; the pool's pick at the start never
     goes through it): it is a person's pin from then on, even when it names
     the account the pool or a switch had chosen. MindFlock's own pin is
     forgotten, the session's switch record says ``person_pin``, the session
-    leaves any open Ask-me question (its account is no longer the one asked
-    about), and a switch under way stops at its next step
-    (``person_chose``; :func:`_person_took_over`). Never waits for the lock;
-    never raises."""
+    leaves every Ask-me question, answered or not (its account is no longer
+    the one asked about: a Yes given before is not carried out), and a
+    switch under way stops at its next step (``person_chose``;
+    :func:`_person_took_over`).
+
+    Written now or not at all: waits up to ``wait`` s for the journal's lock
+    (the route calls it off the event loop with :data:`PERSON_PIN_WAIT_S`)
+    and returns False when it could not write it, so the route changes
+    nothing and says to try again. Never kept for later: a note held only
+    in memory is lost by a restart, and the account would then read as the
+    pool's own. True for the switch's own call (nothing to note). Never
+    raises."""
     if not title or _SWITCHING.get() == title:
-        return
+        return True
     at = time.time() if now is None else float(now)
 
     def chose(doc: dict) -> None:
@@ -739,13 +780,12 @@ def note_person_pin(title: str, now: Optional[float] = None) -> None:
                 rec["person_chose"] = at
         for bid, b in list(doc["batches"].items()):
             titles = b.get("titles") or {}
-            st = titles.get(title)
-            if isinstance(st, dict) and not st.get("answer"):
+            if title in titles:
                 titles.pop(title, None)
                 if not titles:
                     doc["batches"].pop(bid, None)
 
-    _note(chose)
+    return _note(chose, wait=wait, defer=False)
 
 
 def _pinned_by_person(inst, title: str) -> bool:
@@ -967,22 +1007,24 @@ def tick(
 
     if not ph.LIMIT_SWAP_WIRED:
         return []
+    with _PENDING_LOCK:
+        waiting = bool(_PENDING)
+    if waiting:
+        # Notes from the event loop (a pool's pick at a start, a rename)
+        # first, on every server, also one that does not switch: they live
+        # only in this process's memory until written, and nothing is
+        # decided on a journal without them.
+        try:
+            with _txn():
+                pass
+        except _Busy:
+            return []
     if not _hold_lease():
         return []  # another server on this config directory switches
     if srv is None:
         srv = _server()
     now = time.time() if now is None else float(now)
     started: List[str] = []
-    with _PENDING_LOCK:
-        waiting = bool(_PENDING)
-    if waiting:
-        # Notes from the event loop (a pool's pick, a person's choice of
-        # account) first: nothing is decided on a journal without them.
-        try:
-            with _txn():
-                pass
-        except _Busy:
-            return []
     try:
         for title in list(_switches()):
             try:
@@ -1470,7 +1512,7 @@ def _advance(srv, title: str, now: float) -> None:
     if _held(title):
         return  # a move holds it: nothing until the hold ends
     if stage in ("decided", "relaunched", "typing") and rec.get("person_chose"):
-        _person_took_over(title, rec, now)
+        _person_took_over(title, rec, now, inst)
         return
     if stage == "decided":
         # Cut short (a restart, a relaunch that failed): the agent already
@@ -1494,17 +1536,39 @@ def _advance(srv, title: str, now: float) -> None:
         _watch_refusal(srv, inst, title, rec, now)
 
 
-def _person_took_over(title: str, rec: dict, now: float) -> None:
+def _person_took_over(title: str, rec: dict, now: float, inst=None) -> None:
     """A person drives the session now (they typed into the new conversation
     before the line went in, or chose its account themselves): the switch
-    types nothing under them. A summary is never dropped: it is parked
-    first in the prompt queue (:func:`_park_line`), so the new conversation
-    still gets it once, after the person's turn. A resumed conversation has
-    nothing to add: the switch just ends."""
+    types nothing under them. A summary is never dropped while the session
+    is still on the account the switch went to: it is parked first in the
+    prompt queue (:func:`_park_line`), so the new conversation still gets
+    it once, after the person's turn. A resumed conversation has nothing to
+    add: the switch just ends."""
     if rec.get("how") == "summary" and rec.get("summary"):
-        _park_line(title, rec, now, for_person=True)
+        _park_line(title, rec, now, for_person=True, inst=inst)
         return
     _done(title, rec, now, typed=False)
+
+
+def _left_target(inst, title: str, rec: dict) -> bool:
+    """A switch by summary whose session is no longer on the account it went
+    to (a person chose another, most often the one it came from). Its line
+    ("Continued on <to>… it starts fresh with a summary") would be untrue
+    there, and the summary is not needed: the profile route gave that
+    account back its own conversation (``thread_markers.switch_profile``
+    restores the thread the account last had in this window). The switch
+    ends without the line. Logged."""
+    if rec.get("how") != "summary" or inst is None:
+        return False
+    if _on_account(inst, title, str(rec.get("to") or "")):
+        return False
+    _info(
+        "limit-switch: %s is no longer on %s: the line that continues it there "
+        "is not sent (its account has its own conversation back)",
+        title,
+        rec.get("to_label") or rec.get("to"),
+    )
+    return True
 
 
 def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
@@ -1527,12 +1591,15 @@ def _type_continue(srv, inst, title: str, rec: dict, now: float) -> None:
         # drive it now. (A "working" reading alone proves nothing: a
         # resuming CLI can read busy while it loads.) A summary still goes
         # in, once, after their turn (parked first in the queue).
-        _person_took_over(title, rec, now)
+        _person_took_over(title, rec, now, inst)
+        return
+    if _left_target(inst, title, rec):
+        _done(title, rec, now, typed=False, extra={"parked": False})
         return
     if _paused_for_memory(title, rec, now):
         return  # the line is a turn MindFlock starts by itself: it waits
     if now - since - float(rec.get("paused_s") or 0.0) >= TYPE_GIVE_UP_S:
-        _park_line(title, rec, now)
+        _park_line(title, rec, now, inst=inst)
         return
     if now < float(rec.get("retry_at") or 0.0):
         return  # typing it again after a failed turn: give the fault a moment
@@ -1584,7 +1651,9 @@ def _limit_since(inst, title: str, since: float) -> bool:
         return False
 
 
-def _park_line(title: str, rec: dict, now: float, for_person: bool = False) -> None:
+def _park_line(
+    title: str, rec: dict, now: float, for_person: bool = False, inst=None
+) -> None:
     """The continue line is not typed by the switch (not within
     :data:`TYPE_GIVE_UP_S`, not counting a pause; or a person took the
     session over before it went in): it is never dropped. It goes FIRST in
@@ -1600,6 +1669,9 @@ def _park_line(title: str, rec: dict, now: float, for_person: bool = False) -> N
     from backend.web.core import prompt_queue as _pq
 
     if not _may_act(title, rec, for_person=for_person):
+        return
+    if _left_target(inst, title, rec):
+        _done(title, rec, now, typed=False, extra={"parked": False})
         return
     try:
         _pq.enqueue(title, continue_text(rec), index=0, carries=True)
@@ -1897,6 +1969,12 @@ def _answered_batches(srv, now: float, started: List[str]) -> None:
                 continue
             if st.get("answer") != "yes":
                 continue
+            if not _on_account(inst, title, str(b.get("from") or "")):
+                # Not on the account the question was about any more (a
+                # person chose another, or it was changed some other way):
+                # the Yes no longer holds. A limit there is a new question.
+                leave.append((bid, title))
+                continue
             if srv._session_limited_until(title) <= now and act is None:
                 continue  # just restarted: the hold is not read yet
             if not _local_and_free(srv, inst, title):
@@ -2025,8 +2103,10 @@ def answer(
     """The person's answer for the sessions of ``titles`` in batch
     ``batch_id`` (all its open ones when None). ``op`` is ``yes`` or ``no``.
     Returns ``{"ok", "titles"}``; raises KeyError for a batch with nothing
-    open, ValueError for another op. Written under the journal's lock (a
-    held lock: by the next pass, which writes it before it acts)."""
+    open, ValueError for another op, :class:`TryAgain` when the answer could
+    not be written to the journal (its lock busy for :data:`LOCK_WAIT_S`, or
+    the disk refused): then nothing is recorded and the card stays. Runs
+    off the event loop (the route's thread)."""
     if op not in ("yes", "no"):
         raise ValueError("the answer is yes or no")
     now = time.time() if now is None else float(now)
@@ -2048,7 +2128,10 @@ def answer(
             if isinstance(st, dict) and not st.get("answer"):
                 st.update(answer=op, at=now)
 
-    _note(record, wait=None)
+    if not _note(record, wait=None, defer=False):
+        raise TryAgain(
+            "MindFlock couldn't save that answer just now. Try again in a moment."
+        )
     for t in pick:
         if op == "no":
             _set_wait(t, wait_sentence(from_label, reset_at, now))

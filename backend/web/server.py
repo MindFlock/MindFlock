@@ -11915,9 +11915,24 @@ async def set_instance_profile(title: str, payload: dict) -> JSONResponse:
 
     # Chosen by anything but the limit switch itself: a person's pin from now
     # on, even when it names the account the pool picked (core.limit_switch).
+    # Written before anything changes, or nothing changes: an unrecorded
+    # choice could be switched away without asking.
     from backend.web.core import limit_switch as _limit_switch
 
-    _limit_switch.note_person_pin(title)
+    if not await asyncio.to_thread(
+        _limit_switch.note_person_pin,
+        title,
+        None,
+        _limit_switch.PERSON_PIN_WAIT_S,
+    ):
+        return JSONResponse(
+            {
+                "error": "MindFlock couldn't record this choice just now. "
+                "Try again in a moment.",
+                "code": "busy",
+            },
+            status_code=503,
+        )
     inst.ProfileId = profile_id
     inst.ProfileModel = profile_model
     await asyncio.to_thread(ENGINE.save)

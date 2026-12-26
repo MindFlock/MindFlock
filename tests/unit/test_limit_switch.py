@@ -1981,3 +1981,177 @@ def test_a_session_closed_with_a_summary_untyped_says_so(srv, monkeypatch):
     ls.tick(srv, NOW + 30)
     assert ls.last_switch("a") is None
     assert any("a left this device" in s and "dropped" in s for s in said)
+
+
+# --------------------------------------------------------------------------- #
+# Fourth read of #584
+# --------------------------------------------------------------------------- #
+def _yes_then_paused(srv):
+    """Personal → Work asked, answered Yes, held by a pause."""
+    _accounts(srv.tmp, "personal", "work", "spare")
+    ap.set_pool("claude", {"reserve_id": "", "on_limit": "ask"})
+    inst = srv.add("a", driven=False)
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    [bid] = list(ls._batches())
+    assert ls._batches()[bid]["to"] == "work"
+    ls.answer(bid, "yes", now=NOW + 1)
+    ls.tick(srv, NOW + 2, paused=True)
+    assert srv.calls == []
+    return inst, bid
+
+
+def test_a_yes_is_not_carried_out_after_the_person_picks_another_account(
+    srv, monkeypatch
+):
+    """Probed by the reader (item 2): the person says Yes, a pause holds it,
+    then they choose Spare themselves (at its limit too). The old Yes must
+    not move the session to Work."""
+    inst, bid = _yes_then_paused(srv)
+    server = _real_route(monkeypatch, inst)
+    r = asyncio.run(server.set_instance_profile("a", {"profile_id": "spare"}))
+    assert r.status_code == 200
+    srv.launched[tmux.to_mindflock_tmux_name("a")] = "spare"
+    assert bid not in ls._batches()  # the answered entry left with the choice
+    srv.at_limit("a")
+    ls.tick(srv, NOW + 60)
+    assert srv.calls == [] and inst.ProfileId == "spare"
+
+
+def test_a_yes_is_dropped_when_the_session_left_the_account_it_was_for(srv):
+    """The same, with the account changed some other way (no note from the
+    route): the Yes was for Personal, the session is on Spare."""
+    inst, bid = _yes_then_paused(srv)
+    inst.ProfileId = "spare"
+    srv.launched[tmux.to_mindflock_tmux_name("a")] = "spare"
+    srv.at_limit("a")
+    ls.tick(srv, NOW + 60)
+    assert srv.calls == []
+    assert "a" not in (ls._batches().get(bid) or {}).get("titles", {})
+
+
+def test_back_on_its_old_account_a_summary_switch_says_nothing(srv, monkeypatch):
+    """Item 4: a switch by summary went to Work; the person goes back to
+    Personal before the line is typed. No "Continued on Work…" line is
+    typed or queued there, and the session has its own conversation back
+    (the real profile route restores Personal's thread)."""
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(
+        ph, "carry_transcript", lambda *a: {"ok": False, "reason": "no folder"}
+    )
+    inst = srv.add("a")
+    name = tmux.to_mindflock_tmux_name("a")
+    tm.record(name, "1111aaaa-a", "personal")  # Personal's conversation
+    server = _real_route(monkeypatch, inst)
+
+    async def route(title, body):  # the real route, then the launch record
+        resp = await server.set_instance_profile(title, body)
+        srv.calls.append((title, dict(body)))
+        srv.launched[name] = ap.effective_profile_id(inst.ProfileId)
+        return resp
+
+    monkeypatch.setattr(srv, "set_instance_profile", route)
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    rec = ls.last_switch("a")
+    assert rec["how"] == "summary" and rec["stage"] == "relaunched"
+    assert tm.read(name) == ""  # Work starts a new conversation
+    tm.record(name, "2222bbbb-a", "work")
+    # The person picks Personal on the chip.
+    r = asyncio.run(route("a", {"profile_id": "personal"}))
+    assert r.status_code == 200
+    assert tm.read(name) == "1111aaaa-a"  # its own conversation is back
+    srv.act("a", "idle")
+    ls.tick(srv, NOW + 60)
+    ls.tick(srv, NOW + 90 + ls.TYPE_GIVE_UP_S)
+    rec = ls.last_switch("a")
+    assert rec["stage"] == "done" and rec["typed"] is False
+    assert not rec.get("parked")
+    assert _typed_to(srv, "a") == []
+    texts = [i["text"] for i in pq.get_state("a")["items"]]
+    assert not any("SUMMARY OF a" in t or "Continued on" in t for t in texts)
+
+
+def test_a_summary_switch_left_without_a_note_says_nothing(srv, monkeypatch):
+    """The same check on the line itself, when the account changed with no
+    note from the route (a person's typing turn, or a restart lost it)."""
+    _accounts(srv.tmp, "personal", "work")
+    monkeypatch.setattr(
+        ph, "carry_transcript", lambda *a: {"ok": False, "reason": "no folder"}
+    )
+    inst = srv.add("a")
+    srv.at_limit("a")
+    ls.tick(srv, NOW)
+    inst.ProfileId = "personal"
+    srv.launched[tmux.to_mindflock_tmux_name("a")] = "personal"
+    srv.act("a", "idle")
+    ls.tick(srv, NOW + 60)
+    ls.tick(srv, NOW + 90 + ls.TYPE_GIVE_UP_S)
+    assert ls.last_switch("a")["stage"] == "done"
+    assert _typed_to(srv, "a") == []
+    assert not any("SUMMARY OF a" in i["text"] for i in pq.get_state("a")["items"])
+
+
+def test_notes_waiting_in_memory_are_written_by_a_server_without_the_lease(
+    srv, monkeypatch
+):
+    """Item 5, probed by the reader: a server that does not switch still
+    writes the notes it holds in memory, on its next pass."""
+    monkeypatch.setattr(ls, "LOCK_WAIT_S", 0.05)
+    _accounts(srv.tmp, "personal", "work")
+    with _locked_elsewhere():
+        srv.add("a")  # the pool's pick: noted from the event loop, deferred
+    assert ls._PENDING
+    monkeypatch.setattr(ls, "_hold_lease", lambda: False)
+    ls.tick(srv, NOW)
+    assert ls._PENDING == []
+    assert json.loads(ls._store_path().read_text())["pins"] == {"a": "personal"}
+
+
+def test_an_answer_that_could_not_be_saved_says_try_again(srv, monkeypatch):
+    """Item 5: no "ok" for an answer kept only in memory. The route says to
+    try again (503), nothing is recorded, and the card stays."""
+    monkeypatch.setattr(ls, "LOCK_WAIT_S", 0.05)
+    card = _ask(srv)
+    from backend.web.routes import limit_switch as route
+
+    app = FastAPI()
+    app.include_router(route.router)
+    client = TestClient(app)
+    yes = card["_acts"]["yes"][0]
+    with _locked_elsewhere():
+        r = client.post(yes["path"], json=yes["json"])
+    assert r.status_code == 503 and r.json()["code"] == "busy"
+    assert "try again" in r.json()["error"].lower()
+    assert ls._PENDING == []
+    _restart()
+    [still] = ls.cards(NOW)
+    assert still["subject"] == card["subject"]
+    assert client.post(yes["path"], json=yes["json"]).status_code == 200
+
+
+def test_a_persons_choice_that_could_not_be_saved_changes_nothing(srv, monkeypatch):
+    """Item 5: the route writes a person's choice before it changes the
+    account, or changes nothing and says to try again. Probed by the
+    reader: the choice kept only in memory, a restart, and the session was
+    switched off the person's account without asking."""
+    monkeypatch.setattr(ls, "PERSON_PIN_WAIT_S", 0.05)
+    _accounts(srv.tmp, "personal", "work")
+    inst = srv.add("a", driven=False)  # the pool picked Personal
+    server = _real_route(monkeypatch, inst)
+    asyncio.run(server.set_instance_profile("a", {"profile_id": "work"}))
+    with _locked_elsewhere():
+        r = asyncio.run(server.set_instance_profile("a", {"profile_id": "personal"}))
+    assert r.status_code == 503 and json.loads(r.body)["code"] == "busy"
+    assert inst.ProfileId == "work"  # unchanged
+    assert ls._PENDING == []
+    _restart()
+    srv.launched[tmux.to_mindflock_tmux_name("a")] = "work"
+    srv.at_limit("a")
+    assert ls.tick(srv, NOW) == [] and srv.calls == []  # asked, not switched
+    # Saved this time: still the person's after a restart.
+    srv.act("a", "idle")
+    r = asyncio.run(server.set_instance_profile("a", {"profile_id": "personal"}))
+    assert r.status_code == 200 and inst.ProfileId == "personal"
+    _restart()
+    assert ls._pinned_by_person(inst, "a")
