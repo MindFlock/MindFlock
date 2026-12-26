@@ -192,6 +192,11 @@ async (t) => {
     if (performance.now() - t0 > 10000) return 0;
     await new Promise((r) => requestAnimationFrame(r));
   }
+  // The sign lasts until the guard is over: noted as it comes, so a slow
+  // machine cannot look too late.
+  new MutationObserver(() => {
+    if (document.querySelector(sel + "[data-not-yet]")) window.__marked = true;
+  }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-not-yet"] });
   document.querySelector(sel).focus();
   return (window.__shownAt = performance.now());
 }
@@ -219,7 +224,7 @@ def test_a_key_in_a_cards_first_half_second_shows_it_was_not_taken(fleet, surfac
     assert shown, "the card never came up"
     page.keyboard.press("y")
     card = page.locator("#decisions-view article.dc-card[data-size=full]").first
-    marked = card.evaluate("e => e.hasAttribute('data-not-yet')")
+    marked = page.evaluate("() => window.__marked === true")
     early = page.evaluate("() => window.__keyAt - window.__shownAt")
     assert early < 450, "the key came %d ms after the card: past the guard" % early
     assert marked, "a key inside the guard left no sign on the card"
