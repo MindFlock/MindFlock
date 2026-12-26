@@ -27,6 +27,13 @@ export type FlightState = "grounded" | "ready" | "running" | "waiting_you" | "pa
 /** Round 19: how a chain built on a session takes off — on ▶ Run or the
  * session's next prompt, only on ▶ Run, or at once (never stored as ready). */
 export type FlightStartOn = "prompt" | "run" | "now";
+/** A start body's `start_on` for a route a person picked for a session (the
+ * Canvas, a tile's switch popover, the selection bar; SPEC §7.2): the server
+ * starts it at once, or builds it ready for ▶ Run while Settings ›
+ * Experimental "Picked routes wait for Run" is on (backend flights.PICKED).
+ * Never stored: a flight's own `start_on` is one of FlightStartOn. */
+export type FlightStartAs = FlightStartOn | "picked";
+export const PICKED_STARTS_ON: FlightStartAs = "picked";
 export type StepState = "pending" | "running" | "waiting_you" | "done" | "skipped" | "failed";
 export type OnFail = "halt" | "agent" | "skip" | "you";
 export type TriggerKind = "manual" | "ticket" | "pr" | "issue" | "schedule" | "main_push" | "main_red" | "hook";

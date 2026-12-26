@@ -42,7 +42,7 @@ import { selectSession } from "./sessionActions";
 import { toast } from "./toast";
 import { windowName } from "./windowName";
 import { ROUTE_LABEL, laneOfRoute } from "./autopilot";
-import type { Flight, FlightPlan, FlightStartOn, FlightStep, IntakeDefault, IntakeSourceRef, StepKindDef } from "./flights";
+import type { Flight, FlightPlan, FlightStartAs, FlightStartOn, FlightStep, IntakeDefault, IntakeSourceRef, StepKindDef } from "./flights";
 
 const enc = encodeURIComponent;
 export const flightPath = (id: string, rest = "") => "/api/flights/" + enc(id) + rest;
@@ -233,8 +233,9 @@ export async function openWhenReady(title: string, tries = 8, waitMs = 750): Pro
 
 export interface StartBody {
   plan_id: string;
-  /** Round 19: "prompt" / "run" = built, waiting (ready); absent = take off now. */
-  start_on?: FlightStartOn;
+  /** Round 19: "prompt" / "run" = built, waiting (ready); absent = take off
+   * now; "picked" = the server's call for a route a person picked. */
+  start_on?: FlightStartAs;
   title?: string;
   subject?: { kind: string; source: string; id: string };
   repo_path?: string;
@@ -274,7 +275,7 @@ export async function takeOff(body: StartBody): Promise<Flight | null> {
 }
 
 /** Fly a saved flyway on an existing session (a line on the Sky). */
-export function startFlightOn(title: string, planId: string, startOn?: FlightStartOn): Promise<Flight | null> {
+export function startFlightOn(title: string, planId: string, startOn?: FlightStartAs): Promise<Flight | null> {
   return takeOff({ plan_id: planId, title, ...(startOn ? { start_on: startOn } : {}) });
 }
 
@@ -288,7 +289,7 @@ export function startedText(flight: Pick<Flight, "plan_name" | "cursor" | "steps
 /** A start's body that starts at `startAt` (a stop id or "resume"): it flies
  * now — a route built to wait for ▶ Run always starts at its first stop, so
  * `start_on` goes. "" = the body as it is (the normal start). */
-export function startBodyAt<B extends { start_on?: FlightStartOn; start_at?: string }>(body: B, startAt: string): B {
+export function startBodyAt<B extends { start_on?: FlightStartAs; start_at?: string }>(body: B, startAt: string): B {
   if (!startAt) return body;
   const out: B = { ...body, start_at: startAt };
   delete out.start_on;
@@ -297,7 +298,7 @@ export function startBodyAt<B extends { start_on?: FlightStartOn; start_at?: str
 
 /** Fly a saved route on an existing session, starting at stop `startAt`
  * ("" = the normal start, built to wait for ▶ Run when `startOn` says so). */
-export function startFlightAt(title: string, planId: string, startAt: string, startOn?: FlightStartOn): Promise<Flight | null> {
+export function startFlightAt(title: string, planId: string, startAt: string, startOn?: FlightStartAs): Promise<Flight | null> {
   return takeOff(startBodyAt({ plan_id: planId, title, ...(startOn ? { start_on: startOn } : {}) } as StartBody, startAt));
 }
 

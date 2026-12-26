@@ -92,9 +92,11 @@ export function onItNow(line: RouteLine | null): string {
   return "on it now · stop " + at + " of " + n;
 }
 
-/** The toast after a switch. */
-export function switchedText(title: string, to: string, from: string): string {
+/** The toast after a switch. `waits`: the new route was built ready for ▶
+ * Run ("Picked routes wait for Run" is on), so it has not started. */
+export function switchedText(title: string, to: string, from: string, waits = false): string {
   if (to === JUST_THE_AGENT_LABEL) return from ? "Took " + title + " off " + from : title + " is on Just the agent";
+  if (waits) return title + " is on " + to + ": it waits for you to press Run";
   return title + " started " + to;
 }
 
@@ -126,7 +128,7 @@ export async function switchRoute(title: string, planId: string, opts: { startAt
   const d = await postSwitch({ title, plan_id: planId, ...(opts.startAt ? { start_at: opts.startAt } : {}) });
   if (!d) return null;
   const undo = d.undo;
-  toast(switchedText(title, opts.to, opts.from), {
+  toast(switchedText(title, opts.to, opts.from, d.flight?.state === "ready"), {
     duration: UNDO_MS,
     action: undo
       ? {

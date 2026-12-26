@@ -1101,6 +1101,8 @@ async def flights_switch(payload: Optional[dict] = None) -> JSONResponse:
     agent's work so far is that stop), or at ``start_at`` (Start at…).
     ``plan_id`` may be one of the four lane routes (the session's lane is
     armed, no flight) or ``"none"``, Just the agent (nothing starts). A
+    saved route starts at once, or waits ``ready`` for Run while Settings ›
+    Experimental "Picked routes wait for Run" is on (``flights.PICKED``). A
     switch away from a lane disarms it. When the new route refuses to
     start, the old one is flown again where it was and the refusal is the
     answer.
@@ -1273,6 +1275,9 @@ async def flights_switch(payload: Optional[dict] = None) -> JSONResponse:
                 "start_at": start_at,
                 "absorb_fasttrack": False,
                 "by": "user",
+                # A person picked it: at once, or ready for Run while
+                # "Picked routes wait for Run" is on (flights.PICKED).
+                "start_on": _flights.PICKED,
             }
         )
     except _flights.PlanError as err:
