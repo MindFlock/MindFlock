@@ -82,10 +82,11 @@ describe("density (finding 6 and the can't-use-yet list)", () => {
     expect(DIALOG).toContain("foldMissing");
   });
 
-  it("More options holds Name, Fast-track and Save as template; the rest is under Advanced", () => {
+  it("the fold holds Name and Save as template; the Route row sits above it (SPEC §7.3); the rest is under Advanced", () => {
     const more = DIALOG.slice(DIALOG.indexOf('id="new-advanced"'), DIALOG.indexOf('id="new-deep"'));
     expect(more).toContain('id="new-title"');
-    expect(more).toContain('id="new-ft-row"');
+    expect(more).not.toContain('id="new-ft-row"');
+    expect(DIALOG.indexOf('id="new-ft-row"')).toBeLessThan(DIALOG.indexOf('id="new-advanced"'));
     expect(more).toContain("<SaveTemplateRow");
     const deep = DIALOG.slice(DIALOG.indexOf('id="new-deep"'));
     for (const id of ['id="new-lane-form-ask"', 'id="new-split-row"', "<GitOptions", "<PlanFirstRow", "<LaunchFold"])

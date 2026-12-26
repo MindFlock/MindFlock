@@ -25,8 +25,10 @@ describe("the New form's order", () => {
     expect(more).toContain('id="new-templates-hint"');
     expect(page2.slice(0, at('id="new-advanced"'))).not.toContain("<ModelRow");
   });
-  it("More options' summary names the model, and a picked one", () => {
-    expect(DIALOG).toContain('"model, name, route, templates"');
+  it("the fold is named for what it holds (never a second More options), its summary only what is not the default", () => {
+    expect(DIALOG).toContain('export const FOLD_WORDS = "Name, model, templates and more";');
+    expect(DIALOG).toContain("const moreSummary = moreBits.join(\" · \");");
+    expect(DIALOG).not.toContain('"model, name, route, templates"');
     expect(DIALOG).toContain('if (profileModel) moreBits.unshift("model " + profileModel);');
   });
   it("Runs on stays above the form", () => {

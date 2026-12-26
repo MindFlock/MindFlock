@@ -163,7 +163,8 @@ def test_new_session(mf_server, page, open_app):
     expect(folder).to_be_visible(timeout=10_000)
     folder.fill(str(mf_server.repo))
     # The name is optional (a blank one is named from the task), so it sits
-    # under More options: open it the way a user would to pick one.
+    # in the form's fold ("Name, model, templates and more"): open it the way
+    # a user would to pick one.
     advanced = dialog.locator("details#new-advanced")
     if advanced.get_attribute("open") is None:
         advanced.locator("summary").first.click()

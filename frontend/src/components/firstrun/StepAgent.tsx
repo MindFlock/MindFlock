@@ -530,9 +530,17 @@ export function StepAgentBody({
           {tile && needsSignIn(tile) ? <SignInPanel key={tile.name} tile={tile} busy={!!installing} /> : null}
         </>
       )}
-      <p className="fr-agent-consent">{CONSENT_LINE}</p>
+      {consentShown(tile) ? <p className="fr-agent-consent">{CONSENT_LINE}</p> : null}
     </div>
   );
+}
+
+/** The install sentence shows only while the picked agent is one MindFlock
+ * would install (not installed, installing, or its install failed): under
+ * an agent that is installed and signed in it read as a step still to come
+ * (first-time judge, finding 9). */
+export function consentShown(tile: AgentTile | undefined): boolean {
+  return !!tile && !isInstalled(tile);
 }
 
 /** A tile asks for a sign-in: installed without a login, or on its way. */

@@ -252,16 +252,17 @@ describe("the step on screen", () => {
     expect(text(renderStep(undefined))).toContain("Looking for coding agents…");
   });
 
-  it("the consent line is the body's last line, right above Continue", () => {
-    for (const s of [noAgent(), signedOut(), signedIn()]) {
-      const t = text(renderStep(s));
-      expect(t.endsWith(CONSENT_LINE)).toBe(true);
-    }
+  it("the consent line is the body's last line, right above Continue, only while the pick is to be installed", () => {
+    const t = text(renderStep(noAgent()));
+    expect(t.endsWith(CONSENT_LINE)).toBe(true);
+    // Under an agent already installed (signed in or not) it reads as a step
+    // still to come (first-time judge, finding 9): not shown.
+    for (const s of [signedOut(), signedIn()]) expect(text(renderStep(s))).not.toContain(CONSENT_LINE);
     expect(CONSENT_LINE).toBe("It installs into your home folder and may ask for your password once.");
     queryClient.clear();
     queryClient.setQueryData(SETUP_KEY, noAgent());
     const card = text(renderToStaticMarkup(createElement(FirstRun, { initialStep: 1, onStep: noop, onClose: noop, inline: true })));
-    expect(card).toContain(CONSENT_LINE + " Skip setup Join your flock… Continue Enter");
+    expect(card).toContain(CONSENT_LINE + " Skip setup Already use MindFlock on another computer? Join your flock… Continue Enter");
   });
 
   it("has no theme, bird or mode choice, and step 1 asks one thing", () => {

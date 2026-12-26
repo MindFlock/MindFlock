@@ -342,11 +342,12 @@ describe("the card", () => {
     expect(out).toContain("Commits and pushes it to origin");
   });
 
-  it("shows a command's how in mono, who checked, and a claim with none as claim only", () => {
+  it("shows a command's how in mono, who checked, and a claim with no proof said plainly", () => {
     const out = html(card());
     expect(out).toContain('<code class="rv-how">npm test -- export</code>');
     expect(out).toContain('<span class="rv-who">agent</span>');
-    expect(out).toContain("no proof — claim only");
+    expect(out).toContain("Not checked: only the agent says so");
+    expect(out).not.toContain("claim only");
     expect(out).toContain(">Have an agent check<");
   });
 

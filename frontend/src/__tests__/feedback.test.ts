@@ -60,11 +60,14 @@ describe("? Help", () => {
   it("the top bar has no Feedback button any more", () => {
     expect(TOPBAR).not.toContain("tb-feedback");
     expect(TOPBAR).not.toContain("openFeedback");
-    // The logo opens What's new, its tooltip "What's new in 1.0" (SPEC §5.1).
-    expect(TOPBAR).toMatch(/<Tooltip label="What's new in 1\.0">\s*<button type="button" id="brand-logo-btn" className="tb-brand" onClick=\{openWhatsNew\}>/);
+    // The logo opens What's new, its tooltip "What's new in 0.24": the
+    // running version's words, as Help says them, never written by hand.
+    expect(TOPBAR).toMatch(/<Tooltip label=\{whatsNewTip\}>\s*<button type="button" id="brand-logo-btn" className="tb-brand" onClick=\{openWhatsNew\}>/);
+    expect(TOPBAR).toContain("const whatsNewTip = whatsNewLabel(engineVersion(useDoctor().data?.version));");
+    expect(TOPBAR).not.toContain("What's new in 1.0\"");
   });
   it("is the upper bar's ?, and the sidebar foot has none", () => {
-    expect(TOPBAR).toContain('import { HelpMenu } from "./help/HelpMenu";');
+    expect(TOPBAR).toContain('import { HelpMenu, whatsNewLabel } from "./help/HelpMenu";');
     expect(TOPBAR).toContain("{showHelp && <HelpMenu />}");
     expect(FOOTER).not.toContain("HelpMenu");
     expect(FOOTER).not.toContain('id="help-btn"');

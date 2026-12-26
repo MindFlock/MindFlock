@@ -105,9 +105,10 @@ class TestNewDialog:
         code = _code(_new())
         i = code.index("<RunOptions")
         assert "{batch && (" in code[i - 400 : i]
-        # Fast-track and Auto-split sit under the form's More options.
-        assert code.index('id="new-advanced"') < code.index('id="new-ft-row"')
-        assert code.index('id="new-ft-row"') < code.index('id="new-split-row"')
+        # The Route row sits on the form above its fold (SPEC §7.3: never
+        # under More options); Auto-split stays in the fold.
+        assert code.index('id="new-ft-row"') < code.index('id="new-advanced"')
+        assert code.index('id="new-advanced"') < code.index('id="new-split-row"')
         # Review details first is back for every single-session prompt.
         assert "const runMode = (page === 1 && draft.listMode) || splitOn;" in code
 
