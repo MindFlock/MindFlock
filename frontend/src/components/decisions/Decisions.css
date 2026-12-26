@@ -362,25 +362,18 @@
   color: var(--muted);
   user-select: none;
 }
-/* A light shell tint: the program, its flags, strings, operators. */
+/* The command's pieces in one ink, told apart by weight and tone, never by
+   colour: the program semibold, flags and operators muted, the rest the
+   terminal's text. Green, amber and red mean a state and the accent has its
+   four places (SPEC §4.3; T-120), so none of them tints code. */
 .dc-command .sh-cmd {
-  color: var(--accent);
   font-weight: var(--fw-semibold);
 }
-.dc-command .sh-flag {
-  color: var(--tone-waiting);
-}
-.dc-command .sh-str {
-  color: var(--tone-working-text);
-}
-.dc-command .sh-op {
-  color: var(--tone-attention-text);
+.dc-command :is(.sh-flag, .sh-op) {
+  color: var(--muted);
 }
 .dc-command .sh-var {
-  color: color-mix(in srgb, var(--accent) 55%, var(--red));
-}
-.dc-command .sh-path {
-  color: var(--text);
+  font-style: italic;
 }
 
 .dc-question {

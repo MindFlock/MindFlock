@@ -1244,7 +1244,7 @@ export function waitingWords(since: number, nowMs = Date.now()): string {
 
 export type ShellTok = { t: string; k: "cmd" | "flag" | "str" | "op" | "var" | "path" | "text" | "space" };
 
-/** A command split into tinted pieces: the program, its flags, strings,
+/** A command split into its pieces: the program, its flags, strings,
  * operators and variables. Presentation only — it never changes the text
  * (the pieces join back to the command exactly). Pure. */
 export function shellTokens(cmd: string): ShellTok[] {
