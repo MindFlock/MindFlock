@@ -358,3 +358,79 @@ def test_an_answer_only_phone_cannot_change_how_far():
     assert phone_gate.answer_only_allowed(
         "http", "POST", "/api/decisions/review-abc/yes"
     )
+
+
+# --------------------------------------------------------------------------- #
+# No remote: the reach stops at commit, and the card says why
+# --------------------------------------------------------------------------- #
+def _git(*a):
+    import subprocess
+
+    subprocess.run(["git", *a], check=True, capture_output=True)
+
+
+def test_a_project_with_no_remote_stops_at_commit_and_says_why(tmp_path):
+    repo = tmp_path / "acme-api"
+    _git("init", "-q", "-b", "main", str(repo))
+    C._REMOTE_CACHE.clear()
+    assert C.has_remote(str(repo)) is False
+    C.set_rule(str(repo), "pr")
+    snap = C.snapshot([{"title": "api-auth", "repo": str(repo)}])
+    got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
+    assert got["far"] == "commit"
+    assert got["wanted"] == "pr"
+    assert got["rule"] == "acme-api has no remote, so it stops at commit"
+    # Its button says commit, and only commit: nothing outward, Y presses it.
+    assert C.label(got["far"], "Looks good", False) == "Looks good: commit"
+    # A chip on the card is stopped the same way.
+    C.set_card("k", "merge")
+    snap = C.snapshot([{"title": "api-auth", "repo": str(repo)}])
+    assert (
+        C.reach(snap, title="api-auth", key="k", session_depth="", live=True)["far"]
+        == "commit"
+    )
+
+
+def test_a_local_bare_repository_counts_as_a_remote(tmp_path):
+    repo, bare = tmp_path / "acme-web", tmp_path / "acme-web.git"
+    _git("init", "-q", "--bare", str(bare))
+    _git("init", "-q", "-b", "main", str(repo))
+    _git("-C", str(repo), "remote", "add", "origin", str(bare))
+    C._REMOTE_CACHE.clear()
+    assert C.has_remote(str(repo)) is True
+    C.set_rule(str(repo), "pr")
+    snap = C.snapshot([{"title": "release-notes", "repo": str(repo)}])
+    got = C.reach(snap, title="release-notes", key="k2", session_depth="", live=True)
+    assert got["far"] == "pr" and "wanted" not in got
+
+
+def test_git_that_cannot_say_never_stops_the_reach(tmp_path):
+    C._REMOTE_CACHE.clear()
+    assert C.has_remote(str(tmp_path / "not-a-repo")) is None
+    snap = {
+        "seed": "new",
+        "rules": {},
+        "cards": {},
+        "projects": {"t": "p"},
+        "remotes": {"t": None},
+    }
+    assert C.reach(snap, title="t", key="k", session_depth="", live=True)["far"] == "pr"
+
+
+def test_a_session_s_project_is_keyed_as_settings_keys_it(tmp_path):
+    """The live row's ``repo`` is the name; ``path`` is the folder Settings ›
+    Projects (repo_bases: the session's Path) keys the project by. A rule set
+    on the project's page is the one its cards read."""
+    import os
+
+    repo = tmp_path / "acme-api"
+    _git("init", "-q", "-b", "main", str(repo))
+    C._PROJECT_CACHE.clear()
+    snap = C.snapshot([{"title": "api-auth", "repo": "acme-api", "path": str(repo)}])
+    assert snap["projects"]["api-auth"] == os.path.realpath(str(repo))
+    C.set_rule(os.path.realpath(str(repo)), "commit")
+    snap = C.snapshot([{"title": "api-auth", "repo": "acme-api", "path": str(repo)}])
+    got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
+    assert (got["far"], got["rule"]) == ("commit", "acme-api's rule")
+    # A bare name is never read as a folder of the server's own.
+    assert C.snapshot([{"title": "x", "repo": "acme-api"}])["projects"] == {}

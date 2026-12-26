@@ -46,6 +46,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -167,6 +168,39 @@ def project_key(path: str) -> str:
         _PROJECT_CACHE.clear()
     _PROJECT_CACHE[path] = (now + _PROJECT_TTL, key)
     return key
+
+
+_REMOTE_CACHE: Dict[str, tuple] = {}
+
+
+def has_remote(path: str) -> Optional[bool]:
+    """Whether the repo at ``path`` has a remote to push to (``git remote``
+    lists one); None when git can't say. Cached a minute per path."""
+    path = str(path or "").strip()
+    if not path:
+        return None
+    now = time.monotonic()
+    hit = _REMOTE_CACHE.get(path)
+    if hit and hit[0] > now:
+        return hit[1]
+    try:
+        cp = subprocess.run(
+            ["git", "-C", path, "remote"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        got: Optional[bool] = (
+            bool(cp.stdout.decode("utf-8", "replace").strip())
+            if cp.returncode == 0
+            else None
+        )
+    except (OSError, subprocess.SubprocessError):
+        got = None
+    if len(_REMOTE_CACHE) > 256:
+        _REMOTE_CACHE.clear()
+    _REMOTE_CACHE[path] = (now + _PROJECT_TTL, got)
+    return got
 
 
 def project_name(key: str) -> str:
@@ -358,14 +392,22 @@ def snapshot(rows=()) -> dict:
     except Exception:  # noqa: BLE001
         data = {"seed": "before", "rules": {}, "cards": {}}
     projects: Dict[str, str] = {}
+    remotes: Dict[str, Optional[bool]] = {}
     for r in rows or ():
         if not isinstance(r, dict):
             continue
         title = str(r.get("title") or "")
-        path = str(r.get("repo") or r.get("path") or "")
+        # The session's folder, as Settings › Projects keys it (repo_bases:
+        # the session's Path); the row's ``repo`` is only its name, except
+        # in an older row that put the folder there.
+        path = str(r.get("path") or "")
+        if not path:
+            repo = str(r.get("repo") or "")
+            path = repo if os.path.isabs(repo) else ""
         if title and path and not r.get("general"):
             try:
                 projects[title] = project_key(path)
+                remotes[title] = has_remote(path)
             except Exception:  # noqa: BLE001
                 continue
     return {
@@ -373,6 +415,7 @@ def snapshot(rows=()) -> dict:
         "rules": data.get("rules") or {},
         "cards": data.get("cards") or {},
         "projects": projects,
+        "remotes": remotes,
     }
 
 
@@ -392,7 +435,33 @@ def reach(
     ``snap``: :func:`snapshot` (None: an updating home with nothing set, the
     0.24 reading). ``key``: :func:`card_key`. ``session_depth``: the
     session's own Fast-track rung. ``rule`` is the words after the chip
-    ("acme-api's rule", "this card only")."""
+    ("acme-api's rule", "this card only").
+
+    A project with no remote (``snap["remotes"]``) stops at commit whatever
+    was picked, and the rule says so: the button never says "push" where
+    there is nowhere to push."""
+    got = _reach(snap, title=title, key=key, session_depth=session_depth, live=live)
+    snap = snap or {}
+    if got["far"] in OUTWARD and (snap.get("remotes") or {}).get(title) is False:
+        who = got.get("name") or "this project"
+        got = dict(
+            got,
+            far="commit",
+            wanted=got["far"],
+            rule="%s has no remote, so it stops at commit" % who,
+        )
+    return got
+
+
+def _reach(
+    snap: Optional[dict],
+    *,
+    title: str,
+    key: str,
+    session_depth: str,
+    live: bool,
+) -> dict:
+    """:func:`reach` before the no-remote stop."""
     snap = snap or {"seed": "before", "rules": {}, "cards": {}, "projects": {}}
     project = str((snap.get("projects") or {}).get(title) or "")
     name = project_name(project) if project else ""
