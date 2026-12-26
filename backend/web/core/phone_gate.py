@@ -7,7 +7,8 @@ else:
 * **An answer-only phone is deny-by-default.** It reaches only
   :data:`ANSWER_ONLY_ALLOWED`: the phone page and its own static files, the
   decision cards and their answer routes (the card's own and the
-  notification's), the widgets' summary, signing itself out, the event stream,
+  notification's), the widgets' summary, following a session as a Live
+  Activity, signing itself out, the event stream,
   a read-only watch of this computer's own sessions, and the reads the phone
   page draws from (each named with why). Everything else, any method, is
   403: the device forwarder, ``/extensions/…``, mounted apps, anything
@@ -148,12 +149,6 @@ ANSWER_ONLY_ALLOWED = (
     ),
     (
         "POST",
-        r"/api/mobile/follow",
-        "follow a session on the Lock Screen, or stop: this phone's own Live "
-        "Activity, and nothing in the session",
-    ),
-    (
-        "POST",
         r"/api/mobile/phones/[^/]+/revoke",
         "sign itself out (the route allows only its own id)",
     ),
@@ -161,6 +156,13 @@ ANSWER_ONLY_ALLOWED = (
         "POST",
         r"/api/mobile/push/(?:registered|none)",
         "its word about its own notifications (no text; its own pairing only)",
+    ),
+    (
+        "POST",
+        r"/api/mobile/follow",
+        "follow one of this computer's sessions on the Lock Screen: what the "
+        "sidebar row shows, sealed to this phone (core.phone_follow); a "
+        "watch, it changes nothing in the session",
     ),
     ("GET", r"/api/mobile/phones", "the Paired phones sheet (never a credential)"),
     ("GET", r"/api/instances", "the session list the page draws"),

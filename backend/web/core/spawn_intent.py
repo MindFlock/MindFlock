@@ -329,14 +329,13 @@ def _place_load() -> dict:
 
 
 def _place_save(data: dict) -> None:
-    import json as _json
+    """On the disk before it replaces the old one: a power cut must not
+    leave a half-written file, which :func:`_place_load` refuses."""
+    from backend.fsutil import atomic_write_json
 
     path = place_path()
     _os.makedirs(_os.path.dirname(path) or ".", exist_ok=True)
-    tmp = "%s.%d.tmp" % (path, _os.getpid())
-    with open(tmp, "w", encoding="utf-8") as f:
-        _json.dump(data, f)
-    _os.replace(tmp, path)
+    atomic_write_json(path, data, indent=None)
 
 
 def _place_prune(data: dict, now: float) -> None:

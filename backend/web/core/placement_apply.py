@@ -783,12 +783,13 @@ def _u_load() -> Dict[str, dict]:
 
 
 def _u_save(data: Dict[str, dict]) -> None:
+    """On the disk before it replaces the old one: a power cut must not
+    leave a half-written file, which :func:`_u_load` refuses."""
+    from backend.fsutil import atomic_write_json
+
     path = unsettled_path()
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = "%s.%d.tmp" % (path, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, default=str)
-    os.replace(tmp, path)
+    atomic_write_json(path, data, indent=None, default=str)
 
 
 def _unsettled_put(rec: Dict[str, Any]) -> None:

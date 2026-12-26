@@ -3908,9 +3908,8 @@ Three calls the iPhone app makes to the computer (T-153;
 cookie or Bearer, see [Paired phones](#paired-phones)): the owner's token
 (a browser, an agent's or the CLI's Bearer), a guest link, a call forwarded
 from another computer and a card's own in-process step all get **403**
-`{code: "not_a_phone"}`. An answer-only phone may make the first two; the
-follow call is not on its allow-list (`core/phone_gate.py`) yet, so such a
-phone gets the gate's **403**.
+`{code: "not_a_phone"}`. An answer-only phone may make all three
+(`core/phone_gate.py`): following only watches a session.
 
 | Method | Path | Behavior |
 |---|---|---|
@@ -6642,6 +6641,7 @@ record per phone: name, SHA-256 of the credential, created, last seen,
   | `POST /api/decisions/{id}/{op}` | answering a card with one of its own choices |
   | `POST /api/mobile/phones/{id}/revoke` | signing itself out (only its own id) |
   | `POST /api/mobile/push/registered`, `POST /api/mobile/push/none` | its word about its own notifications (no text) |
+  | `POST /api/mobile/follow` | following one of this computer's sessions as a Live Activity: a watch, it changes nothing |
   | `GET /api/mobile/phones` | Paired phones (which one is this phone) |
   | `GET /api/instances` | the session list |
   | `GET /api/instances/{title}/{conversation,history,output,dialog,keys,diff,voice,code-map/live}` | reading one session of this computer (never `device::title`) |

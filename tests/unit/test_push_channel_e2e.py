@@ -299,3 +299,32 @@ def test_a_followed_session_through_the_route(relay, sender, clock, monkeypatch)
         assert relay.computer_calls[-1].endswith("/v1/activity/send")
     finally:
         PF.set_follows(old)
+
+
+def test_an_answer_only_phone_may_follow(relay, sender, clock):
+    phone = Phone(relay, clock)
+    assert phone.register(DEVICE) == 200
+    settle(sender)
+    here = desk()
+    r = here.post(
+        "/api/mobile/phones/%s/typing" % phone.pid,
+        json={"can_type": False},
+        headers=BROWSER,
+    )
+    assert r.status_code == 200, r.text
+    follows = PF.Follows(
+        sender, rows=lambda: [_row("api", activity="working")], computer=lambda: "c"
+    )
+    old = PF.set_follows(follows)
+    try:
+        r = TestClient(app).post(
+            "/api/mobile/follow",
+            json={"session": "api", "on": True},
+            headers=phone._bearer(),
+        )
+        # Past the gate: the relay's own answer (no start address given).
+        assert r.status_code == 409 and r.json()["code"] == "no_start_address"
+        r = TestClient(app).get("/api/flights", headers=phone._bearer())
+        assert r.status_code == 403  # still answer-only elsewhere
+    finally:
+        PF.set_follows(old)
