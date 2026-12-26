@@ -188,7 +188,14 @@ run twice, once there and once here, on the same repository. So:
    that sent it (or that device itself) may ask or cancel, through the same
    gate as the create (a device credential, remote control on or a fleet
    member; never a guest link). A receiver that restarted while it was
-   creating it answers by whether that session exists there.
+   creating it, or whose create raised after it began, answers by whether
+   the session that create made exists there: the create notes the title
+   it registered the session under on the receipt (`made`,
+   core.spawn_intent.place_made). The name the request asked for is never
+   used for this: it may be an older session's ("started" would lose the
+   work), or be cleaned on the way (`feature/sc-1/x` → `feature-sc-1-x`;
+   "never seen" would start a second one). A repeat of that id whose
+   session exists replays it.
 2. **No answer.** No answer at all, a 5xx, a 2xx that is not JSON or names
    no session, or 409 "still being handled" all count as no answer: none of
    them proves what happened (a create can make the session and then fail).
@@ -215,6 +222,14 @@ run twice, once there and once here, on the same repository. So:
    `GET /api/placement/unsettled` lists each waiting start with its one
    sentence, naming the device: **"Waiting to hear from mac-mini whether it
    started this"**, and the action `here`.
+   Each round reads a record again once it holds it, and starts one here
+   only from the state it just read: a person's Start it here, or a send
+   that ended (a refusal its caller already ran here), meanwhile is never
+   started here a second time. A start settled there is kept a week as
+   `there`.
+   Disk errors after the device answered are bookkeeping: they never decide
+   where it runs. Placed there stays placed; never seen with a record that
+   can't be cleared answers unknown, and a round runs it here once.
 4. **Start it here.** `POST /api/placement/unsettled/{id}/here` (this
    device's own UI, CLI or agents) starts it here now. The device is told
    to cancel the create when it answers again. If it had started there
@@ -222,13 +237,30 @@ run twice, once there and once here, on the same repository. So:
    decision log says "It had started on mac-mini after all: it runs there
    and here; close one". Nothing closes either copy by itself.
 5. **An older device** (no request route, 404) is asked for its session
-   list instead: listed = placed there. Not listed can't be cancelled
+   list instead: listed = placed there, but only for a name it did not
+   list before the create (read before it: `place_held` already picked a
+   name the device did not list; `place_create` and the gate hook read the
+   list first). With no list from before, its list is not trusted. Not listed can't be cancelled
    there, so the start waits for a person (Start it here); it is never
    started here silently. When a person starts it here, the device is
    checked once more when it answers: listed then = both run, said as
    above.
 6. **One computer**: nothing is forwarded, nothing is written, nothing is
    asked over the network (settling reads an empty file).
+7. **A restart here mid-send.** The record is settled by the rounds; the
+   start's owner finds the session it became. An idea notes the title its
+   start was sent as (`trying`) before the create, and `reconcile` gives a
+   claimed idea with no session that session (`start_outcome`: there, here,
+   or not known yet: then it stays claimed), never puts it back in line
+   while it may run. A schedule spends its slot on disk before it fires,
+   and a follow-up check turns "checking" before it starts, so neither
+   fires again after a restart (the run record or the check then lacks its
+   session).
+8. **A store that can't be read** (no free file handle, a lost
+   permission, a damaged file) is not an empty store: nothing is written
+   over it. Missing = empty. The receiver answers `GET`/`POST
+   …/requests/{id}` 503 `{state: "not_known"}`, which the sending side
+   treats as no answer (never "never seen").
 
 A forwarded create (`placement_apply.forward`):
 
@@ -1355,7 +1387,8 @@ Left, honestly:
   to the same device again reuses the id while it is unsettled, so the
   device replays the first answer instead of making a second session
   (`GET /api/placement/unsettled` lists it, with no Start it here: the
-  session is here already). An older device without the request route gets
+  session is here already). A repeat that is refused (a 401, say) says
+  nothing about the first try: the id is kept for the next one. An older device without the request route gets
   the same "may have started there" sentence. A live move
   (`placement_handoff`) keeps its own handling.
 - **The conversation** moves for Claude Code (see "The conversation"
@@ -1430,7 +1463,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `GET /api/placement/log?limit=&session=&kind=` | the decision log, newest first |
 | `GET /api/placement/unsettled` | `{items: [{id, device, label, title, name, task, since, state, sentence, actions, local_title, cancel_owed}]}`: the automatic starts sent to another device that did not say whether it started them; `sentence` "Waiting to hear from mac-mini whether it started this"; `actions: ["here"]` |
 | `POST /api/placement/unsettled/{id}/here` | Start it here: starts the waiting start on this computer (as the automatic start it was) and owes its device a cancel → 202 `{id, title, cancel_owed: true}`; 404 `{code: "unknown"}`, 409 `{code: "settled" \| "busy"}`; this device only (403 over the link) |
-| `GET /api/placement/requests/{id}` | (receiver) a create another device placed here, by its `place-` request id → `{request_id, state: "started" \| "in_progress" \| "never_seen" \| "cancelled", title?, queued?}`; 400 for another id, 403 for a device other than the one that sent it |
+| `GET /api/placement/requests/{id}` | (receiver) a create another device placed here, by its `place-` request id → `{request_id, state: "started" \| "in_progress" \| "never_seen" \| "cancelled", title?, queued?}`; 400 for another id, 403 for a device other than the one that sent it, 503 `{state: "not_known"}` when its receipts can't be read |
 | `POST /api/placement/requests/{id}/cancel` | (receiver) cancel it: one never seen (or whose create died with an earlier run of this server and left no session) becomes `cancelled`, and a create with that id is refused from then on (409 `{cancelled: true}`); one that started answers `started`, one being created `in_progress` (nothing is cancelled) |
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; with `conversation` (`continued` / `summary`, and `conversation_reason`) when a conversation came with it; while the launched agent has not yet shown it resumed the conversation, `pending` with `conversation: "waiting"` and `waiting` (the sentence to show), for at most 45 s; this device or the sending device only |

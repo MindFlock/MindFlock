@@ -98,6 +98,8 @@ class Receiver:
                     SI.receipt_begin("spawn", rid, meta={"title": b["title"]})
                 if mode == "crash":
                     await self.inner_post(dev, path, b, timeout)
+                    if rid:
+                        SI.place_made(b["title"])  # as session_create notes it
                 if rid:
                     SI.receipt_drop("spawn", rid)  # the exception after begin
                 return 500, None

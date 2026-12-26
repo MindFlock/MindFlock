@@ -185,7 +185,8 @@ def test_notify_config_route_serves_rules():
         # ``default_enabled`` flag is NOT exposed.
         # ``also`` (optional): more event shapes the rule matches — the
         # browser channel needs it to mirror the server's matching.
-        # ``enabled`` is This computer's switch, ``phone`` the push's; with
+        # ``enabled`` is This computer's switch, ``phone`` the push's,
+        # ``app`` the iPhone app's; with
         # ``group`` and ``default_on`` for Settings' matrix (T-065).
         assert set(rule) - {"also"} == {
             "id",
@@ -198,6 +199,7 @@ def test_notify_config_route_serves_rules():
             "body",
             "enabled",
             "phone",
+            "app",
             "group",
             "default_on",
         }

@@ -35,6 +35,7 @@ from backend.web.core import person_sessions as _person_sessions
 from backend.web.core import plain_repo as _plain_repo
 from backend.web.core import session_teardown as _session_teardown
 from backend.web.core import shared_branch as _shared_branch
+from backend.web.core import spawn_intent as _spawn_intent
 
 __all__ = [
     "create",
@@ -1218,6 +1219,10 @@ async def _create(
         if limit_err:
             return JSONResponse({"error": limit_err}, status_code=409)
         srv.ENGINE.instances[title] = inst
+    # A placed create (a request id from another device of yours) made its
+    # session under this title: the receipt answers "started" by it, never by
+    # the name it asked for (core.spawn_intent.place_made).
+    _spawn_intent.place_made(title)
     # Under the claimed title (an untitled quick-launch was renumbered above).
     # A reused title starts unhidden: delete drops the entry, and setting ""
     # here is a no-op, so an ordinary session never inherits a dead run's flag.
