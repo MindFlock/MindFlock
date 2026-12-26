@@ -145,3 +145,11 @@ backend/web/static/codetree-worker.js.map
 backend/web/static/voice-capture-worklet.js.map
 # chunks fetched on demand (Routes › Canvas: js/chunks/SkyView.js)
 backend/web/static/js/chunks/*.js.map
+
+# --- iPhone app (ios/) ---
+# Xcode's per-person state and build output; the project, scheme and sources
+# are committed.
+ios/**/xcuserdata/
+ios/**/*.xcuserstate
+ios/**/DerivedData/
+ios/**/*.xcresult
