@@ -24,7 +24,6 @@ import { pushNoWord, pushedTail } from "../lib/pushGuard";
 import { deriveSessionState, notifyRuleFor, type SessionState } from "../lib/sessionState";
 import { selectSession } from "../lib/sessionActions";
 import { say, installToastLook, type LookOpts } from "../lib/toastLook";
-import { ToastStack } from "./ui/Toast";
 import { quietToastFor } from "../lib/quietNews";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
@@ -264,12 +263,8 @@ export function redZoneToast(env: EventEnvelope, name: string): string | null {
 export function EventToasts() {
   // Every toast, in this window too, is drawn by the one stack.
   useEffect(() => installToastLook(), []);
-  return (
-    <>
-      {isPopoutWindow() ? null : <MainWindowToasts />}
-      <ToastStack />
-    </>
-  );
+  // The stack itself is drawn in the corner stack (App, components/corner).
+  return isPopoutWindow() ? null : <MainWindowToasts />;
 }
 
 function MainWindowToasts() {

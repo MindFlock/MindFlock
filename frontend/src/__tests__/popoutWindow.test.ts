@@ -275,10 +275,10 @@ describe("no duplicate notifications", () => {
 
   // Only the empty toast stack (T-027: the window's own toasts share the one
   // look); no event toasts, OS notifications or title badge.
-  it("EventToasts mounts nothing in a pop-out but its own empty toast stack — not even its title badge", () => {
+  it("EventToasts mounts nothing in a pop-out — not even its title badge (the toast stack is the corner stack's)", () => {
     g.document = { title: "x", hidden: false, addEventListener: () => {}, removeEventListener: () => {} };
     inPopout();
-    expect(renderToStaticMarkup(createElement(EventToasts))).toBe('<div class="ui-toasts" role="region" aria-label="Notices"></div>');
+    expect(renderToStaticMarkup(createElement(EventToasts))).toBe("");
     expect(useTitleBadge).not.toHaveBeenCalled();
     inMain();
     renderToStaticMarkup(createElement(EventToasts));

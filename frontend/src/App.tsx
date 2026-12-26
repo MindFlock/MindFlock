@@ -4,6 +4,8 @@
  * extension — open state lives in the UI store; the sidebar's Windows rows
  * close them), and feeding the extension host its enabled set. */
 
+import { CornerStack } from "./components/corner/CornerStack";
+import { ToastStack } from "./components/ui/Toast";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { api } from "./api/client";
 import { setWheelDamping } from "./lib/terminals";
@@ -385,12 +387,19 @@ export default function App() {
 
   return (
     <>
-      <ConnBanner />
-      {/* The machine's status, bottom right: long commands above memory. */}
-      <div id="machine-notices">
-        <LongCommandNotice />
-        <MemoryNotice />
-      </div>
+      {/* The one corner stack (components/corner, lib/cornerStack): the
+          warnings, the toasts and the welcome card, nearest the corner first,
+          at most two showing with the corner card, never over a card or a
+          dialog (first-time judge, finding 7). */}
+      <CornerStack
+        slots={{
+          connection: <ConnBanner />,
+          memory: <MemoryNotice />,
+          "long-command": <LongCommandNotice />,
+          toasts: <ToastStack inCorner />,
+          welcome: <WelcomeTour />,
+        }}
+      />
       <StateNotice />
       {/* The two bars at the top (SPEC §5.1): what you do app-wide, then
           where you are (the views and the open view's own controls). */}
@@ -468,7 +477,6 @@ export default function App() {
       {/* Dispatch docked at the right (SPEC §8.3): Everything you have sent…, Ctrl+Shift+Space. */}
       <DispatchPanel />
       <ShortcutsSheet />
-      <WelcomeTour />
       {/* The first run: one card, three steps (components/firstrun). */}
       <FirstRunGate />
       <WhatsNew />

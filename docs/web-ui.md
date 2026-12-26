@@ -1411,11 +1411,26 @@ memory cannot be read still shows the CPU gauge on its own. While a session on
 another of your computers is focused, the gauge reads that computer's CPU and its
 tooltip names it, like Mem's.
 
+**The corner stack** (`components/corner/CornerStack.tsx`, rules in
+`lib/cornerStack.ts`). Everything that floats at the bottom right is one
+column, nearest the corner first: the corner card (a question from a
+session you can't see; it places itself and takes one of the places), then
+the warnings (the connection, memory, a long command), then the toasts (an
+Undo first) and the welcome card. At most two show at once. The column is
+never drawn over a card (the Needs you card, a pane's compact card, the
+corner card), the Not now line, Routes' row buttons or anything marked
+`data-corner-clear`: it rises to the lowest place clear of them, under the
+two top bars, and a panel with no place or no room waits, unseen, and
+shows when one frees. A waiting toast's timer holds, so an Undo is up for
+its full time once it shows. The stack sits under the dialog layer, so a
+dialog is never covered (first-time judge, finding 7).
+
 **Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
 actions in `lib/longCommands.ts`) — a command an agent started that has run
 past `general.long_command_minutes` (default 10) while still using CPU or disk
 (`backend/web/core/long_commands.py`). Three places say so: a card at the
-bottom right, stacked above the memory notice (`#machine-notices`), with one
+bottom right, above the memory notice in the one corner stack (see "The
+corner stack" below), with one
 line per command — its session (click to show it), the command, how long and
 what it uses ("21 min · 98% CPU", "waiting on disk") — and **Stop it** /
 **Leave it**; an amber clock chip on the session's rail row (**⏱ 21m**, or
