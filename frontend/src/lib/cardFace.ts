@@ -299,7 +299,9 @@ function acts(b: FaceButton, card: DecisionCard): boolean {
 /** The key rule (see the header): the server's flags when it served this
  * card, else the label read as before. An outward or careful button carries
  * no plain key. */
-function guardOutward(face: CardFace, card: DecisionCard, server: ServerKeys | null): CardFace {
+function guardOutward(face: CardFace, card: DecisionCard, keys: ServerKeys | null): CardFace {
+  // A served card with no Yes says nothing about this one's Yes.
+  const server = keys && !keys.headlineOnly ? keys : null;
   const failed = !!card.prep?.checks?.some((c) => c.result === "fail");
   for (const b of [face.yes, face.no, ...face.quiet, ...face.extras]) {
     if (!b) continue;
@@ -332,7 +334,19 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server);
+  return servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server);
+}
+
+/** One headline per card (judge finding 3): the server's card is where it
+ * is made (backend core/decisions.py: "what happened, never a generic
+ * word" — the agent's summary, the command it wants to run, why a stop
+ * failed), and the phone, the bell, the corner card and notifications all
+ * print it. So the big card prints it too, whenever the server has served
+ * this card; its own words stay only until the list has loaded. */
+export function servedHeadline(face: CardFace, server: ServerKeys | null): CardFace {
+  const h = String(server?.served?.headline || "").trim();
+  if (h) face.headline = h;
+  return face;
 }
 
 /** A card to check that the server served: its Yes says the server's words

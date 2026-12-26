@@ -17338,10 +17338,10 @@
       checkable: !!flockToCheck()[inst.title],
     });
     var step = fl && fl.step && fl.step.title ? String(fl.step.title).trim() : "";
-    var group = FL.group(r);
-    // Busy, but waiting to go on by itself (an account's reset): its own
-    // group under Working, as on the desktop sidebar.
-    if (group === "working" && state === "waiting") group = "waiting";
+    // The desktop bottom bar's rule (mobile-flock.js homeGroup / bucket):
+    // Working is what that bar counts as working; a queued or held start,
+    // an account's limit and a start under way wait, in their own group.
+    var group = FL.homeGroup(r);
     return {
       title: inst.title,
       group: group,
@@ -17374,6 +17374,9 @@
     H.paint({
       loaded: listLoaded, settling: settling, rows: v1rows,
       incoming: null, needsSig: needsSig,
+      // The head's counts and its usage read every row, by the desktop's
+      // rules (mobile-flock.js fleetCounts, usageTop).
+      counts: FL.fleetCounts(instances), insts: instances,
     });
   }
   // The Needs you list, until the stack (T-091): 0.24's cards, each with its

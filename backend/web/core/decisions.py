@@ -1505,8 +1505,10 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
     headline = _first(
         c.get("summary"),
         _report(row),
-        c.get("title") and "Finished: %s" % c.get("title"),
-        "Finished work on %s" % (c.get("branch") or "its branch"),
+        # No summary or report: the web's question, the better of the two
+        # texts it had (judge finding 3; the web now prints this headline).
+        c.get("title") and "Finished: %s — does it look right?" % c.get("title"),
+        "Finished work on %s — does it look right?" % (c.get("branch") or "its branch"),
     )
     if half:
         headline = _carry.half_line(half["done"], half["rest"], half["reason"])

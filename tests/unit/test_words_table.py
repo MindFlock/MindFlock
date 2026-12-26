@@ -344,3 +344,61 @@ def test_the_tree_has_no_persons_device_left_in_the_new_rules():
     }
     allowed = {(f, r) for f, rules in base.items() for r in rules if r in new}
     assert allowed == set()
+
+
+def test_the_phone_desktop_fixture_has_a_card_of_every_kind_the_server_makes():
+    """frontend/src/words/parity.fixture.json feeds one card of each kind to
+    the desktop's and the phone's headline (vitest phoneDesktopParity): a
+    kind the server learns to make joins it, or this fails."""
+    from backend.web.core import card_answer, decisions
+
+    made = set(decisions.GLYPHS) | set(card_answer.RELAY_KIND)
+    for kinds in decisions.GAP_KINDS.values():
+        made |= set(kinds or ())
+    fx = json.loads(
+        (ROOT / "frontend" / "src" / "words" / "parity.fixture.json").read_text()
+    )
+    have = {c["kind"] for c in fx["cards"]}
+    assert made <= have, sorted(made - have)
+    bands = {g["band"] for g in words.GROUPS.values()}
+    assert all(c["band"] in bands for c in fx["cards"])
+
+
+def test_a_review_with_no_summary_asks_the_webs_question():
+    """The better of the two texts (judge finding 3): with no summary and no
+    report, the server's review headline is the web's own question, which
+    the desktop now prints from the server; with a summary, the summary (the
+    approved check card's headline)."""
+    from backend.web.core import decisions as D
+
+    now = 1798315000.0
+    row = {
+        "title": "notes",
+        "repo": "/src/acme",
+        "branch": "feat/notes",
+        "provider": "claude",
+        "status": "running",
+        "started": True,
+        "activity": "idle",
+        "activity_since": now - 300,
+    }
+    rv = {
+        "id": "c1",
+        "session": "notes",
+        "title": "Draft the 1.4 release notes",
+        "branch": "feat/notes",
+        "base": "main",
+        "finished_at": now - 60,
+    }
+    (card,) = D.build([row], [], now=now, reviews=[rv])
+    assert (
+        card["headline"]
+        == "Finished: Draft the 1.4 release notes — does it look right?"
+    )
+    (card,) = D.build(
+        [row],
+        [],
+        now=now,
+        reviews=[dict(rv, summary="Drafted the 1.4.0 release notes.")],
+    )
+    assert card["headline"] == "Drafted the 1.4.0 release notes."
