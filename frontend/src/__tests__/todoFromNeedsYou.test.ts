@@ -17,6 +17,9 @@ describe("a to-do opened from Needs you", () => {
   it("the queue's to-do row opens Your list on it, with no session in focus", () => {
     const v = code("components/decisions/DecisionsView.tsx");
     expect(v).toContain('else if (c.ref.startsWith("todo:")) onTodo(c.ref);');
+    // The to-do card's own Open Your list (Y) takes the same way.
+    expect(v).toContain('if (card.todo) return onTodo("todo:" + card.todo.id);');
+    expect(v).not.toContain('if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });');
     expect(v).toMatch(/onTodo=\{\(ref\) => \{[\s\S]*?setShownOn\(\{ tab: "todo", title: ref \}\);[\s\S]*?useUi\.getState\(\)\.setFocused\(null\);/);
   });
 

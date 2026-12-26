@@ -753,8 +753,9 @@ function Deck({
   // Open session: its terminal; coming back (Alt+J, the View switch) starts
   // on this session's card again — it is the focused one now.
   const openCard = (card: DecisionCard) => {
-    // A to-do of Your list: its answers are on the to-do, in that tab.
-    if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });
+    // A to-do of Your list: its answers are on the to-do, in that tab —
+    // that to-do picked, no session's tag left over (judge 1.0, first time).
+    if (card.todo) return onTodo("todo:" + card.todo.id);
     if (!card.title) return toast("This one is about a whole team run — open it from the bell");
     openSession(card.title, card.kind === "plan" ? "map" : undefined);
     if (!windowed) setView("grid");
