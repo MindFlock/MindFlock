@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // Builds straight into the Python package's static dir with STABLE names:
@@ -7,8 +7,37 @@ import react from "@vitejs/plugin-react";
 // content. Minification stays off: this is a localhost tool, gzip does the
 // wire-size work, and readable output keeps the bundle debuggable and lets
 // backend tests assert on real string literals.
+/** CSS comments are notes for us, like the JSDoc the JS output drops
+ * (`comments: { jsdoc: false }` below): style.css ships without them, still
+ * unminified and readable, every rule as written. A legal comment (`/*! …`)
+ * stays, and quoted strings are stepped over so a "/*" inside one is never
+ * taken for a comment. (T-122: style.css 1.45 MB → 1.03 MB, under 0.24's
+ * 1.26 MB; docs/qa/1.0-performance.md.) */
+const CSS_COMMENT = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\/\*(?!!)[\s\S]*?\*\//g;
+export function stripCssComments(css: string): string {
+  return css
+    .replace(CSS_COMMENT, (_m, quoted?: string) => quoted ?? "")
+    .replace(/\n\s*\n+/g, "\n")
+    .replace(/^\s*\n/, "");
+}
+function cssWithoutComments(): Plugin {
+  return {
+    name: "mf-css-without-comments",
+    apply: "build",
+    // After Vite's own CSS step, which emits style.css in its generateBundle.
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue;
+        const text = typeof file.source === "string" ? file.source : new TextDecoder().decode(file.source);
+        file.source = stripCssComments(text);
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cssWithoutComments()],
   build: {
     outDir: "../backend/web/static",
     emptyOutDir: false, // static/ also holds core/, addons/, vendor/, theme.css…

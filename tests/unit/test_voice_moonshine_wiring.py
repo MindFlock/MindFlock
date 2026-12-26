@@ -21,7 +21,7 @@ from backend.web.core import speech
 from backend.web.core import speech_moonshine as sm
 from backend.web.core import speech_stream
 from backend.web.routes import speech as routes
-from tests._bundle import in_bundle
+from tests._bundle import in_bundle, served_bundle
 
 client = TestClient(server.app)
 KEY = sm.CACHE_KEY
@@ -289,7 +289,7 @@ class TestDescribe:
         (rebuilt with ``npm run build``): the live-words hint, the install
         button, and an install POST that names ``moonshine`` while the
         local-models one still sends no body."""
-        js = client.get("/app.js").text
+        js = served_bundle(client)
         assert '"voice-live-words"' in js
         # One installer row for every kind now (T-069), its button named once.
         assert '"voice-install-btn"' in js

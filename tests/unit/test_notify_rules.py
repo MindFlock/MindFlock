@@ -89,7 +89,7 @@ def _enabled(rules, rid):
 def test_frontend_renders_per_rule_toggles():
     """The Settings switches (pinned in frontend/src/__tests__/notifyWiring.test.ts)
     POST a route the server serves, and the served addon honours the result."""
-    assert "/api/notify/rules/" in client.get("/app.js").text  # POST per-rule toggle
+    assert "/api/notify/rules/" in served_bundle(client)  # POST per-rule toggle
     assert "post" in server.app.openapi()["paths"]["/api/notify/rules/{rule_id}"]
     notify = client.get("/addons/notify.js").text
     assert "rule.enabled === false" in notify  # muted rules are skipped
@@ -172,6 +172,7 @@ from backend.web.addons import notify as notify_addon  # noqa: E402
 from backend.web.core import agent_io as _agent_io  # noqa: E402
 from backend.web.core import mobile_access, mobile_announce, voice_actions  # noqa: E402
 from backend.session import tmux as _tmux  # noqa: E402
+from tests._bundle import served_bundle  # noqa: E402
 
 _PHONE = "http://box.tail.net:8765/m"
 _HEX32 = re.compile(r"^[a-f0-9]{32}$")

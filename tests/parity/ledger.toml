@@ -217,7 +217,7 @@ path = "frontend/src/components/TopBar.tsx"
 name = "settings-btn"
 [[row.checks]]
 kind = "symbol"
-path = "frontend/src/App.tsx"
+path = "frontend/src/components/settings/SettingsSlot.tsx"
 name = "SettingsPage"
 
 [[row]]

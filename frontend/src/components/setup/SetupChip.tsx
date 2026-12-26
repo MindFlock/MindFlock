@@ -33,6 +33,7 @@ import { openSettings } from "../../lib/openSettings";
 import { openAddComputer } from "../devices/AddComputer";
 import { loadVoicePrefs, voiceInUse } from "../../lib/voiceDesktop";
 import { useDevices, useInstances, usePeerLinks } from "../../state/queries";
+import { usePollWhileVisible } from "../../state/bars";
 import { useUi } from "../../state/store";
 import { CONNECTIONS_CHANGED_EVENT } from "../settings/screens/Connections";
 import { btnClass } from "../ui/Button";
@@ -434,11 +435,9 @@ export function SetupChip() {
   // While the chip shows, a slow re-read: a connection made outside the app
   // (gh signed in from a terminal) still ticks without a reload.
   const shown = showFinish({ status, dismissed: f.hidden, worked: worked || workingNow });
-  useEffect(() => {
-    if (!shown) return;
-    const t = window.setInterval(() => void refreshSetup(), FINISH_REREAD_MS);
-    return () => window.clearInterval(t);
-  }, [shown]);
+  // Only while the window is seen: a hidden window re-reads on its return
+  // (the "focus" listener above), not every 30 s behind the person's back.
+  usePollWhileVisible(() => void refreshSetup(), FINISH_REREAD_MS, shown);
 
   if (sessions < 0) return null;
   if (!showFinish({ status, dismissed: f.hidden, worked: worked || workingNow })) return null;

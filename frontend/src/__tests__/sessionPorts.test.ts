@@ -6,7 +6,8 @@
  * mark shows the first port plus a "+N" whose menu lists them all; another
  * device's row shows none;
  * a mounted row reports its title in one batched POST and stops reporting
- * when it unmounts; a server that says "unsupported" is not asked again. The
+ * when it unmounts; a server that says "unsupported" is not asked again; a
+ * hidden window says nothing and speaks up at once on its return. The
  * vitest environment is node: views render through react-dom/server. */
 
 import { createElement } from "react";
@@ -143,6 +144,28 @@ describe("watchSessionPorts", () => {
     lib.watchSessionPorts("b");
     await vi.advanceTimersByTimeAsync(lib.BATCH_MS + 1);
     expect(apiMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing while the window is hidden, and at once on its return", async () => {
+    const doc = new EventTarget() as EventTarget & { hidden: boolean };
+    doc.hidden = false;
+    vi.stubGlobal("document", doc);
+    try {
+      const off = lib.watchSessionPorts("a");
+      await vi.advanceTimersByTimeAsync(lib.BATCH_MS + 1);
+      expect(apiMock).toHaveBeenCalledTimes(1);
+      doc.hidden = true;
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(lib.HEARTBEAT_MS * 6);
+      expect(apiMock).toHaveBeenCalledTimes(1); // a hidden window shows no row
+      doc.hidden = false;
+      doc.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(lib.BATCH_MS + 1);
+      expect(apiMock).toHaveBeenCalledTimes(2);
+      off();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
