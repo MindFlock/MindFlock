@@ -518,6 +518,10 @@ def current_dialog(name: str, program: str) -> Tuple[Optional[dict], Optional[st
             if again is not None and _labels_visible(again, screen):
                 parsed, screen = again, more
     body = dialogs.describe(parsed, screen)
+    # A plan waiting for a go carries the plan (core.plan_card).
+    from backend.web.core import plan_card as _plan_card
+
+    body = _plan_card.enrich(body, screen, name)
     if body.get("multi"):
         if len(_TOGGLE_IDS) >= _ANSWERED_MAX:
             _TOGGLE_IDS.clear()

@@ -673,6 +673,21 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
             extras=[open_x],
             choice={"options": choice_opts, "more": len(rows) > 5 or not rows},
         )
+    if dialog and dialog.get("parsed") and isinstance(dialog.get("plan"), dict):
+        # A plan waiting for a go: the plan on the card, and buttons that
+        # name the choice they press (core.plan_card).
+        from backend.web.core import plan_card as _plan_card
+
+        return _plan_card.card(
+            ctx,
+            key=key,
+            title=title,
+            since=since,
+            dialog=dialog,
+            press=press,
+            acts=acts,
+            details=details,
+        )
     want = dialog_want(dialog or {"question": question})
     command = str((dialog or {}).get("command") or "")
     headline = want + (": " + _one_line(command, 160) if command else "")

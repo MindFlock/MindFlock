@@ -654,6 +654,12 @@ def dialog_asking(title: str, inst) -> dict:
             _DIALOG_MEMO[title] = (h, body)
     if not isinstance(body, dict):
         return out
+    # A plan waiting for a go carries the plan (core.plan_card): the agent's
+    # own copy from its feed, else the screen's.
+    from backend.session import tmux as _tmux
+    from backend.web.core import plan_card as _plan_card
+
+    body = _plan_card.enrich(body, screen, _tmux.to_mindflock_tmux_name(title), since)
     q = body.get("question")
     out.update(
         text=_cap(q) if q else None,
