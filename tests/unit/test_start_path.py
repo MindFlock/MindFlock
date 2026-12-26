@@ -406,19 +406,32 @@ def test_an_automatic_start_asks_as_automatic(env, monkeypatch):
 
 
 class _Pool:
-    """A two-account pool and the readings the pick looks at."""
+    """A pool (two accounts unless ``spare``) and the readings the pick looks
+    at: ``pct`` is the default account's 5-hour reading, ``others`` each
+    other account's (none: unknown). The chooser's walk names the account
+    after the one it is given, in order, skipping none."""
 
     def __init__(
-        self, monkeypatch, *, pct=None, cooling=None, reserve="", on_limit="switch"
+        self,
+        monkeypatch,
+        *,
+        pct=None,
+        cooling=None,
+        reserve="",
+        on_limit="switch",
+        others=None,
+        spare=False,
     ):
         from backend.providers import auth_profiles as ap
         from backend.providers import profile_home as ph
 
         self.walks: list = []
+        order = ["default", "work"] + (["spare"] if spare else [])
+        labels = {"default": "your own login", "work": "Work", "spare": "Spare"}
         pool = {
             "agent": "claude",
-            "order": ["default", "work"],
-            "labels": {"default": "your own login", "work": "Work"},
+            "order": order,
+            "labels": {k: labels[k] for k in order},
             "policy": "in_order",
             "reserve_id": reserve,
             "early_pct": 90,
@@ -429,12 +442,21 @@ class _Pool:
         monkeypatch.setattr(ap, "effective_profile_id", lambda pid: "")
         monkeypatch.setattr(ph, "spec_for", lambda name: object())
         monkeypatch.setattr(ph, "cooling_until", lambda name, pid, now: cooling)
-        reading = None if pct is None else {"percent_used": pct, "fetched_at": 1_000.0}
-        monkeypatch.setattr(ph, "_reading", lambda name, pid: reading)
+        pcts = {"": pct, **(others or {})}
+
+        def _reading(name, pid):
+            v = pcts.get(pid)
+            return None if v is None else {"percent_used": v, "fetched_at": 1_000.0}
+
+        monkeypatch.setattr(ph, "_reading", _reading)
 
         def _walk(program, pid, now=None, automatic=False):
             self.walks.append((program, pid, automatic))
-            return {"profile_id": "work", "label": "Work"}
+            i = order.index(pid or "default")
+            nxt = order[(i + 1) % len(order)]
+            if nxt == "default":
+                return {"profile_id": None, "label": ""}
+            return {"profile_id": nxt, "label": labels[nxt]}
 
         monkeypatch.setattr(ph, "limit_swap_target", _walk)
 
@@ -512,3 +534,71 @@ def test_a_pool_of_one_is_never_read(monkeypatch):
     assert SC.pool_account("claude") is None
     monkeypatch.setattr(ap, "pool", lambda name: None)
     assert SC.pool_account("aider") is None
+
+
+def test_an_account_nearly_full_itself_is_walked_past(monkeypatch):
+    """Personal at 92 %, Work at 95 %, Spare at 10 %: the start goes to Spare,
+    not to the account with even less room."""
+    pool = _Pool(monkeypatch, pct=92, others={"work": 95, "spare": 10}, spare=True)
+    got = SC.pool_account("claude", now=1_100.0)
+    assert got["profile_id"] == "spare" and got["why"] == "early"
+    assert pool.walks == [("claude", "", False), ("claude", "work", False)]
+
+
+def test_an_early_switch_never_moves_to_less_room(monkeypatch):
+    """Personal at 92 %, Work at 95 %: stay on Personal."""
+    _Pool(monkeypatch, pct=92, others={"work": 95})
+    assert SC.pool_account("claude", now=1_100.0) is None
+
+
+def test_at_the_limit_the_fullest_other_account_still_beats_none(monkeypatch):
+    """Personal spent: Work at 96 % still takes the start (the chooser left
+    out every spent account already)."""
+    _Pool(monkeypatch, pct=100, others={"work": 96})
+    got = SC.pool_account("claude", now=1_100.0)
+    assert got["profile_id"] == "work" and got["why"] == "limit"
+
+
+def test_when_every_other_is_past_the_switch_the_most_room_wins(monkeypatch):
+    _Pool(monkeypatch, pct=99, others={"work": 97, "spare": 93}, spare=True)
+    assert SC.pool_account("claude", now=1_100.0)["profile_id"] == "spare"
+
+
+def test_new_reads_what_a_start_would_pick(monkeypatch):
+    """``next_with_room`` names the account New preselects: Work while the
+    default is at 92 %, the default itself (``why`` "") while it has room."""
+    _Pool(monkeypatch, pct=92)
+    assert SC.next_with_room("claude", now=1_100.0) == {
+        "profile_id": "work",
+        "label": "Work",
+        "from": "your own login",
+        "why": "early",
+    }
+    _Pool(monkeypatch, pct=40)
+    assert SC.next_with_room("claude", now=1_100.0) == {
+        "profile_id": "default",
+        "label": "your own login",
+        "from": "your own login",
+        "why": "",
+    }
+    _Pool(monkeypatch, pct=92, on_limit="wait")
+    assert SC.next_with_room("claude", now=1_100.0)["why"] == ""
+
+
+def test_one_account_shows_new_nothing_new(monkeypatch):
+    from backend.providers import auth_profiles as ap
+
+    monkeypatch.setattr(ap, "pool", lambda name: {"order": ["default"], "labels": {}})
+    assert SC.next_with_room("claude") is None
+    assert SC.next_with_room_all() == {}
+
+
+def test_the_accounts_list_carries_the_pick_for_new(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.web import server
+
+    _Pool(monkeypatch, pct=92)
+    monkeypatch.setattr(SC.time, "time", lambda: 1_100.0)
+    body = TestClient(server.app).get("/api/settings/auth-profiles").json()
+    assert body["next_with_room"]["claude"]["profile_id"] == "work"

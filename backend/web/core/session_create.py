@@ -434,13 +434,32 @@ def _cli_of(program: str) -> str:
     return prog.replace("\\", "/").rsplit("/", 1)[-1].lower()
 
 
-def pool_account(
+def _fresh_pct(ph, agent: str, profile_id: str, now: float) -> Optional[float]:
+    """``profile_id``'s 5-hour window, % used, from a reading under 30
+    minutes old (``profile_home._reading``; "" = the agent's own login), else
+    None: unknown."""
+    r = ph._reading(agent, profile_id)
+    if not isinstance(r, dict):
+        return None
+    try:
+        if now - float(r.get("fetched_at") or 0) >= ph._READING_FRESH_S:
+            return None
+    except (TypeError, ValueError):
+        return None
+    pct = r.get("percent_used")
+    return float(pct) if isinstance(pct, (int, float)) else None
+
+
+def next_with_room(
     program: str, *, automatic: bool = False, now: Optional[float] = None
 ) -> Optional[dict]:
     """The account a new session with no account picked starts on, from its
-    agent's pool (SPEC §13.2, "next with room") → None to stay on the
-    default account (today's behaviour), else ``{"profile_id", "label",
-    "from", "why"}``.
+    agent's pool (SPEC §13.2, "next with room") → None when the agent has no
+    pool of two or more accounts here (one account: nothing changes), else
+    ``{"profile_id", "label", "from", "why"}``. ``why`` is ``""`` when the
+    start stays on the default account (``profile_id`` is then that account,
+    ``"default"`` for the agent's own login); New shows it as "Next with room
+    (Personal)" and preselects the account it names.
 
     The default account stays unless it is cooling down after a limit
     (``why`` ``limit``), a reading under 30 minutes old has it at or past
@@ -448,8 +467,12 @@ def pool_account(
     start is ``automatic`` and it is the account kept for sessions you start
     (``kept``). Then the pool's own walk (``profile_home.limit_swap_target``:
     in order or spread evenly, skipping accounts left out, signed out, on
-    the same login, cooling or spent) picks the next one; with none it stays
-    on the default. A pool of one account is never read. Blocking; never
+    the same login, cooling or spent) picks the next one. One that is itself
+    past the early switch is walked past, to the next with room; when every
+    other one is past it too, the one with the most room is taken, and for
+    an early switch only when it has more room than the default. With none
+    the start stays on the default. A pool set to "Ask me" or "Wait" never
+    moves a start by itself. Blocking (reads files, never a login); never
     raises."""
     try:
         from backend.providers import auth_profiles as ap
@@ -457,44 +480,91 @@ def pool_account(
 
         name = _cli_of(program)
         pool = ap.pool(name)
-        if not pool or len(pool.get("order") or []) < 2:
-            return None
-        if ph.spec_for(name) is None:
-            return None
-        if pool.get("on_limit") != "switch":
-            # "Ask me" and "Wait": a start never changes account by itself.
+        order = list(pool.get("order") or []) if pool else []
+        if len(order) < 2 or ph.spec_for(name) is None:
             return None
         now = time.time() if now is None else float(now)
+        labels = pool.get("labels") or {}
         current = ap.effective_profile_id("") or ap.AMBIENT_ID
-        reading_id = "" if current == ap.AMBIENT_ID else current
+        here = str(labels.get(current) or current)
+        stay = {"profile_id": current, "label": here, "from": here, "why": ""}
+        if pool.get("on_limit") != "switch":
+            # "Ask me" and "Wait": a start never changes account by itself.
+            return stay
+        early = pool.get("early_pct", 90)
+
+        def reading_id(pid: str) -> str:
+            return "" if pid == ap.AMBIENT_ID else pid
+
+        cur_pct = None
         why = ""
         if automatic and current == pool.get("reserve_id"):
             why = "kept"
-        elif ph.cooling_until(name, reading_id, now) is not None:
+        elif ph.cooling_until(name, reading_id(current), now) is not None:
             why = "limit"
         else:
-            r = ph._reading(name, reading_id)
-            if isinstance(r, dict) and now - float(r.get("fetched_at") or 0) < (
-                ph._READING_FRESH_S
-            ):
-                pct = r.get("percent_used")
-                if isinstance(pct, (int, float)) and pct >= pool.get("early_pct", 90):
-                    why = "early" if pct < 100 else "limit"
+            cur_pct = _fresh_pct(ph, name, reading_id(current), now)
+            if cur_pct is not None and cur_pct >= early:
+                why = "early" if cur_pct < 100 else "limit"
         if not why:
-            return None
-        target = ph.limit_swap_target(program, "", now=now, automatic=automatic)
-        pid = target.get("profile_id")
-        if not pid:
-            return None
-        labels = pool.get("labels") or {}
-        return {
-            "profile_id": pid,
-            "label": str(target.get("label") or labels.get(pid) or pid),
-            "from": str(labels.get(current) or current),
-            "why": why,
-        }
+            return stay
+        # Walk the pool from the default: each step asks the chooser for the
+        # account after the last one it named, until one has room.
+        picks = []
+        seen = {current}
+        pin = ""
+        for _ in order:
+            target = ph.limit_swap_target(program, pin, now=now, automatic=automatic)
+            pid = target.get("profile_id")
+            if not pid or pid in seen:
+                break
+            seen.add(pid)
+            pct = _fresh_pct(ph, name, reading_id(pid), now)
+            picks.append((pid, str(target.get("label") or labels.get(pid) or pid), pct))
+            if pct is None or pct < early:
+                break
+            pin = pid
+        roomy = [p for p in picks if p[2] is None or p[2] < early]
+        if roomy:
+            pick = roomy[0]
+        elif picks:
+            pick = min(picks, key=lambda p: p[2])
+            if why == "early" and cur_pct is not None and pick[2] >= cur_pct:
+                return stay
+        else:
+            return stay
+        return {"profile_id": pick[0], "label": pick[1], "from": here, "why": why}
     except Exception:  # noqa: BLE001 — the default account is always a start
         return None
+
+
+def pool_account(
+    program: str, *, automatic: bool = False, now: Optional[float] = None
+) -> Optional[dict]:
+    """:func:`next_with_room` for the start itself → None to stay on the
+    default account (today's behaviour), else ``{"profile_id", "label",
+    "from", "why"}`` of the account it moves to. A pool of one account is
+    never read. Blocking; never raises."""
+    pick = next_with_room(program, automatic=automatic, now=now)
+    return pick if pick and pick.get("why") else None
+
+
+def next_with_room_all(now: Optional[float] = None) -> Dict[str, dict]:
+    """:func:`next_with_room` for a person's start of every agent with a
+    pool of two or more accounts, by agent name (what New preselects).
+    Never raises."""
+    out: Dict[str, dict] = {}
+    try:
+        from backend.providers import auth_profiles as ap
+
+        agents = sorted(getattr(ap, "POOL_AGENTS", ()) or ())
+    except Exception:  # noqa: BLE001
+        return out
+    for agent in agents:
+        pick = next_with_room(agent, now=now)
+        if pick is not None:
+            out[agent] = pick
+    return out
 
 
 def note_started(
