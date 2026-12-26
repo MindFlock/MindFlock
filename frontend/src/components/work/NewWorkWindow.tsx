@@ -8,9 +8,9 @@
  *                      confidence: "This looks like api-auth's work · Send
  *                      it there instead" (writes `@api-auth` in front)
  *   the chips row      [logo] agent ▾ · @account ▾ · ⑂ folder ▾ · computer ▾
- *   Route              "Route · The steps after the agent is done: tests, a
- *                      review, a PR · Ship it is your default for new
- *                      sessions", the route picker and its preview line
+ *   Route              "Route · A list of stops a session goes through by
+ *                      itself: … (the words table's one definition) · Ship
+ *                      it is your default for new sessions", the route picker and its preview line
  *   Recently sent      collapsed: the last tasks sent, each with Send again
  *   footer             More options (the full form) · the amber line when
  *                      the route sends work out by itself · Cancel ·

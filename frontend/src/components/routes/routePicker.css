@@ -18,3 +18,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* The digits pick while the chips have focus (SPEC §7.3), so they show only
+   then: a bare "0" beside "Just the agent" read as a count to a newcomer
+   (first-time judge, finding 8). */
+.rpick .ui-cpick-chips:not(:focus-within) .ui-chip-n {
+  display: none;
+}

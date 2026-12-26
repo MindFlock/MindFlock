@@ -35,7 +35,7 @@ import { refreshFlights } from "../../lib/flightsApi";
 import { routeLineOf, routeLineOfPlan, type RouteLine } from "../../lib/routeLine";
 import { toast } from "../../lib/toast";
 import { queryClient, refreshInstances, useFlightKinds, useFlightPlans, useFlights } from "../../state/queries";
-import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, routePickerItems } from "../routes/RoutePicker";
+import { JUST_THE_AGENT, JUST_THE_AGENT_DOES, JUST_THE_AGENT_LABEL, routePickerItems } from "../routes/RoutePicker";
 import { ProgressLine } from "../routes/ProgressLine";
 import { openRoutes } from "../routes/RoutesPage";
 import { chipClass } from "../ui/Chip";
@@ -230,11 +230,12 @@ export function switchEntries(p: Pick<SwitchMenuProps, "current" | "plans" | "ki
   const { chips, more } = routePickerItems(p.plans, p.kinds);
   const cur = currentId(p.current, p.plans);
   const now = onItNow(p.current?.line || null);
-  const row = (id: string, label: string, detail: string | undefined, digit?: number): MenuItem => {
+  const row = (id: string, label: string, detail: string | undefined, digit?: number, sub?: string): MenuItem => {
     const on = id === cur;
     return {
       id: "route-" + id,
       label,
+      sub,
       icon: id === JUST_THE_AGENT ? "stop-agent" : "route",
       checked: on ? true : undefined,
       detail: on ? (id === JUST_THE_AGENT ? "now" : now) : detail,
@@ -243,7 +244,10 @@ export function switchEntries(p: Pick<SwitchMenuProps, "current" | "plans" | "ki
     };
   };
   // Just the agent needs no words beside it (its long detail cut its name).
-  const out: MenuEntry[] = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? undefined : c.detail, c.digit));
+  // Each row says what it does under its name, so its digit (the key that
+  // picks it) is never a bare number beside a name (first-time judge,
+  // finding 8: "Just the agent 0").
+  const out: MenuEntry[] = chips.map((c) => row(c.id, c.label, c.id === JUST_THE_AGENT ? undefined : c.detail, c.digit, c.id === JUST_THE_AGENT ? JUST_THE_AGENT_DOES : c.sub));
   if (cur !== JUST_THE_AGENT && !chips.some((c) => c.id === cur)) out.push(row(cur, p.current?.name || cur, undefined));
   const rest = more.filter((m) => m.id !== cur);
   if (rest.length) out.push({ id: "route-more", label: "More routes…", detail: rest.length + " more", onSelect: openMore, keepOpen: true });

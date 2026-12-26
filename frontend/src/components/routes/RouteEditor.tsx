@@ -25,6 +25,7 @@
  * `SavedRoutes` is the whole Saved tab: the list (RouteList), the editor, and
  * New route's Blank / Describe it / Duplicate. */
 
+import { pageWords } from "../../words";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { api } from "../../api/client";
 import { Icon, stopIconName } from "../../icons";
@@ -725,7 +726,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
             <Empty
               icon="route"
               title="No saved routes yet"
-              line="A route is the list of stops a session goes through after its agent is done."
+              line={pageWords("routes").for}
             />
           )
         )}

@@ -134,7 +134,7 @@ export function ChipPicker(props: ChipPickerProps) {
                 aria-keyshortcuts={d !== undefined ? String(d) : undefined}
                 tabIndex={i === stop ? 0 : -1}
                 disabled={disabled || !!c.disabled}
-                title={c.disabled ?? c.detail}
+                title={c.disabled ?? ([c.detail, c.sub].filter(Boolean).join(" · ") || undefined)}
                 className={chipClass({ selected: on })}
                 onClick={() => choose(i)}
               >
