@@ -54,17 +54,21 @@ describe("copiedLoginWarning", () => {
   });
 });
 
-describe("the Accounts screen", () => {
+describe("the Accounts & limits screen", () => {
   const SCREEN = src("components/settings/screens/Accounts.tsx");
+  const POOL = src("components/settings/screens/accounts/PoolCard.tsx");
   const BLOCK = src("components/accounts/AccountHome.tsx");
 
-  it("reads and saves the account homes through the connections addon", () => {
+  it("reads who each account is through the connections addon, and the history switch is the pool's", () => {
     expect(SCREEN).toContain('"/api/connections/accounts"');
-    expect(SCREEN).toContain("share_history: on");
+    expect(SCREEN).toContain('"/api/settings/auth-profiles/pools/" + encodeURIComponent(agent)');
+    expect(POOL).toContain("savePool(agent, { share_history: on }");
   });
 
-  it("hides the limit option until the server's limit hold uses it", () => {
-    expect(SCREEN).toContain("homes?.limit_swap_wired &&");
+  it("retires the hidden limit-swap select: the rule is the pool's, inside its card", () => {
+    expect(SCREEN).not.toContain("limit_swap");
+    expect(POOL).toContain('label="When an account hits its limit"');
+    expect(POOL).toContain("savePool(agent, { on_limit: v }");
     expect(Object.keys(LIMIT_SWAP_LABELS)).toEqual(["off", "ask", "auto"]);
   });
 

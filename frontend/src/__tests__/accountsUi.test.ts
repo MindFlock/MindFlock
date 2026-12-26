@@ -90,9 +90,12 @@ describe("adding an account (polish pass 3, area c)", () => {
   });
 
   it("names agents by product, not CLI id", () => {
-    const acc = src("components/settings/screens/Accounts.tsx");
-    expect(acc).toContain('{a ? agentName(a) : "any (route by session\'s CLI)"}');
-    expect(acc).toContain("{agentName(p.provider || \"claude\")}");
-    expect(acc).not.toContain('<span className="set-label">Id</span>');
+    // Accounts & limits (T-073): the cards and the API keys form.
+    const keys = src("components/settings/screens/accounts/ApiKeysCard.tsx");
+    expect(keys).toContain("label: agentName(a), logo:");
+    const model = src("components/settings/screens/accounts/accountsModel.ts");
+    expect(model).toContain('const agent = p.provider ? agentName(p.provider) : "any agent";');
+    expect(model).toContain("name: agentName(pool.agent)");
+    expect(keys).not.toContain('<span className="set-label">Id</span>');
   });
 });

@@ -35,16 +35,22 @@ so — rather than launched with invented env.
 
 ## Setting it up
 
-**Web UI** — Settings → **Accounts**: add a profile (a **Label** is enough —
-the optional **Short name**, the profile's `id` and folder name, is made from
-the label when left empty: *Personal Max* → `personal-max`), pick the default, test an
-OpenRouter key (the Test button reports the key's real spend and lists the
-models it can reach, turning the model field into a picker). An
-`account`-kind profile's card has a **Sign in** button: the CLI's own
-interactive login, in an in-app terminal, scoped to that account's config dir
-(`WS /api/providers/{name}/login-terminal?profile=<id>`, the same window
-Setup's and the Installed agents card's sign-in use). The login command stays
-next to it as a copyable fallback for a terminal of your own.
+**Web UI** — Settings › **Accounts & limits** (SPEC §9.4): a card per agent
+pool with its accounts in order — drag one by its grip (or ↑ ↓ on the grip)
+to change the order the usage popover, new sessions and the New dialog
+follow — each with its plan, a 5-hour and a week bar ending in its reset,
+and ⋯ *Rename · Sign in again* (the CLI's own login in an in-app terminal
+scoped to that account's folder, `WS
+/api/providers/{name}/login-terminal?profile=<id>`) *· Keep for sessions I
+start · Leave out of rotation · Remove*. The pool's rules sit inside its
+card (at a limit, early switch, in order or spread evenly, the kept account,
+shared history); one account shows what happens at its limit and *+ Add a
+second Claude account*. The **API keys** card adds a key (who it is for,
+then where it is from: the agent's maker or OpenRouter, its name, the key);
+*Test key* on an OpenRouter key reports its real spend and lists the models
+it can reach, turning the model field into a picker. Its More options pick
+the account new sessions start on. `mindflock accounts login <id>` signs an
+account in from a terminal.
 
 **Add an account** (Settings → **Accounts** → *Add an account*) is the
 three-step way to sign in a second login of Claude Code or Codex, never by
@@ -179,10 +185,11 @@ Rules it keeps:
 - MindFlock's own per-worktree hooks (`.claude/settings.local.json`) are
   untouched; they apply to every account as before.
 
-Settings → Accounts shows, under each CLI account, what it shares
+`GET /api/connections/accounts` reports, for each CLI account, what it shares
 (*Shares with ~/.claude: skills, settings, CLAUDE.md, MCP servers*), what will
-be set up at its next start, and what it keeps as its own.
-`GET /api/connections/accounts` serves the same thing. `$MINDFLOCK_PROFILE_HOME=0`
+be set up at its next start, and what it keeps as its own; Settings ›
+Accounts & limits reads who each account is from it, and warns on a copied
+login. `$MINDFLOCK_PROFILE_HOME=0`
 turns the provisioning off.
 
 ### Accounts in a pool share conversation history
