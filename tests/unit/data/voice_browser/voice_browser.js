@@ -1625,7 +1625,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(300);
     check("ask: a row's prose question does NOT open the sheet by itself", !(await open6()));
     const row0 = await page6.evaluate(() => { const r = document.querySelector('#session-list .sess-row[data-title="invoice-parser"]'); return r ? r.querySelector(".sess-state").textContent : null; });
-    check("ask: …it keeps its Question chip", row0 === "Question", String(row0));
+    check("ask: …it keeps its Asks you chip", row0 === "Asks you", String(row0));
     await openRow6("invoice-parser");
     check("ask: …a tap on its row opens it (explicit)", await open6());
     check("ask: …centred (the sheet-center overlay)", await page6.evaluate(() => getComputedStyle(document.getElementById("asking-sheet")).alignItems === "center"));
@@ -1636,7 +1636,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: a new ask on a visible page buzzes", (await page6.evaluate(() => window.__vibes)) > vib0);
     check("ask: …and raises no notification while visible", (await page6.evaluate(() => window.__notes.length)) === 0);
     const row1 = await page6.evaluate(() => { const r = document.querySelector('#session-list .sess-row[data-title="invoice-parser"]'); return r ? [r.querySelector(".sess-state").textContent, (r.querySelector(".sess-ask") || {}).textContent || ""] : null; });
-    check("ask: the list row says Question (not Idle) with the question under it", row1 && row1[0] === "Question" && row1[1] === q1.text, JSON.stringify(row1));
+    check("ask: the list row says Asks you (not Idle) with the question under it", row1 && row1[0] === "Asks you" && row1[1] === q1.text, JSON.stringify(row1));
     // The answer: typed, Send → /send {text, dialog_safe}.
     await page6.fill("#asking-text", "yes, add them");
     await page6.click("#asking-send");
