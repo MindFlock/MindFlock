@@ -215,9 +215,12 @@ describe("keyboard", () => {
 
   it("the shortcuts sheet documents zoom and reload", () => {
     const sheet = src("components/palette/ShortcutsSheet.tsx");
-    for (const s of ["Zoom in (desktop app)", "Zoom out (desktop app)", "Reset zoom (desktop app)", "Reload the desktop shell"]) {
+    for (const s of ["Zoom in (desktop app)", "Zoom out (desktop app)", "Reset zoom (desktop app)", "Reload this window (desktop app)"]) {
       expect(sheet).toContain(`"${s}"`);
     }
+    // Ctrl+Shift+R reloads the window it is pressed in (electron/main.js
+    // before-input-event), not "the shell": the sweep (T-124) caught the old words.
+    expect(sheet).not.toContain("Reload the desktop shell");
   });
 
   it("New session handles Ctrl/Cmd+Enter at the dialog level: submits the form, or reads the sentence on page 1", () => {
