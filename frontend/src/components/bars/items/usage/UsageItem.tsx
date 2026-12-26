@@ -5,18 +5,17 @@
  * `[C] all waiting · 3:40 pm`. Opens the Usage popover upward
  * (components/usage/UsagePopover useUsagePopoverFrame).
  *
- * The one-account form. The per-pool form (the in-use account, the
- * `⇄ Work` flash) is T-119's, in this folder's UsagePill. */
+ * What it draws (each pool's account in use, the all-waiting form, the
+ * `⇄ Work` flash after a switch) is this folder's UsagePill (T-119). */
 
-import { Fragment } from "react";
 import { useInstances, useUsage } from "../../../../state/queries";
 import { useUi } from "../../../../state/store";
 import { useNow } from "../../../../lib/useNow";
-import { AgentLogo } from "../../../ui/AgentLogo";
 import { BarButton } from "../../BarItem";
 import { FOLD, registerBarItem, type BarItemProps } from "../../registry";
 import { useUsagePopoverFrame } from "../../../usage/UsagePopover";
-import { agentItemText, usageItemModel, type UsageAnswer } from "./usageItemModel";
+import { usageItemModel, type UsageAnswer } from "./usageItemModel";
+import { UsagePill, pillTitle, useSwitchFlash } from "./UsagePill";
 import "./usagePopover.css";
 
 export const USAGE_ITEM_ID = "bottom.usage";
@@ -27,30 +26,17 @@ export function UsageItem({ folded }: BarItemProps) {
   const rows = useInstances().data;
   const inst = focused ? rows?.find((r) => r.title === focused) : undefined;
   const now = useNow(60_000) / 1000;
+  const flash = useSwitchFlash(usage);
   const m = usageItemModel(usage, {
     focusedAgent: inst ? inst.provider || inst.program : null,
     nowSec: now,
     max: folded === "short" ? 1 : undefined,
+    rows,
   });
-  if (!m.agents.length && !m.cost) return null;
+  if (!m.agents.length && !m.cost && !flash) return null;
   return (
-    <BarButton label={m.title} dot={m.dot ? "attn" : undefined} className="mf-usage-item">
-      {m.agents.length
-        ? m.agents.map((a, i) => (
-            <Fragment key={a.agent}>
-              {i > 0 && <span className="mf-usage-sep" aria-hidden="true" />}
-              <span className="mf-usage-one" data-agent={a.agent}>
-                <AgentLogo agent={a.agent} size={12} decorative />
-                <span>{agentItemText(a, now)}</span>
-              </span>
-            </Fragment>
-          ))
-        : m.cost && (
-            <span className="mf-usage-one" data-agent={m.cost.agent}>
-              <AgentLogo agent={m.cost.agent} size={12} decorative />
-              <span>{m.cost.text}</span>
-            </span>
-          )}
+    <BarButton label={pillTitle(m, flash, now)} dot={m.dot && !flash ? "attn" : undefined} className="mf-usage-item">
+      <UsagePill m={m} flash={flash} nowSec={now} />
     </BarButton>
   );
 }

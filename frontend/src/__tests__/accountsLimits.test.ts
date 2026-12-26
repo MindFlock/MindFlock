@@ -82,7 +82,9 @@ describe("the pool's view", () => {
   it("writes each bar as its share and its reset: '72% · 3:40 pm', '41% · Mon'", () => {
     const p = view.accounts[0];
     expect(p.bars.map((b) => b.label + " · " + b.text)).toEqual(["5-hour · 72% · 3:40 pm", "Week · 41% · Mon"]);
-    expect(p.sub).toBe("you@example.com · Max plan · Signed in");
+    // The e-mail address the agent wrote is never shown (T-119): the
+    // person's own label names the account.
+    expect(p.sub).toBe("Max plan · Signed in");
   });
 
   it("tags the kept account, a spent one, and one that needs a sign-in", () => {
@@ -183,12 +185,31 @@ describe("the card", () => {
     expect(html).not.toContain("Use accounts");
   });
 
-  it("offers only what this server does at a limit", () => {
-    expect(M.onLimitOptions("switch").map((o) => o.label)).toEqual(["Switch", "Wait for reset"]);
-    // A saved "Ask me" stays visible rather than reading as nothing picked.
-    expect(M.onLimitOptions("ask").map((o) => o.value)).toEqual(["switch", "ask", "wait"]);
-    // "When every account is out" changes nothing on this server yet.
-    expect(src("components/settings/screens/accounts/PoolCard.tsx")).not.toContain("When every account is out");
+  it("offers the three things the server does at a limit, and the all-out row (T-119)", () => {
+    // The server switches a running session and its conversation goes along
+    // (core.limit_switch), asks with one card per batch, or lets it wait.
+    expect(M.onLimitOptions().map((o) => [o.value, o.label])).toEqual([
+      ["switch", "Switch and continue"],
+      ["ask", "Ask me"],
+      ["wait", "Wait for reset"],
+    ]);
+    const html = render(POOL);
+    expect(html).toContain("When every account is out");
+    expect(M.allOutOptions("claude").map((o) => o.label)).toEqual(["Wait", "Offer Codex"]);
+    expect(M.allOutOptions("codex").map((o) => o.label)).toEqual(["Wait", "Offer Claude"]);
+    expect(M.allOutHelp("offer", "claude")).toContain("Never by itself");
+  });
+
+  it("reads on_limit_default truthfully: an updater's pool waits until the person picks", () => {
+    expect(M.onLimitHelp("wait", true)).toMatch(/^Not chosen yet, so it works as before: sessions wait/);
+    expect(M.onLimitHelp("wait", true)).toContain("Pick one to choose");
+    expect(M.onLimitHelp("wait", false)).toBe("Sessions wait and carry on by themselves when the account resets");
+    expect(M.onLimitHelp("switch", true)).toMatch(/^The default for a new pool\./);
+    expect(render({ ...POOL, on_limit: "wait", on_limit_default: true })).toContain("Not chosen yet");
+    // A pool that says nothing waits (the server's own default for one it
+    // never stamped), never shows Switch.
+    // (The early-switch row shows only under Switch and continue.)
+    expect(render({ ...POOL, on_limit: undefined })).not.toContain("Start new sessions on the next account early");
   });
 });
 
