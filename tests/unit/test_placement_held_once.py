@@ -418,6 +418,9 @@ class TestSilentDevice:
         m = Mini(monkeypatch)
         rid = SI.new_place_id()
         assert SI.receipt_begin("spawn", rid, meta={"title": "tidy-readme"}) is None
+        # The create registered its session (session_create notes the title
+        # it made: spawn_intent.place_made), then the server restarted.
+        SI.place_made("tidy-readme")
         monkeypatch.setattr(SI, "_BOOT", "a-new-process")
         code, st = A.received_status(rid, None, exists=lambda t: False)
         assert st["state"] == "never_seen"
@@ -770,6 +773,7 @@ class TestUnsureAnswers:
             rid = b.pop("request_id")
             SI.receipt_begin("spawn", rid, meta={"title": b["title"]})
             m.provisioning.append(b["title"])
+            SI.place_made(b["title"])  # as session_create notes it
             SI.receipt_drop("spawn", rid)  # the exception after the create
             return 500, None
 
@@ -805,6 +809,7 @@ class TestUnsureAnswers:
             rid = b.pop("request_id")
             SI.receipt_begin("spawn", rid, meta={"title": b["title"]})
             m.provisioning.append(b["title"])
+            SI.place_made(b["title"])
             SI.receipt_drop("spawn", rid)
             return 502, None
 

@@ -474,7 +474,10 @@ a retry runs again. An id placement makes (`place-<hex>`, on a create another
 device of yours forwarded) is kept on disk for 30 days instead, with the
 device that sent it, so that device can ask about it and cancel it
 (`/api/placement/requests/{id}`, [placement.md](placement.md#api)); a create
-with a cancelled id is **409** `{cancelled: true}` and starts nothing. The
+with a cancelled id is **409** `{cancelled: true}` and starts nothing. Such a
+create that raised or answered 5xx is kept too, and answered by whether the
+session it made (by the title it was registered under) exists; a repeat of
+it then replays that session. The
 same rule holds for `POST
 /api/instances/{title}/messages` (per recipient), and `ship_session` keeps
 its own through `POST /api/receipts/claim` / `POST /api/receipts/finish`
