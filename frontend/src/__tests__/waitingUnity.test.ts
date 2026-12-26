@@ -154,7 +154,7 @@ describe("ONE list: one order everywhere", () => {
     // Nothing needs you: the work to check, quiet — never your to-dos.
     expect(placePill(todoTally(0, { needs_you: 3, ready: 2, open: 9 }))).toEqual({ n: 2, tone: "check", label: "2 to check" });
     expect(placePill(todoTally(0, { needs_you: 3, open: 9 }))).toBeNull();
-    expect(waitingLine(6)).toBe("6 need you → Decisions");
+    expect(waitingLine(6)).toBe("6 need you → Needs you");
   });
 
   it("one filter for work to check: a card sent back and finished again is in the list AND the deck", () => {

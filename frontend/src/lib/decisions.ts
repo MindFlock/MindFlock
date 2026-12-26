@@ -828,7 +828,7 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
       diff: diffOf(inst),
     },
     approve: budget
-      ? off("Approve", "Choose the new budget in the bell — it resumes the run")
+      ? off("Approve", "Choose the new budget on the run’s card — it resumes the run")
       : primary
         ? { label: primary.label, op: { op: "wait", key: primary.key }, why: primary.title }
         : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),

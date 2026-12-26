@@ -281,7 +281,7 @@ const UI_PLACES: HelpPlace[] = [
   },
   {
     id: "sky.shelf",
-    label: "Saved routes (the Overview's shelf)",
+    label: "Saved routes (Routes › Saved)",
     caption: "Routes you saved, ready to fly again; + adds a stop to a session's route.",
     keywords: ["route", "routes", "saved routes", "shelf", "stops", "stop", "chain", "flight", "flights", "fly"],
     target: '.sky-plus, [data-tour="sky-shelf"]',
