@@ -53,22 +53,32 @@ keys do not parse keeps its proving state but has no keys (``push`` False).
 * ``off_seen``: the sender saw the relay switch off while this pairing had
   keys; when it next sees it on, the pairing needs proving, due at once
   (§6), even across a restart.
-* ``cards``: card id -> the answer id of the card pushed to this phone
-  (core.card_answer ``answer_id``), written **before** the call, so a card is
-  never pushed twice whatever the answer was, and a card that left the list
-  (or asks something new) gets its ``clear``. At most :data:`MAX_CARDS`:
-  the most this phone is sent at once (addons/notify_app caps what it
-  pushes, never what it remembers).
+* ``off_at``: when the switch was last seen off for this phone (wall clock,
+  refreshed at most every ``push_sender.OFF_REFRESH_S`` while off); None
+  while it was never seen off.
+* ``on_at``: when the switch was last seen going on for this phone (wall
+  clock); None: never.
+* ``off_from``: while off, the latest moment the switch was known on before
+  (wall clock; 0: never known on); None while on.
+* ``windows``: the switch's closed off periods for this phone, ``[from, to]``
+  (from: ``off_from``; to: the latest moment known off before it was seen
+  on), the last :data:`MAX_WINDOWS`. A card whose ``since`` falls in one
+  (after its from, up to its to) opened while the switch was off: backlog, never pushed (§6.3). Any other
+  card is new, also one that opened while on and waited past an off period
+  (addons/notify_app, rule 1). An old period dropped makes its cards new,
+  never the other way.
+* ``cards``: card id -> the answer id of the card on this phone (core.card_answer
+  ``answer_id``), written **before** the call, so a card is never pushed twice
+  in one stay in the list whatever the answer was. Kept until its clear is
+  owed. At most :data:`MAX_KEPT`.
 * ``asks``: card id -> a digest of the question a pushed card asks (its
   session, kind, headline and Yes/No), so the same question under a new id
   after a restart replaces the notification instead of ringing again.
-* ``seen``: card id -> answer id of a card never to push: there while the
-  switch was off, over the cap, or cleared already. At most :data:`MAX_SEEN`,
-  oldest first out.
 * ``clears``: answer id -> the tries made of the ``clear`` it is owed (at
   most three, addons/notify_app), written before each try.
-* ``backlog``: the switch was off while this phone had keys: the cards in
-  the list when it is on again are marked ``seen``, never pushed (§6.3).
+* ``left``: answer id -> when it left this phone (its clear came due), the
+  last hour's at most: a card that comes back is pushed again quietly, at
+  most three times an hour.
 * ``follows``: Live Activity id -> ``{"session", "shown", "at"}`` and, once
   it is ending, ``"end"`` (the tries of its end): the session this phone
   follows with it, a digest of the state last sent and when it started
@@ -108,10 +118,13 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX32 = re.compile(r"[0-9a-f]{32}")
 #: Live Activities kept per phone at most (the relay holds 8 per pairing).
 MAX_ACTIVITIES = 64
-#: Cards on one phone at once at most (what is pushed, not what is seen).
+#: Cards on one phone at once at most: what is pushed while that many cards
+#: still in the list are on it waits (addons/notify_app).
 MAX_CARDS = 64
-#: Cards marked never to push, per phone, at most (oldest first out).
-MAX_SEEN = 1024
+#: Cards, owed clears and left cards remembered per phone, at most each.
+MAX_KEPT = 256
+#: The closed off periods a pairing keeps (``windows``).
+MAX_WINDOWS = 8
 #: Sessions one phone follows at most (the relay's Live Activities per pairing).
 MAX_FOLLOWS = 8
 _CARD_ID = re.compile(r"[0-9A-Za-z_.:-]{1,120}")
@@ -150,9 +163,12 @@ class PushPair:
     off_seen: bool = False
     cards: Dict[str, str] = field(default_factory=dict, repr=False)
     asks: Dict[str, str] = field(default_factory=dict, repr=False)
-    seen: Dict[str, str] = field(default_factory=dict, repr=False)
     clears: Dict[str, int] = field(default_factory=dict, repr=False)
-    backlog: bool = False
+    left: Dict[str, List[float]] = field(default_factory=dict, repr=False)
+    off_at: Optional[float] = None
+    on_at: Optional[float] = None
+    off_from: Optional[float] = None
+    windows: List[List[float]] = field(default_factory=list, repr=False)
     follows: Dict[str, Dict[str, str]] = field(default_factory=dict, repr=False)
 
     @property
@@ -171,9 +187,17 @@ class PushPair:
         """Forget the keys, the token and what only they mean."""
         self.private_key, self.aead_key, self.sender_token = b"", b"", ""
         self.activities, self.cards, self.follows = {}, {}, {}
-        self.asks, self.seen, self.clears, self.backlog = {}, {}, {}, False
+        self.asks, self.clears, self.left = {}, {}, {}
+        self.off_at, self.off_from, self.windows, self.on_at = None, None, [], None
         self.gone, self.unproven, self.tried_at, self.retry_in = False, False, None, 0.0
         self.quiet_until, self.last_problem, self.off_seen = None, "", False
+
+    def backlog(self, since) -> bool:
+        """Whether a card that opened at ``since`` opened while the switch
+        was off for this phone (a closed off period); no ``since``: no."""
+        if isinstance(since, bool) or not isinstance(since, (int, float)):
+            return False
+        return any(f < since <= t for f, t in self.windows)
 
     def __str__(self) -> str:  # the same as repr: nothing secret
         return repr(self)
@@ -198,9 +222,12 @@ class PushPair:
             "off_seen": self.off_seen,
             "cards": dict(self.cards),
             "asks": dict(self.asks),
-            "seen": dict(self.seen),
             "clears": dict(self.clears),
-            "backlog": self.backlog,
+            "left": {a: list(t) for a, t in self.left.items()},
+            "off_at": self.off_at,
+            "on_at": self.on_at,
+            "off_from": self.off_from,
+            "windows": [list(w) for w in self.windows],
             "follows": {a: dict(f) for a, f in self.follows.items()},
         }
 
@@ -261,25 +288,40 @@ def _from_doc(pid: str, doc: dict) -> Tuple[PushPair, bool]:
     problem = doc.get("last_problem")
     rec.last_problem = problem if isinstance(problem, str) and len(problem) < 40 else ""
     rec.off_seen = doc.get("off_seen") is True
-    rec.cards = _ids(doc.get("cards"), MAX_CARDS)
+    rec.cards = _ids(doc.get("cards"), MAX_KEPT)
     rec.asks = {
         c: d
-        for c, d in _ids(doc.get("asks"), MAX_CARDS, value=_SHOWN).items()
+        for c, d in _ids(doc.get("asks"), MAX_KEPT, value=_SHOWN).items()
         if c in rec.cards
     }
-    rec.seen = _ids(doc.get("seen"), MAX_SEEN)
     clears = doc.get("clears")
     if isinstance(clears, dict):
         rec.clears = {
             a: n
-            for a, n in list(clears.items())[-MAX_CARDS:]
+            for a, n in list(clears.items())[-MAX_KEPT:]
             if isinstance(a, str)
             and _CARD_ID.fullmatch(a)
             and isinstance(n, int)
             and not isinstance(n, bool)
             and 0 <= n < 100
         }
-    rec.backlog = doc.get("backlog") is True
+    left = doc.get("left")
+    if isinstance(left, dict):
+        for a, times in list(left.items())[-MAX_KEPT:]:
+            if isinstance(a, str) and _CARD_ID.fullmatch(a) and isinstance(times, list):
+                ok = [float(t) for t in times[-8:] if _num(t) is not None]
+                if ok:
+                    rec.left[a] = ok
+    rec.off_at = _num(doc.get("off_at"))
+    rec.on_at = _num(doc.get("on_at"))
+    rec.off_from = _num(doc.get("off_from"))
+    windows = doc.get("windows")
+    if isinstance(windows, list):
+        for w in windows[-MAX_WINDOWS:]:
+            if isinstance(w, list) and len(w) == 2:
+                f, t = _num(w[0]), _num(w[1])
+                if f is not None and t is not None and f <= t:
+                    rec.windows.append([f, t])
     follows = doc.get("follows")
     if isinstance(follows, dict):
         for a, f in list(follows.items())[:MAX_FOLLOWS]:

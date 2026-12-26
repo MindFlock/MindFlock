@@ -153,6 +153,14 @@ RECHECK_S = 2.0
 TEST_EVERY = 10.0
 #: How often a server without the lease tries to take it (seconds).
 LEASE_RETRY = 5.0
+#: While off, a phone's ``off_at`` is written again at most this often: the
+#: latest moment the switch is known off, which closes its off period.
+OFF_REFRESH_S = 600.0
+#: The relay problem while settings.json can't be parsed: nothing is sent,
+#: and the switch's state is not taken from it (no marks either).
+UNREADABLE = (
+    "settings.json can't be read, so nothing is sent to your phones until it can."
+)
 #: The lease's file, beside ``phone_push.json``.
 LEASE_NAME = "push_sender.lock"
 #: Settings' sentence while another server on this home holds the lease.
@@ -393,6 +401,16 @@ def _stat(path: str):
     return (st.st_ino, st.st_size, st.st_mtime_ns)
 
 
+def _unparsable(settings_store) -> bool:
+    """Whether settings.json exists and can't be parsed now (its loader
+    answers the defaults then, which must not decide the switch)."""
+    try:
+        settings_store.load_settings_strict()
+        return False
+    except Exception:  # noqa: BLE001 - SettingsUnreadable or anything odd
+        return True
+
+
 class _Switch:
     """The setting and the address, read from the settings store's process
     cache, with a ``stat`` of settings.json at most every :data:`RECHECK_S`
@@ -406,6 +424,8 @@ class _Switch:
         self._val: Tuple[bool, str] = (True, "")
         self._checked: Dict[str, Tuple[str, str]] = {}
         self._last_on: Optional[bool] = None
+        #: settings.json exists but can't be parsed (its last read).
+        self.unreadable = False
 
     def read(self, fresh: bool = False) -> Tuple[bool, str, str]:
         """``(setting on, address, problem)``."""
@@ -424,6 +444,7 @@ class _Switch:
                     settings_store.invalidate()
                     s = settings_store.load_settings()
                     self._sig = sig
+                    self.unreadable = _unparsable(settings_store)
             if s is not self._obj:
                 n = s.notifications
                 self._obj, self._val = s, (bool(n.app_push), n.app_push_relay or "")
@@ -437,6 +458,8 @@ class _Switch:
                     _log("push relay address not used: %s", checked[1])
                 self._checked = {raw: checked}
             address, problem = checked
+            if self.unreadable:
+                address, problem = "", UNREADABLE
             now_on = bool(on and address)
             changed = self._last_on is not None and now_on != self._last_on
             self._last_on = now_on
@@ -449,6 +472,7 @@ class _Switch:
         with self._lock:
             self._obj, self._sig, self._at, self._checked = None, None, None, {}
             self._last_on = None
+            self.unreadable = False
 
 
 SWITCH = _Switch()
@@ -466,6 +490,12 @@ def switch_on() -> bool:
     return bool(on and address)
 
 
+#: Called (no argument, must not block) when the switch changes in this
+#: process's sight, after the sender's own marks are handed over:
+#: addons/notify_app looks at once (its rule 2).
+ON_SWITCH: List[Callable[[], None]] = []
+
+
 def _switch_changed() -> None:
     try:
         s = _SENDER
@@ -473,6 +503,11 @@ def _switch_changed() -> None:
             s.switch_changed()
     except Exception as err:  # noqa: BLE001
         _log("push sender: switch change not handled (%s)", type(err).__name__)
+    for hook in list(ON_SWITCH):
+        try:
+            hook()
+        except Exception as err:  # noqa: BLE001
+            _log("push sender: switch hook failed (%s)", type(err).__name__)
 
 
 # --- the transport -------------------------------------------------------------------
@@ -779,15 +814,26 @@ class Sender:
         self._timer: Optional[threading.Thread] = None
         self._timer_stop = threading.Event()
         self._tested: Dict[str, float] = {}
+        #: When this process last saw the setting say off (None: not since
+        #: it last saw it on), and on (wall clock).
+        self._off_at: Optional[float] = None
+        self._on_seen: Optional[float] = None
 
     # -- the switch, read at each call ----------------------------------------------
 
-    def _address(self) -> str:
+    def _setting(self) -> Tuple[bool, str, bool]:
+        """``(setting on, address, readable)``, read now. An injected switch
+        may answer a third value: whether the settings could be read."""
         if self._switch is not None:
-            on, address = self._switch()
-        else:
-            on, address, _ = SWITCH.read(fresh=True)
-        return address if on and address else ""
+            got = tuple(self._switch())
+            on, address = bool(got[0]), str(got[1] or "")
+            return on, address, bool(got[2]) if len(got) > 2 else True
+        on, address, _ = SWITCH.read(fresh=True)
+        return bool(on), address, not SWITCH.unreadable
+
+    def _address(self) -> str:
+        on, address, readable = self._setting()
+        return address if on and address and readable else ""
 
     def target(self) -> str:
         """The relay address when the switch is on now and this process
@@ -924,8 +970,13 @@ class Sender:
         """Hand every due proving clear to its pairing's lane (the timer
         calls this; the switch's change and the phone's word too). Returns
         how many. Nothing at all without the lease: the server that holds
-        it does this."""
-        if self.switch_now() and not self._lease():
+        it does this. Nothing either with no address or a settings.json that
+        can't be parsed (rule 6: sends nothing, marks nothing), and no lease
+        is taken while no phone is paired for push."""
+        on, address, readable = self._setting()
+        if not readable or (on and not address) or not push_pairs.all():
+            return 0
+        if not self._lease():
             return 0
         self.forget_signed_out()
         self.reconcile()
@@ -983,34 +1034,74 @@ class Sender:
                 push_pairs.delete(pid)  # and its one unregister
 
     def reconcile(self) -> int:
-        """Bring the pairings in line with the switch (§6): while off, mark
-        each pairing with keys ``off_seen`` and ``backlog`` (the cards then
-        in the list are never pushed); when on, every one so marked needs
-        proving, due at once. Writes only what changes. Returns how many
-        changed. Nothing while on without the lease."""
-        on = self.switch_now()
-        if on and not self._lease():
-            return 0
+        """Bring the pairings in line with the switch (§6). Off means the
+        setting says off: each pairing with keys is marked ``off_seen``, with
+        ``off_from`` (the latest moment it was known on: this process's
+        sight, else ``on_at``, else 0) and ``off_at`` (the latest moment known
+        off, written again every :data:`OFF_REFRESH_S`). On (with an
+        address): each one so marked needs proving, due at once, gets
+        ``on_at`` and keeps its off period ``[off_from, latest moment known
+        off]`` in ``windows``: the cards opened inside it are never pushed.
+        No address, or a settings.json that can't be parsed: nothing is
+        marked. Only the lease holder writes; nothing is taken or written
+        while nothing changes. Returns how many changed."""
+        on, address, readable = self._setting()
         now = self.clock()
+        with self._lock:
+            if readable and on:
+                self._on_seen = now
+            elif readable:
+                self._off_at = now
+            seen_off, seen_on = self._off_at, self._on_seen
+        if not readable or (on and not address):
+            return 0
+        todo = [
+            pid
+            for pid, rec in push_pairs.all().items()
+            if rec.push
+            and (
+                rec.off_seen
+                if on
+                else not rec.off_seen
+                or rec.off_at is None
+                or now - rec.off_at >= OFF_REFRESH_S
+            )
+        ]
         n = 0
-        for pid, rec in push_pairs.all().items():
-            if not rec.push or rec.off_seen == (not on):
-                continue
+        if todo and self._lease():
+            for pid in todo:
 
-            def fn(r, on=on):
-                if not r.push:
-                    return
-                if on and r.off_seen:
-                    switched_on(r, now)
-                r.off_seen = not on
-                if not on:
-                    r.backlog = True
+                def fn(r, on=on):
+                    if not r.push:
+                        return
+                    if on:
+                        if r.off_seen:
+                            switched_on(r, now)
+                            known = [t for t in (seen_off, r.off_at) if t is not None]
+                            if known:
+                                to = max(known)
+                                frm = r.off_from if r.off_from is not None else 0.0
+                                if frm <= to:
+                                    r.windows.append([frm, to])
+                                    del r.windows[: -push_pairs.MAX_WINDOWS]
+                            r.on_at = now
+                        r.off_seen, r.off_from = False, None
+                    else:
+                        if not r.off_seen or r.off_from is None:
+                            known = [t for t in (seen_on, r.on_at) if t is not None]
+                            r.off_from = min(max(known), now) if known else 0.0
+                        r.off_seen, r.off_at = True, now
 
-            try:
-                push_pairs.update(pid, fn)
-                n += 1
-            except OSError as err:
-                _log("push sender: phone %s not marked (%s)", pid, type(err).__name__)
+                try:
+                    push_pairs.update(pid, fn)
+                    n += 1
+                except OSError as err:
+                    _log(
+                        "push sender: phone %s not marked (%s)", pid, type(err).__name__
+                    )
+        if on:
+            with self._lock:
+                self._off_at = None  # this off period is over
         return n
 
     def test(self, phone_id: str, timeout: float = 3 * TIMEOUT_S) -> Optional[Answer]:

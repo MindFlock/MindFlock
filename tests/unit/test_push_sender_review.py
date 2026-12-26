@@ -214,27 +214,98 @@ def test_a_server_without_the_lease_makes_no_call_and_claims_no_proof(monkeypatc
         other.release()
 
 
-def test_nothing_takes_the_lease_while_off_or_with_no_address():
+def test_nothing_takes_the_lease_with_no_address_or_nothing_to_mark():
     lease = ps.Lease()
     calls = []
+    sw = kit.Switch(address="")
     s = kit.sender(
-        kit.Script(),
-        switch=kit.Switch(address=""),
-        lease=lambda: calls.append(1) or lease.held(),
+        kit.Script(), switch=sw, lease=lambda: calls.append(1) or lease.held()
     )
     s.tick()
     s.send_card("k-stop", {"id": "a"})
     assert s.status()["elsewhere"] == "" and calls == []
-    assert not os.path.exists(lease.path())
-
-
-def test_off_marks_every_phone_with_keys_backlog():
-    kit.pair("p1")
-    sw = kit.Switch(on=False)
-    s = kit.sender(kit.Script(), switch=sw)
+    sw.on, sw.address = False, kit.RELAY  # off, and no phone with keys
     s.reconcile()
-    assert pp.get("p1").backlog is True and pp.get("p1").off_seen is True
+    assert calls == [] and not os.path.exists(lease.path())
+
+
+def test_off_is_marked_by_the_holder_with_the_latest_moment_known_off():
+    clock = kit.Clock()
+    kit.pair("p1", now=clock())
+    sw = kit.Switch(on=False)
+    s = kit.sender(kit.Script(), clock=clock, switch=sw)
+    assert s.reconcile() == 1
+    rec = pp.get("p1")
+    assert rec.off_seen is True and rec.off_at == clock()
+    clock.advance(60)
+    assert s.reconcile() == 0  # nothing new to write within OFF_REFRESH_S
+    clock.advance(ps.OFF_REFRESH_S)
+    assert s.reconcile() == 1 and pp.get("p1").off_at == clock()
+    clock.advance(30)
+    s.reconcile()  # seen off again (in memory only)
+    seen_off = clock()
+    clock.advance(45)
+    sw.on = True
+    assert s.reconcile() == 1
+    rec = pp.get("p1")
+    assert rec.off_seen is False and rec.windows == [[0.0, seen_off]]
+    assert rec.on_at == clock() and rec.off_from is None
+    assert rec.unproven is True  # switching on: proof due at once (§6)
+    clock.advance(100)
+    on_seen = clock()
+    s.reconcile()  # seen on again: the next off period starts there
+    clock.advance(50)
+    sw.on = False
+    s.reconcile()
+    assert pp.get("p1").off_from == on_seen
+    clock.advance(20)
     sw.on = True
     s.reconcile()
-    rec = pp.get("p1")
-    assert rec.off_seen is False and rec.backlog is True  # the channel clears it
+    assert pp.get("p1").windows == [[0.0, seen_off], [on_seen, on_seen + 50]]
+    for _ in range(pp.MAX_WINDOWS):
+        sw.on = False
+        s.reconcile()
+        sw.on = True
+        s.reconcile()
+    assert len(pp.get("p1").windows) == pp.MAX_WINDOWS
+
+
+def test_a_server_with_no_address_or_unparsable_settings_marks_nothing():
+    clock = kit.Clock()
+    kit.pair("p1", now=clock())
+    for sw in (kit.Switch(True, ""), lambda: (False, kit.RELAY, False)):
+        s = kit.sender(kit.Script(), clock=clock, switch=sw)
+        assert s.reconcile() == 0 and s.tick() == 0
+        rec = pp.get("p1")
+        assert rec.off_seen is False and rec.off_at is None
+    # Marked off by the holder earlier; a lone server with no address does
+    # not count the switch as on (no proof, no off period closed).
+    pp.update("p1", lambda r: setattr(r, "off_seen", True))
+    for sw in (kit.Switch(True, ""), lambda: (True, kit.RELAY, False)):
+        s = kit.sender(kit.Script(), clock=clock, switch=sw)
+        assert s.reconcile() == 0
+        rec = pp.get("p1")
+        assert rec.off_seen is True and rec.windows == [] and rec.on_at is None
+
+
+def test_the_real_switch_reads_unparsable_settings_as_no_address(tmp_path):
+    from backend.config import settings as ST
+
+    path = ST.settings_path()
+    path.write_text(
+        json.dumps({"notifications": {"app_push": True, "app_push_relay": kit.RELAY}})
+    )
+    ST.invalidate()
+    ps.SWITCH.forget()
+    on, address, problem = ps.SWITCH.read(fresh=True)
+    assert on and address == kit.RELAY and problem == ""
+    path.write_text("{")
+    on, address, problem = ps.SWITCH.read(fresh=True)
+    assert address == "" and problem == ps.UNREADABLE and ps.SWITCH.unreadable
+    path.write_text(
+        json.dumps({"notifications": {"app_push": True, "app_push_relay": kit.RELAY}})
+    )
+    on, address, problem = ps.SWITCH.read(fresh=True)
+    assert on and address == kit.RELAY and not ps.SWITCH.unreadable
+    ps.SWITCH.forget()
+    ST.invalidate()
