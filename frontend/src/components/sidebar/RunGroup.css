@@ -96,13 +96,15 @@
 }
 
 /* ⋯ only on hover (or while keyboard-focused), so a resting header is just its
-   name and its numbers. */
+   name and its numbers. At rest it is folded to no width, not display: none:
+   a hidden button cannot take focus, and its menu and the dialogs that menu
+   opens give focus back to it when they close. */
 .run-group-head .rg-more {
-  display: none;
+  display: inline-block;
+  width: 0; padding: 0; overflow: hidden;
   flex: none;
   background: none;
   border: 0;
-  padding: 0 4px;
   color: var(--muted);
   font-size: 13px;
   line-height: 1;
@@ -112,7 +114,8 @@
 .run-group-head:hover .rg-more,
 .run-group-head:focus-within .rg-more,
 .run-group-head .rg-more:focus-visible {
-  display: inline-block;
+  width: auto;
+  padding: 0 4px;
 }
 
 .run-group-head .rg-more:hover {

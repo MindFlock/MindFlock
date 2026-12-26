@@ -175,6 +175,15 @@ describe("a team-run header works from the keyboard", () => {
     expect(has(normCode("components/sidebar/RunGroup.css"), ".run-group-head:focus-within .rg-more")).toBe(true);
   });
 
+  it("focus can go back to the ⋯ when its menu or dialog closes: it is folded to no width, never display: none", () => {
+    // A hidden ⋯ cannot take focus, so Pause, Esc or Keep going sent focus
+    // to the grid (seen in the third pass: focus on "Terminals").
+    const css = normCode("components/sidebar/RunGroup.css");
+    const rest = css.split(".run-group-head .rg-more {")[1].split("}")[0];
+    expect(rest).not.toMatch(/display:\s*none/);
+    expect(rest).toMatch(/width: 0; padding: 0; overflow: hidden;/);
+  });
+
   it("its menu is a ui/Menu: it focuses a row on open, walks them with ↑ / ↓ and gives focus back on Esc", () => {
     const menu = fn(RGH, "RunGroupMenu");
     expect(has(menu, "<Menu")).toBe(true);
