@@ -1054,14 +1054,17 @@ def _end_orphan(hid: str, rec: Dict[str, Any], *, kill: bool = True) -> None:
         except Exception:  # noqa: BLE001
             pass
     # T-103: the conversation placed for this copy goes with it, once its
-    # agent is closed (a close that failed leaves it where that agent uses
-    # it). This runs in the sweep: the undo never waits for the lock here.
+    # agent has really stopped (tmux answers that its session is gone): a
+    # kill that failed, or an agent still exiting, leaves it where that
+    # agent uses it, and the undo runs later (undo_when_stopped). This runs
+    # in the sweep: nothing here waits, not even for the lock.
     from backend.web.core import session_handoff as _handoff_conv
 
-    if closed:
-        _handoff_conv.unplace_conversation(
-            rec.get("conversation"), title, key=hid, wait=False
-        )
+    conv = rec.get("conversation")
+    if closed and copy_stopped(title, 0):
+        _handoff_conv.unplace_conversation(conv, title, key=hid, wait=False)
+    else:
+        undo_when_stopped(hid, conv, title)
     _drop_received(hid)
     try:
         from backend.web.core import placement_log as _log
@@ -1604,18 +1607,75 @@ def abort_failed(hid: str) -> None:
     _reopen(hid)
 
 
-def finish_abort(hid: str, conv: Any, title: str) -> bool:
-    """The copy of ``hid`` is closed (or is not here): its conversation's
-    placement is undone now (``conv``: the record's, read before the
-    close) → whether it was done now (False: it finishes in the
-    background once a placement still running lets go). Blocking: call it
-    off the event loop. Never raises."""
+#: How long the sender waits for the answer to its abort (``_rollback_remote``).
+ABORT_ASK_S = 30.0
+#: How long the abort waits, off the event loop, for the copy's agent to
+#: really stop (its close answers before the tmux kill, which runs on the
+#: teardown pool), and then for the conversation's lock: together well
+#: inside :data:`ABORT_ASK_S`. Past them the undo runs later.
+ABORT_STOP_WAIT_S = 15.0
+ABORT_LOCK_WAIT_S = 5.0
+#: The later undo looks for the stopped agent this often, and gives up
+#: (nothing undone, logged) after this long.
+UNDO_LATER_POLL_S = 10.0
+UNDO_LATER_MAX_S = 24 * 3600.0
+
+
+def copy_stopped(title: str, timeout: float = ABORT_STOP_WAIT_S) -> bool:
+    """Whether the agent of the copy ``title`` has really stopped, waiting
+    up to ``timeout`` for its teardown (:func:`session_teardown.agent_gone`).
+    Blocking: call it off the event loop. Never raises."""
+    from backend.web.core import session_teardown as _td
+
+    try:
+        return _td.agent_gone(title, timeout)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def finish_abort(hid: str, conv: Any, title: str, wait: Any = True) -> bool:
+    """The copy of ``hid`` has really stopped (or is not here): its
+    conversation's placement is undone now (``conv``: the record's, read
+    before the close) → whether it was done now (False: it finishes in the
+    background once a placement still running lets go). ``wait``: how long
+    for the conversation's lock (``unplace_conversation``). Blocking: call
+    it off the event loop. Never raises."""
     from backend.web.core import session_handoff as _handoff_conv
 
     try:
-        return _handoff_conv.unplace_conversation(conv, title, key=hid)
+        return _handoff_conv.unplace_conversation(conv, title, key=hid, wait=wait)
     except Exception:  # noqa: BLE001
         return False
+
+
+def undo_when_stopped(hid: str, conv: Any, title: str) -> None:
+    """The copy of ``hid`` was closed, but its agent has not stopped yet (or
+    its stop failed): nothing is undone now. A background thread undoes its
+    conversation's placement once the agent is really gone
+    (:func:`copy_stopped`); after :data:`UNDO_LATER_MAX_S` it gives up and
+    logs it (the placement stays, the person's old files beside it as
+    ``.kept-N``). Never raises."""
+
+    def later() -> None:
+        give_up = time.monotonic() + UNDO_LATER_MAX_S
+        while time.monotonic() < give_up:
+            if copy_stopped(title, UNDO_LATER_POLL_S):
+                finish_abort(hid, conv, title)
+                return
+            time.sleep(UNDO_LATER_POLL_S)
+        _log_line(
+            "move.undo_gave_up",
+            title,
+            "",
+            "the copy of %s here never stopped running: the conversation "
+            "placed for it stays" % title,
+            hid,
+        )
+
+    try:
+        threading.Thread(target=later, name="carry-undo-stopped", daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def settle_missing(hid: str) -> None:
@@ -2503,7 +2563,7 @@ async def _rollback_remote(
             dev,
             "/api/placement/handoff/%s/abort" % urllib.parse.quote(hid, safe=""),
             {"transfers": list(transfers)} if transfers else {},
-            30.0,
+            ABORT_ASK_S,
         )
         if st == 200 and isinstance(body, dict) and not body.get("gone"):
             name = name or str(body.get("title") or "")
@@ -2521,6 +2581,14 @@ async def _rollback_remote(
             # held, on the conversation placed for it. The original here
             # stays as it is.
             there = str(body.get("title") or name or "the copy")
+            if body.get("closing"):
+                # Closed, but its agent was still stopping when it answered:
+                # its conversation is put back there once it has stopped.
+                return (
+                    "%s was still stopping the copy of %s there: its "
+                    "conversation is put back once it has stopped; %s here is "
+                    "unchanged" % (dev["key"], there, keep_into or "the original")
+                )
             return (
                 "%s could not close the copy of %s there: it keeps running "
                 "there, held — close it there; %s here is unchanged"

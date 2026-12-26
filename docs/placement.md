@@ -679,8 +679,13 @@ functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
   there (the file it replaces, else another file in that folder, else
   0600). The inbox copy is removed either way. When it is whole, the plan
   becomes the record of the placement (`<session>.carry-placed`, the move's
-  id in it) in one rename: what an abort of that move undoes, until the
-  sender releases the copy. Placing and undoing one session's conversation
+  id in it) in one rename: what an abort of that move undoes. When the
+  sender releases the copy, the record is marked kept and is never undone.
+  The record stays until the next placement for that session replaces it,
+  so a late undo of an older move (one that waited for the lock) never
+  touches the files of a newer one. An undo from the move's own record
+  (no record on disk) removes or replaces a file only while it still has
+  the bytes that move wrote. Placing and undoing one session's conversation
   take one lock (`<session>.carry-lock`, `flock`): never at the same time,
   across threads and across two servers on one home; the kernel frees the
   lock of a process that died. An abort first marks the move aborted
@@ -743,14 +748,23 @@ functions, `backend/providers/claude.py` and `backend/providers/codex.py`);
   was. Right before the close here (step 8) every file sent must still be
   exactly what was sent, or the move stays here ("its conversation changed
   while it moved"). A rollback (the target's abort, or a copy closed as an
-  orphan) first closes the copy's agent, and only once that close
-  succeeded removes what was placed there, puts a kept-aside copy back (in
+  orphan) first closes the copy's agent, and only once that agent has
+  really stopped removes what was placed there, puts a kept-aside copy back (in
   one step, over the placed one), and clears the copy's thread marker. If
   the close fails, nothing is undone: the copy keeps running, held, on its
   conversation, its record keeps what undoes it (a later abort, the orphan
   settle at the next start), and the sender's rollback says "<device> could
   not close the copy of <session> there: it keeps running there, held —
   close it there"; the original here is unchanged and takes input again.
+  A close answers before the agent's tmux session is killed (the teardown
+  runs after the answer), so the abort waits up to 15 s, off the event
+  loop, until tmux answers that the session is gone. That wait and the
+  lock wait (5 s) fit inside the sender's 30 s wait for the answer. If the
+  agent is still stopping, or its stop failed, nothing is undone yet. The
+  sender is told "<device> was still stopping the copy of <session> there:
+  its conversation is put back once it has stopped". The undo then runs in
+  the background as soon as the agent is gone (it gives up after a day).
+  The orphan sweep follows the same rule.
 - **What was proven, and what was not.** Spike T-008
   (`docs/notes/spike-resume.md`) ran the real CLIs on ONE machine, with
   scratch config dirs standing in for the second device and accounts, and
@@ -1337,7 +1351,7 @@ runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 | `POST /api/instances/{title}/handoff` | `{device or "auto", reason?, note?, wait?, unchecked_ok?}` → 202 move started (200 with `wait`); 409 `{code: "unchecked", ask: true}` when a fence or the prompt box couldn't be read (send again with `unchecked_ok: true` to move anyway) |
 | `GET /api/placement/handoff/{move id}` | (receiver) `pending` / `ok` (the tree matched and the agent launched, brief held) / `failed`; with `conversation` (`continued` / `summary`, and `conversation_reason`) when a conversation came with it; while the launched agent has not yet shown it resumed the conversation, `pending` with `conversation: "waiting"` and `waiting` (the sentence to show), for at most 45 s; this device or the sending device only |
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
-| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with body `{transfers: [id]}` and an unknown id, the inbox transfers named that the calling device itself sent (and no session here works in) are removed: `{ok, gone, discarded: [id]}`; with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
+| `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with body `{transfers: [id]}` and an unknown id, the inbox transfers named that the calling device itself sent (and no session here works in) are removed: `{ok, gone, discarded: [id]}`; with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was), or with `closing: true` when the copy's agent had not stopped within 15 s (its conversation is undone once it has); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending device only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this device only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
 | `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the device it named fails the target rules now) |

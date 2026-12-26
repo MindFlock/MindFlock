@@ -339,6 +339,18 @@ def wait(title: str, timeout: Optional[float] = None) -> bool:
         rec.finished.wait(min(left, 1.0))
 
 
+def agent_gone(title: str, timeout: Optional[float] = None) -> bool:
+    """Whether the agent of the last session called ``title`` has really
+    stopped: its pending teardown (if any) ended within ``timeout`` seconds
+    (:func:`wait`) and tmux ANSWERED that its session is not there. False
+    while it is still closing, when its stop failed (the teardown is over,
+    its tmux session still runs), or when tmux did not answer. Blocking:
+    call it off the event loop."""
+    if not title or not wait(title, timeout):
+        return False
+    return _tmux_gone(tmux.to_mindflock_tmux_name(title))
+
+
 def start_refusal(title: str, timeout: Optional[float] = None) -> str:
     """The one guard every start path passes (``user_guards.check_start``,
     before a session exists): wait for the pending teardown of the last

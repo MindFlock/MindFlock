@@ -20,6 +20,12 @@ What is pinned:
   that must not wait goes on in the background.
 - **A pid another process took since** does not keep a crashed plan from
   being repaired at start (Low a).
+- **The abort undoes only once the copy's agent really stopped** (fourth
+  read, item 1): with the teardown on its pool, as in a server, and a kill
+  that takes time; an agent still stopping, or whose stop failed, is undone
+  later, once tmux answers that it is gone.
+- **A late undo never touches a newer placement** (fourth read, item 7),
+  and an undo from the move's own record compares bytes first.
 
 Scratch homes (tmp_path), a stub ``claude`` script; never a real CLI.
 """
@@ -480,14 +486,84 @@ class TestAnAbortDuringAPlacement:
 
     def test_a_released_placement_is_never_undone(self, tmp_path, _scratch):
         inst, title, cfg, wt, d, before, name = _setup(tmp_path, _scratch, "kept")
-        SH.receive_conversation(
+        got = SH.receive_conversation(
             inst, title, wt, _conv(_land(_bundle_files())), "laptop", key="K1"
         )
         SH.keep_placement(title, "K1")
-        assert not os.path.exists(SH._named_path(name, SH.PLACED_SUFFIX))
+        placed = SH._read_json(SH._named_path(name, SH.PLACED_SUFFIX))
+        assert placed["key"] == "K1" and placed["kept"] is True
         assert not os.path.exists(SH._named_path(name, SH.ABORT_SUFFIX))
-        SH.unplace_conversation(None, title, key="K1")
+        # Not even from the move's own record.
+        SH.unplace_conversation(got, title, key="K1")
         assert _file_sha(d["transcript"]) == _sha(TRANSCRIPT)
+        assert TM.read(name) == SID and C.moved_conversation(name) != ""
+
+
+# --------------------------------------------------------------------------- #
+# Fourth read, item 7: a late undo never touches a newer placement's files
+# --------------------------------------------------------------------------- #
+class TestALateUndo:
+    """The undo of move 1 can come late (it waited for the lock in the
+    background) — after move 2 placed the same conversation for the same
+    session. Move 2's files, its resume marker and its record stay."""
+
+    def _twice(self, tmp_path, dirs, key):
+        inst, title, cfg, wt, d, before, name = _setup(tmp_path, dirs, key)
+        r1 = SH.receive_conversation(
+            inst, title, wt, _conv(_land(_bundle_files())), "laptop", key="move1"
+        )
+        r2 = SH.receive_conversation(
+            inst, title, wt, _conv(_land(_bundle_files())), "laptop", key="move2"
+        )
+        assert r1["state"] == r2["state"] == "continued"
+        return title, d, name, r1, r2
+
+    def _move2_intact(self, d, name):
+        assert _file_sha(d["transcript"]) == _sha(TRANSCRIPT)
+        assert TM.read(name) == SID and C.moved_conversation(name) != ""
+        folder = os.path.dirname(d["transcript"])
+        # The person's old file was never lost: kept beside it.
+        kept = [n for n in os.listdir(folder) if ".kept-" in n]
+        assert any(_file_sha(os.path.join(folder, n)) == _sha(OLD) for n in kept)
+
+    def test_after_the_newer_move_placed(self, tmp_path, _scratch):
+        title, d, name, r1, r2 = self._twice(tmp_path, _scratch, "late1")
+        assert SH.unplace_conversation(r1, title, key="move1")
+        self._move2_intact(d, name)
+        placed = SH._read_json(SH._named_path(name, SH.PLACED_SUFFIX))
+        assert placed["key"] == "move2"
+        # Move 2's own abort still undoes move 2.
+        assert SH.unplace_conversation(r2, title, key="move2")
+        assert not os.path.exists(SH._named_path(name, SH.PLACED_SUFFIX))
+
+    def test_after_the_newer_move_was_released(self, tmp_path, _scratch):
+        title, d, name, r1, r2 = self._twice(tmp_path, _scratch, "late2")
+        SH.keep_placement(title, "move2")
+        assert SH.unplace_conversation(r1, title, key="move1")
+        self._move2_intact(d, name)
+
+    def test_the_record_undo_removes_only_its_own_bytes(self, tmp_path, _scratch):
+        """No record of the whole placement on disk (an older MindFlock's
+        move): the undo from the move's record compares bytes. A file the
+        copy's agent wrote to is kept under a new ``.kept-N`` name before
+        the old one comes back; a placed file with other bytes now stays."""
+        inst, title, cfg, wt, d, before, name = _setup(tmp_path, _scratch, "rec")
+        got = SH.receive_conversation(
+            inst, title, wt, _conv(_land(_bundle_files())), "laptop", key="K1"
+        )
+        assert got["sha"][d["transcript"]] == _sha(TRANSCRIPT)
+        os.unlink(SH._named_path(name, SH.PLACED_SUFFIX))
+        with open(d["transcript"], "ab") as f:
+            f.write(b'{"type":"user","message":{"content":"a turn there"}}\n')
+        grown = _file_sha(d["transcript"])
+        hist = os.path.join(d["history"], "abc123@v1")
+        _write(hist, b"someone else's bytes\n")
+        assert SH.unplace_conversation(got, title, key="K1")
+        assert _file_sha(d["transcript"]) == _sha(OLD)
+        folder = os.path.dirname(d["transcript"])
+        kept = [n for n in os.listdir(folder) if ".kept-" in n]
+        assert [_file_sha(os.path.join(folder, n)) for n in kept] == [grown]
+        assert _file_sha(hist) == _sha(b"someone else's bytes\n")
 
 
 class TestTheLock:
@@ -648,13 +724,173 @@ class TestTheOrphanPath:
             "unplace_conversation",
             lambda rec, title="", key="", wait=True: undone.append((key, wait)),
         )
+        stopped = {"yes": False}
+        later = []
+        monkeypatch.setattr(Hd, "copy_stopped", lambda t, timeout=0: stopped["yes"])
+        monkeypatch.setattr(
+            Hd, "undo_when_stopped", lambda h, conv, t: later.append((h, t))
+        )
         hid = "abc123def456"  # pragma: allowlist secret
         rec = {"title": "moved", "conversation": {"name": "mindflock_moved"}}
         Hd._end_orphan(hid, rec, kill=True)
-        assert undone == []  # its agent may still run on it
+        # Its agent may still run on it: undone later, once it has stopped.
+        assert undone == [] and later == [(hid, "moved")]
         kill["fails"] = False
+        Hd._end_orphan(hid, rec, kill=True)  # killed, but still stopping
+        assert undone == [] and len(later) == 2
+        stopped["yes"] = True
         Hd._end_orphan(hid, rec, kill=True)
         # In the sweep (the event loop): never waits for the lock.
-        assert undone == [(hid, False)]
+        assert undone == [(hid, False)] and len(later) == 2
         Hd._end_orphan(hid, rec, kill=False)  # nothing of it runs
-        assert undone[-1] == (hid, False)
+        assert undone[-1] == (hid, False) and len(later) == 2
+
+
+# --------------------------------------------------------------------------- #
+# Fourth read, item 1: the abort undoes only once the copy's agent stopped
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def ending(monkeypatch, tmp_path):
+    """A server whose closes run as in production: the answer comes once
+    the close is recorded, the tmux kill later on the teardown pool
+    (``INLINE`` off; tests/conftest.py turns it on for every other test)."""
+    from backend.web.core import session_teardown as td
+    from tests.unit._ending import world
+
+    eng, calls = world(monkeypatch, tmp_path)
+    monkeypatch.setattr(td, "INLINE", False)
+    monkeypatch.setattr(td, "_sleep_between", lambda s: None)
+    yield eng, calls
+    assert td.drain(10)
+
+
+class TestAnAbortWaitsForTheAgent:
+    """The sender's abort reaches the route; the copy closes for real (a
+    fake tmux whose kill takes time and whose agent writes its exit record
+    into the transcript it runs on, as Claude Code does)."""
+
+    def _abort(self, monkeypatch, tmp_path, dirs, calls, eng, key, kill):
+        import asyncio
+
+        from backend.web import server
+        from backend.web.core import placement_handoff as Hd
+        from backend.web.routes import placement_moves as PM
+        from tests.unit._ending import add
+
+        inst, title, cfg, wt, d, before, name = _setup(tmp_path, dirs, key)
+        rec = SH.receive_conversation(
+            inst, title, wt, _conv(_land(_bundle_files())), "laptop", key="K1"
+        )
+        add(eng, calls, title, tmp_path)
+        log = []
+
+        def kill_agent(t):
+            kill(name)
+            with open(d["transcript"], "ab") as f:
+                f.write(b'{"type":"system","subtype":"exit"}\n')
+            log.append("agent stopped")
+            if name not in calls.stuck:
+                calls.live.discard(name)
+
+        monkeypatch.setattr(server, "_kill_agent_session", kill_agent)
+        monkeypatch.setattr(PM, "_sender_refusal", lambda r, t: None)
+        monkeypatch.setattr(
+            Hd, "received", lambda hid: {"title": title, "conversation": rec}
+        )
+        monkeypatch.setattr(Hd, "abort", lambda hid: {"ok": True, "title": title})
+        monkeypatch.setattr(Hd, "is_copy", lambda h, i: True)
+        real = Hd.finish_abort
+
+        def finish(*a):
+            log.append("undo")
+            return real(*a)
+
+        monkeypatch.setattr(Hd, "finish_abort", finish)
+        resp = asyncio.run(PM.post_abort("K1", None))
+        return resp, d, name, log
+
+    def test_the_undo_waits_for_a_kill_that_takes_time(
+        self, monkeypatch, tmp_path, _scratch, ending
+    ):
+        eng, calls = ending
+        resp, d, name, log = self._abort(
+            monkeypatch,
+            tmp_path,
+            _scratch,
+            calls,
+            eng,
+            "slow",
+            lambda n: time.sleep(0.4),
+        )
+        assert resp.status_code == 200
+        assert log == ["agent stopped", "undo"]
+        # The old conversation is back, untouched by the exit record (that
+        # went with the copy's transcript, kept beside it).
+        assert _file_sha(d["transcript"]) == _sha(OLD)
+
+    def test_an_agent_still_stopping_is_undone_later(
+        self, monkeypatch, tmp_path, _scratch, ending
+    ):
+        from backend.web.core import placement_handoff as Hd
+
+        eng, calls = ending
+        monkeypatch.setattr(Hd, "ABORT_STOP_WAIT_S", 0.2)
+        monkeypatch.setattr(Hd, "UNDO_LATER_POLL_S", 0.05)
+        gate = threading.Event()
+        resp, d, name, log = self._abort(
+            monkeypatch,
+            tmp_path,
+            _scratch,
+            calls,
+            eng,
+            "slower",
+            lambda n: gate.wait(10),
+        )
+        body = json.loads(resp.body)
+        assert resp.status_code == 409 and body["code"] == "close_failed"
+        assert body["closing"] is True
+        # Nothing undone: the placement and its record stay.
+        assert log == [] and _file_sha(d["transcript"]) == _sha(TRANSCRIPT)
+        assert SH._read_json(SH._named_path(name, SH.PLACED_SUFFIX))["key"] == "K1"
+        gate.set()
+        _until(lambda: _file_sha(d["transcript"]) == _sha(OLD))
+        assert log == ["agent stopped", "undo"]
+
+    def test_a_stop_that_failed_undoes_nothing_until_the_agent_is_gone(
+        self, monkeypatch, tmp_path, _scratch, ending
+    ):
+        from backend.web.core import placement_handoff as Hd
+        from backend.web.core import session_teardown as td
+
+        eng, calls = ending
+        monkeypatch.setattr(Hd, "UNDO_LATER_POLL_S", 0.05)
+        resp, d, name, log = self._abort(
+            monkeypatch,
+            tmp_path,
+            _scratch,
+            calls,
+            eng,
+            "x",
+            lambda n: calls.stuck.add(n),
+        )
+        assert resp.status_code == 409 and json.loads(resp.body)["closing"]
+        assert td.drain(10) and td.failed()
+        time.sleep(0.3)
+        assert "undo" not in log  # its agent still runs on it, on the copy's
+        with open(d["transcript"], "rb") as f:
+            assert f.read().startswith(TRANSCRIPT)
+        calls.stuck.discard(name)
+        calls.live.discard(name)  # stopped by hand at last
+        _until(lambda: _file_sha(d["transcript"]) == _sha(OLD))
+
+    def test_the_waits_fit_inside_the_senders_wait(self):
+        from backend.web.core import placement_handoff as Hd
+
+        assert Hd.ABORT_STOP_WAIT_S + Hd.ABORT_LOCK_WAIT_S <= Hd.ABORT_ASK_S - 5
+
+
+def _until(ok, timeout: float = 10.0) -> None:
+    end = time.monotonic() + timeout
+    while not ok():
+        assert time.monotonic() < end, "never happened"
+        time.sleep(0.02)
