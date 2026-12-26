@@ -237,7 +237,9 @@ export function BarButton({ label, kbd, icon, children, mono, dot, onClick, menu
 
   return (
     <>
-      <Tooltip label={label} kbd={kbd} side={frame ? popoverSide(frame.spec.bar) : "bottom"}>
+      {/* No tooltip while its own popover or menu is open: it would only
+          cover what the pill opened (the This computer popover's rows). */}
+      <Tooltip label={label} kbd={kbd} side={frame ? popoverSide(frame.spec.bar) : "bottom"} disabled={!!active || open}>
         <button
           ref={ref}
           type="button"

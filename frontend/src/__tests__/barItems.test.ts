@@ -434,3 +434,9 @@ describe("the bottom bar's look, and what it is not", () => {
     expect(CSS["components/bars/bars.css"]).toBeDefined();
   });
 });
+
+describe("a pill with its popover open", () => {
+  it("shows no tooltip over what it opened (the This computer popover's rows)", () => {
+    expect(code("components/bars/BarItem.tsx")).toMatch(/<Tooltip label=\{label\} kbd=\{kbd\}[^>]*disabled=\{!!active \|\| open\}>/);
+  });
+});
