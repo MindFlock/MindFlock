@@ -52,6 +52,7 @@ import {
   type Targets,
 } from "../../bars/items/memory/thisComputerModel";
 import { COME_BACK_KEY, useComeBack, type ComeBack, type ComeBackState } from "../../../lib/comeBack";
+import { stateWord } from "../../../words";
 import "./memoryLow.css";
 
 export const CARD_TITLE = "When this computer runs short";
@@ -400,7 +401,7 @@ export function MemoryLow() {
             onClick={() =>
               void moveWithAsk(
                 (ok) => placementApi.accept(p.id, ok),
-                "Moving " + p.title + "…",
+                stateWord("moving") + " " + p.title + "…",
                 "Couldn't move it: ",
               ).then(() => propsQ.refetch())
             }

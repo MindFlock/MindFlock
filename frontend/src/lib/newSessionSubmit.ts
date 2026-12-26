@@ -132,7 +132,7 @@ export interface NewSessionSubmitCtx {
 export class ShortHere extends Error {
   there: Elsewhere;
   constructor(there: Elsewhere) {
-    super("This computer is short on memory");
+    super("Memory: tight here");
     this.there = there;
   }
 }

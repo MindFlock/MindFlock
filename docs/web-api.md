@@ -729,7 +729,7 @@ through this create.
   computer of yours has room (it takes sessions, memory ok, room, not on
   battery: `launch_gate.elsewhere`), the 409 also carries `elsewhere: {device,
   label}`, and the New session dialog comes back with its Where chip on it
-  ("on mac-mini · this computer is short on memory"; a click starts it here
+  ("on mac-mini · memory tight here"; a click starts it here
   with `start_anyway`) instead of asking (SPEC §13.1 step 1, OD-64). A queued
   create's Start anyway (`POST /api/launch-gate/{title}/start`) asks the same
   memory confirm first (409 until resent with `start_anyway: true`); past it

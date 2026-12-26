@@ -148,8 +148,9 @@ describe("the dialog and the chip", () => {
   const dialog = code("components/dialogs/NewSessionDialog.tsx");
   const win = code("components/work/NewWorkWindow.tsx");
 
-  it("reads 'on mac-mini · this computer is short on memory' and its click starts here", () => {
-    expect(win).toContain('export const SHORT_HERE = "this computer is short on memory";');
+  it("reads 'on mac-mini · memory tight here' and its click starts here", () => {
+    // The words table's "Memory: tight" (words.json bans "short on memory").
+    expect(win).toContain('export const SHORT_HERE = "memory tight here";');
     expect(win).toMatch(/p\.computer\?\.short \? \(\s*<Button id="new-computer-chip"[^>]*onClick=\{p\.computer\.short\.onHere\}/);
     expect(dialog).toContain('(short ? "on " : "") + deviceLabel(');
     expect(dialog).toContain("short: short ? { why: SHORT_HERE, onHere: startHereAnyway } : undefined,");
