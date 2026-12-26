@@ -175,3 +175,23 @@ def test_drop_title_and_prune(home):
     assert sb.prune(["mindflock_live"]) == 1
     assert sb.path_for("mindflock_live").exists()
     assert not sb.path_for("mindflock_old").exists()
+
+
+def test_a_sign_in_window_is_never_saved(home):
+    """What is typed into a sign-in window (a pasted code) and what it prints
+    stay on its screen: an agent's sign-in (local or opened from another of
+    your computers, core.remote_login) and GitHub's are never captured, and a
+    file one left behind is removed at the next prune, whatever its age."""
+    tm = FakeTmux()
+    for name in ("mindflock_login_claude_work", "mindflock_login_gh"):
+        tm.panes[name] = dict(created=1, activity=1, hist=1, text="code: SECRET-123\n")
+    tm.panes["mindflock_agent"] = dict(created=2, activity=1, hist=1, text="ok\n")
+    s = sb.Saver(run=tm)
+    assert s.tick() == 1 and tm.captures == ["mindflock_agent"]
+    assert s.flush() == 0 and tm.captures == ["mindflock_agent"]
+    assert not sb.path_for("mindflock_login_claude_work").exists()
+    # left by an older build: gone at once, even when "kept" and new
+    sb.save("mindflock_login_claude_old", "SECRET-123\n")
+    assert sb.prune(["mindflock_login_claude_old"]) == 1
+    assert not sb.path_for("mindflock_login_claude_old").exists()
+    assert sb.path_for("mindflock_agent").exists()

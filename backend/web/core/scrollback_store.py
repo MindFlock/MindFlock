@@ -62,6 +62,11 @@ REPLAY_MAX_BYTES = 256 * 1024
 ORPHAN_DAYS = 14
 #: The tmux sessions this saves (agent sessions; core.agent_sessions).
 NAME_PREFIX = "mindflock_"
+#: Sign-in windows (an agent's, core.provider_login; GitHub's,
+#: core.github_auth) are never saved: what is typed into one (a pasted code)
+#: and what it prints stay on its screen only. A file one left behind (from
+#: before this rule) is removed at the next prune.
+SIGN_IN_PREFIX = "mindflock_login_"
 
 DIR_NAME = "scrollback"
 ENV = "MINDFLOCK_SCROLLBACK"
@@ -173,6 +178,8 @@ def fingerprints(run: TmuxRun = _tmux) -> Dict[str, Tuple[float, str]]:
     for line in out.splitlines():
         parts = line.split("\t")
         if len(parts) != len(_FIELDS) or not parts[0].startswith(NAME_PREFIX):
+            continue
+        if parts[0].startswith(SIGN_IN_PREFIX):
             continue
         acc.setdefault(parts[0], []).append("\t".join(parts[1:]))
         try:
@@ -370,7 +377,8 @@ def drop_title(title: str) -> None:
 
 def prune(keep: Iterable[str], now: Optional[float] = None) -> int:
     """Delete saved files of sessions not in ``keep`` (tmux names) that are
-    older than :data:`ORPHAN_DAYS` → how many went."""
+    older than :data:`ORPHAN_DAYS`, and any a sign-in window left, whatever
+    its age (:data:`SIGN_IN_PREFIX`) → how many went."""
     d = store_dir()
     if d is None or not d.is_dir():
         return 0
@@ -379,10 +387,11 @@ def prune(keep: Iterable[str], now: Optional[float] = None) -> int:
     gone = 0
     for p in d.iterdir():
         stem = p.name.rsplit(".", 1)[0]
-        if stem in keep:
+        sign_in = stem.startswith(SIGN_IN_PREFIX)
+        if stem in keep and not sign_in:
             continue
         try:
-            if now - p.stat().st_mtime < ORPHAN_DAYS * 86400:
+            if not sign_in and now - p.stat().st_mtime < ORPHAN_DAYS * 86400:
                 continue
             p.unlink()
             gone += 1

@@ -436,9 +436,22 @@ def hello_json() -> dict:
         # id is not a secret: it names the group, the key is what admits.
         "fleet": _fleet_id(),
         "fleet_proto": FLEET_PROTO,
+        # Signing in one of this computer's accounts from another of your
+        # computers (core.remote_login): the protocol it speaks, 0 = not at
+        # all (the other computer then says "Open <name>'s settings").
+        "remote_login": _remote_login_proto(),
         # Whether THIS device runs PR review + issue handling for the group.
         "automation": _automation_here(),
     }
+
+
+def _remote_login_proto() -> int:
+    try:
+        from backend.web.core import remote_login as _remote_login
+
+        return int(_remote_login.PROTO)
+    except Exception:  # noqa: BLE001 — the hello must never fail
+        return 0
 
 
 def _automation_here() -> bool:
@@ -501,6 +514,12 @@ def _fleet_key_for(device: str) -> str:
     except Exception:  # noqa: BLE001
         pass
     return _fleet_key()
+
+
+def fleet_key_for(device: str) -> str:
+    """:func:`_fleet_key_for` for the fleet's own features outside this
+    module (core.remote_login): the key only when it may go to ``device``."""
+    return _fleet_key_for(device)
 
 
 def _shared_link_name() -> str:
@@ -716,6 +735,8 @@ def _device_state(key: str) -> dict:
             # old to join) — what "Your devices" lists it by.
             "fleet": "",
             "fleet_proto": 0,
+            # Its hello's remote sign-in protocol (0 = it can't take one).
+            "remote_login": 0,
             "ips": [],
             # How it was reached: "tailnet", or "tunnel" (Reach my devices
             # from anywhere, core.devices_anywhere); "" before any answer.
@@ -761,6 +782,10 @@ def _apply_probe(
         proto = int(hello.get("fleet_proto") or 0)
     except (TypeError, ValueError):
         proto = 0
+    try:
+        login_proto = max(0, min(int(hello.get("remote_login") or 0), 99))
+    except (TypeError, ValueError):
+        login_proto = 0
     dev.update(
         base_url=base,
         reachable=True,
@@ -780,6 +805,7 @@ def _apply_probe(
         ),
         fleet=str(hello.get("fleet") or ""),
         fleet_proto=proto,
+        remote_login=login_proto,
         automation=(
             hello["automation"] if isinstance(hello.get("automation"), bool) else None
         ),
@@ -1534,6 +1560,13 @@ def devices_json() -> dict:
                 # speaks; whether it is in ANY fleet; whether in this one.
                 "member": member,
                 "fleet_proto": int(dev.get("fleet_proto") or 0),
+                # It can run a sign-in of its own accounts for this computer
+                # (core.remote_login): a member, on this key, that says so.
+                "remote_login": bool(
+                    int(dev.get("remote_login") or 0) >= _remote_login_proto()
+                    and _remote_login_proto() > 0
+                    and _fleet_key_for(dev["key"])
+                ),
                 "in_fleet": bool(dev.get("fleet")),
                 "same_fleet": _same_fleet(dev),
             }

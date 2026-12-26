@@ -1391,6 +1391,9 @@ export interface Device {
   member?: boolean;
   /** The "Your devices" join protocol it speaks (0 = too old to join). */
   fleet_proto?: number;
+  /** It can run a sign-in of its own accounts for this computer: one of your
+   * computers, on this key, whose MindFlock says so (core.remote_login). */
+  remote_login?: boolean;
   /** It belongs to some group of devices; to this one's. */
   in_fleet?: boolean;
   same_fleet?: boolean;

@@ -7,6 +7,8 @@
  *                           happens at its limit and offers a second
  *   API keys                accounts/ApiKeysCard.tsx: keys instead of logins,
  *                           and the account new sessions start on
+ *   your other computers    accounts/RemoteSignIn.tsx: add a Claude Code
+ *                           account on one, its sign-in shown here
  *   Where your plan went    accounts/PlanWent.tsx
  *   the safety line         always visible
  *
@@ -37,6 +39,7 @@ import { AddAccount } from "./accounts/AddAccount";
 import { ApiKeysCard } from "./accounts/ApiKeysCard";
 import { PlanWent } from "./accounts/PlanWent";
 import { PoolCard } from "./accounts/PoolCard";
+import { OtherComputers } from "./accounts/RemoteSignIn";
 import {
   OWN_LOGIN,
   SAFETY_LINE,
@@ -206,6 +209,8 @@ export function Accounts(_: ScreenProps) {
         onRemove={(p) => setRemoving({ profile: p })}
         setError={setError}
       />
+
+      <OtherComputers />
 
       <PlanWent views={planWent(poolsOf(meters.data))} />
 
