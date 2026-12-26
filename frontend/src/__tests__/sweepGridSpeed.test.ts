@@ -219,7 +219,7 @@ describe("#32 Ctrl+K G opens Diff, Ctrl+K Q opens Queue", () => {
     expect(pane).toContain('tip: diffWords.tip + chordTip("g"),');
     expect(pane).toMatch(/which folders an agent may touch"\s*\+\s*chordTip\("m"\)/);
     expect(pane).toContain('keeps the session going across usage limits" + chordTip("q")');
-    expect(pane).toContain('write to any of them as you" + chordTip("t")');
+    expect(pane).toContain('write to any of them as you") + chordTip("t")');
     // A memoized pane still redraws its tooltips on a rebinding.
     expect(pane).toContain("useSyncExternalStore(subscribeKeymap, keymapVersion, keymapVersion);");
   });

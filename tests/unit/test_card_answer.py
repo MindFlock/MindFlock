@@ -276,11 +276,21 @@ def _ask(client, card, answer, note=None, kind=None):
     return client.post(URL, json=body, headers=BROWSER)
 
 
+def _shown_yes(card) -> dict:
+    """What a pressed Yes on a check card says it was shown to do."""
+    return {
+        "far": card["review"]["far"],
+        "words": {k: card["yes"][k] for k in ("label", "effect")},
+    }
+
+
 def test_yes_from_the_phone_does_what_the_desktops_yes_does(gate, seven, steps):
     seen, _ = steps
     review = _one(seven, "review")
     desk = _owner().post(
-        "/api/decisions/%s/yes" % review["id"], json={}, headers=BROWSER
+        "/api/decisions/%s/yes" % review["id"],
+        json=_shown_yes(review),
+        headers=BROWSER,
     )
     assert desk.status_code == 200, desk.text
     by_desk = list(seen)
@@ -296,11 +306,31 @@ def test_yes_from_the_phone_does_what_the_desktops_yes_does(gate, seven, steps):
     assert (
         seen
         == by_desk
-        == [("POST", "/api/todo/review/c_csv/verdict", {"verdict": "looks_good"})]
+        == [
+            (
+                "POST",
+                "/api/todo/review/c_csv/verdict",
+                {"verdict": "looks_good", **_shown_yes(review)},
+            )
+        ]
     )
     said = needs_you.answers()[0]
     assert said["source"] == "phone" and said["card"] == review["id"]
     assert said["kind"] == "review"
+
+
+def test_a_yes_goes_only_as_far_as_the_notification_said(gate, seven, steps):
+    """ "Looks good" is set to go further (core.carry) after the push went out:
+    the old notification's Yes does nothing; the new card's goes that far."""
+    seen, _ = steps
+    phone, _ = _typing_phone(_owner())
+    review = _one(seven, "review")
+    old = {"id": CA.answer_id(review), "kind": "k-review", "answer": "yes"}
+    review["review"]["far"] = "merge"
+    r = phone.post(URL, json=old, headers=BROWSER)
+    assert r.status_code == 404 and r.json()["code"] == "gone" and not seen
+    assert _ask(phone, review, "yes").status_code == 200
+    assert seen[0][2]["far"] == "merge"
 
 
 def test_the_outcome_is_the_effect_when_the_step_says_nothing(gate, seven, monkeypatch):
@@ -552,7 +582,7 @@ def test_two_answers_at_once_act_once(seven, monkeypatch):
         )
     )
     assert one[0] == 200 and two[0] == 404 and two[1]["code"] == "gone"
-    assert ran == [{"verdict": "looks_good"}]
+    assert ran == [{"verdict": "looks_good", **_shown_yes(review)}]
 
 
 def test_an_answered_question_is_held_off_while_the_list_catches_up(

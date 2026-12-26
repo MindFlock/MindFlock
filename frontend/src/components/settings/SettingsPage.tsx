@@ -59,6 +59,7 @@ import {
 } from "./SettingsDialog";
 import { repoName, SettingsNav, useKnownRepos, useSettingsSchema } from "./SettingsNav";
 import { noteTouched } from "./savedCue";
+import { LooksGoodCard } from "./project/LooksGoodCard";
 import { SectionRows, type SurfaceDoor } from "./SectionRows";
 import { ROUTE_ROWS } from "./screens/Workspace";
 import { SettingsCtx, useSettings, useSettingsModel } from "./useSettings";
@@ -409,6 +410,7 @@ function ProjectPage({ repo, go }: { repo: string; go(to: string): void }) {
           </Button>
         </Row>
       </Card>
+      <LooksGoodCard project={repo} />
       <Card title="Different from your defaults" sub={changed ? changed + (changed === 1 ? " setting" : " settings") : undefined}>
         {own.length ? (
           own.map(({ m }) => (

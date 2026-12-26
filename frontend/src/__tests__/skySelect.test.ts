@@ -389,6 +389,8 @@ describe("Delete wiring (round 12)", () => {
     expect(line).toContain('if (removalNeedsAsk({ kind: "session", row: p.rows.find((r) => r.title === t) })) setClosing(t);');
     expect(line).toContain("else void closeLine(t);");
     expect(line).toContain("await closeLine(closing);");
+    // A lead with workers gets the team's one question, never two (T-180).
+    expect(line).toContain("if (liveWorkersOf(t).length) void closeLine(t);");
     expect(line).not.toMatch(/window\.(confirm|prompt|alert)/);
     // A press on the bar focuses the line, so Delete lands there.
     expect(line).toMatch(/rootRef\.current\?\.focus\(\{ preventScroll: true \}\);\s*if \(p\.draggable === false\) return;\s*p\.onDragStart\?\.\(e\);/);

@@ -9644,6 +9644,366 @@ body:has(#topbar):has(.mf-lower-bar) {
   margin-right: var(--s2);
   white-space: nowrap;
 }
+/* While a session row is dragged (DeviceGroups.tsx): every computer is a
+   drop line with its free memory, or the reason it can't take the session
+   (greyed; a drop there does nothing). The pointer over one that can: the
+   selection tint and an accent ring. */
+#sidebar .device-group.is-drop {
+  margin: var(--s1) 0 0;
+  border-radius: var(--r6);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+#sidebar .device-group.is-drop.is-over {
+  background: var(--sel);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+#sidebar .device-group.is-drop.is-cant {
+  opacity: 0.5;
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+#sidebar .device-group.is-drop.is-cant .dev-name {
+  color: var(--muted);
+}
+#sidebar .device-group .dev-dropinfo {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#sidebar .device-group.is-drop.is-over .dev-dropinfo {
+  color: var(--text);
+}
+/* A drop line's counts give way to its info. */
+#sidebar .device-group.is-drop .dev-counts {
+  display: none;
+}
+#sidebar .device-group.drop-line .dev-toggle {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* A drop line is only a place to drop: its ⋯ steps aside while it shows. */
+#sidebar .device-group.is-drop .dev-more {
+  display: none;
+}
+/* The selection bar (SelectionBar.tsx; SPEC §5.2.1): in the middle of the
+   lower bar, one row of bar buttons. It takes the bar's own height, so
+   drawing it or taking it away moves nothing on the page. */
+
+.mf-selbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+}
+
+.mf-selbar-count {
+  flex: none;
+  margin-right: var(--s1);
+  padding: 0 var(--s1);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+/* A greyed verb: still focusable and still showing its tooltip (it says
+   why), but it does nothing. */
+.mf-selbar-btn.is-off {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.mf-selbar-btn.is-off:hover,
+.mf-selbar-btn.is-off:active {
+  background: transparent;
+}
+
+/* Move to ▾ is DeviceGroups' MoveManyButton: dressed as a bar button. */
+.mf-selbar-move > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s1);
+  height: var(--button-h-sm);
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mf-selbar-move > button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.mf-selbar-move > button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mf-selbar-move > button:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mf-selbar-hint {
+  flex: none;
+  margin-left: var(--s2);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Message…: one line in the panel that hangs from the bar over the panes. */
+.mf-selbar-msg-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.mf-selbar-msg-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Close's question: what it would lose, one line per session. */
+.mf-selbar-risks {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s4);
+}
+.mf-selbar-risks li + li {
+  margin-top: 2px;
+}
+.mf-selbar-workers {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  font-size: var(--fs-sm);
+}
+
+/* Select ▾ in the sidebar head (SelectByState.tsx): words, so wider than
+   the head's square icon buttons. The head is a size container: below
+   300 px (the sidebar is 260 px by default and at its narrowest) Select is
+   its icon and chevron, with its name in the tooltip, so "Sessions 14" is
+   never cut. */
+#sidebar .sb-head {
+  container: sbhead / inline-size;
+}
+#sidebar .sb-head .sb-head-btn.sb-head-select {
+  width: auto;
+  gap: 2px;
+  padding: 0 var(--s1) 0 var(--s2);
+  font-size: var(--fs-sm);
+}
+#sidebar .sb-head-select-icon {
+  display: none;
+}
+#sidebar .sb-head-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container sbhead (max-width: 299px) {
+  #sidebar .sb-head .sb-head-btn.sb-head-select {
+    padding: 0 2px 0 var(--s1);
+  }
+  #sidebar .sb-head-select-label {
+    display: none;
+  }
+  #sidebar .sb-head-select-icon {
+    display: inline-block;
+  }
+}
+/* The lead's Team tab and the close question (TeamTab.tsx, SPEC §5.2.2).
+   Tokens only: colour lives in the status icons, never in the rows. */
+
+.team-tab {
+  height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: var(--s3) var(--s4);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh);
+}
+
+.team-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  min-height: var(--button-h-sm);
+  margin-bottom: var(--s2);
+}
+
+.team-head-changes {
+  margin-top: var(--s4);
+}
+
+.team-grow {
+  flex: 1 1 auto;
+}
+
+.team-muted {
+  color: var(--muted);
+}
+
+.team-list,
+.team-changes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-row {
+  display: grid;
+  grid-template-columns: auto minmax(6em, max-content) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--row-h);
+  border-bottom: 1px solid var(--hair);
+}
+
+.team-name,
+.team-name-plain {
+  font: inherit;
+  font-weight: var(--fw-medium);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16em;
+  text-align: left;
+}
+
+.team-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: var(--r4);
+}
+
+.team-name:hover {
+  text-decoration: underline;
+}
+
+.team-name:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.team-line {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.team-files {
+  white-space: nowrap;
+}
+
+.team-row-left .team-line {
+  white-space: normal;
+}
+
+.team-change {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--row-h);
+  border-bottom: 1px solid var(--hair);
+}
+
+.team-path {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  white-space: nowrap;
+  font-weight: var(--fw-medium);
+}
+
+.team-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-note {
+  margin: var(--s2) 0 0;
+}
+
+/* The close question: two buttons that say what they do, each with its
+   consequence under it. Neither is the dialog's verb, so Enter presses
+   neither. */
+.team-close-acts {
+  display: grid;
+  gap: var(--s2);
+}
+
+.team-close-btn {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--s2);
+  row-gap: 2px;
+  align-items: center;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.team-close-btn:hover {
+  background: var(--hover);
+}
+
+.team-close-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.team-close-label {
+  font-weight: var(--fw-semibold);
+}
+
+.team-close-sub {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.team-close-risks {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s4);
+  color: var(--muted);
+}
+
+.team-close-left {
+  margin: 0 0 var(--s2);
+  color: var(--muted);
+}
 /* The joint checklist on an active joint card (JointCheck.tsx). The verdict
    pill reuses Verify's `.vchip` (dialogs/VerifyDialog.css); everything here
    is layout only, coloured by meaning through the theme tokens. Every rule is
@@ -10358,181 +10718,6 @@ body:has(#topbar):has(.mf-lower-bar) {
 .pl-pop-only-label {
   font-size: var(--fs-sm);
   color: var(--muted);
-}
-/* While a session row is dragged (DeviceGroups.tsx): every computer is a
-   drop line with its free memory, or the reason it can't take the session
-   (greyed; a drop there does nothing). The pointer over one that can: the
-   selection tint and an accent ring. */
-#sidebar .device-group.is-drop {
-  margin: var(--s1) 0 0;
-  border-radius: var(--r6);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-#sidebar .device-group.is-drop.is-over {
-  background: var(--sel);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-#sidebar .device-group.is-drop.is-cant {
-  opacity: 0.5;
-  box-shadow: inset 0 0 0 1px var(--hair);
-}
-#sidebar .device-group.is-drop.is-cant .dev-name {
-  color: var(--muted);
-}
-#sidebar .device-group .dev-dropinfo {
-  margin-left: auto;
-  min-width: 0;
-  color: var(--muted);
-  font-weight: var(--fw-regular);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#sidebar .device-group.is-drop.is-over .dev-dropinfo {
-  color: var(--text);
-}
-/* A drop line's counts give way to its info. */
-#sidebar .device-group.is-drop .dev-counts {
-  display: none;
-}
-#sidebar .device-group.drop-line .dev-toggle {
-  display: flex;
-  align-items: center;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-/* A drop line is only a place to drop: its ⋯ steps aside while it shows. */
-#sidebar .device-group.is-drop .dev-more {
-  display: none;
-}
-/* The selection bar (SelectionBar.tsx; SPEC §5.2.1): in the middle of the
-   lower bar, one row of bar buttons. It takes the bar's own height, so
-   drawing it or taking it away moves nothing on the page. */
-
-.mf-selbar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 100%;
-  min-width: 0;
-}
-
-.mf-selbar-count {
-  flex: none;
-  margin-right: var(--s1);
-  padding: 0 var(--s1);
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--text);
-}
-
-/* A greyed verb: still focusable and still showing its tooltip (it says
-   why), but it does nothing. */
-.mf-selbar-btn.is-off {
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: default;
-}
-.mf-selbar-btn.is-off:hover,
-.mf-selbar-btn.is-off:active {
-  background: transparent;
-}
-
-/* Move to ▾ is DeviceGroups' MoveManyButton: dressed as a bar button. */
-.mf-selbar-move > button {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s1);
-  height: var(--button-h-sm);
-  padding: 0 var(--s2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.mf-selbar-move > button:hover:not(:disabled) {
-  background: var(--hover);
-}
-.mf-selbar-move > button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.mf-selbar-move > button:disabled {
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: default;
-}
-
-.mf-selbar-hint {
-  flex: none;
-  margin-left: var(--s2);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-/* Message…: one line in the panel that hangs from the bar over the panes. */
-.mf-selbar-msg-row {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-}
-.mf-selbar-msg-field {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* Close's question: what it would lose, one line per session. */
-.mf-selbar-risks {
-  margin: 0 0 var(--s2);
-  padding-left: var(--s4);
-}
-.mf-selbar-risks li + li {
-  margin-top: 2px;
-}
-.mf-selbar-workers {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s1);
-  font-size: var(--fs-sm);
-}
-
-/* Select ▾ in the sidebar head (SelectByState.tsx): words, so wider than
-   the head's square icon buttons. The head is a size container: below
-   300 px (the sidebar is 260 px by default and at its narrowest) Select is
-   its icon and chevron, with its name in the tooltip, so "Sessions 14" is
-   never cut. */
-#sidebar .sb-head {
-  container: sbhead / inline-size;
-}
-#sidebar .sb-head .sb-head-btn.sb-head-select {
-  width: auto;
-  gap: 2px;
-  padding: 0 var(--s1) 0 var(--s2);
-  font-size: var(--fs-sm);
-}
-#sidebar .sb-head-select-icon {
-  display: none;
-}
-#sidebar .sb-head-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@container sbhead (max-width: 299px) {
-  #sidebar .sb-head .sb-head-btn.sb-head-select {
-    padding: 0 2px 0 var(--s1);
-  }
-  #sidebar .sb-head-select-label {
-    display: none;
-  }
-  #sidebar .sb-head-select-icon {
-    display: inline-block;
-  }
 }
 /* --------------------------------------------------------------------------- *
  * The first-run checklist (components/setup): three groups (Get started ·
@@ -15916,6 +16101,148 @@ p.dc-muted {
 }
 .dc-alt-effect {
   color: var(--muted);
+}
+
+/* A card to check: the review (components/decisions/ReviewBlock, T-177,
+   SPEC §6.1.1). What changed, the checks, the overlap; a file's diff opens
+   here, at most 190px high: the view never changes. */
+.dcr {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 0 0;
+}
+.dcr-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.dcr-head-n {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.dcr-head-n[data-failed="true"] {
+  color: var(--tone-failed-text);
+  font-weight: var(--fw-semibold);
+}
+.dcr-files,
+.dcr-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dcr-file {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.dcr-file:hover,
+.dcr-file.is-open {
+  background: var(--hover);
+}
+.dcr-file:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 1px;
+}
+.dcr-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dcr-key {
+  margin-left: auto;
+}
+.dcr-diff {
+  margin: 4px 0 6px;
+}
+.dcr-diff .dcr-diff-pre {
+  max-height: 190px;
+}
+.dcr-more {
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+}
+.dcr-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: var(--fs-sm);
+}
+.dcr-check .mf-icon {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.dcr-check[data-result="pass"] .mf-icon {
+  color: var(--tone-working-text);
+}
+.dcr-check[data-result="fail"] .mf-icon {
+  color: var(--tone-failed-text);
+}
+.dcr-check-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.dcr-check[data-result="fail"] .dcr-check-detail {
+  color: var(--tone-failed-text);
+}
+.dcr-overlap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.dcr-overlap .mf-icon {
+  align-self: center;
+  color: var(--attn);
+}
+.dcr-overlap code {
+  font-size: var(--fs-xs);
+}
+
+/* "How far it goes: [commit, push, open PR ▾] · acme-api's rule", under the
+   buttons (components/decisions/FarChip). */
+.dc-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dc-far-chip {
+  gap: 4px;
+  cursor: pointer;
+  color: var(--text);
+}
+.dc-far-words {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
 }
 /* The tile's route slot (grid/PaneRouteStrip.tsx; SPEC §5.4, §7.4): the
    route chip, the strip-size progress line and "Step 2 of 5". Tokens only;
@@ -37590,6 +37917,29 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
 }
 
 .inst .row-flock:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* A lead's team chips (TeamChips, SPEC §5.2.2): its workers by state, each
+   chip its own button. They never shrink, so a count is never cut to "1 fa";
+   the name gives way first. The flock button's height, so line 1 keeps it. */
+.inst .team-chips {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: var(--s1);
+}
+
+.inst .team-chips .team-chip {
+  height: 18px;
+  padding: 0 var(--s1);
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.inst .team-chips .team-chip:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

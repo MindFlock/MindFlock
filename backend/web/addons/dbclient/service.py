@@ -537,6 +537,11 @@ class DbClientService:
             if entry.conn is None:
                 entry.conn = adapter.connect(profile, db)
             try:
+                if profile.get("read_only"):
+                    # Enforced by the database session, re-asserted on every
+                    # checkout (Adapter.hold_read_only): never only a hidden
+                    # button in the client.
+                    adapter.hold_read_only(entry.conn)
                 yield adapter, entry.conn
             except Exception:
                 try:

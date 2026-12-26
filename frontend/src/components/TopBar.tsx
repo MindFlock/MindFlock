@@ -56,6 +56,8 @@ import { Tooltip } from "./ui/Tooltip";
 import { usePopouts } from "../lib/popout";
 import { poppedOutEntries, poppedOutMenuEntries } from "./PoppedOutMenu";
 import { useHubUi } from "../lib/hub";
+import { useExtensions } from "../state/queries";
+import { doorMenuItems } from "../extensions/host/doors";
 import { IdeasItem, IDEAS_ITEM_ID, ScheduledItem, SCHEDULED_ITEM_ID, VersionItem, VERSION_ITEM_ID } from "./bars/items/optional/OptionalBarItems";
 import "./TopBar.css";
 
@@ -144,6 +146,9 @@ export type MoreState = {
   windows: MenuEntry[];
   /** How many windows of their own. */
   windowCount: number;
+  /** One row per enabled extension, Database first (extensions/host/doors;
+   * SPEC §9.6). Left out or empty: no Extensions group. */
+  extensions?: MenuItem[];
   light: boolean;
   /** The live keys, by keymap id. */
   key: (id: string) => string | undefined;
@@ -160,8 +165,9 @@ export type MoreActions = {
 
 /** ⋯ More's rows (SPEC §5.1 row 7), in order: Update ready · Restart to
  * update (only when downloaded), N in their own windows › (only when some
- * are out), then Shared files, Prompts, Recently closed, Favorites, and the
- * theme. No Help row: the ? is the one Help. Pure, for the test. */
+ * are out), the Extensions group (one row per enabled extension, Database
+ * first, §9.6), then Shared files, Prompts, Recently closed, Favorites, and
+ * the theme. No Help row: the ? is the one Help. Pure, for the test. */
 export function moreEntries(s: MoreState, a: MoreActions): MenuEntry[] {
   const out: MenuEntry[] = [];
   if (s.update) {
@@ -181,6 +187,7 @@ export function moreEntries(s: MoreState, a: MoreActions): MenuEntry[] {
       submenu: s.windows,
     });
   }
+  if (s.extensions?.length) out.push({ kind: "group", label: "Extensions" }, ...s.extensions);
   if (out.length) out.push({ kind: "group" });
   const row = (id: string, label: string, icon: MenuItem["icon"], keyId: string | null, run: () => void): MenuItem => ({
     id,
@@ -211,12 +218,14 @@ function MoreMenu({ light }: { light: boolean }) {
   const aliases = useUi((s) => s.aliases);
   const popped = poppedOutEntries(titles, views, (t) => aliases[t] || t);
   const openDialogFor = useUi((s) => s.openDialogFor);
+  const { data: extensions } = useExtensions();
   const entries = moreEntries(
     {
       update,
       // The submenu lists them without the menu's own group head.
       windows: poppedOutMenuEntries(popped).slice(1),
       windowCount: popped.length,
+      extensions: doorMenuItems(extensions, (id) => barKey(id)),
       light,
       key: (id) => barKey(id),
     },

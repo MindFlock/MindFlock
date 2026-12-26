@@ -32,6 +32,7 @@ import { approveShip, doWaitAction, skipPausedStop } from "../components/outbox/
 import { shipMessage } from "../components/decisions/kinds/extra";
 import { runExtraOp } from "../components/decisions/kinds/extraRun";
 import { postVerdict } from "../components/todo/review/data";
+import { ONE_LIST_KEY } from "./oneList";
 import type { Flight } from "./flights";
 import type { OutboxResponse } from "../api/types";
 import { remoteRouteAct } from "./routeRemote";
@@ -333,7 +334,21 @@ export async function runDecision(card: DecisionCard, op: DecisionOp, ctx: RunCo
         if (!card.review) return false;
         {
           const id = card.review;
-          const r = (await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : undefined)) as { shipping?: string | null; detail?: string } | null;
+          // A Looks good says how far its button said it goes (and its
+          // words): the server does exactly that, or nothing (409 changed),
+          // and the card shows its sentence and the new words.
+          const seen = op.verdict === "looks_good" && op.far !== undefined ? { far: op.far, words: op.words } : undefined;
+          let r: { shipping?: string | null; detail?: string; already?: boolean } | null;
+          try {
+            r = (await postVerdict(id, op.verdict, op.verdict === "send_back" && text ? text : undefined, seen)) as typeof r;
+          } catch (e) {
+            // How far it goes changed since the card was drawn: nothing was
+            // sent; the list is read again so the button says the new words
+            // before it can be pressed again (the refusal's sentence is the
+            // card's "Not sent" line).
+            if ((e as ApiError)?.status === 409) void queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+            throw e;
+          }
           // Undo only where nothing left the card: a Looks good that
           // shipped nothing. A Send back has typed its note into the agent
           // and a Fast-track ship has started: the server refuses both.

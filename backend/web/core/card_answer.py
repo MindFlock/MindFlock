@@ -139,6 +139,7 @@ def _shown(card: dict) -> str:
             yes.get("effect") or "",
             bool(yes.get("outward")),
             bool(yes.get("careful")),
+            (card.get("review") or {}).get("far") or "",
             no.get("op") or "",
             no.get("effect") or "",
             bool(no.get("note_required")),
@@ -255,6 +256,16 @@ async def answer(
             return _refusal(
                 409, "kind", "That card is another kind of card now. Nothing was done."
             )
+        yes = card.get("yes") or {}
+        if said == "yes" and card.get("kind") == "review":
+            # A check card's Yes says how far it was shown to go (core.carry
+            # check_seen refuses another). The answer id matched, so this is
+            # what the notification showed; a rule changed since is refused.
+            payload["far"] = (card.get("review") or {}).get("far") or ""
+            payload["words"] = {
+                "label": yes.get("label") or "",
+                "effect": yes.get("effect") or "",
+            }
         return None
 
     payload = {"note": note} if note is not None else {}

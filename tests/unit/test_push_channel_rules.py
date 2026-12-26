@@ -33,6 +33,10 @@ def scratch(tmp_path, monkeypatch):
     monkeypatch.delenv("MINDFLOCK_PHONE_PUSH_FILE", raising=False)
     monkeypatch.delenv(ps.ENV_RELAY, raising=False)
     monkeypatch.setattr(pp, "_CACHE", {"path": None, "sig": None, "phones": {}})
+    # The process's own sender (a sign-out makes it) is a server more, which
+    # would take the lease when the switch changes: none from an earlier
+    # test, and none left for the next.
+    monkeypatch.setattr(ps, "_SENDER", None)
     ST.invalidate()
     ps.SWITCH.forget()
     yield tmp_path

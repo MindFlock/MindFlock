@@ -9,6 +9,7 @@ create / the Fast-track arm replaced. The git probe is faked per test
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 
 import pytest
@@ -19,6 +20,7 @@ from backend.web import server
 from backend.web.addons import assistant as A
 from backend.web.addons.todo import review as R
 from backend.web.core import autopilot as _autopilot
+from backend.web.core import decisions as D
 from backend.web.core import events as E
 from backend.web.core import mailbox
 from backend.web.core import session_create
@@ -57,6 +59,17 @@ def files(tmp_path, monkeypatch):
     monkeypatch.setattr(test_plans, "get", lambda pid: None)
     monkeypatch.setattr(test_plans, "find_by_run_session", lambda t: "")
     monkeypatch.setattr(_autopilot, "get", lambda t: None)
+    # The Needs you list reads every record at once; here it is whatever
+    # the test's ``get`` says for each session.
+    monkeypatch.setattr(
+        _autopilot,
+        "snapshot",
+        lambda: {
+            t: r
+            for t in list(server.ENGINE.instances)
+            if (r := _autopilot.get(t)) is not None
+        },
+    )
     R._SEEN.clear()
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -426,7 +439,7 @@ def test_looks_good_without_fast_track_only_marks_it(client, work, monkeypatch):
         calls.append((title, payload))
         return JSONResponse({"ok": True})
 
-    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(server, "instance_ship_now", arm)
     cid = _report(client).json()["card"]["id"]
     body = client.post(
         "/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"}
@@ -455,16 +468,16 @@ def test_looks_good_carries_it_as_far_as_fast_track_says(
         calls.append((title, payload))
         return JSONResponse({"ok": True})
 
-    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(server, "instance_ship_now", arm)
     monkeypatch.setattr(
         _autopilot, "get", lambda t: {"depth": depth, "state": "finished"}
     )
     cid = _report(client).json()["card"]["id"]
     body = client.post(
         "/api/todo/review/%s/verdict" % cid,
-        json={"verdict": "looks_good", "note": "nice"},
+        json={"verdict": "looks_good", "note": "nice", "far": depth},
     ).json()
-    assert calls == [(LIVE, {"depth": depth})]
+    assert calls == [(LIVE, {"lane": depth})]
     assert body["shipping"] == depth
     assert body["card"]["verdict"]["note"] == "nice"
 
@@ -473,7 +486,7 @@ def _armed(monkeypatch, depth):
     async def arm(title, payload=None):
         return JSONResponse({"ok": True})
 
-    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(server, "instance_ship_now", arm)
     monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": depth})
 
 
@@ -492,10 +505,15 @@ def _step(**data):
 def test_the_effect_line_follows_the_fast_track_rung(client, work, monkeypatch):
     _report(client)
     ship = _cards(client)[0]["ship"]
-    assert ship == {"far": "", "effect": "Marks it reviewed — nothing ships"}
+    assert ship["far"] == "" and ship["effect"] == "Marks it reviewed — nothing ships"
+    assert ship["label"] == "Looks great: mark it reviewed"
     monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": "pr"})
     ship = _cards(client)[0]["ship"]
-    assert ship == {"far": "pr", "effect": "Commits, pushes and opens a PR into main"}
+    assert ship["far"] == "pr"
+    assert ship["effect"] == "Commits, pushes and opens a PR into main"
+    # The words the Needs you card's button says (core.carry, one place).
+    assert ship["label"] == "Looks great: commit, push, open PR"
+    assert ship["rule"] == "this session's route, as before 1.0"
     # A closed session ships nothing, whatever its old record says.
     monkeypatch.delitem(server.ENGINE.instances, LIVE)
     assert _cards(client)[0]["ship"]["far"] == ""
@@ -518,7 +536,8 @@ def test_a_ship_says_what_it_starts(client, work, monkeypatch, depth, said):
     _armed(monkeypatch, depth)
     cid = _report(client).json()["card"]["id"]
     body = client.post(
-        "/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"}
+        "/api/todo/review/%s/verdict" % cid,
+        json={"verdict": "looks_good", "far": depth},
     ).json()
     assert body["detail"] == said and "nothing ships" not in said
     assert body["card"]["verdict"]["shipping"] == depth
@@ -528,7 +547,9 @@ def test_a_ship_says_what_it_starts(client, work, monkeypatch, depth, said):
 def test_the_outcome_lands_step_by_step(client, work, monkeypatch, bus):
     _armed(monkeypatch, "pr")
     cid = _report(client).json()["card"]["id"]
-    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    client.post(
+        "/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good", "far": "pr"}
+    )
     _step(state="running", step="")  # armed: nothing to say yet
     _step(state="running", step="commit")  # started in the shell, not landed
     _step(state="running", step="push")
@@ -551,7 +572,10 @@ def test_the_outcome_of_a_merge_into_an_open_pr(client, work, monkeypatch, bus):
     _armed(monkeypatch, "merge")
     work[LIVE] = {"pr": {"number": 9, "url": "https://x/pull/9", "state": "OPEN"}}
     cid = _report(client).json()["card"]["id"]
-    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    client.post(
+        "/api/todo/review/%s/verdict" % cid,
+        json={"verdict": "looks_good", "far": "merge"},
+    )
     _step(state="running", step="pr", url="https://x/pull/9")
     _step(state="done", step="merge")
     assert _outcomes(bus) == [
@@ -563,23 +587,38 @@ def test_the_outcome_of_a_merge_into_an_open_pr(client, work, monkeypatch, bus):
 def test_a_ship_that_stops_says_why(client, work, monkeypatch, bus):
     _armed(monkeypatch, "pr")
     cid = _report(client).json()["card"]["id"]
-    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    client.post(
+        "/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good", "far": "pr"}
+    )
     _step(state="halted", step="push", reason="needs gh or a GitHub token")
+    # Half done: which steps happened, and the card is back offering the rest.
     assert _outcomes(bus) == [
-        ("Stopped before it was done: needs gh or a GitHub token", True)
+        (
+            "Committed and pushed. Not done: open the PR "
+            "(needs gh or a GitHub token).",
+            True,
+        )
     ]
+    (card,) = _cards(client)
+    assert card["id"] == cid and card["verdict"]["state"] == "open"
+    half = card["verdict"]["half"]
+    assert half["far"] == "pr" and half["done"] == ["commit", "push"]
+    assert half["rest"] == ["pr"]
 
 
 def test_a_ship_that_already_finished_says_so_at_once(client, work, monkeypatch, bus):
     async def arm(title, payload=None):
         return JSONResponse({"ok": True})
 
-    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(server, "instance_ship_now", arm)
     monkeypatch.setattr(
         _autopilot, "get", lambda t: {"depth": "commit", "state": "done", "step": ""}
     )
     cid = _report(client).json()["card"]["id"]
-    client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    client.post(
+        "/api/todo/review/%s/verdict" % cid,
+        json={"verdict": "looks_good", "far": "commit"},
+    )
     assert _outcomes(bus) == [("Committed on mindflock/zz-review-live", True)]
 
 
@@ -587,10 +626,13 @@ def test_looks_good_refuses_when_the_ship_cant_start(client, work, monkeypatch):
     async def arm(title, payload=None):
         return JSONResponse({"error": "workspace not ready"}, status_code=409)
 
-    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(server, "instance_ship_now", arm)
     monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": "push"})
     cid = _report(client).json()["card"]["id"]
-    r = client.post("/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good"})
+    r = client.post(
+        "/api/todo/review/%s/verdict" % cid,
+        json={"verdict": "looks_good", "far": "push"},
+    )
     assert r.status_code == 409 and "workspace not ready" in r.json()["error"]
     assert R.open_count() == 1
 
@@ -910,7 +952,7 @@ def test_reopen_refuses_what_already_left_the_card(client, work, monkeypatch):
     async def arm(title, payload=None):
         return JSONResponse({"ok": True})
 
-    monkeypatch.setattr(server, "instance_fast_track", arm)
+    monkeypatch.setattr(server, "instance_ship_now", arm)
     # A Send back typed its note into the agent.
     cid = _report(client).json()["card"]["id"]
     url = "/api/todo/review/%s/verdict" % cid
@@ -920,7 +962,174 @@ def test_reopen_refuses_what_already_left_the_card(client, work, monkeypatch):
     # A Looks good with Fast-track on has started shipping.
     R.on_turn_end(LIVE)
     monkeypatch.setattr(_autopilot, "get", lambda t: {"depth": "pr"})
-    assert client.post(url, json={"verdict": "looks_good"}).json()["shipping"] == "pr"
+    got = client.post(url, json={"verdict": "looks_good", "far": "pr"}).json()
+    assert got["shipping"] == "pr"
     r = client.post(url, json={"verdict": "reopen"})
     assert r.status_code == 409 and r.json()["code"] == "not_reversible"
     assert R.open_count() == 0
+
+
+# --------------------------------------------------------------------------- #
+# T-177: the one button carries the work only as far as it said
+# --------------------------------------------------------------------------- #
+def _route(monkeypatch, fn):
+    """The session's autopilot record (both readers: ``files`` makes
+    ``snapshot`` read ``get``)."""
+    monkeypatch.setattr(_autopilot, "get", fn)
+
+
+def _shipper(monkeypatch, calls, delay=0.0):
+    async def ship_now(title, payload=None):
+        if delay:
+            await asyncio.sleep(delay)
+        calls.append((title, dict(payload or {})))
+        return JSONResponse({"ok": True})
+
+    monkeypatch.setattr(server, "instance_ship_now", ship_now)
+
+
+def _needs_you_card(client):
+    cards = client.get("/api/decisions").json()["cards"]
+    (card,) = [c for c in cards if c["kind"] == "review"]
+    return card
+
+
+def _press(client, card, **over):
+    body = {
+        "far": card["review"]["far"],
+        "words": {"label": card["yes"]["label"], "effect": card["yes"]["effect"]},
+    }
+    body.update(over)
+    return client.post(
+        "/api/decisions/%s/%s" % (card["id"], card["yes"]["op"]), json=body
+    )
+
+
+def test_the_card_carries_it_as_far_as_its_button_said(client, work, monkeypatch):
+    calls = []
+    _shipper(monkeypatch, calls)
+    _route(monkeypatch, lambda t: {"depth": "pr", "base": "main"})
+    _report(client)
+    card = _needs_you_card(client)
+    assert card["yes"]["label"] == "Looks great: commit, push, open PR"
+    r = _press(client, card)
+    assert r.status_code == 200, r.text
+    assert calls == [(LIVE, {"lane": "pr"})]
+    assert "opening a PR into main" in r.json()["outcome"]
+
+
+def test_a_route_changed_between_showing_and_pressing_asks_again(
+    client, work, monkeypatch
+):
+    calls = []
+    _shipper(monkeypatch, calls)
+    depth = {"d": "pr"}
+    _route(monkeypatch, lambda t: {"depth": depth["d"]})
+    _report(client)
+    card = _needs_you_card(client)
+    depth["d"] = "merge"  # changed in another window after the card was drawn
+    r = _press(client, card)
+    assert r.status_code == 409 and r.json()["code"] == "changed"
+    assert r.json()["far"] == "merge"
+    assert "merge when green" in r.json()["error"]
+    assert calls == [] and R.open_count() == 1  # nothing sent, still asks
+    # Read again and pressed again: it goes, as far as it now says.
+    card = _needs_you_card(client)
+    assert card["yes"]["label"].endswith("merge when green")
+    assert _press(client, card).status_code == 200
+    assert calls == [(LIVE, {"lane": "merge"})]
+
+
+def test_a_chip_changed_elsewhere_asks_again(client, work, monkeypatch):
+    calls = []
+    _shipper(monkeypatch, calls)
+    _route(monkeypatch, lambda t: {"depth": "commit"})
+    _report(client)
+    card = _needs_you_card(client)
+    r = client.post("/api/carry/cards/%s" % card["id"], json={"far": "pr"})
+    assert r.status_code == 200
+    assert r.json()["card"]["yes"]["label"] == "Looks great: commit, push, open PR"
+    assert r.json()["card"]["review"]["far_rule"] == "this card only"
+    # The window that still shows "commit" presses: nothing goes further.
+    r = _press(client, card)
+    assert r.status_code == 409 and r.json()["code"] == "changed"
+    assert calls == []
+
+
+def test_a_press_that_does_not_say_how_far_is_refused_when_it_would_ship(
+    client, work, monkeypatch
+):
+    calls = []
+    _shipper(monkeypatch, calls)
+    _route(monkeypatch, lambda t: {"depth": "push"})
+    _report(client)
+    card = _needs_you_card(client)
+    r = client.post("/api/decisions/%s/yes" % card["id"], json={})
+    assert r.status_code == 409 and r.json()["code"] == "say_far"
+    assert calls == []
+
+
+def test_mark_it_reviewed_on_the_chip_ships_nothing(client, work, monkeypatch):
+    calls = []
+    _shipper(monkeypatch, calls)
+    _route(monkeypatch, lambda t: {"depth": "pr"})
+    _report(client)
+    card = _needs_you_card(client)
+    card = client.post("/api/carry/cards/%s" % card["id"], json={"far": ""}).json()[
+        "card"
+    ]
+    assert card["yes"]["label"] == "Looks great: mark it reviewed"
+    assert card["yes"]["outward"] is False
+    r = _press(client, card)
+    assert r.status_code == 200
+    assert calls == []
+    assert r.json()["outcome"] == R.NOTHING_SHIPS
+
+
+def test_pressed_twice_it_is_done_once(client, work, monkeypatch):
+    calls = []
+    _shipper(monkeypatch, calls, delay=0.05)
+    _route(monkeypatch, lambda t: {"depth": "pr"})
+    cid = _report(client).json()["card"]["id"]
+
+    async def both():
+        return await asyncio.gather(
+            R.set_verdict(cid, "looks_good", far="pr"),
+            R.set_verdict(cid, "looks_good", far="pr"),
+        )
+
+    first, second = asyncio.run(both())
+    assert calls == [(LIVE, {"lane": "pr"})]
+    assert first["shipping"] == "pr" and not first.get("already")
+    assert second["already"] is True
+    # And a press after it landed: answered once, said so.
+    assert not [c for c in D.decisions() if c["kind"] == "review"]
+    r = client.post(
+        "/api/todo/review/%s/verdict" % cid, json={"verdict": "looks_good", "far": "pr"}
+    )
+    assert r.status_code == 200 and r.json()["already"] is True
+    assert len(calls) == 1
+
+
+def test_half_done_offers_only_the_rest(client, work, monkeypatch, bus):
+    calls = []
+    _shipper(monkeypatch, calls)
+    rec = {"depth": "pr"}
+    _route(monkeypatch, lambda t: dict(rec))
+    _report(client)
+    card = _needs_you_card(client)
+    assert _press(client, card).status_code == 200
+    # It committed and pushed, then the PR could not be opened.
+    rec.update(state="halted", step="push", commits=1, reason="gh refused")
+    _step(state="halted", step="push", reason="gh refused")
+    rest = _needs_you_card(client)
+    assert rest["id"] != card["id"]
+    assert (
+        rest["headline"] == "Committed and pushed. Not done: open the PR (gh refused)."
+    )
+    assert rest["yes"]["label"] == "Do the rest: open PR"
+    assert rest["no"]["label"] == "Leave it here"
+    r = _press(client, rest)
+    assert r.status_code == 200, r.text
+    assert calls == [(LIVE, {"lane": "pr"}), (LIVE, {"lane": "pr"})]
+    assert r.json()["outcome"] == "Doing the rest: open PR"

@@ -135,13 +135,24 @@ export function followOutcome(id: string, show: (line: string) => void, now = Da
  * resolves to the server's reply for the toast. A Looks good that started a
  * ship goes on saying what it really did, step by step, in the toast
  * (followOutcome), wherever it was answered. */
-export async function postVerdict(id: string, verdict: ReviewVerdict, note?: string): Promise<unknown> {
+export async function postVerdict(
+  id: string,
+  verdict: ReviewVerdict,
+  note?: string,
+  seen?: { far: string; words?: { label?: string; effect?: string } }
+): Promise<unknown> {
   const state = verdict === "looks_good" ? "looks_good" : verdict === "send_back" ? "sent_back" : verdict === "reopen" ? "open" : "dismissed";
   const at = Date.now() / 1000;
   const undo = patchCard(id, (c) => ({ ...c, verdict: { state, at, note } }));
   try {
     const json: Record<string, unknown> = { verdict };
     if (note) json.note = note;
+    // What the pressed button said: the server carries it exactly that far
+    // or does nothing (backend core.carry check_seen).
+    if (seen) {
+      json.far = seen.far;
+      if (seen.words) json.words = seen.words;
+    }
     const r = await api<{ shipping?: string | null } | null>(cardPath(id, "verdict"), { method: "POST", json, keepalive: true });
     if (verdict === "looks_good" && r && r.shipping) followOutcome(id, (line) => toast(line));
     return r;

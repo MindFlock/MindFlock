@@ -30,6 +30,8 @@ import { useUi } from "../state/store";
 import { openBehaviors } from "./behaviorsFocus";
 import { jumpToNeedsYou } from "./needsYou";
 import { openTodo } from "./todoHub";
+import { extensionEnabled } from "../extensions/host";
+import { openDatabase } from "../extensions/host/doors";
 import { newSession, openRoutesView, setView, toggleView } from "./viewMode";
 import { setTheme } from "./theme";
 import { openSettings } from "./openSettings";
@@ -914,6 +916,18 @@ export const KEYMAP: KeymapEntry[] = [
     id: "settings",
     help: ["Navigation", "Ctrl+,", "Settings"],
     run: () => openSettings(),
+  },
+  {
+    // Database (SPEC §5.1 row 7, §9.6): its Explorer as a pane beside the
+    // sessions, the same door as ⋯ More's row. Only while the extension is
+    // on: an extension that is off has no door.
+    key: "d",
+    mod: true,
+    shift: true,
+    id: "database",
+    help: ["Navigation", "Ctrl+Shift+D", "Database, beside your sessions"],
+    when: () => extensionEnabled("dbclient"),
+    run: () => openDatabase(),
   },
   // -- View ----------------------------------------------------------------
   {

@@ -30,6 +30,9 @@ export interface ServerKeys {
   careful: boolean;
   /** Extras' ops that send work out (their R/key is off: "run_again"). */
   outwardOps: string[];
+  /** The served card itself: a card to check takes its words, its review
+   * block and how far its Yes goes from here (backend core.carry). */
+  served?: ServerCard;
 }
 
 /** The server kinds a web card kind can be (lib/decisions `DecisionKind` →
@@ -69,12 +72,13 @@ export function serverKeysFor(card: Matchable & { kind: string }, cards: readonl
 }
 
 /** A server card's own flags (the corner card reads them directly). */
-export function keysOf(c: Pick<ServerCard, "yes" | "extras">): ServerKeys | null {
+export function keysOf(c: Pick<ServerCard, "yes" | "extras"> & Partial<ServerCard>): ServerKeys | null {
   if (!c.yes) return null;
   return {
     outward: !!c.yes.outward,
     careful: !!c.yes.careful,
     outwardOps: (c.extras || []).filter((x) => x.outward).map((x) => x.op),
+    served: "id" in c ? (c as ServerCard) : undefined,
   };
 }
 

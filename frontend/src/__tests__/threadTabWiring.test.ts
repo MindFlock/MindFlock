@@ -72,14 +72,18 @@ describe("the tab on the pane", () => {
     expect(PANE).toContain("{threadShown && (");
     // Named "Team 3" in the tile head (SPEC §5.2.2); its tooltip says Team run.
     expect(PANE).toContain('label: "Team " + family.children.length,');
-    expect(PANE).toMatch(/tip:\s*TEAM_RUN_LABEL \+/);
+    // A hand-run team's lead (workers it spawned) gets the same tab with the
+    // Team tab's body (grid/TeamTab, T-180): its own tooltip, never "Team run".
+    expect(PANE).toMatch(/tip:\s*\(teamLead\s*\?\s*"Team — its workers[^"]*"\s*:\s*TEAM_RUN_LABEL \+/);
+    expect(PANE).toContain("const teamShown = threadShown || teamLead;");
+    expect(PANE).toContain('<TeamTab title={title} active={tab === "thread"} />');
     expect(TEAM_RUN_LABEL).toBe("Team run");
     expect(PANE).not.toContain(">Thread<");
     expect(fn(THREAD_LIB_RAW, "leadsTeamRun")).toContain('return inst?.run?.role === "lead";');
     // A saved "thread" tab on a session that leads nothing opens on Agent,
     // and a run that ends takes the tab with it.
     expect(PANE).toContain('if (t === "thread" && !lead) return "agent";');
-    expect(PANE).toContain('if (tab === "thread" && !threadShown) setTab("agent");');
+    expect(PANE).toContain('if (tab === "thread" && !teamShown) setTab("agent");');
   });
 
   it("is not a choice in Customize; a saved header that lists it drops it silently", () => {

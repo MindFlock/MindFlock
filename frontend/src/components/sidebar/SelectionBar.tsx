@@ -77,6 +77,7 @@ import {
   rememberClosed,
   reopenClosed,
   sessionsWord,
+  type EndManyResult,
 } from "../../lib/sessionActions";
 import { deriveSessionState, forceActivity } from "../../lib/sessionState";
 import { retractToast, toast } from "../../lib/toast";
@@ -602,12 +603,16 @@ export async function routeMany(a: Applies, n: number, planId: string, name: str
 /** Close every one of `titles`: the rows go at the click, one request, one
  * toast whose Undo brings all of them back (each is on the Ctrl+Shift+T
  * stack too). The answer then says how many really closed; the ones the
- * server refused come back. */
-export async function closeMany(titles: readonly string[]) {
+ * server refused come back. `send` is the request (default the bulk end;
+ * closing a team sends `POST …/team/close`, grid/TeamTab closeTeam). */
+export async function closeMany(
+  titles: readonly string[],
+  send: (list: string[]) => Promise<EndManyResult> = (list) => endMany("close", list),
+) {
   const list = titles.slice();
   if (!list.length) return;
   const before = beginEnd(list);
-  const request = endMany("close", list);
+  const request = send(list);
   let closed = list.slice();
   const closedToast = (text: string) =>
     toast(text, {
@@ -627,7 +632,8 @@ export async function closeMany(titles: readonly string[]) {
   useUi.getState().setBulk(list, false);
   const res = await request;
   const done = new Set(res.done);
-  closed = list.filter((t) => done.has(t));
+  // Everything the server closed comes back with the Undo.
+  closed = [...list.filter((t) => done.has(t)), ...res.done.filter((t) => !list.includes(t))];
   const refused = before.filter((b) => !done.has(b.title));
   for (const b of refused) forgetClosed(b.title);
   const keptText = keptRunningText({ children: new Array(res.kept).fill("") });

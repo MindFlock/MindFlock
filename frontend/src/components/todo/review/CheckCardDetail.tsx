@@ -108,7 +108,7 @@ export function CheckCardView(p: CheckCardViewProps) {
   };
 
   const verdict = (v: ReviewVerdict, text?: string) =>
-    run(v, () => postVerdict(card.id, v, text), (r) => {
+    run(v, () => postVerdict(card.id, v, text, v === "looks_good" && card.ship ? { far: card.ship.far, words: { effect: card.ship.effect } } : undefined), (r) => {
       // Written down (History › What you answered), and taken back with
       // Undo where the server can: a Looks good that shipped nothing, a
       // dismissal. The List had no Undo; the cards did.

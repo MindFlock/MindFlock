@@ -788,6 +788,7 @@ from backend.web.routes import memory as _memory_routes
 from backend.web.routes import cleanup as _cleanup_routes
 from backend.web.routes import file_facts as _file_facts_routes
 from backend.web.routes import overlap as _overlap_routes
+from backend.web.core import team_ops as _team_ops
 from backend.web.routes import fair_share as _fair_share_routes
 from backend.web.routes import self_watch as _self_watch_routes
 from backend.web.routes import hub as _hub_routes
@@ -13734,6 +13735,8 @@ app.include_router(_cleanup_routes.router)
 app.include_router(_file_facts_routes.router)
 # --- Two sessions, one file: the order: routes/overlap.py (T-178) ---------
 app.include_router(_overlap_routes.router)
+# --- A team is one thing: core/team_ops.py (T-180) ---------------------
+app.include_router(_team_ops.router)
 app.include_router(_fair_share_routes.router)
 
 # --- MindFlock's own memory (core.self_watch): routes/self_watch.py ---------

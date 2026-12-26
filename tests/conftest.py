@@ -1009,6 +1009,23 @@ def _guard_real_repo_worktrees():
 
 
 @pytest.fixture(autouse=True)
+def _carry_store(monkeypatch, tmp_path_factory):
+    """How far "looks good" goes (core.carry) keeps its rules in the
+    MindFlock home: each test gets its own, seeded as an updating home with
+    no rule (Looks good goes as far as the session's own route, as in 0.24),
+    so a test that wants the 1.0 default says so."""
+    try:
+        from backend.web.core import carry
+    except Exception:  # noqa: BLE001
+        return
+    # Its own folder, not the test's tmp_path (a test that lists that folder
+    # sees only what it put there).
+    path = tmp_path_factory.mktemp("carry") / "carry.json"
+    path.write_text('{"seed": "before", "seed_at": 1}\n', encoding="utf-8")
+    monkeypatch.setattr(carry, "store_path", lambda: path)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_model_spent(monkeypatch, tmp_path):
     """Spent models (``providers.model_spent``) live in the real config dir:
     while the developer's Fable is used up, every launch-command test would

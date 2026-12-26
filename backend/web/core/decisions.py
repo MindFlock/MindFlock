@@ -58,6 +58,8 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 
+from backend.web.core import carry as _carry
+
 __all__ = [
     "BANDS",
     "BUTTON_WORDS",
@@ -161,17 +163,10 @@ GLYPHS = {
     "overlap": "merge",
 }
 
-#: How far a Yes on a review can carry the work (SPEC §6.1.1), in words.
-FAR_WORDS = {
-    "": "mark it reviewed",
-    "commit": "commit",
-    "push": "commit, push",
-    "pr": "commit, push, open PR",
-    "merge": "commit, push, open PR, merge when green",
-}
-FAR_OPTIONS = [
-    {"id": k, "label": v} for k, v in FAR_WORDS.items()
-]  # the five built-in ends
+#: How far a Yes on a review can carry the work (SPEC §6.1.1), in words —
+#: core.carry's, the one place that also carries it out.
+FAR_WORDS = _carry.FAR_WORDS
+FAR_OPTIONS = _carry.FAR_OPTIONS  # the five built-in ends
 #: Lanes / depths whose work leaves this computer.
 OUTWARD = frozenset({"push", "pr", "merge"})
 
@@ -565,12 +560,16 @@ class _Ctx:
         autopilot: Dict[str, dict],
         words: str,
         now: float,
+        carry: Optional[dict] = None,
     ) -> None:
         self.by_title = by_title
         self.flights = flights
         self.autopilot = autopilot
         self.words = words if words in WORD_SETS else DEFAULT_WORDS
         self.now = now
+        #: core.carry's snapshot: the rules, the chips, each session's
+        #: project and changed files (None: 0.24's reading, nothing set).
+        self.carry = carry
 
 
 def _card(
@@ -1279,18 +1278,15 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
     )
 
 
-def _review_card(ctx: _Ctx, c: dict) -> dict:
-    """A "Ready to check" card: the whole review (SPEC §6.1.1)."""
-    title = str(c.get("session") or "")
-    row = ctx.by_title.get(title) or {}
-    live = bool(c.get("live", bool(row)))
-    rec = ctx.autopilot.get(title) or {}
-    depth = str(rec.get("depth") or "") if live else ""
-    far = depth if depth in FAR_WORDS else ""
-    claims = [x for x in c.get("claims") or [] if isinstance(x, dict) and x.get("text")]
-    steps = [x for x in c.get("steps") or [] if isinstance(x, dict) and x.get("text")]
+def _review_checks(c: dict) -> List[dict]:
+    """Every check that ran for this work (SPEC §6.1.1): the agent's own
+    claims (pass, fail, or "claim only"), and an agent's review that is still
+    running. ``passed``: True, False, or None (not run, or still running:
+    ``running``)."""
     checks = []
-    for x in claims:
+    for x in c.get("claims") or []:
+        if not (isinstance(x, dict) and x.get("text")):
+            continue
         ev = x.get("evidence") if isinstance(x.get("evidence"), dict) else {}
         res = str(ev.get("result") or "none")
         checks.append(
@@ -1301,6 +1297,127 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
                 "passed": True if res == "pass" else False if res == "fail" else None,
             }
         )
+    chk = c.get("check") if isinstance(c.get("check"), dict) else {}
+    if chk.get("state") == "working":
+        checks.append(
+            {
+                "name": "An agent's review",
+                "detail": "still running (%s)" % (chk.get("session") or "a checker"),
+                "passed": None,
+                "running": True,
+            }
+        )
+    return checks
+
+
+def checks_head(checks: List[dict]) -> str:
+    """ "all 2 passed" · "1 of 2 failed" · "1 still running" (SPEC §6.1.1)."""
+    ran = [k for k in checks if k.get("passed") is not None]
+    bad = [k for k in ran if k["passed"] is False]
+    running = [k for k in checks if k.get("running")]
+    parts = []
+    if bad:
+        parts.append("%d of %d failed" % (len(bad), len(ran)))
+    elif ran:
+        parts.append("passed" if len(ran) == 1 else "all %d passed" % len(ran))
+    if running:
+        parts.append("%d still running" % len(running))
+    return " · ".join(parts)
+
+
+def _review_reach(ctx: _Ctx, c: dict) -> dict:
+    """How far a Looks good carries this check card's work and the words its
+    Yes says (core.carry): ``{far, source, rule, project, name, label,
+    effect, outward, careful, key, half}``. The card and the press
+    (:func:`review_now`) both read it here."""
+    title = str(c.get("session") or "")
+    row = ctx.by_title.get(title) or {}
+    live = bool(c.get("live", bool(row)))
+    rec = ctx.autopilot.get(title) or {}
+    cid = str(c.get("id") or "")
+    key = _carry.card_key(cid, c.get("finished_at"))
+    verdict = c.get("verdict") if isinstance(c.get("verdict"), dict) else {}
+    half = verdict.get("half") if isinstance(verdict.get("half"), dict) else None
+    failed = any(k["passed"] is False for k in _review_checks(c))
+    yes_w, _no_w = _words("review", ctx.words)
+    base = str(c.get("base") or rec.get("base") or "")
+    branch = str(c.get("branch") or "")
+    if half and live and half.get("far") in _carry.OUTWARD | {"commit"}:
+        # It stopped half way: only the rest, as far as the person said.
+        far = str(half["far"])
+        done = [s for s in half.get("done") or [] if s in _carry.STEP_ORDER]
+        rest = _carry.rest_of(far, done)
+        out = {
+            "far": far,
+            "source": "half",
+            "rule": "what is left of your yes",
+            "project": "",
+            "name": "",
+            "label": "Do the rest: " + _carry.rest_words(rest),
+            "effect": _carry.rest_effect(done, rest, base, branch),
+            "half": {"done": done, "rest": rest, "reason": half.get("reason") or ""},
+        }
+        key = "%s@half:%s" % (key, half.get("at") or "")
+    else:
+        r = _carry.reach(
+            ctx.carry,
+            title=title,
+            key=key,
+            session_depth=str(rec.get("depth") or ""),
+            live=live,
+        )
+        far = r["far"]
+        word = yes_w if far else REVIEW_NOTHING_SHIPS.get(ctx.words, yes_w)
+        out = dict(
+            r,
+            label=_carry.label(far, word, failed),
+            effect=_carry.effect(far, base, branch),
+            half=None,
+        )
+    out["key"] = key
+    out["outward"] = far in OUTWARD
+    # A failed check: no key and not the filled button, unless nothing
+    # leaves the card (OD-97).
+    out["careful"] = bool(failed) and bool(far)
+    return out
+
+
+def review_now(card: dict) -> dict:
+    """:func:`_review_reach` for one check card (``addons/todo/review``'s
+    public card, ``live`` set) as the live server sees it at this moment:
+    what its Yes says and does now. The press compares it with what the
+    person saw (core.carry ``check_seen``)."""
+    from backend.web.core import autopilot as _autopilot
+    from backend.web.core import events as _events
+
+    rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
+    by_title = {str(r.get("title") or ""): r for r in rows}
+    title = str(card.get("session") or "")
+    try:
+        # The same read the list makes (:func:`decisions`), so the card and
+        # the press see one record.
+        rec = _autopilot.snapshot().get(title) or {}
+    except Exception:  # noqa: BLE001
+        rec = {}
+    ctx = _Ctx(
+        by_title,
+        {},
+        {title: rec} if rec else {},
+        button_words(),
+        time.time(),
+        carry=_carry.snapshot([by_title[title]] if title in by_title else []),
+    )
+    return _review_reach(ctx, card)
+
+
+def _review_card(ctx: _Ctx, c: dict) -> dict:
+    """A "Ready to check" card: the whole review (SPEC §6.1.1)."""
+    title = str(c.get("session") or "")
+    row = ctx.by_title.get(title) or {}
+    live = bool(c.get("live", bool(row)))
+    claims = [x for x in c.get("claims") or [] if isinstance(x, dict) and x.get("text")]
+    steps = [x for x in c.get("steps") or [] if isinstance(x, dict) and x.get("text")]
+    checks = _review_checks(c)
     failed = [k for k in checks if k["passed"] is False]
     ok = sum(1 for k in checks if k["passed"] is True)
     d = c.get("diff") if isinstance(c.get("diff"), dict) else {}
@@ -1309,21 +1426,24 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
         "added": int(d.get("added") or 0),
         "removed": int(d.get("removed") or 0),
     }
-    yes_w, no_w = _words("review", ctx.words)
-    if not far:
-        yes_w = REVIEW_NOTHING_SHIPS.get(ctx.words, yes_w)
-    careful = bool(failed) and bool(far)
-    label = "%s: %s" % ("Do it anyway" if careful else yes_w, FAR_WORDS[far])
-    base = str(c.get("base") or rec.get("base") or "")
-    effect = _lane_effect(far, base, str(c.get("branch") or ""))
+    _yes_w, no_w = _words("review", ctx.words)
+    reach = _review_reach(ctx, c)
+    far = reach["far"]
     cid = str(c.get("id") or "")
     vpath = "/api/todo/review/%s/verdict" % _enc(cid)
     acts: Dict[str, List[dict]] = {
+        # The press's far and words are added by the route from what the
+        # person's button showed (routes/decisions.py), and checked there.
         "yes": [_post(vpath, {"verdict": "looks_good"})],
         "agent_check": [_post("/api/todo/review/%s/check" % _enc(cid))],
     }
     no = None
-    if live:
+    half = reach.get("half")
+    if half:
+        # MindFlock's own question about what is left: no note.
+        acts["no"] = [_post(vpath, {"verdict": "dismiss"})]
+        no = _no("Leave it here", "What is done stays done; nothing more is sent")
+    elif live:
         acts["no"] = [_post(vpath, {"verdict": "send_back", "note": NOTE})]
         no = _no(no_w, "You say why and the agent fixes it", note=True)
     folds: List[Optional[dict]] = []
@@ -1368,32 +1488,66 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
         acts["open"] = [_open(title)]
         extras.append({"label": "Open diff", "op": "open", "key": "D"})
         extras.append({"label": "Open session", "op": "open"})
+    files = []
+    for f in ((ctx.carry or {}).get("files") or {}).get(title) or []:
+        if isinstance(f, dict) and f.get("path"):
+            files.append(
+                {
+                    "path": str(f["path"]),
+                    "added": int(f.get("added") or 0),
+                    "removed": int(f.get("removed") or 0),
+                    # The per-file facts stay on the Diff tab (§5.4): the
+                    # card says an overlap once, in its own line.
+                    "also_changed_by": [],
+                    "imported_by": 0,
+                }
+            )
+    headline = _first(
+        c.get("summary"),
+        _report(row),
+        c.get("title") and "Finished: %s" % c.get("title"),
+        "Finished work on %s" % (c.get("branch") or "its branch"),
+    )
+    if half:
+        headline = _carry.half_line(half["done"], half["rest"], half["reason"])
     return _card(
         ctx,
         "review",
-        "check:%s@%s" % (cid, c.get("finished_at") or ""),
+        "check:%s" % reach["key"],
         title,
         _num(c.get("finished_at")),
-        _first(
-            c.get("summary"),
-            _report(row),
-            c.get("title") and "Finished: %s" % c.get("title"),
-            "Finished work on %s" % (c.get("branch") or "its branch"),
-        ),
+        headline,
         "to_check",
-        yes=_yes(label, effect, outward=far in OUTWARD, careful=careful),
+        yes=_yes(
+            reach["label"],
+            reach["effect"],
+            outward=reach["outward"],
+            careful=reach["careful"],
+        ),
         no=no,
         acts=acts,
         look_at=look,
         folds=folds,
         extras=extras,
         review={
-            "files": [],
+            "files": files,
             "diff": d,
             "checks": checks,
+            "checks_head": checks_head(checks),
             "far": far,
-            "far_rule": "the session's Fast-track",
-            "far_options": FAR_OPTIONS,
+            "far_rule": reach["rule"],
+            "far_source": reach["source"],
+            # The chip offers the five ends; none on a card whose session is
+            # closed (nothing can ship) or one that stopped half way.
+            "far_options": (
+                FAR_OPTIONS if reach["source"] not in ("closed", "half") else []
+            ),
+            "project": reach.get("project") or "",
+            "project_name": reach.get("name") or "",
+            "half": half,
+            "review_id": cid,
+            "branch": str(c.get("branch") or row.get("branch") or ""),
+            "base": str(c.get("base") or ""),
         },
     )
 
@@ -1534,6 +1688,7 @@ def build(
     cards_in: Iterable[dict] = (),
     plans: Iterable[dict] = (),
     gaps: Optional[List[str]] = None,
+    carry: Optional[dict] = None,
 ) -> List[dict]:
     """The cards, in the list's order: by band (:data:`BANDS`), oldest first
     inside each. One card per session at a time — its most urgent, then its
@@ -1555,7 +1710,9 @@ def build(
     Verify, plans, scheduled failures and failing checks are built in
     :mod:`backend.web.core.decisions_extra`. ``gaps``: when a list, the name
     of every part whose cards could not be built is added to it (the list
-    then lacks cards it would show)."""
+    then lacks cards it would show).
+    ``carry``: core.carry's snapshot (how far each check card's Yes goes,
+    its changed files); None reads as an updating home with nothing set."""
     from backend.web.core import decisions_extra as _extra
 
     rows = [r for r in rows if isinstance(r, dict)]
@@ -1567,7 +1724,7 @@ def build(
         for f in flights or ()
         if isinstance(f, dict) and f.get("id")
     }
-    ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now)
+    ctx = _Ctx(by_title, fl_by_id, dict(autopilot or {}), words, now, carry=carry)
     cards: List[dict] = []
 
     def add(card: Optional[dict]) -> None:
@@ -1949,6 +2106,11 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     except Exception:  # noqa: BLE001
         gap("overlap")
         overlaps = []
+    try:
+        carry = _carry.snapshot(rows)
+        carry["files"] = _review_files(reviews)
+    except Exception:  # noqa: BLE001
+        carry = None
     out = build(
         rows,
         waiting,
@@ -1963,6 +2125,7 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
         cards_in=device_asks,
         plans=plans,
         gaps=gaps,
+        carry=carry,
     )
     if overlaps:
         try:
@@ -1971,6 +2134,38 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
             _overlap.annotate(out, overlaps)
         except Exception:  # noqa: BLE001
             pass
+    return out
+
+
+def _review_files(reviews: Iterable[dict]) -> Dict[str, List[dict]]:
+    """``{title: [{path, added, removed}]}``: what each open check card's
+    live session changed against its fork point, from core.overlap's memo
+    of the session tick (no git when nothing changed since)."""
+    from backend.web import server as _srv
+    from backend.web.core import overlap as _overlap
+
+    out: Dict[str, List[dict]] = {}
+    for c in reviews or ():
+        title = str((c or {}).get("session") or "")
+        if not title or title in out or not _review_open(c):
+            continue
+        inst = _srv.ENGINE.instances.get(title)
+        if inst is None:
+            continue
+        try:
+            wt = inst.GetWorktreePath() or ""
+            got = _overlap.changed(inst, wt) if wt else None
+        except Exception:  # noqa: BLE001
+            got = None
+        if not got:
+            continue
+        counts = got[2]
+        out[title] = [
+            {"path": p, "added": a, "removed": r}
+            for p, (a, r) in sorted(
+                counts.items(), key=lambda kv: (-(kv[1][0] + kv[1][1]), kv[0])
+            )
+        ][:60]
     return out
 
 

@@ -43,6 +43,7 @@ import { MoveSessionDialog } from "../components/dialogs/MoveSessionDialog";
 import { MoveToRepoDialog } from "../components/dialogs/MoveToRepoDialog";
 import { CouldntDoDialog } from "../components/dialogs/CouldntDoDialog";
 import { MemoryConfirm } from "../components/MemoryConfirm";
+import { TeamCloseAsk } from "../components/grid/TeamTab";
 import { FolderPickerWindow } from "../components/FolderPickerWindow";
 import { RouteStartMenu } from "../components/flights/RouteStartMenu";
 import "./PopoutApp.css";
@@ -413,6 +414,7 @@ export function PopoutView({
       <MoveToRepoDialog />
       <CouldntDoDialog />
       <MemoryConfirm />
+      <TeamCloseAsk />
       <FolderPickerWindow />
       <RouteStartMenu />
     </div>

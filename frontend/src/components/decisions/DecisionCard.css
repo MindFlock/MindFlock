@@ -300,3 +300,145 @@
 .dc-alt-effect {
   color: var(--muted);
 }
+
+/* A card to check: the review (components/decisions/ReviewBlock, T-177,
+   SPEC §6.1.1). What changed, the checks, the overlap; a file's diff opens
+   here, at most 190px high: the view never changes. */
+.dcr {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 0 0;
+}
+.dcr-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.dcr-head-n {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.dcr-head-n[data-failed="true"] {
+  color: var(--tone-failed-text);
+  font-weight: var(--fw-semibold);
+}
+.dcr-files,
+.dcr-checks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dcr-file {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--r4);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.dcr-file:hover,
+.dcr-file.is-open {
+  background: var(--hover);
+}
+.dcr-file:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 1px;
+}
+.dcr-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dcr-key {
+  margin-left: auto;
+}
+.dcr-diff {
+  margin: 4px 0 6px;
+}
+.dcr-diff .dcr-diff-pre {
+  max-height: 190px;
+}
+.dcr-more {
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+}
+.dcr-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: var(--fs-sm);
+}
+.dcr-check .mf-icon {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.dcr-check[data-result="pass"] .mf-icon {
+  color: var(--tone-working-text);
+}
+.dcr-check[data-result="fail"] .mf-icon {
+  color: var(--tone-failed-text);
+}
+.dcr-check-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+.dcr-check[data-result="fail"] .dcr-check-detail {
+  color: var(--tone-failed-text);
+}
+.dcr-overlap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.dcr-overlap .mf-icon {
+  align-self: center;
+  color: var(--attn);
+}
+.dcr-overlap code {
+  font-size: var(--fs-xs);
+}
+
+/* "How far it goes: [commit, push, open PR ▾] · acme-api's rule", under the
+   buttons (components/decisions/FarChip). */
+.dc-far {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dc-far-chip {
+  gap: 4px;
+  cursor: pointer;
+  color: var(--text);
+}
+.dc-far-words {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}

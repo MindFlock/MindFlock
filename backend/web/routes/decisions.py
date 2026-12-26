@@ -55,6 +55,7 @@ from urllib.parse import unquote
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from backend.web.core import carry as _carry
 from backend.web.core import decisions as _decisions
 from backend.web.core import guests as _guests
 from backend.web.core import needs_you as _needs_you
@@ -392,7 +393,9 @@ async def carry_out(
         return _gone()
     done = False
     try:
-        status, out = await _run(request, card, card_id, op, calls, note, effect)
+        status, out = await _run(
+            request, card, card_id, op, calls, note, effect, payload
+        )
         done = status < 400 and "steps" in out
     finally:
         _release(card, op, done)
@@ -407,6 +410,7 @@ async def _run(
     calls: List[dict],
     note: str,
     effect: str,
+    payload: dict,
 ) -> Tuple[int, dict]:
     steps = []
     # What really came of it, in the step's own words ("On its way: …"),
@@ -431,6 +435,15 @@ async def _run(
                 steps.append({"path": "dismiss", "status": 200})
             continue
         path, body = call["path"], call.get("json") or {}
+        if card.get("kind") == "review" and op == (card.get("yes") or {}).get("op"):
+            # The check card's Yes carries the work only as far as the
+            # button the person pressed said (core.carry check_seen): its
+            # far and words go along, and a changed rule is a 409.
+            body = dict(body)
+            if "far" in payload:
+                body["far"] = payload.get("far")
+            if isinstance(payload.get("words"), dict):
+                body["words"] = payload["words"]
         if method == "APPROVE":
             method = "POST"
             path, body = await _approve_body(request, call)
@@ -470,6 +483,124 @@ async def decisions_op(card_id: str, op: str, request: Request) -> JSONResponse:
         payload = {}
     status, body = await carry_out(request, card_id, op, payload)
     return JSONResponse(body, status_code=status)
+
+
+# --------------------------------------------------------------------------- #
+# How far "looks good" goes (core.carry, SPEC §6.1.1, §9.3)
+# --------------------------------------------------------------------------- #
+@router.get("/api/carry")
+async def carry_get(request: Request) -> JSONResponse:
+    """``{seed, options, default, rules, project?}``: the five ends, every
+    rule a person picked, and with ``?project=<key>`` that project's rule
+    (``{project, name, far, words, source, saved_before}``)."""
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    project = str(request.query_params.get("project") or "").strip()
+
+    def gather() -> dict:
+        seed = _carry.seed()
+        out = {
+            "seed": seed,
+            "options": _carry.FAR_OPTIONS,
+            "default": _carry.DEFAULT_FAR,
+            "before": _carry.BEFORE_WORDS,
+            "rules": [_carry.rule_of(p) for p in sorted(_carry.rules())],
+        }
+        if project:
+            out["project"] = dict(
+                _carry.rule_of(project), saved_before=_carry.saved_before(project)
+            )
+        return out
+
+    return JSONResponse(await asyncio.to_thread(gather))
+
+
+@router.put("/api/carry/rules")
+async def carry_set_rule(request: Request) -> JSONResponse:
+    """``{project, far}`` → the project's rule (``far: null``: back to the
+    default). A setting: the device owner only."""
+    from backend.web.core import auth as _auth
+
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = None
+    if not isinstance(body, dict) or "far" not in body:
+        return JSONResponse(
+            {
+                "error": 'send {"project": "<key>", "far": "" | "commit" | "push" | "pr" | "merge" | null}'
+            },
+            status_code=400,
+        )
+    try:
+        rule = await asyncio.to_thread(
+            _carry.set_rule, str(body.get("project") or ""), body.get("far")
+        )
+    except ValueError as err:
+        return JSONResponse({"error": str(err)}, status_code=400)
+    except _carry.CarryError as err:
+        return JSONResponse(err.body(), status_code=err.status)
+    _decisions.poke()
+    return JSONResponse({"ok": True, "rule": rule})
+
+
+@router.post("/api/carry/cards/{card_id}")
+async def carry_set_card(card_id: str, request: Request) -> JSONResponse:
+    """``{far}`` → how far this check card's Yes goes, for this card only
+    (``far: null``: back to the rule). → ``{ok, card}``, the card with its
+    new words. Not for a phone that may only answer (the phone gate refuses
+    the path): choosing how far is more than answering."""
+    refused = _refuse_guest(request)
+    if refused is not None:
+        return refused
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = None
+    if not isinstance(body, dict) or "far" not in body:
+        return JSONResponse({"error": 'send {"far": …}'}, status_code=400)
+    far = body.get("far")
+    if far is not None and far not in _carry.FAR_WORDS:
+        return JSONResponse(
+            {"error": "far must be one of: " + ", ".join(repr(f) for f in _carry.FARS)},
+            status_code=400,
+        )
+    cards = await asyncio.to_thread(_decisions.decisions)
+    card = _decisions.find(cards, card_id)
+    if card is None:
+        return JSONResponse(
+            {
+                "error": "That card is no longer waiting: it was answered, or what it asked changed",
+                "code": "gone",
+            },
+            status_code=404,
+        )
+    review = card.get("review") or {}
+    if card.get("kind") != "review" or not review.get("far_options"):
+        return JSONResponse(
+            {
+                "error": "how far it goes can't be changed on this card",
+                "code": "no_chip",
+            },
+            status_code=400,
+        )
+    key = str(card.get("_key") or "")[len("check:") :]
+    try:
+        await asyncio.to_thread(_carry.set_card, key, far)
+    except _carry.CarryError as err:
+        return JSONResponse(err.body(), status_code=err.status)
+    _decisions.poke()
+    cards = await asyncio.to_thread(_decisions.decisions)
+    now = _decisions.find(cards, card_id)
+    return JSONResponse(
+        {"ok": True, "card": _decisions.public(now) if now is not None else None}
+    )
 
 
 # The list is rebuilt on every event, never polled (off under pytest: a test

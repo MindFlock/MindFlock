@@ -46,7 +46,7 @@
       "state:Failed": 1
     },
     "frontend/src/components/customize/SidebarBarsPicker.tsx": {
-      "not:Optimizer": 2
+      "not:Optimizer": 1
     },
     "frontend/src/components/decisions/AnswerHistory.tsx": {
       "not:Decisions": 1
@@ -209,7 +209,6 @@
       "not:Retry": 1
     },
     "frontend/src/components/reports/UsageTab.tsx": {
-      "not:Optimizer": 1,
       "not:Retry": 1
     },
     "frontend/src/components/reports/WorkTab.tsx": {

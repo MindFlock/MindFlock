@@ -490,6 +490,8 @@ function Deck({
   // Why the last key did nothing, on the card (SPEC §6.3); a new card clears it.
   const [keyLine, setKeyLine] = useState("");
   useEffect(() => setKeyLine(""), [topKey]);
+  // D on a card to check: bumped, the card opens its first file's diff.
+  const [openFile, setOpenFile] = useState(0);
 
   // "waiting 12 min" moves on; a session that came back drops off the
   // reviving line once it picked the words up (working) or after a while.
@@ -841,6 +843,9 @@ function Deck({
           return again ? press(again) : undefined;
         }
         case "diff":
+          // A card to check opens its first file's diff in the card; the
+          // view stays (SPEC §6.1.1).
+          if (face?.review?.files?.length) return void setOpenFile((n) => n + 1);
           return openDiff(top);
         case "back": {
           // The card last put off comes back on top. Nothing is decided.
@@ -1034,6 +1039,7 @@ function Deck({
             exit={exit && exit.key === top.key ? exit.dir : null}
             returned={returnedLine(returned, top, now)}
             shake={shake}
+            openFile={openFile}
             line={keyLine}
             details={details}
             onDetails={() => setDetails((v) => !v)}

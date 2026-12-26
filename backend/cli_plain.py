@@ -474,9 +474,9 @@ def _add_parsers(sub, server_opts: argparse.ArgumentParser) -> None:
         "--far",
         choices=tuple(FAR),
         default=None,
-        help="say yes only if the review's Yes carries the work this far "
-        "(review = mark it reviewed, nothing ships); refused when the card "
-        "says otherwise",
+        help="say yes and carry the review's work this far, for this card "
+        "only, as the card's chip does (review = mark it reviewed, nothing "
+        "ships); the project's rule is left as it is",
     )
     answer.add_argument(
         "--card",
@@ -982,12 +982,17 @@ def _pick_op(card: dict, args: argparse.Namespace, word: str) -> Tuple[str, str]
         if word == "yes" and args.far is not None:
             if card.get("kind") != "review":
                 return "", "--far is for a review's Yes, and this card is not a review"
-            far = str((card.get("review") or {}).get("far") or "")
-            if far != FAR[args.far]:
+            review = card.get("review") or {}
+            far = str(review.get("far") or "")
+            if far != FAR[args.far] and not review.get("far_options"):
                 return "", (
-                    "its Yes would %s, not %s (that is the session's Fast-track: "
-                    "change it in the app, then answer again)"
-                    % (_FAR_SAYS.get(far, far), _FAR_SAYS[FAR[args.far]])
+                    "its Yes would %s, not %s, and how far it goes can't be "
+                    "changed on this card (%s)"
+                    % (
+                        _FAR_SAYS.get(far, far),
+                        _FAR_SAYS[FAR[args.far]],
+                        review.get("far_rule") or "its rule",
+                    )
                 )
         return str(btn["op"]), ""
     if card.get("choice"):
@@ -1037,19 +1042,60 @@ def _answer_one(
         _err("Not answered: %s" % why_not)
         return EXIT_NOTHING, dict(out, code="no_such_answer", error=why_not)
     yes = card.get("yes") or {}
+    chip = None  # (card id, the far to put back) when --far moved the chip
+    if op == yes.get("op") and card.get("kind") == "review" and args.far is not None:
+        # --far is the card's chip (POST /api/carry/cards/<id>), then its
+        # one button: the same path as the app, with the server's words.
+        review = card.get("review") or {}
+        want = FAR[args.far]
+        if str(review.get("far") or "") != want:
+            was = review.get("far") if review.get("far_source") == "card" else None
+            try:
+                got = client.post(
+                    base,
+                    "/api/carry/cards/%s" % _q(str(card.get("id") or "")),
+                    {"far": want},
+                )
+            except client.ApiError as err:
+                _err("Not answered: %s" % (err.message or err))
+                return EXIT_REFUSED, dict(out, code="no_chip", error=err.message)
+            if not (got or {}).get("card"):
+                _err("Not answered: the question on %s changed." % title)
+                return EXIT_CHANGED, dict(out, code="gone")
+            chip = (str(card.get("id") or ""), was)
+            card = got["card"]
+            yes = card.get("yes") or {}
+            if not args.as_json:
+                print(
+                    "  How far it goes: %s · %s"
+                    % (
+                        _FAR_SAYS.get(want, want),
+                        (card.get("review") or {}).get("far_rule") or "this card only",
+                    )
+                )
     if op == yes.get("op") and (yes.get("outward") or yes.get("careful")):
         question = _outward_question(card, row)
         if not args.assume_yes:
             if not _stdin_is_tty():
+                _put_chip_back(base, chip)
                 _err(
                     "Not answered: %s Run it again with --yes to send it."
                     % question[: -len(" Go on?")]
                 )
                 return EXIT_NOT_CONFIRMED, dict(out, code="not_confirmed")
             if not _confirm(question):
+                _put_chip_back(base, chip)
                 _err("Not answered: nothing was sent.")
                 return EXIT_NOT_CONFIRMED, dict(out, code="not_confirmed")
     body = {"note": args.note} if args.note else {}
+    if op == yes.get("op") and card.get("kind") == "review":
+        # What it was told it would do: the server does exactly that, or
+        # nothing and says what changed (core.carry check_seen).
+        body["far"] = str((card.get("review") or {}).get("far") or "")
+        body["words"] = {
+            "label": str(yes.get("label") or ""),
+            "effect": str(yes.get("effect") or ""),
+        }
     path = "/api/decisions/%s/%s" % (_q(str(card.get("id") or "")), _q(op))
     try:
         res = client.post(base, path, body) or {}
@@ -1058,6 +1104,9 @@ def _answer_one(
         _err("Not answered: %s" % (err.message or err))
         if err.status == 404 and code == "gone":
             return EXIT_CHANGED, dict(out, code="gone", error=err.message)
+        if err.status == 409 and code in ("changed", "say_far"):
+            # How far it goes changed since it was read: nothing was sent.
+            return EXIT_CHANGED, dict(out, code=code, error=err.message)
         return EXIT_REFUSED, dict(out, code=code or "refused", error=err.message)
     said = _label_of(card, op)
     effect = _one_line(res.get("effect"))
@@ -1070,6 +1119,16 @@ def _answer_one(
         if outcome and outcome != effect:
             print("  " + outcome)
     return EXIT_OK, out
+
+
+def _put_chip_back(base: str, chip) -> None:
+    """Undo what --far did to the card's chip when nothing was sent."""
+    if not chip:
+        return
+    try:
+        client.post(base, "/api/carry/cards/%s" % _q(chip[0]), {"far": chip[1]})
+    except Exception:  # noqa: BLE001 — the card says where it stands
+        pass
 
 
 def _review_card_id(card: dict) -> str:

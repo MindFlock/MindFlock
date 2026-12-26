@@ -64,6 +64,44 @@ export interface ServerCard {
   no?: { label: string; effect: string; op: string; note_required?: boolean } | null;
   look_at?: { text: string } | null;
   extras?: Array<{ label: string; op: string; key?: string; outward?: boolean }>;
+  /** A card to check: the whole review (SPEC §6.1.1, backend core.carry). */
+  review?: ServerReview | null;
+}
+
+/** One check that ran for the work: passed, failed, or not known / still
+ * running (`passed: null`). */
+export interface ServerCheck {
+  name: string;
+  detail: string;
+  passed: boolean | null;
+  running?: boolean;
+}
+
+/** The review block of a card to check (backend decisions `_review_card`):
+ * what changed, the checks, the overlap, and how far its Yes goes — `far`
+ * and the words on the button come from the same code that carries it out
+ * (core.carry), and the press sends them back to be checked. */
+export interface ServerReview {
+  files: Array<{ path: string; added: number; removed: number }>;
+  diff?: { files: number; added: number; removed: number };
+  checks: ServerCheck[];
+  /** "all 2 passed" · "1 of 2 failed" · "1 still running". */
+  checks_head?: string;
+  overlap?: { path: string; sessions: string[] } | null;
+  /** "" mark it reviewed · commit · push · pr · merge. */
+  far: string;
+  /** The words after the chip: "acme-api's rule", "this card only". */
+  far_rule: string;
+  far_source?: "card" | "project" | "default" | "before" | "closed" | "half" | string;
+  /** The five ends; empty when the chip can't change. */
+  far_options: Array<{ id: string; label: string }>;
+  project?: string;
+  project_name?: string;
+  /** A carry that stopped half way: what was done, what is left. */
+  half?: { done: string[]; rest: string[]; reason: string } | null;
+  review_id?: string;
+  branch?: string;
+  base?: string;
 }
 
 export interface OneGroup {
