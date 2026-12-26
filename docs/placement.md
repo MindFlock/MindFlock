@@ -140,7 +140,7 @@ dynamic parts for 20 s. It reports:
 | `creds` | **names only**: AWS profile headers, `gh` signed in (exit code), docker, gcloud config names, azure, kube | config file headers and CLI presence; never a value |
 | `rules` | this computer's "stays here" repos and hints | `placement.json` |
 | `sessions` | count per repo key | the engine |
-| `starts` | what a start forwarded here may carry: `route` (its route, armed here) and `ticket` (an Incoming ticket's session). An older MindFlock lists none and is never sent one | fixed |
+| `starts` | what a start forwarded here may carry: `route` (its route, armed here), `ticket` (an Incoming ticket's session) and `launch` (a ticket's effort level and launch flags, `carried_launch`). An older MindFlock lists none (or fewer) and is never sent what it does not list | fixed |
 
 The exchange (`placement_exchange.py`) pulls every connected computer's report
 every 30 s.
@@ -394,6 +394,31 @@ here). Asks for one ticket run one at a time; an ask whose start already
 went somewhere gets that answer again (a lost answer never becomes a second
 start). A ticket start settled here is never made by the server: it goes
 back to the pipeline (`returned`), which starts it on its next scan.
+
+**A ticket's effort level and launch flags** travel with its start only
+through a strict allow-list (`core/placement_flags.py`), or the ticket stays
+here and says why ("it has the launch flag --settings, which may hold
+something only this computer has"). The pipeline sends its effort rung and
+its agent command (`claude --model opus`); the create sent there has the
+program bare and `carried_launch: {v: 1, effort, flags}`. The rung is sent,
+never its flags: the computer the session runs on translates it for its own
+CLI and decorates the prompt for it, once. Flags travel only when the
+provider's own data names them (its model flag, its effort flag with one of
+its levels) and the value is a plain name: no path, web address,
+`NAME=value`, leading dash, control character or value over 80 characters;
+`--flag=value`, bundled short flags, a stray argument and any other flag keep
+it here. The reason names the flag, never its value. Permission-lowering
+flags (the provider's skip-permissions flag, or one named like it) are never
+carried and keep nothing here: the create there applies that computer's own
+default launch flags (Settings → Coding CLI, synced between your computers),
+so its own setting decides. This computer's default launch flags are not
+sent for the same reason. The receiving computer checks everything again
+with its own provider data and refuses (400 `{code: "bad_launch", field:
+"carried_launch"}`) instead of trusting the sender, so the sender starts it
+here. A computer whose report does not list `launch` is skipped ("mac-mini
+runs an older MindFlock that can't take a ticket's effort level and launch
+flags yet"); a ticket with neither still goes to it. A ticket start settled
+here goes back to the pipeline, which applies the same effort once.
 
 ### Per-repo pins and hints
 

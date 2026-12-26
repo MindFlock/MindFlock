@@ -767,11 +767,18 @@ def collect(*, fresh: bool = False) -> Dict[str, Any]:
         "sessions": dyn.get("sessions") or {"total": 0, "by_repo": {}},
         "auto": store.get("auto") or "on",
         # What a start forwarded here may carry (core.placement_apply
-        # STARTS): its route, a ticket. An older MindFlock lists none, and
-        # is never sent one.
-        "starts": ["route", "ticket"],
+        # STARTS): its route, a ticket, a ticket's effort level and launch
+        # flags. An older MindFlock lists none (or fewer), and is never sent
+        # what it does not list.
+        "starts": _starts(),
         "at": now,
     }
+
+
+def _starts() -> list:
+    from backend.web.core.placement_apply import STARTS
+
+    return list(STARTS)
 
 
 def _reset_for_tests() -> None:

@@ -144,10 +144,10 @@ def test_this_computer_says_it_can_take_a_route_and_a_ticket(monkeypatch):
     monkeypatch.setattr(C, "_safe", lambda *a, **k: None)
     C._reset_for_tests()
     try:
-        assert C.collect()["starts"] == ["route", "ticket"]
+        assert C.collect()["starts"] == ["route", "ticket", "launch"]
     finally:
         C._reset_for_tests()
-    assert tuple(["route", "ticket"]) == A.STARTS
+    assert ("route", "ticket", "launch") == A.STARTS
 
 
 # --------------------------------------------------------------------------- #

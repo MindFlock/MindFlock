@@ -625,3 +625,61 @@ def test_a_ticket_never_seen_there_goes_back_to_the_pipeline(pair):
     assert pair.here == []
     assert A.ticket_outcome("sc-42-fix-login") == ""
     assert pair.mini.sessions() == []
+
+
+# --------------------------------------------------------------------------- #
+# A ticket's effort level and launch flags (core.placement_flags)
+# --------------------------------------------------------------------------- #
+def test_a_ticket_carries_its_effort_and_checked_flags_there_once(pair):
+    pair.mini_report = rep("mac-mini", starts=("route", "ticket", "launch"))
+    ask = ticket_ask(
+        program="claude --model opus --dangerously-skip-permissions", effort="high"
+    )
+    got = run(A.place_ticket(ask))
+    assert got["placed"] is True and got["title"] == "mini::sc-42-fix-login", got
+    sent = pair.mini.bodies()[-1]
+    assert sent["program"] == "claude"
+    assert sent["carried_launch"] == {
+        "v": A.LAUNCH_V,
+        "effort": "high",
+        "flags": ["--model", "opus"],
+    }
+    assert "launch_args" not in sent and "extra_launch_args" not in sent
+    assert pair.mini.sessions() == ["sc-42-fix-login"]  # it re-checked and took it
+    # Asked again: told it started there; nothing sent (or decorated) twice.
+    again = run(A.place_ticket(ask))
+    assert again["placed"] is True and len(pair.mini.bodies()) == 1
+
+
+def test_a_ticket_with_an_effort_skips_an_older_mindflock(pair):
+    got = run(A.place_ticket(ticket_ask(effort="high")))
+    assert got == {
+        "placed": False,
+        "reason": "mac-mini runs an older MindFlock that can't take a ticket's "
+        "effort level and launch flags yet",
+    }
+    assert pair.mini.bodies() == []
+
+
+def test_a_ticket_with_a_flag_that_cannot_travel_stays_here(pair):
+    pair.mini_report = rep("mac-mini", starts=("route", "ticket", "launch"))
+    got = run(A.place_ticket(ticket_ask(program="claude --settings /home/me/s.json")))
+    assert got["placed"] is False
+    assert got["reason"] == (
+        "it has the launch flag --settings, which may hold something only this "
+        "computer has"
+    )
+    assert pair.mini.bodies() == []
+
+
+def test_the_other_computer_refuses_a_flag_the_sender_let_through(pair, monkeypatch):
+    from backend.web.core import placement_flags as PF
+
+    pair.mini_report = rep("mac-mini", starts=("route", "ticket", "launch"))
+    # A sender whose check is broken: the receiver's own check still holds.
+    monkeypatch.setattr(PF, "check", lambda agent, argv: (tuple(argv or ()), ""))
+    got = run(A.place_ticket(ticket_ask(program="claude --settings x.json")))
+    assert got["placed"] is False
+    assert "--settings" in got["reason"] and "x.json" not in got["reason"]
+    assert pair.mini.sessions() == []
+    assert A.ticket_outcome("sc-42-fix-login") == ""  # the pipeline starts it here
