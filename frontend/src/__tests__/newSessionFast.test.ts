@@ -244,7 +244,7 @@ describe("Base branch — the Git & workspace fold's picker", () => {
     expect(body).toContain("if (base && !p.inPlace)");
     expect(body.indexOf("baseBranchFields(")).toBeGreaterThan(body.indexOf("} else {"));
     // the form's submit passes the pick along
-    expect(SRC).toContain("provisioned: provision,\n        baseBranch,");
+    expect(SRC).toContain("provisioned: provision,\n      baseBranch,");
   });
 
   it("is populated from GET /api/repos/branches for the folder in the field, and forgets the pick when the folder changes", () => {

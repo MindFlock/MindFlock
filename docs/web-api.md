@@ -784,6 +784,35 @@ chosen agent — the session will run on the CLI's
 own login, and the web UI warns about that at selection time while API and CLI
 callers would otherwise never hear it.
 
+### `POST /api/instances/batch` → **202**
+
+Several sessions at once, one per task: the New box's several lines (SPEC
+§8.4.1; `core.session_create.start_batch`). Body: every key `POST
+/api/instances` takes but `title` and `prompt` (the agent, account, folder,
+computer, `plan`, `place`…: the same for every session), plus `tasks` (2 to
+20 non-empty strings, each one session's prompt), `start_anyway?` and
+`request_id?`. Each session is named from its task by `title_from_prompt`,
+numbered past every name taken and past the earlier tasks of the same batch
+(`fix-login`, `fix-login-2`).
+
+- The launch gate is asked **once**, as for one person's start: while memory
+  is low the whole batch is **409** `{memory_confirm: true, …, count}` and
+  nothing starts, until it is resent with `start_anyway: true`.
+- The first task starts now, as a person's start. Each other one asks the
+  gate as an automatic start (`from: "new"`): it starts now while this
+  computer has room, else it **waits its turn** in the gate's queue and
+  starts when memory allows (its row says so meanwhile). `GET
+  /api/memory/capacity`'s `room` is how many fit now; New says how many
+  start now before Start.
+- `request_id`: pressing Start twice answers the first batch again
+  (`replayed: true`) and starts nothing (as `POST /api/instances`).
+
+→ `{titles: [names, in task order], started: [{title, queued?, position?}],
+waiting: n, failed: [{task, error, status}], count}`. A refused task does not
+stop the others; when every one is refused the answer carries the first
+refusal's status and `error`. **400** when `tasks` is not a list, has fewer
+than two tasks or more than 20.
+
 ### `GET /api/create_failures`
 
 A create answers 202 before its background start runs, so a caller polling the

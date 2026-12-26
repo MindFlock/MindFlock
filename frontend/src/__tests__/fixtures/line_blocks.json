@@ -1,0 +1,171 @@
+[
+ {
+  "name": "three typed lines",
+  "text": "add a /health endpoint that returns the build version\nrate-limit the password reset endpoint\nshow the plan name on the billing page",
+  "groups": [
+   [
+    "add a /health endpoint that returns the build version"
+   ],
+   [
+    "rate-limit the password reset endpoint"
+   ],
+   [
+    "show the plan name on the billing page"
+   ]
+  ]
+ },
+ {
+  "name": "one line",
+  "text": "fix the flaky login test",
+  "groups": [
+   [
+    "fix the flaky login test"
+   ]
+  ]
+ },
+ {
+  "name": "blank lines between tasks",
+  "text": "fix the login bug\n\nupdate the README\n",
+  "groups": [
+   [
+    "fix the login bug"
+   ],
+   [
+    "update the README"
+   ]
+  ]
+ },
+ {
+  "name": "a fenced block stays with its line",
+  "text": "Make this function faster:\n```python\ndef slow(x):\n    return sum(i for i in range(x))\n```\nand add a test for it",
+  "groups": [
+   [
+    "Make this function faster:",
+    "```python",
+    "def slow(x):",
+    "    return sum(i for i in range(x))",
+    "```"
+   ],
+   [
+    "and add a test for it"
+   ]
+  ]
+ },
+ {
+  "name": "indented lines carry on",
+  "text": "Refactor the parser so it\n  handles nested quotes\n  and escaped newlines",
+  "groups": [
+   [
+    "Refactor the parser so it",
+    "  handles nested quotes",
+    "  and escaped newlines"
+   ]
+  ]
+ },
+ {
+  "name": "a list after a colon",
+  "text": "Clean up the settings page:\n- remove the old toggle\n- rename Save to Keep",
+  "groups": [
+   [
+    "Clean up the settings page:",
+    "- remove the old toggle",
+    "- rename Save to Keep"
+   ]
+  ]
+ },
+ {
+  "name": "a carry word joins the line before",
+  "text": "Bump the timeout to 30 seconds\nbecause the CI runners are slow",
+  "groups": [
+   [
+    "Bump the timeout to 30 seconds",
+    "because the CI runners are slow"
+   ]
+  ]
+ },
+ {
+  "name": "a stack trace stays whole",
+  "text": "The import fails on startup\nTraceback (most recent call last):\n  File \"app.py\", line 3, in <module>\nImportError: no module named foo",
+  "groups": [
+   [
+    "The import fails on startup",
+    "Traceback (most recent call last):",
+    "  File \"app.py\", line 3, in <module>",
+    "ImportError: no module named foo"
+   ]
+  ]
+ },
+ {
+  "name": "a line ending in a comma opens the next",
+  "text": "Rename the column to created_at,\nupdate every query that reads it",
+  "groups": [
+   [
+    "Rename the column to created_at,",
+    "update every query that reads it"
+   ]
+  ]
+ },
+ {
+  "name": "bullets with no intro split",
+  "text": "- write the release notes\n- tag the release",
+  "groups": [
+   [
+    "- write the release notes"
+   ],
+   [
+    "- tag the release"
+   ]
+  ]
+ },
+ {
+  "name": "code-ish lines join",
+  "text": "Fix the null check\nif (user == null) { return; }",
+  "groups": [
+   [
+    "Fix the null check",
+    "if (user == null) { return; }"
+   ]
+  ]
+ },
+ {
+  "name": "CRLF line ends",
+  "text": "first task\r\nsecond task\r\n",
+  "groups": [
+   [
+    "first task"
+   ],
+   [
+    "second task"
+   ]
+  ]
+ },
+ {
+  "name": "only blank",
+  "text": "\n\n   \n",
+  "groups": []
+ },
+ {
+  "name": "a 12-line prompt with a code block",
+  "text": "You are reviewing the payment service.\nThe retry logic double-charges when the gateway times out:\n```ts\nasync function charge(card) {\n  try {\n    return await gateway.charge(card);\n  } catch (e) {\n    return await gateway.charge(card);\n  }\n}\n```\nMake the retry idempotent with a request key.",
+  "groups": [
+   [
+    "You are reviewing the payment service."
+   ],
+   [
+    "The retry logic double-charges when the gateway times out:",
+    "```ts",
+    "async function charge(card) {",
+    "  try {",
+    "    return await gateway.charge(card);",
+    "  } catch (e) {",
+    "    return await gateway.charge(card);",
+    "  }",
+    "}",
+    "```"
+   ],
+   [
+    "Make the retry idempotent with a request key."
+   ]
+  ]
+ }
+]

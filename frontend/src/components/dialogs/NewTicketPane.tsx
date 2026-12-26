@@ -98,7 +98,7 @@ export function composeBody(
 
 /** `onClose`: where Done and Cancel go (Incoming's "File a ticket…" dialog
  * closes itself, not the page under it); default: close the open surface. */
-export function NewTicketPane({ onClose }: { onClose?: () => void } = {}) {
+export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: () => void; brief?: string } = {}) {
   const closeStore = useUi((s) => s.closeDialog);
   const closeDialog = onClose || closeStore;
   const openDialogFor = useUi((s) => s.openDialogFor);
@@ -114,7 +114,8 @@ export function NewTicketPane({ onClose }: { onClose?: () => void } = {}) {
       : "Auto-start is off for tickets. Start it from Incoming work → Tickets.";
   const [sourcesError, setSourcesError] = useState("");
   const [source, setSource] = useState("");
-  const [brief, setBrief] = useState("");
+  // New's "File it as a ticket…" hands over the box's words as the brief.
+  const [brief, setBrief] = useState(firstBrief);
   const [filing, setFiling] = useState(false);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState("");

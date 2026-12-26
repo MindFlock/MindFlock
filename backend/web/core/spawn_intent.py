@@ -22,6 +22,8 @@ intent              who        examples
 ``pipeline``        system     the ticket / PR ingestion pipeline
 ``agent``           system     an agent's ``spawn_session`` (MCP), a worker's turn
 ``queue``           system     a queued prompt relaunching or waking its agent
+``list``            system     the tasks after the first of New's several lines,
+                               waiting their turn (the first is ``person``)
 ==================  =========  ====================================================
 
 Only system intents are queued or refused by the memory gate. A refused
@@ -44,9 +46,10 @@ ROUTE = "route"
 PIPELINE = "pipeline"
 AGENT = "agent"
 QUEUE = "queue"
+LIST = "list"
 
 PERSON_INTENTS = frozenset({PERSON, COMMAND})
-SYSTEM_INTENTS = frozenset({RESTORE, SCHEDULE, ROUTE, PIPELINE, AGENT, QUEUE})
+SYSTEM_INTENTS = frozenset({RESTORE, SCHEDULE, ROUTE, PIPELINE, AGENT, QUEUE, LIST})
 INTENTS = PERSON_INTENTS | SYSTEM_INTENTS
 
 #: How each intent is said on a row, a log line or a refusal record.
@@ -59,6 +62,7 @@ LABELS = {
     PIPELINE: "the pipeline",
     AGENT: "an agent",
     QUEUE: "a queued prompt",
+    LIST: "the rest of your list",
 }
 
 #: The launch gate's existing ``kind`` strings → their intent.
@@ -70,6 +74,7 @@ _BY_KIND = {
     "worker turn": AGENT,
     "flight": ROUTE,
     "schedule": SCHEDULE,
+    "new": LIST,
 }
 
 #: Words in a gate ``source`` that name the intent when the kind does not.

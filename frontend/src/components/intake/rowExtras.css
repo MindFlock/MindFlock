@@ -1,0 +1,49 @@
+/* Incoming's 0.24 extras (intake/RowExtras): Next up, the tracker link. */
+.ik-nextup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r8);
+}
+.ik-nextup-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+}
+.ik-nextup-label {
+  font-weight: 600;
+}
+.ik-nextup-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ik-nextup-row {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.ik-nextup-title {
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ik-nextup-group {
+  font-size: var(--fs-xs);
+}
+.ik-tracker-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
