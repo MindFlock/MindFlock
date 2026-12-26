@@ -17935,9 +17935,10 @@
     if (mayAct) row("New session", "say what you want done; it picks the folder", openNewSheet);
     if (mayAct) row("Shared files", "files and pictures every session can use", openHubSheet);
     if (!flock.v1) row("Recently closed", "reopen a session you closed", openRecentSheet);
-    // Decisions (the web app's deck view): everything waiting on you, one
-    // card at a time — swipe right to approve, left to reject, up to steer.
-    if (mayAct) row("Decisions", "everything waiting on you, one card at a time: swipe to approve, reject or steer", function () {
+    // Needs you on the web app: everything waiting on you, one card at a
+    // time. The 1.0 home has its own ("Go through them"), so only the classic
+    // layout lists it.
+    if (mayAct && !flock.v1) row("Needs you", "everything waiting on you, one card at a time: Yes, No, or say what to do instead", function () {
       flockLeaveTo("/#decisions");
     });
     // A phone that may only answer has no box to talk into and no key bar

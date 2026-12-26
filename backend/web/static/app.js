@@ -29599,7 +29599,6 @@ var useUi = create((set, get) => ({
 	barOrder: load$2("mf_barorder", []),
 	paneHeader: asPaneHeaderPref(load$2("mf_paneheader", null)),
 	customizePage: load$2("mf_customize_page", "sidebar") === "pane" ? "pane" : "sidebar",
-	memoryPopAsk: 0,
 	showFilter: load$2("mf_show_filter", true),
 	reduceMotion: load$2("mf_reduce_motion", false),
 	skyBirds: load$2("mf_sky_flock", false) === true,
@@ -29952,7 +29951,6 @@ var useUi = create((set, get) => ({
 		save$1("mf_customize_page", page);
 		set({ customizePage: page });
 	},
-	askMemoryPop: () => set({ memoryPopAsk: get().memoryPopAsk + 1 }),
 	setReduceMotion: (on) => {
 		save$1("mf_reduce_motion", on);
 		set({ reduceMotion: on });
@@ -45345,6 +45343,1414 @@ function OtherComputersSection({ rows, onOpen }) {
 	});
 }
 //#endregion
+//#region src/lib/useNow.ts
+function useNow(ms) {
+	const [, tick] = (0, import_react.useReducer)((n) => n + 1, 0);
+	(0, import_react.useEffect)(() => {
+		if (!ms) return;
+		const t = setInterval(tick, ms);
+		return () => clearInterval(t);
+	}, [ms]);
+	return Date.now();
+}
+//#endregion
+//#region src/components/reports/address.ts
+var REPORTS_TABS = [
+	"projects",
+	"work",
+	"sent-back",
+	"usage",
+	"couldnt-do"
+];
+var REPORTS_TAB_LABEL = {
+	projects: "Projects",
+	work: "Work",
+	"sent-back": "Sent back",
+	usage: "Usage",
+	"couldnt-do": "Couldn't do"
+};
+var REPORTS_TITLE = "Reports";
+var REPORTS_LEDE = "How the work and each project are doing. Counted across your computers and kept for 180 days.";
+var useReportsTab = create(() => ({
+	tab: "projects",
+	project: ""
+}));
+function decode$1(s) {
+	if (!s) return "";
+	try {
+		return decodeURIComponent(s);
+	} catch {
+		return "";
+	}
+}
+function parseReportsHash(hash) {
+	const m = /^#reports(?:\/([^/]*)(?:\/(.*))?)?$/.exec(hash || "");
+	if (!m) return null;
+	const tab = REPORTS_TABS.includes(m[1] || "") ? m[1] : "projects";
+	const project = tab === "work" ? decode$1(m[2]) : "";
+	return project ? {
+		tab,
+		project
+	} : { tab };
+}
+function reportsHash(a) {
+	if (a.tab === "projects") return "#reports";
+	return "#reports/" + a.tab + (a.tab === "work" && a.project ? "/" + encodeURIComponent(a.project) : "");
+}
+function reportsViewHash() {
+	const { tab, project } = useReportsTab.getState();
+	return reportsHash({
+		tab,
+		project
+	});
+}
+function openReports(tab, opts = {}) {
+	if (tab) {
+		const project = tab === "work" ? opts.project ?? useReportsTab.getState().project : useReportsTab.getState().project;
+		useReportsTab.setState({
+			tab,
+			project
+		});
+	}
+	useUi.getState().setView("reports");
+}
+//#endregion
+//#region src/lib/jobUsage.ts
+function jobKey(kind, name) {
+	return kind + ":" + (name || "").trim().toLowerCase();
+}
+function byJobId(list) {
+	const out = {};
+	for (const j of list?.jobs || []) out[j.id] = j;
+	return out;
+}
+function fetchJobUsage() {
+	return api("/api/job-usage");
+}
+function fmtJobDuration(sec) {
+	const s = Math.max(0, Math.round(Number(sec) || 0));
+	if (s < 60) return s + " s";
+	const m = Math.round(s / 60);
+	if (m < 60) return m + " min";
+	const h = Math.floor(m / 60);
+	const rest = m % 60;
+	return rest ? h + " h " + rest + " min" : h + " h";
+}
+function fmtPct$1(p) {
+	if (p === null || p === void 0 || !isFinite(p)) return "";
+	if (p <= 0) return "0%";
+	if (p < .1) return "under 0.1%";
+	if (p < 10) return String(Math.round(p * 10) / 10) + "%";
+	return Math.round(p) + "%";
+}
+function jobUsageLine(s) {
+	if (!s || !s.runs) return "No runs measured yet";
+	const bits = ["Usually " + fmtJobDuration(s.median_duration_s ?? s.avg_duration_s)];
+	if (s.avg_session_pct !== null && s.avg_session_pct !== void 0) bits.push("about " + fmtPct$1(s.avg_session_pct) + " of the 5-hour window");
+	if (s.avg_weekly_pct !== null && s.avg_weekly_pct !== void 0) bits.push(fmtPct$1(s.avg_weekly_pct) + " of the week");
+	if (bits.length === 1 && s.avg_tokens) bits.push("about " + fmtTokens(s.avg_tokens) + " tokens");
+	return bits.join(" · ") + " (" + (s.runs === 1 ? "1 run" : "last " + s.runs + " runs") + ")";
+}
+function sharedNote(s) {
+	const n = s?.shared_runs || 0;
+	if (!n) return "";
+	return (n === 1 ? "1 run" : n + " runs") + " shared the limit with other sessions, so the % may be high.";
+}
+function jobRunLine(r, now = /* @__PURE__ */ new Date()) {
+	const bits = [whenLabel(r.started_at, now), fmtJobDuration(r.duration_s)];
+	if (r.session_pct !== null && r.session_pct !== void 0) bits.push(fmtPct$1(r.session_pct) + " of 5-hour" + (r.session_reset ? " (window reset)" : ""));
+	if (r.weekly_pct !== null && r.weekly_pct !== void 0) bits.push(fmtPct$1(r.weekly_pct) + " of week");
+	const total = r.tokens?.total || 0;
+	if (total) bits.push(fmtTokens(total) + " tokens");
+	if (r.shared) bits.push("shared");
+	return bits.join(" · ");
+}
+function perWeekText(n) {
+	if (n === null || n === void 0) return "";
+	if (n <= 0) return "paused";
+	if (n < .9) return "about " + Math.max(1, Math.round(n * 4.3)) + " a month";
+	return Math.round(n * 10) / 10 + " a week";
+}
+function scheduledJobRows(list) {
+	return (list?.jobs || []).filter((j) => j.scheduled || j.runs > 0).map((j) => {
+		const per = !j.runs ? "no runs yet" : j.avg_weekly_pct !== null && j.avg_weekly_pct !== void 0 ? fmtPct$1(j.avg_weekly_pct) : fmtJobDuration(j.median_duration_s);
+		const week = j.week_share_pct !== null && j.week_share_pct !== void 0 ? fmtPct$1(j.week_share_pct) : "";
+		return [
+			j.name,
+			perWeekText(j.runs_per_week) || (j.scheduled ? "once" : "by hand"),
+			per,
+			week
+		];
+	});
+}
+//#endregion
+//#region src/components/bars/items/usage/usageItemModel.ts
+var USAGE_HOT = 80;
+var USAGE_ITEM_MAX = 2;
+function switchesOf(usage) {
+	const list = usage?.switches;
+	if (!Array.isArray(list)) return [];
+	return list.filter((b) => b && typeof b === "object" && typeof b.at === "number" && Number.isFinite(b.at) && Array.isArray(b.titles) && b.titles.length && typeof b.to_label === "string").slice().sort((a, b) => b.at - a.at);
+}
+var OWN$1 = "default";
+function inUseCounts(agent, rows) {
+	const out = {};
+	for (const r of rows || []) {
+		if ((r.provider || r.program || "") !== agent) continue;
+		if (r.status === "closed" || r.status === "deleted") continue;
+		const id = r.profile_effective || OWN$1;
+		out[id] = (out[id] || 0) + 1;
+	}
+	return out;
+}
+function poolsOf(usage) {
+	const p = usage?.pools;
+	if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+	const out = {};
+	for (const [k, v] of Object.entries(p)) if (v && typeof v === "object" && Array.isArray(v.accounts) && v.accounts.length) out[k] = v;
+	return Object.keys(out).length ? out : null;
+}
+var num$9 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
+function pctOf(m) {
+	const v = num$9(m?.percent_used);
+	return v == null ? null : Math.max(0, Math.round(v));
+}
+function fiveHourOf(w) {
+	if (!w) return null;
+	if (w.session && (num$9(w.session.percent_used) != null || num$9(w.session.end) != null)) return {
+		pct: pctOf(w.session),
+		end: num$9(w.session.end)
+	};
+	if (w.window_kind === "weekly") return null;
+	if (num$9(w.percent_used) == null && num$9(w.end) == null) return null;
+	return {
+		pct: pctOf(w),
+		end: num$9(w.end)
+	};
+}
+function weekOf(w) {
+	if (!w) return null;
+	if (w.weekly && (num$9(w.weekly.percent_used) != null || num$9(w.weekly.end) != null)) return {
+		pct: pctOf(w.weekly),
+		end: num$9(w.weekly.end)
+	};
+	if (w.window_kind === "weekly" && (num$9(w.percent_used) != null || num$9(w.end) != null)) return {
+		pct: pctOf(w),
+		end: num$9(w.end)
+	};
+	return null;
+}
+function headlineOf(w) {
+	const five = fiveHourOf(w);
+	if (five && five.pct != null) return {
+		...five,
+		weekly: false
+	};
+	const week = weekOf(w);
+	if (week && week.pct != null) return {
+		...week,
+		weekly: true
+	};
+	return null;
+}
+function clockAt$1(epochSec) {
+	return (/* @__PURE__ */ new Date(epochSec * 1e3)).toLocaleTimeString([], {
+		hour: "numeric",
+		minute: "2-digit"
+	}).replace(/\s?([AP])M$/i, (_m, ap) => " " + ap.toLowerCase() + "m");
+}
+function resetWord(epochSec, nowSec = Date.now() / 1e3) {
+	if (epochSec == null) return "";
+	if (epochSec - nowSec < 86400) return clockAt$1(epochSec);
+	return (/* @__PURE__ */ new Date(epochSec * 1e3)).toLocaleDateString([], { weekday: "short" });
+}
+function updatedWords(atSec, nowSec = Date.now() / 1e3) {
+	if (atSec == null || !Number.isFinite(atSec) || atSec <= 0) return "";
+	const s = Math.max(0, nowSec - atSec);
+	if (s < 60) return "updated just now";
+	const m = Math.floor(s / 60);
+	if (m < 60) return "updated " + m + " min ago";
+	return "updated " + Math.floor(m / 60) + " h ago";
+}
+function shortAgent(agent, label) {
+	return (label || agentName(agent)).replace(/ Code$/, "").replace(/ CLI$/, "");
+}
+function allAccountsOut(pool, own, nowSec) {
+	const accts = (pool?.accounts || []).filter((a) => !a.left_out);
+	if (accts.length) return accts.every((a) => {
+		if (num$9(a.cooling_until) != null && a.cooling_until > nowSec) return true;
+		const h = headlineOf(a.reading);
+		return !!h && h.pct != null && h.pct >= 100;
+	});
+	return !!own && own.pct != null && own.pct >= 100;
+}
+function backAt(pool, own, nowSec) {
+	const ends = [];
+	for (const a of pool?.accounts || []) {
+		if (a.left_out) continue;
+		if (num$9(a.cooling_until) != null && a.cooling_until > nowSec) ends.push(a.cooling_until);
+		const h = headlineOf(a.reading);
+		if (h?.end != null) ends.push(h.end);
+	}
+	if (ends.length) return Math.min(...ends);
+	return own?.end ?? null;
+}
+function isOut(a, nowSec) {
+	if (num$9(a.cooling_until) != null && a.cooling_until > nowSec) return true;
+	const h = headlineOf(a.reading);
+	return !!h && h.pct != null && h.pct >= 100;
+}
+function needsSignIn$1(a) {
+	return a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token";
+}
+function nextAccount(pool, nowSec) {
+	const live = (pool?.accounts || []).filter((a) => !a.left_out && !needsSignIn$1(a) && !isOut(a, nowSec));
+	return live.filter((a) => !a.kept && a.id !== pool?.reserve_id)[0] || live[0] || null;
+}
+function inUseAccount(pool, counts, nowSec) {
+	let best = null;
+	for (const a of pool.accounts || []) {
+		if (a.left_out || !(counts[a.id] > 0)) continue;
+		if (!best || counts[a.id] > counts[best.id]) best = a;
+	}
+	if (best) return {
+		account: best,
+		sessions: counts[best.id]
+	};
+	const next = nextAccount(pool, nowSec);
+	return next ? {
+		account: next,
+		sessions: counts[next.id] || 0
+	} : null;
+}
+function usageItemModel(usage, opts = {}) {
+	const nowSec = opts.nowSec ?? Date.now() / 1e3;
+	const provs = Array.isArray(usage?.providers) ? usage.providers : [];
+	const pools = poolsOf(usage) || {};
+	const found = [];
+	provs.forEach((p, order) => {
+		if (p.mode !== "windowed") return;
+		const own = headlineOf(p.window);
+		const pool = pools[p.name];
+		const allOut = allAccountsOut(pool, own, nowSec);
+		const use = pool ? inUseAccount(pool, inUseCounts(p.name, opts.rows), nowSec) : null;
+		const head = pool ? use ? headlineOf(use.account.reading) : null : own;
+		found.push({
+			agent: p.name,
+			name: shortAgent(p.name, p.label),
+			pct: allOut ? 100 : head?.pct ?? null,
+			end: allOut ? backAt(pool, own, nowSec) : head?.end ?? null,
+			weekly: !!head?.weekly,
+			allOut,
+			account: allOut || !use ? "" : use.account.label || use.account.id,
+			sessions: use?.sessions || 0,
+			order
+		});
+	});
+	const focused = opts.focusedAgent || "";
+	const rank = (a) => a.pct == null ? -1 : a.pct;
+	found.sort((a, b) => rank(b) - rank(a) || Number(b.agent === focused) - Number(a.agent === focused) || a.order - b.order);
+	const agents = found.slice(0, opts.max ?? USAGE_ITEM_MAX).map(({ order: _o, ...a }) => a);
+	const dot = agents.some((a) => a.pct != null && a.pct >= USAGE_HOT);
+	let cost = null;
+	if (!agents.length) {
+		const d = provs.find((p) => p.name === usage?.default) || provs[0];
+		const day = d?.periods?.day?.cost ?? usage?.day?.cost;
+		if (d) cost = {
+			agent: d.name,
+			text: "~" + fmtUsd(day || 0) + " today"
+		};
+	}
+	const parts = found.map((a) => {
+		if (a.allOut) return a.name + ": every account is waiting" + (a.end ? ", back at " + clockAt$1(a.end) : "");
+		const on = a.account ? " on " + a.account + (a.sessions ? " (" + a.sessions + (a.sessions === 1 ? " session)" : " sessions)") : "") : "";
+		if (a.pct == null) return a.name + on + ": no numbers yet";
+		const what = a.weekly ? "% of its week" : "% of its 5-hour window";
+		return a.name + " " + a.pct + what + on + (a.end ? ", starts over " + (a.weekly ? resetWord(a.end, nowSec) : "at " + clockAt$1(a.end)) : "");
+	});
+	return {
+		agents,
+		dot,
+		title: parts.length ? "Usage: " + parts.join(" · ") : cost ? "Usage: " + shortAgent(cost.agent) + " pays per use, " + cost.text : "Usage",
+		cost
+	};
+}
+function agentItemText(a, nowSec) {
+	if (a.allOut) return "all waiting" + (a.end ? " · " + resetWord(a.end, nowSec) : "");
+	return a.pct == null ? "–" : a.pct + "%";
+}
+var FLASH_MS$2 = 1e4;
+function flashWords(b) {
+	return b.to_label;
+}
+function flashTitle(b, nowSec = Date.now() / 1e3) {
+	const n = b.titles.length;
+	return (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label + (b.reset_at != null && b.reset_at > nowSec && b.from_label ? " · " + b.from_label + " back " + resetWord(b.reset_at, nowSec) : "");
+}
+function flashingBatch(list, nowMs) {
+	const b = list[0];
+	if (!b) return null;
+	const age = nowMs - b.at * 1e3;
+	return age >= -5e3 && age < FLASH_MS$2 ? b : null;
+}
+function todayLines(list, nowSec = Date.now() / 1e3) {
+	const today = (/* @__PURE__ */ new Date(nowSec * 1e3)).toDateString();
+	return list.filter((b) => (/* @__PURE__ */ new Date(b.at * 1e3)).toDateString() === today).map((b) => {
+		const n = b.titles.length;
+		return clockAt$1(b.at) + " · " + (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label;
+	});
+}
+function switchOf(list, title, onAccount) {
+	for (const b of list) if (b.titles.includes(title)) return (onAccount || OWN$1) === (b.to || OWN$1) ? b : null;
+	return null;
+}
+function bar(label, m, nowSec) {
+	if (!m || m.pct == null && m.end == null) return {
+		label,
+		pct: null,
+		text: "not started",
+		hot: false
+	};
+	const pct = m.pct;
+	const end = resetWord(m.end, nowSec);
+	return {
+		label,
+		pct,
+		text: (pct == null ? "in use" : pct + "%") + (end ? " · " + end : ""),
+		hot: pct != null && pct >= USAGE_HOT
+	};
+}
+function barsOf(w, nowSec) {
+	const five = fiveHourOf(w);
+	const week = weekOf(w);
+	const out = [];
+	if (five || !week) out.push(bar("5-hour", five, nowSec));
+	if (week) out.push(bar("Week", week, nowSec));
+	return out;
+}
+var UNREAD_WORDS = {
+	signed_out: "Not signed in",
+	expiring: "Its login renews in its next session; numbers then",
+	keychain: "Numbers come from its sessions",
+	no_token: "Not signed in",
+	unreadable: "Can't read it right now",
+	no_reading: "No numbers yet"
+};
+function accountTag$1(a, nowSec, inUse = 0, next = false) {
+	if (needsSignIn$1(a)) return "needs sign-in";
+	if (num$9(a.cooling_until) != null && a.cooling_until > nowSec) return "out until " + resetWord(a.cooling_until, nowSec);
+	const h = headlineOf(a.reading);
+	if (h && h.pct != null && h.pct >= 100) return "out until " + resetWord(h.end, nowSec);
+	if (inUse > 0) return "in use · " + inUse;
+	if (next) return "next";
+	if (a.kept) return "kept for you";
+	return "";
+}
+function usagePopoverModel(usage, nowSec = Date.now() / 1e3, rows) {
+	const provs = Array.isArray(usage?.providers) ? usage.providers : [];
+	const pools = poolsOf(usage) || {};
+	return provs.map((p) => {
+		const name = shortAgent(p.name, p.label);
+		if (p.mode !== "windowed") {
+			const day = p.periods?.day?.cost;
+			return {
+				agent: p.name,
+				name,
+				line: "pay per use" + (day != null ? " · ~" + fmtUsd(day) + " today" : ""),
+				accounts: []
+			};
+		}
+		const pool = pools[p.name];
+		const counts = inUseCounts(p.name, rows);
+		const next = pool ? nextAccount(pool, nowSec) : null;
+		const accounts = pool ? (pool.accounts || []).filter((a) => !a.left_out).map((a) => {
+			const bars = a.reading ? barsOf(a.reading, nowSec) : [];
+			return {
+				key: a.id,
+				position: String(a.position || ""),
+				name: a.label || a.id,
+				tag: accountTag$1(a, nowSec, counts[a.id] || 0, !!next && next.id === a.id && (pool.accounts || []).length > 1),
+				bars,
+				note: bars.length ? "" : UNREAD_WORDS[a.unread || ""] || UNREAD_WORDS.no_reading
+			};
+		}) : [{
+			key: p.name,
+			position: "",
+			name: "",
+			tag: "",
+			bars: barsOf(p.window, nowSec),
+			note: ""
+		}];
+		return {
+			agent: p.name,
+			name,
+			line: "",
+			accounts
+		};
+	});
+}
+function usageUpdatedAt(usage) {
+	const stamps = [];
+	for (const pool of Object.values(poolsOf(usage) || {})) if (num$9(pool.updated_at) != null) stamps.push(pool.updated_at);
+	for (const p of usage?.providers || []) if (num$9(p.window?.fetched_at) != null) stamps.push(p.window.fetched_at);
+	return stamps.length ? Math.max(...stamps) : null;
+}
+function ideasLine(s) {
+	if (!s || !s.settings?.auto) return "";
+	const waiting = (s.ideas || []).filter((i) => i.status === "waiting").length;
+	if (!waiting) return "";
+	const limit = num$9(s.settings.session_limit);
+	const now = num$9(s.usage?.five_hour);
+	const rule = limit != null ? "Ideas start when Claude is under " + Math.round(limit) + "%" + (now != null ? " (now " + Math.round(now) + "%)" : "") : "Ideas start when there is room";
+	const tail = s.ready ? "1 will start soon." : waiting + (waiting === 1 ? " is waiting." : " are waiting.");
+	return rule + ": " + tail;
+}
+//#endregion
+//#region src/components/usage/ScheduledJobs.tsx
+function ScheduledJobsTable({ list }) {
+	const rows = scheduledJobRows(list);
+	if (!rows.length) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head usage-jobs-head",
+			children: "Scheduled jobs"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+			className: "usage-pop-tbl usage-jobs",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: "Job" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: "Runs"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					title: "Average share of the weekly limit one run uses",
+					children: "Per run"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					title: "Runs a week × the average per run",
+					children: "A week"
+				})
+			] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "usage-jobs-name",
+					title: r[0],
+					children: r[0]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r[1]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r[2]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+					className: "num",
+					children: r[3]
+				})
+			] }, i)) })]
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "usage-pop-note",
+			children: [
+				"Measured on each run. “A week” is how much of your weekly limit the job uses at its current schedule.",
+				" ",
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "linklike",
+					id: "usage-jobs-open",
+					onClick: () => useUi.getState().openDialogFor("intake", "scheduled"),
+					children: "Open Incoming › Scheduled"
+				})
+			]
+		})
+	] });
+}
+//#endregion
+//#region src/components/usage/usageModel.ts
+function asUsageWindows(data) {
+	return data ? data : null;
+}
+var USAGE_NOTE = "What the sessions open now have used so far. Each reply re-reads the whole conversation, so \"Re-read from cache\" is much bigger than what was typed. Cost is an estimate at today's API prices.";
+var USAGE_NOTE_PLAN = "Your plan has a fixed price, so these dollars are not a bill: they are what the same use would cost at API prices. The % is how much of your plan's limit is used; at 100% the agent stops until the limit starts over (with extra usage on, it keeps going and you pay for it). \"Estimate\" means it is worked out from your budget in Settings, not read from your plan's own meter.";
+var USAGE_NOTE_ACCOUNTS = "Split by account from the day you added accounts; earlier days count only in the total.";
+var USAGE_LABEL = {
+	planCost: "Cost at API prices",
+	cost: "Estimated cost",
+	context: "Conversation size",
+	in: "Tokens sent",
+	out: "Tokens written",
+	cacheRead: "Re-read from cache",
+	cacheWrite: "Saved to cache",
+	model: "Model"
+};
+function yearEstimateNote(period, estimatedBefore) {
+	if (period !== "year" || !estimatedBefore) return null;
+	return "Days before " + estimatedBefore + " are estimates.";
+}
+var USAGE_PERIODS = [
+	["session", "Open now"],
+	["day", "24 hours"],
+	["week", "7 days"],
+	["month", "30 days"],
+	["year", "12 months"]
+];
+var ZERO_AGG = {
+	cost: 0,
+	in: 0,
+	out: 0,
+	cache_read: 0,
+	cache_write: 0
+};
+function usageHeadParts(info) {
+	const win = info.tokens_ctx_window || 0;
+	return {
+		prov: provLabel(info.provider),
+		cost: "~" + fmtUsd(info.tokens_cost || 0),
+		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
+	};
+}
+function usageRows(info, plan = false) {
+	const rows = [[plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost, "~" + fmtUsd(info.tokens_cost || 0)]];
+	const win = info.tokens_ctx_window || 0;
+	if (win) {
+		const used = info.tokens_ctx || 0;
+		rows.push([USAGE_LABEL.context, fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
+	}
+	rows.push([USAGE_LABEL.in, (info.tokens_in || 0).toLocaleString()]);
+	rows.push([USAGE_LABEL.out, (info.tokens || 0).toLocaleString()]);
+	rows.push([USAGE_LABEL.cacheRead, (info.tokens_cache_read || 0).toLocaleString()]);
+	rows.push([USAGE_LABEL.cacheWrite, (info.tokens_cache_write || 0).toLocaleString()]);
+	if (info.tokens_model) rows.push([USAGE_LABEL.model, info.tokens_model]);
+	return rows;
+}
+function isPlanMode(usage) {
+	return usageProviders(usage).some((p) => p.mode === "windowed");
+}
+function usageProviders(usage) {
+	return usage && Array.isArray(usage.providers) ? usage.providers : [];
+}
+function openNowAgg(instances) {
+	const a = { ...ZERO_AGG };
+	for (const i of instances) {
+		a.cost += i.tokens_cost || 0;
+		a.in += i.tokens_in || 0;
+		a.out += i.tokens || 0;
+		a.cache_read += i.tokens_cache_read || 0;
+		a.cache_write += i.tokens_cache_write || 0;
+	}
+	return a;
+}
+var HISTORY_COLUMNS = [
+	"Cost",
+	"Sent",
+	"Written",
+	"Re-read",
+	"Saved to cache"
+];
+function historyRows(open, periods) {
+	return USAGE_PERIODS.map(([k, span]) => {
+		const t = k === "session" ? open : periods && periods[k];
+		if (!t || k === "session" && !t.cost && !t.in && !t.out && !t.cache_read && !t.cache_write) return {
+			span,
+			cells: null
+		};
+		return {
+			span,
+			cells: [
+				"~" + fmtUsd(t.cost || 0),
+				fmtTokens(t.in || 0),
+				fmtTokens(t.out || 0),
+				fmtTokens(t.cache_read || 0),
+				fmtTokens(t.cache_write || 0)
+			]
+		};
+	});
+}
+//#endregion
+//#region src/components/usage/UsagePopover.tsx
+var closeCurrent = null;
+function escapeRefocus(active, pop, anchor) {
+	if (!active || active === anchor) return true;
+	if (pop && pop.contains(active)) return true;
+	return active.tagName === "BODY";
+}
+function scrollIsInside(target, pop) {
+	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
+	return pop.contains(target);
+}
+function placePop(r, h, vh, gap = 4, margin = 8) {
+	const below = vh - margin - (r.bottom + gap);
+	const above = r.top - gap - margin;
+	if (h <= below) return {
+		top: r.bottom + gap,
+		maxHeight: 0
+	};
+	if (h <= above) return {
+		top: r.top - gap - h,
+		maxHeight: 0
+	};
+	if (above > below) return {
+		top: margin,
+		maxHeight: Math.max(0, above)
+	};
+	return {
+		top: r.bottom + gap,
+		maxHeight: Math.max(0, below)
+	};
+}
+function UsagePopover({ anchor, onClose, children, className }) {
+	const popRef = (0, import_react.useRef)(null);
+	const onCloseRef = (0, import_react.useRef)(onClose);
+	onCloseRef.current = onClose;
+	(0, import_react.useEffect)(() => {
+		const close = () => onCloseRef.current();
+		if (closeCurrent) closeCurrent();
+		closeCurrent = close;
+		return () => {
+			if (closeCurrent === close) closeCurrent = null;
+		};
+	}, []);
+	(0, import_react.useEffect)(() => {
+		anchor.classList.add("pop-open");
+		return () => anchor.classList.remove("pop-open");
+	}, [anchor]);
+	(0, import_react.useLayoutEffect)(() => {
+		const pop = popRef.current;
+		if (!pop) return;
+		const r = anchor.getBoundingClientRect();
+		pop.style.maxHeight = "";
+		const place = placePop(r, pop.scrollHeight, window.innerHeight);
+		pop.style.top = place.top + "px";
+		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
+		let left = r.right - pop.offsetWidth;
+		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
+		if (left > maxLeft) left = maxLeft;
+		if (left < 8) left = 8;
+		pop.style.left = left + "px";
+	});
+	(0, import_react.useEffect)(() => {
+		const onDocClick = (e) => {
+			const t = e.target;
+			if (!t) return;
+			if (popRef.current && popRef.current.contains(t)) return;
+			if (anchor.contains(t)) return;
+			onCloseRef.current();
+		};
+		const onKey = (e) => {
+			if (e.key !== "Escape") return;
+			e.preventDefault();
+			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
+			onCloseRef.current();
+		};
+		const close = (e) => {
+			if (scrollIsInside(e.target, popRef.current)) return;
+			onCloseRef.current();
+		};
+		document.addEventListener("click", onDocClick);
+		document.addEventListener("keydown", onKey);
+		window.addEventListener("scroll", close, true);
+		window.addEventListener("resize", close);
+		return () => {
+			document.removeEventListener("click", onDocClick);
+			document.removeEventListener("keydown", onKey);
+			window.removeEventListener("scroll", close, true);
+			window.removeEventListener("resize", close);
+		};
+	}, [anchor]);
+	return (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref: popRef,
+		className: "usage-pop" + (className ? " " + className : ""),
+		style: {
+			top: 0,
+			left: 0
+		},
+		children
+	}), document.body);
+}
+function UsagePopTable({ rows }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("table", {
+		className: "usage-pop-tbl",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: r[0] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+			className: "num" + (r[2] ? " " + r[2] : ""),
+			children: r[1]
+		})] }, i)) })
+	});
+}
+function UsagePopNote({ text }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "usage-pop-note",
+		children: text
+	});
+}
+var USAGE_REFRESH_PATH = "/api/usage?refresh=1";
+var USAGE_REFRESH_KEY = ["usage", "refresh"];
+function usageRefreshQuery() {
+	return {
+		queryKey: USAGE_REFRESH_KEY,
+		queryFn: () => api(USAGE_REFRESH_PATH),
+		staleTime: 0,
+		gcTime: 6e4,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: false,
+		retry: false
+	};
+}
+function UsageMeter({ bar }) {
+	const pct = bar.pct == null ? 0 : Math.max(0, Math.min(100, bar.pct));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-usage-bar",
+		"data-hot": bar.hot || void 0,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-usage-bar-label",
+				children: bar.label
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-usage-meter",
+				role: "meter",
+				"aria-label": bar.label + " used",
+				"aria-valuemin": 0,
+				"aria-valuemax": 100,
+				"aria-valuenow": bar.pct ?? void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: pct + "%" } })
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mf-usage-bar-text",
+				children: bar.text
+			})
+		]
+	});
+}
+function UsagePopoverBody({ agents, ideas, today = [] }) {
+	if (!agents.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "mf-usage-empty",
+		children: "No agent has reported usage yet. It shows here after a session's first turn."
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-usage-pop",
+		children: [
+			agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "mf-usage-agent",
+				"aria-label": a.name,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mf-usage-agent-head",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
+							agent: a.agent,
+							size: 22,
+							decorative: true
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-usage-agent-name",
+							children: a.name
+						}),
+						a.line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mf-usage-agent-line",
+							children: a.line
+						})
+					]
+				}), a.accounts.map((acct) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mf-usage-acct",
+					children: [
+						(acct.name || acct.tag) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "mf-usage-acct-head",
+							children: [
+								acct.position && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-usage-acct-pos",
+									children: acct.position
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-usage-acct-name",
+									children: acct.name
+								}),
+								acct.tag && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "mf-usage-acct-tag",
+									children: acct.tag
+								})
+							]
+						}),
+						acct.bars.map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageMeter, { bar: b }, b.label)),
+						acct.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "mf-usage-acct-note",
+							children: acct.note
+						})
+					]
+				}, acct.key))]
+			}, a.agent)),
+			today.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "mf-usage-today",
+				"aria-label": "Today",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-usage-sec",
+					children: "Today"
+				}), today.map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-usage-today-line",
+					children: line
+				}, line))]
+			}),
+			ideas && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mf-usage-ideas",
+				children: ideas
+			})
+		]
+	});
+}
+function UsageHistoryBody({ usage, open = null }) {
+	const plan = isPlanMode(usage);
+	const rows = historyRows(open, usage);
+	const byAgent = usageProviders(usage).map((p) => [shortAgent(p.name, p.label), "~" + fmtUsd(p.periods?.day?.cost || 0)]);
+	const byAccount = usageProviders(usage).flatMap((p) => (p.accounts?.length || 0) > 1 ? (p.accounts || []).map((a) => {
+		const t = a.periods?.day;
+		return [shortAgent(p.name, p.label) + " · " + (a.label || a.id), t ? "~" + fmtUsd(t.cost || 0) : "nothing yet"];
+	}) : []);
+	const note = yearEstimateNote("year", usage?.year_estimated_before);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mf-usage-pop",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HistoryTable, {
+				rows,
+				plan
+			}),
+			byAgent.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mf-usage-sec",
+				children: "Last 24 hours by agent"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: byAgent })] }),
+			byAccount.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mf-usage-sec",
+					children: "Last 24 hours by account"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: byAccount }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_ACCOUNTS })
+			] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: plan ? USAGE_NOTE_PLAN : USAGE_NOTE }),
+			note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: note })
+		]
+	});
+}
+function HistoryTable({ rows, plan }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
+		className: "usage-pop-tbl mf-usage-history",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+			scope: "col",
+			"aria-label": "Span"
+		}), HISTORY_COLUMNS.map((c, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+			scope: "col",
+			className: "num",
+			title: i === 0 ? plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost : HISTORY_TIPS[i - 1],
+			children: c
+		}, c))] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("th", {
+			scope: "row",
+			children: r.span
+		}), r.cells ? r.cells.map((v, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+			className: "num",
+			children: v
+		}, i)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
+			className: "num mf-usage-history-none",
+			colSpan: HISTORY_COLUMNS.length,
+			children: "nothing yet"
+		})] }, r.span)) })]
+	});
+}
+var HISTORY_TIPS = [
+	USAGE_LABEL.in,
+	USAGE_LABEL.out,
+	USAGE_LABEL.cacheRead,
+	USAGE_LABEL.cacheWrite
+];
+function ScheduledCostBody() {
+	const q = useQuery({
+		queryKey: ["job-usage"],
+		queryFn: fetchJobUsage,
+		staleTime: 3e4,
+		retry: false
+	});
+	if (q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "mf-usage-empty",
+		children: "Reading…"
+	});
+	if (!scheduledJobRows(q.data).length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "mf-usage-empty",
+		children: "Nothing runs on a schedule yet. A route or template with a schedule shows here with what each run costs."
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "mf-usage-pop",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledJobsTable, { list: q.data })
+	});
+}
+function useUsagePopoverFrame({ close }) {
+	const [view, setView] = (0, import_react.useState)("main");
+	const plain = useUsage().data;
+	const rows = useInstances().data;
+	const fresh = useQuery(usageRefreshQuery());
+	const ideasQ = useQuery({
+		queryKey: ["ideas", "usage-line"],
+		queryFn: () => api("/api/ideas"),
+		staleTime: 3e4,
+		retry: false
+	});
+	const now = useNow(3e4) / 1e3;
+	const usage = (fresh.data && Array.isArray(fresh.data.providers) ? fresh.data : null) ?? plain ?? null;
+	const at = usageUpdatedAt(usage) ?? (fresh.dataUpdatedAt ? fresh.dataUpdatedAt / 1e3 : null);
+	const agents = usagePopoverModel(usage, now, rows);
+	const today = todayLines(switchesOf(usage ?? plain), now);
+	const status = fresh.isFetching ? "updating…" : updatedWords(at, now);
+	if (view !== "main") return {
+		title: view === "history" ? "Usage history" : "What scheduled runs cost",
+		action: {
+			icon: "chev-l",
+			label: "Back to Usage",
+			onClick: () => setView("main")
+		},
+		children: view === "history" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageHistoryBody, {
+			usage,
+			open: openNowAgg(rows || [])
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledCostBody, {})
+	};
+	return {
+		status,
+		action: {
+			icon: "restart",
+			label: "Refresh",
+			onClick: () => void fresh.refetch()
+		},
+		footer: [
+			{
+				id: "reports",
+				label: "Am I using my plan well?",
+				onSelect: () => {
+					close();
+					openReports("usage");
+				}
+			},
+			{
+				id: "scheduled",
+				label: "What scheduled runs cost",
+				keepOpen: true,
+				onSelect: () => setView("scheduled")
+			},
+			{
+				id: "history",
+				label: "Usage history",
+				keepOpen: true,
+				onSelect: () => setView("history")
+			},
+			{
+				id: "accounts",
+				label: "Accounts and switching…",
+				onSelect: () => {
+					close();
+					openSettings("accounts");
+				}
+			}
+		],
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopoverBody, {
+			agents,
+			ideas: ideasLine(ideasQ.data),
+			today
+		})
+	};
+}
+//#endregion
+//#region src/lib/selfMemory.ts
+function selfNotes(data) {
+	if (!data) return [];
+	return [data.stopped || "", ...data.notes || []].filter((x) => !!x);
+}
+var TONE$1 = {
+	over: "crit",
+	growing: "warn",
+	holding: "warn"
+};
+function selfRows(data) {
+	const comps = data?.components || [];
+	const held = (c) => typeof c.mb === "number" ? c.mb : c.rss_mb || 0;
+	const top = Math.max(1, ...comps.map(held));
+	return comps.map((c) => {
+		const flagged = c.state && c.state !== "ok";
+		const busy = c.kind === "shared" && c.busy;
+		let restart = null;
+		if (c.restartable && c.kind === "shared") restart = {
+			label: "Restart",
+			server: false,
+			tip: busy ? "A call is running on it — restarting stops that call; the next one starts it again" : "Stop it now; the next call starts a fresh copy"
+		};
+		else if (c.restartable && c.kind === "server" && flagged) restart = {
+			label: "Restart MindFlock",
+			server: true,
+			tip: "Restart the MindFlock server; open views reconnect"
+		};
+		const cpu = typeof c.cpu_pct === "number" ? " · CPU " + Math.round(c.cpu_pct) + "%" : "";
+		const swap = (c.swap_mb || 0) >= 1 ? " · " + fmtMb(c.swap_mb || 0) + " in swap" : "";
+		return {
+			key: c.id,
+			id: c.id,
+			label: c.label,
+			sub: flagged ? c.why || c.state : "budget " + fmtMb(c.budget_mb) + swap + cpu,
+			value: fmtMb(held(c)),
+			frac: held(c) / top,
+			tone: TONE$1[c.state] || "",
+			restart
+		};
+	});
+}
+function selfTotalLine(data) {
+	if (!data?.components?.length) return "";
+	const own = fmtMb(data.own_mb || 0);
+	const agents = data.agents_mb ? "; agents and their jobs hold " + fmtMb(data.agents_mb) : "";
+	const off = data.on === false ? ". Restarting by itself is off (Settings → General)" : "";
+	return "MindFlock's own helpers hold " + own + agents + off + ".";
+}
+async function restartSelf(row) {
+	try {
+		if (row.restart?.server) {
+			await api("/api/server/restart", {
+				method: "POST",
+				json: { keep_mode: true }
+			});
+			toast("Restarting MindFlock…");
+		} else {
+			await api("/api/self/restart/" + encodeURIComponent(row.id), { method: "POST" });
+			toast("Restarted " + row.label);
+		}
+		return true;
+	} catch (e) {
+		toast("Couldn't restart " + row.label + ": " + errMsg(e));
+		return false;
+	}
+}
+async function leaveSelf(id, label) {
+	try {
+		await api("/api/self/leave/" + encodeURIComponent(id), { method: "POST" });
+		toast("Leaving " + label + " alone");
+		return true;
+	} catch (e) {
+		toast("Couldn't do that: " + errMsg(e));
+		return false;
+	}
+}
+async function answer$1(path, done, json) {
+	try {
+		await api(path, {
+			method: "POST",
+			json
+		});
+		toast(done);
+		return true;
+	} catch (e) {
+		toast("Couldn't do that: " + errMsg(e));
+		return false;
+	}
+}
+function allowSelf(id, label, mb) {
+	return answer$1("/api/self/allow/" + encodeURIComponent(id), mb ? label + " may hold up to " + fmtMb(mb) : "Allowed " + label);
+}
+function keepSelf(id, label) {
+	return answer$1("/api/self/keep/" + encodeURIComponent(id), "MindFlock keeps restarting " + label + " when it holds too much");
+}
+function budgetSelf(id, label, mb) {
+	return answer$1("/api/self/budget/" + encodeURIComponent(id), label + " may hold up to " + fmtMb(mb), { mb });
+}
+function allowanceMb$1(text) {
+	const n = Math.round(Number(text));
+	return Number.isFinite(n) && n >= 64 && n <= 1048576 ? n : null;
+}
+//#endregion
+//#region src/components/usage/SelfMemory.tsx
+function SelfMemorySection({ open }) {
+	const q = useQuery({
+		queryKey: ["self-memory"],
+		queryFn: () => api("/api/self/memory"),
+		refetchInterval: 3e4,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: open
+	});
+	const [busy, setBusy] = (0, import_react.useState)("");
+	const rows = selfRows(q.isError ? null : q.data);
+	if (!rows.length) return null;
+	const line = selfTotalLine(q.data);
+	const notes = selfNotes(q.data);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "MindFlock itself"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			className: "mem-pop-list mem-self-list",
+			children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				className: r.tone ? "mem-self-" + r.tone : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "mem-pop-row",
+					title: r.sub,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "mem-pop-name",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "mem-pop-label",
+								children: r.label
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "mem-pop-sub",
+								children: r.sub
+							})]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mem-pop-bar",
+							"aria-hidden": "true",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "mem-pop-num",
+							children: r.value
+						})
+					]
+				}), r.restart && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: btnClass("secondary", "sm") + " mem-self-restart",
+					title: r.restart.tip,
+					disabled: busy === r.id,
+					onClick: async (ev) => {
+						ev.stopPropagation();
+						setBusy(r.id);
+						await restartSelf(r);
+						setBusy("");
+						q.refetch();
+					},
+					children: r.restart.label
+				})]
+			}, r.key))
+		}),
+		line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "mem-self-total",
+			children: line
+		}),
+		notes.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "mem-self-note",
+			children: n
+		}, n))
+	] });
+}
+//#endregion
+//#region src/lib/deviceGauges.ts
+function namespaceDetail(detail, device) {
+	if (!detail) return null;
+	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
+		...s,
+		title: `${device}::${s.title}`
+	} : s) : detail.sessions;
+	return {
+		...detail,
+		sessions
+	};
+}
+function useDeviceMemoryDetail(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-memory-detail", device],
+		queryFn: () => api(devicePath(device || "", "/api/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemory(device, enabled = true) {
+	return useQuery({
+		queryKey: ["device-system-memory", device],
+		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
+		refetchInterval: 15e3,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+function useDeviceMemoryHistory(device, enabled) {
+	return useQuery({
+		queryKey: [
+			"device-memory-history",
+			device,
+			60
+		],
+		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
+		refetchInterval: 6e4,
+		refetchIntervalInBackground: false,
+		retry: false,
+		enabled: !!device && enabled
+	});
+}
+//#endregion
+//#region src/components/usage/OverallMemory.tsx
+var SPARK_W = 200;
+var SPARK_H = 28;
+function BarRows({ rows, onPick }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+		className: "mem-pop-list",
+		children: rows.map((r) => {
+			const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "mem-pop-name",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-label",
+						children: r.label
+					}), r.sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mem-pop-sub",
+						children: r.sub
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-pop-bar",
+					"aria-hidden": "true",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "mem-pop-num",
+					children: r.value
+				})
+			] });
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: onPick && r.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "mem-pop-row mem-pop-pick",
+				title: r.tip,
+				onClick: (ev) => {
+					ev.stopPropagation();
+					onPick(r.title);
+				},
+				children: inner
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "mem-pop-row",
+				title: r.tip,
+				children: inner
+			}) }, r.key);
+		})
+	});
+}
+function useMemoryPopData(open, detailOn, device = null) {
+	const aliases = useUi((s) => s.aliases);
+	const dk = device?.key ?? null;
+	const localQ = useMemoryDetail(detailOn && !dk);
+	const { data: localReading } = useMemory();
+	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
+	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
+	const detailQ = dk ? remoteQ : localQ;
+	const reading = dk ? remoteReading : localReading;
+	const detail = (0, import_react.useMemo)(() => {
+		if (detailQ.isError) return null;
+		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
+	}, [
+		detailQ.isError,
+		detailQ.data,
+		dk
+	]);
+	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
+	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
+	const hist = dk ? remoteHist : localHist;
+	const failed = !!dk && detailQ.isError;
+	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
+	const ctx = (0, import_react.useMemo)(() => ({
+		gate: gateWhy(reading?.gate),
+		reasons: memoryReasons(reading)
+	}), [reading]);
+	return {
+		detailQ,
+		machine,
+		ctx,
+		model: (0, import_react.useMemo)(() => open ? memoryPopModel(detail, machine, aliases, ctx) : null, [
+			open,
+			detail,
+			machine,
+			aliases,
+			ctx
+		]),
+		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
+		failed,
+		reading
+	};
+}
+function pickSession(t) {
+	selectSession(t);
+	const ui = useUi.getState();
+	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
+}
+function MemoryPopBody({ model, spark, onPick, where }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
+			children: where || "This machine"
+		}),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
+		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemorySpark, { spark }),
+		model.sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "Sessions"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, {
+			rows: model.sessions,
+			onPick
+		})] }),
+		model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "usage-pop-head mem-pop-sec",
+			children: "Outside MindFlock"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
+		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true }),
+		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherDevicesSection, { open: true }),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
+	] });
+}
+function MemoryDetails() {
+	const { model, spark } = useMemoryPopData(true, true);
+	if (!model) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mem-details",
+		children: [
+			spark && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemorySpark, { spark }),
+			model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "usage-pop-head mem-pop-sec",
+				children: "Outside MindFlock"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true })
+		]
+	});
+}
+function MemorySpark({ spark }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mem-spark",
+		title: "Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
+			viewBox: `0 0 ${SPARK_W} ${SPARK_H}`,
+			preserveAspectRatio: "none",
+			role: "img",
+			"aria-label": "Memory in use over the last hour",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
+				points: spark.points,
+				fill: "none",
+				vectorEffect: "non-scaling-stroke"
+			})
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "mem-spark-cap",
+			children: "last hour"
+		})]
+	});
+}
+function MemoryPopAt({ anchor, className, onClose }) {
+	const { model, spark } = useMemoryPopData(true, true);
+	if (!model) return null;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
+		anchor,
+		className,
+		onClose,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
+			model,
+			spark,
+			onPick: (t) => {
+				pickSession(t);
+				onClose();
+			}
+		})
+	});
+}
+//#endregion
 //#region src/lib/wake.ts
 async function wakeSession(title) {
 	const before = (queryClient.getQueryData(["instances"]) || []).find((r) => r.title === title)?.sleeping ?? null;
@@ -45665,8 +47071,24 @@ function ThisComputerBody({ view, onKeep, onOpen, ...h }) {
 			short ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherComputersSection, {
 				rows: view.others,
 				onOpen
-			})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DetailsFold, {})
 		]
+	});
+}
+function DetailsFold({ defaultOpen = false }) {
+	const [open, setOpen] = (0, import_react.useState)(defaultOpen);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("details", {
+		className: "mf-comp-sec mf-comp-details",
+		open,
+		onToggle: (e) => setOpen(e.currentTarget.open),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("summary", {
+			className: "mf-comp-sec-head mf-comp-details-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "chev-r",
+				size: 12
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Details" })]
+		}), open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryDetails, {}) : null]
 	});
 }
 function OtherComputerBody({ comp, rest, onOpen }) {
@@ -48386,17 +49808,6 @@ function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, onFixInSe
 	});
 }
 //#endregion
-//#region src/lib/useNow.ts
-function useNow(ms) {
-	const [, tick] = (0, import_react.useReducer)((n) => n + 1, 0);
-	(0, import_react.useEffect)(() => {
-		if (!ms) return;
-		const t = setInterval(tick, ms);
-		return () => clearInterval(t);
-	}, [ms]);
-	return Date.now();
-}
-//#endregion
 //#region src/components/OverflowMenu.tsx
 var stop$4 = (e) => e.stopPropagation();
 var GROUP_CLASS = /(^|\s)skl-mi-group(\s|$)/;
@@ -49490,7 +50901,7 @@ var CLOCK_TITLE = {
 	done: "Finished at ",
 	cancelled: "Stopped at "
 };
-function clockAt$1(epochS, now) {
+function clockAt(epochS, now) {
 	const d = /* @__PURE__ */ new Date(epochS * 1e3);
 	const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 	return new Date(now).toDateString() === d.toDateString() ? hm : d.toLocaleDateString(void 0, {
@@ -49502,7 +50913,7 @@ function routeClock(f, now = Date.now()) {
 	const since = stateSince(f);
 	if (!f || since < CLOCK_FLOOR_S || since * 1e3 > now + 6e4) return null;
 	const secs = Math.max(0, now / 1e3 - since);
-	const title = (CLOCK_TITLE[f.state] || "Since ") + clockAt$1(since, now);
+	const title = (CLOCK_TITLE[f.state] || "Since ") + clockAt(since, now);
 	if (f.state === "done" || f.state === "cancelled") return {
 		text: (f.state === "done" ? "route finished " : "route stopped ") + (secs < 60 ? "just now" : fmtDuration(secs) + " ago"),
 		title
@@ -50044,7 +51455,7 @@ var clip$7 = (s, n = 34) => {
 	const t = s.replace(/\s+/g, " ").trim();
 	return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t;
 };
-var num$9 = (v, d) => {
+var num$8 = (v, d) => {
 	const n = Number(v);
 	return Number.isFinite(n) && v !== "" && v !== null && v !== void 0 ? n : d;
 };
@@ -50074,11 +51485,11 @@ function stopSummary(step) {
 		}
 		case "wait": {
 			const until = String(c.until ?? "").trim();
-			const secs = num$9(c.seconds, 0) > 0 ? num$9(c.seconds, 0) : num$9(c.minutes, 10) * 60;
+			const secs = num$8(c.seconds, 0) > 0 ? num$8(c.seconds, 0) : num$8(c.minutes, 10) * 60;
 			return until ? "until " + until : durationWord(secs);
 		}
-		case "reviews": return num$9(c.quiet_minutes, 10) + " min quiet";
-		case "checks": return "up to " + num$9(c.timeout_minutes, 60) + " min";
+		case "reviews": return num$8(c.quiet_minutes, 10) + " min quiet";
+		case "checks": return "up to " + num$8(c.timeout_minutes, 60) + " min";
 		case "command": {
 			const cmd = String(c.command ?? "").trim();
 			return cmd ? clip$7(cmd, 30) : "no command yet";
@@ -50093,13 +51504,13 @@ function stopSummary(step) {
 		}
 		case "split": {
 			const lines = (Array.isArray(c.prompts) ? c.prompts.map(String) : String(c.prompts ?? "").split("\n")).filter((l) => l.trim()).length;
-			const n = lines > 1 ? lines : Math.max(1, num$9(c.count, 1));
+			const n = lines > 1 ? lines : Math.max(1, num$8(c.count, 1));
 			return n + (n === 1 ? " worker" : " workers") + " in parallel";
 		}
 		case "loop": {
-			const times = Math.max(0, num$9(c.times, 3));
+			const times = Math.max(0, num$8(c.times, 3));
 			const until = String(c.until ?? "").trim();
-			const every = num$9(c.every_seconds, 0) > 0 ? num$9(c.every_seconds, 0) : Math.max(0, num$9(c.every_minutes, 0)) * 60;
+			const every = num$8(c.every_seconds, 0) > 0 ? num$8(c.every_seconds, 0) : Math.max(0, num$8(c.every_minutes, 0)) * 60;
 			const parts = [times > 0 ? times + (times === 1 ? " run" : " runs") : until ? "" : "until stopped"];
 			if (until) parts.push("until " + clip$7(until, 22));
 			if (every) parts.push("every " + durationWord(every));
@@ -50122,8 +51533,8 @@ function durationWord(seconds) {
 	return Math.floor(n / 3600) + " h " + Math.floor(n % 3600 / 60) + " min";
 }
 function loopMark(step, rec) {
-	const times = Math.max(0, Math.floor(num$9(step.config?.times, 3)));
-	const runs = Math.max(0, Math.floor(num$9(rec?.detail?.runs, 0)));
+	const times = Math.max(0, Math.floor(num$8(step.config?.times, 3)));
+	const runs = Math.max(0, Math.floor(num$8(rec?.detail?.runs, 0)));
 	const st = rec?.state;
 	return {
 		runs,
@@ -50282,8 +51693,8 @@ function loopIdlePill(m, via) {
 }
 function loopPace(via) {
 	const c = via?.step?.config || {};
-	let secs = Math.floor(num$9(c.every_seconds, 0));
-	if (secs <= 0) secs = Math.floor(num$9(c.every_minutes, 0)) * 60;
+	let secs = Math.floor(num$8(c.every_seconds, 0));
+	if (secs <= 0) secs = Math.floor(num$8(c.every_minutes, 0)) * 60;
 	return secs > 0 ? " · every " + durationWord(secs) : "";
 }
 function loopCaption(m, via) {
@@ -50296,15 +51707,15 @@ function loopCaption(m, via) {
 function fixOf(detail) {
 	const f = detail?.fix;
 	if (!f || typeof f !== "object") return void 0;
-	const round = Math.max(1, Math.floor(num$9(f.round, 1)));
-	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$9(f.of, 0))) || null;
+	const round = Math.max(1, Math.floor(num$8(f.round, 1)));
+	const of = f.of === null || f.of === void 0 ? null : Math.max(0, Math.floor(num$8(f.of, 0))) || null;
 	return {
 		active: !!f.active,
 		round,
-		rounds: Math.max(round, Math.floor(num$9(f.rounds, round))),
+		rounds: Math.max(round, Math.floor(num$8(f.rounds, round))),
 		of,
 		reason: String(f.reason ?? ""),
-		since: num$9(f.since, 0),
+		since: num$8(f.since, 0),
 		to: String(f.to ?? "") || LOOP_AGENT,
 		...f.kind ? { kind: String(f.kind) } : {},
 		...f.outcome === "fixed" || f.outcome === "halted" ? { outcome: f.outcome } : {}
@@ -55624,931 +57035,6 @@ registerBarItem({
 	}
 });
 //#endregion
-//#region src/components/reports/address.ts
-var REPORTS_TABS = [
-	"projects",
-	"work",
-	"sent-back",
-	"usage",
-	"couldnt-do"
-];
-var REPORTS_TAB_LABEL = {
-	projects: "Projects",
-	work: "Work",
-	"sent-back": "Sent back",
-	usage: "Usage",
-	"couldnt-do": "Couldn't do"
-};
-var REPORTS_TITLE = "Reports";
-var REPORTS_LEDE = "How the work and each project are doing. Counted across your computers and kept for 180 days.";
-var useReportsTab = create(() => ({
-	tab: "projects",
-	project: ""
-}));
-function decode$1(s) {
-	if (!s) return "";
-	try {
-		return decodeURIComponent(s);
-	} catch {
-		return "";
-	}
-}
-function parseReportsHash(hash) {
-	const m = /^#reports(?:\/([^/]*)(?:\/(.*))?)?$/.exec(hash || "");
-	if (!m) return null;
-	const tab = REPORTS_TABS.includes(m[1] || "") ? m[1] : "projects";
-	const project = tab === "work" ? decode$1(m[2]) : "";
-	return project ? {
-		tab,
-		project
-	} : { tab };
-}
-function reportsHash(a) {
-	if (a.tab === "projects") return "#reports";
-	return "#reports/" + a.tab + (a.tab === "work" && a.project ? "/" + encodeURIComponent(a.project) : "");
-}
-function reportsViewHash() {
-	const { tab, project } = useReportsTab.getState();
-	return reportsHash({
-		tab,
-		project
-	});
-}
-function openReports(tab, opts = {}) {
-	if (tab) {
-		const project = tab === "work" ? opts.project ?? useReportsTab.getState().project : useReportsTab.getState().project;
-		useReportsTab.setState({
-			tab,
-			project
-		});
-	}
-	useUi.getState().setView("reports");
-}
-//#endregion
-//#region src/lib/jobUsage.ts
-function jobKey(kind, name) {
-	return kind + ":" + (name || "").trim().toLowerCase();
-}
-function byJobId(list) {
-	const out = {};
-	for (const j of list?.jobs || []) out[j.id] = j;
-	return out;
-}
-function fetchJobUsage() {
-	return api("/api/job-usage");
-}
-function fmtJobDuration(sec) {
-	const s = Math.max(0, Math.round(Number(sec) || 0));
-	if (s < 60) return s + " s";
-	const m = Math.round(s / 60);
-	if (m < 60) return m + " min";
-	const h = Math.floor(m / 60);
-	const rest = m % 60;
-	return rest ? h + " h " + rest + " min" : h + " h";
-}
-function fmtPct$1(p) {
-	if (p === null || p === void 0 || !isFinite(p)) return "";
-	if (p <= 0) return "0%";
-	if (p < .1) return "under 0.1%";
-	if (p < 10) return String(Math.round(p * 10) / 10) + "%";
-	return Math.round(p) + "%";
-}
-function jobUsageLine(s) {
-	if (!s || !s.runs) return "No runs measured yet";
-	const bits = ["Usually " + fmtJobDuration(s.median_duration_s ?? s.avg_duration_s)];
-	if (s.avg_session_pct !== null && s.avg_session_pct !== void 0) bits.push("about " + fmtPct$1(s.avg_session_pct) + " of the 5-hour window");
-	if (s.avg_weekly_pct !== null && s.avg_weekly_pct !== void 0) bits.push(fmtPct$1(s.avg_weekly_pct) + " of the week");
-	if (bits.length === 1 && s.avg_tokens) bits.push("about " + fmtTokens(s.avg_tokens) + " tokens");
-	return bits.join(" · ") + " (" + (s.runs === 1 ? "1 run" : "last " + s.runs + " runs") + ")";
-}
-function sharedNote(s) {
-	const n = s?.shared_runs || 0;
-	if (!n) return "";
-	return (n === 1 ? "1 run" : n + " runs") + " shared the limit with other sessions, so the % may be high.";
-}
-function jobRunLine(r, now = /* @__PURE__ */ new Date()) {
-	const bits = [whenLabel(r.started_at, now), fmtJobDuration(r.duration_s)];
-	if (r.session_pct !== null && r.session_pct !== void 0) bits.push(fmtPct$1(r.session_pct) + " of 5-hour" + (r.session_reset ? " (window reset)" : ""));
-	if (r.weekly_pct !== null && r.weekly_pct !== void 0) bits.push(fmtPct$1(r.weekly_pct) + " of week");
-	const total = r.tokens?.total || 0;
-	if (total) bits.push(fmtTokens(total) + " tokens");
-	if (r.shared) bits.push("shared");
-	return bits.join(" · ");
-}
-function perWeekText(n) {
-	if (n === null || n === void 0) return "";
-	if (n <= 0) return "paused";
-	if (n < .9) return "about " + Math.max(1, Math.round(n * 4.3)) + " a month";
-	return Math.round(n * 10) / 10 + " a week";
-}
-function scheduledJobRows(list) {
-	return (list?.jobs || []).filter((j) => j.scheduled || j.runs > 0).map((j) => {
-		const per = !j.runs ? "no runs yet" : j.avg_weekly_pct !== null && j.avg_weekly_pct !== void 0 ? fmtPct$1(j.avg_weekly_pct) : fmtJobDuration(j.median_duration_s);
-		const week = j.week_share_pct !== null && j.week_share_pct !== void 0 ? fmtPct$1(j.week_share_pct) : "";
-		return [
-			j.name,
-			perWeekText(j.runs_per_week) || (j.scheduled ? "once" : "by hand"),
-			per,
-			week
-		];
-	});
-}
-//#endregion
-//#region src/components/bars/items/usage/usageItemModel.ts
-var USAGE_HOT = 80;
-var USAGE_ITEM_MAX = 2;
-function switchesOf(usage) {
-	const list = usage?.switches;
-	if (!Array.isArray(list)) return [];
-	return list.filter((b) => b && typeof b === "object" && typeof b.at === "number" && Number.isFinite(b.at) && Array.isArray(b.titles) && b.titles.length && typeof b.to_label === "string").slice().sort((a, b) => b.at - a.at);
-}
-var OWN$1 = "default";
-function inUseCounts(agent, rows) {
-	const out = {};
-	for (const r of rows || []) {
-		if ((r.provider || r.program || "") !== agent) continue;
-		if (r.status === "closed" || r.status === "deleted") continue;
-		const id = r.profile_effective || OWN$1;
-		out[id] = (out[id] || 0) + 1;
-	}
-	return out;
-}
-function poolsOf(usage) {
-	const p = usage?.pools;
-	if (!p || typeof p !== "object" || Array.isArray(p)) return null;
-	const out = {};
-	for (const [k, v] of Object.entries(p)) if (v && typeof v === "object" && Array.isArray(v.accounts) && v.accounts.length) out[k] = v;
-	return Object.keys(out).length ? out : null;
-}
-var num$8 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
-function pctOf(m) {
-	const v = num$8(m?.percent_used);
-	return v == null ? null : Math.max(0, Math.round(v));
-}
-function fiveHourOf(w) {
-	if (!w) return null;
-	if (w.session && (num$8(w.session.percent_used) != null || num$8(w.session.end) != null)) return {
-		pct: pctOf(w.session),
-		end: num$8(w.session.end)
-	};
-	if (w.window_kind === "weekly") return null;
-	if (num$8(w.percent_used) == null && num$8(w.end) == null) return null;
-	return {
-		pct: pctOf(w),
-		end: num$8(w.end)
-	};
-}
-function weekOf(w) {
-	if (!w) return null;
-	if (w.weekly && (num$8(w.weekly.percent_used) != null || num$8(w.weekly.end) != null)) return {
-		pct: pctOf(w.weekly),
-		end: num$8(w.weekly.end)
-	};
-	if (w.window_kind === "weekly" && (num$8(w.percent_used) != null || num$8(w.end) != null)) return {
-		pct: pctOf(w),
-		end: num$8(w.end)
-	};
-	return null;
-}
-function headlineOf(w) {
-	const five = fiveHourOf(w);
-	if (five && five.pct != null) return {
-		...five,
-		weekly: false
-	};
-	const week = weekOf(w);
-	if (week && week.pct != null) return {
-		...week,
-		weekly: true
-	};
-	return null;
-}
-function clockAt(epochSec) {
-	return (/* @__PURE__ */ new Date(epochSec * 1e3)).toLocaleTimeString([], {
-		hour: "numeric",
-		minute: "2-digit"
-	}).replace(/\s?([AP])M$/i, (_m, ap) => " " + ap.toLowerCase() + "m");
-}
-function resetWord(epochSec, nowSec = Date.now() / 1e3) {
-	if (epochSec == null) return "";
-	if (epochSec - nowSec < 86400) return clockAt(epochSec);
-	return (/* @__PURE__ */ new Date(epochSec * 1e3)).toLocaleDateString([], { weekday: "short" });
-}
-function updatedWords(atSec, nowSec = Date.now() / 1e3) {
-	if (atSec == null || !Number.isFinite(atSec) || atSec <= 0) return "";
-	const s = Math.max(0, nowSec - atSec);
-	if (s < 60) return "updated just now";
-	const m = Math.floor(s / 60);
-	if (m < 60) return "updated " + m + " min ago";
-	return "updated " + Math.floor(m / 60) + " h ago";
-}
-function shortAgent(agent, label) {
-	return (label || agentName(agent)).replace(/ Code$/, "").replace(/ CLI$/, "");
-}
-function allAccountsOut(pool, own, nowSec) {
-	const accts = (pool?.accounts || []).filter((a) => !a.left_out);
-	if (accts.length) return accts.every((a) => {
-		if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) return true;
-		const h = headlineOf(a.reading);
-		return !!h && h.pct != null && h.pct >= 100;
-	});
-	return !!own && own.pct != null && own.pct >= 100;
-}
-function backAt(pool, own, nowSec) {
-	const ends = [];
-	for (const a of pool?.accounts || []) {
-		if (a.left_out) continue;
-		if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) ends.push(a.cooling_until);
-		const h = headlineOf(a.reading);
-		if (h?.end != null) ends.push(h.end);
-	}
-	if (ends.length) return Math.min(...ends);
-	return own?.end ?? null;
-}
-function isOut(a, nowSec) {
-	if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) return true;
-	const h = headlineOf(a.reading);
-	return !!h && h.pct != null && h.pct >= 100;
-}
-function needsSignIn$1(a) {
-	return a.signed_in === false || a.unread === "signed_out" || a.unread === "no_token";
-}
-function nextAccount(pool, nowSec) {
-	const live = (pool?.accounts || []).filter((a) => !a.left_out && !needsSignIn$1(a) && !isOut(a, nowSec));
-	return live.filter((a) => !a.kept && a.id !== pool?.reserve_id)[0] || live[0] || null;
-}
-function inUseAccount(pool, counts, nowSec) {
-	let best = null;
-	for (const a of pool.accounts || []) {
-		if (a.left_out || !(counts[a.id] > 0)) continue;
-		if (!best || counts[a.id] > counts[best.id]) best = a;
-	}
-	if (best) return {
-		account: best,
-		sessions: counts[best.id]
-	};
-	const next = nextAccount(pool, nowSec);
-	return next ? {
-		account: next,
-		sessions: counts[next.id] || 0
-	} : null;
-}
-function usageItemModel(usage, opts = {}) {
-	const nowSec = opts.nowSec ?? Date.now() / 1e3;
-	const provs = Array.isArray(usage?.providers) ? usage.providers : [];
-	const pools = poolsOf(usage) || {};
-	const found = [];
-	provs.forEach((p, order) => {
-		if (p.mode !== "windowed") return;
-		const own = headlineOf(p.window);
-		const pool = pools[p.name];
-		const allOut = allAccountsOut(pool, own, nowSec);
-		const use = pool ? inUseAccount(pool, inUseCounts(p.name, opts.rows), nowSec) : null;
-		const head = pool ? use ? headlineOf(use.account.reading) : null : own;
-		found.push({
-			agent: p.name,
-			name: shortAgent(p.name, p.label),
-			pct: allOut ? 100 : head?.pct ?? null,
-			end: allOut ? backAt(pool, own, nowSec) : head?.end ?? null,
-			weekly: !!head?.weekly,
-			allOut,
-			account: allOut || !use ? "" : use.account.label || use.account.id,
-			sessions: use?.sessions || 0,
-			order
-		});
-	});
-	const focused = opts.focusedAgent || "";
-	const rank = (a) => a.pct == null ? -1 : a.pct;
-	found.sort((a, b) => rank(b) - rank(a) || Number(b.agent === focused) - Number(a.agent === focused) || a.order - b.order);
-	const agents = found.slice(0, opts.max ?? USAGE_ITEM_MAX).map(({ order: _o, ...a }) => a);
-	const dot = agents.some((a) => a.pct != null && a.pct >= USAGE_HOT);
-	let cost = null;
-	if (!agents.length) {
-		const d = provs.find((p) => p.name === usage?.default) || provs[0];
-		const day = d?.periods?.day?.cost ?? usage?.day?.cost;
-		if (d) cost = {
-			agent: d.name,
-			text: "~" + fmtUsd(day || 0) + " today"
-		};
-	}
-	const parts = found.map((a) => {
-		if (a.allOut) return a.name + ": every account is waiting" + (a.end ? ", back at " + clockAt(a.end) : "");
-		const on = a.account ? " on " + a.account + (a.sessions ? " (" + a.sessions + (a.sessions === 1 ? " session)" : " sessions)") : "") : "";
-		if (a.pct == null) return a.name + on + ": no numbers yet";
-		const what = a.weekly ? "% of its week" : "% of its 5-hour window";
-		return a.name + " " + a.pct + what + on + (a.end ? ", starts over " + (a.weekly ? resetWord(a.end, nowSec) : "at " + clockAt(a.end)) : "");
-	});
-	return {
-		agents,
-		dot,
-		title: parts.length ? "Usage: " + parts.join(" · ") : cost ? "Usage: " + shortAgent(cost.agent) + " pays per use, " + cost.text : "Usage",
-		cost
-	};
-}
-function agentItemText(a, nowSec) {
-	if (a.allOut) return "all waiting" + (a.end ? " · " + resetWord(a.end, nowSec) : "");
-	return a.pct == null ? "–" : a.pct + "%";
-}
-var FLASH_MS$2 = 1e4;
-function flashWords(b) {
-	return b.to_label;
-}
-function flashTitle(b, nowSec = Date.now() / 1e3) {
-	const n = b.titles.length;
-	return (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label + (b.reset_at != null && b.reset_at > nowSec && b.from_label ? " · " + b.from_label + " back " + resetWord(b.reset_at, nowSec) : "");
-}
-function flashingBatch(list, nowMs) {
-	const b = list[0];
-	if (!b) return null;
-	const age = nowMs - b.at * 1e3;
-	return age >= -5e3 && age < FLASH_MS$2 ? b : null;
-}
-function todayLines(list, nowSec = Date.now() / 1e3) {
-	const today = (/* @__PURE__ */ new Date(nowSec * 1e3)).toDateString();
-	return list.filter((b) => (/* @__PURE__ */ new Date(b.at * 1e3)).toDateString() === today).map((b) => {
-		const n = b.titles.length;
-		return clockAt(b.at) + " · " + (n === 1 ? b.titles[0] : n + " sessions") + " continued on " + b.to_label;
-	});
-}
-function switchOf(list, title, onAccount) {
-	for (const b of list) if (b.titles.includes(title)) return (onAccount || OWN$1) === (b.to || OWN$1) ? b : null;
-	return null;
-}
-function bar(label, m, nowSec) {
-	if (!m || m.pct == null && m.end == null) return {
-		label,
-		pct: null,
-		text: "not started",
-		hot: false
-	};
-	const pct = m.pct;
-	const end = resetWord(m.end, nowSec);
-	return {
-		label,
-		pct,
-		text: (pct == null ? "in use" : pct + "%") + (end ? " · " + end : ""),
-		hot: pct != null && pct >= USAGE_HOT
-	};
-}
-function barsOf(w, nowSec) {
-	const five = fiveHourOf(w);
-	const week = weekOf(w);
-	const out = [];
-	if (five || !week) out.push(bar("5-hour", five, nowSec));
-	if (week) out.push(bar("Week", week, nowSec));
-	return out;
-}
-var UNREAD_WORDS = {
-	signed_out: "Not signed in",
-	expiring: "Its login renews in its next session; numbers then",
-	keychain: "Numbers come from its sessions",
-	no_token: "Not signed in",
-	unreadable: "Can't read it right now",
-	no_reading: "No numbers yet"
-};
-function accountTag$1(a, nowSec, inUse = 0, next = false) {
-	if (needsSignIn$1(a)) return "needs sign-in";
-	if (num$8(a.cooling_until) != null && a.cooling_until > nowSec) return "out until " + resetWord(a.cooling_until, nowSec);
-	const h = headlineOf(a.reading);
-	if (h && h.pct != null && h.pct >= 100) return "out until " + resetWord(h.end, nowSec);
-	if (inUse > 0) return "in use · " + inUse;
-	if (next) return "next";
-	if (a.kept) return "kept for you";
-	return "";
-}
-function usagePopoverModel(usage, nowSec = Date.now() / 1e3, rows) {
-	const provs = Array.isArray(usage?.providers) ? usage.providers : [];
-	const pools = poolsOf(usage) || {};
-	return provs.map((p) => {
-		const name = shortAgent(p.name, p.label);
-		if (p.mode !== "windowed") {
-			const day = p.periods?.day?.cost;
-			return {
-				agent: p.name,
-				name,
-				line: "pay per use" + (day != null ? " · ~" + fmtUsd(day) + " today" : ""),
-				accounts: []
-			};
-		}
-		const pool = pools[p.name];
-		const counts = inUseCounts(p.name, rows);
-		const next = pool ? nextAccount(pool, nowSec) : null;
-		const accounts = pool ? (pool.accounts || []).filter((a) => !a.left_out).map((a) => {
-			const bars = a.reading ? barsOf(a.reading, nowSec) : [];
-			return {
-				key: a.id,
-				position: String(a.position || ""),
-				name: a.label || a.id,
-				tag: accountTag$1(a, nowSec, counts[a.id] || 0, !!next && next.id === a.id && (pool.accounts || []).length > 1),
-				bars,
-				note: bars.length ? "" : UNREAD_WORDS[a.unread || ""] || UNREAD_WORDS.no_reading
-			};
-		}) : [{
-			key: p.name,
-			position: "",
-			name: "",
-			tag: "",
-			bars: barsOf(p.window, nowSec),
-			note: ""
-		}];
-		return {
-			agent: p.name,
-			name,
-			line: "",
-			accounts
-		};
-	});
-}
-function usageUpdatedAt(usage) {
-	const stamps = [];
-	for (const pool of Object.values(poolsOf(usage) || {})) if (num$8(pool.updated_at) != null) stamps.push(pool.updated_at);
-	for (const p of usage?.providers || []) if (num$8(p.window?.fetched_at) != null) stamps.push(p.window.fetched_at);
-	return stamps.length ? Math.max(...stamps) : null;
-}
-function ideasLine(s) {
-	if (!s || !s.settings?.auto) return "";
-	const waiting = (s.ideas || []).filter((i) => i.status === "waiting").length;
-	if (!waiting) return "";
-	const limit = num$8(s.settings.session_limit);
-	const now = num$8(s.usage?.five_hour);
-	const rule = limit != null ? "Ideas start when Claude is under " + Math.round(limit) + "%" + (now != null ? " (now " + Math.round(now) + "%)" : "") : "Ideas start when there is room";
-	const tail = s.ready ? "1 will start soon." : waiting + (waiting === 1 ? " is waiting." : " are waiting.");
-	return rule + ": " + tail;
-}
-//#endregion
-//#region src/components/usage/ScheduledJobs.tsx
-function ScheduledJobsTable({ list }) {
-	const rows = scheduledJobRows(list);
-	if (!rows.length) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head usage-jobs-head",
-			children: "Scheduled jobs"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("table", {
-			className: "usage-pop-tbl usage-jobs",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: "Job" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "num",
-					children: "Runs"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "num",
-					title: "Average share of the weekly limit one run uses",
-					children: "Per run"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "num",
-					title: "Runs a week × the average per run",
-					children: "A week"
-				})
-			] }) }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "usage-jobs-name",
-					title: r[0],
-					children: r[0]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "num",
-					children: r[1]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "num",
-					children: r[2]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-					className: "num",
-					children: r[3]
-				})
-			] }, i)) })]
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "usage-pop-note",
-			children: [
-				"Measured on each run. “A week” is how much of your weekly limit the job uses at its current schedule.",
-				" ",
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "linklike",
-					id: "usage-jobs-open",
-					onClick: () => useUi.getState().openDialogFor("intake", "scheduled"),
-					children: "Open Incoming › Scheduled"
-				})
-			]
-		})
-	] });
-}
-//#endregion
-//#region src/components/usage/usageModel.ts
-function asUsageWindows(data) {
-	return data ? data : null;
-}
-var USAGE_NOTE = "What the sessions open now have used so far. Each reply re-reads the whole conversation, so \"Re-read from cache\" is much bigger than what was typed. Cost is an estimate at today's API prices.";
-var USAGE_NOTE_PLAN = "Your plan has a fixed price, so these dollars are not a bill: they are what the same use would cost at API prices. The % is how much of your plan's limit is used; at 100% the agent stops until the limit starts over (with extra usage on, it keeps going and you pay for it). \"Estimate\" means it is worked out from your budget in Settings, not read from your plan's own meter.";
-var USAGE_NOTE_ACCOUNTS = "Split by account from the day you added accounts; earlier days count only in the total.";
-var USAGE_LABEL = {
-	planCost: "Cost at API prices",
-	cost: "Estimated cost",
-	context: "Conversation size",
-	in: "Tokens sent",
-	out: "Tokens written",
-	cacheRead: "Re-read from cache",
-	cacheWrite: "Saved to cache",
-	model: "Model"
-};
-function yearEstimateNote(period, estimatedBefore) {
-	if (period !== "year" || !estimatedBefore) return null;
-	return "Days before " + estimatedBefore + " are estimates.";
-}
-var USAGE_PERIODS = [
-	["session", "Open now"],
-	["day", "24 hours"],
-	["week", "7 days"],
-	["month", "30 days"],
-	["year", "12 months"]
-];
-function usageHeadParts(info) {
-	const win = info.tokens_ctx_window || 0;
-	return {
-		prov: provLabel(info.provider),
-		cost: "~" + fmtUsd(info.tokens_cost || 0),
-		ctx: win ? fmtTokens(info.tokens_ctx || 0) + "/" + fmtTokens(win) : ""
-	};
-}
-function usageRows(info, plan = false) {
-	const rows = [[plan ? USAGE_LABEL.planCost : USAGE_LABEL.cost, "~" + fmtUsd(info.tokens_cost || 0)]];
-	const win = info.tokens_ctx_window || 0;
-	if (win) {
-		const used = info.tokens_ctx || 0;
-		rows.push([USAGE_LABEL.context, fmtTokens(used) + " / " + fmtTokens(win) + " (" + Math.round(100 * used / win) + "%)"]);
-	}
-	rows.push([USAGE_LABEL.in, (info.tokens_in || 0).toLocaleString()]);
-	rows.push([USAGE_LABEL.out, (info.tokens || 0).toLocaleString()]);
-	rows.push([USAGE_LABEL.cacheRead, (info.tokens_cache_read || 0).toLocaleString()]);
-	rows.push([USAGE_LABEL.cacheWrite, (info.tokens_cache_write || 0).toLocaleString()]);
-	if (info.tokens_model) rows.push([USAGE_LABEL.model, info.tokens_model]);
-	return rows;
-}
-function isPlanMode(usage) {
-	return usageProviders(usage).some((p) => p.mode === "windowed");
-}
-function usageProviders(usage) {
-	return usage && Array.isArray(usage.providers) ? usage.providers : [];
-}
-//#endregion
-//#region src/components/usage/UsagePopover.tsx
-var closeCurrent = null;
-function escapeRefocus(active, pop, anchor) {
-	if (!active || active === anchor) return true;
-	if (pop && pop.contains(active)) return true;
-	return active.tagName === "BODY";
-}
-function scrollIsInside(target, pop) {
-	if (!pop || !target || typeof target.nodeType !== "number" || target.nodeType !== 1) return false;
-	return pop.contains(target);
-}
-function placePop(r, h, vh, gap = 4, margin = 8) {
-	const below = vh - margin - (r.bottom + gap);
-	const above = r.top - gap - margin;
-	if (h <= below) return {
-		top: r.bottom + gap,
-		maxHeight: 0
-	};
-	if (h <= above) return {
-		top: r.top - gap - h,
-		maxHeight: 0
-	};
-	if (above > below) return {
-		top: margin,
-		maxHeight: Math.max(0, above)
-	};
-	return {
-		top: r.bottom + gap,
-		maxHeight: Math.max(0, below)
-	};
-}
-function UsagePopover({ anchor, onClose, children, className }) {
-	const popRef = (0, import_react.useRef)(null);
-	const onCloseRef = (0, import_react.useRef)(onClose);
-	onCloseRef.current = onClose;
-	(0, import_react.useEffect)(() => {
-		const close = () => onCloseRef.current();
-		if (closeCurrent) closeCurrent();
-		closeCurrent = close;
-		return () => {
-			if (closeCurrent === close) closeCurrent = null;
-		};
-	}, []);
-	(0, import_react.useEffect)(() => {
-		anchor.classList.add("pop-open");
-		return () => anchor.classList.remove("pop-open");
-	}, [anchor]);
-	(0, import_react.useLayoutEffect)(() => {
-		const pop = popRef.current;
-		if (!pop) return;
-		const r = anchor.getBoundingClientRect();
-		pop.style.maxHeight = "";
-		const place = placePop(r, pop.scrollHeight, window.innerHeight);
-		pop.style.top = place.top + "px";
-		pop.style.maxHeight = place.maxHeight ? place.maxHeight + "px" : "";
-		let left = r.right - pop.offsetWidth;
-		const maxLeft = window.innerWidth - pop.offsetWidth - 8;
-		if (left > maxLeft) left = maxLeft;
-		if (left < 8) left = 8;
-		pop.style.left = left + "px";
-	});
-	(0, import_react.useEffect)(() => {
-		const onDocClick = (e) => {
-			const t = e.target;
-			if (!t) return;
-			if (popRef.current && popRef.current.contains(t)) return;
-			if (anchor.contains(t)) return;
-			onCloseRef.current();
-		};
-		const onKey = (e) => {
-			if (e.key !== "Escape") return;
-			e.preventDefault();
-			if (escapeRefocus(document.activeElement, popRef.current, anchor)) anchor.focus();
-			onCloseRef.current();
-		};
-		const close = (e) => {
-			if (scrollIsInside(e.target, popRef.current)) return;
-			onCloseRef.current();
-		};
-		document.addEventListener("click", onDocClick);
-		document.addEventListener("keydown", onKey);
-		window.addEventListener("scroll", close, true);
-		window.addEventListener("resize", close);
-		return () => {
-			document.removeEventListener("click", onDocClick);
-			document.removeEventListener("keydown", onKey);
-			window.removeEventListener("scroll", close, true);
-			window.removeEventListener("resize", close);
-		};
-	}, [anchor]);
-	return (0, import_react_dom.createPortal)(/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		ref: popRef,
-		className: "usage-pop" + (className ? " " + className : ""),
-		style: {
-			top: 0,
-			left: 0
-		},
-		children
-	}), document.body);
-}
-function UsagePopTable({ rows }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("table", {
-		className: "usage-pop-tbl",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("tbody", { children: rows.map((r, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("tr", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: r[0] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", {
-			className: "num" + (r[2] ? " " + r[2] : ""),
-			children: r[1]
-		})] }, i)) })
-	});
-}
-function UsagePopNote({ text }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "usage-pop-note",
-		children: text
-	});
-}
-var USAGE_REFRESH_PATH = "/api/usage?refresh=1";
-var USAGE_REFRESH_KEY = ["usage", "refresh"];
-function usageRefreshQuery() {
-	return {
-		queryKey: USAGE_REFRESH_KEY,
-		queryFn: () => api(USAGE_REFRESH_PATH),
-		staleTime: 0,
-		gcTime: 6e4,
-		refetchOnMount: "always",
-		refetchOnWindowFocus: false,
-		retry: false
-	};
-}
-function UsageMeter({ bar }) {
-	const pct = bar.pct == null ? 0 : Math.max(0, Math.min(100, bar.pct));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mf-usage-bar",
-		"data-hot": bar.hot || void 0,
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-usage-bar-label",
-				children: bar.label
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-usage-meter",
-				role: "meter",
-				"aria-label": bar.label + " used",
-				"aria-valuemin": 0,
-				"aria-valuemax": 100,
-				"aria-valuenow": bar.pct ?? void 0,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: pct + "%" } })
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mf-usage-bar-text",
-				children: bar.text
-			})
-		]
-	});
-}
-function UsagePopoverBody({ agents, ideas, today = [] }) {
-	if (!agents.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "mf-usage-empty",
-		children: "No agent has reported usage yet. It shows here after a session's first turn."
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mf-usage-pop",
-		children: [
-			agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "mf-usage-agent",
-				"aria-label": a.name,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mf-usage-agent-head",
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentLogo, {
-							agent: a.agent,
-							size: 22,
-							decorative: true
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "mf-usage-agent-name",
-							children: a.name
-						}),
-						a.line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "mf-usage-agent-line",
-							children: a.line
-						})
-					]
-				}), a.accounts.map((acct) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mf-usage-acct",
-					children: [
-						(acct.name || acct.tag) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "mf-usage-acct-head",
-							children: [
-								acct.position && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "mf-usage-acct-pos",
-									children: acct.position
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "mf-usage-acct-name",
-									children: acct.name
-								}),
-								acct.tag && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "mf-usage-acct-tag",
-									children: acct.tag
-								})
-							]
-						}),
-						acct.bars.map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageMeter, { bar: b }, b.label)),
-						acct.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "mf-usage-acct-note",
-							children: acct.note
-						})
-					]
-				}, acct.key))]
-			}, a.agent)),
-			today.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
-				className: "mf-usage-today",
-				"aria-label": "Today",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "mf-usage-sec",
-					children: "Today"
-				}), today.map((line) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "mf-usage-today-line",
-					children: line
-				}, line))]
-			}),
-			ideas && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mf-usage-ideas",
-				children: ideas
-			})
-		]
-	});
-}
-function UsageHistoryBody({ usage }) {
-	const plan = isPlanMode(usage);
-	const rows = USAGE_PERIODS.filter(([k]) => k !== "session").map(([k, label]) => {
-		const t = usage?.[k];
-		return [label, t ? "~" + fmtUsd(t.cost || 0) + " · " + fmtTokens((t.in || 0) + (t.out || 0)) + " tokens" : "nothing yet"];
-	});
-	const byAgent = usageProviders(usage).map((p) => [shortAgent(p.name, p.label), "~" + fmtUsd(p.periods?.day?.cost || 0)]);
-	const byAccount = usageProviders(usage).flatMap((p) => (p.accounts?.length || 0) > 1 ? (p.accounts || []).map((a) => {
-		const t = a.periods?.day;
-		return [shortAgent(p.name, p.label) + " · " + (a.label || a.id), t ? "~" + fmtUsd(t.cost || 0) : "nothing yet"];
-	}) : []);
-	const note = yearEstimateNote("year", usage?.year_estimated_before);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "mf-usage-pop",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows }),
-			byAgent.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mf-usage-sec",
-				children: "Last 24 hours by agent"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: byAgent })] }),
-			byAccount.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "mf-usage-sec",
-					children: "Last 24 hours by account"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: byAccount }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: USAGE_NOTE_ACCOUNTS })
-			] }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: plan ? USAGE_NOTE_PLAN : USAGE_NOTE }),
-			note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: note })
-		]
-	});
-}
-function ScheduledCostBody() {
-	const q = useQuery({
-		queryKey: ["job-usage"],
-		queryFn: fetchJobUsage,
-		staleTime: 3e4,
-		retry: false
-	});
-	if (q.isLoading) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "mf-usage-empty",
-		children: "Reading…"
-	});
-	if (!scheduledJobRows(q.data).length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "mf-usage-empty",
-		children: "Nothing runs on a schedule yet. A route or template with a schedule shows here with what each run costs."
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "mf-usage-pop",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledJobsTable, { list: q.data })
-	});
-}
-function useUsagePopoverFrame({ close }) {
-	const [view, setView] = (0, import_react.useState)("main");
-	const plain = useUsage().data;
-	const rows = useInstances().data;
-	const fresh = useQuery(usageRefreshQuery());
-	const ideasQ = useQuery({
-		queryKey: ["ideas", "usage-line"],
-		queryFn: () => api("/api/ideas"),
-		staleTime: 3e4,
-		retry: false
-	});
-	const now = useNow(3e4) / 1e3;
-	const usage = (fresh.data && Array.isArray(fresh.data.providers) ? fresh.data : null) ?? plain ?? null;
-	const at = usageUpdatedAt(usage) ?? (fresh.dataUpdatedAt ? fresh.dataUpdatedAt / 1e3 : null);
-	const agents = usagePopoverModel(usage, now, rows);
-	const today = todayLines(switchesOf(usage ?? plain), now);
-	const status = fresh.isFetching ? "updating…" : updatedWords(at, now);
-	if (view !== "main") return {
-		title: view === "history" ? "Usage history" : "What scheduled runs cost",
-		action: {
-			icon: "chev-l",
-			label: "Back to Usage",
-			onClick: () => setView("main")
-		},
-		children: view === "history" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsageHistoryBody, { usage }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduledCostBody, {})
-	};
-	return {
-		status,
-		action: {
-			icon: "restart",
-			label: "Refresh",
-			onClick: () => void fresh.refetch()
-		},
-		footer: [
-			{
-				id: "reports",
-				label: "Am I using my plan well?",
-				onSelect: () => {
-					close();
-					openReports("usage");
-				}
-			},
-			{
-				id: "scheduled",
-				label: "What scheduled runs cost",
-				keepOpen: true,
-				onSelect: () => setView("scheduled")
-			},
-			{
-				id: "history",
-				label: "Usage history",
-				keepOpen: true,
-				onSelect: () => setView("history")
-			},
-			{
-				id: "accounts",
-				label: "Accounts and switching…",
-				onSelect: () => {
-					close();
-					openSettings("accounts");
-				}
-			}
-		],
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopoverBody, {
-			agents,
-			ideas: ideasLine(ideasQ.data),
-			today
-		})
-	};
-}
-//#endregion
 //#region src/components/bars/items/usage/UsagePill.tsx
 function mergeSwitchEvent(prev, env, nowMs) {
 	const d = env.data || {};
@@ -58721,7 +59207,7 @@ function todoTallyLine(t) {
 }
 var YOUR_LIST = "Your list";
 function waitingLine(n) {
-	return needYouWords(n) + " → Decisions";
+	return needYouWords(n) + " → Needs you";
 }
 function placePill(t) {
 	if (t.needYou > 0) return {
@@ -61216,6 +61702,17 @@ var KEYMAP = [
 		run: () => toggleView()
 	},
 	{
+		key: "",
+		id: "canvas",
+		help: [
+			"Navigation",
+			"",
+			"Canvas — every route on one map (Routes › Canvas); again to go back to Terminals"
+		],
+		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+		run: () => setView(useUi.getState().view === "sky" ? "grid" : "sky")
+	},
+	{
 		key: "r",
 		alt: true,
 		id: "routes",
@@ -61600,6 +62097,7 @@ function shortcutLabels(id, usable = () => true) {
 	for (const b of KEYMAP) {
 		if (b.id !== id && b.aliasOf !== id) continue;
 		for (const c of effBindings(b)) {
+			if (!c.key) continue;
 			const l = comboLabel(c);
 			if (usable(l) && !out.includes(l)) out.push(l);
 		}
@@ -61643,7 +62141,7 @@ function sameCombo(a, b) {
 	return normKey(a.key) === normKey(b.key) && !!a.mod === !!b.mod && s(a.shift) === s(b.shift) && !!a.alt === !!b.alt;
 }
 function defaultCombosFor(id) {
-	return KEYMAP.filter((x) => x.id === id || x.aliasOf === id).map((x) => ({
+	return KEYMAP.filter((x) => (x.id === id || x.aliasOf === id) && x.key !== "").map((x) => ({
 		key: x.key,
 		mod: x.mod,
 		shift: x.shift,
@@ -65058,7 +65556,7 @@ var EXTRA_TONE = {
 	pr_checks: "failed",
 	overlap: "attention"
 };
-function allowanceMb$1(text) {
+function allowanceMb(text) {
 	const m = String(text || "").trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(gb|g|mb|m)?$/);
 	if (!m) return 0;
 	const n = parseFloat(m[1]) * (m[2] === "gb" || m[2] === "g" ? 1024 : 1);
@@ -65532,6 +66030,24 @@ function extraOpButton(x) {
 		send: "Set"
 	};
 	return b;
+}
+function keepsCard(op) {
+	return !!op && op.op === "extra" && op.act === "agent_check";
+}
+function agentCheckButton(id) {
+	return {
+		label: EXTRA_WORDS.agentReview,
+		effect: "An agent checks every claim on a clean copy of the branch; the card stays until it reports",
+		key: "",
+		run: {
+			do: "op",
+			op: {
+				op: "extra",
+				act: "agent_check",
+				id
+			}
+		}
+	};
 }
 var CANVAS_BUTTON = {
 	label: "Show on the canvas",
@@ -66229,6 +66745,21 @@ function todoCard(w) {
 		todo: { id: w.todo?.id || "" }
 	};
 }
+function raiseRun(runId, name, reason) {
+	const hit = /\$([0-9]+(?:\.[0-9]+)?)/.exec(reason);
+	const usd = hit ? Math.round(parseFloat(hit[1]) * 2 * 100) / 100 : 0;
+	return {
+		label: "Raise the budget",
+		op: {
+			op: "extra",
+			act: "raise_run",
+			id: runId,
+			name,
+			usd
+		},
+		why: usd ? "Resumes the run with a $" + usd.toFixed(2) + " budget" : "Resumes the run"
+	};
+}
 function teamCard(w, inst) {
 	const runId = w.run?.id || "";
 	const task = w.run?.task || inst?.run?.task || "";
@@ -66269,7 +66800,7 @@ function teamCard(w, inst) {
 			message: w.kind === "release" ? w.preview?.pr_title || void 0 : void 0,
 			diff: diffOf(inst)
 		},
-		approve: budget ? off("Approve", "Choose the new budget in the bell — it resumes the run") : primary ? {
+		approve: budget ? runId ? raiseRun(runId, name, w.reason || "") : off("Raise the budget", "This row has no team run to act on") : primary ? {
 			label: primary.label,
 			op: {
 				op: "wait",
@@ -67260,7 +67791,7 @@ var DIFF = {
 	key: "D",
 	run: { do: "diff" }
 };
-var TONE$1 = {
+var TONE = {
 	permission: "attention",
 	choice: "attention",
 	question: "attention",
@@ -67462,7 +67993,7 @@ function buildFace(card, set) {
 		rows: [],
 		more: false,
 		extras: [],
-		tone: TONE$1[card.kind] || "attention"
+		tone: TONE[card.kind] || "attention"
 	};
 	const presence = card.presence || "up";
 	const words = card.steer.op ? {
@@ -67701,6 +68232,7 @@ function buildFace(card, set) {
 				outward: !!card.ships
 			};
 			face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+			if (card.review && !card.device) face.extras.push(agentCheckButton(card.review));
 			face.extras.push(...diffIf, ...openIf);
 			return face;
 		}
@@ -68475,110 +69007,6 @@ function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRe
 	});
 }
 //#endregion
-//#region src/lib/selfMemory.ts
-function selfNotes(data) {
-	if (!data) return [];
-	return [data.stopped || "", ...data.notes || []].filter((x) => !!x);
-}
-var TONE = {
-	over: "crit",
-	growing: "warn",
-	holding: "warn"
-};
-function selfRows(data) {
-	const comps = data?.components || [];
-	const held = (c) => typeof c.mb === "number" ? c.mb : c.rss_mb || 0;
-	const top = Math.max(1, ...comps.map(held));
-	return comps.map((c) => {
-		const flagged = c.state && c.state !== "ok";
-		const busy = c.kind === "shared" && c.busy;
-		let restart = null;
-		if (c.restartable && c.kind === "shared") restart = {
-			label: "Restart",
-			server: false,
-			tip: busy ? "A call is running on it — restarting stops that call; the next one starts it again" : "Stop it now; the next call starts a fresh copy"
-		};
-		else if (c.restartable && c.kind === "server" && flagged) restart = {
-			label: "Restart MindFlock",
-			server: true,
-			tip: "Restart the MindFlock server; open views reconnect"
-		};
-		const cpu = typeof c.cpu_pct === "number" ? " · CPU " + Math.round(c.cpu_pct) + "%" : "";
-		const swap = (c.swap_mb || 0) >= 1 ? " · " + fmtMb(c.swap_mb || 0) + " in swap" : "";
-		return {
-			key: c.id,
-			id: c.id,
-			label: c.label,
-			sub: flagged ? c.why || c.state : "budget " + fmtMb(c.budget_mb) + swap + cpu,
-			value: fmtMb(held(c)),
-			frac: held(c) / top,
-			tone: TONE[c.state] || "",
-			restart
-		};
-	});
-}
-function selfTotalLine(data) {
-	if (!data?.components?.length) return "";
-	const own = fmtMb(data.own_mb || 0);
-	const agents = data.agents_mb ? "; agents and their jobs hold " + fmtMb(data.agents_mb) : "";
-	const off = data.on === false ? ". Restarting by itself is off (Settings → General)" : "";
-	return "MindFlock's own helpers hold " + own + agents + off + ".";
-}
-async function restartSelf(row) {
-	try {
-		if (row.restart?.server) {
-			await api("/api/server/restart", {
-				method: "POST",
-				json: { keep_mode: true }
-			});
-			toast("Restarting MindFlock…");
-		} else {
-			await api("/api/self/restart/" + encodeURIComponent(row.id), { method: "POST" });
-			toast("Restarted " + row.label);
-		}
-		return true;
-	} catch (e) {
-		toast("Couldn't restart " + row.label + ": " + errMsg(e));
-		return false;
-	}
-}
-async function leaveSelf(id, label) {
-	try {
-		await api("/api/self/leave/" + encodeURIComponent(id), { method: "POST" });
-		toast("Leaving " + label + " alone");
-		return true;
-	} catch (e) {
-		toast("Couldn't do that: " + errMsg(e));
-		return false;
-	}
-}
-async function answer$1(path, done, json) {
-	try {
-		await api(path, {
-			method: "POST",
-			json
-		});
-		toast(done);
-		return true;
-	} catch (e) {
-		toast("Couldn't do that: " + errMsg(e));
-		return false;
-	}
-}
-function allowSelf(id, label, mb) {
-	return answer$1("/api/self/allow/" + encodeURIComponent(id), mb ? label + " may hold up to " + fmtMb(mb) : "Allowed " + label);
-}
-function keepSelf(id, label) {
-	return answer$1("/api/self/keep/" + encodeURIComponent(id), "MindFlock keeps restarting " + label + " when it holds too much");
-}
-function budgetSelf(id, label, mb) {
-	return answer$1("/api/self/budget/" + encodeURIComponent(id), label + " may hold up to " + fmtMb(mb), { mb });
-}
-function allowanceMb(text) {
-	const n = Math.round(Number(text));
-	return Number.isFinite(n) && n >= 64 && n <= 1048576 ? n : null;
-}
-//#endregion
 //#region src/components/outbox/WaitingRow.tsx
 function openSession(title, tab) {
 	selectSession(title, { open: true });
@@ -68818,7 +69246,7 @@ function HelperRow({ w }) {
 	const h = w.helper;
 	const [editing, setEditing] = (0, import_react.useState)(false);
 	const [mbText, setMbText] = (0, import_react.useState)(() => String(h?.allow_mb || h?.budget_mb || ""));
-	const mb = allowanceMb(mbText);
+	const mb = allowanceMb$1(mbText);
 	const save = async () => {
 		if (!h || mb === null) return;
 		setBusy(true);
@@ -76458,7 +76886,7 @@ function buildPaletteActions({ config, host, extensions }) {
 	}
 	acts.push({
 		label: "Saved routes…",
-		hint: "on the Overview's shelf",
+		hint: "in Routes › Saved",
 		keywords: "saved routes route saved chains chain stops shelf canvas new flights saved stops plan sky",
 		run: () => ui.showFlyways()
 	});
@@ -88845,6 +89273,11 @@ var SHORTCUT_EXTRAS = [
 		"Reload the desktop shell"
 	],
 	[
+		"View",
+		"Ctrl+Shift+O",
+		"Open the app's log folder (desktop app)"
+	],
+	[
 		"Navigation",
 		"Double-click a row",
 		"Open the session in your editor"
@@ -88971,7 +89404,7 @@ function cardRows(help = DECK_KEYS_HELP) {
 	};
 }
 function sheetColumns(sheet, help = DECK_KEYS_HELP) {
-	const by = Object.fromEntries(sheet);
+	const by = Object.fromEntries(sheet.map(([g, rows]) => [g, rows.filter((r) => r[0] !== "")]));
 	const card = cardRows(help);
 	return [
 		{
@@ -96526,11 +96959,15 @@ function TopBar() {
 							id: "new-btn",
 							type: "button",
 							className: btnClass("primary", "sm") + " tb-new",
+							"aria-label": "New session",
 							onClick: () => newSession(),
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
 								name: "plus",
 								size: 14
-							}), "New"]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tb-new-word",
+								children: "New"
+							})]
 						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -97159,282 +97596,6 @@ function ConnBanner() {
 	});
 }
 //#endregion
-//#region src/components/usage/SelfMemory.tsx
-function SelfMemorySection({ open }) {
-	const q = useQuery({
-		queryKey: ["self-memory"],
-		queryFn: () => api("/api/self/memory"),
-		refetchInterval: 3e4,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: open
-	});
-	const [busy, setBusy] = (0, import_react.useState)("");
-	const rows = selfRows(q.isError ? null : q.data);
-	if (!rows.length) return null;
-	const line = selfTotalLine(q.data);
-	const notes = selfNotes(q.data);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "MindFlock itself"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-			className: "mem-pop-list mem-self-list",
-			children: rows.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
-				className: r.tone ? "mem-self-" + r.tone : void 0,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "mem-pop-row",
-					title: r.sub,
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "mem-pop-name",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "mem-pop-label",
-								children: r.label
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "mem-pop-sub",
-								children: r.sub
-							})]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "mem-pop-bar",
-							"aria-hidden": "true",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "mem-pop-num",
-							children: r.value
-						})
-					]
-				}), r.restart && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("secondary", "sm") + " mem-self-restart",
-					title: r.restart.tip,
-					disabled: busy === r.id,
-					onClick: async (ev) => {
-						ev.stopPropagation();
-						setBusy(r.id);
-						await restartSelf(r);
-						setBusy("");
-						q.refetch();
-					},
-					children: r.restart.label
-				})]
-			}, r.key))
-		}),
-		line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "mem-self-total",
-			children: line
-		}),
-		notes.map((n) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "mem-self-note",
-			children: n
-		}, n))
-	] });
-}
-//#endregion
-//#region src/lib/deviceGauges.ts
-function namespaceDetail(detail, device) {
-	if (!detail) return null;
-	const sessions = Array.isArray(detail.sessions) ? detail.sessions.map((s) => s && s.title && !s.title.includes("::") ? {
-		...s,
-		title: `${device}::${s.title}`
-	} : s) : detail.sessions;
-	return {
-		...detail,
-		sessions
-	};
-}
-function useDeviceMemoryDetail(device, enabled = true) {
-	return useQuery({
-		queryKey: ["device-memory-detail", device],
-		queryFn: () => api(devicePath(device || "", "/api/memory")),
-		refetchInterval: 15e3,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceMemory(device, enabled = true) {
-	return useQuery({
-		queryKey: ["device-system-memory", device],
-		queryFn: () => api(devicePath(device || "", "/api/system/memory")),
-		refetchInterval: 15e3,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-function useDeviceMemoryHistory(device, enabled) {
-	return useQuery({
-		queryKey: [
-			"device-memory-history",
-			device,
-			60
-		],
-		queryFn: () => api(devicePath(device || "", "/api/memory/history?minutes=60")),
-		refetchInterval: 6e4,
-		refetchIntervalInBackground: false,
-		retry: false,
-		enabled: !!device && enabled
-	});
-}
-//#endregion
-//#region src/components/usage/OverallMemory.tsx
-var SPARK_W = 200;
-var SPARK_H = 28;
-function BarRows({ rows, onPick }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
-		className: "mem-pop-list",
-		children: rows.map((r) => {
-			const inner = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "mem-pop-name",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mem-pop-label",
-						children: r.label
-					}), r.sub && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "mem-pop-sub",
-						children: r.sub
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-pop-bar",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { width: Math.max(2, Math.round(r.frac * 100)) + "%" } })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "mem-pop-num",
-					children: r.value
-				})
-			] });
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("li", { children: onPick && r.title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "mem-pop-row mem-pop-pick",
-				title: r.tip,
-				onClick: (ev) => {
-					ev.stopPropagation();
-					onPick(r.title);
-				},
-				children: inner
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mem-pop-row",
-				title: r.tip,
-				children: inner
-			}) }, r.key);
-		})
-	});
-}
-function useMemoryPopData(open, detailOn, device = null) {
-	const aliases = useUi((s) => s.aliases);
-	const dk = device?.key ?? null;
-	const localQ = useMemoryDetail(detailOn && !dk);
-	const { data: localReading } = useMemory();
-	const remoteQ = useDeviceMemoryDetail(dk, detailOn);
-	const { data: remoteReading } = useDeviceMemory(dk, detailOn);
-	const detailQ = dk ? remoteQ : localQ;
-	const reading = dk ? remoteReading : localReading;
-	const detail = (0, import_react.useMemo)(() => {
-		if (detailQ.isError) return null;
-		return dk ? namespaceDetail(detailQ.data, dk) : detailQ.data ?? null;
-	}, [
-		detailQ.isError,
-		detailQ.data,
-		dk
-	]);
-	const { data: localHist } = useMemoryHistory(open && !!detail && !dk);
-	const { data: remoteHist } = useDeviceMemoryHistory(dk, open && !!detail);
-	const hist = dk ? remoteHist : localHist;
-	const failed = !!dk && detailQ.isError;
-	const machine = (0, import_react.useMemo)(() => detail ? machineFromDetail(detail.system) : machineFromReading(reading), [detail, reading]);
-	const ctx = (0, import_react.useMemo)(() => ({
-		gate: gateWhy(reading?.gate),
-		reasons: memoryReasons(reading)
-	}), [reading]);
-	return {
-		detailQ,
-		machine,
-		ctx,
-		model: (0, import_react.useMemo)(() => open ? memoryPopModel(detail, machine, aliases, ctx) : null, [
-			open,
-			detail,
-			machine,
-			aliases,
-			ctx
-		]),
-		spark: (0, import_react.useMemo)(() => open && hist ? sparkPoints(hist.samples, SPARK_W, SPARK_H) : null, [open, hist]),
-		failed,
-		reading
-	};
-}
-function pickSession(t) {
-	selectSession(t);
-	const ui = useUi.getState();
-	if (ui.narrow && !ui.sidebarHidden) ui.toggleSidebar();
-}
-function MemoryPopBody({ model, spark, onPick, where }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head" + (model.tone ? " mem-" + model.tone : ""),
-			children: where || "This machine"
-		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopTable, { rows: model.machine }),
-		spark && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mem-spark",
-			title: "Memory in use over the last hour — now " + fmtMb(spark.lastUsedMb) + " of " + fmtMb(spark.totalMb),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("svg", {
-				viewBox: `0 0 ${SPARK_W} ${SPARK_H}`,
-				preserveAspectRatio: "none",
-				role: "img",
-				"aria-label": "Memory in use over the last hour",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("polyline", {
-					points: spark.points,
-					fill: "none",
-					vectorEffect: "non-scaling-stroke"
-				})
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "mem-spark-cap",
-				children: "last hour"
-			})]
-		}),
-		model.sessions.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "Sessions"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, {
-			rows: model.sessions,
-			onPick
-		})] }),
-		model.others.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "usage-pop-head mem-pop-sec",
-			children: "Outside MindFlock"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarRows, { rows: model.others })] }),
-		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SelfMemorySection, { open: true }),
-		!where && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OtherDevicesSection, { open: true }),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopNote, { text: model.machineOnly ? "This server reports the machine only — update MindFlock to see what each session holds." : "Each session counts its whole process tree (agent, MCP servers, tests), sampled every 15 s." })
-	] });
-}
-function memoryRowShown(row) {
-	return !!row && row.offsetParent !== null && !row.getAttribute("data-device");
-}
-function MemoryPopAt({ anchor, className, onClose }) {
-	const { model, spark } = useMemoryPopData(true, true);
-	if (!model) return null;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(UsagePopover, {
-		anchor,
-		className,
-		onClose,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MemoryPopBody, {
-			model,
-			spark,
-			onPick: (t) => {
-				pickSession(t);
-				onClose();
-			}
-		})
-	});
-}
-//#endregion
 //#region src/components/MemoryNotice.tsx
 var GB = 1024 ** 3;
 var RANK = {
@@ -97555,9 +97716,7 @@ function MemoryNotice() {
 					title: "Sessions and other processes, biggest first",
 					onClick: (ev) => {
 						ev.stopPropagation();
-						const ui = useUi.getState();
-						if (memoryRowShown(document.getElementById("overall-memory"))) ui.askMemoryPop();
-						else setPopHere((o) => !o);
+						setPopHere((o) => !o);
 					},
 					children: "See what's using it"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -101985,6 +102144,7 @@ function DeviceHeader(props) {
 		}
 	};
 	const counts = deviceCounts$1(props.count ?? 0, props.needs || 0);
+	const jump = !!props.needs && props.needsScope !== void 0 && !props.offline && !props.drop;
 	const own = props.menu ?? deviceMenuEntries({
 		note: props.note,
 		action: props.action,
@@ -101996,68 +102156,83 @@ function DeviceHeader(props) {
 	const dropProps = useDropLine(props.drop, void 0, props.devKey);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
 		className: "device-group" + (props.peerOffline ? " peer-offline" : "") + (props.needs ? " has-needs" : "") + dropProps.className,
-		title: props.drop ? dropProps.title : props.title,
+		title: props.drop ? dropProps.title : props.title + (counts.needs ? "  ·  " + counts.needs : ""),
 		"data-device": props.devKey,
 		...dropProps.handlers,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-			type: "button",
-			className: "dev-toggle",
-			"aria-expanded": !props.collapsed,
-			"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
-			onClick: props.onToggle,
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-caret",
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: props.collapsed ? "chev-r" : "chev-d",
-						size: 12
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+				type: "button",
+				className: "dev-toggle",
+				"aria-expanded": !props.collapsed,
+				"aria-label": props.label + (props.count != null ? ", " + props.count + (props.count === 1 ? " session" : " sessions") : "") + (props.offline ? ", " + props.offline : ""),
+				onClick: props.onToggle,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-caret",
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: props.collapsed ? "chev-r" : "chev-d",
+							size: 12
+						})
+					}),
+					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-name",
+						children: props.label
+					}),
+					props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-peer",
+						title: `Shared by ${props.peer} over a peer link`,
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "device",
+							size: 12
+						})
+					}),
+					props.drop ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-dropinfo",
+						children: props.drop.info
+					}) : null,
+					jump ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dev-counts",
+						"aria-hidden": "true",
+						title: counts.needs || void 0,
+						children: props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count off",
+							children: props.offline
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "dev-count",
+							children: counts.total
+						})
 					})
-				}),
-				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-peer-dot" + (props.peerOffline ? " off" : ""),
-					"aria-hidden": "true"
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-name",
-					children: props.label
-				}),
-				props.peer && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-peer",
-					title: `Shared by ${props.peer} over a peer link`,
-					"aria-hidden": "true",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "device",
-						size: 12
-					})
-				}),
-				props.drop ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-dropinfo",
-					children: props.drop.info
-				}) : null,
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "dev-counts",
-					"aria-hidden": "true",
-					children: props.offline ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-count off",
-						children: props.offline
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "dev-count",
-						children: counts.total
-					})
+				]
+			}),
+			jump ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "dev-counts dev-count-jump",
+				title: counts.needs + " — open Needs you for " + props.label,
+				"aria-label": counts.needs + " on " + props.label + ". Open Needs you for this computer",
+				onClick: () => useUi.getState().openDecisions({ scope: { device: props.needsScope } }),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "dev-count",
+					children: counts.total
 				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
-			label: props.label,
-			entries,
-			head: props.note ? {
-				icon: "device",
-				title: props.label,
-				sub: props.note
-			} : void 0,
-			flagged: !!props.action,
-			title: props.note ? props.note + " — more" : void 0
-		})]
+			}) : null,
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupMenu, {
+				label: props.label,
+				entries,
+				head: props.note ? {
+					icon: "device",
+					title: props.label,
+					sub: props.note
+				} : void 0,
+				flagged: !!props.action,
+				title: props.note ? props.note + " — more" : void 0
+			})
+		]
 	}), armed && props.showForget && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 		id: "device-forget-confirm",
 		title: "Disconnect " + props.label + "?",
@@ -113502,6 +113677,7 @@ function Sidebar({ onOpenChat }) {
 								label: deviceTitle(devices?.self?.host || "", true),
 								count: localRows.length,
 								needs: localNeeds,
+								needsScope: "",
 								collapsed: local.collapsed,
 								title: "This computer" + (devices?.self?.host ? " — " + devices.self.host : ""),
 								showForget: false,
@@ -113526,6 +113702,7 @@ function Sidebar({ onOpenChat }) {
 										count: offline ? null : devRows.length,
 										offline,
 										needs: needsCount(devRows.map((i) => i.title), needsSet),
+										needsScope: dkey,
 										collapsed: sec.collapsed,
 										title: dev.host + (dev.os ? "  ·  " + dev.os : "") + (dev.ip ? "  ·  " + dev.ip : "") + (d.member ? "  ·  One of your computers — remove it in Settings → Your computers" : ""),
 										showForget: canDisconnect(dev),
@@ -113731,10 +113908,10 @@ function allOutViews(usage, rows, configs, nowSec = Date.now() / 1e3) {
 		const waiting = waitingAtLimit(agent, rows, nowSec);
 		const head = live.length === 1 ? "Your " + name + " account " + labels[0] + " is at its limit." : "Every " + name + " account is at its limit: " + namesList(labels) + ".";
 		const soon = backAt != null && backAt - nowSec < 86400;
-		const whenClause = backAt == null ? "" : soon ? " at " + clockAt(backAt) : " on " + resetWord(backAt, nowSec);
+		const whenClause = backAt == null ? "" : soon ? " at " + clockAt$1(backAt) : " on " + resetWord(backAt, nowSec);
 		const who = first ? first.a.label || first.a.id : "";
 		const whose = backAt != null && live.length > 1 && who ? ", when " + who + " resets" : "";
-		const line = waiting.length ? (waiting.length === 1 ? waiting[0] + " waits and carries on by itself" : waiting.length + " sessions wait and carry on by themselves") + (whenClause ? whenClause + whose : live.length > 1 ? " when one resets" : " when it resets") + "." : "New " + name + " sessions wait " + (backAt == null ? "for the reset" : "until " + (soon ? clockAt(backAt) : resetWord(backAt, nowSec))) + whose + ".";
+		const line = waiting.length ? (waiting.length === 1 ? waiting[0] + " waits and carries on by itself" : waiting.length + " sessions wait and carry on by themselves") + (whenClause ? whenClause + whose : live.length > 1 ? " when one resets" : " when it resets") + "." : "New " + name + " sessions wait " + (backAt == null ? "for the reset" : "until " + (soon ? clockAt$1(backAt) : resetWord(backAt, nowSec))) + whose + ".";
 		const reasons = [];
 		if (all.length === 1) reasons.push("Only one " + name + " account here, so there's nothing to switch to. Add one in Accounts & limits.");
 		else if (all.length > live.length && live.length === 1) reasons.push("Your other accounts are left out of rotation.");
@@ -136515,7 +136692,7 @@ function AccountChip({ inst }) {
 		kind: "group",
 		label: ""
 	}] : [];
-	const sub = switched ? "Continued on " + switched.to_label + " at " + clockAt(switched.at) + (backAt != null && backAt > nowSec ? " · " + switched.from_label + " back " + resetWord(backAt, nowSec) : "") : "Restarts the agent; files, diff and terminal stay";
+	const sub = switched ? "Continued on " + switched.to_label + " at " + clockAt$1(switched.at) + (backAt != null && backAt > nowSec ? " · " + switched.from_label + " back " + resetWord(backAt, nowSec) : "") : "Restarts the agent; files, diff and terminal stay";
 	const entries = [
 		...said ? [{
 			kind: "group",
@@ -145052,8 +145229,12 @@ async function runExtraOp(card, op, text) {
 		case "card":
 			await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: {} });
 			return true;
+		case "raise_run": return op.usd > 0 ? await raiseBudget(op.id, op.usd, op.name) : await runAction$1("Resume", runPath(op.id, "/resume"), {}, (op.name || "The team run") + " resumed");
+		case "agent_check":
+			await postCheck(op.id);
+			return true;
 		case "helper_budget": {
-			const mb = allowanceMb$1(text);
+			const mb = allowanceMb(text);
 			if (!mb) return false;
 			return await budgetSelf(op.id, op.label, mb);
 		}
@@ -159821,7 +160002,7 @@ function runOnTile(card, r, text, word, x) {
 			op: "flight",
 			verb: r.verb
 		}, word);
-		case "op": return decide(card, "approve", text, x, r.op, word);
+		case "op": return decide(card, "approve", text, x, r.op, word, keepsCard(r.op));
 		case "canvas": return card.title ? useUi.getState().showSky(card.title) : void 0;
 	}
 }
@@ -166534,7 +166715,7 @@ function SessionFlight({ inst, active = true }) {
 					className: "linklike fl-open-sky",
 					title: "Switch to the Overview on this session's route, with the bird where it is",
 					onClick: () => showInSky(title),
-					children: "Open in the Overview"
+					children: "Show on the canvas"
 				})]
 			}),
 			cancel.node,
@@ -192967,7 +193148,10 @@ function Keyboard(_p) {
 		const chips = [];
 		if (meta?.custom) chips.push("changed");
 		if (b.desktopOnly) chips.push("Desktop app");
-		const keys = /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		const keys = !keysLabel ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "kb-combos kb-nokey",
+			children: "No key"
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			className: "kb-combos",
 			children: b.combos.map(({ combo, desktop }, ci) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "kb-combo",
@@ -206764,7 +206948,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, yourList, onPa
 				op: "flight",
 				verb: r.verb
 			}, word);
-			case "op": return decide(card, "approve", text, "right", r.op, word);
+			case "op": return decide(card, "approve", text, "right", r.op, word, keepsCard(r.op));
 			case "canvas": return card.title ? useUi.getState().showSky(card.title) : void 0;
 		}
 	};
@@ -212355,7 +212539,7 @@ var UI_PLACES = [
 	},
 	{
 		id: "sky.shelf",
-		label: "Saved routes (the Overview's shelf)",
+		label: "Saved routes (Routes › Saved)",
 		caption: "Routes you saved, ready to fly again; + adds a stop to a session's route.",
 		keywords: [
 			"route",
@@ -213571,4 +213755,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { nodeById as $, QueryClientContext as $a, tackOn as $i, BLOCK_H as $n, intakeFrame as $r, lastRunWords as $t, SkyChain as A, planForSession as Aa, askBehaviorsForBranch as Ai, needsYouTitles as An, SKY_DRAWER_KEY as Ar, StopPalette as At, popUndo as B, experimentOn as Ba, patchStop as Bi, startSavedRoute as Bn, clampZoom as Br, editedPlanOf as Bt, runWireIntent as C, moveRefusal as Ca, withLiveFlights as Ci, sharePeerSession as Cn, PALETTE_H as Cr, useClickOrDouble as Ct, useSkyWiring as D, behaviorSummary as Da, BehaviorsCard as Di, overlayOpen as Dn, PLACE_GAP as Dr, onShelf as Dt, useNodeMoves as E, windowName as Ea, useNow as Ei, onSessionRenamed as En, PALETTE_W as Er, catalogMatch as Et, SaveRouteAsk as F, findPlan as Fa, deleteFlight as Fi, HINGE$1 as Fn, ZOOM_MIN as Fr, addedToRouteText as Ft, SKY_TOOLS as G, STOP_MIME as Ga, setHalt as Gi, findNode as Gn, fillWidth as Gr, groundedIdOf as Gt, undoAction as H, instApi as Ha, renameFlight as Hi, birdPerch as Hn, closeSkyWindows as Hr, editorTitle as Ht, StopShelf as I, openBehaviors as Ia, dropGroup as Ii, SPRITE_H$1 as In, assignSpots as Ir, buildingRoute as It, deleteFor as J, newStep as Ja, startGrounded as Ji, loopStepTo as Jn, fitRoute as Jr, handoffLinks as Jt, addSelection as K, canFixStep as Ka, setIntakeDefault as Ki, firstStepOf as Kn, firstFit as Kr, groundedKey as Kt, sessionDragData as L, useBehaviorsFocus as La, dropStop as Li, SPRITE_W$1 as Ln, boundsOf as Lr, chainRunFor as Lt, TileIcon as M, useOutbox as Ma, DEFAULT_SESSION as Mi, liveBoxParts as Mn, SKY_MARGIN as Mr, ChipRow as Mt, pillAimer as N, effectiveViewMode as Na, attachGrounded as Ni, useCancelAsk as Nn, SKY_MODES$1 as Nr, TextField as Nt, useTourHooks as O, nextNeedingYou as Oa, flightChip as Oi, reducedMotion$3 as On, QUICK_ADD_SIZE as Or, savedChainLabel as Ot, useChainMenu as P, useUi as Pa, controlFlight as Pi, Bird as Pn, ZOOM_MAX as Pr, ROUTE_EDITS_KEY as Pt, mergeTargetAt as Q, useQuery as Qa, stepSkip as Qi, flightAsk as Qn, inSky as Qr, isRemoveKey as Qt, useShelfPick as R, deriveSessionState as Ra, getIntakeDefault as Ri, StopIcon as Rn, catalogFrame as Rr, defaultChanged as Rt, HEAD as S, moveErrorText as Sa, toPlane as Si, fetchPeerSessions as Sn, NOTE_W as Sr, TakeoffDialog as St, useChainRegistry as T, selectSession as Ta, OverflowMenu as Ti, viewTearProps as Tn, PALETTE_MIN as Tr, tinted as Tt, MARQUEE_MIN as U, toast as Ua, savePlan as Ui, collapseGroups as Un, easeOut as Ur, groundedDiagram as Ut, pushUndo as V, api as Va, patchStopGroup as Vi, atHaltPoint as Vn, clearRightColumn as Vr, editorLabel as Vt, NO_SELECTION as W, PICKED_STARTS_ON as Wa, saveStop as Wi, drawnCanvas as Wn, estimateLine as Wr, groundedFlights as Wt, isStopNode as X, errMsg as Xa, stepFix as Xi, askOffers as Xn, groundedLanding as Xr, isFreeRun as Xt, gestureFor as Y, toneClass as Ya, stepDone as Yi, sessionDiagram as Yn, fitSelection as Yr, isDefaultEditor as Yt, loadSkyTool as Z, relTime as Za, stepRetry as Zi, askRetries as Zn, grownOver as Zr, isGroundedKey as Zt, withSteps as _, useInstances as _a, skyDrawerOpen as _i, OVERVIEW_EMPTY_ACTION as _n, LINES_LEFT as _r, useWaiting as _t, moveSelectedStops as a, Menu as aa, lodFor as ai, savedWords$1 as an, INTAKE_KEY as ar, screenToPlane as at, SkyWires as b, useTestPlans as ba, spotNear as bi, MODE_CHOICES as bn, NOTE_MAX as br, WorkGroup as bt, legibleFit as c, useSettings as ca, objectFrame as ci, BIRD_LANE as cn, INTAKE_MIN_H as cr, selectionEmpty as ct, orderedPlans as d, queryClient as da, pickThisSession as di, chainGraph as dn, INTAKE_W as dr, undoAt as dt, tackOnNew as ea, intakeSize as ei, perchWhy as en, require_jsx_runtime as eo, BLOCK_W as er, planeToScreen as et, shelfPlanFor as f, useDevices as fa, pinnedPositions as fi, openConnectGitHub as fn, LANDING_H as fr, openRoutes as ft, stopToOpen as g, useGithubConnected as ga, screenBoxCovers as gi, SkyGuideButton as gn, LANDING_W as gr, openDefaultEditor as gt, optimisticDelete as h, useFlights as ha, sameCamera as hi, SkyGuide as hn, LANDING_MIN as hr, IntakeLane as ht, SkySelectionBar as i, ungroupStops as ia, loadSkyLayout as ii, savedStopOrder as in, GROUNDED_HIDDEN_LINE as ir, saveSkyTool as it, stopTileBoxes as j, planName as ja, fetchVerifyRepos as ji, useNeedsYou as jn, SKY_GAP as jr, kindName as jt, groupByDevice as k, orphanPlans as ka, headChip as ki, registerSkyHost as kn, ROUTE_FIT_MIN as kr, toggleShelf as kt, NEW_ROUTE_STARTS_ON as l, useSettingsModel as la, paletteFrame as li, NODE_H as ln, INTAKE_MIN_W as lr, stopSelection as lt, optimistic as m, useFlightPlans as ma, rightColumn as mi, StateChip$1 as mn, LANDING_MAX as mr, RepoEditor as mt, SkyDrawer as n, tackOnPlan as na, lineLayout as ni, readRouteEdits as nn, require_react as no, FLYWAY_MIME as nr, rectFrom as nt, SkyLine as o, useMenuTrigger as oa, menuSpot as oi, sourcePlanId as on, INTAKE_MAX_H as or, select as ot, StopDialog as p, useFlightKinds as pa, renameSkyLine as pi, TOUR_REVEAL as pn, LANDING_KEY as pr, AddRepoFlow as pt, clickSelect as q, isShown$1 as qa, startFlightOn as qi, loopSlotAfter as qn, fitCamera as qr, groundedShown as qt, VisionPicture as r, tackOnSteps as ra, linePerched as ri, runChip as rn, __toESM as ro, FULL_DETAIL_LODS as rr, removableBox as rt, atGlance as s, SettingsCtx as sa, nearLines as si, triggerHeadFor as sn, INTAKE_MAX_W as sr, selectLines as st, DrawerBandTab as t, tackOnParallel as ta, lerpCamera as ti, planToSave as tn, require_react_dom as to, CAM_EASE_MS as tr, pruneSelection as tt, inspectorDef as u, Icon as ua, patchSkyLine as ui, PITCH_X as un, INTAKE_OPEN_W as ur, toggleLine as ut, withoutSteps as v, usePeerLinks as va, skyIsNarrow as vi, OVERVIEW_EMPTY_DETAIL as vn, NEW_SESSION_MIME as vr, AutomationSwitch as vt, useChainEntry as w, popOutView as wa, zoomAt as wi, shareableSessions as wn, PALETTE_MAX as wr, NewSessionBlock as wt, handoffWires as x, useUsage as xa, tidySkyLayout as xi, canShare as xn, NOTE_MIN as xr, StopCatalogBody as xt, ChainPanels as y, useSettingsDoc as ya, skyLineTitles as yi, OVERVIEW_EMPTY_LEAD as yn, NOTE_H as yr, HeadAction as yt, popRedo as z, viewPopoutSupported as za, moveStop as zi, prefersReducedMotion$1 as zn, centerOn as zr, defaultStepFor as zt };
+export { nodeById as $, QueryClientContext as $a, tackOnNew as $i, BLOCK_H as $n, intakeFrame as $r, lastRunWords as $t, SkyChain as A, planForSession as Aa, fetchVerifyRepos as Ai, needsYouTitles as An, SKY_DRAWER_KEY as Ar, StopPalette as At, popUndo as B, experimentOn as Ba, patchStopGroup as Bi, startSavedRoute as Bn, clampZoom as Br, editedPlanOf as Bt, runWireIntent as C, moveRefusal as Ca, withLiveFlights as Ci, sharePeerSession as Cn, PALETTE_H as Cr, useClickOrDouble as Ct, useSkyWiring as D, behaviorSummary as Da, flightChip as Di, overlayOpen as Dn, PLACE_GAP as Dr, onShelf as Dt, useNodeMoves as E, windowName as Ea, BehaviorsCard as Ei, onSessionRenamed as En, PALETTE_W as Er, catalogMatch as Et, SaveRouteAsk as F, findPlan as Fa, dropGroup as Fi, HINGE$1 as Fn, ZOOM_MIN as Fr, addedToRouteText as Ft, SKY_TOOLS as G, STOP_MIME as Ga, setIntakeDefault as Gi, findNode as Gn, fillWidth as Gr, groundedIdOf as Gt, undoAction as H, instApi as Ha, savePlan as Hi, birdPerch as Hn, closeSkyWindows as Hr, editorTitle as Ht, StopShelf as I, openBehaviors as Ia, dropStop as Ii, SPRITE_H$1 as In, assignSpots as Ir, buildingRoute as It, deleteFor as J, newStep as Ja, stepDone as Ji, loopStepTo as Jn, fitRoute as Jr, handoffLinks as Jt, addSelection as K, canFixStep as Ka, startFlightOn as Ki, firstStepOf as Kn, firstFit as Kr, groundedKey as Kt, sessionDragData as L, useBehaviorsFocus as La, getIntakeDefault as Li, SPRITE_W$1 as Ln, boundsOf as Lr, chainRunFor as Lt, TileIcon as M, useOutbox as Ma, attachGrounded as Mi, liveBoxParts as Mn, SKY_MARGIN as Mr, ChipRow as Mt, pillAimer as N, effectiveViewMode as Na, controlFlight as Ni, useCancelAsk as Nn, SKY_MODES$1 as Nr, TextField as Nt, useTourHooks as O, nextNeedingYou as Oa, headChip as Oi, reducedMotion$3 as On, QUICK_ADD_SIZE as Or, savedChainLabel as Ot, useChainMenu as P, useUi as Pa, deleteFlight as Pi, Bird as Pn, ZOOM_MAX as Pr, ROUTE_EDITS_KEY as Pt, mergeTargetAt as Q, useQuery as Qa, tackOn as Qi, flightAsk as Qn, inSky as Qr, isRemoveKey as Qt, useShelfPick as R, deriveSessionState as Ra, moveStop as Ri, StopIcon as Rn, catalogFrame as Rr, defaultChanged as Rt, HEAD as S, moveErrorText as Sa, toPlane as Si, fetchPeerSessions as Sn, NOTE_W as Sr, TakeoffDialog as St, useChainRegistry as T, selectSession as Ta, OverflowMenu as Ti, viewTearProps as Tn, PALETTE_MIN as Tr, tinted as Tt, MARQUEE_MIN as U, toast as Ua, saveStop as Ui, collapseGroups as Un, easeOut as Ur, groundedDiagram as Ut, pushUndo as V, api as Va, renameFlight as Vi, atHaltPoint as Vn, clearRightColumn as Vr, editorLabel as Vt, NO_SELECTION as W, PICKED_STARTS_ON as Wa, setHalt as Wi, drawnCanvas as Wn, estimateLine as Wr, groundedFlights as Wt, isStopNode as X, errMsg as Xa, stepRetry as Xi, askOffers as Xn, groundedLanding as Xr, isFreeRun as Xt, gestureFor as Y, toneClass as Ya, stepFix as Yi, sessionDiagram as Yn, fitSelection as Yr, isDefaultEditor as Yt, loadSkyTool as Z, relTime as Za, stepSkip as Zi, askRetries as Zn, grownOver as Zr, isGroundedKey as Zt, withSteps as _, useInstances as _a, skyDrawerOpen as _i, OVERVIEW_EMPTY_ACTION as _n, LINES_LEFT as _r, useWaiting as _t, moveSelectedStops as a, Menu as aa, lodFor as ai, savedWords$1 as an, INTAKE_KEY as ar, screenToPlane as at, SkyWires as b, useTestPlans as ba, spotNear as bi, MODE_CHOICES as bn, NOTE_MAX as br, WorkGroup as bt, legibleFit as c, useSettings as ca, objectFrame as ci, BIRD_LANE as cn, INTAKE_MIN_H as cr, selectionEmpty as ct, orderedPlans as d, queryClient as da, pickThisSession as di, chainGraph as dn, INTAKE_W as dr, undoAt as dt, tackOnParallel as ea, intakeSize as ei, perchWhy as en, require_jsx_runtime as eo, BLOCK_W as er, planeToScreen as et, shelfPlanFor as f, useDevices as fa, pinnedPositions as fi, openConnectGitHub as fn, LANDING_H as fr, openRoutes as ft, stopToOpen as g, useGithubConnected as ga, screenBoxCovers as gi, SkyGuideButton as gn, LANDING_W as gr, openDefaultEditor as gt, optimisticDelete as h, useFlights as ha, sameCamera as hi, SkyGuide as hn, LANDING_MIN as hr, IntakeLane as ht, SkySelectionBar as i, useNow as ia, loadSkyLayout as ii, savedStopOrder as in, GROUNDED_HIDDEN_LINE as ir, saveSkyTool as it, stopTileBoxes as j, planName as ja, DEFAULT_SESSION as ji, useNeedsYou as jn, SKY_GAP as jr, kindName as jt, groupByDevice as k, orphanPlans as ka, askBehaviorsForBranch as ki, registerSkyHost as kn, ROUTE_FIT_MIN as kr, toggleShelf as kt, NEW_ROUTE_STARTS_ON as l, useSettingsModel as la, paletteFrame as li, NODE_H as ln, INTAKE_MIN_W as lr, stopSelection as lt, optimistic as m, useFlightPlans as ma, rightColumn as mi, StateChip$1 as mn, LANDING_MAX as mr, RepoEditor as mt, SkyDrawer as n, tackOnSteps as na, lineLayout as ni, readRouteEdits as nn, require_react as no, FLYWAY_MIME as nr, rectFrom as nt, SkyLine as o, useMenuTrigger as oa, menuSpot as oi, sourcePlanId as on, INTAKE_MAX_H as or, select as ot, StopDialog as p, useFlightKinds as pa, renameSkyLine as pi, TOUR_REVEAL as pn, LANDING_KEY as pr, AddRepoFlow as pt, clickSelect as q, isShown$1 as qa, startGrounded as qi, loopSlotAfter as qn, fitCamera as qr, groundedShown as qt, VisionPicture as r, ungroupStops as ra, linePerched as ri, runChip as rn, __toESM as ro, FULL_DETAIL_LODS as rr, removableBox as rt, atGlance as s, SettingsCtx as sa, nearLines as si, triggerHeadFor as sn, INTAKE_MAX_W as sr, selectLines as st, DrawerBandTab as t, tackOnPlan as ta, lerpCamera as ti, planToSave as tn, require_react_dom as to, CAM_EASE_MS as tr, pruneSelection as tt, inspectorDef as u, Icon as ua, patchSkyLine as ui, PITCH_X as un, INTAKE_OPEN_W as ur, toggleLine as ut, withoutSteps as v, usePeerLinks as va, skyIsNarrow as vi, OVERVIEW_EMPTY_DETAIL as vn, NEW_SESSION_MIME as vr, AutomationSwitch as vt, useChainEntry as w, popOutView as wa, zoomAt as wi, shareableSessions as wn, PALETTE_MAX as wr, NewSessionBlock as wt, handoffWires as x, useUsage as xa, tidySkyLayout as xi, canShare as xn, NOTE_MIN as xr, StopCatalogBody as xt, ChainPanels as y, useSettingsDoc as ya, skyLineTitles as yi, OVERVIEW_EMPTY_LEAD as yn, NOTE_H as yr, HeadAction as yt, popRedo as z, viewPopoutSupported as za, patchStop as zi, prefersReducedMotion$1 as zn, centerOn as zr, defaultStepFor as zt };
