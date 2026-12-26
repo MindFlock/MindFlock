@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import threading
 import time
 from types import SimpleNamespace
 
@@ -871,3 +872,37 @@ def test_voice_help_rejects_a_bad_body(body, monkeypatch):
     r = client.post("/api/voice/help", json=body)
     assert r.status_code == 400
     assert r.json() == {"error": "text must be a question"}
+
+
+@pytest.mark.parametrize("view", ["say", "screen"])
+def test_output_never_waits_long_for_the_activity(env, monkeypatch, view):
+    """A busy machine makes the agent CLI's own list take seconds: the text
+    comes anyway, with the last activity known, and nothing once that is
+    another session's."""
+    _write_reply("Say: Shall I push?", ts=1700000001)
+    inst = server.ENGINE.instances["w"]
+    monkeypatch.setattr(server, "_ACTIVITY_WAIT_S", 0.05)
+
+    def slow(i, title):
+        threading.Event().wait(1.0)  # the fixture makes time.sleep instant
+        return "working"
+
+    monkeypatch.setattr(server, "_agent_activity_cached", slow)
+    server._PROBE_CACHE.pop(("activity", "w"), None)
+
+    async def ask():
+        t = time.monotonic()
+        r = await server.instance_output("w", view=view)
+        return time.monotonic() - t, json.loads(r.body)
+
+    async def both():
+        first = await ask()
+        # An expired memo of this very session: old, but its own.
+        server._probe_seed("activity", inst, "idle")
+        return first, await ask()
+
+    (took, body), (took2, body2) = asyncio.run(both())
+    assert took < 0.8 and took2 < 0.8
+    assert body["text"] and body["activity"] == ""
+    assert body2["activity"] == "idle"
+    server._PROBE_CACHE.pop(("activity", "w"), None)
