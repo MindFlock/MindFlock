@@ -421,10 +421,10 @@ async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_toke
     api.reachable = False
     assert await old.register(DEVICE) == 200  # a word owed
     pairings = []
-    assert await phone_paired(pairings, "f" * 32, old, identity_proven=True) is None
+    assert await phone_paired(pairings, "f" * 32, old, identity_proven=True) == []
     new = PhoneClient(BASE, new_keys[1], Recorder(app))
     retired = await phone_paired(pairings, "f" * 32, new, identity_proven=True)
-    assert retired is old  # the same computer
+    assert retired == [old]  # the same computer
     assert old.dropped and old.keys is None and old.retired_token is None
     assert (old.owed_tell, old.unregister_owed) == (None, False)
     # Unregistered with the old token: nothing more is pushed to it.
@@ -441,7 +441,7 @@ async def test_f6_after_a_re_pair_the_next_launch_does_not_register_the_old_toke
     assert row(app, new_keys) is not None
     assert pairings == [("f" * 32, new)]
     other = PhoneClient(BASE, pair()[1], Recorder(app))  # another computer
-    assert await phone_paired(pairings, "e" * 32, other, identity_proven=True) is None
+    assert await phone_paired(pairings, "e" * 32, other, identity_proven=True) == []
     assert not new.dropped and len(pairings) == 2
 
 
@@ -460,7 +460,7 @@ async def test_f6_a_replaced_pairing_owes_its_unregister_until_200(answer):
     old = PhoneClient(BASE, keys, post)
     pairings = [("f" * 32, old)]
     new = PhoneClient(BASE, pair()[1], post)
-    assert await phone_paired(pairings, "f" * 32, new, identity_proven=True) is old
+    assert await phone_paired(pairings, "f" * 32, new, identity_proven=True) == [old]
     assert old.dropped and old.keys is None and old.unregister_owed
     assert pairings == [("f" * 32, old), ("f" * 32, new)]  # kept for the call
     await old.launch(DEVICE)
@@ -495,9 +495,14 @@ async def test_f6_a_fingerprint_without_its_proof_retires_nothing():
     pairings = [("f" * 32, real)]
     made_up = PhoneClient(BASE, pair()[1], post)
     got = await phone_paired(pairings, "f" * 32, made_up, identity_proven=False)
-    assert got is None and calls == []
+    assert got == [] and calls == []
     assert not real.dropped and real.keys is not None
     assert pairings == [("f" * 32, real), ("f" * 32, made_up)]
+    # A later pairing with the proof retires every one before it.
+    proven = PhoneClient(BASE, pair()[1], post)
+    got = await phone_paired(pairings, "f" * 32, proven, identity_proven=True)
+    assert got == [real, made_up] and len(calls) == 2
+    assert pairings == [("f" * 32, proven)]
 
 
 async def test_f6_signed_out_drops_the_pairing(apple, store, keys):

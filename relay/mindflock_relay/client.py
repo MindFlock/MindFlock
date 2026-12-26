@@ -638,23 +638,23 @@ async def phone_paired(
     new: PhoneClient,
     *,
     identity_proven: bool,
-) -> Optional[PhoneClient]:
+) -> List[PhoneClient]:
     """The phone's side of a pairing that completed, in any row of CONTRACT.md
     §2.7 that pairs (§2.9): one pairing per computer, known by the computer's
     identity fingerprint. ``identity_proven``: the phone checked that
     computer's signed hello for the address it paired with, and that address
-    is in the hello's signed list. Only then is a pairing the phone already
+    is in the hello's signed list. Only then is every pairing the phone already
     holds for that fingerprint retired (``PhoneClient.retire``): a fingerprint
     is public, so a made-up code can name another computer's. Otherwise both
-    pairings stay. Returns the retired pairing, or None."""
-    old = None
+    pairings stay. Returns the retired pairings."""
+    old: List[PhoneClient] = []
     if identity_proven:
         for known, pairing in pairings:
             if known == fingerprint and pairing is not new and not pairing.dropped:
-                old = pairing
+                old.append(pairing)
     pairings.append((fingerprint, new))
-    if old is not None:
-        await old.retire()
+    for pairing in old:
+        await pairing.retire()
     # A retired pairing stays listed only while its unregister is owed.
     pairings[:] = [p for p in pairings if not p[1].dropped or p[1].unregister_owed]
     return old

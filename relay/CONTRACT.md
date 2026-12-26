@@ -104,7 +104,7 @@ name what last changed in version 1.
     `PhoneClient.heard_switch`). Keep one phone uid in the Keychain and send it,
     as `phone_uid`, in every pair request; keep one pairing per computer
     fingerprint: on a new pairing with that computer, once its signed hello
-    proves it is that computer, retire the old one (delete its keys, never register
+    proves it is that computer, retire every old one (delete its keys, never register
     it again, call unregister with its old token until `200`, then delete the
     token); on an answer `"signed_out": true`, delete it and anything it owes without that call, which the
     computer made (§2.8, §2.9, `client.phone_paired`,
@@ -398,13 +398,14 @@ The relay is never part of pairing and never sees an answer.
      `client.replace_pairing`, which acts only on `e2e.ComputerPairing.phone_uid`,
      set in row 9 alone).
    - **The phone** keeps one pairing per computer, known by the computer's
-     identity fingerprint. It **must** retire the old one when it completes a new
+     identity fingerprint. It **must** retire every old one when it completes a new
      pairing (in any row that pairs) with a computer whose fingerprint it already
      has a pairing for, **and has proof that this is that computer**: it checked
      the computer's signed hello (`GET /api/mobile/hello`) for the address it
      paired with, and that address is in the hello's signed `https` list. A
      fingerprint is public, so without that proof a made-up QR could make a phone
-     give up its real computer; then nothing is retired and both pairings stay.
+     give up its real computer; then nothing is retired and
+     both pairings stay, until a later pairing that has the proof retires them all.
      To retire is to delete the old pairing's keys and any owed word at once,
      never to register it again, and to call `/v1/unregister` with its old token
      until the relay answers `200` (§4.2); the token is kept for that call alone
