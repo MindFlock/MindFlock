@@ -461,7 +461,7 @@ describe("VoiceSectionView", () => {
 });
 
 describe("the layout is Settings' cards and rows (T-061 kit, T-069)", () => {
-  const titles = (html: string) => [...html.matchAll(/<h3 id="[^"]+" class="ui-card-title">([^<]*)/g)].map((m) => m[1].trim());
+  const titles = (html: string) => [...html.matchAll(/<h2 id="[^"]+" class="ui-card-title">([^<]*)/g)].map((m) => m[1].trim());
   const KOKORO: VoiceView = { ...BUILTIN, kokoro: { available: true, reason: "" } } as VoiceView;
 
   it("one card per concern, in SPEC §9.3's order, opening on the engines", () => {
@@ -773,7 +773,7 @@ describe("this computer's mic (the popover's prefs, in Settings too)", () => {
 
   it("shows Read replies aloud (Off by default, three ways) and the push-to-talk choice before Approve by voice", async () => {
     const html = render({}, BUILTIN);
-    expect(html).toMatch(/<section id="voice-mic" class="ui-card-wrap"[^>]*><header class="ui-card-head"><h3 id="[^"]+" class="ui-card-title">This computer&#x27;s mic /);
+    expect(html).toMatch(/<section id="voice-mic" class="ui-card-wrap"[^>]*><header class="ui-card-head"><h2 id="[^"]+" class="ui-card-title">This computer&#x27;s mic /);
     expect(html.indexOf('id="voice-mic"')).toBeLessThan(html.indexOf('id="voice-approve-card"'));
     expect(html).toMatch(/<div id="voice-replies-row" class="ui-row" data-ui-row="" data-setting="browser.mic_replies"><div class="ui-row-text"><div class="ui-row-head"><span id="([^"]+)-label" class="ui-row-label">Read replies aloud<\/span>/);
     // A ui/Picker named by its row, showing Off by default; its three choices
