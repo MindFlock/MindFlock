@@ -150,6 +150,16 @@ describe("the tile's account chip", () => {
   });
 });
 
+describe("an answer the server could not record", () => {
+  it("the corner card says the server's busy sentence on the card and keeps it answerable", () => {
+    const cc = src("components/decisions/CornerCard.tsx");
+    expect(cc).toContain('body?.code === "busy"');
+    expect(cc).toContain("setLine(body.error)");
+    // The card is un-answered first, so its buttons work again.
+    expect(cc.indexOf("unnoteAnswered(refs)")).toBeLessThan(cc.indexOf("setLine(body.error)"));
+  });
+});
+
 describe("the all-out banner", () => {
   const three = [
     acct("personal", "Personal", 100, NOW + 2 * H),
