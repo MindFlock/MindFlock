@@ -1,8 +1,8 @@
 /** Touch-ups to the New session dialog and the sidebar: the store's filter
  * text keeps its spaces (the rail's box itself gave way to the session
  * finder), a taken name blocks Start, names stop at the server's cap, the
- * folder browser speaks in sentences, the bulk bar's Escape / Delete missing /
- * Delete question / failure reasons, and a row's Close / Delete in flight. */
+ * folder browser speaks in sentences, the selection's Escape, the Delete
+ * question's words, failure reasons, and a row's Close / Delete in flight. */
 
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vitest";
@@ -23,7 +23,7 @@ const { MAX_TITLE_LEN, deleteConfirmText, deleteManyConfirmText, whileEnding } =
   "../lib/sessionActions"
 );
 const { folderErrorText, osErrorText } = await import("../components/dialogs/newSession/folderErrors");
-const { bulkEscape, bulkFailText, shortReason } = await import("../components/sidebar/BulkBar");
+const { bulkFailText, shortWhy: shortReason } = await import("../components/sidebar/SelectionBar");
 const { endingLabel, withEnding } = await import("../components/sidebar/SessionMenu");
 const { nameClashText } = await import("../components/dialogs/newSession/WorkspaceFold");
 
@@ -113,22 +113,14 @@ describe("folder errors read as sentences", () => {
   });
 });
 
-describe("the bulk bar", () => {
-  const BULK = normCode("components/sidebar/BulkBar.tsx");
+describe("the selection bar", () => {
+  const BAR = normCode("components/sidebar/SelectionBar.tsx");
+  const HEAD = normCode("components/sidebar/SelectByState.tsx");
 
-  it("Escape answers an open question first, then leaves select mode", () => {
-    expect(bulkEscape("delete")).toBe("cancel-ask");
-    expect(bulkEscape("cleanmissing")).toBe("cancel-ask");
-    expect(bulkEscape(null)).toBe("leave");
-    expect(has(BULK, 'if (bulkEscape(ask) === "leave") useUi.getState().setBulkMode(false);')).toBe(true);
-    expect(has(BULK, "}, [bulkMode, ask]);")).toBe(true);
-  });
-
-  it("asks before Delete missing", () => {
-    expect(has(BULK, 'onClick={() => setAsk("cleanmissing")}')).toBe(true);
-    expect(BULK).not.toContain('onClick={() => void run("cleanmissing")}');
-    expect(BULK).toContain("whose folder is gone?");
-    expect(BULK).not.toContain("session(s)");
+  it("Escape answers an open message line or question first, then leaves select mode", () => {
+    expect(has(HEAD, "if (useSelectionPanel.getState().panel) useSelectionPanel.getState().set(null); else useUi.getState().setBulkMode(false);")).toBe(true);
+    // Never behind a dialog of the app's own.
+    expect(has(HEAD, "if (useUi.getState().openDialog) return;")).toBe(true);
   });
 
   it("asks Delete with the row's wording: uncommitted work goes, in-place keeps its folder", () => {
@@ -140,8 +132,7 @@ describe("the bulk bar", () => {
     expect(deleteManyConfirmText([{ in_place: true }, { in_place: true }])).toBe(
       "Removes these sessions. Their folders and branches stay as they are; Close keeps them to reopen."
     );
-    expect(BULK).not.toContain("Removes their worktrees and branches.`");
-    expect(has(BULK, "deleteManyConfirmText(rows.filter((i) => selected.includes(i.title)))")).toBe(true);
+    expect(BAR).not.toContain("session(s)");
   });
 
   it("names each failure with its reason, shortened", () => {
@@ -153,7 +144,7 @@ describe("the bulk bar", () => {
       { name: "b", why: "HTTP 500" },
     ])).toBe("a — boom; b — HTTP 500");
     // The reasons come from the one bulk request (lib/sessionActions endMany).
-    expect(has(BULK, "bulkFailText(failed.map((f) => ({ name: displayName(f.title), why: f.why })))")).toBe(true);
+    expect(has(BAR, "bulkFailText(res.failed.map((f) => ({ name: displayName(f.title), why: f.why })))")).toBe(true);
   });
 });
 

@@ -45,7 +45,7 @@ const { useUi } = await import("../state/store");
 const { queryClient } = await import("../state/queries");
 const SA = await import("../lib/sessionActions");
 const { inlineRenameVerdict, renameTakenText } = await import("../components/sidebar/SidebarRow");
-const { bulkEndText } = await import("../components/sidebar/BulkBar");
+const { bulkEndText } = await import("../components/sidebar/SelectionBar");
 const { restorePreset } = await import("../components/dialogs/PromptsDialog");
 const { reopenedText } = await import("../components/dialogs/RecentDialog");
 const { buildPaletteActions, copyPathOf } = await import("../components/palette/CommandPalette");
@@ -103,8 +103,8 @@ describe("#15 the bell's Escape", () => {
     expect(body).toContain("e.preventDefault();");
     // Focus goes back where it was when the panel opened (the bell).
     expect(code("components/ui/Popover.tsx")).toContain("useReturnFocus((el) => inTree(el, tree));");
-    // The bulk bar's Escape stands down for a handled key.
-    expect(code("components/sidebar/BulkBar.tsx")).toContain('e.key !== "Escape" || e.defaultPrevented');
+    // The selection's Escape stands down for a handled key.
+    expect(code("components/sidebar/SelectByState.tsx")).toContain('e.key !== "Escape" || e.defaultPrevented');
   });
 
   it("takes the keyboard when it opens", () => {
@@ -175,12 +175,12 @@ describe("#25 bulk Close can be undone", () => {
     expect(bulkEndText("Closed", 3, 3, null)).toBe("Closed 3 sessions");
     expect(bulkEndText("Deleted", 1, 1, "2 workers kept running")).toBe("Deleted 1 session · 2 workers kept running");
     expect(SA.reopenedManyText(1, 0)).toBe("Reopened 1 session");
-    const bar = code("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain("for (const t of titles) rememberClosed(t);");
+    const bar = code("components/sidebar/SelectionBar.tsx");
+    expect(bar).toContain("for (const t of list) rememberClosed(t);");
     // Chained on the request, so an Undo pressed at once waits for the close.
     expect(bar).toContain("onClick: () => void request.then(() => reopenClosed(closed))");
-    // The question is unchanged.
-    expect(bar).toContain("`Close ${sessionsWord(n)}? ${n === 1 ? \"Its worktree stays\" : \"Their worktrees stay\"}. Reopen from Recently closed.`");
+    // The question says what is kept and how it comes back.
+    expect(bar).toContain('" on disk. One Undo brings "');
     expect(bar).not.toContain("session(s)");
   });
 });
@@ -214,9 +214,8 @@ describe("#33 undo and confirm wording", () => {
     expect(opts.onClick).toBeUndefined();
     opts.action.onClick();
     expect(useUi.getState().hidden.has("h")).toBe(false);
-    const bar = code("components/sidebar/BulkBar.tsx");
-    expect(bar).toContain('toast("Hid " + sessionsWord(hid.length), {');
-    expect(bar).not.toContain("click to undo");
+    // Hide is one session's (the selection bar has no Hide: SPEC §5.2.1).
+    expect(code("components/sidebar/SelectionBar.tsx")).not.toContain("click to undo");
   });
 
   it("a deleted saved prompt can be undone, back where it was", () => {
