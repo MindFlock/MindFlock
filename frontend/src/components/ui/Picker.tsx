@@ -471,6 +471,11 @@ export function Picker(props: PickerProps) {
   };
 
   const naming = controlNaming({ label: undefined }, row);
+  // In a row the name is the row's label and then the value the field shows,
+  // so a screen reader says what is chosen ("Default agent, Claude Code"),
+  // not only what the field is for (SPEC §15.1).
+  const valueId = useId();
+  const labelledBy = naming["aria-labelledby"] ? naming["aria-labelledby"] + " " + valueId : undefined;
   return (
     <>
       <button
@@ -481,7 +486,7 @@ export function Picker(props: PickerProps) {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        aria-labelledby={naming["aria-labelledby"]}
+        aria-labelledby={labelledBy}
         aria-describedby={naming["aria-describedby"]}
         aria-label={naming["aria-labelledby"] ? undefined : [label, picked?.label].filter(Boolean).join(": ") || undefined}
         disabled={disabled}
@@ -494,7 +499,9 @@ export function Picker(props: PickerProps) {
         {picked?.logo || picked?.icon ? (
           <span className="ui-picker-lead">{picked.logo ?? <Icon name={picked.icon!} size={14} />}</span>
         ) : null}
-        <span className={"ui-picker-value" + (picked ? "" : " is-empty")}>{picked?.label ?? props.placeholder ?? "Choose…"}</span>
+        <span id={valueId} className={"ui-picker-value" + (picked ? "" : " is-empty")}>
+          {picked?.label ?? props.placeholder ?? "Choose…"}
+        </span>
         <Icon name="chev-d" size={12} />
       </button>
       {open ? (

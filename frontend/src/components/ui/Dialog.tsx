@@ -149,6 +149,14 @@ function warnLabel(label: string | undefined) {
 export const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
+/** What Tab stops at inside `box`, in order: TABBABLE less what Tab skips
+ * (a roving row's tabindex="-1", a button rendered tabIndex -1) and what is
+ * inert. Counting the skipped ones put the "last" stop after the real one,
+ * so a Tab from it left the modal or popover. */
+export function tabStops(box: HTMLElement): HTMLElement[] {
+  return Array.from(box.querySelectorAll<HTMLElement>(TABBABLE)).filter((n) => n.tabIndex >= 0 && !n.closest("[inert]"));
+}
+
 /** A field: what a dialog focuses first when it opens. */
 const FIELD = 'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"]';
 
@@ -180,10 +188,14 @@ export function enterRunsVerb(el: { tagName?: string; type?: string; isContentEd
 /** The open modals, newest last: only the top one keeps focus inside it. */
 const openModals: HTMLElement[] = [];
 
-/** Another modal layer (a dialog, a sheet, a legacy `.modal`) holds `t`:
- * focus there is that modal's, not a stray to pull back. */
+/** Another modal layer (a dialog, a sheet, a legacy `.modal`) holds `t`, or
+ * a float (a menu, a picker's list, a popover: placement.ts draws them on
+ * <body>, outside every panel) opened from inside: focus there is theirs,
+ * not a stray to pull back. */
 function inOtherModal(t: EventTarget | null, el: HTMLElement): boolean {
-  const layer = t instanceof Element ? t.closest(".ui-dlg-layer, .ui-sheet-layer, .modal") : null;
+  if (!(t instanceof Element)) return false;
+  if (t.closest("[data-mf-float-tree]")) return true;
+  const layer = t.closest(".ui-dlg-layer, .ui-sheet-layer, .modal");
   return !!layer && !layer.contains(el);
 }
 
@@ -228,9 +240,17 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
   }, []);
 }
 
+/** For a modal drawn by hand rather than with <Dialog> or <Sheet>: the same
+ * focus rules (`useModalFocus`). Render it inside the open modal; it draws
+ * nothing. Pair it with `trapTab` on the panel's keydown. */
+export function ModalFocus({ panel, initial }: { panel: RefObject<HTMLElement | null>; initial?: RefObject<HTMLElement | null> }) {
+  useModalFocus(panel, initial);
+  return null;
+}
+
 /** Tab and Shift+Tab inside a modal: wrap at either end. */
 export function trapTab(e: KeyboardEvent<HTMLElement>, panel: HTMLElement) {
-  const items = Array.from(panel.querySelectorAll<HTMLElement>(TABBABLE)).filter((n) => !n.closest("[inert]"));
+  const items = tabStops(panel);
   const at = items.indexOf(document.activeElement as HTMLElement);
   const to = trapTarget(items.length, at, e.shiftKey);
   if (to === null) return;

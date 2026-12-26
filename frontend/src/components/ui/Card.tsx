@@ -138,9 +138,11 @@ export function Card({ title, sub, action, children, more, moreOpen, onMoreOpenC
   return (
     <section ref={wrap} id={id} className={"ui-card-wrap" + (className ? " " + className : "")} aria-labelledby={titleId} data-setting={setting}>
       <header className="ui-card-head">
-        <h3 id={titleId} className="ui-card-title">
+        {/* h2: a card sits under its page's h1 (Settings), so a screen
+            reader's heading list has no gap (SPEC §15.1). */}
+        <h2 id={titleId} className="ui-card-title">
           {title}
-        </h3>
+        </h2>
         {sub ? <p className="ui-card-sub">{sub}</p> : null}
         {action ? <span className="ui-card-action">{action}</span> : null}
       </header>

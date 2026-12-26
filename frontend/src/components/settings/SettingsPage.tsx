@@ -91,7 +91,7 @@ function HoldFocus({ panel }: { panel: RefObject<HTMLElement | null> }) {
 /** The page's head: the crumb, the title (20) and one line. */
 function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title: string; lede?: string; help?: React.ReactNode }) {
   return (
-    <header className="set-page-head">
+    <div className="set-page-head">
       <div className="set-page-crumb">{crumb}</div>
       <div className="set-page-title-row">
         <h1 className="set-page-title" id="settings-title">
@@ -100,7 +100,7 @@ function PageHead({ crumb, title, lede, help }: { crumb: React.ReactNode; title:
         {help}
       </div>
       {lede ? <p className="set-page-lede">{lede}</p> : null}
-    </header>
+    </div>
   );
 }
 

@@ -425,7 +425,8 @@
 }
 
 .inst:focus-visible {
-  outline: 1px dashed var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 /* Worker status line (replaces "↳ parent"): what the worker is doing, or

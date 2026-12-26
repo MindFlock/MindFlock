@@ -255,6 +255,13 @@ relay that is not running yet. See [iphone.md](iphone.md).
 | Ctrl+Shift+L | Light or dark theme |
 | Ctrl+/ | Every shortcut; change them in Settings › Keyboard |
 
+**Leaving a terminal with keys.** In a terminal, Tab and Esc go to the
+agent. To leave, press a place key (Alt+J, Alt+R, Alt+I, Ctrl+,): focus
+lands in that view, and Tab goes on from there. Or press Ctrl+P (⌘K) for
+the top box, then Tab. In a folder field, Tab completes the path the way a
+shell does: Shift+Tab moves on (if a row of folder names is showing,
+Esc closes it first).
+
 ## Reference: how each screen is built
 
 Everything from here on is the reference: how each screen behaves, with the

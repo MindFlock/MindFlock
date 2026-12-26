@@ -26,6 +26,7 @@ import {
 import { shownKey } from "../../lib/platform";
 import { DECK_KEYS_HELP } from "../../lib/cardFace";
 import { Icon } from "../../icons";
+import { ModalFocus, trapTab } from "../ui/Dialog";
 
 export const SHORTCUT_EXTRAS: Array<[string, string, string]> = [
   ["View", "F11 / ⌃⌘F", "Toggle fullscreen (desktop app)"],
@@ -205,7 +206,20 @@ export function ShortcutsSheet() {
         if (e.target === e.currentTarget) closeDialog();
       }}
     >
-      <div className="shortcuts-card" ref={cardRef} tabIndex={-1} role="dialog" aria-label="Keyboard shortcuts">
+      <div
+        className="shortcuts-card"
+        ref={cardRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Keyboard shortcuts"
+        // Tab stays inside, and closing hands focus back to what had it
+        // (ui/Dialog's rules, SPEC §15.1).
+        onKeyDown={(e) => {
+          if (e.key === "Tab" && cardRef.current) trapTab(e, cardRef.current);
+        }}
+      >
+        <ModalFocus panel={cardRef} />
         <div className="shortcuts-head">
           <span>Keyboard shortcuts</span>
           <button

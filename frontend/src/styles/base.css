@@ -88,6 +88,36 @@ button {
   outline-offset: 1px;
 }
 
+/* A text field shows the same 2px ring while it has the keyboard, whatever
+   its own sheet says: some forty field rules swapped the ring for a 1px
+   border tint (SPEC §15.1). Not a ui/Field's input (its frame draws the
+   ring, form.css) nor the terminal's hidden input (xterm's). */
+:where(input, textarea, select):not(.ui-field-input, .xterm-helper-textarea, [type="checkbox"], [type="radio"], [type="range"]):focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: -1px;
+}
+
+/* Words for a screen reader only (a live region, a name the eye gets from
+   the layout): in the page, read out, never drawn. */
+.mf-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* A view's main area takes focus when a key opens the view or the control
+   that had focus goes away (lib/focusHome): its ring sits inside its edge,
+   where nothing clips it. */
+:is(main, [role="main"], .modal)[tabindex="-1"]:focus-visible {
+  outline-offset: -2px;
+}
+
 body {
   display: grid;
   /* --sidebar-w is written by App.tsx from the UI store (the sidebar's right

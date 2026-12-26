@@ -41,6 +41,29 @@
   }
 }
 
+/* Narrower still (a phone-width window, 200 % zoom): one column — the list,
+   then the editor, then the about column — and the page scrolls, so no
+   column is squeezed to a word a line (SPEC §15.1 "Zoom"). */
+@media (max-width: 720px) {
+  .re-saved,
+  .re-saved.rs-with-side {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    height: auto;
+  }
+  .re-saved > .re-list,
+  .re-saved.rs-with-side > .re-list {
+    grid-row: auto;
+    max-height: 40vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--hair);
+  }
+  .re-saved.rs-with-side > .rs-side {
+    grid-column: auto;
+    max-height: none;
+  }
+}
+
 .rs-sec {
   display: flex;
   flex-direction: column;

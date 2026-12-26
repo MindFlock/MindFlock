@@ -101,7 +101,7 @@ function previewButton(id: PaneItemId): ReactNode {
 
 function PreviewHead({ tabs, buttons, icons }: { tabs: PaneItemId[]; buttons: PaneItemId[]; icons: boolean }) {
   return (
-    <div className={"pane-head pane-head-fit cz-preview-head" + (icons ? " head-icons" : "")} aria-hidden="true">
+    <div className={"pane-head pane-head-fit cz-preview-head" + (icons ? " head-icons" : "")} aria-hidden="true" inert>
       <span className="grip">
         <Icon name="grip" size={14} />
       </span>

@@ -443,6 +443,20 @@ export function IntakeLane({ rows, plans, onFly, width = 260, height, zoom = 1, 
           tabIndex={0}
           data-no-drag
           aria-label="Resize the intake lane"
+          // A focusable separator says where it is and moves by keys too:
+          // ← → the width, ↑ ↓ the height, 20 px a press (SPEC §15.1).
+          aria-orientation="vertical"
+          aria-valuenow={frameNow.w}
+          aria-valuemin={200}
+          onKeyDown={(e) => {
+            const dw = e.key === "ArrowRight" ? 20 : e.key === "ArrowLeft" ? -20 : 0;
+            const dh = e.key === "ArrowDown" ? 20 : e.key === "ArrowUp" ? -20 : 0;
+            if (!onResize || (!dw && !dh)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const h = height ?? (rootRef.current ? rootRef.current.offsetHeight : 320);
+            onResize(Math.max(200, width + dw), Math.max(160, h + dh));
+          }}
           title="Drag to resize the intake lane"
           onPointerDown={resizeDown}
           onPointerMove={resizeMove}

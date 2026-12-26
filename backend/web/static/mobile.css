@@ -63,6 +63,10 @@
    worth a mobile-only third token for one strip. */
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* A keyboard on the phone (a tablet's, switch control) sees where it is: the
+   2px accent ring on everything it can reach (SPEC §15.1). Rules below that
+   draw their own ring still win. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 html, body {
   margin: 0;
