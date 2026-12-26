@@ -17,8 +17,8 @@ All three answer only a paired phone's own sign-in (the gate's phone branch sets
 ``state.phone``): not the owner's token (an agent's bearer, a browser), not
 a guest link, not a call forwarded from another computer (it arrives on the
 devices' key), not one of a card's own in-process steps. Anyone else: 403
-``not_a_phone``. An answer-only phone may make the first two
-(core.phone_gate); the follow call is not on its allow-list yet.
+``not_a_phone``. An answer-only phone may make all three (core.phone_gate's
+allow-list): following only watches a session.
 """
 
 from __future__ import annotations
