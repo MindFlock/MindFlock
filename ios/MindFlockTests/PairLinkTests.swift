@@ -29,19 +29,46 @@ final class PairLinkTests: XCTestCase {
         XCTAssertEqual(link.origin.string, "https://host.example")
     }
 
-    func testThePushSecretIsKeptOnlyFromTheScanner() throws {
+    /// relay/CONTRACT.md §2.6.1 and §2.6.6: only a code read from the QR
+    /// sets up push. A pasted or opened https link drops the secret.
+    func testThePushSecretIsKeptOnlyFromTheQR() throws {
         let text = "https://ethan-laptop.tail1234.ts.net/pair#\(ticket).\(fp).\(secret)"
-        XCTAssertEqual(try parse(text, .scan).get().pushSecret, Data(hex: secret))
+        XCTAssertEqual(try parse(text, .scan).get().pushSecret?.data, Data(hex: secret))
         XCTAssertNil(try parse(text, .paste).get().pushSecret)
         XCTAssertNil(try parse(text, .link).get().pushSecret)
     }
 
+    /// No third part: pair without push (the link is still a pairing code).
+    func testNoThirdPartIsAPairingWithoutPush() throws {
+        let link = try parse("https://ethan-laptop.tail1234.ts.net/pair#\(ticket).\(fp)", .scan).get()
+        XCTAssertNil(link.pushSecret)
+        XCTAssertEqual(link.fingerprint, fp)
+        XCTAssertNil(try parse("https://ethan-laptop.tail1234.ts.net/pair#\(ticket)", .scan).get().pushSecret)
+    }
+
+    /// A malformed third part, or one without a fingerprint before it, is not
+    /// a pairing code: nothing is paired.
+    func testAMalformedThirdPartIsAnInvalidCode() {
+        for third in [secret.uppercased(), String(secret.dropLast()), secret + "0", "", String(repeating: "g", count: 64)] {
+            XCTAssertEqual(parse("https://h.ts.net/pair#\(ticket).\(fp).\(third)", .scan), .failure(.badCode), third)
+        }
+        XCTAssertEqual(parse("https://h.ts.net/pair#\(ticket)..\(secret)", .scan), .failure(.badCode))
+    }
+
+    /// The computer's /pair page hands the Camera's scan to the app; over
+    /// https (TLS that ends on the computer, D52) it carries the secret.
     func testTheAppLinkFromThePairPage() throws {
         let origin = "https://ethan-laptop.tail1234.ts.net".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
         let link = try parse("mindflock://pair?origin=\(origin)#\(ticket).\(fp)", .link).get()
         XCTAssertEqual(link.origin, Origin("https://ethan-laptop.tail1234.ts.net"))
         XCTAssertEqual(link.fingerprint, fp)
         XCTAssertEqual(link.source, .link)
+        XCTAssertNil(link.pushSecret)
+        let withPush = try parse("mindflock://pair?origin=\(origin)#\(ticket).\(fp).\(secret)", .link).get()
+        XCTAssertEqual(withPush.pushSecret?.data, Data(hex: secret))
+        let plain = "http://100.101.102.103:8765".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        XCTAssertNil(try parse("mindflock://pair?origin=\(plain)#\(ticket).\(fp).\(secret)", .link).get().pushSecret,
+                     "never from a plain-http page")
     }
 
     func testOldSharedTokenLinksAreRefused() {

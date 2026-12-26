@@ -15,6 +15,10 @@ enum PairFailure: Error, Equatable {
     case tooMany
     case wrongComputer
     case pushKeyMismatch
+    /// HTTP 403 `{"error": "pair_refused"}` (relay/CONTRACT.md §2.7, row 7).
+    case pairRefused
+    /// This iPhone's Keychain could not be read (before the first unlock).
+    case keychainLocked
     case badAnswer
     case refused(String)
 
@@ -31,6 +35,8 @@ enum PairFailure: Error, Equatable {
         case .tooMany: return "Too many tries from this iPhone"
         case .wrongComputer: return "This isn't the computer whose code you scanned"
         case .pushKeyMismatch: return "The pairing was changed on the way"
+        case .pairRefused: return "Your computer refused the pairing"
+        case .keychainLocked: return "Unlock this iPhone first"
         case .badAnswer: return "Your computer gave an answer this app doesn't understand"
         case .refused: return "Your computer said no"
         }
@@ -57,7 +63,11 @@ enum PairFailure: Error, Equatable {
         case .wrongComputer:
             return "The answer came from a different MindFlock, so nothing was saved. Scan the code again on your own network."
         case .pushKeyMismatch:
-            return "Something between this iPhone and your computer altered the pairing, so nothing was saved. Scan the code again on your own network."
+            return "Something between this iPhone and your computer altered the pairing, so nothing was saved. Scan the code again on your own network. If your computer lists this iPhone in Settings, Your phone, remove it there."
+        case .pairRefused:
+            return "The keys didn't match the code, so someone may be changing the connection. Nothing was paired. Scan the code again on your own network."
+        case .keychainLocked:
+            return "This iPhone keeps its sign-ins locked until you unlock it once after a restart. Unlock it, then scan the code again."
         case .badAnswer:
             return "Update MindFlock on your computer, then scan the code again."
         }
@@ -66,7 +76,7 @@ enum PairFailure: Error, Equatable {
     /// Whether the same code can be tried again (it was never spent).
     var canTryAgain: Bool {
         switch self {
-        case .unreachable, .offline, .tooMany: return true
+        case .unreachable, .offline, .tooMany, .keychainLocked: return true
         default: return false
         }
     }
@@ -84,6 +94,9 @@ enum PairFailure: Error, Equatable {
 struct PairOutcome {
     let computer: Computer
     let secrets: ComputerSecrets
+    /// The computer made a push key this phone will not use: the phone owes
+    /// it a "no push" word, kept until the computer has it (§2.7, row 5).
+    var tellNoPush = false
     /// One line for the person when pairing went ahead without notifications.
     var pushNote: String? {
         if case .off(let words) = computer.push { return words }
@@ -97,20 +110,32 @@ struct PairOutcome {
 struct PairingFlow {
     let client: PairClient
     let deviceName: String
+    /// This phone's id (`PhoneUID`), sent in every pair request (§2.9).
+    let phoneUID: Data
     var makeID: () -> String = { UUID().uuidString }
     var now: () -> Date = Date.init
 
     static let spentLine = "This code was already used, or it expired. On your computer, open Settings, then Your phone, and scan the new code."
+    /// Row 1: a pasted or opened link has no push secret.
     static let noPushFromLink = "Notifications are off for this computer because it was paired from a link. Scan the code on your computer to turn them on."
-    static let noPushOlderComputer = "Notifications are off for this computer: its MindFlock doesn't send them to the app yet. Update it, then scan the code again."
+    /// A scanned code without the push part: the computer leaves it out
+    /// unless the person is at it, on its own https address (§2.6.1).
+    static let noPushNotInCode = "Notifications are off for this computer: its code didn't include them. Scan the code on the computer itself, on its https address, to get them."
+    /// Rows 2 and 4: the computer answered "no push".
+    static let noPushNotSetUp = "Notifications were not set up for this computer. Scan the code on the computer again to get them."
 
+    /// Rows 5 and 6, and an answer with no push field at all: the version message.
     static func otherVersionNote(_ shown: String) -> String {
         "Notifications are off for this computer: this iPhone and the computer use different versions of MindFlock's notification code (this one 3, the computer \(shown)). Update the older one, then scan the code again."
     }
 
     func run(_ link: PairLink) async throws -> PairOutcome {
-        let push = link.pushSecret.flatMap { PushPairing(pushSecret: $0) }
-        var body: [String: Any] = ["ticket": link.ticket, "mode": "app", "name": deviceName]
+        // The push secret goes once the answer is handled, in every row, and
+        // when the pairing fails with no answer (§2.6.1, §2.7).
+        defer { link.pushSecret?.erase() }
+        let push = link.pushSecret.flatMap { PushPairing(pushSecret: $0, phoneUID: phoneUID) }
+        var body: [String: Any] = ["ticket": link.ticket, "mode": "app", "name": deviceName,
+                                   "phone_uid": phoneUID.hex]
         if let push { body.merge(push.requestFields) { _, new in new } }
 
         let answer: PairClient.Answer
@@ -124,6 +149,8 @@ struct PairingFlow {
             throw PairFailure.unreachable(host: link.origin.host, tailnet: link.origin.isTailnet)
         }
 
+        // (0) The status, before any field (§2.7).
+        if Self.isPairRefused(answer) { throw PairFailure.pairRefused }
         switch answer.status {
         case 200: break
         case 410: throw PairFailure.spent(answer.error ?? Self.spentLine)
@@ -156,22 +183,30 @@ struct PairingFlow {
             throw await refuse(.badAnswer)
         }
 
-        // The push keys (CONTRACT.md §2.6, §2.7).
+        // The push keys (CONTRACT.md §2.6, §2.7): (1) did this phone send
+        // push fields? Without, every push field in the answer is ignored.
         var pushState: Computer.PushState
         var pushKeys: PushKeys?
+        var tellNoPush = false
         if let push {
             switch push.accept(json) {
-            case .success(let keys):
+            case .push(let keys):
                 pushKeys = keys
                 pushState = .ready
-            case .failure(.otherVersion(let shown)):
-                pushState = .off(shown == "2" && json["push_public_key"] == nil
-                    ? Self.noPushOlderComputer : Self.otherVersionNote(shown))
-            case .failure:
+            case .noPush(.otherVersion(let shown), let tell):
+                pushState = .off(Self.otherVersionNote(shown))
+                tellNoPush = tell
+            case .noPush(.notSetUp, let tell):
+                pushState = .off(Self.noPushNotSetUp)
+                tellNoPush = tell
+            case .refuse:
                 throw await refuse(.pushKeyMismatch)
             }
         } else {
-            pushState = .off(link.source == .scan ? Self.noPushOlderComputer : Self.noPushFromLink)
+            // A secret already erased: a second try of a code whose first try
+            // failed (the secret goes when a pairing fails, §2.6.1).
+            pushState = .off(link.pushSecret != nil ? Self.noPushNotSetUp
+                : link.source == .scan ? Self.noPushNotInCode : Self.noPushFromLink)
         }
 
         let computerName = ((json["computer"] as? [String: Any])?["name"] as? String)
@@ -199,7 +234,14 @@ struct PairingFlow {
             push: pushState,
             pairedAt: now()
         )
-        return PairOutcome(computer: computer, secrets: ComputerSecrets(credential: credential, push: pushKeys))
+        return PairOutcome(computer: computer, secrets: ComputerSecrets(credential: credential, push: pushKeys),
+                           tellNoPush: tellNoPush)
+    }
+
+    /// Row 7: exactly HTTP 403 with exactly `{"error": "pair_refused"}`.
+    static func isPairRefused(_ a: PairClient.Answer) -> Bool {
+        guard a.status == 403, let json = a.json, json.count == 1 else { return false }
+        return json["error"] as? String == "pair_refused"
     }
 
     /// The server's per-credential cookie name, or the same rule computed here
