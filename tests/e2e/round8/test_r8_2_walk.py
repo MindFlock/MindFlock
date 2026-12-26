@@ -1,0 +1,335 @@
+"""The timed walk of T-186, driven by script on the round-8 fleet.
+
+A person at 1280 px with sixteen sessions:
+
+1. carries three finished sessions from "Ready to review" to "PR open"
+   (each project has a bare ``origin`` in the scratch dir; ``gh`` is a
+   stand-in that opens the PR), the shortest way the app offers: the row's
+   status icon opens that session's card, then the card's one button;
+2. starts a burst of three new tasks: + New, three lines, Start 3 sessions.
+
+Every trusted click and key is counted in the page (typing into a text box is
+counted apart from keys), with the time each step took and every place the
+script had to look for something, wait or press again. The numbers are held
+to SPEC §6.9 ("Ready to review → committed, pushed, PR open: 2") and §8.7
+("Start three tasks at once: 3"); the record is written to
+``tests/e2e/_artifacts/round8/walk.json`` and read into
+``docs/qa/1.0-round-8.md``.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import time
+
+import pytest
+
+from tests.e2e.round8._fleet import WALK_BURST, WALK_SHIP, settle, wait_for
+from tests.e2e.round8.conftest import ARTIFACTS
+
+expect = pytest.importorskip("playwright.sync_api").expect
+
+#: Counts every trusted pointer press and key press in the page. Keys typed
+#: into a text box are "typed"; Shift, Ctrl, Alt and Meta alone are not
+#: counted; Shift+Enter in a text box is a "line" (it adds a line).
+COUNTER = r"""
+(() => {
+  const r = window.__r8 = { clicks: 0, keys: 0, typed: 0, lines: 0, log: [] };
+  const what = (el) => {
+    if (!el || !el.closest) return "";
+    const b = el.closest("button, [role=menuitem], [role=menuitemcheckbox], [role=tab], a, li.inst, textarea, input");
+    const t = b || el;
+    return (t.tagName + (t.id ? "#" + t.id : "") + " " + ((t.getAttribute && (t.getAttribute("aria-label") || "")) || (t.innerText || "")).replace(/\s+/g, " ").slice(0, 60)).trim();
+  };
+  addEventListener("pointerdown", (e) => {
+    if (!e.isTrusted) return;
+    r.clicks++; r.log.push(["click", what(e.target), Date.now()]);
+  }, true);
+  addEventListener("keydown", (e) => {
+    if (!e.isTrusted || ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    const t = e.target;
+    const field = t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable);
+    if (field && e.key === "Enter" && e.shiftKey) { r.lines++; return; }
+    if (field && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { r.typed++; return; }
+    r.keys++; r.log.push(["key", (e.shiftKey ? "Shift+" : "") + (e.altKey ? "Alt+" : "") + e.key, what(t), Date.now()]);
+  }, true);
+})();
+"""
+
+#: SPEC §6.9 and §8.7: the most a person should need.
+SPEC_SHIP_EACH = 2
+SPEC_BURST = 3
+
+#: Each ship's step, for the check after the walk.
+NEXT: list = []
+
+
+def _counts(page) -> dict:
+    return page.evaluate(
+        "() => ({clicks: __r8.clicks, keys: __r8.keys, typed: __r8.typed, lines: __r8.lines, log: __r8.log.slice()})"
+    )
+
+
+def _delta(a: dict, b: dict) -> dict:
+    return {k: b[k] - a[k] for k in ("clicks", "keys", "typed", "lines")}
+
+
+def _covered(page, loc) -> str:
+    """What sits on top of ``loc``'s centre, when it is not ``loc`` itself."""
+    return page.evaluate(
+        """(el) => { const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (!top || el.contains(top)) return "";
+        const c = top.closest("[class]"); return (c ? c.className : top.tagName) + ": " + (top.innerText || "").slice(0, 60); }""",
+        loc.element_handle(),
+    )
+
+
+def _toasts(page) -> list:
+    return page.evaluate(
+        "() => [...document.querySelectorAll('.ui-toasts > *')].map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()).filter(Boolean)"
+    )
+
+
+def _remote_has(fleet, repo: str, branch: str) -> bool:
+    out = subprocess.run(
+        [
+            "git",
+            "ls-remote",
+            str(fleet.repos_dir / (repo + ".git")),
+            "refs/heads/" + branch,
+        ],
+        capture_output=True,
+        text=True,
+    ).stdout
+    return bool(out.strip())
+
+
+def test_walk_three_finished_sessions_to_an_open_pr_and_a_burst_of_three(
+    fleet, _browser
+):
+    settle(fleet)
+    record = {
+        "ship": [],
+        "burst": {},
+        "notes": [],
+        "spec": {"ship_each": SPEC_SHIP_EACH, "burst": SPEC_BURST},
+    }
+    ctx = _browser.new_context(
+        viewport={"width": 1280, "height": 800}, color_scheme="dark"
+    )
+    ctx.add_init_script(
+        "localStorage.setItem('mf_welcome_tour','true');localStorage.setItem('mf_hints','false');"
+    )
+    ctx.add_init_script(COUNTER)
+    page = ctx.new_page()
+    try:
+        page.goto(fleet.base_url + "/")
+        expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)
+        expect(page.locator("li.inst").first).to_be_visible(timeout=15_000)
+        rows = {r["title"]: r for r in fleet.rows()}
+        cards = {
+            c["session"]["title"]: c
+            for c in fleet.decisions()["cards"]
+            if c.get("session")
+        }
+        for t in WALK_SHIP:
+            assert cards.get(t, {}).get("kind") == "review", (t, cards.get(t))
+        # ---------------------------------------------------------------- 1
+        t_walk = time.time()
+        for t in WALK_SHIP:
+            step = {
+                "session": t,
+                "branch": rows[t].get("branch")
+                or rows[t].get("Branch")
+                or "crustacean/" + t,
+            }
+            before = _counts(page)
+            t0 = time.time()
+            card = page.locator("#decisions-view article.dc-card[data-size=full]").first
+            shown = card.count() and t in (
+                card.locator(".dc-session").inner_text() or ""
+            )
+            if shown:
+                step["opened_by"] = "already on screen: the card after the last answer"
+            else:
+                icon = page.locator("li.inst[data-title='%s'] button.row-status" % t)
+                if not icon.is_visible():
+                    record["notes"].append(
+                        "%s: its row was below the fold; scrolled the sidebar to find it"
+                        % t
+                    )
+                    icon.scroll_into_view_if_needed()
+                icon.click()
+                step["opened_by"] = "the row's status icon"
+            expect(card.locator(".dc-session")).to_contain_text(t, timeout=10_000)
+            yes = card.locator("button.dc-yes")
+            expect(yes).to_contain_text("Looks great: commit, push, open PR")
+            on_top = _covered(page, yes)
+            if on_top:
+                record["notes"].append(
+                    "%s: the Yes button was covered by %s" % (t, on_top)
+                )
+            time.sleep(
+                0.6
+            )  # the card takes no answer for 500 ms after it shows (askGuard.ts)
+            yes.click()
+            step["seconds_to_answer"] = round(time.time() - t0, 2)
+            step["answered_at"] = time.time()
+            after = _counts(page)
+            step["counts"] = _delta(before, after)
+            step["log"] = after["log"][len(before["log"]) :]
+            # What the person sees next: the next card (same group, SPEC §6.3)
+            # and the toast.
+            time.sleep(0.8)
+            nxt = page.locator(
+                "#decisions-view article.dc-card[data-size=full] .dc-session"
+            )
+            step["next_card"] = nxt.first.inner_text() if nxt.count() else ""
+            bands = {
+                (c.get("session") or {}).get("title"): c.get("band")
+                for c in fleet.decisions()["cards"]
+            }
+            step["next_band"] = bands.get(step["next_card"].strip())
+            step["to_check_left"] = sorted(
+                x for x, band in bands.items() if x and band == "to_check" and x != t
+            )
+            NEXT.append(step)
+            step["toasts"] = _toasts(page)
+            record["ship"].append(step)
+        # ---------------------------------------------------------------- 2
+        # The burst, straight after: a person does not wait for the PRs.
+        before = _counts(page)
+        n0 = len(fleet.rows())
+        t0 = time.time()
+        page.locator("#new-btn").click()
+        box = page.locator("textarea#new-box")
+        expect(box).to_be_visible(timeout=10_000)
+        for i, line in enumerate(WALK_BURST):
+            if i:
+                box.press("Shift+Enter")
+            box.type(line)
+        start = page.locator("#new-describe-start")
+        expect(start).to_contain_text("Start %d sessions" % len(WALK_BURST))
+        project = page.locator("text=acme-web").first.is_visible()
+        start.click()
+        after = _counts(page)
+        burst = {
+            "counts": _delta(before, after),
+            "log": after["log"][len(before["log"]) :],
+            "project_chip_was_acme_web": project,
+        }
+        expect(box).to_have_count(0, timeout=15_000)
+        record["burst"] = burst
+        # ---------------------------------------------------------------- waits
+        # Every PR open (the stand-in gh has it, origin has the branch); what
+        # the toasts said meanwhile; whether a shipped session came back as a
+        # card while its PR was being opened.
+        seen, back = [], {}
+        shipped = {st["session"] for st in record["ship"]}
+        end = time.time() + 90
+        while time.time() < end and len(fleet.prs()) < len(WALK_SHIP):
+            for x in _toasts(page):
+                if x not in seen:
+                    seen.append(x)
+            for c in fleet.decisions()["cards"]:
+                t = (c.get("session") or {}).get("title")
+                if t in shipped and t not in back:
+                    back[t] = {
+                        "kind": c.get("kind"),
+                        "yes": (c.get("yes") or {}).get("label"),
+                        "at": round(time.time(), 1),
+                    }
+            time.sleep(0.4)
+        record["toasts_while_shipping"] = seen
+        record["came_back_as_a_card"] = back
+        for step in record["ship"]:
+            t, branch = step["session"], step["branch"]
+            proj = "acme-api" if t.startswith("csv") else "acme-web"
+            got = fleet.prs().get(branch)
+            step["pr"] = got[-1]["url"] if got else None
+            step["pushed"] = _remote_has(fleet, proj, branch)
+            row = page.locator("li.inst[data-title='%s']" % t)
+            step["row_says"] = (
+                (row.get_attribute("aria-label") or "") if row.count() else "(row gone)"
+            )
+        record["seconds_three_prs"] = round(time.time() - t_walk, 1)
+        page.screenshot(path=str(ARTIFACTS / "walk-after-ship.png"))
+        for step in record["ship"]:
+            at = [
+                c["t"]
+                for c in fleet.gh_calls()
+                if c["argv"][:2] == ["pr", "create"] and step["branch"] in c["argv"]
+            ]
+            step["seconds_to_pr"] = (
+                round(at[0] - step["answered_at"], 1) if at else None
+            )
+        # The burst's three: made, and each started or waiting for memory.
+        try:
+            wait_for(
+                lambda: len(fleet.rows()) >= n0 + len(WALK_BURST),
+                30,
+                0.5,
+                "three new sessions",
+            )
+        except AssertionError as err:
+            burst["error"] = str(err)
+        new = [r for r in fleet.rows() if r["title"] not in rows]
+        burst["sessions"] = sorted(r["title"] for r in new)
+        burst["seconds_to_all_made"] = round(time.time() - t0, 1)
+        time.sleep(2)
+        burst["status"] = {
+            r["title"]: (fleet.row(r["title"]) or {}).get("status") for r in new
+        }
+        burst["memory_gate"] = page.locator("text=new agents wait").count() > 0
+        page.screenshot(path=str(ARTIFACTS / "walk-after-burst.png"))
+    finally:
+        record["gh_calls"] = [
+            c["argv"][:3] for c in fleet.gh_calls() if c["argv"][:2] == ["pr", "create"]
+        ]
+        ARTIFACTS.mkdir(parents=True, exist_ok=True)
+        (ARTIFACTS / "walk.json").write_text(json.dumps(record, indent=1, default=str))
+        print(
+            "\nWALK "
+            + json.dumps(
+                {k: v for k, v in record.items() if k != "gh_calls"}, default=str
+            )
+        )
+        ctx.close()
+    # The numbers against the SPEC.
+    for step in record["ship"]:
+        assert step.get("pr"), ("no PR opened", step)
+        assert step["pushed"], ("the branch is not on origin", step)
+        acts = step["counts"]["clicks"] + step["counts"]["keys"]
+        assert acts <= SPEC_SHIP_EACH, (
+            "%s took %d actions, SPEC §6.9 says %d"
+            % (step["session"], acts, SPEC_SHIP_EACH),
+            step,
+        )
+    b = record["burst"]
+    assert len(b.get("sessions") or []) == len(WALK_BURST), b
+    acts = b["counts"]["clicks"] + b["counts"]["keys"]
+    assert acts + 1 <= SPEC_BURST, (
+        "the burst took %d actions plus typing; SPEC §8.7 says %d" % (acts, SPEC_BURST),
+        b,
+    )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="fault: after Yes on a card to check the next card is the oldest that waits "
+    "on you, not the next card to check (SPEC §6.3)",
+)
+def test_after_a_yes_the_next_card_is_the_next_of_the_same_group():
+    """SPEC §6.3: "After an answer the next card is the next one in the same
+    group, so a run of permissions is not interrupted by a review." Read from
+    the walk's three ships: each left other cards to check."""
+    steps = [st for st in NEXT if st.get("to_check_left")]
+    assert steps, "the walk recorded no ship"
+    wrong = [
+        (st["session"], st["next_card"], st["next_band"])
+        for st in steps
+        if st["next_band"] != "to_check"
+    ]
+    assert not wrong, wrong
