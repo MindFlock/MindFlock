@@ -1976,6 +1976,7 @@
         voiceOnPoll();
         askOnPoll();
         flockHome();
+        workSync();
         smartKeysSync();
       })
       .catch(function () { /* transient; next tick retries */ });
@@ -16179,6 +16180,21 @@
       flockPlaceholder(currentInst());
       flockNote("");
     }
+    workSync();
+  }
+  // The 1.0 session page (mobile-work.js, T-092): the session on screen and
+  // its Home row (its state), or null on Home, after every poll and screen
+  // change.
+  function workSync() {
+    var W = window.MindFlockWork;
+    if (!flock.v1 || !W) return;
+    var inst = flock.state.screen === "session" ? currentInst() : null;
+    var row = null;
+    if (inst) {
+      var r = flockRows().filter(function (x) { return x.inst.title === inst.title; })[0];
+      row = r ? v1RowOf(r) : null;
+    }
+    W.session(inst, row);
   }
 
   // A session screen's status (pushed, push failed, reconnecting…) floats
@@ -16360,7 +16376,8 @@
     if (!flock.on || flock.state.screen !== "session" || !inst) return;
     var dead = flockDeadNote(inst);
     // "Tap Restart to send": the button's own word, said as what to do.
-    var want = dead ? (window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send") : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
+    var want = dead ? (window.innerWidth < 376 ? "" : "Tap ") + (inst.held_offline ? "Start" : "Restart") + (window.innerWidth < 376 ? " first" : " to send")
+      : flock.v1 ? "Tell it something…" : window.innerWidth < 376 ? "Message" : "Message " + rowName(inst) + "…";
     if (composeEl.placeholder !== want) composeEl.placeholder = want;
     appEl.classList.toggle("fl-dead", !!dead);
     var tw = document.getElementById("term-wrap");
@@ -17962,7 +17979,11 @@
     var mic = document.getElementById("voice-btn");
     if (gear && mic && mic.parentNode) mic.parentNode.insertBefore(gear, mic.nextSibling);
     document.getElementById("back-btn").addEventListener("click", flockBack);
-    document.getElementById("home-new").addEventListener("click", openNewSheet);
+    // "+": on the 1.0 Home the box (mobile-work.js: several lines, @name,
+    // Save as an idea), whose Start opens this step-by-step sheet.
+    document.getElementById("home-new").addEventListener("click", function () {
+      if (flock.v1 && window.MindFlockWork) window.MindFlockWork.openNew(); else openNewSheet();
+    });
     // Turned sideways (or back): Home redraws in the other layout.
     var wasWide = flockWide();
     window.addEventListener("resize", function () {
@@ -18048,6 +18069,22 @@
             var hash = { scheduled: "incoming/scheduled", "your-list": "your-list" }[String(v)];
             flockLeaveTo("/#" + (hash || "needs-you"));
           },
+        });
+      }
+      // The session page's card and route line, "+", Home's notices
+      // (mobile-work.js, T-092).
+      if (window.MindFlockWork) {
+        window.MindFlockWork.mount({
+          name: function (t) { return nameOf(t); },
+          open: function (t) { if (instByTitle(t)) select(t); },
+          rows: function () { return instances; },
+          stepByStep: function (text) {
+            openNewSheet();
+            newTextEl.value = String(text || "");
+            describeIt();
+          },
+          toast: function (msg) { flockNote(msg); },
+          status: function (msg) { flockToast(msg); },
         });
       }
     }
