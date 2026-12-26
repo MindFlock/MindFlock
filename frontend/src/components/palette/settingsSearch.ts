@@ -93,6 +93,20 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["budget", "budgets", "cost", "spend", "money", "dollars", "usd", "usage resets", "resume", "plan window", "budgets, resume and sleep", "resume and sleep"],
   },
   {
+    key: "spending",
+    label: "Accounts & limits → Switch to the next model when one runs out",
+    sub: "Fable → Opus → Sonnet → Haiku, so the work doesn't stop",
+    terms: ["model downshift", "downshift", "model fallback", "next model", "out of usage", "model limit", "sonnet", "opus"],
+    anchor: "#accounts-model-downshift",
+  },
+  {
+    key: "accounts",
+    label: "Accounts & limits → When an account hits its limit",
+    sub: "Switch or wait, in order or spread evenly, and the account kept for you",
+    terms: ["usage limit", "hits its limit", "limit swap", "switch account", "rotation", "spread evenly", "in order", "kept account", "reserve", "account order"],
+    anchor: "#accounts-pools",
+  },
+  {
     key: "thiscomputer",
     label: "Health → This computer",
     sub: "Keep it awake, room for new work, MindFlock's helpers, idle agents' memory",
@@ -208,8 +222,8 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     anchor: "#agents-plan-mode",
   },
   {
-    key: "coding",
-    label: "Agents → Keep usage windows warm",
+    key: "spending",
+    label: "Accounts & limits → Keep usage windows warm",
     sub: "A tiny scheduled message, so a fresh usage window starts when you want it",
     terms: ["window refresh", "keep warm", "usage window", "keepalive", "anchor", "5-hour window"],
     anchor: "#wr-row",

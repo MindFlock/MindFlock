@@ -335,7 +335,11 @@ describe("Setup's API-key link lands on the API-key form", () => {
   it("Accounts takes the intent once and opens its add form on the API-key kind", () => {
     const s = code("components/settings/screens/Accounts.tsx");
     expect(s).toContain("useState(takeAccountsIntent)");
-    expect(s).toMatch(/useState\(!!intent\)/);
-    expect(s).toMatch(/kind: "api_key", provider: intent\.provider/);
+    expect(s).toContain("intentProvider={intent?.provider}");
+    // The API keys card opens its form for that agent, a maker's key first.
+    const k = code("components/settings/screens/accounts/ApiKeysCard.tsx");
+    expect(k).toMatch(/useState\(!!intentProvider\)/);
+    expect(k).toMatch(/useState\(intentProvider \|\| "claude"\)/);
+    expect(k).toMatch(/useState<string>\("api_key"\)/);
   });
 });

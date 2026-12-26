@@ -267,7 +267,7 @@ export const SECTIONS = [
     label: "Accounts & limits",
     icon: "account",
     lede: "Your accounts, what happens at a limit, and spending.",
-    parts: [{ screen: "accounts" }, { screen: "spending", title: "Spending", bare: true }],
+    parts: [{ screen: "accounts", bare: true }, { screen: "spending", title: "Spending", bare: true }],
   },
   { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration", bare: true }] },
   { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", door: "incoming" },
