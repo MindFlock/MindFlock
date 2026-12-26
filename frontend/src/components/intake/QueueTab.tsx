@@ -226,7 +226,7 @@ function SectionBlock({
         <div className="pr-open-note ik-queue-error">
           {s.error}
           <button type="button" className="linklike" onClick={retry} disabled={retrying}>
-            {retrying ? "Retrying…" : "Retry"}
+            {retrying ? "Trying again…" : "Try again"}
           </button>
         </div>
       ) : s.note ? (

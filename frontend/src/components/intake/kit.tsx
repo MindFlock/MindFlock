@@ -936,7 +936,7 @@ export function StalledRefresh({ onRetry, busy }: { onRetry(): void; busy: boole
     <div className="ik-stalled-refresh">
       Couldn't refresh ·{" "}
       <button type="button" className="linklike" onClick={onRetry} disabled={busy}>
-        {busy ? "Retrying…" : "Retry"}
+        {busy ? "Trying again…" : "Try again"}
       </button>
     </div>
   );

@@ -306,7 +306,7 @@ export function SetupChecklist() {
               void refreshSetup();
             }}
           >
-            Retry
+            Try again
           </button>
         </p>
       ) : (
@@ -374,7 +374,7 @@ export function SetupChecklist() {
         {/* ② Sign in to your agent */}
         <Step step={agent} next={next}>
           {!status && error ? (
-            <p className="muted setup-hint setup-agent-unknown">Couldn't check your agent — Retry above.</p>
+            <p className="muted setup-hint setup-agent-unknown">Couldn't check your agent — Try again above.</p>
           ) : !status ? (
             <p className="muted setup-hint">Checking…</p>
           ) : !defaultInstalled ? (

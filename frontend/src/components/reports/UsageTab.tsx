@@ -142,7 +142,7 @@ export function UsageTab() {
       {!data && q.isLoading ? (
         <Loading line="Loading usage history…" />
       ) : !data ? (
-        <Empty title="Couldn't load usage" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Retry", onClick: () => void q.refetch() }} />
+        <Empty title="Couldn't load usage" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Try again", onClick: () => void q.refetch() }} />
       ) : (
         <OptimizerBody data={data} rangeLabel={rangeLabel} only={chosen?.agent || ""} />
       )}

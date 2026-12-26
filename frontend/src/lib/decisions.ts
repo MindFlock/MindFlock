@@ -1723,7 +1723,7 @@ export const KIND_WORDS: Readonly<Record<DecisionKind, string>> = {
   question: "A question in words",
   ship: "A ship you asked to see first",
   team: "A team run's call",
-  route_step: "A route stop waiting for you",
+  route_step: "A route stop that asks you",
   route_paused: "A route paused before a stop",
   halted: "A route stopped on a failure",
   plan: "A plan waiting for Go",

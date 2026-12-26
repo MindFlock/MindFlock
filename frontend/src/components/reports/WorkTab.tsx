@@ -153,7 +153,7 @@ export function WorkTab() {
       {!data && q.isLoading ? (
         <Loading line="Loading the workflow timeline…" />
       ) : !data ? (
-        <Empty title="Couldn't load workflow" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Retry", onClick: () => void q.refetch() }} />
+        <Empty title="Couldn't load workflow" line={(q.error as Error)?.message || "Couldn't reach MindFlock. Is it still running?"} action={{ label: "Try again", onClick: () => void q.refetch() }} />
       ) : (
         <WorkBody data={data} rangeLabel={rangeLabel} view={view} setView={(v) => (setViewState(v), saveLs(VIEW_KEY, v))} hidden={hidden || new Set()} onHide={toggleHidden} onCount={toggleCounted} qs={qs} />
       )}

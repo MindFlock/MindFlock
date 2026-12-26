@@ -82,7 +82,7 @@ export function Ide(_: ScreenProps) {
         <p className="set-hint" id="ide-load-state" role="alert">
           Couldn't load IDE settings.{" "}
           <button type="button" className="linklike" onClick={() => void load()}>
-            Retry
+            Try again
           </button>
         </p>
       )}

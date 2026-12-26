@@ -114,9 +114,9 @@ export function doWaitAction(key: WaitAction["key"], w: OutboxWaiting, runId: st
       useUi.getState().openDecisions({ tab: "todo" });
       return Promise.resolve(true);
     case "retry":
-      return act("Retry", taskPath(runId, taskId, "retry"), { fresh: false }, "Retrying " + w.title);
+      return act("Run it again", taskPath(runId, taskId, "retry"), { fresh: false }, "Running " + w.title + " again");
     case "retry_fresh":
-      return act("Retry fresh", taskPath(runId, taskId, "retry"), { fresh: true }, "Retrying " + w.title + " on a fresh branch");
+      return act("Start over", taskPath(runId, taskId, "retry"), { fresh: true }, "Starting " + w.title + " over on a new branch");
     case "skip":
       return act("Skip", taskPath(runId, taskId, "skip"), {}, "Skipped " + w.title);
     case "approve":

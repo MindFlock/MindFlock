@@ -188,7 +188,7 @@ export function AgentCardError({
             onRetry();
           }}
         >
-          Retry
+          Try again
         </button>
       </span>
       {provider ? (

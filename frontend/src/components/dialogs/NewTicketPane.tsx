@@ -313,7 +313,7 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
             className="linklike"
             onClick={() => setSourcesTry((n) => n + 1)}
           >
-            Retry
+            Try again
           </button>
         </p>
       ) : (
@@ -371,7 +371,7 @@ export function NewTicketPane({ onClose, brief: firstBrief = "" }: { onClose?: (
               ? "Still writing…"
               : "Filing…"
             : draft
-              ? "Retry"
+              ? "Try again"
               : "Create ticket"}
         </button>
       </div>

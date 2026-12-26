@@ -557,7 +557,7 @@ export function ThreadTab({ title, active }: { title: string; active: boolean })
             <p className="thread-empty" role="alert">
               Couldn't load the thread: {loadErr}{" "}
               <button type="button" className="th-retry" onClick={() => void reload()}>
-                Retry
+                Try again
               </button>
             </p>
           ) : (
@@ -573,7 +573,7 @@ export function ThreadTab({ title, active }: { title: string; active: boolean })
             <p className="th-stale" role="status" title={loadErr}>
               thread may be out of date ·{" "}
               <button type="button" className="th-retry" onClick={() => void reload()}>
-                Retry
+                Try again
               </button>
             </p>
           )}

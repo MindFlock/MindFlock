@@ -267,14 +267,14 @@ function ExtBody({ desc, headDrag }: { desc: SpecialPaneDesc; headDrag: HeadDrag
             // closes this pane and opens your list in Decisions.
             <button
               className="act todo-pane-unpin"
-              title="Open your list in Decisions again (and stop opening it here)"
+              title="Open your list in Needs you again (and stop opening it here)"
               onClick={(e) => {
                 e.stopPropagation();
                 closeExtPaneByKey(extKey);
                 openTodoAsDialog();
               }}
             >
-              Open in Decisions
+              Open in Needs you
             </button>
           )}
           {backCommand && (

@@ -112,7 +112,7 @@ export function SharedLinkCard({ active, revision = 0 }: { active: boolean; revi
     <p className="set-hint" id="shared-link-load-state" role="alert">
       Couldn't load the shared link.{" "}
       <button type="button" className="linklike" onClick={() => void load()}>
-        Retry
+        Try again
       </button>
     </p>
   );
@@ -334,21 +334,21 @@ function StepFix({ step, shared, qrSvg }: { step: SharedLinkStep; shared: Shared
         <>
           <p className="set-hint">
             In the admin console's Machines page, open{" "}
-            <strong>{m?.dns || m?.hostname || "this device"}</strong>
+            <strong>{m?.dns || m?.hostname || "this computer"}</strong>
             {m?.ip ? (
               <>
                 {" "}
                 (<code>{m.ip}</code>)
               </>
             ) : null}{" "}
-            → the device's menu → Edit ACL tags → add <code>{tag}</code>. Then its menu → <strong>Disable key expiry</strong>:
-            tagging a device after it signed in keeps its key expiry, and when the key expires the
-            device silently drops off the link.
+            → its menu → Edit ACL tags → add <code>{tag}</code>. Then its menu → <strong>Disable key expiry</strong>:
+            tagging a computer after it signed in keeps its key expiry, and when the key expires the
+            computer silently drops off the link.
           </p>
           {m?.duplicate_of && (
             <p className="set-hint sl-note">
-              Tailscale named this device <code>{m.dns.split(".")[0]}</code> because another
-              device is already <code>{m.duplicate_of}</code> — match it by its IP.
+              Tailscale named this computer <code>{m.dns.split(".")[0]}</code> because another
+              computer is already <code>{m.duplicate_of}</code> — match it by its IP.
             </p>
           )}
           <AdminLink href={admin?.machines}>Open Machines</AdminLink>
@@ -386,8 +386,8 @@ function StepFix({ step, shared, qrSvg }: { step: SharedLinkStep; shared: Shared
       return (
         <>
           <p className="set-hint">
-            Approve this device under Services → <code>{svc}</code>, or rely on the policy above.
-            Re-check re-advertises this device, which is what the auto-approver reacts to.
+            Approve this computer under Services → <code>{svc}</code>, or rely on the policy above.
+            Re-check re-advertises this computer, which is what the auto-approver reacts to.
           </p>
           <AdminLink href={admin?.services}>Open Services</AdminLink>
         </>
