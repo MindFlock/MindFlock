@@ -14,7 +14,7 @@
  * crash — the same rule codemapApi.ts follows. */
 
 import { instApi } from "../api/client";
-import type { Dialog, DialogOption } from "../api/types";
+import type { Dialog, DialogOption, DialogPlan, DialogPlanChoice } from "../api/types";
 import { useUi } from "../state/store";
 import { instances, selectSession } from "./sessionActions";
 import { leadsTeamRun } from "./thread";
@@ -81,7 +81,42 @@ export function normDialog(v: unknown): Dialog {
   if (heading) d.heading = heading;
   const source = str(o.source).trim();
   if (source) d.source = source;
+  // A plan waiting for a go (core/plan_card.py): the plan and each answer's
+  // reading, for the plan card. Only for a prompt whose answers it names.
+  const plan = d.parsed && d.kind !== "select" ? normPlan(o.plan, d.options) : null;
+  if (plan) d.plan = plan;
   return d;
+}
+
+const PLAN_ROLES: ReadonlySet<string> = new Set(["manual", "start", "auto", "bypass", "keep", "tell", "typed"]);
+
+/** The server's plan on a dialog, checked: null unless every answer it reads
+ * is one of the prompt's own options. */
+function normPlan(v: unknown, options: DialogOption[]): DialogPlan | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = obj(v);
+  if (!Array.isArray(o.choices)) return null;
+  const keys = new Set(options.map((x) => x.key));
+  const choices: DialogPlanChoice[] = [];
+  for (const raw of o.choices) {
+    const c = obj(raw);
+    const key = str(c.key);
+    const role = str(c.role);
+    if (!keys.has(key) || !PLAN_ROLES.has(role)) return null;
+    choices.push({ key, label: str(c.label), role: role as DialogPlanChoice["role"], fresh: c.fresh === true });
+  }
+  if (!choices.length) return null;
+  const text = str(o.text);
+  const plan: DialogPlan = {
+    text,
+    title: str(o.title),
+    source: o.source === "agent" || o.source === "screen" ? o.source : null,
+    found: o.found === true && !!text.trim(),
+    cut: o.cut === true,
+    choices,
+  };
+  if (typeof o.note === "string") plan.note = o.note;
+  return plan;
 }
 
 /** The dialog `title`'s agent is waiting on, or null when it isn't on one.

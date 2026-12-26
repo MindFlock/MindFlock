@@ -98,6 +98,62 @@ var MindFlockStack = (function () {
     var lt = norm(t), hl = norm(card.headline);
     return lt && hl.indexOf(lt) >= 0 ? "" : t;
   }
+  // ---- the plan on a plan card (core/plan_card.py; the desktop's twin is
+  // frontend/src/lib/planPrompt.ts) ---------------------------------------------
+  // Headings, bullet and numbered items (with their depth), code fences and
+  // paragraphs; anything else is text. Pure.
+  function planBlocks(md) {
+    var lines = str(md).replace(/\r\n?/g, "\n").split("\n"), out = [], para = [];
+    function flush() { if (para.length) out.push({ kind: "p", text: para.join(" ") }); para = []; }
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var fence = /^\s*(`{3,}|~{3,})\s*([\w+-]*)/.exec(line);
+      if (fence) {
+        flush();
+        var body = [], close = new RegExp("^\\s*" + fence[1].charAt(0) + "{3,}\\s*$");
+        for (i++; i < lines.length && !close.test(lines[i]); i++) body.push(lines[i]);
+        out.push({ kind: "code", text: body.join("\n") });
+        continue;
+      }
+      var h = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+      if (h) { flush(); out.push({ kind: "h", level: h[1].length, text: h[2] }); continue; }
+      var li = /^(\s*)([-*+\u2022]|\d+[.)])\s+(.*)$/.exec(line);
+      if (li) {
+        flush();
+        var ordered = /\d/.test(li[2]);
+        out.push({ kind: "li", mark: ordered ? li[2] : "\u2022", depth: Math.min(4, Math.floor(li[1].replace(/\t/g, "  ").length / 2)), text: li[3] });
+        continue;
+      }
+      if (!line.trim()) { flush(); if (out.length && out[out.length - 1].kind !== "gap") out.push({ kind: "gap" }); continue; }
+      var last = out[out.length - 1];
+      if (!para.length && last && last.kind === "li" && /^\s+\S/.test(line)) { last.text += " " + line.trim(); continue; }
+      para.push(line.trim());
+    }
+    flush();
+    while (out.length && out[out.length - 1].kind === "gap") out.pop();
+    return out;
+  }
+  // `code` and **bold** inside one line, as [{kind: "code"|"b"|"t", text}].
+  function planSpans(text) {
+    var out = [], re = /`([^`]+)`|\*\*([^*]+)\*\*/g, at = 0, m;
+    text = str(text);
+    while ((m = re.exec(text))) {
+      if (m.index > at) out.push({ kind: "t", text: text.slice(at, m.index) });
+      out.push(m[1] !== undefined ? { kind: "code", text: m[1] } : { kind: "b", text: m[2] });
+      at = m.index + m[0].length;
+    }
+    if (at < text.length) out.push({ kind: "t", text: text.slice(at) });
+    return out;
+  }
+  var PLAN_MISSING = "MindFlock could not read the plan. Open the session to read it before you answer.";
+  var PLAN_FOLD_LINES = 12;
+  // What the card says about where the plan came from ("" = nothing).
+  function planNote(plan) {
+    if (!plan || !plan.found) return PLAN_MISSING;
+    if (plan.note) return str(plan.note);
+    return "";
+  }
+
   // The card a link names: #card=<card id>. An answer id (`<card id>.<8 hex>`,
   // what a push note carries) names its card. "" = no card in it.
   function linkCard(hash) {
@@ -568,6 +624,8 @@ var MindFlockStack = (function () {
     }
     card.appendChild(head);
     card.appendChild(el("h2", "v1s-hl", str(c.headline)));
+    // A plan waiting for a go: the plan itself, on the card.
+    if (c.kind === "plan" && c.plan) card.appendChild(planEl(c.plan, c.session && c.session.title ? function () { openSession(c); } : null));
     var lookText = lookAtText(c);
     var url = c.look_at ? safeUrl(c.look_at.open_url) : "";
     if (lookText || url) {
@@ -770,6 +828,65 @@ var MindFlockStack = (function () {
   function openSession(c) {
     var t = c && c.session ? str(c.session.title) : "";
     if (t) leave(function () { hook("open")(t); });
+  }
+
+  // The plan, as elements (text only, never markup): a box that scrolls
+  // inside the card, "Show all N lines", and one line on where it came from;
+  // a plan it could not read says so, with Open the session. `onOpen`
+  // opens the session (null: no button).
+  function planEl(plan, onOpen, cls) {
+    var box = el("section", (cls || "v1s-plan"));
+    box.setAttribute("aria-label", "The plan");
+    var note = planNote(plan);
+    if (!plan || !plan.found) {
+      box.className += " v1s-plan-missing";
+      box.appendChild(el("p", "", note));
+      if (onOpen) {
+        var ob = el("button", "v1s-plan-open", "Open the session");
+        ob.type = "button";
+        ob.addEventListener("click", onOpen);
+        box.appendChild(ob);
+      }
+      return box;
+    }
+    var body = el("div", "v1s-plan-body");
+    planBlocks(plan.text).forEach(function (b) {
+      var row;
+      if (b.kind === "gap") { body.appendChild(el("div", "v1s-plan-gap")); return; }
+      if (b.kind === "code") { row = el("pre", "v1s-plan-code"); row.appendChild(el("code", "", b.text)); body.appendChild(row); return; }
+      row = el("div", b.kind === "h" ? "v1s-plan-h v1s-plan-h" + Math.min(3, b.level) : b.kind === "li" ? "v1s-plan-li" : "v1s-plan-p");
+      if (b.kind === "h") { row.setAttribute("role", "heading"); row.setAttribute("aria-level", String(Math.min(6, b.level + 2))); }
+      var text = row;
+      if (b.kind === "li") {
+        row.style.paddingLeft = (b.depth * 14) + "px";
+        row.appendChild(el("span", "v1s-plan-mark", b.mark));
+        text = el("span", "");
+        row.appendChild(text);
+      }
+      planSpans(b.text).forEach(function (sp) { text.appendChild(el(sp.kind === "code" ? "code" : sp.kind === "b" ? "b" : "span", "", sp.text)); });
+      body.appendChild(row);
+    });
+    box.appendChild(body);
+    var lines = str(plan.text).split("\n").length;
+    var long = lines > PLAN_FOLD_LINES;
+    if (long || note) {
+      var foot = el("div", "v1s-plan-foot");
+      if (note) foot.appendChild(el("span", "v1s-plan-note", note));
+      if (long) {
+        var all = el("button", "v1s-plan-all", "Show all " + lines + " lines");
+        all.type = "button";
+        all.setAttribute("aria-expanded", "false");
+        all.addEventListener("click", function () {
+          var on = box.getAttribute("data-all") !== "true";
+          box.setAttribute("data-all", on ? "true" : "false");
+          all.setAttribute("aria-expanded", on ? "true" : "false");
+          all.textContent = on ? "Show less" : "Show all " + lines + " lines";
+        });
+        foot.appendChild(all);
+      }
+      box.appendChild(foot);
+    }
+    return box;
   }
 
   // ---- answering --------------------------------------------------------------
@@ -1108,6 +1225,7 @@ var MindFlockStack = (function () {
     face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
     alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, linkCard: linkCard,
+    planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
   };
 })();

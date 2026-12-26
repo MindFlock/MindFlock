@@ -311,7 +311,7 @@ def test_the_phone_sheet_is_the_one_card_shape():
     render = _fn(js, "askRender")
     assert "var pair = askYesNoPair(d);" in render
     assert (
-        '[[pair.no, "no", "\\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]]'
+        '[[pair.no, "no", w.quits ? w.no : "\\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]]'
         in render
     )
     assert 'sum.textContent = "More answers";' in render

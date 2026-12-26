@@ -59,6 +59,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote
 
 from backend.web.core import carry as _carry
+from backend.web.core import prompt_truth as _truth
 
 __all__ = [
     "BANDS",
@@ -673,6 +674,21 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
             extras=[open_x],
             choice={"options": choice_opts, "more": len(rows) > 5 or not rows},
         )
+    if dialog and dialog.get("parsed") and isinstance(dialog.get("plan"), dict):
+        # A plan waiting for a go: the plan on the card, and buttons that
+        # name the choice they press (core.plan_card).
+        from backend.web.core import plan_card as _plan_card
+
+        return _plan_card.card(
+            ctx,
+            key=key,
+            title=title,
+            since=since,
+            dialog=dialog,
+            press=press,
+            acts=acts,
+            details=details,
+        )
     want = dialog_want(dialog or {"question": question})
     command = str((dialog or {}).get("command") or "")
     headline = want + (": " + _one_line(command, 160) if command else "")
@@ -684,8 +700,11 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
     always = next((o for o in options if o.get("kind") == "always"), None)
     extras = []
     if always:
+        # "Allow for this session" when the grant lasts only the session
+        # (core.prompt_truth: the words say what the option does).
         acts["allow_always"] = [press(always)]
-        extras.append({"label": "Allow always", "op": "allow_always"})
+        a_label, a_effect = _truth.always_words(always)
+        extras.append({"label": a_label, "op": "allow_always", "effect": a_effect})
     extras.append(open_x)
     look = {"text": command} if command else ({"text": question} if question else None)
     if not (dialog and dialog.get("parsed") and yes_opt and no_opt):
@@ -708,6 +727,16 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     acts["yes"] = [press(yes_opt)]
     acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
+    yes = _yes(yes_w, "Runs this one command" if command else "Allows this one action")
+    no = _no(no_w, "Answers No and tells it why", note=True)
+    if _truth.is_trust(dialog, yes_opt):
+        # A folder-trust gate: its Yes lasts, its No may quit the agent.
+        y_label, y_effect, n_label, n_effect, n_note = _truth.trust_words(
+            yes_opt, no_opt
+        )
+        yes, no = _yes(y_label, y_effect), _no(n_label, n_effect, note=n_note)
+        if not n_note:
+            acts["no"] = [press(no_opt)]
     return _card(
         ctx,
         "permission",
@@ -716,10 +745,8 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         since,
         headline,
         "blocked",
-        yes=_yes(
-            yes_w, "Runs this one command" if command else "Allows this one action"
-        ),
-        no=_no(no_w, "Answers No and tells it why", note=True),
+        yes=yes,
+        no=no,
         acts=acts,
         look_at=look,
         folds=[details],

@@ -848,6 +848,11 @@ def _ask_line(inst: dict) -> str:
     a = _d(inst.get("asking"))
     d = _d(a.get("dialog"))
     if _is_permission(inst):
+        plan = d.get("plan")
+        if isinstance(plan, dict):
+            # A plan waiting for a go (core.plan_card): what it wants.
+            title = _one_line(plan.get("title"))
+            return "Wants to start on its plan" + (": " + title if title else "")
         cmd = _one_line(d.get("command"))
         if cmd:
             return "Allow %s?" % cmd

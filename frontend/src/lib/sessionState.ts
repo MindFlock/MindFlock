@@ -431,6 +431,13 @@ function askedInWords(inst: Partial<Instance>): boolean {
   return !!a && typeof a === "object" && a.kind === "question";
 }
 
+/** The dialog it asks on is a plan waiting for a go (the server's
+ * core/plan_card.py put the plan on the row's `asking.dialog`). */
+function planAsked(inst: Partial<Instance>): boolean {
+  const d = inst.asking?.dialog;
+  return !!d && typeof d === "object" && !!(d as { plan?: unknown }).plan;
+}
+
 function needsYou(reason: SessionReason, hint?: string): SessionState {
   return { state: "needs_you", reason, label: REASON_LABEL[reason], tone: "attention", inBell: true, restartable: false, hint };
 }
@@ -823,7 +830,9 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
     return {
       ...needsYou(
         "question",
-        word === "permission"
+        word === "permission" && planAsked(inst)
+          ? "The agent wants to start on its plan — answer it in its pane or from To-do"
+          : word === "permission"
           ? "The agent asks permission — answer it in its pane or from To-do"
           : "The agent asked you a question — answer it in its pane or from To-do"
       ),

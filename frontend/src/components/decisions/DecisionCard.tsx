@@ -55,6 +55,8 @@ import { yesMenu } from "./kinds/extra";
 import { ShipMessage } from "./kinds/ShipMessage";
 import { FarChip } from "./FarChip";
 import { ReviewBlock } from "./ReviewBlock";
+import { PlanBlock } from "./PlanCard";
+import { planFirstLine } from "../../lib/planPrompt";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
 import "./DecisionCard.css";
@@ -483,6 +485,8 @@ function FullCard(p: DecisionCardProps) {
         )
       )}
 
+      {card.kind === "plan_prompt" && <PlanBlock plan={card.prep.agentPlan} onOpen={presence !== "gone" ? p.onOpen : undefined} />}
+
       {face.lookAt && (
         <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
           <Icon name="k-review" size={16} className="dc-eye" />
@@ -586,7 +590,11 @@ function CompactCard(p: DecisionCardProps) {
   useEffect(() => setSaid(""), [card.key]);
   const presence = card.presence || "up";
   const who = whoWords(card);
-  const look = face.lookAt ? "Look at: " + face.lookAt.text : card.reason && card.reason !== face.headline ? card.reason : "";
+  // A plan: its first line, and the plan itself one click away.
+  const [planOpen, setPlanOpen] = useState(false);
+  useEffect(() => setPlanOpen(false), [card.key]);
+  const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
+  const look = face.lookAt ? "Look at: " + face.lookAt.text : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
   // Everything that is not the two answers: the quiet buttons first (a
   // failed stop's Run it again, Skip this stop), then the extras.
   const more = face.quiet.concat(face.extras);
@@ -626,10 +634,15 @@ function CompactCard(p: DecisionCardProps) {
         <span className="dcc-more">
           <MoreButton items={more} onPress={f.press} who={who} />
         </span>
-        {look && (
+        {look && !(card.kind === "plan_prompt") && (
           <span className="dcc-look" title={look}>
             {look}
           </span>
+        )}
+        {card.kind === "plan_prompt" && (
+          <button type="button" className="dcc-look dcc-plan-toggle linklike" aria-expanded={planOpen} title={look || "Read the plan"} onClick={() => setPlanOpen((v) => !v)}>
+            <Icon name={planOpen ? "chev-d" : "chev-r"} size={12} /> {planOpen ? "Hide the plan" : look ? "Read the plan · " + planLine : "Read the plan"}
+          </button>
         )}
         {yes && !face.rows.length && (
           <span className="dcc-eff" aria-hidden="true">
@@ -677,6 +690,11 @@ function CompactCard(p: DecisionCardProps) {
               </>
             )}
           </span>
+        )}
+        {planOpen && card.kind === "plan_prompt" && (
+          <div className="dcc-plan">
+            <PlanBlock plan={card.prep.agentPlan} size="corner" onOpen={presence !== "gone" ? p.onOpen : undefined} />
+          </div>
         )}
         {(said || p.returned) && (
           <span className="dcc-said" role={p.returned ? "alert" : "status"}>

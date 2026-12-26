@@ -1,0 +1,27 @@
+● I read app/ and the tests; here is the plan.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ready to code?
+
+ Here is Claude's plan:
+ ╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+ │ # Per-key rate limiter                                                                       │
+ │                                                                                              │
+ │ ## Steps                                                                                     │
+ │ 1. Add a token bucket per API key in `app/ratelimit.py`.                                     │
+ │ 2. Answer 429 with a Retry-After header.                                                     │
+ │ - Test the bucket and the header.                                                            │
+ │                                                                                              │
+ │ ```python                                                                                    │
+ │ bucket = TokenBucket(rate=10, burst=20)                                                      │
+ │ ```                                                                                          │
+ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+
+ Would you like to proceed?
+
+ ❯ 1. Yes, clear context and auto-accept edits (shift+tab)
+   2. Yes, auto-accept edits
+   3. Yes, manually approve edits
+   4. No, keep planning
+
+ ctrl-g to edit in Vim

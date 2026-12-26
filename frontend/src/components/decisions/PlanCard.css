@@ -1,0 +1,119 @@
+/* The plan on a plan card (PlanCard.tsx). A box like the card's Look at
+   line, the plan in reading size; long plans scroll inside it. */
+.plan-block {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  font-size: var(--fs-md, 13px);
+  line-height: 1.5;
+  min-width: 0;
+}
+.plan-body {
+  padding: 10px 14px;
+  max-height: 21em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.plan-block[data-size="corner"] {
+  font-size: var(--fs-sm, 12px);
+}
+.plan-block[data-size="corner"] .plan-body {
+  max-height: 9em;
+  padding: 6px 10px;
+}
+.plan-block[data-all="true"] .plan-body {
+  max-height: none;
+}
+.plan-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.plan-h {
+  font-weight: 600;
+  margin: 6px 0 2px;
+}
+.plan-h:first-child {
+  margin-top: 0;
+}
+.plan-h1 {
+  font-size: 1.15em;
+}
+.plan-h2 {
+  font-size: 1.05em;
+}
+.plan-h3 {
+  color: var(--muted);
+}
+.plan-p {
+  margin: 0 0 4px;
+}
+.plan-li {
+  display: grid;
+  /* A marker as wide as it needs ("10."), never over the words. */
+  grid-template-columns: minmax(1.4em, max-content) minmax(0, 1fr);
+  column-gap: 0.3em;
+}
+.plan-mark {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.plan-gap {
+  height: 6px;
+}
+.plan-body code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.plan-code {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.plan-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 14px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm, 12px);
+  color: var(--muted);
+}
+.plan-sp {
+  flex: 1;
+}
+.plan-missing {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.plan-missing > span {
+  flex: 1;
+}
+.plan-icon {
+  color: var(--tone-attention, var(--muted));
+  flex: none;
+}
+
+/* The compact card: the plan opens under its two lines. */
+.dcc-plan {
+  grid-column: 2 / -1;
+  margin-top: 6px;
+}
+.dcc-plan-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}

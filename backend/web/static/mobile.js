@@ -12234,6 +12234,11 @@
   function voiceParseAnswer(text, options) {
     var t = voiceNorm(text);
     var opts = options || [];
+    // A plan waiting for a go (core/plan_card.py): voice never picks a
+    // standing way to start (edit without asking, never ask); its yes is the
+    // careful one, and an "always" is that yes.
+    var planned = /\bplan(?:s|ning|ned)?\b|\bauto-?accept(?:ing)? edits\b|\bmanually approve edits\b/i;
+    if (opts.some(function (o) { return planned.test(o.label || ""); })) opts = opts.filter(function (o) { return o.kind !== "always"; });
     function byKind(k) { for (var i = 0; i < opts.length; i++) if (opts[i].kind === k) return opts[i]; return null; }
     var permission = opts.some(function (o) { return o.kind === "yes" || o.kind === "no" || o.kind === "always"; });
     if (permission) {
@@ -12251,6 +12256,12 @@
   }
   function voiceDialogChoices(d) {
     var opts = d.options || [];
+    if (d.plan) {
+      // A plan: what yes and no do, said once (voice_router.plan_choices).
+      var yes = opts.some(function (o) { return o.kind === "yes"; }), no = opts.some(function (o) { return o.kind === "no"; });
+      return yes && no ? "Say yes to start, asking before each edit, or no to keep planning."
+        : no ? "Say no to keep planning, or answer it on the screen." : "Answer it on the screen.";
+    }
     var kinds = {};
     opts.forEach(function (o) { kinds[o.kind] = true; });
     if (kinds.yes || kinds.no) return kinds.always ? "Say yes, no, or always." : "Say yes or no.";
@@ -12262,6 +12273,8 @@
     return names.join(". ") + ". Say " + list + ".";
   }
   function voiceDialogSpeech(d) {
+    // A plan waiting for a go: what it wants, never "permission".
+    if (d.plan) return "Wants to start on its plan" + (d.plan.title ? ": " + stripMarkdown(d.plan.title) : "") + ". " + voiceDialogChoices(d);
     var parts = [stripMarkdown(d.question || "a permission prompt")];
     if (d.command) parts.push("It wants to run: " + String(d.command).slice(0, 200) + ".");
     parts.push(voiceDialogChoices(d));
@@ -13992,6 +14005,8 @@
   // else what it is.
   function askLineText(e) {
     var d = ask.entry && ask.entry.key === e.key && ask.dialog ? ask.dialog : null;
+    // A plan waiting for a go: what it wants, as its card says it.
+    if (d && d.plan) return "Wants to start on this plan" + (d.plan.title ? ": " + String(d.plan.title) : "");
     var q = String((d && d.question) || e.text || "").trim();
     if (q) return q;
     return e.kind === "dialog" ? "It's waiting on a prompt." : "It asked you something.";
@@ -14221,9 +14236,28 @@
     friendly: ["Sure, just this once", "No thanks\u2026"],
     casual: ["Sure, once", "Nah\u2026"]
   };
-  // A prompt with a plain Yes and a plain No: those two, and the rest.
+  // A prompt with a plain Yes and a plain No: those two, and the rest. A
+  // plan (core/plan_card.py's reading, on d.plan): Yes is its careful start
+  // (ask before each edit, else a plain start, never a standing one) and No
+  // is Keep planning; a plan with no careful start keeps its own rows.
   function askYesNoPair(d) {
     var opts = (d && d.options) || [], yes = null, no = null;
+    var plan = d && d.plan && Array.isArray(d.plan.choices) ? d.plan.choices : null;
+    if (plan) {
+      var first = null, keep = null;
+      ["manual", "start"].forEach(function (role) {
+        if (first) return;
+        var same = plan.filter(function (c) { return c.role === role; });
+        first = same.filter(function (c) { return !c.fresh; })[0] || same[0] || null;
+      });
+      plan.forEach(function (c) { if (!keep && c.role === "keep") keep = c; });
+      opts.forEach(function (o) {
+        if (first && !yes && String(o.key) === String(first.key)) yes = o;
+        if (keep && !no && String(o.key) === String(keep.key)) no = o;
+      });
+      if (!yes || !no) return null;
+      return { yes: yes, no: no, rest: opts.filter(function (o) { return o !== yes && o !== no; }), plan: first };
+    }
     opts.forEach(function (o) {
       if (!yes && o.kind === "yes") yes = o;
       if (!no && o.kind === "no") no = o;
@@ -14231,11 +14265,38 @@
     if (!yes || !no) return null;
     return { yes: yes, no: no, rest: opts.filter(function (o) { return o !== yes && o !== no; }) };
   }
-  function askPairWords(d) {
+  // "Answers “3. Yes, manually approve edits”" (core/prompt_truth.py).
+  function askQuote(o) {
+    var label = String((o && o.label) || "").replace(/\s+/g, " ").trim();
+    return "Answers \u201c" + (/^\d+$/.test(String(o && o.key)) ? o.key + ". " + label : label) + "\u201d";
+  }
+  // A No that ends the agent ("No, exit", "Quit"): it takes no reason.
+  function askNoQuits(o) { return /\b(exit|quit|close|leave)\b/i.test(String((o && o.label) || "")); }
+  var ASK_PLAN_YES = {
+    manual: ["Start, and ask before each edit", "It starts on this plan and asks you before it changes each file"],
+    start: ["Start on this plan", "It starts on this plan"],
+  };
+  function askPairWords(d, pair) {
+    pair = pair || askYesNoPair(d);
+    if (pair && pair.plan) {
+      // A plan: the plan card's words (core/plan_card.py), its note after.
+      var py = ASK_PLAN_YES[pair.plan.role] || ASK_PLAN_YES.start;
+      return { yes: py[0], no: "Keep planning\u2026", quits: false,
+               yesDoes: py[1] + ". " + askQuote(pair.yes),
+               noDoes: "Asks what should change first. Nothing is sent yet" };
+    }
+    if (pair && /\btrust\b/i.test(String(d.question || "") + " " + String(pair.yes.label || ""))) {
+      // A folder-trust gate: its Yes lasts; a No that quits says so.
+      var quits = askNoQuits(pair.no);
+      return { yes: "Trust this folder", quits: quits,
+               yesDoes: "It works in this folder and won't ask about it again. " + askQuote(pair.yes),
+               no: quits ? "Quit" : "Don't trust it\u2026",
+               noDoes: quits ? "The agent quits. The session and its work stay. " + askQuote(pair.no) : "Asks why first. Nothing is sent yet" };
+    }
     var set = "friendly";
     try { set = localStorage.getItem("mf-card-words") || "friendly"; } catch (x) {}
     var w = ASK_PAIR_WORDS[set] || ASK_PAIR_WORDS.friendly;
-    return { yes: w[0], no: w[1],
+    return { yes: w[0], no: w[1], quits: false,
              yesDoes: d && d.command ? "Runs this one command" : "Answers Yes, this once",
              noDoes: "Asks why first. Nothing is sent yet" };
   }
@@ -14321,9 +14382,11 @@
     }
     var why = ask.why === e.key;
     var reading = e.kind === "dialog" && ask.dialog === null;
-    askQuestionEl.textContent = why ? "Why not? Nothing is sent yet. Send answers No with your reason: " + nameOf(e.title) + " reads it and carries on without this."
+    var planWhy = why && d && d.plan;
+    askQuestionEl.textContent = planWhy ? "What should change? Nothing is sent yet. Send keeps it planning: " + nameOf(e.title) + " plans again with your note."
+      : why ? "Why not? Nothing is sent yet. Send answers No with your reason: " + nameOf(e.title) + " reads it and carries on without this."
       : reading && !e.text ? "Reading the prompt…" : askLineText(e);
-    if (why) { askKindEl.textContent = "Permission"; askNavEl.classList.add("hidden"); }
+    if (why) { askKindEl.textContent = planWhy ? "Plan approval" : "Permission"; askNavEl.classList.add("hidden"); }
     askCommandEl.textContent = d && d.command ? String(d.command) : "";
     askCommandEl.classList.toggle("hidden", !(d && d.command));
     // The way to answer.
@@ -14365,10 +14428,10 @@
         // outline, with the pencil: you say why next), Yes at the right and
         // the only filled one — each with what it does under it. Every
         // other answer the prompt offers is under "More answers".
-        var w = askPairWords(d);
+        var w = askPairWords(d, pair);
         var two = document.createElement("div");
         two.className = "asking-two";
-        [[pair.no, "no", "\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]].forEach(function (x) {
+        [[pair.no, "no", w.quits ? w.no : "\u270e " + w.no, w.noDoes], [pair.yes, "yes", w.yes, w.yesDoes]].forEach(function (x) {
           var b = document.createElement("button");
           b.type = "button";
           b.className = "asking-opt asking-" + x[1];
@@ -14387,7 +14450,9 @@
           b.appendChild(body);
           b.addEventListener("click", function () {
             askHandsOn();
-            if (x[1] === "no") askWhyStart(x[0]); else askAnswer(x[0]);
+            // A No that quits the agent is answered at once: no reason box
+            // (nobody would read it).
+            if (x[1] === "no" && !w.quits) askWhyStart(x[0]); else askAnswer(x[0]);
           });
           two.appendChild(b);
         });
@@ -14413,7 +14478,7 @@
     askTextEl.placeholder = why ? "Say why" : free ? (free.kind === "chat" ? "What to tell it" : "Your answer") : "Your answer";
     askSendBtn.disabled = ask.busy;
     askOpenBtn.classList.toggle("primary", !why && (!!(d && !parsed) || nothing));
-    askLaterBtn.textContent = why ? "Send No without a reason" : nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
+    askLaterBtn.textContent = why ? (d && d.plan ? "Keep planning without a note" : "Send No without a reason") : nothing || (ask.gone && !askTextEl.value.trim()) ? "Close" : "Later";
     askMicBtn.classList.toggle("hidden", !(parsed || prose));
     // A push's sheet: the page has not been tapped yet, so it cannot speak —
     // one big button hears it and listens for the answer.

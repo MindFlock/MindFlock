@@ -13,6 +13,7 @@ import { Icon, type IconName, type IconSize } from "../../icons";
 /** The glyph of each card kind (SPEC §6.2). */
 export const KIND_GLYPH: Readonly<Record<DecisionKind, IconName>> = {
   permission: "k-permission",
+  plan_prompt: "k-plan",
   choice: "k-question",
   question: "k-question",
   ready_to_check: "k-review",

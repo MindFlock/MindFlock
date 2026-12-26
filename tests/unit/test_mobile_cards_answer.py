@@ -47,7 +47,9 @@ def test_no_thanks_sends_nothing_until_the_reason_or_an_explicit_no():
     assert "fetch(" not in start and "askAnswer(" not in start
     assert "ask.why = e.key;" in start and "ask.whyOpt = opt;" in start
     # Only the pair's No asks why; the card's No opens the same step.
-    assert 'if (x[1] === "no") askWhyStart(x[0]); else askAnswer(x[0]);' in JS
+    assert (
+        'if (x[1] === "no" && !w.quits) askWhyStart(x[0]); else askAnswer(x[0]);' in JS
+    )
     assert "if (p) askWhyStart(p.no);" in _fn("flockAnswerNo")
     assert "askAnswer(p.no, true)" not in JS
     assert 'noDoes: "Asks why first. Nothing is sent yet"' in JS
@@ -66,7 +68,10 @@ def test_the_sheet_stays_on_the_session_while_the_reason_is_written():
     assert "if (e && ask.why === e.key) { askRender(); return; }" in JS
     render = _fn("askRender")
     assert 'askTextEl.placeholder = why ? "Say why"' in render
-    assert 'askLaterBtn.textContent = why ? "Send No without a reason"' in render
+    assert (
+        'askLaterBtn.textContent = why ? (d && d.plan ? "Keep planning without a note" : "Send No without a reason")'
+        in render
+    )
     assert "Why not? Nothing is sent yet." in render
     assert "Answered No. Why not?" not in JS
     # The prompt's own buttons are not under the why field.

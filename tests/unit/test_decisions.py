@@ -425,7 +425,11 @@ def test_a_permission_card_presses_the_prompts_own_keys_pinned_to_its_ask():
     assert D.fill_note(tell, "use the CI script")["json"] == {
         "text": "use the CI script"
     }
-    assert {"label": "Allow always", "op": "allow_always"} in card["extras"]
+    assert {
+        "label": "Allow always",
+        "op": "allow_always",
+        "effect": "It won't ask for this again. Answers “2. Yes, and don't ask again”",
+    } in card["extras"]
     assert card["look_at"] == {"text": "npm test -- --watch=false"}
 
 

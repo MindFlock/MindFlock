@@ -33,6 +33,7 @@ needs_tmux = pytest.mark.skipif(
 V1 = (
     "v1-fleet",
     "needs-you-7",
+    "plan-card",
     "routes-running",
     "first-run-install",
     "first-run-no-agent",
@@ -486,4 +487,22 @@ def test_the_stub_draws_a_plan_waiting_for_approval():
     src = stub_agent.render(sys.executable, "/r.json", "/m", "/bin/false", "/dev/null")
     compile(src.split("\n", 1)[1], "stub", "exec")
     assert "Would you like to proceed?" in src and "No, keep planning" in src
+    # Claude Code 2.1.358's four choices, the plan in a box.
+    for choice in (
+        "1. Yes, clear context and auto-accept edits (shift+tab)",
+        "2. Yes, auto-accept edits",
+        "3. Yes, manually approve edits",
+        "4. No, keep planning",
+    ):
+        assert choice in src
+    assert "for ln in plan.split(" in src
     assert '"plan": "clarify"' in src
+
+
+def test_plan_card_shows_a_short_plan_and_one_of_120_lines():
+    sc = scenarios.get("plan-card")
+    assert sc["sessions"] == ["rate-limit-plan", "billing-rewrite-plan"]
+    short = scenarios.SESSIONS["rate-limit-plan"]["role"]["plan"]
+    assert short.startswith("# Per-key rate limiter\n") and "```python" in short
+    long = scenarios.SESSIONS["billing-rewrite-plan"]["role"]
+    assert long["screen"] == "plan" and len(long["plan"].splitlines()) == 120

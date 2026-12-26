@@ -64,9 +64,15 @@ type AskRow = Pick<Instance, "asking">;
  * "uv add redis" reads "wants to run uv add redis" / "Allow uv add redis?". */
 function askWords(inst: AskRow): { detail: string; line: string } {
   const a = inst.asking;
-  const d = (a as { dialog?: { command?: string; question?: string; heading?: string; kind?: string } } | null | undefined)?.dialog;
+  const d = (a as { dialog?: { command?: string; question?: string; heading?: string; kind?: string; plan?: { title?: string } | null } } | null | undefined)?.dialog;
   const cmd = oneLine(d?.command);
   if (askWordKey(inst as { asking?: { kind?: unknown; select?: unknown } | null }) === "permission") {
+    // A plan waiting for a go (core/plan_card.py): what it wants, as its
+    // card says it — never the plan's first lines read as a question.
+    if (d?.plan && typeof d.plan === "object") {
+      const title = oneLine(d.plan.title);
+      return { detail: "wants to start on its plan", line: "Wants to start on its plan" + (title ? ": " + title : "") };
+    }
     if (cmd) return { detail: "wants to run " + cmd, line: "Allow " + cmd + "?" };
     // No command to name: the parsed dialog's question when it has one (its
     // boilerplate "Do you want to proceed?" dropped), else what it wants.

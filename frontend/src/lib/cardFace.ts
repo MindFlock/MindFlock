@@ -42,6 +42,8 @@ import { buttonWords, reviewYes, EXTRA_WORDS, ONE_WORDING, type Pair, type WordK
 import { agentCheckButton, CANVAS_BUTTON, canvasFits, EXTRA_TONE, extraFace, extraOpButton, noteFills } from "../components/decisions/kinds/extra";
 import { CAREFUL_LINE, OUTWARD_LINE, type ServerKeys } from "./outwardKeys";
 import type { ServerReview } from "./oneList";
+import { planFace } from "./planPrompt";
+import { alwaysWords, isTrustPrompt, trustWords } from "./promptTruth";
 
 // --- The words -------------------------------------------------------------------
 
@@ -199,6 +201,7 @@ const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its te
 const DIFF: FaceButton = { label: EXTRA_WORDS.openDiff, effect: "Shows what it changed", key: "D", run: { do: "diff" } };
 const TONE: Readonly<Record<DecisionKind, FaceTone>> = {
   permission: "attention",
+  plan_prompt: "attention",
   choice: "attention",
   question: "attention",
   ship: "attention",
@@ -439,6 +442,8 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
   }
 
   switch (card.kind) {
+    case "plan_prompt":
+      return planFace(card, face, { noteNo: (l, e, a) => noteNo(card, l, e, a), after: [...diffIf, ...openIf], open: openIf[0] || null });
     case "permission": {
       const options = card.prep.options || [];
       if (card.prep.command) face.lookAt = { text: card.prep.command, code: true };
@@ -452,14 +457,23 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       const noKey = card.reject.op && card.reject.op.op === "answer" ? card.reject.op.key : "";
       face.yes = { label: w("permission")[0], effect: card.prep.command ? "Runs this one command" : "Answers Yes, this once", key: "Y", run: { do: "approve" } };
       face.no = noteNo(card, w("permission")[1], PERMISSION_NO_DOES, "Why not? " + name(card) + " reads this and carries on without it.");
+      // A folder-trust gate: its Yes lasts, its No may quit the agent
+      // (lib/promptTruth: the words say what the option does).
+      const yesOpt = options.find((o) => o.key === yesKey);
+      const noOpt = options.find((o) => o.key === noKey);
+      if (yesOpt && noOpt && isTrustPrompt(card.prep.question || "", yesOpt)) {
+        const t = trustWords(yesOpt, noOpt);
+        face.yes = { ...face.yes, label: t.yes[0], effect: t.yes[1] };
+        face.no = t.quits ? { label: t.no[0], effect: t.no[1], key: "N", run: { do: "reject" } } : noteNo(card, t.no[0], t.no[1], "Why not? " + name(card) + " reads this.");
+      }
       // Every other answer the prompt offers, by its own words.
       for (const o of options) {
         if (o.key === yesKey || o.key === noKey) continue;
         // "Allow always" lives only here, in ⋯, never as a third button
         // (OD-11); its effect line keeps what the CLI's own words said.
         face.extras.push({
-          label: o.kind === "always" ? EXTRA_WORDS.allowAlways : clean(o.label),
-          effect: o.kind === "always" ? "It won't ask for this again" + (clean(o.label) ? ": " + clean(o.label) : "") : o.desc || "Answers with this",
+          label: o.kind === "always" ? alwaysWords(o)[0] : clean(o.label),
+          effect: o.kind === "always" ? alwaysWords(o)[1] : o.desc || "Answers with this",
           key: "",
           run: { do: "pick", key: o.key },
         });

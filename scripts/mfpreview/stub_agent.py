@@ -9,7 +9,12 @@ with the scratch paths baked in. Each session finds its ROLE in
                  "ask": {"tool": "Bash command", "command": "uv add redis",
                          "why": "Add redis as a dependency"},
                  "files": {"path/in/worktree": "content"},   # written once
-                 "commit": "message"}}                       # files committed
+                 "commit": "message",                        # files committed
+                 "plan": "# Title\n\n1. a step"}}           # screen "plan"
+
+The ``plan`` screen is Claude Code 2.1.358's plan prompt: the plan (Markdown,
+any length) in a box, then its four choices. It makes no hook call, so a
+card reads the plan from the screen (and its scrollback, for a long one).
 
 The screens copy the layouts the claude provider classifies
 (``tests/unit/data/dialogs``): ``esc to interrupt`` under a rising token
@@ -223,14 +228,23 @@ def screen(mode, title, role, extra, t0, tokens, typed=""):
                    "Enter to select · ↑/↓ to navigate · Esc to cancel"]
         paint(top, bottom)
     elif mode == "plan":
-        # A plan waiting for approval, as Claude Code draws it in plan mode.
+        # A plan waiting for approval, as Claude Code 2.1.358 draws it in
+        # plan mode (tests/unit/data/dialogs/claude_plan_2_1_358.screen.txt):
+        # the plan in a box, then its four choices. A plan taller than the
+        # pane scrolls its top away, as it does in a real terminal.
         rule = "─" * width()
         plan = role.get("plan") or "Add a per-user rate limiter to the API."
-        bottom = [rule, " Ready to code?", "", " Here is Claude's plan:", "",
-                  " " + plan, "", " Would you like to proceed?", "",
-                  " ❯ 1. Yes, and auto-accept edits (shift+tab)",
-                  "   2. Yes, and manually approve edits",
-                  "   3. No, keep planning", "", " ctrl-g to edit in Vim"]
+        inner = max(20, width() - 6)
+        box = [" ╭" + "─" * (inner + 2) + "╮"]
+        for ln in plan.split("\n"):
+            box.append(" │ " + ln[:inner].ljust(inner) + " │")
+        box.append(" ╰" + "─" * (inner + 2) + "╯")
+        bottom = ([rule, " Ready to code?", "", " Here is Claude's plan:"] + box
+                  + ["", " Would you like to proceed?", "",
+                     " ❯ 1. Yes, clear context and auto-accept edits (shift+tab)",
+                     "   2. Yes, auto-accept edits",
+                     "   3. Yes, manually approve edits",
+                     "   4. No, keep planning", "", " ctrl-g to edit in Vim"])
         paint(top, bottom)
     else:
         paint(top, prompt_box("? for shortcuts", typed))
