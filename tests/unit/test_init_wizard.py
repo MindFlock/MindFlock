@@ -69,6 +69,25 @@ def no_plan(monkeypatch):
     monkeypatch.setattr(init_wizard, "_mindflock_peer_nearby", lambda timeout=0: False)
 
 
+@pytest.fixture(autouse=True)
+def no_machine_agents_no_server(monkeypatch):
+    """The agent question reads this machine's agents and the start talks to
+    (or boots) a server: neither may happen here. No agents are offered by
+    default (the question is skipped) and any start fails the test unless
+    the test wires its own (TestFirstRunParity)."""
+    monkeypatch.setattr(init_wizard, "_agent_tiles", lambda: [])
+    monkeypatch.setattr(
+        init_wizard,
+        "_start_session",
+        lambda body, serving: pytest.fail("must not start a session"),
+    )
+    monkeypatch.setattr(
+        init_wizard,
+        "_choose_agent",
+        lambda agent: pytest.fail("must not change the default agent"),
+    )
+
+
 @pytest.fixture()
 def no_prompts(monkeypatch):
     """Any call to input() fails the test: the paths that use this fixture claim
@@ -98,9 +117,17 @@ def _entry(path, is_git=True, source="recent"):
 
 
 def _answers(monkeypatch, *replies):
-    """Feed the picker a scripted stdin, one reply per prompt."""
+    """Feed the picker a scripted stdin, one reply per prompt; then stdin
+    ends (EOF), as a closed terminal would."""
     it = iter(replies)
-    monkeypatch.setattr("builtins.input", lambda prompt="": next(it))
+
+    def _input(prompt=""):
+        try:
+            return next(it)
+        except StopIteration:
+            raise EOFError from None
+
+    monkeypatch.setattr("builtins.input", _input)
 
 
 def _git_repo(path):
@@ -552,7 +579,9 @@ class TestFixLoopReuse:
 
         monkeypatch.setattr(cli, "_fix_checks", _fix)
         _candidates(monkeypatch, _entry(tmp_path))
-        _answers(monkeypatch, "")  # Enter at the repo prompt = top suggestion
+        # Enter at "how much should it ask" and at the project (the top
+        # suggestion), then stdin ends before a task: nothing starts.
+        _answers(monkeypatch, "", "")
         # The re-probed 'ok' from the fix loop is what decides the exit code.
         assert init_wizard.run() == 0
         assert seen == [([_TMUX_MISSING], ("run",))]
@@ -576,7 +605,12 @@ class TestFixLoopReuse:
         _candidates(monkeypatch, _entry(tmp_path))
         assert init_wizard.run() == 0
         assert not any("tailscale" in p for p in prompts)
-        assert len(prompts) == 1  # the folder question only
+        # How much it asks, the project, then the task (asked again while
+        # nothing is typed) — never a fix prompt for an optional check.
+        assert [p.strip() for p in prompts] == [
+            "Enter = 1, or 2:",
+            "Enter = 1, or type a number or a path:",
+        ] + ["Type the task, or a number:"] * init_wizard._MAX_REPO_PROMPTS
 
 
 class TestRepoPicker:
@@ -674,7 +708,13 @@ class TestCandidateRepos:
         monkeypatch.setattr(
             init_wizard, "_remembered_repo", lambda: "/home/me/code/foo"
         )
-        assert init_wizard._candidate_repos(limit=3) == [_entry("/home/me/code/foo")]
+        got = init_wizard._candidate_repos(limit=3)
+        # The app's list (GET /api/repos/recent): the picker's entries with
+        # their activity (branch, when it changed, GitHub or not).
+        assert [{k: c[k] for k in _entry("x")} for c in got] == [
+            _entry("/home/me/code/foo")
+        ]
+        assert {"branch", "changed_at", "github"} <= set(got[0])
         assert seen["recent"] == ["/home/me/code/foo"]
         assert seen["limit"] == 3
 
@@ -803,8 +843,8 @@ class TestInitCommand:
     def test_help_describes_the_guided_setup(self):
         help_text = " ".join(cli._build_parser().format_help().split())
         assert (
-            "guided first-run setup: install the tools, sign in to your agent, "
-            "pick a project folder" in help_text
+            "guided first run: pick your agent and how much it asks, a project "
+            "and a first task, then start it" in help_text
         )
 
     def test_wizard_exit_code_is_the_command_exit_code(self, monkeypatch):
@@ -1112,12 +1152,18 @@ class TestFirstRunPlan:
 
         def _input(prompt=""):
             order.append(("ask", prompt.strip()[:6]))
-            return next(it)
+            try:
+                return next(it)
+            except StopIteration:
+                raise EOFError from None
 
         monkeypatch.setattr("builtins.input", _input)
         assert init_wizard.run() == 0
         assert order[0] == ("ask", "[F]irs")
-        assert order[1][0] == "fix"
+        # Joining brings the agent along (no agent question); how much it
+        # asks is still asked before the fix loop, as on the card.
+        assert order[1] == ("ask", "Enter ")
+        assert order[2][0] == "fix"
         out = capsys.readouterr().out
         assert "Another computer on your tailnet runs MindFlock." in out
         assert "mindflock devices join DEVICE CODE" in out
@@ -1216,3 +1262,284 @@ class TestPeerProbe:
 
 
 TestPeerProbe._real_probe = staticmethod(init_wizard._mindflock_peer_nearby)
+
+
+# --------------------------------------------------------------------------- #
+# T-086: the app's first run, asked in a terminal (SPEC §10.5)
+# --------------------------------------------------------------------------- #
+_TILES = [
+    {"name": "codex", "label": "Codex", "state": "sign-in"},
+    {"name": "claude", "label": "Claude Code", "state": "signed-in"},
+    {"name": "gemini", "label": "Gemini CLI", "state": "missing"},
+    {"name": "aider", "label": "Aider", "state": "missing"},
+    {"name": "opencode", "label": "OpenCode", "state": "missing"},
+]
+
+
+class TestFirstRunParity:
+    """`mindflock init` asks the card's four questions in the card's order —
+    agent, how much it asks, project, first task — with the card's defaults,
+    and ends by starting that session through the server (the card's own
+    POST /api/instances body). Nothing here installs, signs in, talks to a
+    real server or touches the real home folder."""
+
+    @pytest.fixture()
+    def wired(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+        monkeypatch.setattr(doctor, "_default_provider_name", lambda: "claude")
+        _checks(monkeypatch, *_READY)
+        monkeypatch.setattr(cli, "_fix_checks", lambda checks, groups=None: checks)
+        monkeypatch.setattr(init_wizard, "_agent_tiles", lambda: list(_TILES))
+        monkeypatch.setattr(init_wizard, "_git_available", lambda: True)
+        started, chosen, prompts = [], [], []
+        monkeypatch.setattr(
+            init_wizard,
+            "_start_session",
+            lambda body, serving: started.append((body, serving)) or "health-endpoint",
+        )
+        monkeypatch.setattr(
+            init_wizard, "_choose_agent", lambda agent: chosen.append(agent) or ""
+        )
+        repo = _git_repo(tmp_path / "webapp")
+        _candidates(monkeypatch, _entry(repo), _entry(tmp_path / "other"))
+        return {
+            "started": started,
+            "chosen": chosen,
+            "prompts": prompts,
+            "repo": repo,
+            "tmp": tmp_path,
+        }
+
+    def _say(self, monkeypatch, wired, *replies):
+        it = iter(replies)
+
+        def _input(prompt=""):
+            wired["prompts"].append(prompt.strip())
+            try:
+                return next(it)
+            except StopIteration:
+                raise EOFError from None
+
+        monkeypatch.setattr("builtins.input", _input)
+
+    def test_a_fresh_home_asks_four_questions_and_starts_the_typed_task(
+        self, monkeypatch, capsys, wired
+    ):
+        self._say(monkeypatch, wired, "", "", "", "add a /health endpoint")
+        assert init_wizard.run() == 0
+        assert wired["prompts"] == [
+            "Enter = 2, or type a number or a name:",
+            "Enter = 1, or 2:",
+            "Enter = 1, or type a number or a path:",
+            "Type the task, or a number:",
+        ]
+        assert wired["started"] == [
+            (
+                {
+                    "prompt": "add a /health endpoint",
+                    "plan": "none",
+                    "program": "claude",
+                    "repo_path": str(wired["repo"]),
+                },
+                False,
+            )
+        ]
+        assert wired["chosen"] == []  # the prefilled agent is already the default
+        out = capsys.readouterr().out
+        heads = [
+            "Welcome to your flock",
+            "Who does the work?",
+            "How much should it ask you?",
+            "Which project?",
+            "What should it do first?",
+        ]
+        assert [out.index(h) for h in heads] == sorted(out.index(h) for h in heads)
+        assert "Claude Code  Signed in  (picked)" in out
+        assert "Codex        Installed · sign in" in out
+        assert "Gemini CLI   Not installed — we'll install it" in out
+        assert "Another agent: type its name (1 more; ? lists them)" in out
+        for chip in init_wizard.SAFE_CHIPS:
+            assert chip in out
+        assert (
+            "Claude Code · in webapp · new branch add-health-endpoint · asks before it acts"
+            in out
+        )
+        assert settings_mod.load_settings().general.last_repo_path == str(wired["repo"])
+
+    def test_defaults_are_the_cards(self):
+        def tile(name, state):
+            return {"name": name, "label": name, "state": state}
+
+        assert init_wizard.default_pick(_TILES) == "claude"  # first signed in
+        two = [tile("aider", "missing"), tile("codex", "sign-in")]
+        assert init_wizard.default_pick(two) == "codex"  # else first installed
+        none = [tile("aider", "missing"), tile("claude", "missing")]
+        assert init_wizard.default_pick(none) == "claude"  # else Claude Code
+        assert init_wizard.default_pick([tile("aider", "missing")]) == "aider"
+        # Installed first, then the featured ones, four in all.
+        shown = [t["name"] for t in init_wizard.shown_tiles(_TILES)]
+        assert shown == ["codex", "claude", "gemini", "opencode"]
+
+    def test_another_agent_becomes_the_default_before_its_install(
+        self, monkeypatch, wired
+    ):
+        reads = []
+        monkeypatch.setattr(
+            doctor, "run_checks", lambda *a, **k: reads.append(1) or list(_READY)
+        )
+        self._say(monkeypatch, wired, "aider", "", "", "1")
+        assert init_wizard.run() == 0
+        assert wired["chosen"] == ["aider"]
+        assert len(reads) == 2  # the install and sign-in follow the new agent
+        body = wired["started"][0][0]
+        assert body["program"] == "aider"
+        assert body["prompt"] == "Explain how this project fits together"
+
+    def test_doesnt_ask_sends_the_agents_flag(self, monkeypatch, capsys, wired):
+        self._say(monkeypatch, wired, "", "2", "", "Find and fix a failing test")
+        assert init_wizard.run() == 0
+        body = wired["started"][0][0]
+        assert body["extra_launch_args"] == ["--dangerously-skip-permissions"]
+        assert "· doesn't ask" in capsys.readouterr().out
+
+    def test_an_agent_with_no_skip_flag_is_not_asked(self, monkeypatch, wired):
+        monkeypatch.setattr(init_wizard, "_skip_flag", lambda agent: [])
+        self._say(monkeypatch, wired, "", "", "add a test")
+        assert init_wizard.run() == 0
+        assert "Enter = 1, or 2:" not in wired["prompts"]
+        assert "extra_launch_args" not in wired["started"][0][0]
+
+    def test_a_plain_folder_runs_in_place(self, monkeypatch, capsys, wired):
+        plain = wired["tmp"] / "notes"
+        plain.mkdir()
+        self._say(monkeypatch, wired, "", "", str(plain), "tidy the notes")
+        assert init_wizard.run() == 0
+        body = wired["started"][0][0]
+        assert body["repo_path"] == str(plain.resolve())
+        assert body["in_place"] is True
+        assert "· in notes · in the folder itself ·" in capsys.readouterr().out
+
+    def test_no_projects_leads_with_an_empty_one(self, monkeypatch, wired):
+        _candidates(monkeypatch)
+        self._say(monkeypatch, wired, "", "", "", "", "3")
+        assert init_wizard.run() == 0
+        assert wired["prompts"][2] == (
+            "Enter = an empty project, or type a path or a git URL:"
+        )
+        assert wired["prompts"][3] == "Name it (Enter = my-project):"
+        body = wired["started"][0][0]
+        home = os.path.expanduser("~")
+        assert home == str(wired["tmp"] / "home")
+        assert body["repo_path"] == os.path.join(home, "code", "my-project")
+        assert body["create_folder"] is True and body["init_repo"] is True
+        # Nothing is made before Start (the server makes it).
+        assert not os.path.exists(body["repo_path"])
+
+    def test_e_starts_an_empty_project_beside_the_latest_repo(self, monkeypatch, wired):
+        self._say(monkeypatch, wired, "", "", "e", "scratch", "3")
+        assert init_wizard.run() == 0
+        body = wired["started"][0][0]
+        assert body["repo_path"] == str(wired["tmp"] / "scratch")
+        assert body["create_folder"] is True
+
+    def test_a_task_is_needed_to_start(self, monkeypatch, capsys, wired):
+        self._say(monkeypatch, wired, "", "", "", "", "", "Improve the README")
+        assert init_wizard.run() == 0
+        assert wired["started"][0][0]["prompt"] == "Improve the README"
+        assert "Start needs a task — type one, or pick a number" in (
+            capsys.readouterr().out
+        )
+
+    def test_no_task_starts_nothing_and_ends_on_the_block(
+        self, monkeypatch, capsys, wired
+    ):
+        self._say(monkeypatch, wired, "", "", "")
+        assert init_wizard.run() == 0
+        assert wired["started"] == []
+        assert "You're set." in capsys.readouterr().out
+
+    def test_a_signed_out_agent_is_not_started_on_a_login_screen(
+        self, monkeypatch, capsys, wired
+    ):
+        _checks(monkeypatch, _GIT_OK, _AGENT_OK, _AUTH_WARN)
+        self._say(monkeypatch, wired, "", "", "", "add a test")
+        assert init_wizard.run() == 0
+        assert wired["started"] == []
+        out = capsys.readouterr().out
+        assert "Not started yet: signing in to Claude Code comes first." in out
+        assert out.rstrip().splitlines()[-1].startswith("Next: sign in to Claude Code")
+
+    def test_serve_setup_starts_it_once_the_server_answers(
+        self, monkeypatch, capsys, wired
+    ):
+        self._say(monkeypatch, wired, "", "", "", "add a test")
+        assert init_wizard.run(serving=True) == 0
+        assert wired["started"][0][1] is True
+        assert "Next:" not in capsys.readouterr().out
+
+    def test_a_refused_start_exits_one(self, monkeypatch, wired):
+        monkeypatch.setattr(init_wizard, "_start_session", lambda body, serving: "")
+        self._say(monkeypatch, wired, "", "", "", "add a test")
+        assert init_wizard.run() == 1
+
+
+class TestStartSession:
+    """The start itself: the server's POST /api/instances, then the first run
+    closed (POST /api/setup/first-run {done}), as the card's Start does."""
+
+    @pytest.fixture()
+    def fake_server(self, monkeypatch):
+        from backend import client
+
+        posts = []
+
+        def _post(base, path, body=None, **kw):
+            posts.append((base, path, body))
+            if path == "/api/instances":
+                return {"title": "add-a-test", "status": "loading"}
+            return {}
+
+        monkeypatch.setattr(client, "post", _post)
+        monkeypatch.setattr(client, "discover", lambda *a, **k: "http://127.0.0.1:9")
+        monkeypatch.setattr(cli, "_ensure_server", lambda args: "http://127.0.0.1:9")
+        # The real one, not the module's fail-fast stand-in.
+        monkeypatch.setattr(init_wizard, "_start_session", TestStartSession._real_start)
+        return posts
+
+    _real_start = staticmethod(init_wizard._start_session)
+
+    def test_init_starts_it_through_the_server(self, capsys, fake_server):
+        body = {"prompt": "add a test", "plan": "none", "program": "claude"}
+        assert init_wizard._start_session(body, False) == "add-a-test"
+        assert fake_server == [
+            ("http://127.0.0.1:9", "/api/instances", body),
+            ("http://127.0.0.1:9", "/api/setup/first-run", {"done": True}),
+        ]
+        out = capsys.readouterr().out
+        assert "Your first bird is flying" in out
+        assert (
+            "Claude Code is working on add-a-test. Keep working: Needs you tells "
+            "you when it wants you." in out
+        )
+        assert "Watch it: mindflock attach add-a-test" in out
+
+    def test_serve_setup_starts_it_from_a_thread(self, fake_server):
+        body = {"prompt": "add a test", "plan": "none", "program": "claude"}
+        assert init_wizard._start_session(body, True)
+        assert _eventually(lambda: len(fake_server) == 2)
+        assert fake_server[0][1] == "/api/instances"
+
+    def test_a_refusal_is_said_and_returns_nothing(
+        self, monkeypatch, capsys, fake_server
+    ):
+        from backend import client
+
+        def _refuse(base, path, body=None, **kw):
+            raise client.ApiError(409, "memory", {"detail": "Not enough memory"})
+
+        monkeypatch.setattr(client, "post", _refuse)
+        assert init_wizard._start_session({"program": "claude"}, False) == ""
+        assert "The first session didn't start: Not enough memory" in (
+            capsys.readouterr().out
+        )

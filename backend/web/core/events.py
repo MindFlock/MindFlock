@@ -385,6 +385,11 @@ EVENT_NAMES = (
     # is that previous run; data: {"template", "trigger", "reason",
     # "detail"}).
     "template.run_skipped",
+    # A scheduled run with "Skip when usage is over" on was skipped because
+    # the account it would use is at its limit (``session`` ""; data:
+    # {"template", "trigger", "reason", "detail"}). For UI refetch only: a
+    # skip over usage is not news, so no rule notifies and the bell is quiet.
+    "template.usage_skipped",
     # A run that started by itself (a schedule, a webhook, a watched branch,
     # the ticket pipeline) didn't succeed — or a schedule's due time passed
     # with no run (core.unattended is the one emitter; once per run, kept

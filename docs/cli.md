@@ -32,7 +32,7 @@ mindflock doctor            # grouped checks + ONE next step; exit 1 if a check 
 mindflock doctor --all      # …listing the optional checks too (Tailscale, peer links, caches…)
 mindflock wsl-drive install # WSL: let MindFlock remount a Windows drive that stopped answering
 mindflock doctor --fix      # install everything missing in one go (asks once), then offer the sign-ins
-mindflock init              # the three steps: install the tools, sign in to your agent, pick a project folder
+mindflock init              # the app's first run: agent, how much it asks, project, first task — then it starts
 mindflock uninstall         # undo MindFlock's writes to your repos (see below)
 mindflock mcp               # the MindFlock MCP server on stdio (for an agent CLI to start)
 mindflock mcp --print-config  # how to register it with your own Claude Code / Codex
@@ -97,14 +97,65 @@ reads as ready. Steps 1 and 2 come from a doctor run; step 3 is the folder
 
 ### `mindflock init [--yes]`
 
-The guided first run — the three steps, in order. It offers to install
-whatever step 1 is missing in one go and to run your agent's sign-in (the same
-loop as `mindflock doctor --fix`, limited to what a first agent needs: nothing
-optional — Tailscale, GitHub, the MTU — is offered here, and only those rows
-answer Enter = yes). An agent closed before you signed in gets
-"Claude Code closed before you signed in. [R]etry / [s]kip". Then it picks the
-project folder (remembered as `general.last_repo_path`) and ends on the block
-above.
+The app's first run, in a terminal: the same four questions in the same
+order, with the same defaults, and it ends on a started session.
+
+```
+Welcome to your flock
+  MindFlock runs coding agents for you, several at once, each on its own branch.
+
+Who does the work?
+  1  Claude Code  Signed in  (picked)
+  2  Codex        Installed · sign in
+  3  Gemini CLI   Not installed — we'll install it
+  Enter = 1, or type a number or a name:
+
+How much should it ask you?
+  1  asks before it acts  It asks before running commands or editing outside its task.
+  2  doesn't ask          Faster, but it can change anything in the project. Only for code you trust.
+
+Which project?
+  1  /home/me/code/webapp  git repo
+     Or type a path, a git URL to clone, or e to start an empty project
+
+What should it do first?
+  1  Explain how this project fits together
+  2  Find and fix a failing test
+  3  Improve the README
+  Type the task, or a number: add a /health endpoint
+
+Claude Code · in webapp · new branch add-health-endpoint · asks before it acts
+
+Your first bird is flying
+  Claude Code is working on add-health-endpoint. Keep working: Needs you tells you when it wants you.
+  Watch it: mindflock attach add-health-endpoint · or open http://127.0.0.1:8765
+```
+
+1. **Who does the work?** The first signed-in agent is picked, else the first
+   installed one, else Claude Code. A number or any agent's name picks
+   another (`?` lists them all); it becomes the default agent.
+2. **How much should it ask you?** "asks before it acts" is picked; "doesn't
+   ask" starts the agent with its skip-the-questions flag. Not asked for an
+   agent that has no such flag.
+3. Then the agent's install and sign-in: the same loop as `mindflock doctor
+   --fix`, limited to what a first agent needs (nothing optional — Tailscale,
+   GitHub, the MTU — is offered here, and only those rows answer Enter = yes).
+   An agent closed before you signed in gets "Claude Code closed before you
+   signed in. [R]etry / [s]kip".
+4. **Which project?** The git repos most recently changed are listed first
+   (the app's list); Enter takes the top one. Type a path, a git URL to clone
+   it beside your latest repo, or `e` to start an empty project (Enter =
+   `my-project`, made at the start, with git). With no projects found, Enter
+   starts an empty one. The folder is remembered as `general.last_repo_path`.
+5. **What should it do first?** Type the task, or a number for one of the
+   three safe first tasks. Start needs a task.
+
+It then starts the session through the server, the same request the app's
+Start sends (no route: just the agent; a folder without git runs in place),
+starting the server in the background when none is running, and closes the
+app's first-run card. When the tools are missing or the agent is not signed
+in yet it starts nothing ("Not started yet: signing in to Claude Code comes
+first.") and ends on the three-steps block above and its one next action.
 
 Setup's "first computer, or join one you already have?" question (joining
 brings the default agent, the GitHub token and ticket sources along) is asked
@@ -115,12 +166,14 @@ Nothing in the wizard ticks a web checklist step by hand: the doctor run it
 performs marks *Install the tools* and *Sign in to your agent* when they pass,
 and the first session that actually works marks *Start your first agent*.
 
-`--yes` takes every default without asking and never runs an installer
-unwatched (the block says what's missing). A piped stdin says so FIRST — "No
+`--yes` takes every default without asking, never runs an installer
+unwatched (the block says what's missing) and starts nothing: there is no
+default task. A piped stdin says so FIRST — "No
 terminal attached, so this is a read-only summary" — then prints the block and
 its next action. Exit code 1 when a required check still fails, like
 `mindflock doctor`. `mindflock serve --setup` runs the same wizard before
-binding the port and leaves the block to the serve banner.
+binding the port, starts the session once the server answers, and leaves the
+block to the serve banner.
 
 ### `mindflock doctor [--all] [--fix]`
 

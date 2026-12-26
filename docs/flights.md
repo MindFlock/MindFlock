@@ -258,6 +258,12 @@ under its time in the editor (`core/schedules.py`):
   is spent either way. **Run now never runs it.** Use it for "is there
   anything to do?" (`test -n "$(git log HEAD..@{u})"`, a queue count) so a
   quiet night costs no agent.
+- **Skip when usage is over** — `usage_skip: <percent>` (Run now ▾ in Scheduled; `true` = 80): when a
+  SCHEDULED run comes due and the account it would start on is at its limit (cooling down after one, a
+  session on it held at its limit, or a fresh reading at or past the percent of its 5-hour window), the run
+  is skipped: `skipped: "Work is at its limit"`, `reason: "skipped_usage"`, the row's last skip says it
+  with the time, and the next run stays as it was. Usage that can't be read starts the run; Run now never
+  skips; a usage skip is not a failure (no Needs you card, no bell). Off (absent) is the 0.24 behaviour.
 - **Spread** — `spread: true`: the run starts up to 5 minutes after its
   slot, by a stable offset from a hash of the template's name (the route's
   id), so ten schedules at 09:00 don't launch in the same second. The slot

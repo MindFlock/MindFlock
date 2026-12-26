@@ -105,6 +105,9 @@ export interface TemplateForm {
   precheck: string;
   precheckTimeout: number;
   spread: boolean;
+  /** The row's "Skip when usage is over" (percent), carried through an edit
+   * untouched like Pause; absent = off. */
+  usageSkip?: number;
 }
 
 /** A schedule's cadence as one comparable string ("" = none). */
