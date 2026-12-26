@@ -70,6 +70,14 @@ export function groundedDiagram(f: Flight, kinds?: readonly StepKindDef[] | null
   return { ...d, nodes, flightId: f.id, mode: "flight", insertFrom: 0 };
 }
 
+/** Why a click can't put saved route `plan` on the Canvas by itself, or "":
+ * a lane route (Commit, Push, Open a PR, Merge when green) carries a
+ * session's work and makes no route of its own (the server answers 400
+ * `needs_title`), so it goes onto a session's line, where it starts. */
+export function needsSession(plan: Pick<FlightPlan, "name" | "lane">): string {
+  return plan.lane ? plan.name + " carries a session's work — drag it onto a session's line" : "";
+}
+
 /** One stop of `def`, the way the palette makes it (the kind's defaults). */
 export function defaultStepFor(def: StepKindDef): FlightStep {
   return newStep(def, []);

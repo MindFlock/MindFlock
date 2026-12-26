@@ -166,7 +166,7 @@ import { onSessionRenamed } from "../../lib/renameSession";
 import { popRedo, popUndo, pushUndo, undoAction } from "../../lib/skyUndo";
 import { snapBox, snapThreshold, type SnapGuide } from "../../lib/skySnap";
 import { deriveSessionState } from "../../lib/sessionState";
-import { addedToRouteText, buildingRoute, defaultStepFor, groundedDiagram, groundedFlights, groundedIdOf, groundedKey, groundedShown, handoffLinks, isGroundedKey, triggerHeadFor } from "../../lib/groundedLines";
+import { addedToRouteText, buildingRoute, defaultStepFor, groundedDiagram, groundedFlights, groundedIdOf, groundedKey, groundedShown, handoffLinks, isGroundedKey, needsSession, triggerHeadFor } from "../../lib/groundedLines";
 import { windowName } from "../../lib/windowName";
 import { reducedMotion, registerSkyHost, type Box, type SkyHost } from "../../lib/viewMode";
 import {
@@ -1544,6 +1544,7 @@ export function SkyView() {
   /** A chip on empty sky: stops with no session yet, pinned where it fell —
    * unfocused, like everything the board is given. */
   const dropGrounded = async (d: { plan: FlightPlan } | { kind: string }, at: Pos) => {
+    if ("plan" in d && needsSession(d.plan)) return void toast(needsSession(d.plan));
     const f = await makeGrounded(d);
     if (!f || !alive.current) return;
     setLayout((l) => patchSkyLine(l, groundedKey(f.id), { x: at.x, y: at.y, pinned: true }));
@@ -1621,6 +1622,9 @@ export function SkyView() {
   const placeGrounded = async (d: CatalogDrop, near: "shelf" | "palette") => {
     const plan = "planId" in d ? plans.find((p) => p.id === d.planId) : null;
     if ("planId" in d && !plan) return;
+    // A lane route goes onto a session's line, never alone (the server's 400).
+    const off = plan ? needsSession(plan) : "";
+    if (off) return void toast(off);
     const into = plan ? null : buildingRoute(groundFocus, flights);
     const def = plan ? undefined : kinds.find((k) => k.kind === (d as { kind: string }).kind);
     if (into && def) {

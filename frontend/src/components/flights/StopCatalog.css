@@ -136,6 +136,12 @@
   background: var(--panel-2);
 }
 
+/* A lane route while placing on the Canvas: its click is off (it goes onto
+   a session's line, still by drag), so it reads dimmed, as a disabled control. */
+.sky-catalog-card.is-off {
+  opacity: 0.55;
+}
+
 .sky-catalog-card.perch {
   border-color: color-mix(in srgb, var(--tone-attention) 45%, var(--border));
 }
