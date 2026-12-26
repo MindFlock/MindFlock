@@ -118,6 +118,24 @@ within version 1.
 3. **Nothing is required.** Every call may be missing or `unsupported`;
    the page keeps a way to do the same thing without it.
 
+## The page's side
+
+`backend/web/static/mobile-bridge.js` (`window.MindFlockBridge`) is the only
+code on `/m` that touches `window.mfshell`. Every other file asks it, by cap:
+
+| Cap | Where the page uses it | Without it |
+|---|---|---|
+| `haptics` | a tap as a card's swipe crosses the line, success when a Yes lands, a warning when an answer fails (the stack and the session card) | `navigator.vibrate` where the browser has it; else nothing |
+| `scan` | Your computers › **Scan a code** (connect this iPhone to another computer) | the sheet says to scan the code on *Settings › Your phone* with the camera |
+| `computers` | Your computers › **Computers on this iPhone**; an answer-only phone's head chip | the page's own Your computers sheet (`mobile-computers.js`) |
+| `speech` | Dispatch's mic | the page's own speech recognition |
+| `shareIn` | shared text opens Dispatch with it in the box | the web manifest's `share_target` (`/m?text=…`) |
+| `follow` | a session's ⋯ › **Follow on the Lock Screen** | not offered; the page's own notifications stay |
+
+The install basics ride along: `mobile.webmanifest` (standalone, the icons,
+the share target) and, in Safari on an iPhone outside the app, a one-line
+**Open in the app** banner (`mindflock://computers`) that remembers *Not now*.
+
 ## Versioning
 
 `v` is the contract version. Within one version, calls and caps are only

@@ -675,3 +675,28 @@ def test_the_stack_hides_the_box_and_draws_with_the_tokens():
     assert 'html.v1 #app.v1-stacked[data-screen="home"] > #composer' in sec
     # No colour of its own: tokens only.
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", sec)
+
+
+# --------------------------------------------------------------------------- #
+# Look at: left out when it says nothing the headline does not (T-154)
+# --------------------------------------------------------------------------- #
+def test_look_at_is_left_out_when_the_headline_already_says_it():
+    got = stack("""[
+          // a failed stop: core/decisions.py puts its reason in both
+          S.lookAtText({ headline: "\\u201cPush\\u201d failed: the remote refused the push.", look_at: { text: "the remote refused the push" } }),
+          S.lookAtText({ headline: "\\u201cPush\\u201d failed", look_at: { text: "\\u201cPush\\u201d failed" } }),
+          // something the headline does not say stays
+          S.lookAtText({ headline: "Finished the login fix", look_at: { text: "Commit message: fix login" } }),
+          S.lookAtText({ headline: "x", look_at: null }),
+          S.lookAtText({ headline: "x", look_at: { text: "  " } }),
+        ]""")
+    assert got == ["", "", "Commit message: fix login", "", ""]
+
+
+def test_both_phone_cards_use_the_look_at_rule():
+    src = STACK.read_text()
+    assert (
+        'if (lookText) look.appendChild(el("span", "", "Look at: " + lookText));' in src
+    )
+    work = (STACK.parent / "mobile-work.js").read_text()
+    assert "st0.lookAtText(c)" in work

@@ -26,6 +26,11 @@
   <script>try{var _a=localStorage.getItem('cs_accent');if(_a)document.documentElement.setAttribute('data-accent',_a);var _s=localStorage.getItem('cs_surface');if(_s)document.documentElement.setAttribute('data-surface',_s);}catch(e){}</script>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <!-- Installable (T-154): standalone from the Home Screen, the icons, and a
+       share target that hands shared text to Dispatch (mobile-bridge.js).
+       use-credentials: the manifest is fetched with the sign-in cookie. -->
+  <link rel="manifest" href="/mobile.webmanifest" crossorigin="use-credentials" />
+  <meta name="apple-mobile-web-app-title" content="MindFlock" />
   <link rel="stylesheet" href="/vendor/xterm.css" />
   <link rel="stylesheet" href="/mobile.css" />
   <link rel="stylesheet" href="/theme.css" />
@@ -745,6 +750,13 @@
        idea) and Home's Notices (T-092; a seam: without it the session page
        is 0.24's and "+" opens New session step by step). -->
   <script src="/mobile-work.js"></script>
+  <!-- The iPhone app's bridge (window.mfshell, docs/ios-bridge.md) with a
+       page-only fallback for every call, and the "Open in the app" banner
+       (T-154; a seam: without it the page is the same, minus the haptics). -->
+  <script src="/mobile-bridge.js"></script>
+  <!-- Your computers: the head's chip, the sheet, one computer's page and
+       Move to › in a session's ⋯ (T-154; a seam). -->
+  <script src="/mobile-computers.js"></script>
   <!-- Home's Ready to check group (a seam: drop this line and the group goes). -->
   <script src="/mobile-review.js"></script>
   <!-- Home's To-do group (a seam: drop this line and the group goes). -->

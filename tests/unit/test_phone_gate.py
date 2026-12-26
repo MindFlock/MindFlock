@@ -119,6 +119,12 @@ ALLOWED = [
     _http("GET", "/vendor/xterm-addon-fit.js"),
     _http("GET", "/favicon.png"),
     _http("GET", "/mobile-stack.js"),
+    # Installable (T-154): the manifest and its icons; the bridge's file.
+    _http("GET", "/mobile.webmanifest"),
+    _http("GET", "/mobile-icon-192.png"),
+    _http("GET", "/mobile-icon-512.png"),
+    _http("GET", "/mobile-bridge.js"),
+    _http("GET", "/mobile-computers.js"),
     _http("GET", "/agents/claude.svg"),
     _http("GET", "/agents/amp.png"),
     _http("GET", "/fonts/Inter-Regular-latin.woff2"),
@@ -136,6 +142,9 @@ ALLOWED = [
 REFUSED = [
     _http("GET", "/"),
     _http("GET", "/index.html"),
+    _http("GET", "/mobile-icon-64.png"),
+    _http("GET", "/mobile.webmanifest.js"),
+    _http("POST", "/mobile.webmanifest"),
     _http("GET", "/assets/app.js"),
     _http("GET", "/extensions/x/index.html"),
     _http("GET", "/api/flights"),

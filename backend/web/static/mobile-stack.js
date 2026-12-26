@@ -89,6 +89,20 @@ var MindFlockStack = (function () {
   function str(v) { return v == null ? "" : String(v); }
   // A button's word without the "…" that says a note follows.
   function word(label) { return str(label).replace(/(\u2026|\.\.\.)\s*$/, "").trim(); }
+  // The card's Look at line, or "" when it says nothing its headline does
+  // not (a failed stop's reason is already in "“Push” failed: <reason>").
+  function lookAtText(card) {
+    var t = str(card && card.look_at && card.look_at.text).trim();
+    if (!t) return "";
+    var norm = function (x) { return str(x).toLowerCase().replace(/[\u201c\u201d"'\u2018\u2019]/g, "").replace(/\s+/g, " ").replace(/[.!:;,\s]+$/, "").trim(); };
+    var lt = norm(t), hl = norm(card.headline);
+    return lt && hl.indexOf(lt) >= 0 ? "" : t;
+  }
+  // The iPhone app's haptics (mobile-bridge.js); nothing without them.
+  function buzz(kind) {
+    var B = W && W.MindFlockBridge;
+    if (B && typeof B.haptic === "function") B.haptic(kind);
+  }
   function opAllowed(kind, op, answerOnly) {
     if (!answerOnly) return true;
     var ops = has(ANSWER_ONLY_OPS, str(kind)) ? ANSWER_ONLY_OPS[str(kind)] : null;
@@ -520,11 +534,12 @@ var MindFlockStack = (function () {
     }
     card.appendChild(head);
     card.appendChild(el("h2", "v1s-hl", str(c.headline)));
-    if (c.look_at && c.look_at.text) {
+    var lookText = lookAtText(c);
+    var url = c.look_at ? safeUrl(c.look_at.open_url) : "";
+    if (lookText || url) {
       var look = el("div", "v1s-look");
       look.appendChild(icon("k-review", 16));
-      look.appendChild(el("span", "", "Look at: " + str(c.look_at.text)));
-      var url = safeUrl(c.look_at.open_url);
+      if (lookText) look.appendChild(el("span", "", "Look at: " + lookText));
       if (url) {
         var a = el("a", "v1s-open", "Open ");
         a.href = url;
@@ -723,6 +738,8 @@ var MindFlockStack = (function () {
         S.busy = "";
         var j = res.j;
         if (res.status >= 200 && res.status < 300 && j.ok !== false) {
+          var yf = face(c, S.answerOnly);
+          buzz(yf.yes && yf.yes.op === op ? "success" : "tap");
           closeSheet(true);
           S.mine[c.id] = true;
           if (j.open) { var t = str(j.open); leave(function () { hook("open")(t); }); return; }
@@ -743,6 +760,7 @@ var MindFlockStack = (function () {
         if (res.status === 404 && j.code === "gone") { S.mine[c.id] = true; S.say = null; closeSheet(true); toast("That one was already answered, or what it asked changed", ""); read(); return; }
         if (res.status === 400 && j.code === "note_required") { noteSheet(c, why); paint(true); return; }
         if (res.status === 403 && j.code === "answer_only") { S.answerOnly = true; closeSheet(true); }
+        buzz("warning");
         S.say = { id: c.id, text: res.status === 0 ? "Couldn't reach your computer. Nothing was sent." : (why || "That did not go through.") };
         if (S.sheet && S.sheet.id === c.id) sheetError(S.say.text);
         paint(true);
@@ -917,6 +935,8 @@ var MindFlockStack = (function () {
         else if (a.act === "note") words = word(f.no.label) + "\u2026";
         else if (a.act === "confirm") words = "Tap \u201c" + word(f.yes.label) + "\u201d";
         if (stamp) { stamp.textContent = words; stamp.className = "v1s-stamp" + (words ? " v1s-on v1s-" + dir : ""); }
+        // A light tap as the swipe crosses the line that decides.
+        if (!!words !== !!g.over) { g.over = !!words; if (words) buzz("tap"); }
         return true;
       }
       return false;
@@ -980,7 +1000,7 @@ var MindFlockStack = (function () {
     // the pure rules, for the tests
     face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine,
     alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
-    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word,
+    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
   };
 })();
