@@ -8,6 +8,7 @@ send. The pure parts run under node.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -152,3 +153,89 @@ def test_both_phone_cards_draw_the_plan_as_text_and_it_scrolls_inside_the_card()
     assert (
         'html.v1 .v1s-plan[data-all="true"] .v1s-plan-body { max-height: none; }' in css
     )
+
+
+# --------------------------------------------------------------------------- #
+# The phone's own ask sheet (mobile.js): its Yes/No pair over every recorded
+# prompt says what it presses, as the desktop's does
+# --------------------------------------------------------------------------- #
+MOBILE = STATIC / "mobile.js"
+PROMPTS = (
+    Path(__file__).resolve().parents[2]
+    / "frontend"
+    / "src"
+    / "__tests__"
+    / "fixtures"
+    / "recordedPrompts.json"
+)
+
+
+def _sheet_pairs() -> dict:
+    js = MOBILE.read_text()
+    fns = js[
+        js.index("  var ASK_PAIR_WORDS = {") : js.index("  function askErr(msg) {")
+    ]
+    script = (
+        "var localStorage = { getItem: function () { return 'friendly'; } };\n"
+        + fns
+        + "\nvar all = %s, out = {};\n" % PROMPTS.read_text()
+        + "Object.keys(all).forEach(function (n) { var d = all[n];"
+        " if (!d.parsed || d.kind === 'select') return; var p = askYesNoPair(d);"
+        " if (!p) { out[n] = null; return; } var w = askPairWords(d, p);"
+        " out[n] = { yes: [w.yes, w.yesDoes, p.yes.key, p.yes.label, p.yes.kind],"
+        " no: [w.no, w.noDoes, p.no.key, p.no.label, p.no.kind], quits: w.quits }; });\n"
+        "process.stdout.write(JSON.stringify(out));"
+    )
+    res = subprocess.run(
+        ["node", "-e", script], capture_output=True, text=True, timeout=30
+    )
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+
+def test_the_phone_sheet_pair_says_what_it_presses_on_every_recorded_prompt():
+    pairs = _sheet_pairs()
+    assert len(pairs) > 60
+    quits = re.compile(r"\b(exit|quit)\b", re.I)
+    for name, p in pairs.items():
+        if p is None:
+            continue
+        (yl, yd, yk, ylab, ykind), (nl, nd, nk, nlab, nkind) = p["yes"], p["no"]
+        lo = ylab.lower().replace("’", "'")
+        if yl in ("Sure, just this once",):
+            assert ykind == "yes" and "trust" not in lo, (name, ylab)
+            assert not any(h in lo for h in ("auto-accept", "always", "bypass")), (
+                name,
+                ylab,
+            )
+        elif yl == "Trust this folder":
+            assert ykind == "yes", name
+        else:
+            assert name.startswith("claude_plan"), (name, yl)
+            assert (
+                yl == "Start, and ask before each edit" and "manually approve" in lo
+            ), name
+        if nl == "Quit":
+            assert quits.search(nlab) and p["quits"], name
+        else:
+            assert not quits.search(nlab), (name, nl, nlab)
+        for words, key, label in ((yd, yk, ylab), (nd, nk, nlab)):
+            m = re.search(r"Answers “(.+)”", words)
+            if m:
+                assert m.group(1) in (label, "%s. %s" % (key, label)), name
+    # The cases that lied before: a plan, a trust gate whose No quits.
+    assert pairs["claude_plan_2_1_358"]["yes"][:1] == [
+        "Start, and ask before each edit"
+    ]
+    assert pairs["claude_plan_2_1_358"]["no"][0] == "Keep planning…"
+    assert pairs["claude_trust_folder"]["yes"][0] == "Trust this folder"
+    assert pairs["claude_trust_folder"]["no"][0] == "Quit"
+
+
+def test_a_quitting_no_on_the_phone_sheet_is_answered_with_no_reason_box():
+    js = MOBILE.read_text()
+    assert '[[pair.no, "no", w.quits ? w.no : "\\u270e " + w.no, w.noDoes]' in js
+    assert (
+        'if (x[1] === "no" && !w.quits) askWhyStart(x[0]); else askAnswer(x[0]);' in js
+    )
+    assert '"Keep planning without a note"' in js
