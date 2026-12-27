@@ -10,16 +10,18 @@ import { boundsOf, fitCamera, type Rect } from "../lib/skyLayout";
 const VW = 1180;
 const VH = 720;
 /** 17 lines of 520 × 220 in rows of five: wider than a 1180 × 720 window at
- * the legible floor, so the fifth column is off its right edge. */
+ * the legible floor, so the fourth column is cut at its right edge and the
+ * fifth is off it. */
 const LINES: Rect[] = Array.from({ length: 17 }, (_, i) => ({ x: (i % 5) * 560, y: Math.floor(i / 5) * 260, w: 520, h: 220 }));
 
 describe("Fit with more than reads well", () => {
-  it("counts the lines whose head is on screen", () => {
+  it("counts the lines whole on screen (a cut one is not shown)", () => {
     const cam = legibleFit(boundsOf(LINES), VW, VH, 1);
     expect(cam.z).toBe(FIT_MIN_Z);
     const shown = shownCount(LINES, cam, VW, VH);
-    expect(shown).toBe(14);
-    expect(shortNote(17, shown)).toBe("17 routes, 14 shown");
+    // Three whole columns of the four rows: 3 + 3 + 3 + 2.
+    expect(shown).toBe(11);
+    expect(shortNote(17, shown)).toBe("17 routes, 11 shown");
     // The way to see the rest: a fit with no floor shows every one.
     const all = fitCamera(boundsOf(LINES), VW, VH, 1);
     expect(shownCount(LINES, all, VW, VH)).toBe(17);
@@ -31,6 +33,14 @@ describe("Fit with more than reads well", () => {
     expect(shownCount(wide, { x: 10, y: 10, z: 1 }, VW, VH)).toBe(1);
     expect(shownCount(wide, { x: -10, y: 10, z: 1 }, VW, VH)).toBe(0);
     expect(SHOWN_HEAD.w).toBeLessThan(VW);
+  });
+
+  it("a route that would fit but is cut at the band is not shown (the orchestrator at 1024 × 768: no note while it was cut)", () => {
+    // 495 tall, its top at 400 of a 720 window: its head is on screen, its
+    // workers are under the band.
+    const tall: Rect[] = [{ x: 0, y: 400, w: 512, h: 495 }];
+    expect(shownCount(tall, { x: 10, y: 0, z: 1 }, VW, VH)).toBe(0);
+    expect(shownCount(tall, { x: 10, y: -200, z: 1 }, VW, VH)).toBe(1);
   });
 
   it("an open drawer's width is left out of the fit, and the note sits in the band with Show all", () => {

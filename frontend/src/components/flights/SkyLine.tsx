@@ -80,7 +80,7 @@ import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 import { stateChipClass } from "../ui/StateChip";
 import { headChip, whereBesideHeadChip } from "./skyChip";
 import { atHaltPoint, birdPerch, collapseFlown, drawnIndexes, flownCount, lineWhere, type Diagram, type DiagramNode } from "../../lib/flightDiagram";
-import { BIRD_LANE, NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
+import { BIRD_LANE, BIRD_LANE_EMPTY, NODE_W, TILE, chainColor, chainGraph, type ChainHead, type GraphNode } from "../../lib/skyGraph";
 import { ageOf, ageWord, fmtDuration, routeClock, segmentTitle, segmentsFor, totalSeconds, type LineSegment } from "../../lib/lineTime";
 import type { Flight, FlightPlan, FlightRow, FlightState, StepKindDef } from "../../lib/flights";
 import { sessionGone } from "../../lib/flights";
@@ -101,6 +101,7 @@ import { agentMenuItems, pillAimer, useAgentMenu, useChainMenu, type AgentMenuIt
 import { ReadyHead } from "./ReadyHead";
 import { SkyChain, agentStep, agentTitle, hangFromAgent, subFrameBoxes, subFramesOf } from "./SkyChain";
 import { taskLineOf } from "../sidebar/TaskLine";
+import { MidName } from "../sidebar/MidName";
 import { deviceTagOf } from "./skyDevices";
 import { ChainPanels } from "./SkyWires";
 import { HEAD, useChainEntry, useNodeMoves, useTourHooks, type ChainEntry } from "./useSkyWiring";
@@ -631,6 +632,8 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
   // free-floating tiles at their saved spots, wires join their ports.
   const where = row ? lineWhere(line.diagram) : "";
   const moves = useNodeMoves(line.flight?.id, line.graphDiagram, p.title);
+  // The bird over the current stop, if any: its lane is room only it uses.
+  const bird = birdPerch(moves.diagram);
   const sessionNode = useMemo(() => moves.diagram.nodes.find((n) => n.kind === "session" && n.row === "main"), [moves.diagram]);
   // The head is the session's AGENT (round 20). UX unity pass 2 (judge M8):
   // its label is the step it is on (`agentStep`: the stop the route is at,
@@ -917,8 +920,9 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
       data-age={age || undefined}
       // The sky's zoom, for CSS that counter-scales (a pill, the level of
       // detail a tile shows): `--sky-z` on every line. `--sky-bird-lane`: the
-      // bird's room over the stops, under the task sentence (lib/skyGraph).
-      style={{ "--sky-z": p.zoom || 1, "--sky-lines": nearLines(p.zoom || 1), "--sky-chain-color": head.color, "--sky-bird-lane": BIRD_LANE + "px" } as React.CSSProperties}
+      // bird's room over the stops, under the task sentence (lib/skyGraph),
+      // a breath when no bird is over them.
+      style={{ "--sky-z": p.zoom || 1, "--sky-lines": nearLines(p.zoom || 1), "--sky-chain-color": head.color, "--sky-bird-lane": (bird ? BIRD_LANE : BIRD_LANE_EMPTY) + "px" } as React.CSSProperties}
       role="group"
       tabIndex={-1}
       data-sky-box
@@ -946,7 +950,11 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
         }}
       >
         {naming === null ? (
-          <span className="skl-name">{name}</span>
+          // A long name gives way in the middle (its end tells two sessions
+          // apart), capped so a name never sets the box's width alone.
+          <span className="skl-name" title={name}>
+            <MidName text={name} />
+          </span>
         ) : (
           <input
             className="fl-input skl-name-input"
@@ -1084,7 +1092,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
             highlighted={p.highlighted}
             targets={p.targets}
             over={p.over}
-            bird={birdPerch(moves.diagram)}
+            bird={bird}
             onSelect={gc.onSelect}
             onModSelect={p.onModSelect}
             onSelectionDrop={p.onSelectionDrop}

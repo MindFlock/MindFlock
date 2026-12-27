@@ -73,6 +73,11 @@ const BIRD_FAR = 1.4;
  * bird never covers a letter and never stands on a stop. SkyLine sets it
  * as `--sky-bird-lane`. */
 export const BIRD_LANE = Math.ceil((BIRD_H + BIRD_GAP + BIRD_HOVER) * BIRD_FAR) + 3;
+/** The same room on a lane no bird is over (idle, waiting its turn, done:
+ * lib/flightDiagram `birdPerch` is null): only a breath between the words
+ * and the stops — a box is as tall as its route needs (judge 2 D11). It
+ * grows to `BIRD_LANE` when its agent starts working. */
+export const BIRD_LANE_EMPTY = 10;
 
 /** The id every chain's head node goes by. */
 export const HEAD_ID = "head";

@@ -154,7 +154,8 @@ describe("the line", () => {
     expect(html).toContain('class="skl skl-chainline skl-frame"');
     expect(html).toContain('class="skl-frame-box"');
     expect(html).toContain('class="skl-bar skl-label skl-frame-bar"');
-    expect(html).toContain('<span class="skl-name">me</span>');
+    // The name, whole in its tooltip (judge 2 D11: a long one gives way in the middle).
+    expect(html).toContain('<span class="skl-name" title="me">me</span>');
     // The chain (SkyChain) under the label, keyed by the session's title,
     // headed by the session tile (its chip is the line's: renderHead).
     expect(html).toContain('data-chain="me"');

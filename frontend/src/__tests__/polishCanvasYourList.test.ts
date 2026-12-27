@@ -3,7 +3,7 @@
  * nudge shows, and the sidebar foot on one line. */
 
 import { describe, expect, it } from "vitest";
-import { BIRD_LANE, BIRD_W } from "../lib/skyGraph";
+import { BIRD_LANE, BIRD_LANE_EMPTY, BIRD_W } from "../lib/skyGraph";
 import { SPRITE_H, SPRITE_W } from "../components/flights/Bird";
 import { ACTION_WORDS } from "../lib/stateWords";
 import { actionWord } from "../words";
@@ -33,7 +33,10 @@ describe("the bird has its own lane between the task sentence and the stops", ()
     const purpose = cssRule(line, ".skl-purpose");
     expect(purpose).toContain("margin: 0 0 var(--sky-bird-lane, " + BIRD_LANE + "px);");
     expect(purpose).toContain("height: 24px;");
-    expect(code("components/flights/SkyLine.tsx")).toContain('"--sky-bird-lane": BIRD_LANE + "px"');
+    // A breath only when no bird is over the stops (judge 2 D11: a box is
+    // as tall as its route needs).
+    expect(code("components/flights/SkyLine.tsx")).toContain('"--sky-bird-lane": (bird ? BIRD_LANE : BIRD_LANE_EMPTY) + "px"');
+    expect(BIRD_LANE_EMPTY).toBeLessThan(BIRD_LANE);
     // No sentence: the lane goes under a session lane's bar instead.
     expect(cssRule(line, ".skl-chainline.skl-frame:has(.sky-head-session) > .skl-bar.skl-frame-bar:not(:has(~ .skl-purpose))")).toContain("margin-bottom: var(--sky-bird-lane, " + BIRD_LANE + "px);");
   });
