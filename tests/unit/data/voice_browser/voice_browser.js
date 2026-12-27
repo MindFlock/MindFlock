@@ -380,6 +380,12 @@ const INIT = `
 const results = [];
 function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); console.log((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + detail : "")); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// An answer, pressed the way a reader presses it: the sheet takes none in the
+// first ANSWER_GUARD_MS (mobile.js, 500) after a question comes up.
+async function answerTap(page, sel) {
+  await sleep(650);
+  await page.click(sel);
+}
 async function waitFor(page, fn, ms, label) {
   try { await page.waitForFunction(fn, null, { timeout: ms, polling: 50 }); return true; }
   catch (e) {
@@ -1684,7 +1690,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     // No sends nothing at the tap: the sheet asks why first, and No goes with
     // the reason or by the button that says it goes without one.
     const answersBefore6 = posts6("/answer").length;
-    await page6.click('.asking-opt[data-kind="no"]');
+    await answerTap(page6, '.asking-opt[data-kind="no"]');
     await sleep(300);
     check("ask: No sends nothing at the tap, and offers to go without a reason", await settle(async () => posts6("/answer").length === answersBefore6 && (await open6()) && (await txt6("asking-later")) === "Send No without a reason"), await txt6("asking-later"));
     // The row carries the dialog and lags the answer by a poll or two, as the
@@ -1729,7 +1735,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       const seenY = await page6.evaluate(() => (window.mfVoice.dialogSeen["api-docs"] || {}).id || "");
       state.answerStatus = 409; state.answerReply = { no_dialog: true, error: "nothing on screen" };
       delete state.dialogsBy["api-docs"];
-      await page6.click('.asking-opt[data-kind="yes"]');
+      await answerTap(page6, '.asking-opt[data-kind="yes"]');
       await waitFor(page6, () => !window.mfVoice.dialogSeen["api-docs"], 3000, "the 204 clears the sighting");
       const goneY = await page6.evaluate(() => window.mfVoice.dialogSeen["api-docs"] || null);
       check("sighting: GET /dialog answering 204 (the sheet re-reading a prompt that is gone) clears the sighting", seenY === "dy" && !goneY, JSON.stringify([seenY, goneY]));
@@ -1784,7 +1790,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d9 options again");
     state.answerStatus = 409; state.answerReply = { dialog_changed: true };
     state.dialogsBy["login-fix"] = Object.assign(PERM("d10"), { question: "Allow git push --force?", command: "git push --force" });
-    await page6.click('.asking-opt[data-kind="yes"]');
+    await answerTap(page6, '.asking-opt[data-kind="yes"]');
     await waitFor(page6, () => document.getElementById("asking-command").textContent === "git push --force", 3000, "the changed prompt");
     check("ask: 409 dialog_changed → re-read, the new prompt shown with a note", (await txt6("asking-question")) === "Allow git push --force?" && /changed/.test(await txt6("asking-note")), await txt6("asking-note"));
     state.answerStatus = 0; state.answerReply = null;
@@ -1798,7 +1804,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: a NEW dialog (new id) on a snoozed session pops up", await open6());
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d12 options");
     state.answerStatus = 409; state.answerReply = { dialog_answered: true };
-    await page6.click('.asking-opt[data-kind="yes"]');
+    await answerTap(page6, '.asking-opt[data-kind="yes"]');
     await waitFor(page6, () => /Already answered/.test(document.getElementById("asking-note").textContent), 3000, "already answered");
     check("ask: 409 dialog_answered → 'Already answered', no options", /Already answered/.test(await txt6("asking-note")) && (await page6.evaluate(() => document.querySelectorAll(".asking-opt").length)) === 0);
     state.answerStatus = 0; state.answerReply = null;
@@ -2018,7 +2024,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const o1 = await opts8();
     check("select: single-select → option buttons with their descriptions, no checkboxes", o1[0].label === "Postgres" && o1[0].desc === "The server one" && o1.every((o) => o.role === ""), JSON.stringify(o1));
     check("select: …no Next or Back on the first single-select step", !(await shown8("asking-sel")));
-    await page8.click('.asking-opt[data-key="1"]');
+    await answerTap(page8, '.asking-opt[data-key="1"]');
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which features?", 5000, "Q2 in the same sheet");
     check("select: a tap → POST /answer {keys:['1'], dialog_id:'s1', by:'user'}", JSON.stringify(flowA[0]) === JSON.stringify({ keys: ["1"], dialog_id: "s1", by: "user" }), JSON.stringify(flowA));
     check("select: …the next step shows in the SAME sheet (it never closed)", (await open8()) && JSON.stringify(await tabs8()) === JSON.stringify(["Database+", "Features*", "Submit"]), JSON.stringify(await tabs8()));
@@ -2027,11 +2033,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("select: …Next and Back shown", (await shown8("asking-sel-next")) && (await shown8("asking-sel-prev")));
     check("select: the multi-select's primary is labelled from `button` (none → Next), Back says Back", (await txt8("asking-sel-next")) === "Next ›" && (await txt8("asking-sel-prev")) === "‹ Back", await txt8("asking-sel-next"));
     const nA = flowA.length;
-    await page8.click('.asking-opt[data-key="1"]');
-    await page8.click('.asking-opt[data-key="3"]');
+    await answerTap(page8, '.asking-opt[data-key="1"]');
+    await answerTap(page8, '.asking-opt[data-key="3"]');
     const o2b = await opts8();
     check("select: a tap toggles the box HERE (nothing posted)", flowA.length === nA && o2b[0].checked === "true" && o2b[2].checked === "false", JSON.stringify(o2b));
-    await page8.click("#asking-sel-next");
+    await answerTap(page8, "#asking-sel-next");
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Review your answers", 5000, "the review step");
     check("select: Next → ONE /answer: the digits that differ from the server's, then nav.next", JSON.stringify(flowA[nA]) === JSON.stringify({ keys: ["1", "3", "Right"], dialog_id: "s2", by: "user" }), JSON.stringify(flowA.slice(nA)));
     const rv = await page8.evaluate(() => Array.from(document.querySelectorAll("#asking-review dt, #asking-review dd")).map((x) => x.textContent));
@@ -2042,7 +2048,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("select: …Back is its arrow on the left of the row", (await txt8("asking-sel-prev")) === "‹" && (await shown8("asking-sel-prev")) && !(await shown8("asking-sel-next")));
     check("select: the primary button looks primary (the accent, white text)", await page8.evaluate(() => { const b = document.querySelector("#asking-sel-acts .asking-act-primary"), c = document.querySelector("#asking-sel-acts button:not(.asking-act-primary)"); return getComputedStyle(b).color === "rgb(255, 255, 255)" && getComputedStyle(b).backgroundColor !== getComputedStyle(c).backgroundColor; }));
     check("select: the review row fits a 390 px phone", await page8.evaluate(() => { const box = document.querySelector("#asking-sheet .sheet-box").getBoundingClientRect(); return Array.from(document.querySelectorAll("#asking-sel button")).every((b) => b.getBoundingClientRect().right <= box.right - 1); }));
-    await page8.click('.asking-act[data-kind="yes"]');
+    await answerTap(page8, '.asking-act[data-kind="yes"]');
     await waitFor(page8, () => document.getElementById("asking-sheet").classList.contains("hidden"), 5000, "closed after Submit");
     check("select: Submit answers → its digit pinned to the review, then the sheet closes (204: answered)", JSON.stringify(flowA[flowA.length - 1]) === JSON.stringify({ keys: ["1"], dialog_id: "s3", by: "user" }) && !(await open8()), JSON.stringify(flowA.slice(-1)));
     await sleep(4500);
@@ -2063,25 +2069,25 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.dialogsBy["api-docs"] = Q1("t1");
     ask8("api-docs", "t1");
     await waitFor(page8, () => document.getElementById("asking-name").textContent === "API docs" && document.querySelectorAll(".asking-opt").length === 3, 6000, "flow B pops");
-    await page8.click('.asking-opt[data-kind="text"]');
+    await answerTap(page8, '.asking-opt[data-kind="text"]');
     check("select: 'Type something' opens the field (nothing posted yet)", (await shown8("asking-reply")) && flowB.length === 0);
     await page8.fill("#asking-text", "MariaDB");
     await page8.click("#asking-send");
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which features?", 5000, "Q2 after typing");
     check("select: Send → its keys, then {text, keys:['Enter']}, both pinned to the same id", flowB.length === 2 && JSON.stringify(flowB[0]) === JSON.stringify({ keys: ["3"], dialog_id: "t1", by: "user" }) && JSON.stringify(flowB[1]) === JSON.stringify({ text: "MariaDB", keys: ["Enter"], dialog_id: "t1", by: "user" }), JSON.stringify(flowB));
     check("select: …the field closed and emptied on the next step", !(await shown8("asking-reply")) && (await page8.evaluate(() => document.getElementById("asking-text").value)) === "");
-    await page8.click("#asking-sel-prev");
+    await answerTap(page8, "#asking-sel-prev");
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which database?", 5000, "back to Q1");
     check("select: Back → nav.prev pinned to the step", JSON.stringify(flowB[2]) === JSON.stringify({ keys: ["Left"], dialog_id: "t2", by: "user" }), JSON.stringify(flowB[2]));
     state.answerStatus = 409; state.answerReply = { dialog_changed: true, error: "the prompt changed" };
     state.dialogsBy["api-docs"] = Q2("t2b", null, "Submit"); ask8("api-docs", "t2b");
-    await page8.click('.asking-opt[data-key="2"]');
+    await answerTap(page8, '.asking-opt[data-key="2"]');
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which features?", 5000, "dialog_changed → the step shown now");
     state.answerStatus = 0; state.answerReply = null;
     check("select: 409 dialog_changed inside the flow → the step on screen, no error, no note", (await open8()) && !(await shown8("asking-error")) && !(await shown8("asking-note")));
     check("select: a multi-select whose own row says Submit → the primary reads 'Submit ›'", (await txt8("asking-sel-next")) === "Submit ›", await txt8("asking-sel-next"));
     const sendsB = posts("/send").length, postsB = state.posts.length;
-    await page8.click('.asking-opt[data-kind="chat"]');
+    await answerTap(page8, '.asking-opt[data-kind="chat"]');
     check("select: 'Chat about this' opens the field", (await shown8("asking-reply")) && (await page8.evaluate(() => document.getElementById("asking-text").placeholder)) === "What to tell it");
     await page8.fill("#asking-text", "let's talk about search first");
     await page8.click("#asking-send");
@@ -2435,7 +2441,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await turn10("api-docs", "Other session line.");
     await waitFor(page10, () => !document.getElementById("asking-sheet").classList.contains("hidden") && document.querySelectorAll(".asking-opt").length === 3, 4000, "the sheet shows it");
     c10 = await page10.evaluate(() => window.__cancels);
-    await page10.click('.asking-opt[data-key="1"]');
+    await answerTap(page10, '.asking-opt[data-key="1"]');
     await sleep(100);
     const h10 = await page10.evaluate(() => ({ playing: window.mfVoice.speech.playing ? window.mfVoice.speech.playing.text : "", q: window.mfVoice.speech.q.map((x) => x.text), st: window.mfVoice.state }));
     check("tap: a tap on an option cuts the read-out of that ask", (await page10.evaluate(() => window.__cancels)) > c10 && !/Which database/.test(h10.playing), JSON.stringify(h10));
@@ -2447,7 +2453,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(4800);   // a poll comes and goes
     check("tap: the step a hand moved to is not read aloud (not even by the next poll)", !(await said(page10, "Which features?")) && (await vstate(page10)) !== "dialog", (await saidAll(page10)).slice(-200));
     check("tap: …the other session's line was said", await said(page10, "Other session line."));
-    await page10.click('.asking-opt[data-key="2"]');
+    await answerTap(page10, '.asking-opt[data-key="2"]');
     await sleep(150);
     check("tap: a box toggled by hand reads nothing", !(await said(page10, "Ticked")));
     await page10.click("#asking-later");
