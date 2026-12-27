@@ -51,7 +51,7 @@ import { Field } from "../../ui/Field";
 import { Row } from "../../ui/Row";
 import { SettingNumberRow, SwitchRow } from "../rows";
 import { openSettingRow } from "../../../lib/settingsSearch";
-import { defaultAgentName, matchProvider, planModeHelp } from "./defaultAgent";
+import { defaultAgentName, initialDefault, matchProvider, planModeHelp } from "./defaultAgent";
 import { notifyConnectionsChanged } from "./Connections";
 import "./agents.css";
 
@@ -249,6 +249,8 @@ interface Provider {
   command?: string;
   installed: boolean;
   path?: string;
+  /** The agent new sessions start with now (the server's own answer). */
+  is_default?: boolean;
 }
 
 /** The agent a link asked Agents to show ("" = none) — read once, when the
@@ -340,7 +342,9 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
       const match = matchProvider(saved, installed);
       // If the stored default isn't installed, fall back to the first installed
       // CLI and PERSIST the correction, so the default is never a missing CLI.
-      const value = match ? match : saved ? installed[0]?.name || "" : "";
+      // Nothing saved: the agent the server starts sessions with is marked
+      // (shown, not saved).
+      const value = initialDefault(saved, provs);
       setSelected(value);
       if (saved && !match && value) {
         s.saveField("coding_cli", "default_provider", value);
@@ -371,9 +375,11 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
     });
   };
 
+  // Before the status rows answer, the setup status's default marks a tile.
+  const current = selected || initialDefault("", providers, setup.data?.default_provider || "");
   const tiles = agentTiles(setup.data);
-  const shown = showAll ? tiles : featuredTiles(tiles, selected, otherProvider);
-  const focus = otherProvider && otherProvider !== selected ? otherProvider : selected;
+  const shown = showAll ? tiles : featuredTiles(tiles, current, otherProvider);
+  const focus = otherProvider && otherProvider !== current ? otherProvider : current;
   const pickTile = (t: AgentTile) => {
     const installed = t.state !== "missing" && t.state !== "installing" && t.state !== "failed";
     if (installed) pickProvider(t.name);
@@ -395,7 +401,7 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
             data-tour="settings-default-agent"
           >
             {shown.map((t) => (
-              <AgentTileButton key={t.name} tile={t} on={t.name === selected} onPick={() => pickTile(t)} />
+              <AgentTileButton key={t.name} tile={t} on={t.name === current} onPick={() => pickTile(t)} />
             ))}
           </div>
         )}
@@ -411,7 +417,7 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
       {/* The agent in focus: the same card as Health and Installed agents
           (status, and its one next action: Install → Sign in → Test). */}
       {focus ? (
-        <div className="set-agent-card coding-agent-status" id="coding-agent-status" data-focus={focus === selected ? "default" : "other"}>
+        <div className="set-agent-card coding-agent-status" id="coding-agent-status" data-focus={focus === current ? "default" : "other"}>
           <AgentCard key={focus + ":" + defaultSaved} provider={focus} here="coding" gotoScreen={gotoScreen} />
         </div>
       ) : null}

@@ -10303,7 +10303,10 @@ A few screens got quieter:
   agent that isn't installed, and right under it **Not installed — how to
   install ▸** (*Set up another agent* once everything is installed) unfolds
   the chosen agent's card with its install command — no longer inside the
-  Advanced fold. Turning on a skip-permissions flag shows *⚠ Skip permission
+  Advanced fold. The **Default agent** tiles mark the default from the
+  start: with nothing saved (a new install), the agent the server starts
+  sessions with (`is_default` on `/api/providers/status`) is marked, shown
+  and not saved (`defaultAgent.initialDefault`). Turning on a skip-permissions flag shows *⚠ Skip permission
   prompts: the agent runs commands and edits files without asking you*
   (`SKIP_PERMISSIONS_LABEL` / `SKIP_PERMISSIONS_TIP`, exported for the flag
   chips). Its flags field suggests a

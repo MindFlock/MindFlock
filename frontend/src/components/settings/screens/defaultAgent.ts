@@ -50,3 +50,21 @@ export function planModeHelp(defaultName: string, planners: readonly string[]): 
   }
   return agentName(defaultName) + " has no plan mode. Sessions with " + names.join(" or ") + " write a plan and wait for your go";
 }
+
+/** The tile Default agent marks when the screen opens: the saved setting
+ * when it names an installed agent; with nothing saved (a new install), the
+ * one the server runs new sessions with (`is_default` on the status rows,
+ * else the setup status's default) when it is installed. Judge 4, daily
+ * finding 10: no tile was marked until one was clicked, although the list
+ * below already said "Default". "" when none is installed. */
+export function initialDefault(
+  saved: string,
+  provs: readonly (NamedProvider & { installed?: boolean })[],
+  setupDefault = ""
+): string {
+  const installed = provs.filter((p) => p.installed);
+  const match = matchProvider(saved, installed);
+  if (match) return match;
+  if (saved) return installed[0]?.name || "";
+  return installed.find((p) => p.is_default)?.name || matchProvider(setupDefault, installed);
+}
