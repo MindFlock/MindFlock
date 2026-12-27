@@ -89,6 +89,37 @@ describe("the rows", () => {
   });
 });
 
+describe("your other computers (judge 3, newcomer finding 2)", () => {
+  const OFF = {
+    key: "work-pc",
+    name: "work-pc",
+    why: "offline" as const,
+    working: [],
+    line: "work-pc is offline, so what runs by itself on it is not listed here and Stop all can't reach it. Last seen 2 h ago.",
+  };
+  const MUM = {
+    key: "mac-mini",
+    name: "mac-mini",
+    why: "no_answer" as const,
+    working: ["docs-search"],
+    line: "mac-mini didn't answer, so what runs by itself on it is not listed here and Stop all can't reach it. Working there when last seen: docs-search.",
+  };
+
+  it("a computer whose rows can't be read is one honest line under the head", () => {
+    const page = draw({ ...DATA, computers: [MUM, OFF] });
+    expect(page).toContain('data-computer="mac-mini"');
+    expect(page).toContain("Working there when last seen: docs-search.");
+    expect(page).toContain('data-computer="work-pc"');
+    // Every computer answered: no line.
+    expect(draw(DATA)).not.toContain("data-computer");
+  });
+
+  it("Stop all's words say what it can't reach", () => {
+    expect(RB.unheardText([MUM, OFF])).toBe(MUM.line + " " + OFF.line);
+    expect(RB.unheardText(undefined)).toBe("");
+  });
+});
+
 describe("the page", () => {
   const page = draw(DATA);
 

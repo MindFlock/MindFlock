@@ -3619,31 +3619,132 @@ async def stop_all(now: Optional[float] = None) -> dict:
 # ---- this computer and the others ----------------------------------------------------
 
 
-async def all_rows(now: Optional[float] = None) -> List[dict]:
-    """This computer's rows, then each fleet member's (``GET
-    /api/unattended/running?mine=1`` there), their ids ``<device>::<id>`` and
-    their ``device`` set. A device that doesn't answer is left out."""
+def your_computers() -> Tuple[List[dict], List[dict]]:
+    """The person's other computers: ``(asked, unreachable)``.
+
+    ``asked``: each device linked to this one (a fleet member, or paired by
+    a pasted token: core.remote.is_linked) that this computer can reach and
+    drive now. A MindFlock that merely shares the tailnet is not the
+    person's and is never asked. ``unreachable``: each linked one that
+    can't be asked now, ``{key, name, why, last_seen}`` — ``why`` is
+    ``offline`` (no answer at all) or ``no_control`` (it answers, but remote
+    control is off there or this computer has no sign-in for it)."""
+    try:
+        from backend.web.core import remote
+    except Exception:  # noqa: BLE001
+        return [], []
+    asked: List[dict] = [d for d in remote.connected_devices() if remote.is_linked(d)]
+    keys = set(remote.paired_tokens())
+    hosts: Dict[str, str] = {}
+    try:
+        from backend.web.core import fleet as _fleet_mod
+
+        for key, m in _fleet_mod.live_members().items():
+            keys.add(key)
+            hosts[key] = str((m or {}).get("host") or "")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        me = str(remote.self_identity().get("key") or "")
+    except Exception:  # noqa: BLE001
+        me = ""
+    done = {str(d.get("key") or "") for d in asked}
+    unreachable: List[dict] = []
+    for key in sorted(keys - done - {me, ""}):
+        dev = remote.find_device(key) or {}
+        if str(dev.get("key") or "") != key:
+            dev = {}
+        unreachable.append(
+            {
+                "key": key,
+                "name": str(dev.get("host") or hosts.get(key) or key),
+                "why": "no_control" if dev.get("reachable") else "offline",
+                "last_seen": float(remote.last_seen(key) or 0.0),
+            }
+        )
+    return asked, unreachable
+
+
+def _working_there(device: str) -> List[str]:
+    """The sessions this computer last saw working on ``device`` (its merged
+    session list), by the names that computer gives them."""
+    try:
+        from backend.web.core import remote
+
+        rows = remote.merged_instances()
+    except Exception:  # noqa: BLE001
+        return []
+    return [
+        str(r.get("display_title") or r.get("title") or "")
+        for r in rows
+        if str(r.get("device") or "") == device
+        and str(r.get("activity") or "") in _WORKING
+    ]
+
+
+def computer_line(c: dict, now: Optional[float] = None) -> str:
+    """The honest line for a computer whose rows are not on the page:
+    "mac-mini is offline, so what runs by itself on it is not listed here
+    and Stop all can't reach it. Last seen 2 h ago." (or "didn't answer",
+    or "remote control is off there"), then who was last seen working
+    there."""
+    now = time.time() if now is None else now
+    name = str(c.get("name") or c.get("key") or "Another computer")
+    why = str(c.get("why") or "offline")
+    if why == "offline":
+        head = "%s is offline" % name
+    elif why == "no_control":
+        head = "Remote control is off on %s" % name
+    else:
+        head = "%s didn't answer" % name
+    line = (
+        "%s, so what runs by itself on it is not listed here and Stop all "
+        "can't reach it." % head
+    )
+    seen = float(c.get("last_seen") or 0.0)
+    if why == "offline" and seen > 0:
+        line += " Last seen %s ago." % _ago(now - seen)
+    working = [t for t in c.get("working") or [] if t]
+    if working:
+        shown = ", ".join(working[:6])
+        if len(working) > 6:
+            shown += " and %d more" % (len(working) - 6)
+        line += " Working there when last seen: %s." % shown
+    return line
+
+
+async def running_answer(
+    now: Optional[float] = None,
+) -> Tuple[List[dict], List[dict]]:
+    """``(rows, computers)``: this computer's rows, then each of the person's
+    other computers' (:func:`your_computers`; ``GET
+    /api/unattended/running?mine=1`` there), their ids ``<device>::<id>``
+    and their ``device`` set; and, for each computer whose rows could not be
+    read (offline, remote control off, no answer), ``{key, name, why,
+    last_seen, working, line}`` — so the page never passes a partial list
+    off as the whole (SPEC §7.2: "on all your computers")."""
     import asyncio
 
     rows = await asyncio.to_thread(running_rows, now)
     try:
         from backend.web.core import remote
 
-        devices = list(remote.fleet_devices())
+        asked, unreachable = your_computers()
     except Exception:  # noqa: BLE001
-        return rows
+        return rows, []
 
-    async def _one(dev: dict) -> List[dict]:
+    async def _one(dev: dict) -> Tuple[List[dict], Optional[dict]]:
         key = str(dev.get("key") or "")
+        name = str(dev.get("host") or key)
         try:
             status, body = await remote.get_json(
                 dev, "/api/unattended/running?mine=1", timeout=3.0
             )
         except Exception:  # noqa: BLE001
-            return []
+            status, body = 0, None
         if status != 200 or not isinstance(body, dict):
-            return []
-        name = str(body.get("device") or dev.get("name") or key)
+            return [], {"key": key, "name": name, "why": "no_answer", "last_seen": 0.0}
+        name = str(body.get("device") or name)
         out = []
         for r in body.get("rows") or []:
             if isinstance(r, dict) and r.get("id"):
@@ -3655,10 +3756,24 @@ async def all_rows(now: Optional[float] = None) -> List[dict]:
                         device_name=name,
                     )
                 )
-        return out
+        return out, None
 
-    for got in await asyncio.gather(*(_one(d) for d in devices)):
+    computers: List[dict] = []
+    for got, miss in await asyncio.gather(*(_one(d) for d in asked)):
         rows += got
+        if miss:
+            computers.append(miss)
+    computers += unreachable
+    stamp = time.time() if now is None else now
+    for c in computers:
+        c["working"] = _working_there(c["key"])
+        c["line"] = computer_line(c, stamp)
+    return rows, computers
+
+
+async def all_rows(now: Optional[float] = None) -> List[dict]:
+    """The rows of :func:`running_answer`, without the computers' lines."""
+    rows, _ = await running_answer(now)
     return rows
 
 
@@ -3682,8 +3797,10 @@ async def relay(device: str, path: str) -> Tuple[int, dict]:
     try:
         from backend.web.core import remote
 
+        # The same computers the list asks (your_computers), so every row
+        # on the page can be stopped where it runs.
         dev = next(
-            (d for d in remote.fleet_devices() if str(d.get("key") or "") == device),
+            (d for d in your_computers()[0] if str(d.get("key") or "") == device),
             None,
         )
         if dev is None:
