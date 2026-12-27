@@ -194,7 +194,7 @@ describe("the list column (GroupedList)", () => {
       ["yours", 1, 1],
     ]);
     const html = renderToStaticMarkup(
-      createElement(GroupedList, { list: l, count, current: ["session:s1"], decided: [], now: NOW * 1000, onPick: () => {}, yourList: 4, onYourList: () => {}, onAnswers: () => {} })
+      createElement(GroupedList, { list: l, count, current: ["session:s1"], decided: [], now: NOW * 1000, onPick: () => {} })
     );
     expect(html).toContain("Everything that waits on you");
     expect(html).toMatch(/id="dc-queue-count"> ?12</);
@@ -202,7 +202,9 @@ describe("the list column (GroupedList)", () => {
     expect((html.match(/class="dc-q-btn"/g) || []).length).toBe(12);
     expect(html).toContain('data-ref="session:s1"');
     expect(html).toMatch(/class="dc-q dc-q-now"[^>]*data-ref="session:s1"/);
-    expect(html).toContain("Your answers");
+    // No foot: Your list and Your answers are the lower bar's alone.
+    expect(html).not.toContain("Your answers");
+    expect(html).not.toContain("dc-queue-foot");
   });
 
   it("a card answered here is struck through where it was, and its group says one fewer", () => {
@@ -214,6 +216,24 @@ describe("the list column (GroupedList)", () => {
     const decided = [{ key: "gone", title: "old", words: "All good", want: "x", family: "route" as const, group: "check" as const, since: NOW - 5000 }];
     const g2 = listGroups(l, c, decided, answered);
     expect(g2[2].rows[0]).toMatchObject({ live: false, done: { key: "gone" } });
+  });
+
+  it("one session, one row: when it waits again, its new card replaces the struck one", () => {
+    // s9 was checked here (struck under To check), then failed: a new card
+    // for the same session under Stopped or failing.
+    const checked = l.cards.find((c) => c.band === "to_check")!;
+    const t = checked.session!.title;
+    const again = { ...l.cards.find((c) => c.band === "trouble")!, id: "again", ref: "session:" + t, session: { ...checked.session!, title: t } };
+    const l2 = { ...l, cards: [...l.cards, again] };
+    const answered = new Set([checked.id]);
+    const groups = listGroups(l2, countOf(l2, answered), [], answered);
+    const rowsFor = groups.flatMap((g) => g.rows).filter((r) => (r.live ? r.card.session?.title : r.done.title || r.card?.session?.title) === t);
+    expect(rowsFor).toHaveLength(1);
+    expect(rowsFor[0]).toMatchObject({ live: true, card: { id: "again" } });
+    // A decided row kept here for that session goes the same way.
+    const decided = [{ key: "d", title: t, words: "All good", want: "x", family: "route" as const, group: "check" as const, since: NOW - 5000 }];
+    const g3 = listGroups(l2, countOf(l2, answered), decided, answered);
+    expect(g3.flatMap((g) => g.rows).filter((r) => !r.live && r.done.title === t)).toHaveLength(0);
   });
 
   it("a row's glyph, tone and name", () => {

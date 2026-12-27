@@ -27,10 +27,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons";
-import { useUi } from "../../state/store";
+import { displayName, useUi } from "../../state/store";
 import { useConfig, useExtensions, useFlightPlans } from "../../state/queries";
 import type { KeymapHost } from "../../lib/keymap";
-import { selectSession } from "../../lib/sessionActions";
+import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import { openRoutesView } from "../../lib/viewMode";
 import { windowName } from "../../lib/windowName";
 import { toast } from "../../lib/toast";
@@ -49,7 +49,9 @@ import { StateChip } from "../ui/StateChip";
 import type { StateTone } from "../../lib/stateWords";
 import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox";
 import { PastSessionDialog } from "./PastSessionDialog";
-import { boxMode, commandHolds, exactName, EXAMPLE_TEXT, fieldRows, footerWords, looksLikeFind, settingsRowLabel } from "./omniModel";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api/client";
+import { boxMode, clearClosed, closedRows, commandHolds, exactName, findClosed, reopenRowWords, type ClosedRow, EXAMPLE_TEXT, fieldRows, footerWords, looksLikeFind, settingsRowLabel } from "./omniModel";
 import { placeByCue, sendAllWords, placeWords, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
 import { namesLine, useSentView } from "./placer";
@@ -126,7 +128,7 @@ export function TopBoxField({ after }: { after?: ReactNode }) {
 
 type Row = {
   key: string;
-  kind: "lead" | "open" | "dispatch" | "dest" | "session" | "command" | "setting" | "route" | "past";
+  kind: "lead" | "open" | "reopen" | "dispatch" | "dest" | "session" | "command" | "setting" | "route" | "past";
   label: string;
   sub?: string;
   hint?: string;
@@ -144,6 +146,21 @@ const SESSIONS_MAX = 4;
 const COMMANDS_MAX = 6;
 const SETTINGS_MAX = 3;
 const ROUTES_MAX = 3;
+const CLOSED_MAX = 3;
+
+/** The row that brings a closed session back (Recently closed): Reopen, or
+ * the Recently closed window when its folder is gone. */
+function reopenRow(r: ClosedRow): Row {
+  const w = reopenRowWords(r);
+  return {
+    key: "reopen:" + r.id,
+    kind: "reopen",
+    label: w.label,
+    sub: w.sub,
+    icon: "restart",
+    run: () => (r.exists ? void reopenFromList({ id: r.id, title: r.title }) : useUi.getState().openDialogFor("recent")),
+  };
+}
 
 function fromAction(a: PaletteAction, kind: Row["kind"], i: number): Row {
   return { key: kind + ":" + a.label + ":" + i, kind, label: a.label, sub: a.sub, hint: a.hint, state: a.state, keepOpen: a.keepOpen, run: () => a.run() };
@@ -239,7 +256,18 @@ export function TopBox({ host }: { host: KeymapHost }) {
     return m;
   }, [sessions]);
   const names = useMemo(() => [...nameToTitle.keys()], [nameToTitle]);
-  const mode = guest ? (text.trim() ? "one" : "empty") : boxMode(text, sessions);
+  // Recently closed (the sidebar's key and endpoint): a closed session is
+  // found by its name and reopened from here; its exact name never starts a
+  // second session of that name.
+  const { data: closedList } = useQuery({
+    queryKey: ["recently-closed"],
+    queryFn: () => api<unknown[]>("/api/recently-closed"),
+    staleTime: 30_000,
+    retry: false,
+    enabled: open && !guest,
+  });
+  const closed = useMemo(() => (open && !guest ? closedRows(closedList, sessions, displayName) : []), [open, guest, closedList, sessions]);
+  const mode = guest ? (text.trim() ? "one" : "empty") : boxMode(text, sessions, closed);
   const many = mode === "many" && !onePlace;
   const actions = useMemo<PaletteAction[]>(
     () => (open ? buildPaletteActions({ config, host, extensions }) : []),
@@ -375,6 +403,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }
 
     const hit = mode === "name" ? exactName(text, sessions) : null;
+    const closedHit = mode === "closed" ? exactName(text, closed) : null;
     // A short search that something holds leads with that match.
     let lead: Row | null = null;
     const ranked = rankActions(actions, q).filter((a) => !a.label.startsWith("Focus: "));
@@ -383,7 +412,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
     const settingRows: Row[] = settings.map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear", hint: undefined }));
     const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-    if (!hit && (guest || looksLikeFind(text))) {
+    if (!hit && !closedHit && (guest || looksLikeFind(text))) {
       const strongSetting =
         settings[0]?.strong ||
         searchSettings(q, 1).find((e) => {
@@ -391,7 +420,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
           return s >= 0 && s <= 4;
         });
       const nameStarts = foundSessions.find((r) => r.name.toLowerCase().startsWith(q.toLowerCase()));
+      const closedLead = guest ? null : clearClosed(text, closed, sessions);
       if (nameStarts) lead = { ...sessionRow(nameStarts, 0, manyDevices), kind: "lead" };
+      else if (closedLead) lead = { ...reopenRow(closedLead), kind: "lead" };
       else if (ranked.length && commandHolds(q, ranked[0].label) && !ranked[0].outward) lead = { ...fromAction(ranked[0], "lead", 0), icon: "chev-r" };
       else if (strongSetting && settingRows.length) lead = { ...settingRows[0], kind: "lead" };
     }
@@ -401,6 +432,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
         label: "Session",
         rows: [{ key: "open:" + hit.title, kind: "open", label: "Open " + hit.name, sub: "That's its name · Enter opens it", icon: "chev-r", state: hit.state, run: () => selectSession(hit.title, { open: true }) }],
       });
+    } else if (closedHit) {
+      out.push({ id: "open", label: "Closed session", rows: [reopenRow(closedHit)] });
     } else if (lead) {
       out.push({ id: "lead", label: "Best match", rows: [lead] });
     }
@@ -419,6 +452,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
       .slice(0, SESSIONS_MAX)
       .map((r, i) => sessionRow(r, i, manyDevices));
     if (sessionRows.length) out.push({ id: "sessions", label: "Sessions", rows: sessionRows });
+    const closedFound = guest
+      ? []
+      : findClosed(q, closed)
+          .filter((r) => r.id !== closedHit?.id && !(lead && lead.key === "reopen:" + r.id))
+          .slice(0, CLOSED_MAX)
+          .map(reopenRow);
+    if (closedFound.length) out.push({ id: "closed", label: "Recently closed", rows: closedFound });
     const commandRows: Row[] = [];
     const code = paletteCode(q);
     if (code.kind)
@@ -462,7 +502,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {

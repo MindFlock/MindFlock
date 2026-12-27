@@ -61,7 +61,7 @@ describe("the row: used / total in binary GB", () => {
     expect(memoryRowText(m).share).toBeNull();
   });
   it("names the pressure in the tooltip only when it matters", () => {
-    expect(memoryRowText(machineFromDetail(DETAIL.system)).title).toContain("low — new agents wait");
+    expect(memoryRowText(machineFromDetail(DETAIL.system)).title).toContain("tight — little is free, so new agents wait");
     expect(memoryRowText(machineFromDetail({ ...DETAIL.system, level: "ok" })).title).not.toMatch(/low|critical/);
   });
 });
@@ -76,8 +76,8 @@ describe("the tone rule", () => {
   });
   it("puts each level in words", () => {
     expect(levelWords("ok")).toMatch(/^OK/);
-    expect(levelWords("low")).toMatch(/^Low/);
-    expect(levelWords("critical")).toMatch(/^Critical/);
+    expect(levelWords("low")).toMatch(/^Tight/);
+    expect(levelWords("critical")).toMatch(/^Very tight/);
     expect(levelWords("bogus")).toBe("Not measured");
   });
 });
@@ -89,7 +89,7 @@ describe("the popover model from /api/memory", () => {
     expect(model.machine).toEqual([
       ["In use", "9.8 / 19.5 GB (50%)"],
       ["Swap", "1.3 GB of 5 GB"],
-      ["Pressure", "Low — new agents wait", "wrap"],
+      ["Memory", "Tight — little is free, so new agents wait", "wrap"],
     ]);
     expect(model.tone).toBe("warn");
     expect(model.machineOnly).toBe(false);
@@ -113,7 +113,7 @@ describe("the popover model from /api/memory", () => {
   });
   it("leaves swap out when none is used", () => {
     const m = memoryPopModel({ ...DETAIL, system: { ...DETAIL.system, swap_used_mb: 0 } }, machineFromReading(null));
-    expect(m.machine.map((r) => r[0])).toEqual(["In use", "Pressure"]);
+    expect(m.machine.map((r) => r[0])).toEqual(["In use", "Memory"]);
   });
 });
 
@@ -127,20 +127,20 @@ describe("Windows under WSL: the host's own memory", () => {
     expect(m.machine).toEqual([
       ["In use", "9.8 / 19.5 GB (50%)"],
       ["Windows", "30 / 32 GB (94%)"],
-      ["Pressure", "Windows: Low — new agents wait", "wrap"],
+      ["Memory", "Windows: Tight — little is free, so new agents wait", "wrap"],
     ]);
     expect(memoryRowText(machineFromDetail(hostShort.system)).title).toContain("Windows is short of memory");
   });
   it("keeps the plain pressure words when the VM, not Windows, is the cause", () => {
     const sys = { ...hostShort.system, host_available_mb: 16 * GiB, host_level: "ok" };
     const m = memoryPopModel({ ...hostShort, system: sys }, machineFromReading(null));
-    expect(m.machine.at(-1)).toEqual(["Pressure", "Low — new agents wait", "wrap"]);
+    expect(m.machine.at(-1)).toEqual(["Memory", "Tight — little is free, so new agents wait", "wrap"]);
     expect(memoryRowText(machineFromDetail(sys)).title).not.toContain("Windows");
   });
   it("does not blame Windows when the VM is just as short", () => {
     const sys = { ...hostShort.system, guest_level: "low" };
     const m = memoryPopModel({ ...hostShort, system: sys }, machineFromReading(null));
-    expect(m.machine.at(-1)).toEqual(["Pressure", "Low — new agents wait", "wrap"]);
+    expect(m.machine.at(-1)).toEqual(["Memory", "Tight — little is free, so new agents wait", "wrap"]);
   });
   it("has no Windows line off WSL or from an older server", () => {
     expect(memoryPopModel(DETAIL, machineFromReading(null)).machine.map((r) => r[0])).not.toContain("Windows");
@@ -169,7 +169,7 @@ describe("the fallback: an older server without /api/memory", () => {
     expect(model.others).toEqual([]);
     expect(model.machine).toEqual([
       ["In use", "15 / 16 GB (94%)"],
-      ["Pressure", "Critical — close something", "wrap"],
+      ["Memory", "Very tight — agents may be killed; sleep or close some", "wrap"],
     ]);
   });
   it("reads nothing from nothing", () => {

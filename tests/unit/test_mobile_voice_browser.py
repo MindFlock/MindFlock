@@ -72,8 +72,10 @@ def test_voice_loop_in_headless_chrome():
     lines = res.stdout.splitlines()
     passed = [ln for ln in lines if ln.startswith("PASS ")]
     failed = [ln for ln in lines if ln.startswith("FAIL ")]
-    assert res.returncode == 0, "harness exit %d\n%s\n%s" % (
+    # The failed checks first: the tail alone rarely holds them.
+    assert res.returncode == 0, "harness exit %d\n%s\n%s\n%s" % (
         res.returncode,
+        "\n".join(failed),
         res.stdout[-3000:],
         res.stderr[-2000:],
     )

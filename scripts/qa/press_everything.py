@@ -89,6 +89,51 @@ DESTRUCTIVE = re.compile(
     r"|rename|reset to)\b",
     re.I,
 )
+#: Names of controls that open a menu, a dialog or a page of more controls:
+#: with ``--destructive-only`` these are the only ordinary presses, made to
+#: reach the destructive controls inside what they open.
+OPENER_NAME = re.compile(
+    r"(…|\.\.\.)$|(^|\s)(⋯|•••)$|\b(more|options|menu|settings|customize|recently closed"
+    r"|sort|actions|edit|manage|details|open)\b",
+    re.I,
+)
+
+
+def is_opener(spec: Dict[str, Any]) -> bool:
+    """A control whose press shows more controls (a menu, a dialog, a tab)."""
+    if spec.get("haspopup") not in (None, "", "false"):
+        return True
+    if spec.get("expanded") is not None:
+        return True
+    if spec.get("role") == "tab":
+        return True
+    return bool(OPENER_NAME.search(spec.get("name") or ""))
+
+
+#: A button that is only a way back ("Close" is; "Close session" is not).
+JUST_BACK = re.compile(
+    r"(close|cancel|back|done|keep( it)?|later|not now|no thanks|dismiss|hide|×|✕|got it)",
+    re.I,
+)
+
+
+#: The verb of a confirm step: what actually closes, deletes or stops.
+def confirm_verb(kids: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    for k in kids:
+        if "ui-dlg-verb" in (k.get("cls") or "") and not k.get("disabled"):
+            return k
+    for k in kids:
+        name = k.get("name") or ""
+        if (
+            k.get("role") in ("button", "menuitem")
+            and DESTRUCTIVE.search(name)
+            and not JUST_BACK.fullmatch(name.strip())
+            and not k.get("disabled")
+        ):
+            return k
+    return None
+
+
 #: A layer's way back.
 BACK_NAME = re.compile(
     r"^(close|cancel|back|done|keep|later|not now|no thanks|dismiss|hide|×|✕|got it)\b",
@@ -261,8 +306,12 @@ JS_LIB = r"""
     for (const el of document.querySelectorAll(SEL)) if (vis(el)) out.push(el.tagName + roleOf(el) + nameOf(el));
     return out.join('|');
   };
+  // What the page says after a press: the notices (ui/Toast) and the live
+  // status lines.
+  const said = () => [...document.querySelectorAll('.ui-toast, [role=status], [role=alert]')]
+    .filter(vis).map((el) => (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 140)).filter(Boolean);
   window.__qa = {
-    list, find, fp, layers: () => layers().map(layerKey), nameOf,
+    list, find, fp, layers: () => layers().map(layerKey), nameOf, said,
     learn: () => { st.learning = true; },
     arm: () => { st.learning = false; st.first = null; st.count = 0; st.kinds = new Set(); st.t0 = performance.now(); },
     seen: () => ({ first: st.first === null ? null : Math.round(st.first), count: st.count, kinds: [...st.kinds].slice(0, 6) }),
@@ -291,6 +340,21 @@ JS_LIB = r"""
     "sel": json.dumps(SEL),
     "layer": json.dumps(LAYER),
 }
+
+
+def _qa(page, js, *arg, handle=False):
+    """Evaluate `js` (which reads window.__qa) after putting the helper back
+    when a press reloaded the page (it is put in per load, not per document);
+    `handle`: return a JS handle (evaluate_handle)."""
+    try:
+        missing = not page.evaluate("!!window.__qa")
+    except Exception:  # noqa: BLE001 — the page is navigating
+        page.wait_for_load_state("load", timeout=5000)
+        missing = not page.evaluate("!!window.__qa")
+    if missing:
+        page.evaluate(JS_LIB)
+    return (page.evaluate_handle if handle else page.evaluate)(js, *arg)
+
 
 INIT = r"""
 (() => {
@@ -329,6 +393,100 @@ def norm(name: str, titles: List[str]) -> str:
         n = n.replace(t, "‹s›")
     n = re.sub(r"\d+([.,:]\d+)*", "#", n)
     return n
+
+
+#: ``--fake-tickets``: Incoming with tickets, without a tracker. The browser
+#: is answered these two reads (the server is never given a source, so it
+#: never polls one and nothing leaves the computer).
+FAKE_SOURCE = {
+    "id": "acme",
+    "provider": "linear",
+    "label": "Acme tracker",
+    "project": "ACME",
+    "workflow_state": "Todo",
+}
+
+
+def fake_tickets() -> Dict[str, Any]:
+    """A listing as ``GET /api/tickets`` answers it: two buckets, five
+    tickets (one already started, one a teammate holds, one not eligible)."""
+    rows = [
+        ("ACME-101", "Password reset email never arrives", "Todo", {}),
+        ("ACME-102", "Export the billing report as CSV", "Todo", {}),
+        (
+            "ACME-103",
+            "Dark mode toggle forgets its setting",
+            "In Progress",
+            {"has_session": True, "session": "acme-103"},
+        ),
+        (
+            "ACME-104",
+            "Search index drops accented names",
+            "Todo",
+            {"claimed_by": {"name": "Sam", "why": "assigned to Sam"}},
+        ),
+        (
+            "ACME-105",
+            "Upgrade the date library",
+            "Backlog",
+            {"eligible": False, "reasons": ["not in the Todo state"]},
+        ),
+    ]
+    tickets = []
+    for i, (tid, name, bucket, extra) in enumerate(rows):
+        t = {
+            "source": "acme",
+            "source_label": "Acme tracker",
+            "id": tid,
+            "slug": tid.lower(),
+            "name": name,
+            "url": "https://tracker.invalid/" + tid,
+            "created_at": "2026-12-2%dT09:00:00Z" % (i + 1),
+            "session": tid.lower(),
+            "bucket": bucket,
+            "has_session": False,
+            "eligible": True,
+            "reasons": [],
+            "mine": True,
+            "merge_ready": False,
+        }
+        t.update(extra)
+        tickets.append(t)
+    return {
+        "sources": ["acme"],
+        "source_labels": {"acme": "Acme tracker"},
+        "buckets": ["Todo", "In Progress", "Backlog"],
+        "bucket_meta": {},
+        "done_buckets": [],
+        # Each source's ingest states, a list (core/ticket_start.py).
+        "ingest_states": {"acme": ["Todo"]},
+        "tickets": tickets,
+        "errors": [],
+        "stale": False,
+        "source_status": {
+            "acme": {"connect_error": None, "last_test_ok": True, "last_test_at": None}
+        },
+    }
+
+
+def fake_answer(method: str, path: str) -> Optional[Dict[str, Any]]:
+    """What ``--fake-tickets`` answers for a request, or None to let it go."""
+    if method != "GET":
+        return None
+    bare = path.split("?")[0]
+    if bare == "/api/tickets":
+        return fake_tickets()
+    if bare == "/api/settings/ticketing/sources":
+        return {"sources": [dict(FAKE_SOURCE)]}
+    return None
+
+
+def fake_config(real: Dict[str, Any]) -> Dict[str, Any]:
+    """``--fake-tickets``: the server's /api/config with ticketing connected,
+    so the app shows Incoming for the stand-in source (the rest as it was)."""
+    seen = dict(real)
+    seen["caps"] = dict(real.get("caps") or {}, ticketing=True)
+    return seen
 
 
 class Crawl:
@@ -380,6 +538,20 @@ class Crawl:
                 self.stopped.append("off-origin " + url[:100])
                 return r.abort()
             path = url[len(self.base) :]
+            if getattr(self.a, "fake_tickets", False):
+                bare = path.split("?")[0]
+                if r.request.method == "GET" and bare == "/api/config":
+                    real = r.fetch()
+                    return r.fulfill(
+                        response=real, body=json.dumps(fake_config(real.json()))
+                    )
+                fake = fake_answer(r.request.method, path)
+                if fake is not None:
+                    return r.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(fake),
+                    )
             if r.request.method != "GET" and OUTWARD.search(path):
                 self.stopped.append(r.request.method + " " + path.split("?")[0])
                 return r.abort()
@@ -455,7 +627,7 @@ class Crawl:
         return ctx, page
 
     def fingerprint(self, page) -> str:
-        names = page.evaluate("() => window.__qa ? window.__qa.fp() : ''")
+        names = _qa(page, "() => window.__qa ? window.__qa.fp() : ''")
         return re.sub(r"\d+", "#", names)
 
     def ensure(self, page, view, path) -> Optional[str]:
@@ -466,7 +638,7 @@ class Crawl:
         soft = (
             self.clean_view == key
             and page.url == self.clean_url
-            and not page.evaluate("window.__qa ? window.__qa.layers().length : 1")
+            and not _qa(page, "window.__qa ? window.__qa.layers().length : 1")
             and self.fingerprint(page) == self.clean_fp
         )
         if soft:
@@ -479,7 +651,7 @@ class Crawl:
             self.clean_view, self.clean_url = key, page.url
             self.clean_fp = self.fingerprint(page)
         err = self.replay(page, path)
-        page.evaluate("window.__qa.learn()")
+        _qa(page, "window.__qa.learn()")
         page.wait_for_timeout(self.a.learn_ms)
         return err
 
@@ -524,7 +696,11 @@ class Crawl:
         quiet_since = time.time()
         while (time.time() - t0) * 1000 < cap_ms:
             page.wait_for_timeout(100)
-            n = page.evaluate("window.__qa.seen().count")
+            try:
+                # -1 while a press reloads the page (its helper not back yet).
+                n = _qa(page, "window.__qa ? window.__qa.seen().count : -1")
+            except Exception:  # noqa: BLE001 — the page is navigating
+                n = -1
             if n != last:
                 last = n
                 quiet_since = time.time()
@@ -533,7 +709,7 @@ class Crawl:
 
     def replay(self, page, path: List[Dict[str, Any]]) -> Optional[str]:
         for spec in path:
-            h = page.evaluate_handle("(s) => window.__qa.find(s)", spec)
+            h = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
             el = h.as_element()
             if not el:
                 return "opener %r not found" % spec["name"]
@@ -561,9 +737,10 @@ class Crawl:
             rec.update(outcome="not-reached", detail=err)
             self.clean_view = None
             return rec
-        before_layers = set(page.evaluate("window.__qa.layers()"))
+        before_layers = set(_qa(page, "window.__qa.layers()"))
+        before_said = set(_qa(page, "window.__qa.said()"))
         before_url = page.url
-        h = page.evaluate_handle("(s) => window.__qa.find(s)", spec)
+        h = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
         el = h.as_element()
         if not el:
             rec.update(
@@ -587,7 +764,7 @@ class Crawl:
         del self.gets[:]
         del self.stopped[:]
         del self.writes[:]
-        page.evaluate("window.__qa.arm()")
+        _qa(page, "window.__qa.arm()")
         t0 = time.time()
         try:
             role, tag = spec["role"], spec["tag"]
@@ -640,20 +817,28 @@ class Crawl:
             else:
                 el.click(timeout=1500, no_wait_after=True)
         except Exception as e:  # noqa: BLE001
-            occ = page.evaluate("(s) => window.__qa.occluder(s)", spec)
+            occ = _qa(page, "(s) => window.__qa.occluder(s)", spec)
             rec.update(
                 outcome="blocked",
                 detail=("covered by " + occ) if occ else str(e).splitlines()[0][:120],
             )
             return rec
         self.settle(page)
-        seen = page.evaluate("window.__qa.seen()")
+        # A press that reloaded the page dropped the helper (it is put in per
+        # load, not per document): put it back before reading the page.
+        try:
+            page.wait_for_load_state("load", timeout=5000)
+        except Exception:  # noqa: BLE001 — read what is there
+            pass
+        if not page.evaluate("!!window.__qa"):
+            page.evaluate(JS_LIB)
+        seen = _qa(page, "window.__qa.seen()")
         try:
             prop_changed = prop_before is not None and prop() != prop_before
         except Exception:  # noqa: BLE001
             prop_changed = False
         nav = page.url != before_url
-        after_layers = page.evaluate("window.__qa.layers()")
+        after_layers = _qa(page, "window.__qa.layers()")
         new_layers = [k for k in after_layers if k not in before_layers]
         gone_layers = [k for k in before_layers if k not in after_layers]
         opened = page.evaluate("window.__qaOpened || []")
@@ -679,6 +864,9 @@ class Crawl:
             except Exception:  # noqa: BLE001
                 pass
         native = page.evaluate("window.__qaNative || []")
+        said = [t for t in _qa(page, "window.__qa.said()") if t not in before_said]
+        if said:
+            rec["said"] = said[:3]
         rec["ms"] = seen["first"]
         rec["requests"] = sorted(set(self.reqs))[:6]
         rec["stopped"] = sorted(set(self.stopped))[:4]
@@ -749,8 +937,8 @@ class Crawl:
 
         # d: stuck busy
         def busy_state():
-            b = page.evaluate("window.__qa.busyNow()")
-            h2 = page.evaluate_handle("(s) => window.__qa.find(s)", spec)
+            b = _qa(page, "window.__qa.busyNow()")
+            h2 = _qa(page, "(s) => window.__qa.find(s)", spec, handle=True)
             el2 = h2.as_element()
             st = bool(
                 el2
@@ -771,10 +959,10 @@ class Crawl:
         # f / e: layers
         rec["layers"] = []
         for k in new_layers:
-            info = page.evaluate("(k) => window.__qa.layerInfo(k)", k)
+            info = _qa(page, "(k) => window.__qa.layerInfo(k)", k)
             if not info:
                 continue
-            kids = page.evaluate("(k) => window.__qa.layerControls(k)", k)
+            kids = _qa(page, "(k) => window.__qa.layerControls(k)", k)
             info["key"] = k
             info["controls"] = len(kids)
             rec["layers"].append(info)
@@ -786,7 +974,7 @@ class Crawl:
         if rec["layers"]:
             page.keyboard.press("Escape")
             page.wait_for_timeout(350)
-            left = set(page.evaluate("window.__qa.layers()"))
+            left = set(_qa(page, "window.__qa.layers()"))
             if left:
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(200)
@@ -845,9 +1033,28 @@ class Crawl:
                             rec["pass"] = "destructive"
                             self.undo(page, rec)
                             self.add(rec)
+                            self.log(rec)
+                            # It asked first: press its verb too, to see it
+                            # does what it says and says that it did.
+                            for info in rec.get("layers") or []:
+                                verb = confirm_verb(info.get("kids") or [])
+                                if not verb:
+                                    continue
+                                r2 = self.press(
+                                    page,
+                                    view,
+                                    path + [dict(spec, _layer=info["key"])],
+                                    verb,
+                                )
+                                r2["pass"] = "destructive-confirm"
+                                self.undo(page, r2)
+                                self.add(r2)
+                                self.log(r2)
+                            for info in rec.get("layers") or []:
+                                info.pop("kids", None)
                         finally:
                             ctx.close()
-                    self.flush()
+                        self.flush()
                 elif later:
                     for view, path, spec in later:
                         self.add(
@@ -865,6 +1072,21 @@ class Crawl:
                         )
             finally:
                 self.browser.close()
+
+    def log(self, rec):
+        print(
+            "  %-12s %-9s %-40s %s %s %s"
+            % (
+                rec["view"][:12],
+                rec.get("outcome", "")[:9],
+                (" › ".join(rec["via"] + [rec["name"]]))[:40],
+                "".join(rec["marks"]),
+                rec.get("ms"),
+                " | ".join(rec.get("said") or [])[:60],
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
 
     def undo(self, page, rec):
         try:
@@ -884,11 +1106,9 @@ class Crawl:
         if path:
             # only the newest layer's controls
             key = path[-1].get("_layer")
-            ctrls = (
-                page.evaluate("(k) => window.__qa.layerControls(k)", key) if key else []
-            )
+            ctrls = _qa(page, "(k) => window.__qa.layerControls(k)", key) if key else []
         else:
-            ctrls = page.evaluate("() => window.__qa.list()")
+            ctrls = _qa(page, "() => window.__qa.list()")
         self.out["found"] += len(ctrls)
         for spec in ctrls:
             where = (
@@ -924,7 +1144,10 @@ class Crawl:
                         )
                 if old.get("outcome") == "navigated":
                     vid = "nav:" + old["detail"].split("?")[0]
-                    if vid not in self.views_seen:
+                    if (
+                        vid not in self.views_seen
+                        and len(self.views_seen) + len(queue) < self.a.max_views
+                    ):
                         queue.append(
                             {
                                 "id": vid,
@@ -954,7 +1177,8 @@ class Crawl:
                 )
                 continue
             if spec["tag"] == "a" and spec["role"] == "link":
-                href = page.evaluate(
+                href = _qa(
+                    page,
                     "(s) => { const e = window.__qa.find(s); return e ? e.href : '' }",
                     spec,
                 )
@@ -976,22 +1200,19 @@ class Crawl:
             if DESTRUCTIVE.search(spec["name"] or ""):
                 later.append((view, path, spec))
                 continue
+            if (
+                getattr(self.a, "destructive_only", False)
+                and not is_opener(spec)
+                # On the phone page a session opens from its row (its name).
+                and not (view.get("phone") and "‹s›" in kind[2])
+            ):
+                # Only what leads to more controls is pressed in this mode.
+                continue
             rec = self.press(page, view, path, spec)
             rec["kind"] = kkey
             rec["layer_keys"] = [i["key"] for i in rec.get("layers") or []]
             self.add(rec)
-            print(
-                "  %-12s %-9s %-40s %s %s"
-                % (
-                    view["id"][:12],
-                    rec.get("outcome", "")[:9],
-                    (" › ".join(rec["via"] + [spec["name"]]))[:40],
-                    "".join(rec["marks"]),
-                    rec.get("ms"),
-                ),
-                file=sys.stderr,
-                flush=True,
-            )
+            self.log(rec)
             if rec.get("outcome") == "navigated":
                 to = rec["detail"]
                 vid = "nav:" + to.split("?")[0]
@@ -1200,6 +1421,19 @@ def main(argv=None) -> int:
     ap.add_argument(
         "--destructive", action="store_true", help="also press delete/close, last"
     )
+    ap.add_argument(
+        "--destructive-only",
+        action="store_true",
+        help="the last pass alone: press only the controls that open more"
+        " controls (menus, dialogs, tabs) to reach the destructive ones, then"
+        " press those, their confirm step and a toast's Undo",
+    )
+    ap.add_argument(
+        "--fake-tickets",
+        action="store_true",
+        help="Incoming with five tickets on one source, answered in the browser"
+        " (no tracker is configured or reached)",
+    )
     ap.add_argument("--learn-ms", type=int, default=300)
     ap.add_argument("--busy-ms", type=int, default=4000)
     ap.add_argument("--max-shots", type=int, default=25)
@@ -1323,7 +1557,7 @@ def main(argv=None) -> int:
 
         if snaps is not None:
             c.restore = restore
-        c.crawl(views, a.destructive)
+        c.crawl(views, a.destructive or a.destructive_only)
         out["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         pr = out["presses"]
         out["summary"] = {

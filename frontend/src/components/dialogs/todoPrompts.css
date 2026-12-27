@@ -24,19 +24,7 @@
 
 #prompts-target {
   min-width: 0;
-  max-width: 100%;
   flex: 0 1 auto;
-  font: inherit;
-  font-size: 12px;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
-}
-
-#prompts-target.prompts-notarget {
-  color: var(--red, #e55);
 }
 
 .prompts-hint {

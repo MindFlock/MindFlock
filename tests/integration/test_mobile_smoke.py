@@ -404,3 +404,75 @@ def test_mobile_session_actions_sheet(server, chrome):
     assert not result["exceptions"], "uncaught JS exceptions: %r" % (
         result["exceptions"],
     )
+
+
+# --------------------------------------------------------------------------- #
+# The card screen keeps the thumb zone for its two answers (judge finding 10)
+# --------------------------------------------------------------------------- #
+async def _drive_stack(dport: int, url: str) -> dict:
+    import websockets
+
+    req = urllib.request.Request(
+        "http://127.0.0.1:%d/json/new?%s" % (dport, url), method="PUT"
+    )
+    with urllib.request.urlopen(req, timeout=5) as r:
+        target = json.load(r)
+    _id = 0
+    async with websockets.connect(
+        target["webSocketDebuggerUrl"], max_size=20_000_000
+    ) as ws:
+
+        async def send(method, params=None):
+            nonlocal _id
+            _id += 1
+            want = _id
+            await ws.send(
+                json.dumps({"id": want, "method": method, "params": params or {}})
+            )
+            while True:
+                msg = json.loads(await ws.recv())
+                if msg.get("id") == want:
+                    return msg.get("result", {})
+
+        async def evaljs(expr):
+            r = await send(
+                "Runtime.evaluate",
+                {"expression": expr, "awaitPromise": True, "returnByValue": True},
+            )
+            return r.get("result", {}).get("value")
+
+        await send("Page.enable")
+        await send(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 390, "height": 780, "deviceScaleFactor": 2, "mobile": True},
+        )
+        await send("Page.navigate", {"url": url})
+        shown = "(function(){var b=document.getElementById('dsp-bar');return !!(b&&b.getClientRects().length);})()"
+        home = False
+        for _ in range(40):
+            await asyncio.sleep(0.25)
+            home = await evaljs(shown)
+            if home:
+                break
+        await evaljs("window.MindFlockStack.open()")
+        await asyncio.sleep(0.5)
+        stacked = await evaljs(
+            "document.getElementById('app').classList.contains('v1-stacked')"
+        )
+        on_cards = await evaljs(shown)
+        await evaljs("document.querySelector('#v1-stack .v1-back').click()")
+        await asyncio.sleep(0.5)
+        back = await evaljs(shown)
+        return {"home": home, "stacked": stacked, "cards": on_cards, "back": back}
+
+
+def test_the_card_screen_has_no_dispatch_box(server, chrome):
+    # The approved card screen (round-8 91-phone390-check-card.png) has no
+    # "Tell your agents anything…" box: Home's bar goes while the cards are
+    # up, and comes back with Home.
+    url = "http://127.0.0.1:%d/m" % server
+    got = asyncio.run(_drive_stack(chrome, url))
+    assert got["home"] is True, got
+    assert got["stacked"] is True, got
+    assert got["cards"] is False, got
+    assert got["back"] is True, got

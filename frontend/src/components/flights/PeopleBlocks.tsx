@@ -160,7 +160,7 @@ export function PersonBlock({ link, rows, dropped = "", onDone, target = false, 
                 {busy ? "Sharing…" : "Share"}
               </button>
             )}
-            <button type="button" className="test-btn" onClick={onDone}>
+            <button type="button" className="btn btn-secondary" onClick={onDone}>
               Cancel
             </button>
           </div>

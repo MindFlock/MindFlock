@@ -22,7 +22,7 @@ const CSS = `
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; }
   .cell { display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border-radius: 6px; }
   .sizes { display: flex; align-items: center; gap: 8px; height: 20px; }
-  .name { font: 11px/1.2 "JetBrains Mono", ui-monospace, monospace; color: var(--muted); }
+  .name { font: 11px/1.2 var(--mono, ui-monospace, monospace); color: var(--muted); }
   .plain { display: flex; gap: 14px; flex-wrap: wrap; }
   .plain .cell { align-items: center; color: var(--text); }
   .plain .mf-icon { color: var(--text) !important; }

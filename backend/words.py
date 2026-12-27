@@ -84,7 +84,10 @@ _TABLE_JSON = r"""
       "cli": "waits",
       "icon": "st-waiting",
       "group": null,
-      "means": "it will start or go on by itself (account reset, memory, its turn)"
+      "means": "it will start or go on by itself (account reset, memory, its turn)",
+      "handwritten": [
+        "Waiting"
+      ]
     },
     {
       "id": "idle",
@@ -100,7 +103,10 @@ _TABLE_JSON = r"""
       "cli": "asleep",
       "icon": "st-waiting",
       "group": null,
-      "means": "idle and put to sleep; wakes on your next message"
+      "means": "idle and put to sleep; wakes on your next message",
+      "handwritten": [
+        "Sleeping"
+      ]
     },
     {
       "id": "landed",
@@ -143,6 +149,62 @@ _TABLE_JSON = r"""
       "word": "From your list",
       "short": "from your list",
       "band": "yours"
+    }
+  ],
+  "waits": [
+    {
+      "id": "limit",
+      "why": "account limit",
+      "means": "its account hit its usage limit; it goes on when the window resets"
+    },
+    {
+      "id": "memory",
+      "why": "memory",
+      "means": "its start waits until this computer has memory for one more agent"
+    },
+    {
+      "id": "slot",
+      "why": "free slot",
+      "means": "the agent limit is reached; it starts when a running agent finishes or sleeps"
+    },
+    {
+      "id": "warming",
+      "why": "agents starting",
+      "means": "other agents are still starting; it starts once they settle"
+    },
+    {
+      "id": "spacing",
+      "why": "a few seconds",
+      "means": "automatic starts are spaced out; it starts in a few seconds"
+    },
+    {
+      "id": "queue",
+      "why": "in line",
+      "means": "it starts after the ones ahead of it"
+    },
+    {
+      "id": "turn",
+      "why": "its turn",
+      "means": "a worker that starts when the workers before it finish"
+    },
+    {
+      "id": "drive",
+      "why": "the drive",
+      "means": "a drive agents read at start isn't answering; it starts once it does"
+    }
+  ],
+  "pressure": [
+    {
+      "id": "memory",
+      "word": "Memory tight",
+      "short": "memory tight",
+      "means": "this computer runs short of memory: new starts wait, idle sessions sleep, some move"
+    },
+    {
+      "id": "cpu",
+      "word": "CPU busy",
+      "short": "CPU busy",
+      "means": "this computer runs short of CPU: new starts wait, some sessions move"
     }
   ],
   "actions": [
@@ -667,13 +729,17 @@ STATES: Dict[str, dict] = {s["id"]: s for s in TABLE.get("states", [])}
 ACTIONS: Dict[str, dict] = {a["id"]: a for a in TABLE.get("actions", [])}
 GROUPS: Dict[str, dict] = {g["id"]: g for g in TABLE.get("groups", [])}
 BANNED: List[dict] = list(TABLE.get("banned", []))
+WAITS: Dict[str, dict] = {w["id"]: w for w in TABLE.get("waits", [])}
+PRESSURE: Dict[str, dict] = {p["id"]: p for p in TABLE.get("pressure", [])}
 
 __all__ = [
     "ACTIONS",
     "BANNED",
     "GROUPS",
+    "PRESSURE",
     "STATES",
     "TABLE",
+    "WAITS",
     "action_consequence",
     "action_word",
     "count_line",
@@ -684,12 +750,25 @@ __all__ = [
     "state_cli",
     "state_of",
     "state_word",
+    "wait_word",
+    "pressure_word",
 ]
 
 
 def state_word(state: str) -> str:
     """The state's word on the web and the phone ("Agent closed")."""
     return STATES[state]["word"]
+
+
+def wait_word(why: str) -> str:
+    """A session that waits, with why: "Waits · account limit" (the state's
+    word first, then the table's ``waits`` reason)."""
+    return "%s · %s" % (STATES["waiting"]["word"], WAITS[why]["why"])
+
+
+def pressure_word(kind: str) -> str:
+    """A computer that runs short: "Memory tight", "CPU busy"."""
+    return PRESSURE[kind]["word"]
 
 
 def state_cli(state: str) -> str:
@@ -848,6 +927,11 @@ def _ask_line(inst: dict) -> str:
     a = _d(inst.get("asking"))
     d = _d(a.get("dialog"))
     if _is_permission(inst):
+        plan = d.get("plan")
+        if isinstance(plan, dict):
+            # A plan waiting for a go (core.plan_card): what it wants.
+            title = _one_line(plan.get("title"))
+            return "Wants to start on its plan" + (": " + title if title else "")
         cmd = _one_line(d.get("command"))
         if cmd:
             return "Allow %s?" % cmd

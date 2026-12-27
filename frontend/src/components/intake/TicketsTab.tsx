@@ -125,6 +125,7 @@ import {
 import { useFlightKinds, useFlightPlans, useMindflockStatus, useProviderEfforts } from "../../state/queries";
 import { sourceReach } from "../../lib/flights";
 import { Dialog } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import {
   SourceRouteChip,
   TicketsAutoStart,
@@ -155,6 +156,7 @@ import type {
   TicketingWorkflowState,
 } from "../../api/types";
 import { Icon } from "../../icons";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 // The catalog and source shapes live in api/types, shared with the query cache
 // that holds them (state/queries) — the form below renders straight off the
@@ -1136,7 +1138,7 @@ export function TicketsTab({ gotoTab, focus, adding, startAdd, endAdd, draftStas
             <button
               type="button"
               id="ticketing-add"
-              className="test-btn"
+              className="btn btn-secondary"
               onClick={() => startAdd({ kind: null })}
             >
               + Add a ticket source
@@ -1286,40 +1288,38 @@ function StatePicker({
               }
             }}
           />
-          <button type="button" className="test-btn tk-state-add" disabled={!typed.trim()} onClick={addTyped}>
+          <button type="button" className="btn btn-secondary tk-state-add" disabled={!typed.trim()} onClick={addTyped}>
             Add
           </button>
         </span>
       ) : (
-        <select
+        <Picker
           className="tk-state"
-          data-tk-field={field.key}
+          label={"Add an auto-start " + noun}
           value=""
-          aria-label={"Add an auto-start " + noun}
-          // Opens with what the last Test saw; every focus asks the tracker
+          placeholder={"+ Add " + noun + "…"}
+          searchPlaceholder={"Find a " + noun + "…"}
+          // Opens with what the last Test saw; every open asks the tracker
           // again, so a column added this morning is there without a retest.
-          onFocus={loadStates}
-          onChange={(e) => {
-            const v = e.target.value;
+          onOpenChange={(open) => {
+            if (open) loadStates();
+          }}
+          onChange={(v) => {
             if (v === ANY_STATE) onChange({ needs_filter: "" });
             else if (v) commit([...selected, v]);
           }}
-        >
-          <option value="">{"+ Add " + noun + "…"}</option>
-          {remaining.map((st) => (
-            <option key={String(st.id)} value={String(st.id)}>
-              {st.name || String(st.id)}
-            </option>
-          ))}
-          {/* The explicit opt-in to the old wide default — kept, never the
-              default. Not on an Anyone's source: "every ticket assigned to
-              me" is not what it takes, and the server refuses it there (an
-              Anyone's source needs a state or label), so picking it only
-              ever bounced back as "Not saved". */}
-          {safe && !selected.length && !hasLabels && source.assignee_scope !== "anyone" ? (
-            <option value={ANY_STATE}>{"Any " + noun + " — start every ticket assigned to me"}</option>
-          ) : null}
-        </select>
+          items={[
+            ...remaining.map((st) => ({ id: String(st.id), label: st.name || String(st.id) })),
+            // The explicit opt-in to the old wide default — kept, never the
+            // default. Not on an Anyone's source: "every ticket assigned to
+            // me" is not what it takes, and the server refuses it there (an
+            // Anyone's source needs a state or label), so picking it only
+            // ever bounced back as "Not saved".
+            ...(safe && !selected.length && !hasLabels && source.assignee_scope !== "anyone"
+              ? [{ id: ANY_STATE, label: "Any " + noun + " — start every ticket assigned to me" }]
+              : []),
+          ]}
+        />
       )}
       <span className="set-hint">
         {noList
@@ -1355,29 +1355,29 @@ function StartStatePicker({
 }) {
   const current = (source[field.key] || "").trim();
   // A saved id whose state list hasn't loaded yet would otherwise fall off the
-  // <select> and read as "Leave it where it is" — i.e. the setting silently
+  // picker and read as "Leave it where it is" — i.e. the setting silently
   // unset itself. Keep it as its own option until the real list arrives.
   const known = states.some((st) => String(st.id) === current);
   return (
-    <label className="set-row">
+    <div className="set-row">
       <span className="set-label">{field.label}</span>
-      <select
+      <Picker
         className="tk-state-one"
-        data-tk-field={field.key}
+        label={field.label}
         value={current}
-        onFocus={loadStates}
-        onChange={(e) => onChange({ [field.key]: e.target.value })}
-      >
-        <option value="">Leave it where it is</option>
-        {current && !known ? <option value={current}>{current} (saved)</option> : null}
-        {states.map((st) => (
-          <option key={String(st.id)} value={String(st.id)}>
-            {st.name || String(st.id)}
-          </option>
-        ))}
-      </select>
+        searchPlaceholder="Find a state…"
+        onOpenChange={(open) => {
+          if (open) loadStates();
+        }}
+        onChange={(v) => onChange({ [field.key]: v })}
+        items={[
+          { id: "", label: "Leave it where it is" },
+          ...(current && !known ? [{ id: current, label: current, detail: "saved" }] : []),
+          ...states.map((st) => ({ id: String(st.id), label: st.name || String(st.id) })),
+        ]}
+      />
       {field.hint ? <span className="set-hint">{field.hint}</span> : null}
-    </label>
+    </div>
   );
 }
 
@@ -1398,27 +1398,22 @@ function ChoicePicker({
   const option = (field.options || []).find((o) => o.value === value);
   const hint = option && option.hint !== undefined ? option.hint : field.hint;
   return (
-    <label className="set-row">
+    <div className="set-row">
       <FieldLabel field={field} />
-      <select
+      <Picker
         className={"tk-choice" + (error ? " field-missing" : "")}
-        data-tk-field={field.key}
-        aria-invalid={error ? true : undefined}
+        invalid={!!error}
+        label={field.label}
         value={value}
-        onChange={(e) => onChange({ [field.key]: e.target.value })}
-      >
-        {(field.options || []).map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+        onChange={(v) => onChange({ [field.key]: v })}
+        items={(field.options || []).map((o) => ({ id: o.value, label: o.label }))}
+      />
       {/* The hint stays under the error: the rule is worth reading either way.
           It explains the option that is SELECTED when the catalog has one for
           it — never "Anyone's takes…" under "Assigned to me". */}
       {error ? <span className="ik-field-error" data-tk-error={field.key}>{error}</span> : null}
       {hint ? <span className="set-hint">{hint}</span> : null}
-    </label>
+    </div>
   );
 }
 
@@ -2703,25 +2698,21 @@ function TicketSourceEditor({
           />
           </div>
           <div className="ik-grid ik-grid-2">
-            <label className="set-row">
+            <div className="set-row">
               <span className="set-label">Agent</span>
-              <select
+              <Picker
                 className="tk-agent"
-                data-tk-field="agent"
+                label="Agent"
                 value={source.agent || ""}
-                onChange={(e) => onChange({ agent: e.target.value })}
-              >
-                <option value="">
-                  {agents.fallback ? `App default (${agents.fallback})` : "App default"}
-                </option>
-                {agents.names.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+                searchPlaceholder="Find an agent…"
+                onChange={(v) => onChange({ agent: v })}
+                items={[
+                  { id: "", label: agents.fallback ? `App default (${agents.fallback})` : "App default" },
+                  ...agents.names.map((n) => agentPickerItem(n)),
+                ]}
+              />
               <span className="set-hint">Works the tickets from this source.</span>
-            </label>
+            </div>
           </div>
           {/* "Goes as far as": the ONE control for how far this source's
               tickets go (PlanSelect). A rung writes the depth and clears the
@@ -2774,37 +2765,34 @@ function TicketSourceEditor({
                   What this source is called in the ticket list — handy with two of one tracker.
                 </span>
               </label>
-              <label className="set-row">
+              <div className="set-row">
                 <span className="set-label">Thinking effort</span>
-                <select
+                <Picker
                   className="tk-effort"
-                  data-tk-field="effort"
+                  label="Thinking effort"
                   value={effortUsable ? source.effort || "" : ""}
                   disabled={!effortUsable}
                   title={effortTitle(effortProvider, effortCap)}
-                  onChange={(e) => onChange({ effort: e.target.value })}
-                >
-                  <option value="">
-                    {effortUsable
-                      ? "Agent's default"
-                      : "No effort setting (" + (effortProvider || "this agent") + ")"}
-                  </option>
-                  {effortUsable &&
-                    EFFORTS.map((e) => (
-                      // A rung above this CLI's ceiling still runs, clamped, and the top
-                      // rung is named the way the CLI names it — so the pick says what it
-                      // will actually do rather than what was asked for.
-                      <option key={e} value={e}>
-                        {effortOptionLabel(e, effortCap)}
-                      </option>
-                    ))}
-                </select>
+                  onChange={(v) => onChange({ effort: v })}
+                  items={[
+                    {
+                      id: "",
+                      label: effortUsable
+                        ? "Agent's default"
+                        : "No effort setting (" + (effortProvider || "this agent") + ")",
+                    },
+                    // A rung above this CLI's ceiling still runs, clamped, and the top
+                    // rung is named the way the CLI names it — so the pick says what it
+                    // will actually do rather than what was asked for.
+                    ...(effortUsable ? EFFORTS.map((e) => ({ id: e, label: effortOptionLabel(e, effortCap) })) : []),
+                  ]}
+                />
                 <span className="set-hint">
                   How hard the agent thinks about every ticket from this source. Safe to set
                   higher than the agent supports — it uses its own top level. A row's Options
                   can pick another for one ticket.
                 </span>
-              </label>
+              </div>
               {advancedFields(meta).map(renderField)}
             </div>
           </details>
@@ -2900,26 +2888,21 @@ function CatalogInput({
   const choices = f.key === "project" && f.auto ? workspaceChoices(source) : [];
   if (choices.length) {
     return (
-      <label className="set-row">
+      <div className="set-row">
         <FieldLabel field={f} />
-        <select
+        <Picker
           className="tk-choice"
-          data-tk-field={f.key}
-          data-tk-workspaces={choices.length}
+          label={f.label}
           value=""
-          onChange={(e) => {
-            if (e.target.value) onChange({ [f.key]: e.target.value });
+          placeholder="Pick a workspace…"
+          searchPlaceholder="Find a workspace…"
+          onChange={(v) => {
+            if (v) onChange({ [f.key]: v });
           }}
-        >
-          <option value="">Pick a workspace…</option>
-          {choices.map((w) => (
-            <option key={w.gid} value={w.gid}>
-              {w.name}
-            </option>
-          ))}
-        </select>
+          items={choices.map((w) => ({ id: w.gid, label: w.name }))}
+        />
         <FieldNote field={f} error={error} />
-      </label>
+      </div>
     );
   }
   const stored = saved && hasSecret(source, f);

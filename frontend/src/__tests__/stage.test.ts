@@ -51,7 +51,7 @@ describe("chipState (persistent status chip)", () => {
     expect(ask.cls).toBe("s-clarify tone-attention");
     expect(ask.title).toContain("answer it in its pane or from To-do");
     const lim = chipState(inst({ title: "a2b", activity: "limit" }));
-    expect(lim.label).toBe("Waiting on limit");
+    expect(lim.label).toBe("Waits · account limit");
     expect(lim.cls).toBe("s-limit tone-waiting");
     expect(chipState(inst({ title: "a3", stage: "agent", activity: "idle" })).label).toBe("Idle");
     const off = chipState(inst({ title: "a4", stage: "agent", activity: "offline" }));

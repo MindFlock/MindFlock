@@ -109,12 +109,6 @@
 .nt-source {
   flex: 1;
   min-width: 0;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  padding: 6px 9px;
-  font-size: 13px;
 }
 
 /* --- the filed ticket: the link is the deliverable, so it leads --------- */
@@ -229,7 +223,7 @@
   min-width: 0;
 }
 
-.nf-quick .nf-agent select {
+.nf-quick .nf-agent .ui-picker {
   width: 100%;
 }
 
@@ -1204,7 +1198,7 @@
 }
 
 .rt-ref {
-  font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12.5px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1217,7 +1211,7 @@
 }
 
 .rt-where {
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -1327,40 +1321,6 @@
 
 .rt-row-top > .rt-label {
   padding-top: 6px;
-}
-
-/* "Runs on": the app's select — a control-height box in the panel's fill
-   with its own chevron, sized like the buttons beside it — not the browser's
-   native field at body size. The id and element beat the form's generic
-   `select` rule (above), whose background shorthand would drop the chevron. */
-#new-form select#new-device {
-  appearance: none;
-  -webkit-appearance: none;
-  min-height: var(--ctl-h);
-  padding: 0 30px 0 10px;
-  font-size: 13px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--text);
-  background-color: var(--panel-2);
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) 50%,
-    calc(100% - 10px) 50%;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
-  cursor: pointer;
-}
-
-#new-form select#new-device:hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-}
-
-#new-form select#new-device:focus {
-  outline: none;
-  border-color: var(--accent);
 }
 
 #new-device-row > .rt-label {
@@ -1479,9 +1439,7 @@
   font-size: 13px;
 }
 
-#new-form select.rt-repo {
-  padding: 5px 8px;
-  font-size: 12.5px;
+#new-form .rt-repo {
   max-width: 220px;
 }
 
@@ -1682,10 +1640,9 @@
   padding: 16px 18px 14px;
 }
 
-/* Folder's input and Agent's select on one baseline and one height: a
-   select draws a few pixels taller than an input at the same padding. */
+/* Folder's input and Agent's picker on one baseline and one height. */
 .tpl-editor .nf-quick input,
-.tpl-editor .nf-quick select,
+.tpl-editor .nf-quick .ui-picker,
 .tpl-editor .nf-quick .repo-browse {
   box-sizing: border-box;
   /* 9px padding + 1px border each side, and room for a "g" under 14px text. */
@@ -1735,7 +1692,7 @@
   gap: 8px;
 }
 
-.tpl-provision select {
+.tpl-provision .ui-picker {
   max-width: 340px;
 }
 
@@ -1821,7 +1778,7 @@
 /* A cron schedule: the expression field, and the server's reading of it
    ("Every 30 minutes — next today 10:30, …") or why it can't be saved. */
 #tpl-cron {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   min-width: 14ch;
   flex: 1 1 14ch;
   max-width: 28ch;
@@ -1860,10 +1817,6 @@
   margin-top: 8px;
 }
 
-.nf-base-branch select {
-  max-width: 100%;
-}
-
 /* The fold's summary carries the choice it hides, so a closed fold still
    reports where the session will run and what it is cut from. */
 .nf-advanced > summary .nf-fold-sum {
@@ -1898,11 +1851,8 @@
   gap: 8px;
 }
 
-.nf-task-head select {
-  width: auto;
+.nf-task-head .ui-picker {
   max-width: 230px;
-  padding: 3px 6px;
-  font-size: 12px;
 }
 
 /* "Works in": two radios, the recommended one first and marked. */
@@ -2004,7 +1954,7 @@
 }
 
 .nf-branch-line code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--text);
 }
@@ -2088,13 +2038,6 @@
 /* The Task head: its label and the saved-prompt picker on one line. */
 :is(#new-form, .tpl-editor) .nf-task-head label {
   display: block;
-  font-size: 12px;
-}
-
-:is(#new-form, .tpl-editor) .nf-task-head select {
-  width: auto;
-  max-width: 230px;
-  padding: 3px 6px;
   font-size: 12px;
 }
 

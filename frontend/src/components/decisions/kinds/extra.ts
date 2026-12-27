@@ -41,8 +41,11 @@ import { BUTTON_WORDS, EXTRA_WORDS } from "../../../lib/buttonWords";
 
 // --- The kinds --------------------------------------------------------------------
 
-export type ExtraKind = "setup" | "budget" | "scope" | "branch_moved" | "pr_checks" | "overlap";
-export const EXTRA_KINDS: readonly ExtraKind[] = ["setup", "budget", "scope", "branch_moved", "pr_checks", "overlap"];
+export type ExtraKind = "setup" | "budget" | "scope" | "branch_moved" | "pr_checks" | "overlap" | "ask";
+/** `ask`: a card the server built that the web draws no card of its own for
+ * (MindFlock's own questions, a follow-up, a kind added later), drawn from
+ * the served copy (./served `servedCard`). */
+export const EXTRA_KINDS: readonly ExtraKind[] = ["setup", "budget", "scope", "branch_moved", "pr_checks", "overlap", "ask"];
 /** The ones that are news about a session (Stopped or failing); the others
  * are what it waits on you for (Waiting on you). */
 export const EXTRA_TROUBLE: readonly ExtraKind[] = ["branch_moved", "pr_checks"];
@@ -60,6 +63,7 @@ export const EXTRA_FAMILY: Readonly<Record<ExtraKind, DecisionFamily>> = {
   branch_moved: "ship",
   pr_checks: "halted",
   overlap: "check",
+  ask: "question",
 };
 export const EXTRA_TYPE_WORDS: Readonly<Record<ExtraKind, string>> = {
   setup: "Project setup",
@@ -68,6 +72,7 @@ export const EXTRA_TYPE_WORDS: Readonly<Record<ExtraKind, string>> = {
   branch_moved: "Branch moved",
   pr_checks: "PR checks",
   overlap: "Same file",
+  ask: "MindFlock asks",
 };
 export const EXTRA_KIND_WORDS: Readonly<Record<ExtraKind, string>> = {
   setup: "A project's commands waiting for your approval",
@@ -76,6 +81,7 @@ export const EXTRA_KIND_WORDS: Readonly<Record<ExtraKind, string>> = {
   branch_moved: "A branch someone else pushed to",
   pr_checks: "A pull request whose checks failed",
   overlap: "Two sessions that change the same file",
+  ask: "A question MindFlock itself asks you",
 };
 export const EXTRA_TONE: Readonly<Record<ExtraKind, FaceTone>> = {
   setup: "attention",
@@ -84,6 +90,7 @@ export const EXTRA_TONE: Readonly<Record<ExtraKind, FaceTone>> = {
   branch_moved: "attention",
   pr_checks: "failed",
   overlap: "attention",
+  ask: "attention",
 };
 
 // --- What the answers do ------------------------------------------------------------
@@ -97,7 +104,8 @@ export type ExtraOp =
   | { op: "extra"; act: "rebase_push" }
   | { op: "extra"; act: "fix_pr_checks" }
   | { op: "extra"; act: "helper_budget"; id: string; label: string }
-  /** An answer of a card the server built (POST /api/decisions/{id}/{answer}). */
+  /** An answer of a card the server built (POST /api/decisions/{id}/{answer},
+   * with the note's words when its No asks why). */
   | { op: "extra"; act: "card"; id: string; answer: string }
   /** A card to check: an agent checks every claim on a clean copy of the
    * branch (POST /api/todo/review/{id}/check). The card stays. */
@@ -405,6 +413,25 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
       const alt = (card.extras || [])[0];
       if (alt && alt.op) face.alt = { label: alt.label, effect: alt.why || "", key: "", run: { do: "op", op: alt.op } };
       break;
+    }
+    case "ask": {
+      // A served card the web draws no card of its own for: the server's
+      // words, its look-at line, and its key rule (never read from a label).
+      const s = card.served;
+      face.lookAt = card.reason ? { text: card.reason, code: false } : null;
+      face.tone = s?.band === "trouble" ? "failed" : s?.band === "to_check" ? "done" : "attention";
+      face.yes = card.approve.op ? { ...yes(), outward: !!s?.outward, careful: !!s?.careful } : null;
+      if (face.yes && (face.yes.outward || face.yes.careful)) face.yes.key = "";
+      face.no = card.reject.op
+        ? s?.noteRequired
+          ? { ...leave(), note: { ask: "Why? " + (card.title ? name + " reads this." : "Say it in a few words."), send: card.reject.label.replace(/…$/, "") || "Send" } }
+          : leave()
+        : null;
+      face.rows = (s?.rows || []).map((r, i) => ({ key: String(i + 1), label: r.label, desc: "", run: { do: "op", op: { op: "extra", act: "card", id: s!.id, answer: r.op } } }));
+      face.extras.push(...(card.extras || []).filter((x) => x.op).map((x): FaceButton => ({ label: x.label, effect: x.why || "", key: "", run: { do: "op", op: x.op! } })));
+      // Its only door is its session, when it has one: no words to send here.
+      face.extras.push(...more.filter((b) => b.run.do === "open"));
+      return face;
     }
   }
   face.extras.push(...more);

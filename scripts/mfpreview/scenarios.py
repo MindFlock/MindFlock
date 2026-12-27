@@ -1118,6 +1118,35 @@ def seed(sb: Sandbox, name: str) -> Dict[str, Any]:
 # 1.0 scenarios (ticket T-010): every 1.0 state, for a shot
 # =========================================================================== #
 #: Sessions only the 1.0 scenarios make. Each one's role is the state it shows.
+def _long_plan() -> List[str]:
+    """A plan of 120 lines: headings, numbered steps with sub-points, code."""
+    out = ["# Billing module rewrite", "", "Move invoicing to one ledger."]
+    n = 0
+    for part in ("Ledger", "Invoices", "Refunds", "Taxes", "Exports", "Clean-up"):
+        out += ["", "## " + part]
+        for i in range(1, 6):
+            n += 1
+            out.append(
+                "%d. %s step %d: change `billing/%s.py`." % (n, part, i, part.lower())
+            )
+            out.append("   - test it in `tests/test_%s.py`" % part.lower())
+            if i == 3:
+                out += [
+                    "",
+                    "```python",
+                    "ledger.post(%s_entry(amount))" % part.lower(),
+                    "```",
+                    "",
+                ]
+    out += ["", "## Done when", "- Every invoice comes from the ledger."]
+    while len(out) < 120:
+        out.append(
+            "- Note %d: keep the old export until the new one is checked."
+            % (len(out) - 100)
+        )
+    return out[:120]
+
+
 V1_SESSIONS: Dict[str, Dict[str, Any]] = {
     # Asks a question with choices: a worker of ``orchestrator``.
     "worker-schema": {
@@ -1170,8 +1199,22 @@ V1_SESSIONS: Dict[str, Dict[str, Any]] = {
         "role": {
             "screen": "plan",
             "lines": ["I read app/ and the tests; here is the plan."],
-            "plan": "Add a token bucket per API key in app/ratelimit.py, answer "
-            "429 with Retry-After, and test the bucket and the header.",
+            "plan": "# Per-key rate limiter\n\n"
+            "## Steps\n"
+            "1. Add a token bucket per API key in `app/ratelimit.py`.\n"
+            "2. Answer **429** with a `Retry-After` header.\n"
+            "   - Test the bucket and the header.\n\n"
+            "```python\nbucket = TokenBucket(rate=10, burst=20)\n```",
+        },
+    },
+    # A plan of 120 lines waiting for your go (plan-card's long plan).
+    "billing-rewrite-plan": {
+        "repo": "acme-api",
+        "prompt": "Plan the billing module rewrite",
+        "role": {
+            "screen": "plan",
+            "lines": ["I read billing/ and its tests; the plan is long."],
+            "plan": "\n".join(_long_plan()),
         },
     },
     # Its scheduled route failed (needs-you-7's scheduled failure card).
@@ -2151,6 +2194,13 @@ V1_SCENARIOS: Dict[str, Dict[str, Any]] = {
         "routes": ["failed", "halted", "waiting"],
         "reports": ["release-notes"],
         "after": [scheduled_failure("weekly-digest")],
+    },
+    "plan-card": {
+        "summary": "Two plans waiting for your go: a short one with a "
+        "heading, a list and code (rate-limit-plan) and one of 120 lines "
+        "(billing-rewrite-plan).",
+        "sessions": ["rate-limit-plan", "billing-rewrite-plan"],
+        "routes": [],
     },
     "routes-running": {
         "summary": "Routes at work, seven sessions: a 2-stop and a 5-stop route "

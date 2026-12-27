@@ -63,7 +63,7 @@
      lighter dusk included) and light mode takes the deep twin. */
   --fl-ink-accent: color-mix(in srgb, var(--accent) 55%, #fff);
   /* The app's button tiers (docs/flights.md "As built: round 11 style"):
-     .btn-primary / .test-btn's radius, and the Sky toolbar's control height. */
+     .btn-primary / .btn-secondary's radius, and the Sky toolbar's control height. */
   --fl-btn-radius: var(--radius);
   --fl-ctl-h: 28px;
 }

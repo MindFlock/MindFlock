@@ -27,7 +27,7 @@
  * The count in the head and on the tab is the rows still going by
  * themselves. A row on another computer names it ("· on mac-mini"). */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "../../api/client";
 import type { Instance } from "../../api/types";
@@ -42,6 +42,9 @@ import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
 import { Empty } from "../ui/Empty";
 import { RunRow, useRunning, type RunItem } from "./RunningList";
+import { useRunningFocus } from "../../lib/routesPick";
+import { openFlightTab } from "../flights/FlightStrip";
+import { useUi } from "../../state/store";
 import "./runningList.css";
 import "./runningByItself.css";
 
@@ -141,6 +144,13 @@ export function stopAllTitle(n: number): string {
 }
 
 /** The server row a RunningList item stands for (same session, same computer). */
+/** The row a session picked in the sidebar opens: its route's row (a
+ * session on another computer is listed as "<device>::<title>"). */
+export function pickedRow(rows: readonly UnattendedRow[], title: string): UnattendedRow | null {
+  const mine = rows.filter((r) => r.title === title || r.title.split("::").pop() === title);
+  return mine.find((r) => r.group === "route") || mine[0] || null;
+}
+
 export function itemFor(row: UnattendedRow, items: readonly RunItem[]): RunItem | null {
   const same = items.filter((i) => i.title === row.title || i.title === row.title.split("::").pop());
   if (same.length <= 1) return same[0] || null;
@@ -332,6 +342,25 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
   const n = liveCount(rows);
   const firstCard = groups.needs.find((x) => x.card)?.title || "";
   const parts = data?.parts;
+  // A session picked in the sidebar (lib/routesPick): its row opens and
+  // comes into view; with no row here, its Route tab shows its route.
+  const focus = useRunningFocus();
+  useEffect(() => {
+    if (!focus.title || data === undefined) return;
+    const title = focus.title;
+    useRunningFocus.setState({ title: "" });
+    const row = pickedRow(rows, title);
+    if (!row) {
+      if (given === undefined) {
+        useUi.getState().setView("grid");
+        openFlightTab(title);
+      }
+      return;
+    }
+    if (row.group === "route" && row.state === "running" && itemFor(row, items)) setOpen(row.id);
+    setTimeout(() => document.querySelector(`[data-row="${CSS.escape(row.id)}"], li[data-session="${CSS.escape(title)}"]`)?.scrollIntoView?.({ block: "nearest" }), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus.n, data === undefined]);
 
   return (
     <section className="rp-col rp-running rl rbi" aria-label="Running by itself">

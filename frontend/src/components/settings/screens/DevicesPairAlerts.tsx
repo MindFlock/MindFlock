@@ -61,7 +61,7 @@ export function DevicesPairAlerts({ pairing, reload }: { pairing?: FleetPairing;
               <p>{a.text}</p>
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 data-dismiss={a.id}
                 disabled={!!busy}
                 onClick={() =>
@@ -78,7 +78,7 @@ export function DevicesPairAlerts({ pairing, reload }: { pairing?: FleetPairing;
           ))}
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             id="devices-pair-change-key"
             disabled={!!busy || ask}
             onClick={() => setAsk(true)}

@@ -2740,7 +2740,7 @@ not five idle ones. Its row reads `running` with `activity: "offline"` and
 crash", because it never ran. When its turn comes (and its fence is in place)
 MindFlock fast-forwards its branch (below), starts its agent through the
 launch gate as an automatic start — while memory is short it waits in the
-gate's queue, its row saying *Waiting for memory* — and lifts the hold, and
+gate's queue, its row saying *Waits · memory* — and lifts the hold, and
 the ordinary drain types the task in once the agent is idle. The user can
 press **Start** on a held worker to run its agent early (a fresh
 conversation); its task still waits for its turn. Nothing else starts it

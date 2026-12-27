@@ -74,10 +74,13 @@ describe("the sky view uses it", () => {
   });
 
   it("Tidy arms a whole fit that fires once every shown line has its spot; Tidy these doesn't", () => {
-    expect(sky).toMatch(/const tidy = \(\) => \{[\s\S]*?tidyFit\.current = true;[\s\S]*?\n {2}\};/);
-    expect(sky).toMatch(/if \(!tidyFit\.current\) return;[\s\S]*?tidyFit\.current = false;\s*fitAll\(\);/);
+    expect(sky).toMatch(/const armFit = useCallback\(\(\) => \{\s*tidyFit\.current = true;/);
+    expect(sky.match(/const tidy = \(\) => \{[\s\S]*?\n {2}\};/)?.[0]).toContain("armFit();");
+    // Once: fitAll itself disarms before it fits.
+    expect(sky).toMatch(/if \(!tidyFit\.current\) return;[\s\S]*?\n {4}fitAll\(\);/);
+    expect(sky.match(/const fitAll = useCallback\([\s\S]*?\n {2}\}, \[/)?.[0]).toMatch(/tidyFit\.current = false;\s*goTo\(legibleFit/);
     const these = sky.match(/const tidyThese = \(ids: string\[\]\) => \{[\s\S]*?\n {2}\};/);
     expect(these).not.toBeNull();
-    expect(these![0]).not.toContain("tidyFit");
+    expect(these![0]).not.toMatch(/tidyFit|armFit/);
   });
 });

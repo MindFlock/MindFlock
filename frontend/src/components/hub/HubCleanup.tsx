@@ -44,11 +44,11 @@ export function HubCleanup() {
         )}
       </span>
       <span className="test-row">
-        <button type="button" className="test-btn" onClick={() => useHubUi.getState().setOpen(true)}>
+        <button type="button" className="btn btn-secondary" onClick={() => useHubUi.getState().setOpen(true)}>
           Open Shared files
         </button>
         {unpinned > 0 && (
-          <button type="button" className="test-btn" disabled={busy} onClick={() => setAsking(true)}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setAsking(true)}>
             Remove unpinned items
           </button>
         )}

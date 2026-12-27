@@ -39,6 +39,7 @@ import { useState } from "react";
 import { api } from "../../api/client";
 import { toast } from "../../lib/toast";
 import { errorPop } from "../../lib/errorPop";
+import { Picker } from "../ui/Picker";
 import { mergeOutcome, mergeTargets, type MergeCandidate, type MergeResult } from "./merge";
 
 /** The button that opens the drawer, in the row's ACTION COLUMN under **Begin
@@ -64,7 +65,7 @@ export function MergeButton({
   return (
     <button
       type="button"
-      className={"test-btn ik-merge-btn" + (open ? " on" : "")}
+      className={"btn btn-secondary ik-merge-btn" + (open ? " on" : "")}
       aria-expanded={open}
       title={
         "Fold " +
@@ -160,29 +161,30 @@ export function MergeDrawer({
             setArmed(false);
           }}
         />
-        <select
+        <Picker
           className="ik-merge-target"
+          label={"Ticket to combine " + row.slug + " into"}
           value={effective}
           disabled={busy}
-          aria-label={"Ticket to combine " + row.slug + " into"}
-          onChange={(e) => {
-            setTarget(e.target.value);
-            setArmed(false);
-          }}
-        >
-          <option value="">
-            {candidates.length
+          placeholder={
+            candidates.length
               ? "Pick the ticket to keep…"
               : query
                 ? "No other ticket here matches that"
-                : "No other ticket on this source"}
-          </option>
-          {candidates.map((c) => (
-            <option key={c.id} value={String(c.id)}>
-              {c.slug + " — " + (c.name || "untitled") + (c.bucket ? "  ·  " + c.bucket : "")}
-            </option>
-          ))}
-        </select>
+                : "No other ticket on this source"
+          }
+          searchPlaceholder="Find a ticket…"
+          onChange={(v) => {
+            setTarget(v);
+            setArmed(false);
+          }}
+          items={candidates.map((c) => ({
+            id: String(c.id),
+            label: c.slug + " — " + (c.name || "untitled"),
+            detail: c.bucket || undefined,
+            keywords: c.bucket ? [c.bucket] : undefined,
+          }))}
+        />
       </label>
       <p className="ik-merge-note">
         {picked ? (
@@ -208,7 +210,7 @@ export function MergeDrawer({
         </p>
       ) : null}
       <div className="ik-merge-actions">
-        <button type="button" className="test-btn" disabled={busy} onClick={onClose}>
+        <button type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>
           Cancel
         </button>
         <button

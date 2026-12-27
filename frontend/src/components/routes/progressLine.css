@@ -323,7 +323,7 @@
   border-radius: var(--r6);
   background: var(--bg);
   color: var(--text);
-  font: var(--fs-sm) / var(--lh-mono) ui-monospace, monospace;
+  font: var(--fs-sm) / var(--lh-mono) var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 120px;

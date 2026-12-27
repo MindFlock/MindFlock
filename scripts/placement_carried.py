@@ -421,6 +421,19 @@ def part_routes(w: World, r: Run) -> None:
     )
     if st >= 300:
         raise RuntimeError("the schedule was refused: %s %s" % (st, body))
+    # Waited for before anything else is broken: its minute must not land
+    # while a later step has the mac-mini cut off, restarting or full.
+    try:
+        wait("the timer", lambda: own(mini, "nightly"), 120, 1)
+    except TimeoutError:
+        pass
+    e = once_there(w, laptop, "Nightly tidy", "nightly")
+    r.step(
+        "R1. a scheduled route starts by its timer, there, and flies there only",
+        counts(e, laptop) == [0, 1, 0, 1],
+        log=log_reasons(laptop, 2),
+        **e,
+    )
 
     # R2. a hook's route, and its next run ------------------------------------
     plan = hook_plan(laptop, "Hook fix")
@@ -580,19 +593,6 @@ def part_routes(w: World, r: Run) -> None:
             **e,
         )
     cap(laptop, 1)
-
-    # R1, last: its minute has come meanwhile ------------------------------------
-    try:
-        wait("the timer", lambda: own(mini, "nightly"), 120, 1)
-    except TimeoutError:
-        pass
-    e = once_there(w, laptop, "Nightly tidy", "nightly")
-    r.step(
-        "R1. a scheduled route starts by its timer, there, and flies there only",
-        counts(e, laptop) == [0, 1, 0, 1],
-        log=log_reasons(laptop, 2),
-        **e,
-    )
 
 
 def _quiet_fire(dev: Device, plan: Dict[str, Any]):

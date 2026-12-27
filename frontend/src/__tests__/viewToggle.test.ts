@@ -198,7 +198,7 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     for (const w of ["Incoming", "Routes", "Needs you", "Terminals"]) expect(html).toContain(`<span class="lb-label">${w}</span>`);
   });
 
-  it("Routes puts Saved · Running by itself · Canvas in the middle; Needs you puts One at a time · List there", () => {
+  it("Routes puts Saved · Running by itself · Canvas in the middle; Needs you puts One at a time · All at once there", () => {
     setUi({ view: "routes" });
     let html = bar();
     expect(html).toMatch(/id="view-routes-btn"[^>]*aria-selected="true"/);
@@ -212,7 +212,8 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     html = bar();
     expect(html).toMatch(/id="todo-btn"[^>]*aria-selected="true"/);
     expect(html).toContain("One at a time");
-    expect(html).toContain(">List<");
+    expect(html).toContain(">All at once<");
+    expect(html).not.toContain(">List<");
     expect(html).not.toContain("Running by itself");
   });
 

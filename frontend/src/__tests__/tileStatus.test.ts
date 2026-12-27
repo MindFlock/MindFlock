@@ -104,7 +104,7 @@ describe("the SPEC §5.3 sentences, one per state", () => {
 
   it("queued for memory, asleep, moving", () => {
     const q = status({ waiting_for_memory: { position: 1, why: "memory", since: NOW / 1000 } as never });
-    expect(q).toMatchObject({ icon: "st-waiting", word: "Waits for memory", sentence: "Waits for memory to start" });
+    expect(q).toMatchObject({ icon: "st-waiting", word: "Waits · memory", sentence: "Waits for memory to start" });
     const a = status({ activity: "offline", sleeping: { since: NOW / 1000 - 600, reason: "idle" } as never });
     expect(a).toMatchObject({ icon: "st-waiting", word: "Asleep", sentence: "Asleep. Wakes on your next message", body: "asleep" });
     const m = status({ moving: true } as Partial<Instance>);

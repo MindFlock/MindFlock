@@ -21,7 +21,11 @@ the phone (``backend/web/static/mobile*.js``) and the CLI (``backend/cli.py``,
 * a word of the table's ``banned`` list (SPEC §17.4, "Say this, not that"),
   matched as written (case and whole words), in a string or in JSX text;
 * a state's word written out as a whole string instead of looked up (or
-  stamped).
+  stamped);
+* a short label that starts with a state's word written by hand, one of the
+  state's ``handwritten`` forms in the table ("Sleeping" for Asleep,
+  "Waiting on limit" or "Queued" for Waits): it says the table's word first,
+  then why ("Waits · account limit", :func:`wait_word`).
 
 An old word kept on purpose so a search still finds it (a settings search
 term such as "your devices") is marked ``"your devices" /*w:old*/``; the
@@ -79,7 +83,7 @@ PY_BEGIN = "# --- generated from frontend/src/words/words.json by scripts/check_
 PY_END = "# --- end generated ---"
 
 STAMP = re.compile(
-    r'"((?:[^"\\\n]|\\.)*)"(\s*)/\*w:(state|action|group)\.([a-z-]+)(?:\.(word|cli|short|consequence))?\*/'
+    r'"((?:[^"\\\n]|\\.)*)"(\s*)/\*w:(state|action|group|wait|pressure)\.([a-z-]+)(?:\.(word|cli|short|consequence|why))?\*/'
 )
 DOC_BLOCK = re.compile(
     r"(<!-- words:([a-z]+)\b[^>]*-->\n)(.*?)(<!-- /words:\2 -->)", re.S
@@ -147,6 +151,25 @@ def validate(table: dict) -> None:
             "banned %r" % b,
         )
         need(b["not"] not in said, "%r is both a word and banned" % b["not"])
+    waits = table.get("waits")
+    need(isinstance(waits, list) and waits, "no waits")
+    seen = set()
+    for w in waits:
+        for k in ("id", "why", "means"):
+            need(isinstance(w.get(k), str) and w[k], "wait %r lacks %s" % (w, k))
+        need(w["id"] not in seen, "wait %s twice" % w["id"])
+        seen.add(w["id"])
+    pressure = table.get("pressure")
+    need(isinstance(pressure, list) and pressure, "no pressure")
+    for p in pressure:
+        for k in ("id", "word", "short", "means"):
+            need(isinstance(p.get(k), str) and p[k], "pressure %r lacks %s" % (p, k))
+    for s in table["states"]:
+        forms = s.get("handwritten", [])
+        need(
+            isinstance(forms, list) and all(isinstance(f, str) and f for f in forms),
+            "state %s: handwritten is a list of words" % s["id"],
+        )
     validate_pages(table, need)
     need('"""' not in json.dumps(table, ensure_ascii=False), "three quotes in a row")
 
@@ -190,8 +213,16 @@ def validate_pages(table: dict, need) -> None:
             )
 
 
+def wait_word(table: dict, ident: str) -> str:
+    """ "Waits · account limit": the state's word, then why."""
+    word = lookup(table, "state", "waiting", "word")
+    return "%s · %s" % (word, lookup(table, "wait", ident, "why"))
+
+
 def lookup(table: dict, kind: str, ident: str, field: Optional[str]) -> str:
-    rows = {r["id"]: r for r in table[kind + "s"]}
+    if kind == "wait" and field in (None, "word"):
+        return wait_word(table, ident)
+    rows = {r["id"]: r for r in table[kind if kind == "pressure" else kind + "s"]}
     if ident not in rows:
         raise TableError("no %s %r in %s" % (kind, ident, TABLE_REL))
     value = rows[ident].get(field or "word")
@@ -280,10 +311,25 @@ def doc_blocks(table: dict) -> Dict[str, str]:
                     _cell(leg["usage"]),
                 )
             )
+    word = lookup(table, "state", "waiting", "word")
+    waits = ["| id | Word (UI, phone, Canvas) | Means |", "|---|---|---|"]
+    for w in table.get("waits") or []:
+        waits.append(
+            "| `%s` | %s · %s | %s |"
+            % (w["id"], _cell(word), _cell(w["why"]), _cell(w["means"]))
+        )
+    pressure = ["| id | Word | In a sentence | Means |", "|---|---|---|---|"]
+    for p in table.get("pressure") or []:
+        pressure.append(
+            "| `%s` | %s | %s | %s |"
+            % (p["id"], _cell(p["word"]), _cell(p["short"]), _cell(p["means"]))
+        )
     return {
         name: "\n".join(rows) + "\n"
         for name, rows in (
             ("states", states),
+            ("waits", waits),
+            ("pressure", pressure),
             ("actions", actions),
             ("banned", banned),
             ("pages", pages),
@@ -483,12 +529,50 @@ def _bound(word: str) -> re.Pattern:
     return re.compile(r"(?<![A-Za-z0-9_])" + re.escape(word) + r"(?![A-Za-z0-9_])")
 
 
+#: A label is short; a hand-written form at the start of a longer sentence
+#: ("Waiting its turn, the agent starts when…") is prose, not a state's word.
+LABEL_MAX = 48
+
+
+def handwritten(table: dict):
+    """A function that names the hand-written form a UI label starts with
+    ("Sleeping", "Waiting on limit", "Queued — 2 ahead"), or None. The forms
+    are each state's ``handwritten`` list in the table: a state's word written
+    another way, which a person then reads as a different state (the Canvas
+    said "Sleeping" in a lane's head and "Asleep" under its stop). A string
+    that starts with a word the table says (a group's "Waiting on you") is
+    the table's own and passes."""
+    forms = []
+    for s in table["states"]:
+        for f in s.get("handwritten") or []:
+            forms.append(
+                (f, s["id"], re.compile(r"^" + re.escape(f) + r"(?![A-Za-z0-9_])"))
+            )
+    said = [g["word"] for g in table["groups"]] + [s["word"] for s in table["states"]]
+    said += [p["name"] for p in table.get("pages") or []]
+
+    def check(content: str) -> Optional[str]:
+        text = content.strip()
+        if not text or len(text) > LABEL_MAX:
+            return None
+        if any(text.startswith(w) for w in said):
+            return None
+        for f, ident, rx in forms:
+            if rx.match(text):
+                return "%s=%s" % (f, ident)
+        return None
+
+    return check
+
+
 def findings(root: Path, table: dict) -> Dict[str, Dict[str, List[int]]]:
     """``{relative path: {rule: [line, ...]}}`` for every stray in the tree.
-    A rule is ``not:<word>`` (a banned word) or ``state:<word>`` (a state's
-    word written out)."""
+    A rule is ``not:<word>`` (a banned word), ``state:<word>`` (a state's
+    word written out) or ``form:<form>=<state>`` (a label that starts with a
+    state's word written by hand: "Sleeping" for Asleep)."""
     banned = [(b["not"], _bound(b["not"])) for b in table["banned"]]
     state_words = {s["word"] for s in table["states"]}
+    by_hand = handwritten(table)
     found: Dict[str, Dict[str, List[int]]] = {}
     for path in lint_files(root):
         text = path.read_text(encoding="utf-8")
@@ -509,8 +593,14 @@ def findings(root: Path, table: dict) -> Dict[str, Dict[str, List[int]]]:
             hits = [w for w, rx in banned if rx.search(content)]
             if content.strip() in state_words:
                 hits.append(None)
+            form = by_hand(content)
+            if form:
+                hits.append("form:" + form)
             for w in hits:
-                rule = ("not:" + w) if w else ("state:" + content.strip())
+                if w and w.startswith("form:"):
+                    rule = w
+                else:
+                    rule = ("not:" + w) if w else ("state:" + content.strip())
                 found.setdefault(rel, {}).setdefault(rule, []).append(
                     _line_at(text, offset)
                 )
@@ -555,6 +645,12 @@ def lint(root: Path, table: dict) -> Tuple[List[str], int]:
             kind, word = rule.split(":", 1)
             if kind == "not":
                 why = '"%s" is not a word of the table: say "%s"' % (word, say[word])
+            elif kind == "form":
+                form, ident = word.split("=", 1)
+                why = (
+                    '"%s" is the state %s written by hand: start the label with its word, "%s" (words/index.ts stateWord / waitWord, backend/words.py state_word / wait_word, or a stamp)'
+                    % (form, ident, lookup(table, "state", ident, "word"))
+                )
             else:
                 why = (
                     '"%s" is a state\'s word: look it up (words/index.ts stateWord, backend/words.py state_word) or stamp it'

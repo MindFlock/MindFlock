@@ -97,8 +97,9 @@ describe("the safe default (M2): a new source starts nothing until a state is pi
   it("never offers 'Any state — every ticket assigned to me' on an Anyone's source", () => {
     // The server refuses an Anyone's source with no state or label, so the
     // choice could only bounce back as "Not saved" (polish pass 3-d).
-    const at = TICKETS.indexOf("<option value={ANY_STATE}>");
-    const guard = TICKETS.slice(TICKETS.lastIndexOf("{safe && !selected.length", at), at);
+    const at = TICKETS.indexOf("[{ id: ANY_STATE, label:");
+    expect(at).toBeGreaterThan(-1);
+    const guard = TICKETS.slice(TICKETS.lastIndexOf("...(safe && !selected.length", at), at);
     expect(guard).toContain('source.assignee_scope !== "anyone"');
   });
 

@@ -14,6 +14,7 @@
 
 import { addText, useHubUi } from "./hub";
 import { errMsg } from "./format";
+import { stateWord, waitWord } from "../words";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -1051,7 +1052,7 @@ const NOT_SENT_THROTTLE_MS = 1500;
 export function notSentLine(state: string, waitingFor: string = ""): string {
   // "memory" is the socket's word for any launch-gate wait (memory, the
   // agent limit, spacing): the notice does not guess which.
-  if (state === "waiting") return (waitingFor === "memory" ? "Waiting to start" : "Waiting its turn") + " — that wasn't sent";
+  if (state === "waiting") return (waitingFor === "memory" ? stateWord("waiting") + " to start" : waitWord("turn")) + " — that wasn't sent";
   if (state === "failed" || state === "gone") return "Not connected — that wasn't sent";
   return "Reconnecting — that wasn't sent";
 }

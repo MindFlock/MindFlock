@@ -708,16 +708,23 @@ export function fixFace(fix: StepFix): string {
   return "Agent fixing · round " + fix.round;
 }
 
-/** The line's return wires back to the agent: for every stop of `line` with
- * a return mark (`ret`), an edge from it back to its `to` — an Agent stop
- * drawn before it, else the session tile (`head`). With no head and no such
- * stop it draws none. */
+/** The line's return wires back to the agent: for the stop of `line` whose
+ * fix round is running now (its return mark `ret` shows "fixing": it failed
+ * and the agent is fixing it), an edge from it back to its `to` — an Agent
+ * stop drawn before it, else the session tile (`head`). With no head and no
+ * such stop it draws none.
+ *
+ * Only while a fix round really runs (judge finding 5, SPEC §7.2 "Lanes are
+ * straight"): a route that has a fix loop and went well stays a straight
+ * line — a dashed curve back to the agent read as "this goes round again",
+ * the fault the owner hit in the old version. The stop keeps its mark, so
+ * its popover still says a failure goes back to the agent. */
 export function returnEdges(line: readonly DiagramNode[], head?: string): DiagramEdge[] {
   const stops = line.filter((n) => n.row === "main" && (n.kind === "stop" || n.kind === "group"));
   const out: DiagramEdge[] = [];
   stops.forEach((n, i) => {
     const m = n.ret;
-    if (!m) return;
+    if (!m || m.shown !== "fixing") return;
     const target = m.to === LOOP_AGENT ? undefined : stops.slice(0, i).find((b) => b.step?.id === m.to || b.group?.steps.some((s) => s.id === m.to));
     const to = target ? target.id : head;
     if (!to) return;
@@ -1186,6 +1193,7 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
   let flightId = "";
   let insertFrom = 0;
   let loops: DiagramEdge[] = [];
+  let finished = false;
   const fl = row.flight as FlightRow | null | undefined;
   if (fl && isShown(fl)) {
     mode = "flight";
@@ -1221,8 +1229,10 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
   } else if (landedFlightOf(title, opts.flights) && !ladderRungs(row).length) {
     // A flight that landed stays on its session's line, its stops flown (the
     // owner: the stops must not go away from the flow once they finish) —
-    // until the session builds or flies its next chain.
+    // until the session builds or flies its next chain. It takes no new
+    // stop (the server refuses one with 409): no trailing +.
     const done = landedFlightOf(title, opts.flights)!;
+    finished = true;
     mode = "flight";
     flightId = done.id;
     insertFrom = done.steps.length;
@@ -1247,7 +1257,7 @@ export function sessionDiagram(rows: readonly Instance[], title: string, opts: S
         });
     }
   }
-  line.push(addNode("Add a stop"));
+  if (!finished) line.push(addNode("Add a stop"));
 
   const fans = family && mode === "flight" && fl ? branchesOf(title, kids, line, fl, opts.flights?.find((f) => f.id === fl.id)) : null;
   if (fans) {

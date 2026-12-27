@@ -18,7 +18,7 @@
 }
 
 .flock-answer .fa-q code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10.5px;
   /* --text-tinted, so the chip reads on the light theme's white panel too. */
   background: color-mix(in srgb, var(--text) 8%, transparent);
@@ -62,7 +62,7 @@
 
 .flock-answer button:where(:not(.btn)) .k {
   color: var(--muted);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 9.5px;
   margin-right: 4px;
 }

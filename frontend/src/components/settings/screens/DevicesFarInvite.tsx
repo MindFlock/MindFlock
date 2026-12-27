@@ -99,7 +99,7 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
           </code>
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             id="devices-far-copy"
             onClick={() => copyText(inv.code).then((ok) => toast(ok ? "Code copied" : "Copy failed"))}
           >
@@ -119,7 +119,7 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
         </span>
         <button
           type="button"
-          className="test-btn devices-self-start"
+          className="btn btn-secondary devices-self-start"
           id="devices-far-cancel"
           disabled={busy}
           onClick={() => void cancel()}
@@ -135,7 +135,7 @@ export function DevicesFarInvite({ active, disabled }: { active: boolean; disabl
       <div className="devices-add devices-far-add">
         <button
           type="button"
-          className="test-btn"
+          className="btn btn-secondary"
           id="devices-far-new"
           disabled={busy || disabled || ask}
           onClick={() => void make(false)}

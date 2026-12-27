@@ -26,6 +26,10 @@
  *    the keys from someone typing to an agent): the shell leaves focus where
  *    it is, and answers Escape only while focus is inside it. Until then
  *    Escape goes to the modal under it, as if this one weren't stacked.
+ *  - Puts the page under it out of reach (`holdInert`, ui/inert.ts): while
+ *    it is open, Tab and a screen reader stay in it; the notices, the corner
+ *    card and ui/ menus and pickers stay reachable. `keepFocus` holds
+ *    nothing (it never took the keys).
  *  - Announces itself (`MODAL_OPEN_EVENT`) on open: in a phone-narrow window
  *    the sidebar is a drawer drawn OVER the page (z-index 60), and a dialog
  *    opened from it (the Setup chip, Shortcuts, a row's Rename) opened under
@@ -36,6 +40,8 @@
 import { useEffect, useRef, type HTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MODAL_OPEN_EVENT } from "./ui/Dialog";
+import { focusBackTarget, openerBehind } from "./ui/focusBack";
+import { holdInert, TOP_BARS } from "./ui/inert";
 
 export interface ModalProps extends Omit<HTMLAttributes<HTMLDivElement>, "onMouseDown" | "onClick"> {
   /** Dismiss — the backdrop press and Escape both call it. */
@@ -121,6 +127,14 @@ export function Modal({
   // Latest props for the one long-lived listener.
   const props = useRef({ onClose, onEscape, closeOnEscape, escapeCapture });
   props.current = { onClose, onEscape, closeOnEscape, escapeCapture };
+  // What had focus when it opened, read at the first render: before a field
+  // inside takes focus (autoFocus) and while a menu row that opened it is
+  // still in the page (its menu's trigger is where focus goes back).
+  const opened = useRef<{ el: HTMLElement | null; behind: HTMLElement | null } | null>(null);
+  if (opened.current === null) {
+    const el = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+    opened.current = { el, behind: openerBehind(el) };
+  }
 
   useEffect(() => {
     const token: ModalToken = keepFocus
@@ -140,17 +154,23 @@ export function Modal({
     const node = ref.current;
     const prev = document.activeElement as HTMLElement | null;
     if (node && !keepFocus && !node.contains(prev)) node.focus({ preventScroll: true });
+    // The view under it is out of reach while it is open (not for one that
+    // left the keys where they were); the two top bars above it are not.
+    const unhold = keepFocus ? () => {} : holdInert(node, TOP_BARS);
 
     return () => {
       window.removeEventListener("keydown", onKey, escapeCapture);
       pop();
+      unhold();
       // Hand focus back only if nothing else claimed it on the way out (a
       // removed focused node leaves activeElement on <body>).
       const now = document.activeElement;
       const orphaned = !now || now === document.body || (node ? node.contains(now) : false);
-      if (orphaned && prev && prev !== document.body && prev.isConnected) {
-        prev.focus({ preventScroll: true });
-      }
+      // The opener still in the page: what had focus at the first render,
+      // else what had it when the shell mounted, else a menu's trigger.
+      const first = opened.current;
+      const back = orphaned ? focusBackTarget(first?.el, null) ?? focusBackTarget(prev, first?.behind) : null;
+      if (back) back.focus({ preventScroll: true });
     };
     // Mount-scoped by design: the listener reads the latest props through ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps

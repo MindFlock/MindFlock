@@ -108,7 +108,7 @@ describe("no joint task", () => {
     const html = view(null);
     expect(html).toContain('data-tour="people-joint"');
     expect(html).toContain('data-joint-phase="none"');
-    expect(html).toMatch(/<button[^>]*class="test-btn peer-joint-start"[^>]*>Start a joint task</);
+    expect(html).toMatch(/<button[^>]*class="btn btn-secondary peer-joint-start"[^>]*>Start a joint task</);
     expect(html).not.toMatch(/peer-joint-start"[^>]*disabled/);
   });
 
@@ -131,7 +131,7 @@ describe("no joint task", () => {
     expect(html).toContain("peer-joint-brief");
     expect(html).toContain('placeholder="your folder"');
     expect(html).toContain('placeholder="branch (optional)"');
-    expect(html).toContain('<option value="claude"');
+    expect(html).toMatch(/<button type="button" class="ui-picker"[^>]*aria-label="claude, Agent"/);
     for (const h of ["## What we&#x27;re building", "## Interfaces between the halves", "## Who owns what", "## Done means"])
       expect(html).toContain(h);
     // nothing to propose until there's a brief and a folder
@@ -218,7 +218,7 @@ describe("active", () => {
     expect(html).toContain("Bea&#x27;s half");
     expect(html).toContain("client · main · codex");
     expect(html).toMatch(/peer-half-open"[^>]*>Open session</);
-    expect(html).toMatch(/<button type="button" class="test-btn peer-half-watch"(?![^>]*disabled)[^>]*>Watch their session</);
+    expect(html).toMatch(/<button type="button" class="btn btn-secondary peer-half-watch"(?![^>]*disabled)[^>]*>Watch their session</);
   });
 
   it("Watch their session waits for their half and for them to be online", () => {

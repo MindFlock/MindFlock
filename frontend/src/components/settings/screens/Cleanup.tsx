@@ -313,7 +313,7 @@ export function CleanupView(p: {
         <span className="test-row">
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             id="cleanup-collect"
             disabled={!s?.safe_count || !!p.busy}
             onClick={p.onCollect}
@@ -324,7 +324,7 @@ export function CleanupView(p: {
                 ? "Clean now: remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")"
                 : "Nothing safe to remove"}
           </button>
-          <button type="button" className="test-btn" disabled={!!rep?.scanning} onClick={p.onRefresh}>
+          <button type="button" className="btn btn-secondary" disabled={!!rep?.scanning} onClick={p.onRefresh}>
             {rep?.scanning ? "Checking…" : "Check again"}
           </button>
         </span>
@@ -363,7 +363,7 @@ export function CleanupView(p: {
                   {isUnchecked(it) && !it.in_use && (
                     <button
                       type="button"
-                      className="test-btn cleanup-inspect"
+                      className="btn btn-secondary cleanup-inspect"
                       disabled={!!p.busy || p.looks?.[it.id] === "loading"}
                       onClick={() => p.onInspect?.(it)}
                     >
@@ -379,7 +379,7 @@ export function CleanupView(p: {
                   {!it.in_use && p.onDismiss && (
                     <button
                       type="button"
-                      className="test-btn cleanup-dismiss"
+                      className="btn btn-secondary cleanup-dismiss"
                       disabled={!!p.busy}
                       title={
                         it.dismissed
@@ -394,7 +394,7 @@ export function CleanupView(p: {
                   {canRemove(it) && (
                     <button
                       type="button"
-                      className="test-btn cleanup-remove"
+                      className="btn btn-secondary cleanup-remove"
                       disabled={!!p.busy}
                       onClick={() => p.onRemove(it, false)}
                     >
@@ -611,11 +611,11 @@ function UncheckedLook(p: {
       {!ask && (
         <span className="test-row">
           {f.safe ? (
-            <button type="button" className="test-btn cleanup-remove" disabled={p.busy} onClick={() => p.onRemove(false)}>
+            <button type="button" className="btn btn-secondary cleanup-remove" disabled={p.busy} onClick={() => p.onRemove(false)}>
               Remove
             </button>
           ) : f.mounts.length ? null : (
-            <button type="button" className="test-btn cleanup-remove-anyway" disabled={p.busy} onClick={() => p.onStep(1)}>
+            <button type="button" className="btn btn-secondary cleanup-remove-anyway" disabled={p.busy} onClick={() => p.onStep(1)}>
               Remove anyway…
             </button>
           )}

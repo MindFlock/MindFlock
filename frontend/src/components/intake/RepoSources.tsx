@@ -39,6 +39,7 @@ import {
 } from "../../state/queries";
 import { useSettings } from "../settings/useSettings";
 import { useAutosave } from "./autosave";
+import { Picker } from "../ui/Picker";
 import {
   AddFlowShell,
   ArmButton,
@@ -62,6 +63,7 @@ import {
 import { sourceRepos } from "./repoList";
 import { RepoEnvironments } from "./RepoEnvironments";
 import { envsOf, type VerifyEnv } from "../../lib/verifyStop";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 export const REPO_RE = /^[^\s/]+\/[^\s/]+$/;
 
@@ -364,18 +366,21 @@ export function RepoFields({
   return (
     <div className="ik-fields" data-use={use} key={repo}>
       <div className="ik-grid ik-grid-2">
-        <label className="set-row">
+        <div className="set-row">
           <span className="set-label">Agent</span>
-          <select data-repo-field="agent" value={agent} onChange={(e) => save("agent", e.target.value)}>
-            <option value="">{defaults.agent ? `Inherit (${defaults.agent})` : "Inherit (app default)"}</option>
-            {agents.names.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+          <Picker
+            className="repo-agent"
+            label="Agent"
+            value={agent}
+            searchPlaceholder="Find an agent…"
+            onChange={(v) => save("agent", v)}
+            items={[
+              { id: "", label: defaults.agent ? `Inherit (${defaults.agent})` : "Inherit (app default)" },
+              ...agents.names.map((n) => agentPickerItem(n)),
+            ]}
+          />
           <span className="set-hint">Works this repository's sessions.</span>
-        </label>
+        </div>
         <BlockInput
           label={use === "pr" ? "Min PR age (minutes)" : "Min issue age (minutes)"}
           field="min_age_minutes"
@@ -409,17 +414,23 @@ export function RepoFields({
           />
         )}
         {use === "pr" && (
-          <label className="set-row">
+          <div className="set-row">
             <span className="set-label">When changes are requested</span>
-            <select data-repo-field="changes_requested" value={o.changes_requested || ""} onChange={(e) => save("changes_requested", e.target.value)}>
-              <option value="">Triage and handle</option>
-              <option value="ask">Triage, then ask me</option>
-              <option value="off">Leave it to me</option>
-            </select>
+            <Picker
+              className="repo-changes-requested"
+              label="When changes are requested"
+              value={o.changes_requested || ""}
+              onChange={(v) => save("changes_requested", v)}
+              items={[
+                { id: "", label: "Triage and handle" },
+                { id: "ask", label: "Triage, then ask me" },
+                { id: "off", label: "Leave it to me" },
+              ]}
+            />
             <span className="set-hint">
               New change requests on your PRs: do them, push back, or ask you.
             </span>
-          </label>
+          </div>
         )}
         <BlockInput
           label={use === "pr" ? "Ignore comments from" : "Ignore issues from"}
@@ -622,7 +633,7 @@ export function NoRemoteOptIn() {
           <pre>{OPT_IN_SNIPPET}</pre>
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             onClick={() =>
               void copyText(OPT_IN_SNIPPET).then((ok) =>
                 toast(ok ? "Copied" : "Couldn't copy — select the text instead"),

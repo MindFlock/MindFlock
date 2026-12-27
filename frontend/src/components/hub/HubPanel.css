@@ -600,22 +600,6 @@
   border-color: var(--accent);
 }
 
-.hub-attach .hub-pick {
-  left: 0;
-  width: 320px;
-}
-
-.hub-attach .hub-pick button {
-  width: 100%;
-  text-align: left;
-  background: none;
-  border: 0;
-  color: var(--text);
-  font: inherit;
-  padding: 0;
-  cursor: pointer;
-}
-
 /* A hub item dragged over a place that takes it (a rail row, a composer, a
    terminal). */
 .hub-drop-target,

@@ -256,13 +256,13 @@ describe("each row's per-launch overrides", () => {
   const TABS = { TicketsTab: TICKETS_RAW, PullRequestsTab: PRS_RAW, IssuesTab: ISSUES_RAW, QueueTab: QUEUE_RAW };
 
   it("each row can be started on a different CLI", () => {
-    expect(KIT).toContain('className="ik-item-agent"');
+    expect(KIT).toMatch(/<Picker\s+className=\{"ik-item-agent" \+ \(agent \? " is-picked" : ""\)\}/);
     // Sent only when picked, so an unpicked row keeps the old payload shape.
     for (const [name, src] of Object.entries(TABS)) expect(code(src), name).toContain("agent ? { agent } : {}");
   });
 
   it("each row can choose how far it goes", () => {
-    expect(KIT).toContain('className="ik-item-depth"');
+    expect(KIT).toMatch(/<Picker\s+className=\{"ik-item-depth" \+ \(depth \? " is-picked" : ""\)\}/);
     for (const [name, src] of Object.entries(TABS)) expect(code(src), name).toContain("depth ? { depth } : {}");
     // The pickers share one line (see IntakeDialog.css).
     expect(KIT).toContain('<div className="ik-item-picks">');
@@ -271,7 +271,7 @@ describe("each row's per-launch overrides", () => {
   });
 
   it("each row can choose how hard the agent thinks", () => {
-    expect(KIT).toContain('className="ik-item-effort"');
+    expect(KIT).toMatch(/<Picker\s+className=\{"ik-item-effort" \+ \(effortUsable && effort \? " is-picked" : ""\)\}/);
     for (const [name, src] of Object.entries(TABS)) expect(code(src), name).toContain("effort ? { effort } : {}");
     // A CLI with no effort setting gets a disabled control that says so.
     expect(KIT).toContain('"No effort (" + (effortProvider || "this CLI") + ")"');
@@ -357,10 +357,10 @@ describe("Reopen window (intake reopen)", () => {
     expect(KIT).toContain('"Reopen session"');
     // The start button demotes when a workspace exists, so the row has one
     // primary action rather than two competing ones.
-    expect(KIT).toMatch(/canReopen\s*\?\s*"test-btn ik-start-again"/);
+    expect(KIT).toMatch(/canReopen\s*\?\s*"btn btn-secondary ik-start-again"/);
     // ...and a row that will auto-start anyway gets the quiet Start too
     // (round 3: seven identical purple Starts; the chip carries the row).
-    expect(KIT).toMatch(/willAutoStart\s*\?\s*"test-btn pr-review-btn ik-start-quiet"\s*:\s*"btn-primary pr-review-btn"/);
+    expect(KIT).toMatch(/willAutoStart\s*\?\s*"btn btn-secondary pr-review-btn ik-start-quiet"\s*:\s*"btn-primary pr-review-btn"/);
     expect(INTAKE_CSS).toContain(".ik-start-again");
   });
 });

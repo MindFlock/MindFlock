@@ -100,6 +100,16 @@ describe("the rail: railOrder stays the numbering authority", () => {
     expect(has(normCode("components/grid/DiffTab.css"), ".pane-head .stagechip { display: none; }")).toBe(true);
   });
 
+  it("the header's name and lane stay inside their button: the lane never runs into the badges", () => {
+    // The rail's name keeps 4em and wraps (#sidebar .device-group .dev-name);
+    // a toggle allowed below its content let "agent only" spill over the
+    // "memory" badge (seen: "agent onlymemory", the third pass's pictures).
+    const css = normCode("components/sidebar/RunGroup.css");
+    expect(has(css, ".run-group-head .dev-toggle { flex: 0 1 auto; min-width: min-content;")).toBe(true);
+    // …and the rail never scrolls sideways for it: the wait badge gives way.
+    expect(has(css, "opacity: 0.75; flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis;")).toBe(true);
+  });
+
   it("every lane row leads with its lane", () => {
     expect(has(fn(ROW, "SidebarRow"), '<span className="sl-lead">{shipLead}</span>')).toBe(true);
     const body = fn("lib/agentMessages.ts", "shipLine");
@@ -208,16 +218,21 @@ describe("no Outbox: the bell and the group header", () => {
       "summaryFor(outbox, group.id)",
       "useRun(group.done && !kept ? group.id : null)",
       "summaryText(outbox, group.id, record)",
-      "group.done && ",
-      "Copy summary <span",
-      "disabled={!summary}",
-      "copyText(summary)",
+    ]);
+    // Its rows (a ui/Menu's): Copy summary only once finished, disabled
+    // with the reason until there is one.
+    const rows = fn(RGH, "runGroupEntries");
+    expectAll(rows, [
+      "if (group.done) {",
+      'label: "Copy summary"',
+      'disabled: o.summary ? undefined : o.looking ?',
+      "copyText(o.summary)",
       '"Copied the summary as Markdown"',
       '"MindFlock has no summary for this team run"',
     ]);
     expect(allCode()).not.toContain("No summary for this group yet");
     // Queued lines keep their Start now / Take out of run here.
-    expectAll(menu, ['taskPath(id, t.id, "start-now")', 'taskPath(id, t.id, "skip")']);
+    expectAll(rows, ['taskPath(id, t.id, "start-now")', 'taskPath(id, t.id, "skip")']);
     expect(has(fn(OUTBOX, "summaryFor"), "x.run === runId")).toBe(true);
     expect(has(fn(OUTBOX, "summaryText"), "run?.summary?.text_md")).toBe(true);
   });
@@ -294,6 +309,9 @@ describe("no Outbox: the bell and the group header", () => {
       [WAIT, "ApprovePreview"],
       [RGH, "RunGroupHeader"],
       [RGH, "RunGroupMenu"],
+      [RGH, "runGroupEntries"],
+      [RGH, "AddTasksDialog"],
+      [RGH, "CancelRunConfirm"],
       [RGH, "QueuedRow"],
       ["lib/runs.ts", "splitRail"],
       ["lib/agentMessages.ts", "shipLine"],
@@ -304,11 +322,13 @@ describe("no Outbox: the bell and the group header", () => {
         expect(body, name + ": " + absent).not.toContain(absent);
       }
     }
-    // The cancel confirmation is an inline row in the menu.
-    const menu = fn(RGH, "RunGroupMenu");
-    expectAll(menu, [
-      "<span>Stop starting new work and stop shipping? Sessions and branches are kept.</span>",
-      "Cancel team run </button>",
+    // The cancel confirmation is a ui/Confirm in the page, saying what is kept.
+    const confirm = fn(RGH, "CancelRunConfirm");
+    expectAll(confirm, [
+      '<Confirm',
+      'body="Stop starting new work and stop shipping? Sessions and branches are kept."',
+      'verb="Cancel team run"',
+      'keepLabel="Keep going"',
     ]);
   });
 

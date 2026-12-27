@@ -393,7 +393,7 @@ export function ConnectGitHub({
             href={st.token_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="test-btn gh-token-link"
+            className="btn btn-secondary gh-token-link"
             onClick={(e) => e.stopPropagation()}
           >
             Open GitHub <Icon name="external" size={12} />
@@ -493,7 +493,7 @@ export function ConnectGitHub({
                 <code className="gh-user-code">{flow.user_code}</code>
                 <button
                   type="button"
-                  className="test-btn"
+                  className="btn btn-secondary"
                   onClick={(e) => {
                     e.stopPropagation();
                     void copyText(flow.user_code).then((ok) => toast(ok ? "Code copied" : "Copy failed"));
@@ -562,7 +562,7 @@ export function ConnectGitHub({
                 <button
                   type="button"
                   id="gh-cli-signin"
-                  className="test-btn"
+                  className="btn btn-secondary"
                   disabled={!!busy}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -708,7 +708,7 @@ export function ConnectGitHub({
             <code>{push.fix}</code>
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               onClick={(e) => {
                 e.stopPropagation();
                 void copyText(push.fix || "").then((ok) => toast(ok ? "Copied — paste it into a terminal" : "Copy failed"));

@@ -31,7 +31,9 @@ import {
 import { toast } from "../../lib/toast";
 import { refreshInstances } from "../../state/queries";
 import { Dialog } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import "./PastSessionDialog.css";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 interface ProviderStatus {
   name: string;
@@ -257,7 +259,7 @@ export function PastSessionDialog() {
             </span>
           )}
           <button
-            className="btn btn-ghost btn-sm past-copy"
+            className="btn btn-secondary btn-sm past-copy"
             type="button"
             disabled={!prompt || loading}
             onClick={() => void copyText(prompt).then((ok) => toast(ok ? "Prompt copied" : "Couldn't copy"))}
@@ -266,13 +268,13 @@ export function PastSessionDialog() {
           </button>
           <label className="past-agent">
             Start it in{" "}
-            <select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Agent for the new session">
-              {[...new Set([agent, ...agents].filter(Boolean))].map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+            <Picker
+              label="Agent for the new session"
+              value={agent}
+              onChange={setAgent}
+              searchPlaceholder="Find an agent…"
+              items={[...new Set([agent, ...agents].filter(Boolean))].map((a) => agentPickerItem(a))}
+            />
           </label>
         </div>
         {memoryAsk && (

@@ -10,21 +10,25 @@
  * Pure (no component, no stylesheet): SkyLine and GroundedLine both read it,
  * and neither may pull the other's CSS in earlier.
  */
-import { FIT_PAD, LOD_MID, fitCamera, type Rect, type SkyCamera } from "../../lib/skyLayout";
+import { FIT_PAD, fitCamera, type Rect, type SkyCamera } from "../../lib/skyLayout";
 
 export const GLANCE_BELOW = 0.9;
 
 /** Whether a line at this zoom draws at a glance. */
 export const atGlance = (z: number | undefined): boolean => (z || 1) < GLANCE_BELOW - 1e-9;
 
-/** The lowest zoom the toolbar's Fit (and `0`, Fit all) goes to — the Sky's
- * mid level (`LOD_MID`, 62 %). There a card at a glance draws its stop names
- * at 12.5px × the 1.45 counter-scale ≈ 11.3px on screen, its state chips at
- * ≈ 9.5px and its name at 12px (SkyChain.css "Glance", SkyLine.css). Under
- * it (the judge measured 41 % for 21 sessions) every label came out at ~6px:
- * a fit that shows everything and reads nothing. So Fit stops here and the
- * rest is a scroll away; − and Ctrl+wheel still go further. */
-export const FIT_MIN_Z = LOD_MID;
+/** The lowest zoom the toolbar's Fit (and `0`, Fit all) goes to: 0.9 / 1.6,
+ * where the glance counter-scale (SkyChain.css `--sky-g`, clamp(1, 0.9/z,
+ * 1.6)) reaches its cap. Down to it a card at a glance draws its stop names
+ * at 12.5px × --sky-g × z = 11.25px on screen, its buttons and chips as at
+ * 62 % — no smaller. Under it (the judge measured 41 % for 21 sessions) every
+ * label shrinks with the zoom: a fit that shows everything and reads
+ * nothing. So Fit stops here and the rest is a scroll away; − and
+ * Ctrl+wheel still go further. Judge finding 5: it was the Sky's mid level
+ * (62 %), where 14 sessions at 1440 × 900 did not fit; Fit flows the lines
+ * into more rows first (SkyView `fitAll`), and only then goes under 62 %,
+ * never under this. */
+export const FIT_MIN_Z = 0.9 / 1.6;
 
 /** Fit `b` into a vw × vh window as `fitCamera` does, never under
  * `FIT_MIN_Z`: when everything would need less, the zoom stays at the floor,

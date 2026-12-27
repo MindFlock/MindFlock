@@ -227,9 +227,9 @@ describe("wording", () => {
         "No, say why…",
       ]);
     }
-    // A "no" that exits or cancels never promises a reply box.
+    // A "no" that exits never promises a reply box: it says it quits.
     const exit = { key: "3", label: "No, exit (esc)", kind: "no" };
-    expect(optionLabel(exit, "rail", { ...DIALOG, options: [yes, always, exit] })).toBe("No…");
+    expect(optionLabel(exit, "rail", { ...DIALOG, options: [yes, always, exit] })).toBe("Quit");
     // Codex words it its own way; each label still names its own option.
     const codex: Dialog = {
       id: "c",
@@ -262,7 +262,9 @@ describe("wording", () => {
       ],
     };
     expect(grantsPair(edit)).toBe(false);
-    expect(edit.options.map((o) => optionLabel(o, "rail", edit))).toEqual(["Yes", "Always", "No…"]);
+    // …nor "Always": it lasts this session (lib/promptTruth).
+    expect(edit.options.map((o) => optionLabel(o, "rail", edit))).toEqual(["Yes", "This session", "No…"]);
+    expect(optionLabel(edit.options[1], "thread", edit)).toBe("Yes, for this session");
     const opencode: Dialog = {
       ...DIALOG,
       options: [
@@ -287,7 +289,7 @@ describe("wording", () => {
       ],
     };
     expect(grantsPair(trust)).toBe(false);
-    expect(trust.options.map((o) => optionLabel(o, "bell", trust))).toEqual(["Yes", "No…"]);
+    expect(trust.options.map((o) => optionLabel(o, "bell", trust))).toEqual(["Yes", "Quit"]);
     const plan: Dialog = {
       id: "p",
       parsed: true,

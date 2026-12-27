@@ -20,6 +20,12 @@ import { MemoryPopAt } from "./usage/OverallMemory";
 import type { MemoryReading, SlotJob, SlotsReading } from "../api/types";
 import { FREE_MEMORY_HINT, SLOW_SESSIONS_LINE } from "../lib/memorySlow";
 import { Icon } from "../icons";
+import { memoryConfirmDeps, sleptLine } from "../lib/memoryConfirm";
+import { toast } from "../lib/toast";
+import { refreshInstances } from "../state/queries";
+import { sleepOffer, sleepOfferWords } from "./usage/memoryActs";
+import { useActSessions } from "./usage/useMemoryActs";
+import { pressureWord } from "../words";
 
 const GB = 1024 ** 3;
 const RANK: Record<string, number> = { ok: 0, unknown: 0, low: 1, critical: 2 };
@@ -40,8 +46,11 @@ export function memoryDetail(m: MemoryReading): string {
     const used = 1 - (m.swap_free || 0) / swapTotal;
     if (used >= 0.25) bits.push("swap " + Math.round(used * 100) + "% used");
   }
+  // The stall is said once: when the server's reason (memoryReason, the line
+  // under this one) already names it, it is left out here.
   const stall = m.psi?.some_avg60 || 0;
-  if (stall >= 5) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+  const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
+  if (stall >= 5 && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
   return bits.join(" · ");
 }
 
@@ -79,6 +88,15 @@ export function windowsDetail(m: MemoryReading): string {
   return bits.join(" · ");
 }
 
+/** The card's head: the one name of this state (words.json `pressure`,
+ * OD-63), the same as the sidebar's bar and the bottom bar's item; "Memory
+ * tight" was also "Memory is running low" and "Memory low" before.
+ * Exported for tests. */
+export function memoryHead(windows: boolean): string {
+  // Critical is the card's red and its "Agents may be killed soon." line.
+  return pressureWord("memory") + (windows ? " on Windows" : "");
+}
+
 /** Who a slot job is: its session, else its folder, else its pid. */
 function jobName(j: SlotJob): string {
   if (j.session) return j.session;
@@ -109,6 +127,10 @@ export function MemoryNotice() {
   // "See what's using it": the Memory popover, at this button.
   const seeRef = useRef<HTMLButtonElement | null>(null);
   const [popHere, setPopHere] = useState(false);
+  const [sleeping, setSleeping] = useState(false);
+  // "Put 3 idle agents to sleep · frees about 1.2 GB" (finding 6): the fix
+  // the notice names, as its first button.
+  const acts = useActSessions();
   const rank = RANK[data?.level || "ok"] ?? 0;
   const shown = !!data && !isError && rank > 0 && !(hiddenAt && rank <= hiddenAt);
   // Only while the card is up: the slots are context for low memory.
@@ -119,16 +141,18 @@ export function MemoryNotice() {
   if (!shown && popHere) setPopHere(false);
   if (!data || !shown) return null;
   const heavy = slotsLine(slots);
+  const offer = sleepOfferWords(sleepOffer(acts));
 
   const critical = data.level === "critical";
   const windows = windowsIsShort(data);
   const reason = memoryReason(data);
+  const detail = windows ? windowsDetail(data) : memoryDetail(data);
   return (
     <div id="memory-notice" role="status" className={critical ? "critical" : ""}>
       <div className="mn-head">
-        <Icon name="st-failed" size={14} /> {windows ? "Windows is " + (critical ? "critically low" : "running low") + " on memory" : "Memory is " + (critical ? "critically low" : "running low")}
+        <Icon name="st-failed" size={14} /> {memoryHead(windows)}
       </div>
-      <div className="mn-detail">{windows ? windowsDetail(data) : memoryDetail(data)}</div>
+      <div className="mn-detail">{detail}</div>
       {reason && <div className="mn-detail mn-why">{reason}</div>}
       {heavy && <div className="mn-detail mn-slots">{heavy}</div>}
       <div className="mn-detail mn-slow">
@@ -142,6 +166,28 @@ export function MemoryNotice() {
         {critical ? " Agents may be killed soon." : ""}
       </div>
       <div className="mn-foot">
+        {offer && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm mn-sleep"
+            disabled={sleeping}
+            title="Their conversations are kept; each wakes on your next message"
+            onClick={() => {
+              setSleeping(true);
+              void memoryConfirmDeps
+                .sleepIdle()
+                .then((a) => toast(sleptLine(a)))
+                .catch((err) => toast("Couldn't put them to sleep: " + (err as Error).message))
+                .finally(() => {
+                  setSleeping(false);
+                  void refreshInstances();
+                });
+            }}
+          >
+            {offer.label}
+            {offer.frees && <span className="mn-frees"> · {offer.frees}</span>}
+          </button>
+        )}
         <button
           type="button"
           ref={seeRef}

@@ -83,7 +83,8 @@ describe("when the row leads", () => {
     // "Start a new session" instead.
     const box = code("components/omnibox/TopBox.tsx");
     expect(box).not.toContain("newSessionRow(");
-    expect(box).toContain("if (!hit && (guest || looksLikeFind(text))) {");
+    // A closed session's exact name (finding 2) is a name, not a search.
+    expect(box).toContain("if (!hit && !closedHit && (guest || looksLikeFind(text))) {");
     expect(box).toContain('out.push({ id: "lead", label: "Best match", rows: [lead] });');
   });
 });

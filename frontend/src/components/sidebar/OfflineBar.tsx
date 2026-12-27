@@ -20,7 +20,7 @@
  * comes back underneath when two or more are still offline. */
 
 import { isMemoryCancel, sleptLine, withMemoryConfirm } from "../../lib/memoryConfirm";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import { refreshInstances, useInstances, useMemory } from "../../state/queries";
 import { agentMissing, deriveSessionState, forceActivity, type AgentInstallRow } from "../../lib/sessionState";
@@ -108,6 +108,12 @@ function writeDismissed(v: string) {
 }
 
 export function OfflineBar() {
+  return <>{useOfflineBar()}</>;
+}
+
+/** The bar itself, or null: the rail's notices (./RailNotices) fold it with
+ * the others into one line. */
+export function useOfflineBar(): ReactNode {
   const { data: instances = [] } = useInstances();
   const memory = useMemory().data;
   const logins = useSetup().data?.logins;

@@ -27,7 +27,7 @@ const CSS = `
   .sizes { display: flex; align-items: center; gap: 8px; }
   .src { width: 40px; height: 40px; display: block; }
   .src-none { width: 40px; height: 40px; }
-  .name { font: 11px/1.2 "JetBrains Mono", ui-monospace, monospace; color: var(--muted); margin-left: auto; text-align: right; }
+  .name { font: 11px/1.2 var(--mono, ui-monospace, monospace); color: var(--muted); margin-left: auto; text-align: right; }
   .count { color: var(--muted); }
 `;
 

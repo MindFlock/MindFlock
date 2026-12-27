@@ -52,13 +52,13 @@ describe("the words for each why", () => {
   });
 
   it("the chips", () => {
-    expect(waitChip("memory")).toBe("Waiting for memory");
-    expect(waitChip("warming")).toBe("Waiting — other agents are still starting");
-    expect(waitChip("spacing")).toBe("Starting shortly");
-    expect(waitChip("cap")).toBe("Waiting for a free agent slot");
-    expect(waitChip("queue", 3)).toBe("Queued — 2 ahead");
-    expect(waitChip("queue", 1)).toBe("Queued");
-    expect(waitChip("restart")).toBe("Queued");
+    expect(waitChip("memory")).toBe("Waits · memory");
+    expect(waitChip("warming")).toBe("Waits · agents starting");
+    expect(waitChip("spacing")).toBe("Waits · a few seconds");
+    expect(waitChip("cap")).toBe("Waits · free slot");
+    expect(waitChip("queue", 3)).toBe("Waits · 2 ahead");
+    expect(waitChip("queue", 1)).toBe("Waits · in line");
+    expect(waitChip("restart")).toBe("Waits · in line");
   });
 
   it("an older server's reason text reads as its why", () => {
@@ -131,7 +131,7 @@ describe("the gauge", () => {
     expect(levelWords("ok")).toBe("OK — room to spare");
     expect(levelWords("ok", "cap")).toBe("OK — agent limit reached, new agents wait");
     expect(levelWords("ok", "memory")).toBe("OK, but no room for one more agent — new agents wait");
-    expect(levelWords("low", "cap")).toBe("Low — new agents wait");
+    expect(levelWords("low", "cap")).toBe("Tight — little is free, so new agents wait");
     const m = machineFromDetail({ total_mb: 20000, available_mb: 10000, level: "ok" });
     expect(memoryRowText(m, { gate: "spacing" }).title).toContain("starting agents one at a time");
   });

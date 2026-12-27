@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { instApi } from "../../api/client";
 import { freezeTerm, peekTerm } from "../../lib/terminals";
 import { FindHighlights } from "./FindHighlights";
+import { Picker } from "../ui/Picker";
 import { buildPattern, type FindOptions } from "../../lib/screenFind";
 
 type Op = "prepare" | "search" | "older" | "newer" | "close";
@@ -344,18 +345,16 @@ export function PaneFindBar({
               }}
             />
             <span>within</span>
-            <select
-              aria-label="Lines apart"
-              value={within}
-              onChange={(e) => setWithin(Number(e.target.value))}
-            >
-              <option value={0}>same line</option>
-              {[1, 2, 3, 5, 10, 20, 50].map((n) => (
-                <option key={n} value={n}>
-                  {n} line{n > 1 ? "s" : ""}
-                </option>
-              ))}
-            </select>
+            <Picker
+              className="pane-find-within"
+              label="Lines apart"
+              value={String(within)}
+              onChange={(v) => setWithin(Number(v))}
+              items={[
+                { id: "0", label: "same line" },
+                ...[1, 2, 3, 5, 10, 20, 50].map((n) => ({ id: String(n), label: `${n} line${n > 1 ? "s" : ""}` })),
+              ]}
+            />
           </div>
         ) : null}
       </div>

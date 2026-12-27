@@ -32,11 +32,11 @@ import {
   type TipWatch,
 } from "../../lib/featureTips";
 import { placeCard } from "../onboarding/CoachTour";
+// When the page loaded and what counts as typing: lib/quietMoment's one rule.
+import { PAGE_LOADED_AT, isTypingTarget } from "../../lib/quietMoment";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import "./FeatureTips.css";
 
-/** When this page loaded: the first minute is never a tip's. */
-const PAGE_LOADED_AT = Date.now();
 /** How often the card looks for a tip, or checks the one up. */
 const TICK_MS = 4_000;
 
@@ -66,15 +66,6 @@ function anchorEl(selector: string): HTMLElement | null {
   if (r.width < 4 || r.height < 4) return null;
   if (r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) return null;
   return el;
-}
-
-/** Keys here count as typing (a terminal's helper textarea is one). */
-function isTypingTarget(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null;
-  if (!el || typeof el.closest !== "function") return false;
-  if (el.closest(".xterm")) return true;
-  const tag = el.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
 }
 
 /** The card's one button: what clicking the control would do, except where

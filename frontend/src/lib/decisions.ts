@@ -68,6 +68,7 @@ import { checkKey, startAt, startIndex, waitingList } from "./waiting";
 import { failureLine, isScheduledRun, rowFailure, runHeadline, type RunFailure } from "./unattended";
 import { deriveSessionState, fmtClock, verifyOf } from "./sessionState";
 import { buttonWords, EXTRA_WORDS, ONE_WORDING } from "./buttonWords";
+import { isPlanDialog, planPromptCard } from "./planPrompt";
 import {
   EXTRA_FAMILY,
   EXTRA_KIND_WORDS,
@@ -79,11 +80,14 @@ import {
   type ExtraKind,
   type ExtraOp,
 } from "../components/decisions/kinds/extra";
+import type { Served } from "../components/decisions/kinds/served";
 
 // --- Types ----------------------------------------------------------------------
 
 export type DecisionKind =
   | "permission"
+  /** An agent's plan waiting for a go (lib/planPrompt, components/decisions/PlanCard). */
+  | "plan_prompt"
   | "choice"
   | "question"
   | "ship"
@@ -221,6 +225,8 @@ export interface DecisionPrep {
   editMessage?: boolean;
   /** A group's plan: one line per worker. */
   plan?: Array<{ title: string; paths: string[] }>;
+  /** An agent's own plan, waiting for a go (kind `plan_prompt`). */
+  agentPlan?: import("../api/types").DialogPlan;
   /** What the agent says it did (a check card's claims). */
   claims?: string[];
   /** The same claims with their evidence's result: the checklist. */
@@ -289,6 +295,9 @@ export interface DecisionCard {
   /** The item of lib/waiting's one list this card is (a Needs-you row's
    * key, "check:<id>", a ready row's key): what a door names to start here. */
   rowKey?: string;
+  /** A card drawn from the server's copy (kind "ask",
+   * components/decisions/kinds/served): the served card's facts. */
+  served?: Served;
 }
 
 /** Whether a card's session can take words now:
@@ -485,6 +494,9 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       steer: { label: TELL, op: null, why, placeholder: "" },
     };
   }
+  // A plan waiting for a go: the plan on the card, and buttons that name
+  // the choice they press (lib/planPrompt).
+  if (isPlanDialog(d)) return planPromptCard({ ...base, key, diff: diffOf(inst), steerOff: TELL }, d);
   const yes = d.options.find((o) => o.kind === "yes");
   const no = d.options.find((o) => o.kind === "no");
   return {
@@ -1139,6 +1151,8 @@ export function presenceOf(
 /** What an Approve / Reject on a prompt says once the prompt has left with
  * its agent: the same answer, in words, queued for when it is back. */
 function promptWords(card: DecisionCard, yes: boolean): string {
+  if (card.kind === "plan_prompt")
+    return yes ? "Yes, start on the plan you made, and ask me before each edit." : "No, keep planning. Wait for my note.";
   const what = card.prep.command ? " (" + card.prep.command.split("\n")[0].slice(0, 160) + ")" : "";
   return yes
     ? "Yes, go ahead with what you asked me about" + what + "."
@@ -1176,8 +1190,8 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
       return out;
     }
     out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : TELL, op: { op: "revive_send" }, why: verb + "s it. Your note goes in when it is ready", placeholder: steerPlaceholder };
-    if (card.kind === "permission" || card.kind === "choice") {
-      out.approve = card.kind === "permission" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+    if (card.kind === "permission" || card.kind === "choice" || card.kind === "plan_prompt") {
+      out.approve = card.kind === "permission" || card.kind === "plan_prompt" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
       out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
       if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
     }
@@ -1327,6 +1341,7 @@ export function questionChips(text: string): string[] {
 export type DecisionFamily = "permission" | "question" | "check" | "route" | "halted" | "ship" | "plan" | "team";
 export const FAMILY_OF: Readonly<Record<DecisionKind, DecisionFamily>> = {
   permission: "permission",
+  plan_prompt: "plan",
   choice: "question",
   question: "question",
   ship: "ship",
@@ -1714,13 +1729,14 @@ export function actionOf(card: DecisionCard, cmd: "approve" | "reject" | "steer"
 
 /** A pick (1–9) on a card that shows its options: the option, else null. */
 export function pickOption(card: DecisionCard, key: string): DialogOption | null {
-  if (card.kind !== "permission" && card.kind !== "choice") return null;
+  if (card.kind !== "permission" && card.kind !== "choice" && card.kind !== "plan_prompt") return null;
   return card.prep.options?.find((o) => o.key === key) || null;
 }
 
 /** Each kind in a few plain words (the card's Details). */
 export const KIND_WORDS: Readonly<Record<DecisionKind, string>> = {
   permission: "A permission prompt",
+  plan_prompt: "A plan waiting for your go",
   choice: "A question with choices",
   question: "A question in words",
   ship: "A ship you asked to see first",

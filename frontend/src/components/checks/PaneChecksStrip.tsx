@@ -78,7 +78,7 @@ function CheckRows({ title, doc }: { title: string; doc: PrChecksDoc }): JSX.Ele
             {r.state === "failed" && r.job_id ? (
               <button
                 type="button"
-                className="test-btn pc-btn"
+                className="btn btn-secondary pc-btn"
                 aria-expanded={logOf === r.id}
                 onClick={() => setLogOf(logOf === r.id ? "" : r.id)}
                 title="The end of this job's log"
@@ -176,7 +176,7 @@ export function PaneChecksStrip({ inst }: { inst: StripInst }): JSX.Element | nu
           <button
             key={a.key}
             type="button"
-            className={(a.primary ? "btn-primary" : "test-btn") + " pc-btn pc-" + a.key}
+            className={(a.primary ? "btn-primary" : "btn btn-secondary") + " pc-btn pc-" + a.key}
             title={a.title}
             disabled={!!busy}
             aria-busy={busy === a.key || undefined}

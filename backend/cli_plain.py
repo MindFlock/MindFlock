@@ -437,7 +437,9 @@ def _add_parsers(sub, server_opts: argparse.ArgumentParser) -> None:
         help="answer a session's card: the same as its Yes / No button",
         description=_wrap(
             "Answer the card a session shows in Needs you, exactly "
-            "as its button does (POST /api/decisions/{id}/{op}). It prints the "
+            "as its button does (POST /api/decisions/{id}/{op}). With one name "
+            "and no answer it shows the card (a plan card shows the plan) and "
+            "each answer it takes, with what that answer sends. It prints the "
             "question, then what the answer did. A No that sends work back needs "
             "--note: the server refuses it without one. A Yes that sends work "
             "off this computer (a push, a PR, a merge) asks first, unless "
@@ -447,6 +449,7 @@ def _add_parsers(sub, server_opts: argparse.ArgumentParser) -> None:
             "  mindflock answer csv-export yes\n"
             "  mindflock answer billing-export no --note 'keep the old column names'\n"
             "  mindflock answer add-redis --pick 2\n"
+            "  mindflock answer rate-limit-plan\n"
             "  mindflock answer csv-export --undo",
         ),
         epilog=_wrap(_EXIT_EPILOG),
@@ -468,7 +471,8 @@ def _add_parsers(sub, server_opts: argparse.ArgumentParser) -> None:
         type=int,
         default=None,
         metavar="N",
-        help="choose answer N of a card that asks you to choose",
+        help="choose answer N of a card that asks you to choose, or start a "
+        "plan another way (the numbers `answer NAME` lists)",
     )
     answer.add_argument(
         "--far",
@@ -960,9 +964,63 @@ def _outward_question(card: dict, row: dict) -> str:
     return said + " Go on?"
 
 
+def _picks(card: dict) -> List[dict]:
+    """What ``--pick N`` can press on a card: its choice rows, then a plan's
+    other ways to start (core.plan_card extras, numbered as the agent numbers
+    them; their effect quotes that number)."""
+    opts = [o for o in ((card.get("choice") or {}).get("options")) or [] if o]
+    opts += [
+        x
+        for x in card.get("extras") or []
+        if card.get("kind") == "plan" and x.get("key") and x.get("op") != "open"
+    ]
+    return opts
+
+
 def _choice_list(card: dict) -> str:
-    opts = ((card.get("choice") or {}).get("options")) or []
-    return "; ".join("%s) %s" % (o.get("key"), o.get("label")) for o in opts)
+    return "; ".join("%s) %s" % (o.get("key"), o.get("label")) for o in _picks(card))
+
+
+def _plan_lines(plan: dict) -> List[str]:
+    """A plan card's plan, as the terminal shows it: its own lines, or
+    what MindFlock could not read."""
+    if not plan.get("found"):
+        return [str(plan.get("note") or "MindFlock could not read the plan.")]
+    lines = clean_text(str(plan.get("text") or "")).splitlines()
+    if plan.get("note"):
+        lines += ["", "(%s)" % plan["note"]]
+    return lines
+
+
+def _show_card(card: dict, title: str) -> None:
+    """``answer NAME`` with no answer: the card and each answer it takes,
+    as the command that sends it."""
+    print("%s: %s" % (title, _one_line(card.get("headline"))))
+    if card.get("kind") == "plan" and isinstance(card.get("plan"), dict):
+        print()
+        for line in _plan_lines(card["plan"]):
+            print("  | " + line if line else "  |")
+        print()
+    look = _one_line((card.get("look_at") or {}).get("text"))
+    if look:
+        print("  Look at: " + look)
+    print("Answers:")
+    rows = []
+    for word, btn in (("yes", card.get("yes")), ("no", card.get("no"))):
+        if btn and btn.get("op"):
+            note = " --note TEXT" if word == "no" and btn.get("note_required") else ""
+            rows.append((word + note, btn))
+    rows += [("--pick %s" % o.get("key"), o) for o in _picks(card)]
+    if not rows:
+        print("  none here: open it with `mindflock attach %s`" % title)
+        return
+    width = max(len(w) for w, _ in rows)
+    for w, btn in rows:
+        effect = _one_line(btn.get("effect") or btn.get("desc"))
+        print(
+            "  %s  %s%s"
+            % (w.ljust(width), btn.get("label"), (" — " + effect) if effect else "")
+        )
 
 
 def _pick_op(card: dict, args: argparse.Namespace, word: str) -> Tuple[str, str]:
@@ -970,7 +1028,7 @@ def _pick_op(card: dict, args: argparse.Namespace, word: str) -> Tuple[str, str]
     card has no such answer."""
     title = str((card.get("session") or {}).get("title") or "")
     if args.pick is not None:
-        for o in ((card.get("choice") or {}).get("options")) or []:
+        for o in _picks(card):
             if str(o.get("key")) == str(args.pick):
                 return str(o.get("op") or ""), ""
         listed = _choice_list(card)
@@ -1009,7 +1067,7 @@ def _label_of(card: dict, op: str) -> str:
     for btn in (card.get("yes"), card.get("no")):
         if btn and btn.get("op") == op:
             return str(btn.get("label") or op)
-    for o in ((card.get("choice") or {}).get("options")) or []:
+    for o in _picks(card):
         if o.get("op") == op:
             return str(o.get("label") or op)
     return op
@@ -1109,7 +1167,10 @@ def _answer_one(
             return EXIT_CHANGED, dict(out, code=code, error=err.message)
         return EXIT_REFUSED, dict(out, code=code or "refused", error=err.message)
     said = _label_of(card, op)
-    effect = _one_line(res.get("effect"))
+    # The server says a Yes's or No's effect; a pick's are the card's words.
+    effect = _one_line(res.get("effect")) or next(
+        (_one_line(o.get("effect")) for o in _picks(card) if o.get("op") == op), ""
+    )
     outcome = _one_line(res.get("outcome"))
     out.update(ok=True, op=op, said=said, effect=effect, outcome=outcome)
     if res.get("open"):
@@ -1119,6 +1180,20 @@ def _answer_one(
         if outcome and outcome != effect:
             print("  " + outcome)
     return EXIT_OK, out
+
+
+def _show_one(base: str, row: dict, args: argparse.Namespace) -> int:
+    title = str(row.get("title", ""))
+    got = client.get(base, "/api/decisions?session=%s" % urllib.parse.quote(title))
+    cards = [c for c in (got or {}).get("cards") or [] if isinstance(c, dict)]
+    if not cards:
+        _err("Nothing to answer on %s: no card waits on you there." % title)
+        return EXIT_NOTHING
+    if args.as_json:
+        print(json.dumps(cards[0], indent=2, ensure_ascii=False))
+    else:
+        _show_card(cards[0], title)
+    return EXIT_OK
 
 
 def _put_chip_back(base: str, chip) -> None:
@@ -1217,7 +1292,7 @@ def _answer(args: argparse.Namespace) -> int:
         return _undo(base, title, args)
     if args.pick is not None and word:
         raise UsageError("say yes, no or --pick N, not two of them")
-    if args.pick is None and not word:
+    if args.pick is None and not word and len(words) != 1:
         raise UsageError("say yes or no (or --pick N) after the name")
     if args.far is not None and word != "yes":
         raise UsageError("--far goes with yes")
@@ -1227,6 +1302,9 @@ def _answer(args: argparse.Namespace) -> int:
         raise UsageError("--card pins one card: name one session")
     base = client.discover(args.host, args.port)
     rows = _select(_instances(base), words, None, exact=True)
+    if args.pick is None and not word:
+        # One name and no answer: show its card and what each answer sends.
+        return _show_one(base, rows[0], args)
     rc = EXIT_OK
     results = []
     for row in rows:

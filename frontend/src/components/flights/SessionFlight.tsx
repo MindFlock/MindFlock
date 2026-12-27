@@ -30,6 +30,8 @@
  * dialog) is useSessionLine's, shared with the Sky's lines; "Open in the
  * Sky" shows this session's line there (`#sky/<title>`). */
 
+import { openRoutes } from "../routes/RoutesPage";
+import { focusRunning } from "../../lib/routesPick";
 import { useState } from "react";
 import type { Instance } from "../../api/types";
 import { useFlightKinds, useFlightPlans, useFlights, useInstances } from "../../state/queries";
@@ -103,6 +105,16 @@ function FlywayCard({ plan, kinds, onFly, onStartAt, busy }: { plan: FlightPlan;
   );
 }
 
+/** The Route tab's way to this session's run on Routes › Running by itself
+ * (first-time judge, finding 3: the Route tab is this session's route and
+ * its run, never another route). */
+export const RUN_LINK = "Its run on Routes";
+
+export function openRunOf(title: string): void {
+  openRoutes("running");
+  focusRunning(title);
+}
+
 export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "title">; active?: boolean }) {
   const title = inst.title;
   const rows = useInstances().data || [];
@@ -162,6 +174,16 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
         >
           Show on the canvas
         </button>
+        {flight && (
+          <button
+            type="button"
+            className="linklike fl-open-running"
+            title="This session's run on Routes › Running by itself, its row open"
+            onClick={() => openRunOf(title)}
+          >
+            {RUN_LINK}
+          </button>
+        )}
       </div>
       {cancel.node}
       {!flight && (
@@ -200,7 +222,7 @@ export function SessionFlight({ inst, active = true }: { inst: Pick<Instance, "t
                 ))}
               </div>
               {(saved.more > 0 || allSaved) && (
-                <button type="button" className="test-btn fl-flyway-more" aria-expanded={allSaved} onClick={() => setAllSaved((v) => !v)}>
+                <button type="button" className="btn btn-secondary fl-flyway-more" aria-expanded={allSaved} onClick={() => setAllSaved((v) => !v)}>
                   {allSaved ? "Fewer" : "More… (" + saved.more + ")"}
                 </button>
               )}

@@ -402,7 +402,7 @@ body:has(.fr-layer) #settings-page.set-page {
   gap: 4px;
 }
 
-.onboarding-action .test-btn {
+.onboarding-action .btn-secondary {
   flex: none;
   white-space: nowrap;
 }

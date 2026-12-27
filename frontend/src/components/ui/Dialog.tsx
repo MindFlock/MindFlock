@@ -50,6 +50,8 @@ import { useEffect, useId, useRef, type HTMLAttributes, type KeyboardEvent, type
 import { createPortal } from "react-dom";
 import { Icon } from "../../icons";
 import { Button } from "./Button";
+import { focusBackTarget, openerBehind } from "./focusBack";
+import { holdInert } from "./inert";
 import "./dialog.css";
 
 export type DialogSize = "S" | "M" | "L";
@@ -207,7 +209,13 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
   // What had focus when the dialog opened: read at the first render, before
   // a field inside it (autoFocus) can take focus in the commit.
   const opener = useRef<HTMLElement | null | undefined>(undefined);
-  if (opener.current === undefined) opener.current = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+  const behind = useRef<HTMLElement | null>(null);
+  if (opener.current === undefined) {
+    opener.current = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
+    // Opened from a menu row: the row leaves with the menu; the menu's
+    // trigger is where focus goes back (focusBack.ts).
+    behind.current = openerBehind(opener.current);
+  }
   useEffect(() => {
     const el = panel.current;
     if (!el || typeof document === "undefined") return;
@@ -215,7 +223,11 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
     // Opened by itself: leave focus (and the keys) where the person is.
     if (keepFocus) return;
     const from = opener.current;
+    const fromBehind = behind.current;
     openModals.push(el);
+    // The page under it is out of reach while it is open (ui/inert.ts): the
+    // whole layer (scrim and panel) is what stays.
+    const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);
     const first = initial?.current ?? el.querySelector<HTMLElement>(FIELD) ?? el;
     // A field the dialog already focused itself (and selected) keeps it.
     if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
@@ -229,11 +241,13 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
     document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("focusin", onFocusIn);
+      unhold();
       const at = openModals.lastIndexOf(el);
       if (at >= 0) openModals.splice(at, 1);
       const now = document.activeElement;
       const orphaned = !now || now === document.body || el.contains(now);
-      if (orphaned && from && from !== document.body && from.isConnected && typeof from.focus === "function") from.focus({ preventScroll: true });
+      const back = orphaned ? focusBackTarget(from, fromBehind) : null;
+      if (back) back.focus({ preventScroll: true });
     };
     // Mount-only: the opener is whatever had focus when the modal opened.
     // eslint-disable-next-line react-hooks/exhaustive-deps

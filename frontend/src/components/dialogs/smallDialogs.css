@@ -107,7 +107,7 @@
   border-radius: var(--radius);
   padding: 10px 12px;
   font-size: 14px;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 
 .mpr-combo input:focus {
@@ -141,7 +141,7 @@
   font-size: 13px;
   color: var(--text);
   cursor: pointer;
-  font-family: ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -194,19 +194,10 @@
   font-size: 11px;
 }
 
-.dlg-sort select {
-  font-size: 11px;
-  padding: 5px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
-  color: var(--text);
-  cursor: pointer;
-}
-
-.dlg-sort select:focus {
-  outline: none;
-  border-color: var(--accent);
+/* The key is a ui/Picker; narrower than a form field, the row is short. */
+.dlg-sort .ui-picker {
+  min-width: 0;
+  --ui-field-h: 28px;
 }
 
 .dlg-sort-dir {
@@ -489,7 +480,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 
 .recent-sub {
@@ -502,7 +493,7 @@
 
 .recent-slug {
   font-size: 11px;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
 }
 
 .recent-when,

@@ -67,7 +67,7 @@ export function ContractPanel(props: {
         {!editing && (
           <button
             type="button"
-            className="test-btn peer-contract-edit"
+            className="btn btn-secondary peer-contract-edit"
             disabled={!!busy}
             onClick={() => {
               setDraft(c.text);
@@ -84,7 +84,7 @@ export function ContractPanel(props: {
           <div className="peer-row">
             <button
               type="button"
-              className="test-btn peer-contract-save"
+              className="btn btn-secondary peer-contract-save"
               disabled={!!busy || draft === c.text}
               onClick={async () => {
                 const ok = await act(
@@ -97,7 +97,7 @@ export function ContractPanel(props: {
             >
               {busy === "save" ? "Saving…" : "Save"}
             </button>
-            <button type="button" className="test-btn" disabled={!!busy} onClick={() => setEditing(false)}>
+            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setEditing(false)}>
               Cancel
             </button>
           </div>
@@ -119,7 +119,7 @@ export function ContractPanel(props: {
               <div className="peer-row">
                 <button
                   type="button"
-                  className="test-btn peer-proposal-accept"
+                  className="btn btn-secondary peer-proposal-accept"
                   disabled={!!busy}
                   onClick={() =>
                     act(
@@ -133,7 +133,7 @@ export function ContractPanel(props: {
                 </button>
                 <button
                   type="button"
-                  className="test-btn peer-proposal-reject"
+                  className="btn btn-secondary peer-proposal-reject"
                   disabled={!!busy}
                   onClick={() =>
                     act(

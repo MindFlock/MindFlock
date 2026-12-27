@@ -221,8 +221,8 @@ export function AskHelp() {
     >
       <div className="ask-head">
         <h3 id="ask-help-title">Ask how something works</h3>
-        <button type="button" className="ask-x" aria-label="Close" title="Close (Esc)" onClick={close}>
-          <Icon name="x" size={14} />
+        <button type="button" className="ui-dlg-x ask-x" aria-label="Close" title="Close · Esc" onClick={close}>
+          <Icon name="x" size={16} />
         </button>
       </div>
       <form

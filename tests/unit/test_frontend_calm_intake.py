@@ -80,9 +80,9 @@ def test_source_and_repo_pickers_drop_the_agent_rung():
 
 def test_row_picker_offers_an_explicit_off_and_names_its_default():
     code = _code(_INTAKE / "kit.tsx")
-    assert '<option value="off">' in code
+    assert '{ id: "off", label: LANE_LABEL.leave }' in code
     # Offered only when the default is something other than Off.
-    assert "!defaultIsOff &&" in code
+    assert '...(!defaultIsOff ? [{ id: "off", label: LANE_LABEL.leave }] : []),' in code
     assert "SESSION_DEPTHS.map(" in code
     # "Default (…)" names what the empty choice resolves to — never the bare
     # "Configured (…)" jargon.

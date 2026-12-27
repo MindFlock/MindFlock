@@ -7,7 +7,8 @@
  *   Work     Message…, Queue prompt…
  *   Ship     Commit… (only once there is something to commit), Push, Open PR,
  *            Merge PR, View PR, Fast-track…, Verify checklist…, Run checks now
- *   Session  Rename…, Move to a folder… (this machine's own rows), Move to
+ *   Session  Rename…, Move to › (your computers; first of the three moves),
+ *            Move to a folder… (this machine's own rows), Move to repo…, Move to
  *            new window (or, once it is in one: Back to main window, Show
  *            its window — lib/popout), Resume (a paused session), Wake (a
  *            sleeping one), Pause, Sleep, Workers…
@@ -308,6 +309,26 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
   const moving = isMovingRow(inst);
   const session = keep([
     fromTable("rename"),
+    // Move to › (SPEC §13.1.1, devices/MoveToMenu): your computers, each
+    // with its room or why it can't take this session; Bring back on a
+    // session that was moved from here. Only once a second computer answers.
+    // First of the three moves (judge finding 8): it is the one that moves
+    // the session to a computer; a folder and a repo come after.
+    hasOtherDevice() &&
+      (remote
+        ? !peer && {
+            key: "moveToDevice",
+            label: "Move to",
+            icon: "k-move" as IconName,
+            title: "Bring it back to this computer",
+            submenu: moveToSubmenu(inst),
+            run: () => undefined,
+          }
+        : fromTable("moveToDevice", {
+            disabled: moving,
+            title: "Move it to another of your computers: its branch and uncommitted files go with it; logins never do",
+            submenu: moveToSubmenu(inst),
+          })),
     // Move to a folder… (docs/flights.md "Moving a session"): this machine's
     // own rows only — a peer's shared folder or another device's session is
     // moved where it lives.
@@ -333,24 +354,6 @@ export function sessionMenu(inst: Instance, ctx: ActionCtx, opts: SessionMenuOpt
         ? "Give it a repo: a new branch there, the conversation carried where the agent can resume it"
         : "A fresh worktree in another repo — for a session that started in the wrong one",
     }),
-    // Move to › (SPEC §13.1.1, devices/MoveToMenu): your computers, each
-    // with its room or why it can't take this session; Bring back on a
-    // session that was moved from here. Only once a second computer answers.
-    hasOtherDevice() &&
-      (remote
-        ? !peer && {
-            key: "moveToDevice",
-            label: "Move to",
-            icon: "k-move" as IconName,
-            title: "Bring it back to this computer",
-            submenu: moveToSubmenu(inst),
-            run: () => undefined,
-          }
-        : fromTable("moveToDevice", {
-            disabled: moving,
-            title: "Move it to another of your computers: its branch and uncommitted files go with it; logins never do",
-            submenu: moveToSubmenu(inst),
-          })),
     // Pop-out windows (lib/popout): out, or — once it is out — back, and to it.
     fromTable("popout", { title: "Opens it in a window of its own (or drag its header out of this window)" }),
     fromTable("dock", { title: "Closes its own window; it comes back to its place in Terminals" }),

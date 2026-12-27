@@ -121,8 +121,8 @@ describe("J4 — prompt presets in the New-session dialog", () => {
       "Address PR review comments",
       "Write tests for recent changes",
       "Refactor for clarity — no behavior change",
-      "Push the plan: a thirtieth of the time",
-      "What would a new team build?",
+      "Find what blocks a much faster plan",
+      "Ask how a new team would build this",
       "Say what done means first",
       "What are you missing to check your own work?",
     ]);

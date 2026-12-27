@@ -107,7 +107,7 @@ export function MessageThread(props: {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && draft.trim()) void send();
             }}
           />
-          <button type="button" className="test-btn" disabled={sending || !draft.trim() || !connected} onClick={() => void send()}>
+          <button type="button" className="btn btn-secondary" disabled={sending || !draft.trim() || !connected} onClick={() => void send()}>
             {sending ? "Sending…" : "Send"}
           </button>
         </div>

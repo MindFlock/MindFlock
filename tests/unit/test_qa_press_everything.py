@@ -172,3 +172,134 @@ def test_the_summary_counts_runs_and_lists_the_marked_presses(tmp_path):
     assert "HTTP 404 GET /x" in md
     # The same name drawn two ways is a candidate for "looks different elsewhere".
     assert "| Refresh | btn btn-ghost, mf-mrow |" in md
+
+
+class _Page:
+    """A page whose helper a press dropped (a reload): evaluate records."""
+
+    def __init__(self, has_helper: bool):
+        self.has = has_helper
+        self.calls = []
+
+    def evaluate(self, js, *arg):
+        self.calls.append(js)
+        if js == "!!window.__qa":
+            return self.has
+        if js == qa.JS_LIB:
+            self.has = True
+            return None
+        assert self.has, "read window.__qa before the helper was back"
+        return {"count": 3}
+
+    def wait_for_load_state(self, *_a, **_k):
+        return None
+
+
+def test_a_press_that_reloads_the_page_gets_the_helper_back():
+    page = _Page(has_helper=False)
+    assert qa._qa(page, "window.__qa.seen()") == {"count": 3}
+    assert page.calls.count(qa.JS_LIB) == 1
+    # Still there: not put in twice.
+    page.calls.clear()
+    qa._qa(page, "window.__qa.seen()")
+    assert qa.JS_LIB not in page.calls
+
+
+def test_every_read_of_the_helper_goes_through_qa():
+    src = Path(_SCRIPT).read_text()
+    assert 'page.evaluate("window.__qa.' not in src
+    assert 'page.evaluate("(s) => window.__qa.' not in src
+    assert 'page.evaluate_handle("(s) => window.__qa.' not in src
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"role": "button", "name": "More", "haspopup": None},
+        {"role": "button", "name": "Session menu", "haspopup": "menu"},
+        {"role": "button", "name": "Recently closed", "expanded": "false"},
+        {"role": "button", "name": "Prompts…"},
+        {"role": "tab", "name": "Diff"},
+    ],
+)
+def test_the_last_pass_alone_presses_what_opens_more_controls(spec):
+    assert qa.is_opener(spec)
+
+
+@pytest.mark.parametrize("name", ["Copy", "Send", "Pin", "Mark as read"])
+def test_the_last_pass_alone_leaves_ordinary_presses(name):
+    assert not qa.is_opener({"role": "button", "name": name})
+
+
+def test_a_confirm_step_is_pressed_through_its_verb():
+    kids = [
+        {"role": "button", "name": "Cancel", "cls": "btn ui-dlg-cancel"},
+        {"role": "button", "name": "Delete 3 sessions", "cls": "btn ui-dlg-verb"},
+    ]
+    assert qa.confirm_verb(kids)["name"] == "Delete 3 sessions"
+    # No ui-dlg-verb: the destructive button that is not the way back.
+    kids = [
+        {"role": "button", "name": "Keep it", "cls": "btn"},
+        {"role": "button", "name": "Close session", "cls": "btn"},
+    ]
+    assert qa.confirm_verb(kids)["name"] == "Close session"
+    # A disabled verb or only ways back: nothing to press.
+    assert qa.confirm_verb([{"role": "button", "name": "Cancel", "cls": ""}]) is None
+    assert (
+        qa.confirm_verb(
+            [
+                {
+                    "role": "button",
+                    "name": "Delete",
+                    "cls": "ui-dlg-verb",
+                    "disabled": True,
+                }
+            ]
+        )
+        is None
+    )
+
+
+def test_a_press_writes_what_the_page_said():
+    src = _SCRIPT.read_text()
+    assert (
+        "const said = () =>" in src
+        and "'.ui-toast, [role=status], [role=alert]'" in src
+    )
+    assert 'rec["said"] = said[:3]' in src
+
+
+def test_fake_tickets_answer_only_the_two_reads_in_the_browser():
+    listing = qa.fake_answer("GET", "/api/tickets?fresh=1")
+    assert listing["sources"] == ["acme"]
+    assert {t["bucket"] for t in listing["tickets"]} <= set(listing["buckets"])
+    assert len(listing["tickets"]) == 5
+    # A list per source, as core/ticket_start.py answers: a bare string broke
+    # the page (Incoming's listNames got "Todo").
+    assert listing["ingest_states"] == {"acme": ["Todo"]}
+    sources = qa.fake_answer("GET", "/api/settings/ticketing/sources")
+    assert sources["sources"][0]["id"] == "acme"
+    # Writes and everything else go to the server as usual.
+    assert qa.fake_answer("POST", "/api/tickets/start") is None
+    assert qa.fake_answer("GET", "/api/tickets/claims") is None
+    assert qa.fake_answer("GET", "/api/instances") is None
+
+
+def test_fake_tickets_turn_incoming_on_in_the_real_config():
+    """The app hides Incoming unless /api/config's caps say ticketing is
+    connected: the stand-in source must say so too, keeping the rest."""
+    real = {"caps": {"ticketing": False, "tmux": True}, "version": "1.0"}
+    seen = qa.fake_config(real)
+    assert seen["caps"] == {"ticketing": True, "tmux": True}
+    assert seen["version"] == "1.0"
+    assert real["caps"]["ticketing"] is False  # the server's answer untouched
+    src = _SCRIPT.read_text()
+    assert 'bare == "/api/config"' in src and "r.fetch()" in src
+
+
+def test_a_resumed_run_keeps_to_max_views():
+    """--resume walks into what an earlier run reached; the addresses it
+    navigated to count against --max-views like new ones."""
+    src = _SCRIPT.read_text()
+    resumed = src.split("if kkey in self.resumed:")[1].split("continue")[0]
+    assert "self.a.max_views" in resumed

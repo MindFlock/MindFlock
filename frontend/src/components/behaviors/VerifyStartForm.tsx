@@ -13,6 +13,7 @@ import { create } from "zustand";
 import { openWalkingSession, startSessionVerify, VERIFY_WHERE_BRANCH } from "../../lib/verifyActions";
 import type { VerifyEnvsResponse } from "../../lib/verifyStop";
 import { useVerifyEnvironments } from "../../state/queries";
+import { Picker } from "../ui/Picker";
 
 // --- Which pane's form is open ------------------------------------------------
 
@@ -171,16 +172,16 @@ export function VerifyStartForm({ title, repo, onClose }: VerifyStartFormProps):
         }}
       />
       {choices.length ? (
-        <label className="pv-form-where">
+        <div className="pv-form-where">
           <span>Where</span>
-          <select className="fl-input" value={where} disabled={busy} onChange={(e) => setWhere(e.target.value)}>
-            {choices.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <Picker
+            label="Where"
+            value={where}
+            disabled={busy}
+            onChange={setWhere}
+            items={choices.map((c) => ({ id: c.value, label: c.label }))}
+          />
+        </div>
       ) : null}
       <button type="submit" className="btn btn-primary pv-form-start" disabled={busy} aria-busy={busy || undefined}>
         {busy ? "Starting…" : "Start"}

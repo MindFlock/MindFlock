@@ -43,6 +43,7 @@
       "loaderror.js",
       "presence.js",
       "tray.js",
+      "keys.js",
       "tray/*.png",
       "offline.html",
       "icon.ico"

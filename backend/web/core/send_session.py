@@ -750,7 +750,7 @@ async def _create(dev: dict, title: str, body: dict, after: str) -> Tuple[str, d
             502,
             "device_refused",
             "%s refused to start the session: %s. %s"
-            % (key, err or "HTTP %d" % status, after),
+            % (key, err or "it gave no reason", after),
             device_status=status,
             device_error=err[:600],
         )

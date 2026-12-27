@@ -42,14 +42,6 @@
   font-size: 11px;
 }
 
-/* The × is the quiet tier (.fl-icon-btn, StopParts.css), a square here. */
-.sky-keys-head .sky-keys-close {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  font-size: 17px;
-  line-height: 1;
-}
 
 .sky-keys-filter:focus-visible {
   outline: 2px solid var(--ring);

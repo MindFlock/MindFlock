@@ -17,6 +17,7 @@ import { api } from "../../../api/client";
 import { toast } from "../../../lib/toast";
 import { queryClient, refreshInstances, useDevices } from "../../../state/queries";
 import { useSettings } from "../useSettings";
+import { Picker } from "../../ui/Picker";
 import { useExperiment } from "../../../lib/experiments";
 
 /** GET /api/settings/tailnet-trust (backend.web.core.tailnet_trust.status). */
@@ -106,7 +107,7 @@ export function RemoteControlRow() {
   const s = useSettings();
   const remote = String(s.get("general", "remote_control") ?? "");
   return (
-    <label
+    <div
       className="set-row"
       id="remote-control-row"
       title="Whether MindFlock computers you paired by access token may list and drive this computer's sessions. Your computers always can."
@@ -117,19 +118,22 @@ export function RemoteControlRow() {
         on, a MindFlock that holds this computer's access token (Settings → Security) shows its
         sessions in its sidebar and drives them.
       </span>
-      <select
-        data-group="general"
-        data-field="remote_control"
-        value={remote}
-        onChange={(e) => s.saveField("general", "remote_control", e.target.value)}
-      >
-        <option value="">Off (default) — only your computers can control this one</option>
-        <option value="on">On — computers paired by token can control it too</option>
-      </select>
+      {/* The span keeps the group and field for search and the cue. */}
+      <span data-group="general" data-field="remote_control">
+        <Picker
+          label="Allow remote control"
+          value={remote}
+          onChange={(v) => s.saveField("general", "remote_control", v)}
+          items={[
+            { id: "", label: "Off (default) — only your computers can control this one" },
+            { id: "on", label: "On — computers paired by token can control it too" },
+          ]}
+        />
+      </span>
       <span className="set-hint" id="remote-control-hint">
         To cut off one of your own computers, remove it from the roster above instead.
       </span>
-    </label>
+    </div>
   );
 }
 
@@ -187,18 +191,14 @@ export function PairByToken({ focusDevice }: { focusDevice?: string }) {
       </span>
       {rows.length ? (
         <div className="devices-actions">
-          <select
+          <Picker
             id="pair-by-token-device"
+            label="Computer"
             value={chosen}
             disabled={busy}
-            onChange={(e) => setDevice(e.target.value)}
-          >
-            {rows.map((d) => (
-              <option key={d.device} value={d.device}>
-                {d.host || d.device}
-              </option>
-            ))}
-          </select>
+            onChange={setDevice}
+            items={rows.map((d) => ({ id: d.device, label: d.host || d.device }))}
+          />
           <input
             type="password"
             id="device-token-input"
@@ -209,7 +209,7 @@ export function PairByToken({ focusDevice }: { focusDevice?: string }) {
             disabled={busy}
             onChange={(e) => setToken(e.target.value)}
           />
-          <button type="submit" className="test-btn" id="pair-by-token-connect" disabled={busy || !token.trim()}>
+          <button type="submit" className="btn btn-secondary" id="pair-by-token-connect" disabled={busy || !token.trim()}>
             {busy ? "Connecting…" : "Connect"}
           </button>
         </div>

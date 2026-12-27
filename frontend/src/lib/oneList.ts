@@ -66,6 +66,8 @@ export interface ServerCard {
   extras?: Array<{ label: string; op: string; key?: string; outward?: boolean }>;
   /** A card to check: the whole review (SPEC §6.1.1, backend core.carry). */
   review?: ServerReview | null;
+  /** A plan waiting for a go: the plan itself (backend core.plan_card). */
+  plan?: import("../api/types").DialogPlan | null;
 }
 
 /** One check that ran for the work: passed, failed, or not known / still
@@ -260,9 +262,11 @@ export function serverCardFor(card: Matchable, cards: readonly ServerCard[]): Se
   return cards.find((c) => refs.has(c.ref)) || null;
 }
 
-/** The web's card for a server card (a click on its row), or null. */
-export function ownCardFor<T extends Matchable>(server: Pick<ServerCard, "ref">, cards: readonly T[]): T | null {
-  return cards.find((c) => refsOf(c).includes(server.ref)) || null;
+/** The web's card for a server card (a click on its row), or null: the
+ * copy drawn from that very card first (`card:<id>`), else one about the
+ * same thing. */
+export function ownCardFor<T extends Matchable>(server: Pick<ServerCard, "ref"> & { id?: string }, cards: readonly T[]): T | null {
+  return (server.id ? cards.find((c) => c.key === "card:" + server.id) : undefined) || cards.find((c) => refsOf(c).includes(server.ref)) || null;
 }
 
 /** The web's cards in the server's order: a card the server lists takes its

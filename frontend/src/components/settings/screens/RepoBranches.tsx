@@ -163,7 +163,7 @@ export function RepoBranches() {
               <button
                 key={"rm" + i}
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 aria-label={"Remove " + (r.repo || "row")}
                 onClick={() => remove(i)}
               >
@@ -176,7 +176,7 @@ export function RepoBranches() {
       <span>
         <button
           type="button"
-          className="test-btn"
+          className="btn btn-secondary"
           onClick={() => setRows((prev) => [...prev, { repo: "", base: "", pr: "" }])}
         >
           + Add repo

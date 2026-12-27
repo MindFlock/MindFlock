@@ -14,6 +14,7 @@ import { useUi } from "../../state/store";
 import { toast } from "../../lib/toast";
 import { windowName } from "../../lib/windowName";
 import { Dialog } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import { newSessionResume } from "./newSession";
 import { ALL_RUNNING, promptTargets, resolveTarget, runningTitles } from "../../lib/promptTargets";
 import { pastePrompt as pasteInto } from "../../lib/promptPaste";
@@ -234,23 +235,22 @@ export function PromptsPanel({
     >
       {!onUse && (
       <div className="cz-tab-head">
-        <label className="prompts-target-wrap" onClick={(e) => e.stopPropagation()}>
-          <span className="muted">Paste into</span>
-          <select
+        <div className="prompts-target-wrap" onClick={(e) => e.stopPropagation()}>
+          <span className="muted" aria-hidden="true">
+            Paste into
+          </span>
+          <Picker
             id="prompts-target"
+            label="Paste into"
             className={!target ? "prompts-notarget" : ""}
-            value={target}
+            value={target || null}
+            placeholder="no session selected"
             disabled={!options.length}
-            onChange={(e) => setPicked(e.target.value || null)}
-          >
-            {!target && <option value="">no session selected</option>}
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(v) => setPicked(v || null)}
+            items={options.map((o) => ({ id: o.value, label: o.label }))}
+            searchPlaceholder="Find a session…"
+          />
+        </div>
       </div>
       )}
       <p className="prompts-hint">

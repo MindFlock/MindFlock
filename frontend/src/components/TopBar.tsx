@@ -3,7 +3,8 @@
  * (§5.1.1). Left to right:
  *
  *   [macOS: 76 px kept free for the traffic lights]
- *   logo + "MindFlock"   What's new in 1.0 (DEV builds add a red DEV chip;
+ *   logo + "MindFlock"   What's new in 0.24 (the running version's, never
+ *                        written by hand) (DEV builds add a red DEV chip;
  *                        no version number unless Appearance › Layout
  *                        turns it on: Help shows it)
  *   sidebar toggle       Sidebar · Ctrl+B
@@ -28,9 +29,10 @@
  * Alt+S), whose tab says how many runs failed. One-click Scheduled and Ideas
  * come back only as Layout switches that start off (SPEC §12.0). */
 
+import { sideColumnWords } from "../lib/sideColumn";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useUi } from "../state/store";
-import { useTestPlans } from "../state/queries";
+import { useDoctor, useTestPlans } from "../state/queries";
 import { Icon } from "../icons";
 import { rethemeAll } from "../lib/terminals";
 import { NotificationsBell } from "./NotificationsBell";
@@ -46,7 +48,8 @@ import { newSession } from "../lib/viewMode";
 import { openWhatsNew } from "./whatsNew/WhatsNew";
 import { TopBoxField } from "./omnibox/TopBox";
 import { FeatureTips } from "./tips/FeatureTips";
-import { HelpMenu } from "./help/HelpMenu";
+import { HelpMenu, whatsNewLabel } from "./help/HelpMenu";
+import { engineVersion } from "./sidebar/engineVersion";
 import { WindowControls } from "./WindowControls";
 import { registerBarItem } from "./bars/registry";
 import { useBarItemShown, useBarMenu } from "./bars/BarItem";
@@ -270,6 +273,9 @@ function TopBoxSlot({ showMic }: { showMic: boolean }) {
 export function TopBar() {
   const sidebarHidden = useUi((s) => s.sidebarHidden);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
+  // On Needs you the side column is its list (App's body.needs-you-rail):
+  // the button says so, and hides and shows that list.
+  const sideWords = sideColumnWords(useUi((s) => s.view === "decisions" && !s.narrow));
   // In the store: Settings → Appearance → Mode drives the same value
   // (lib/theme.ts), so ⋯'s theme row and the Mode buttons always agree.
   const light = useUi((s) => s.themeLight);
@@ -277,6 +283,8 @@ export function TopBar() {
   const showHelp = useBarItemShown("upper.help");
   // Off until turned on (Appearance › Layout › Optional items, T-162).
   const showVersion = useBarItemShown(VERSION_ITEM_ID);
+  // The running version's words, as Help's What's new row says them.
+  const whatsNewTip = whatsNewLabel(engineVersion(useDoctor().data?.version));
   const showScheduled = useBarItemShown(SCHEDULED_ITEM_ID);
   const showIdeas = useBarItemShown(IDEAS_ITEM_ID);
   const barMenu = useBarMenu("upper");
@@ -327,7 +335,7 @@ export function TopBar() {
       {...barMenu.targetProps}
     >
       <div className="tb-side tb-side-l">
-        <Tooltip label="What's new in 1.0">
+        <Tooltip label={whatsNewTip}>
           <button type="button" id="brand-logo-btn" className="tb-brand" onClick={openWhatsNew}>
             <span id="brand-logo" aria-hidden="true" />
             <span className="tb-word">MindFlock</span>
@@ -335,12 +343,12 @@ export function TopBar() {
             {showVersion && <VersionItem />}
           </button>
         </Tooltip>
-        <Tooltip label="Sidebar" kbd={barKey("sidebar")}>
+        <Tooltip label={sideWords.tip} kbd={barKey("sidebar")}>
           <button
             id="sidebar-toggle"
             type="button"
             className={btnClass("ghost", "sm") + " tb-icon"}
-            aria-label={sidebarHidden ? "Show the sidebar" : "Hide the sidebar"}
+            aria-label={sidebarHidden ? sideWords.show : sideWords.hide}
             aria-pressed={!sidebarHidden}
             onClick={() => toggleSidebar()}
           >

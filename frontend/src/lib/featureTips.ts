@@ -26,6 +26,8 @@
  *  - `mf_feature_tips_on` — the switch; unset = the Show hints switch's value
  *    (`mf_hints`), so someone who turned hints off isn't handed tips instead. */
 
+import { FIRST_MINUTES_MS, TYPING_QUIET_MS } from "./quietMoment";
+
 /** What a tip's `used` rule reads: a slice of the UI store, plus the
  * Settings screen last open (lib/settingsLastScreen). */
 export interface TipWatch {
@@ -135,8 +137,8 @@ export function tipById(id: string): FeatureTip | undefined {
 
 // --- Pacing -----------------------------------------------------------------
 
-/** No tip in the first minute after a load. */
-export const QUIET_AFTER_LOAD_MS = 60_000;
+/** No tip in the first minutes after a load (lib/quietMoment's one rule). */
+export const QUIET_AFTER_LOAD_MS = FIRST_MINUTES_MS;
 /** At most one tip appearance per this long (across loads). */
 export const TIP_GAP_MS = 4 * 3600_000;
 /** A tip left alone fades after this long (not a dismissal). */
@@ -144,7 +146,7 @@ export const TIP_VISIBLE_MS = 40_000;
 /** ...and after this many appearances it is retired. */
 export const MAX_SHOWS = 3;
 /** Keys in a terminal or a text box this recently = typing: no tip. */
-export const TYPING_QUIET_MS = 8_000;
+export { TYPING_QUIET_MS };
 
 // --- Progress (per browser) ---------------------------------------------------
 

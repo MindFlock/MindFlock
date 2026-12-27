@@ -77,7 +77,7 @@ export function HookUrlRow({ plan }: { plan: FlightPlan }): JSX.Element {
   return (
     <span className="fl-hook-url">
       <input type="text" className="fl-input fl-mono" aria-label="Hook address" value={url} readOnly onFocus={(e) => e.currentTarget.select()} />
-      <button type="button" className="test-btn fl-hook-copy" onClick={copy} title="Copy the address">
+      <button type="button" className="btn btn-secondary fl-hook-copy" onClick={copy} title="Copy the address">
         {copied ? "Copied" : "Copy"}
       </button>
     </span>

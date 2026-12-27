@@ -51,7 +51,21 @@
 #memory-notice .mn-foot {
   margin-top: 8px;
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   justify-content: flex-end;
+}
+
+/* The fix the notice names, on a line of its own: "Put 2 idle agents to
+   sleep · frees about 1.2 GB" (first-time judge, finding 6). */
+#memory-notice .mn-sleep {
+  flex: 1 0 100%;
+  justify-content: center;
+}
+
+#memory-notice .mn-frees {
+  font-weight: var(--fw-regular, 400);
+  opacity: 0.85;
 }
 
 /* "See what's using it" on the left, Hide stays on the right. */

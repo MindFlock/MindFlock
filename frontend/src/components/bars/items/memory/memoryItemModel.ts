@@ -15,6 +15,7 @@
  * tooltip. Read from GET /api/system/memory (state/queries useMemory). */
 
 import type { MemoryReading } from "../../../../api/types";
+import { pressureWord } from "../../../../words";
 import { fmtUsedOfTotal, machineFromReading, memoryReasons } from "../../../usage/memoryModel";
 
 /** How long "Eased" stays after this computer stops running short. */
@@ -79,7 +80,7 @@ export function memoryItemState(
       .filter(Boolean)
       .join(" ");
     return {
-      view: { kind: "tight", what, text: what === "memory" ? "Memory tight" : "CPU busy", title, dot: true },
+      view: { kind: "tight", what, text: pressureWord(what === "memory" ? "memory" : "cpu"), title, dot: true },
       track: { at: nowMs, what },
     };
   }

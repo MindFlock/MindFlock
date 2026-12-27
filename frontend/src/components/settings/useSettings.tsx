@@ -9,6 +9,7 @@ import type { Json } from "../../api/types";
 import { toast } from "../../lib/toast";
 import { flashSaved } from "./savedCue";
 import { controlNaming, useRowLabels } from "../ui/Row";
+import { Picker } from "../ui/Picker";
 import {
   fetchSettingsDoc,
   putSettingsDoc,
@@ -205,22 +206,16 @@ export function SettingField(props: {
   };
 
   if (props.options) {
+    // A ui/Picker (SPEC §4.7: one kind of drop-down), named by the row it
+    // sits in; the span keeps the group and field for search and the cue.
     return (
-      <select
-        {...naming}
-        data-group={props.group}
-        data-field={props.field}
-        className={props.className}
-        title={props.title}
-        value={display}
-        onChange={(e) => s.saveField(props.group, props.field, e.target.value)}
-      >
-        {props.options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <span data-group={props.group} data-field={props.field} className={props.className} title={props.title}>
+        <Picker
+          value={display}
+          onChange={(v) => void s.saveField(props.group, props.field, v)}
+          items={props.options.map((o) => ({ id: o.value, label: o.label }))}
+        />
+      </span>
     );
   }
 

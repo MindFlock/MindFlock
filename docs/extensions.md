@@ -122,6 +122,7 @@ Core vocabulary (emitted by the server):
 | `feedback.draft` | An agent drafted a report about MindFlock itself for the person to send (`routes/feedback.py`, the MCP's `report_issue`). The app offers the draft; no notify rule; never sent to a guest link; `session` is the drafting session or `""` | `data: {id, title, kind}` |
 | `placement.decision` | Placement across your devices made one decision (`web/core/placement_log.py`, docs/placement.md): a session placed by Auto, a move proposed, made, undone or rolled back, an offload declined. For the Devices view's decision log; no notify rule; `session` is the session or `""` | `data`: the log row `{at, kind, session, device, reason, ...}` |
 | `placement.moved` | A running session was handed to another of your devices (`web/core/placement_handoff.py`). The app's toast offers "Move it back"; `session` is the old title | `data: {title, device, remote_title, auto, reason}` |
+| `placement.move_failed` | A move a person asked for (Move to ›, `web/core/move_wait.py`) failed; the session is still here. The app's toast says why, with Try again; `session` is the session | `data: {title, device, label, error}` |
 | `placement.move_proposed` | This machine stayed overloaded and placement proposes moving a background session (`placement.auto_move` "ask"); one click confirms | `data: {id, title, device, reason}` |
 
 Addon-originated events (see `AppContext.emit`) live under the `addon.`

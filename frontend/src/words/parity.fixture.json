@@ -1,0 +1,913 @@
+{
+ "about": "The same sessions, usage answer and server cards fed to the desktop's functions and the phone's (judge finding 3: the phone said '3 working · Claude 12%' and its own headline where the desktop said '2 working · 1 queued', 100% and another). vitest: __tests__/phoneDesktopParity.test.ts. pytest (tests/unit/test_words_table.py) checks the cards cover every kind the server makes.",
+ "now": 1798315000,
+ "sessions": [
+  {
+   "title": "orchestrator",
+   "activity": "working",
+   "provider": "claude",
+   "profile_effective": "work"
+  },
+  {
+   "title": "mac-mini::docs-search",
+   "device": "mac-mini",
+   "activity": "working",
+   "provider": "claude"
+  },
+  {
+   "title": "nightly-deps",
+   "activity": "offline",
+   "provider": "claude",
+   "waiting_for_memory": {
+    "title": "nightly-deps",
+    "why": "cap",
+    "position": 1
+   }
+  },
+  {
+   "title": "worker-b",
+   "activity": "offline",
+   "provider": "claude",
+   "order": {
+    "state": "held",
+    "after": [
+     "worker-a"
+    ]
+   }
+  },
+  {
+   "title": "usage-report",
+   "activity": "limit",
+   "provider": "claude",
+   "queue": {
+    "limited_until": 1798318600
+   }
+  },
+  {
+   "title": "api-docs",
+   "activity": "offline",
+   "provider": "claude",
+   "sleeping": {
+    "since": 1798314400,
+    "reason": "idle"
+   }
+  },
+  {
+   "title": "release-notes",
+   "activity": "idle",
+   "provider": "claude"
+  },
+  {
+   "title": "billing-export",
+   "activity": "clarify",
+   "provider": "claude",
+   "asking": {
+    "kind": "dialog",
+    "dialog": {
+     "command": "uv add redis"
+    }
+   }
+  },
+  {
+   "title": "flaky-ci",
+   "activity": "idle",
+   "provider": "claude"
+  },
+  {
+   "title": "theirs",
+   "activity": "working",
+   "provider": "claude",
+   "peer_share": {
+    "from": "sam"
+   }
+  },
+  {
+   "title": "being-made",
+   "activity": "working",
+   "provider": "claude",
+   "pending": true
+  },
+  {
+   "title": "loading-one",
+   "status": "loading",
+   "provider": "claude"
+  },
+  {
+   "title": "codex-one",
+   "activity": "working",
+   "provider": "codex"
+  }
+ ],
+ "counts": {
+  "working": 3,
+  "queued": 1,
+  "held": 1,
+  "asleep": 1
+ },
+ "usage": [
+  {
+   "name": "the judge's: most sessions on Personal at 100%, Spare has room",
+   "rows": "sessions",
+   "body": {
+    "providers": [
+     {
+      "name": "claude",
+      "label": "Claude Code",
+      "mode": "windowed",
+      "window": {
+       "session": {
+        "percent_used": 12
+       }
+      }
+     }
+    ],
+    "pools": {
+     "claude": {
+      "accounts": [
+       {
+        "id": "default",
+        "label": "Personal",
+        "reading": {
+         "session": {
+          "percent_used": 100,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 64,
+          "end": 1798574200
+         }
+        }
+       },
+       {
+        "id": "work",
+        "label": "Work",
+        "reading": {
+         "session": {
+          "percent_used": 41,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 22,
+          "end": 1798574200
+         }
+        }
+       },
+       {
+        "id": "spare",
+        "label": "Spare",
+        "reading": {
+         "session": {
+          "percent_used": 12,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 5,
+          "end": 1798574200
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "name": "Claude",
+    "pct": 100
+   }
+  },
+  {
+   "name": "every account out is 100%",
+   "rows": "sessions",
+   "body": {
+    "providers": [
+     {
+      "name": "claude",
+      "label": "Claude Code",
+      "mode": "windowed",
+      "window": {}
+     }
+    ],
+    "pools": {
+     "claude": {
+      "accounts": [
+       {
+        "id": "default",
+        "label": "Personal",
+        "reading": {
+         "session": {
+          "percent_used": 100,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 64,
+          "end": 1798574200
+         }
+        }
+       },
+       {
+        "id": "work",
+        "label": "Work",
+        "reading": {
+         "session": {
+          "percent_used": 20,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 10,
+          "end": 1798574200
+         }
+        },
+        "cooling_until": 1798315600
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "name": "Claude",
+    "pct": 100
+   }
+  },
+  {
+   "name": "no sessions: the account a new session starts on",
+   "rows": [],
+   "body": {
+    "providers": [
+     {
+      "name": "claude",
+      "label": "Claude Code",
+      "mode": "windowed",
+      "window": {}
+     }
+    ],
+    "pools": {
+     "claude": {
+      "accounts": [
+       {
+        "id": "default",
+        "label": "Personal",
+        "reading": {
+         "session": {
+          "percent_used": 100,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 64,
+          "end": 1798574200
+         }
+        }
+       },
+       {
+        "id": "work",
+        "label": "Work",
+        "reading": {
+         "session": {
+          "percent_used": 41,
+          "end": 1798318000
+         },
+         "weekly": {
+          "percent_used": 22,
+          "end": 1798574200
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "name": "Claude",
+    "pct": 41
+   }
+  },
+  {
+   "name": "no pool: the agent's own reading; the least room first",
+   "rows": "sessions",
+   "body": {
+    "providers": [
+     {
+      "name": "claude",
+      "label": "Claude Code",
+      "mode": "windowed",
+      "window": {
+       "session": {
+        "percent_used": 30
+       }
+      }
+     },
+     {
+      "name": "codex",
+      "label": "Codex CLI",
+      "mode": "windowed",
+      "window": {
+       "session": {
+        "percent_used": 55
+       }
+      }
+     }
+    ]
+   },
+   "expect": {
+    "name": "Codex",
+    "pct": 55
+   }
+  },
+  {
+   "name": "a weekly-only plan reads its week",
+   "rows": "sessions",
+   "body": {
+    "providers": [
+     {
+      "name": "codex",
+      "label": "Codex CLI",
+      "mode": "windowed",
+      "window": {
+       "window_kind": "weekly",
+       "percent_used": 18,
+       "end": 1798401400
+      }
+     }
+    ]
+   },
+   "expect": {
+    "name": "Codex",
+    "pct": 18
+   }
+  },
+  {
+   "name": "an account with no reading is unknown, not 0%",
+   "rows": "sessions",
+   "body": {
+    "providers": [
+     {
+      "name": "claude",
+      "label": "Claude Code",
+      "mode": "windowed",
+      "window": {}
+     }
+    ],
+    "pools": {
+     "claude": {
+      "accounts": [
+       {
+        "id": "default",
+        "label": "Personal"
+       }
+      ]
+     }
+    }
+   },
+   "expect": {
+    "name": "Claude",
+    "pct": null
+   }
+  },
+  {
+   "name": "pay per use: no plan window, nothing shown",
+   "rows": "sessions",
+   "body": {
+    "providers": [
+     {
+      "name": "claude",
+      "label": "Claude Code",
+      "mode": "api"
+     }
+    ]
+   },
+   "expect": null
+  }
+ ],
+ "cards": [
+  {
+   "id": "c0",
+   "kind": "permission",
+   "glyph": "k-permission",
+   "band": "blocked",
+   "session": {
+    "title": "billing-export"
+   },
+   "subject": "billing-export",
+   "since": 1798300000,
+   "headline": "Wants to run a command: uv add redis",
+   "short": "Wants to run a command: uv add redis",
+   "ref": "session:billing-export",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c1",
+   "kind": "choice",
+   "glyph": "k-choice",
+   "band": "blocked",
+   "session": {
+    "title": "orchestrator"
+   },
+   "subject": "orchestrator",
+   "since": 1798300000,
+   "headline": "Which database should the queue use?",
+   "short": "Which database should the queue use?",
+   "ref": "session:orchestrator"
+  },
+  {
+   "id": "c2",
+   "kind": "question",
+   "glyph": "k-question",
+   "band": "blocked",
+   "session": {
+    "title": "db-migration"
+   },
+   "subject": "db-migration",
+   "since": 1798300000,
+   "headline": "Should I keep the old column until the backfill is done?",
+   "short": "Should I keep the old column until the b",
+   "ref": "session:db-migration",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c3",
+   "kind": "ship",
+   "glyph": "k-ship",
+   "band": "blocked",
+   "session": {
+    "title": "search-index"
+   },
+   "subject": "search-index",
+   "since": 1798300000,
+   "headline": "Ready to push: Index the docs nightly",
+   "short": "Ready to push: Index the docs nightly",
+   "ref": "session:search-index",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c4",
+   "kind": "plan",
+   "glyph": "k-plan",
+   "band": "blocked",
+   "session": {
+    "title": "worker-api"
+   },
+   "subject": "worker-api",
+   "since": 1798300000,
+   "headline": "Wants to start workers on a plan",
+   "short": "Wants to start workers on a plan",
+   "ref": "session:worker-api",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c5",
+   "kind": "team_step",
+   "glyph": "k-team_step",
+   "band": "blocked",
+   "session": {
+    "title": "team-lead"
+   },
+   "subject": "team-lead",
+   "since": 1798300000,
+   "headline": "A team run needs your call",
+   "short": "A team run needs your call",
+   "ref": "session:team-lead",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c6",
+   "kind": "ready_for_pr",
+   "glyph": "k-ready_for_pr",
+   "band": "to_check",
+   "session": {
+    "title": "theme-toggle"
+   },
+   "subject": "theme-toggle",
+   "since": 1798300000,
+   "headline": "Pushed: a dark mode switch in Settings",
+   "short": "Pushed: a dark mode switch in Settings",
+   "ref": "session:theme-toggle",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c7",
+   "kind": "stop",
+   "glyph": "k-stop",
+   "band": "blocked",
+   "session": {
+    "title": "docs-refresh"
+   },
+   "subject": "docs-refresh",
+   "since": 1798300000,
+   "headline": "Look over the new getting-started guide",
+   "short": "Look over the new getting-started guide",
+   "ref": "session:docs-refresh",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c8",
+   "kind": "verify_stop",
+   "glyph": "k-verify_stop",
+   "band": "blocked",
+   "session": {
+    "title": "invoice-contrast"
+   },
+   "subject": "invoice-contrast",
+   "since": 1798300000,
+   "headline": "Check the contrast of the invoice table",
+   "short": "Check the contrast of the invoice table",
+   "ref": "session:invoice-contrast",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c9",
+   "kind": "paused",
+   "glyph": "k-paused",
+   "band": "blocked",
+   "session": {
+    "title": "release-notes"
+   },
+   "subject": "release-notes",
+   "since": 1798300000,
+   "headline": "Paused before “Push”, your halt point",
+   "short": "Paused before “Push”, your halt point",
+   "ref": "session:release-notes",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c10",
+   "kind": "failed_stop",
+   "glyph": "k-failed_stop",
+   "band": "trouble",
+   "session": {
+    "title": "flaky-ci"
+   },
+   "subject": "flaky-ci",
+   "since": 1798300000,
+   "headline": "“Run the tests” failed: npm test: 2 failed, 41 passed",
+   "short": "“Run the tests” failed: npm test: 2 fail",
+   "ref": "session:flaky-ci",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c11",
+   "kind": "memory",
+   "glyph": "k-memory",
+   "band": "blocked",
+   "session": null,
+   "subject": "The",
+   "since": 1798300000,
+   "headline": "The search helper holds too much memory",
+   "short": "The search helper holds too much memory",
+   "ref": "card:c11",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c12",
+   "kind": "review",
+   "glyph": "k-review",
+   "band": "to_check",
+   "session": {
+    "title": "release-notes-2"
+   },
+   "subject": "release-notes-2",
+   "since": 1798300000,
+   "headline": "Drafted the 1.4.0 release notes from the merged PRs.",
+   "short": "Drafted the 1.4.0 release notes from the",
+   "ref": "session:release-notes-2",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c13",
+   "kind": "agent_closed",
+   "glyph": "k-agent_closed",
+   "band": "trouble",
+   "session": {
+    "title": "worker-ui"
+   },
+   "subject": "worker-ui",
+   "since": 1798300000,
+   "headline": "Its agent closed. Nothing runs until it starts again",
+   "short": "Its agent closed. Nothing runs until it ",
+   "ref": "session:worker-ui",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c14",
+   "kind": "scheduled_failure",
+   "glyph": "k-scheduled_failure",
+   "band": "trouble",
+   "session": null,
+   "subject": "Nightly",
+   "since": 1798300000,
+   "headline": "Nightly chores didn't run: the repo was locked",
+   "short": "Nightly chores didn't run: the repo was ",
+   "ref": "unattended:nightly",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c15",
+   "kind": "approval",
+   "glyph": "k-approval",
+   "band": "yours",
+   "session": null,
+   "subject": "Approve",
+   "since": 1798300000,
+   "headline": "Approve the 2.4 release",
+   "short": "Approve the 2.4 release",
+   "ref": "todo:t1",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c16",
+   "kind": "followup",
+   "glyph": "k-followup",
+   "band": "to_check",
+   "session": {
+    "title": "api-auth"
+   },
+   "subject": "api-auth",
+   "since": 1798300000,
+   "headline": "Did the login fix hold in production?",
+   "short": "Did the login fix hold in production?",
+   "ref": "session:api-auth",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c17",
+   "kind": "verify",
+   "glyph": "k-verify",
+   "band": "to_check",
+   "session": {
+    "title": "csv-export"
+   },
+   "subject": "csv-export",
+   "since": 1798300000,
+   "headline": "Verify left 2 steps for you to try",
+   "short": "Verify left 2 steps for you to try",
+   "ref": "session:csv-export",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c18",
+   "kind": "checks",
+   "glyph": "k-checks",
+   "band": "trouble",
+   "session": {
+    "title": "lint-fix"
+   },
+   "subject": "lint-fix",
+   "since": 1798300000,
+   "headline": "Its checks failed at “ruff”",
+   "short": "Its checks failed at “ruff”",
+   "ref": "session:lint-fix",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c19",
+   "kind": "setup",
+   "glyph": "k-setup",
+   "band": "blocked",
+   "session": {
+    "title": "new-repo"
+   },
+   "subject": "new-repo",
+   "since": 1798300000,
+   "headline": "Wants to run its setup: npm install",
+   "short": "Wants to run its setup: npm install",
+   "ref": "session:new-repo",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c20",
+   "kind": "budget",
+   "glyph": "k-budget",
+   "band": "blocked",
+   "session": {
+    "title": "big-refactor"
+   },
+   "subject": "big-refactor",
+   "since": 1798300000,
+   "headline": "Reached its budget of $20",
+   "short": "Reached its budget of $20",
+   "ref": "session:big-refactor",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c21",
+   "kind": "scope",
+   "glyph": "k-scope",
+   "band": "blocked",
+   "session": {
+    "title": "docs-scope"
+   },
+   "subject": "docs-scope",
+   "since": 1798300000,
+   "headline": "Wants to change a file outside its folder: ../shared/config.ts",
+   "short": "Wants to change a file outside its folde",
+   "ref": "session:docs-scope",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c22",
+   "kind": "branch_moved",
+   "glyph": "k-branch_moved",
+   "band": "trouble",
+   "session": {
+    "title": "rebase-me"
+   },
+   "subject": "rebase-me",
+   "since": 1798300000,
+   "headline": "Its branch moved under it: main has 3 new commits",
+   "short": "Its branch moved under it: main has 3 ne",
+   "ref": "session:rebase-me",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c23",
+   "kind": "pr_checks",
+   "glyph": "k-pr_checks",
+   "band": "trouble",
+   "session": {
+    "title": "pr-318"
+   },
+   "subject": "pr-318",
+   "since": 1798300000,
+   "headline": "PR #318: 1 of 14 checks failed",
+   "short": "PR #318: 1 of 14 checks failed",
+   "ref": "session:pr-318",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c24",
+   "kind": "overlap",
+   "glyph": "k-overlap",
+   "band": "to_check",
+   "session": {
+    "title": "acme-api"
+   },
+   "subject": "acme-api",
+   "since": 1798300000,
+   "headline": "2 sessions change export_csv.py",
+   "short": "2 sessions change export_csv.py",
+   "ref": "session:acme-api"
+  },
+  {
+   "id": "c25",
+   "kind": "device_takes",
+   "glyph": "k-device_takes",
+   "band": "yours",
+   "session": null,
+   "subject": "Can",
+   "since": 1798300000,
+   "headline": "Can mac-mini take sessions?",
+   "short": "Can mac-mini take sessions?",
+   "ref": "card:c25",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c26",
+   "kind": "memory_move",
+   "glyph": "k-memory_move",
+   "band": "blocked",
+   "session": {
+    "title": "docs-search"
+   },
+   "subject": "docs-search",
+   "since": 1798300000,
+   "headline": "Move docs-search to mac-mini to free memory?",
+   "short": "Move docs-search to mac-mini to free mem",
+   "ref": "session:docs-search",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c27",
+   "kind": "share_history",
+   "glyph": "k-share_history",
+   "band": "blocked",
+   "session": null,
+   "subject": "Share",
+   "since": 1798300000,
+   "headline": "Share Work's history with Personal?",
+   "short": "Share Work's history with Personal?",
+   "ref": "card:c27",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  },
+  {
+   "id": "c28",
+   "kind": "account_switch",
+   "glyph": "k-account_switch",
+   "band": "blocked",
+   "session": {
+    "title": "nightly-deps"
+   },
+   "subject": "nightly-deps",
+   "since": 1798300000,
+   "headline": "Personal is at its limit: continue on Work?",
+   "short": "Personal is at its limit: continue on Wo",
+   "ref": "session:nightly-deps",
+   "yes": {
+    "label": "Yes",
+    "effect": "Does it",
+    "op": "approve"
+   }
+  }
+ ]
+}

@@ -362,7 +362,7 @@ function StepDialog(p: StopDialogProps) {
         {a.label}
       </button>
     ) : (
-      <button key={a.key} type="button" className="test-btn" data-remedy={a.key} disabled={p.busy} title={a.title} onClick={() => run(a.key)}>
+      <button key={a.key} type="button" className="btn btn-secondary" data-remedy={a.key} disabled={p.busy} title={a.title} onClick={() => run(a.key)}>
         {a.label}
       </button>
     )
@@ -375,7 +375,7 @@ function StepDialog(p: StopDialogProps) {
             <div className="fl-chiprow stop-dialog-loop-agent" data-loop-agent="">
               <strong>the agent</strong>
               {editable && (p.lineSteps?.length || 0) > 1 && (
-                <button type="button" className="test-btn" onClick={() => change((d) => ({ ...d, config: { ...d.config, back_to: "" } }))}>
+                <button type="button" className="btn btn-secondary" onClick={() => change((d) => ({ ...d, config: { ...d.config, back_to: "" } }))}>
                   Go back to a stop instead
                 </button>
               )}
@@ -398,7 +398,7 @@ function StepDialog(p: StopDialogProps) {
       )}
       {shown && editable && p.loopAgent && shown.kind === "loop" && !loopsToAgent(shown) && (
         <div className="fl-chiprow">
-          <button type="button" className="test-btn" title="The agent is prompted again after this stop, then the route runs again" onClick={() => change((d) => ({ ...d, config: { ...d.config, back_to: LOOP_AGENT } }))}>
+          <button type="button" className="btn btn-secondary" title="The agent is prompted again after this stop, then the route runs again" onClick={() => change((d) => ({ ...d, config: { ...d.config, back_to: LOOP_AGENT } }))}>
             ↺ Loop back to the agent instead
           </button>
         </div>
@@ -510,7 +510,7 @@ function StepDialog(p: StopDialogProps) {
             </button>
           )}
           {editable && p.onDuplicate && (
-            <button type="button" className="test-btn" disabled={p.busy} onClick={p.onDuplicate}>
+            <button type="button" className="btn btn-secondary" disabled={p.busy} onClick={p.onDuplicate}>
               Duplicate
             </button>
           )}
@@ -587,12 +587,12 @@ function GroupDialog(p: StopDialogProps) {
             </button>
           )}
           {p.onUngroup && (
-            <button type="button" className="test-btn" disabled={p.busy} title="Its stops go back on the route one by one" onClick={p.onUngroup}>
+            <button type="button" className="btn btn-secondary" disabled={p.busy} title="Its stops go back on the route one by one" onClick={p.onUngroup}>
               Ungroup
             </button>
           )}
           {p.onSaveShelf && (
-            <button type="button" className="test-btn" disabled={p.busy || !next} title="Keep these stops as a saved route under the name above, to drag onto any route" onClick={() => void p.onSaveShelf!(next)}>
+            <button type="button" className="btn btn-secondary" disabled={p.busy || !next} title="Keep these stops as a saved route under the name above, to drag onto any route" onClick={() => void p.onSaveShelf!(next)}>
               Save as a route
             </button>
           )}

@@ -165,6 +165,58 @@ def test_a_state_word_written_out_fails_until_looked_up(tmp_path, capsys):
     assert _run(root) == 0
 
 
+@pytest.mark.parametrize(
+    "where, text, form",
+    [
+        # The judge's finding 4: the Canvas head said "Sleeping" over a stop
+        # that said "Asleep", and "Waiting on limit" / "Waiting for a free
+        # agent slot" where the table says Waits.
+        ("frontend/src/lib/x.ts", 'export const L = "Sleeping";\n', "Sleeping"),
+        ("frontend/src/lib/x.ts", 'export const L = "Waiting on limit";\n', "Waiting"),
+        (
+            "frontend/src/lib/x.ts",
+            "export const L = `Waiting for a free agent slot`;\n",
+            "Waiting",
+        ),
+        (
+            "backend/web/static/mobile-x.js",
+            'group(list, "Waiting to start", rows);\n',
+            "Waiting",
+        ),
+        ("backend/cli.py", 'print("Sleeping")\n', "Sleeping"),
+    ],
+)
+def test_a_state_word_written_by_hand_fails(tmp_path, capsys, where, text, form):
+    root = _tree(tmp_path)
+    (root / where).parent.mkdir(parents=True, exist_ok=True)
+    (root / where).write_text(text)
+    assert _run(root) == 1
+    err = capsys.readouterr().err
+    assert '"%s" is the state' % form in err and where in err
+
+
+def test_the_tables_word_then_why_passes(tmp_path, capsys):
+    root = _tree(tmp_path)
+    (root / "frontend" / "src" / "lib").mkdir(exist_ok=True)
+    (root / "frontend" / "src" / "lib" / "ok.ts").write_text(
+        'export const a = waitWord("limit");\n'
+        'export const b = "Waits · free slot" /*w:wait.slot*/;\n'
+        'export const c = "Waiting on you";\n'  # a group's word
+        'export const d = "Waiting its turn, the agent starts when the workers before it finish.";\n'
+    )
+    assert _run(root) == 0, capsys.readouterr().err
+
+
+def test_the_wait_and_pressure_words_come_from_the_table():
+    assert words.wait_word("limit") == "Waits · account limit"
+    assert words.wait_word("slot") == "Waits · free slot"
+    assert words.pressure_word("memory") == "Memory tight"
+    assert CW.lookup(CW.load_table(ROOT), "wait", "turn", None) == "Waits · its turn"
+    # Short enough for a Canvas lane head (judge finding 4).
+    for w in words.WAITS:
+        assert len(words.wait_word(w)) <= 24, w
+
+
 def test_the_baseline_holds_old_strays_and_fails_new_ones(tmp_path, capsys):
     root = _tree(tmp_path)
     old = root / "frontend" / "src" / "components" / "Old.tsx"
@@ -292,3 +344,61 @@ def test_the_tree_has_no_persons_device_left_in_the_new_rules():
     }
     allowed = {(f, r) for f, rules in base.items() for r in rules if r in new}
     assert allowed == set()
+
+
+def test_the_phone_desktop_fixture_has_a_card_of_every_kind_the_server_makes():
+    """frontend/src/words/parity.fixture.json feeds one card of each kind to
+    the desktop's and the phone's headline (vitest phoneDesktopParity): a
+    kind the server learns to make joins it, or this fails."""
+    from backend.web.core import card_answer, decisions
+
+    made = set(decisions.GLYPHS) | set(card_answer.RELAY_KIND)
+    for kinds in decisions.GAP_KINDS.values():
+        made |= set(kinds or ())
+    fx = json.loads(
+        (ROOT / "frontend" / "src" / "words" / "parity.fixture.json").read_text()
+    )
+    have = {c["kind"] for c in fx["cards"]}
+    assert made <= have, sorted(made - have)
+    bands = {g["band"] for g in words.GROUPS.values()}
+    assert all(c["band"] in bands for c in fx["cards"])
+
+
+def test_a_review_with_no_summary_asks_the_webs_question():
+    """The better of the two texts (judge finding 3): with no summary and no
+    report, the server's review headline is the web's own question, which
+    the desktop now prints from the server; with a summary, the summary (the
+    approved check card's headline)."""
+    from backend.web.core import decisions as D
+
+    now = 1798315000.0
+    row = {
+        "title": "notes",
+        "repo": "/src/acme",
+        "branch": "feat/notes",
+        "provider": "claude",
+        "status": "running",
+        "started": True,
+        "activity": "idle",
+        "activity_since": now - 300,
+    }
+    rv = {
+        "id": "c1",
+        "session": "notes",
+        "title": "Draft the 1.4 release notes",
+        "branch": "feat/notes",
+        "base": "main",
+        "finished_at": now - 60,
+    }
+    (card,) = D.build([row], [], now=now, reviews=[rv])
+    assert (
+        card["headline"]
+        == "Finished: Draft the 1.4 release notes — does it look right?"
+    )
+    (card,) = D.build(
+        [row],
+        [],
+        now=now,
+        reviews=[dict(rv, summary="Drafted the 1.4.0 release notes.")],
+    )
+    assert card["headline"] == "Drafted the 1.4.0 release notes."

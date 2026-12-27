@@ -26,7 +26,6 @@ import {
 import { useUi } from "../state/store";
 import { resetPaletteScope, usePaletteScope } from "../lib/sessionFinder";
 import { SIDEBAR_BARS } from "../components/sidebar/barDefs";
-import { stepMenu } from "../components/sidebar/RunGroupHeader";
 
 afterEach(() => resetAllOverrides());
 
@@ -171,25 +170,30 @@ describe("a team-run header works from the keyboard", () => {
   it("its caret and name are a real fold button", () => {
     const head = fn(RGH, "RunGroupHeader");
     expect(has(head, '<button type="button" className="dev-toggle" aria-expanded={!group.collapsed}>')).toBe(true);
-    expect(has(head, "aria-expanded={!!menu}")).toBe(true);
+    expect(has(head, 'aria-expanded={!!menu}')).toBe(true);
     // The ⋯ shows while anything in the header has focus, so Tab can reach it.
     expect(has(normCode("components/sidebar/RunGroup.css"), ".run-group-head:focus-within .rg-more")).toBe(true);
   });
 
-  it("its menu focuses an item on open and walks them with ↑ / ↓", () => {
-    const menu = fn(RGH, "RunGroupMenu");
-    expect(has(menu, "(back || menuItems(root)[0] || root).focus();")).toBe(true);
-    expect(has(menu, 'if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;')).toBe(true);
-    expect(has(menu, "onClose(true);")).toBe(true);
-    expect(stepMenu(3, -1, 1)).toBe(0);
-    expect(stepMenu(3, -1, -1)).toBe(2);
-    expect(stepMenu(3, 2, 1)).toBe(0);
-    expect(stepMenu(3, 0, -1)).toBe(2);
-    expect(stepMenu(3, 1, 1)).toBe(2);
+  it("focus can go back to the ⋯ when its menu or dialog closes: it is folded to no width, never display: none", () => {
+    // A hidden ⋯ cannot take focus, so Pause, Esc or Keep going sent focus
+    // to the grid (seen in the third pass: focus on "Terminals").
+    const css = normCode("components/sidebar/RunGroup.css");
+    const rest = css.split(".run-group-head .rg-more {")[1].split("}")[0];
+    expect(rest).not.toMatch(/display:\s*none/);
+    expect(rest).toMatch(/width: 0; padding: 0; overflow: hidden;/);
   });
 
-  it("Cancel… focuses the safe answer, Keep going", () => {
-    expect(has(fn(RGH, "RunGroupMenu"), '<button type="button" autoFocus onClick={() => setMode("")}> Keep going')).toBe(true);
+  it("its menu is a ui/Menu: it focuses a row on open, walks them with ↑ / ↓ and gives focus back on Esc", () => {
+    const menu = fn(RGH, "RunGroupMenu");
+    expect(has(menu, "<Menu")).toBe(true);
+    expect(has(menu, "anchor={{ ref: anchor }}")).toBe(true);
+    // ↓ / ↑ on the ⋯ open it too, as every ui/Menu trigger does.
+    expect(has(fn(RGH, "RunGroupHeader"), 'if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;')).toBe(true);
+  });
+
+  it("Cancel… asks in a ui/Confirm whose safe answer is Keep going", () => {
+    expect(has(fn(RGH, "CancelRunConfirm"), 'keepLabel="Keep going"')).toBe(true);
   });
 });
 

@@ -224,7 +224,7 @@ describe("undo toasts, favicon dot, no maximize", () => {
 });
 
 describe("New-session dialog progressive disclosure", () => {
-  it("shows Works in on the form and folds the rest under More options", () => {
+  it("shows Works in on the form and folds the rest under its fold (named for what it holds)", () => {
     const fold = normCode("components/dialogs/newSession/WorkspaceFold.tsx");
     // WorksInGroup, drawn by New as scope "new": #new-in-place, #new-worktree.
     expect(has(fold, 'scope="new"')).toBe(true);
@@ -233,14 +233,15 @@ describe("New-session dialog progressive disclosure", () => {
     expect(has(fold, 'id="new-init-repo"')).toBe(true); // git init lives here
     const dlg = normCode("components/dialogs/NewSessionDialog.tsx");
     expect(has(dlg, 'id="new-advanced" className="nf-advanced"')).toBe(true);
-    expect(dlg).toContain("More options");
+    expect(dlg).toContain("{FOLD_WORDS}");
   });
 
   it("picks the agent from the configured providers, with a Manage link to Coding CLI", () => {
     const agent = normCode("components/dialogs/newSession/AgentAccount.tsx");
     // #new-program / #new-agent-manage (scope "new"; a template's editor is "tpl").
     expect(has(agent, 'scope = "new"')).toBe(true);
-    expect(has(agent, '<select id={scope + "-program"}')).toBe(true);
+    expect(has(agent, '<Picker id={scope + "-program"}')).toBe(true);
+    expect(has(agent, "...shown.map((p) => agentPickerItem(p.name")).toBe(true);
     expect(has(agent, 'id={scope + "-agent-manage"}')).toBe(true);
     expect(agent).toContain('"coding"'); // Manage jumps to Coding CLI
     expect(normCode("components/dialogs/NewSessionDialog.tsx")).toContain('"/api/providers/manage"');

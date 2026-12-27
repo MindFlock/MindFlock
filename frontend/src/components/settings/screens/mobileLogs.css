@@ -68,7 +68,7 @@
   flex: 1 1 12em;
 }
 
-.mobile-body .test-btn {
+.mobile-body .btn-secondary {
   white-space: nowrap;
 }
 
@@ -261,7 +261,7 @@ details.sl-fix[open]>*:not(summary) {
   color: var(--text);
 }
 
-.sl-snippet .test-btn {
+.sl-snippet .btn-secondary {
   flex: none;
 }
 
@@ -325,7 +325,7 @@ details.sl-fix[open]>*:not(summary) {
   background: none;
   text-align: left;
   color: var(--accent);
-  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 11px/1.4 var(--mono);
   word-break: break-all;
   cursor: pointer;
 }
@@ -345,7 +345,7 @@ details.sl-fix[open]>*:not(summary) {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px/1.5 var(--mono);
 }
 
 /* System logs pane: a grid box tailing /api/logs (toggled by the 🗒 button). */
@@ -355,15 +355,13 @@ details.sl-fix[open]>*:not(summary) {
   color: var(--muted);
 }
 
-.syslogs-source {
+/* Which log (ui/Picker), at the pane head's small size. */
+.ui-picker.syslogs-source {
+  --ui-field-h: var(--ctl-h-sm);
+  --ui-body: 11px;
   margin-left: 8px;
+  min-width: 0;
   max-width: 170px;
-  font-size: 11px;
-  padding: 2px 6px;
-  background: var(--panel-2);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 
 .syslogs-view {
@@ -376,6 +374,6 @@ details.sl-fix[open]>*:not(summary) {
   word-break: break-word;
   background: var(--bg);
   color: var(--text);
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 12px/1.5 var(--mono);
 }
 

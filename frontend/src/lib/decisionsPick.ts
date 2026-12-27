@@ -10,8 +10,11 @@
  *    (its card on top of the deck, its row picked in the list; on Couldn't
  *    do or Left over when that is where it is), in the view's scope or, when
  *    it is outside it, with the scope cleared;
- *  - the session needs nothing from you, or its thing is already in front
- *    (a second pick of the same session): Decisions makes way and the
+ *  - its thing is already in front (a second pick of the same session):
+ *    nothing changes — the card stays, and Y still answers it (judge 1.0,
+ *    first time: a second click left for Terminals and a Y meant for the
+ *    card went to the terminal). Open the session (O) is on the card;
+ *  - the session needs nothing from you: Decisions makes way and the
  *    session opens in the workspace — one click to the session, one click
  *    (Needs you) back to where you were.
  * Commands that NAME a session (the palette's Focus, a voice switch, Open
@@ -27,7 +30,7 @@ export type DecisionsTab = "waiting" | "todo" | "couldnt" | "leftovers" | "histo
 /** The rule in a sentence, in Decisions' "?" (the rail row's own tooltip is
  * the row's to say). */
 export const DECISIONS_PICK_HELP =
-  "Click a session on the left to see what it needs; click it again, or one that needs nothing, to go to it. Needs you brings you back here.";
+  "Click a session to see what it needs; click one that needs nothing to go to it, or press O on a card to open its session. Needs you brings you back here.";
 
 /** What a pick can find, as session titles. */
 export interface PickSources {
@@ -52,9 +55,10 @@ export type PickOutcome =
   /** Bring `target` to the front on `tab` (clear the scope first when
    * `unscope`). */
   | { kind: "show"; tab: DecisionsTab; target: string; unscope: boolean }
-  /** Leave Decisions for the session: it is already in front, or it needs
-   * nothing from you. */
-  | { kind: "open"; why: "front" | "nothing" };
+  /** Its thing is already in front: nothing changes. */
+  | { kind: "stay" }
+  /** Leave Decisions for the session: it needs nothing from you. */
+  | { kind: "open"; why: "nothing" };
 
 /** The tabs a session's thing can be on, in the order a pick looks. */
 const LOOK: ReadonlyArray<"waiting" | "couldnt" | "leftovers"> = ["waiting", "couldnt", "leftovers"];
@@ -64,7 +68,7 @@ const LOOK: ReadonlyArray<"waiting" | "couldnt" | "leftovers"> = ["waiting", "co
  * stays on Left over; then Needs you, Couldn't do, Left over. */
 export function decisionsPick(title: string, s: PickSources): PickOutcome {
   if (!title) return { kind: "open", why: "nothing" };
-  if (s.front && s.front === title) return { kind: "open", why: "front" };
+  if (s.front && s.front === title) return { kind: "stay" };
   const on = (tab: (typeof LOOK)[number]): boolean =>
     tab === "waiting" ? s.waiting.includes(title) || s.elsewhere.includes(title) : (tab === "couldnt" ? s.couldnt : s.leftovers).includes(title);
   const order = (LOOK as readonly DecisionsTab[]).includes(s.tab) ? [s.tab as (typeof LOOK)[number], ...LOOK.filter((t) => t !== s.tab)] : LOOK;

@@ -11,6 +11,7 @@
 import type { RefObject } from "react";
 import type { RedZonePreview } from "../../../api/types";
 import { Icon } from "../../../icons";
+import { Picker } from "../../ui/Picker";
 
 export interface AddState {
   kind: "red" | "green";
@@ -261,15 +262,16 @@ export function AddZoneRow(p: AddRowProps) {
             : `This worktree — applies to all ${p.sessionsHere} sessions in it`}
         </span>
       ) : (
-        <select
+        <Picker
           className="cm-add-scope"
-          aria-label="Scope"
+          label="Scope"
           value={add.scope}
-          onChange={(ev) => setAdd({ ...add, scope: ev.target.value as "repo" | "worktree" })}
-        >
-          <option value="repo">Whole repo{p.repoLabel ? ` (${p.repoLabel})` : ""}</option>
-          <option value="worktree">This worktree</option>
-        </select>
+          onChange={(v) => setAdd({ ...add, scope: v as "repo" | "worktree" })}
+          items={[
+            { id: "repo", label: `Whole repo${p.repoLabel ? ` (${p.repoLabel})` : ""}` },
+            { id: "worktree", label: "This worktree" },
+          ]}
+        />
       )}
       <label
         className={"cm-add-tell" + (p.clarify ? " disabled" : "")}

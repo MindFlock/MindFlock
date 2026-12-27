@@ -427,7 +427,7 @@ function SkyGuideBody({ start, onClose, portal }: { start: SkyGuideSection; onCl
           <div className="sky-guide-sketch">{SKETCHES[at]}</div>
           <div className="sky-guide-words">{WORDS[at]}</div>
           <div className="sky-guide-foot">
-            <button type="button" className="test-btn" disabled={k === 0} onClick={() => setAt(SKY_GUIDE_SECTIONS[k - 1].id)}>
+            <button type="button" className="btn btn-secondary" disabled={k === 0} onClick={() => setAt(SKY_GUIDE_SECTIONS[k - 1].id)}>
               Back
             </button>
             <span className="muted">

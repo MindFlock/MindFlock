@@ -13,6 +13,8 @@ import DIALOG from "../components/dialogs/TemplatesDialog.tsx?raw";
 import TAB from "../components/work/ScheduledTab.tsx?raw";
 import CSS from "../components/dialogs/ScheduleDialog.css?raw";
 import PALETTE from "../components/palette/CommandPalette.tsx?raw";
+import EDITOR from "../components/dialogs/TemplateEditor.tsx?raw";
+import { squash } from "./sourceText";
 
 vi.mock("../api/client", () => ({ api: vi.fn() }));
 vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
@@ -55,8 +57,18 @@ describe("finding 1 — a failed run is never a success", () => {
       agents: ["claude", "codex"],
       installed: { claude: true, codex: false },
     });
-    expect(html).toContain('<option value="codex">codex (not installed)</option>');
-    expect(html).toContain('<option value="claude">claude</option>');
+    // The rows say it (one label rule for New and the template editor)…
+    expect(html).toMatch(/<button id="tpl-program" type="button" class="ui-picker"/);
+    // …and so does the closed field once the missing one is picked.
+    const pick = (program: string) =>
+      view({
+        ui: { ...TEMPLATES_UI_INIT, editing: "" },
+        form: { ...formFromTemplate(null), program },
+        agents: ["claude", "codex"],
+        installed: { claude: true, codex: false },
+      });
+    expect(pick("codex")).toMatch(/<button id="tpl-program"[^>]*aria-label="codex \(not installed\), Agent"/);
+    expect(pick("claude")).toMatch(/<button id="tpl-program"[^>]*aria-label="claude, Agent"/);
   });
 
   it("refuses to save a schedule whose agent is missing, and says the fix", () => {
@@ -378,7 +390,11 @@ describe("one-offs — run once on a date at a time", () => {
 
   it("the editor offers Once with a date beside the time", () => {
     const html = view({ ui: { ...TEMPLATES_UI_INIT, editing: "release notes" }, templates: [ONCE], form: formFromTemplate(ONCE) });
-    expect(html).toMatch(/<option value="weekdays">Weekdays<\/option><option value="once" selected="">Once<\/option><option value="cron">/);
+    expect(html).toMatch(/<button id="tpl-days" type="button" class="ui-picker"[^>]*aria-label="Once, Which days"/);
+    // Once sits between Weekdays and Custom (cron) in the days picker's rows.
+    expect(squash(EDITOR)).toContain(
+      squash('{ id: "weekdays", label: "Weekdays" }, { id: "once", label: "Once" }, { id: "cron", label: "Custom (cron)" },')
+    );
     expect(html).toMatch(/<input id="tpl-date" type="date" aria-label="Date" value="2026-10-28"\/>/);
     expect(html).toMatch(/<input id="tpl-at" type="text"[^>]*value="21:00"/);
     // Not in the other modes.

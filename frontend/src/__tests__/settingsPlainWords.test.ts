@@ -73,7 +73,7 @@ describe("Connections: one pill style, buttons act and links go", () => {
   it("Docs is a link, not a button among the actions; the counts are a plain line, not a caps title", () => {
     const c = code("components/settings/screens/Connections.tsx");
     expect(c).toContain('<a className="conn-docs" href={c.docs}');
-    expect(c).not.toContain('className="test-btn conn-docs"');
+    expect(c).not.toContain('className="btn btn-secondary conn-docs"');
     expect(c).not.toMatch(/Status\{" "\}/);
     expect(c).toContain('<p className="set-hint conn-summary" data-tour="settings-status">');
   });

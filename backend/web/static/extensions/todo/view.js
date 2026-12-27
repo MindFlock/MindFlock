@@ -1049,7 +1049,7 @@ export function renderList(api, host) {
             el(
               "div",
               { class: "mfx-todo-tier is-" + g.tier },
-              s.showTiers ? el("h4", { class: "mfx-todo-tier-head" }, el("span", { text: TIER_LABELS[g.tier] }), el("span", { class: "mfx-todo-tier-n", text: String(g.items.length) })) : null,
+              s.showTiers ? el("h3", { class: "mfx-todo-tier-head" }, el("span", { text: TIER_LABELS[g.tier] }), el("span", { class: "mfx-todo-tier-n", text: String(g.items.length) })) : null,
               el(
                 "div",
                 { class: "mfx-todo-rows", role: "list" },
@@ -1095,7 +1095,7 @@ export function renderList(api, host) {
         el(
           "div",
           { class: "mfx-todo-sub is-needs", "aria-label": asksLabel(calm) },
-          el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: asksLabel(calm) }), el("span", { class: "mfx-todo-count is-needs", text: String(nNeeds) })),
+          el("h3", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: asksLabel(calm) }), el("span", { class: "mfx-todo-count is-needs", text: String(nNeeds) })),
           approvals.length ? el("div", { class: "mfx-todo-rows", role: "list" }, approvals.map((t) => approvalCard(t, known))) : null,
           s.needsYou.map((g) =>
             el(
@@ -1117,7 +1117,7 @@ export function renderList(api, host) {
         el(
           "div",
           { class: "mfx-todo-tier is-" + g.tier },
-          s.showTiers || nNeeds ? el("h4", { class: "mfx-todo-tier-head" }, el("span", { text: TIER_LABELS[g.tier] }), el("span", { class: "mfx-todo-tier-n", text: String(g.items.length) })) : null,
+          s.showTiers || nNeeds ? el("h3", { class: "mfx-todo-tier-head" }, el("span", { text: TIER_LABELS[g.tier] }), el("span", { class: "mfx-todo-tier-n", text: String(g.items.length) })) : null,
           el(
             "div",
             { class: "mfx-todo-rows", role: "list" },
@@ -1202,7 +1202,7 @@ export function renderList(api, host) {
     return el(
       "div",
       { class: "mfx-todo-sub is-handled", "aria-label": "Handled for you" },
-      el("h4", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: "Handled for you" }), el("span", { class: "mfx-todo-tier-n", text: String(handled.length) })),
+      el("h3", { class: "mfx-todo-tier-head mfx-todo-sub-head" }, el("span", { text: "Handled for you" }), el("span", { class: "mfx-todo-tier-n", text: String(handled.length) })),
       rows(handled)
     );
   }

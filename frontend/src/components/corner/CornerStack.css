@@ -1,0 +1,55 @@
+/* The one corner stack (CornerStack.tsx, lib/cornerStack): one column at
+   the bottom right, nearest the corner first (column-reverse: the DOM is in
+   the fixed order). It sits under the dialog and sheet layers (800) and the
+   menus, so a dialog is never covered; over the page. A panel that waits is
+   out of the column and unseen, but still measured. */
+.corner-stack {
+  --corner-base: calc(var(--lower-bar-h) + var(--s3));
+  position: fixed;
+  right: var(--s3);
+  bottom: var(--corner-base);
+  z-index: 780;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  row-gap: var(--s2);
+  max-width: calc(100vw - 2 * var(--s3));
+  pointer-events: none;
+}
+.corner-slot {
+  position: relative;
+  max-width: 100%;
+}
+.corner-slot > * {
+  pointer-events: auto;
+}
+.corner-slot[data-waiting] {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  visibility: hidden;
+}
+.corner-slot[data-waiting] > * {
+  pointer-events: none;
+}
+/* The panels sit in the column, not each in its own corner. */
+.corner-stack #conn-banner,
+.corner-stack #memory-notice,
+.corner-stack #long-command-notice,
+.corner-stack .welcome-corner,
+.corner-stack .ui-toasts {
+  position: static;
+}
+@media (max-width: 599px) {
+  .corner-stack {
+    left: var(--s3);
+    align-items: stretch;
+  }
+  /* One width on a narrow window: every panel the column's. */
+  .corner-stack #conn-banner,
+  .corner-stack #memory-notice,
+  .corner-stack #long-command-notice {
+    width: auto;
+    max-width: none;
+  }
+}

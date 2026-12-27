@@ -42,9 +42,11 @@ export interface ConfirmProps {
   id?: string;
   panelId?: string;
   role?: "dialog" | "alertdialog";
-  /** The other way on, as the quiet link at the left ("Put idle agents to
-   * sleep first"). */
+  /** The other way on, as the quiet link at the left ("Start anyway"). */
   quiet?: DialogQuiet;
+  /** Enter never runs the verb, red or not (a risky go-ahead that is not
+   * destructive: "Start anyway" once sleeping freed too little). */
+  noEnter?: boolean;
 }
 
 export const KEEP_IT = "Keep it";
@@ -66,6 +68,7 @@ export function Confirm({
   panelId,
   role = "alertdialog",
   quiet,
+  noEnter,
 }: ConfirmProps) {
   return (
     <Dialog
@@ -75,7 +78,7 @@ export function Confirm({
       purpose={body}
       onCancel={onCancel}
       cancelLabel={keepLabel}
-      verb={{ label: verb, onRun: onConfirm, danger: destructive, noEnter: destructive, busy, disabled }}
+      verb={{ label: verb, onRun: onConfirm, danger: destructive, noEnter: destructive || noEnter, busy, disabled }}
       initialFocus={initialFocus}
       inline={inline}
       id={id}

@@ -55,6 +55,7 @@ import {
   type PruneResult,
   type RecentData,
   type RecentRow,
+  refreshNote,
 } from "./recentRows";
 
 const SORTS: SortOption[] = [
@@ -150,17 +151,18 @@ export function RecentDialog() {
   /** `keepError` is for the paths that have something to say and then reload:
    * load() clears the error line first, so a "3 deletes failed: <why>" set
    * before it never reached the screen. */
-  const load = useCallback(async (keepError = false) => {
+  const load = useCallback(async (keepError = false, keepList = false): Promise<RecentData | null> => {
     const mySeq = ++seq.current;
     if (!keepError) setError("");
-    setData(null);
+    // A Refresh keeps the list on screen while it reads again (no flash).
+    if (!keepList) setData(null);
     let first: RecentData;
     try {
       first = await api<RecentData>("/api/recent");
     } catch (err) {
       // The guard belongs here too: a slow FAILED load must not blank a list a
       // later one already rendered (a Refresh during a server restart).
-      if (mySeq !== seq.current) return;
+      if (mySeq !== seq.current) return null;
       setError((err as Error).message);
       setData({
         rows: [],
@@ -174,22 +176,44 @@ export function RecentDialog() {
         },
         roots: [],
       });
-      return;
+      return null;
     }
-    if (mySeq !== seq.current) return;
+    if (mySeq !== seq.current) return null;
     setData(first);
     // Sizes are a `du` per row and take seconds on a cold page cache, so the
     // rows render first and the numbers land when they land (the same two-pass
     // load the disk manager used).
-    let sized: RecentData;
-    try {
-      sized = await api<RecentData>("/api/recent?sizes=1");
-    } catch {
-      return;
-    }
-    if (mySeq !== seq.current) return;
-    setData(sized);
+    // The sizes land later, on their own; the caller has its rows now.
+    void (async () => {
+      let sized: RecentData;
+      try {
+        sized = await api<RecentData>("/api/recent?sizes=1");
+      } catch {
+        return;
+      }
+      if (mySeq !== seq.current) return;
+      setData(sized);
+    })();
+    return first;
   }, []);
+
+  // Refresh: reads the list again and says what it found beside the button
+  // ("Up to date", "1 new"), so a press that changes nothing still answers.
+  const [note, setNote] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    const before = data?.rows ?? null;
+    setNote("");
+    setRefreshing(true);
+    const after = await load(false, true);
+    setRefreshing(false);
+    if (after) setNote(refreshNote(before, after.rows));
+  };
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(""), 4000);
+    return () => clearTimeout(t);
+  }, [note]);
 
   useEffect(() => {
     if (open) load();
@@ -451,7 +475,10 @@ export function RecentDialog() {
         >
           Delete unused worktrees{staleCount ? ` (${staleCount})` : ""}
         </button>
-        <button className="btn btn-ghost btn-sm" type="button" id="recent-refresh" onClick={() => load()}>
+        <span id="recent-note" className="muted" role="status" aria-live="polite">
+          {note}
+        </span>
+        <button className="btn btn-secondary btn-sm" type="button" id="recent-refresh" disabled={refreshing} onClick={() => void refresh()}>
           Refresh
         </button>
       </div>

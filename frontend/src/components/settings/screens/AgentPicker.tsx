@@ -10,6 +10,8 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
+import { Picker } from "../../ui/Picker";
+import { agentPickerItem } from "../../ui/AgentLogo";
 
 interface Choices {
   names: string[];
@@ -64,17 +66,16 @@ export function AgentPicker({
     fallbackLabel ||
     (choices.fallback ? `App default (${choices.fallback})` : "App default");
   return (
-    <label className="set-row">
+    <div className="set-row">
       <span className="set-label">{label}</span>
-      <select value={value || ""} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{empty}</option>
-        {choices.names.map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
+      <Picker
+        label={label}
+        value={value || ""}
+        onChange={onChange}
+        searchPlaceholder="Find an agent…"
+        items={[{ id: "", label: empty }, ...choices.names.map((n) => agentPickerItem(n))]}
+      />
       <span className="set-hint">{hint}</span>
-    </label>
+    </div>
   );
 }

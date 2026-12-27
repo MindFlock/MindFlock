@@ -406,8 +406,9 @@ export function keepAwakeLine(st: KeepAwakeStatus | null): string {
   if (!st) return "";
   if (!st.supported) return st.note;
   if (st.note) return st.note;
-  if (st.holding) return "Holding the computer awake now.";
-  if (st.mode === "auto") return "Not holding: no agent is working.";
+  // The same words as the desktop app's tray (electron/presence.js awakeLine).
+  if (st.holding) return "Keeping this computer awake now.";
+  if (st.mode === "auto") return "Nothing working — sleep is allowed.";
   return "";
 }
 

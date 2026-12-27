@@ -163,14 +163,18 @@ def test_new_session(mf_server, page, open_app):
     expect(folder).to_be_visible(timeout=10_000)
     folder.fill(str(mf_server.repo))
     # The name is optional (a blank one is named from the task), so it sits
-    # under More options: open it the way a user would to pick one.
+    # in the form's fold ("Name, model, templates and more"): open it the way
+    # a user would to pick one.
     advanced = dialog.locator("details#new-advanced")
     if advanced.get_attribute("open") is None:
         advanced.locator("summary").first.click()
     name = dialog.locator("#new-title")
     expect(name).to_be_visible(timeout=10_000)
     name.fill(title)
-    expect(dialog.locator("#new-program")).to_have_value("claude")
+    # The Agent field is a ui/Picker (a button): its value is the words it shows.
+    expect(dialog.locator("#new-program .ui-picker-value")).to_have_text(
+        re.compile(r"^claude( \(not installed\))?$")
+    )
 
     create = dialog.locator("#new-form button[type='submit']")
     expect(create).to_contain_text("Start")  # round 5: one verb, Start
@@ -220,8 +224,13 @@ def test_close_and_reopen(mf_server, page, open_app):
 
     recent_btn = page.locator("#recent-btn")
     expect(recent_btn).to_be_visible(timeout=SESSION_UP_TIMEOUT_MS)
-    # 1.0 footer: an icon button named "Recently closed".
-    expect(recent_btn).to_have_attribute("aria-label", "Recently closed")
+    # 1.0 footer: a button named "Recently closed" with its count, showing
+    # its word and count ("Closed 1"), not only an icon (first-time judge,
+    # finding 2).
+    expect(recent_btn).to_have_attribute(
+        "aria-label", re.compile(r"^Recently closed: \d+ sessions?$")
+    )
+    expect(recent_btn).to_contain_text("Closed")
     recent_btn.click()
 
     dialog = page.locator("#recent-dialog")

@@ -66,7 +66,11 @@ A tile has:
 groups: **Waiting on you**, **Stopped or failing**, **To check** and **From
 your list**. The lower bar's count is that list's count.
 
-- **One at a time** shows one card. **List** shows them all.
+- **One at a time** shows one card. **All at once** shows them all.
+- The list of everything that waits on you is the one column on the left: it
+  takes the session sidebar's place while Needs you is open, and the sidebar
+  comes back as you had it when you leave. The sidebar button (and its key)
+  hides and shows that list here.
 - Every card has two buttons, and each says what it will do: "Sure, just this
   once · Runs this one command". **Y** presses the main button and **N** the
   other one. **J** is **Not now** and **K** goes back one card. **S** is
@@ -74,6 +78,11 @@ your list**. The lower bar's count is that list's count.
   still possible.
 - Y never presses a button that pushes, opens a PR or merges. Click that one.
   On a card with no failed check, the button shows ⇧Y and Shift+Y presses it.
+- MindFlock's own questions ("Can mac-mini take sessions when this computer
+  runs short?", "Move search-index to mac-mini?", "Continue on Work?") are
+  cards in **Waiting on you** like the rest, with the same two buttons and
+  keys as on the phone. Every card the count counts is a card you can answer
+  here.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
   keys answer.
 - **Your answers** lists what you answered.
@@ -195,6 +204,12 @@ runs short › **Move them to** changes it (the same tick).
   keys) stay here. Settings › Your computers › **What
   moved, and why** has **Bring back** on each move. **Never move this one**,
   at the foot of the Move to menu, pins a session where it is.
+- **A move that fails** leaves the session where it was and says so twice: a
+  toast in words ("Couldn't move billing-export — mac-mini refused the
+  transfer. It's still here, untouched.") with **Try again** and a link to
+  that computer in Settings › Your computers, and the row's line, which wraps
+  rather than cutting the reason off (`placement.move_failed`,
+  `MoveToMenu` `sayMoveFailed`).
 - From a terminal, `mindflock send NAME COMPUTER` is the older way: it starts
   a new session there on the pushed branch, from committed work only
   ([devices.md](devices.md#moving-work-between-your-computers)).
@@ -228,7 +243,7 @@ MindFlock eases it by itself, gentlest first (Settings › Your computers ›
 
 Open `/m` on your phone (Settings › Your phone shows a code to scan). Home
 shows how many sessions need you, with **Go through them**, then Working,
-Waiting to start and Quiet. The box at the bottom works like the top box. A
+Waits and Quiet. The box at the bottom works like the top box. A
 session opens on its **Terminal**; **Reader** shows the conversation as text;
 **Shell** and **Diff** are there too. The phone's ⋯ › Experimental ›
 **Classic layout** brings back the 0.24 page.
@@ -1411,11 +1426,26 @@ memory cannot be read still shows the CPU gauge on its own. While a session on
 another of your computers is focused, the gauge reads that computer's CPU and its
 tooltip names it, like Mem's.
 
+**The corner stack** (`components/corner/CornerStack.tsx`, rules in
+`lib/cornerStack.ts`). Everything that floats at the bottom right is one
+column, nearest the corner first: the corner card (a question from a
+session you can't see; it places itself and takes one of the places), then
+the warnings (the connection, memory, a long command), then the toasts (an
+Undo first) and the welcome card. At most two show at once. The column is
+never drawn over a card (the Needs you card, a pane's compact card, the
+corner card), the Not now line, Routes' row buttons or anything marked
+`data-corner-clear`: it rises to the lowest place clear of them, under the
+two top bars, and a panel with no place or no room waits, unseen, and
+shows when one frees. A waiting toast's timer holds, so an Undo is up for
+its full time once it shows. The stack sits under the dialog layer, so a
+dialog is never covered (first-time judge, finding 7).
+
 **Long commands** (`LongCommandNotice.tsx`, words in `lib/longCommandWords.ts`,
 actions in `lib/longCommands.ts`) — a command an agent started that has run
 past `general.long_command_minutes` (default 10) while still using CPU or disk
 (`backend/web/core/long_commands.py`). Three places say so: a card at the
-bottom right, stacked above the memory notice (`#machine-notices`), with one
+bottom right, above the memory notice in the one corner stack (see "The
+corner stack" below), with one
 line per command — its session (click to show it), the command, how long and
 what it uses ("21 min · 98% CPU", "waiting on disk") — and **Stop it** /
 **Leave it**; an amber clock chip on the session's rail row (**⏱ 21m**, or
@@ -2032,7 +2062,7 @@ painted red.
 | Ready to check | neutral | nobody | no | **Ready to check** — finished, with an open check card (`ready_to_check`) |
 | Idle, uncommitted | neutral | nobody | no — a fact, not a request | 20 min idle on uncommitted changes: the rail's chip reads **3 files uncommitted** (or **+120 −4 uncommitted** from a server that sends no file count), calm, and opens a small menu — **Commit…** (the Commit dialog) and **Carry on** (types *Carry on with your task — you stopped with uncommitted changes…* to the agent). The Overview's frame stays neutral and its bar carries a quiet note, *3 files uncommitted · idle 25m* · **Commit…** · **Carry on** ([below](#idle-on-uncommitted-changes)) |
 | Writing… | gold tint | you | no — a reminder, not a request | **Writing…** — you typed into the agent's prompt box, did not send it, and left it alone for 5 s while you are in another session (the row's `draft`; Claude Code only — other agents never show it). The tooltip says *Unsent text in the prompt box*. The session you are in keeps its usual chip; sending or clearing the text brings it back at once. The phone says the same for every session but the one open there |
-| Waiting on limit | blue | nobody | no | **Waiting on limit, resumes HH:MM** when the window is known |
+| Waits · account limit | blue | nobody | no | **Waits · account limit, resumes HH:MM** when the window is known |
 | Offline | red | you | yes | **Agent closed** — the chip is a **↻ Restart** button |
 | Verifying | violet, pulsing | the agent | no | **Verifying** — its own agent is checking its work; the tooltip says how far (*Checking its work: 3 of 5 steps done*) |
 | Needs you (verify) | gold | you | yes | **Confirm verified** — the agent did its steps and a person's are left; the tooltip lists them. **Verify failed** / **Verify blocked** in red, the tooltip listing what failed or why. The chip opens the session's Agent tab, whose [verify row](#verify) has the buttons |
@@ -2040,7 +2070,7 @@ painted red.
 
 Precedence: a missing folder (**Missing**) and a paused session (**Paused**)
 first, then a provisioning one (**Starting**), then a sleeping one
-(**Sleeping**, grey: its agent was stopped on purpose to free memory, so its
+(**Asleep**, grey: its agent was stopped on purpose to free memory, so its
 `offline` reading is not Offline) — none waits on anyone; then a
 failed setup (prompts are held whatever the agent is doing); then the live
 activity (`clarify` → Question, then **Verifying** in place of `working` or
@@ -2128,6 +2158,13 @@ all** (**▶ Restart** for one) and ×; the full sentence (*3 sessions stayed
 offline after a crash, so they use no memory. Start the ones you need.*) is its
 tooltip and accessible name, and low memory is a short *memory low* tag.
 
+**One notices line.** The rail's notices (the wait line *Agent limit reached
+— new agents wait*, the offline notice or strip, and the Customize tip) are
+one line: alone, a notice is its own compact row; from two up they fold into
+*▸ 2 notices · Agents wait to start · Agents offline*, a button that opens
+their rows (`sidebar/RailNotices.tsx`). They stacked three blocks over the
+sessions before (first-time judge, finding 7).
+
 **Restart all.** From two Offline rows up, a strip above the list reads *N
 agents offline · Restart all*: `POST /api/server/revive-all` with exactly
 those titles — two at a time, waiting for memory between launches — and a toast
@@ -2164,7 +2201,7 @@ server too.
 **After the computer was off, sessions are asleep; after a crash, offline
 until you start them.** By default a session whose agent went down with the
 computer (no exit marker or a hang-up, and memory read fine until the end)
-comes back **Sleeping** — *Asleep since 08:59 — the computer was turned off or
+comes back **Asleep** — *Asleep since 08:59 — the computer was turned off or
 restarted* — and wakes, resuming its conversation, when you open it or send it
 something; nothing else starts it, and it rings no bell. One that was cut off
 mid-task is asked to continue where it left off when it wakes. A session whose
@@ -2173,7 +2210,7 @@ memory in distress — is held offline (above), so a crash can't refill the
 memory that just ran out; one notification says how many (*N sessions stayed
 offline after the restart — press Start on the ones you need.*). Opening a
 grid of sleepers wakes them one at a time as memory allows: a pane whose turn
-has not come says **Waiting for memory** with **Start anyway**. Settings →
+has not come says **Waits · memory** with **Start anyway**. Settings →
 General → **Bring agents back by themselves after a shutdown or crash**
 (`general.revive_on_start`, **off by default**)
 opts in to the old behaviour: once the server has booted (past its 30 s quiet
@@ -2194,7 +2231,7 @@ with nothing queued or waiting for it for `general.sleep_idle_minutes` (45 by
 default; 5 while memory is low) is put to sleep: its CLI and MCP servers stop,
 giving back the ~0.8 GB an open window holds, and the session, worktree and
 conversation stay (see [session-engine.md](session-engine.md#sleeping-agents)).
-The row reads **Sleeping**: a muted dot and a quiet chip whose **Wake** action
+The row reads **Asleep**: a muted dot and a quiet chip whose **Wake** action
 appears on hover (`POST /api/instances/{title}/wake`; it toasts *Waking
 <name>…*). Its tooltip says since when, why (idle, or memory was low) and
 roughly how much memory it gave back. A sleeping row is not Offline: it is
@@ -6715,11 +6752,15 @@ your work). After the first-run card's **Start**, the **one welcome** sits in
 the corner (`onboarding/WelcomeTour.tsx`; bottom right over the lower bar,
 the place and shape of an ask): **Your first bird is flying** — *Claude Code
 is working on health-endpoint. Keep working: Needs you tells you when it
-wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *This
-is the only tour. Every page has “About this page” at the right end of the lower bar.* It
+wants you.* — **Got it** / **Show me around (1 min)**, and at its foot *Help ›
+Show me around starts this tour again. Every page has “About this page” at
+the right end of the lower bar.* It
 never takes the keyboard (nothing in it is focused, no trap, no page-wide
 keys; `Esc` closes it only from inside), and it is not drawn under 600 px.
-Every close marks it seen (the synced `prefs.welcome_tour`). Afterwards it
+Every close marks it seen (the synced `prefs.welcome_tour`); a reload is not
+a close, so Start's card comes back until it is answered (this browser's
+`mf_welcome_pending`). **Help › Show me around (1 min)** starts the tour at
+any time (not on a guest link). Afterwards the card
 opens only when asked: **Show the welcome again** in Settings → General →
 Help, the palette, and the **Welcome** button on the **?** shortcuts sheet;
 asked for later it names the focused session.
@@ -6782,7 +6823,8 @@ the dialog, switching the view, picking the tab), whether tips are on or not.
 The rules:
 
 - At most one tip on screen, and at most one appearance every 4 hours.
-- Nothing in the first minute after the page loads, and nothing before you
+- Nothing in the first three minutes after the page loads (`lib/quietMoment`,
+  the rule What moved keeps too; What's new waits only for typing), and nothing before you
   have a session (the first run belongs to the welcome tour and Get set up).
 - Never over a dialog, a popover or a tour, never while a terminal or a text
   box had keys in the last 8 seconds, and never in a hidden tab, a pop-out
@@ -7755,18 +7797,18 @@ box already leads its list (the To-do extension draws it), so the head button
 stays where it is on every tab — one place to look — and on Your list it just
 focuses that box.
 
-**One at a time or List.** **One at a time** (the deck below) is the default,
+**One at a time or All at once.** **One at a time** (the deck below) is the default,
 for everyone. Only a press on the toggle is a choice, and only a choice is
 remembered (`mf_decisions_mode_pick`, `lib/deckMode`). v0.19.0 made List the
 default and wrote `mf_decisions_mode` at boot for everyone — a default, not a
 choice — and the same key on a toggle press, so the two could not be told
 apart: that key, and To-do's older `mf_todo_layout`, are dropped once when the
 app loads (`dropOldDeckMode`), which put everyone back on the deck once; a
-press on **List** from then on is kept. The first open shows a one-time note
+press on **All at once** from then on is kept. The first open shows a one-time note
 under the toggle (`#dc-mode-hint`, *One card at a time. To see everything on
-one screen, switch to List here.*; a new key, `mf_decisions_mode_hint2`, so
+one screen, switch to All at once here.*; a new key, `mf_decisions_mode_hint2`, so
 everyone v0.19.0 put on the List sees it once); ✕ or using the toggle closes
-it. **List** is the same items on one screen
+it. **All at once** is the same items on one screen
 ([Decisions' List and Your list](#decisions-list-and-your-list)).
 
 **Every control is the design system's** (`styles/system.css`): buttons are
@@ -7807,10 +7849,10 @@ The rule is one pure function, `lib/decisionsPick` `decisionsPick`;
 `selectSession` asks the view first (`pickInDecisions`, registered by
 `DecisionsView` while it is mounted).
 
-| Gesture | The session has something in Decisions | It has nothing (or it is already in front) |
+| Gesture | The session has something in Decisions | It has nothing |
 |---|---|---|
 | Click on its rail row, Enter on it, its Alt+N, Ctrl+Tab | its card on top of the deck (a card put Later comes back), or its row picked in the list and scrolled into view; on Couldn't do or Left over when that is where it is (the tab showing is looked at first, then Needs you) | Decisions makes way: the session opens in the workspace, focused |
-| A second click on the session in front (so a double-click) | opens it in the workspace | — |
+| A second click on the session in front (so a double-click) | nothing: the card stays in front and Y still answers it; **Open the session** (O) on the card opens it | — |
 | A rail chip, the answer strip's open, a toast's or a notification's open | as a click | as a click |
 | The palette's **Focus: …** and the session finder, a voice switch, **Open session**, a tab of it (Thread, Map, Diff) | open it in the workspace — a command that names a session goes to it | the same |
 
@@ -8045,6 +8087,12 @@ action it can. Its presence (`presenceOf` in `lib/decisions.ts`) is one of:
 | closed | in **Recently closed** with its folder still there | "*name* was closed. Steer reopens it…" | the same route reopens it, then queues your words | as for down |
 | gone | deleted, or its folder is gone | "*name* is gone — it was deleted. Start a new session in *repo* with what it was doing, or dismiss this card." | **Start a new session with this** | **Start fresh** · **Dismiss** |
 | away | on another computer that isn't answering | "*computer* isn't answering — open it on *computer*", with a link | off | off |
+
+A closed session's card is kept on purpose: finished work that was not
+merged is still yours to look at, and its Yes still goes in (a check card's
+"mark it reviewed" needs nothing reopened). The card says *name was closed.*
+and its row in the queue says *Closed · Ready to review*
+(`GroupedList` `rowWords`), so the count never holds a card that hides why.
 
 `POST /api/instances/{title}/revive-send` (`{text?, start_anyway?}` →
 `{title, how, queued}`) brings a session back the way its own surface would:
@@ -10521,7 +10569,7 @@ labels above the inputs.
   relaunches, in the background after it boots, every session whose agent was
   running when it went down (see [One session state](#one-session-state)),
   and an agent the system killed for memory once memory recovers. Off (the
-  default) brings them back **Sleeping** after a plain shutdown (opening one
+  default) brings them back **Asleep** after a plain shutdown (opening one
   wakes it) and holds them **Agent closed** after a crash until you press
   **Start**.
 - **Agent orchestration → Close finished sub-sessions automatically**
@@ -10539,7 +10587,7 @@ labels above the inputs.
   **45** when empty, **0 = never**) — how long an agent must have sat idle,
   its turn over, unwatched and with nothing waiting for it, before its CLI and
   MCP servers are stopped to free their memory (the row then reads
-  **Sleeping**; opening it or sending it anything wakes it). While memory is
+  **Asleep**; opening it or sending it anything wakes it). While memory is
   low, 5 minutes (never longer than the value set). Per computer: never synced.
 - **General → Take a break** (`mf_break_on` / `mf_break_every`, **off by
   default**) — one switch whose whole description is the sentence it configures:
@@ -11968,9 +12016,9 @@ change them* for a viewer the server won't let configure.
 
 Gone in 1.0 (T-085, SPEC §10.3): the mic opens nothing by itself, its options
 have no **?**, and Settings → Voice has no *Show me how*. The mic's options
-open only on a right-click or Shift+click. The hooks it named
-(`data-tour="voice-mic"`, `#mic-pill`, `#mic-wake-row`, `#mic-replies-row`)
-stay for [Ask how something works](#ask-how-something-works).
+open only on a right-click or Shift+click, as a `ui/Menu` (`#mic-pop`). The
+hooks it named (`data-tour="voice-mic"`, `#mic-pill`) stay for
+[Ask how something works](#ask-how-something-works).
 
 ## Mobile UI (`/m`)
 
@@ -11994,7 +12042,7 @@ layout below; the session screen, the sheets and ⋯ are the Flock layout's.
   ("First: docs-refresh: …") and **Go through them**. The pill, the block and
   the session screen's back badge print that one count and nothing the page
   counts itself; until the server has answered they show no number.
-- **Working**, **Waiting to start**, **Quiet**: rows like the desktop
+- **Working**, **Waits**, **Quiet**: rows like the desktop
   sidebar's, the status icon on the left, the name, the route dots on the
   right, line 2 the task. A row shows no state word and no running time: the
   word is the icon's label, and a long press opens the session's ⋯, whose
@@ -12518,7 +12566,7 @@ plan, a card under the header lists the plan and offers **Go** and **Go — only
 the planned files** (the Map's own `code-map/live` and `code-map/go`). The words and tones are the rail's one
 state table ([One session state](#one-session-state)) copied into
 `mobile.js` `SESSION_STATES`: *Starting*, *Working*, *Question* / *Pre-commit
-failed* / *Checks failing* / *Setup failed*, *Idle*, *Waiting on limit*
+failed* / *Checks failing* / *Setup failed*, *Idle*, *Waits · account limit*
 (*, resumes HH:MM*), *Offline*, plus *Paused*, *Missing* and *Sleeping* (with
 a **Wake** action in its sheet) outside the table, and Verify's *Verifying* /
 *Confirm verified* / *Verify failed* / *Verify blocked* / *Verified*;

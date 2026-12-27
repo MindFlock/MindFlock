@@ -2,7 +2,7 @@
  * (components/MemoryNotice.tsx, components/sidebar/OfflineBar.tsx). */
 
 import { describe, expect, it } from "vitest";
-import { memoryDetail, slotsLine } from "../components/MemoryNotice";
+import { memoryDetail, memoryReason, slotsLine } from "../components/MemoryNotice";
 import { sweepToast } from "../components/sidebar/OfflineBar";
 
 const GB = 1024 ** 3;
@@ -35,6 +35,19 @@ describe("memoryDetail", () => {
         psi: { some_avg60: 17.4 },
       })
     ).toBe("2.1 GB free of 23.5 GB (9%) · swap 88% used · stalled on memory 17% of the last minute");
+  });
+
+  it("says the stall once: not here when the reason under it already names it", () => {
+    const m = {
+      level: "critical" as const,
+      available: 3 * GB,
+      total: 25.4 * GB,
+      available_pct: 12,
+      psi: { some_avg60: 24 },
+      why: ["processes stalled on memory 24% of the last minute"],
+    };
+    const both = memoryDetail(m) + " " + memoryReason(m);
+    expect(both.match(/stalled on memory 24%/g)).toHaveLength(1);
   });
 
   it("leaves out a quiet swap and a calm PSI", () => {

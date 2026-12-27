@@ -186,7 +186,10 @@ describe("Needs you's head: one place, every capability (T-034)", () => {
     const v = code("components/decisions/DecisionsView.tsx");
     expect(v).toContain('const yourListTabs = listTabs.filter((t) => t.key !== "history");');
     expect(v).toContain('onYourList={() => onPage("todo")}');
-    expect(v).toContain('onAnswers={() => onPage("history")}');
+    // Your answers is reached from the lower bar alone (never also a foot of
+    // the queue: nothing on screen twice).
+    expect(v).not.toContain("onAnswers=");
+    expect(code("components/LowerBar.tsx")).toContain('onClick={() => useUi.getState().openDecisions({ tab: "history" })}>');
     expect(v).toContain('{tab !== "history" && <AddDoor onAdd={addToList} />}');
     // ⋯: a window of its own, your list as a pane.
     expect(html).toMatch(/<details class="todo-menu dc-menu" id="dc-menu">/);
@@ -227,5 +230,13 @@ describe("the embedded list, calm (the To-do extension)", () => {
   it("drops its own tab strip and puts the Add box first", () => {
     expect(EXT_CSS).toContain(".mfx-todo.mfx-todo-root.is-calm .mfx-todo-head .mfx-todo-tabs {\n  display: none;");
     expect(EXT_CSS).toContain(".mfx-todo.mfx-todo-root.is-calm .mfx-todo-add {\n  order: -1;");
+  });
+});
+
+describe("headings", () => {
+  it("no level is skipped: the page's h2 sections, their groups h3", () => {
+    // Drawn only when something waits, so a browser walk can miss it.
+    expect(VIEW_JS).not.toContain('el("h4"');
+    expect(VIEW_JS.match(/el\("h3", \{ class: "mfx-todo-tier-head/g)?.length).toBe(4);
   });
 });

@@ -64,6 +64,12 @@ export function pickForTarget(
   return at < rows.length ? { group: "blocking", key: rows[at].key } : { group: "ready", id: cards[at - rows.length].id };
 }
 
+/** The to-do a target names ("todo:<id>" → "<id>"), else "". Pure. */
+export function todoOfTarget(target: string | null | undefined): string {
+  const t = String(target || "");
+  return t.startsWith("todo:") ? t.slice(5) : "";
+}
+
 /** What stays selected as the lists change: the pick while it is still
  * there, else the first Needs-you row, else the first card to check, else
  * none (a to-do of yours stays until the list says it is gone). */
@@ -154,18 +160,27 @@ export function TodoBoard({ parts, listTab = "todo", target, nonce, leave, list:
     setPick(next);
     listCtl?.pick?.(null);
   };
+  // A to-do named by the target ("todo:<id>", Needs you's row for it): that
+  // to-do is the one opened, not the list's first.
+  const todoTarget = todoOfTarget(target);
+  useEffect(() => {
+    if (!parts.yours || hist || !todoTarget || !listCtl?.pick) return;
+    listCtl.pick(todoTarget);
+    // Only when the target (or its nonce) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todoTarget, nonce, listCtl]);
   // Nothing waiting: open the first to-do.
   const nothingShown = shown === null;
   const autoFirst = useRef(false);
   useEffect(() => {
-    if (!parts.yours || !nothingShown || hist || !listCtl?.pick) {
+    if (!parts.yours || !nothingShown || hist || !listCtl?.pick || todoTarget) {
       autoFirst.current = false;
       return;
     }
     if (autoFirst.current) return;
     autoFirst.current = true;
     listCtl.pick("first");
-  }, [parts.yours, nothingShown, hist, listCtl]);
+  }, [parts.yours, nothingShown, hist, listCtl, todoTarget]);
 
   // A target arriving while open (the bell's line, a rail chip): pick and
   // flash its item.
@@ -312,7 +327,7 @@ export function useListTabs(): DialogTab[] {
 export function ListView({ view, leave, target = "", nonce = 0 }: { view: TodoView; leave(): void; target?: string; nonce?: number }) {
   if (view === "couldnt") return <CouldntDoView onLeave={leave} target={target} nonce={nonce} />;
   if (view === "leftovers") return <TidyView onLeave={leave} target={target} nonce={nonce} />;
-  return <TodoBoard parts={{ yours: true }} listTab={view === "history" ? "history" : "todo"} leave={leave} />;
+  return <TodoBoard parts={{ yours: true }} listTab={view === "history" ? "history" : "todo"} leave={leave} target={target} nonce={nonce} />;
 }
 
 /** "+ Add": straight to your list's Add box. */

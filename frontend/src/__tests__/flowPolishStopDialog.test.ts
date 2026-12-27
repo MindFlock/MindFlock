@@ -214,7 +214,7 @@ describe("the parked dialog leads with why and what to do", () => {
     const acts = html.slice(html.indexOf('class="stop-dialog-actions'));
     expect(buttons(acts)).toEqual(["Carry on", "Cancel", "Save"]);
     expect(acts).toMatch(/<button type="button" class="btn btn-primary ui-dlg-verb"/);
-    expect(acts).toContain('<button type="button" class="test-btn" data-remedy="resume"');
+    expect(acts).toContain('<button type="button" class="btn btn-secondary" data-remedy="resume"');
     expect(html).not.toContain("<details");
   });
 

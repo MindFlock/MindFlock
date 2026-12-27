@@ -360,19 +360,10 @@
   align-self: flex-end;
 }
 
-/* Deliberately quiet: it is a rarely-used override, and matching the primary
-   button's weight would make every row look like it were asking a question.
-   Two classes deep on purpose — a work list lives inside a `.set-row`, and
-   `.set-row select` (SettingsDialog.css) is (0,1,1), so a lone `.ik-item-agent`
-   at (0,1,0) lost every declaration except `max-width` and the picker rendered
-   at full settings-field size. Same reason for the bucket picker below. */
+/* The per-start pickers are ui/Picker fields (form.css `.ui-picker` brings
+   their look); these rules only place them. Two classes deep so they outrank
+   `.ui-picker`'s own `min-width`. */
 .ik-item-start .ik-item-agent {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
   /* Floor and ceiling: the wrapper stretches both controls to the wider of the
      two, so without a floor a short label ("Configured") shrinks the picker to
      the button's width and looks like a clipped mistake. */
@@ -381,7 +372,6 @@
      size read as a pair, where 170 + 150 read as two unrelated widths. */
   flex: 1 1 auto;
   min-width: 120px;
-  font-family: inherit;
 }
 
 /* The per-launch pickers sit side by side, so adding the depth control did not
@@ -431,32 +421,16 @@
   text-decoration: underline;
 }
 
-/* Same quiet treatment as the CLI picker, and the same two-classes-deep
-   specificity for the same reason (`.set-row select` is (0,1,1)). The floor is
-   smaller because the labels are shorter and the two now share a row. */
+/* Placed like the CLI picker. The floor is smaller because the labels are
+   shorter and the two share a row. */
 .ik-item-start .ik-item-depth {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
   min-width: 104px;
-  font-family: inherit;
   flex: 1 1 auto;
 }
 
-/* Same treatment again for the effort picker, two classes deep for the same
-   specificity reason. A CLI with no effort setting renders it disabled, and a
+/* The effort picker. A CLI with no effort setting renders it disabled, and a
    disabled control has to LOOK unavailable rather than merely unresponsive. */
 .ik-item-start .ik-item-effort {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  font-family: inherit;
   /* Its OWN line, by basis rather than by arithmetic: three pickers at readable
      widths do not fit the capped column, and "they happen not to fit" is a
      layout that breaks the day a label gets a word longer. A full-basis flex
@@ -465,25 +439,12 @@
   min-width: 104px;
 }
 
-/* The Repo picker (multi-repo ticket sources only): the same quiet control,
-   leading the pickers on a full line of its own — which repo a start lands in
-   is the biggest of the four choices, and repo names run long. */
+/* The Repo picker (multi-repo ticket sources only): leading the pickers on a
+   full line of its own — which repo a start lands in is the biggest of the four
+   choices, and repo names run long. */
 .ik-item-start .ik-item-repo {
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--muted);
-  font-family: inherit;
   flex: 1 1 100%;
   min-width: 104px;
-}
-
-.ik-item-start .ik-item-repo:hover:not(:disabled),
-.ik-item-start .ik-item-repo[data-picked] {
-  color: var(--text);
-  border-color: var(--accent);
 }
 
 .ik-item-start .ik-item-effort:disabled {
@@ -491,24 +452,12 @@
   cursor: not-allowed;
 }
 
-.ik-item-start .ik-item-depth:hover:not(:disabled),
-.ik-item-start .ik-item-depth[data-picked],
-.ik-item-start .ik-item-effort:hover:not(:disabled),
-.ik-item-start .ik-item-effort[data-picked] {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
-.ik-item-start .ik-item-agent:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--accent);
-}
-
-/* An explicit pick is a decision worth seeing at a glance. The flag is a data
-   attribute, not [value]: React sets a select's value as a property, so the
-   attribute selector would never match. */
-.ik-item-start .ik-item-agent[data-picked] {
-  color: var(--text);
+/* An explicit pick is a decision worth seeing at a glance: a picker holding
+   anything but its Default carries `is-picked` (kit.tsx). */
+.ik-item-start .ik-item-repo.is-picked,
+.ik-item-start .ik-item-agent.is-picked,
+.ik-item-start .ik-item-depth.is-picked,
+.ik-item-start .ik-item-effort.is-picked {
   border-color: var(--accent);
 }
 
@@ -705,10 +654,10 @@
 
 /* Two classes deep, like every other control in a work row: a work list lives
    inside a `.set-row`, and `.set-row input` / `.set-row select`
-   (SettingsDialog.css) are (0,1,1) — a lone `.ik-merge-target` at (0,1,0) would
-   lose every declaration here and render at full settings-field size. */
-.ik-merge .ik-merge-filter,
-.ik-merge .ik-merge-target {
+   (SettingsDialog.css) are (0,1,1) — a lone `.ik-merge-filter` at (0,1,0) would
+   lose every declaration here and render at full settings-field size. The
+   target is a ui/Picker and keeps its own look. */
+.ik-merge .ik-merge-filter {
   font-size: 11px;
   padding: 3px 6px;
   border-radius: var(--radius);
@@ -724,10 +673,11 @@
 }
 
 /* The target picker takes the rest of the line and is allowed to shrink: its
-   options are "<slug> — <title> · <state>", which are long, and a select sized
-   to its longest option would set a floor on the whole dialog's width. */
+   items are "<slug> — <title>", which are long, and a field sized to its
+   longest one would set a floor on the whole dialog's width. */
 .ik-merge .ik-merge-target {
   flex: 1 1 220px;
+  min-width: 0;
 }
 
 .ik-merge-note {
@@ -1375,7 +1325,7 @@
 .ik-grid-3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.ik-grid > .set-row > select,
+.ik-grid > .set-row > .ui-picker,
 .ik-grid > .set-row > input:not(.num-sm) {
   width: 100%;
   min-width: 0;
@@ -1624,7 +1574,7 @@
   flex: 1 1 280px;
   min-width: 0;
 }
-.ik-repo-row > .test-btn {
+.ik-repo-row > .btn-secondary {
   flex: none;
 }
 .ik-repo-row > .test-result {

@@ -42,6 +42,7 @@ from backend.web.core import aliases as _aliases
 from backend.web.core import auth as _web_auth
 from backend.web.core import events as _events
 from backend.web.core import mobile_access, mobile_announce, ntfy, voice_actions
+from backend.web.core import plan_card as _plan_card
 
 from .base import SECRET_MASK, Addon, AppContext, FrontendDescriptor
 
@@ -1385,6 +1386,12 @@ def dialog_body(dialog: Optional[dict]) -> str:
     :data:`MAX_DIALOG_BODY`. ``""`` when there is nothing to say."""
     if not isinstance(dialog, dict):
         return ""
+    if isinstance(dialog.get("plan"), dict):
+        # A plan waiting for a go: what it wants, as its card says it.
+        text = " ".join(_plan_card.headline(dialog["plan"]).split())
+        if len(text) > MAX_DIALOG_BODY:
+            text = text[: MAX_DIALOG_BODY - 1].rstrip() + "…"
+        return text
     question = " ".join(str(dialog.get("question") or "").split())
     command = " ".join(str(dialog.get("command") or "").split())
     if not question:
@@ -1466,9 +1473,21 @@ def dialog_actions(
         return []
     options = [o for o in (dialog.get("options") or []) if isinstance(o, dict)]
     yes = next((o for o in options if o.get("kind") == "yes"), None)
+    no = next((o for o in options if o.get("kind") == "no"), None)
+    yes_label, no_label = "Yes", "No…"
+    plan = dialog.get("plan")
+    if isinstance(plan, dict):
+        # A plan: its careful way to start, named (core.plan_card); a plan
+        # that offers only standing ways to start gets no Yes here at all.
+        items = _plan_card.choices(options)
+        first = _plan_card.default_choice(items)
+        keep = next((c for c in items if c["role"] == "keep"), None)
+        yes = next((o for o in options if first and o.get("key") == first["key"]), None)
+        no = next((o for o in options if keep and o.get("key") == keep["key"]), None)
+        yes_label = _plan_card.button_words(first)[0] if first else ""
+        no_label = "Keep planning…"
     if yes is None:
         return []
-    no = next((o for o in options if o.get("kind") == "no"), None)
     actions: List[dict] = []
     dialog_id = str(dialog.get("id") or "")
     key = str(yes.get("key") or "")
@@ -1478,7 +1497,7 @@ def dialog_actions(
         actions.append(
             {
                 "action": "http",
-                "label": "Yes",
+                "label": yes_label,
                 "url": url,
                 "method": "POST",
                 "clear": True,
@@ -1486,7 +1505,7 @@ def dialog_actions(
         )
     if no is not None and note:
         url, _ = ntfy.strip_token_param(note)
-        actions.append({"action": "view", "label": "No…", "url": url})
+        actions.append({"action": "view", "label": no_label, "url": url})
     if click:
         url, _ = ntfy.strip_token_param(click)
         actions.append({"action": "view", "label": "Open", "url": url})

@@ -1343,7 +1343,7 @@
 }
 
 .vf-runwatch-title {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   color: var(--text);
   min-width: 0;
   overflow: hidden;
@@ -1376,7 +1376,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--bg);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   text-align: center;
 }
@@ -1700,7 +1700,7 @@ button.vchip:focus-visible {
   padding: 0 3px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   text-align: center;
 }

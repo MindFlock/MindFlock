@@ -463,6 +463,14 @@ export function folderInUseText(titles: string[]): string {
   return "Folder in use by " + (names.length ? names.join(", ") : "another session") + ". Close those first.";
 }
 
+/** A Delete the server refused because another session works in the folder
+ * (`deleteSession` resolved to `{ inUse }`): the card's title and words, or
+ * null when it was not refused. Every menu that runs Delete shows it. */
+export function refusedDelete(name: string, res: unknown): [string, string] | null {
+  const inUse = res && typeof res === "object" ? (res as { inUse?: unknown }).inUse : undefined;
+  return Array.isArray(inUse) && inUse.length ? ["Can't delete " + name, folderInUseText(inUse as string[])] : null;
+}
+
 /** "3 worker sessions kept running" — the after-note for an end whose
  * children stayed up; null when there were none. */
 export function keptRunningText(result: EndResult | null | undefined): string | null {
@@ -814,7 +822,8 @@ export async function deleteSession(
           danger: true,
           run: () =>
             void deleteSession(title, true).then((r) => {
-              if (r && r !== "done") errorPop("Can't delete " + displayName(title), folderInUseText(r.inUse));
+              const refused = refusedDelete(displayName(title), r);
+              if (refused) errorPop(...refused);
             }),
         },
       ]

@@ -57,10 +57,16 @@ export type PickerItem = {
   detail?: string;
   /** Why it cannot be picked now; dims it and shows as its detail. */
   disabled?: string;
+  /** The row's tooltip (what an <option title> said): the whole of a long
+   * label the list cuts, or a hint about the choice. */
+  title?: string;
   /** More words the search matches ("yolo", the provider id). */
   keywords?: string[];
   /** The digit (0–9) that picks it. */
   digit?: number;
+  /** A second, muted line under the name (a route's "What it does"); the
+   * search matches it too. */
+  sub?: string;
 };
 
 export type PickerUnusable = {
@@ -76,7 +82,8 @@ export type PickerUnusable = {
 export type PickerFooter = { label: string; icon?: IconName; onSelect(): void };
 
 /** How well `item` matches `q`: 0 its name starts with it, 1 a word of the
- * name does, 2 the name holds it, 3 its id or a keyword does; -1 no match. */
+ * name does, 2 the name holds it, 3 its id or a keyword does, 4 its second
+ * line does; -1 no match. */
 export function pickerRank(item: PickerItem, q: string): number {
   const s = q.trim().toLowerCase();
   if (!s) return 0;
@@ -85,6 +92,7 @@ export function pickerRank(item: PickerItem, q: string): number {
   if (name.split(/[\s\-_/.·]+/).some((w) => w.startsWith(s))) return 1;
   if (name.includes(s)) return 2;
   if (item.id.toLowerCase().includes(s) || (item.keywords ?? []).some((k) => k.toLowerCase().includes(s))) return 3;
+  if (item.sub && item.sub.toLowerCase().includes(s)) return 4;
   return -1;
 }
 
@@ -304,7 +312,10 @@ export function PickerList(props: PickerListProps) {
         <span className="mf-mrow-ic" aria-hidden="true">
           {it.logo ?? (it.icon ? <Icon name={it.icon} size={14} /> : null)}
         </span>
-        <span className="mf-mrow-label">{it.label}</span>
+        <span className="mf-mrow-label">
+          {it.label}
+          {it.sub ? <span className="mf-mrow-sub2">{it.sub}</span> : null}
+        </span>
         {right ? <span className="mf-mrow-detail">{right}</span> : null}
         {checked ? <Icon name="check" size={14} className="mf-mrow-sub" /> : null}
         {d !== undefined && !q ? (
@@ -329,15 +340,17 @@ export function PickerList(props: PickerListProps) {
     if (e.kind === "item") {
       const checked = e.item.id === value;
       body.push(
-        row(i, itemContent(e.item, undefined, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : ""), {
+        row(i, itemContent(e.item, undefined, checked), (e.item.disabled ? " is-disabled" : "") + (checked ? " is-checked" : "") + (e.item.sub ? " has-sub" : ""), {
           "aria-disabled": e.item.disabled ? true : undefined,
-          "aria-label": [e.item.label, e.item.disabled ?? e.item.detail].filter(Boolean).join(", "),
+          "aria-label": [e.item.label, e.item.disabled ?? e.item.detail, e.item.sub].filter(Boolean).join(", "),
+          title: e.item.title,
         }),
       );
     } else if (e.kind === "unusable") {
       body.push(
         row(i, itemContent(e.item, unusable?.detail), unusable?.onPick ? "" : " is-disabled", {
           "aria-label": [e.item.label, unusable?.label, unusable?.detail].filter(Boolean).join(", "),
+          title: e.item.title,
         }),
       );
     } else if (e.kind === "expand" && unusable) {
@@ -370,7 +383,8 @@ export function PickerList(props: PickerListProps) {
   });
   const nothing = !entries.some((e) => e.kind === "item" || e.kind === "unusable" || e.kind === "expand");
 
-  const width = Math.min(340, Math.max(260, props.minWidth ?? 0));
+  // Rows with a sentence under the name get the full width at once.
+  const width = props.items.some((it) => it.sub) ? 340 : Math.min(340, Math.max(260, props.minWidth ?? 0));
   return inLayer(
     <div
       ref={surface}
@@ -432,6 +446,10 @@ export type PickerProps = {
   onOpenChange?(open: boolean): void;
   id?: string;
   className?: string;
+  /** A tooltip on the field (what a native select's `title` said). */
+  title?: string;
+  /** The field holds a value that will not save (its error is shown under it). */
+  invalid?: boolean;
 };
 
 export function Picker(props: PickerProps) {
@@ -492,6 +510,8 @@ export function Picker(props: PickerProps) {
         aria-describedby={naming["aria-describedby"]}
         aria-label={naming["aria-labelledby"] ? undefined : [shown, label].filter(Boolean).join(", ") || undefined}
         disabled={disabled}
+        title={props.title}
+        aria-invalid={props.invalid ? true : undefined}
         onClick={() => {
           setSeed("");
           setOpen(!open);

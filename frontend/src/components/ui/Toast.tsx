@@ -8,7 +8,8 @@
  *    toast that only reports — Sent, Started, Saved — stays neutral).
  *  - One action at most ("Undo", "Open"). A toast with one shows a thin
  *    timer line along its foot: the time left to press it. Pointer or focus
- *    on the toast holds the timer.
+ *    on the toast holds the timer. A `link` is a quiet second way on, under
+ *    the words ("mac-mini in Settings").
  *  - At most 3 on screen. One more does not push an older one off (an Undo
  *    must stay pressable): it folds straight into the bell. The bell listens
  *    with `store.onFold`.
@@ -27,7 +28,9 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { Icon, type IconName } from "../../icons";
 import { Button } from "./Button";
 import { ANSWER_BUTTONS, toastRoom } from "./toastRoom";
+import { useCornerShown } from "../corner/CornerStack";
 import "./dialog.css";
+import "./toast.css";
 
 /** How many toasts show at once; the rest fold into the bell. */
 export const TOAST_MAX = 3;
@@ -51,6 +54,8 @@ export interface ToastItem {
   /** The muted line. */
   message?: string;
   action?: ToastAction;
+  /** A link under the muted line: where to look next. */
+  link?: ToastAction;
   /** Milliseconds on screen; defaults to TOAST_MS, or TOAST_ACTION_MS with an action. */
   duration?: number;
 }
@@ -147,11 +152,14 @@ export function useToasts(store: ToastStore = toastStore) {
 
 /** One toast. Its timer runs while nothing holds it (pointer, focus). */
 export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void }) {
+  // While its place in the corner stack waits, it is unseen: its timer holds
+  // (an Undo stays up its full time once it shows; first-time judge, finding 7).
+  const onScreen = useCornerShown();
   const ms = toastDuration(item);
   const left = useRef(ms);
   const since = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const held = useRef({ pointer: false, focus: false });
+  const held = useRef({ pointer: false, focus: false, wait: !onScreen });
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
 
@@ -164,10 +172,10 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
     since.current = Date.now();
     timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
   };
-  const hold = (what: "pointer" | "focus", on: boolean) => {
-    const was = held.current.pointer || held.current.focus;
+  const hold = (what: "pointer" | "focus" | "wait", on: boolean) => {
+    const was = held.current.pointer || held.current.focus || held.current.wait;
     held.current[what] = on;
-    const now = held.current.pointer || held.current.focus;
+    const now = held.current.pointer || held.current.focus || held.current.wait;
     if (now && !was) {
       left.current -= Date.now() - since.current;
       stop();
@@ -176,11 +184,16 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
 
   useEffect(() => {
     left.current = ms;
-    start();
+    if (!held.current.wait) start();
     return stop;
     // Restart only when the toast itself changes (same id shown again).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item]);
+
+  useEffect(() => {
+    hold("wait", !onScreen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onScreen]);
 
   const alert = item.icon === "st-failed" || item.icon === "st-offline";
   return (
@@ -216,6 +229,18 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
         <Icon name="x" size={12} />
       </button>
       {item.message ? <span className="ui-toast-msg">{item.message}</span> : null}
+      {item.link ? (
+        <button
+          type="button"
+          className="ui-toast-link linklike"
+          onClick={() => {
+            item.link!.onRun();
+            onDismiss();
+          }}
+        >
+          {item.link.label}
+        </button>
+      ) : null}
       {item.action ? (
         <span className="ui-toast-timer" aria-hidden="true" style={{ animationDuration: ms + "ms" }} />
       ) : null}
@@ -233,10 +258,10 @@ const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffe
  * its own corner, then moved, in one step before the frame is painted —
  * as a toast comes, and as a card comes up or changes (a DOM change is
  * seen before anything else runs). */
-function useToastRoom(ref: { current: HTMLDivElement | null }, count: number): void {
+function useToastRoom(ref: { current: HTMLDivElement | null }, count: number, off = false): void {
   useBeforePaint(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || off) return;
     const place = () => {
       const answers = document.querySelectorAll<HTMLElement>(ANSWER_BUTTONS);
       if (el.style.top || el.style.bottom) {
@@ -266,11 +291,13 @@ function useToastRoom(ref: { current: HTMLDivElement | null }, count: number): v
   });
 }
 
-/** The stack, bottom-right, and never over a card's Yes or No. Mount once. */
-export function ToastStack({ store = toastStore }: { store?: ToastStore }) {
+/** The stack, bottom-right, and never over a card's Yes or No. Mount once.
+ * `inCorner`: drawn in the one corner stack (components/corner), which
+ * places it; otherwise it keeps itself off the cards' answers. */
+export function ToastStack({ store = toastStore, inCorner = false }: { store?: ToastStore; inCorner?: boolean }) {
   const { shown } = useToasts(store);
   const ref = useRef<HTMLDivElement | null>(null);
-  useToastRoom(ref, shown.length);
+  useToastRoom(ref, inCorner ? 0 : shown.length, inCorner);
   return (
     <div ref={ref} className="ui-toasts" role="region" aria-label="Notices">
       {shown.map((t) => (

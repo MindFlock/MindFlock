@@ -37,6 +37,8 @@ const le = require('./loaderror')
 // The tray / menu-bar icon, keep-awake and the dock / taskbar badge (tray.js:
 // the Electron half; presence.js: the pure decisions).
 const presenceTray = require('./tray')
+// The window's keys (F11, zoom, Ctrl+Shift+R…) and the application menu.
+const keys = require('./keys')
 
 // Windows attributes toast notifications by AppUserModelID. Without setting it,
 // toasts are labeled "electron.app.MindFlock" with no icon. The packaged app
@@ -3267,72 +3269,32 @@ function wireWindow(w, ctx) {
 
   w.webContents.on('dom-ready', () => injectChrome(w, ctx.isMain))
   w.webContents.on('before-input-event', (_e, input) => {
-    if (input.type !== 'keyDown') return
-
-    // Fullscreen toggle — F11 everywhere (the Windows/Linux standard) and
-    // ⌃⌘F on macOS (the platform standard). Checked before the mod-key gate
-    // below because F11 carries no modifier. setFullScreen works with our
-    // frameless window; the custom title strip stays draggable in fullscreen.
-    const fsMac = process.platform === 'darwin' && input.control && input.meta &&
-      (input.key === 'f' || input.key === 'F')
-    if (input.key === 'F11' || fsMac) {
-      _e.preventDefault()
-      w.setFullScreen(!w.isFullScreen())
-      return
-    }
-
-    const mod = input.control || input.meta        // Ctrl (Win/Linux) or ⌘ (Mac)
-    if (!mod) return
-    // Nothing here takes Ctrl/⌘+W: in a pop-out the page handles it (it docks
-    // the session back), and the macOS Window menu (role windowMenu) has no
-    // Close item to grab it first.
-
-    // Ctrl+Shift+O opens the logs folder (support hook). Not Ctrl+Shift+L:
-    // that is the page's theme key (lib/keymap "theme"), one key, one action.
-    if (input.shift && (input.key === 'O' || input.key === 'o')) {
-      openLogFolder()
-      return
-    }
-
-    // Dev loop: Ctrl+Shift+R reloads the UI via loadApp (which also escapes
-    // the offline page) — frontend/Python edits need no app rebuild, the
-    // shell only freezes main/preload/offline. Explicit here so it doesn't
-    // depend on Electron's default-menu accelerators surviving a frameless
-    // window. Plain Ctrl+R belongs to the web layer's keymap, which reloads
-    // only while no terminal pane is focused — inside a terminal it stays
-    // bash reverse-i-search. No devtools shortcut on purpose: users
-    // shouldn't be poking at the shell's internals. A pop-out reloads its own
-    // page (ctx.load).
-    if (input.shift && (input.key === 'R' || input.key === 'r')) {
-      _e.preventDefault()
-      ctx.load()
-      return
-    }
-    // Ctrl+Shift+I: devtools in UNPACKAGED (npm start) dev runs only. In the
-    // installed app devtools are hard-disabled via webPreferences anyway;
-    // this guard just keeps the shortcut itself from existing for users.
-    if (!app.isPackaged && input.shift && (input.key === 'I' || input.key === 'i')) {
-      _e.preventDefault()
-      w.webContents.toggleDevTools()
-      return
-    }
-
-    // Native page zoom (centered — same as the built-in zoom, unlike CSS zoom).
-    // Electron's default menu handles Ctrl+- / Ctrl+0 but its Ctrl+Plus zoom-in
-    // accelerator is unreliable, so drive all of it here. Match input.code (the
-    // physical key) so Ctrl++ (== Ctrl+Shift+=) zooms in just like Ctrl+=.
-    // preventDefault stops the key reaching the page/terminal.
+    // What each key does is keys.windowKey (electron/test/keys.test.js):
+    //   F11, and ⌃⌘F on macOS: full screen (the custom title strip stays
+    //     draggable in it);
+    //   Ctrl/⌘+Shift+O: the logs folder (support hook; not Ctrl+Shift+L,
+    //     the page's theme key);
+    //   Ctrl/⌘+Shift+R: the app again through ctx.load (it also escapes the
+    //     offline page; frontend and Python edits need no app rebuild). Plain
+    //     Ctrl+R is the page's: it reloads only while no terminal pane has
+    //     focus, inside one it stays reverse search. A pop-out reloads its
+    //     own page;
+    //   Ctrl/⌘+Shift+I: devtools, in an unpackaged dev run only (the
+    //     installed app also disables them in webPreferences);
+    //   Ctrl/⌘ with = or +, -, 0: native page zoom (centred, unlike CSS
+    //     zoom), by the physical key so Ctrl++ zooms as Ctrl+= does.
+    // Nothing here takes Ctrl/⌘+W: in a pop-out the page docks the session
+    // back, and the macOS Window menu has no Close item to grab it first.
+    const act = keys.windowKey(input, { platform: process.platform, packaged: app.isPackaged })
+    if (!act) return
+    if (act === 'logs') { openLogFolder(); return }
+    // The others stop the key reaching the page or a terminal.
+    _e.preventDefault()
     const wc = w.webContents
-    if (input.code === 'Equal' || input.code === 'NumpadAdd') {
-      _e.preventDefault()
-      wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 5))
-    } else if (input.code === 'Minus' || input.code === 'NumpadSubtract') {
-      _e.preventDefault()
-      wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -3))
-    } else if (input.code === 'Digit0' || input.code === 'Numpad0') {
-      _e.preventDefault()
-      wc.setZoomLevel(0)                            // reset to 100%
-    }
+    if (act === 'fullscreen') w.setFullScreen(!w.isFullScreen())
+    else if (act === 'reload') ctx.load()
+    else if (act === 'devtools') wc.toggleDevTools()
+    else wc.setZoomLevel(keys.zoomLevel(wc.getZoomLevel(), act))
   })
   w.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
@@ -4103,13 +4065,9 @@ app.whenReady().then(() => {
   // terminal panes. Our own shortcuts (zoom, Ctrl+Shift+R reload,
   // Ctrl+Shift+O logs) are hand-rolled in before-input-event. macOS keeps a
   // minimal menu because Cmd+C/V/Q only work through menu roles there.
-  if (process.platform === 'darwin') {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
-    ]))
-  } else {
-    Menu.setApplicationMenu(null)
-  }
+  // keys.appMenu: macOS keeps app, Edit and Window; elsewhere no menu.
+  const menu = keys.appMenu(process.platform)
+  Menu.setApplicationMenu(menu ? Menu.buildFromTemplate(menu) : null)
   const lp = logger.init(app)
   console.log('[mindflock] logs:', lp.file, '| server log:', serverLogPath() || WSL_SERVER_LOG,
     '| engine:', ENGINE.engine, '(' + ENGINE.why + ')')

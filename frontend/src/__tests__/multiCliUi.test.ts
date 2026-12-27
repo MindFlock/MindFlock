@@ -12,14 +12,15 @@ const TICKETS = src("components/intake/TicketsTab.tsx");
 const LOCAL = src("components/settings/screens/LocalModel.tsx");
 
 describe("the per-source agent picker", () => {
-  it("is a select writing the source's `agent` field, unset = a NAMED fallback", () => {
+  it("is a Picker writing the source's `agent` field, unset = a NAMED fallback", () => {
     const pickers = tagsWith(TICKETS, "className", "tk-agent");
-    expect(pickers.map((t) => t.name)).toEqual(["select"]);
-    expect(attr(pickers[0], "data-tk-field")).toBe("agent");
-    expect(attr(pickers[0], "onChange")).toContain("onChange({ agent: e.target.value })");
-    // The unset option names the fallback, so "App default" is never a
+    expect(pickers.map((t) => t.name)).toEqual(["Picker"]);
+    expect(attr(pickers[0], "label")).toBe("Agent");
+    expect(attr(pickers[0], "value")).toBe('source.agent || ""');
+    expect(attr(pickers[0], "onChange")).toContain("onChange({ agent: v })");
+    // The unset item names the fallback, so "App default" is never a
     // mystery value.
-    expect(TICKETS).toContain('{agents.fallback ? `App default (${agents.fallback})` : "App default"}');
+    expect(TICKETS).toContain('{ id: "", label: agents.fallback ? `App default (${agents.fallback})` : "App default" },');
   });
 });
 

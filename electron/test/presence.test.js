@@ -345,6 +345,43 @@ test('badge: the dock prints the server\'s one Needs you count (T-173)', async (
   old.p.stop()
 })
 
+test('the tray and the badge say the same number: the server\'s one Needs you count', async () => {
+  // 5 cards wait (3 asks, 2 stopped or failing) though one session asks.
+  const h = harness({ rows: [asking('a')], platform: 'darwin', count: 5 })
+  h.p.start()
+  await h.advance(FIRST_LOOK_MS + pr.POLL_MS)
+  assert.equal(h.badges.at(-1), 5)
+  assert.equal(h.tray().tip, 'MindFlock — 5 sessions need you')
+  const items = h.tray().menu.items
+  assert.equal(items[0].label, '5 sessions need you')
+  assert.equal(items[1].label, 'a — Question')
+  // The ones it can't list open the app (its Needs you).
+  assert.ok(items.some((i) => i.label === 'and 4 more…'))
+  h.p.stop()
+  // Nothing waits: no dot, no badge, though a stale ask is in the rows.
+  const none = harness({ rows: [asking('a')], platform: 'darwin', count: 0 })
+  none.p.start()
+  await none.advance(FIRST_LOOK_MS + pr.POLL_MS)
+  assert.equal(none.badges.at(-1), 0)
+  assert.equal(none.tray().img.file, 'trayTemplate.png')
+  assert.equal(none.tray().menu.items[0].label, 'Nothing needs you')
+  none.p.stop()
+})
+
+test('keep awake has one wording: the tray\'s is Settings\' (Keep this computer awake, Off)', () => {
+  const general = fs.readFileSync(path.join(root, '..', 'frontend', 'src', 'components', 'settings', 'screens', 'General.tsx'), 'utf8')
+  const label = /export const KEEP_AWAKE_LABEL = "([^"]+)";/.exec(general)[1]
+  const m = pr.menuModel({ summary: { ok: true, working: 1, needs: [] }, needs: [], mode: 'off', platform: 'darwin' })
+  const awake = m.find((i) => i.kind === 'awake')
+  assert.equal(awake.label, label)
+  assert.deepEqual(awake.choices.map((c) => c.label), ['While agents work, plugged in', 'While agents work, on battery too', 'Off'])
+  assert.ok(general.includes('{ value: "", label: "Off" }'))
+  assert.ok(general.includes('{ value: "auto", label: "While agents work" }'))
+  // The status lines say it the same way.
+  assert.ok(general.includes('return "Keeping this computer awake now.";'))
+  assert.ok(general.includes('return "Nothing working — sleep is allowed.";'))
+})
+
 test('tray: keep awake holds while working and lets go after the settle time', async () => {
   const h = harness({ rows: [working('a')] })
   h.p.start()
@@ -372,9 +409,9 @@ test('tray: on battery the default lets go at once; "always" holds; "off" never'
   h.p.setMode('off')
   assert.equal(h.blocker.live.size, 0)
   // The choice is in the menu as radio items.
-  const awake = h.tray().menu.items.find((i) => i.label === 'Keep awake while agents work')
+  const awake = h.tray().menu.items.find((i) => i.label === 'Keep this computer awake')
   assert.deepEqual(awake.submenu.map((c) => [c.label, c.checked]),
-    [['While plugged in', false], ['Always, on battery too', false], ['Never', true]])
+    [['While agents work, plugged in', false], ['While agents work, on battery too', false], ['Off', true]])
   awake.submenu[0].click()
   assert.equal(h.p.getMode(), 'plugged')
   // Plugging in: the power event looks again within a second.

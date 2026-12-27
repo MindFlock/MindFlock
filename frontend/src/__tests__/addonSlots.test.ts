@@ -10,11 +10,15 @@ import SIDEBAR from "../components/sidebar/Sidebar.tsx?raw";
 import MAIN from "../main.tsx?raw";
 
 describe("addon slots and the agent picker", () => {
-  it("the New-session agent picker is a <select>, populated from /api/providers", () => {
-    // (was a datalist-bound free-text "Program" input)
+  it("the New-session agent picker is a ui/Picker, populated from /api/providers", () => {
+    // (was a datalist-bound free-text "Program" input, then a native <select>)
     // Its id is per form ("new-program" in New, "tpl-program" in a template's
     // editor, which draws the same picker).
-    expect(AGENT).toMatch(/<select\s+id=\{scope \+ "-program"\}/);
+    expect(AGENT).toMatch(/<Picker\s+id=\{scope \+ "-program"\}/);
+    // Its rows are the `providers` prop (the New form fills it from
+    // /api/providers), never a hardcoded list.
+    expect(AGENT).toContain("...shown.map((p) => agentPickerItem(p.name");
+    expect(AGENT).toContain("const shown = providers.filter((p) => !hidden(p));");
     expect(AGENT).toContain('scope = "new"');
   });
 

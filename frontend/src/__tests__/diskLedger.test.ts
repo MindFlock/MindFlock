@@ -182,7 +182,7 @@ describe("an agent's leftover in the list", () => {
       }),
     );
     expect(html).toContain("Claude temp folder · fix-bug · 10 MB");
-    expect(html).not.toContain('class="test-btn cleanup-remove"');
+    expect(html).not.toContain('class="btn btn-secondary cleanup-remove"');
     // No ledger in the report: no panel (an older server).
     expect(html).not.toContain("cleanup-ledger");
   });

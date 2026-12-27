@@ -53,7 +53,7 @@ describe("a to-do that waits on you needs you", () => {
     expect(bandOf(c)).toBe("needs");
     expect(cardSubject(c, (t) => t)).toBe("Your list");
     expect(cardFace(c).yes).toMatchObject({ label: "Open Your list", run: { do: "approve" } });
-    expect(code("components/decisions/DecisionsView.tsx")).toContain('if (card.todo) return useUi.getState().openDecisions({ tab: "todo" });');
+    expect(code("components/decisions/DecisionsView.tsx")).toContain('if (card.todo) return onTodo("todo:" + card.todo.id);');
   });
   it("is named for what it is, and the bell does not say All caught up over it", () => {
     const [c] = decisionCards(src);

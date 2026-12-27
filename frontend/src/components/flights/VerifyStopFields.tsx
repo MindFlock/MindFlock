@@ -225,7 +225,7 @@ export function VerifyStopLive({ verify, session }: { verify: SessionVerify | nu
           {word}
         </strong>
         <span className="muted">{verifyProgress(verify)}</span>
-        <button type="button" className="test-btn" title="The steps and their evidence" onClick={() => openBehaviors({ planId: verify.plan, title: session })}>
+        <button type="button" className="btn btn-secondary" title="The steps and their evidence" onClick={() => openBehaviors({ planId: verify.plan, title: session })}>
           Steps
         </button>
       </p>

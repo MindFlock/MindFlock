@@ -165,7 +165,6 @@ export function Security(p: ScreenProps) {
             </Button>
             <Button
               size="sm"
-              variant="quiet"
               id="auth-token-copy"
               onClick={async () => {
                 try {

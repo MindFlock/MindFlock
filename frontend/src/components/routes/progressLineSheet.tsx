@@ -18,7 +18,7 @@ const CSS = `
   .pls-row { display: grid; grid-template-columns: 120px 340px minmax(0, 1fr); gap: var(--s4); align-items: start; padding-bottom: var(--s4); border-bottom: 1px solid var(--hair); }
   .pls-cell { display: grid; gap: var(--s1); min-width: 0; }
   .pls-k { font-size: var(--fs-micro); color: var(--muted); }
-  .pls-log { font: var(--fs-sm)/1.55 ui-monospace, monospace; color: var(--muted); }
+  .pls-log { font: var(--fs-sm)/1.55 var(--mono, ui-monospace, monospace); color: var(--muted); }
   .pls-acts { display: flex; gap: var(--s2); flex-wrap: wrap; }
 `;
 

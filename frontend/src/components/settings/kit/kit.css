@@ -27,3 +27,14 @@
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
+
+/* One right edge (judge finding 6): a row's last 24 px is its icon slot, the
+   ⋯ above or a row's own icon button (Keyboard's +). A row with neither keeps
+   the slot empty, so every control on every section ends at the same x,
+   with or without a "More for this setting". Notifications' matrix is a
+   table (switches under their column's name), not a column of controls. */
+.set-page .ui-row:not(.notif-mx-row) > .ui-row-ctl:not(:has(> .set-row-more, > .btn-icon:last-child, > .mf-tip-host:last-child > .btn-icon))::after {
+  content: "";
+  flex: none;
+  width: var(--button-h-sm);
+}

@@ -63,6 +63,7 @@
   flex: 1 1 240px;
 }
 .peer-labelled select,
+.peer-labelled .ui-picker,
 .peer-labelled input {
   width: 100%;
   box-sizing: border-box;
@@ -188,7 +189,7 @@
 }
 .peer-joint-contract,
 .peer-contract-editor textarea {
-  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  font: 12px var(--mono);
 }
 /* A row of controls inside the joint block (Settings' .set-row stacks). */
 .peer-row {
@@ -212,7 +213,8 @@
   font-family: inherit;
 }
 .peer-row > input,
-.peer-row > select {
+.peer-row > select,
+.peer-row > .ui-picker {
   flex: 0 1 170px;
   min-width: 0;
 }
@@ -298,11 +300,11 @@
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   background: var(--panel-2);
-  font: 11.5px ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px var(--mono);
   white-space: pre-wrap;
 }
 .peer-md code {
-  font: 11.5px ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px var(--mono);
 }
 .peer-joint-preview > summary {
   cursor: pointer;
@@ -335,7 +337,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--panel-2);
-  font: 11.5px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  font: 11.5px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -535,8 +537,7 @@
   margin: 0;
   color: var(--text);
 }
-#peer-invite-pick-form .peer-guest-pick select {
-  width: auto;
+#peer-invite-pick-form .peer-guest-pick .peer-guest-mode {
   margin-left: 22px;
 }
 .peer-share-modes {

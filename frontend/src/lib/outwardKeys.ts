@@ -31,8 +31,13 @@ export interface ServerKeys {
   /** Extras' ops that send work out (their R/key is off: "run_again"). */
   outwardOps: string[];
   /** The served card itself: a card to check takes its words, its review
-   * block and how far its Yes goes from here (backend core.carry). */
+   * block and how far its Yes goes from here (backend core.carry); every
+   * card takes its headline (lib/cardFace servedHeadline). */
   served?: ServerCard;
+  /** The served card has no Yes: these flags say nothing about the web
+   * card's own Yes (lib/cardFace guardOutward leaves it alone); it is here
+   * for its headline only. */
+  headlineOnly?: boolean;
 }
 
 /** The server kinds a web card kind can be (lib/decisions `DecisionKind` →
@@ -68,7 +73,11 @@ export function serverKeysFor(card: Matchable & { kind: string }, cards: readonl
   if (!kinds) return null;
   const refs = new Set(refsOf(card));
   const hit = cards.find((c) => refs.has(c.ref) && kinds.includes(c.kind));
-  return hit ? keysOf(hit) : null;
+  if (!hit) return null;
+  // A card with no Yes still gives its headline: the phone, the bell and
+  // the corner card print the server's, so the big card does too (judge
+  // finding 3: two headlines for one card).
+  return keysOf(hit) ?? { outward: false, careful: false, outwardOps: [], served: "id" in hit ? hit : undefined, headlineOnly: true };
 }
 
 /** A server card's own flags (the corner card reads them directly). */

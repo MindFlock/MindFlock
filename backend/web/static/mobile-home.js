@@ -292,9 +292,10 @@ var MindFlockHome = (function () {
       read("/api/usage", function (body) {
         H.usageBusy = false;
         H.usageAt = Date.now();
-        var top = body && FL ? FL.usageTop(body) : null;
-        var changed = JSON.stringify(top) !== JSON.stringify(H.usage);
-        H.usage = top;
+        // Kept whole: which account is in use is read against the session
+        // rows at paint (mobile-flock.js usageTop, the desktop pill's rule).
+        var changed = JSON.stringify(body || null) !== JSON.stringify(H.usage);
+        H.usage = body || null;
         if (changed) hook("changed")();
       });
     }
@@ -506,7 +507,8 @@ var MindFlockHome = (function () {
     var waiting = rows.filter(function (r) { return r.group === "waiting"; });
     var quiet = quietRows(rows, H.decisions);
     var routes = rows.filter(function (r) { return r.dots && r.dots.length; });
-    paintHead(need, working.length, routes.length, m.incoming);
+    var counts = m.counts || { working: working.length, queued: 0, held: 0 };
+    paintHead(need, counts, routes.length, m.incoming, m.insts);
     var a = away();
     var sig = JSON.stringify([H.view, H.awayFilter, a, m.loaded, m.settling, need, needsYouParts(H.decisions), firstKey(H.decisions), rows, m.needsSig || "", noticesSig(), hook("pickSig")() || "", listCount()]);
     if (sig === H.sig && !force) return;
@@ -522,7 +524,7 @@ var MindFlockHome = (function () {
     if (!rows.length && !need) { list.appendChild(hook("empty")() || el("p", "v1-empty", "No sessions yet")); return; }
     // After an absence: the four numbers, above the block (SPEC §6.4.1).
     if (a) list.appendChild(awayStrip(a));
-    list.appendChild(block(need, working.length));
+    list.appendChild(block(need, counts.working));
     // Your list (SPEC §12.2 PH4): under the block, while it holds anything.
     var yl = yourList();
     if (yl) list.appendChild(yl);
@@ -530,7 +532,7 @@ var MindFlockHome = (function () {
     // With them, the starts waiting to hear from another computer whether it
     // began them (mobile-work.js): each opens to its Start it here.
     var N0 = work();
-    group(list, "Waiting to start", waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);
+    group(list, "Waits" /*w:state.waiting*/, waiting, N0 && typeof N0.starts === "function" ? N0.starts() : null);
     group(list, "Quiet", quiet);
     // T-092: Notices (a session that moved to another computer, sessions that
     // continued on another account), mobile-work.js's group.
@@ -545,7 +547,7 @@ var MindFlockHome = (function () {
       (N && typeof N.startsSig === "function" ? N.startsSig() : "");
   }
 
-  function paintHead(need, working, routes, incoming) {
+  function paintHead(need, counts, routes, incoming, insts) {
     var loopEl = H.els.loop, statusEl = H.els.status;
     if (loopEl && FL) {
       var pills = FL.loop({ incoming: incoming, routes: routes, need: need });
@@ -570,7 +572,7 @@ var MindFlockHome = (function () {
       }
     }
     if (statusEl && FL) {
-      var line = FL.statusLine({ working: working, usage: H.usage });
+      var line = FL.statusLine({ counts: counts, usage: H.usage ? FL.usageTop(H.usage, null, insts || []) : null });
       if (statusEl.textContent !== line) statusEl.textContent = line;
     }
   }

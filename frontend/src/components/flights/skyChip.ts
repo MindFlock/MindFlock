@@ -2,8 +2,8 @@
  * pass 2, judge M3).
  *
  * lib/sessionState gives some states a sentence for a label: "Paused before
- * Push", "Your step: Look over the new guide", "Waiting on limit, resumes
- * 14:05". The Sky drew that sentence inside its chip, so the Sky and the
+ * Push", "Your step: Look over the new guide", "Waits · account limit,
+ * resumes 14:05". The Sky drew that sentence inside its chip, so the Sky and the
  * finder spoke a second vocabulary next to the rail's. Here the chip says the
  * table's word (lib/stateWords `chipOf`: Paused, Your step, Halted, Offline,
  * Ready to check …) — or, for a rarer state with no word of its own, the
@@ -16,12 +16,12 @@
  *   Halted                            Halted          failed
  *   Offline                           Offline         failed   (Restart is a button)
  *   Ready to check                    Ready to check  quiet
- *   Waiting on limit, resumes 14:05   Waiting on limit
+ *   Waits · account limit, resumes 14:05   Waits · account limit
  *
  * Pure. */
 
 import type { SessionState } from "../../lib/sessionState";
-import { railChipWords } from "../../lib/railChip";
+import { railChipWords, waitHead } from "../../lib/railChip";
 import { STATE_WORDS, chipOf, type StateTone } from "../../lib/stateWords";
 
 export interface HeadChip {
@@ -38,7 +38,9 @@ type ChipState = Pick<SessionState, "state" | "reason" | "label" | "tone" | "end
 
 export function headChip(ss: ChipState, inst?: { asking?: { kind?: unknown } | null } | null): HeadChip {
   const c = chipOf(ss, inst);
-  const label = c.key ? c.label : railChipWords(ss.label).chip || ss.label;
+  // A wait keeps its why in a lane head, which has the room the rail has
+  // not: "Waits · account limit", never a bare "Waits" (judge finding 4).
+  const label = c.key ? c.label : waitHead(ss.label) || railChipWords(ss.label).chip || ss.label;
   const full = String(ss.label || "");
   const title = [full || label, ss.hint || ""].filter(Boolean).join("\n");
   return { label, tone: c.tone, title };

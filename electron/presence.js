@@ -202,6 +202,10 @@ function awakeLine (awake, mode, working) {
   return 'Nothing working — sleep is allowed'
 }
 
+// The keep-awake switch's name: the same words as Settings › General
+// (frontend KEEP_AWAKE_LABEL), checked by electron/test/presence.test.js.
+const AWAKE_LABEL = 'Keep this computer awake'
+
 // A menu label: Windows / Linux read '&' as a mnemonic marker, so it is
 // doubled; one line, at most `max` characters.
 function menuText (s, max) {
@@ -213,7 +217,9 @@ function menuText (s, max) {
 
 const MENU_SESSIONS_MAX = 8
 
-// The tray menu as plain data (tray.js turns it into an Electron Menu):
+// The tray menu as plain data (tray.js turns it into an Electron Menu).
+// `count`: THE Needs you count (GET /api/decisions), the badge's number;
+// the sessions listed are the asks it can name, "and N more…" opens the rest.
 //   { kind: 'label', label }                 a line that can't be clicked
 //   { kind: 'session', label, title }        focus the window on that session
 //   { kind: 'open', label }                  Open MindFlock
@@ -222,16 +228,18 @@ const MENU_SESSIONS_MAX = 8
 function menuModel (o) {
   const sum = o.summary || { ok: false, working: 0, needs: [] }
   const needs = o.needs || []
+  const total = typeof o.count === 'number' ? o.count : needs.length
   const items = []
   if (!sum.ok) {
     items.push({ kind: 'label', label: 'Can\'t reach MindFlock\'s server' })
-  } else if (needs.length) {
-    items.push({ kind: 'label', label: plural(needs.length, 'session needs you', 'sessions need you') })
-    for (const n of needs.slice(0, MENU_SESSIONS_MAX)) {
+  } else if (total > 0) {
+    items.push({ kind: 'label', label: plural(total, 'session needs you', 'sessions need you') })
+    const listed = needs.slice(0, Math.min(MENU_SESSIONS_MAX, total))
+    for (const n of listed) {
       items.push({ kind: 'session', title: n.title, label: menuText(n.title, 40) + ' — ' + menuText(n.reason, 40) })
     }
-    if (needs.length > MENU_SESSIONS_MAX) {
-      items.push({ kind: 'open', label: 'and ' + (needs.length - MENU_SESSIONS_MAX) + ' more…' })
+    if (total > listed.length) {
+      items.push({ kind: 'open', label: 'and ' + (total - listed.length) + ' more…' })
     }
   } else {
     items.push({ kind: 'label', label: 'Nothing needs you' })
@@ -239,12 +247,12 @@ function menuModel (o) {
   items.push({ kind: 'separator' })
   const mode = awakeMode(o.mode, o.platform)
   const choices = []
-  if (powerKnown(o.platform)) choices.push({ mode: 'plugged', label: 'While plugged in' })
-  choices.push({ mode: 'always', label: powerKnown(o.platform) ? 'Always, on battery too' : 'Always' })
-  choices.push({ mode: 'off', label: 'Never' })
+  if (powerKnown(o.platform)) choices.push({ mode: 'plugged', label: 'While agents work, plugged in' })
+  choices.push({ mode: 'always', label: powerKnown(o.platform) ? 'While agents work, on battery too' : 'While agents work' })
+  choices.push({ mode: 'off', label: 'Off' })
   items.push({
     kind: 'awake',
-    label: 'Keep awake while agents work',
+    label: AWAKE_LABEL,
     choices: choices.map((c) => Object.assign(c, { checked: c.mode === mode })),
   })
   const line = sum.ok ? awakeLine(o.awake, mode, sum.working) : ''
@@ -282,5 +290,5 @@ module.exports = {
   AWAKE_MODES, AWAKE_SETTLE_MS, MENU_SESSIONS_MAX, POLL_MS, POLL_DOWN_MS,
   powerKnown, defaultAwakeMode, awakeMode, readAwakeFile,
   isRemote, needsYouReason, summarize, steady,
-  awakeStep, tooltip, awakeLine, menuText, menuModel, overlayName, trayIconName, pollDelay,
+  AWAKE_LABEL, awakeStep, tooltip, awakeLine, menuText, menuModel, overlayName, trayIconName, pollDelay,
 }

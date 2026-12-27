@@ -17,6 +17,7 @@ import { selectWindow } from "../../lib/sessionActions";
 import { dropSideFor } from "./layout";
 import { sentinel, type DragCtx, type SpecialPaneDesc } from "./TerminalGrid";
 import { Icon } from "../../icons";
+import { Picker } from "../ui/Picker";
 
 export function SpecialPane({ desc, drag }: { desc: SpecialPaneDesc; drag: DragCtx }) {
   const title = sentinel(desc.kind, (desc.kind === "ext" ? desc.extKey : desc.session) || "");
@@ -26,7 +27,7 @@ export function SpecialPane({ desc, drag }: { desc: SpecialPaneDesc; drag: DragC
     draggable: true,
     onDragStart: (ev: React.DragEvent) => {
       const t = ev.target as HTMLElement;
-      if (t.closest("select, input, textarea")) {
+      if (t.closest("select, input, textarea, .ui-picker")) {
         ev.preventDefault();
         return;
       }
@@ -365,22 +366,20 @@ function SysLogsBody({ headDrag }: { headDrag: HeadDrag }) {
           <Icon name="grip" size={14} />
         </span>
         <span className="title">System logs</span>
-        <select
-          className="syslogs-source"
-          title="Which log to view"
-          value={selected}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => {
-            setText("Loading…");
-            setSelected(e.target.value);
-          }}
-        >
-          {sources.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+        {/* A press on the picker stays off the pane head (as the select's did). */}
+        <span onClick={(e) => e.stopPropagation()}>
+          <Picker
+            className="syslogs-source"
+            label="Log"
+            title="Which log to view"
+            value={selected}
+            onChange={(v) => {
+              setText("Loading…");
+              setSelected(v);
+            }}
+            items={sources.map((s) => ({ id: s.name, label: s.label }))}
+          />
+        </span>
         <span className="state">{meta}</span>
         <CloseBtn desc={{ kind: "syslogs" }} />
       </div>

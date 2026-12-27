@@ -2,9 +2,10 @@
 // The desktop app's OS-level presence — the Electron half of presence.js:
 //
 //   * a tray / menu-bar icon: the app tile when quiet, a gold dot when a
-//     session needs you; tooltip "N sessions need you"; its menu lists those
-//     sessions (a click opens the window on one), the keep-awake choice, Open
-//     and Quit;
+//     session needs you; tooltip "N sessions need you", N the same Needs
+//     you count as the badge and the page (GET /api/decisions); its menu
+//     lists the sessions asking (a click opens the window on one), Keep this
+//     computer awake (Settings' words), Open and Quit;
 //   * keep awake: powerSaveBlocker 'prevent-app-suspension' (the system stays
 //     up, the display may still sleep) while a session on this machine is
 //     working, let go a settle time after the last one (presence.awakeStep);
@@ -155,7 +156,9 @@ function createPresence (deps) {
   }
 
   function paint () {
-    const n = shown.length
+    // One number for the dot, the tooltip, the menu and the badge: the
+    // server's Needs you count, else (an older server) the asks shown.
+    const n = typeof oneCount === 'number' ? oneCount : shown.length
     const t = ensureTray()
     if (t) {
       const icon = pr.trayIconName(platform, n > 0)
@@ -165,11 +168,11 @@ function createPresence (deps) {
       }
       const tip = pr.tooltip(summary, n, name)
       if (tip !== painted.tooltip) { t.setToolTip(tip); painted.tooltip = tip }
-      const model = pr.menuModel({ summary, needs: shown, mode, platform, awake, name })
+      const model = pr.menuModel({ summary, needs: shown, count: n, mode, platform, awake, name })
       const key = JSON.stringify(model)
       if (key !== painted.menu) { t.setContextMenu(buildMenu(model)); painted.menu = key }
     }
-    paintBadge(typeof oneCount === 'number' ? oneCount : n)
+    paintBadge(n)
   }
 
   // The needs-you count on the dock / launcher (app.setBadgeCount: macOS, and

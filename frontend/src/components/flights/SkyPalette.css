@@ -3,18 +3,19 @@
    the catalog's compact cards (StopCatalog.css) flowing in a grid, a corner
    handle to size it. */
 
-.sky-palette {
+/* The ui/Popover's surface (float.css .mf-float.mf-pop), placed as a
+   Canvas object: in the plane, not fixed to the window, and no rise when it
+   mounts (the Canvas moves it). */
+.sky-palette.mf-float {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+  z-index: auto;
   min-width: 240px;
   min-height: 200px;
-  border: 1px solid var(--border);
+  max-width: none;
+  /* The Canvas's own radius and shadow, as every other object on it. */
   border-radius: var(--radius-lg);
-  background: var(--panel);
   box-shadow: var(--sky-shadow-rest);
-  overflow: hidden;
+  animation: none;
   transition: box-shadow 120ms ease;
 }
 
@@ -24,19 +25,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sky-palette {
+  .sky-palette.mf-float {
     transition: none;
   }
 }
 
 .sky-palette-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 7px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-2);
   user-select: none;
 }
 
@@ -48,23 +42,6 @@
   cursor: grabbing;
 }
 
-.sky-palette-title {
-  color: var(--text);
-  font-size: 12.5px;
-}
-
-.sky-palette-count {
-  min-width: 18px;
-  padding: 0 5px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  color: var(--fl-ink-muted, var(--muted));
-  font-size: 10.5px;
-  line-height: 16px;
-  text-align: center;
-}
-
-/* The filter, in the head: as wide as the head leaves it. */
 .sky-palette-head .sky-catalog-filter.fl-input.fl-input {
   flex: 1;
   min-width: 0;
@@ -72,16 +49,6 @@
   height: 26px;
   margin: 0;
   font-size: 12px;
-}
-
-.sky-palette-head .vf-menu,
-.sky-palette-close.fl-icon-btn {
-  flex: none;
-}
-
-.sky-palette-close.fl-icon-btn {
-  font-size: 16px;
-  line-height: 1;
 }
 
 /* The body is the catalog's list (StopCatalog.css), compact: every block as

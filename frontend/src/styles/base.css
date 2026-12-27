@@ -97,6 +97,12 @@ button {
   outline-offset: -1px;
 }
 
+/* Code is in the code font wherever it is drawn: without this a <code> or
+   <pre> whose own sheet names no font gets the browser's (Courier). */
+:where(code, pre, kbd, samp) {
+  font-family: var(--mono);
+}
+
 /* Words for a screen reader only (a live region, a name the eye gets from
    the layout): in the page, read out, never drawn. */
 .mf-sr-only {

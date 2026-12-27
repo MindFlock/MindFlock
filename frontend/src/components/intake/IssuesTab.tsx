@@ -175,7 +175,7 @@ export function IssuesTab({ gotoTab, focus, adding, startAdd, endAdd }: TabProps
         <div className="repo-empty ik-empty-add">
           <span>No repositories yet — add one whose new issues you want worked on.</span>
           {!showAdd ? (
-            <button type="button" className="test-btn" onClick={() => startAdd({ kind: "repo", uses: ["issue"] })}>
+            <button type="button" className="btn btn-secondary" onClick={() => startAdd({ kind: "repo", uses: ["issue"] })}>
               + Add a repository
             </button>
           ) : null}

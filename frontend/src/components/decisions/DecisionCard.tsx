@@ -54,7 +54,10 @@ import { alsoSentOf, NoteForm } from "./NoteForm";
 import { yesMenu } from "./kinds/extra";
 import { ShipMessage } from "./kinds/ShipMessage";
 import { FarChip } from "./FarChip";
+import { rowGlyph } from "./GroupedList";
 import { ReviewBlock } from "./ReviewBlock";
+import { PlanBlock } from "./PlanCard";
+import { planFirstLine } from "../../lib/planPrompt";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
 import "./DecisionCard.css";
@@ -151,6 +154,7 @@ function whoWords(card: Card): string {
   if (card.title) return windowName(card.title);
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "overlap") return card.where?.repo || "This project";
+  if (card.kind === "ask") return card.served?.subject || "MindFlock";
   return card.kind === "unattended" ? "No session" : "Team run";
 }
 
@@ -161,6 +165,7 @@ function HeadMark({ card, agent }: { card: Card; agent: string }) {
   if (agent) return <AgentLogo agent={agent} size={16} className="dc-head-mark" />;
   if (card.kind === "unattended") return <Icon name="schedule" size={16} className="dc-head-mark" />;
   if (card.kind === "overlap") return <Icon name="merge" size={16} className="dc-head-mark" />;
+  if (card.kind === "ask") return <Icon name={rowGlyph(card.served?.glyph || "")} size={16} className="dc-head-mark" />;
   return null;
 }
 
@@ -483,6 +488,8 @@ function FullCard(p: DecisionCardProps) {
         )
       )}
 
+      {card.kind === "plan_prompt" && <PlanBlock plan={card.prep.agentPlan} onOpen={presence !== "gone" ? p.onOpen : undefined} />}
+
       {face.lookAt && (
         <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
           <Icon name="k-review" size={16} className="dc-eye" />
@@ -586,7 +593,11 @@ function CompactCard(p: DecisionCardProps) {
   useEffect(() => setSaid(""), [card.key]);
   const presence = card.presence || "up";
   const who = whoWords(card);
-  const look = face.lookAt ? "Look at: " + face.lookAt.text : card.reason && card.reason !== face.headline ? card.reason : "";
+  // A plan: its first line, and the plan itself one click away.
+  const [planOpen, setPlanOpen] = useState(false);
+  useEffect(() => setPlanOpen(false), [card.key]);
+  const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
+  const look = face.lookAt ? "Look at: " + face.lookAt.text : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
   // Everything that is not the two answers: the quiet buttons first (a
   // failed stop's Run it again, Skip this stop), then the extras.
   const more = face.quiet.concat(face.extras);
@@ -626,10 +637,15 @@ function CompactCard(p: DecisionCardProps) {
         <span className="dcc-more">
           <MoreButton items={more} onPress={f.press} who={who} />
         </span>
-        {look && (
+        {look && !(card.kind === "plan_prompt") && (
           <span className="dcc-look" title={look}>
             {look}
           </span>
+        )}
+        {card.kind === "plan_prompt" && (
+          <button type="button" className="dcc-look dcc-plan-toggle linklike" aria-expanded={planOpen} title={look || "Read the plan"} onClick={() => setPlanOpen((v) => !v)}>
+            <Icon name={planOpen ? "chev-d" : "chev-r"} size={12} /> {planOpen ? "Hide the plan" : look ? "Read the plan · " + planLine : "Read the plan"}
+          </button>
         )}
         {yes && !face.rows.length && (
           <span className="dcc-eff" aria-hidden="true">
@@ -678,6 +694,11 @@ function CompactCard(p: DecisionCardProps) {
             )}
           </span>
         )}
+        {planOpen && card.kind === "plan_prompt" && (
+          <div className="dcc-plan">
+            <PlanBlock plan={card.prep.agentPlan} size="corner" onOpen={presence !== "gone" ? p.onOpen : undefined} />
+          </div>
+        )}
         {(said || p.returned) && (
           <span className="dcc-said" role={p.returned ? "alert" : "status"}>
             {p.returned ? "Not sent. " + p.returned : said}
@@ -690,7 +711,7 @@ function CompactCard(p: DecisionCardProps) {
 
 /** The folds of a full card, in the contract's order: What it did (✓/✗
  * counts), Files (n · +/−), How to check, The plan, Details. Empty ones are
- * left out; Details is always there. */
+ * left out; Details is always there but on a served copy (kind "ask"). */
 function cardFolds(card: Card): Fold[] {
   const checks = card.prep.checks || [];
   const pass = checks.filter((c) => c.result === "pass").length;
@@ -781,7 +802,9 @@ function cardFolds(card: Card): Fold[] {
         </ol>
       ),
     });
-  folds.push({ id: "details", title: "Details", body: <CardDetails card={card} /> });
+  // A served card drawn from its copy has no details of its own: the fold
+  // would only say its two buttons again.
+  if (card.kind !== "ask") folds.push({ id: "details", title: "Details", body: <CardDetails card={card} /> });
   return folds;
 }
 

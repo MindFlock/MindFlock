@@ -188,10 +188,10 @@ export function PeerLinkCard(props: {
             screens means nobody is in between.
           </p>
           <div className="peer-row">
-            <button type="button" className="test-btn peer-sas-match" onClick={onVerified}>
+            <button type="button" className="btn btn-secondary peer-sas-match" onClick={onVerified}>
               It matches
             </button>
-            <button type="button" className="test-btn peer-sas-mismatch" disabled={!!busy} onClick={() => setConfirm("mismatch")}>
+            <button type="button" className="btn btn-secondary peer-sas-mismatch" disabled={!!busy} onClick={() => setConfirm("mismatch")}>
               It doesn't match
             </button>
           </div>
@@ -244,7 +244,7 @@ export function PeerLinkCard(props: {
                   )}
                   <button
                     type="button"
-                    className="test-btn peer-reopen-btn"
+                    className="btn btn-secondary peer-reopen-btn"
                     disabled={busyReopen || !!busy || !verified}
                     title={verified ? "Start a new session in the kept folder" : gate}
                     onClick={() => void reopen()}
@@ -261,7 +261,7 @@ export function PeerLinkCard(props: {
                   Your folder is shared in session <strong>{link.session_title || "?"}</strong>.
                 </span>
                 {link.session_title && (
-                  <button type="button" className="test-btn" onClick={openSession}>
+                  <button type="button" className="btn btn-secondary" onClick={openSession}>
                     Open session
                   </button>
                 )}
@@ -281,7 +281,7 @@ export function PeerLinkCard(props: {
               </label>
               <button
                 type="button"
-                className="test-btn peer-export"
+                className="btn btn-secondary peer-export"
                 disabled={busyExport || !!busy || !verified || !target.trim() || !exportBranch.startsWith("peer/")}
                 title={verified ? undefined : gate}
                 onClick={() => void doExport()}
@@ -297,7 +297,7 @@ export function PeerLinkCard(props: {
             </div>
           </div>
           <div className="peer-row">
-            <button type="button" className="test-btn" disabled={!!busy} onClick={() => setConfirm("unshare")}>
+            <button type="button" className="btn btn-secondary" disabled={!!busy} onClick={() => setConfirm("unshare")}>
               Stop sharing…
             </button>
           </div>
@@ -322,7 +322,7 @@ export function PeerLinkCard(props: {
           <div className="peer-row">
             <button
               type="button"
-              className="test-btn peer-share-btn"
+              className="btn btn-secondary peer-share-btn"
               disabled={!!busy || !verified || !repo.trim() || !chosen}
               onClick={() =>
                 act(
@@ -349,7 +349,7 @@ export function PeerLinkCard(props: {
       <div className="peer-row peer-sessions" data-tour="people-share-session">
         <button
           type="button"
-          className="test-btn"
+          className="btn btn-secondary"
           id={"peer-share-session-" + link.link_id}
           disabled={!verified}
           title={verified ? `Put one of your sessions on ${link.peer_name}’s rail` : gate}
@@ -389,14 +389,14 @@ export function PeerLinkCard(props: {
       <div className="peer-row">
         <button
           type="button"
-          className="test-btn"
+          className="btn btn-secondary"
           disabled={!link.connected}
           title={link.connected ? "Their screen, files and changes" : "They're offline"}
           onClick={() => useUi.getState().openDialogFor("peer-session", link.link_id)}
         >
           Watch their session
         </button>
-        <button type="button" className="test-btn" disabled={!!busy || !link.connected} onClick={showDiff}>
+        <button type="button" className="btn btn-secondary" disabled={!!busy || !link.connected} onClick={showDiff}>
           {busy === "diff" ? "Loading…" : "Their changes"}
         </button>
       </div>
@@ -406,7 +406,7 @@ export function PeerLinkCard(props: {
             <span className="set-hint">
               {link.peer_name}'s changes (read only){diff.truncated ? " — cut short" : ""}
             </span>
-            <button type="button" className="test-btn" onClick={() => setDiff(null)}>
+            <button type="button" className="btn btn-secondary" onClick={() => setDiff(null)}>
               Close
             </button>
           </div>
@@ -506,7 +506,7 @@ export function PeerLinkCard(props: {
                   if (e.key === "Enter" && reconnect.trim() && !busy) doReconnect();
                 }}
               />
-              <button type="button" className="test-btn" disabled={!!busy || !reconnect.trim()} onClick={doReconnect}>
+              <button type="button" className="btn btn-secondary" disabled={!!busy || !reconnect.trim()} onClick={doReconnect}>
                 {busy === "reconnect" ? "Reconnecting…" : "Reconnect"}
               </button>
             </div>

@@ -230,6 +230,63 @@ def test_no_answer_from_the_other_computer_keeps_it_here_and_says_so(w):
     assert MW.row("api")["wait"]["stage"] == "failed"
 
 
+def _said(monkeypatch):
+    """The events emitted while the test runs: [(event, session, data)]."""
+    from backend.web.core import events as _events
+
+    said = []
+    monkeypatch.setattr(
+        _events.BUS,
+        "emit",
+        lambda event, *, session="", data=None, **kw: said.append(
+            (event, session, data)
+        ),
+    )
+    return said
+
+
+def test_a_failed_move_is_said_once_with_the_computer_and_its_reason(w, monkeypatch):
+    """Judge 1.0, first time: the only sign of a failed move was the row's
+    grey line. One ``placement.move_failed`` for the toast (Try again, the
+    computer in Settings), with the reason in words."""
+    said = _said(monkeypatch)
+    w.add("api")
+    w.result = {"state": "rolled_back", "error": "mac-mini refused the transfer"}
+    MW.request("api", "mini")
+    run(_tick_and_settle())
+    run(_tick_and_settle())  # a second look says nothing again
+    failed = [x for x in said if x[0] == "placement.move_failed"]
+    assert failed == [
+        (
+            "placement.move_failed",
+            "api",
+            {
+                "title": "api",
+                "device": "mini",
+                "label": "mac-mini",
+                "error": MW.row("api")["wait"]["error"],
+            },
+        )
+    ]
+    assert "refused the transfer" in failed[0][2]["error"]
+
+
+def test_a_move_that_only_asks_raises_no_toast(w, monkeypatch):
+    """ "Couldn't check … Move it anyway?" is asked on the row, not a failure."""
+    said = _said(monkeypatch)
+    w.add("api")
+    w.refusal = Refusal(
+        409,
+        "unchecked",
+        "Couldn't check its prompt box for api. Move it anyway?",
+        ask=True,
+    )
+    MW.request("api", "mini")
+    run(_tick_and_settle())
+    assert MW.row("api")["wait"]["stage"] == "failed"
+    assert [x for x in said if x[0] == "placement.move_failed"] == []
+
+
 def test_a_failed_line_goes_at_the_next_change(w, monkeypatch):
     w.add("api")
     w.result = {"state": "rolled_back", "error": "mac-mini went offline"}

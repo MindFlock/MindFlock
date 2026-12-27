@@ -110,7 +110,10 @@ rules, tested in `electron/test/presence.test.js`).
 - **Tray / menu-bar icon.** The app tile (on macOS, the flock as a template
   image the menu bar recolours) when nothing needs you; a gold dot in its
   corner when a session does. The tooltip reads "MindFlock — 2 sessions need
-  you". "Needs you" is the web UI's bell (`deriveSessionState`'s
+  you". The number is the server's one Needs you count
+  (`GET /api/decisions`), the same as the badge, the page and the phone; an
+  older server without it gives the sessions asking. The menu names the
+  sessions asking and opens the app for the rest ("and 3 more…"). "Needs you" is the web UI's bell (`deriveSessionState`'s
   `inBell` states, in the same words: Question, Offline, Pre-commit failed,
   Checks failing, Confirm verified, a route waiting on you, …). It includes
   sessions on your other devices, as the bell does. A session counts once
@@ -122,15 +125,18 @@ rules, tested in `electron/test/presence.test.js`).
   Below them are the keep-awake choice, **Open MindFlock** and **Quit
   MindFlock**. On Windows a left click on the icon opens the window. Closing
   the window still quits the app, as before.
-- **Keep awake while agents work.** While at least one session on *this*
+- **Keep this computer awake** (the same words as Settings › General).
+  While at least one session on *this*
   machine is `working`, the app holds Electron's `powerSaveBlocker` in
   `prevent-app-suspension` mode. The computer doesn't sleep, but the
   display still can. It lets go 45 s after the last working turn, so the
   gap between two turns doesn't drop it. The choice, in the tray menu:
-  **While plugged in** (the default on Windows and macOS, which report AC vs
-  battery; the hold drops as soon as you unplug), **Always, on battery
-  too**, or **Never**. Linux can't tell the power source, so there the
-  default is **Never** and the choice is **Always** or **Never**. It is
+  **While agents work, plugged in** (the default on Windows and macOS, which
+  report AC vs battery; the hold drops as soon as you unplug), **While agents
+  work, on battery too**, or **Off**. Linux can't tell the power source, so
+  there the default is **Off** and the choice is **While agents work** or
+  **Off**. Its status line says it as Settings does ("Keeping this computer
+  awake…", "Nothing working — sleep is allowed"). It is
   saved in `keep-awake.json` in the app's user-data folder (the dev shell
   has its own). A Settings switch in the page can use
   `window.mfawake.get()` / `.set(mode)` (preload.js).

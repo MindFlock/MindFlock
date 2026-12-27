@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MIC_SRC from "../components/TopBarMic.tsx?raw";
+import MIC_MENU_SRC from "../lib/micMenu.ts?raw";
 import SIDEBAR_SRC from "../components/sidebar/Sidebar.tsx?raw";
 import ROW_CSS from "../components/sidebar/SidebarRow.css?raw";
 import ACTIONS_SRC from "../lib/sessionActions.ts?raw";
@@ -360,8 +361,8 @@ describe("the cheat sheet", () => {
   });
 
   it("is reachable without voice (the mic's options), and the next phrase closes it", () => {
-    expect(MIC_SRC).toContain("Voice commands…");
-    expect(MIC_SRC).toContain("onClick={openCommands}");
+    expect(MIC_MENU_SRC).toContain('label: "Voice commands…", icon: "help", onSelect: o.openCommands');
+    expect(MIC_SRC).toMatch(/micMenuEntries\(\{[^}]*\}[^}]*openCommands,/);
     expect(MIC_SRC).toContain("<VoiceCommands items={cheat}");
     // onFinal and onFlush both close it before the phrase is handled.
     expect(MIC_SRC.match(/closeCheat\(\);/g)?.length).toBeGreaterThanOrEqual(2);

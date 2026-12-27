@@ -324,9 +324,12 @@ def _phone(expr: str):
         # The rail's state, as far as Restart reads it (the real one is pinned below).
         "function sessionState(i) { return i.activity === 'offline' ? {state: 'offline', restartable: !isPeerRow(i)}"
         " : {state: 'idle', restartable: false}; }\n"
+        # The waiting words (the table's "Waits · memory"), as the page has them.
+        + js[js.index("  var WAIT_CHIP = {") : js.index("  function waitChip(")]
         + "".join(
             _whole(js, n)
             for n in (
+                "waitChip",
                 "restartOffer",
                 "restartWords",
                 "restartWhy",
@@ -451,7 +454,7 @@ def test_the_outcome_is_read_from_the_next_polls():
         "Try once more, or look at it on OtherBox.",
     }
     assert out[6] == {"ok": False, "msg": "Couldn't restart api: it is no longer open."}
-    assert out[7]["ok"] is True and out[7]["msg"].startswith("Waiting for memory: api")
+    assert out[7]["ok"] is True and out[7]["msg"].startswith("Waits · memory: api")
     # No outcome line starts with the session's name (the toast capitalises
     # its first letter).
     assert not any(o and o["msg"].startswith(("api", "zz")) for o in out)

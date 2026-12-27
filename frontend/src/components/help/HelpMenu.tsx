@@ -6,7 +6,10 @@
  *                                 (lib/helpAsk; SPEC §12.2 S52, as in 0.24)
  *   Keyboard shortcuts   Ctrl /   the shortcut sheet (palette/ShortcutsSheet)
  *   Docs ↗                        the docs, in the browser
- *   What's new in 1.0             What's new (What moved for someone who
+ *   Show me around (1 min)        the one tour, again (onboarding/
+ *                                 WelcomeTour `showMeAround`; first-time
+ *                                 judge, finding 10: it could not be found)
+ *   What's new in 0.24            What's new (What moved for someone who
  *                                 updated from 0.x: whatsNew/open.ts)
  *   Report a problem…             ./ReportProblem; while agents' drafts wait
  *                                 it says "2 drafts from your agents" and
@@ -38,6 +41,7 @@ import { inShell } from "../../lib/shell";
 import { useNeedsYouPage } from "../../lib/todoHub";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { engineVersion } from "../sidebar/engineVersion";
+import { SHOW_ME_AROUND, showMeAround } from "../onboarding/WelcomeTour";
 import { barViewOf } from "../bars/BottomBar";
 import { pageWords, type PageId } from "../../words";
 import { pageOf } from "./AboutPage";
@@ -70,6 +74,7 @@ export interface HelpActions {
   ask(): void;
   shortcuts(): void;
   docs(): void;
+  tour(): void;
   whatsNew(): void;
   report(): void;
   about(page: PageId): void;
@@ -95,6 +100,9 @@ export function helpEntries(s: HelpState, a: HelpActions): MenuEntry[] {
     ...(s.guest ? [] : [{ id: "ask", label: "Ask how something works…", icon: "help" as const, onSelect: a.ask }]),
     { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", shortcut: s.sheetKey, onSelect: a.shortcuts },
     { id: "docs", label: "Docs", icon: "external", onSelect: a.docs },
+    // The one tour, again: after the welcome card has gone it was nowhere.
+    // A guest link has no + New for it to show.
+    ...(s.guest ? [] : [{ id: "tour", label: SHOW_ME_AROUND, icon: "play" as const, onSelect: a.tour }]),
     { id: "whats-new", label: whatsNewLabel(s.version), icon: "update", onSelect: a.whatsNew },
   ];
   // While agents' drafts wait, Report a problem… opens them (with Send).
@@ -190,6 +198,7 @@ export function HelpMenu() {
     {
       shortcuts: () => useUi.getState().openDialogFor("shortcuts"),
       docs: () => openInBrowser(docsUrl()),
+      tour: () => showMeAround(),
       whatsNew: () => openWhatsNew(),
       ask: () => openAskHelp(),
       report: () => openReportProblem(),

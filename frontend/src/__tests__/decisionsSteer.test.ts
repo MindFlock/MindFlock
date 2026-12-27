@@ -65,6 +65,10 @@ const D = await import("../lib/decisions");
 const { decisionCards, presenceOf, waitingWords, shellTokens, diffFiles, questionChips, freshPrompt, progressWords } = D;
 const { runDecision, revivingLine } = await import("../lib/decisionsRun");
 const { DecisionsView } = await import("../components/decisions/DecisionsView");
+const { DecisionCard: CardView } = await import("../components/decisions/DecisionCard");
+const { cardFace } = await import("../lib/cardFace");
+const { rowWords } = await import("../components/decisions/GroupedList");
+const { refsOf } = await import("../lib/oneList");
 
 (globalThis as Record<string, unknown>).document ??= {
   hidden: false,
@@ -220,6 +224,22 @@ describe("Steer never dead-ends", () => {
       { path: "/api/todo/review/c-web/verdict", json: { verdict: "send_back", note: "the button is still blue" } },
     ]);
     expect(toasts[0]).toBe("Reopening web…, your note goes in when it's ready");
+  });
+
+  it("a closed session's check card is kept on purpose: it says closed, and its Yes still goes in (judge finding 9)", async () => {
+    const closed = [{ title: "web", folder: "/w/web", branch: "feature/web", exists: true, repo: "/src/acme-web" }];
+    const [c] = decisionCards({ instances: [], reviews: [review("web")], closed });
+    // The card's banner says it.
+    const html = renderToStaticMarkup(createElement(CardView, { card: c, face: cardFace(c), instances: [], now: NOW, onPress: () => {}, onOpen: () => {} }));
+    expect(html).toMatch(/web<\/strong> was closed\.|web was closed\./);
+    // Yes: the verdict goes in as it is (nothing ships, nothing to reopen).
+    reply = () => ({});
+    expect(await runDecision(c, c.approve.op!)).toBe(true);
+    expect(calls.some((x) => x.path === "/api/todo/review/c-web/verdict")).toBe(true);
+    // The queue's row says it too, as the card does.
+    const sc = { short: "Ready to review", ref: "session:web" };
+    expect(rowWords(sc, new Set(refsOf(c)))).toBe("Closed · Ready to review");
+    expect(rowWords(sc, new Set())).toBe("Ready to review");
   });
 
   it("a session the server says is gone: the card learns it and turns into a start-fresh card", async () => {

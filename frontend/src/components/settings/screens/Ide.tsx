@@ -10,6 +10,7 @@ import { api } from "../../../api/client";
 import { refreshConfig } from "../../../state/queries";
 import { toast } from "../../../lib/toast";
 import { flashSaved } from "../savedCue";
+import { Picker } from "../../ui/Picker";
 import { SettingField, useSettings } from "../useSettings";
 import type { ScreenProps } from "../SettingsDialog";
 
@@ -86,26 +87,25 @@ export function Ide(_: ScreenProps) {
           </button>
         </p>
       )}
-      <label className="set-row">
+      <div className="set-row">
         <span className="set-label">Editor</span>
-        <select
+        <Picker
           id="ide-select"
-          title="Editor used to open workspaces — detected from PATH; pick Custom command… for anything else."
+          label="Editor"
           value={value}
-          onChange={(e) => pick(e.target.value)}
-        >
-          {(ides || []).map((ide) => (
-            <option key={ide.command} value={ide.command} disabled={!ide.installed}>
-              {ide.name + (ide.installed ? "" : " (not installed)")}
-            </option>
-          ))}
-          <option value={CUSTOM_IDE}>Custom command…</option>
-        </select>
+          onChange={pick}
+          items={[
+            ...(ides || []).filter((ide) => ide.installed).map((ide) => ({ id: ide.command, label: ide.name })),
+            { id: CUSTOM_IDE, label: "Custom command…", icon: "edit" as const },
+          ]}
+          unusable={{ label: "Not installed", items: (ides || []).filter((ide) => !ide.installed).map((ide) => ({ id: ide.command, label: ide.name })) }}
+          searchPlaceholder="Find an editor…"
+        />
         <span className="set-hint">
-          Detected editors are selectable; missing ones are grayed out. Window focus and
+          Editors found on this computer can be picked; the others are listed under Not installed. Window focus and
           auto-adopt work best with VS Code-family editors.
         </span>
-      </label>
+      </div>
       <label className={"set-row" + (customVisible ? "" : " hidden")} id="ide-custom-row">
         <span className="set-label">Custom IDE command</span>
         <SettingField group="platform" field="ide_command" placeholder="cursor" />

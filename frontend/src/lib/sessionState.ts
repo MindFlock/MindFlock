@@ -35,7 +35,7 @@
  *   (draft)                                    agent's box and not sent, left 5 s
  *                                              (`draft`, backend core/draft.py),
  *                                              and you are in another session
- *   limit      waiting    nobody     no        Waiting on limit[, resumes HH:MM]
+ *   limit      waiting    nobody     no        Waits · account limit[, resumes HH:MM]
  *   offline    broken     you        yes       Offline (the chip's Restart action;
  *                                              in the bell, but NOT counted by
  *                                              "need you": lib/needsYou)
@@ -67,7 +67,7 @@
  *
  * Three rows outside the table — a paused session, one whose folder is gone,
  * and one whose agent is asleep — keep their own words ("Paused", "Missing",
- * "Sleeping"): none is a state of a running AGENT, and none waits on anyone in
+ * the table's "Asleep"): none is a state of a running AGENT, and none waits on anyone in
  * the bell. A sleeping agent (backend core/sleep.py) was stopped on purpose,
  * idle, to give its memory back; its activity reads "offline", but it is not
  * broken — it is neither Offline nor counted by "Restart all", and opening it
@@ -290,7 +290,8 @@ export const STATE_LABEL: Record<Exclude<SessionStateKey, "needs_you">, string> 
   // here by scripts/check_words.py --write: change the table, not this line.
   working: "Working" /*w:state.working*/,
   idle: "Idle" /*w:state.idle*/,
-  limit: "Waiting on limit",
+  // "Waits · account limit": the table's word, then why (words.json waits).
+  limit: "Waits · account limit" /*w:wait.limit*/,
   offline: "Agent closed" /*w:state.offline*/,
 };
 
@@ -431,6 +432,13 @@ function askedInWords(inst: Partial<Instance>): boolean {
   return !!a && typeof a === "object" && a.kind === "question";
 }
 
+/** The dialog it asks on is a plan waiting for a go (the server's
+ * core/plan_card.py put the plan on the row's `asking.dialog`). */
+function planAsked(inst: Partial<Instance>): boolean {
+  const d = inst.asking?.dialog;
+  return !!d && typeof d === "object" && !!(d as { plan?: unknown }).plan;
+}
+
 function needsYou(reason: SessionReason, hint?: string): SessionState {
   return { state: "needs_you", reason, label: REASON_LABEL[reason], tone: "attention", inBell: true, restartable: false, hint };
 }
@@ -493,11 +501,11 @@ export function isPausedRouteChip(ss: { label?: string } | null | undefined): bo
 }
 
 /** The rail's word for a held worker whose agent starts on its turn. */
-export const HELD_WORKER_LABEL = "Waiting";
+export const HELD_WORKER_LABEL = "Waits · its turn" /*w:wait.turn*/;
 
 /** The rail's word for a session whose start waits for memory (one of the
  * launch gate's whys — lib/waitWhy has the words for the others). */
-export const WAITING_FOR_MEMORY_LABEL = "Waiting for memory";
+export const WAITING_FOR_MEMORY_LABEL = "Waits · memory" /*w:wait.memory*/;
 
 function waitingState(w: NonNullable<Instance["waiting_for_memory"]>, now: number): SessionState {
   const label = waitChip(waitWhyOf(w), Number(w.position) || 1);
@@ -589,7 +597,7 @@ function cantConfirmState(why: string): SessionState {
 }
 
 /** The rail's word for a sleeping session. */
-export const SLEEPING_LABEL = "Sleeping";
+export const SLEEPING_LABEL = "Asleep" /*w:state.asleep*/;
 
 function sleepingState(info: NonNullable<Instance["sleeping"]>, now: number): SessionState {
   const since = Number(info.since) || 0;
@@ -823,7 +831,9 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
     return {
       ...needsYou(
         "question",
-        word === "permission"
+        word === "permission" && planAsked(inst)
+          ? "The agent wants to start on its plan — answer it in its pane or from To-do"
+          : word === "permission"
           ? "The agent asks permission — answer it in its pane or from To-do"
           : "The agent asked you a question — answer it in its pane or from To-do"
       ),
@@ -902,7 +912,7 @@ export function deriveSessionState(inst: Partial<Instance>, extras?: SessionStat
       inBell: false,
       restartable: false,
       hint:
-        "Waiting its turn" +
+        "Waits for its turn" +
         (inst.order.detail ? " — " + inst.order.detail : "") +
         ". Its agent starts when the workers before it finish; Start starts it early.",
     };

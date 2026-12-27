@@ -48,6 +48,7 @@ import { overMaxWords, useManyLines, useRoom } from "../work/ManyLines";
 import { BoxTools, SaveSetupRow, SavedSetupsChip, keepEntries, setupNameProblem } from "../work/SavedSetups";
 import { NewTicketPane } from "./NewTicketPane";
 import { Dialog, ModalFocus, trapTab } from "../ui/Dialog";
+import { Picker } from "../ui/Picker";
 import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
@@ -187,6 +188,11 @@ import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
 import { folderErrorText } from "./newSession/folderErrors";
 import { useExperiment } from "../../lib/experiments";
+
+/** The full form's fold. The form is what New's "More options" opens, so
+ * the fold inside it is named for what it holds, never a second "More
+ * options" (first-time judge, finding 9); the Route row sits above it. */
+export const FOLD_WORDS = "Name, model, templates and more";
 
 // The pure half (reducers, gates, the fast path's Enter rule) lives in
 // newSession.ts; re-exported so every name this module ever exported still is.
@@ -521,13 +527,18 @@ export function NewSessionDialog() {
   }, [open]);
   // The pick and its one sentence, re-asked as the task, the folder or the
   // agent change (debounced: the server decides again at Create anyway).
+  //
+  // These effects run on every letter typed, so each sets only what changes:
+  // setting the same value again still schedules a render, React counts them
+  // as nested updates, and after 50 in one breath (dictation, a text expander)
+  // it refuses the next one, which was a typed letter.
   useEffect(() => {
     if (!open || !auto) {
-      setDecision(null);
+      if (decision) setDecision(null);
       return;
     }
     let live = true;
-    setDeciding(true);
+    if (!deciding) setDeciding(true);
     const t = setTimeout(() => {
       placementApi
         .decide({
@@ -1304,7 +1315,7 @@ export function NewSessionDialog() {
     if (!open || runMode || batch) return;
     const text = page === 1 ? describe : prompt;
     if (!shouldGuess(text)) {
-      setGuessing(false);
+      if (guessing) setGuessing(false);
       return;
     }
     let live = true;
@@ -1337,12 +1348,12 @@ export function NewSessionDialog() {
   // box's words (POST /api/work/destinations, place "new"), on page 1 only.
   useEffect(() => {
     if (!open || page !== 1 || batch || device) {
-      setBoxMatch(null);
+      if (boxMatch) setBoxMatch(null);
       return;
     }
     const text = describe.trim();
     if (text.length < 8 && !text.startsWith("@")) {
-      setBoxMatch(null);
+      if (boxMatch) setBoxMatch(null);
       return;
     }
     let live = true;
@@ -1484,7 +1495,6 @@ export function NewSessionDialog() {
   /** More options' summary line: what in it is NOT the default. */
   const moreBits: string[] = [];
   if (title.trim()) moreBits.push("named " + title.trim());
-  if (route !== "none") moreBits.push("route " + routeNameOf(route, plans.data));
   if (splitOn) moreBits.push("split into workers");
   if (provisionOn) moreBits.push("provisioned");
   if (baseBranch) moreBits.push("from " + baseBranch);
@@ -1492,7 +1502,8 @@ export function NewSessionDialog() {
   if (launchArgs.trim()) moreBits.push("flags");
   // The model lives in More options too (workspace sweep): a pick says so here.
   if (profileModel) moreBits.unshift("model " + profileModel);
-  const moreSummary = moreBits.length ? moreBits.join(" · ") : "model, name, route, templates";
+  // Nothing changed: the fold's own words say what is in it.
+  const moreSummary = moreBits.join(" · ");
   // A General session has no repo: every git choice of the form rests.
   const gitOn = config?.caps?.git !== false && !general;
   /** Open PR / Merge can be done for you (GitHub connected) — another
@@ -2477,26 +2488,27 @@ export function NewSessionDialog() {
             <div id="new-device-row" className="rt-row rt-row-top">
               <span className="rt-label">Runs on</span>
               <div className="rt-ctl">
-                <select
+                <Picker
                   id="new-device"
+                  label="Runs on"
                   value={auto ? AUTO : device}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  onChange={(v) => {
                     setAutoPicked(v === AUTO);
                     if (v !== AUTO) setDevicePick(v);
                   }}
                   title="The computer the session lives on — its folders, its agents, its accounts"
-                >
-                  {autoActive && <option value={AUTO}>Auto</option>}
-                  <option value="">
-                    {devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer"}
-                  </option>
-                  {startable.map((d) => (
-                    <option key={d.device} value={d.device}>
-                      {deviceLabel(d, startable, devicesResp?.self?.host || "")}
-                    </option>
-                  ))}
-                </select>
+                  items={[
+                    ...(autoActive ? [{ id: AUTO, label: "Auto" }] : []),
+                    {
+                      id: "",
+                      label: devicesResp?.self?.host ? devicesResp.self.host + " (this computer)" : "This computer",
+                    },
+                    ...startable.map((d) => ({
+                      id: d.device,
+                      label: deviceLabel(d, startable, devicesResp?.self?.host || ""),
+                    })),
+                  ]}
+                />
                 {auto && (
                   <span
                     id="new-auto-line"
@@ -2653,6 +2665,62 @@ export function NewSessionDialog() {
 
               {/* Everything a first session doesn't need: shut by default,
                   with a summary of anything in it that is not the default. */}
+              {gitOn && (
+                // The route of a single session (SPEC §7.3), on the form
+                // itself and never under the fold (SPEC §7.3 "never under
+                // More options"; first-time judge, finding 9): Just the
+                // agent or one of the four lane routes. Open a PR / Merge
+                // need GitHub: greyed, with the sentence as the reason,
+                // until it is connected.
+                <div id="new-ft-row" className="rt-row rt-row-top" data-caps="git">
+                  <span className="rt-label">Route</span>
+                  <div className="rt-ctl">
+                    {splitOn ? (
+                      // A split run carries a lane: the four lane routes.
+                      <LaneRoutePicker
+                        id="new-lane-form"
+                        label="Route"
+                        value={draft.lane}
+                        onChange={(l) => setRoute(routeOfLane(l))}
+                        disabledReason={Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))}
+                      />
+                    ) : (
+                      // One session: every saved route (the one start path takes `plan`).
+                      <div id="new-lane-form" className="lane-route-picker">
+                        <RoutePickerView
+                          label="Route"
+                          value={route}
+                          onChange={(id) => setRoute(id)}
+                          plans={plans.data}
+                          kinds={kinds.data}
+                          why={(id) => routeWhy(id) || (laneOfRoute(id) ? laneWhy(laneOfRoute(id)) : "")}
+                        />
+                      </div>
+                    )}
+                    {!prOk && (
+                      <p className="nf-opt-help muted" id="new-ft-github" title={prWhy}>
+                        Open a PR and Merge when green need GitHub — connect it in{" "}
+                        <button
+                          type="button"
+                          className="linklike"
+                          id="new-ft-github-connect"
+                          title="Open Settings → Connections (what you typed here stays)"
+                          onClick={() => {
+                            // The draft survives the close (openingMode keeps
+                            // anything typed), as Agent → Manage relies on.
+                            closeDialog();
+                            openSettings("connections");
+                          }}
+                        >
+                          Settings → Connections
+                        </button>
+                        .
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <details
                 id="new-advanced"
                 className="nf-advanced"
@@ -2667,10 +2735,12 @@ export function NewSessionDialog() {
                 }}
               >
                 <summary>
-                  More options
-                  <span className="nf-fold-sum" id="new-advanced-sum">
-                    — {moreSummary}
-                  </span>
+                  {FOLD_WORDS}
+                  {moreSummary ? (
+                    <span className="nf-fold-sum" id="new-advanced-sum">
+                      — {moreSummary}
+                    </span>
+                  ) : null}
                 </summary>
                 <div className="nf-advanced-body">
                   <TemplatesStrip
@@ -2715,60 +2785,6 @@ export function NewSessionDialog() {
                       onChange={(e) => setTitle(e.target.value)}
                     />
                   </label>
-
-                  {gitOn && (
-                    // The route of a single session (SPEC §7.3): Just the
-                    // agent or one of the four lane routes. Open a PR / Merge
-                    // need GitHub: greyed, with the sentence as the reason,
-                    // until it is connected.
-                    <div id="new-ft-row" className="rt-row rt-row-top" data-caps="git">
-                      <span className="rt-label">Route</span>
-                      <div className="rt-ctl">
-                        {splitOn ? (
-                          // A split run carries a lane: the four lane routes.
-                          <LaneRoutePicker
-                            id="new-lane-form"
-                            label="Route"
-                            value={draft.lane}
-                            onChange={(l) => setRoute(routeOfLane(l))}
-                            disabledReason={Object.fromEntries(LANE_ORDER.map((l) => [l, laneWhy(l)]).filter(([, w]) => w))}
-                          />
-                        ) : (
-                          // One session: every saved route (the one start path takes `plan`).
-                          <div id="new-lane-form" className="lane-route-picker">
-                            <RoutePickerView
-                              label="Route"
-                              value={route}
-                              onChange={(id) => setRoute(id)}
-                              plans={plans.data}
-                              kinds={kinds.data}
-                              why={(id) => routeWhy(id) || (laneOfRoute(id) ? laneWhy(laneOfRoute(id)) : "")}
-                            />
-                          </div>
-                        )}
-                        {!prOk && (
-                          <p className="nf-opt-help muted" id="new-ft-github" title={prWhy}>
-                            Open a PR and Merge when green need GitHub — connect it in{" "}
-                            <button
-                              type="button"
-                              className="linklike"
-                              id="new-ft-github-connect"
-                              title="Open Settings → Connections (what you typed here stays)"
-                              onClick={() => {
-                                // The draft survives the close (openingMode keeps
-                                // anything typed), as Agent → Manage relies on.
-                                closeDialog();
-                                openSettings("connections");
-                              }}
-                            >
-                              Settings → Connections
-                            </button>
-                            .
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  )}
 
                   <SaveTemplateRow
                     saveTpl={{

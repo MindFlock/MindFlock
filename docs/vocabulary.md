@@ -57,6 +57,35 @@ The CLI never prints "running" for a session's state (a server is running; a
 session is working). Sums use the same words: "3 working · 1 waits · 12 need
 you".
 
+### Why a session waits, and a computer that runs short
+
+A session that waits says the state's word first, then why, short enough for
+a Canvas lane head and a sidebar chip: **Waits · account limit**, never
+"Waiting on limit"; **Asleep**, never "Sleeping" (`scripts/check_words.py`
+fails on a label that starts with a state's word written by hand, the
+`handwritten` forms of the table). A computer that runs short has one name in
+the sidebar, the bottom bar and the corner card (OD-63).
+
+<!-- words:waits (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
+| id | Word (UI, phone, Canvas) | Means |
+|---|---|---|
+| `limit` | Waits · account limit | its account hit its usage limit; it goes on when the window resets |
+| `memory` | Waits · memory | its start waits until this computer has memory for one more agent |
+| `slot` | Waits · free slot | the agent limit is reached; it starts when a running agent finishes or sleeps |
+| `warming` | Waits · agents starting | other agents are still starting; it starts once they settle |
+| `spacing` | Waits · a few seconds | automatic starts are spaced out; it starts in a few seconds |
+| `queue` | Waits · in line | it starts after the ones ahead of it |
+| `turn` | Waits · its turn | a worker that starts when the workers before it finish |
+| `drive` | Waits · the drive | a drive agents read at start isn't answering; it starts once it does |
+<!-- /words:waits -->
+
+<!-- words:pressure (generated from frontend/src/words/words.json by scripts/check_words.py --write: edit the JSON, not this table) -->
+| id | Word | In a sentence | Means |
+|---|---|---|---|
+| `memory` | Memory tight | memory tight | this computer runs short of memory: new starts wait, idle sessions sleep, some move |
+| `cpu` | CPU busy | CPU busy | this computer runs short of CPU: new starts wait, some sessions move |
+<!-- /words:pressure -->
+
 ### State words on screen: tooltips and cards, never rows
 
 The word for each state is fixed. It shows in the status icon's tooltip, in

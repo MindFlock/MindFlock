@@ -144,7 +144,7 @@ describe("Starts: the three triggers' fields", () => {
   it("the hook row alone", () => {
     const html = render(createElement(HookUrlRow, { plan: plan({ kind: "hook", schedule: null, paused: false, token: TOKEN }) }));
     expect(html).toContain('class="fl-hook-url"');
-    expect(html).toContain('class="test-btn fl-hook-copy"');
+    expect(html).toContain('class="btn btn-secondary fl-hook-copy"');
   });
 
   it("the handlers: repo, quiet and paused patch the trigger; Copy writes the clipboard and says so", () => {

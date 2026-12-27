@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as ChainPanels, $a as MODE_CHOICES, $c as subscribeHost, $d as useModalFocus, $f as useSettingsDoc, $i as talkHotkey, $l as PLACE_GAP, $n as savedStopOrder, $o as rolloutLine, $p as errMsg, $r as searchIndex, $s as joinPeerCode, $t as useWaiting, $u as flightChip, A as planScope, Aa as setAskFirst, Ac as setChordKey, Ad as ungroupStops, Af as InfoTip, Ai as collectedText, Al as GROUNDED_HIDDEN_LINE, An as addedToRouteText, Ao as candidateBlocker, Ap as findPlan, Ar as closeLoginTerminal, As as useAskPopup, At as isStopNode, Au as loadSkyLayout, B as SkyLine, Ba as OVERVIEW_EMPTY_ACTION, Bc as doorName, Bd as gpuLine, Bf as reprobeDoctor, Bi as needsConfirm, Bl as LANDING_MAX, Bn as groundedIdOf, Bo as liveInvite, Bp as create, Br as GATE_ON_NOTE, Bs as baseName, Bt as select, Bu as rightColumn, C as isTestPath, Ca as quoted, Cc as keymapVersion, Cd as stepRetry, Cf as Segment, Ci as CLEANUP_MODES, Cl as askRetries, Cn as savedChainLabel, Co as MAKE_REACHABLE_TEXT, Cp as withMemoryConfirm, Cr as runTest, Cs as farSafetyLine, Ct as MARQUEE_MIN, Cu as grownOver, D as nextStepText, Da as MIC_CONSTRAINTS, Dc as resetKeyOverride, Dd as tackOnParallel, Df as Chip, Di as atRiskLine, Dl as CAM_EASE_MS, Dn as ChipRow, Do as admitLine, Dp as displayName, Dr as useSetup, Ds as ONE_LIST_KEY, Dt as clickSelect, Du as lerpCamera, E as nextStep, Ea as wordsFrom, Ec as resetChordOverride, Ed as tackOnNew, Ef as RowExtrasContext, Ei as agoText, El as BLOCK_W, En as kindName, Eo as addPairedNote, Ep as showSettingsPlace, Er as SETUP_KEY, Es as setCardWordSet, Et as addSelection, Eu as intakeSize, F as zoneAddTell, Fa as FIRST_RUN_QUESTIONS, Fc as reducedMotion$1, Fd as weekOf, Ff as refreshExtensions, Fi as humanBytes, Fl as INTAKE_MIN_W, Fn as editedPlanOf, Fo as joinSettingsNote, Fp as experimentOn, Fr as signInLink, Fs as serverNow, Ft as pruneSelection, Fu as paletteFrame$1, G as orderedPlans, Ga as VIEWS_LINE, Gc as DEFAULT_WORKERS_MODEL, Gd as powerLine, Gf as useExtensions, Gi as sessionLabel, Gl as NOTE_H, Gn as isFreeRun, Go as phoneLinkLine, Gp as toast, Gr as JUST_THE_AGENT$1, Gs as disableConfirmText, Gt as undoAt, Gu as skyLineTitles, H as legibleFit, Ha as OVERVIEW_EMPTY_LEAD, Hc as openDoor, Hd as moveWithAsk, Hf as useConfig, Hi as nextPassText, Hl as LANDING_W, Hn as groundedShown, Ho as memberStatus, Hp as api, Hr as CoachTour, Hs as connectedText, Ht as selectionEmpty, Hu as screenBoxCovers, I as zoneDoc, Ia as FIRST_RUN_STEPS, Ic as registerSkyHost, Id as useNow, If as refreshInstances, Ii as isUnchecked, Il as INTAKE_OPEN_W, In as editorLabel, Io as joinableCandidates, Ip as useExperiment, Ir as signInSteps, Is as PEER_JOIN_EVENT, It as rectFrom, Iu as patchSkyLine, J as optimistic, Ja as clampStep, Jc as Appearance, Jd as Popover, Jf as useFlights, Ji as summaryLine, Jl as NOTE_W, Jn as lastRunWords, Jo as readmittedLines, Jp as canFixStep, Jr as StateChip, Js as inviteExpiryText, Jt as LEGACY_SCREEN_TABS, Ju as toPlane, K as shelfPlanFor, Ka as VISION_BREATH, Kc as DEFAULT_WORKERS_TEMPLATE, Kd as AgentLogo, Kf as useFlightKinds, Ki as sizeText, Kl as NOTE_MAX, Kn as isGroundedKey, Ko as pinChoices, Kp as PICKED_STARTS_ON, Kr as JUST_THE_AGENT_LABEL, Ks as exportDoneText, Kt as openRoutes, Ku as spotNear, L as MessageThread, La as FIRST_RUN_WELCOME, Lc as addsText, Ld as otherComputers$1, Lf as refreshProviders, Li as kindLabel, Ll as INTAKE_W, Ln as editorTitle, Lo as joinedToast, Lp as useExperiments, Lr as termStateText, Ls as takePendingPeerJoin, Lt as removableBox, Lu as pickThisSession, M as scopeRequests, Ma as SkyGuideButton, Mc as setRebindCapturing, Md as fiveHourOf, Mf as queryClient, Mi as failSentence$1, Ml as INTAKE_MAX_H, Mn as chainRunFor, Mo as fmtCountdown, Mp as useBehaviorsFocus, Mr as loginClosePath, Ms as viewTearProps, Mt as mergeTargetAt, Mu as menuSpot, N as sessionsOnWorktree, Na as SHOW_WELCOME_AGAIN, Nc as subscribeKeymap, Nd as poolsOf, Nf as refreshAuthProfiles, Ni as groupFreesText, Nl as INTAKE_MAX_W, Nn as defaultChanged, No as formatCode, Np as deriveSessionState, Nr as loginTerminalPath, Ns as onSessionRenamed, Nt as nodeById, Nu as nearLines, O as peeksOf, Oa as startWavRecording, Oc as restoreKeyOverrides, Od as tackOnPlan, Of as Card, Oi as canRemove, Ol as FLYWAY_MIME, On as TextField, Oo as admitToast, Op as effectiveViewMode, Or as SignInWindow, Os as saveAskPopup, Ot as deleteFor, Ou as lineLayout, P as snapStale, Pa as showWelcome, Pc as openRoutesView, Pd as resetWord, Pf as refreshConfig, Pi as groupItems, Pl as INTAKE_MIN_H, Pn as defaultStepFor, Po as joinLine, Pp as viewPopoutSupported, Pr as sameAccountText, Ps as markCodemapSeen, Pt as planeToScreen, Pu as objectFrame, Q as withoutSteps, Qa as pinFairShare, Qc as hostVersion, Qd as trapTab, Qf as usePeerLinks, Qi as micDiagnostics, Ql as PALETTE_W$1, Qn as runChip, Qo as requestNote, Qp as stateWord, Qr as openTarget, Qs as isoSeconds, Qt as openDefaultEditor, Qu as BehaviorsCard, R as SkySelectionBar, Ra as FIRST_RUN_WELCOME_LINE, Rc as doorIcon, Rd as capsHeadline, Rf as refreshTraffic, Ri as ledgerRowFacts, Rl as LANDING_H, Rn as groundedDiagram, Ro as keyConflicts, Rp as inShell, Rr as useAccountLoginWatch, Rs as CONTRACT_TEMPLATE, Rt as saveSkyTool, Ru as pinnedPositions, S as isGreenDeny, Sa as phraseError, Sc as keyOverridesSnapshot, Sd as stepFix, Sf as Switch, Si as waiveZone, Sl as askOffers, Sn as onShelf, So as vLabel, Sp as isMemoryCancel, Sr as notifyConnectionsChanged, Ss as farInviteLine, St as undoAction, Su as groundedLanding, T as liveAllowState, Ta as wakeName, Tc as resetAllOverrides, Td as tackOn, Tf as Row, Ti as STATE_LABEL, Tl as BLOCK_H, Tn as StopPalette, To as SYNC_RESUME, Tp as openSettings, Tr as isRequiredCheck, Ts as WORD_SET_LABELS, Tt as SKY_TOOLS, Tu as intakeFrame, U as NEW_ROUTE_STARTS_ON, Ua as SKY_LINE, Uc as opensInReports, Ud as peerHeadline, Uf as useDevices, Ui as removedText, Ul as LINES_LEFT, Un as handoffLinks, Uo as memberUpdateChips, Up as apiRaw, Ur as TOUR_REVEAL, Us as contractLineDiff, Ut as stopSelection, Uu as skyDrawerOpen, V as atGlance, Va as OVERVIEW_EMPTY_DETAIL, Vc as inDoorOrder, Vd as logLine$1, Vf as useAuthProfiles, Vi as needsPersonText, Vl as LANDING_MIN, Vn as groundedKey, Vo as matchText, Vp as ApiError, Vr as turnGateOn, Vs as carrierText, Vt as selectLines, Vu as sameCamera, W as inspectorDef, Wa as STOP_TEST, Wc as ASK_WORKERS_KEYS, Wd as placementApi, Wf as useDoctor, Wi as scanNote, Wl as NEW_SESSION_MIME, Wn as isDefaultEditor, Wo as pasteJoinBody, Wp as instApi, Wr as findTarget, Ws as defaultMirrorBranch, Wt as toggleLine, Wu as skyIsNarrow, X as stopToOpen, Xa as needsIdentity, Xc as useNeedsYou, Xd as ModalPortal, Xf as useGithubStatus, Xi as usedAgo, Xl as PALETTE_MAX, Xn as planToSave, Xo as removeConfirmText, Xp as newStep, Xr as landOnHit, Xs as inviteOpensText, Xt as RepoEditor, Xu as zoomAt, Y as optimisticDelete, Ya as hasSyncedAgentStep, Yc as needsYouTitles, Yd as Dialog, Yf as useGithubConnected, Yi as uncheckedConfirm, Yl as PALETTE_H$1, Yn as perchWhy, Yo as removalLines, Yp as isShown, Yr as DRILL_EVENT, Ys as inviteMessage, Yt as AddRepoFlow, Yu as withLiveFlights, Z as withSteps, Za as readinessLine$1, Zc as extActivationError, Zd as enterRunsVerb, Zf as useInstances, Zi as whyLine, Zl as PALETTE_MIN, Zn as readRouteEdits, Zo as removedToast, Zp as toneClass, Zr as openSettingRow, Zs as isCutOffInvite, Zt as IntakeLane, Zu as OverflowMenu, _ as exemptSet, _a as normalizePronounce, _c as comboLabel, _d as setHalt, _f as useSettingsModel, _i as goPlan, _l as findNode, _n as FinishSetupCount, _o as runFailText, _p as planForSession, _r as GuestLinks, _s as anywhereLine, _t as sessionDragData, _u as fillWidth, a as birdSprite, aa as lastSettingsScreen, ac as newOpId, ad as attachGrounded, af as setExperiment, ai as withBrowserValues, al as HINGE, am as useQueryClient, an as IDEAS_PATH, ao as shareableSessions, ap as moveRefusal, ar as PITCH_X, as as thisDeviceLine, at as useChainRegistry, au as SKY_MODES, b as guardPill, ba as applyVoiceView, bc as getKeyOverride, bd as startGrounded, bf as Picker, bi as searchCode, bl as loopStepTo, bn as takeAccountsIntent, bo as updateModeOf, bp as useOutbox, br as InstallMissing, bs as farConfirmBody, bt as popUndo, bu as fitRoute, c as KIND_GLYPH, ca as REPLIES_CHOICES, cc as rememberSas, cd as dropGroup, cf as SettingNumberRow, ci as setSearchEnabled, cl as StopIcon, cm as require_react, cn as useClickOrDouble, co as DEVICES_FOCUS_EVENT, cp as windowName, cr as COME_BACK_KEY, cs as ANYWHERE_HINT, ct as useTourHooks, cu as assignSpots, d as blastFrom, da as localVoice, dc as shareClosed, dd as moveStop, df as savedAt, di as addZone, dl as watchMotion, dn as PathField, do as openWhatsNew, dp as refreshHub, dr as CodingCli, ds as FAR_ADD_LABEL, dt as stopTileBoxes, du as centerOn, ea as useVoiceWords, ec as joinedText, ed as headChip, ef as Tooltip, ei as SCHEMA_KEY, el as openAddComputer, em as relTime, en as AutomationSwitch, eo as canShare, ep as useTestPlans, er as savedWords$1, es as rolloutRowText, et as SkyWires, eu as QUICK_ADD_SIZE, f as blastRows, fa as onVoicePrefs, fc as shareErrorText, fd as patchStop, ff as storedOn, fi as allowPath, fl as startSavedRoute, fn as titleFromPrompt, fo as clearUpdateRestart, fp as useHub, fr as MANAGE_KEY, fs as FAR_CONFIRM_TITLE, ft as TileIcon, fu as clampZoom, g as effectiveTests, ga as PRONOUNCE_MAX_CHARS, gc as chordShadowedBy, gd as saveStop, gf as useSettings, gi as fetchSnapshot, gl as drawnCanvas, gn as CodeTreeRow, go as restartLanded, gp as orphanPlans, gr as loadAgentRows, gs as FAR_TURN_ON_TITLE, gt as StopShelf, gu as estimateLine, h as currentBreaches, ha as PRONOUNCE_MAX, hc as chordKeyFor, hd as savePlan, hf as SettingsCtx, hi as fetchLive, hl as collapseGroups, hn as setCapped, ho as installPath, hp as nextNeedingYou, hr as agentRowFor, hs as FAR_TURN_ON_BODY, ht as SaveRouteAsk, hu as easeOut, i as Flock, ia as wakeSwitchLabel, ic as mirrorStatusText, id as DEFAULT_SESSION, if as btnClass, ii as scopeChip, il as Bird, im as QueryClientProvider, in as IDEAS_KEY, io as sharePeerSession, ip as moveErrorText, ir as NODE_H, is as syncLabel, it as useChainEntry, iu as SKY_MARGIN, j as reverseIndex, ja as SkyGuide, jc as setKeyCombos, jd as USAGE_HOT, jf as fetchSettingsDoc, ji as confirmText, jl as INTAKE_KEY, jn as buildingRoute, jo as candidateNote, jp as openBehaviors, jr as identityLine, js as useProseQuestions, jt as loadSkyTool, ju as lodFor, k as planProgress, ka as loadSent, kc as sameCombo, kd as tackOnSteps, kf as Icon, ki as cleanupModeOf, kl as FULL_DETAIL_LODS, kn as ROUTE_EDITS_KEY, ko as automationLine, kp as useUi, kr as agentDisplayName, ks as saveProseQuestions, kt as gestureFor, ku as linePerched, l as anchoredZonePath, la as dictHint, lc as roleText, ld as dropStop, lf as SettingSwitchRow, li as browserOrder, ll as prefersReducedMotion$1, ln as useCardWordSet, lo as joinPeerInvite, lp as useWsTerm, lr as useComeBack, ls as ANYWHERE_LABEL, lt as groupByDevice, lu as boundsOf, m as classifyPath, ma as voiceAudioCtx, mc as CHORDS, md as renameFlight, mf as SettingField, mi as fetchFileView, ml as birdPerch, mn as tokenize, mo as UPDATE_MODES, mp as behaviorSummary, mr as AgentCard$1, ms as FAR_REACHABLE_LABEL, mt as useChainMenu, mu as closeSkyWindows, n as SkyDrawer, na as wakeStatus, nc as jointPhase, nd as askBehaviorsForBranch, nf as useMenuTrigger, ni as changedSettings, nl as liveBoxParts, nm as useQuery, nn as WorkGroup, no as isPeerRow, np as useUsage, nr as triggerHeadFor, ns as routeCode, nt as HEAD, nu as SKY_DRAWER_KEY, o as tinted, oa as rememberSettingsScreen, oc as openProposals, od as controlFlight, of as ChoiceControl, oi as searchStatus, ol as SPRITE_H, om as require_jsx_runtime, on as StopCatalogBody, oo as theirsLine, op as popOutView, or as chainGraph, os as unpinReplaces, ot as useNodeMoves, ou as ZOOM_MAX, p as changedUnder, pa as saveVoicePrefs, pc as syncedText, pd as patchStopGroup, pf as SECRET_MASK, pi as askPlan, pl as atHaltPoint, pn as joinTokens, po as expectUpdateRestart, pp as useHubUi, pr as StepAgent, ps as FAR_REACHABLE_HINT, pt as pillAimer, pu as clearRightColumn, q as StopDialog, qa as VISION_PARTS, qc as FLOCK_KEYS, qd as revealInSettings, qf as useFlightPlans, qi as splitDismissed, ql as NOTE_MIN, qn as isRemoveKey, qo as plausibleCode, qp as STOP_MIME, qr as RoutePicker, qs as exportErrorText, qt as Modal, qu as tidySkyLayout, r as FolderBrowser, ra as wakeSwitchHint, rc as listenText, rd as fetchVerifyRepos, rf as Button, ri as fetchSettingsSchema, rl as useCancelAsk, rm as QueryClientContext, rn as useAutosave, ro as mineLine, rp as instances, rr as BIRD_LANE, rs as syncDeviceLine, rt as runWireIntent, ru as SKY_GAP, s as JoinFlock, sa as DEFAULT_VOICE_CFG, sc as reconnectKind, sd as deleteFlight, sf as SettingChoiceRow, si as searchStatusText, sl as SPRITE_W, sm as require_react_dom, sn as TakeoffDialog, so as withdrawPeerSession, sp as selectSession, sr as JointCheck, ss as updateAllLine, st as useSkyWiring, su as ZOOM_MIN, t as DrawerBandTab, ta as onWakeStatus, tc as jointPath, td as Confirm, tf as Menu, ti as SEARCH_LIMIT, tl as useAddComputerOpen, tm as agentName, tn as HeadAction, to as fetchPeerSessions, tp as useTraffic, tr as sourcePlanId, ts as rotatedToast, tt as handoffWires, tu as ROUTE_FIT_MIN, u as autoMode, ua as loadVoicePrefs, uc as sasChanged, ud as getIntakeDefault, uf as SettingTextRow, ui as buildSheet, ul as motionReduced, un as NewSessionBlock, uo as takePendingDevicesFocus, up as humanSize, ur as AgentFlagsField, us as FAR_ADD_HINT, ut as SkyChain, uu as catalogFrame, v as feedState, va as BUILTIN_VOICE_WORDS, vc as comboProblem, vd as setIntakeDefault, vf as flashSaved, vi as previewZone, vl as firstStepOf, vn as FinishSetupRow, vo as updateAvailable, vp as planName, vr as errText$1, vs as anywherePollMs, vt as useShelfPick, vu as firstFit, w as keepOutWarn, wa as wakeError, wc as overlayOpen, wd as stepSkip, wf as Field, wi as KIND_ONE, wl as flightAsk, wn as toggleShelf, wo as ROTATE_TOKENS_LABEL, wp as DEFAULT_SETTINGS_SCREEN, wr as checkLabel, ws as WORD_SETS, wt as NO_SELECTION, wu as inSky, x as isGreen, xa as normPhrase, xc as hasOverrides, xd as stepDone, xf as Kbd, xi as setExempt, xl as sessionDiagram, xn as catalogMatch, xo as updateStateLine, xp as copyText, xr as Connections, xs as farConfirmLabel, xt as pushUndo, xu as fitSelection, y as findPattern, ya as PHRASE_KINDS, yc as defaultCombosFor, yd as startFlightOn, yf as noteTouched, yi as removeZone, yl as loopSlotAfter, yn as CheckRow, yo as updateButtonLabel, yp as useNotifyConfig, yr as useAct, ys as anywhereWarn, yt as popRedo, yu as fitCamera, z as moveSelectedStops, za as GRID_LINE, zc as doorLine, zd as credChips, zf as refreshUsage, zi as logLine, zl as LANDING_KEY, zn as groundedFlights, zo as leftLines, zp as isDevShell, zr as openConnectGitHub, zs as PEER_LIVE_EVENTS, zt as screenToPlane, zu as renameSkyLine } from "../../app.js";
+import { $ as withoutSteps, $a as setCardWordSet, $c as getIntakeDefault, $d as ModalPortal, $f as useGithubStatus, $i as phraseError, $l as takePendingDevicesFocus, $n as readRouteEdits, $o as prefersReducedMotion$1, $p as newStep, $r as waiveZone, $s as boundsOf, $t as openDefaultEditor, $u as farConfirmBody, A as planScope, Aa as MODE_CHOICES, Ac as rightColumn, Ad as shareClosed, Af as Chip, Ai as talkHotkey, Al as useSetup, An as ROUTE_EDITS_KEY, Ao as reducedMotion$1, Ap as displayName, Ar as searchIndex, As as LANDING_MAX, At as gestureFor, Au as removedToast, B as SkyLine, Ba as clearUpdateRestart, Bc as zoomAt, Bd as capsHeadline, Bf as refreshProviders, Bi as dictHint, Bl as termStateText, Bn as groundedFlights, Bo as DEFAULT_WORKERS_MODEL, Bp as useExperiments, Br as browserOrder, Bs as PALETTE_MAX, Bt as screenToPlane, Bu as updateAllLine, C as isTestPath, Ca as VISION_BREATH, Cc as nearLines, Cd as mirrorStatusText, Cf as Picker, Ci as sizeText, Cl as InstallMissing, Cn as onShelf, Co as restoreKeyOverrides, Cp as useOutbox, Cr as JUST_THE_AGENT_LABEL, Cs as INTAKE_MAX_W, Ct as undoAction, Cu as pasteJoinBody, D as nextStepText, Da as needsIdentity, Dc as pickThisSession, Dd as rememberSas, Df as Field, Di as usedAgo, Dl as checkLabel, Dn as kindName, Do as setRebindCapturing, Dp as DEFAULT_SETTINGS_SCREEN, Dr as landOnHit, Ds as INTAKE_W, Dt as addSelection, Du as readmittedLines, E as nextStep, Ea as hasSyncedAgentStep, Ec as patchSkyLine, Ed as reconnectKind, Ef as Segment, Ei as uncheckedConfirm, El as runTest, En as StopPalette, Eo as setKeyCombos, Ep as withMemoryConfirm, Er as DRILL_EVENT, Es as INTAKE_OPEN_W, Et as SKY_TOOLS, Eu as plausibleCode, F as zoneAddTell, Fa as sharePeerSession, Fc as skyLineTitles, Fd as poolsOf, Ff as queryClient, Fi as wakeSwitchLabel, Fl as loginClosePath, Fn as defaultStepFor, Fo as doorName, Fp as useBehaviorsFocus, Fr as scopeChip, Fs as NOTE_H, Ft as planeToScreen, Fu as routeCode, G as inspectorDef, Ga as runFailText, Gc as askBehaviorsForBranch, Gd as peerHeadline, Gf as useConfig, Gi as voiceAudioCtx, Gl as openConnectGitHub, Gn as isDefaultEditor, Go as useNeedsYou, Gp as api, Gr as fetchFileView, Gs as ROUTE_FIT_MIN, Gt as toggleLine, Gu as FAR_CONFIRM_TITLE, H as atGlance, Ha as UPDATE_MODES, Hc as BehaviorsCard, Hd as gpuLine, Hf as refreshUsage, Hi as localVoice, Hl as extActivationError, Hn as groundedKey, Ho as FLOCK_KEYS, Hp as isDevShell, Hr as addZone, Hs as PALETTE_W$1, Ht as selectLines, Hu as ANYWHERE_LABEL, I as zoneDoc, Ia as shareableSessions, Ic as spotNear, Id as resetWord, If as refreshAuthProfiles, Ii as lastSettingsScreen, Il as loginTerminalPath, In as editedPlanOf, Io as inDoorOrder, Ip as deriveSessionState, Ir as withBrowserValues, Is as NOTE_MAX, It as pruneSelection, Iu as syncDeviceLine, J as StopDialog, Ja as updateModeOf, Jc as attachGrounded, Jd as AgentLogo, Jf as useExtensions, Ji as normalizePronounce, Jl as Confirm, Jn as isRemoveKey, Jo as Bird, Jp as toast, Jr as goPlan, Js as SKY_MARGIN, Jt as Modal, Ju as FAR_TURN_ON_BODY, K as orderedPlans, Ka as updateAvailable, Kc as fetchVerifyRepos, Kd as placementApi, Kf as useDevices, Ki as PRONOUNCE_MAX, Kl as GATE_ON_NOTE, Kn as isFreeRun, Ko as liveBoxParts, Kp as apiRaw, Kr as fetchLive, Ks as SKY_DRAWER_KEY, Kt as undoAt, Ku as FAR_REACHABLE_HINT, L as MessageThread, La as theirsLine, Lc as tidySkyLayout, Ld as weekOf, Lf as refreshConfig, Li as rememberSettingsScreen, Ll as sameAccountText, Ln as editorLabel, Lo as openDoor, Lp as viewPopoutSupported, Lr as searchStatus, Ls as NOTE_MIN, Lt as rectFrom, Lu as syncLabel, M as scopeRequests, Ma as fetchPeerSessions, Mc as screenBoxCovers, Md as syncedText, Mf as Icon, Mi as onWakeStatus, Ml as agentDisplayName, Mn as buildingRoute, Mo as addsText, Mp as useUi, Mr as SEARCH_LIMIT, Ms as LANDING_W, Mt as loadSkyTool, Mu as rolloutLine, N as sessionsOnWorktree, Na as isPeerRow, Nc as skyDrawerOpen, Nd as USAGE_HOT, Nf as InfoTip, Ni as wakeStatus, Nl as closeLoginTerminal, Nn as chainRunFor, No as doorIcon, Np as findPlan, Nr as changedSettings, Ns as LINES_LEFT, Nt as mergeTargetAt, Nu as rolloutRowText, O as peeksOf, Oa as readinessLine$1, Oc as pinnedPositions, Od as roleText, Of as Row, Oi as whyLine, Ol as isRequiredCheck, On as ChipRow, Oo as subscribeKeymap, Op as openSettings, Or as openSettingRow, Os as LANDING_H, Ot as clickSelect, Ou as removalLines, P as snapStale, Pa as mineLine, Pc as skyIsNarrow, Pd as fiveHourOf, Pf as fetchSettingsDoc, Pi as wakeSwitchHint, Pl as identityLine, Pn as defaultChanged, Po as doorLine, Pp as openBehaviors, Pr as fetchSettingsSchema, Ps as NEW_SESSION_MIME, Pt as nodeById, Pu as rotatedToast, Q as withSteps, Qa as WORD_SET_LABELS, Qc as dropStop, Qd as Dialog, Qf as useGithubConnected, Qi as normPhrase, Ql as joinPeerInvite, Qn as planToSave, Qo as StopIcon, Qp as isShown, Qr as setExempt, Qs as assignSpots, Qt as IntakeLane, Qu as anywhereWarn, R as SkySelectionBar, Ra as withdrawPeerSession, Rc as toPlane, Rd as useNow, Rf as refreshExtensions, Ri as DEFAULT_VOICE_CFG, Rl as signInLink, Rn as editorTitle, Ro as opensInReports, Rp as experimentOn, Rr as searchStatusText, Rs as NOTE_W, Rt as removableBox, Ru as thisDeviceLine, S as isGreenDeny, Sa as VIEWS_LINE, Sc as menuSpot, Sd as listenText, Sf as noteTouched, Si as sessionLabel, Sl as useAct, Sn as catalogMatch, So as resetKeyOverride, Sp as useNotifyConfig, Sr as JUST_THE_AGENT$1, Ss as INTAKE_MAX_H, St as pushUndo, Su as memberUpdateChips, T as liveAllowState, Ta as clampStep, Tc as paletteFrame$1, Td as openProposals, Tf as Switch, Ti as summaryLine, Tl as notifyConnectionsChanged, Tn as toggleShelf, To as setChordKey, Tp as isMemoryCancel, Tr as StateChip, Ts as INTAKE_MIN_W, Tt as NO_SELECTION, Tu as pinChoices, U as legibleFit, Ua as installPath, Uc as flightChip, Ud as logLine$1, Uf as reprobeDoctor, Ui as onVoicePrefs, Ul as hostVersion, Un as groundedShown, Uo as Appearance, Up as create, Ur as allowPath, Us as PLACE_GAP, Ut as selectionEmpty, Uu as FAR_ADD_HINT, V as FIT_MIN_Z, Va as expectUpdateRestart, Vc as OverflowMenu, Vd as credChips, Vf as refreshTraffic, Vi as loadVoicePrefs, Vl as useAccountLoginWatch, Vn as groundedIdOf, Vo as DEFAULT_WORKERS_TEMPLATE, Vp as inShell, Vr as buildSheet, Vs as PALETTE_MIN, Vt as select, Vu as ANYWHERE_HINT, W as NEW_ROUTE_STARTS_ON, Wa as restartLanded, Wc as headChip, Wd as moveWithAsk, Wf as useAuthProfiles, Wi as saveVoicePrefs, Wl as subscribeHost, Wn as handoffLinks, Wo as needsYouTitles, Wp as ApiError, Wr as askPlan, Ws as QUICK_ADD_SIZE, Wt as stopSelection, Wu as FAR_ADD_LABEL, X as optimisticDelete, Xa as vLabel, Xc as deleteFlight, Xd as revealInSettings, Xf as useFlightPlans, Xi as PHRASE_KINDS, Xl as useAddComputerOpen, Xn as needsSession, Xo as SPRITE_H, Xp as STOP_MIME, Xr as removeZone, Xs as ZOOM_MAX, Xt as AddRepoFlow, Xu as anywhereLine, Y as optimistic, Ya as updateStateLine, Yc as controlFlight, Yd as agentPickerItem, Yf as useFlightKinds, Yi as BUILTIN_VOICE_WORDS, Yl as openAddComputer, Yn as lastRunWords, Yo as HINGE, Yp as PICKED_STARTS_ON, Yr as previewZone, Ys as SKY_MODES, Yt as LEGACY_SCREEN_TABS, Yu as FAR_TURN_ON_TITLE, Z as stopToOpen, Za as WORD_SETS, Zc as dropGroup, Zd as Popover, Zf as useFlights, Zi as applyVoiceView, Zl as DEVICES_FOCUS_EVENT, Zn as perchWhy, Zo as SPRITE_W, Zp as canFixStep, Zr as searchCode, Zs as ZOOM_MIN, Zt as RepoEditor, Zu as anywherePollMs, _ as exemptSet, _a as OVERVIEW_EMPTY_ACTION, _c as lerpCamera, _d as isoSeconds, _f as SettingField, _i as needsConfirm, _l as tackOnPlan, _n as CodeTreeRow, _o as keyOverridesSnapshot, _p as behaviorSummary, _r as agentRowFor, _s as CAM_EASE_MS, _t as StopShelf, _u as keyConflicts, a as birdSprite, aa as startWavRecording, ac as easeOut, ad as baseName, af as useMenuTrigger, ai as canRemove, al as saveStop, am as useQuery, an as IDEAS_KEY, ao as viewTearProps, ap as useUsage, ar as BIRD_LANE, as as collapseGroups, at as useChainEntry, au as addPairedNote, b as guardPill, ba as SKY_LINE, bc as loadSkyLayout, bd as jointPath, bf as useSettingsModel, bi as removedText, bl as GuestLinks, bn as CheckRow, bo as resetAllOverrides, bp as planForSession, br as TOUR_REVEAL, bs as GROUNDED_HIDDEN_LINE, bt as popRedo, bu as matchText, c as KIND_GLYPH, ca as SkyGuide, cc as firstFit, cd as contractLineDiff, cf as setExperiment, ci as confirmText, cl as startFlightOn, cm as useQueryClient, cn as TakeoffDialog, co as serverNow, cp as moveRefusal, cr as chainGraph, cs as firstStepOf, ct as useSkyWiring, cu as automationLine, d as blastFrom, da as showWelcome, dc as fitSelection, dd as exportDoneText, df as SettingNumberRow, di as groupItems, dl as stepFix, dm as require_react, dn as NewSessionBlock, do as chordShadowedBy, dp as windowName, dr as useComeBack, ds as sessionDiagram, dt as SkyChain, du as fmtCountdown, ea as quoted, ec as catalogFrame, ed as farConfirmLabel, ef as enterRunsVerb, ei as CLEANUP_MODES, el as moveStop, em as toneClass, en as useWaiting, eo as ONE_LIST_KEY, ep as useInstances, er as runChip, es as motionReduced, et as ChainPanels, eu as PEER_JOIN_EVENT, f as blastRows, fa as FIRST_RUN_QUESTIONS, fc as groundedLanding, fd as exportErrorText, ff as SettingSwitchRow, fi as humanBytes, fl as stepRetry, fn as PathField, fo as comboLabel, fp as useWsTerm, fr as AgentFlagsField, fs as askOffers, ft as stopTileBoxes, fu as formatCode, g as effectiveTests, ga as GRID_LINE, gc as intakeSize, gd as isCutOffInvite, gf as SECRET_MASK, gi as logLine, gl as tackOnParallel, gn as setCapped, go as hasOverrides, gp as useHubUi, gr as AgentCard$1, gs as BLOCK_W, gt as SaveRouteAsk, gu as joinedToast, h as currentBreaches, ha as FIRST_RUN_WELCOME_LINE, hc as intakeFrame, hd as inviteOpensText, hf as storedOn, hi as ledgerRowFacts, hl as tackOnNew, hn as tokenize, ho as getKeyOverride, hp as useHub, hr as StepAgent, hs as BLOCK_H, ht as useChainMenu, hu as joinableCandidates, i as Flock, ia as MIC_CONSTRAINTS, ic as closeSkyWindows, id as PEER_LIVE_EVENTS, if as Menu, ii as atRiskLine, il as savePlan, im as agentName, in as useAutosave, io as useProseQuestions, ip as useTraffic, ir as triggerHeadFor, is as birdPerch, it as runWireIntent, iu as SYNC_RESUME, j as reverseIndex, ja as canShare, jc as sameCamera, jd as shareErrorText, jf as Card, ji as useVoiceWords, jl as SignInWindow, jn as addedToRouteText, jo as registerSkyHost, jp as effectiveViewMode, jr as SCHEMA_KEY, js as LANDING_MIN, jt as isStopNode, ju as requestNote, k as planProgress, ka as pinFairShare, kc as renameSkyLine, kd as sasChanged, kf as RowExtrasContext, ki as micDiagnostics, kl as SETUP_KEY, kn as TextField, ko as openRoutesView, kp as showSettingsPlace, kr as openTarget, ks as LANDING_KEY, kt as deleteFor, ku as removeConfirmText, l as anchoredZonePath, la as SkyGuideButton, lc as fitCamera, ld as defaultMirrorBranch, lf as ChoiceControl, li as failSentence$1, ll as startGrounded, lm as require_jsx_runtime, ln as useClickOrDouble, lo as CHORDS, lp as popOutView, lr as JointCheck, ls as loopSlotAfter, lt as useTourHooks, lu as candidateBlocker, m as classifyPath, ma as FIRST_RUN_WELCOME, mc as inSky, md as inviteMessage, mf as savedAt, mi as kindLabel, ml as tackOn, mn as joinTokens, mo as defaultCombosFor, mp as refreshHub, mr as MANAGE_KEY, ms as flightAsk, mt as pillAimer, mu as joinSettingsNote, n as SkyDrawer, na as wakeName, nc as clampZoom, nd as farSafetyLine, nf as useModalFocus, ni as STATE_LABEL, nl as patchStopGroup, nm as errMsg, nn as HeadAction, no as saveProseQuestions, np as useSettingsDoc, nr as savedWords$1, ns as startSavedRoute, nt as handoffWires, nu as MAKE_REACHABLE_TEXT, o as tinted, oa as loadSent, oc as estimateLine, od as carrierText, of as Button, oi as cleanupModeOf, ol as setHalt, om as QueryClientContext, on as IDEAS_PATH, oo as onSessionRenamed, op as instances, or as NODE_H, os as drawnCanvas, ot as useChainRegistry, ou as admitLine, p as changedUnder, pa as FIRST_RUN_STEPS, pc as grownOver, pd as inviteExpiryText, pf as SettingTextRow, pi as isUnchecked, pl as stepSkip, pn as titleFromPrompt, po as comboProblem, pp as humanSize, pr as CodingCli, ps as askRetries, pt as TileIcon, pu as joinLine, q as shelfPlanFor, qa as updateButtonLabel, qc as DEFAULT_SESSION, qd as powerLine, qf as useDoctor, qi as PRONOUNCE_MAX_CHARS, ql as turnGateOn, qn as isGroundedKey, qo as useCancelAsk, qp as instApi, qr as fetchSnapshot, qs as SKY_GAP, qt as openRoutes, qu as FAR_REACHABLE_LABEL, r as FolderBrowser, ra as wordsFrom, rc as clearRightColumn, rd as CONTRACT_TEMPLATE, rf as Tooltip, ri as agoText, rl as renameFlight, rm as relTime, rn as WorkGroup, ro as useAskPopup, rp as useTestPlans, rr as sourcePlanId, rs as atHaltPoint, rt as HEAD, ru as ROTATE_TOKENS_LABEL, s as JoinFlock, sa as setAskFirst, sc as fillWidth, sd as connectedText, sf as btnClass, si as collectedText, sl as setIntakeDefault, sm as QueryClientProvider, sn as StopCatalogBody, so as markCodemapSeen, sp as moveErrorText, sr as PITCH_X, ss as findNode, st as useNodeMoves, su as admitToast, t as DrawerBandTab, ta as wakeError, tc as centerOn, td as farInviteLine, tf as trapTab, ti as KIND_ONE, tl as patchStop, tm as stateWord, tn as AutomationSwitch, to as saveAskPopup, tp as usePeerLinks, tr as savedStopOrder, ts as watchMotion, tt as SkyWires, tu as takePendingPeerJoin, u as autoMode, ua as SHOW_WELCOME_AGAIN, uc as fitRoute, ud as disableConfirmText, uf as SettingChoiceRow, ui as groupFreesText, ul as stepDone, um as require_react_dom, un as useCardWordSet, uo as chordKeyFor, up as selectSession, ur as COME_BACK_KEY, us as loopStepTo, ut as groupByDevice, uu as candidateNote, v as feedState, va as OVERVIEW_EMPTY_DETAIL, vc as lineLayout, vd as joinPeerCode, vf as SettingsCtx, vi as needsPersonText, vl as tackOnSteps, vn as FinishSetupCount, vo as keymapVersion, vp as nextNeedingYou, vr as loadAgentRows, vs as FLYWAY_MIME, vt as sessionDragData, vu as leftLines, w as keepOutWarn, wa as VISION_PARTS, wc as objectFrame, wd as newOpId, wf as Kbd, wi as splitDismissed, wl as Connections, wn as savedChainLabel, wo as sameCombo, wp as copyText, wr as RoutePicker, ws as INTAKE_MIN_H, wt as MARQUEE_MIN, wu as phoneLinkLine, x as isGreen, xa as STOP_TEST, xc as lodFor, xd as jointPhase, xf as flashSaved, xi as scanNote, xl as errText$1, xn as takeAccountsIntent, xo as resetChordOverride, xp as planName, xr as findTarget, xs as INTAKE_KEY, xt as popUndo, xu as memberStatus, y as findPattern, ya as OVERVIEW_EMPTY_LEAD, yc as linePerched, yd as joinedText, yf as useSettings, yi as nextPassText, yl as ungroupStops, yn as FinishSetupRow, yo as overlayOpen, yp as orphanPlans, yr as CoachTour, ys as FULL_DETAIL_LODS, yt as useShelfPick, yu as liveInvite, z as moveSelectedStops, za as openWhatsNew, zc as withLiveFlights, zd as otherComputers$1, zf as refreshInstances, zi as REPLIES_CHOICES, zl as signInSteps, zn as groundedDiagram, zo as ASK_WORKERS_KEYS, zp as useExperiment, zr as setSearchEnabled, zs as PALETTE_H$1, zt as saveSkyTool, zu as unpinReplaces } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -259,24 +259,20 @@ function AnotherBranch({ onClose }) {
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "bh-set-form",
 			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "bh-branch-repo",
-					className: "fl-input",
-					"aria-label": "Repository",
+					label: "Repository",
 					value: repo?.root || "",
+					title: repo?.root,
 					disabled: !!busy || !repos?.length,
-					onChange: (e) => setRoot(e.target.value),
-					children: repos === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Loading repositories…"
-					}) : !repos.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "No repositories yet"
-					}) : repos.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: r.root,
-						title: r.root,
-						children: r.name
-					}, r.root))
+					placeholder: repos === null ? "Loading repositories…" : "No repositories yet",
+					searchPlaceholder: "Find a repository…",
+					onChange: setRoot,
+					items: (repos || []).map((r) => ({
+						id: r.root,
+						label: r.name,
+						keywords: [r.root]
+					}))
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 					id: "bh-branch-name",
@@ -889,7 +885,7 @@ function DeviceBlock({ device, dropped = "", onDone, target = false, targetRef }
 							children: busy ? "Moving…" : "Move"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: onDone,
 							children: "Cancel"
 						})]
@@ -1346,7 +1342,7 @@ function PersonBlock({ link, rows, dropped = "", onDone, target = false, onHeadD
 							children: busy ? "Sharing…" : "Share"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: onDone,
 							children: "Cancel"
 						})]
@@ -1564,7 +1560,7 @@ function SessionCard({ onSession }) {
 		})]
 	});
 }
-function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onResize, onMeasure, onPlace, onDock, onSession, onClose, focusFilter = false, onEditPlan }) {
+function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onResize, onMeasure, onPlace, onSession, onClose, focusFilter = false, onEditPlan }) {
 	const kinds = useFlightKinds().data;
 	const plans = useFlightPlans().data;
 	const [shelf, changeShelf] = useShelfPick();
@@ -1640,12 +1636,20 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 	const count = (kinds?.length || 0) + allSaved.length;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		ref: rootRef,
-		className: "sky-palette",
+		className: "mf-float mf-pop sky-palette",
 		"data-tour": "sky-palette",
-		"aria-label": "Stops palette",
+		role: "dialog",
+		"aria-modal": "false",
+		"aria-labelledby": "sky-palette-title",
 		style: {
 			width: frame.w,
 			height: frame.h
+		},
+		onKeyDown: (e) => {
+			if (e.key !== "Escape" || e.defaultPrevented || !onClose) return;
+			e.preventDefault();
+			e.stopPropagation();
+			onClose();
 		},
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StopCatalogBody, {
 			kinds: kinds || [],
@@ -1661,37 +1665,35 @@ function SkyPalette({ width, height, zoom = 1, onHeadDown, draggable = true, onR
 			onShelfToggle: (d) => changeShelf((p) => toggleShelf(p, d)),
 			lead: (q) => catalogMatch(q, "Session", "A new agent session") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SessionCard, { onSession }, "session") : null,
 			head: (filter) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sky-palette-head" + (moveHint ? " movable" : ""),
+				className: "mf-pophead sky-palette-head" + (moveHint ? " movable" : ""),
 				"data-sky-head": true,
 				title: moveHint,
 				onPointerDown: headDown,
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
-						className: "sky-palette-title",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "mf-pophead-title sky-palette-title",
+						id: "sky-palette-title",
 						children: "Stops"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "sky-palette-count",
+						className: "mf-pophead-status sky-palette-count",
 						title: count + " stops and saved routes — the star puts one on the bottom shelf",
 						children: count
 					}),
 					filter,
-					onDock && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
-						label: "The stops palette — more",
-						items: [{
-							key: "dock",
-							label: "Dock at the bottom",
-							title: "Put the stops back in the shelf at the Canvas's foot",
-							onSelect: onDock
-						}]
-					}),
-					onClose && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "fl-icon-btn sky-palette-close",
-						"aria-label": "Close the stops palette",
-						title: "Close — back to the shelf",
-						onClick: onClose,
-						children: "×"
+					onClose && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Tooltip, {
+						label: "Close — back to the shelf",
+						kbd: "Esc",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-ghost btn-sm mf-pophead-action sky-palette-close",
+							"aria-label": "Close the stops palette",
+							onClick: onClose,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 14
+							})
+						})
 					})
 				]
 			})
@@ -4214,11 +4216,14 @@ function SkyShortcutsCard(p) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "fl-icon-btn sky-keys-close",
+						className: "ui-dlg-x sky-keys-close",
 						"aria-label": "Close",
-						title: "Close (Esc)",
+						title: "Close · Esc",
 						onClick: p.onClose,
-						children: "×"
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "x",
+							size: 16
+						})
 					})
 				]
 			}),
@@ -4915,7 +4920,7 @@ function SkyEmpty({ blank, className, children, newSession = false }) {
 					children: "New session"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn sky-empty-intake",
+					className: "btn btn-secondary sky-empty-intake",
 					onClick: () => open("intake", "tickets"),
 					children: ADD_TICKET_SOURCE
 				})]
@@ -5581,14 +5586,30 @@ function SkyView() {
 		objects,
 		objectBox
 	]);
+	const tidyFit = (0, import_react.useRef)(false);
+	const tidyFitTimer = (0, import_react.useRef)(void 0);
+	const armFit = (0, import_react.useCallback)(() => {
+		tidyFit.current = true;
+		clearTimeout(tidyFitTimer.current);
+		tidyFitTimer.current = setTimeout(() => tidyFit.current = false, 2e3);
+	}, []);
 	const fitAll = (0, import_react.useCallback)((instant = false) => {
-		goTo(legibleFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+		const b = boundsOf(everyRect());
+		if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
+			setAutoPos({});
+			armFit();
+			return;
+		}
+		tidyFit.current = false;
+		goTo(legibleFit(b, vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
 	}, [
 		everyRect,
 		mode,
 		vp.w,
 		vp.h,
-		goTo
+		goTo,
+		autoPos,
+		armFit
 	]);
 	const firstPicture = (0, import_react.useCallback)(() => {
 		goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), true);
@@ -5814,14 +5835,10 @@ function SkyView() {
 		setLayout((l) => patch.pinned === false ? closeSkyWindows(tidySkyLayout(l, id), [id]) : patchSkyLine(l, id, patch));
 	}, []);
 	const tidyTimer = (0, import_react.useRef)(void 0);
-	const tidyFit = (0, import_react.useRef)(false);
-	const tidyFitTimer = (0, import_react.useRef)(void 0);
 	const tidy = () => {
 		setAutoPos({});
 		setLayout((l) => closeSkyWindows(tidySkyLayout(l)));
-		tidyFit.current = true;
-		clearTimeout(tidyFitTimer.current);
-		tidyFitTimer.current = setTimeout(() => tidyFit.current = false, 2e3);
+		armFit();
 		if (motionOff) return;
 		setTidying(true);
 		clearTimeout(tidyTimer.current);
@@ -5831,7 +5848,6 @@ function SkyView() {
 		if (!tidyFit.current) return;
 		const spotted = (id) => mode === "one" || !!autoPos[id] || !!layout[id]?.pinned;
 		if (!lines.every((l) => spotted(l.id)) || intakeOn && !spotted(INTAKE_KEY)) return;
-		tidyFit.current = false;
 		fitAll();
 	}, [
 		place,
@@ -6191,6 +6207,7 @@ function SkyView() {
 		return def ? startGrounded({ steps: [defaultStepFor(def)] }) : null;
 	};
 	const dropGrounded = async (d, at) => {
+		if ("plan" in d && needsSession(d.plan)) return void toast(needsSession(d.plan));
 		const f = await makeGrounded(d);
 		if (!f || !alive.current) return;
 		setLayout((l) => patchSkyLine(l, groundedKey(f.id), {
@@ -6282,6 +6299,8 @@ function SkyView() {
 	const placeGrounded = async (d, near) => {
 		const plan = "planId" in d ? plans.find((p) => p.id === d.planId) : null;
 		if ("planId" in d && !plan) return;
+		const off = plan ? needsSession(plan) : "";
+		if (off) return void toast(off);
 		const into = plan ? null : buildingRoute(groundFocus, flights);
 		const def = plan ? void 0 : kinds.find((k) => k.kind === d.kind);
 		if (into && def) {
@@ -7730,8 +7749,10 @@ function SkyView() {
 			}),
 			onMeasure: (w, h) => onMeasure(PALETTE_KEY, w, h),
 			onPlace: (d) => void placeGrounded(d, "palette"),
-			onDock: () => setPaletteMode("shelf"),
-			onClose: () => setPaletteMode("shelf"),
+			onClose: () => {
+				setPaletteMode("shelf");
+				requestAnimationFrame(() => document.querySelector(".sky-shelf-float")?.focus({ preventScroll: true }));
+			},
 			focusFilter: !!catalogOpen || filterFocus,
 			onEditPlan: editPlan,
 			onSession: newHere
@@ -8367,8 +8388,8 @@ function keepAwakeLine(st) {
 	if (!st) return "";
 	if (!st.supported) return st.note;
 	if (st.note) return st.note;
-	if (st.holding) return "Holding the computer awake now.";
-	if (st.mode === "auto") return "Not holding: no agent is working.";
+	if (st.holding) return "Keeping this computer awake now.";
+	if (st.mode === "auto") return "Nothing working — sleep is allowed.";
 	return "";
 }
 function KeepAwakeRow({ chips }) {
@@ -8853,7 +8874,7 @@ function CopyRow({ text }) {
 		className: "sl-snippet",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: text }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
-			className: "test-btn",
+			className: "btn btn-secondary",
 			onClick: () => copyText(text).then((ok) => toast(ok ? "Command copied" : "Copy failed")),
 			children: "Copy"
 		})]
@@ -8979,7 +9000,7 @@ function TailscaleCardView({ health, login, busy, onSignIn }) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: busy,
 						onClick: onSignIn,
 						children: busy ? "Starting…" : h.backend_state === "Stopped" ? "Turn on Tailscale" : "Sign in to Tailscale"
@@ -9144,7 +9165,7 @@ function CopyBox({ text }) {
 		className: "sl-snippet mobile-fix",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("pre", { children: text }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
-			className: "test-btn",
+			className: "btn btn-secondary",
 			onClick: () => copyText(text).then((ok) => toast(ok ? "Command copied" : "Copy failed")),
 			children: "Copy"
 		})]
@@ -11362,7 +11383,7 @@ function InviteSessions(props) {
 						onClick: (e) => e.target.select()
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "peer-invite-copy-link",
 						disabled: inviteLeft <= 0,
 						onClick: () => copyText(invite.url || "").then((ok) => toast(ok ? "Invite link copied — send it to them" : "Copy failed")),
@@ -11383,19 +11404,19 @@ function InviteSessions(props) {
 					className: "set-row",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "peer-invite-copy",
 						disabled: inviteLeft <= 0,
 						onClick: () => copyText(inviteMessage(invite)).then((ok) => toast(ok ? "Invite copied — send it to them" : "Copy failed")),
 						children: "Copy invite message"
 					}), inviteLeft > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						onClick: () => cancelInvite(invite.invite_id),
 						children: "Cancel invite"
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						onClick: () => setInvite(null),
 						children: "Dismiss"
 					})]
@@ -11479,17 +11500,21 @@ function InviteSessions(props) {
 								className: "set-hint",
 								children: [" · ", s.branch]
 							}) : null
-						] }), mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-							"aria-label": `How ${displayName(s.title)} is shared`,
+						] }), mode && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "peer-guest-mode",
 							"data-mode-for": s.title,
-							value: mode,
-							onChange: (e) => setMode(s.title, e.target.value),
-							children: MODE_CHOICES.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: c.mode,
-								disabled: c.mode === "gated" && !gatedFree(picked, s.title, sandbox),
-								title: c.hint,
-								children: c.label
-							}, c.mode))
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+								label: `How ${displayName(s.title)} is shared`,
+								value: mode,
+								onChange: (v) => setMode(s.title, v),
+								title: MODE_CHOICES.find((c) => c.mode === mode)?.hint,
+								items: MODE_CHOICES.map((c) => ({
+									id: c.mode,
+									label: c.label,
+									title: c.hint,
+									disabled: c.mode === "gated" && !gatedFree(picked, s.title, sandbox) ? sandbox ? "A link carries one gated session" : "Needs Linux or macOS (the sandbox)" : void 0
+								}))
+							})
 						})] }, s.title);
 					})
 				}),
@@ -11594,7 +11619,7 @@ function InviteSessions(props) {
 					" ",
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						onClick: () => cancelInvite(i.invite_id),
 						children: "Cancel"
 					})
@@ -11827,7 +11852,7 @@ function TheirSessions(props) {
 						children: theirsLine(t)
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						title: "Open it on your rail",
 						onClick: () => {
 							const row = rowOf(t.title);
@@ -11866,7 +11891,7 @@ function SafetyLine(props) {
 			]
 		}), !props.verified && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
-			className: "test-btn",
+			className: "btn btn-secondary",
 			id: "peer-joined-match",
 			onClick: props.onMatch,
 			children: "It matches"
@@ -11912,7 +11937,7 @@ function Inviter(props) {
 			className: "set-row",
 			children: [none && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				id: "peer-joined-share",
 				disabled: !link || !verified,
 				title: verified ? void 0 : "Press It matches first — sharing waits for the safety number",
@@ -11920,7 +11945,7 @@ function Inviter(props) {
 				children: "Share a session…"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				id: "peer-joined-done",
 				onClick: props.onDone,
 				children: verified ? "Done" : "Later"
@@ -11962,7 +11987,7 @@ function Joiner(props) {
 					children: t.name || t.title
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					"data-open": t.title,
 					title: "Open it on your rail",
 					onClick: () => openTheirs(joined.link_id, joined.name, t.title),
@@ -11986,7 +12011,7 @@ function Joiner(props) {
 			className: "set-row",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				id: "peer-joined-done",
 				onClick: props.onDone,
 				children: "Done"
@@ -12013,19 +12038,15 @@ function JoinedCard(props) {
 //#region src/components/settings/screens/peer/AgentSelect.tsx
 function AgentSelect(props) {
 	const { agents, value, onChange, className } = props;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 		className,
+		label: "Agent",
 		value: value || agents[0] || "",
-		onChange: (e) => onChange(e.target.value),
+		onChange,
 		disabled: !agents.length,
-		"aria-label": "Agent",
-		children: agents.length ? agents.map((a) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: a,
-			children: a
-		}, a)) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-			value: "",
-			children: "no agent can run here"
-		})
+		placeholder: "no agent can run here",
+		searchPlaceholder: "Find an agent…",
+		items: agents.map((a) => agentPickerItem(a))
 	});
 }
 //#endregion
@@ -12184,7 +12205,7 @@ function ContractPanel(props) {
 					}),
 					!editing && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn peer-contract-edit",
+						className: "btn btn-secondary peer-contract-edit",
 						disabled: !!busy,
 						onClick: () => {
 							setDraft(c.text);
@@ -12207,7 +12228,7 @@ function ContractPanel(props) {
 						className: "peer-row",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn peer-contract-save",
+							className: "btn btn-secondary peer-contract-save",
 							disabled: !!busy || draft === c.text,
 							onClick: async () => {
 								if (await act("save", () => api(jointPath(linkId, "/contract"), {
@@ -12218,7 +12239,7 @@ function ContractPanel(props) {
 							children: busy === "save" ? "Saving…" : "Save"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: !!busy,
 							onClick: () => setEditing(false),
 							children: "Cancel"
@@ -12262,13 +12283,13 @@ function ContractPanel(props) {
 							className: "peer-row",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn peer-proposal-accept",
+								className: "btn btn-secondary peer-proposal-accept",
 								disabled: !!busy,
 								onClick: () => act("accept:" + p.id, () => api(jointPath(linkId, "/proposals/" + encodeURIComponent(p.id) + "/accept"), { json: {} }), (r) => syncedText("Change accepted — the contract is updated", r, peerName)),
 								children: busy === "accept:" + p.id ? "Accepting…" : "Accept"
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn peer-proposal-reject",
+								className: "btn btn-secondary peer-proposal-reject",
 								disabled: !!busy,
 								onClick: () => act("reject:" + p.id, () => api(jointPath(linkId, "/proposals/" + encodeURIComponent(p.id) + "/reject"), { json: {} }), (r) => syncedText("Change rejected", r, peerName)),
 								children: busy === "reject:" + p.id ? "Rejecting…" : "Reject"
@@ -12311,7 +12332,7 @@ function MirrorRow(props) {
 					children: mirrorStatusText(m, link.peer_name, now)
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn peer-mirror-disable",
+					className: "btn btn-secondary peer-mirror-disable",
 					disabled: !!busy,
 					onClick: () => act("mirror", () => api(base, { method: "DELETE" }), "Mirror off — the branch stays in your repo"),
 					children: busy === "mirror" ? "Turning off…" : "Disable"
@@ -12342,7 +12363,7 @@ function MirrorRow(props) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn peer-mirror-enable",
+						className: "btn btn-secondary peer-mirror-enable",
 						disabled: !!busy || !verified || !repo.trim() || !branchOk,
 						title: verified ? void 0 : `Confirm the safety number with ${link.peer_name} first.`,
 						onClick: () => act("mirror", () => api(base, { json: {
@@ -12480,7 +12501,7 @@ function JointStart(props) {
 		className: "peer-joint-cta",
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
-			className: "test-btn peer-joint-start",
+			className: "btn btn-secondary peer-joint-start",
 			disabled: !!blocker,
 			onClick: () => setOpen(true),
 			children: again ? "Start another joint task" : "Start a joint task"
@@ -12583,12 +12604,12 @@ function JointStart(props) {
 				className: "peer-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "submit",
-					className: "test-btn peer-joint-propose",
+					className: "btn btn-secondary peer-joint-propose",
 					disabled: !!busy || !ready,
 					children: busy === "propose" ? "Proposing…" : "Propose to " + link.peer_name
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: !!busy,
 					onClick: () => setOpen(false),
 					children: "Cancel"
@@ -12616,7 +12637,7 @@ function JointWaiting(props) {
 				className: "peer-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn peer-joint-withdraw",
+					className: "btn btn-secondary peer-joint-withdraw",
 					disabled: !!busy,
 					onClick: () => act("cancel", () => api(jointPath(link.link_id, "/cancel"), { json: { reason: "withdrawn" } }), (r) => syncedText("Proposal withdrawn", r, link.peer_name)),
 					children: busy === "cancel" ? "Withdrawing…" : "Withdraw"
@@ -12696,7 +12717,7 @@ function JointProposed(props) {
 					className: "peer-row",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn peer-joint-accept",
+						className: "btn btn-secondary peer-joint-accept",
 						disabled: !!busy || sandbox && (!repo.trim() || !chosen) || !link.connected,
 						onClick: () => act("accept", () => api(jointPath(link.link_id, "/accept"), { json: {
 							repo_path: repo.trim(),
@@ -12706,7 +12727,7 @@ function JointProposed(props) {
 						children: busy === "accept" ? "Accepting…" : "Accept"
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy,
 						onClick: () => setAccepting(false),
 						children: "Back"
@@ -12717,14 +12738,14 @@ function JointProposed(props) {
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn peer-joint-accept-with",
+						className: "btn btn-secondary peer-joint-accept-with",
 						disabled: !!busy || !link.connected,
 						onClick: () => setAccepting(true),
 						children: "Accept with…"
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn peer-joint-decline",
+						className: "btn btn-secondary peer-joint-decline",
 						disabled: !!busy,
 						onClick: () => act("decline", () => api(jointPath(link.link_id, "/cancel"), { json: { reason: "declined" } }), (r) => syncedText("Declined", r, link.peer_name)),
 						children: busy === "decline" ? "Declining…" : "Decline"
@@ -12794,7 +12815,7 @@ function JointActive(props) {
 							children: ["Your half didn't start: ", mine.error]
 						}) : mine.session_title ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn peer-half-open",
+							className: "btn btn-secondary peer-half-open",
 							onClick: openSession,
 							children: "Open session"
 						}) : mine.repo_path ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -12819,7 +12840,7 @@ function JointActive(props) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn peer-half-watch",
+							className: "btn btn-secondary peer-half-watch",
 							disabled: !watchable,
 							title: !link.connected ? "They're offline" : watchable ? "Their screen, files and changes" : "Their half hasn't started yet",
 							onClick: () => useUi.getState().openDialogFor("peer-session", link.link_id),
@@ -12848,13 +12869,13 @@ function JointActive(props) {
 				className: "peer-row peer-joint-end",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn peer-joint-done",
+					className: "btn btn-secondary peer-joint-done",
 					disabled: !!busy,
 					onClick: () => act("done", () => api(jointPath(link.link_id, "/cancel"), { json: { reason: "done" } }), (r) => syncedText("Joint task marked done", r, link.peer_name)),
 					children: busy === "done" ? "Finishing…" : "Done"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn peer-joint-cancel",
+					className: "btn btn-secondary peer-joint-cancel",
 					disabled: !!busy,
 					onClick: () => setConfirm(true),
 					children: "Cancel…"
@@ -13029,12 +13050,12 @@ function PeerLinkCard(props) {
 						className: "peer-row",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn peer-sas-match",
+							className: "btn btn-secondary peer-sas-match",
 							onClick: onVerified,
 							children: "It matches"
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn peer-sas-mismatch",
+							className: "btn btn-secondary peer-sas-mismatch",
 							disabled: !!busy,
 							onClick: () => setConfirm("mismatch"),
 							children: "It doesn't match"
@@ -13107,7 +13128,7 @@ function PeerLinkCard(props) {
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn peer-reopen-btn",
+									className: "btn btn-secondary peer-reopen-btn",
 									disabled: busyReopen || !!busy || !verified,
 									title: verified ? "Start a new session in the kept folder" : gate,
 									onClick: () => void reopen(),
@@ -13134,7 +13155,7 @@ function PeerLinkCard(props) {
 							]
 						}), link.session_title && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: openSession,
 							children: "Open session"
 						})]
@@ -13173,7 +13194,7 @@ function PeerLinkCard(props) {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn peer-export",
+								className: "btn btn-secondary peer-export",
 								disabled: busyExport || !!busy || !verified || !target.trim() || !exportBranch.startsWith("peer/"),
 								title: verified ? void 0 : gate,
 								onClick: () => void doExport(),
@@ -13195,7 +13216,7 @@ function PeerLinkCard(props) {
 					className: "peer-row",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy,
 						onClick: () => setConfirm("unshare"),
 						children: "Stop sharing…"
@@ -13252,7 +13273,7 @@ function PeerLinkCard(props) {
 						className: "peer-row",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn peer-share-btn",
+							className: "btn btn-secondary peer-share-btn",
 							disabled: !!busy || !verified || !repo.trim() || !chosen,
 							onClick: () => act("share", () => api(base + "/share", { json: {
 								repo_path: repo.trim(),
@@ -13280,7 +13301,7 @@ function PeerLinkCard(props) {
 				"data-tour": "people-share-session",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "peer-share-session-" + link.link_id,
 					disabled: !verified,
 					title: verified ? `Put one of your sessions on ${link.peer_name}’s rail` : gate,
@@ -13337,14 +13358,14 @@ function PeerLinkCard(props) {
 				className: "peer-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: !link.connected,
 					title: link.connected ? "Their screen, files and changes" : "They're offline",
 					onClick: () => useUi.getState().openDialogFor("peer-session", link.link_id),
 					children: "Watch their session"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: !!busy || !link.connected,
 					onClick: showDiff,
 					children: busy === "diff" ? "Loading…" : "Their changes"
@@ -13364,7 +13385,7 @@ function PeerLinkCard(props) {
 							]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							onClick: () => setDiff(null),
 							children: "Close"
 						})]
@@ -13464,7 +13485,7 @@ function PeerLinkCard(props) {
 						}
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy || !reconnect.trim(),
 						onClick: doReconnect,
 						children: busy === "reconnect" ? "Reconnecting…" : "Reconnect"
@@ -13748,7 +13769,7 @@ function PeerLinks(_) {
 								}
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								id: "peer-join",
 								disabled: joinBusy || !code.trim(),
 								onClick: join,
@@ -13844,7 +13865,7 @@ function PeerLinks(_) {
 					children: "Connections to people are off — nobody connects until you turn them on."
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: toggling,
 					onClick: () => void toggle(true),
 					children: toggling ? "Turning on…" : "Turn on"
@@ -13916,7 +13937,6 @@ function PeopleCard({ on, onToggle, st, busy, error }) {
 						children: relayAddr
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						size: "sm",
-						variant: "quiet",
 						onClick: () => copyText(relayAddr).then((ok) => toast(ok ? "Relay address copied" : "Copy failed")),
 						children: "Copy"
 					})]
@@ -14930,6 +14950,13 @@ function PolicyRow({ policy }) {
 			}
 		})
 	});
+}
+//#endregion
+//#region src/components/settings/screens/accountWords.ts
+function accountInUseTitle(label, serverMsg) {
+	const m = /still in use by (.*?) — /.exec(serverMsg || "");
+	const who = m ? m[1].replace(/'([^']*)'/g, "$1").trim() : "";
+	return label + " is still used by " + (who || "some sessions");
 }
 //#endregion
 //#region src/components/settings/screens/accounts/AddAccount.tsx
@@ -16628,7 +16655,7 @@ function Accounts(_) {
 		queryClient.invalidateQueries({ queryKey: LOGINS_KEY });
 		refreshUsage();
 	};
-	const save = async (next, nextDefault, force, from) => {
+	const save = async (next, nextDefault, force, from, said = "Accounts saved") => {
 		setError("");
 		try {
 			const body = { profiles: next };
@@ -16639,14 +16666,14 @@ function Accounts(_) {
 				method: "PUT"
 			});
 			reloadAll();
-			if (!(from && flashSaved(from))) toast("Accounts saved");
+			if (!(from && flashSaved(from))) toast(said);
 		} catch (err) {
 			const msg = err.message || "";
 			const gone = profiles.find((p) => !next.some((n) => n.id === p.id));
 			if (/still in use by/.test(msg) && gone) {
 				setRemoving({
 					profile: gone,
-					force: msg.replace(/, or resend with force.*$/, "")
+					force: accountInUseTitle(gone.label || gone.id, msg)
 				});
 				return;
 			}
@@ -16798,7 +16825,7 @@ function Accounts(_) {
 				onConfirm: () => {
 					const r = removing;
 					setRemoving(null);
-					save(profiles.filter((x) => x.id !== r.profile.id), defaultId === r.profile.id ? "" : void 0, !!r.force);
+					save(profiles.filter((x) => x.id !== r.profile.id), defaultId === r.profile.id ? "" : void 0, !!r.force, null, "Removed " + (r.profile.label || r.profile.id));
 				}
 			})
 		]
@@ -17793,7 +17820,7 @@ function RepoBranches() {
 							}, "pr" + i),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								"aria-label": "Remove " + (r.repo || "row"),
 								onClick: () => remove(i),
 								children: "Remove"
@@ -17804,7 +17831,7 @@ function RepoBranches() {
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				onClick: () => setRows((prev) => [...prev, {
 					repo: "",
 					base: "",
@@ -17831,7 +17858,6 @@ function PathLine({ id, label, path, hint }) {
 		help: hint,
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 			size: "sm",
-			variant: "quiet",
 			disabled: !path,
 			onClick: () => void copyText(path).then((ok) => toast(ok ? "Path copied" : "Copy failed")),
 			children: "Copy"
@@ -18127,12 +18153,12 @@ function HubCleanup() {
 				className: "test-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => useHubUi.getState().setOpen(true),
 					children: "Open Shared files"
 				}), unpinned > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: busy,
 					onClick: () => setAsking(true),
 					children: "Remove unpinned items"
@@ -18385,14 +18411,14 @@ function CleanupView(p) {
 				className: "test-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "cleanup-collect",
 					disabled: !s?.safe_count || !!p.busy,
 					onClick: p.onCollect,
 					children: p.busy === "collect" ? "Removing…" : s?.safe_count ? "Clean now: remove " + s.safe_count + " safe (frees " + humanBytes(s.safe_bytes) + ")" : "Nothing safe to remove"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					disabled: !!rep?.scanning,
 					onClick: p.onRefresh,
 					children: rep?.scanning ? "Checking…" : "Check again"
@@ -18447,14 +18473,14 @@ function CleanupView(p) {
 								}),
 								isUnchecked(it) && !it.in_use && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn cleanup-inspect",
+									className: "btn btn-secondary cleanup-inspect",
 									disabled: !!p.busy || p.looks?.[it.id] === "loading",
 									onClick: () => p.onInspect?.(it),
 									children: p.busy === it.id ? "Removing…" : p.looks?.[it.id] === "loading" ? "Looking…" : p.looks?.[it.id] ? "Hide" : "Look inside"
 								}),
 								!it.in_use && p.onDismiss && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn cleanup-dismiss",
+									className: "btn btn-secondary cleanup-dismiss",
 									disabled: !!p.busy,
 									title: it.dismissed ? "Offer it again" : "Stop offering or collecting it until something in it changes",
 									onClick: () => p.onDismiss?.(it, !!it.dismissed),
@@ -18462,7 +18488,7 @@ function CleanupView(p) {
 								}),
 								canRemove(it) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn cleanup-remove",
+									className: "btn btn-secondary cleanup-remove",
 									disabled: !!p.busy,
 									onClick: () => p.onRemove(it, false),
 									children: p.busy === it.id ? "Removing…" : "Remove"
@@ -18734,13 +18760,13 @@ function UncheckedLook(p) {
 				className: "test-row",
 				children: f.safe ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn cleanup-remove",
+					className: "btn btn-secondary cleanup-remove",
 					disabled: p.busy,
 					onClick: () => p.onRemove(false),
 					children: "Remove"
 				}) : f.mounts.length ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn cleanup-remove-anyway",
+					className: "btn btn-secondary cleanup-remove-anyway",
 					disabled: p.busy,
 					onClick: () => p.onStep(1),
 					children: "Remove anyway…"
@@ -18825,30 +18851,38 @@ function Ide(_) {
 				})
 			]
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "set-row",
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-label",
 					children: "Editor"
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "ide-select",
-					title: "Editor used to open workspaces — detected from PATH; pick Custom command… for anything else.",
+					label: "Editor",
 					value,
-					onChange: (e) => pick(e.target.value),
-					children: [(ides || []).map((ide) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: ide.command,
-						disabled: !ide.installed,
-						children: ide.name + (ide.installed ? "" : " (not installed)")
-					}, ide.command)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: CUSTOM_IDE,
-						children: "Custom command…"
-					})]
+					onChange: pick,
+					items: [...(ides || []).filter((ide) => ide.installed).map((ide) => ({
+						id: ide.command,
+						label: ide.name
+					})), {
+						id: CUSTOM_IDE,
+						label: "Custom command…",
+						icon: "edit"
+					}],
+					unusable: {
+						label: "Not installed",
+						items: (ides || []).filter((ide) => !ide.installed).map((ide) => ({
+							id: ide.command,
+							label: ide.name
+						}))
+					},
+					searchPlaceholder: "Find an editor…"
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-hint",
-					children: "Detected editors are selectable; missing ones are grayed out. Window focus and auto-adopt work best with VS Code-family editors."
+					children: "Editors found on this computer can be picked; the others are listed under Not installed. Window focus and auto-adopt work best with VS Code-family editors."
 				})
 			]
 		}),
@@ -19626,7 +19660,6 @@ function Security(p) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 							size: "sm",
-							variant: "quiet",
 							id: "auth-token-copy",
 							onClick: async () => {
 								try {
@@ -19885,7 +19918,7 @@ function PersonCardView({ person, draft, busy, error, onChange, onSave, onCopyId
 				className: "set-row person-actions",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "person-save",
 					disabled: busy || !dirty || !!problem,
 					onClick: onSave,
@@ -19900,7 +19933,7 @@ function PersonCardView({ person, draft, busy, error, onChange, onSave, onCopyId
 					" ",
 					person.id && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "person-copy-id",
 						onClick: onCopyId,
 						children: "Copy"
@@ -20028,7 +20061,7 @@ function TailnetTrustRows() {
 function RemoteControlRow() {
 	const s = useSettings();
 	const remote = String(s.get("general", "remote_control") ?? "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "set-row",
 		id: "remote-control-row",
 		title: "Whether MindFlock computers you paired by access token may list and drive this computer's sessions. Your computers always can.",
@@ -20041,18 +20074,21 @@ function RemoteControlRow() {
 				className: "set-hint devices-when",
 				children: "Still useful for a MindFlock too old to join your computers, or one you don't own: with this on, a MindFlock that holds this computer's access token (Settings → Security) shows its sessions in its sidebar and drives them."
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				"data-group": "general",
 				"data-field": "remote_control",
-				value: remote,
-				onChange: (e) => s.saveField("general", "remote_control", e.target.value),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: "Off (default) — only your computers can control this one"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "on",
-					children: "On — computers paired by token can control it too"
-				})]
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Allow remote control",
+					value: remote,
+					onChange: (v) => s.saveField("general", "remote_control", v),
+					items: [{
+						id: "",
+						label: "Off (default) — only your computers can control this one"
+					}, {
+						id: "on",
+						label: "On — computers paired by token can control it too"
+					}]
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "set-hint",
@@ -20112,15 +20148,16 @@ function PairByToken({ focusDevice }) {
 			rows.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "devices-actions",
 				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 						id: "pair-by-token-device",
+						label: "Computer",
 						value: chosen,
 						disabled: busy,
-						onChange: (e) => setDevice(e.target.value),
-						children: rows.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: d.device,
-							children: d.host || d.device
-						}, d.device))
+						onChange: setDevice,
+						items: rows.map((d) => ({
+							id: d.device,
+							label: d.host || d.device
+						}))
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						type: "password",
@@ -20134,7 +20171,7 @@ function PairByToken({ focusDevice }) {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "submit",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "pair-by-token-connect",
 						disabled: busy || !token.trim(),
 						children: busy ? "Connecting…" : "Connect"
@@ -20255,7 +20292,7 @@ function DevicesFarInvite({ active, disabled }) {
 						children: inv.code
 					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "devices-far-copy",
 						onClick: () => copyText(inv.code).then((ok) => toast(ok ? "Code copied" : "Copy failed")),
 						children: "Copy"
@@ -20278,7 +20315,7 @@ function DevicesFarInvite({ active, disabled }) {
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn devices-self-start",
+					className: "btn btn-secondary devices-self-start",
 					id: "devices-far-cancel",
 					disabled: busy,
 					onClick: () => void cancel(),
@@ -20293,7 +20330,7 @@ function DevicesFarInvite({ active, disabled }) {
 			children: [
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "devices-far-new",
 					disabled: busy || disabled || ask,
 					onClick: () => void make(false),
@@ -20354,7 +20391,7 @@ function DevicesPairAlerts({ pairing, reload }) {
 				"data-alert": a.id,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: a.text }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					"data-dismiss": a.id,
 					disabled: !!busy,
 					onClick: () => void act("dismiss:" + a.id, () => api(PATH$2 + "?id=" + encodeURIComponent(a.id), { method: "DELETE" }), () => "Dismissed"),
@@ -20363,7 +20400,7 @@ function DevicesPairAlerts({ pairing, reload }) {
 			}, a.id)),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				id: "devices-pair-change-key",
 				disabled: !!busy || ask,
 				onClick: () => setAsk(true),
@@ -20543,53 +20580,55 @@ function DevicesPlacement() {
 				className: "devices-actions",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "placement-refresh",
 					disabled: busy,
 					onClick: () => void refresh(),
 					children: busy ? "Asking…" : "Ask the computers again"
 				})
 			})] }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "set-row",
 				id: "placement-auto-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-label",
 					children: "Auto for new sessions"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Auto for new sessions",
 					value: cfg.auto,
-					onChange: (e) => void save({ auto: e.target.value }),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "on",
-						children: "On — the New dialog, the phone and started work pick a computer"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "off",
-						children: "Off — new sessions start where you start them"
-					})]
+					onChange: (v) => void save({ auto: v }),
+					items: [{
+						id: "on",
+						label: "On — the New dialog, the phone and started work pick a computer"
+					}, {
+						id: "off",
+						label: "Off — new sessions start where you start them"
+					}]
 				})]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "set-row",
 				id: "placement-seat-row",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "set-label",
 					children: "You sit at this computer"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "You sit at this computer",
 					value: cfg.seat,
-					onChange: (e) => void save({ seat: e.target.value }),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "auto",
-							children: "Work it out (this computer's own window was used lately)"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "yes",
-							children: "Yes — keep heavy work off it when another computer can take it"
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: "no",
-							children: "No"
-						})
+					onChange: (v) => void save({ seat: v }),
+					items: [
+						{
+							id: "auto",
+							label: "Work it out (this computer's own window was used lately)"
+						},
+						{
+							id: "yes",
+							label: "Yes — keep heavy work off it when another computer can take it"
+						},
+						{
+							id: "no",
+							label: "No"
+						}
 					]
 				})]
 			}),
@@ -20644,25 +20683,26 @@ function DevicesPlacement() {
 									className: "placement-rule-key",
 									children: key
 								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+									label: "Where " + key + " runs",
 									value: rule.pin,
-									onChange: (e) => saveRule(key, {
+									onChange: (v) => saveRule(key, {
 										...rule,
-										pin: e.target.value
+										pin: v
 									}),
-									children: [
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "",
-											children: "Runs anywhere"
-										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-											value: "here",
-											children: "Pinned here"
-										}),
-										deviceKeys.filter((k) => k && k !== devs.self.device).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-											value: k,
-											children: ["Pinned to ", k]
-										}, k))
+									items: [
+										{
+											id: "",
+											label: "Runs anywhere"
+										},
+										{
+											id: "here",
+											label: "Pinned here"
+										},
+										...deviceKeys.filter((k) => k && k !== devs.self.device).map((k) => ({
+											id: k,
+											label: "Pinned to " + k
+										}))
 									]
 								}) }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", { children: [
@@ -20708,7 +20748,7 @@ function DevicesPlacement() {
 								}) }),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn",
+									className: "btn btn-secondary",
 									onClick: () => saveRule(key, null),
 									children: "Remove"
 								}) })
@@ -20717,20 +20757,20 @@ function DevicesPlacement() {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 						className: "placement-inline",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-							value: newKey,
-							onChange: (e) => setNewKey(e.target.value),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 							id: "placement-new-rule",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: "",
-								children: "Add a rule for…"
-							}), repoChoices.filter((k) => !(k in (cfg.repos || {}))).map((k) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-								value: k,
-								children: k
-							}, k))]
+							label: "Repo",
+							value: newKey,
+							onChange: setNewKey,
+							placeholder: "Add a rule for…",
+							searchPlaceholder: "Find a repo…",
+							items: repoChoices.filter((k) => !(k in (cfg.repos || {}))).map((k) => ({
+								id: k,
+								label: k
+							}))
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							disabled: !newKey,
 							onClick: () => {
 								saveRule(newKey, {
@@ -21130,7 +21170,7 @@ function NewComputerLine({ code }) {
 					children: b.line
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "devices-bootstrap-copy",
 					onClick: () => copyText(b.line).then((ok) => toast(ok ? "Line copied" : "Copy failed")),
 					children: "Copy"
@@ -21286,7 +21326,8 @@ function Devices(p) {
 	const scrolledTo = (0, import_react.useRef)("");
 	(0, import_react.useEffect)(() => {
 		if (!focusDevice || !st || scrolledTo.current === focusDevice) return;
-		const el = document.querySelector("[data-candidate=\"" + CSS.escape(focusDevice) + "\"]");
+		const key = CSS.escape(focusDevice);
+		const el = document.querySelector("[data-member=\"" + key + "\"], [data-candidate=\"" + key + "\"]");
 		if (!el) return;
 		scrolledTo.current = focusDevice;
 		el.scrollIntoView({ block: "center" });
@@ -21647,14 +21688,14 @@ function Devices(p) {
 				className: "devices-actions",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "devices-gate-on",
 					disabled: !!busy,
 					onClick: () => void run("gate-on", () => turnGateOn(), GATE_ON_NOTE),
 					children: busy === "gate-on" ? "Turning on…" : "Turn the gate on"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					onClick: () => p.gotoScreen("security"),
 					children: "Open Security"
 				})]
@@ -21668,7 +21709,7 @@ function Devices(p) {
 				className: "devices-actions",
 				children: (conflicts.length ? conflicts : others).filter((m) => m.reachable).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					"data-rejoin": m.key,
 					disabled: !!busy || !!joinBusy,
 					onClick: () => void askToJoin(m.key),
@@ -21717,7 +21758,7 @@ function Devices(p) {
 				"data-readmitted": r.key,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: r.text }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					"data-allow": r.key,
 					disabled: !!busy,
 					onClick: () => void run("allow:" + r.key, () => api("/api/fleet/members/" + encodeURIComponent(r.key) + "/allow", { method: "POST" }), r.host + " is one of your computers here again"),
@@ -21883,7 +21924,7 @@ function Devices(p) {
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn",
+									className: "btn btn-secondary",
 									"data-deny": r.id,
 									disabled: !!busy,
 									onClick: () => void run("deny:" + r.id, () => api("/api/fleet/requests/" + encodeURIComponent(r.id) + "/deny", { json: { via: r.via || "" } })),
@@ -21922,7 +21963,7 @@ function Devices(p) {
 								children: invite.command
 							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								id: "devices-invite-copy",
 								onClick: () => copyText(invite.command).then((ok) => toast(ok ? "Command copied" : "Copy failed")),
 								children: "Copy"
@@ -21945,7 +21986,7 @@ function Devices(p) {
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewComputerLine, { code: invite.code }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn devices-self-start",
+							className: "btn btn-secondary devices-self-start",
 							id: "devices-invite-cancel",
 							disabled: !!busy,
 							onClick: () => void run("cancel-invite", () => api("/api/fleet/invite", { method: "DELETE" })),
@@ -21973,7 +22014,7 @@ function Devices(p) {
 						})]
 					}), !matchAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "devices-match-btn",
 						disabled: reach.busy,
 						onClick: () => setMatchAsk(true),
@@ -22014,7 +22055,7 @@ function Devices(p) {
 						children: phone.text
 					}), phone.hostHere && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "devices-phone-host-here",
 						disabled: !!busy,
 						onClick: () => void run("host-here", () => api("/api/settings", { json: { general: { shared_link: st.phone_link?.name || "" } } }), "This computer answers your phone link too — One link for all computers, below, shows what's left").then(() => setLinkRev((n) => n + 1)),
@@ -22046,7 +22087,7 @@ function Devices(p) {
 					role: "status",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: joinLine(join) }), join.state === "waiting" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						id: "devices-join-cancel",
 						disabled: busy === "cancel-join",
 						onClick: () => void cancelJoin(),
@@ -22083,7 +22124,7 @@ function Devices(p) {
 											children: [
 												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 													type: "button",
-													className: "test-btn",
+													className: "btn btn-secondary",
 													"data-ask": c.device,
 													disabled: !!busy || !!joinBusy,
 													onClick: () => void askToJoin(c.device),
@@ -22091,7 +22132,7 @@ function Devices(p) {
 												}),
 												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 													type: "button",
-													className: "test-btn",
+													className: "btn btn-secondary",
 													"data-enter-code": c.device,
 													disabled: !!busy,
 													onClick: () => {
@@ -22102,7 +22143,7 @@ function Devices(p) {
 												}),
 												c.has_token && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 													type: "button",
-													className: "test-btn",
+													className: "btn btn-secondary",
 													"data-add-paired": c.device,
 													disabled: !!busy || addFor === c.device,
 													onClick: () => setAddFor(c.device),
@@ -22155,7 +22196,7 @@ function Devices(p) {
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
-											className: "test-btn",
+											className: "btn btn-secondary",
 											disabled: !!busy || !plausibleCode(code),
 											onClick: () => void joinWithCode(c.device),
 											children: "Join"
@@ -22200,7 +22241,7 @@ function Devices(p) {
 								}),
 								t.outcome === "timeout" && st.policy_grant && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
-									className: "test-btn",
+									className: "btn btn-secondary",
 									"data-copy-grant": t.device,
 									onClick: () => copyText(st.policy_grant || "").then((ok) => toast(ok ? "Policy lines copied — paste them into Tailscale's admin console → Access controls (replace the login placeholder if they have one)" : "Copy failed", { duration: 6e3 })),
 									children: "Copy grant"
@@ -22229,7 +22270,7 @@ function Devices(p) {
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							className: "test-btn",
+							className: "btn btn-secondary",
 							id: "devices-paste-join",
 							disabled: !!busy || !pasted.trim(),
 							onClick: () => void joinWithText(),
@@ -22374,24 +22415,18 @@ function SettingsSyncRows(props) {
 					disabled: !!busy,
 					onClick: () => void setEnabled({ enabled: false }),
 					children: "Turn off"
-				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "settings-sync-from",
-					className: "ui-field",
 					value: from,
-					onChange: (e) => setFrom(e.target.value),
+					onChange: setFrom,
 					title: "Whose settings everyone starts with — pick your longest-used machine",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Start from this computer's settings"
-					}), sync.devices.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-						value: d.key,
-						children: [
-							"Start from ",
-							d.label,
-							"'s settings",
-							d.syncing ? " (already syncing)" : ""
-						]
-					}, d.key))]
+					items: [{
+						id: "",
+						label: "Start from this computer's settings"
+					}, ...sync.devices.map((d) => ({
+						id: d.key,
+						label: `Start from ${d.label}'s settings${d.syncing ? " (already syncing)" : ""}`
+					}))]
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					id: "settings-sync-on",
@@ -22456,7 +22491,7 @@ function SettingsSyncRows(props) {
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: syncLabel(path, sync) }),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								"data-unpin": path,
 								disabled: !!busy || unpinFor === path,
 								onClick: () => replaces ? setUnpinFor(path) : void setPinned(path, false),
@@ -22481,21 +22516,16 @@ function SettingsSyncRows(props) {
 			}) : null, choices.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
 				label: "Keep one different",
 				help: "Unpin it later to take the others' value again",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 					id: "settings-sync-pin-pick",
-					className: "ui-field",
 					value: pin,
-					onChange: (e) => setPin(e.target.value),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-						value: "",
-						children: "Choose a setting…"
-					}), choices.map((g) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("optgroup", {
-						label: g.group,
-						children: g.items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: it.path,
-							children: it.label
-						}, it.path))
-					}, g.group))]
+					onChange: setPin,
+					placeholder: "Choose a setting…",
+					items: choices.flatMap((g) => g.items.map((it) => ({
+						id: it.path,
+						label: it.label,
+						detail: g.group
+					})))
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 					size: "sm",
 					id: "settings-sync-pin",
@@ -22632,7 +22662,7 @@ function DevicesRollout(p) {
 function CopyButton({ text, what }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 		type: "button",
-		className: "test-btn",
+		className: "btn btn-secondary",
 		onClick: () => copyText(text).then((ok) => toast(ok ? what + " copied" : "Copy failed")),
 		children: "Copy"
 	});
@@ -22840,7 +22870,7 @@ function SetupChecklist({ shared, qrSvg, busy, onRecheck }) {
 				children: "Setup"
 			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				disabled: busy,
 				onClick: onRecheck,
 				children: busy ? "Checking…" : "Re-check"
@@ -23300,7 +23330,7 @@ function DevicesSsh({ active }) {
 					children: SSH_ADD_LABEL
 				}), !open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
-					className: "test-btn",
+					className: "btn btn-secondary",
 					id: "devices-ssh-open",
 					onClick: () => setOpen(true),
 					children: [SSH_ADD_LABEL, "…"]
@@ -23347,7 +23377,7 @@ function DevicesSsh({ active }) {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								id: "devices-ssh-plan",
 								disabled: !target || !!problem || !!busy,
 								onClick: () => void run("plan", async () => setPlan(await api(PATH + "/plan", { json: body() }))),
@@ -23355,7 +23385,7 @@ function DevicesSsh({ active }) {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								id: "devices-ssh-add",
 								disabled: !target || !!problem || !!busy || !st.ssh,
 								onClick: () => void run("add", async () => {
@@ -23468,7 +23498,7 @@ function SshRow({ d, busy, run }) {
 			}),
 			outputs.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 				type: "button",
-				className: "test-btn",
+				className: "btn btn-secondary",
 				onClick: () => setShowOut(!showOut),
 				children: showOut ? "Hide output" : "Show output"
 			}),
@@ -23515,7 +23545,7 @@ function SshRow({ d, busy, run }) {
 				children: [
 					act && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy,
 						"data-ssh-action": act.step,
 						onClick: press,
@@ -23524,7 +23554,7 @@ function SshRow({ d, busy, run }) {
 					" ",
 					!removing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						disabled: !!busy,
 						onClick: () => setRemoving(true),
 						children: "Remove"
@@ -23539,7 +23569,7 @@ function SshRow({ d, busy, run }) {
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								disabled: !!busy,
 								onClick: () => void run(`remove:${d.id}`, async () => {
 									const r = await api(base + "/remove", { json: { stop_server: stopThere } });
@@ -23550,7 +23580,7 @@ function SshRow({ d, busy, run }) {
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
-								className: "test-btn",
+								className: "btn btn-secondary",
 								onClick: () => setRemoving(false),
 								children: "Keep it"
 							})
@@ -25860,6 +25890,12 @@ function repoName(repo) {
 	const parts = String(repo || "").split("/").filter(Boolean);
 	return parts[parts.length - 1] || repo;
 }
+function settingsNavItems(sections) {
+	return sections.map((s) => ({
+		id: s.id,
+		label: s.label
+	}));
+}
 function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 	const repos = useKnownRepos(open).data || [];
 	const schema = useSettingsSchema(open).data;
@@ -25889,19 +25925,17 @@ function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
 				onPick: onSearchPick,
 				schema
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				id: "settings-nav-select",
 				className: "set-nav-select",
-				"aria-label": "Settings section",
-				value: at,
-				onChange: (e) => go(e.target.value),
-				children: [!at ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "",
-					children: "…"
-				}) : null, sections.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: s.id,
-					children: s.label
-				}, s.id))]
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Settings section",
+					value: at || null,
+					placeholder: "Choose a section",
+					onChange: go,
+					items: settingsNavItems(sections),
+					searchPlaceholder: "Find a section…"
+				})
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupRow, { open }),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -27646,7 +27680,7 @@ function Traffic(_) {
 					className: "test-row",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
-						className: "test-btn",
+						className: "btn btn-secondary",
 						onClick: doRefresh,
 						disabled: refreshing,
 						children: refreshing ? "Refreshing…" : "Refresh"
@@ -38358,21 +38392,21 @@ function AddZoneRow(p) {
 				className: "cm-add-scope-note",
 				title: "Only here scopes a task, so it is set per worktree — and every session in the worktree shares it.",
 				children: p.sessionsHere <= 1 ? "This worktree (1 session)" : `This worktree — applies to all ${p.sessionsHere} sessions in it`
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
 				className: "cm-add-scope",
-				"aria-label": "Scope",
+				label: "Scope",
 				value: add.scope,
-				onChange: (ev) => setAdd({
+				onChange: (v) => setAdd({
 					...add,
-					scope: ev.target.value
+					scope: v
 				}),
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-					value: "repo",
-					children: ["Whole repo", p.repoLabel ? ` (${p.repoLabel})` : ""]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-					value: "worktree",
-					children: "This worktree"
-				})]
+				items: [{
+					id: "repo",
+					label: `Whole repo${p.repoLabel ? ` (${p.repoLabel})` : ""}`
+				}, {
+					id: "worktree",
+					label: "This worktree"
+				}]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 				className: "cm-add-tell" + (p.clarify ? " disabled" : ""),
@@ -45689,6 +45723,8 @@ function StepTaskBody(p) {
 }
 //#endregion
 //#region src/components/firstrun/FirstRun.tsx
+var JOIN_ASK = "Already use MindFlock on another computer?";
+var JOIN_TIP = "Type the code from your other computer; its projects, routes and settings come along";
 var FIRST_RUN_FLOCK = {
 	areaPerBird: 36e3,
 	min: 11,
@@ -45910,13 +45946,19 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 								children: "Skip setup"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "fr-grow" }),
-							step === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							step === 1 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "fr-join-ask",
+								id: "fr-join-ask",
+								children: JOIN_ASK
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								size: "lg",
 								className: "fr-join-open",
+								"aria-describedby": "fr-join-ask",
+								title: JOIN_TIP,
 								onClick: () => setJoining(true),
 								disabled: busy,
 								children: "Join your flock…"
-							}) : null,
+							})] }) : null,
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								variant: "primary",
 								size: "lg",

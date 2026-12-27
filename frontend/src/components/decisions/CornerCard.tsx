@@ -35,6 +35,7 @@ import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
 import { guarded, isGoToAsk, notYet } from "../../lib/askGuard";
 import { agoWords } from "../../lib/cardFace";
+import { PlanBlock } from "./PlanCard";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
 import { noteAnswered, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
@@ -333,6 +334,7 @@ export function CornerCard() {
       </div>
       <div className="corner-headline">{card.headline}</div>
       {look && <div className="corner-look">Look at: {look}</div>}
+      {card.kind === "plan" && card.plan && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
       <div className="corner-buttons">
         {!yes && !no ? (
           <button type="button" className={btnClass("primary", "sm")} onClick={() => useUi.getState().openDecisions({ target: title })}>

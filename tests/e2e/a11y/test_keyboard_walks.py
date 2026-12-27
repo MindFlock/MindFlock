@@ -134,6 +134,27 @@ def test_dialogs_keep_tab_inside_and_give_focus_back(kb):
     expect(kebab).to_be_focused()
 
 
+def test_a_dialog_opened_from_a_menu_gives_focus_back_to_the_menus_button(kb):
+    """More › Prompts and More › Recently closed open a dialog from a menu
+    row; on Esc focus goes back to ⋯ More, not to the grid (the row that
+    opened the dialog left the page with its menu; ui/focusBack.ts)."""
+    page = kb()
+    for letter, dialog in (("p", "Prompts"), ("r", "Recently closed")):
+        page.focus("#more-btn")
+        press(page, "Enter", 400)
+        expect(page.locator("#more-menu")).to_have_count(1)
+        press(page, letter, 150)
+        assert page.evaluate(
+            "() => (document.activeElement.getAttribute('aria-label') || '')"
+        ).startswith(dialog)
+        press(page, "Enter", 700)
+        expect(page.locator("#more-menu")).to_have_count(0)
+        expect(page.locator("[aria-modal=true]").first).to_be_visible()
+        press(page, "Escape", 600)
+        expect(page.locator("[aria-modal=true]")).to_have_count(0)
+        expect(page.locator("#more-btn")).to_be_focused()
+
+
 # ---- order, rings and names ----------------------------------------------------
 
 
@@ -188,9 +209,9 @@ def test_settings_search_takes_focus_with_its_ring(kb):
 
 
 def test_settings_controls_have_names(kb):
-    """The search points at its list only while there is one; a bare settings
-    select and two checkboxes have names; a picker says its value (first: the
-    words on it, then its row)."""
+    """The search points at its list only while there is one; two checkboxes
+    have names; a picker says its value (first: the words on it, then its
+    row)."""
     page = kb("#settings/general", view="")
     page.wait_for_timeout(1000)
     search = page.locator("#settings-search")
@@ -201,9 +222,11 @@ def test_settings_controls_have_names(kb):
     expect(page.locator("#settings-search-results")).to_have_count(1)
     page.goto(page.url.split("#")[0] + "#settings/voice")
     page.wait_for_timeout(1200)
+    # Its voice is a ui/Picker now (one kind of drop-down): its value, then
+    # its row's label.
     expect(
-        page.locator('select[data-field="assistant_voice"]')
-    ).to_have_accessible_name("Its voice")
+        page.locator('[data-field="assistant_voice"] button.ui-picker')
+    ).to_have_accessible_name(re.compile(r"^.+ Its voice$"))
     # Its value first, the words on it, then its row (label in name).
     picker = page.locator('[data-field="stt_backend"] button.ui-picker')
     expect(picker).to_have_accessible_name(re.compile(r"^.+ Recognition$"))

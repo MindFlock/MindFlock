@@ -100,6 +100,7 @@ import type { MakeReachableResult } from "../useMakeReachable";
 import type { ScreenProps } from "../SettingsDialog";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { Picker } from "../../ui/Picker";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
 import PersonCard from "./PersonCard";
@@ -216,7 +217,8 @@ export function Devices(p: ScreenProps) {
   const scrolledTo = useRef("");
   useEffect(() => {
     if (!focusDevice || !st || scrolledTo.current === focusDevice) return;
-    const el = document.querySelector('[data-candidate="' + CSS.escape(focusDevice) + '"]');
+    const key = CSS.escape(focusDevice);
+    const el = document.querySelector('[data-member="' + key + '"], [data-candidate="' + key + '"]');
     if (!el) return;
     scrolledTo.current = focusDevice;
     el.scrollIntoView({ block: "center" });
@@ -650,14 +652,14 @@ export function Devices(p: ScreenProps) {
           <div className="devices-actions">
             <button
               type="button"
-              className="test-btn"
+              className="btn btn-secondary"
               id="devices-gate-on"
               disabled={!!busy}
               onClick={() => void run("gate-on", () => turnGateOn(), GATE_ON_NOTE)}
             >
               {busy === "gate-on" ? "Turning on…" : "Turn the gate on"}
             </button>
-            <button type="button" className="test-btn" onClick={() => p.gotoScreen("security")}>
+            <button type="button" className="btn btn-secondary" onClick={() => p.gotoScreen("security")}>
               Open Security
             </button>
           </div>
@@ -683,7 +685,7 @@ export function Devices(p: ScreenProps) {
                 <button
                   key={m.key}
                   type="button"
-                  className="test-btn"
+                  className="btn btn-secondary"
                   data-rejoin={m.key}
                   disabled={!!busy || !!joinBusy}
                   onClick={() => void askToJoin(m.key)}
@@ -727,7 +729,7 @@ export function Devices(p: ScreenProps) {
               <p>{r.text}</p>
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 data-allow={r.key}
                 disabled={!!busy}
                 onClick={() =>
@@ -895,7 +897,7 @@ export function Devices(p: ScreenProps) {
                   </button>
                   <button
                     type="button"
-                    className="test-btn"
+                    className="btn btn-secondary"
                     data-deny={r.id}
                     disabled={!!busy}
                     onClick={() =>
@@ -944,7 +946,7 @@ export function Devices(p: ScreenProps) {
               <code id="devices-invite-command">{invite.command}</code>
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 id="devices-invite-copy"
                 onClick={() =>
                   copyText(invite.command).then((ok) => toast(ok ? "Command copied" : "Copy failed"))
@@ -961,7 +963,7 @@ export function Devices(p: ScreenProps) {
             <NewComputerLine code={invite.code} />
             <button
               type="button"
-              className="test-btn devices-self-start"
+              className="btn btn-secondary devices-self-start"
               id="devices-invite-cancel"
               disabled={!!busy}
               onClick={() => void run("cancel-invite", () => api("/api/fleet/invite", { method: "DELETE" }))}
@@ -985,7 +987,7 @@ export function Devices(p: ScreenProps) {
             {!matchAsk && (
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 id="devices-match-btn"
                 disabled={reach.busy}
                 onClick={() => setMatchAsk(true)}
@@ -1036,7 +1038,7 @@ export function Devices(p: ScreenProps) {
             {phone.hostHere && (
               <button
                 type="button"
-                className="test-btn"
+                className="btn btn-secondary"
                 id="devices-phone-host-here"
                 disabled={!!busy}
                 onClick={() =>
@@ -1080,7 +1082,7 @@ export function Devices(p: ScreenProps) {
             {/* Only while it waits: once the other side approved, the join is
                 already happening and the server refuses to cancel it. */}
             {join.state === "waiting" && (
-              <button type="button" className="test-btn" id="devices-join-cancel" disabled={busy === "cancel-join"} onClick={() => void cancelJoin()}>
+              <button type="button" className="btn btn-secondary" id="devices-join-cancel" disabled={busy === "cancel-join"} onClick={() => void cancelJoin()}>
                 Cancel
               </button>
             )}
@@ -1108,7 +1110,7 @@ export function Devices(p: ScreenProps) {
                       <span className="devices-actions">
                         <button
                           type="button"
-                          className="test-btn"
+                          className="btn btn-secondary"
                           data-ask={c.device}
                           disabled={!!busy || !!joinBusy}
                           onClick={() => void askToJoin(c.device)}
@@ -1117,7 +1119,7 @@ export function Devices(p: ScreenProps) {
                         </button>
                         <button
                           type="button"
-                          className="test-btn"
+                          className="btn btn-secondary"
                           data-enter-code={c.device}
                           disabled={!!busy}
                           onClick={() => {
@@ -1130,7 +1132,7 @@ export function Devices(p: ScreenProps) {
                         {c.has_token && (
                           <button
                             type="button"
-                            className="test-btn"
+                            className="btn btn-secondary"
                             data-add-paired={c.device}
                             disabled={!!busy || addFor === c.device}
                             onClick={() => setAddFor(c.device)}
@@ -1191,7 +1193,7 @@ export function Devices(p: ScreenProps) {
                       />
                       <button
                         type="button"
-                        className="test-btn"
+                        className="btn btn-secondary"
                         disabled={!!busy || !plausibleCode(code)}
                         onClick={() => void joinWithCode(c.device)}
                       >
@@ -1226,7 +1228,7 @@ export function Devices(p: ScreenProps) {
                   {t.outcome === "timeout" && st.policy_grant && (
                     <button
                       type="button"
-                      className="test-btn"
+                      className="btn btn-secondary"
                       data-copy-grant={t.device}
                       onClick={() =>
                         copyText(st.policy_grant || "").then((ok) =>
@@ -1265,7 +1267,7 @@ export function Devices(p: ScreenProps) {
           />
           <button
             type="button"
-            className="test-btn"
+            className="btn btn-secondary"
             id="devices-paste-join"
             disabled={!!busy || !pasted.trim()}
             onClick={() => void joinWithText()}
@@ -1465,20 +1467,19 @@ function SettingsSyncRows(props: {
             </>
           ) : (
             <>
-              <select
+              <Picker
                 id="settings-sync-from"
-                className="ui-field"
                 value={from}
-                onChange={(e) => setFrom(e.target.value)}
+                onChange={setFrom}
                 title="Whose settings everyone starts with — pick your longest-used machine"
-              >
-                <option value="">Start from this computer's settings</option>
-                {sync.devices.map((d) => (
-                  <option key={d.key} value={d.key}>
-                    Start from {d.label}'s settings{d.syncing ? " (already syncing)" : ""}
-                  </option>
-                ))}
-              </select>
+                items={[
+                  { id: "", label: "Start from this computer's settings" },
+                  ...sync.devices.map((d) => ({
+                    id: d.key,
+                    label: `Start from ${d.label}'s settings${d.syncing ? " (already syncing)" : ""}`,
+                  })),
+                ]}
+              />
               <Button size="sm" id="settings-sync-on" disabled={!!busy} onClick={() => void setEnabled({ enabled: true, from })}>
                 Turn on
               </Button>
@@ -1548,7 +1549,7 @@ function SettingsSyncRows(props: {
                         <span>{syncLabel(path, sync)}</span>
                         <button
                           type="button"
-                          className="test-btn"
+                          className="btn btn-secondary"
                           data-unpin={path}
                           disabled={!!busy || unpinFor === path}
                           onClick={() => (replaces ? setUnpinFor(path) : void setPinned(path, false))}
@@ -1577,18 +1578,13 @@ function SettingsSyncRows(props: {
               ) : null}
           {choices.length > 0 && (
             <Row label="Keep one different" help="Unpin it later to take the others' value again">
-              <select id="settings-sync-pin-pick" className="ui-field" value={pin} onChange={(e) => setPin(e.target.value)}>
-                <option value="">Choose a setting…</option>
-                {choices.map((g) => (
-                  <optgroup key={g.group} label={g.group}>
-                    {g.items.map((it) => (
-                      <option key={it.path} value={it.path}>
-                        {it.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              <Picker
+                id="settings-sync-pin-pick"
+                value={pin}
+                onChange={setPin}
+                placeholder="Choose a setting…"
+                items={choices.flatMap((g) => g.items.map((it) => ({ id: it.path, label: it.label, detail: g.group })))}
+              />
               <Button
                 size="sm"
                 id="settings-sync-pin"

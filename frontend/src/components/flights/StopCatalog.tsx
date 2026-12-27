@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, type DragEvent, type JSX, type KeyboardEvent, type MouseEvent, type MutableRefObject, type ReactNode } from "react";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { deletePlan, resetPlan, savePlan } from "../../lib/flightsApi";
-import { checkRename, planDots } from "../../lib/groundedLines";
+import { checkRename, needsSession, planDots } from "../../lib/groundedLines";
 import { clickOrDouble, type ClickOrDouble } from "../../lib/clickOrDouble";
 import { cardMenu, catalogCards, familyLabel, gridMove, savedDragData, stopDragData, type CatalogCard, type CatalogDrop } from "../../lib/stopCatalog";
 import { errMsg } from "../../lib/format";
@@ -244,7 +244,7 @@ export function RouteShare({ canExport, compact = false }: { canExport: boolean;
               if (f) void run(() => importRouteFile(f));
             }}
           />
-          <button type="button" className="test-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
             Choose a file…
           </button>
           <input
@@ -264,7 +264,7 @@ export function RouteShare({ canExport, compact = false }: { canExport: boolean;
               else setLines([{ text: "A route link starts with https://", error: true }]);
             }}
           />
-          <button type="button" className="test-btn" disabled={busy || !link.trim()} onClick={() => (isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{ text: "A route link starts with https://", error: true }]))}>
+          <button type="button" className="btn btn-secondary" disabled={busy || !link.trim()} onClick={() => (isRouteLink(link) ? void run(() => importRouteLink(link)) : setLines([{ text: "A route link starts with https://", error: true }]))}>
             {busy ? "Importing…" : "Import"}
           </button>
           {lines.length > 0 && (
@@ -376,7 +376,10 @@ export function StopCatalogBody({
       setActive(Math.max(0, gridMove(at + leads, e.key, [...groups.map((g) => g.items.length + leadIn(g.family)), cards.multi.length], gridCols(listRef.current)) - leads));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (at >= 0) add(rows[at].drop);
+      const r = at >= 0 ? rows[at] : null;
+      const off = r && place && r.section === "multi" ? needsSession(r.plan) : "";
+      if (off) toast(off);
+      else if (r) add(r.drop);
     }
   };
 
@@ -430,7 +433,9 @@ export function StopCatalogBody({
     const asking = !!plan && deleting === plan.id;
     const on = n === at;
     const cd = clicker(c.key, c.drop);
-    const mine = (e: MouseEvent) => !!onAdd && !naming && !asking && !inner(e.target);
+    // Placing on the Canvas: a lane route needs a session's line (drag it there).
+    const off = place && plan ? needsSession(plan) : "";
+    const mine = (e: MouseEvent) => !!onAdd && !off && !naming && !asking && !inner(e.target);
     const about = plan ? (c.section === "multi" && c.path ? c.path : "No stops yet") : def?.summary;
     return (
       <div
@@ -438,11 +443,12 @@ export function StopCatalogBody({
         id={rowId(n)}
         role="option"
         aria-selected={on}
-        className={"sky-catalog-card" + (plan ? " sky-catalog-plan" : "") + (c.section === "blocks" && c.perch ? " perch" : "") + (on ? " active" : "")}
+        aria-disabled={off ? true : undefined}
+        className={"sky-catalog-card" + (plan ? " sky-catalog-plan" : "") + (off ? " is-off" : "") + (c.section === "blocks" && c.perch ? " perch" : "") + (on ? " active" : "")}
         data-kind={def?.kind}
         data-plan={plan?.id}
         draggable={!naming && !asking}
-        title={compact && about ? about + "\n" + how : how}
+        title={off || (compact && about ? about + "\n" + how : how)}
         onDragStart={(e) => onDragStart(e, c.key, plan ? savedDragData(plan) : stopDragData(def as StepKindDef))}
         onDragEnd={onDragEnd}
         onMouseEnter={() => setActive(n)}
@@ -497,7 +503,7 @@ export function StopCatalogBody({
         )}
         {onAdd && !compact && (
           <span className="sky-catalog-card-foot">
-            <button type="button" className="test-btn sky-catalog-add" tabIndex={-1} aria-label={"Add “" + c.name + "”"} onClick={() => add(c.drop)}>
+            <button type="button" className="btn btn-secondary sky-catalog-add" tabIndex={-1} aria-label={"Add “" + c.name + "”"} disabled={!!off} title={off || undefined} onClick={() => add(c.drop)}>
               Add
             </button>
           </span>

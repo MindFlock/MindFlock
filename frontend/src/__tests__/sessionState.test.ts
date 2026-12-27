@@ -40,7 +40,7 @@ describe("deriveSessionState — the table", () => {
     ],
     ["needs you — setup", inst({ setup: { state: "failed" } as Instance["setup"] }), "needs_you", "attention", "Setup failed", true],
     ["idle", inst({ activity: "idle", stage: "agent" }), "idle", "neutral", "Idle", false],
-    ["limit", inst({ activity: "limit" }), "limit", "waiting", "Waiting on limit", false],
+    ["limit", inst({ activity: "limit" }), "limit", "waiting", "Waits · account limit", false],
     ["offline", inst({ activity: "offline" }), "offline", "broken", "Agent closed", true],
   ] as const)("%s", (_name, row, state, tone, label, inBell) => {
     const ss = deriveSessionState(row, { now: NOW, activity: row.activity as string | undefined });
@@ -98,22 +98,22 @@ describe("limit", () => {
       { now: NOW, activity: "limit" }
     );
     expect(ss.resumeAt).toBe(until);
-    expect(ss.label).toBe("Waiting on limit, resumes " + fmtClock(until));
+    expect(ss.label).toBe("Waits · account limit, resumes " + fmtClock(until));
     expect(ss.label).toMatch(/resumes \d\d:\d\d$/);
     expect(ss.tone).toBe("waiting");
     expect(ss.inBell).toBe(false);
   });
 
-  it("stays a plain 'Waiting on limit' without one, or with an expired one", () => {
+  it("stays a plain 'Waits · account limit' without one, or with an expired one", () => {
     const none = deriveSessionState(inst({ activity: "limit" }), { now: NOW, activity: "limit" });
     expect(none.resumeAt).toBeUndefined();
-    expect(none.label).toBe("Waiting on limit");
+    expect(none.label).toBe("Waits · account limit");
     const past = deriveSessionState(
       inst({ activity: "limit", queue: { limited_until: NOW / 1000 - 5 } as Instance["queue"] }),
       { now: NOW, activity: "limit" }
     );
     expect(past.resumeAt).toBeUndefined();
-    expect(past.label).toBe("Waiting on limit");
+    expect(past.label).toBe("Waits · account limit");
   });
 });
 
@@ -177,7 +177,7 @@ describe("idle on uncommitted changes", () => {
     expect(at(long, { status: "paused" }).label).toBe("Paused");
     expect(at(long, { status: "paused" }).uncommitted).toBeUndefined();
     const asleep = at(long, { sleeping: { since: NOW / 1000 - 60, reason: "idle" } as Instance["sleeping"] });
-    expect(asleep.label).toBe("Sleeping");
+    expect(asleep.label).toBe("Asleep");
     expect(asleep.uncommitted).toBeUndefined();
   });
 

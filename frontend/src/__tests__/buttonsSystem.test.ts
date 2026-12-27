@@ -94,8 +94,6 @@ const ALLOWED: Record<string, string> = {
   "chip-noagent": "a pane's 'agent missing' status chip",
   "notif-waiting": "the bell's 'waiting in Decisions' line: a whole row",
   "path-cand": "a Tab-completion candidate chip",
-  "mic-pop-close": "icon ×: closes the mic popover",
-  "mic-commands-btn": "a menu item of the mic popover (role menuitemcheckbox)",
   "psv-tab": "the session viewer's tab strip",
   "psv-file": "a file row in the session viewer",
   "fpw-close": "icon ✕: closes the folder window",
@@ -210,9 +208,31 @@ const ALLOWED: Record<string, string> = {
 };
 
 /** The older spellings of the tiers, the same rules (styles/system.css). */
-const OLD_SPELLINGS: Record<string, string> = {
-  "test-btn": "the older spelling of btn btn-secondary (dialogs/SetupDialog.css, the same look)",
-};
+const OLD_SPELLINGS: Record<string, string> = {};
+
+describe("one close", () => {
+  it("a hand-drawn panel's × is the dialog's (ui-dlg-x, the x icon at 16, “Close · Esc”)", () => {
+    for (const [f, cls] of [
+      ["components/helpAsk/AskHelp.tsx", "ask-x"],
+      ["components/palette/ShortcutsSheet.tsx", "shortcuts-close"],
+      ["components/flights/SkyShortcuts.tsx", "sky-keys-close"],
+      ["components/FolderPickerWindow.tsx", "fpw-close"],
+    ]) {
+      const t = SRC[f];
+      expect(t, f).toContain('"ui-dlg-x ' + cls + '"');
+      expect(t, f).toMatch(new RegExp('"ui-dlg-x ' + cls + '"[\\s\\S]{0,200}title="Close[^"]*· Esc"[\\s\\S]{0,120}<Icon name="x" size=\\{16\\} />'));
+    }
+  });
+});
+
+describe("one secondary button", () => {
+  it("the old test-btn is gone with its last use: every outline button is btn btn-secondary", () => {
+    const left = Object.entries(SRC).filter(([, t]) => /(?<![\w-])test-btn(?![\w-])/.test(t)).map(([p]) => p);
+    const rules = Object.entries(CSS).filter(([, t]) => /\.test-btn\b/.test(t)).map(([p]) => p);
+    expect(left).toEqual([]);
+    expect(rules).toEqual([]);
+  });
+});
 
 /** Roles whose buttons are not push buttons: a menu's items, a tab strip, a
  * listbox's options, a radio group's or a switch's parts. */
@@ -377,5 +397,24 @@ describe("the system's look, not a local imitation", () => {
 
   it("a small destructive action: ghost in the broken tone", () => {
     expect(css("styles/system.css")).toMatch(/\.btn\.btn-ghost\.btn-broken \{[^}]*color: var\(--/);
+  });
+});
+
+describe("Refresh, Copy, Test and Duplicate look the same everywhere", () => {
+  // A button whose whole label is one of these words: the ui/ secondary kind
+  // (btn btn-secondary, or <Button> with no other variant).
+  const WORDS = "Refresh|Copy|Test|Duplicate";
+  // The attributes may hold an arrow (=>) but no other ">".
+  const ATTRS = "((?:=>|[^>])*)";
+  const plain = new RegExp("<button\\b" + ATTRS + ">\\s*(?:" + WORDS + ")\\s*</button>", "g");
+  const kit = new RegExp("<Button\\b" + ATTRS + ">\\s*(?:" + WORDS + ")\\s*</Button>", "g");
+  it("every one is the secondary kind", () => {
+    const off: string[] = [];
+    for (const [path, text] of Object.entries(SRC)) {
+      if (!path.endsWith(".tsx")) continue;
+      for (const m of text.matchAll(plain)) if (!/className="[^"]*\bbtn btn-secondary\b/.test(m[1])) off.push(path + ": " + m[0].replace(/\s+/g, " ").slice(0, 120));
+      for (const m of text.matchAll(kit)) if (/variant="(?!secondary")/.test(m[1])) off.push(path + ": " + m[0].replace(/\s+/g, " ").slice(0, 120));
+    }
+    expect(off).toEqual([]);
   });
 });

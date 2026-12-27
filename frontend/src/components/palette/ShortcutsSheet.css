@@ -43,18 +43,6 @@
   background: var(--panel);
 }
 
-.shortcuts-close {
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.shortcuts-close:hover {
-  color: var(--text);
-}
-
 .shortcuts-body {
   padding: 12px 16px;
   display: grid;
@@ -111,7 +99,7 @@
 }
 
 .shortcut-row kbd {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   background: var(--panel-2);
   border: 1px solid var(--border);

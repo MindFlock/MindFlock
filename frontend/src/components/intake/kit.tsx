@@ -60,7 +60,9 @@ import {
 } from "../../lib/effort";
 import { Icon } from "../../icons";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
+import { Picker } from "../ui/Picker";
 import { ProgressLine } from "../routes/ProgressLine";
+import { agentPickerItem } from "../ui/AgentLogo";
 
 /** A workspace an earlier run of a work item left on THIS machine, as the
  * server found it (see backend/web/core/reopen.py). Present on a row only when
@@ -280,7 +282,7 @@ export function TestButton({
     <>
       <button
         type="button"
-        className="test-btn"
+        className="btn btn-secondary"
         disabled={state.testing}
         onClick={async () => {
           if (!result) setOwn({ testing: true });
@@ -630,7 +632,7 @@ export function GithubSetupCard({
       body: (
         <button
           type="button"
-          className={connected ? "btn-primary" : "test-btn"}
+          className={connected ? "btn-primary" : "btn btn-secondary"}
           id="ik-setup-repo"
           onClick={onPickRepo}
         >
@@ -923,7 +925,7 @@ export function useBusyAction(action: () => void | Promise<unknown>): [() => voi
  * so a click shows it was taken and can't be doubled. */
 export function RefreshButton({ id, onClick, busy }: { id?: string; onClick(): void; busy: boolean }) {
   return (
-    <button type="button" id={id} className="test-btn" onClick={onClick} disabled={busy}>
+    <button type="button" id={id} className="btn btn-secondary" onClick={onClick} disabled={busy}>
       {busy ? "Refreshing…" : "Refresh"}
     </button>
   );
@@ -1014,27 +1016,22 @@ export function RepoPick({
   if (choices.length < 2) return null;
   const routed = route?.method === "pending" ? [] : (route?.repos || []).filter(Boolean);
   return (
-    <label className="ik-item-pick ik-item-pick-repo">
+    <div className="ik-item-pick ik-item-pick-repo">
       <span className="ik-item-pick-label">Repo</span>
-      <select
-        className="ik-item-repo"
+      <Picker
+        className={"ik-item-repo" + (value ? " is-picked" : "")}
+        label={"Repo for " + reference}
         value={value}
-        data-picked={value || undefined}
         disabled={disabled}
         title="Which repo to start this one in — just this start"
-        aria-label={"Repo for " + reference}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">
-          {routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)"}
-        </option>
-        {choices.map((c) => (
-          <option key={c.url} value={c.url}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-    </label>
+        searchPlaceholder="Find a repo…"
+        onChange={onChange}
+        items={[
+          { id: "", label: routed.length ? "Default (" + routed.join(" + ") + ")" : "Default (agent picks)" },
+          ...choices.map((c) => ({ id: c.url, label: c.name })),
+        ]}
+      />
+    </div>
   );
 }
 
@@ -1071,7 +1068,7 @@ function StartMenuButton({
       <button
         {...m.triggerProps}
         type="button"
-        className={(quiet ? "test-btn" : "btn-primary") + " pr-review-btn ik-start-more"}
+        className={(quiet ? "btn btn-secondary" : "btn-primary") + " pr-review-btn ik-start-more"}
         disabled={disabled}
         aria-label={"More ways to start " + reference}
         title="A route for this one only · Save as an idea · Skip"
@@ -1545,61 +1542,52 @@ export function WorkItemRow({
               onChange={setRepo}
             />
             {agents && agents.length > 0 && (
-              <label className="ik-item-pick">
+              <div className="ik-item-pick">
               <span className="ik-item-pick-label">Agent</span>
-              <select
-                className="ik-item-agent"
+              <Picker
+                className={"ik-item-agent" + (agent ? " is-picked" : "")}
+                label={"Coding CLI for " + reference}
                 value={agent}
-                data-picked={agent || undefined}
                 disabled={state !== "idle"}
                 title={
                   "Coding CLI to run this one on — just this start, not the whole queue" +
                   (configuredAgent ? " (default: " + configuredAgent + ")" : "")
                 }
-                aria-label={"Coding CLI for " + reference}
-                onChange={(e) => setAgent(e.target.value)}
-              >
-                <option value="">
-                  {"Default (" + (configuredAgent || "app default") + ")"}
-                </option>
-                {agents.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-              </label>
+                searchPlaceholder="Find an agent…"
+                onChange={setAgent}
+                items={[
+                  { id: "", label: "Default (" + (configuredAgent || "app default") + ")" },
+                  ...agents.map((n) => agentPickerItem(n)),
+                ]}
+              />
+              </div>
             )}
-            <label className="ik-item-pick">
+            <div className="ik-item-pick">
             <span className="ik-item-pick-label">Just this one</span>
-            <select
-              className="ik-item-depth"
+            <Picker
+              className={"ik-item-depth" + (depth ? " is-picked" : "")}
+              label={"How far " + reference + " goes"}
               value={depth}
-              data-picked={depth || undefined}
               disabled={state !== "idle"}
               title={
                 "How far this one goes — just this start, not the whole queue" +
                 " (default: " + defaultDepth + ")"
               }
-              aria-label={"How far " + reference + " goes"}
-              onChange={(e) => setDepth(e.target.value)}
-            >
-              {/* Always NAME what the empty choice resolves to. A bare
-                  "Configured" made you open Settings to find out what pressing
-                  Start would actually do; an unset source default means no
-                  Fast-track at all, which is "Off" — worth saying out loud.
-                  The same five words as every other Fast-track control; an
-                  explicit Off is offered only when the default is something
-                  else (the start routes accept "off"). */}
-              <option value="">{"Default (" + defaultDepth + ")"}</option>
-              {!defaultIsOff && <option value="off">{LANE_LABEL.leave}</option>}
-              {SESSION_DEPTHS.map((d) => (
-                <option key={d} value={d}>
-                  {LANE_LABEL[d]}
-                </option>
-              ))}
-            </select>
-            </label>
+              onChange={setDepth}
+              items={[
+                // Always NAME what the empty choice resolves to. A bare
+                // "Configured" made you open Settings to find out what pressing
+                // Start would actually do; an unset source default means no
+                // Fast-track at all, which is "Off" — worth saying out loud.
+                // The same five words as every other Fast-track control; an
+                // explicit Off is offered only when the default is something
+                // else (the start routes accept "off").
+                { id: "", label: "Default (" + defaultDepth + ")" },
+                ...(!defaultIsOff ? [{ id: "off", label: LANE_LABEL.leave }] : []),
+                ...SESSION_DEPTHS.map((d) => ({ id: d, label: LANE_LABEL[d] })),
+              ]}
+            />
+            </div>
             {/* Thinking effort, and now it has a configured default to name like
                 the other two: a ticketing source carries its own rung, so the
                 empty choice says which rung this row would run at rather than
@@ -1608,35 +1596,31 @@ export function WorkItemRow({
                 own default, and the tooltip says where the CLI this row would
                 launch tops out. A CLI with no effort setting gets the control
                 disabled rather than an enabled one that does nothing. */}
-            <label className="ik-item-pick">
+            <div className="ik-item-pick">
             <span className="ik-item-pick-label">Effort</span>
-            <select
-              className="ik-item-effort"
+            <Picker
+              className={"ik-item-effort" + (effortUsable && effort ? " is-picked" : "")}
+              label={"How hard to think about " + reference}
               value={effortUsable ? effort : ""}
-              data-picked={(effortUsable && effort) || undefined}
               disabled={state !== "idle" || !effortUsable}
               title={effortTitle(effortProvider, effortCap)}
-              aria-label={"How hard to think about " + reference}
-              onChange={(e) => setEffort(e.target.value)}
-            >
-              <option value="">
-                {!effortUsable
-                  ? "No effort (" + (effortProvider || "this CLI") + ")"
-                  : effortDefault
-                    ? "Default (" + effortDefault + ")"
-                    : "Default effort"}
-              </option>
-              {effortUsable &&
-                EFFORTS.map((e) => (
-                  // A rung above this CLI's ceiling still runs — clamped — and
-                  // the top rung is named the way the CLI names it (claude:
-                  // `ultracode`), so a pick says what it will actually do.
-                  <option key={e} value={e}>
-                    {effortOptionLabel(e, effortCap)}
-                  </option>
-                ))}
-            </select>
-            </label>
+              onChange={setEffort}
+              items={[
+                {
+                  id: "",
+                  label: !effortUsable
+                    ? "No effort (" + (effortProvider || "this CLI") + ")"
+                    : effortDefault
+                      ? "Default (" + effortDefault + ")"
+                      : "Default effort",
+                },
+                // A rung above this CLI's ceiling still runs — clamped — and
+                // the top rung is named the way the CLI names it (claude:
+                // `ultracode`), so a pick says what it will actually do.
+                ...(effortUsable ? EFFORTS.map((e) => ({ id: e, label: effortOptionLabel(e, effortCap) })) : []),
+              ]}
+            />
+            </div>
             {where && !canPickRepo ? (
               <span className="ik-item-pick-note">
                 {route?.method === ONLY_REPO ? (
@@ -1697,11 +1681,11 @@ export function WorkItemRow({
                 type="button"
                 className={
                   canReopen
-                    ? "test-btn ik-start-again"
+                    ? "btn btn-secondary ik-start-again"
                     : // It starts on its own anyway: Start is the quiet "now, not
                       // later" button, and the "will auto-start" chip carries the row.
                       willAutoStart
-                      ? "test-btn pr-review-btn ik-start-quiet"
+                      ? "btn btn-secondary pr-review-btn ik-start-quiet"
                       : "btn-primary pr-review-btn"
                 }
                 disabled={state === "starting"}

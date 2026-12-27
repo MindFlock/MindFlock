@@ -28,6 +28,7 @@ const { STOP_MIME } = await import("../lib/flights");
 const { FLYWAY_MIME } = await import("../lib/skyLayout");
 const { DEFAULT_KINDS, cardMenu, catalogCards, catalogKinds, catalogMatch, catalogRows, defaultKinds, filterKinds, filterPlans, gridMove, planPath, renamable, savedDragData, stopDragData } = await import("../lib/stopCatalog");
 const { StopCatalog, StopCatalogBody } = await import("../components/flights/StopCatalog");
+const { needsSession } = await import("../lib/groundedLines");
 
 const kind = (k: string, label: string, actor: "robot" | "you" = "robot", summary = label + " does its thing"): StepKindDef => ({
   kind: k,
@@ -282,7 +283,7 @@ describe("StopCatalog", () => {
     expect(html.match(/draggable="true"/g)).toHaveLength(9);
     expect(html).toContain('<div id="sky-catalog-row-0" role="option" aria-selected="true" class="sky-catalog-card active" data-kind="agent" draggable="true"');
     expect(html).toContain('id="sky-catalog-row-7" role="option" aria-selected="false" class="sky-catalog-card sky-catalog-plan" data-plan="builtin:ticket"');
-    expect(html).toContain('<button type="button" class="test-btn sky-catalog-add" tabindex="-1" aria-label="Add “Wait for me”">Add</button>');
+    expect(html).toContain('<button type="button" class="btn btn-secondary sky-catalog-add" tabindex="-1" aria-label="Add “Wait for me”">Add</button>');
     expect(html).toContain('aria-label="Add “Ticket to merge”"');
     expect(html.match(/sky-catalog-add/g)).toHaveLength(9);
   });
@@ -312,14 +313,15 @@ describe("StopCatalog", () => {
     const src = code("components/flights/StopCatalog.tsx");
     expect(src).toContain("gridMove(at + leads, e.key, [...groups.map((g) => g.items.length + leadIn(g.family)), cards.multi.length], gridCols(listRef.current))");
     expect(src).toMatch(/e\.key === "ArrowLeft" \? el\.selectionStart === 0 && el\.selectionEnd === 0 : e\.key === "ArrowRight" \? el\.selectionStart === el\.value\.length : true/);
-    expect(src).toMatch(/\} else if \(e\.key === "Enter"\) \{\s*e\.preventDefault\(\);\s*if \(at >= 0\) add\(rows\[at\]\.drop\);/);
+    expect(src).toMatch(/\} else if \(e\.key === "Enter"\) \{\s*e\.preventDefault\(\);\s*const r = at >= 0 \? rows\[at\] : null;[^}]*if \(off\) toast\(off\);\s*else if \(r\) add\(r\.drop\);/);
     expect(src).toContain("onClick={() => add(c.drop)}");
     // A card's click or double-click places ONCE (clickOrDouble, one per card
     // kept across renders); a press on its ★ / ⋯ / field / Add is theirs.
     expect(src).toContain("if (!c) clicks.current.set(key, (c = clickOrDouble(() => addRef.current?.(drop))));");
     expect(src).toContain("onClick={(e) => mine(e) && cd.onClick(e)}");
     expect(src).toContain("onDoubleClick={(e) => mine(e) && cd.onDoubleClick()}");
-    expect(src).toContain("const mine = (e: MouseEvent) => !!onAdd && !naming && !asking && !inner(e.target);");
+    // A card whose click is off (a lane route while placing) takes no click.
+    expect(src).toContain("const mine = (e: MouseEvent) => !!onAdd && !off && !naming && !asking && !inner(e.target);");
     expect(src).toContain('closest?.("button, input, summary, .vf-menu")');
     // A drag drops a waiting click.
     expect(src).toMatch(/const onDragStart = \(e: DragEvent, key: string, data: Array<\[string, string\]>\) => \{\s*clicks\.current\.get\(key\)\?\.cancel\(\);/);
@@ -375,6 +377,27 @@ describe("StopCatalogBody (round 14: the palette's body)", () => {
         ...props,
       } as never)
     );
+
+  it("a lane route (Commit, Push…) can't be put on the Canvas alone: its click is off, with the reason; it still drags onto a session", () => {
+    const COMMIT = { ...plan("builtin:lane-commit", "Commit", [step(1, "ship", "Commit")], true), lane: "commit" as const };
+    const html = body({ onAdd() {}, place: true, plans: [COMMIT, MINE] });
+    const card = html.slice(html.indexOf('data-plan="builtin:lane-commit"') - 200, html.indexOf('data-plan="builtin:lane-commit"') + 400);
+    expect(card).toContain('aria-disabled="true"');
+    expect(card).toContain("sky-catalog-card sky-catalog-plan is-off");
+    expect(card).toContain('draggable="true"');
+    expect(card).toContain("Commit carries a session&#x27;s work — drag it onto a session&#x27;s line");
+    // A route that makes its own flight is untouched.
+    const mine = html.slice(html.indexOf('data-plan="p_mine"') - 200, html.indexOf('data-plan="p_mine"'));
+    expect(mine).not.toContain("aria-disabled");
+    // Adding to a route (not placing) takes it as before.
+    expect(body({ onAdd() {}, plans: [COMMIT] })).not.toContain("aria-disabled");
+    expect(needsSession(COMMIT)).toBe("Commit carries a session's work — drag it onto a session's line");
+    expect(needsSession(MINE)).toBe("");
+    // The Canvas refuses it the same way for a click on the shelf or a drop on empty sky.
+    const sky = code("components/flights/SkyView.tsx");
+    expect(sky).toMatch(/const placeGrounded = async[^]*?const off = plan \? needsSession\(plan\) : "";\s*if \(off\) return void toast\(off\);/);
+    expect(sky).toMatch(/const dropGrounded = async[^]*?if \("plan" in d && needsSession\(d\.plan\)\) return void toast\(needsSession\(d\.plan\)\);/);
+  });
 
   it("hands the filter to the surface's head, then the list; no Modal of its own", () => {
     const html = body({ onAdd() {}, place: true });

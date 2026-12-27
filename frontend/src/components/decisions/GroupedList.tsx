@@ -8,7 +8,9 @@
  *   a row   glyph · name · a few words (the server's `short`) · how long it
  *           has waited ("12m")
  *   decided struck through with ✓ where it was, until you leave the view
- *   foot    Your list · N and Your answers (components/decisions/Queue's)
+ *
+ * Your list and Your answers are the lower bar's (SPEC §6.4), never also a
+ * foot here: the judge read them twice on one screen.
  *
  * The rows are the server's cards, so the list, its heads and every badge
  * are one list and one count. A row opens the view's own card for the same
@@ -20,7 +22,6 @@ import type { GroupId } from "../../words";
 import { GROUPS } from "../../words";
 import { groupOfBand, type OneCount, type OneList, type ServerCard } from "../../lib/oneList";
 import { windowName } from "../../lib/windowName";
-import { btnClass } from "../ui/Button";
 import { Icon, ICON_NAMES, type IconName } from "../../icons";
 import { QUEUE_HEAD, queueAge, type Decided } from "./Queue";
 
@@ -54,18 +55,24 @@ export function rowName(card: Pick<ServerCard, "session" | "subject">, nameOf: (
 
 /** The column's groups: the server's cards by group in the server's order;
  * a card answered here (`answered` holds its id or ref) is drawn struck
- * through where it was, the session's next card is not; a decided card
+ * through where it was, until the same session waits again (one session,
+ * one row: its new card replaces the struck one); a decided card
  * the server already dropped stays struck through by when it asked. Every
  * group is returned while it has rows; the counts are `count`'s. Pure. */
 export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "groups">, decided: readonly Decided[], answered: ReadonlySet<string> = new Set()): ListGroup[] {
   const doneBySession = new Map(decided.filter((d) => d.title).map((d) => [d.title as string, d]));
   const used = new Set<Decided>();
   const out: ListGroup[] = [];
+  // One session, one row: a session that waits again (a new card, in any
+  // group) has no crossed-out row beside it; the new one replaces it.
+  const isLive = (c: ServerCard) => !(answered.has(c.ref) || answered.has(c.id));
+  const liveTitles = new Set(list.cards.filter(isLive).map((c) => c.session?.title || "").filter(Boolean));
   for (const g of count.groups) {
     const rows: ListRow[] = [];
     for (const card of list.cards) {
       if (groupOfBand(card.band) !== g.id) continue;
-      if (answered.has(card.ref) || answered.has(card.id)) {
+      if (!isLive(card)) {
+        if (card.session?.title && liveTitles.has(card.session.title)) continue;
         const d = card.session?.title ? doneBySession.get(card.session.title) : undefined;
         if (d) used.add(d);
         rows.push({ live: false, card, done: d || { key: card.id, title: card.session?.title, words: "", want: card.short, family: "question", group: g.id, since: card.since } });
@@ -73,6 +80,7 @@ export function listGroups(list: Pick<OneList, "cards">, count: Pick<OneCount, "
     }
     for (const d of decided) {
       if (used.has(d) || d.group !== g.id) continue;
+      if (d.title && liveTitles.has(d.title)) continue;
       const s = d.since > 0 ? d.since : Infinity;
       const at = rows.findIndex((r) => {
         const rs = r.live ? r.card.since : r.done.since;
@@ -99,14 +107,21 @@ export interface GroupedListProps {
   /** List mode: the column takes the width, the card sits on its right. */
   full?: boolean;
   onPick(card: ServerCard): void;
-  yourList: number;
-  onYourList(): void;
-  onAnswers(): void;
   /** Beside the head (the device filter). */
   filter?: ReactNode;
+  /** The refs of cards whose session is closed (in Recently closed): the
+   * row says so, as the card does ("theme-toggle was closed."). */
+  closed?: ReadonlySet<string>;
 }
 
-export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, yourList, onYourList, onAnswers, filter }: GroupedListProps) {
+/** A row's few words: the server's, with "Closed · " in front when its
+ * session was closed (its card is kept on purpose: a verdict still goes in,
+ * docs/web-ui.md "Steer never dead-ends"). Pure. */
+export function rowWords(card: Pick<ServerCard, "short" | "ref">, closed?: ReadonlySet<string>): string {
+  return closed?.has(card.ref) ? "Closed · " + card.short : card.short;
+}
+
+export function GroupedList({ list, count, current, decided, answered, now, full = false, onPick, filter, closed }: GroupedListProps) {
   const groups = listGroups(list, count, decided, answered);
   const cur = new Set(current);
   return (
@@ -139,7 +154,7 @@ export function GroupedList({ list, count, current, decided, answered, now, full
                     </span>
                     <span className="dc-q-name">{rowName(c, windowName)}</span>
                     <span className="dc-q-age">{queueAge(c.since, now)}</span>
-                    <span className="dc-q-words">{c.short}</span>
+                    <span className="dc-q-words">{rowWords(c, closed)}</span>
                   </button>
                 </li>
               );
@@ -161,14 +176,6 @@ export function GroupedList({ list, count, current, decided, answered, now, full
           }),
         ])}
       </ol>
-      <div className="dc-queue-foot" id="dc-queue-foot">
-        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-yourlist-link" title="Your own to-dos and notes" onClick={onYourList}>
-          Your list{yourList > 0 && <span className="dc-q-band-n"> · {yourList}</span>}
-        </button>
-        <button type="button" className={btnClass("ghost", "sm") + " dc-queue-link"} id="dc-answers-link" title="Every answer you gave: what you said, to which session, what came of it, when" onClick={onAnswers}>
-          Your answers
-        </button>
-      </div>
     </nav>
   );
 }
