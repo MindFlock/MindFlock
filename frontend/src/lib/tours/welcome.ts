@@ -1,6 +1,6 @@
 /** "Show me around (1 min)", the only tour (SPEC §10.1, the landing row):
  * three coach marks after the first session starts — About this page (what
- * every page has, at the right end of the lower bar), Needs you (where the
+ * every page has, at the top right, at the end of the row with Needs you), Needs you (where the
  * agent tells you it wants you) and + New (the next session). Esc ends it.
  *
  * About this page's hook is `data-tour="about-this-page"`; until the button
@@ -15,7 +15,7 @@ export const WELCOME_TOUR: TourDef = {
     {
       target: '[data-tour="about-this-page"]',
       title: "About this page",
-      body: "Every page has About this page at the right end of the lower bar: what the page is for, opened only when you ask.",
+      body: "About this page, at the top right of every page, says what the page is for, opened only when you ask.",
     },
     {
       target: '[data-tour="needs-you"], #todo-btn',

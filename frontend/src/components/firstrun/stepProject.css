@@ -154,3 +154,32 @@
     text-align: left;
   }
 }
+
+/* ---- A folder that is not a git project (wave 1.20, N5) ------------------ */
+
+.fr-nogit {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid color-mix(in srgb, var(--warn), transparent 50%);
+  border-radius: var(--r8);
+  background: color-mix(in srgb, var(--bg), var(--warn) 8%);
+}
+.fr-nogit-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.fr-nogit-line > svg,
+.fr-nogit-line > .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.fr-nogit-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
