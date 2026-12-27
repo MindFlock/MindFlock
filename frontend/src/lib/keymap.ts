@@ -651,7 +651,7 @@ export const KEYMAP: KeymapEntry[] = [
     mod: true,
     shift: "any",
     id: "palette",
-    help: ["Navigation", "Ctrl+Space / Ctrl+P", "The top box: tell your agents, or find (⌘K on a Mac)"],
+    help: ["Navigation", "Ctrl+Space / Ctrl+P", "The top box: tell your agents, or find (⌘K on a Mac); several lines or sentences: each goes to the session it is about, or starts one"],
     run: () => _host?.togglePalette(),
   },
   {

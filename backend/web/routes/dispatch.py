@@ -2,8 +2,11 @@
 (SPEC §8.3; ``core.prompt_router.split`` and its batches; docs/web-api.md
 "Dispatch").
 
-* ``POST /api/dispatch`` ``{text, tickets?: [{source, id, title}], here?}``
-  → ``{"batch"}``: the message split and placed. ``here`` is the title of
+* ``POST /api/dispatch`` ``{text, tickets?: [{source, id, title}], here?,
+  places?: [{quote, to: place}]}`` → ``{"batch"}``: the message split and
+  placed. ``places``: where the person sent a line before Send (the top
+  box's per-line "Change"), matched to its piece by the line's words; such
+  a piece goes there, and a place that cannot be is refused (400). ``here`` is the title of
   the session in focus: new work and schedules no project is named for run
   in its project (``core.work_place``). Without it (the phone, the
   Dispatch panel) new work the guess has no clue about runs in the likely
@@ -737,6 +740,47 @@ def _tickets(raw) -> Optional[list]:
     return out
 
 
+def _quote_key(text: str) -> str:
+    """A line's words as two splits compare them: case, spacing and the
+    end's punctuation ignored."""
+    return " ".join(str(text or "").lower().split()).rstrip(" .!?;,")
+
+
+def _picked_places(pieces: list, raw, rows: list) -> Tuple[list, str]:
+    """``pieces`` with the places the person picked before Send (``places``:
+    ``[{quote, to}]``) → ``(pieces, "")``, or ``([], why)`` for a place that
+    cannot be. A quote no piece has is passed over (the split may differ)."""
+    if raw is None:
+        return pieces, ""
+    if not isinstance(raw, list) or len(raw) > _pr.PIECES_MAX:
+        return [], "places must be a list of {quote, to}"
+    by_quote = {}
+    for item in raw:
+        if not isinstance(item, dict) or not isinstance(item.get("to"), dict):
+            return [], "places must be a list of {quote, to}"
+        by_quote[_quote_key(item.get("quote"))] = item["to"]
+    out = []
+    for piece in pieces:
+        to = by_quote.get(_quote_key(piece.get("quote")))
+        if to is None:
+            out.append(piece)
+            continue
+        place, why = _place(to, piece, rows)
+        if place is None:
+            return [], why
+        out.append(
+            dict(
+                piece,
+                to=place,
+                confidence="high",
+                why="You picked it.",
+                how="picked",
+                choices=[],
+            )
+        )
+    return out, ""
+
+
 def _place(raw, piece: dict, rows: list) -> Tuple[Optional[dict], str]:
     """A place a person gave (move, pick) → ``(place, "")`` or ``(None,
     why)``."""
@@ -878,6 +922,9 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
     pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
     if not pieces:
         return _bad("nothing to send")
+    pieces, why = _picked_places(pieces, payload.get("places"), rows)
+    if why:
+        return _bad(why)
     try:
         batch = await asyncio.to_thread(
             _pr.new_batch,

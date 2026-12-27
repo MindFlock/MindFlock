@@ -30,7 +30,13 @@ export const SEND_TITLE = "Send to a session";
 export const SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
 /** The one muted line under the box. Several lines (T-175) and completing
  * `@name` (T-176) extend it when they land. */
-export const BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+/** What several lines do, in New and in Settings › Keyboard (lib/keymap's
+ * New line says the same words; daily judge D4). */
+export const SEVERAL_LINES_NEW = "one line starts a session, several lines several sessions";
+/** What several lines (or sentences) do in the top box, in its footer, its
+ * hint card and Settings › Keyboard alike. */
+export const SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
+export const BOX_HINT = "Enter: " + SEVERAL_LINES_NEW + ". Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
 export const BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
 /** The Route row's label: what a route is, the first time it is met. One
  * definition everywhere (first-time judge, finding 8): the words table's,

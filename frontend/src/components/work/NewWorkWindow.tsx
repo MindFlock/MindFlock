@@ -452,8 +452,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           {/* While the schedule is open, Schedule it is the one primary
               button and Enter's: Start stays, plain, for starting now. */}
           <Button variant={sched ? "secondary" : "primary"} id="new-describe-start" data-tour="new-start" disabled={!canGo} onClick={p.onStart}>
-            {p.busy ? "Starting…" : startLabel}
-            {sched ? null : <Kbd>↵</Kbd>}
+            {p.busy ? "Starting…" : startLabel} {sched ? null : <Kbd>↵</Kbd>}
           </Button>
           {!sending && (
             <Button variant={sched ? "secondary" : "primary"} icon="chev-d" id="new-start-more" aria-label="Other ways to keep it" disabled={!has || !!p.busy} {...split.triggerProps} />

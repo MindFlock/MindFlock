@@ -197,9 +197,10 @@ def test_a_weak_word_match_starts_a_new_session_in_the_project_you_are_in(placed
     body = _ask(
         placed, "Update the dependencies and run the tests", here="add-footer-year"
     )
-    # The one shared word ("tests") is offered second, never the default.
-    assert body["match"]["title"] == "write-tests-delete-button"
-    assert body["match"]["confidence"] == "low"
+    # "tests" is a word every task says (D4): it matches no session; the
+    # session can still be picked under "Wrong one?".
+    assert body["match"] is None
+    assert "write-tests-delete-button" in [o["title"] for o in body["others"]]
     assert body["preselect"] == "new"
     assert body["repo"]["path"] == "/w/site"
     assert body["repo"]["why"] == "the project you are in"

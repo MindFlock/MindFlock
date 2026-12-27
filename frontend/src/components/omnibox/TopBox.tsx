@@ -45,6 +45,7 @@ import { searchSettings, settingsMatchScore } from "../palette/settingsSearch";
 import { settingsIndexActions, useSettingsIndexSchema } from "../../lib/settingsSearch";
 import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
+import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { StateChip } from "../ui/StateChip";
 import type { StateTone } from "../../lib/stateWords";
 import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox";
@@ -74,7 +75,7 @@ import {
 import { askStopAll } from "../../lib/routesPick";
 import { openRoutes } from "../routes/RoutesPage";
 import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
-import { placeByCue, sendAllWords, placeWords, type Piece, type Place } from "./thoughts";
+import { placeByCue, sendAllWords, placeWords, splitThoughts, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
 import { namesLine, useSentView } from "./placer";
 import { RecentlySent } from "../work/RecentlySent";
@@ -82,6 +83,7 @@ import { DispatchTrail, openDispatch, PIECES_MAX } from "../dispatch/Dispatch";
 import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
 import { useFolderPicker } from "../../lib/folderPicker";
+import { SEVERAL_LINES_TOP } from "../dialogs/newSession/startWords";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -270,6 +272,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const [text, setText] = useState("");
   const [cursor, setCursor] = useState(0);
   const [onePlace, setOnePlace] = useState(false);
+  // Where the person sent a thought before Send (each line's Change), by its
+  // words; Dispatch takes these over its own split (POST /api/dispatch places).
+  const [picks, setPicks] = useState<Record<string, Place>>({});
   const [showAll, setShowAll] = useState(false);
   const [tplVersion, setTplVersion] = useState(0);
   const dsp = useDispatch();
@@ -291,6 +296,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       setText(handed ?? "");
       setCursor(0);
       setOnePlace(false);
+      setPicks({});
       setShowAll(false);
       setTimeout(() => fieldRef.current?.focus(), 0);
       void ensureTemplates().catch(() => {});
@@ -405,7 +411,11 @@ export function TopBox({ host }: { host: KeymapHost }) {
   }, [open, findText, searchTick]);
 
   // Where each thought goes (several thoughts), and the work box (one).
-  const placed = usePlacements(text, open && mode === "many", names);
+  const placedRaw = usePlacements(text, open && mode === "many", names);
+  const placed = useMemo(
+    () => ({ ...placedRaw, pieces: placedRaw.pieces.map((p) => (picks[quoteKey(p.quote)] ? { ...p, to: picks[quoteKey(p.quote)] } : p)) }),
+    [placedRaw, picks]
+  );
   const resolve = useCallback(
     (p: Piece): Piece => {
       if (p.to?.kind !== "session") return p;
@@ -455,14 +465,16 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // A request to stop never goes to an agent and never starts a session.
     if (stopRequest(t, finderRows())) return;
     try {
-      await useDispatch.getState().send(t, { here: useUi.getState().focused });
+      const places = placesFor(t, picks);
+      await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(places.length ? { places } : {}) });
       setText("");
       setOnePlace(false);
+      setPicks({});
       setCursor(0);
     } catch (err) {
       toast("Couldn't send it: " + (err as Error).message);
     }
-  }, []);
+  }, [picks]);
 
   // --- the list ---------------------------------------------------------------
   // The registry, read once someone types (the settings rows' index).
@@ -796,8 +808,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
                 <div className="tbx-hintcard">
                   <Icon name="send" size={14} />
                   <span>
-                    <b>Write as much as you like.</b> Dispatch splits it into thoughts and sends each one to the session it is about, or starts a new one. Type a
-                    session's name to open it.{" "}
+                    <b>Write as much as you like.</b> Enter sends it; with {SEVERAL_LINES_TOP}. Shift+Enter adds a line. Type a session's name to open it.{" "}
                     <Button size="sm" variant="secondary" onClick={() => (setText(EXAMPLE_TEXT), fieldRef.current?.focus())}>
                       Try an example
                     </Button>
@@ -828,7 +839,13 @@ export function TopBox({ host }: { host: KeymapHost }) {
                       {s.label}
                     </div>
                     {s.rows.map(drawRow)}
-                    {s.id === "dispatch" && many ? <Previews pieces={placed.pieces} /> : null}
+                    {s.id === "dispatch" && many ? (
+                      <Previews
+                        pieces={placed.pieces}
+                        sessions={sessions.map((r) => r.title)}
+                        onPick={(quote, place) => setPicks((m) => ({ ...m, [quoteKey(quote)]: place }))}
+                      />
+                    ) : null}
                     {s.id === "dispatch" && many ? (
                       <button type="button" className="tbx-more" onClick={() => (setOnePlace(true), fieldRef.current?.focus())}>
                         Or send all of it to one place
@@ -864,9 +881,62 @@ export function sendManyWords(n: number): string {
   return n > PIECES_MAX ? "Send " + (PIECES_MAX - 1) + " thoughts; the rest waits for you" : sendAllWords(n);
 }
 
-/** Where each thought will go (several thoughts), one line each. Past 12
- * the last line is the rest of the text, held for you to place. */
-function Previews({ pieces }: { pieces: Piece[] }) {
+/** A thought's words as Dispatch matches a pick to its piece: case,
+ * spacing and the end's punctuation ignored (routes/dispatch _quote_key). */
+export function quoteKey(text: string): string {
+  return String(text || "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(" ")
+    .replace(/[\s.!?;,]+$/, "");
+}
+
+/** The picks still in the text, as POST /api/dispatch takes them. */
+export function placesFor(text: string, picks: Record<string, Place>): { quote: string; to: Record<string, unknown> }[] {
+  const out: { quote: string; to: Record<string, unknown> }[] = [];
+  for (const t of splitThoughts(text)) {
+    const p = picks[quoteKey(t)];
+    if (!p) continue;
+    const to = p.kind === "session" ? { kind: "session", title: p.title } : p.kind === "new" ? { kind: "new", ...(p.repoPath ? { repo_path: p.repoPath } : {}) } : { kind: p.kind };
+    out.push({ quote: t, to });
+  }
+  return out;
+}
+
+/** The places a thought can be sent to before Send, in one menu: a new
+ * session, an idea, or any running session. */
+export function changeEntries(sessions: readonly string[], now: Place | null, pick: (p: Place) => void): MenuEntry[] {
+  const on = (p: Place) => !!now && now.kind === p.kind && (p.kind !== "session" || (now.kind === "session" && now.title === p.title));
+  const fresh: Place = { kind: "new", why: "You picked it" };
+  const idea: Place = { kind: "idea", why: "You picked it" };
+  return [
+    { id: "new", label: "New session", icon: "plus", checked: on(fresh), onSelect: () => pick(fresh) },
+    { id: "idea", label: "Save as an idea", icon: "idea", checked: on(idea), onSelect: () => pick(idea) },
+    ...sessions.map((title): MenuEntry => {
+      const p: Place = { kind: "session", title, how: "picked", why: "You picked it", confidence: "" };
+      return { id: "s:" + title, label: "Send to " + windowName(title), icon: "terminal", checked: on(p), onSelect: () => pick(p) };
+    }),
+  ];
+}
+
+/** "Change": where one thought goes, before anything is sent. */
+function ChangePlace({ piece, sessions, onPick }: { piece: Piece; sessions: readonly string[]; onPick(quote: string, p: Place): void }) {
+  const m = useMenuTrigger<HTMLButtonElement>();
+  return (
+    <>
+      <button type="button" className="tbx-change" {...m.triggerProps} aria-label={"Change where “" + piece.quote + "” goes"}>
+        Change
+      </button>
+      {m.open && <Menu {...m.menuProps} label="Where it goes" align="end" width={260} entries={changeEntries(sessions, piece.to, (p) => onPick(piece.quote, p))} />}
+    </>
+  );
+}
+
+/** Where each thought will go (several thoughts), one line each, each with
+ * Change to send it elsewhere before Send. Past 12 the last line is the rest
+ * of the text, held for you to place. */
+function Previews({ pieces, sessions, onPick }: { pieces: Piece[]; sessions: readonly string[]; onPick(quote: string, p: Place): void }) {
   const over = pieces.length > PIECES_MAX;
   const shown = over ? pieces.slice(0, PIECES_MAX - 1) : pieces;
   return (
@@ -891,6 +961,7 @@ function Previews({ pieces }: { pieces: Piece[] }) {
             ) : (
               <span className="tbx-muted">finding its place…</span>
             )}
+            <ChangePlace piece={p} sessions={sessions} onPick={onPick} />
           </span>
         </div>
       ))}

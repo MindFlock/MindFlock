@@ -1374,3 +1374,46 @@ def test_the_route_hands_the_likely_project_to_the_split_only_without_here(
     )
     assert seen[0] == {"likely": ONLY}
     assert list(seen[1]) == ["here"] and seen[1]["here"]["path"] == "/w/acme-api"
+
+
+# --------------------------------------------------------------------------- #
+# D4: each line's place can be changed before Send
+# --------------------------------------------------------------------------- #
+def test_a_place_picked_before_send_wins_over_the_split(client):
+    client.state["ask"] = no_model
+    _grace(client, 0)
+    text = "Add a /health endpoint that returns the build version.\nDark mode for the invoice pdf"
+    b = _send(
+        client,
+        text,
+        places=[
+            {
+                "quote": "add a /health endpoint that returns the build version",
+                "to": {"kind": "session", "title": "api-auth"},
+            },
+            {"quote": "Dark mode for the invoice pdf.", "to": {"kind": "idea"}},
+        ],
+    )
+    got = [(p["to"]["kind"], p["to"].get("title"), p["how"]) for p in b["pieces"]]
+    assert got == [("session", "api-auth", "picked"), ("idea", None, "picked")]
+    # Nothing is held: each went where it was sent (grace 0).
+    assert [p["state"] for p in b["pieces"]] == ["sent", "sent"]
+    assert client.sent[-1][0] == "api-auth"
+
+
+def test_a_picked_place_that_cannot_be_is_refused(client):
+    r = client.post(
+        "/api/dispatch",
+        json={
+            "text": "Fix the login",
+            "places": [
+                {"quote": "Fix the login", "to": {"kind": "session", "title": "nobody"}}
+            ],
+        },
+    )
+    assert r.status_code == 400
+    assert "No session is called nobody" in r.text
+    r = client.post(
+        "/api/dispatch", json={"text": "Fix the login", "places": "api-auth"}
+    )
+    assert r.status_code == 400

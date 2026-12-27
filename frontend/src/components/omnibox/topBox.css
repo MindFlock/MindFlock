@@ -234,6 +234,22 @@
 .tbx-arrow {
   color: var(--muted);
 }
+/* Change: where one thought goes, before Send (D4). */
+.tbx-change {
+  margin-left: var(--s1);
+  padding: 0 var(--s1);
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.tbx-change:hover,
+.tbx-change:focus-visible {
+  color: var(--text);
+}
 .tbx-mark,
 .tbx-warn {
   color: var(--attn-text, var(--warn));

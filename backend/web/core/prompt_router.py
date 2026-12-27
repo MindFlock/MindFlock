@@ -411,10 +411,30 @@ def overlap(text: str, rows: List[dict]) -> List[Tuple[float, dict]]:
     return [(s, r) for s, _, r in scored]
 
 
+#: Words almost every task says ("write", "api", "tests"): they never tie a
+#: task to a running session on their own. Two of them in common ("write,
+#: api") is no match at all, and a new session starts in the project named or
+#: the one you are in (daily judge D4). The words of a task are stemmed
+#: (repo_guess.words), so are these.
+COMMON_WORDS = frozenset(_repo_guess._stem(w) for w in """
+    write rewrite create run rerun check review improve implement support
+    handle show build make add remove clean tidy bump api apis test tests
+    bug bugs code doc docs readme small quick simple better proper today
+    tonight tomorrow daily weekly monthly
+    """.split())
+
+
+def _telling(text: str, row: dict) -> List[str]:
+    """The words ``text`` shares with ``row``'s task that are not
+    :data:`COMMON_WORDS`: the ones that can say which session it is."""
+    return [w for w in _shared(text, row) if w not in COMMON_WORDS]
+
+
 def _by_words(text: str, rows: List[dict]) -> dict:
     ranked = overlap(text, rows)
-    # A word most sessions share (their common repo's name) names none.
-    hits = [(s, r) for s, r in ranked if s >= MIN_SCORE]
+    # A word most sessions share (their common repo's name) names none, and
+    # neither do words every task says: a session must share a telling word.
+    hits = [(s, r) for s, r in ranked if s >= MIN_SCORE and _telling(text, r)]
     if not hits:
         return {
             "target": None,
@@ -430,7 +450,8 @@ def _by_words(text: str, rows: List[dict]) -> dict:
     # pick shares at least WORDS_SURE content words with the session's task,
     # so a plain task defaults to a new session and the match is offered
     # second.
-    sure = top >= 2.0 and top >= 2 * second and len(_shared(text, row)) >= WORDS_SURE
+    # Common words (write, api) never count towards a sure pick.
+    sure = top >= 2.0 and top >= 2 * second and len(_telling(text, row)) >= WORDS_SURE
     return {
         "target": _name(row),
         "new": False,
