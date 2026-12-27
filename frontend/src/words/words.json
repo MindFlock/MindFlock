@@ -25,8 +25,8 @@
     { "id": "slot", "why": "free slot", "means": "the agent limit is reached; it starts when a running agent finishes or sleeps" },
     { "id": "warming", "why": "agents starting", "means": "other agents are still starting; it starts once they settle" },
     { "id": "spacing", "why": "a few seconds", "means": "automatic starts are spaced out; it starts in a few seconds" },
-    { "id": "queue", "why": "in line", "means": "it starts after the ones ahead of it" },
-    { "id": "turn", "why": "its turn", "means": "a worker that starts when the workers before it finish" },
+    { "id": "queue", "why": "in line", "word": "Waits its turn", "means": "it starts after the ones ahead of it; with how many: \"Waits its turn · 2 ahead\"" },
+    { "id": "turn", "why": "its turn", "word": "Waits its turn", "means": "a worker that starts when the workers before it finish" },
     { "id": "drive", "why": "the drive", "means": "a drive agents read at start isn't answering; it starts once it does" }
   ],
   "pressure": [

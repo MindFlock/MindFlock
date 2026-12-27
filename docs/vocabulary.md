@@ -74,8 +74,8 @@ the sidebar, the bottom bar and the corner card (OD-63).
 | `slot` | Waits · free slot | the agent limit is reached; it starts when a running agent finishes or sleeps |
 | `warming` | Waits · agents starting | other agents are still starting; it starts once they settle |
 | `spacing` | Waits · a few seconds | automatic starts are spaced out; it starts in a few seconds |
-| `queue` | Waits · in line | it starts after the ones ahead of it |
-| `turn` | Waits · its turn | a worker that starts when the workers before it finish |
+| `queue` | Waits its turn | it starts after the ones ahead of it; with how many: "Waits its turn · 2 ahead" |
+| `turn` | Waits its turn | a worker that starts when the workers before it finish |
 | `drive` | Waits · the drive | a drive agents read at start isn't answering; it starts once it does |
 <!-- /words:waits -->
 

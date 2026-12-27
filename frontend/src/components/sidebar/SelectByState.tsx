@@ -6,7 +6,7 @@
  *              All finished              3
  *              All sleeping              0   (greyed)
  *              All working               4
- *              All idle or not started   2
+ *              All idle or waiting their turn   2
  *              ─────────
  *              Every session            12
  *              Or Ctrl+click rows, Shift+click for a run
@@ -45,7 +45,7 @@ export const STATE_GROUPS: ReadonlyArray<{ id: StateGroupId; label: string }> = 
   { id: "finished", label: "All finished" },
   { id: "sleeping", label: "All sleeping" },
   { id: "working", label: "All working" },
-  { id: "idle", label: "All idle or not started" },
+  { id: "idle", label: "All idle or waiting their turn" },
 ];
 
 export const EVERY_SESSION = "Every session";

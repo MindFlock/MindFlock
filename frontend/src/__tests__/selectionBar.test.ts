@@ -122,7 +122,7 @@ describe("Select ▾ by state", () => {
       "All finished",
       "All sleeping",
       "All working",
-      "All idle or not started",
+      "All idle or waiting their turn",
       "Every session",
     ]);
     expect(items.find((i) => i.id === "select.finished")!.detail).toBe("3");

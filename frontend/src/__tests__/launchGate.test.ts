@@ -265,8 +265,8 @@ describe("Waiting for memory", () => {
     expect(row({ why: "warming" }).label).toBe("Waits · agents starting");
     expect(row({ why: "spacing" }).label).toBe("Waits · a few seconds");
     expect(row({ why: "cap" }).label).toBe("Waits · free slot");
-    expect(row({ why: "queue", position: 3 }).label).toBe("Waits · 2 ahead");
-    expect(row({ why: "restart" }).label).toBe("Waits · in line");
+    expect(row({ why: "queue", position: 3 }).label).toBe("Waits its turn · 2 ahead");
+    expect(row({ why: "restart" }).label).toBe("Waits its turn");
     // An older server: no why, read from the reason.
     expect(row({ reason: "16 agents are running; automatic starts stop at 16 on this machine" }).label).toBe(
       "Waits · free slot"

@@ -501,7 +501,7 @@ export function isPausedRouteChip(ss: { label?: string } | null | undefined): bo
 }
 
 /** The rail's word for a held worker whose agent starts on its turn. */
-export const HELD_WORKER_LABEL = "Waits · its turn" /*w:wait.turn*/;
+export const HELD_WORKER_LABEL = "Waits its turn" /*w:wait.turn*/;
 
 /** The rail's word for a session whose start waits for memory (one of the
  * launch gate's whys — lib/waitWhy has the words for the others). */
