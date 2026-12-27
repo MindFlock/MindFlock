@@ -161995,7 +161995,8 @@ function cornerFace(card) {
 		key: card.id,
 		title: card.session?.title || "",
 		kind: card.kind,
-		want: card.headline
+		want: card.headline,
+		loading: !!card.unreadable
 	};
 }
 function cornerSays(body) {
