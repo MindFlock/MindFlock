@@ -4733,6 +4733,7 @@ html.v1 .v1s-qbtn {
 }
 html.v1 .v1s-qbtn:active { background: var(--press); }
 html.v1 .v1s-computer { margin: 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+html.v1 .v1s-why { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text); }
 /* A card to check: how far its one button goes, and the chip that changes it
    for this card only (T-177). */
 html.v1 .v1s-far { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; line-height: 1.4; color: var(--muted); }

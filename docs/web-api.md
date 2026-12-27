@@ -3934,8 +3934,20 @@ Card:
   card also carries "Allow it" and "Keep restarting it" when the ask offers
   them. A note fills only the `{note}` that ends a step's `text` or `note`
   field (`decisions.fill_note`), never a path an agent chose.
-- `unreadable: true` on a permission card: the prompt's buttons could not be
-  read; it is answered in the session (`open`).
+- `unreadable: true` on a permission or choice card: the prompt's buttons
+  could not be read; it is answered in the session (`open`). `why` is then
+  the one line the card says about it ("MindFlock couldn't read its
+  answers. Answer it in the session."), and on a choice that asks several
+  things at once (a multi-select, or the review step of a question with
+  tabs) "It asks several things at once. Answer them in the session.".
+- A **choice** (`choice.options`, rows 1–n) is any prompt whose answers are
+  a list: Claude's question tool, or another CLI's numbered prompt with no
+  plain Yes / No. The session row leaves a question-tool prompt's answers
+  out (its keys are read from the screen's colours), so the list reads it
+  with `GET /dialog`'s own reader (`decisions.read_prompts`), once per ask,
+  and the phone's card has the same rows as the desktop's. "Type something"
+  and "Chat about this" are not rows: `choice.more` is true and the session
+  takes them.
 - **Two sessions, one file** (`overlap`, `core/overlap.py`, SPEC §6.1.1): one
   card per project in `to_check` when two live sessions of it changed the
   same file (each session's change against its fork point; lock files and

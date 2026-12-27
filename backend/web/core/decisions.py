@@ -658,6 +658,97 @@ def _card(
     return out
 
 
+#: What a choice card says when it has no answers to press (SPEC §6.5): the
+#: question asks several things at once (its tabs and boxes are answered in
+#: the session, as on the desktop), or its answers could not be read.
+CHOICE_SEVERAL = "It asks several things at once. Answer them in the session."
+CHOICE_UNREAD = "MindFlock couldn't read its answers. Answer it in the session."
+#: The same for a permission whose buttons could not be read.
+PROMPT_UNREAD = "MindFlock couldn't read its buttons. Answer it in the session."
+#: Answers that take words, not a press ("Type something", "Chat about this").
+_WORDS_KINDS = ("text", "chat")
+
+
+def _numbered_choice(dialog: Optional[dict]) -> bool:
+    """A parsed prompt whose answers are a numbered list with no plain Yes /
+    No pair (another CLI's "1. … 2. … 3. …"): a choice, not a permission."""
+    if not (isinstance(dialog, dict) and dialog.get("parsed")):
+        return False
+    if isinstance(dialog.get("plan"), dict):
+        return False  # a plan waiting for a go (core.plan_card)
+    opts = [o for o in dialog.get("options") or [] if isinstance(o, dict)]
+    kinds = {o.get("kind") for o in opts}
+    return len(opts) >= 2 and not ({"yes", "no"} <= kinds)
+
+
+def _select_stage(dialog: dict) -> str:
+    """``single`` / ``multi`` / ``review`` — the frontend's ``selectStage``
+    (lib/askSelect.ts), so the phone and the desktop offer the same rows."""
+    steps = dialog.get("steps") if isinstance(dialog.get("steps"), list) else []
+    step = dialog.get("step")
+    if isinstance(step, int) and 0 <= step < len(steps):
+        if isinstance(steps[step], dict) and steps[step].get("submit"):
+            return "review"
+    if dialog.get("review"):
+        return "review"
+    return "multi" if dialog.get("multi") else "single"
+
+
+def _choice_card(
+    ctx: _Ctx,
+    key: str,
+    title: str,
+    since: float,
+    question: str,
+    dialog: Optional[dict],
+    options: List[dict],
+    press: Callable[[dict], dict],
+    acts: Dict[str, List[dict]],
+    details: Optional[dict],
+) -> dict:
+    """A choice (SPEC §6.5): its answers as rows 1–n, the same answers the
+    desktop card offers. A question that asks several things at once, or
+    whose answers could not be read, says so on the card (``why``)."""
+    parsed = bool(isinstance(dialog, dict) and dialog.get("parsed") and options)
+    stage = _select_stage(dialog) if parsed else "single"
+    why = ""
+    rows: List[dict] = []
+    if not parsed:
+        why = CHOICE_UNREAD
+    elif stage != "single":
+        why = CHOICE_SEVERAL
+    else:
+        rows = [o for o in options if o.get("kind") not in _WORDS_KINDS]
+        if not rows:
+            why = CHOICE_UNREAD
+    words = any(o.get("kind") in _WORDS_KINDS for o in options)
+    choice_opts = []
+    for i, o in enumerate(rows[:9]):
+        op = "pick_%d" % (i + 1)
+        acts[op] = [press(o)]
+        choice_opts.append({"key": str(i + 1), "label": str(o["label"]), "op": op})
+    choice = {"options": choice_opts, "more": len(rows) > 5 or words or not rows}
+    more: Dict[str, object] = {"why": why} if why else {}
+    if not parsed:
+        more["unreadable"] = True
+    return _card(
+        ctx,
+        "choice",
+        key,
+        title,
+        since,
+        _first(question, "It asks you to choose"),
+        "blocked",
+        yes=None,
+        no=None,
+        acts=acts,
+        folds=[details],
+        extras=[{"label": "Open session", "op": "open"}],
+        choice=choice,
+        **more,
+    )
+
+
 def _prompt_card(ctx: _Ctx, w: dict) -> dict:
     """A dialog: a permission, a choice, or one MindFlock could not read."""
     title = str(w.get("title") or "")
@@ -688,30 +779,14 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         return _post(answer, dict(pin, keys=[str(k) for k in keys]))
 
     options = list((dialog or {}).get("options") or [])
-    if asking.get("select") or (dialog and dialog.get("kind") == "select"):
-        # A choice: its answers as rows. The question-tool prompt's options
-        # come from GET /dialog (its keys are read from colours), so they are
-        # listed only when the row carried them.
-        rows = [o for o in options if o.get("kind") not in ("text", "chat")]
-        choice_opts = []
-        for i, o in enumerate(rows[:9]):
-            op = "pick_%d" % (i + 1)
-            acts[op] = [press(o)]
-            choice_opts.append({"key": str(i + 1), "label": str(o["label"]), "op": op})
-        return _card(
-            ctx,
-            "choice",
-            key,
-            title,
-            since,
-            _first(question, "It asks you to choose"),
-            "blocked",
-            yes=None,
-            no=None,
-            acts=acts,
-            folds=[details],
-            extras=[open_x],
-            choice={"options": choice_opts, "more": len(rows) > 5 or not rows},
+    select = bool(asking.get("select") or (dialog and dialog.get("kind") == "select"))
+    if select or _numbered_choice(dialog):
+        # A choice: its answers as rows. A question-tool prompt's answers
+        # are read off the screen with their colours (GET /dialog's reader,
+        # :func:`read_prompts`); a numbered prompt with no plain Yes / No
+        # carries its own.
+        return _choice_card(
+            ctx, key, title, since, question, dialog, options, press, acts, details
         )
     if dialog and dialog.get("parsed") and isinstance(dialog.get("plan"), dict):
         # A plan waiting for a go: the plan on the card, and buttons that
@@ -772,6 +847,7 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
             folds=[details],
             extras=extras,
             unreadable=True,
+            why=PROMPT_UNREAD,
         )
     acts["yes"] = [press(yes_opt)]
     acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
@@ -2156,6 +2232,87 @@ def _schedule_failures_in_bell() -> bool:
         return False
 
 
+#: A question-tool prompt as read off its screen, per session: title →
+#: (the ask's signature, when it was read, the ``/dialog`` body or None).
+_PROMPT_MEMO: Dict[str, Tuple[str, float, Optional[dict]]] = {}
+_PROMPT_LOCK = threading.Lock()
+#: A read is kept this long for the same ask (a failed read for less), so
+#: the list, rebuilt on every event, captures a pane at most this often.
+PROMPT_READ_S = 20.0
+PROMPT_RETRY_S = 4.0
+
+
+def _screen_prompt(title: str, row: dict) -> Optional[dict]:
+    """``GET /dialog``'s own reader for ``title``: the prompt on its screen,
+    read with the colours a question-tool prompt's keys need."""
+    from backend.session import tmux as _tmux
+    from backend.web.core import agent_io as _agent_io
+
+    body, err = _agent_io.current_dialog(
+        _tmux.to_mindflock_tmux_name(title), str(row.get("program") or "")
+    )
+    return body if err is None and isinstance(body, dict) else None
+
+
+def read_prompts(
+    rows: List[dict],
+    read: Optional[Callable[[str, dict], Optional[dict]]] = None,
+    now: Optional[float] = None,
+) -> List[dict]:
+    """``rows`` with each question-tool prompt's answers in its
+    ``asking.dialog``. The row leaves them out (core.asking ``_first_paint``:
+    the probe's capture has no colours, and the keys are read from them), so
+    a card built from the row alone had no answers to press: the phone's
+    choice card showed none (judge 4, daily 2). Read once per ask, as
+    ``GET /dialog`` reads it; the rows given are never changed (copies)."""
+    read = read or _screen_prompt
+    now = time.time() if now is None else now
+    out: List[dict] = []
+    for row in rows:
+        asking = row.get("asking") if isinstance(row.get("asking"), dict) else None
+        pushed = asking.get("dialog") if asking else None
+        if (
+            not asking
+            or not asking.get("select")
+            or (isinstance(pushed, dict) and pushed.get("options"))
+        ):
+            out.append(row)
+            continue
+        title = str(row.get("title") or "")
+        sig = "%s|%s|%s" % (
+            asking.get("ts"),
+            asking.get("dialog_id"),
+            asking.get("seq"),
+        )
+        with _PROMPT_LOCK:
+            hit = _PROMPT_MEMO.get(title)
+        body = None
+        fresh = (
+            hit is not None
+            and hit[0] == sig
+            and now - hit[1] < (PROMPT_READ_S if hit[2] else PROMPT_RETRY_S)
+        )
+        if fresh:
+            body = hit[2]
+        else:
+            try:
+                body = read(title, row)
+            except Exception:  # noqa: BLE001 — an unread prompt says so on its card
+                body = None
+            if not (
+                isinstance(body, dict)
+                and body.get("parsed")
+                and body.get("kind") == "select"
+            ):
+                body = None  # another prompt now, or none: the row's word stands
+            with _PROMPT_LOCK:
+                _PROMPT_MEMO[title] = (sig, now, body)
+        if body is not None:
+            row = dict(row, asking=dict(asking, dialog=dict(body, kind="select")))
+        out.append(row)
+    return out
+
+
 def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[dict]:
     """:func:`build` over the live server's state (internal plan included;
     :func:`public` strips it).
@@ -2179,6 +2336,10 @@ def decisions(session: str = "", *, gaps: Optional[List[str]] = None) -> List[di
     if not rows_published():
         gap("sessions")
     rows = [r for r in _events.sessions_snapshot() if isinstance(r, dict)]
+    try:
+        rows = read_prompts(rows)
+    except Exception:  # noqa: BLE001 — the cards say a prompt was not read
+        pass
     try:
         waiting = _outbox.outbox("all", gaps=gaps)["groups"]["waiting"]
     except Exception:  # noqa: BLE001 — the list never fails on one source
