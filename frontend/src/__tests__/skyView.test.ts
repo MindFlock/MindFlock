@@ -514,7 +514,7 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
     // Its blocks' drags are read as the shelf's are.
     expect(v).toMatch(/className=\{"sky-palette-slot"[\s\S]*?onDragStart=\{onShelfDragStart\}\s*onDragEnd=\{onShelfDragEnd\}/);
     // A press on it is its own (never a pan or a marquee), and Delete there is not the sky's.
-    expect(v).toContain(".sky-new, .sky-palette-slot\";");
+    expect(v).toContain(".sky-own-scroll, .sky-palette-slot\";");
     expect(v).toContain(".sky-selbar, .sky-palette-slot, [role=menu]");
     // The marquee never takes it: selectables lists the lines and the lane only.
     expect(v).not.toContain("out.lines.push({ id: PALETTE_KEY");
