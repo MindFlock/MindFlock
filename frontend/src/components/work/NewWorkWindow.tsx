@@ -43,6 +43,7 @@ import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { AgentLogo } from "../ui/AgentLogo";
 import { Button } from "../ui/Button";
 import { Kbd } from "../ui/Kbd";
+import { onMac, platformKeys } from "../../lib/platform";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { ScheduleWhen } from "./WorkBox";
@@ -301,7 +302,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
         />
         <div className="nw-boxfoot">
           <p className="nw-boxhint" id="new-box-hint">
-            {BOX_HINT}
+            {platformKeys(BOX_HINT, onMac())}
           </p>
           {!sending && p.boxTools}
         </div>

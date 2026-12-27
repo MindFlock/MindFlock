@@ -808,7 +808,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
                 <div className="tbx-hintcard">
                   <Icon name="send" size={14} />
                   <span>
-                    <b>Write as much as you like.</b> Enter sends it; with {SEVERAL_LINES_TOP}. Shift+Enter adds a line. Type a session's name to open it.{" "}
+                    <b>Write as much as you like.</b> Enter sends it; with {SEVERAL_LINES_TOP}. {platformKey("Shift+Enter", onMac())} adds a line. Type a session's name to open it.{" "}
                     <Button size="sm" variant="secondary" onClick={() => (setText(EXAMPLE_TEXT), fieldRef.current?.focus())}>
                       Try an example
                     </Button>

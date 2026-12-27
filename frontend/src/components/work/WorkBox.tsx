@@ -50,6 +50,7 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Field } from "../ui/Field";
 import { Kbd } from "../ui/Kbd";
+import { onMac, platformKeys } from "../../lib/platform";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Segment } from "../ui/Segment";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, RoutePickerView } from "../routes/RoutePicker";
@@ -384,7 +385,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
           {props.error}
         </div>
       ) : null}
-      {props.foot === false ? null : <div className="wb-foot">{props.busy ? "Working on it…" : "Tab destinations · Enter does it · Shift+Enter new line"}</div>}
+      {props.foot === false ? null : <div className="wb-foot">{props.busy ? "Working on it…" : platformKeys("Tab destinations · Enter does it · Shift+Enter new line", onMac())}</div>}
     </div>
   );
 }

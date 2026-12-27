@@ -451,7 +451,7 @@ describe("each thought's place, before Send", () => {
     const keymap = code("lib/keymap.ts");
     expect(keymap).toContain(W.SEVERAL_LINES_NEW);
     expect(keymap).toContain(W.SEVERAL_LINES_TOP);
-    expect(code("components/omnibox/TopBox.tsx")).toContain("Enter sends it; with {SEVERAL_LINES_TOP}. Shift+Enter adds a line.");
+    expect(code("components/omnibox/TopBox.tsx")).toContain('Enter sends it; with {SEVERAL_LINES_TOP}. {platformKey("Shift+Enter", onMac())} adds a line.');
     expect(M.footerWords("many", false)).toContain("Enter sends each to the session it is about, or starts one");
   });
 });

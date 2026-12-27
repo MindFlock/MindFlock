@@ -8,6 +8,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { code } from "./sourceText";
 import HELP_MENU_SRC from "../components/help/HelpMenu.tsx?raw";
 import PALETTE_SRC from "../components/palette/CommandPalette.tsx?raw";
 import ASK_SRC from "../components/helpAsk/AskHelp.tsx?raw";
@@ -320,5 +321,40 @@ describe("the pop-up", () => {
     expect(HELP_MENU_SRC).toContain('...(s.guest ? [] : [{ id: "ask", label: "Ask how something works…", icon: "help" as const, onSelect: a.ask }]),');
     expect(HELP_MENU_SRC).toContain("ask: () => openAskHelp(),");
     expect(PALETTE_SRC).toMatch(/if \(!config\?\.guest\)\s*acts\.push\(\{\s*label: "Ask how something works…"/);
+  });
+});
+
+describe("every tip shows this computer's keys (the daily judge's slip: Ctrl+P on a Mac)", () => {
+  it("each feature tip, each Help place and each hint line has no Ctrl+, Alt+ or Shift+ on a Mac", async () => {
+    const { platformKeys, shownKey } = await import("../lib/platform");
+    const { FEATURE_TIPS } = await import("../lib/featureTips");
+    const W = await import("../components/dialogs/newSession/startWords");
+    const said = [
+      ...FEATURE_TIPS.map((t) => t.text),
+      ...HELP_PLACES.flatMap((p) => [p.how, p.caption]),
+      W.BOX_HINT,
+      "Tab destinations · Enter does it · Shift+Enter new line",
+    ];
+    for (const s of said) expect(platformKeys(s, true), s).not.toMatch(/\b(Ctrl|Alt|Shift)\+/);
+    expect(shownKey("Ctrl+P", true)).toBe("⌘P");
+    const tipsSrc = code("components/tips/FeatureTips.tsx");
+    expect(tipsSrc).toContain("{platformKeys(tip.text, onMac())}");
+    expect(tipsSrc).toContain('<kbd className="ftip-key">{shownKey(keys[0])}</kbd>');
+    expect(code("components/work/NewWorkWindow.tsx")).toContain("{platformKeys(BOX_HINT, onMac())}");
+    expect(code("components/work/WorkBox.tsx")).toContain('platformKeys("Tab destinations · Enter does it · Shift+Enter new line", onMac())');
+    expect(code("components/omnibox/TopBox.tsx")).toContain('{platformKey("Shift+Enter", onMac())} adds a line.');
+    expect(code("components/onboarding/GridEmpty.tsx")).toContain('usableShortcuts("new").map((k) => shownKey(k))');
+    const ask = code("components/helpAsk/AskHelp.tsx");
+    expect(ask).toContain("platformKeys(answer.places[0].how, onMac())");
+    expect(ask).toContain('body: platformKeys(coach.ok ? coach.place.caption : "It isn\'t on screen right now. " + coach.place.how, onMac()),');
+  });
+});
+
+describe("a key in brackets is a key", () => {
+  it("(Ctrl+/) is written ⌘/ on a Mac, the sentence around it kept", async () => {
+    const { platformKeys } = await import("../lib/platform");
+    expect(platformKeys("Keyboard shortcuts (Ctrl+/) lists every key.", true)).toBe("Keyboard shortcuts (⌘/) lists every key.");
+    expect(platformKeys("press Ctrl+B.", true)).toBe("press ⌘B.");
+    expect(platformKeys("Keyboard shortcuts (Ctrl+/) lists every key.", false)).toBe("Keyboard shortcuts (Ctrl+/) lists every key.");
   });
 });

@@ -223,7 +223,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["command palette", "palette", "commands", "command", "search", "find", "launcher", "quick open", "ctrl+p", "ctrl+k"],
     target: "#palette-btn",
     reach: { kind: "none" },
-    how: "Press Ctrl+P (Cmd+P on a Mac), or click the search box at the top bar's right end.",
+    how: "Press Ctrl+P, or click the search box at the top bar's right end.",
   },
   {
     id: "topbar.theme",

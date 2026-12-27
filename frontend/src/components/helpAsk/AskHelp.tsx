@@ -30,6 +30,7 @@ import { CoachTour } from "../onboarding/CoachTour";
 import { useAskHelp } from "../../lib/helpAsk";
 import { askHelp, STARTERS, takeAskSlot, goToPlace, type HelpAnswer } from "./askApi";
 import { isWhereQuestion, type HelpPlace } from "../../lib/helpPlaces";
+import { onMac, platformKeys } from "../../lib/platform";
 import "./AskHelp.css";
 import { Icon } from "../../icons";
 
@@ -194,7 +195,7 @@ export function AskHelp() {
         {
           target: coach.ok ? coach.place.target : "",
           title: coach.place.label,
-          body: coach.ok ? coach.place.caption : "It isn't on screen right now. " + coach.place.how,
+          body: platformKeys(coach.ok ? coach.place.caption : "It isn't on screen right now. " + coach.place.how, onMac()),
         },
       ]}
       onClose={endPointer}
@@ -209,7 +210,7 @@ export function AskHelp() {
   // "Where is X?" without a model: the place's own way there leads (the
   // registry knows where things are; the docs' nearest passage may not be
   // about it), and the passage is offered below as "Also in the docs".
-  const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? answer.places[0].how : "";
+  const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? platformKeys(answer.places[0].how, onMac()) : "";
   const box = (
     <div
       id="ask-help"

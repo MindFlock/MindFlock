@@ -78,7 +78,8 @@ export function platformKey(hint: string, mac: boolean): string {
  * line"), each written the platform's way. */
 export function platformKeys(text: string, mac: boolean): string {
   if (!mac) return text;
-  return text.replace(/\b(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+[A-Za-z0-9,/?]+(?:\b|(?=\s|$))/g, (k) => platformKey(k, true));
+  // A key may end the sentence or sit in brackets: "(Ctrl+/)" is a key too.
+  return text.replace(/\b(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+[A-Za-z0-9,/?]+(?:\b|(?=[\s)\].;:!]|$))/g, (k) => platformKey(k, true));
 }
 
 /** A key chip's or tooltip's hint as this platform shows it: a single key
