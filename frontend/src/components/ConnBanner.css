@@ -65,8 +65,12 @@ body.conn-lost #grid {
  * --------------------------------------------------------------------------- */
 #cs-errors {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  /* In the corner stack's column, at its foot: errors first, nearest the
+     corner, and the stack (toasts, warnings) rises above them with its gap
+     (lib/cornerStack keeps clear of every .cs-error), so a sticky error
+     never lies over the confirmation that came after it (judge 3, D8). */
+  right: var(--s3);
+  bottom: calc(var(--bottom-bar-h, 30px) + var(--s3));
   z-index: 3900; /* under #conn-banner: a dead connection outranks any of these */
   display: flex;
   flex-direction: column;
@@ -75,11 +79,8 @@ body.conn-lost #grid {
   pointer-events: none; /* the cards take pointer events, the column doesn't */
 }
 
-/* While the connection card is up it owns the corner, so the stack sits above
-   it rather than underneath — two cards in one place reads as one broken card. */
-body.conn-lost #cs-errors {
-  bottom: 132px;
-}
+/* The connection card is in the corner stack, which keeps clear of these
+   cards: it sits above them, never under them. */
 
 #cs-errors .cs-error {
   pointer-events: auto;

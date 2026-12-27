@@ -1941,7 +1941,7 @@ _PLACED: Dict[str, _Place] = {
         "appearance",
         "Mode",
         "Light or dark",
-        "Every bird has both. Ctrl+Shift+L or More in the top bar switches too",
+        "Every theme has light and dark. Ctrl+Shift+L or More in the top bar switches too",
         "Mode",
         "follows the system",
         "dark mode",

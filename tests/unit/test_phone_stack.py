@@ -369,12 +369,46 @@ def test_after_an_answer_the_next_card_is_the_next_of_the_same_group():
 def test_the_counter_is_the_servers_count():
     body = {"count": 7, "cards": [{"id": "a"}, {"id": "b"}]}
     assert stack(
-        f"[S.counter({json.dumps(body)}, 'b'), S.counter({json.dumps(body)}, 'x'), S.counter({{cards: [{{id: 'a'}}]}}, 'a')]"
+        f"[S.counter({json.dumps(body)}, 'b', {{a: true}}), S.counter({json.dumps(body)}, 'x'), S.counter({{cards: [{{id: 'a'}}]}}, 'a')]"
     ) == [
         "2 of 7",
         "",
         "",
     ]
+
+
+def test_the_counter_never_counts_backwards():
+    """Judge 3: the phone's "1 of 7" went backwards as answered cards left
+    the list (the next one moved up a place) and when Not now went round to
+    the first card. It counts the cards this walk has shown."""
+    walk = [
+        # 1 of 7 on a; answered, a leaves: b is now first of 6.
+        ({"count": 7, "cards": [{"id": x} for x in "abcdefg"]}, "a", {}),
+        ({"count": 6, "cards": [{"id": x} for x in "bcdefg"]}, "b", {"a": True}),
+        # The agent asks again (a new card at the top): one more to go.
+        (
+            {"count": 6, "cards": [{"id": x} for x in "hcdefg"]},
+            "c",
+            {"a": True, "b": True},
+        ),
+        # Not now from the last card goes round to the first one seen.
+        (
+            {"count": 2, "cards": [{"id": "c"}, {"id": "h"}]},
+            "c",
+            {"a": True, "b": True, "c": True, "h": True},
+        ),
+    ]
+    got = stack(
+        "["
+        + ", ".join(
+            f"S.counter({json.dumps(b)}, {json.dumps(i)}, {json.dumps(s)})"
+            for b, i, s in walk
+        )
+        + "]"
+    )
+    assert got == ["1 of 7", "2 of 7", "3 of 8", "4 of 4"]
+    nums = [int(x.split(" of ")[0]) for x in got]
+    assert nums == sorted(nums)
 
 
 def test_a_push_link_names_the_session_also_by_its_device():

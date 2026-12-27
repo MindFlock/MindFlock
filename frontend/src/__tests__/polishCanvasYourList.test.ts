@@ -100,8 +100,9 @@ describe("the notifications nudge waits for Needs you", () => {
 
   it("the chip passes the view and the open dialog, and asks again when they change", () => {
     const chip = code("components/setup/SetupChip.tsx");
-    expect(chip).toContain("asked: readFlag(NUDGE_ASKED_KEY), view, dialog })");
-    expect(chip).toContain("}, [needs, view, dialog]);");
+    // Asked here, or for this person on any address (the synced mark).
+    expect(chip).toContain("asked: nudgeAsked(readFlag(NUDGE_ASKED_KEY), toursSeen), view, dialog })");
+    expect(chip).toContain("}, [needs, view, dialog, pulled, toursSeen]);");
     // The Dispatch panel counts as one: its writing box is in that corner.
     expect(chip).toContain('openDialog || (panel ? "dispatch" : null)');
     expect(chip).toContain("toastStore.dismiss(NUDGE_TOAST);");

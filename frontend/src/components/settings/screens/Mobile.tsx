@@ -2,8 +2,8 @@
  * your phone, on Settings' cards (SPEC §9.3, T-069):
  *
  *  1. **Get the app**: Get MindFlock for iPhone (the App Store button once
- *     `IPHONE_APP_URL` exists; until then the row says it isn't there yet),
- *     or open this page in any phone's browser.
+ *     `IPHONE_APP_URL` exists); until then **On your phone**: open MindFlock
+ *     in the phone's browser, pair it below.
  *  2. **Pair a phone**: THE QR with one sentence (`SCAN_LINE`), drawn only
  *     once this computer runs Tailscale and is reachable, so it never opens
  *     a URL that hangs.
@@ -185,11 +185,14 @@ export function Mobile(p: ScreenProps) {
   return (
     <>
       {/* 1. Get the app (SPEC §9.3): no desktop screen said an app existed. */}
-      <Card id="mobile-get-app" title="Get the app">
+      {/* Until the App Store has it, the card offers what works today, the
+          phone's browser, instead of a heading with nothing to get
+          (newcomer judge 3, line 16). */}
+      <Card id="mobile-get-app" title={IPHONE_APP_URL ? "Get the app" : "On your phone"}>
         <Row
           id="mobile-iphone-app"
-          label="Get MindFlock for iPhone"
-          help={IPHONE_APP_URL ? "Or open this page in any phone's browser" : "Not in the App Store yet: open MindFlock in any phone's browser"}
+          label={IPHONE_APP_URL ? "Get MindFlock for iPhone" : "Open MindFlock in your phone's browser"}
+          help={IPHONE_APP_URL ? "Or open this page in any phone's browser" : "Pair it below. The iPhone app is not out yet"}
         >
           {IPHONE_APP_URL ? (
             <a className={btnClass("secondary", "sm")} href={IPHONE_APP_URL} target="_blank" rel="noopener noreferrer">

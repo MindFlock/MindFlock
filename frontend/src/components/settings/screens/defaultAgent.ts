@@ -1,0 +1,52 @@
+/** One default agent (judge 3, daily finding 11): the Default agent tiles,
+ * Installed agents' "Default" tag and the "Start in plan mode" line all read
+ * the default from the settings document, which a save updates at once
+ * (useSettings → putSettingsDoc). A status list read when the screen opened
+ * (`is_default`) is only the fallback for a setting nobody saved yet.
+ *
+ * Pure: the screens pass the live values in. */
+
+import { agentName } from "../../../lib/agentNames";
+
+/** What a provider row needs to be matched by its saved name. */
+export interface NamedProvider {
+  name: string;
+  aliases?: readonly string[];
+  command?: string;
+  binary?: string;
+  is_default?: boolean;
+}
+
+/** The provider NAME a saved `coding_cli.default_provider` means: the saved
+ * value may be a name, an alias or a raw command ("" when none matches). */
+export function matchProvider(saved: string, provs: readonly NamedProvider[]): string {
+  const lower = String(saved || "")
+    .trim()
+    .toLowerCase();
+  if (!lower) return "";
+  const hit = provs.find(
+    (p) =>
+      (p.name || "").toLowerCase() === lower ||
+      (p.aliases || []).some((a) => String(a).toLowerCase() === lower) ||
+      String(p.command || p.binary || "").toLowerCase() === lower
+  );
+  return hit ? hit.name : "";
+}
+
+/** The default agent's name as the screen should show it now: the saved
+ * setting when it names a known agent, else the one the server marked
+ * default, else `fallback` (the setup status's default). */
+export function defaultAgentName(saved: unknown, provs: readonly NamedProvider[], fallback = ""): string {
+  return matchProvider(String(saved ?? ""), provs) || provs.find((p) => p.is_default)?.name || fallback;
+}
+
+/** "Start in plan mode"'s line, for the default agent: what that agent does,
+ * or, when it has no plan mode, that the switch is for the agents that do. */
+export function planModeHelp(defaultName: string, planners: readonly string[]): string {
+  const names = planners.map(agentName);
+  if (!defaultName || planners.includes(defaultName)) {
+    const who = defaultName ? agentName(defaultName) : names.join(", ");
+    return who + " writes a plan and waits for your go";
+  }
+  return agentName(defaultName) + " has no plan mode. Sessions with " + names.join(" or ") + " write a plan and wait for your go";
+}

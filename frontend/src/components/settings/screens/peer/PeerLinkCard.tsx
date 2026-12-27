@@ -69,7 +69,7 @@ export function PeerLinkCard(props: {
   fresh?: boolean;
 }) {
   const { link, agents, sandbox, tick, reload, onVerified, fresh } = props;
-  // Joint tasks, contracts and Mirror: Settings › Experimental. One already
+  // Tasks shared with a linked person: Settings › Experimental. One already
   // under way stays in reach, so it can be finished or stopped.
   const jointOn = useExperiment("joint");
   const base = "/api/peer/links/" + encodeURIComponent(link.link_id);

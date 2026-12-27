@@ -95,6 +95,11 @@ describe("the ids", () => {
     }
   });
 
+  it("says what working with a linked person is, in plain words (newcomer judge 3, line 19)", () => {
+    expect(EXPERIMENTS.joint.label).toBe("Tasks shared with a linked person");
+    expect(JSON.stringify(EXPERIMENTS)).not.toContain("contracts and Mirror");
+  });
+
   it("never holds the things with homes of their own", () => {
     const words = JSON.stringify(EXPERIMENTS) + render(Experimental);
     for (const w of ["Database", "Usage Optimizer", "Reports", "Sent back", "Couldn't do"]) expect(words).not.toContain(w);

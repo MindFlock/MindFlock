@@ -338,9 +338,16 @@ def test_portrait_needs_you_cards_put_the_button_on_the_name_row():
 
 def test_light_theme_follows_the_desktops_rule():
     html, js, css = HTML.read_text(), JS.read_text(), CSS.read_text()
-    # Before first paint: cs_theme "light", or unset and the OS prefers light.
-    assert "localStorage.getItem('cs_theme')" in html
-    assert "(prefers-color-scheme: light)" in html and "classList.add('light')" in html
+    # Before first paint: light only when cs_theme says "light"; never chosen,
+    # dark, as the desktop opens (judge 3: the phone opened light beside a
+    # dark desktop because it followed the OS).
+    assert (
+        "if(localStorage.getItem('cs_theme')==='light')document.documentElement.classList.add('light');"
+        in html
+    )
+    assert "prefers-color-scheme: light" not in html
+    assert "prefers-color-scheme: light" not in js
+    assert 'var light = choice === "light";' in js
     # Then the server's prefs.theme (chosen on any device) wins.
     assert 'fetch("/api/prefs")' in js and "applyTheme(t);" in js
     # The light half of the desktop's tokens (frontend/src/styles/tokens.css .light).

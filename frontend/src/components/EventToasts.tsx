@@ -578,10 +578,13 @@ function MainWindowToasts() {
         // (below) already toasts it by person, not as "peer:Ben → peer-ben-…".
         if (isPeerSender(from)) return;
         const isResult = d.kind === "result";
+        const line = messageToastText(env.session, d, displayName);
+        // "": a message from outside the flock (its sender knows).
+        if (!line) return;
         notifyOnce(
           isResult ? env.session : from || "*external",
           isResult ? "result:" + from : "message",
-          messageToastText(env.session, d, displayName),
+          line,
           {
             onClick: () => {
               if (instByTitle(env.session)) selectSession(env.session);

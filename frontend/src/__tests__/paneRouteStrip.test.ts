@@ -33,7 +33,8 @@ vi.mock("../api/client", () => ({
     }
   },
 }));
-vi.mock("../lib/toast", () => ({ toast: (...a: unknown[]) => toast(...a) }));
+const retractToast = vi.fn();
+vi.mock("../lib/toast", () => ({ toast: (...a: unknown[]) => toast(...a), retractToast: (...a: unknown[]) => retractToast(...a) }));
 vi.mock("../lib/errorPop", () => ({ errorPop: vi.fn() }));
 
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
@@ -71,6 +72,7 @@ const items = (entries: ReturnType<typeof S.switchEntries>) => entries.filter((e
 beforeEach(() => {
   api.mockReset();
   toast.mockReset();
+  retractToast.mockReset();
   vi.mocked(errorPop).mockReset();
 });
 
@@ -187,17 +189,22 @@ describe("switching, and its Undo", () => {
     api.mockResolvedValueOnce({ flight: { id: "f_docs" }, from: "f_ship", kept: 2, route: DOCS.id, undo });
     await S.switchRoute("api-auth", DOCS.id, { to: "Docs review", from: "Ship it" });
     expect(api).toHaveBeenCalledWith("/api/flights/switch", { json: { title: "api-auth", plan_id: DOCS.id } });
-    const [msg, opts] = toast.mock.calls[0];
+    // Said at the click (judge 3, D8), then replaced in place by the answer.
+    const [asked, askedOpts] = toast.mock.calls[0];
+    expect(asked).toBe("Putting api-auth on Docs review…");
+    expect(askedOpts).toMatchObject({ id: "route-switch:api-auth", icon: "st-waiting" });
+    const [msg, opts] = toast.mock.calls[1];
     expect(msg).toBe("api-auth started Docs review");
+    expect(opts.id).toBe("route-switch:api-auth");
     expect(opts.duration).toBe(S.UNDO_MS);
     expect(S.UNDO_MS).toBe(10_000);
     expect(opts.action.label).toBe("Undo");
 
     api.mockResolvedValueOnce({ flight: { id: "f_ship2" }, from: "f_docs", kept: 0, route: SHIP_IT.id, undo: null });
     opts.action.onClick();
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(3));
     expect(api).toHaveBeenLastCalledWith("/api/flights/switch", { json: undo });
-    expect(toast.mock.calls[1][0]).toBe("api-auth is back on Ship it");
+    expect(toast.mock.calls[2][0]).toBe("api-auth is back on Ship it");
   });
 
   it("Start at… sends the stop; Just the agent reads as taking it off", async () => {
@@ -205,7 +212,8 @@ describe("switching, and its Undo", () => {
     await S.switchRoute("a", DOCS.id, { startAt: "s2", to: "Docs review", from: "Ship it" });
     expect(api).toHaveBeenLastCalledWith("/api/flights/switch", { json: { title: "a", plan_id: DOCS.id, start_at: "s2" } });
     await S.switchRoute("a", "none", { to: "Just the agent", from: "Ship it" });
-    expect(toast.mock.calls[1][0]).toBe("Took a off Ship it");
+    expect(toast.mock.calls[2][0]).toBe("Taking a off Ship it…");
+    expect(toast.mock.calls[3][0]).toBe("Took a off Ship it");
   });
 
   it("a refusal opens the error card with the server's words, and no toast", async () => {
@@ -213,7 +221,9 @@ describe("switching, and its Undo", () => {
     api.mockRejectedValueOnce(new ApiError(409, "Conflict", { error: "no_repo", detail: "no repository" }));
     expect(await S.switchRoute("a", DOCS.id, { to: "Docs review", from: "Ship it" })).toBeNull();
     expect(errorPop).toHaveBeenCalledWith("Switching the route failed", "no repository");
-    expect(toast).not.toHaveBeenCalled();
+    // The "Putting…" said at the click is taken down; nothing says it worked.
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(retractToast).toHaveBeenCalledWith("Putting a on Docs review…");
   });
 
   it("⋯ › Route reaches the menu on the chip on screen, else says no", () => {

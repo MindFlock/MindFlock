@@ -30,16 +30,18 @@ describe("snippet", () => {
 describe("messageToastText", () => {
   it("names sender → recipient with the body", () => {
     expect(messageToastText("w1", { from: "orch", kind: "message", text: "rebase onto main" }, id)).toBe(
-      "✉ orch → w1: rebase onto main"
+      "orch sent w1 a message: rebase onto main"
     );
   });
 
   it("uses the display name (aliases) for both ends", () => {
-    expect(messageToastText("w1", { from: "orch", text: "hi" }, aliased)).toBe("✉ Orchestrator → w1: hi");
+    expect(messageToastText("w1", { from: "orch", text: "hi" }, aliased)).toBe("Orchestrator sent w1 a message: hi");
   });
 
-  it("calls an empty sender external (CLI / outside MCP client)", () => {
-    expect(messageToastText("w1", { from: "", text: "hi" }, id)).toBe("✉ external → w1: hi");
+  it("a message from outside the flock (the person's own Send back, the CLI) is no toast (judge 3)", () => {
+    expect(messageToastText("w1", { from: "", text: "hi" }, id)).toBe("");
+    // A report from outside still reads as one.
+    expect(messageToastText("w1", { from: "", kind: "result", text: "done" }, id)).toContain("reported");
   });
 
   it("reads a worker report as a report, with its status when the event has one", () => {

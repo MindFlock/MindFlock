@@ -6052,16 +6052,12 @@
       })
       .catch(function () { /* offline — keep the cached look */ });
   }
-  // Light or dark: the desktop's rule (frontend/src/lib/theme.ts). The
-  // server's prefs.theme ("light" / "dark", set in Settings → Appearance on
-  // any of your devices) wins and is cached as cs_theme for the next first
-  // paint (mobile.html); unset ("") follows the OS, live.
-  var themeOs = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
-  function themeStored() {
-    try { var t = localStorage.getItem("cs_theme"); return t === "light" || t === "dark" ? t : ""; } catch (e) { return ""; }
-  }
+  // Light or dark: the server's prefs.theme ("light" / "dark", set in
+  // Settings → Appearance on any of your devices) wins and is cached as
+  // cs_theme for the next first paint (mobile.html); unset ("") is dark, as
+  // the desktop opens (judge 3: the phone opened light beside it).
   function applyTheme(choice) {
-    var light = choice === "light" || (choice !== "dark" && !!(themeOs && themeOs.matches));
+    var light = choice === "light";
     if (light === isLight()) return;
     document.documentElement.classList.toggle("light", light);
     if (term) term.options.theme = termTheme();
@@ -6096,11 +6092,6 @@
         applyTheme(t);
       })
       .catch(function () { /* offline — keep the cached look */ });
-  }
-  if (themeOs) {
-    var onOs = function () { if (!themeStored()) applyTheme(""); };
-    if (themeOs.addEventListener) themeOs.addEventListener("change", onOs);
-    else if (themeOs.addListener) themeOs.addListener(onOs);
   }
   // Back on the page (a tab switch, the PWA brought to the front): a theme
   // chosen on another device meanwhile is picked up.
@@ -18287,7 +18278,7 @@
     if (flock.v1 && window.MindFlockHomeTodo) row("Your list", "what the agents left for you to do", function () { v1OpenList(); });
     if (flock.v1 && mayAct) {
       row("Recently closed", "reopen a session you closed", openRecentSheet);
-      row("Extensions", "the database and the other add-ons", function () { flockLeaveTo("/#settings/extensions"); });
+      row("Extensions", "turn add-ons on or off, on your computer's page", function () { flockLeaveTo("/#settings/extensions"); });
       row("Reports", "projects, work, usage", function () { flockLeaveTo("/#reports"); });
       row("Settings", "on your computer's page", function () { flockLeaveTo("/#settings"); });
     }
@@ -18309,7 +18300,9 @@
       : "each phone's sign-in: rename it, or sign one out", openPhonesSheet);
     if (flock.v1) {
       // OD-76: sessions open on Terminal; the Reader first is the choice.
-      row("Open sessions on the Reader", flockPref() === "chat" ? "on: sessions open on Reader" : "off: sessions open on Terminal", function () {
+      // The line says where they open now and what the Reader is (newcomer
+      // judge 3: "Off: sessions open on Terminal" read twice).
+      row("Open sessions on the Reader", flockPref() === "chat" ? "now on the Reader; tap to open them on Terminal again" : "now on Terminal; the Reader shows the conversation as plain text", function () {
         try { localStorage.setItem(FLOCK_VIEW_STORE, flockPref() === "chat" ? "agent" : "chat"); } catch (e) {}
       });
     } else {
