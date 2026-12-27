@@ -144,10 +144,14 @@ def usage_top(providers: List[dict]) -> Optional[dict]:
 
 
 def usage_line(top: Optional[dict]) -> str:
-    """``"Claude 42%"`` (the usage half of the page's status line), or ""."""
+    """``"Claude 42% used"`` (the usage half of the page's status line:
+    static/mobile-flock.js usageWords), ``"Claude usage unknown"`` with no
+    reading, or ""."""
     if not top or not top.get("name"):
         return ""
-    return "%s %d%%" % (top["name"], int(top.get("pct") or 0))
+    if top.get("pct") is None:
+        return "%s usage unknown" % top["name"]
+    return "%s %d%% used" % (top["name"], int(top.get("pct") or 0))
 
 
 def _cached_reading(name: str) -> Optional[dict]:

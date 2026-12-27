@@ -122,9 +122,9 @@ def test_usage_top_is_the_phone_pages_rule():
         {"name": "x", "label": "X", "mode": "windowed", "window": None},
     ]  # fmt: skip
     assert S.usage_top(ps) == {"name": "Claude", "pct": 42}
-    assert S.usage_line(S.usage_top(ps)) == "Claude 42%"
+    assert S.usage_line(S.usage_top(ps)) == "Claude 42% used"
     ps[1]["window"] = {"percent_used": 77}
-    assert S.usage_line(S.usage_top(ps)) == "Codex 77%"
+    assert S.usage_line(S.usage_top(ps)) == "Codex 77% used"
     assert S.usage_line(S.usage_top([])) == "" and S.usage_line(None) == ""
     nan = [{"name": "c", "label": "C", "mode": "windowed",
             "window": {"percent_used": float("nan")}}]  # fmt: skip
@@ -180,16 +180,16 @@ def test_usage_reads_what_is_cached_and_never_asks_a_provider(
             }
         )
     )
-    assert S.summary()["usage"] == "Claude 42%"
+    assert S.summary()["usage"] == "Claude 42% used"
     # Codex's last good reading in this process, while it is within its grace.
     monkeypatch.setattr(
         cx,
         "_cache",
         {"at": now, "good_at": now - 5, "good": {"session": {"percent_used": 63}}},
     )
-    assert S.summary()["usage"] == "Codex 63%"
+    assert S.summary()["usage"] == "Codex 63% used"
     cx._cache["good_at"] = now - cx._GRACE - 1
-    assert S.summary()["usage"] == "Claude 42%"
+    assert S.summary()["usage"] == "Claude 42% used"
     assert asked == []
 
 

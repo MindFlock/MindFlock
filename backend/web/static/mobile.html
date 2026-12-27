@@ -599,6 +599,18 @@
             <span class="new-row-hint">Change</span>
           </button>
           <div id="new-mode" class="new-muted"></div>
+          <!-- Where the work happens. Every start is on its own branch, as on
+               the desktop; working in the folder itself is a choice the person
+               makes here, never a fallback. Hidden for a folder that is not a
+               git project (there is no branch to make: #new-mode says so) and
+               for a brand-new folder. -->
+          <label id="new-inplace-row" class="new-confirm hidden">
+            <input type="checkbox" id="new-inplace" />
+            <span>Work in the folder itself
+              <span class="new-muted">No branch of its own: the agent changes
+                the files in your folder directly.</span>
+            </span>
+          </label>
           <div id="new-note" class="new-muted hidden"></div>
           <!-- The confirm gate. Shown only when the plan's folder does not exist
                yet, unticked every time, and Start refuses while it is unticked.

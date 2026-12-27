@@ -850,15 +850,23 @@ var MindFlockFlock = (function () {
     });
     return best ? { name: best.name, pct: best.pct } : null;
   }
-  // The status line under the pills: "2 working · 1 queued · Claude 42%".
+  // The status line under the pills: "2 working · 1 queued · Claude 42% used".
   // c: { counts (fleetCounts), usage (usageTop) }; an older caller's
   // { working: n } still reads.
   function statusLine(c) {
     c = c || {};
     var counts = c.counts || { working: n(c.working), queued: 0, held: 0 };
     var bits = [fleetText(counts) || "0 working"];
-    if (c.usage && c.usage.name) bits.push(c.usage.name + " " + (c.usage.pct == null ? "\u2013" : n(c.usage.pct) + "%"));
+    var u = usageWords(c.usage);
+    if (u) bits.push(u);
     return bits.join(" \u00b7 ");
+  }
+  // The usage half, said as what it is: the share of the agent's plan window
+  // USED ("Claude 42% used"; a bare "Claude 100%" read as a riddle), and "usage
+  // unknown" with no reading (never a dash, never 0%).
+  function usageWords(u) {
+    if (!u || !u.name) return "";
+    return u.name + (u.pct == null ? " usage unknown" : " " + n(u.pct) + "% used");
   }
 
   // Working, queued and held: ONE rule, the desktop bottom bar's (frontend
@@ -932,7 +940,7 @@ var MindFlockFlock = (function () {
 
   return {
     layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, stateWord: stateWord, stateIcon: stateIcon,
-    iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine,
+    iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,

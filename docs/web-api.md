@@ -913,11 +913,12 @@ unchanged `POST /api/instances` above.
   "init_repo": false,                                           // bool
   "folder_exists": true,                                        // bool
   "folder_display": "~/code/acme-api",         // string, ~-relative under $HOME
+  "is_git": true,                                               // bool
   "note": "Filled in from what you typed — check it and press Create. Using ~/code/acme-api. Work happens in a new worktree, not in the folder itself." // string
 }
 ```
 
-All eight keys are **always present**, and `repo_path` is always a non-empty
+All nine keys are **always present**, and `repo_path` is always a non-empty
 absolute path.
 
 `folder_exists` is `false` only for a `new:<name>` answer that landed somewhere
@@ -948,10 +949,16 @@ filesystem location, so the bare-name-becomes-`makedirs` hazard behind
 **error, not a clamp** — clamping would hand back a folder the model never chose
 under a note claiming it did.
 
-`in_place` and `init_repo` mirror `POST /api/instances`' own clamps, so the form
-can never show a mode the 202 would silently change: a non-git folder is always
+`in_place` is `false` (its own branch) unless the sentence explicitly asked to
+work in the folder itself: every start is on its own branch, and a missing or
+unreadable answer from the model is not such a request. `in_place` and
+`init_repo` mirror `POST /api/instances`' own clamps, so the form can never show
+a mode the 202 would silently change: a non-git folder is always
 `in_place: true`, and `init_repo` is set only for a project the sentence said was
-new. `provisioned` is never emitted and never accepted. `note` is composed
+new. `is_git` says whether the folder is a git project, so a client can say,
+before Start, that the agent would change the files of a folder that is not one
+directly (`in_place` alone can't tell that from a git folder the person asked to
+work in). `provisioned` is never emitted and never accepted. `note` is composed
 server-side from resolved facts (which folder, which mode, why it was clamped,
 and an "I wasn't certain" clause when the folder matched by substring rather than
 by name) — the model never writes it, because a model-written note is a sentence
