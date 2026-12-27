@@ -22,21 +22,21 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { queryClient, refreshInstances, useMemory } from "../state/queries";
+import { useMemory } from "../state/queries";
 import { MemoryPopAt } from "./usage/OverallMemory";
 import type { MemoryReading } from "../api/types";
 import { Icon } from "../icons";
-import { memoryConfirmDeps, sleptLine, type SleepIdleAnswer } from "../lib/memoryConfirm";
-import { toast } from "../lib/toast";
-import { parkedTitles, releaseTerms } from "../lib/terminals";
-import { SLEEP_RETRY_MS } from "../lib/wake";
+import { parkedTitles } from "../lib/terminals";
 import { displayName } from "../state/store";
 import { nothingToSleepWhy, sleepOffer, sleepOfferWords } from "./usage/memoryActs";
 import { useActSessions, useRoomyComputer } from "./usage/useMemoryActs";
+import { pressSleepAndSay } from "./usage/sleepPress";
 import { windowsIsShort } from "./usage/memoryModel";
 import { pressureWord } from "../words";
 import "./MemoryNoticeRoom.css";
 
+// The press is shared with the sidebar (./usage/sleepPress); kept importable here.
+export { pressSleep } from "./usage/sleepPress";
 // The numbers moved to the popover (./usage/memoryModel); kept importable here.
 export { memoryDetail, memoryReason, slotsLine, windowsDetail, windowsIsShort } from "./usage/memoryModel";
 
@@ -58,29 +58,6 @@ export function pressureLine(critical: boolean, windows: boolean): string {
 
 /** What WSL's case adds: the one thing only Windows can do about it. */
 const WINDOWS_HINT = "Close Windows apps, or run wsl --shutdown and reopen, to make WSL give memory back.";
-
-/** The press: let go of the terminals this window keeps off screen on the
- * agents it is about to put to sleep (`release`; the server keeps an agent
- * with a terminal on it awake), then ask the server to put the idle ones to
- * sleep. A terminal just let go may not have gone at the server yet: then
- * once more, a moment later. Exported for tests. */
-export async function pressSleep(
-  release: readonly string[],
-  deps: { let: (t: string) => void; wait: (ms: number) => Promise<void>; sleepIdle: () => Promise<SleepIdleAnswer> } = {
-    let: (t) => releaseTerms(t, true),
-    wait: (ms) => new Promise((res) => setTimeout(res, ms)),
-    sleepIdle: () => memoryConfirmDeps.sleepIdle(),
-  }
-): Promise<SleepIdleAnswer> {
-  for (const t of release) deps.let(t);
-  if (release.length) await deps.wait(SLEEP_RETRY_MS);
-  const a = await deps.sleepIdle();
-  const late = release.filter((t) => !a.slept.includes(t) && (a.stays || {})[t] === "open in a terminal");
-  if (!late.length) return a;
-  await deps.wait(SLEEP_RETRY_MS);
-  const b = await deps.sleepIdle();
-  return { slept: [...a.slept, ...b.slept], freed_mb: (a.freed_mb || 0) + (b.freed_mb || 0), stays: b.stays };
-}
 
 /** The page makes room for the notice: its height, as `--memory-strip-h` on
  * the root (MemoryNotice.css adds it to the bottom bar's strip). */
@@ -157,14 +134,7 @@ export function MemoryNotice() {
             title="Their conversations are kept; each wakes on your next message"
             onClick={() => {
               setSleeping(true);
-              void pressSleep(offer.release)
-                .then((a) => toast(sleptLine(a, displayName)))
-                .catch((err) => toast("Couldn't put them to sleep: " + (err as Error).message))
-                .finally(() => {
-                  setSleeping(false);
-                  void queryClient.invalidateQueries({ queryKey: ["system-memory"] });
-                  void refreshInstances();
-                });
+              void pressSleepAndSay(offer.release).finally(() => setSleeping(false));
             }}
           >
             {words.label}
