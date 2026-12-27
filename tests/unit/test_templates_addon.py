@@ -101,13 +101,20 @@ def test_create_list_update_delete(store):
 DAILY = {"at": "09:00", "days": "weekdays"}
 
 
+@pytest.fixture
+def agent_here(monkeypatch):
+    """The agent is installed: a schedule for a missing one is refused, and
+    CI has none."""
+    monkeypatch.setattr(templates, "_agent_installed", lambda program: True)
+
+
 def _schedule(name, prompt, **extra):
     body = {"name": name, "prompt": prompt, "repo_path": "/tmp", "schedule": DAILY}
     body.update(extra)
     return client.post("/api/templates", json=body)
 
 
-def test_a_different_task_under_a_taken_name_is_a_second_schedule(store):
+def test_a_different_task_under_a_taken_name_is_a_second_schedule(store, agent_here):
     """The top box, New and Ideas name a schedule after the task's first
     words: two tasks that start alike must not replace each other."""
     a = _schedule("Clean out old", "Clean out old log files")
@@ -125,7 +132,7 @@ def test_a_different_task_under_a_taken_name_is_a_second_schedule(store):
     assert c.json()["template"]["name"] == "clean out OLD 3"
 
 
-def test_the_same_task_again_updates_its_schedule(store):
+def test_the_same_task_again_updates_its_schedule(store, agent_here):
     _schedule("Clean out old", "Clean out old log files")
     r = _schedule(
         "Clean out old",
@@ -136,7 +143,7 @@ def test_the_same_task_again_updates_its_schedule(store):
     assert len(listed) == 1 and listed[0]["schedule"]["at"] == "18:00"
 
 
-def test_an_edit_still_replaces_that_schedule(store):
+def test_an_edit_still_replaces_that_schedule(store, agent_here):
     """The editors (lib/templates.ts saveTemplate) say ``replace``: a changed
     prompt is the same schedule edited, not a new one."""
     _schedule("Nightly", "Run the slow tests")
@@ -147,7 +154,7 @@ def test_an_edit_still_replaces_that_schedule(store):
     assert "replace" not in listed[0]  # a flag of the save, never stored
 
 
-def test_a_numbered_name_still_fits_the_cap(store):
+def test_a_numbered_name_still_fits_the_cap(store, agent_here):
     long = "x" * templates._MAX_NAME
     _schedule(long, "one task")
     r = _schedule(long, "another task")
