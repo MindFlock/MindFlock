@@ -17,8 +17,8 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { code } from "./sourceText";
+import { setClock12, type ScheduleFields } from "../components/work/quickSchedule";
 import {
-  DEFAULT_SCHEDULE,
   WorkBoxView,
   clockWords,
   cycleDest,
@@ -52,6 +52,10 @@ const DATA: WorkDestinations = {
   agent: "claude",
   repo: null,
 };
+
+// One clock for the whole file (the app asks the browser): 24-hour here.
+setClock12(false);
+const WEEKDAYS_9: ScheduleFields = { days: "weekdays", at: "09:00" };
 
 describe("the four rows", () => {
   it("are Send, Start, Save as an idea, Schedule it…, in that order", () => {
@@ -92,9 +96,11 @@ describe("the four rows", () => {
   });
 
   it("say the schedule in words", () => {
-    expect(destRows(DATA)[3].detail).toBe("Every weekday at 9:00");
+    expect(destRows(DATA, { schedule: WEEKDAYS_9 })[3].detail).toBe("Every weekday at 09:00");
     expect(scheduleWords({ days: "daily", at: "21:30" })).toBe("Every day at 21:30");
-    expect(scheduleWords(DEFAULT_SCHEDULE)).toBe("Every weekday at 9:00");
+    expect(scheduleWords(WEEKDAYS_9)).toBe("Every weekday at 09:00");
+    // With nothing picked, the row says the default: Once, tonight or the next hour.
+    expect(destRows(DATA)[3].detail).toMatch(/^Once (tonight|today|tomorrow) at \d\d:00$/);
     expect(scheduleName("update the dependencies\nand the lockfile")).toBe("update the dependencies");
   });
 });
@@ -156,7 +162,7 @@ describe("the view", () => {
     route: "none",
     onRoute: () => {},
     plans: PLANS,
-    schedule: DEFAULT_SCHEDULE,
+    schedule: WEEKDAYS_9,
     onSchedule: () => {},
     ...over,
   });
@@ -182,9 +188,18 @@ describe("the view", () => {
 
   it("opens the schedule fields under Schedule it…", () => {
     const html = renderToStaticMarkup(h(WorkBoxView, props({ selected: 3 })));
-    expect(html).toContain("Every weekday");
+    // Once, Every weekday, Every day: the same three wherever a task is typed.
+    expect(html).toMatch(/>Once<[\s\S]*>Every weekday<[\s\S]*>Every day</);
     expect(html).toContain('type="time"');
     expect(html).toContain('value="09:00"');
+    // A day to pick only for Once.
+    expect(html).not.toContain('type="date"');
+    const once = renderToStaticMarkup(h(WorkBoxView, props({ selected: 3, schedule: { days: "once", at: "21:00", date: "2026-12-26" } })));
+    expect(once).toContain('type="date"');
+    expect(once).toContain('value="2026-12-26"');
+    // "every Friday" in the task adds its own choice.
+    const fri = renderToStaticMarkup(h(WorkBoxView, props({ selected: 3, schedule: { days: "weekly", at: "09:00", weekday: 5 } })));
+    expect(fri).toContain(">Every Friday<");
   });
 
   it("asks the limit question with Send anyway", () => {
@@ -230,7 +245,7 @@ describe("Schedule it… runs in a folder", () => {
     onPick: () => {},
     route: "none",
     onRoute: () => {},
-    schedule: DEFAULT_SCHEDULE,
+    schedule: WEEKDAYS_9,
     onSchedule: () => {},
     ...over,
   });
@@ -241,10 +256,12 @@ describe("Schedule it… runs in a folder", () => {
 
   it("says where it runs, in the row and under it", () => {
     const rows = destRows(DATA, { scheduleIn: "acme-web" });
-    expect(rows[3].detail).toBe("Every weekday at 9:00 · in acme-web");
+    expect(rows[3].detail).toMatch(/^Once .* · in acme-web$/);
     const html = renderToStaticMarkup(h(WorkBoxView, props({ rows, scheduleFolder: FOLDERS[0], folders: FOLDERS })));
     expect(html).toContain("Runs in");
     expect(html).toContain('aria-pressed="true"');
+    // The picked folder is pressed, never a second primary button.
+    expect(html).not.toContain("btn-primary");
     expect(html).toContain('title="/Users/me/acme-web"');
     expect(html).toContain("Other folder…");
   });
@@ -291,7 +308,7 @@ describe("clicking a row", () => {
     onPick: () => {},
     route: "none",
     onRoute: () => {},
-    schedule: DEFAULT_SCHEDULE,
+    schedule: WEEKDAYS_9,
     onSchedule: () => {},
     ...over,
   });

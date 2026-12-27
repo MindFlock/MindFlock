@@ -3,6 +3,7 @@
  * the platform's way, and its markup. */
 
 import { createElement as h } from "react";
+import { setClock12 } from "../components/work/quickSchedule";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { code } from "./sourceText";
@@ -86,13 +87,23 @@ describe("where a thought goes before the router is asked", () => {
   });
 
   it("\"every Friday morning\" is a schedule, at 9:00, the cue taken off the task", () => {
+    setClock12(true);
     const p = T.placeByCue("every friday morning, update the dependencies", SESSIONS)!;
-    expect(p.to).toMatchObject({ kind: "schedule", when: "Fridays at 9:00", schedule: { cron: "0 9 * * 5" }, prompt: "Update the dependencies" });
-    expect(T.scheduleCue("every weekday at 8 run the smoke tests")).toMatchObject({ schedule: { at: "08:00", days: "weekdays" }, when: "Every weekday at 8:00" });
+    expect(p.to).toMatchObject({ kind: "schedule", when: "Fridays at 9:00 AM", schedule: { cron: "0 9 * * 5" }, prompt: "Update the dependencies" });
+    expect(T.scheduleCue("every weekday at 8 run the smoke tests")).toMatchObject({ schedule: { at: "08:00", days: "weekdays" }, when: "Every weekday at 8:00 AM" });
+    setClock12(null);
     expect(T.scheduleCue("every night rebuild the index")).toMatchObject({ schedule: { at: "21:00", days: "daily" } });
     expect(T.scheduleCue("on Fridays at 5pm send the report")).toMatchObject({ schedule: { cron: "0 17 * * 5" } });
     // "on Monday" is a date, not a schedule.
     expect(T.scheduleCue("ship it on Monday")).toBeNull();
+  });
+
+  it("\"tonight\" and \"tomorrow morning\" schedule it once; \"at 9\" alone does not move it", () => {
+    const now = new Date(2026, 11, 26, 15, 20);
+    expect(T.scheduleCue("Update the dependencies tonight", now)).toMatchObject({ schedule: { once: "2026-12-26T21:00" }, prompt: "Update the dependencies" });
+    expect(T.scheduleCue("run the migrations tomorrow morning", now)).toMatchObject({ schedule: { once: "2026-12-27T09:00" }, prompt: "Run the migrations" });
+    expect(T.scheduleCue("bump the version at 9", now)).toBeNull();
+    expect(T.placeByCue("Update the dependencies tonight", SESSIONS)!.to).toMatchObject({ kind: "schedule", prompt: "Update the dependencies" });
   });
 
   it("anything else is for the router", () => {

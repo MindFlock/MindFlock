@@ -178,6 +178,15 @@
 .nw-time {
   width: 120px;
 }
+.nw-date {
+  width: 150px;
+}
+.nw-sched-problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
+}
 .nw-error {
   margin: 0;
   color: var(--bad);

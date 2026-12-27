@@ -312,6 +312,67 @@ def test_on_friday_alone_is_a_date_not_a_schedule():
     assert pr.schedule_cue("ship it on Friday") is None
 
 
+def _at(y, mo, d, h, mi):
+    import datetime as _dt
+
+    return _dt.datetime(y, mo, d, h, mi).timestamp()
+
+
+#: Saturday 26 December 2026, 15:20 local.
+_NOW = _at(2026, 12, 26, 15, 20)
+
+
+@pytest.mark.parametrize(
+    "text, when, once, prompt",
+    [
+        (
+            "Update the dependencies tonight",
+            "Once tonight at 21:00",
+            "2026-12-26T21:00",
+            "Update the dependencies",
+        ),
+        (
+            "tonight at 11 rebuild the index",
+            "Once tonight at 23:00",
+            "2026-12-26T23:00",
+            "Rebuild the index",
+        ),
+        (
+            "Run the migrations tomorrow morning",
+            "Once tomorrow at 9:00",
+            "2026-12-27T09:00",
+            "Run the migrations",
+        ),
+        (
+            "clean the logs this evening",
+            "Once tonight at 18:00",
+            "2026-12-26T18:00",
+            "Clean the logs",
+        ),
+        (
+            "today at 4 tidy the readme",
+            "Once today at 16:00",
+            "2026-12-26T16:00",
+            "Tidy the readme",
+        ),
+    ],
+)
+def test_once_cues_match_the_quick_schedule(text, when, once, prompt):
+    """N1: "tonight", "tomorrow morning" schedule it once, the same words the
+    top box's preview and New read (frontend work/quickSchedule)."""
+    got = pr.schedule_cue(text, now=_NOW)
+    assert got == {"when": when, "schedule": {"once": once}, "prompt": prompt}
+
+
+def test_tonight_behind_the_clock_is_tomorrow_and_a_bare_at_is_no_cue():
+    late = _at(2026, 12, 26, 21, 30)
+    got = pr.schedule_cue("tonight at 8 run the report", now=late)
+    assert got["schedule"] == {"once": "2026-12-27T20:00"}
+    assert got["when"] == "Once tomorrow at 20:00"
+    assert pr.schedule_cue("bump the version at 9", now=_NOW) is None
+    assert pr.schedule_cue("look at 3 failing tests", now=_NOW) is None
+
+
 @pytest.mark.parametrize("word", ["eventually", "someday", "maybe", "one day"])
 def test_idea_cues(word):
     pieces = pr.split("%s add a dark theme to the invoices" % word, ROWS, ask=no_model)

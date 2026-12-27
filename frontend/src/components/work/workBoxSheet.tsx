@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { PLANS } from "../routes/routePickerFixtures";
 import { JUST_THE_AGENT } from "../routes/RoutePicker";
-import { DEFAULT_SCHEDULE, WorkBoxView, cycleDest, destRows, limitQuestion, workKey, type WorkDestinations, type WorkSession } from "./WorkBox";
+import { defaultSchedule, WorkBoxView, cycleDest, destRows, limitQuestion, workKey, type WorkDestinations, type WorkSession } from "./WorkBox";
 
 const at340pm = new Date();
 at340pm.setHours(15, 40, 0, 0);
@@ -35,7 +35,7 @@ export function WorkBoxSection({ open }: { open?: string | null }) {
   const [selected, setSelected] = useState(OPEN_ROW[open ?? ""] ?? 0);
   const [picked, setPicked] = useState<WorkSession | null>(null);
   const [route, setRoute] = useState<string>(JUST_THE_AGENT);
-  const [schedule, setSchedule] = useState(DEFAULT_SCHEDULE);
+  const [schedule, setSchedule] = useState(() => defaultSchedule());
   const [asked, setAsked] = useState<string | null>(open === "workbox-limit" ? limitQuestion(DATA.match) : null);
   const [said, setSaid] = useState("");
   const routeName = PLANS.find((p) => p.id === route)?.name;

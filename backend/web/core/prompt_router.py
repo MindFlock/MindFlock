@@ -820,6 +820,16 @@ _SCHEDULE_RE = re.compile(
     r"(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?" % (_DAYS, _DAYS),
     re.I,
 )
+#: A one-off: "tonight", "tomorrow (morning)", "this evening", "today at 3"
+#: (the quick schedule's Once; frontend work/quickSchedule reads the same).
+_ONCE_RE = re.compile(
+    r"\b(tonight|tomorrow|this\s+(?:morning|afternoon|evening)|today(?=\s+at\s+\d))\b"
+    r"(?:\s+(?:in\s+the\s+)?(morning|afternoon|evening|night))?"
+    r"(?:\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b)?",
+    re.I,
+)
+#: The hour a part of the day starts a one-off at.
+_PART_AT = {"morning": 9, "afternoon": 14, "evening": 18, "night": 21, "tonight": 21}
 _CLOCK_RE = re.compile(
     r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b",
     re.I,
@@ -970,16 +980,75 @@ def _clock(words: str) -> str:
     return "9:00"
 
 
-def schedule_cue(text: str) -> Optional[dict]:
+def _once_hour(h: int, ap: str, part: str) -> int:
+    """An hour said with a part of the day: "tonight at 9" is 21:00."""
+    if ap == "pm" and h < 12:
+        return h + 12
+    if ap == "am":
+        return 0 if h == 12 else h
+    if h < 12 and (
+        part in ("evening", "night", "tonight") or (part == "afternoon" and h <= 7)
+    ):
+        return h + 12
+    return h
+
+
+def once_cue(text: str, now: Optional[float] = None) -> Optional[dict]:
+    """A one-off in the thought ("tonight", "tomorrow morning", "this
+    evening", "today at 3") → ``{"when", "schedule": {"once"}, "prompt"}``,
+    or None. A time already behind the clock today moves to tomorrow."""
+    import datetime as _dt
+
+    t = str(text or "")
+    m = _ONCE_RE.search(t)
+    if not m:
+        return None
+    word = re.sub(r"\s+", " ", m.group(1).lower())
+    part = (m.group(2) or "").lower()
+    if not part:
+        if word == "tonight":
+            part = "tonight"
+        elif word.startswith("this "):
+            part = word[5:]
+        elif word == "today":
+            part = "afternoon"
+    h, mi = _PART_AT.get(part, 9), 0
+    if m.group(3):
+        h = _once_hour(int(m.group(3)), (m.group(5) or "").lower(), part)
+        mi = int(m.group(4) or 0)
+    if h > 23 or mi > 59:
+        return None
+    base = _dt.datetime.fromtimestamp(time.time() if now is None else now)
+    day = base.date() + _dt.timedelta(days=1 if word == "tomorrow" else 0)
+    at = _dt.datetime(day.year, day.month, day.day, h, mi)
+    if word != "tomorrow" and at <= base:
+        at += _dt.timedelta(days=1)
+    if at.date() == base.date():
+        say = "tonight" if h >= 17 else "today"
+    elif at.date() == base.date() + _dt.timedelta(days=1):
+        say = "tomorrow"
+    else:
+        say = "on " + at.strftime("%a %d %b").replace(" 0", " ")
+    rest = (t[: m.start()] + " " + t[m.end() :]).strip(" ,;:-\u2014")
+    prompt = _tidy(re.sub(r"\s{2,}", " ", rest).strip(" ,;:-")) or _tidy(t)
+    return {
+        "when": "Once %s at %d:%02d" % (say, h, mi),
+        "schedule": {"once": at.strftime("%Y-%m-%dT%H:%M")},
+        "prompt": prompt,
+    }
+
+
+def schedule_cue(text: str, now: Optional[float] = None) -> Optional[dict]:
     """A schedule in the thought ("every Friday morning", "each weekday at 8",
-    "on Mondays") → ``{"when", "schedule", "prompt"}``, or None. ``schedule``
-    is a template schedule (``{"cron"}`` or ``{"at", "days"}``); ``prompt``
-    is the task without the cue. "on Friday" alone is a date, not a
-    schedule."""
+    "on Mondays", and once: "tonight", "tomorrow morning") → ``{"when",
+    "schedule", "prompt"}``, or None. ``schedule`` is a template schedule
+    (``{"cron"}``, ``{"at", "days"}`` or ``{"once"}``); ``prompt`` is the
+    task without the cue. "on Friday" alone is a date, not a schedule, and
+    "at 9" alone is no cue (it may be "look at 3 tests")."""
     t = str(text or "")
     m = _SCHEDULE_RE.search(t)
     if not m:
-        return None
+        return once_cue(t, now)
     unit = (m.group(1) or m.group(2)).lower()
     at = _clock(m.group(0))
     h, mi = (int(x) for x in at.split(":"))

@@ -280,7 +280,7 @@ describe("+ Schedule a task, and the old Schedule window's doors", () => {
     expect([useUi.getState().openDialog, useUi.getState().dialogTarget]).toEqual(["new-session", "schedule"]);
     useUi.getState().closeDialog();
     expect(NEW_DIALOG).toContain('s.openDialog === "new-session" && s.dialogTarget === "schedule"');
-    expect(NEW_WINDOW).toContain("useState<ScheduleFields | null>(p.scheduleFirst ? DEFAULT_SCHEDULE : null)");
+    expect(NEW_WINDOW).toContain("useState<ScheduleFields | null>(p.scheduleFirst ? defaultSchedule() : null)");
   });
 
   it("#schedule and #new/scheduled land on Incoming › Scheduled; the window is gone", () => {
