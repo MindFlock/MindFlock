@@ -1081,7 +1081,7 @@ def test_the_offer_never_counts_past_one_press(monkeypatch, _fresh_offer):
     assert len(sleep.offer(srv)["titles"]) == sleep.SLEEP_IDLE_LIMIT
 
 
-def test_the_memory_reading_carries_the_offer_only_while_short(monkeypatch):
+def test_the_memory_reading_carries_the_offer_while_short_or_asked(monkeypatch):
     from backend import memory_pressure
     from backend.web import server
 
@@ -1097,3 +1097,6 @@ def test_the_memory_reading_carries_the_offer_only_while_short(monkeypatch):
         assert ("sleep_now" in body) is carries, level
         if carries:
             assert body["sleep_now"]["titles"] == ["a"]
+        # Asked for, it comes at any level (the sidebar's Sleep idle sessions).
+        asked = client.get("/api/system/memory?sleep_now=1").json()
+        assert asked["sleep_now"]["titles"] == ["a"], level

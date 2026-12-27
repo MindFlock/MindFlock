@@ -70,7 +70,9 @@ function CouldntDoForm({ title }: { title: string }) {
     try {
       await addItem({ session: title, task: task.trim(), what_went_wrong: wrong.trim(), reason });
       close();
+      // Saved: the check ("Couldn’t do" is the list's name, not a failure).
       toast(`${displayName(title)} is on the Couldn’t do list. Click to open it.`, {
+        icon: "check",
         duration: 5000,
         onClick: () => useUi.getState().openDialogFor("todo", COULDNT_DO_TODO_TARGET),
       });

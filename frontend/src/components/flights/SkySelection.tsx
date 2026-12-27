@@ -115,7 +115,7 @@ export async function moveSelectedStops(f: Flight, nodes: Iterable<string>, targ
   const first = moveFirstOpen(f);
   const plan = why ? null : blockMove(f.steps, idx, dropBefore(target, f.steps, first), first);
   if (!plan || !plan.ok) {
-    toast(why || (plan && !plan.ok ? plan.why : "These stops can't move there"));
+    toast(why || (plan && !plan.ok ? plan.why : "These stops can't move there"), { error: true });
     return false;
   }
   if (!plan.moves.length) return false;

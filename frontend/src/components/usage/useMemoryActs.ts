@@ -9,7 +9,11 @@ import { isRemote } from "../../lib/playbooks";
 import { memoryReading } from "../../lib/sessionMemory";
 import { sleepableHere } from "../sidebar/DeviceGroups";
 import { cachedComputers, isPinned, moveTargets, useMoveData } from "../devices/MoveToMenu";
-import { pressTitles, roomyComputer, type ActSession, type RoomyComputer } from "./memoryActs";
+import { nothingToSleepWhy, pressTitles, roomyComputer, type ActSession, type RoomyComputer } from "./memoryActs";
+import { pressSleepAndSay } from "./sleepPress";
+import { sleepSession } from "../../lib/wake";
+import type { Instance } from "../../api/types";
+import { displayName } from "../../state/store";
 
 export function useActSessions(): ActSession[] {
   const insts = useInstances().data;
@@ -34,4 +38,22 @@ export function useRoomyComputer(on: boolean): RoomyComputer | null {
   useMoveData(on);
   if (!on) return null;
   return roomyComputer(moveTargets({ computers: cachedComputers() }));
+}
+
+/** The sidebar's Sleep idle sessions (this computer's ⋯): who a press puts
+ * to sleep — the server's answer (`sleep_now`, asked for at every level), so
+ * the count is the press's own, else (an older server) the idle, awake
+ * sessions here — the press itself (the memory notice's), and why none can
+ * sleep when an idle one stays awake ("flaky-ci is on screen"). */
+export function useSleepMenu(rows: Instance[]): { titles: string[]; press: () => void; why: string } {
+  const now = useMemory().data?.sleep_now;
+  return useMemo(() => {
+    if (!now) {
+      const titles = sleepableHere(rows);
+      return { titles, press: () => titles.forEach((t) => void sleepSession(t)), why: "" };
+    }
+    const parked = parkedTitles();
+    const { titles, release } = pressTitles(now, parked);
+    return { titles, press: () => void pressSleepAndSay(release), why: nothingToSleepWhy(now, parked, displayName) };
+  }, [rows, now]);
 }

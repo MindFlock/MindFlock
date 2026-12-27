@@ -14,6 +14,10 @@ import type { SleepIdleAnswer } from "../lib/memoryConfirm";
 import NOTICE_SRC from "../components/MemoryNotice.tsx?raw";
 import NOTICE_CSS from "../components/MemoryNotice.css?raw";
 import ROOM_CSS from "../components/MemoryNoticeRoom.css?raw";
+import STACK_CSS from "../components/corner/CornerStack.css?raw";
+import PRESS_SRC from "../components/usage/sleepPress.ts?raw";
+import ACTS_HOOK_SRC from "../components/usage/useMemoryActs.ts?raw";
+import QUERIES_SRC from "../state/queries.ts?raw";
 import POP_SRC from "../components/usage/OverallMemory.tsx?raw";
 
 const GB = 1024 ** 3;
@@ -33,8 +37,13 @@ describe("the notice's button", () => {
     const foot = NOTICE_SRC.slice(NOTICE_SRC.indexOf('<span className="mn-foot">'));
     expect(foot.indexOf("mn-sleep")).toBeGreaterThan(0);
     expect(foot.indexOf("mn-sleep")).toBeLessThan(foot.indexOf("mn-see"));
-    expect(NOTICE_SRC).toContain("sleepIdle: () => memoryConfirmDeps.sleepIdle(),");
-    expect(NOTICE_SRC).toContain("void pressSleep(offer.release)");
+    expect(PRESS_SRC).toContain("sleepIdle: () => memoryConfirmDeps.sleepIdle(),");
+    expect(NOTICE_SRC).toContain("void pressSleepAndSay(offer.release)");
+  });
+  it("is the press the sidebar's Sleep idle sessions makes, counted by the same answer", () => {
+    expect(ACTS_HOOK_SRC).toContain("const { titles, release } = pressTitles(now, parked);");
+    expect(ACTS_HOOK_SRC).toContain("press: () => void pressSleepAndSay(release)");
+    expect(QUERIES_SRC).toContain('api<MemoryReading>("/api/system/memory?sleep_now=1")');
   });
 });
 
@@ -126,6 +135,9 @@ describe("the notice says the pressure once, in words, and covers nothing (judge
     expect(ROOM_CSS).toMatch(/:root:has\(#memory-notice\) \{\s*--bottom-bar-h: calc\(var\(--bottom-bar-own-h\) \+ var\(--memory-strip-h, 36px\)\);/);
     expect(ROOM_CSS).toMatch(/:root:has\(#memory-notice\) \.mf-bar--bottom \{\s*height: var\(--bottom-bar-own-h\);/);
     expect(ROOM_CSS).toMatch(/:root:has\(#memory-notice\) \.corner-stack \{\s*--corner-base: calc\(var\(--bottom-bar-h\) \+ var\(--s3\)\);/);
+    // The stack reads its base resolved (a registered length): as calc()
+    // text it read as nothing and the toasts stood on the notice's top edge.
+    expect(STACK_CSS).toMatch(/@property --corner-base \{\s*syntax: "<length>";\s*inherits: true;\s*initial-value: 46px;\s*\}/);
     expect(NOTICE_CSS).toMatch(/#memory-notice \{[^}]*position: fixed;[^}]*bottom: var\(--bottom-bar-own-h, 30px\);/);
   });
 });

@@ -375,7 +375,8 @@ export function useMemory() {
   useEffect(bridgeMemoryEvents, []);
   return useQuery({
     queryKey: ["system-memory"],
-    queryFn: () => api<MemoryReading>("/api/system/memory"),
+    // sleep_now: who Sleep idle sessions puts to sleep, at any level.
+    queryFn: () => api<MemoryReading>("/api/system/memory?sleep_now=1"),
     // Faster while the launch gate holds starts back, so the rail's
     // "new agents wait" line clears soon after the queue drains.
     refetchInterval: (q) => (q.state.data?.gate?.holding ? 5_000 : 15_000),
