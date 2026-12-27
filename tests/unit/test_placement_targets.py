@@ -528,7 +528,10 @@ class TestDecisionCard:
         assert c["kind"] == "device_takes" and c["band"] in D.BANDS
         assert c["headline"] == QUESTION
         assert c["session"] is None and c["subject"] == "mac-mini"
-        assert c["yes"]["label"] == "Yes, it can" and c["no"]["label"] == "No, keep them here"
+        assert (
+            c["yes"]["label"] == "Yes, it can"
+            and c["no"]["label"] == "No, keep them here"
+        )
         assert D.acts(c, "yes") == [
             {
                 "method": "POST",
