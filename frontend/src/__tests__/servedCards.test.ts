@@ -41,9 +41,11 @@ function count(cards: readonly ServerCard[]) {
   return out;
 }
 
-/** The web kind that draws a server kind (lib/outwardKeys SERVER_KINDS). */
+/** The web kind that draws a server kind (lib/outwardKeys SERVER_KINDS). Not
+ * `plan_prompt`: its face is built from the plan itself, which this fixture
+ * has none of (tests of its own: planPrompt.test, and below). */
 function webKindOf(kind: string): DecisionKind | null {
-  return (Object.keys(SERVER_KINDS).find((k) => SERVER_KINDS[k].includes(kind)) as DecisionKind) || null;
+  return (Object.keys(SERVER_KINDS).find((k) => k !== "plan_prompt" && SERVER_KINDS[k].includes(kind)) as DecisionKind) || null;
 }
 
 /** A stand-in for the card the web builds itself from the session rows. */
@@ -233,6 +235,11 @@ describe("a prompt not read yet is still its session's card", () => {
       expect(drawsServed(unread, s), kind).toBe(true);
       expect(reconcileDeck([unread], [s]).map((c) => c.key), kind).toEqual([unread.key]);
     }
+  });
+  it("an agent's plan keeps the web's own card, the one with the plan on it", () => {
+    const s = { ...fixture.cards.find((c) => c.kind === "plan")!, ref: "session:rate-limit-plan" } as ServerCard;
+    const own = { ...webCard(s, "plan_prompt"), key: "ask:rate-limit-plan@1", title: "rate-limit-plan" };
+    expect(reconcileDeck([own], [s])).toEqual([own]);
   });
   it("a prompt never stands for a card that is no prompt", () => {
     const s = { ...fixture.cards.find((c) => c.kind === "review")!, ref: "session:worker-schema" } as ServerCard;

@@ -73228,10 +73228,9 @@ var KIND_WORDS = {
 	verify: "A Verify that failed, or waits on you",
 	...EXTRA_KIND_WORDS
 };
-//#endregion
-//#region src/lib/outwardKeys.ts
 var SERVER_KINDS = {
 	permission: ["permission"],
+	plan_prompt: ["plan"],
 	choice: ["choice"],
 	question: ["question"],
 	ship: ["ship"],
@@ -168444,7 +168443,8 @@ var PROMPT_KINDS = /* @__PURE__ */ new Set([
 	"permission",
 	"choice",
 	"question",
-	"plan"
+	"plan",
+	"plan_prompt"
 ]);
 function drawsServed(web, s) {
 	if (web.key === "card:" + s.id) return true;

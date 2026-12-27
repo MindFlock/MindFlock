@@ -109,7 +109,7 @@ export function servedCard(raw: ServerCard): DecisionCard {
 /** The kinds one prompt on an agent's screen can be. A session has one
  * prompt at a time, and which of these it is shows only once it is read:
  * the web's card is a permission until then, whatever the server says. */
-const PROMPT_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "question", "plan"]);
+const PROMPT_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "question", "plan", "plan_prompt"]);
 
 /** Is `web` the server's card `s`, drawn by the web: the same thing (a ref
  * in common) and a kind it can be (lib/outwardKeys `SERVER_KINDS`), or both
