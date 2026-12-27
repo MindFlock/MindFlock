@@ -9,6 +9,7 @@ import { SECTIONS } from "../components/settings/SettingsDialog";
 import { DRAWER_NAME } from "../components/flights/SkyDrawer";
 import { HALT_POINT_LINE } from "../components/flights/SkyChain";
 import { shipLine } from "../lib/agentMessages";
+import { EVENT_GROUP_HINT } from "../lib/flights";
 
 describe("one name per thing", () => {
   it("Settings calls the section Incoming, and Health's link opens Incoming", () => {
@@ -59,5 +60,7 @@ describe("one name per thing", () => {
     expect(list).toContain('<h2 className="re-group">Other routes</h2>');
     expect(list).toContain("/> Shown in New");
     expect(list).not.toContain(">More</h2>");
+    // The hint under By hand says which option it describes.
+    expect(EVENT_GROUP_HINT.startsWith("When something happens: ")).toBe(true);
   });
 });
