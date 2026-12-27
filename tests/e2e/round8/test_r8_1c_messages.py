@@ -94,3 +94,28 @@ def test_a_route_switch_confirms_at_once_and_the_tile_shows_it(fleet, surface):
     # Its Undo puts the old route back.
     toast.get_by_role("button", name="Undo").first.click()
     expect(pane.locator(".prs-chip").first).to_contain_text(before[:12], timeout=5_000)
+
+
+def test_the_notifications_nudge_asks_once_per_person_not_per_address(fleet, surface):
+    """Newcomer judge 3: "A session needs you — Turn on notifications" came
+    back on every load. A new address for the same MindFlock starts with
+    empty browser storage; the mark in the synced prefs still says asked."""
+    nudge = ".ui-toast:has-text('Want a nudge when this happens?')"
+    page = surface("desk", "#needs-you")
+    # Shown here (or by an earlier test on this fleet): the mark is synced.
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if "notify-nudge" in (fleet.get("/api/prefs").get("tours_seen") or []):
+            break
+        page.wait_for_timeout(500)
+    assert "notify-nudge" in (fleet.get("/api/prefs").get("tours_seen") or [])
+    # The same MindFlock at another address: a fresh browser storage.
+    other = page.context.browser.new_context(viewport={"width": 1280, "height": 800})
+    try:
+        p2 = other.new_page()
+        p2.goto(fleet.base_url.replace("127.0.0.1", "localhost") + "/#needs-you")
+        expect(p2.locator("#boot-loading")).to_have_count(0, timeout=30_000)
+        p2.wait_for_timeout(6_000)
+        assert p2.locator(nudge).count() == 0
+    finally:
+        other.close()
