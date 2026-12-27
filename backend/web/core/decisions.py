@@ -1180,17 +1180,39 @@ def _goes_on(flight: Optional[dict]) -> str:
     return "The route moves on" if flight else "The route moves on"
 
 
+def _heading_like(item: str) -> bool:
+    """A "How to check" item that is a document's heading, not a step a
+    person does: a ``#`` heading, a line ending in ``:``, or one bare word
+    ("Install", "Run", "Deploy" — judge 4, daily 4)."""
+    s = item.strip()
+    if not s or s.startswith("#") or s.endswith(":"):
+        return True
+    return len(s.split()) < 2
+
+
 def _stop_card(ctx: _Ctx, w: dict) -> dict:
-    """A route stop parked on you (look it over, or a Verify stop)."""
+    """A route stop parked on you (look it over, or a Verify stop).
+
+    It leads with what the stop asks (its name, "Look over the new guide");
+    the words that came with it (the stop's note, the agent's) are its Look
+    at line, under it. A failed stop, whose sentence names the stop, leads
+    with that sentence. "How to check" lists only steps: a document's
+    headings are not steps."""
     fw = w.get("flight") if isinstance(w.get("flight"), dict) else {}
     fid, sid = str(fw.get("id") or ""), str(fw.get("step") or "")
     flight = ctx.flights.get(fid)
     title = str(w.get("title") or "")
     row = ctx.by_title.get(title) or {}
     spath = "/api/flights/%s/steps/%s" % (_enc(fid), _enc(sid))
-    items = [str(i) for i in fw.get("items") or [] if i]
+    items = [str(i) for i in fw.get("items") or [] if i and not _heading_like(str(i))]
     verify = fw.get("kind") == "verify"
     text = str(w.get("text") or w.get("reason") or "")
+    step_title = str(fw.get("step_title") or "").strip()
+    said = ""
+    if not verify and step_title and step_title.lower() not in text.lower():
+        headline, said = step_title, text.strip()
+    else:
+        headline = _first(text, step_title, "A stop waits for you")
     acts: Dict[str, List[dict]] = {
         "skip": [_post(spath + "/skip")],
         "open": [_open(title)] if title else [],
@@ -1253,12 +1275,12 @@ def _stop_card(ctx: _Ctx, w: dict) -> dict:
         "stop:%s:%s" % (fid, sid),
         title,
         _num(w.get("since")),
-        _first(text, fw.get("step_title"), "A stop waits for you"),
+        headline,
         "blocked",
         yes=yes,
         no=no,
         acts=acts,
-        look_at={"text": items[0]} if items else None,
+        look_at={"text": said} if said else ({"text": items[0]} if items else None),
         folds=folds,
         extras=extras,
         subject=title or str(fw.get("plan_name") or ""),

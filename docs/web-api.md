@@ -3894,7 +3894,15 @@ Card:
 
 - **headline** is what happened, never a generic word: the agent's report
   summary, the dialog's purpose ("Wants to run a command: npm test"), the
-  stop's "what to do", the failure's one-line reason — in that order.
+  stop's "what to do", the failure's one-line reason — in that order. A
+  route stop that waits for you leads with what the stop asks, its name
+  ("Look over the new guide"); the words that came with it (its note, the
+  agent's: "Read docs/getting-started.md") are its `look_at`, under it. A
+  failed stop, whose sentence names the stop, and a Verify stop ("Check 2
+  steps") lead with their sentence. A stop's **How to check** lists only
+  steps: an item that is a document's heading (a `#` line, a line ending
+  in `:`, one bare word such as "Install") is left out, and the fold with
+  it when nothing is left.
 - **Labels** come from one string table with three sets — Plain, Friendly
   (default), Casual — read from `ui.button_words` when that setting exists.
   **`effect` is plain in every set** and computed from what the op really
