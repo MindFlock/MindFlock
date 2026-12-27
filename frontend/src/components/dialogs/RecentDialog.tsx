@@ -121,6 +121,23 @@ export function bulkDoneText(verb: string, done: number, total: number): string 
 
 export { reopenedText } from "../../lib/sessionActions";
 
+/** What the list leaves out, in words (newcomer judge 3: "2 in use hidden"
+ * read twice): "not listed: 2 in use by running sessions". */
+export function notListedText(active: number, kept: number, keptSize = ""): string {
+  const parts = [
+    active ? active + " in use by running sessions" : "",
+    kept ? kept + " the app keeps" + (keptSize ? " (" + keptSize + ")" : "") : "",
+  ].filter(Boolean);
+  return parts.length ? "not listed: " + parts.join(", ") : "";
+}
+
+/** The clean-up button: what it deletes, by age ("Delete folders unused for
+ * a week"; it was "Delete unused worktrees"). */
+export function pruneLabel(days: number): string {
+  const n = Math.round(days);
+  return "Delete folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
+}
+
 function deletable(e: RecentRow): boolean {
   return e.exists && !e.in_place && !!e.path && !e.active_session;
 }
@@ -267,15 +284,7 @@ export function RecentDialog() {
   const picked = sel.keys.map((id) => byId.get(id)).filter(Boolean) as RecentRow[];
   const label = (e: RecentRow) => entryLabel(e, aliasOf(e));
   const hidden = data?.hidden;
-  const hiddenNote = [
-    hidden?.protected
-      ? `${hidden.protected} protected` +
-        (hidden.protected_bytes ? ` (${humanSize(hidden.protected_bytes)})` : "")
-      : "",
-    hidden?.active ? `${hidden.active} in use` : "",
-  ]
-    .filter(Boolean)
-    .join(" + ");
+  const hiddenNote = notListedText(hidden?.active || 0, hidden?.protected || 0, hidden?.protected_bytes ? humanSize(hidden.protected_bytes) : "");
 
   /** Delete one row's directory. A closed session goes through its own entry, so
    * the row leaves the list in the same call — otherwise it would sit here
@@ -351,7 +360,7 @@ export function RecentDialog() {
     const targets = picked.filter((e) => e.source === "closed");
     if (!targets.length) {
       setAsk({
-        text: "None of the selected rows is a closed session — there is nothing to forget.\n\nUse Delete to remove a leftover directory from disk.",
+        text: "None of the selected rows is a closed session — there is nothing to remove from the list.\n\nUse Delete from disk to remove a leftover directory.",
         okLabel: "Got it",
       });
       return;
@@ -359,14 +368,14 @@ export function RecentDialog() {
     // Non-destructive on disk, but it drops the only Reopen handle these rows
     // have — worth one click to confirm at this scale.
     const msg =
-      `Forget ${targets.length} closed session${targets.length === 1 ? "" : "s"}?\n\n` +
+      `Remove ${targets.length} closed session${targets.length === 1 ? "" : "s"} from the list?\n\n` +
       previewList(targets.map(label)) +
       "\n\nThe directories stay on disk (they come back as on-disk rows); the sessions leave this list, so Reopen is no longer offered.";
     setAsk({
       text: msg,
-      okLabel: `Forget ${targets.length}`,
+      okLabel: `Remove ${targets.length}`,
       run: () =>
-        runBulk(targets, "Forgot", (e) =>
+        runBulk(targets, "Removed from the list:", (e) =>
           api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, {
             json: { wipe: false },
           })
@@ -459,7 +468,7 @@ export function RecentDialog() {
           {query ? `${shown.length} of ${all.length}` : all.length} item
           {(query ? all.length : shown.length) === 1 ? "" : "s"}
           {totalBytes ? ` · ${humanSize(totalBytes)}` : ""}
-          {hiddenNote ? ` · ${hiddenNote} hidden` : ""}
+          {hiddenNote ? ` · ${hiddenNote}` : ""}
         </span>
         <button
           className="btn btn-ghost btn-sm btn-broken"
@@ -473,7 +482,8 @@ export function RecentDialog() {
           disabled={busy}
           onClick={pruneUnused}
         >
-          Delete unused worktrees{staleCount ? ` (${staleCount})` : ""}
+          {pruneLabel(data?.stale_days ?? 7)}
+          {staleCount ? ` (${staleCount})` : ""}
         </button>
         <span id="recent-note" className="muted" role="status" aria-live="polite">
           {note}
@@ -587,7 +597,7 @@ export function RecentDialog() {
             disabled={busy}
             onClick={forgetSelected}
           >
-            Forget selected
+            Remove from the list
           </button>
           <button
             type="button"
@@ -699,7 +709,7 @@ export function RecentDialog() {
                     {e.stale && (
                       <span
                         className="ws-badge stale"
-                        title="No session is using this and nothing has touched it for over a week — Delete unused worktrees would take it"
+                        title={"No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it"}
                       >
                         unused {days}d
                       </span>
@@ -789,7 +799,7 @@ export function RecentDialog() {
                         })
                       }
                     >
-                      Delete
+                      Delete from disk
                     </button>
                   )}
                   {e.source === "closed" && (
@@ -811,7 +821,7 @@ export function RecentDialog() {
                         refreshRecentlyClosed();
                       }}
                     >
-                      Forget
+                      Remove from the list
                     </button>
                   )}
                 </div>

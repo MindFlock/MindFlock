@@ -90,7 +90,7 @@ describe("Your computers opens on This computer and the roster (the ticket's acc
 });
 
 describe("Your phone leads with the iPhone app, then the QR (SPEC §9.3)", () => {
-  it("Get MindFlock for iPhone first; the pairing card says the one sentence", async () => {
+  it("the phone card first (the app once it is out); the pairing card says the one sentence", async () => {
     const { Mobile, SCAN_LINE } = await import("../components/settings/screens/Mobile");
     const { SettingsCtx } = await import("../components/settings/useSettings");
     expect(SCAN_LINE).toBe("Scan this with your iPhone's camera or in the MindFlock app.");
@@ -109,14 +109,18 @@ describe("Your phone leads with the iPhone app, then the QR (SPEC §9.3)", () =>
     );
     const cards = [...html.matchAll(/<section id="([^"]+)" class="ui-card-wrap"/g)].map((m) => m[1]);
     expect(cards.slice(0, 2)).toEqual(["mobile-get-app", "mobile-pair"]);
-    expect(html).toContain("Get MindFlock for iPhone");
-    // No App Store address exists yet (TestFlight first, OD-72): the row says
-    // so and offers the phone's browser, with no button to a page that isn't there.
+    // No App Store address exists yet (TestFlight first, OD-72): the card
+    // offers the phone's browser, with no button to a page that isn't there
+    // and no "Get MindFlock for iPhone" heading that offers nothing
+    // (newcomer judge 3, line 16).
     const { IPHONE_APP_URL } = await import("../components/settings/screens/Mobile");
     if (!IPHONE_APP_URL) {
-      expect(html).toContain("Not in the App Store yet: open MindFlock in any phone&#x27;s browser");
+      expect(html).toContain("Open MindFlock in your phone&#x27;s browser");
+      expect(html).toContain("Pair it below. The iPhone app is not out yet");
+      expect(html).not.toContain("Get MindFlock for iPhone");
       expect(html).not.toContain(">App Store<");
     } else {
+      expect(html).toContain("Get MindFlock for iPhone");
       expect(html).toContain("Or open this page in any phone&#x27;s browser");
       expect(html).toContain(">App Store<");
     }

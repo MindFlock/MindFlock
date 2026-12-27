@@ -12,7 +12,7 @@
  *                        Queue loops · Code tree · Engine tuning
  *   Windows and panes    Views in their own window · Logs as a pane · The
  *                        phone's classic layout (switched on the phone)
- *   Working with people  Joint tasks, contracts and Mirror · Session chat for
+ *   Working with people  Tasks shared with a linked person · Session chat for
  *                        guests · People blocks on the Canvas · Other ways
  *                        to trust a computer
  *   Engine tuning        (while it is on) heavy commands at once, memory for
@@ -72,7 +72,7 @@ export const EXPERIMENTS: Record<ExperimentId, Experiment> = {
   engine: { label: "Engine tuning", help: "Heavy commands at once, and memory allowances for agents and helpers" },
   "own-window": { label: "Views in their own window", help: "The Canvas or Needs you in a window of its own, dragged out or from a menu" },
   "logs-pane": { label: "Logs as a pane", help: "System logs beside your sessions, from Health › System logs" },
-  joint: { label: "Joint tasks, contracts and Mirror", help: "Share a task with a linked person and agree what each side delivers" },
+  joint: { label: "Tasks shared with a linked person", help: "Split a task, agree what each side delivers, and copy their work into your repo" },
   "guest-chat": { label: "Session chat for guests", help: "A guest can send you messages in the session their link opens" },
   "people-canvas": { label: "People blocks on the Canvas", help: "A block per linked person on Routes › Canvas, to hand them a session" },
   trust: { label: "Other ways to trust a computer", help: "Trusted Tailscale accounts, remote control, or a pasted token" },

@@ -581,7 +581,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
       ["own-window", "Views in their own window", "The Canvas or Needs you in a window of its own, or dragged out", ["pop out", "popout", "own window", "new window", "tear off", "second window"]],
       ["logs-pane", "Logs as a pane", "System logs beside your sessions", ["logs pane", "log pane", "open as pane", "system logs"]],
       ["classic-phone", "The phone's classic layout", "The phone page as it was before 1.0, switched on the phone", ["classic layout", "old phone page", "layout=classic", "mobile classic"]],
-      ["joint", "Joint tasks, contracts and Mirror", "Share a task with a linked person and agree what each side delivers", ["joint task", "contract", "mirror", "shared task"]],
+      ["joint", "Tasks shared with a linked person", "Split a task, agree what each side delivers, and copy their work into your repo", ["joint task", "contract", "mirror", "shared task"]],
       ["guest-chat", "Session chat for guests", "A guest can send you messages in the session their link opens", ["chat", "guest chat", "session chat", "talk to guest"]],
       ["people-canvas", "People blocks on the Canvas", "A block per linked person on Routes › Canvas", ["people blocks", "person block", "people on canvas"]],
       ["trust", "Other ways to trust a computer", "Trusted Tailscale accounts, remote control, or a pasted token", ["trusted accounts", "tailnet trust", "remote control", "pair by token", "pasted token"]],

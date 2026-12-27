@@ -61,7 +61,7 @@ def test_local_requests_go_through(path):
     "name",
     [
         "Close session",
-        "Delete unused worktrees",
+        "Delete folders unused for a week",
         "Sleep idle sessions",
         "Wake",
         "Restart",

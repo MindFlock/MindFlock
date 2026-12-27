@@ -312,8 +312,10 @@ register(
             "actor": "robot",
             "family": "work",
             "risk": [],
-            "summary": "Ask one question about the work and record the answer "
-            '— a later stop\'s "only when" can read it (judge is yes).',
+            # Plain words (newcomer judge 3: "(judge is yes)" read twice).
+            "summary": "Ask one question about the work and keep the yes or "
+            "no. A later stop can run only when the answer is yes, or only "
+            "when it is no.",
             "default_title": "Judge",
             "fields": [
                 _flights._f(
