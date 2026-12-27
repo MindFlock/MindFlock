@@ -256,7 +256,9 @@ def test_the_sheet_never_goes_on_to_another_sessions_ask():
     assert "askSameSession(" in advance and "list[0]" not in advance
     assert "if (!next) { askClose(); return; }" in advance
     relist = _fn(a, "askRelist")
-    gone = relist.split("if (e && at < 0) {\n      // Gone")[1].split("} else if (!e)")[0]
+    gone = relist.split("if (e && at < 0) {\n      // Gone")[1].split("} else if (!e)")[
+        0
+    ]
     assert "askSameSession(list, e)" in gone and "list[0]" not in gone
 
 
