@@ -237,12 +237,14 @@ describe("Enter sends through Dispatch (T-140)", () => {
   // dispatch.test.ts; here, the box's side of it.
   it("the whole text goes to POST /api/dispatch, kept in the box until the server has it", () => {
     const box = code("components/omnibox/TopBox.tsx");
-    expect(box).toContain("await useDispatch.getState().send(t);");
+    // With the project you are in: new work no project is named for runs there.
+    expect(box).toContain("await useDispatch.getState().send(t, { here: useUi.getState().focused });");
     expect(box).toContain('toast("Couldn\'t send it: " + (err as Error).message);');
     // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
     const store = code("components/dispatch/dispatchStore.ts");
-    expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json: { text: t } })');
+    expect(store).toContain("const json = opts?.here ? { text: t, here: opts.here } : { text: t };");
+    expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json })');
   });
   it("after Enter the list is the server's trail, its last row the docked panel", () => {
     const box = code("components/omnibox/TopBox.tsx");
@@ -309,5 +311,80 @@ describe("the markup", () => {
     const option = wb.slice(wb.indexOf('role="option"'), wb.indexOf("</div>", wb.indexOf('role="option"')));
     expect(option).not.toContain("<WrongOne");
     expect(wb).toContain('<span className="wb-wrong-at" style={{ gridRow: grid.rows[sendAt] }}>');
+  });
+});
+
+
+// --------------------------------------------------------------------------- //
+// A request to stop (newcomer judge N1)
+// --------------------------------------------------------------------------- //
+
+describe("a request to stop", () => {
+  const ROWS = [
+    { name: "api-auth", title: "api-auth" },
+    { name: "write-tests-delete-button", title: "write-tests-delete-button" },
+  ];
+
+  it("stop, stop all, stop everything, pause all, halt: Stop all…", () => {
+    for (const t of ["stop", "stop all", "stop everything", "Stop everything!", "pause all", "halt", "please stop all agents", "kill all", "stop all sessions", "freeze everything", "pause the agents"])
+      expect(M.stopRequest(t, ROWS), t).toEqual({ kind: "all" });
+  });
+
+  it("pause, stop, close with a session's name: that session's command", () => {
+    expect(M.stopRequest("pause api-auth", ROWS)).toEqual({ kind: "one", action: "pause", title: "api-auth", name: "api-auth" });
+    expect(M.stopRequest("stop api-auth", ROWS)).toMatchObject({ kind: "one", action: "pause" });
+    expect(M.stopRequest("close the api-auth session", ROWS)).toMatchObject({ kind: "one", action: "close", title: "api-auth" });
+  });
+
+  it("a task that only mentions stopping is a task, for an agent", () => {
+    for (const t of ["stop the server when the tests pass", "Update the dependencies and run the tests", "close the modal on escape", "pause ghost", "close", "stopwatch"])
+      expect(M.stopRequest(t, ROWS), t).toBeNull();
+  });
+
+  it("leads with Stop all…, with Running by itself's own confirm, and never sends or starts", async () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    // Its section comes first; Dispatch and the four destinations are left out.
+    expect(box).toContain('out.push({ id: "stop", label: stopAsk.kind === "all" ? "Stop" : "Session", rows: stopRows(stopAsk, useUi.getState().focused) });');
+    expect(box).toContain("if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
+    expect(box).toContain("const wbText = !guest && !stopAsk &&");
+    expect(box).toContain("if (stopRequest(t, finderRows())) return;");
+    // Enter opens Routes › Running by itself and asks its own Stop all.
+    const { stopRows } = await import("../components/omnibox/TopBox");
+    const { useStopAllAsk } = await import("../lib/routesPick");
+    const { useRoutesTab } = await import("../components/routes/RoutesPage");
+    const rows = stopRows({ kind: "all" }, null);
+    expect(rows[0]).toMatchObject({ label: "Stop all…", kind: "lead", icon: "stop" });
+    const before = useStopAllAsk.getState().asked;
+    rows[0].run!();
+    expect(useStopAllAsk.getState().asked).toBe(before + 1);
+    expect(useRoutesTab.getState().tab).toBe("running");
+    expect(useUi.getState().view).toBe("routes");
+    // The page answers the ask with its confirm, once its list is read.
+    const page = code("components/routes/RunningByItself.tsx");
+    expect(page).toContain("const stopAsked = useStopAllAsk((s) => s.asked > s.done);");
+    expect(page).toContain("if (n > 0 && parts) setAsking(true);");
+  });
+});
+
+describe("what the colours, icons and dots mean", () => {
+  it("colours, icons, legend, what do the dots mean: About this page's legend", () => {
+    for (const t of ["colours", "colors", "icons", "legend", "what do the dots mean", "What does this icon mean?", "dots"]) expect(M.asksForLegend(t), t).toBe(true);
+    for (const t of ["add a legend to the chart in the reports page please", "fix the dark mode colours on the invoice pdf", "api-auth", ""]) expect(M.asksForLegend(t), t).toBe(false);
+  });
+
+  it("its command opens Terminals' About this page, and is found by those words", async () => {
+    const { LEGEND_ACTION } = await import("../components/omnibox/TopBox");
+    expect(LEGEND_ACTION.label).toBe("What the colours and icons mean");
+    for (const w of ["colours", "colors", "icons", "legend", "dots"]) expect(LEGEND_ACTION.keywords, w).toContain(w);
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain('window.location.hash = "#terminals/about";');
+    expect(box).toContain('if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };');
+  });
+});
+
+describe("a hint in words keeps its spaces", () => {
+  it("in Routes › Saved is words; Alt+N, /, ?, Ctrl+Shift+T are keys", () => {
+    for (const k of ["Alt+N", "/", "?", "Ctrl+Shift+T", "Ctrl+B", "Ctrl+K G"]) expect(M.isKeyHint(k), k).toBe(true);
+    for (const w of ["in Routes › Saved", "fresh session, task sent", "Alt+O while it shows", "About this page › Terminals", ""]) expect(M.isKeyHint(w), w).toBe(false);
   });
 });

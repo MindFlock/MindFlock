@@ -85,8 +85,9 @@ describe("the top box finds closed sessions", () => {
   it("the box wires it: Reopen first on a closed name, no Dispatch row there, closed matches listed", () => {
     expect(TOPBOX_SRC).toContain("boxMode(text, sessions, closed)");
     expect(TOPBOX_SRC).toContain('out.push({ id: "open", label: "Closed session", rows: [reopenRow(closedHit)] });');
-    // Dispatch (Enter's send) is only for one or many thoughts, never "closed".
-    expect(TOPBOX_SRC).toContain('if (!guest && (mode === "one" || mode === "many")) {');
+    // Dispatch (Enter's send) is only for one or many thoughts, never
+    // "closed" (and never a request to stop: topBox.test.ts).
+    expect(TOPBOX_SRC).toContain('if (!guest && !stopAsk && (mode === "one" || mode === "many")) {');
     expect(TOPBOX_SRC).toContain('out.push({ id: "closed", label: "Recently closed", rows: closedFound });');
     // The clear closed match leads before a command or a setting.
     const lead = TOPBOX_SRC.indexOf("else if (closedLead) lead =");
