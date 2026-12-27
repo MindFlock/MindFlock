@@ -318,6 +318,9 @@ run twice, once there and once here, on the same repository. So:
    older than anything in it is kept (30 days): it is moved aside as
    `<file>.damaged-<time>` (kept) and the store starts empty. A file that
    merely can't be read is never moved.
+   What an interrupted move left here (an agent that outlived the restart)
+   ends before the next copy takes its name, and once after a restart. A
+   copy that could not start here says why to the computer that sent it.
 
 A forwarded create (`placement_apply.forward`):
 

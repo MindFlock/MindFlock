@@ -1187,6 +1187,12 @@ async def _create(
     # Read before the lock: the launch gate's own lock is taken around its
     # change callback, which may want the registry lock.
     waiting_now = _waiting_names() if auto_title and title_base else None
+    if payload.get("handoff") is not None:
+        # What an interrupted move left under this name goes before this copy
+        # takes it: after that, the left-over is no longer looked for.
+        from backend.web.core import placement_handoff as _handoff
+
+        await asyncio.to_thread(_handoff.settle_left_over)
     with srv.ENGINE.lock:
         if title in srv.ENGINE.instances:
             # A NAME WE INVENTED IS OURS TO RE-INVENT. The numbering above ran
@@ -1413,6 +1419,11 @@ async def _create(
         except Exception as err:  # noqa: BLE001
             if srv.log.ErrorLog is not None:
                 srv.log.ErrorLog.Printf("failed to create instance %s: %v", title, err)
+            if payload.get("handoff") is not None:
+                # The computer that sent it is waiting to hear: say why.
+                from backend.web.core import placement_handoff as _handoff
+
+                _handoff.note_start_failed(payload.get("handoff"), str(err))
             # ONLY OUR OWN RECORD, and only OUR failure to report — see
             # :func:`_drop_failed_start`. A title that now belongs to a live
             # session must not be popped (that is how an orphan is minted) and

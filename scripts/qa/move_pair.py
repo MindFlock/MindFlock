@@ -34,6 +34,9 @@ record are the same afterwards, and that nothing is lost when it fails:
 * ``stopped``  the mac-mini stops halfway through a move: the move rolls
                back, the session is still here with its work, and moving
                again once the mac-mini is back works;
+* ``stopped-late``  the same, stopped once the copy's agent has started: that
+               agent outlives the restart, and must not be in the way of
+               moving again;
 * ``back-stopped``  the laptop stops halfway through a Bring back: the
                session is still on the mac-mini with its work, and Bring
                back works once the laptop is back.
@@ -69,7 +72,7 @@ from placement_pair import (  # noqa: E402
     wait,
 )
 
-CASES = ("idle", "working", "cancel", "stopped", "back-stopped")
+CASES = ("idle", "working", "cancel", "stopped", "stopped-late", "back-stopped")
 #: Made-up tailnet addresses: only what identifies each node in the stand-in.
 TS_IPS = {LAPTOP: "100.90.0.1", MINI: "100.90.0.2"}
 
@@ -438,9 +441,11 @@ def _mid_move(
     before: Dict[str, Any],
     start,
     label: str,
+    late: bool = False,
 ) -> None:
-    """Start a move with ``start()``, stop ``dst`` once its copy exists, and
-    check that the session is still on ``src`` with its work."""
+    """Start a move with ``start()``, stop ``dst`` once its copy exists
+    (``late``: once the copy's agent runs), and check that the session is
+    still on ``src`` with its work."""
     t0 = time.time()
     done: Dict[str, Any] = {}
     th = threading.Thread(target=lambda: done.update(r=start()), daemon=True)
@@ -454,7 +459,9 @@ def _mid_move(
             raise RuntimeError("the move ended early: %r %r" % (done["r"], m))
         return None
 
-    m0 = wait("the copy started there", copy_there, 240, 0.2)
+    m0 = wait("the copy started there", copy_there, 240, 0.05 if late else 0.2)
+    if late:
+        wait("its agent there", lambda: dst.agent_running(t), 60, 0.02)
     dst.kill()
     th.join(400)
     m = wait("the move to end", lambda: move_ended(src, t, t0), 400, 1)
@@ -472,8 +479,18 @@ def _mid_move(
     )
 
 
-def case_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
-    t = "cut-one"
+def case_stopped_late(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
+    case_stopped(r, laptop, mini, t="late-one", label="stopped-late", late=True)
+
+
+def case_stopped(
+    r: Run,
+    laptop: PortDevice,
+    mini: PortDevice,
+    t: str = "cut-one",
+    label: str = "stopped",
+    late: bool = False,
+) -> None:
     make(laptop, t)
     before = give_work(laptop, t)
     _mid_move(
@@ -483,7 +500,8 @@ def case_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
         t,
         before,
         lambda: move_to(laptop, t, MINI),
-        "stopped",
+        label,
+        late,
     )
     mini.restart()
     wait("the devices to see each other again", lambda: relinked(laptop, mini), 120)
@@ -499,7 +517,7 @@ def case_stopped(r: Run, laptop: PortDevice, mini: PortDevice) -> None:
     after = fingerprint(mini, t) if there else {}
     bad = differs(before, after) if there else ["not there"]
     r.step(
-        "stopped: once the mac-mini is back, moving it again works, the same",
+        label + ": once the mac-mini is back, moving it again works, the same",
         m.get("state") == "done" and not bad,
         leftover_there_before=bool(leftover),
         move=brief(m),
@@ -648,6 +666,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "working": case_working,
         "cancel": case_cancel,
         "stopped": case_stopped,
+        "stopped-late": case_stopped_late,
         "back-stopped": case_back_stopped,
     }
     try:

@@ -36,7 +36,15 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-CASES = ("linked", "idle", "working", "cancel", "stopped", "back-stopped")
+CASES = (
+    "linked",
+    "idle",
+    "working",
+    "cancel",
+    "stopped",
+    "stopped-late",
+    "back-stopped",
+)
 
 
 def test_move_and_bring_back_in_every_case(tmp_path):
@@ -74,4 +82,4 @@ def test_move_and_bring_back_in_every_case(tmp_path):
     names = [s["step"] for s in steps]
     for want in CASES:
         assert any(n.startswith(want + ":") for n in names), names
-    assert len(steps) == 10, names
+    assert len(steps) == 12, names

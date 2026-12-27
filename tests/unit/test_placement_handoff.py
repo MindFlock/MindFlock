@@ -2509,6 +2509,36 @@ class TestRoutes:
         assert Hd.received("abc123def456") is None  # cleared
         assert c.get("/api/placement/handoff/abc123def456").status_code == 404
 
+    def test_a_copy_that_could_not_start_says_why_to_its_sender_only(
+        self, client, monkeypatch
+    ):
+        """Its session and record are gone: the sender still hears why, not
+        "no such move" (which it read as "it restarted")."""
+        from backend.web.core import remote, remote_origin
+
+        c, _inst = client
+        hid = "abc123def458"
+        rec = {"from": "laptop", "from_verified": True}
+        Hd._received(hid, title="gone-one", state="applied", tree="t", want="t", **rec)
+        Hd.note_start_failed({"id": hid}, "tmux session already exists: x")
+        Hd.forget_received("gone-one")
+        url = "/api/placement/handoff/" + hid
+        monkeypatch.setattr(remote, "from_remote", lambda request: True)
+        for who, code in (
+            ({"device": "intruder", "verified": True}, 404),
+            ({"device": "laptop", "verified": False}, 404),
+            ({}, 404),
+            ({"device": "laptop", "verified": True}, 200),
+        ):
+            monkeypatch.setattr(remote_origin, "caller", lambda request, w=who: w)
+            r = c.get(url)
+            assert r.status_code == code, (who, r.text)
+        assert r.json() == {
+            "state": "failed",
+            "error": "its agent could not start there: tmux session already exists: x",
+        }
+        assert "tmux" not in c.get("/api/placement/handoff/abc123def459").text
+
     def test_another_device_may_only_move_it_back_to_itself(self, client, monkeypatch):
         from backend.web.core import remote, remote_origin
 

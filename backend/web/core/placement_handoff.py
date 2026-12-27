@@ -104,6 +104,12 @@ _RECEIVED: Dict[str, Dict[str, Any]] = {}
 #: handoff id → the Instance that was armed (a record whose title now names
 #: another session, or none, is over).
 _RECEIVED_INST: Dict[str, Any] = {}
+
+#: Copies whose agent could not start here: move id → why, and who sent it.
+#: The session and its record are gone by then; the sender, asking, is told
+#: the reason instead of "no such move". Kept in memory, START_FAILED_KEEP_S.
+_START_FAILED: Dict[str, Dict[str, Any]] = {}
+START_FAILED_KEEP_S = 600.0
 #: A handoff never released within this long is over: its input is freed and
 #: its brief parked for a person (:func:`_sweep_received`).
 RECEIVED_TTL = 900.0
@@ -1254,6 +1260,50 @@ def _agent_launched(title: str) -> bool:
         return bool(inst is not None and inst.Started())
     except Exception:  # noqa: BLE001
         return False
+
+
+def settle_left_over() -> None:
+    """Before a copy takes its name (and once after a restart): end what an
+    interrupted move left here. A copy whose agent had started outlives a
+    restart of MindFlock in tmux; the next copy of that name then could not
+    start ("tmux session already exists"). The sweep ends it, only when it is
+    certainly the copy's (:func:`_settle_orphan`), and only while no session
+    here has its name. Never raises."""
+    try:
+        _sweep_received()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def note_start_failed(handoff: Any, error: str) -> None:
+    """The copy made for this move could not start: remember why for its
+    sender (:func:`start_failed`), before the session and its record go."""
+    hid = str((handoff or {}).get("id") or "") if isinstance(handoff, dict) else ""
+    if not _HID_RE.match(hid):
+        return
+    now = time.time()
+    with _LOCK:
+        rec = _RECEIVED.get(hid) or {}
+        for old in [
+            h
+            for h, r in _START_FAILED.items()
+            if now - float(r.get("at") or 0) > START_FAILED_KEEP_S
+        ]:
+            _START_FAILED.pop(old, None)
+        _START_FAILED[hid] = {
+            "error": ("its agent could not start there: %s" % error)[:300],
+            "from": str(rec.get("from") or ""),
+            "from_verified": bool(rec.get("from_verified")),
+            "at": now,
+        }
+
+
+def start_failed(hid: str) -> Optional[Dict[str, Any]]:
+    """→ ``{error, from, from_verified}`` when this move's copy could not
+    start here, else None."""
+    with _LOCK:
+        rec = _START_FAILED.get(hid)
+        return dict(rec) if rec else None
 
 
 def status_of(hid: str) -> Optional[Dict[str, Any]]:
@@ -4310,6 +4360,7 @@ def _reset_for_tests() -> None:
         _DONE.clear()
         _RECEIVED.clear()
         _RECEIVED_INST.clear()
+        _START_FAILED.clear()
         _ELSEWHERE.clear()
         _DROPPED_TODO.clear()
         _PROMPT_REFUSED.clear()
