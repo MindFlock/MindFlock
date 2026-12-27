@@ -6,7 +6,7 @@
  * finds them). Ranking is palette/paletteRank.ts. */
 
 import { useHubUi } from "../../lib/hub";
-import { newSession, openRoutesView, setView } from "../../lib/viewMode";
+import { newSession, openRoutesView, setView, shownPage } from "../../lib/viewMode";
 import { useConfig, useExtensions } from "../../state/queries";
 import { useUi } from "../../state/store";
 import { runCommand } from "../../extensions/host";
@@ -249,18 +249,20 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     run: () => ui.openDialogFor("schedule"),
   });
   // The lower bar's views (lib/viewMode; Ctrl+Y cycles Terminals → Routes
-  // → Needs you): the ones you are not on, each on its own key.
-  if (ui.view !== "grid")
+  // → Needs you): the ones you are not on, each on its own key. On Incoming
+  // or Settings you are on none of them, even the one under the page.
+  const shown = shownPage();
+  if (shown !== "grid")
     acts.push({ label: "Go to Terminals", keywords: "view panes terminals grid tabs talk", run: () => setView("grid") });
-  if (ui.view !== "routes" && ui.view !== "sky")
+  if (shown !== "routes" && shown !== "sky")
     acts.push({ label: "Go to Routes", hint: "Alt+R", keywords: "view routes saved running by itself flights chains stops", run: () => openRoutesView() });
-  if (ui.view !== "sky")
+  if (shown !== "sky")
     acts.push({ label: "Go to the Canvas (Routes)", keywords: "view overview sky canvas routes chains lines bird board flock map flights", run: () => setView("sky") });
   // Reports (components/reports): the page, each tab, each project.
   acts.push(...reportsActions());
   // Decisions (lib/decisions): everything waiting on you, one card at a time.
   acts.push(
-    ui.view === "decisions"
+    shown === "decisions"
       ? { label: "Leave Needs you (back to Terminals)", hint: "Alt+J", keywords: "view decisions cards deck terminals grid", run: () => setView("grid") }
       : {
           label: "Needs you — everything waiting on you",

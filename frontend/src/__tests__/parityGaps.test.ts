@@ -134,7 +134,7 @@ describe("K9: a bindable Canvas action, no default key", () => {
     } finally {
       K.resetKeyOverride("canvas");
     }
-    expect(code("lib/keymap.ts")).toContain('run: () => setView(useUi.getState().view === "sky" ? "grid" : "sky"),');
+    expect(code("lib/keymap.ts")).toContain('run: () => setView(shownPage() === "sky" ? "grid" : "sky"),');
   });
 });
 

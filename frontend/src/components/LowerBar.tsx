@@ -31,7 +31,7 @@ import { needYouWords, openWaiting, placePill, todoTally, todoTallyLine, useNeed
 import { useOneCount } from "../lib/oneList";
 import { useTodoBadge } from "./todo/useTodoBadge";
 import { keymapVersion, subscribeKeymap } from "../lib/keymap";
-import { VIEW_BLURB, openRoutesView, setView } from "../lib/viewMode";
+import { VIEW_BLURB, leavePageOver, openRoutesView, setView } from "../lib/viewMode";
 import { DECK_MODE_WORDS, deckMode, setDeckMode, subscribeDeckMode, type DeckMode } from "../lib/deckMode";
 import { Bar } from "./bars/BarItem";
 import { barViewOf } from "./bars/BottomBar";
@@ -249,8 +249,7 @@ export function LoopTabs({ ctx, folded }: BarItemProps) {
   // while it is open, and a view tab leaves it.
   const settingsOpen = useUi((s) => s.openDialog === "settings");
   const leave = (go: () => void) => () => {
-    const over = useUi.getState().openDialog;
-    if (over === "settings" || over === "intake") useUi.getState().closeDialog();
+    leavePageOver();
     go();
   };
   const openDialogFor = useUi((s) => s.openDialogFor);

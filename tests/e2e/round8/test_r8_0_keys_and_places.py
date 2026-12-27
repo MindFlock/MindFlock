@@ -127,3 +127,173 @@ def test_f2_in_a_terminal_clicked_into_is_the_agents(fleet, surface):
     expect(_row(page, QUIET).locator("input.title-edit")).to_have_count(0)
     assert any(F2_SEQ in f for f in sent), "the terminal did not get its F2"
     page.keyboard.press("Control+u")
+
+
+# --------------------------------------------------------------------------
+# Every way to every page, from every other page (judge 3, daily finding 3:
+# Reports' tab did nothing from Incoming, a page drawn over the view).
+
+#: The six pages, and the hash each one's address starts with.
+PAGES = {
+    "terminals": "#terminals",
+    "routes": "#routes",
+    "needs-you": "#needs-you",
+    "reports": "#reports",
+    "incoming": "#incoming",
+    "settings": "#settings",
+}
+
+#: The bars' door to each page.
+TABS = {
+    "terminals": "#view-terminals-btn",
+    "routes": "#view-routes-btn",
+    "needs-you": "#todo-btn",
+    "reports": "#view-reports-btn",
+    "incoming": "#intake-btn",
+    "settings": "#settings-btn",
+}
+
+#: The keys (Settings › Keyboard's defaults); Terminals and Reports have no
+#: key of their own.
+KEYS = {
+    "routes": "Alt+r",
+    "needs-you": "Alt+j",
+    "incoming": "Alt+i",
+    "settings": "ControlOrMeta+Comma",
+}
+
+#: The top box: what is typed, and the row picked.
+TOP_BOX = {
+    "terminals": ("terminals", "Go to Terminals"),
+    "routes": ("go to routes", "Go to Routes"),
+    "needs-you": ("needs you", "Needs you — everything waiting on you"),
+    "reports": ("reports", "Reports"),
+    "incoming": ("incoming", "Incoming…"),
+    "settings": ("open settings", "Open Settings"),
+}
+
+_SHOWN = """() => {
+  const vis = (sel) => { const el = document.querySelector(sel);
+    return !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'); };
+  const h = location.hash || '';
+  let drawn = '';
+  if (vis('#incoming-title')) drawn = 'incoming';
+  else if (vis('#settings-page')) drawn = 'settings';
+  else if (vis('#reports-page')) drawn = 'reports';
+  else if (vis('#decisions-view')) drawn = 'needs-you';
+  else if (h.startsWith('#routes') && !h.startsWith('#routes/canvas')) drawn = 'routes';
+  else if (h.startsWith('#terminals')) drawn = 'terminals';
+  return {drawn, hash: h};
+}"""
+
+
+def _on(page, name: str) -> bool:
+    got = page.evaluate(_SHOWN)
+    return got["drawn"] == name and got["hash"].startswith(PAGES[name])
+
+
+def _wait_on(page, name: str, timeout_ms: int = 4_000) -> dict:
+    """Wait until ``name`` is the page drawn and the address says so; the
+    last look when it never is."""
+    end = page.evaluate("Date.now()") + timeout_ms
+    while True:
+        got = page.evaluate(_SHOWN)
+        if got["drawn"] == name and got["hash"].startswith(PAGES[name]):
+            return {}
+        if page.evaluate("Date.now()") > end:
+            return got
+        page.wait_for_timeout(100)
+
+
+def _go_by_link(page, name: str) -> None:
+    """A link to the page (an in-app href, or one pasted): its address."""
+    page.evaluate("(h) => { location.hash = h; }", PAGES[name])
+
+
+def _to_source(page, name: str) -> None:
+    # Off any element, so a key is not a text field's.
+    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+    _go_by_link(page, name)
+    assert not _wait_on(page, name, 8_000), "could not land on %s" % name
+    page.wait_for_timeout(250)
+
+
+def _press(page, key: str) -> None:
+    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+    page.keyboard.press(key)
+
+
+def _top_box(page, target: str) -> None:
+    typed, label = TOP_BOX[target]
+    page.get_by_role("button", name="Tell your agents anything").first.click()
+    box = page.locator("#palette-input")
+    expect(box).to_be_visible(timeout=5_000)
+    box.fill(typed)
+    row = page.locator("#palette .tbx-row").filter(
+        has=page.locator(".tbx-label", has_text=label)
+    )
+    expect(row.first).to_be_visible(timeout=5_000)
+    row.first.click()
+
+
+#: The pages drawn over the view: opening one adds a history entry, so Back
+#: closes it and shows the page under it. A switch between the views
+#: themselves replaces the address (one entry for the app's views, pinned in
+#: frontend routesPage.test.ts and shellRound4.test.ts), so Back is checked
+#: from these two only.
+OVER = ("incoming", "settings")
+
+
+def _matrix(page, door, targets, base: str) -> list:
+    """Each page × each other page through ``door`` (and Back, from a page
+    over the view). The misses, as lines of a table."""
+    misses = []
+    for src in PAGES:
+        for dst in targets:
+            if dst == src:
+                continue
+            if not page.url.startswith(base):
+                misses.append("%s → %s: the step before left the app (%s)" % (src, dst, page.url))
+                page.goto(base + "/")
+                expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)
+            _to_source(page, src)
+            try:
+                door(page, dst)
+            except Exception as exc:  # noqa: BLE001 — a door that is not there
+                misses.append("%s → %s: the door failed (%s)" % (src, dst, str(exc)[:120]))
+                page.keyboard.press("Escape")
+                continue
+            got = _wait_on(page, dst)
+            if got:
+                misses.append("%s → %s: stayed on %s (%s)" % (src, dst, got["drawn"], got["hash"]))
+                continue
+            if dst in OVER and src not in OVER:
+                page.go_back()
+                got = _wait_on(page, src)
+                if got:
+                    misses.append("%s → %s, Back: on %s (%s)" % (src, dst, got["drawn"], got["hash"]))
+    return misses
+
+
+def test_every_page_by_the_bars_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(page, lambda p, dst: p.locator(TABS[dst]).first.click(), list(PAGES), fleet.base_url)
+    assert not misses, "\n".join(misses)
+
+
+def test_every_page_by_its_key_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(page, lambda p, dst: _press(p, KEYS[dst]), list(KEYS), fleet.base_url)
+    assert not misses, "\n".join(misses)
+
+
+def test_every_page_by_the_top_box_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(page, _top_box, list(PAGES), fleet.base_url)
+    assert not misses, "\n".join(misses)
+
+
+def test_every_page_by_a_link_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(page, _go_by_link, list(PAGES), fleet.base_url)
+    assert not misses, "\n".join(misses)
