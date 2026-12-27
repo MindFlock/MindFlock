@@ -241,6 +241,9 @@ export function pressPlan(card: Card, b: FaceButton | FaceRow, words = ""): Pres
       return { kind: "open" };
     case "diff":
       return { kind: "open", tab: "diff" };
+    case "stop":
+      // A failed stop's own dialog: its Route tab (the card opens it itself).
+      return { kind: "open", tab: "flight" };
     case "verify_open":
       return card.verifyOpen?.op?.op === "verify" ? { kind: "behaviors", plan: card.verifyOpen.op.plan } : { kind: "off", why: "No checks to open" };
     case "scheduled":

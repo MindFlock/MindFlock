@@ -183,6 +183,11 @@ export type LowerBarItem = BarItemCommon & {
   /** The lower bar's middle belongs to the open view: the views this item
    * is drawn on. Left out: every view. */
   view?: BarView | readonly BarView[];
+  /** While `get()` says so, this item has the middle to itself: the view's
+   * own middle items fold into the ▾ beside it (those with a `menuEntry`),
+   * so it fits on every view (the selection bar on Routes: judge 2 D6). A
+   * tiny store, so the bar redraws when it changes. */
+  takesMiddle?: { get(): boolean; subscribe(fn: () => void): () => void };
 };
 export type BottomBarItem = BarItemCommon & { bar: "bottom"; zone: BarZone<"bottom">; view?: never };
 
@@ -311,9 +316,18 @@ export function foldLevel(steps: readonly FoldStep[], taken: number): number {
   return steps[Math.min(taken, steps.length) - 1];
 }
 
-/** How an item draws at a fold level: null at full width. */
-export function foldedAs(it: BarItemSpec, level: number): FoldTo | null {
+/** How an item draws at a fold level: null at full width. `holder`: the id
+ * of an item that has the lower bar's middle to itself now (`takesMiddle`);
+ * the other middle items that have a ▾ row go there meanwhile. */
+export function foldedAs(it: BarItemSpec, level: number, holder: string | null = null): FoldTo | null {
+  if (holder && it.bar === "lower" && it.zone === "middle" && it.id !== holder && it.menuEntry) return "menu";
   return it.foldAs && it.foldAs.step <= level ? it.foldAs.to : null;
+}
+
+/** The id of the drawn item that has the lower bar's middle now, or null. */
+export function middleHolder(drawn: readonly BarItemSpec[]): string | null {
+  for (const it of drawn) if (it.bar === "lower" && it.zone === "middle" && it.takesMiddle?.get()) return it.id;
+  return null;
 }
 
 /** Popovers open away from the window's edge: downward from the upper and

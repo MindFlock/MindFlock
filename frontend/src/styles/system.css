@@ -218,6 +218,31 @@ button.mf-chip:focus-visible {
   opacity: 0.45;
 }
 
+/* A press that came just after the card turned into ANOTHER question
+   (lib/deckHold `signChange`): nothing was taken, and the card says why
+   over its dimmed buttons until it can be read. (This file is a layer: a
+   card whose own unlayered CSS draws an ::after — the deck's drag tint —
+   says it again there, components/decisions/Decisions.css.) */
+[data-changed-now] {
+  position: relative;
+}
+[data-changed-now]::after {
+  content: attr(data-changed-now);
+  position: absolute;
+  inset: auto 8px 8px 8px;
+  opacity: 1;
+  z-index: 2;
+  padding: 6px 10px;
+  border: 1px solid var(--tone-attention-edge);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--tone-attention-tint), var(--tone-attention-tint)), var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* --- Section label --------------------------------------------------------
    ONE heading style for a section inside a dialog or list (pass-2 m8):
    sentence case, semibold, muted, 12px — never uppercase letter-spaced.

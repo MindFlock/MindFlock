@@ -331,7 +331,8 @@ describe("the palette's commands with the palette closed", () => {
     const pal = src("components/palette/CommandPalette.tsx");
     expect(pal).toContain("export function buildPaletteActions(");
     // The top box (omnibox/TopBox) lists the same rows under Commands.
-    expect(src("components/omnibox/TopBox.tsx")).toMatch(/\(open \? buildPaletteActions\(\{ config, host, extensions \}\) : \[\]\)/);
+    // The top box adds its own legend command after the palette's rows.
+    expect(src("components/omnibox/TopBox.tsx")).toMatch(/\(open \? \[\.\.\.buildPaletteActions\(\{ config, host, extensions \}\), LEGEND_ACTION\] : \[\]\)/);
   });
 });
 

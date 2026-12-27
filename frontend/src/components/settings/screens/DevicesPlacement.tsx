@@ -165,7 +165,7 @@ export function DevicesPlacement() {
     try {
       setCfg(await placementApi.saveSettings(patch));
     } catch (e) {
-      toast("Not saved: " + ((e as Error).message || "error"));
+      toast("Not saved: " + ((e as Error).message || "error"), { error: true });
     }
   };
   const saveRule = (key: string, rule: RepoRule | null) => void save({ repos: { [key]: rule } });

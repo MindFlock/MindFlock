@@ -211,7 +211,11 @@ def test_the_wait_and_pressure_words_come_from_the_table():
     assert words.wait_word("limit") == "Waits · account limit"
     assert words.wait_word("slot") == "Waits · free slot"
     assert words.pressure_word("memory") == "Memory tight"
-    assert CW.lookup(CW.load_table(ROOT), "wait", "turn", None) == "Waits · its turn"
+    # One word for waiting its turn (judge 2 D7): the wait's own word.
+    assert CW.lookup(CW.load_table(ROOT), "wait", "turn", None) == "Waits its turn"
+    assert words.wait_word("queue") == "Waits its turn"
+    assert words.wait_turn_word(2) == "Waits its turn · 2 ahead"
+    assert words.wait_turn_word(0) == "Waits its turn"
     # Short enough for a Canvas lane head (judge finding 4).
     for w in words.WAITS:
         assert len(words.wait_word(w)) <= 24, w

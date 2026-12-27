@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as withoutSteps, $a as setCardWordSet, $c as getIntakeDefault, $d as ModalPortal, $f as useGithubStatus, $i as phraseError, $l as takePendingDevicesFocus, $n as readRouteEdits, $o as prefersReducedMotion$1, $p as newStep, $r as waiveZone, $s as boundsOf, $t as openDefaultEditor, $u as farConfirmBody, A as planScope, Aa as MODE_CHOICES, Ac as rightColumn, Ad as shareClosed, Af as Chip, Ai as talkHotkey, Al as useSetup, An as ROUTE_EDITS_KEY, Ao as reducedMotion$1, Ap as displayName, Ar as searchIndex, As as LANDING_MAX, At as gestureFor, Au as removedToast, B as SkyLine, Ba as clearUpdateRestart, Bc as zoomAt, Bd as capsHeadline, Bf as refreshProviders, Bi as dictHint, Bl as termStateText, Bn as groundedFlights, Bo as DEFAULT_WORKERS_MODEL, Bp as useExperiments, Br as browserOrder, Bs as PALETTE_MAX, Bt as screenToPlane, Bu as updateAllLine, C as isTestPath, Ca as VISION_BREATH, Cc as nearLines, Cd as mirrorStatusText, Cf as Picker, Ci as sizeText, Cl as InstallMissing, Cn as onShelf, Co as restoreKeyOverrides, Cp as useOutbox, Cr as JUST_THE_AGENT_LABEL, Cs as INTAKE_MAX_W, Ct as undoAction, Cu as pasteJoinBody, D as nextStepText, Da as needsIdentity, Dc as pickThisSession, Dd as rememberSas, Df as Field, Di as usedAgo, Dl as checkLabel, Dn as kindName, Do as setRebindCapturing, Dp as DEFAULT_SETTINGS_SCREEN, Dr as landOnHit, Ds as INTAKE_W, Dt as addSelection, Du as readmittedLines, E as nextStep, Ea as hasSyncedAgentStep, Ec as patchSkyLine, Ed as reconnectKind, Ef as Segment, Ei as uncheckedConfirm, El as runTest, En as StopPalette, Eo as setKeyCombos, Ep as withMemoryConfirm, Er as DRILL_EVENT, Es as INTAKE_OPEN_W, Et as SKY_TOOLS, Eu as plausibleCode, F as zoneAddTell, Fa as sharePeerSession, Fc as skyLineTitles, Fd as poolsOf, Ff as queryClient, Fi as wakeSwitchLabel, Fl as loginClosePath, Fn as defaultStepFor, Fo as doorName, Fp as useBehaviorsFocus, Fr as scopeChip, Fs as NOTE_H, Ft as planeToScreen, Fu as routeCode, G as inspectorDef, Ga as runFailText, Gc as askBehaviorsForBranch, Gd as peerHeadline, Gf as useConfig, Gi as voiceAudioCtx, Gl as openConnectGitHub, Gn as isDefaultEditor, Go as useNeedsYou, Gp as api, Gr as fetchFileView, Gs as ROUTE_FIT_MIN, Gt as toggleLine, Gu as FAR_CONFIRM_TITLE, H as atGlance, Ha as UPDATE_MODES, Hc as BehaviorsCard, Hd as gpuLine, Hf as refreshUsage, Hi as localVoice, Hl as extActivationError, Hn as groundedKey, Ho as FLOCK_KEYS, Hp as isDevShell, Hr as addZone, Hs as PALETTE_W$1, Ht as selectLines, Hu as ANYWHERE_LABEL, I as zoneDoc, Ia as shareableSessions, Ic as spotNear, Id as resetWord, If as refreshAuthProfiles, Ii as lastSettingsScreen, Il as loginTerminalPath, In as editedPlanOf, Io as inDoorOrder, Ip as deriveSessionState, Ir as withBrowserValues, Is as NOTE_MAX, It as pruneSelection, Iu as syncDeviceLine, J as StopDialog, Ja as updateModeOf, Jc as attachGrounded, Jd as AgentLogo, Jf as useExtensions, Ji as normalizePronounce, Jl as Confirm, Jn as isRemoveKey, Jo as Bird, Jp as toast, Jr as goPlan, Js as SKY_MARGIN, Jt as Modal, Ju as FAR_TURN_ON_BODY, K as orderedPlans, Ka as updateAvailable, Kc as fetchVerifyRepos, Kd as placementApi, Kf as useDevices, Ki as PRONOUNCE_MAX, Kl as GATE_ON_NOTE, Kn as isFreeRun, Ko as liveBoxParts, Kp as apiRaw, Kr as fetchLive, Ks as SKY_DRAWER_KEY, Kt as undoAt, Ku as FAR_REACHABLE_HINT, L as MessageThread, La as theirsLine, Lc as tidySkyLayout, Ld as weekOf, Lf as refreshConfig, Li as rememberSettingsScreen, Ll as sameAccountText, Ln as editorLabel, Lo as openDoor, Lp as viewPopoutSupported, Lr as searchStatus, Ls as NOTE_MIN, Lt as rectFrom, Lu as syncLabel, M as scopeRequests, Ma as fetchPeerSessions, Mc as screenBoxCovers, Md as syncedText, Mf as Icon, Mi as onWakeStatus, Ml as agentDisplayName, Mn as buildingRoute, Mo as addsText, Mp as useUi, Mr as SEARCH_LIMIT, Ms as LANDING_W, Mt as loadSkyTool, Mu as rolloutLine, N as sessionsOnWorktree, Na as isPeerRow, Nc as skyDrawerOpen, Nd as USAGE_HOT, Nf as InfoTip, Ni as wakeStatus, Nl as closeLoginTerminal, Nn as chainRunFor, No as doorIcon, Np as findPlan, Nr as changedSettings, Ns as LINES_LEFT, Nt as mergeTargetAt, Nu as rolloutRowText, O as peeksOf, Oa as readinessLine$1, Oc as pinnedPositions, Od as roleText, Of as Row, Oi as whyLine, Ol as isRequiredCheck, On as ChipRow, Oo as subscribeKeymap, Op as openSettings, Or as openSettingRow, Os as LANDING_H, Ot as clickSelect, Ou as removalLines, P as snapStale, Pa as mineLine, Pc as skyIsNarrow, Pd as fiveHourOf, Pf as fetchSettingsDoc, Pi as wakeSwitchHint, Pl as identityLine, Pn as defaultChanged, Po as doorLine, Pp as openBehaviors, Pr as fetchSettingsSchema, Ps as NEW_SESSION_MIME, Pt as nodeById, Pu as rotatedToast, Q as withSteps, Qa as WORD_SET_LABELS, Qc as dropStop, Qd as Dialog, Qf as useGithubConnected, Qi as normPhrase, Ql as joinPeerInvite, Qn as planToSave, Qo as StopIcon, Qp as isShown, Qr as setExempt, Qs as assignSpots, Qt as IntakeLane, Qu as anywhereWarn, R as SkySelectionBar, Ra as withdrawPeerSession, Rc as toPlane, Rd as useNow, Rf as refreshExtensions, Ri as DEFAULT_VOICE_CFG, Rl as signInLink, Rn as editorTitle, Ro as opensInReports, Rp as experimentOn, Rr as searchStatusText, Rs as NOTE_W, Rt as removableBox, Ru as thisDeviceLine, S as isGreenDeny, Sa as VIEWS_LINE, Sc as menuSpot, Sd as listenText, Sf as noteTouched, Si as sessionLabel, Sl as useAct, Sn as catalogMatch, So as resetKeyOverride, Sp as useNotifyConfig, Sr as JUST_THE_AGENT$1, Ss as INTAKE_MAX_H, St as pushUndo, Su as memberUpdateChips, T as liveAllowState, Ta as clampStep, Tc as paletteFrame$1, Td as openProposals, Tf as Switch, Ti as summaryLine, Tl as notifyConnectionsChanged, Tn as toggleShelf, To as setChordKey, Tp as isMemoryCancel, Tr as StateChip, Ts as INTAKE_MIN_W, Tt as NO_SELECTION, Tu as pinChoices, U as legibleFit, Ua as installPath, Uc as flightChip, Ud as logLine$1, Uf as reprobeDoctor, Ui as onVoicePrefs, Ul as hostVersion, Un as groundedShown, Uo as Appearance, Up as create, Ur as allowPath, Us as PLACE_GAP, Ut as selectionEmpty, Uu as FAR_ADD_HINT, V as FIT_MIN_Z, Va as expectUpdateRestart, Vc as OverflowMenu, Vd as credChips, Vf as refreshTraffic, Vi as loadVoicePrefs, Vl as useAccountLoginWatch, Vn as groundedIdOf, Vo as DEFAULT_WORKERS_TEMPLATE, Vp as inShell, Vr as buildSheet, Vs as PALETTE_MIN, Vt as select, Vu as ANYWHERE_HINT, W as NEW_ROUTE_STARTS_ON, Wa as restartLanded, Wc as headChip, Wd as moveWithAsk, Wf as useAuthProfiles, Wi as saveVoicePrefs, Wl as subscribeHost, Wn as handoffLinks, Wo as needsYouTitles, Wp as ApiError, Wr as askPlan, Ws as QUICK_ADD_SIZE, Wt as stopSelection, Wu as FAR_ADD_LABEL, X as optimisticDelete, Xa as vLabel, Xc as deleteFlight, Xd as revealInSettings, Xf as useFlightPlans, Xi as PHRASE_KINDS, Xl as useAddComputerOpen, Xn as needsSession, Xo as SPRITE_H, Xp as STOP_MIME, Xr as removeZone, Xs as ZOOM_MAX, Xt as AddRepoFlow, Xu as anywhereLine, Y as optimistic, Ya as updateStateLine, Yc as controlFlight, Yd as agentPickerItem, Yf as useFlightKinds, Yi as BUILTIN_VOICE_WORDS, Yl as openAddComputer, Yn as lastRunWords, Yo as HINGE, Yp as PICKED_STARTS_ON, Yr as previewZone, Ys as SKY_MODES, Yt as LEGACY_SCREEN_TABS, Yu as FAR_TURN_ON_TITLE, Z as stopToOpen, Za as WORD_SETS, Zc as dropGroup, Zd as Popover, Zf as useFlights, Zi as applyVoiceView, Zl as DEVICES_FOCUS_EVENT, Zn as perchWhy, Zo as SPRITE_W, Zp as canFixStep, Zr as searchCode, Zs as ZOOM_MIN, Zt as RepoEditor, Zu as anywherePollMs, _ as exemptSet, _a as OVERVIEW_EMPTY_ACTION, _c as lerpCamera, _d as isoSeconds, _f as SettingField, _i as needsConfirm, _l as tackOnPlan, _n as CodeTreeRow, _o as keyOverridesSnapshot, _p as behaviorSummary, _r as agentRowFor, _s as CAM_EASE_MS, _t as StopShelf, _u as keyConflicts, a as birdSprite, aa as startWavRecording, ac as easeOut, ad as baseName, af as useMenuTrigger, ai as canRemove, al as saveStop, am as useQuery, an as IDEAS_KEY, ao as viewTearProps, ap as useUsage, ar as BIRD_LANE, as as collapseGroups, at as useChainEntry, au as addPairedNote, b as guardPill, ba as SKY_LINE, bc as loadSkyLayout, bd as jointPath, bf as useSettingsModel, bi as removedText, bl as GuestLinks, bn as CheckRow, bo as resetAllOverrides, bp as planForSession, br as TOUR_REVEAL, bs as GROUNDED_HIDDEN_LINE, bt as popRedo, bu as matchText, c as KIND_GLYPH, ca as SkyGuide, cc as firstFit, cd as contractLineDiff, cf as setExperiment, ci as confirmText, cl as startFlightOn, cm as useQueryClient, cn as TakeoffDialog, co as serverNow, cp as moveRefusal, cr as chainGraph, cs as firstStepOf, ct as useSkyWiring, cu as automationLine, d as blastFrom, da as showWelcome, dc as fitSelection, dd as exportDoneText, df as SettingNumberRow, di as groupItems, dl as stepFix, dm as require_react, dn as NewSessionBlock, do as chordShadowedBy, dp as windowName, dr as useComeBack, ds as sessionDiagram, dt as SkyChain, du as fmtCountdown, ea as quoted, ec as catalogFrame, ed as farConfirmLabel, ef as enterRunsVerb, ei as CLEANUP_MODES, el as moveStop, em as toneClass, en as useWaiting, eo as ONE_LIST_KEY, ep as useInstances, er as runChip, es as motionReduced, et as ChainPanels, eu as PEER_JOIN_EVENT, f as blastRows, fa as FIRST_RUN_QUESTIONS, fc as groundedLanding, fd as exportErrorText, ff as SettingSwitchRow, fi as humanBytes, fl as stepRetry, fn as PathField, fo as comboLabel, fp as useWsTerm, fr as AgentFlagsField, fs as askOffers, ft as stopTileBoxes, fu as formatCode, g as effectiveTests, ga as GRID_LINE, gc as intakeSize, gd as isCutOffInvite, gf as SECRET_MASK, gi as logLine, gl as tackOnParallel, gn as setCapped, go as hasOverrides, gp as useHubUi, gr as AgentCard$1, gs as BLOCK_W, gt as SaveRouteAsk, gu as joinedToast, h as currentBreaches, ha as FIRST_RUN_WELCOME_LINE, hc as intakeFrame, hd as inviteOpensText, hf as storedOn, hi as ledgerRowFacts, hl as tackOnNew, hn as tokenize, ho as getKeyOverride, hp as useHub, hr as StepAgent, hs as BLOCK_H, ht as useChainMenu, hu as joinableCandidates, i as Flock, ia as MIC_CONSTRAINTS, ic as closeSkyWindows, id as PEER_LIVE_EVENTS, if as Menu, ii as atRiskLine, il as savePlan, im as agentName, in as useAutosave, io as useProseQuestions, ip as useTraffic, ir as triggerHeadFor, is as birdPerch, it as runWireIntent, iu as SYNC_RESUME, j as reverseIndex, ja as canShare, jc as sameCamera, jd as shareErrorText, jf as Card, ji as useVoiceWords, jl as SignInWindow, jn as addedToRouteText, jo as registerSkyHost, jp as effectiveViewMode, jr as SCHEMA_KEY, js as LANDING_MIN, jt as isStopNode, ju as requestNote, k as planProgress, ka as pinFairShare, kc as renameSkyLine, kd as sasChanged, kf as RowExtrasContext, ki as micDiagnostics, kl as SETUP_KEY, kn as TextField, ko as openRoutesView, kp as showSettingsPlace, kr as openTarget, ks as LANDING_KEY, kt as deleteFor, ku as removeConfirmText, l as anchoredZonePath, la as SkyGuideButton, lc as fitCamera, ld as defaultMirrorBranch, lf as ChoiceControl, li as failSentence$1, ll as startGrounded, lm as require_jsx_runtime, ln as useClickOrDouble, lo as CHORDS, lp as popOutView, lr as JointCheck, ls as loopSlotAfter, lt as useTourHooks, lu as candidateBlocker, m as classifyPath, ma as FIRST_RUN_WELCOME, mc as inSky, md as inviteMessage, mf as savedAt, mi as kindLabel, ml as tackOn, mn as joinTokens, mo as defaultCombosFor, mp as refreshHub, mr as MANAGE_KEY, ms as flightAsk, mt as pillAimer, mu as joinSettingsNote, n as SkyDrawer, na as wakeName, nc as clampZoom, nd as farSafetyLine, nf as useModalFocus, ni as STATE_LABEL, nl as patchStopGroup, nm as errMsg, nn as HeadAction, no as saveProseQuestions, np as useSettingsDoc, nr as savedWords$1, ns as startSavedRoute, nt as handoffWires, nu as MAKE_REACHABLE_TEXT, o as tinted, oa as loadSent, oc as estimateLine, od as carrierText, of as Button, oi as cleanupModeOf, ol as setHalt, om as QueryClientContext, on as IDEAS_PATH, oo as onSessionRenamed, op as instances, or as NODE_H, os as drawnCanvas, ot as useChainRegistry, ou as admitLine, p as changedUnder, pa as FIRST_RUN_STEPS, pc as grownOver, pd as inviteExpiryText, pf as SettingTextRow, pi as isUnchecked, pl as stepSkip, pn as titleFromPrompt, po as comboProblem, pp as humanSize, pr as CodingCli, ps as askRetries, pt as TileIcon, pu as joinLine, q as shelfPlanFor, qa as updateButtonLabel, qc as DEFAULT_SESSION, qd as powerLine, qf as useDoctor, qi as PRONOUNCE_MAX_CHARS, ql as turnGateOn, qn as isGroundedKey, qo as useCancelAsk, qp as instApi, qr as fetchSnapshot, qs as SKY_GAP, qt as openRoutes, qu as FAR_REACHABLE_LABEL, r as FolderBrowser, ra as wordsFrom, rc as clearRightColumn, rd as CONTRACT_TEMPLATE, rf as Tooltip, ri as agoText, rl as renameFlight, rm as relTime, rn as WorkGroup, ro as useAskPopup, rp as useTestPlans, rr as sourcePlanId, rs as atHaltPoint, rt as HEAD, ru as ROTATE_TOKENS_LABEL, s as JoinFlock, sa as setAskFirst, sc as fillWidth, sd as connectedText, sf as btnClass, si as collectedText, sl as setIntakeDefault, sm as QueryClientProvider, sn as StopCatalogBody, so as markCodemapSeen, sp as moveErrorText, sr as PITCH_X, ss as findNode, st as useNodeMoves, su as admitToast, t as DrawerBandTab, ta as wakeError, tc as centerOn, td as farInviteLine, tf as trapTab, ti as KIND_ONE, tl as patchStop, tm as stateWord, tn as AutomationSwitch, to as saveAskPopup, tp as usePeerLinks, tr as savedStopOrder, ts as watchMotion, tt as SkyWires, tu as takePendingPeerJoin, u as autoMode, ua as SHOW_WELCOME_AGAIN, uc as fitRoute, ud as disableConfirmText, uf as SettingChoiceRow, ui as groupFreesText, ul as stepDone, um as require_react_dom, un as useCardWordSet, uo as chordKeyFor, up as selectSession, ur as COME_BACK_KEY, us as loopStepTo, ut as groupByDevice, uu as candidateNote, v as feedState, va as OVERVIEW_EMPTY_DETAIL, vc as lineLayout, vd as joinPeerCode, vf as SettingsCtx, vi as needsPersonText, vl as tackOnSteps, vn as FinishSetupCount, vo as keymapVersion, vp as nextNeedingYou, vr as loadAgentRows, vs as FLYWAY_MIME, vt as sessionDragData, vu as leftLines, w as keepOutWarn, wa as VISION_PARTS, wc as objectFrame, wd as newOpId, wf as Kbd, wi as splitDismissed, wl as Connections, wn as savedChainLabel, wo as sameCombo, wp as copyText, wr as RoutePicker, ws as INTAKE_MIN_H, wt as MARQUEE_MIN, wu as phoneLinkLine, x as isGreen, xa as STOP_TEST, xc as lodFor, xd as jointPhase, xf as flashSaved, xi as scanNote, xl as errText$1, xn as takeAccountsIntent, xo as resetChordOverride, xp as planName, xr as findTarget, xs as INTAKE_KEY, xt as popUndo, xu as memberStatus, y as findPattern, ya as OVERVIEW_EMPTY_LEAD, yc as linePerched, yd as joinedText, yf as useSettings, yi as nextPassText, yl as ungroupStops, yn as FinishSetupRow, yo as overlayOpen, yp as orphanPlans, yr as CoachTour, ys as FULL_DETAIL_LODS, yt as useShelfPick, yu as liveInvite, z as moveSelectedStops, za as openWhatsNew, zc as withLiveFlights, zd as otherComputers$1, zf as refreshInstances, zi as REPLIES_CHOICES, zl as signInSteps, zn as groundedDiagram, zo as ASK_WORKERS_KEYS, zp as useExperiment, zr as setSearchEnabled, zs as PALETTE_H$1, zt as saveSkyTool, zu as unpinReplaces } from "../../app.js";
+import { $ as stopToOpen, $a as restartLanded, $c as headChip, $d as moveWithAsk, $f as useAuthProfiles, $i as saveVoicePrefs, $l as subscribeHost, $n as toggleShelf, $o as needsYouTitles, $p as ApiError, $r as askPlan, $s as QUICK_ADD_SIZE, $t as CodeTreeRow, $u as FAR_ADD_LABEL, A as planScope, Aa as STOP_TEST, Ac as lodFor, Ad as jointPhase, Af as flashSaved, Ai as scanNote, Al as errText$1, An as WorkGroup, Ao as resetChordOverride, Ap as planName, Ar as NODE_H, As as INTAKE_KEY, At as clickSelect, Au as memberStatus, B as SkyLine, Ba as canShare, Bc as sameCamera, Bd as shareErrorText, Bf as Card, Bi as useVoiceWords, Bl as SignInWindow, Bn as NOT_GIT_LINE, Bo as registerSkyHost, Bp as effectiveViewMode, Br as SCHEMA_KEY, Bs as LANDING_MIN, Bt as removableBox, Bu as requestNote, C as isTestPath, Ca as FIRST_RUN_WELCOME, Cc as inSky, Cd as inviteMessage, Cf as savedAt, Ci as kindLabel, Cl as tackOn, Cn as AddRepoFlow, Co as defaultCombosFor, Cp as refreshHub, Cr as readRouteEdits, Cs as flightAsk, Ct as popUndo, Cu as joinSettingsNote, D as nextStepText, Da as OVERVIEW_EMPTY_DETAIL, Dc as lineLayout, Dd as joinPeerCode, Df as SettingsCtx, Di as needsPersonText, Dl as tackOnSteps, Dn as useWaiting, Do as keymapVersion, Dp as nextNeedingYou, Dr as sourcePlanId, Ds as FLYWAY_MIME, Dt as NO_SELECTION, Du as leftLines, E as nextStep, Ea as OVERVIEW_EMPTY_ACTION, Ec as lerpCamera, Ed as isoSeconds, Ef as SettingField, Ei as needsConfirm, El as tackOnPlan, En as openDefaultEditor, Eo as keyOverridesSnapshot, Ep as behaviorSummary, Er as savedWords$1, Es as CAM_EASE_MS, Et as MARQUEE_MIN, Eu as keyConflicts, F as zoneAddTell, Fa as hasSyncedAgentStep, Fc as patchSkyLine, Fd as reconnectKind, Ff as Segment, Fi as uncheckedConfirm, Fl as runTest, Fn as DIRECT_LINE, Fo as setKeyCombos, Fp as withMemoryConfirm, Fr as DRILL_EVENT, Fs as INTAKE_OPEN_W, Ft as mergeTargetAt, Fu as plausibleCode, G as shownCount, Ga as shareableSessions, Gc as spotNear, Gd as resetWord, Gf as refreshAuthProfiles, Gi as lastSettingsScreen, Gl as loginTerminalPath, Gn as useClickOrDouble, Go as inDoorOrder, Gp as deriveSessionState, Gr as withBrowserValues, Gs as NOTE_MAX, Gt as selectionEmpty, Gu as syncDeviceLine, H as atGlance, Ha as isPeerRow, Hc as skyDrawerOpen, Hd as USAGE_HOT, Hf as InfoTip, Hi as wakeStatus, Hl as closeLoginTerminal, Hn as homeOrAbove, Ho as doorIcon, Hp as findPlan, Hr as changedSettings, Hs as LINES_LEFT, Ht as screenToPlane, Hu as rolloutRowText, I as zoneDoc, Ia as needsIdentity, Ic as pickThisSession, Id as rememberSas, If as Field, Ii as usedAgo, Il as checkLabel, In as GO_ON_ANYWAY, Io as setRebindCapturing, Ip as DEFAULT_SETTINGS_SCREEN, Ir as landOnHit, Is as INTAKE_W, It as nodeById, Iu as readmittedLines, J as orderedPlans, Ja as openWhatsNew, Jc as withLiveFlights, Jd as otherComputers$1, Jf as refreshInstances, Ji as REPLIES_CHOICES, Jl as signInSteps, Jn as ChipRow, Jo as ASK_WORKERS_KEYS, Jp as useExperiment, Jr as setSearchEnabled, Js as PALETTE_H$1, Jt as undoAt, Ju as unpinReplaces, K as NEW_ROUTE_STARTS_ON, Ka as theirsLine, Kc as tidySkyLayout, Kd as weekOf, Kf as refreshConfig, Ki as rememberSettingsScreen, Kl as sameAccountText, Kn as StopPalette, Ko as openDoor, Kp as viewPopoutSupported, Kr as searchStatus, Ks as NOTE_MIN, Kt as stopSelection, Ku as syncLabel, L as MessageThread, La as readinessLine$1, Lc as pinnedPositions, Ld as roleText, Lf as Row, Li as whyLine, Ll as isRequiredCheck, Ln as HOME_NOT_GIT_LINE, Lo as subscribeKeymap, Lp as openSettings, Lr as openSettingRow, Ls as LANDING_H, Lt as planeToScreen, Lu as removalLines, M as scopeRequests, Ma as VISION_BREATH, Mc as nearLines, Md as mirrorStatusText, Mf as Picker, Mi as sizeText, Ml as InstallMissing, Mn as useCardWordSet, Mo as restoreKeyOverrides, Mp as useOutbox, Mr as chainGraph, Ms as INTAKE_MAX_W, Mt as gestureFor, Mu as pasteJoinBody, N as sessionsOnWorktree, Na as VISION_PARTS, Nc as objectFrame, Nd as newOpId, Nf as Kbd, Ni as splitDismissed, Nl as Connections, Nn as StopCatalogBody, No as sameCombo, Np as copyText, Nr as JUST_THE_AGENT$1, Ns as INTAKE_MIN_H, Nt as isStopNode, Nu as phoneLinkLine, O as peeksOf, Oa as OVERVIEW_EMPTY_LEAD, Oc as linePerched, Od as joinedText, Of as useSettings, Oi as nextPassText, Ol as ungroupStops, On as AutomationSwitch, Oo as overlayOpen, Op as orphanPlans, Or as triggerHeadFor, Os as FULL_DETAIL_LODS, Ot as SKY_TOOLS, Ou as liveInvite, P as snapStale, Pa as clampStep, Pc as paletteFrame$1, Pd as openProposals, Pf as Switch, Pi as summaryLine, Pl as notifyConnectionsChanged, Pn as TakeoffDialog, Po as setChordKey, Pp as isMemoryCancel, Pr as StateChip, Ps as INTAKE_MIN_W, Pt as loadSkyTool, Pu as pinChoices, Q as optimisticDelete, Qa as installPath, Qc as flightChip, Qd as logLine$1, Qf as reprobeDoctor, Qi as onVoicePrefs, Ql as hostVersion, Qn as savedChainLabel, Qo as Appearance, Qp as create, Qr as allowPath, Qs as PLACE_GAP, Qt as tokenize, Qu as FAR_ADD_HINT, R as SkySelectionBar, Ra as pinFairShare, Rc as renameSkyLine, Rd as sasChanged, Rf as RowExtrasContext, Ri as micDiagnostics, Rl as SETUP_KEY, Rn as MADE_PROJECT_LINE, Ro as openRoutesView, Rp as showSettingsPlace, Rr as openTarget, Rs as LANDING_KEY, Rt as pruneSelection, Ru as removeConfirmText, S as isGreenDeny, Sa as FIRST_RUN_STEPS, Sc as grownOver, Sd as inviteExpiryText, Sf as SettingTextRow, Si as isUnchecked, Sl as stepSkip, Sn as LEGACY_SCREEN_TABS, So as comboProblem, Sp as humanSize, Sr as planToSave, Ss as askRetries, St as popRedo, Su as joinLine, T as liveAllowState, Ta as GRID_LINE, Tc as intakeSize, Td as isCutOffInvite, Tf as SECRET_MASK, Ti as logLine, Tl as tackOnParallel, Tn as IntakeLane, To as hasOverrides, Tp as useHubUi, Tr as savedStopOrder, Ts as BLOCK_W, Tt as undoAction, Tu as joinedToast, U as legibleFit, Ua as mineLine, Uc as skyIsNarrow, Ud as fiveHourOf, Uf as fetchSettingsDoc, Ui as wakeSwitchHint, Ul as identityLine, Un as titleFromPrompt, Uo as doorLine, Up as openBehaviors, Ur as fetchSettingsSchema, Us as NEW_SESSION_MIME, Ut as select, Uu as rotatedToast, V as FIT_MIN_Z, Va as fetchPeerSessions, Vc as screenBoxCovers, Vd as syncedText, Vf as Icon, Vi as onWakeStatus, Vl as agentDisplayName, Vn as PICK_ANOTHER, Vo as addsText, Vp as useUi, Vr as SEARCH_LIMIT, Vs as LANDING_W, Vt as saveSkyTool, Vu as rolloutLine, W as shortNote, Wa as sharePeerSession, Wc as skyLineTitles, Wd as poolsOf, Wf as queryClient, Wi as wakeSwitchLabel, Wl as loginClosePath, Wn as PathField, Wo as doorName, Wp as useBehaviorsFocus, Wr as scopeChip, Ws as NOTE_H, Wt as selectLines, Wu as routeCode, X as StopDialog, Xa as expectUpdateRestart, Xc as OverflowMenu, Xd as credChips, Xf as refreshTraffic, Xi as loadVoicePrefs, Xl as useAccountLoginWatch, Xn as catalogMatch, Xo as DEFAULT_WORKERS_TEMPLATE, Xp as inShell, Xr as buildSheet, Xs as PALETTE_MIN, Xt as registerLandingHost, Xu as ANYWHERE_HINT, Y as shelfPlanFor, Ya as clearUpdateRestart, Yc as zoomAt, Yd as capsHeadline, Yf as refreshProviders, Yi as dictHint, Yl as termStateText, Yn as TextField, Yo as DEFAULT_WORKERS_MODEL, Yp as useExperiments, Yr as browserOrder, Ys as PALETTE_MAX, Yt as armLanding, Yu as updateAllLine, Z as optimistic, Za as UPDATE_MODES, Zc as BehaviorsCard, Zd as gpuLine, Zf as refreshUsage, Zi as localVoice, Zl as extActivationError, Zn as onShelf, Zo as FLOCK_KEYS, Zp as isDevShell, Zr as addZone, Zs as PALETTE_W$1, Zt as joinTokens, Zu as ANYWHERE_LABEL, _ as exemptSet, _a as SkyGuide, _c as fillWidth, _d as contractLineDiff, _f as setExperiment, _i as confirmText, _l as startFlightOn, _m as useQueryClient, _n as openRoutes, _o as serverNow, _p as moveRefusal, _r as isGroundedKey, _s as firstStepOf, _t as useChainMenu, _u as automationLine, a as birdSprite, aa as PHRASE_KINDS, ac as ZOOM_MAX, ad as anywhereLine, af as revealInSettings, ai as removeZone, al as deleteFlight, am as STOP_MIME, an as COME_BACK_KEY, ao as vLabel, ap as useFlightPlans, ar as defaultStepFor, as as SPRITE_H, at as HEAD, au as useAddComputerOpen, b as guardPill, ba as showWelcome, bc as fitSelection, bd as exportDoneText, bf as SettingNumberRow, bi as groupItems, bl as stepFix, bm as require_react, bn as setCapped, bo as chordShadowedBy, bp as windowName, br as needsSession, bs as sessionDiagram, bt as sessionDragData, bu as fmtCountdown, c as KIND_GLYPH, ca as phraseError, cc as boundsOf, cd as farConfirmBody, cf as ModalPortal, ci as waiveZone, cl as getIntakeDefault, cm as newStep, cn as CodingCli, co as setCardWordSet, cp as useGithubStatus, cr as editorTitle, cs as prefersReducedMotion$1, ct as useChainRegistry, cu as takePendingDevicesFocus, d as blastFrom, da as wakeName, dc as clampZoom, dd as farSafetyLine, df as useModalFocus, di as STATE_LABEL, dl as patchStopGroup, dm as errMsg, dn as AgentCard$1, do as saveProseQuestions, dp as useSettingsDoc, dr as groundedIdOf, ds as startSavedRoute, dt as useTourHooks, du as MAKE_REACHABLE_TEXT, ea as voiceAudioCtx, ec as ROUTE_FIT_MIN, ed as FAR_CONFIRM_TITLE, ef as peerHeadline, ei as fetchFileView, el as askBehaviorsForBranch, em as api, en as FinishSetupCount, eo as runFailText, ep as useConfig, er as ROUTE_EDITS_KEY, es as useNeedsYou, et as withSteps, eu as openConnectGitHub, f as blastRows, fa as wordsFrom, fc as clearRightColumn, fd as CONTRACT_TEMPLATE, ff as Tooltip, fi as agoText, fl as renameFlight, fm as relTime, fn as agentRowFor, fo as useAskPopup, fp as useTestPlans, fr as groundedKey, fs as atHaltPoint, ft as groupByDevice, fu as ROTATE_TOKENS_LABEL, g as effectiveTests, ga as setAskFirst, gc as estimateLine, gd as connectedText, gf as btnClass, gi as collectedText, gl as setIntakeDefault, gm as QueryClientProvider, gn as findTarget, go as markCodemapSeen, gp as moveErrorText, gr as isFreeRun, gs as findNode, gt as pillAimer, gu as admitToast, h as currentBreaches, ha as loadSent, hc as easeOut, hd as carrierText, hf as Button, hi as cleanupModeOf, hl as setHalt, hm as QueryClientContext, hn as TOUR_REVEAL, ho as onSessionRenamed, hp as instances, hr as isDefaultEditor, hs as drawnCanvas, ht as TileIcon, hu as admitLine, i as Flock, ia as BUILTIN_VOICE_WORDS, ic as SKY_MODES, id as FAR_TURN_ON_TITLE, if as agentPickerItem, ii as previewZone, il as controlFlight, im as PICKED_STARTS_ON, in as JointCheck, io as updateStateLine, ip as useFlightKinds, ir as defaultChanged, is as HINGE, it as handoffWires, iu as openAddComputer, j as reverseIndex, ja as VIEWS_LINE, jc as menuSpot, jd as listenText, jf as noteTouched, ji as sessionLabel, jl as useAct, jn as useAutosave, jo as resetKeyOverride, jp as useNotifyConfig, jr as PITCH_X, js as INTAKE_MAX_H, jt as deleteFor, ju as memberUpdateChips, k as planProgress, ka as SKY_LINE, kc as loadSkyLayout, kd as jointPath, kf as useSettingsModel, ki as removedText, kl as GuestLinks, kn as HeadAction, ko as resetAllOverrides, kp as planForSession, kr as BIRD_LANE, ks as GROUNDED_HIDDEN_LINE, kt as addSelection, ku as matchText, l as anchoredZonePath, la as quoted, lc as catalogFrame, ld as farConfirmLabel, lf as enterRunsVerb, li as CLEANUP_MODES, ll as moveStop, lm as toneClass, ln as MANAGE_KEY, lo as ONE_LIST_KEY, lp as useInstances, lr as groundedDiagram, ls as motionReduced, lt as useNodeMoves, lu as PEER_JOIN_EVENT, m as classifyPath, ma as startWavRecording, mc as crowded, md as baseName, mf as useMenuTrigger, mi as canRemove, ml as saveStop, mm as useQuery, mn as CoachTour, mo as viewTearProps, mp as useUsage, mr as handoffLinks, ms as collapseGroups, mt as stopTileBoxes, mu as addPairedNote, n as SkyDrawer, na as PRONOUNCE_MAX_CHARS, nc as SKY_GAP, nd as FAR_REACHABLE_LABEL, nf as powerLine, ni as fetchSnapshot, nl as DEFAULT_SESSION, nm as instApi, nn as CheckRow, no as updateButtonLabel, np as useDoctor, nr as buildingRoute, ns as useCancelAsk, nt as ChainPanels, nu as turnGateOn, o as tinted, oa as applyVoiceView, oc as ZOOM_MIN, od as anywherePollMs, of as Popover, oi as searchCode, ol as dropGroup, om as canFixStep, on as useComeBack, oo as WORD_SETS, op as useFlights, or as editedPlanOf, os as SPRITE_W, ot as runWireIntent, ou as DEVICES_FOCUS_EVENT, p as changedUnder, pa as MIC_CONSTRAINTS, pc as closeSkyWindows, pd as PEER_LIVE_EVENTS, pf as Menu, pi as atRiskLine, pl as savePlan, pm as agentName, pn as loadAgentRows, po as useProseQuestions, pp as useTraffic, pr as groundedShown, ps as birdPerch, pt as SkyChain, pu as SYNC_RESUME, q as inspectorDef, qa as withdrawPeerSession, qc as toPlane, qd as useNow, qf as refreshExtensions, qi as DEFAULT_VOICE_CFG, ql as signInLink, qn as kindName, qo as opensInReports, qp as experimentOn, qr as searchStatusText, qs as NOTE_W, qt as toggleLine, qu as thisDeviceLine, r as FolderBrowser, ra as normalizePronounce, rc as SKY_MARGIN, rd as FAR_TURN_ON_BODY, rf as AgentLogo, ri as goPlan, rl as attachGrounded, rm as toast, rn as takeAccountsIntent, ro as updateModeOf, rp as useExtensions, rr as chainRunFor, rs as Bird, rt as SkyWires, ru as Confirm, s as JoinFlock, sa as normPhrase, sc as assignSpots, sd as anywhereWarn, sf as Dialog, si as setExempt, sl as dropStop, sm as isShown, sn as AgentFlagsField, so as WORD_SET_LABELS, sp as useGithubConnected, sr as editorLabel, ss as StopIcon, st as useChainEntry, su as joinPeerInvite, t as DrawerBandTab, ta as PRONOUNCE_MAX, tc as SKY_DRAWER_KEY, td as FAR_REACHABLE_HINT, tf as placementApi, ti as fetchLive, tl as fetchVerifyRepos, tm as apiRaw, tn as FinishSetupRow, to as updateAvailable, tp as useDevices, tr as addedToRouteText, ts as liveBoxParts, tt as withoutSteps, tu as GATE_ON_NOTE, u as autoMode, ua as wakeError, uc as centerOn, ud as farInviteLine, uf as trapTab, ui as KIND_ONE, ul as patchStop, um as stateWord, un as StepAgent, uo as saveAskPopup, up as usePeerLinks, ur as groundedFlights, us as watchMotion, ut as useSkyWiring, uu as takePendingPeerJoin, v as feedState, va as SkyGuideButton, vc as fitCamera, vd as defaultMirrorBranch, vf as ChoiceControl, vi as failSentence$1, vl as startGrounded, vm as require_jsx_runtime, vn as IDEAS_KEY, vo as CHORDS, vp as popOutView, vr as isRemoveKey, vs as loopSlotAfter, vt as SaveRouteAsk, vu as candidateBlocker, w as keepOutWarn, wa as FIRST_RUN_WELCOME_LINE, wc as intakeFrame, wd as inviteOpensText, wf as storedOn, wi as ledgerRowFacts, wl as tackOnNew, wn as RepoEditor, wo as getKeyOverride, wp as useHub, wr as runChip, ws as BLOCK_H, wt as pushUndo, wu as joinableCandidates, x as isGreen, xa as FIRST_RUN_QUESTIONS, xc as groundedLanding, xd as exportErrorText, xf as SettingSwitchRow, xi as humanBytes, xl as stepRetry, xn as Modal, xo as comboLabel, xp as useWsTerm, xr as perchWhy, xs as askOffers, xt as useShelfPick, xu as formatCode, y as findPattern, ya as SHOW_WELCOME_AGAIN, yc as fitRoute, yd as disableConfirmText, yf as SettingChoiceRow, yi as groupFreesText, yl as stepDone, ym as require_react_dom, yn as IDEAS_PATH, yo as chordKeyFor, yp as selectSession, yr as lastRunWords, ys as loopStepTo, yt as StopShelf, yu as candidateNote, z as moveSelectedStops, za as MODE_CHOICES, zc as rightColumn, zd as shareClosed, zf as Chip, zi as talkHotkey, zl as useSetup, zn as MAKE_PROJECT, zo as reducedMotion$1, zp as displayName, zr as searchIndex, zs as LANDING_MAX, zt as rectFrom, zu as removedToast } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -4936,6 +4936,7 @@ var GRID = 24;
 var PAN_STEP = 80;
 var SHELF_FOLD_KEY = "mf_sky_stops_folded";
 var TIDY_MS = 350;
+var OPENING_MS = 3e3;
 var MINIMAP_KEY = "mf_sky_minimap";
 var FINISHED_KEY = "mf_sky_finished";
 var TOOL_CHIPS = {
@@ -4948,7 +4949,7 @@ var TOOL_CHIPS = {
 		title: "Pan (H): a drag anywhere pans, a click focuses a route or selects a stop — Shift+drag selects"
 	}
 };
-var OBJECT_CONTROLS = "button, a, input, textarea, select, summary, label, [contenteditable=true], [role=menu], [role=menuitem], [data-no-drag], .skl-card, .skl-panels, .sky-selbar, .sky-own-scroll, .sky-new, .sky-palette-slot, .sky-block-ask, .sky-ground-menu";
+var OBJECT_CONTROLS = "button, a, input, textarea, select, summary, label, [contenteditable=true], [role=menu], [role=menuitem], [data-no-drag], .skl-card, .skl-panels, .sky-selbar, .sky-own-scroll, .sky-palette-slot, .sky-block-ask, .sky-ground-menu";
 function skyTargetOf(el, ground) {
 	if (!el || ground(el)) return "ground";
 	if (el.closest(OBJECT_CONTROLS)) return "control";
@@ -5019,6 +5020,7 @@ function chainSize(d, head) {
 		h: NODE_H + CHAIN_LABEL_H + BIRD_LANE
 	};
 }
+var LAND_INSET = 56;
 var NO_KINDS = [];
 var NO_ROWS = [];
 var NO_PLANS = [];
@@ -5101,7 +5103,8 @@ function SkyView() {
 		h: 0
 	});
 	const vpRef = (0, import_react.useRef)(null);
-	const [newAt, setNewAt] = (0, import_react.useState)(null);
+	const coverRef = (0, import_react.useRef)(0);
+	const [fitShortZ, setFitShortZ] = (0, import_react.useState)(null);
 	const [drawerPref, setDrawerPref] = (0, import_react.useState)(() => readPref(SKY_DRAWER_KEY));
 	const [shelfFolded, setShelfFolded] = (0, import_react.useState)(() => readPref(SHELF_FOLD_KEY) !== "0");
 	const shelfAsk = useUi((s) => s.skyShelf);
@@ -5369,9 +5372,10 @@ function SkyView() {
 			left: SKY_MARGIN,
 			top: SKY_MARGIN
 		};
-		area.width = fillWidth(existing, newcomers, area, vp.w, vp.h, {
+		area.width = fillWidth(existing, newcomers, area, vp.w - coverRef.current, vp.h, {
 			flat: [INTAKE_KEY, PALETTE_KEY],
-			right: rightItems
+			right: rightItems,
+			floor: FIT_MIN_Z
 		});
 		const fresh = assignSpots(existing, newcomers, area);
 		const place = { ...fresh };
@@ -5588,20 +5592,29 @@ function SkyView() {
 	]);
 	const tidyFit = (0, import_react.useRef)(false);
 	const tidyFitTimer = (0, import_react.useRef)(void 0);
+	const opening = (0, import_react.useRef)(0);
+	const fitBounds = (0, import_react.useRef)(null);
 	const armFit = (0, import_react.useCallback)(() => {
 		tidyFit.current = true;
 		clearTimeout(tidyFitTimer.current);
 		tidyFitTimer.current = setTimeout(() => tidyFit.current = false, 2e3);
 	}, []);
-	const fitAll = (0, import_react.useCallback)((instant = false) => {
+	const fitAll = (0, import_react.useCallback)((instant = false, flow = true) => {
 		const b = boundsOf(everyRect());
-		if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
+		const w = vp.w - coverRef.current;
+		if (flow && !tidyFit.current && mode !== "one" && Object.keys(autoPos).length) {
 			setAutoPos({});
 			armFit();
 			return;
 		}
 		tidyFit.current = false;
-		goTo(legibleFit(b, vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+		if (!flow) opening.current = performance.now() + OPENING_MS;
+		fitBounds.current = b;
+		const maxZ = mode === "one" ? 1.5 : 1;
+		const c = legibleFit(b, w, vp.h, maxZ);
+		setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);
+		goTo(c, instant);
+		if (mode !== "one") autoFit.current = true;
 	}, [
 		everyRect,
 		mode,
@@ -5611,8 +5624,9 @@ function SkyView() {
 		autoPos,
 		armFit
 	]);
-	const firstPicture = (0, import_react.useCallback)(() => {
-		goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), true);
+	const fitEverything = (0, import_react.useCallback)(() => {
+		setFitShortZ(null);
+		goTo(fitCamera(boundsOf(everyRect()), vp.w - coverRef.current, vp.h, mode === "one" ? 1.5 : 1));
 	}, [
 		everyRect,
 		mode,
@@ -5620,6 +5634,8 @@ function SkyView() {
 		vp.h,
 		goTo
 	]);
+	(0, import_react.useEffect)(() => setFitShortZ(null), [mode]);
+	const firstPicture = (0, import_react.useCallback)(() => fitAll(true, false), [fitAll]);
 	const oneLine = mode === "one" ? titles[0] || "" : "";
 	const fitFocused = (0, import_react.useCallback)((instant = false) => {
 		if (oneLine) {
@@ -5830,7 +5846,11 @@ function SkyView() {
 		const plan = shelfAsk.plan && shelfAsk.plan !== "new" ? plans.find((p) => p.id === shelfAsk.plan) : null;
 		if (plan) setTakeoff(plan);
 	}, [shelfAsk, plansLoaded]);
-	const newHere = () => setNewAt(middle());
+	const openNew = (at) => {
+		if (at) armLanding(at);
+		useUi.getState().openDialogFor("new-session");
+	};
+	const newHere = () => openNew();
 	const onLayout = (0, import_react.useCallback)((id, patch) => {
 		setLayout((l) => patch.pinned === false ? closeSkyWindows(tidySkyLayout(l, id), [id]) : patchSkyLine(l, id, patch));
 	}, []);
@@ -6521,6 +6541,101 @@ function SkyView() {
 		}
 		return out;
 	};
+	const landSpotRef = (0, import_react.useRef)((want) => want);
+	landSpotRef.current = (want, room, self) => {
+		const c = camRef.current;
+		const pad = 16 / c.z;
+		const top = LAND_INSET / c.z;
+		const view = {
+			x: -c.x / c.z + pad,
+			y: -c.y / c.z + top,
+			w: vp.w / c.z - 2 * pad,
+			h: vp.h / c.z - 2 * top
+		};
+		const taken = [
+			...lines.map((l) => l.id).filter((id) => id !== self),
+			INTAKE_KEY,
+			PALETTE_KEY
+		].map(rectOf).concat(objects.map((o) => rectOf(o.key))).filter((r) => !!r);
+		const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);
+		const size = room ?? (drawn.length ? drawn.reduce((a, b) => b.w * b.h < a.w * a.h ? b : a) : chainSize({
+			nodes: [],
+			edges: [],
+			flightId: "",
+			mode: "none",
+			insertFrom: 0
+		}, true));
+		return spotNear(want, taken, size, view);
+	};
+	const landedCheck = (0, import_react.useRef)(/* @__PURE__ */ new Map());
+	(0, import_react.useEffect)(() => {
+		for (const [title, want] of [...landedCheck.current]) {
+			const size = measured[title];
+			const at = layout[title];
+			if (!size || !at?.pinned || at.x === void 0 || at.y === void 0) continue;
+			landedCheck.current.delete(title);
+			const box = {
+				x: at.x,
+				y: at.y,
+				w: size.w,
+				h: size.h
+			};
+			const others = [
+				...lines.map((l) => l.id).filter((id) => id !== title),
+				INTAKE_KEY,
+				PALETTE_KEY
+			].map(rectOf).concat(objects.map((o) => rectOf(o.key))).filter((r) => !!r);
+			if (!crowded([box, ...others], PLACE_GAP - 1, /* @__PURE__ */ new Set([0]))) continue;
+			const p = landSpotRef.current(want, size, title);
+			setLayout((l) => patchSkyLine(l, title, {
+				x: p.x,
+				y: p.y,
+				pinned: true
+			}));
+		}
+	}, [
+		measured,
+		layout,
+		lines,
+		objects,
+		rectOf
+	]);
+	const landedAt = (0, import_react.useRef)(/* @__PURE__ */ new WeakMap());
+	(0, import_react.useEffect)(() => {
+		const spot = (at) => {
+			let p = landedAt.current.get(at);
+			if (!p) {
+				p = landSpotRef.current(at);
+				landedAt.current.set(at, p);
+			}
+			return p;
+		};
+		return registerLandingHost({
+			here: () => null,
+			pending: (at, guess) => {
+				const p = spot(at);
+				setLayout((l) => patchSkyLine(l, guess, {
+					x: p.x,
+					y: p.y,
+					pinned: true
+				}));
+			},
+			failed: (at, guess) => {
+				landedAt.current.delete(at);
+				setLayout((l) => tidySkyLayout(l, guess));
+			},
+			created: (at, title, guess) => {
+				const p = spot(at);
+				landedCheck.current.set(title, at);
+				setLayout((l) => patchSkyLine(l, title, {
+					x: p.x,
+					y: p.y,
+					pinned: true
+				}));
+				if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
+			}
+		});
+	}, []);
 	(0, import_react.useEffect)(() => registerSkyHost({
 		newHere: () => hostRef.current.newHere(),
 		ready: () => hostRef.current.ready(),
@@ -6869,23 +6984,14 @@ function SkyView() {
 	const newAtScreen = (clientX, clientY) => {
 		const r = vpRef.current.getBoundingClientRect();
 		const at = toPlane(camRef.current, clientX - r.left, clientY - r.top);
-		setNewAt({
+		openNew({
 			x: Math.round(at.x),
 			y: Math.round(at.y)
 		});
 	};
 	const newForGrounded = (key) => {
 		const f = grounded.find((x) => groundedKey(x.id) === key);
-		if (!f) return;
-		const p = posOf(key);
-		setNewAt({
-			x: p.x,
-			y: Math.max(SKY_MARGIN, p.y - 40),
-			attach: {
-				id: f.id,
-				name: groundedName(f)
-			}
-		});
+		if (f) setAttachPick(f);
 	};
 	const floatPaletteAt = (at) => {
 		setFilterFocus(true);
@@ -7040,6 +7146,7 @@ function SkyView() {
 			if (r.width && r.left < v.right && r.right > v.left && r.top < v.bottom && r.bottom > v.top) cover = Math.round(v.right - Math.max(r.left, v.left));
 		}
 		setDrawerCover(cover);
+		coverRef.current = cover;
 	}, [
 		drawerOpen,
 		vp.w,
@@ -7057,6 +7164,11 @@ function SkyView() {
 	};
 	const mmCovers = minimapOpen && !mmPeek && screenBoxCovers(mmAt, mapRects.filter((r) => r.kind === "line" || r.kind === "grounded"), cam);
 	const mmShown = minimapOpen && !mmCovers;
+	const shortSays = fitShortZ !== null && Math.abs(cam.z - fitShortZ) < 1e-6 ? shortNote(lines.length, shownCount(lines.map((l) => ({
+		...posOf(l.id),
+		w: l.w,
+		h: l.h
+	})), cam, vp.w - drawerCover, vp.h)) : "";
 	(0, import_react.useLayoutEffect)(() => {
 		if (!mmShown) return;
 		const el = mmHost.current?.querySelector(".sky-minimap");
@@ -7099,9 +7211,8 @@ function SkyView() {
 			setDropped({});
 			return;
 		}
-		if (e.key === "Escape" && (newAt && !newAt.flying || attachPick) && !useUi.getState().openDialog) {
+		if (e.key === "Escape" && attachPick && !useUi.getState().openDialog) {
 			e.preventDefault();
-			if (!newAt?.flying) setNewAt(null);
 			setAttachPick(null);
 			return;
 		}
@@ -7257,6 +7368,86 @@ function SkyView() {
 		if (d.kind === "selection") setSelAsk("remove");
 		else if (d.kind === "box" || d.kind === "line") deleters.current.get(d.line)?.(d.kind === "box" ? d.node : "");
 	};
+	const busyNow = () => !!drag || panning || !!pan.current || !!marquee.current || overlayOpen() || !!vpRef.current?.querySelector(".skl-panels, details[open], [role=menu]");
+	const busyRef = (0, import_react.useRef)(busyNow);
+	busyRef.current = busyNow;
+	const crowdFlowed = (0, import_react.useRef)("");
+	const [flowDue, setFlowDue] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!opening.current || mode === "one" || !autoFit.current) return;
+		if (flowDue || tidyFit.current) return;
+		if (performance.now() > opening.current) {
+			opening.current = 0;
+			return;
+		}
+		const was = fitBounds.current;
+		const b = boundsOf(everyRect());
+		if (!was || !b || Math.abs(b.w - was.w) < 8 && Math.abs(b.h - was.h) < 8) return;
+		fitBounds.current = b;
+		setFlowDue(true);
+	}, [
+		lines,
+		posOf,
+		everyRect,
+		mode,
+		flowDue
+	]);
+	(0, import_react.useEffect)(() => {
+		if (mode === "one" || !fitted.current) return;
+		const rects = lines.map((l) => ({
+			...posOf(l.id),
+			w: l.w,
+			h: l.h
+		}));
+		const movable = new Set(lines.flatMap((l, i) => layout[l.id]?.pinned ? [] : [i]));
+		if (!crowded(rects, SKY_GAP / 2, movable)) return;
+		const key = lines.map((l) => l.id + ":" + l.w + "x" + l.h + (layout[l.id]?.pinned ? "p" : "")).join(" ");
+		if (crowdFlowed.current === key) return;
+		crowdFlowed.current = key;
+		setFlowDue(true);
+	}, [
+		lines,
+		posOf,
+		layout,
+		mode
+	]);
+	const comeGo = (0, import_react.useMemo)(() => [...rows.filter(inSky).map((r) => r.title)].sort().join("\n") + "\0" + [...groundedIds].sort().join("\n"), [rows, groundedIds]);
+	const comeGoWas = (0, import_react.useRef)("");
+	(0, import_react.useEffect)(() => {
+		if (instQ.data === void 0) return;
+		const was = comeGoWas.current;
+		comeGoWas.current = comeGo;
+		if (was && was !== comeGo && fitted.current) setFlowDue(true);
+	}, [comeGo, instQ.data]);
+	(0, import_react.useEffect)(() => {
+		if (!flowDue) return;
+		if (mode === "one") {
+			setFlowDue(false);
+			return;
+		}
+		const run = () => {
+			if (busyRef.current()) return false;
+			setFlowDue(false);
+			setAutoPos({});
+			if (autoFit.current) armFit();
+			if (!motionOff) {
+				setTidying(true);
+				clearTimeout(tidyTimer.current);
+				tidyTimer.current = setTimeout(() => alive.current && setTidying(false), TIDY_MS);
+			}
+			return true;
+		};
+		if (run()) return;
+		const t = setInterval(() => {
+			if (run()) clearInterval(t);
+		}, 500);
+		return () => clearInterval(t);
+	}, [
+		flowDue,
+		mode,
+		armFit,
+		motionOff
+	]);
 	const undoKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "z" || e.key === "Z");
 	const redoKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && (e.key === "z" || e.key === "Z");
 	const undoNow = (e, redo = false) => {
@@ -7269,7 +7460,7 @@ function SkyView() {
 		if (redo) {
 			const again = popRedo();
 			if (!again?.redo) {
-				toast("Nothing to redo");
+				toast("Nothing to redo", { icon: "st-idle" });
 				return;
 			}
 			toast("Redid: " + again.label);
@@ -7278,7 +7469,10 @@ function SkyView() {
 		}
 		const entry = popUndo();
 		if (!entry) {
-			toast("Nothing to undo", { title: "Ctrl+Shift+T reopens the last closed session" });
+			toast("Nothing to undo", {
+				title: "Ctrl+Shift+T reopens the last closed session",
+				icon: "st-idle"
+			});
 			return;
 		}
 		toast("Undid: " + entry.label);
@@ -7536,46 +7730,6 @@ function SkyView() {
 			plan: takeoff,
 			onClose: () => setTakeoff(null)
 		})]
-	});
-	const newBlock = newAt && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewSessionBlock, {
-		x: newAt.x,
-		y: newAt.y,
-		plans,
-		attach: newAt.attach,
-		hidden: !!newAt.flying,
-		zoom: narrow ? void 0 : cam.z,
-		onMove: narrow ? void 0 : (at) => setNewAt({
-			...newAt,
-			...at
-		}),
-		onCancel: () => setNewAt(null),
-		onPending: (guess) => {
-			setLayout((l) => patchSkyLine(l, guess, {
-				x: newAt.x,
-				y: newAt.y,
-				pinned: true
-			}));
-			setNewAt({
-				...newAt,
-				flying: guess
-			});
-		},
-		onFailed: (guess) => {
-			if (guess) setLayout((l) => tidySkyLayout(l, guess));
-			setNewAt((cur) => cur ? {
-				...cur,
-				flying: void 0
-			} : cur);
-		},
-		onCreated: (title, guess) => {
-			setLayout((l) => patchSkyLine(l, title, {
-				x: newAt.x,
-				y: newAt.y,
-				pinned: true
-			}));
-			if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
-			setNewAt(null);
-		}
 	});
 	const phoneList = (0, import_react.useRef)(null);
 	const [phoneFit, setPhoneFit] = (0, import_react.useState)({});
@@ -7841,7 +7995,6 @@ function SkyView() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkyGuide, {}),
 			pick,
 			drawer,
-			newBlock,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "sky-list",
 				ref: phoneList,
@@ -7939,7 +8092,6 @@ function SkyView() {
 											band: wiring.band,
 											wires: xwires
 										}),
-										newBlock,
 										guides.map((g, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 											className: "sky-guide",
 											"data-axis": g.axis,
@@ -8012,6 +8164,17 @@ function SkyView() {
 							className: "sky-band",
 							children: [
 								!drawerOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DrawerBandTab, { onOpen: toggleDrawer }),
+								shortSays && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "sky-fit-short",
+									role: "status",
+									children: [shortSays, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "linklike",
+										title: "Fit every route in the window, smaller than reads well (− and + still zoom)",
+										onClick: fitEverything,
+										children: "Show all"
+									})]
+								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OffscreenHints, {
 									rects: mapRects,
 									cam,
@@ -17026,6 +17189,54 @@ function ModelRow({ model, models, onSave }) {
 	});
 }
 //#endregion
+//#region src/components/settings/kit/ScopeChip.tsx
+var CHANGED_CHIP = "changed";
+var ENV_CHIP = "Locked";
+var PROJECT_CHIP = "Project: ";
+function rowChips(schema, def, opts = {}) {
+	const out = [];
+	const scope = scopeChip(schema, def, !!opts.list);
+	if (scope) out.push(scope);
+	if (opts.project) out.push(PROJECT_CHIP + opts.project);
+	else if (!opts.list && def.changed === true && !def.set_by_env) out.push(CHANGED_CHIP);
+	if (def.set_by_env) out.push(ENV_CHIP);
+	return out;
+}
+function copiedWords(key) {
+	return "Copied " + key;
+}
+async function copyKey(key) {
+	const ok = await copyText(key);
+	toast(ok ? copiedWords(key) : "Couldn't copy the key");
+}
+function KeyMenu({ id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "set-row-more",
+		"data-key-menu": id,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
+			label: "More for this setting",
+			items: [{
+				key: "copy-key",
+				label: "Copy key",
+				onSelect: () => void copyKey(id)
+			}]
+		})
+	});
+}
+function rowExtras(schema) {
+	const byId = new Map(schema.settings.map((d) => [d.id, d]));
+	return (key, own) => {
+		const def = byId.get(key);
+		if (!def) return null;
+		const mine = (own || []).filter((c) => typeof c === "string");
+		const project = mine.find((c) => c.startsWith(PROJECT_CHIP));
+		return {
+			chips: rowChips(schema, def, { project: project ? project.slice(9) : void 0 }).filter((c) => !mine.includes(c)),
+			menu: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: key })
+		};
+	};
+}
+//#endregion
 //#region src/components/settings/screens/GuardHooks.tsx
 var EVENT_LABELS = {
 	"session.create": "Before a session is created",
@@ -17105,7 +17316,7 @@ function GuardHooks() {
 			});
 			if (l) take(l);
 			setTests({});
-			toast("Guard hooks saved");
+			toast("Checks saved");
 		} catch (e) {
 			toast(errMsg(e), { error: true });
 		} finally {
@@ -17155,12 +17366,12 @@ function GuardHooks() {
 }
 function GuardHooksView(p) {
 	const events = p.listing?.events?.length ? p.listing.events : Object.keys(EVENT_LABELS);
-	const status = p.refused ? p.refused : p.failed ? "Couldn't read your guard hooks." : p.listing === null ? "Reading your guard hooks…" : p.rows.length === 0 ? "No guard hooks: nothing runs before a create, launch or prompt." : "";
+	const status = p.refused ? p.refused : p.failed ? "Couldn't read your checks." : p.listing === null ? "Reading your checks…" : p.rows.length === 0 ? "No checks: nothing runs before a start or a prompt." : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 			id: "orch-guard-hooks",
 			className: p.refused ? "guard-refused" : p.listing && p.rows.length === 0 ? "guard-empty" : void 0,
-			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Guard hooks", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
+			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Checks before a start or a prompt", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
 				"Your own scripts, run before a session is created, an agent is launched or a prompt is sent — for every session, the ticket pipeline's included. A script reads one JSON document on stdin and answers with its exit code: 0 allows, 2 denies (the last line on stderr is the reason the asker sees). It may instead print",
 				" ",
 				"{\"decision\": \"deny\", \"reason\": \"…\"}",
@@ -17168,7 +17379,7 @@ function GuardHooksView(p) {
 				"{\"prompt\": \"…\"}",
 				" to send it rewritten. A script that crashes or takes longer than its timeout lets the action through with a warning, unless it is set to fail closed. Kept in MindFlock's own config on this computer; never read from a repository, and agents can't change them."
 			] })] }),
-			help: status || "Your own scripts, run before a create, a launch or a prompt"
+			help: status || "Your own scripts that can stop a session starting or a prompt going out"
 		}),
 		p.listing && p.rows.map((h, i) => {
 			const t = p.tests[i];
@@ -17357,12 +17568,12 @@ function SharedMcpServers() {
 }
 function SharedMcpServersView({ info, failed, shared, onToggle }) {
 	const upstream = (name) => info?.bridge?.upstreams?.find((u) => u.name === name);
-	const status = failed ? "Couldn't read your MCP servers." : info === null ? "Reading your MCP servers…" : !info.available ? "Off on this machine: the server was started with MINDFLOCK_MCP_SHARE=0 (or this OS has no bridge)." : info.servers.length === 0 ? "No MCP servers in your Claude config." : "";
+	const status = failed ? "Couldn't read your MCP servers." : info === null ? "Reading your MCP servers…" : !info.available ? "Off on this computer: MindFlock was started with MINDFLOCK_MCP_SHARE=0, or this system can't share them." : info.servers.length === 0 ? "No MCP servers in your Claude config." : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		id: "orch-shared-mcp",
 		className: info && !info.available ? "mcp-share-unavailable" : info && info.servers.length === 0 ? "mcp-share-empty" : void 0,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Shared MCP servers", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Every agent window starts its own copy of each MCP server in your Claude config — often hundreds of MB per window. A server switched on here runs once on this machine and every session connects to that copy. Applies on each session's next launch; needs Allow workers to be on." })] }),
-		help: status || "Your own MCP servers, run once for every session on this computer"
+		help: status || "Run each of your MCP servers once for every session, to save memory"
 	}), info && info.servers.map((row) => {
 		const on = shared.includes(row.name);
 		const up = upstream(row.name);
@@ -17399,9 +17610,14 @@ function AgentOrchestration(_) {
 		sub: "Sessions a session starts for parts of its task",
 		id: "orch-workers-card",
 		more: {
-			summary: "Where each prompt goes, the workers request and model",
-			count: 3,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkersRows, {})
+			summary: "Where each prompt goes, the workers request and model, how deep workers nest",
+			count: 4,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkersRows, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CapRow, {
+				cap: "max_spawn_depth",
+				field: "agent_max_spawn_depth",
+				label: "How deep workers can nest",
+				hint: "1: only your sessions start workers; 2: their workers may too"
+			})] })
 		},
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentMcpRows, {}),
@@ -17417,24 +17633,21 @@ function AgentOrchestration(_) {
 				label: "In total",
 				hint: "Workers alive at once, across every lead"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CapRow, {
-				cap: "max_spawn_depth",
-				field: "agent_max_spawn_depth",
-				label: "How deep workers can nest",
-				hint: "1: only your sessions start workers; 2: their workers may too"
-			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoCloseRows, {})
 		]
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
 		title: "Shared tools",
-		sub: "What agents may do to other sessions, and the tool servers they share",
+		sub: "What agents may do to other sessions, and the tool servers they share. You rarely need to change these.",
 		id: "orch-shared-tools",
 		more: {
-			summary: "Guard hooks: your own scripts before a create, a launch or a prompt",
-			count: 1,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuardHooks, {})
-		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentMcpScopeRow, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SharedMcpServers, {})]
+			summary: "Which sessions an agent may manage, shared tool servers, your own checks",
+			count: 3,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentMcpScopeRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SharedMcpServers, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuardHooks, {})
+			] })
+		}
 	})] });
 }
 function WorkersRows() {
@@ -17553,10 +17766,14 @@ function CapRow({ cap, field, label, hint }) {
 		group: "general",
 		field,
 		default: now ? now.default : void 0,
-		chips: env ? ["Set by environment"] : void 0,
-		label: env ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: `Now ${now.value}: the server was started with ${now.env}=${now.value}, which overrides this box.` })] }) : label,
-		help: hint
+		locked: env ? now.value : void 0,
+		chips: env ? [ENV_CHIP] : void 0,
+		label,
+		help: env ? envReason(now.env, now.value) : hint
 	});
+}
+function envReason(env, value) {
+	return `${value} for now: MindFlock was started with ${env}=${value}. Start it without that to change this here.`;
 }
 var AGENT_MCP_SCOPE_OPTIONS = [
 	{
@@ -17581,22 +17798,23 @@ function AgentMcpRows() {
 	const s = useSettings();
 	const { data: config } = useConfig();
 	const on = storedOn(s.get("general", "agent_mcp"), true);
-	const envOff = on && config?.caps?.agent_mcp?.enabled === false;
+	const envOff = config?.caps?.agent_mcp?.enabled === false;
 	const providers = config?.caps?.agent_mcp?.providers;
 	const clis = providers && providers.length ? providers.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" and ") : "Claude and Codex";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		setting: "general.agent_mcp",
 		id: "orch-allow-workers",
 		className: "agent-mcp-row",
-		chips: envOff ? ["Set by environment"] : void 0,
+		chips: envOff ? [ENV_CHIP] : void 0,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Allow workers", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
 			"Launches each ",
 			clis,
 			" session with MindFlock's MCP server attached (agent-to-agent messaging and orchestration), so its agent can see the other sessions, message them, and start and steer worker sessions of its own. Applies on each session's next launch — running agents keep what they started with."
 		] })] }),
-		help: envOff ? "Off for now: the server was started with MINDFLOCK_AGENT_MCP=0" : "A lead can start, message and steer helpers for parts of its task",
+		help: envOff ? "Off for now: MindFlock was started with MINDFLOCK_AGENT_MCP=0. Start it without that to turn this on." : "A lead can start, message and steer helpers for parts of its task",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
-			checked: on,
+			checked: on && !envOff,
+			disabled: envOff,
 			onChange: (v) => void s.saveField("general", "agent_mcp", v)
 		})
 	});
@@ -17607,13 +17825,13 @@ function AgentMcpScopeRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		setting: "general.agent_mcp_scope",
 		id: "orch-agent-mcp-scope",
-		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Agent MCP scope", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them. Applies on each session's next launch. A guard-rail, not a security boundary." })] }),
-		help: "Which sessions an agent may manage",
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Sessions an agent may manage", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them. Applies on each session's next launch. A guard-rail, not a security boundary." })] }),
+		help: "Its own workers, any session, or none: look only",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			"data-group": "general",
 			"data-field": "agent_mcp_scope",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
-				label: "Agent MCP scope",
+				label: "Sessions an agent may manage",
 				value: (typeof raw === "string" ? raw : "") || SCOPE_DEFAULT_ID,
 				items: AGENT_MCP_SCOPE_OPTIONS.map((o) => ({
 					id: o.value || SCOPE_DEFAULT_ID,
@@ -18065,7 +18283,7 @@ function FailureNotesRow() {
 		group: "repository",
 		field: "fasttrack_failure_notes",
 		dflt: true,
-		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Tell the agent when shipping halts", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base, shipping halts and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is a conflict with someone else's change, to stop and tell you. You still get the usual \"shipping halted\" notice." })] }),
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Tell the agent when shipping fails", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base, shipping stops and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is a conflict with someone else's change, to stop and tell you. You still get the usual \"Shipping failed\" notice." })] }),
 		help: "It gets a one-line note on what failed, and tries again"
 	});
 }
@@ -20535,7 +20753,7 @@ function DevicesPlacement() {
 		try {
 			setCfg(await placementApi.saveSettings(patch));
 		} catch (e) {
-			toast("Not saved: " + (e.message || "error"));
+			toast("Not saved: " + (e.message || "error"), { error: true });
 		}
 	};
 	const saveRule = (key, rule) => void save({ repos: { [key]: rule } });
@@ -21401,7 +21619,7 @@ function Devices(p) {
 			fetchSettingsDoc().catch(() => {});
 			refreshConfig();
 			loadAll();
-		} else if (j.state === "denied" || j.state === "expired") toast(joinLine(j));
+		} else if (j.state === "denied" || j.state === "expired") toast(joinLine(j), { error: true });
 	}, [st?.join, loadAll]);
 	const readiness = useFleetReadiness(!!p.active && !!st?.in_fleet, (st?.members || []).map((m) => m.key));
 	const run = async (key, fn, ok) => {
@@ -24719,54 +24937,6 @@ function LooksGoodCard({ project }) {
 			})
 		] })
 	});
-}
-//#endregion
-//#region src/components/settings/kit/ScopeChip.tsx
-var CHANGED_CHIP = "changed";
-var ENV_CHIP = "Set by environment";
-var PROJECT_CHIP = "Project: ";
-function rowChips(schema, def, opts = {}) {
-	const out = [];
-	const scope = scopeChip(schema, def, !!opts.list);
-	if (scope) out.push(scope);
-	if (opts.project) out.push(PROJECT_CHIP + opts.project);
-	else if (!opts.list && def.changed === true && !def.set_by_env) out.push(CHANGED_CHIP);
-	if (def.set_by_env) out.push(ENV_CHIP);
-	return out;
-}
-function copiedWords(key) {
-	return "Copied " + key;
-}
-async function copyKey(key) {
-	const ok = await copyText(key);
-	toast(ok ? copiedWords(key) : "Couldn't copy the key");
-}
-function KeyMenu({ id }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "set-row-more",
-		"data-key-menu": id,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
-			label: "More for this setting",
-			items: [{
-				key: "copy-key",
-				label: "Copy key",
-				onSelect: () => void copyKey(id)
-			}]
-		})
-	});
-}
-function rowExtras(schema) {
-	const byId = new Map(schema.settings.map((d) => [d.id, d]));
-	return (key, own) => {
-		const def = byId.get(key);
-		if (!def) return null;
-		const mine = (own || []).filter((c) => typeof c === "string");
-		const project = mine.find((c) => c.startsWith(PROJECT_CHIP));
-		return {
-			chips: rowChips(schema, def, { project: project ? project.slice(9) : void 0 }).filter((c) => !mine.includes(c)),
-			menu: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: key })
-		};
-	};
 }
 //#endregion
 //#region src/components/settings/SectionRows.tsx
@@ -28442,7 +28612,7 @@ var SECTIONS = [
 	{
 		id: "new-work",
 		group: "work",
-		label: "New work",
+		label: "Incoming",
 		icon: "incoming",
 		lede: "Tickets, ideas, sending tasks and the schedule.",
 		parts: [{
@@ -28562,7 +28732,7 @@ var SECTIONS = [
 		parts: [
 			{
 				screen: "connections",
-				title: "What MindFlock talks to",
+				title: "Connections",
 				bare: true
 			},
 			{
@@ -44789,6 +44959,7 @@ var NONE_FOUND_LINE = "No projects found on this computer yet.";
 var CHOOSE_FOLDER = "Choose another folder…";
 var CLONE_URL = "Clone from a URL…";
 var START_EMPTY = "Start an empty project";
+var PLAIN_LEAD = "The agent works in the folder you pick.";
 var RECENT_KEY = ["repos-recent"];
 var PICK_KEY = "mf_first_run_project";
 var picked;
@@ -44838,6 +45009,17 @@ function tildePath(path, home) {
 	if (path === h) return "~";
 	if (path.startsWith(h + "/") || path.startsWith(h + "\\")) return "~" + path.slice(h.length);
 	return path;
+}
+function folderAsk(p, git) {
+	if (!p || p.kind !== "repo") return false;
+	if (p.direct) return false;
+	if (git && (p.isGit || p.makeRepo)) return false;
+	return true;
+}
+function keepsFolder(p, git) {
+	if (!p) return git;
+	if (!git) return false;
+	return p.kind === "empty" || p.isGit || !!p.makeRepo;
 }
 function leaf(path) {
 	return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
@@ -44890,7 +45072,7 @@ function listRows(found, added) {
 	return out;
 }
 var LIST_COUNT = 4;
-function StepProject({ setReady }) {
+function StepProject({ setReady, setLead }) {
 	const { data, isError, refetch } = useRecentRepos();
 	const [pick, setPickState] = (0, import_react.useState)(() => firstRunProject.get());
 	const [added, setAdded] = (0, import_react.useState)(() => {
@@ -44918,14 +45100,20 @@ function StepProject({ setReady }) {
 		if (rows[0]) setPick(pickOf(rows[0]));
 		else setPanel("empty");
 	}, [data]);
+	const git = data ? data.git : true;
 	const [emptyOk, setEmptyOk] = (0, import_react.useState)(true);
 	(0, import_react.useEffect)(() => {
-		setReady(!!pick && (pick.kind !== "empty" || emptyOk));
+		setReady(!!pick && (pick.kind !== "empty" || emptyOk) && !folderAsk(pick, git));
 	}, [
 		pick,
 		emptyOk,
+		git,
 		setReady
 	]);
+	const keeps = keepsFolder(pick, git);
+	(0, import_react.useEffect)(() => {
+		setLead?.(keeps ? null : PLAIN_LEAD);
+	}, [keeps, setLead]);
 	const addRepo = (r) => {
 		setAdded((a) => [r, ...a.filter((x) => x.path !== r.path)]);
 		setPick(pickOf(r));
@@ -44942,12 +45130,23 @@ function StepProject({ setReady }) {
 		hidden: rows.length - shown.length,
 		onShowAll: () => setShowAll(true),
 		home,
-		git: data ? data.git : true,
+		git,
 		none,
 		pick,
 		onPick: (r) => {
 			setPick(pickOf(r));
 			setPanel("");
+		},
+		onFolderAnswer: (a) => {
+			if (pick?.kind !== "repo") return;
+			if (a === "another") {
+				setPick(null);
+				setPanel("folder");
+			} else setPick({
+				...pick,
+				makeRepo: a === "make",
+				direct: a === "direct"
+			});
 		},
 		panel,
 		onPanel: (p) => {
@@ -45078,6 +45277,12 @@ function StepProjectBody(props) {
 					children: w.label
 				}, w.id))
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderAsk, {
+				pick,
+				home,
+				git: props.git,
+				onAnswer: (a) => props.onFolderAnswer?.(a)
+			}),
 			panel ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "fr-panel",
 				onKeyDown: panelKeys,
@@ -45102,6 +45307,64 @@ function StepProjectBody(props) {
 				]
 			}) : null
 		]
+	});
+}
+function FolderAsk({ pick, home, git, onAnswer }) {
+	if (!pick || pick.kind !== "repo" || git && pick.isGit) return null;
+	if (pick.makeRepo && git) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "fr-project-note fr-nogit-done",
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "branch",
+			size: 14
+		}), MADE_PROJECT_LINE]
+	});
+	if (pick.direct) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "fr-project-note fr-nogit-done",
+		role: "status",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+			name: "folder",
+			size: 14
+		}), DIRECT_LINE]
+	});
+	const top = homeOrAbove(pick.path, home);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "fr-nogit",
+		role: "group",
+		"aria-label": "Not a git project",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+			className: "fr-nogit-line",
+			role: "alert",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+				name: "folder",
+				size: 14
+			}), top ? HOME_NOT_GIT_LINE : NOT_GIT_LINE]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "fr-nogit-acts",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "secondary",
+					size: "sm",
+					className: "fr-nogit-another",
+					onClick: () => onAnswer("another"),
+					children: PICK_ANOTHER
+				}),
+				git && !top ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "secondary",
+					size: "sm",
+					className: "fr-nogit-make",
+					onClick: () => onAnswer("make"),
+					children: MAKE_PROJECT
+				}) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					variant: "quiet",
+					size: "sm",
+					className: "fr-nogit-anyway",
+					onClick: () => onAnswer("direct"),
+					children: GO_ON_ANYWAY
+				})
+			]
+		})]
 	});
 }
 function ChooseFolder({ home, onAdd }) {
@@ -45301,7 +45564,7 @@ var ASKS_WORDS = "asks before it acts";
 var NO_ASK_WORDS = "doesn't ask";
 var ASKS_TIP = "It asks before running commands or editing outside its task. Click to change.";
 var NO_ASK_TIP = "Faster, but it can change anything in the project. Only for code you trust. Click to change.";
-var SOURCES_LINE = "Work can also come in by itself, each on its route:";
+var SOURCES_LINE = "Later, tickets and pull requests can start work by themselves:";
 var SOURCES = [
 	{
 		id: "github",
@@ -45329,11 +45592,7 @@ function branchName(task, typed) {
 }
 function ownBranch(p, git) {
 	if (!git || !p) return false;
-	return p.kind === "empty" || p.isGit;
-}
-function routeWords(plan, plans) {
-	if (!plan || plan === JUST_THE_AGENT$1) return JUST_THE_AGENT_LABEL;
-	return plans?.find((p) => p.id === plan)?.name || plan;
+	return p.kind === "empty" || p.isGit || !!p.makeRepo;
 }
 function defaultSources(p) {
 	return p?.kind === "repo" && p.github ? ["github"] : [];
@@ -45366,7 +45625,8 @@ function startBody(o) {
 	if (o.project.kind === "empty") {
 		body.create_folder = true;
 		if (o.git) body.init_repo = true;
-	} else if (!o.project.isGit || !o.git) body.in_place = true;
+	} else if (o.project.makeRepo && !o.project.isGit && o.git) body.init_repo = true;
+	else if (!o.project.isGit || !o.git) body.in_place = true;
 	if (o.skipFlag) body.extra_launch_args = tokenize(o.skipFlag);
 	return body;
 }
@@ -45392,7 +45652,6 @@ function StepTaskLive({ setReady, setOnNext, next, go }) {
 	const { data: recent } = useRecentRepos();
 	const { data: ghRaw } = useGithubStatus();
 	const gh = ghRaw;
-	const plans = useFlightPlans().data;
 	const { data: managed } = useQuery({
 		queryKey: ["providers-manage"],
 		queryFn: () => api("/api/providers/manage"),
@@ -45400,7 +45659,7 @@ function StepTaskLive({ setReady, setOnNext, next, go }) {
 	}, queryClient);
 	const [task, setTask] = (0, import_react.useState)(kept.task);
 	const [name, setName] = (0, import_react.useState)(kept.name);
-	const [plan, setPlan] = (0, import_react.useState)(kept.plan);
+	const plan = kept.plan;
 	const [noAsk, setNoAsk] = (0, import_react.useState)(kept.noAsk);
 	const [open, setOpen] = (0, import_react.useState)("");
 	const [error, setError] = (0, import_react.useState)("");
@@ -45537,12 +45796,6 @@ function StepTaskLive({ setReady, setOnNext, next, go }) {
 		noAsk,
 		canSkipAsk: !!skipFlag,
 		onAsk: () => setNoAsk((v) => !v),
-		plan,
-		routeLabel: routeWords(plan, plans),
-		onPlan: (id) => {
-			setPlan(id);
-			setOpen("");
-		},
 		open,
 		onOpen: (o) => setOpen((cur) => cur === o ? "" : o),
 		onAgent: () => go?.(1),
@@ -45631,9 +45884,12 @@ function StepTaskBody(p) {
 							className: "fr-part-mono",
 							children: [" ", p.branch]
 						}) : null]
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						title: "Not a git repo, so there is no branch to work on",
-						children: "in the folder itself"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: "fr-part",
+						onClick: p.onProject,
+						title: "Not a git project: the agent changes your files directly. Pick another folder, or make it a project.",
+						children: "changes your files directly"
 					}),
 					sep,
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -45644,15 +45900,6 @@ function StepTaskBody(p) {
 						"aria-pressed": p.noAsk,
 						title: p.noAsk ? NO_ASK_TIP : p.canSkipAsk ? ASKS_TIP : "It asks before it acts; this agent has no setting to change that.",
 						children: p.noAsk ? NO_ASK_WORDS : ASKS_WORDS
-					}),
-					sep,
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "fr-part",
-						"aria-expanded": p.open === "route",
-						onClick: () => p.onOpen("route"),
-						title: "The steps its work goes through after the agent",
-						children: ["route: ", p.routeLabel]
 					})
 				]
 			}),
@@ -45666,13 +45913,6 @@ function StepTaskBody(p) {
 					onChange: p.onName,
 					spellCheck: false,
 					autoComplete: "off"
-				})
-			}) : null,
-			p.open === "route" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "fr-task-more",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePicker, {
-					value: p.plan,
-					onChange: p.onPlan
 				})
 			}) : null,
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -45754,6 +45994,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	const [step, setStep] = (0, import_react.useState)(() => clampStep(initialStep));
 	const [ready, setReady] = (0, import_react.useState)(() => readyByDefault(clampStep(initialStep)));
 	const [busy, setBusy] = (0, import_react.useState)(false);
+	const [lead, setLead] = (0, import_react.useState)(null);
 	const [joining, setJoining] = (0, import_react.useState)(false);
 	const onNextRef = (0, import_react.useRef)(null);
 	const card = (0, import_react.useRef)(null);
@@ -45763,6 +46004,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 	const go = (0, import_react.useCallback)((to) => {
 		onNextRef.current = null;
 		setReady(readyByDefault(to));
+		setLead(null);
 		setStep(to);
 		onStep(to);
 	}, [onStep]);
@@ -45910,7 +46152,7 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 									className: "fr-lead",
 									id: uid + "-lead",
-									children: q.lead
+									children: lead ?? q.lead
 								})]
 							}),
 							Body ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -45922,7 +46164,8 @@ function FirstRun({ initialStep, onStep, onClose, inline }) {
 									setOnNext,
 									next: () => void next(),
 									go: goFromBody,
-									join: () => setJoining(true)
+									join: () => setJoining(true),
+									setLead
 								})
 							}) : null
 						]

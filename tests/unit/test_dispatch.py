@@ -195,12 +195,17 @@ def test_without_a_model_the_example_still_splits_and_places_every_piece():
         "api-auth",
         "flaky-ci",
     ]
-    # One shared word ("endpoint") is not sure: held, its two places offered.
-    assert pieces[3]["to"] is None and len(pieces[3]["choices"]) == 2
-    assert {c["kind"] for c in pieces[3]["choices"]} == {"session", "new"}
+    # One shared word ("endpoint") is a weak match: never handed to that
+    # session. It is new work in acme-api (SPEC §8.3's own example: "→ + New
+    # session · health-endpoint"), the matched session its second place.
+    assert pieces[3]["to"]["kind"] == "new"
+    assert pieces[3]["to"]["repo_name"] == "acme-api"
+    assert pieces[3]["confidence"] == "low"
+    assert [c["kind"] for c in pieces[3]["choices"]] == ["session"]
+    assert "starts a new session" in pieces[3]["why"]
     assert kinds(pieces[4:]) == ["idea", "schedule"]  # the cues, before words
     for p in pieces:
-        assert p["to"] or len(p["choices"]) == 2  # placed, or two places offered
+        assert p["to"]  # every piece placed: none waits on a weak word match
 
 
 @pytest.mark.parametrize(
@@ -407,6 +412,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("MINDFLOCK_TEMPLATES_FILE", str(tmp_path / "templates.json"))
     monkeypatch.setattr(rt, "_session_rows", lambda request: ROWS)
     monkeypatch.setattr(rt, "_guess", guess)
+    # No likely project unless a test sets one (it would read this computer).
+    monkeypatch.setattr(rt, "_likely", lambda rows: None)
     state = {"ask": model_says(MODEL_ANSWER)}
     monkeypatch.setattr(
         rt,
@@ -790,7 +797,10 @@ def test_with_the_model_timing_out_it_splits_places_and_sends_once(client):
     _flush(client)
     texts = [t for _, t in client.sent]
     assert len(texts) == len(set(texts)) == 3
-    assert len(client.created) == 0  # the /health piece is held, not guessed
+    # The /health piece shares one word with a running session: a new
+    # session in acme-api, never a send to that session.
+    assert [c[1] for c in client.created] == ["/w/acme-api"]
+    assert not any("/health" in t for t in texts)
 
 
 def test_a_schedule_is_refused_to_a_caller_who_may_not_configure(client, monkeypatch):
@@ -1226,3 +1236,80 @@ def test_a_cleared_list_still_knows_the_ids_it_had():
         pr.new_batch("x", pieces, 0, "ann", request_id="held-0003-abcd")
     # Another person's id is their own.
     assert pr.seen_request("held-0003-abcd", "bob") == ""
+
+
+def test_new_work_runs_in_the_project_you_are_in(monkeypatch):
+    """The top box sends ``here`` (the session in focus): a piece no
+    project is named for starts in that session's project, not in General."""
+    from backend.web.core import work_place
+    from backend.web.routes import dispatch as rt
+
+    monkeypatch.setattr(
+        rt, "_guess", lambda t: {"kind": "general", "path": "", "name": "General"}
+    )
+    here = work_place.project_of("api-auth", ROWS)
+    assert here["path"] == "/w/acme-api"
+    [p] = rt._split("build a weather station dashboard", ROWS, [], {}, here=here)
+    assert p["to"]["kind"] == "new" and p["to"]["repo_path"] == "/w/acme-api"
+    [p] = rt._split("build a weather station dashboard", ROWS, [], {})
+    assert p["to"]["kind"] == "new" and "repo_path" not in p["to"]
+
+
+# --------------------------------------------------------------------------- #
+# No here (the phone, the Dispatch panel): the likely project, not General
+# --------------------------------------------------------------------------- #
+ONLY = {
+    "kind": "repo",
+    "path": "/w/acme-api",
+    "name": "acme-api",
+    "why": "your only project",
+}
+
+
+def _general(why):
+    return lambda t: {"kind": "general", "path": "", "name": "General", "why": why}
+
+
+def test_with_no_here_work_with_no_clue_starts_in_the_likely_project(monkeypatch):
+    from backend.web.core.repo_guess import NOTHING_WHY
+    from backend.web.routes import dispatch as rt
+
+    monkeypatch.setattr(rt, "_guess", _general(NOTHING_WHY))
+    [p] = rt._split("build a weather station dashboard", ROWS, [], {}, likely=ONLY)
+    assert p["to"]["kind"] == "new" and p["to"]["repo_path"] == "/w/acme-api"
+
+
+def test_with_no_here_text_plainly_not_about_code_stays_in_general(monkeypatch):
+    from backend.web.routes import dispatch as rt
+
+    monkeypatch.setattr(rt, "_guess", _general("a general question"))
+    [p] = rt._split("how do I free up disk space", ROWS, [], {}, likely=ONLY)
+    assert p["to"]["kind"] == "new" and "repo_path" not in p["to"]
+
+
+def test_the_route_hands_the_likely_project_to_the_split_only_without_here(
+    client, monkeypatch
+):
+    from backend.web.routes import dispatch as rt
+
+    seen = []
+
+    def split(text, rows, tickets, settings, **kw):
+        seen.append(kw)
+        return pr.split(
+            text,
+            rows,
+            ask=model_says(MODEL_ANSWER),
+            tickets=tickets,
+            settings=settings,
+            guess=guess,
+        )
+
+    monkeypatch.setattr(rt, "_split", split)
+    monkeypatch.setattr(rt, "_likely", lambda rows: ONLY)
+    client.post("/api/dispatch", json={"text": "build a weather station dashboard"})
+    client.post(
+        "/api/dispatch", json={"text": "build a weather dashboard", "here": "api-auth"}
+    )
+    assert seen[0] == {"likely": ONLY}
+    assert list(seen[1]) == ["here"] and seen[1]["here"]["path"] == "/w/acme-api"

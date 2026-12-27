@@ -13,7 +13,7 @@
  *
  * Pure (no React, no fetch) so the vitest node env can pin it. */
 
-import type { MemoryReading } from "../../api/types";
+import type { MemoryReading, SlotJob, SlotsReading } from "../../api/types";
 import { fmtMb } from "../../lib/sessionMemory";
 import { gaugeOkWords, type WaitWhy } from "../../lib/waitWhy";
 import type { UsageRowData } from "./usageModel";
@@ -388,4 +388,98 @@ export function sparkPoints(
     .map((p) => r1(((p.at - t0) / span) * w) + "," + r1(h - (Math.min(p.used, totalMb) / totalMb) * h))
     .join(" ");
   return { points, lastUsedMb: kept[kept.length - 1].used, totalMb };
+}
+
+// ---- the numbers the memory notice leaves to "See what's using it" ---------
+//
+// The notice says the pressure once, in words (components/MemoryNotice); the
+// numbers behind it live in its popover (judge 2, N11: "swap 38% used" and
+// "Processes stalled on memory 24%" read twice). These were the notice's.
+
+const GB = 1024 ** 3;
+const RANK: Record<string, number> = { ok: 0, unknown: 0, low: 1, critical: 2 };
+
+function gbOf(n?: number): string {
+  return ((n || 0) / GB).toFixed(1) + " GB";
+}
+
+/** "2.1 GB free of 23.5 GB (9%) · swap 86% used · stalled 17% of the last
+ * minute" — only the parts that say something. Swap in use is left out on
+ * macOS (the snapshot has `available_source` only there): it sizes its swap
+ * files to what it has swapped, so "swap 86% used" is routine, not a sign. */
+export function memoryDetail(m: MemoryReading): string {
+  const bits = [gbOf(m.available) + " free of " + gbOf(m.total) + " (" + Math.round(m.available_pct || 0) + "%)"];
+  const swapTotal = m.swap_total || 0;
+  if (swapTotal > 0 && m.available_source == null) {
+    const used = 1 - (m.swap_free || 0) / swapTotal;
+    if (used >= 0.25) bits.push("swap " + Math.round(used * 100) + "% used");
+  }
+  // The stall is said once: when the server's reason (memoryReason) already
+  // names it, it is left out here.
+  const stall = m.psi?.some_avg60 || 0;
+  const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
+  if (stall >= 5 && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+  return bits.join(" · ");
+}
+
+/** Why the level is what it is, in the server's words: "Processes stalled
+ * on memory 34% of the last minute" (the snapshot's `why`), else its
+ * `message`, "" when neither says. */
+export function memoryReason(m: MemoryReading): string {
+  const why = (m.why || []).filter((w) => typeof w === "string" && w.trim());
+  const line = why.length ? why.join("; ") : (m.message || "").trim();
+  return line ? line.charAt(0).toUpperCase() + line.slice(1) : "";
+}
+
+/** Whether WINDOWS (the WSL host), not the Linux side, is what reads low:
+ * the host's level is set and at least as bad as the guest's. Then the
+ * notice must speak of Windows — "13.4 GB free of 19.5 GB" under "critically
+ * low" read as a bug when the 13.4 GB was inside WSL. */
+export function windowsIsShort(m: MemoryReading): boolean {
+  const host = RANK[m.host?.level || "ok"] ?? 0;
+  const guest = RANK[m.guest_level || "ok"] ?? 0;
+  return host > 0 && host >= guest;
+}
+
+/** "Windows: 0.5 GB free of 31.4 GB (2%) · WSL can reuse 0.3 GB it already
+ * holds · WSL holds 5.1 GB it isn't using". The reuse part is what the server
+ * counts as Windows headroom (memory_pressure.host_headroom): WSL's page
+ * cache is already Windows' memory spent, so a new agent reusing it costs
+ * Windows nothing; it is named so the reader sees why the level is what it is. */
+export function windowsDetail(m: MemoryReading): string {
+  const h = m.host || {};
+  const bits = ["Windows: " + gbOf(h.available) + " free of " + gbOf(h.total) + " (" + Math.round(h.available_pct || 0) + "%)"];
+  if ((h.guest_reusable || 0) >= 0.1 * GB) bits.push("WSL can reuse " + gbOf(h.guest_reusable) + " it already holds");
+  if (m.total) bits.push("WSL holds " + gbOf(m.available) + " it isn't using");
+  return bits.join(" · ");
+}
+
+/** Who a slot job is: its session, else its folder, else its pid. */
+function jobName(j: SlotJob): string {
+  if (j.session) return j.session;
+  const base = (j.cwd || "").replace(/\/+$/, "").split("/").pop();
+  return base || (j.pid ? "pid " + j.pid : "a job");
+}
+
+/** "Heavy jobs: fix-auth running · 2 waiting for a slot" — what
+ * `mindflock slot` is holding back right now, "" when nothing uses it. */
+export function slotsLine(s: SlotsReading | undefined): string {
+  if (!s || (!s.running && !s.waiting)) return "";
+  const holders = s.pools.flatMap((p) => p.holders);
+  const bits: string[] = [];
+  if (holders.length) {
+    const names = holders.slice(0, 2).map(jobName).join(", ");
+    const more = holders.length > 2 ? " +" + (holders.length - 2) : "";
+    bits.push(names + more + " running");
+  }
+  if (s.waiting) bits.push(s.waiting + " waiting for a slot");
+  return "Heavy jobs: " + bits.join(" · ");
+}
+
+/** What the notice's popover adds under its table (which already has the
+ * memory used, swap and the server's "Why"): Windows' own numbers when
+ * Windows is the one short, and the heavy jobs held back. */
+export function noticeNumbers(m: MemoryReading | null | undefined, slots?: SlotsReading): string[] {
+  if (!m) return [];
+  return [windowsIsShort(m) ? windowsDetail(m) : "", slotsLine(slots)].filter(Boolean);
 }

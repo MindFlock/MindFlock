@@ -35,9 +35,11 @@
  *
  * Built from the space (docs/flights.md "Round 11"): a double-click on empty
  * sky, the shelf's Session chip (pressed, or dragged onto the sky) or
- * Ctrl/Alt+N opens a NewSessionBlock there — a block the owner can drag by
- * its bar before it flies; its session's line shows at once (the optimistic
- * `pending_create` row), pinned where the block sat. The shelf at the foot
+ * Ctrl/Alt+N opens the one New dialog (wave 1.20: the old card of its own
+ * retired); its session's line shows at once (the optimistic
+ * `pending_create` row), pinned at the free spot in view nearest the spot
+ * clicked or the middle of the
+ * view (dialogs/newSession/landing). The shelf at the foot
  * (StopShelf, one row: Session, the stop kinds, the saved stops) is where
  * stops come from: a chip dropped on a line is tacked on there, dropped on
  * empty sky it becomes stops with no session yet — a GROUNDED line
@@ -103,8 +105,8 @@
  * fit, focus and jump EASES the camera (~220 ms ease-out, `goTo`; none under
  * reduced motion); Ctrl+Shift+Z / ⌘⇧Z REDOES what Ctrl+Z undid ("Redid: …",
  * lib/skyUndo `popRedo`); Tab floats the palette with its filter focused and
- * a second Tab docks it (a double-click on empty sky is the new-session
- * block, as the guide says); F with a selection is FOCUS MODE (`.sky-focus` on the plane,
+ * a second Tab docks it (a double-click on empty sky opens New, as the guide
+ * says); F with a selection is FOCUS MODE (`.sky-focus` on the plane,
  * `data-dim` on the rest — a click or Esc lifts it); `?` opens the shortcuts
  * sheet; the minimap and the off-screen hints sit bottom-right, the zoom
  * readout is a menu (Minimap, OffscreenHints, ZoomMenu, SkyShortcuts).
@@ -192,11 +194,11 @@ import {
   assignSpots,
   fillWidth,
   boundsOf,
+  crowded,
   catalogFrame,
   centerOn,
   easeOut,
   estimateLine,
-  firstFit,
   fitCamera,
   fitSelection,
   grownOver,
@@ -273,9 +275,9 @@ import { ChipRow, TextField } from "./controls";
 import { OverflowMenu } from "../OverflowMenu";
 import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
-import { NewSessionBlock } from "./NewSessionBlock";
+import { armLanding, registerLandingHost, type LandingSpot } from "../dialogs/newSession/landing";
 import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
-import { FIT_MIN_Z, legibleFit } from "./glance";
+import { FIT_MIN_Z, legibleFit, shortNote, shownCount } from "./glance";
 import { groupByDevice } from "./skyDevices";
 import { BEHAVIORS_EXPLAIN, useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
@@ -319,6 +321,11 @@ const PAN_STEP = 80;
 const SHELF_FOLD_KEY = "mf_sky_stops_folded";
 /** How long Tidy's glide lasts (the slots' transition is on only then). */
 const TIDY_MS = 350;
+/** How long after the first picture the Canvas is still opening: its boxes,
+ * placed at first from estimates, are measured in this time, and a change of
+ * the layout's shape flows them again with the fit following (SkyView
+ * `opening`). */
+const OPENING_MS = 3000;
 /** The minimap open (default) or folded to its glyph, per device. */
 const MINIMAP_KEY = "mf_sky_minimap";
 /** The Finished strip shown ("1"); hidden unless turned on, per device. */
@@ -335,7 +342,7 @@ export const TOOL_CHIPS: Record<SkyTool, { label: string; title: string }> = {
  * field, an open card, a line's editor, a menu, the selection's bar, the
  * new-session block. */
 const SKY_CONTROLS =
-  "button, a, input, textarea, select, summary, label, [contenteditable=true], [role=menu], [role=menuitem], [data-no-drag], .skl-card, .skl-panels, .sky-selbar, .sky-own-scroll, .sky-new, .sky-palette-slot";
+  "button, a, input, textarea, select, summary, label, [contenteditable=true], [role=menu], [role=menuitem], [data-no-drag], .skl-card, .skl-panels, .sky-selbar, .sky-own-scroll, .sky-palette-slot";
 
 /** Round 15's controls: a block's inline question, the right-click menu. */
 const OBJECT_CONTROLS = SKY_CONTROLS + ", .sky-block-ask, .sky-ground-menu";
@@ -449,18 +456,14 @@ export function chainSize(d: Diagram, head: boolean): { w: number; h: number } {
 
 /** A closed session's line (or removed stops) on its way out: the last
  * picture of it, fading. */
-/** Where the new-session block sits, and what it is for: `attach` = the
- * grounded flight it makes a session for; `flying` = the guessed title of
- * the session it is making (the block hides while its line shows). */
-interface NewBlockAt extends Pos {
-  attach?: { id: string; name: string };
-  flying?: string;
-}
-
 /** The empty lists a query stands for before it has loaded (one object each). */
 /** Where a block placed on the board lands beside: the shelf, the floating
  * palette, or the intake lane (a source's default stops). */
 type PlaceNear = "shelf" | "palette" | "lane";
+
+/** Screen px kept free above and below a landing spot: the toolbar over the
+ * Canvas's top, the shelf at its foot. */
+const LAND_INSET = 56;
 
 const NO_KINDS: StepKindDef[] = [];
 const NO_ROWS: Instance[] = [];
@@ -568,7 +571,14 @@ export function SkyView() {
   );
   const [vp, setVp] = useState({ w: 0, h: 0 });
   const vpRef = useRef<HTMLDivElement>(null);
-  const [newAt, setNewAt] = useState<NewBlockAt | null>(null);
+  /** The width an open drawer hides at the viewport's right (`drawerCover`,
+   * kept here for the fits above where it is measured): a fit leaves it out,
+   * so nothing it shows is under the drawer (judge 2 D11). */
+  const coverRef = useRef(0);
+  /** The zoom a fit stopped at, when the legible floor kept it from showing
+   * everything (judge 2 D11): while the camera is still at it, the band says
+   * "17 routes, 12 shown" and offers Show all. */
+  const [fitShortZ, setFitShortZ] = useState<number | null>(null);
   const [drawerPref, setDrawerPref] = useState(() => readPref(SKY_DRAWER_KEY));
   // The Stops shelf is one slim row, shown unless the owner folds it (then
   // remembered per device).
@@ -812,7 +822,8 @@ export function SkyView() {
     // rows than a portrait one; a few lines are placed as at the minimum).
     const newcomers = items.filter((l) => !saved[l.id]);
     const area = { width: Math.max(vp.w, LINES_LEFT + 900), left: SKY_MARGIN, top: SKY_MARGIN };
-    area.width = fillWidth(existing, newcomers, area, vp.w, vp.h, { flat: [INTAKE_KEY, PALETTE_KEY], right: rightItems });
+    // (The room an open drawer leaves, as Fit sees it.)
+    area.width = fillWidth(existing, newcomers, area, vp.w - coverRef.current, vp.h, { flat: [INTAKE_KEY, PALETTE_KEY], right: rightItems, floor: FIT_MIN_Z });
     const fresh = assignSpots(existing, newcomers, area);
     const place: Record<string, Pos> = { ...fresh };
     for (const e of existing) if (shown.has(e.id)) place[e.id] = { x: e.x, y: e.y };
@@ -955,42 +966,66 @@ export function SkyView() {
   // after 2 s regardless.
   const tidyFit = useRef(false);
   const tidyFitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Until when (performance.now) the Canvas is still opening (`opening`
+   * below), and the bounds the last fit fitted. */
+  const opening = useRef(0);
+  const fitBounds = useRef<Rect | null>(null);
   const armFit = useCallback(() => {
     tidyFit.current = true;
     clearTimeout(tidyFitTimer.current);
     tidyFitTimer.current = setTimeout(() => (tidyFit.current = false), 2000);
   }, []);
   /** Fit all (round 21b): ONE fit for `0`, Shift+1, the zoom menu's Fit all,
-   * the toolbar's Fit and the fit after a Tidy — everything on screen, notes
-   * included, down to the legibility floor (`legibleFit`, glance.ts: never
-   * under 56 %, where a card's names still read ≥ 11px; past it the rest is
-   * a scroll away). Eased, unless `instant`.
+   * the toolbar's Fit, the fit after a Tidy and the Canvas's first picture —
+   * everything on screen, notes included, at the largest scale it all shows
+   * at, never over 100 % (a few routes are not blown up), down to the
+   * legibility floor (`legibleFit`, glance.ts: never under 56 %, where a
+   * card's names still read ≥ 11px; past it the band says how many show and
+   * offers Show all). Eased, unless `instant`.
    *
-   * More rows before a smaller scale (judge finding 5: 14 sessions at
-   * 1440 × 900 cut off at 62 %): when the lines would need less than the
-   * floor, the lines on an automatic spot (none the owner placed) flow again
-   * first, at their sizes now, into the rows that fill the window best
-   * (`fillWidth`), and the fit follows once they have their spots. A spot is
-   * kept from when the line first came, at the size it had then — wider
-   * before its return loop went, measured at another zoom — so the rows had
-   * gaps the width of a lane. Pinned lines, open windows and the camera's
-   * own zoom (−, +, Ctrl+wheel) are left as they are. */
-  const fitAll = useCallback((instant = false) => {
+   * The boxes fill the window (judge 2 D11, after "more rows before a
+   * smaller scale", judge finding 5): Fit first flows every box on an
+   * automatic spot again — none the owner placed — at its size now, into
+   * the rows that fit the window's shape best (`fillWidth`: the wrap width
+   * whose layout this fit shows largest), and the fit follows once they have
+   * their spots (`armFit`). A spot was kept from when its route first came,
+   * at the size it had then, so the rows had gaps the width of a route.
+   * Pinned routes, open windows and the camera's own zoom (−, +, Ctrl+wheel)
+   * are left as they are. `flow: false` fits the spots as they are (the
+   * first picture: the Canvas has just placed them). */
+  const fitAll = useCallback((instant = false, flow = true) => {
     const b = boundsOf(everyRect());
-    if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
+    // The room left of an open drawer: nothing fitted goes under it.
+    const w = vp.w - coverRef.current;
+    if (flow && !tidyFit.current && mode !== "one" && Object.keys(autoPos).length) {
       setAutoPos({});
       armFit();
       return;
     }
     tidyFit.current = false;
-    goTo(legibleFit(b, vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+    // The first picture: the boxes it fits may still be on spots given from
+    // estimates; while they are measured the opening goes on (`opening`).
+    if (!flow) opening.current = performance.now() + OPENING_MS;
+    fitBounds.current = b;
+    const maxZ = mode === "one" ? 1.5 : 1;
+    const c = legibleFit(b, w, vp.h, maxZ);
+    // Stopped at the floor: the band counts what is left out (judge 2 D11).
+    setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);
+    goTo(c, instant);
+    // The camera is at the fit until the owner moves it: a session coming
+    // or going fits again (the flow on come and go, below).
+    if (mode !== "one") autoFit.current = true;
   }, [everyRect, mode, vp.w, vp.h, goTo, autoPos, armFit]);
-  /** The first picture (a first visit, a new view) — legibly (`firstFit`:
-   * the width at no less than mid, top-left, when everything would need far).
-   * Only this automatic fit keeps the floor; Fit all never does. */
-  const firstPicture = useCallback(() => {
-    goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), true);
+  /** Show all: everything in the room, under the legible floor if it must
+   * be — the way to see the rest the band's note offers. */
+  const fitEverything = useCallback(() => {
+    setFitShortZ(null);
+    goTo(fitCamera(boundsOf(everyRect()), vp.w - coverRef.current, vp.h, mode === "one" ? 1.5 : 1));
   }, [everyRect, mode, vp.w, vp.h, goTo]);
+  useEffect(() => setFitShortZ(null), [mode]);
+  /** The first picture (a first visit, a new view): the same fit as Fit, at
+   * once, of the spots the Canvas has just given every box. */
+  const firstPicture = useCallback(() => fitAll(true, false), [fitAll]);
   /** The line This session shows (focused or picked), else "". */
   const oneLine = mode === "one" ? titles[0] || "" : "";
   /** The grid's "1": the focused line filling the window. This session's
@@ -1222,7 +1257,13 @@ export function SkyView() {
     if (plan) setTakeoff(plan);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shelfAsk, plansLoaded]);
-  const newHere = () => setNewAt(middle());
+  /** New, from the Canvas: the one New dialog; the session lands at `at`
+   * (else the middle of the view, the landing host's `here`). */
+  const openNew = (at?: LandingSpot) => {
+    if (at) armLanding(at);
+    useUi.getState().openDialogFor("new-session");
+  };
+  const newHere = () => openNew();
 
   // --- The layout store -----------------------------------------------------------
 
@@ -1869,6 +1910,84 @@ export function SkyView() {
     }
     return out;
   };
+  // New's landing (dialogs/newSession/landing). Only a spot the person
+  // clicked (a double-click, a drop: `openNew(at)` arms it) is kept: the
+  // session is pinned there — its guessed row at once, its real title once
+  // the create answers. A session started with the button, its key or the
+  // palette takes the next automatic place like any other (judge 2 D11:
+  // pinned in the middle of the view, it lay over the boxes there), so the
+  // Canvas offers no spot of its own (`here`: null).
+  // Where a clicked one lands is the free spot nearest the one asked for
+  // (lib/skyLayout `spotNear`), inside the view, else the nearest free one
+  // anywhere — never over another box. Read when the row appears, once per
+  // start (`landedAt`); once the session's box is measured, a box larger
+  // than the room it was given moves to the nearest spot that holds it
+  // (`landedCheck`).
+  const landSpotRef = useRef<(want: Pos, room?: { w: number; h: number }, self?: string) => Pos>((want) => want);
+  landSpotRef.current = (want, room, self) => {
+    const c = camRef.current;
+    const pad = 16 / c.z;
+    // Clear of the toolbar over the top and the shelf at the foot.
+    const top = LAND_INSET / c.z;
+    const view: Rect = { x: -c.x / c.z + pad, y: -c.y / c.z + top, w: vp.w / c.z - 2 * pad, h: vp.h / c.z - 2 * top };
+    const taken = [...lines.map((l) => l.id).filter((id) => id !== self), INTAKE_KEY, PALETTE_KEY]
+      .map(rectOf)
+      .concat(objects.map((o) => rectOf(o.key)))
+      .filter((r): r is Rect => !!r);
+    // Its room: its measure once it has one; before, a new session's line
+    // is one stop, about the smallest session line drawn here; with none
+    // drawn, the Canvas's own estimate.
+    const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);
+    const size = room ?? (drawn.length ? drawn.reduce((a, b) => (b.w * b.h < a.w * a.h ? b : a)) : chainSize({ nodes: [], edges: [], flightId: "", mode: "none", insertFrom: 0 }, true));
+    return spotNear(want, taken, size, view);
+  };
+  /** The sessions pinned at a clicked spot whose box has not been measured
+   * yet: title → the spot asked for. */
+  const landedCheck = useRef(new Map<string, Pos>());
+  useEffect(() => {
+    for (const [title, want] of [...landedCheck.current]) {
+      const size = measured[title];
+      const at = layout[title];
+      if (!size || !at?.pinned || at.x === undefined || at.y === undefined) continue;
+      landedCheck.current.delete(title);
+      const box: Rect = { x: at.x, y: at.y, w: size.w, h: size.h };
+      const others = [...lines.map((l) => l.id).filter((id) => id !== title), INTAKE_KEY, PALETTE_KEY]
+        .map(rectOf)
+        .concat(objects.map((o) => rectOf(o.key)))
+        .filter((r): r is Rect => !!r);
+      if (!crowded([box, ...others], PLACE_GAP - 1, new Set([0]))) continue;
+      const p = landSpotRef.current(want, size, title);
+      setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));
+    }
+  }, [measured, layout, lines, objects, rectOf]);
+  const landedAt = useRef(new WeakMap<object, Pos>());
+  useEffect(() => {
+    const spot = (at: Pos) => {
+      let p = landedAt.current.get(at);
+      if (!p) {
+        p = landSpotRef.current(at);
+        landedAt.current.set(at, p);
+      }
+      return p;
+    };
+    return registerLandingHost({
+      here: () => null,
+      pending: (at, guess) => {
+        const p = spot(at);
+        setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));
+      },
+      failed: (at, guess) => {
+        landedAt.current.delete(at);
+        setLayout((l) => tidySkyLayout(l, guess));
+      },
+      created: (at, title, guess) => {
+        const p = spot(at);
+        landedCheck.current.set(title, at);
+        setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));
+        if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
+      },
+    });
+  }, []);
   useEffect(
     () =>
       registerSkyHost({
@@ -2185,15 +2304,13 @@ export function SkyView() {
   const newAtScreen = (clientX: number, clientY: number) => {
     const r = vpRef.current!.getBoundingClientRect();
     const at = toPlane(camRef.current, clientX - r.left, clientY - r.top);
-    setNewAt({ x: Math.round(at.x), y: Math.round(at.y) });
+    openNew({ x: Math.round(at.x), y: Math.round(at.y) });
   };
-  /** The block for a grounded line: a session made for its stops, which then
-   * take off on it. It opens just above the line. */
+  /** The Session chip dropped on a grounded line: where its stops run (its
+   * own ⋯ Fly on a session… picker — a session, or a new one in a folder). */
   const newForGrounded = (key: string) => {
     const f = grounded.find((x) => groundedKey(x.id) === key);
-    if (!f) return;
-    const p = posOf(key);
-    setNewAt({ x: p.x, y: Math.max(SKY_MARGIN, p.y - 40), attach: { id: f.id, name: groundedName(f) } });
+    if (f) setAttachPick(f);
   };
   /** Round 17: the palette floats at a plane point with its filter focused
    * (Tab) — placing then lands beside it. */
@@ -2210,7 +2327,7 @@ export function SkyView() {
     const c = toPlane(camRef.current, Math.max(24, vp.w / 2 - PALETTE_W * camRef.current.z / 2), 48);
     return { x: Math.round(c.x), y: Math.round(c.y) };
   };
-  // A double-click on empty sky opens the new-session block at the pointer
+  // A double-click on empty sky opens New, its session landing at the pointer
   // — what the guide and the shelf's Session chip say it does (Tab floats
   // the palette). A double-click on a line keeps its meaning — it never gets
   // here.
@@ -2364,6 +2481,7 @@ export function SkyView() {
       if (r.width && r.left < v.right && r.right > v.left && r.top < v.bottom && r.bottom > v.top) cover = Math.round(v.right - Math.max(r.left, v.left));
     }
     setDrawerCover(cover);
+    coverRef.current = cover;
   }, [drawerOpen, vp.w, vp.h]);
   const mmHost = useRef<HTMLDivElement>(null);
   const [mmBox, setMmBox] = useState<Rect | null>(null);
@@ -2372,6 +2490,13 @@ export function SkyView() {
   const mmAt: Rect = mmBox || { x: vp.w - 24 - (MINIMAP_W + 2), y: vp.h - 24 - (MINIMAP_H + 30), w: MINIMAP_W + 2, h: MINIMAP_H + 30 };
   const mmCovers = minimapOpen && !mmPeek && screenBoxCovers(mmAt, mapRects.filter((r) => r.kind === "line" || r.kind === "grounded"), cam);
   const mmShown = minimapOpen && !mmCovers;
+  // Judge 2 D11: after a Fit that stopped at the legible floor, how many of
+  // the lines ("13 routes, 11 shown") are on screen in the room left of the drawer (its count follows
+  // a pan; a zoom or another view ends it).
+  const shortSays =
+    fitShortZ !== null && Math.abs(cam.z - fitShortZ) < 1e-6
+      ? shortNote(lines.length, shownCount(lines.map((l) => ({ ...posOf(l.id), w: l.w, h: l.h })), cam, vp.w - drawerCover, vp.h))
+      : "";
   useLayoutEffect(() => {
     if (!mmShown) return;
     const el = mmHost.current?.querySelector(".sky-minimap");
@@ -2420,9 +2545,8 @@ export function SkyView() {
       setDropped({});
       return;
     }
-    if (e.key === "Escape" && ((newAt && !newAt.flying) || attachPick) && !useUi.getState().openDialog) {
+    if (e.key === "Escape" && attachPick && !useUi.getState().openDialog) {
       e.preventDefault();
-      if (!newAt?.flying) setNewAt(null);
       setAttachPick(null);
       return;
     }
@@ -2601,6 +2725,93 @@ export function SkyView() {
     if (d.kind === "selection") setSelAsk("remove");
     else if (d.kind === "box" || d.kind === "line") deleters.current.get(d.line)?.(d.kind === "box" ? d.node : "");
   };
+  // --- The boxes fill the window (judge 2 D11) ---------------------------------------
+  /** Something under way that a box moving would upset: a drag, a pan, a
+   * marquee, a stop's menu or card, a menu or a dialog. Kept in a ref so a
+   * flow that waits reads it as it is now. */
+  const busyNow = (): boolean =>
+    !!drag || panning || !!pan.current || !!marquee.current || overlayOpen() || !!vpRef.current?.querySelector(".skl-panels, details[open], [role=menu]");
+  const busyRef = useRef(busyNow);
+  busyRef.current = busyNow;
+  // No two boxes on automatic spots ever overlap: each one is placed at its
+  // widest (SkyLine `widestBar`: the zoom changes nothing), and when what a
+  // box shows grows (a longer state, an opened card) so that it runs into
+  // its neighbour, they flow again — as on come or go below, waiting while
+  // something is under way, the fit following when the camera is still a
+  // fit's. Once per set of sizes (`crowdFlowed`): a box crowding only boxes
+  // the owner placed has nowhere better to go.
+  const crowdFlowed = useRef("");
+  const [flowDue, setFlowDue] = useState(false);
+  // The Canvas opening: the first picture fitted boxes on spots given from
+  // estimates (the measures come a frame later); measured, the ones that no
+  // longer fit went below, and the layout is no longer the one fitted. While
+  // it opens and the camera is still the fit's, a change of the layout's
+  // shape flows the boxes again and the fit follows, as on come or go.
+  useEffect(() => {
+    if (!opening.current || mode === "one" || !autoFit.current) return;
+    // A flow under way, or its fit armed: the bounds are moving on purpose.
+    if (flowDue || tidyFit.current) return;
+    if (performance.now() > opening.current) {
+      opening.current = 0;
+      return;
+    }
+    const was = fitBounds.current;
+    const b = boundsOf(everyRect());
+    if (!was || !b || (Math.abs(b.w - was.w) < 8 && Math.abs(b.h - was.h) < 8)) return;
+    fitBounds.current = b;
+    setFlowDue(true);
+  }, [lines, posOf, everyRect, mode, flowDue]);
+  useEffect(() => {
+    if (mode === "one" || !fitted.current) return;
+    const rects = lines.map((l) => ({ ...posOf(l.id), w: l.w, h: l.h }));
+    const movable = new Set(lines.flatMap((l, i) => (layout[l.id]?.pinned ? [] : [i])));
+    if (!crowded(rects, SKY_GAP / 2, movable)) return;
+    const key = lines.map((l) => l.id + ":" + l.w + "x" + l.h + (layout[l.id]?.pinned ? "p" : "")).join(" ");
+    if (crowdFlowed.current === key) return;
+    crowdFlowed.current = key;
+    setFlowDue(true);
+  }, [lines, posOf, layout, mode]);
+  // Sessions come or go: every box on an automatic spot flows again, as on
+  // a Fit, gliding, and when the camera is still where a fit put it the fit
+  // follows. Never under a drag, a pan, a marquee or an open menu: the flow
+  // waits (looked at twice a second) until nothing is under way. Keyed on
+  // the sessions and grounded routes, not on what a view or the find field
+  // shows: filtering moves nothing.
+  const comeGo = useMemo(() => [...rows.filter(inSky).map((r) => r.title)].sort().join("\n") + "\u0000" + [...groundedIds].sort().join("\n"), [rows, groundedIds]);
+  const comeGoWas = useRef("");
+  useEffect(() => {
+    if (instQ.data === undefined) return;
+    const was = comeGoWas.current;
+    comeGoWas.current = comeGo;
+    // Before the first picture there is nothing to keep still: the Canvas
+    // is placing everything anyway.
+    if (was && was !== comeGo && fitted.current) setFlowDue(true);
+  }, [comeGo, instQ.data]);
+  useEffect(() => {
+    if (!flowDue) return;
+    if (mode === "one") {
+      setFlowDue(false);
+      return;
+    }
+    const run = () => {
+      if (busyRef.current()) return false;
+      setFlowDue(false);
+      setAutoPos({});
+      if (autoFit.current) armFit();
+      if (!motionOff) {
+        setTidying(true);
+        clearTimeout(tidyTimer.current);
+        tidyTimer.current = setTimeout(() => alive.current && setTidying(false), TIDY_MS);
+      }
+      return true;
+    };
+    if (run()) return;
+    const t = setInterval(() => {
+      if (run()) clearInterval(t);
+    }, 500);
+    return () => clearInterval(t);
+  }, [flowDue, mode, armFit, motionOff]);
+
   /** Ctrl+Z / ⌘Z (no Shift, no Alt): undo. Ctrl+Y stays the view switch. */
   const undoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "z" || e.key === "Z");
   /** Ctrl+Shift+Z / ⌘⇧Z: redo (round 17). */
@@ -2619,7 +2830,7 @@ export function SkyView() {
     if (redo) {
       const again = popRedo();
       if (!again?.redo) {
-        toast("Nothing to redo");
+        toast("Nothing to redo", { icon: "st-idle" });
         return;
       }
       toast("Redid: " + again.label);
@@ -2630,7 +2841,7 @@ export function SkyView() {
     if (!entry) {
       // The sky takes Ctrl+Z from the app's keymap (where it reopens the last
       // closed session): say where that road went.
-      toast("Nothing to undo", { title: "Ctrl+Shift+T reopens the last closed session" });
+      toast("Nothing to undo", { title: "Ctrl+Shift+T reopens the last closed session", icon: "st-idle" });
       return;
     }
     toast("Undid: " + entry.label);
@@ -2873,37 +3084,6 @@ export function SkyView() {
       )}
       {takeoff && <TakeoffDialog plan={takeoff} onClose={() => setTakeoff(null)} />}
     </div>
-  );
-
-  // The block, while its session is being made, hides: the session's own
-  // line (the optimistic row) already sits where it was, pinned there.
-  const newBlock = newAt && (
-    <NewSessionBlock
-      x={newAt.x}
-      y={newAt.y}
-      plans={plans}
-      attach={newAt.attach}
-      hidden={!!newAt.flying}
-      zoom={narrow ? undefined : cam.z}
-      onMove={narrow ? undefined : (at) => setNewAt({ ...newAt, ...at })}
-      onCancel={() => setNewAt(null)}
-      onPending={(guess) => {
-        setLayout((l) => patchSkyLine(l, guess, { x: newAt.x, y: newAt.y, pinned: true }));
-        setNewAt({ ...newAt, flying: guess });
-      }}
-      // The guess comes from the block itself: `newAt` here is the one from
-      // the render Fly was pressed in, before `flying` was set.
-      onFailed={(guess) => {
-        if (guess) setLayout((l) => tidySkyLayout(l, guess));
-        setNewAt((cur) => (cur ? { ...cur, flying: undefined } : cur));
-      }}
-      onCreated={(title, guess) => {
-        setLayout((l) => patchSkyLine(l, title, { x: newAt.x, y: newAt.y, pinned: true }));
-        if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
-        // Its line shows where the block sat; it is not focused for you.
-        setNewAt(null);
-      }}
-    />
   );
 
   // A phone's This session (round 21b): each route fits the width (no
@@ -3176,7 +3356,6 @@ export function SkyView() {
         <SkyGuide />
         {pick}
         {drawer}
-        {newBlock}
         <div className="sky-list" ref={phoneList}>
           <SkyEmpty blank={blank} newSession={noSessions && !lines.length} className="fl-empty muted">{empty}</SkyEmpty>
           {phoneOne
@@ -3265,7 +3444,6 @@ export function SkyView() {
               })}
               {/* Round 18: the wires between chains and the one being drawn. */}
               <SkyWires band={wiring.band} wires={xwires} />
-              {newBlock}
               {/* Round 17: the alignment guides of the drag under way — 1 screen
                   px of accent, from the moving box to the one it aligned with. */}
               {guides.map((g, i) => (
@@ -3329,6 +3507,14 @@ export function SkyView() {
               the shelf's Stops tabs ride over its left end. */}
           <div className="sky-band">
             {!drawerOpen && <DrawerBandTab onOpen={toggleDrawer} />}
+            {shortSays && (
+              <span className="sky-fit-short" role="status">
+                {shortSays}
+                <button type="button" className="linklike" title="Fit every route in the window, smaller than reads well (− and + still zoom)" onClick={fitEverything}>
+                  Show all
+                </button>
+              </span>
+            )}
             <OffscreenHints rects={mapRects} cam={cam} viewport={vp} inset={drawerCover ? { right: drawerCover } : undefined} onJump={jumpTo} />
             {/* Nothing on the sky (no session yet): no minimap — the empty
                 card is the one thing to look at. */}

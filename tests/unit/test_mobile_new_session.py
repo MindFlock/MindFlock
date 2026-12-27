@@ -135,10 +135,18 @@ def test_mobile_review_screen_has_one_mode_line():
     assert "function modeLine(" in js
     for phrase in (
         '"A new folder"',
-        '"work happens in the folder directly."',
-        '"Work happens in a new worktree, not in the folder itself."',
+        '". The agent works in it directly."',
+        # The default, in the desktop's own words (SPEC §9, §10).
+        '"It starts on its own branch. Your folder stays as it is."',
+        '"It works in your folder itself, on its current branch."',
+        # Said BEFORE Start, as a warning, for a folder with no git.
+        'NOT_GIT_LINE = "This folder is not a git project. The agent would'
+        ' change your files directly.";',
     ):
         assert phrase in js, phrase
+    # The retired word "worktree" is not what the phone says any more.
+    mode = js.split("  function modeLine(p) {")[1].split("\n  }")[0]
+    assert "worktree" not in mode
     # The server's own note is shown as well — it is the only sentence composed
     # from resolved facts (and the only one that can explain a clamp) — minus its
     # leading preamble, which tells the reader to "press Create" and there is no
@@ -259,7 +267,7 @@ def test_mobile_hand_picked_folder_mirrors_the_create_route_clamp():
     # A non-git folder has no HEAD to fork a worktree from and the server forces
     # in-place, so a review screen that said "worktree" over it would promise
     # something the 202 quietly does not do.
-    assert "in_place: newPlan ? (!!newPlan.in_place || !git) : true," in js
+    assert "in_place: !git || !!(newPlan && newPlan.asked_in_place)," in js
     # git init is never ticked for a folder chosen off a list of folders that
     # already exist — that is a decision nobody made.
     assert "init_repo: false," in js
@@ -592,13 +600,13 @@ def test_mobile_folder_list_back_returns_to_the_screen_it_came_from():
     # Pinned inside the handler: the back target must not be DERIVED from the
     # plan again, by this or any other spelling.
     assert "newPlan" not in back
-    assert "function loadFolders(msg, from) {" in js
+    assert "function loadFolders(msg, from, auto) {" in js
     assert "foldersBack = from === 2 ? 2 : 1;" in js
     # Both entry points say where they came from: the review screen's Change
     # button (2) and the plan failure's fallback (1).
     assert 'loadFolders("Pick the folder this session should work in.", 2);' in js
     plan_fn = js.split("  function describeIt() {")[1].split("\n  function ")[0]
-    assert '" — pick the folder yourself.", 1);' in plan_fn
+    assert '" — pick the folder yourself.", 1, true);' in plan_fn
 
 
 def test_mobile_redescribe_drops_the_previous_plan_and_its_tick():
@@ -687,7 +695,7 @@ def test_mobile_every_new_session_call_goes_to_the_picked_device():
     # review talk about the device the plan was read on.
     assert "newTarget = pickedDevice();" in plan_fn
     assert "device: dev," in plan_fn
-    pick = js.split("  function pickFolder(row) {")[1].split("\n  function ")[0]
+    pick = js.split("  function pickFolder(row, note) {")[1].split("\n  function ")[0]
     assert "device: newTarget," in pick
     # The select is frozen while a plan is being read on the device it named.
     busy = js.split("  function setPlanBusy(on, label) {")[1].split("\n  }")[0]
@@ -765,7 +773,9 @@ def test_mobile_missing_folder_is_created_only_past_the_confirm_gate():
 
 def test_mobile_folder_list_offers_a_new_folder_row():
     js = _js()
-    load = js.split("  function loadFolders(msg, from) {")[1].split("\n  function ")[0]
+    load = js.split("  function loadFolders(msg, from, auto) {")[1].split(
+        "\n  function "
+    )[0]
     assert "mkdirParents = mkdirParentsFrom(suggestHome, rows);" in load
     assert "if (mkdirParents.length) newListEl.appendChild(mkdirRow());" in load
     # The old dead end is gone.
@@ -932,3 +942,158 @@ process.stdout.write(JSON.stringify(out));
     # $HOME first, then each row's parent once; never a relative one.
     assert got["parents"] == ["/home/me", "/home/me/code", "/"]
     assert got["joins"] == ["/home/me/n", "/n"]
+
+
+# --------------------------------------------------------------------------- #
+# Its own branch, named from the task (judge 2, daily, finding 2)
+# --------------------------------------------------------------------------- #
+def _run_lifted(tmp_path, names, vars_, body):
+    """Lift mobile.js functions and ``var`` lines by name and run ``body`` in
+    node; returns what it printed as JSON."""
+    import json
+    import re
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    js = _js()
+    parts = []
+    for v in vars_:
+        m = re.search(r"\n  var %s = .*?;\n" % v, js, re.S)
+        assert m, v
+        parts.append(m.group(0))
+    for name in names:
+        head = "  function %s(" % name
+        parts.append(head + js.split(head)[1].split("\n  }\n")[0] + "\n  }\n")
+    f = tmp_path / "lifted.js"
+    f.write_text("".join(parts) + body)
+    out = subprocess.run([node, str(f)], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def test_mobile_names_a_start_from_its_task_by_the_servers_rule(tmp_path):
+    """When naming fails the name comes from the words of the task, the rule
+    the server and the desktop already use (session_create.title_from_prompt,
+    title_from_place), never from the folder the person picked ("acme-api")."""
+    from backend.web.core import session_create as sc
+
+    tasks = [
+        "Add a /version endpoint",
+        "Add a README section about setup",
+        "  \n\nfix the login bug in acme-api please",
+        "Update the dependencies and run the tests, then open a PR for it",
+        "the a an",
+        "!!!",
+        "",
+        "Supercalifragilisticexpialidocious-and-more-words-than-fit",
+    ]
+    folders = ["/home/me/Allure/sitecheck-bot7", "/r/acme-api/", "", "C:\\code\\My App"]
+    got = _run_lifted(
+        tmp_path,
+        ["titleFromPrompt", "titleFromFolder"],
+        ["TITLE_FILLER", "TITLE_FROM_PROMPT_MAX"],
+        "process.stdout.write(JSON.stringify({t: %s.map(titleFromPrompt), f: %s.map(titleFromFolder)}));"
+        % (__import__("json").dumps(tasks), __import__("json").dumps(folders)),
+    )
+    assert got["t"] == [sc.title_from_prompt(t) for t in tasks]
+    assert got["f"] == [sc.title_from_place(f) for f in folders]
+    assert got["t"][0] == "add-version-endpoint"
+    # A hand-picked folder leaves the Name empty (the server names it from the
+    # task and numbers it), with the derived name as the field's placeholder.
+    js = _js()
+    pick = js.split("  function pickFolder(row, note) {")[1].split("\n  function ")[0]
+    assert 'title: (newPlan && newPlan.title) || "",' in pick
+    assert "row.name ||" not in pick
+    assert "newTitleEl.placeholder = namePlaceholder();" in js
+
+
+def test_mobile_start_is_on_its_own_branch_unless_chosen(tmp_path):
+    """Every start from the phone is on its own branch, as on the desktop. Before
+    this, a folder picked after a failed plan started in place, on main."""
+    got = _run_lifted(
+        tmp_path,
+        ["modeLine", "canChooseMode", "obviousFolder", "pickFolder"],
+        ["NOT_GIT_LINE"],
+        """
+var shown = [], newPlan = null, newTarget = "";
+var newTextEl = {value: "Add a /version endpoint"};
+function homeRel(p) { return p; }
+function showPlan(p) { shown.push(p); }
+pickFolder({path: "/r/acme-api", name: "acme-api", is_git: true});
+pickFolder({path: "/r/notes", name: "notes", is_git: false});
+newPlan = {title: "", in_place: true, asked_in_place: true};
+pickFolder({path: "/r/acme-web", name: "acme-web", is_git: true}, "why");
+// A folder with no git FORCES in place; that is not the person's choice and
+// must not follow them to the git folder they pick next (the create went out
+// in place, on main, before this).
+newPlan = shown[1];
+pickFolder({path: "/r/acme-api", name: "acme-api", is_git: true});
+var git = shown[0], plain = shown[1], asked = shown[2], after = shown[3];
+process.stdout.write(JSON.stringify({
+  git: [git.in_place, git.is_git, git.title, git.prompt, modeLine(git), canChooseMode(git)],
+  plain: [plain.in_place, plain.is_git, modeLine(plain), canChooseMode(plain)],
+  asked: [asked.in_place, modeLine(asked), asked.note],
+  after: [after.in_place, after.asked_in_place, modeLine(after)],
+  newFolder: [modeLine({folder_exists: false, init_repo: true, in_place: true, is_git: true}),
+              canChooseMode({folder_exists: false, is_git: true})],
+  obvious: [
+    (obviousFolder([{path: "/a", source: "recent"}, {path: "/b", source: "nearby"}]) || {}).path,
+    (obviousFolder([{path: "/only", source: "nearby"}]) || {}).path,
+    obviousFolder([{path: "/a", source: "nearby"}, {path: "/b", source: "nearby"}]),
+    obviousFolder([]),
+  ],
+}));
+""",
+    )
+    own = "It starts on its own branch. Your folder stays as it is."
+    assert got["git"] == [False, True, "", "Add a /version endpoint", own, True]
+    assert got["plain"] == [
+        True,
+        False,
+        "This folder is not a git project. The agent would change your files directly.",
+        False,
+    ]
+    # "Work in the folder itself", ticked before the folder changed, survives it.
+    assert got["asked"][0] is True and got["asked"][1].startswith(
+        "It works in your folder itself"
+    )
+    assert got["asked"][2] == "why"
+    assert got["after"] == [False, False, own]
+    assert got["newFolder"] == [
+        "A new folder, with a git repo created inside it. The agent works in it directly.",
+        False,
+    ]
+    # Not asked "Which folder?" when it is obvious (the last used, or the only
+    # one); asked, one tap, when several are equally likely.
+    assert got["obvious"] == ["/a", "/only", None, None]
+
+
+def test_mobile_the_choice_and_the_warning_are_on_the_review():
+    html = _html()
+    assert 'id="new-inplace-row"' in html and 'id="new-inplace"' in html
+    assert "Work in the folder itself" in html
+    js = _js()
+    show = js.split("  function showPlan(p) {")[1].split("\n  }\n")[0]
+    assert 'newInplaceRow.classList.toggle("hidden", !canChooseMode(p));' in show
+    assert (
+        'newModeEl.classList.toggle("new-warn", p.folder_exists && !p.is_git);' in show
+    )
+    harvest = js.split("  function harvestPlan() {")[1].split("\n  }\n")[0]
+    assert (
+        "if (canChooseMode(newPlan)) newPlan.in_place = newPlan.asked_in_place"
+        " = !!newInplaceEl.checked;" in harvest
+    )
+    # A failed plan goes to the obvious folder at once, not to the list.
+    plan_fn = js.split("  function describeIt() {")[1].split("\n  function ")[0]
+    assert '" — pick the folder yourself.", 1, true);' in plan_fn
+    load = js.split("  function loadFolders(msg, from, auto) {")[1].split(
+        "\n  function "
+    )[0]
+    assert "var obvious = auto ? obviousFolder(rows) : null;" in load
+    assert "if (fseq !== foldersSeq) return;" in load
+    # "More options" (the person asked for the list) never skips it.
+    skip = js.split("  function skipPlan() {")[1].split("\n  }\n")[0]
+    assert 'loadFolders("", 1);' in skip
+    assert ".new-muted.new-warn" in _css()

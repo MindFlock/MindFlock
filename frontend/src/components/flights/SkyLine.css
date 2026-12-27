@@ -1203,10 +1203,12 @@
 
 /* The name stays legible at the All view's fit: counter-scaled with the
    sky's zoom (`--sky-z`) to ~12px on screen down to 50%, capped so it
-   still fits the bar's fixed 30px (below 50% it shrinks with the sky). */
+   still fits the bar's fixed 30px (below 50% it shrinks with the sky).
+   A box is as wide as its route and its title need, no more: past 12em a
+   name gives way in the middle (MidName), whole in its tooltip. */
 .skl-chainline.skl-frame > .skl-bar.skl-frame-bar .skl-name {
   flex: 0 1 auto;
-  max-width: 21em;
+  max-width: 12em;
   font-size: clamp(12.5px, calc(12px / var(--sky-z, 1)), 24px);
   line-height: 1.15;
 }
@@ -1239,10 +1241,15 @@
   margin-left: auto;
 }
 
+/* The branch never widens the box (with it, a one-stop route's box was
+   three times its route's width): it takes the room the name, the chip and
+   the route leave, up to its own length (`fit-content`), cut with an
+   ellipsis; whole in its tooltip. */
 .skl-frame-bar .skl-branch {
-  flex: 0 1 auto;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
-  max-width: 200px;
+  max-width: fit-content;
   overflow: hidden;
   color: var(--muted);
   font-family: var(--mono, ui-monospace, monospace);

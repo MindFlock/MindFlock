@@ -2997,6 +2997,23 @@ export interface MemoryReading {
   /** Every long command now (backend core/long_commands.py), for the
    * app's card. Absent on an older server. */
   long_commands?: LongCommand[] | null;
+  /** While `level` is low or critical: what "Put idle agents to sleep"
+   * would do now, by the press's own rule (backend core/sleep.offer).
+   * Absent when memory is fine, and on an older server. */
+  sleep_now?: SleepNow;
+}
+
+/** `sleep_now` of GET /api/system/memory (backend core/sleep.offer). */
+export interface SleepNow {
+  /** Would sleep now, longest idle first (at most one press's worth). */
+  titles: string[];
+  /** Would sleep, but a terminal in the app is attached to it: a window
+   * that keeps it off screen (lib/terminals, parked) lets it go first; one
+   * on screen stays awake. */
+  held: string[];
+  /** The other idle, awake sessions here, with the rule that keeps each
+   * ("open in a terminal", "dialog on screen"…). */
+  stays: Record<string, string>;
 }
 
 /** `cpu` of GET /api/system/memory. `level` from PSI (`/proc/pressure/cpu`

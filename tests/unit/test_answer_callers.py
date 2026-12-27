@@ -90,7 +90,8 @@ def test_every_phone_post_names_its_prompt_as_the_person():
 
 def test_the_phone_key_bar_answers_through_the_pinned_door():
     keys = (STATIC / "mobile-keys.js").read_text()
-    assert "h.answer(title, map.dialog.id, k.keys)" in keys
+    # Pinned to the dialog's id and, when the server numbered it, its ask.
+    assert "h.answer(title, map.dialog.id, k.keys, map.dialog.seq)" in keys
     assert "if (!map || !map.dialog || !h.answer) return;" in keys
 
 

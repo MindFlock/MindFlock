@@ -1140,7 +1140,9 @@ export const SidebarRow = memo(function SidebarRow({
     }, e);
   const l2LinkEls =
     l2Links.length || (noAgent && !ending && !(ss.waiting && !inst.device) && !lchip && !pchip) ? (
-      <span className="row-l2-links">
+      // A waiting row's links show on hover and keyboard focus: line 2 says
+      // the wait in full ("Waits its turn · 2 ahead"), and it starts by itself.
+      <span className={"row-l2-links" + (ss.waiting && !inst.device ? " links-on-hover" : "")}>
         {noAgent && !l2Links.length ? (
           <>
             <span aria-hidden="true">{"\u00b7"}</span>
@@ -1368,9 +1370,10 @@ export const SidebarRow = memo(function SidebarRow({
                   .filter(Boolean)
                   .join("\n")}
               >
-                {/* Truncated at the END; middle-truncated only when a "-2" /
-                    "(3)" suffix is what tells two rows apart. */}
-                {/(-\d+|\(\d+\))$/.test(shown) ? <MidName text={shown} /> : shown}
+                {/* One line, shortened in the MIDDLE: the end of a long name
+                    New made from a task ("…-merged-prs") is often what tells
+                    two rows apart (judge 2 D12). A short name is drawn as is. */}
+                <MidName text={shown} />
               </span>
             )}
           </span>

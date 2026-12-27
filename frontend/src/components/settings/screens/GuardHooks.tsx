@@ -150,7 +150,7 @@ export function GuardHooks() {
       const l = await api<GuardListing>("/api/user-guards", { method: "PUT", json: { hooks: rows.map(strip) } });
       if (l) take(l);
       setTests({});
-      toast("Guard hooks saved");
+      toast("Checks saved");
     } catch (e) {
       toast(errMsg(e), { error: true });
     } finally {
@@ -214,11 +214,11 @@ export function GuardHooksView(p: {
   const status = p.refused
     ? p.refused
     : p.failed
-      ? "Couldn't read your guard hooks."
+      ? "Couldn't read your checks."
       : p.listing === null
-        ? "Reading your guard hooks…"
+        ? "Reading your checks…"
         : p.rows.length === 0
-          ? "No guard hooks: nothing runs before a create, launch or prompt."
+          ? "No checks: nothing runs before a start or a prompt."
           : "";
   return (
     <>
@@ -227,7 +227,7 @@ export function GuardHooksView(p: {
         className={p.refused ? "guard-refused" : p.listing && p.rows.length === 0 ? "guard-empty" : undefined}
         label={
           <>
-            Guard hooks
+            Checks before a start or a prompt
             <InfoTip>
               Your own scripts, run before a session is created, an agent is launched or a prompt is sent — for every
               session, the ticket pipeline's included. A script reads one JSON document on stdin and answers with its
@@ -239,7 +239,7 @@ export function GuardHooksView(p: {
             </InfoTip>
           </>
         }
-        help={status || "Your own scripts, run before a create, a launch or a prompt"}
+        help={status || "Your own scripts that can stop a session starting or a prompt going out"}
       />
       {p.listing &&
         p.rows.map((h, i) => {

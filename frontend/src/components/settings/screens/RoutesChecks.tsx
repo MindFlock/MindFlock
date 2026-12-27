@@ -5,7 +5,7 @@
  *   Defaults  Default route for new sessions (the one New picks for you;
  *             a project's own page can pick another) · Ask me before it
  *             ships (where New's toggle starts) · Default route for batches
- *             · PR review route · Tell the agent when shipping halts
+ *             · PR review route · Tell the agent when shipping fails
  *   Verify    the registry's Verify defaults (repos, environments, the wait
  *             after a deploy), the per-repo ones on each project's page.
  *

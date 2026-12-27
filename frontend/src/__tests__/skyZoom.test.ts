@@ -117,9 +117,12 @@ describe("the first picture", () => {
 
   it("the sky wires it: the first picture is legible; 0, Shift+1 and the Fit button are one whole fit (round 21b)", () => {
     const sky = code("components/flights/SkyView.tsx");
-    // Round 17: through the eased camera (`goTo`), instant only for the first picture.
-    expect(sky).toContain("goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === \"one\" ? 1.5 : 1), true);");
-    expect(sky).toContain("goTo(legibleFit(b, vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    // Round 17: through the eased camera (`goTo`), instant only for the
+    // first picture — since judge 2 D11 the same fit as Fit, legible too.
+    expect(sky).toContain("const firstPicture = useCallback(() => fitAll(true, false), [fitAll]);");
+    // Fit all: the legible fit in the room an open drawer leaves (judge 2 D11), eased.
+    expect(sky).toContain("const c = legibleFit(b, w, vp.h, maxZ);");
+    expect(sky).toContain("goTo(c, instant);");
     expect(sky).toContain('else if (mode !== "one") firstPicture();');
     expect(sky).toContain("onClick={() => fitAll()}");
     expect(sky).toMatch(/k === "0"\) \{\s*handled\(\);\s*fitAll\(\);/);

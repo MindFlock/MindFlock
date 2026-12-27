@@ -66,12 +66,13 @@ describe("#3 a worker waiting its turn", () => {
     expect(src.indexOf('handle._setState("waiting")')).toBeLessThan(src.indexOf('term.write("\\r\\n[error] "'));
   });
 
-  it("is covered with 'Waits · its turn' and Start now, until the socket attaches", () => {
+  // One word for the wait everywhere (judge 2 D7, words table wait.turn).
+  it("is covered with 'Waits its turn' and Start now, until the socket attaches", () => {
     expect(termCover("waiting", true, 0)).toBe("waiting");
     expect(termCover("waiting", false, 60_000)).toBe("waiting");
     expect(termCover("connected", true, 0)).toBe("none");
     const html = renderToStaticMarkup(createElement(TermCover, { title: "w", kind: "agent", state: "waiting", booted: true }));
-    expect(html).toContain("Waits · its turn");
+    expect(html).toContain("Waits its turn");
     expect(html).toMatch(/data-icon="play"[^>]*>[\s\S]*?<\/svg> Start now/);
     expect(html).not.toContain("Loading session");
   });
@@ -145,8 +146,8 @@ describe("#5 a disconnected pane", () => {
   it("says input wasn't sent, by why", () => {
     expect(notSentLine("disconnected")).toBe("Reconnecting — that wasn't sent");
     expect(notSentLine("error")).toBe("Reconnecting — that wasn't sent");
-    expect(notSentLine("waiting")).toBe("Waits · its turn — that wasn't sent");
-    expect(notSentLine("waiting", "turn")).toBe("Waits · its turn — that wasn't sent");
+    expect(notSentLine("waiting")).toBe("Waits its turn — that wasn't sent");
+    expect(notSentLine("waiting", "turn")).toBe("Waits its turn — that wasn't sent");
     expect(notSentLine("waiting", "memory")).toBe("Waits to start — that wasn't sent");
     expect(notSentLine("failed")).toBe("Not connected — that wasn't sent");
   });

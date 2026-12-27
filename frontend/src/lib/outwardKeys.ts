@@ -20,6 +20,7 @@
  * reading of the label, so nothing gets a key it did not have. Pure, but
  * for `useServerCards`. */
 
+import type { DecisionKind } from "./decisions";
 import { useSyncExternalStore } from "react";
 import { queryClient } from "../state/queries";
 import { ONE_LIST_KEY, refsOf, type Matchable, type OneList, type ServerCard } from "./oneList";
@@ -41,9 +42,13 @@ export interface ServerKeys {
 }
 
 /** The server kinds a web card kind can be (lib/decisions `DecisionKind` →
- * backend decisions GLYPHS' kinds). A kind missing here never matches. */
-export const SERVER_KINDS: Readonly<Record<string, readonly string[]>> = {
+ * backend decisions GLYPHS' kinds). A kind missing here is taken out of the
+ * stack and the server's bare copy is drawn, so the compiler asks for every
+ * kind (the plan card was missing once: a plan nobody could read). Left out:
+ * a usage limit is never counted; an overlap and an ask are the copies. */
+const KINDS = {
   permission: ["permission"],
+  plan_prompt: ["plan"],
   choice: ["choice"],
   question: ["question"],
   ship: ["ship"],
@@ -63,7 +68,8 @@ export const SERVER_KINDS: Readonly<Record<string, readonly string[]>> = {
   scope: ["scope"],
   branch_moved: ["branch_moved"],
   pr_checks: ["pr_checks"],
-};
+} satisfies Record<Exclude<DecisionKind, "usage_limit" | "overlap" | "ask">, readonly string[]>;
+export const SERVER_KINDS: Readonly<Record<string, readonly string[]>> = KINDS;
 
 /** The server's flags for `card` from the served list, or null (no card of
  * a kind it could be, or one without a Yes). */

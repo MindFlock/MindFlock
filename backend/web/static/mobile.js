@@ -14,6 +14,58 @@
 (function () {
   "use strict";
 
+  // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)
+  // A press in the first ANSWER_GUARD_MS after the question shown appeared,
+  // or became another one, takes nothing; when it replaced a question not
+  // answered here, the place says CHANGED_NOW (the desktop's lib/deckHold).
+  // A face: {key, title, kind, want, loading}; a Showing: {face, id, at,
+  // changed}. Re-reading the same question keeps its clock.
+  var ANSWER_GUARD_MS = 500;
+  var CHANGED_NOW = "This just changed. Read it, then answer.";
+  var CHANGED_SIGN_MS = 1800;
+  var GUARD_PROMPT_KINDS = ["permission", "choice", "question", "plan_prompt", "ask"];
+  var NOTHING_SHOWN = { face: null, id: "", at: 0, changed: false };
+  function guardNumbered(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") >= 0; }
+  function guardOldKey(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") < 0; }
+  function sameAsk(was, now, ids) {
+    ids = ids || {};
+    if (was.key === now.key) return true;
+    if (!was.title || was.title !== now.title) return false;
+    if (was.loading && GUARD_PROMPT_KINDS.indexOf(now.kind) >= 0) return true;
+    if (ids.was && ids.was === ids.now) return true;
+    if (was.kind !== now.kind) return false;
+    if (guardNumbered(was.key) && guardNumbered(now.key)) return false;
+    if (guardOldKey(was.key) !== guardOldKey(now.key) && !was.want) return false;
+    return (was.want || "") === (now.want || "");
+  }
+  function nextShowing(prev, face, o) {
+    o = o || {};
+    if (!face) return prev.face ? NOTHING_SHOWN : prev;
+    if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { face: face, id: o.id, at: prev.at, changed: prev.changed };
+    var changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+    return { face: face, id: o.id, at: o.now != null ? o.now : Date.now(), changed: changed };
+  }
+  function pressVerdict(s, now) {
+    if (!s.face) return "settling";
+    if ((now != null ? now : Date.now()) - s.at >= ANSWER_GUARD_MS) return "take";
+    return s.changed ? "changed" : "settling";
+  }
+  // A card of GET /api/decisions as the guard knows it (the desktop's corner
+  // card agrees): its id names the ask, so another question is another id;
+  // a prompt not read yet (`unreadable`) that is read now is the same one.
+  function guardCardFace(c) {
+    if (!c) return null;
+    return { key: String(c.id || ""), title: String((c.session && c.session.title) || ""), kind: String(c.kind || ""), want: String(c.headline || ""), loading: !!c.unreadable };
+  }
+  // A dialog read from the screen (GET /dialog, /keys) as the guard knows
+  // it: the ask's number when the server gave one, else its id; its words.
+  function guardDialogFace(title, d) {
+    if (!d) return null;
+    var n = d.seq;
+    return { key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")), title: title, kind: "permission", want: [d.question || "", d.command || ""].join("\n") };
+  }
+  // guard:end
+
   var FitAddon = window.FitAddon ? window.FitAddon.FitAddon : null;
   // Terminal colors follow the shared appearance themes (theme.css): the
   // surface set drives the canvas, the accent drives the cursor. Fallbacks are
@@ -1347,14 +1399,14 @@
     warming: "Waits · agents starting" /*w:wait.warming*/,
     spacing: "Waits · a few seconds" /*w:wait.spacing*/,
     cap: "Waits · free slot" /*w:wait.slot*/,
-    queue: "Waits · in line" /*w:wait.queue*/,
-    restart: "Waits · in line" /*w:wait.queue*/,
+    queue: "Waits its turn" /*w:wait.queue*/,
+    restart: "Waits its turn" /*w:wait.queue*/,
     drive: "Waits · the drive" /*w:wait.drive*/,
   };
   function waitChip(w) {
     var why = w && WAIT_CHIP[w.why] ? w.why : "memory";
     var ahead = Math.max(0, (Number(w && w.position) || 1) - 1);
-    if (why === "queue" && ahead) return "Waits" /*w:state.waiting*/ + " · " + ahead + " ahead";
+    if (why === "queue" && ahead) return "Waits its turn" /*w:wait.queue*/ + " · " + ahead + " ahead";
     return WAIT_CHIP[why];
   }
 
@@ -3413,6 +3465,8 @@
   var newFolderBtn = document.getElementById("new-folder");
   var newFolderNameEl = document.getElementById("new-folder-name");
   var newModeEl = document.getElementById("new-mode");
+  var newInplaceRow = document.getElementById("new-inplace-row");
+  var newInplaceEl = document.getElementById("new-inplace");
   var newNoteEl = document.getElementById("new-note");
   var newConfirmRow = document.getElementById("new-confirm-row");
   var newConfirmEl = document.getElementById("new-confirm");
@@ -3616,6 +3670,7 @@
     // with stdin closed, so that is bounded and harmless rather than something
     // worth building a kill channel for.
     planSeq += 1;
+    foldersSeq += 1;
     // Same for the create: bumping this is what makes a 202 (or a failure) that
     // lands after the dismissal a no-op instead of closing — or writing the
     // previous session's error into — a sheet the user has reopened and is
@@ -3664,16 +3719,69 @@
   // out of the server's note. The note is a paragraph about the whole plan; this
   // is the single fact both screens are really asking about — where the work
   // lands — and it has to be readable without reading the paragraph.
+  //
+  // Every start is on its own branch, as on the desktop (SPEC §9, §10: "It
+  // starts on its own branch. Your folder stays as it is."). The two ways a
+  // session works in the folder itself are said in as many words BEFORE
+  // Start: the person ticked "Work in the folder itself", or the folder is
+  // not a git project (no HEAD to make a branch from; the create route forces
+  // it in place). A brand-new folder is the third: it is made for this
+  // session, so there is nothing of the person's in it to keep apart.
   function modeLine(p) {
     if (!p.folder_exists) {
       return "A new folder" +
-        (p.init_repo ? ", with a git repo created inside it" : "") + " — " +
-        (p.in_place ? "work happens in the folder directly."
-                    : "work happens in a new worktree.");
+        (p.init_repo ? ", with a git repo created inside it" : "") +
+        ". The agent works in it directly.";
     }
+    if (!p.is_git) return NOT_GIT_LINE;
     return p.in_place
-      ? "Work happens in the folder directly."
-      : "Work happens in a new worktree, not in the folder itself.";
+      ? "It works in your folder itself, on its current branch."
+      : "It starts on its own branch. Your folder stays as it is.";
+  }
+  var NOT_GIT_LINE = "This folder is not a git project. The agent would change your files directly.";
+
+  // Whether the review offers "Work in the folder itself": only over a git
+  // project that is already there. Anywhere else the answer is fixed and the
+  // mode line says which.
+  function canChooseMode(p) {
+    return !!(p && p.folder_exists && p.is_git);
+  }
+
+  // The name a session gets when nobody named it: from the words of its task,
+  // else from its folder. The server's own ladder (session_create:
+  // title_from_prompt, title_from_place), which is also the desktop's
+  // (newSession.ts: titleFromPrompt, titleFromFolder). Shown as the Name
+  // field's placeholder and never typed into it: an empty Name is sent empty,
+  // so the server names it and numbers it ("-2") when the name is taken,
+  // where a typed name that is taken is a 409.
+  var TITLE_FILLER = ("a an the to of in on at for and or with by from into please can could " +
+    "you we i my our your this that it is be some").split(" ");
+  var TITLE_FROM_PROMPT_MAX = 32;
+  function titleFromPrompt(prompt) {
+    var lines = String(prompt || "").split(/\r?\n/);
+    var first = "";
+    for (var i = 0; i < lines.length; i++) { if (lines[i].trim()) { first = lines[i]; break; } }
+    var words = first.toLowerCase().match(/[a-z0-9]+/g) || [];
+    var kept = [];
+    for (var k = 0; k < words.length; k++) if (TITLE_FILLER.indexOf(words[k]) < 0) kept.push(words[k]);
+    var use = kept.length ? kept : words;
+    var out = "";
+    for (var j = 0; j < use.length && j < 6; j++) {
+      var next = out ? out + "-" + use[j] : use[j];
+      if (next.length > TITLE_FROM_PROMPT_MAX) break;
+      out = next;
+    }
+    if (!out && use.length) out = use[0].slice(0, TITLE_FROM_PROMPT_MAX);
+    return out;
+  }
+  function titleFromFolder(folder) {
+    var name = String(folder || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+    var words = name.toLowerCase().match(/[a-z0-9]+/g) || [];
+    return words.join("-").slice(0, TITLE_FROM_PROMPT_MAX).replace(/^-+|-+$/g, "");
+  }
+  function namePlaceholder() {
+    var p = newPlan || {};
+    return titleFromPrompt(newPromptEl.value) || titleFromFolder(p.repo_path) || "untitled";
   }
 
   // The note's first sentence is the desktop dialog's preamble, and it names a
@@ -3699,6 +3807,7 @@
     if (!newPlan) return;
     newPlan.title = newTitleEl.value.trim();
     newPlan.prompt = newPromptEl.value;
+    if (canChooseMode(newPlan)) newPlan.in_place = newPlan.asked_in_place = !!newInplaceEl.checked;
   }
 
   // A family name capitalised for the row only; the value sent is the
@@ -3775,8 +3884,19 @@
     newConfirmWhere.textContent = p.device ? deviceLabel(p.device) : "this machine";
     newTitleEl.value = p.title || "";
     newPromptEl.value = p.prompt || "";
+    newTitleEl.placeholder = namePlaceholder();
     newFolderNameEl.textContent = p.folder_display || p.repo_path || "";
+    // What the PERSON asked for (the tick, or a sentence that asked to work in
+    // the folder itself), kept apart from in_place: a folder with no git
+    // forces in_place, and that must not follow them to the next folder
+    // they pick. A non-git folder in place is not something they chose, so it
+    // reads as a warning, not as a quiet muted fact.
+    if (p.asked_in_place === undefined) p.asked_in_place = canChooseMode(p) && !!p.in_place;
+    if (!canChooseMode(p) && p.folder_exists) p.in_place = true;
+    newInplaceRow.classList.toggle("hidden", !canChooseMode(p));
+    newInplaceEl.checked = !!p.in_place;
     newModeEl.textContent = modeLine(p);
+    newModeEl.classList.toggle("new-warn", p.folder_exists && !p.is_git);
     loadModels(p);
     newNoteEl.textContent = planNote(p.note);
     newNoteEl.classList.toggle("hidden", !newNoteEl.textContent);
@@ -3847,6 +3967,9 @@
           // wrong about a missing value, only `false` opens a worktree and
           // writes a branch into somebody's repo.
           in_place: j.in_place !== false,
+          // Older servers send no is_git; only an explicit false says "not a
+          // git project", so the warning is never shown over a repo.
+          is_git: j.is_git !== false,
           init_repo: !!j.init_repo,
           // And an absent key here means the folder is NOT there — the fail-safe
           // direction, because the cost of being wrong is one extra tick on a
@@ -3865,8 +3988,11 @@
         var why = errText(err, "couldn't read that");
         // The server's reason is for a log; the phone says it plainly.
         if (/newsession|answered without|nothing to read|timed out|no cli/i.test(why)) why = "Couldn't work out the folder from that";
-        loadFolders(why +
-                    " — pick the folder yourself.", 1);
+        // Naming failed, the start does not. When a project is obvious (the
+        // one used last, or the only one) the review comes up on it at once,
+        // named from the words of the task and on its own branch; otherwise
+        // the folder list asks, one tap.
+        loadFolders(why + " — pick the folder yourself.", 1, true);
       });
   }
 
@@ -3914,7 +4040,11 @@
   // came out of a walk of the filesystem the SERVER did (the same suggestions
   // the desktop dialog's chips show), which is exactly what makes tapping one
   // safe to hand straight to create as a path.
-  function loadFolders(msg, from) {
+  // Bumped by every list load: an answer for a list the person has since
+  // left (Back, another load, the sheet closed) changes nothing.
+  var foldersSeq = 0;
+  function loadFolders(msg, from, auto) {
+    var fseq = ++foldersSeq;
     // Where Back goes, TRACKED rather than inferred. It used to be
     // `newStep(newPlan ? 2 : 1)` — "is there a plan" standing in for "which
     // screen did I come from" — which is how the fallback list (entered from
@@ -3929,9 +4059,19 @@
     fetch(devicePath(newTarget, "/api/repos/suggest"))
       .then(function (r) { return r.json(); })
       .then(function (j) {
+        if (fseq !== foldersSeq) return;
         suggestHome = (j && j.home) || "";
         var rows = (j && j.suggestions) || [];
         mkdirParents = mkdirParentsFrom(suggestHome, rows);
+        var obvious = auto ? obviousFolder(rows) : null;
+        if (obvious && !newFolders.classList.contains("hidden") && !newSheet.classList.contains("hidden")) {
+          pickFolder(obvious, obvious.source === "recent"
+            ? "Couldn't work out the folder from that, so it is " + (obvious.name || homeRel(obvious.path)) +
+              ", the one you used last. Tap it to change."
+            : "Couldn't work out the folder from that, so it is " + (obvious.name || homeRel(obvious.path)) +
+              ", the only one here. Tap it to change.");
+          return;
+        }
         newListEl.innerHTML = "";
         if (!rows.length) {
           newListEl.appendChild(folderNote(
@@ -3944,6 +4084,7 @@
           newListEl.appendChild(folderRow(rows[i]));
       })
       .catch(function () {
+        if (fseq !== foldersSeq) return;
         newListEl.innerHTML = "";
         newListEl.appendChild(folderNote("couldn't read the folder list"));
       });
@@ -4063,13 +4204,14 @@
         }
         showPlan({
           device: dev,
-          title: (newPlan && newPlan.title) || name,
+          title: (newPlan && newPlan.title) || "",
           repo_path: path,
           prompt: (newPlan && newPlan.prompt) || newTextEl.value.trim(),
           // A brand-new project: the server's own `new:` plan shape —
           // in place, with a git repo made inside (init + first commit), so
           // the session has git features from its first turn.
           in_place: true,
+          is_git: true,
           init_repo: true,
           folder_exists: false,
           folder_display: homeRel(path),
@@ -4083,13 +4225,25 @@
       });
   }
 
+  // The folder a start goes to without asking, or null: the one used last
+  // (the suggestions list them first, as "recent"), else the only one there
+  // is. Several equally likely: null, and the list asks.
+  function obviousFolder(rows) {
+    rows = rows || [];
+    if (rows.length && rows[0] && rows[0].source === "recent" && rows[0].path) return rows[0];
+    if (rows.length === 1 && rows[0] && rows[0].path) return rows[0];
+    return null;
+  }
+
   // A hand-picked folder becomes the same shape a plan has, so step 2 and Start
   // have exactly one kind of thing to read.
-  function pickFolder(row) {
+  function pickFolder(row, note) {
     var git = !!row.is_git;
     showPlan({
       device: newTarget,
-      title: (newPlan && newPlan.title) || row.name || "",
+      // Never the folder's name: an empty Name is named by the server from
+      // the task (the placeholder shows it), as the desktop does.
+      title: (newPlan && newPlan.title) || "",
       repo_path: row.path || "",
       prompt: (newPlan && newPlan.prompt) || newTextEl.value.trim(),
       // Mirrors the create route's own clamp instead of hoping: a non-git folder
@@ -4098,7 +4252,9 @@
       // something the 202 quietly does not do. A plan's worktree choice survives
       // a folder correction; a bare pick defaults in-place for the same reason
       // the absent key does.
-      in_place: newPlan ? (!!newPlan.in_place || !git) : true,
+      in_place: !git || !!(newPlan && newPlan.asked_in_place),
+      asked_in_place: !!(newPlan && newPlan.asked_in_place),
+      is_git: git,
       // Never ticked for a folder the user chose off a list of folders that
       // already exist: git init here is a decision nobody made.
       init_repo: false,
@@ -4106,7 +4262,7 @@
       // disk, so there is nothing here to confirm the creation of.
       folder_exists: true,
       folder_display: homeRel(row.path),
-      note: "",
+      note: note || "",
     });
   }
 
@@ -4282,6 +4438,14 @@
   });
   newModelEl.addEventListener("change", function () {
     modelPick = newModelEl.value || "";
+  });
+  newInplaceEl.addEventListener("change", function () {
+    if (!newPlan || !canChooseMode(newPlan)) return;
+    newPlan.in_place = newPlan.asked_in_place = !!newInplaceEl.checked;
+    newModeEl.textContent = modeLine(newPlan);
+  });
+  newPromptEl.addEventListener("input", function () {
+    newTitleEl.placeholder = namePlaceholder();
   });
   newFolderBtn.addEventListener("click", function () {
     harvestPlan();
@@ -5559,12 +5723,15 @@
     send: function (bytes) { send(bytes); },
     layout: function () { fitSoon(); },
     note: function (msg) { flashStatus(msg); },
-    // POST /answer pinned to the dialog the keys were read from, by the person.
-    answer: function (title, dialogId, keys) {
+    // POST /answer pinned to the dialog the keys were read from (and its
+    // ask's number, when the server gave one), by the person.
+    answer: function (title, dialogId, keys, seq) {
+      var body = { keys: keys, dialog_id: dialogId, by: "user" };
+      if (typeof seq === "number") body.seq = seq;
       return fetch("/api/instances/" + encodeURIComponent(title) + "/answer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keys: keys, dialog_id: dialogId, by: "user" }),
+        body: JSON.stringify(body),
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (r.ok) return { ok: true };
@@ -13938,6 +14105,9 @@
   var ASK_BUZZ = [70, 60, 70];           // a new ask on a visible phone (the listening cue is one 30 ms tick)
   var ASK_HAND_QUIET_MS = 3000;          // a step (or ask) the sheet moves to this soon after a tap is not read aloud
   var ask = {
+    // The answer guard (guard:begin at the top): the dialog on the sheet and
+    // since when, the ones answered here, and the clock a No's reason began on.
+    shown: NOTHING_SHOWN, mine: {}, whyAt: 0, holdTimer: null,
     popup: true,         // notifications.ask_popup (GET /api/notify/ntfy)
     ntfyActive: false,   // ntfy pushes already reach a phone (said next to the notify button)
     all: [],             // every ask the rows (and events) show, in sheet order
@@ -14141,6 +14311,7 @@
   // --- the sheet ------------------------------------------------------------------
   function askShow(e, origin) {
     var wasOpen = ask.open;
+    ask.shown = NOTHING_SHOWN;   // opened or moved by hand: what comes up is new, not "changed"
     ask.open = true;
     ask.origin = origin;
     askSetEntry(e);
@@ -14382,6 +14553,8 @@
     if (!e) return;
     var d = e.kind === "dialog" ? ask.dialog : null;
     if (d && d.id) voiceDialogNote(e.title, String(d.id));   // on the sheet: seen
+    ask.shown = nextShowing(ask.shown, d ? guardDialogFace(e.title, d) : null, { acted: function (k) { return !!ask.mine[k]; } });
+    askHold();
     var list = askList();
     var at = askIndex(list, e.key);
     var n = rowOrder.indexOf(e.title);
@@ -14704,6 +14877,9 @@
   function askSelPost(keys, text) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !askIsSelect(d) || ask.busy) return;
+    // Typed words and voice (which keeps its own clock) are past the guard.
+    if (!ask.sel.voice && !text && askGuardRefuses()) return;
+    askMarkMine();
     ask.busy = true;
     askErr("");
     if (!ask.sel.voice) askSelVoiceStop(e.title);
@@ -14861,6 +15037,8 @@
   function askWhyStart(opt) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
+    if (askGuardRefuses()) return;
+    ask.whyAt = ask.shown.at;
     ask.why = e.key;
     ask.whyOpt = opt;
     askErr("");
@@ -14868,11 +15046,48 @@
     askRender();
     try { askTextEl.focus(); } catch (x) {}
   }
+  // The sheet's answers dim for the guard's half second (the desktop's
+  // [data-not-yet]).
+  function askHold() {
+    var left = ask.shown.face ? ANSWER_GUARD_MS - (Date.now() - ask.shown.at) : 0;
+    clearTimeout(ask.holdTimer);
+    if (left <= 0) { askEl.removeAttribute("data-not-yet"); return; }
+    askEl.setAttribute("data-not-yet", "");
+    ask.holdTimer = setTimeout(function () { askEl.removeAttribute("data-not-yet"); }, left);
+  }
+  // CHANGED_NOW on the sheet, for CHANGED_SIGN_MS.
+  function askSayChanged() {
+    askErr(CHANGED_NOW);
+    setTimeout(function () { if (askErrEl.textContent === CHANGED_NOW) askErr(""); }, CHANGED_SIGN_MS);
+  }
+  // Whether a tap lands in the guard: nothing is sent; when the dialog
+  // replaced one not answered here, the sheet says so.
+  function askGuardRefuses() {
+    var v = pressVerdict(ask.shown);
+    if (v === "take") return false;
+    if (v === "changed") askSayChanged();
+    return true;
+  }
+  // The prompt a No's reason was written for became another one: the reason
+  // is put down (its words stay in the box) and the new prompt is shown.
+  function askWhyMoved() {
+    if (ask.shown.face && ask.shown.at === ask.whyAt) return false;
+    ask.why = "";
+    ask.whyOpt = null;
+    askRender();
+    askSayChanged();
+    return true;
+  }
+  function askMarkMine() { if (ask.shown.face) ask.mine[ask.shown.face.key] = true; }
   // `after`: called once the answer is in, instead of the usual "answered"
   // line and moving on — the No that carries a reason behind it.
   function askAnswer(opt, after) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
+    // A tap in the guard's half second answers nothing; a No whose reason
+    // was being written answers nothing once the prompt became another one.
+    if (after ? askWhyMoved() : askGuardRefuses()) return;
+    askMarkMine();
     ask.busy = true;
     askErr("");
     askRender();

@@ -523,6 +523,18 @@ body.view-switch #sky-view {
 /* The folded drawer's tab, at the band's start (SkyDrawer DrawerBandTab,
    judge pass 2 m7): one pill — "Needs you" and its count — not a 56px column
    down the sky's right edge. Two classes deep to win over the column tab. */
+/* Judge 2 D11: a Fit that stopped at the legible floor says what it left
+   out ("13 routes, 11 shown") with Show all, in the band, never over a card. */
+.sky-band .sky-fit-short {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .sky-band .sky-band-drawer {
   flex-direction: row;
   align-items: center;

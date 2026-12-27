@@ -380,6 +380,12 @@ const INIT = `
 const results = [];
 function check(name, ok, detail) { results.push({ name, ok: !!ok, detail }); console.log((ok ? "PASS " : "FAIL ") + name + (detail ? "  — " + detail : "")); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// An answer, pressed the way a reader presses it: the sheet takes none in the
+// first ANSWER_GUARD_MS (mobile.js, 500) after a question comes up.
+async function answerTap(page, sel) {
+  await sleep(650);
+  await page.click(sel);
+}
 async function waitFor(page, fn, ms, label) {
   try { await page.waitForFunction(fn, null, { timeout: ms, polling: 50 }); return true; }
   catch (e) {
@@ -392,6 +398,22 @@ async function waitFor(page, fn, ms, label) {
     })).catch(() => null);
     console.log("  timeout waiting for " + label + (at ? " :: " + JSON.stringify(at) : ""));
     return false;
+  }
+}
+// A check that waits for something to ARRIVE reads its condition again until
+// it holds, or `ms` (3 s) passes. The fixed sleep in front of it stays, so a
+// part that must NOT have happened yet is never read sooner than before; only
+// the arrival gets the time a slow machine needs (GitHub's runner once failed
+// 2 of 570 checks here, on short fixed waits). A throw (a post not made yet)
+// reads as "not yet". Checks that something does not happen, or holds at one
+// moment, keep their plain sleep: waiting would loosen them.
+async function settle(fn, ms) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!(await fn()); } catch (e) { ok = false; }
+    if (ok || Date.now() - t0 > (ms || 3000)) return ok;
+    await sleep(40);
   }
 }
 const spoken = (page) => page.evaluate(() => window.__spoken.slice());
@@ -437,7 +459,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("wake lock requested", (await page.evaluate(() => window.__wake)) >= 1);
     check("vibrate on Android when listening starts", (await page.evaluate(() => window.__vibes)) >= 1);
     await sleep(100);
-    check("POST /voice {on:true} for the session", posts("/voice").some((x) => x.body.on === true && x.path.includes("login-fix")));
+    check("POST /voice {on:true} for the session", await settle(async () => posts("/voice").some((x) => x.body.on === true && x.path.includes("login-fix"))));
     check("strip shows Listening…", (await strip(page)) === "Listening…");
     check("…one word, no state word beside it", !(await page.evaluate(() => document.getElementById("voice-state"))));
     // The loop's caption (the hints, the words so far) is the ask sheet's
@@ -456,11 +478,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("the recognizer stays up for the next phrase", await page.evaluate(() => !!(window.__rec && window.__rec.started)));
     await page.evaluate(() => window.__hear("and add a test"));
     await sleep(150);
-    check("second phrase appended", (await compose()) === "fix the login bug and add a test", await compose());
+    check("second phrase appended", await settle(async () => (await compose()) === "fix the login bug and add a test"), await compose());
     check("…without asking the router (the box was not empty)", posts("/voice/route").length === 1);
     await page.evaluate(() => window.__hear("Disregard."));
     await sleep(150);
-    check("'disregard' empties the box and listens on", (await compose()) === "" && (await vstate(page)) === "listening" && posts("/send").length === 0);
+    check("'disregard' empties the box and listens on", await settle(async () => (await compose()) === "" && (await vstate(page)) === "listening" && posts("/send").length === 0));
     await sleep(150);
     check("…and says nothing — the confirmations are off unless chosen (no echo), the mic still listening", !(await said(page, "Cleared.")) && (await vstate(page)) === "listening");
     await waitFor(page, () => !window.mfVoice.speech.playing && !window.mfVoice.speech.q.length, 3000, "nod said");
@@ -471,7 +493,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("'submit' is a plain word: typed into the box, nothing sent, still listening", (await compose()) === "submit" && posts("/send").length === 0 && (await vstate(page)) === "listening", await compose());
     await page.evaluate(() => window.__hear("fix the login bug submit"));
     await sleep(150);
-    check("…'… submit' too: the words and the word, unsent", (await compose()) === "submit fix the login bug submit" && posts("/send").length === 0, await compose());
+    check("…'… submit' too: the words and the word, unsent", await settle(async () => (await compose()) === "submit fix the login bug submit" && posts("/send").length === 0), await compose());
     await page.evaluate(() => window.__hear("disregard that"));
     // Words said while a confirmation plays over the listen are its echo
     // (the phone's recognizer cannot be deafened): wait it out.
@@ -485,7 +507,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const send0 = posts("/send");
     check("'… over' → POST /send {text, dialog_safe:true, say:true} (dictated, Spoken replies on)", send0.length === 1 && send0[0].path.includes("login-fix") && send0[0].body.text === "fix the login bug and add a test" && send0[0].body.dialog_safe === true && send0[0].body.say === true, JSON.stringify(send0.map((x) => x.body)));
     await sleep(200);
-    check("…and listening goes on: the box empty, the recognizer up, no stop", (await vstate(page)) === "listening" && (await compose()) === "" && (await page.evaluate(() => window.mfVoice.stt.active())), await vstate(page));
+    check("…and listening goes on: the box empty, the recognizer up, no stop", await settle(async () => (await vstate(page)) === "listening" && (await compose()) === "" && (await page.evaluate(() => window.mfVoice.stt.active()))), await vstate(page));
     check("…nothing said ('Sent.' is a confirmation, off unless chosen), 'Sent to Login fix.' only shown", !(await said(page, "Sent.")) && !(await said(page, "Sent to Login fix.")) && (await page.evaluate(() => window.mfVoice.caption)) === "Sent to Login fix.", await page.evaluate(() => window.mfVoice.caption));
     // A second message in the same listen, each sent on its own "over".
     await page.evaluate(() => window.__hear("then run the linter over"));
@@ -494,7 +516,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     // No idle stop while continuous: the window is never due.
     await page.evaluate(() => { window.mfVoice.listen.until = Date.now() - 1000; window.__silence(); });
     await sleep(600);
-    check("continuous: silence with the window long past never stops it (no idle stop), the recognizer up again", (await vstate(page)) === "listening" && (await page.evaluate(() => !!(window.__rec && window.__rec.started))), await vstate(page));
+    check("continuous: silence with the window long past never stops it (no idle stop), the recognizer up again", await settle(async () => (await vstate(page)) === "listening" && (await page.evaluate(() => !!(window.__rec && window.__rec.started)))), await vstate(page));
     // "over and out": sends what is in the box and stops.
     await page.evaluate(() => window.__hear("fix the login bug"));
     await sleep(150);
@@ -786,7 +808,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const before = (await saidAll(page)).split("Login fix is asking: Should I push?").length;
     await page.evaluate(() => window.__hear("say that again"));
     await sleep(600);
-    check("'say that again' re-speaks the last line", (await saidAll(page)).split("Login fix is asking: Should I push?").length === before + 1, (await saidAll(page)).slice(-120));
+    check("'say that again' re-speaks the last line", await settle(async () => (await saidAll(page)).split("Login fix is asking: Should I push?").length === before + 1), (await saidAll(page)).slice(-120));
     // the silence stop (2 minutes without a word) of a listen that is not
     // continuous (a reply's question, hands-free): the words stay, unsent
     await waitFor(page, () => window.mfVoice.state === "idle", 3000, "idle");
@@ -799,7 +821,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("a phrase without 'over' sits in the box, still listening", (await vstate(page)) === "listening" && (await page.evaluate(() => document.getElementById("compose").value)) === "add a test for the parser");
     await page.evaluate(() => { window.mfVoice.listen.until = 0; window.__silence(); });   // the window ran out
     await sleep(300);
-    check("silence stops listening and keeps the text, unsent", (await vstate(page)) === "idle" && (await page.evaluate(() => document.getElementById("compose").value)) === "add a test for the parser" && posts("/send").length === sendsBefore);
+    check("silence stops listening and keeps the text, unsent", await settle(async () => (await vstate(page)) === "idle" && (await page.evaluate(() => document.getElementById("compose").value)) === "add a test for the parser" && posts("/send").length === sendsBefore));
     check("…and says so", /Kept, not sent/.test(await page.evaluate(() => window.mfVoice.caption)));
     // Send button then sends it through /send
     await page.dispatchEvent("#send", "pointerdown");
@@ -821,7 +843,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page.click("#voice-btn");
     await waitFor(page, () => window.mfVoice.state === "idle", 3000, "second tap stopped");
     await sleep(200);
-    check("tap mode: the second tap keeps the words, unsent", (await vstate(page)) === "idle" && posts("/send").length === nSends && (await page.evaluate(() => document.getElementById("compose").value)) === "rebuild the docs index");
+    check("tap mode: the second tap keeps the words, unsent", await settle(async () => (await vstate(page)) === "idle" && posts("/send").length === nSends && (await page.evaluate(() => document.getElementById("compose").value)) === "rebuild the docs index"));
     check("…'In the box — say over, or tap Send'", (await page.evaluate(() => window.mfVoice.caption)) === "In the box — say “over”, or tap Send", await page.evaluate(() => window.mfVoice.caption));
     await page.dispatchEvent("#send", "pointerdown");
     await waitFor(page, () => window.mfVoice.state === "working", 3000, "send button after the tap");
@@ -835,7 +857,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page, () => window.mfVoice.state === "listening", 3000, "listening");
     await page.click("#voice-caption");
     await sleep(300);
-    check("tap on the strip with an empty box just stops (no /send)", (await vstate(page)) === "idle" && posts("/send").length === nSends);
+    check("tap on the strip with an empty box just stops (no /send)", await settle(async () => (await vstate(page)) === "idle" && posts("/send").length === nSends));
     // ---- a typed prompt asks for no Say line, and its reply is not read out
     await page.fill("#compose", "run the linter");
     await page.dispatchEvent("#send", "pointerdown");
@@ -856,7 +878,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page, () => window.mfVoice.state === "working", 3000, "replies-off send");
     check("Spoken replies off → /send say:false even when dictated", lastSend().body.text === "check the build" && lastSend().body.say === false, JSON.stringify(lastSend().body));
     await sleep(300);
-    check("…'Sent to' is shown, not spoken", (await spoken(page)).filter((t) => t === "Sent to API docs.").length === sentLines && (await page.evaluate(() => window.mfVoice.caption)) === "Sent to API docs.");
+    check("…'Sent to' is shown, not spoken", await settle(async () => (await spoken(page)).filter((t) => t === "Sent to API docs.").length === sentLines && (await page.evaluate(() => window.mfVoice.caption)) === "Sent to API docs."));
     check("…and no confirmation either (off unless chosen: no echo of what you did)", !(await said(page, "Over and out.")), JSON.stringify((await spoken(page)).slice(-3)));
     await idleEvent("Build is green.", 17);
     await waitFor(page, () => window.mfVoice.state === "idle", 3000, "idle after replies off");
@@ -883,7 +905,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const startsBefore = await page.evaluate(() => window.__recStarts);
     await page.evaluate(() => window.__netfail());
     await sleep(500);
-    check("first network error → restarted once, still listening", (await vstate(page)) === "listening" && (await page.evaluate(() => window.__recStarts)) === startsBefore + 1, "starts " + (await page.evaluate(() => window.__recStarts)) + " vs " + startsBefore);
+    check("first network error → restarted once, still listening", await settle(async () => (await vstate(page)) === "listening" && (await page.evaluate(() => window.__recStarts)) === startsBefore + 1), "starts " + (await page.evaluate(() => window.__recStarts)) + " vs " + startsBefore);
     await page.evaluate(() => window.__netfail());
     await waitFor(page, () => window.mfVoice.state === "idle", 3000, "idle after network errors");
     await sleep(400);
@@ -922,7 +944,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page, () => window.mfVoice.state === "listening", 3000, "hold listening 2");
     await page.mouse.up();
     await sleep(400);
-    check("a release with nothing heard just stops", (await vstate(page)) === "idle" && posts("/send").length === nSends && (await page.evaluate(() => window.mfVoice.caption)) === "Hold the mic to talk");
+    check("a release with nothing heard just stops", await settle(async () => (await vstate(page)) === "idle" && posts("/send").length === nSends && (await page.evaluate(() => window.mfVoice.caption)) === "Hold the mic to talk"));
     await page.dispatchEvent("#voice-btn", "pointerdown");
     await waitFor(page, () => window.mfVoice.state === "listening", 3000, "hold listening 3");
     await page.evaluate(() => window.__hear("ship it"));
@@ -1417,7 +1439,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page5.evaluate(() => window.__hear("so make sure that that's all."));
     await waitFor(page5, () => /make sure that that's all/.test(document.getElementById("compose").value), 3000, "typed that's all");
     await sleep(200);
-    check("'… make sure that that's all.' is typed and listening goes on", ["listening", "awaiting"].includes(await vstate(page5)) && posts5("/send").length === sends5, await page5.evaluate(() => document.getElementById("compose").value));
+    check("'… make sure that that's all.' is typed and listening goes on", await settle(async () => ["listening", "awaiting"].includes(await vstate(page5)) && posts5("/send").length === sends5), await page5.evaluate(() => document.getElementById("compose").value));
     await page5.evaluate(() => window.__hear("stop listening"));
     await idle5("stopped after the sentence");
     await page5.evaluate(() => { const c = document.getElementById("compose"); c.value = ""; c.dispatchEvent(new Event("input")); });
@@ -1668,9 +1690,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     // No sends nothing at the tap: the sheet asks why first, and No goes with
     // the reason or by the button that says it goes without one.
     const answersBefore6 = posts6("/answer").length;
-    await page6.click('.asking-opt[data-kind="no"]');
+    await answerTap(page6, '.asking-opt[data-kind="no"]');
     await sleep(300);
-    check("ask: No sends nothing at the tap, and offers to go without a reason", posts6("/answer").length === answersBefore6 && (await open6()) && (await txt6("asking-later")) === "Send No without a reason", await txt6("asking-later"));
+    check("ask: No sends nothing at the tap, and offers to go without a reason", await settle(async () => posts6("/answer").length === answersBefore6 && (await open6()) && (await txt6("asking-later")) === "Send No without a reason"), await txt6("asking-later"));
     // The row carries the dialog and lags the answer by a poll or two, as the
     // real list does: the page must not take it for a new sighting.
     state.rows[2].asking = { kind: "dialog", text: "Allow git push?", ts: q2.ts, dialog_id: "dx", parsed: true, source: "" };
@@ -1713,7 +1735,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       const seenY = await page6.evaluate(() => (window.mfVoice.dialogSeen["api-docs"] || {}).id || "");
       state.answerStatus = 409; state.answerReply = { no_dialog: true, error: "nothing on screen" };
       delete state.dialogsBy["api-docs"];
-      await page6.click('.asking-opt[data-kind="yes"]');
+      await answerTap(page6, '.asking-opt[data-kind="yes"]');
       await waitFor(page6, () => !window.mfVoice.dialogSeen["api-docs"], 3000, "the 204 clears the sighting");
       const goneY = await page6.evaluate(() => window.mfVoice.dialogSeen["api-docs"] || null);
       check("sighting: GET /dialog answering 204 (the sheet re-reading a prompt that is gone) clears the sighting", seenY === "dy" && !goneY, JSON.stringify([seenY, goneY]));
@@ -1768,7 +1790,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d9 options again");
     state.answerStatus = 409; state.answerReply = { dialog_changed: true };
     state.dialogsBy["login-fix"] = Object.assign(PERM("d10"), { question: "Allow git push --force?", command: "git push --force" });
-    await page6.click('.asking-opt[data-kind="yes"]');
+    await answerTap(page6, '.asking-opt[data-kind="yes"]');
     await waitFor(page6, () => document.getElementById("asking-command").textContent === "git push --force", 3000, "the changed prompt");
     check("ask: 409 dialog_changed → re-read, the new prompt shown with a note", (await txt6("asking-question")) === "Allow git push --force?" && /changed/.test(await txt6("asking-note")), await txt6("asking-note"));
     state.answerStatus = 0; state.answerReply = null;
@@ -1782,7 +1804,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: a NEW dialog (new id) on a snoozed session pops up", await open6());
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d12 options");
     state.answerStatus = 409; state.answerReply = { dialog_answered: true };
-    await page6.click('.asking-opt[data-kind="yes"]');
+    await answerTap(page6, '.asking-opt[data-kind="yes"]');
     await waitFor(page6, () => /Already answered/.test(document.getElementById("asking-note").textContent), 3000, "already answered");
     check("ask: 409 dialog_answered → 'Already answered', no options", /Already answered/.test(await txt6("asking-note")) && (await page6.evaluate(() => document.querySelectorAll(".asking-opt").length)) === 0);
     state.answerStatus = 0; state.answerReply = null;
@@ -1840,13 +1862,13 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: …no router for it (every phrase is the answer)", !posts6("/voice/route").some((x) => x.body.text === "rename it to parse"));
     await page6.evaluate(() => window.__hear("disregard"));
     await sleep(150);
-    check("ask: 'disregard' clears the field, still listening", (await fld()) === "" && (await page6.evaluate(() => window.mfVoice.state)) === "listening");
+    check("ask: 'disregard' clears the field, still listening", await settle(async () => (await fld()) === "" && (await page6.evaluate(() => window.mfVoice.state)) === "listening"));
     await waitFor(page6, () => !window.mfVoice.speech.playing && !window.mfVoice.speech.q.length && !window.mfVoice.micMuted(), 3000, "nod said, mic unmuted");
     await sleep(250);
     await page6.evaluate(() => window.__hear("call it parser"));
     await page6.evaluate(() => window.__hear("submit"));
     await sleep(150);
-    check("ask: 'submit' is a word in the field too: typed, nothing sent", (await fld()) === "call it parser submit" && posts6("/send").length === sendsQ5 && (await open6()), await fld());
+    check("ask: 'submit' is a word in the field too: typed, nothing sent", await settle(async () => (await fld()) === "call it parser submit" && posts6("/send").length === sendsQ5 && (await open6())), await fld());
     await page6.evaluate(() => window.__hear("disregard"));
     await waitFor(page6, () => !window.mfVoice.speech.playing && !window.mfVoice.speech.q.length && !window.mfVoice.micMuted(), 3000, "nod said, mic unmuted");
     await sleep(250);
@@ -1857,7 +1879,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: 'over' → POST /send {text, dialog_safe, say:true} to the asking session", sv.length === 1 && sv[0].path === "/api/instances/invoice-parser/send" && sv[0].body.text === "call it parser two" && sv[0].body.say === true && sv[0].body.dialog_safe === true, JSON.stringify(sv));
     check("ask: …the sheet closes, the field emptied, the compose box untouched", !(await open6()) && (await fld()) === "" && (await page6.evaluate(() => document.getElementById("compose").value)) === "");
     await sleep(200);
-    check("ask: …and listening goes on, now into the compose box (the sheet's mic is continuous)", (await page6.evaluate(() => window.mfVoice.state)) === "listening" && (await page6.evaluate(() => window.mfVoice.box === null)));
+    check("ask: …and listening goes on, now into the compose box (the sheet's mic is continuous)", await settle(async () => (await page6.evaluate(() => window.mfVoice.state)) === "listening" && (await page6.evaluate(() => window.mfVoice.box === null))));
     state.rows[1].asking = null;
     await page6.evaluate(() => { document.getElementById("voice-cancel").click(); });
     await sleep(200);
@@ -2002,7 +2024,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const o1 = await opts8();
     check("select: single-select → option buttons with their descriptions, no checkboxes", o1[0].label === "Postgres" && o1[0].desc === "The server one" && o1.every((o) => o.role === ""), JSON.stringify(o1));
     check("select: …no Next or Back on the first single-select step", !(await shown8("asking-sel")));
-    await page8.click('.asking-opt[data-key="1"]');
+    await answerTap(page8, '.asking-opt[data-key="1"]');
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which features?", 5000, "Q2 in the same sheet");
     check("select: a tap → POST /answer {keys:['1'], dialog_id:'s1', by:'user'}", JSON.stringify(flowA[0]) === JSON.stringify({ keys: ["1"], dialog_id: "s1", by: "user" }), JSON.stringify(flowA));
     check("select: …the next step shows in the SAME sheet (it never closed)", (await open8()) && JSON.stringify(await tabs8()) === JSON.stringify(["Database+", "Features*", "Submit"]), JSON.stringify(await tabs8()));
@@ -2011,11 +2033,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("select: …Next and Back shown", (await shown8("asking-sel-next")) && (await shown8("asking-sel-prev")));
     check("select: the multi-select's primary is labelled from `button` (none → Next), Back says Back", (await txt8("asking-sel-next")) === "Next ›" && (await txt8("asking-sel-prev")) === "‹ Back", await txt8("asking-sel-next"));
     const nA = flowA.length;
-    await page8.click('.asking-opt[data-key="1"]');
-    await page8.click('.asking-opt[data-key="3"]');
+    await answerTap(page8, '.asking-opt[data-key="1"]');
+    await answerTap(page8, '.asking-opt[data-key="3"]');
     const o2b = await opts8();
     check("select: a tap toggles the box HERE (nothing posted)", flowA.length === nA && o2b[0].checked === "true" && o2b[2].checked === "false", JSON.stringify(o2b));
-    await page8.click("#asking-sel-next");
+    await answerTap(page8, "#asking-sel-next");
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Review your answers", 5000, "the review step");
     check("select: Next → ONE /answer: the digits that differ from the server's, then nav.next", JSON.stringify(flowA[nA]) === JSON.stringify({ keys: ["1", "3", "Right"], dialog_id: "s2", by: "user" }), JSON.stringify(flowA.slice(nA)));
     const rv = await page8.evaluate(() => Array.from(document.querySelectorAll("#asking-review dt, #asking-review dd")).map((x) => x.textContent));
@@ -2026,7 +2048,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("select: …Back is its arrow on the left of the row", (await txt8("asking-sel-prev")) === "‹" && (await shown8("asking-sel-prev")) && !(await shown8("asking-sel-next")));
     check("select: the primary button looks primary (the accent, white text)", await page8.evaluate(() => { const b = document.querySelector("#asking-sel-acts .asking-act-primary"), c = document.querySelector("#asking-sel-acts button:not(.asking-act-primary)"); return getComputedStyle(b).color === "rgb(255, 255, 255)" && getComputedStyle(b).backgroundColor !== getComputedStyle(c).backgroundColor; }));
     check("select: the review row fits a 390 px phone", await page8.evaluate(() => { const box = document.querySelector("#asking-sheet .sheet-box").getBoundingClientRect(); return Array.from(document.querySelectorAll("#asking-sel button")).every((b) => b.getBoundingClientRect().right <= box.right - 1); }));
-    await page8.click('.asking-act[data-kind="yes"]');
+    await answerTap(page8, '.asking-act[data-kind="yes"]');
     await waitFor(page8, () => document.getElementById("asking-sheet").classList.contains("hidden"), 5000, "closed after Submit");
     check("select: Submit answers → its digit pinned to the review, then the sheet closes (204: answered)", JSON.stringify(flowA[flowA.length - 1]) === JSON.stringify({ keys: ["1"], dialog_id: "s3", by: "user" }) && !(await open8()), JSON.stringify(flowA.slice(-1)));
     await sleep(4500);
@@ -2047,25 +2069,25 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.dialogsBy["api-docs"] = Q1("t1");
     ask8("api-docs", "t1");
     await waitFor(page8, () => document.getElementById("asking-name").textContent === "API docs" && document.querySelectorAll(".asking-opt").length === 3, 6000, "flow B pops");
-    await page8.click('.asking-opt[data-kind="text"]');
+    await answerTap(page8, '.asking-opt[data-kind="text"]');
     check("select: 'Type something' opens the field (nothing posted yet)", (await shown8("asking-reply")) && flowB.length === 0);
     await page8.fill("#asking-text", "MariaDB");
     await page8.click("#asking-send");
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which features?", 5000, "Q2 after typing");
     check("select: Send → its keys, then {text, keys:['Enter']}, both pinned to the same id", flowB.length === 2 && JSON.stringify(flowB[0]) === JSON.stringify({ keys: ["3"], dialog_id: "t1", by: "user" }) && JSON.stringify(flowB[1]) === JSON.stringify({ text: "MariaDB", keys: ["Enter"], dialog_id: "t1", by: "user" }), JSON.stringify(flowB));
     check("select: …the field closed and emptied on the next step", !(await shown8("asking-reply")) && (await page8.evaluate(() => document.getElementById("asking-text").value)) === "");
-    await page8.click("#asking-sel-prev");
+    await answerTap(page8, "#asking-sel-prev");
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which database?", 5000, "back to Q1");
     check("select: Back → nav.prev pinned to the step", JSON.stringify(flowB[2]) === JSON.stringify({ keys: ["Left"], dialog_id: "t2", by: "user" }), JSON.stringify(flowB[2]));
     state.answerStatus = 409; state.answerReply = { dialog_changed: true, error: "the prompt changed" };
     state.dialogsBy["api-docs"] = Q2("t2b", null, "Submit"); ask8("api-docs", "t2b");
-    await page8.click('.asking-opt[data-key="2"]');
+    await answerTap(page8, '.asking-opt[data-key="2"]');
     await waitFor(page8, () => document.getElementById("asking-question").textContent === "Which features?", 5000, "dialog_changed → the step shown now");
     state.answerStatus = 0; state.answerReply = null;
     check("select: 409 dialog_changed inside the flow → the step on screen, no error, no note", (await open8()) && !(await shown8("asking-error")) && !(await shown8("asking-note")));
     check("select: a multi-select whose own row says Submit → the primary reads 'Submit ›'", (await txt8("asking-sel-next")) === "Submit ›", await txt8("asking-sel-next"));
     const sendsB = posts("/send").length, postsB = state.posts.length;
-    await page8.click('.asking-opt[data-kind="chat"]');
+    await answerTap(page8, '.asking-opt[data-kind="chat"]');
     check("select: 'Chat about this' opens the field", (await shown8("asking-reply")) && (await page8.evaluate(() => document.getElementById("asking-text").placeholder)) === "What to tell it");
     await page8.fill("#asking-text", "let's talk about search first");
     await page8.click("#asking-send");
@@ -2328,7 +2350,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page10.goto(`http://127.0.0.1:${PORT}/mobile.html?s=login-fix`, { waitUntil: "load" });
     await waitFor(page10, () => window.mfVoice && window.mfVoice.cfg.loaded && document.getElementById("picker-title").textContent === "Login fix", 6000, "hush page loaded");
     await sleep(400);
-    check("say-all: Everything on load while the server's say_all is false → ONE POST {on:true}", JSON.stringify(sa()) === "[true]", JSON.stringify(sa()));
+    check("say-all: Everything on load while the server's say_all is false → ONE POST {on:true}", await settle(async () => JSON.stringify(sa()) === "[true]"), JSON.stringify(sa()));
     const turn10 = (t, say) => page10.evaluate((a) => window.mfVoice.onEvent({ seq: 0, event: "session.turn_ended", session: a[0], ts: Date.now() / 1000, data: { title: a[0], say: a[1] } }), [t, say]);
     const q10 = () => page10.evaluate(() => window.mfVoice.speech.q.map((x) => x.text));
     const listening10 = () => page10.evaluate(() => window.mfVoice.state === "listening" && !!window.__rec && window.__rec.started);
@@ -2341,11 +2363,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await turn10("invoice-parser", "Parsed the twelve files.");
     await turn10("api-docs", "Docs are built.");
     await sleep(200);
-    check("hush: lines queue while the mic listens", (await q10()).length === 2, JSON.stringify(await q10()));
+    check("hush: lines queue while the mic listens", await settle(async () => (await q10()).length === 2), JSON.stringify(await q10()));
     const r10 = posts("/voice/route").length;
     await page10.evaluate(() => window.__hear("stop talking"));
     await sleep(150);
-    check("hush: 'stop talking' → every queued line goes", (await q10()).length === 0, JSON.stringify(await q10()));
+    check("hush: 'stop talking' → every queued line goes", await settle(async () => (await q10()).length === 0), JSON.stringify(await q10()));
     check("hush: …the mic keeps listening", await listening10());
     check("hush: …'Quiet.' on the strip, nothing typed, the router not asked", (await page10.evaluate(() => document.getElementById("voice-caption").textContent)) === "Quiet." && (await compose10()) === "" && posts("/voice/route").length === r10, await page10.evaluate(() => window.mfVoice.caption));
     await sleep(500);
@@ -2355,12 +2377,12 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page10.evaluate(() => window.__hear("could you pipe down"));
     await waitFor(page10, () => window.mfVoice.speech.q.length === 0, 3000, "router hush");
     await sleep(100);
-    check("hush: the router's kind hush → the queue goes, still listening, nothing typed", (await q10()).length === 0 && (await listening10()) && (await compose10()) === "" && posts("/voice/route").length === r10 + 1);
+    check("hush: the router's kind hush → the queue goes, still listening, nothing typed", await settle(async () => (await q10()).length === 0 && (await listening10()) && (await compose10()) === "" && posts("/voice/route").length === r10 + 1));
     await turn10("api-docs", "Index rebuilt.");
     await sleep(100);
     await page10.evaluate(() => window.__hear("okay stop"));
     await sleep(200);
-    check("hush: 'okay stop' is stop talking, not stop listening", (await q10()).length === 0 && (await listening10()));
+    check("hush: 'okay stop' is stop talking, not stop listening", await settle(async () => (await q10()).length === 0 && (await listening10())));
     await page10.evaluate(() => window.__hear("shut up"));
     await sleep(100);
     check("hush: 'shut up' → never typed", (await compose10()) === "" && (await listening10()));
@@ -2376,7 +2398,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     let c10 = await page10.evaluate(() => window.__cancels);
     await page10.click("#voice-hush");
     await sleep(150);
-    check("hush: the strip's Stop talking → the speaker cut, the queue gone, the button hidden", (await page10.evaluate(() => window.__cancels)) > c10 && (await q10()).length === 0 && !(await page10.evaluate(() => window.mfVoice.speech.playing)) && (await page10.evaluate(() => document.getElementById("voice-hush").classList.contains("hidden"))));
+    check("hush: the strip's Stop talking → the speaker cut, the queue gone, the button hidden", await settle(async () => (await page10.evaluate(() => window.__cancels)) > c10 && (await q10()).length === 0 && !(await page10.evaluate(() => window.mfVoice.speech.playing)) && (await page10.evaluate(() => document.getElementById("voice-hush").classList.contains("hidden")))));
     await sleep(400);
     check("hush: …the line after it is never said", !(await said(page10, "Second long line.")));
     await turn10("invoice-parser", "Third long line.");
@@ -2384,7 +2406,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(page10, () => window.__spoken.some((t) => /Third long line/.test(t)), 3000, "third line being said");
     await page10.click("#voice-caption");
     await sleep(150);
-    check("hush: a tap on the line being said (the strip) stops talking too", (await q10()).length === 0 && !(await page10.evaluate(() => window.mfVoice.speech.playing)));
+    check("hush: a tap on the line being said (the strip) stops talking too", await settle(async () => (await q10()).length === 0 && !(await page10.evaluate(() => window.mfVoice.speech.playing))));
 
     // Barge-in: the mic while a line is said.
     await page10.evaluate(() => { window.__cancelAt = 0; window.__recStartAt = 0; });
@@ -2419,7 +2441,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await turn10("api-docs", "Other session line.");
     await waitFor(page10, () => !document.getElementById("asking-sheet").classList.contains("hidden") && document.querySelectorAll(".asking-opt").length === 3, 4000, "the sheet shows it");
     c10 = await page10.evaluate(() => window.__cancels);
-    await page10.click('.asking-opt[data-key="1"]');
+    await answerTap(page10, '.asking-opt[data-key="1"]');
     await sleep(100);
     const h10 = await page10.evaluate(() => ({ playing: window.mfVoice.speech.playing ? window.mfVoice.speech.playing.text : "", q: window.mfVoice.speech.q.map((x) => x.text), st: window.mfVoice.state }));
     check("tap: a tap on an option cuts the read-out of that ask", (await page10.evaluate(() => window.__cancels)) > c10 && !/Which database/.test(h10.playing), JSON.stringify(h10));
@@ -2431,7 +2453,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(4800);   // a poll comes and goes
     check("tap: the step a hand moved to is not read aloud (not even by the next poll)", !(await said(page10, "Which features?")) && (await vstate(page10)) !== "dialog", (await saidAll(page10)).slice(-200));
     check("tap: …the other session's line was said", await said(page10, "Other session line."));
-    await page10.click('.asking-opt[data-key="2"]');
+    await answerTap(page10, '.asking-opt[data-key="2"]');
     await sleep(150);
     check("tap: a box toggled by hand reads nothing", !(await said(page10, "Ticked")));
     await page10.click("#asking-later");
@@ -2547,7 +2569,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(500);
     await lone(400);
     await sleep(300);
-    check("wake: a second lone word while a check is in flight waits for it", state.wakes.length === 2, JSON.stringify(state.wakes));
+    check("wake: a second lone word while a check is in flight waits for it", await settle(async () => state.wakes.length === 2), JSON.stringify(state.wakes));
     await until(() => state.wakes.length >= 3, 3000);
     check("wake: …and goes the moment that check says no", state.wakes.length === 3, JSON.stringify(state.wakes));
     state.wakeDelay = 0;
@@ -2614,7 +2636,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     // Hidden: the standby stops; visible: it comes back.
     await W(() => { window.__hidden = true; document.dispatchEvent(new Event("visibilitychange")); });
     await sleep(100);
-    check("wake: hidden → the standby stops", !(await W(() => window.mfVoice.stt.standbyOn() || document.getElementById("voice-btn").hasAttribute("data-standby"))));
+    check("wake: hidden → the standby stops", await settle(async () => !(await W(() => window.mfVoice.stt.standbyOn() || document.getElementById("voice-btn").hasAttribute("data-standby")))));
     await W(() => { window.__hidden = false; document.dispatchEvent(new Event("visibilitychange")); });
     await waitFor(pageW, () => window.mfVoice.stt.standbyOn(), 3000, "standby after visible");
     check("wake: visible → the standby again", await standbyW());
@@ -2634,7 +2656,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("wake: the sheet's switch “Listen for “MindFlock””, on, with the mic-indicator and iPhone hints", swW.checked && /Listen for “MindFlock”/.test(swW.label) && /mic indicator/.test(swW.label) && /iPhone/.test(swW.label) && /mic is open/.test(swW.note), JSON.stringify(swW));
     await pageW.click("#voice-wake");
     await sleep(200);
-    check("wake: switched off → saved, the standby stops", (await W(() => !window.mfVoice.prefs.wake && JSON.parse(localStorage.getItem("cs_voice")).wake === false && !window.mfVoice.stt.standbyOn())));
+    check("wake: switched off → saved, the standby stops", await settle(async () => (await W(() => !window.mfVoice.prefs.wake && JSON.parse(localStorage.getItem("cs_voice")).wake === false && !window.mfVoice.stt.standbyOn()))));
     await pageW.click("#voice-wake");
     await waitFor(pageW, () => window.mfVoice.stt.standbyOn(), 3000, "switched on");
     check("wake: switched on → saved, the standby runs", (await W(() => window.mfVoice.prefs.wake && JSON.parse(localStorage.getItem("cs_voice")).wake === true)));
@@ -2648,7 +2670,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("wake: 409 → the standby off (saved), the strip says why", !off409.on && !off409.standby && !off409.attr && off409.saved === false && /no speech recognition ready/.test(off409.err), JSON.stringify(off409));
     await pageW.click("#voice-gear");
     await sleep(200);
-    check("wake: …the sheet's switch is off, the reason under it", (await W(() => !document.getElementById("voice-wake").checked && /no speech recognition ready/.test(document.getElementById("voice-wake-note").textContent))));
+    check("wake: …the sheet's switch is off, the reason under it", await settle(async () => (await W(() => !document.getElementById("voice-wake").checked && /no speech recognition ready/.test(document.getElementById("voice-wake-note").textContent)))));
     await pageW.click("#voice-done");
     state.wakeStatus = 0;
     await pageW.close();
@@ -2675,7 +2697,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await pageP.evaluate(() => window.__tone(0.4)); await sleep(600); await pageP.evaluate(() => window.__tone(0.002));
     await waitFor(pageP, () => window.mfVoice.state === "listening", 4000, "phone woke");
     await sleep(200);
-    check("wake: woke → the phone's recognizer listens and the stream was given back to it", (await P(() => window.mfVoice.state === "listening" && window.mfVoice.stt.name === "phone" && !document.getElementById("voice-btn").hasAttribute("data-standby"))) && (await P(() => window.__stops)) >= 1 && state.wakes.length === 1, JSON.stringify([state.wakes.length, await P(() => window.__stops)]));
+    check("wake: woke → the phone's recognizer listens and the stream was given back to it", await settle(async () => (await P(() => window.mfVoice.state === "listening" && window.mfVoice.stt.name === "phone" && !document.getElementById("voice-btn").hasAttribute("data-standby"))) && (await P(() => window.__stops)) >= 1 && state.wakes.length === 1), JSON.stringify([state.wakes.length, await P(() => window.__stops)]));
     await P(() => { window.__deny = true; });
     await pageP.click("#voice-cancel");
     await waitFor(pageP, () => !window.mfVoice.prefs.wake, 3000, "denied → off");
@@ -2745,7 +2767,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(pageS, () => window.mfVoice.state === "idle", 3000, "window closed");
     const nothing = await pageS.evaluate(() => document.getElementById("voice-caption").textContent);
     await sleep(1700);
-    check("cue: a listen that closes with nothing heard shows 'Heard nothing.' for a moment, then the strip is blank again", nothing === "Heard nothing." && (await pageS.evaluate(() => document.getElementById("voice-caption").textContent)) === "", JSON.stringify([nothing, await pageS.evaluate(() => document.getElementById("voice-caption").textContent)]));
+    check("cue: a listen that closes with nothing heard shows 'Heard nothing.' for a moment, then the strip is blank again", await settle(async () => nothing === "Heard nothing." && (await pageS.evaluate(() => document.getElementById("voice-caption").textContent)) === ""), JSON.stringify([nothing, await pageS.evaluate(() => document.getElementById("voice-caption").textContent)]));
     const S = (fn, arg) => pageS.evaluate(fn, arg);
     const LINE = "I fixed the login bug in the auth module today. The token check was off by one. Should I push it now?";
     const SENTS = ["I fixed the login bug in the auth module today.", "The token check was off by one.", "Should I push it now?"];
@@ -2841,7 +2863,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("timeout: …Diagnostics names it", /took too long/.test((await S(() => (window.mfVoice.rec.lastSpeak || {}).error)) || ""), JSON.stringify(await S(() => window.mfVoice.rec.lastSpeak)));
     for (let t = Date.now(); !(state.speaks.length === 2 && state.speaks.every((x) => x.done)) && Date.now() - t < 9000; ) await sleep(100);
     await sleep(300);
-    check("timeout: …the clips still on their way were let finish (not aborted)", state.speaks.length === 2 && state.speaks.every((x) => x.done && !x.aborted), JSON.stringify(state.speaks));
+    check("timeout: …the clips still on their way were let finish (not aborted)", await settle(async () => state.speaks.length === 2 && state.speaks.every((x) => x.done && !x.aborted)), JSON.stringify(state.speaks));
     state.speaks = [];
     state.speakMsPerChar = 8;
     await S((line) => { window.__plays = []; window.__saidW2 = 0; window.mfVoice.tts.speak(line).then(() => { window.__saidW2 = Date.now(); }); }, LINE_SLOW);
@@ -2895,7 +2917,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await C(() => window.__hear("that's all"));
     await waitFor(pageC, () => window.mfVoice.state === "idle", 3000, "stopped by phrase");
     await sleep(200);
-    check("chime: a stop phrase → the falling chime, and nothing said (no 'Stopped.': the chime is the answer)", (await chimes()).stop === ch0.stop + 3 && !(await said(pageC, "Stopped.")), JSON.stringify(await chimes()));
+    check("chime: a stop phrase → the falling chime, and nothing said (no 'Stopped.': the chime is the answer)", await settle(async () => (await chimes()).stop === ch0.stop + 3 && !(await said(pageC, "Stopped."))), JSON.stringify(await chimes()));
     await pageC.click("#voice-btn");
     await waitFor(pageC, () => window.mfVoice.state === "listening", 3000, "chime listening 4");
     await pageC.click("#voice-btn");
@@ -2908,7 +2930,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("chime: muted while a line is said (held)", heldC === false && (await chimes()).stop === ch0.stop + 4);
     await waitFor(pageC, () => !window.mfVoice.speech.playing, 3000, "line said");
     await sleep(100);
-    check("chime: …and played once it is over", (await chimes()).stop === ch0.stop + 5, JSON.stringify(await chimes()));
+    check("chime: …and played once it is over", await settle(async () => (await chimes()).stop === ch0.stop + 5), JSON.stringify(await chimes()));
     await C(() => { window.__speakMs = 15; window.mfVoice.state = "idle"; });
     // Sounds off: no chime either way; saved.
     await C(() => { const el = document.getElementById("voice-sounds"); el.checked = false; el.dispatchEvent(new Event("change")); });
@@ -2925,7 +2947,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(pageC, () => window.mfVoice.state === "listening", 3000, "listening, confirmations off");
     await C(() => window.__hear("disregard"));
     await sleep(300);
-    check("nod: Spoken confirmations off → 'disregard' clears silently (saved as nods: false)", !(await said(pageC, "Cleared.")) && (await C(() => JSON.parse(localStorage.getItem("cs_voice")).nods)) === false);
+    check("nod: Spoken confirmations off → 'disregard' clears silently (saved as nods: false)", await settle(async () => !(await said(pageC, "Cleared.")) && (await C(() => JSON.parse(localStorage.getItem("cs_voice")).nods)) === false));
     await pageC.click("#voice-cancel");
     await pageC.close();
     state.voiceCfg = null;
@@ -3020,7 +3042,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(250);   // past the line's echo window (voiceEchoing)
     await K(() => window.__hear("fix the tests"));
     await sleep(150);
-    check("stop-nod: …and hears the next phrase", /fix the tests/.test(await K(() => document.getElementById("compose").value)) && (await vstate(pageK)) === "listening");
+    check("stop-nod: …and hears the next phrase", await settle(async () => /fix the tests/.test(await K(() => document.getElementById("compose").value)) && (await vstate(pageK)) === "listening"));
     await K(() => { window.__speakMs = 15; });
     await pageK.click("#voice-cancel");
     await pageK.close();
@@ -3285,7 +3307,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await V(() => window.__tone(0.002));
     for (let t = Date.now(); state.streamEnds.indexOf(sidV4) < 0 && Date.now() - t < 4000; ) await sleep(20);
     await sleep(300);
-    check("deaf: …the words after the line join the same phrase", (await V(() => document.getElementById("compose").value)) === "check the logs" && state.streamEnds.filter((x) => x === sidV4).length === 1, JSON.stringify([await V(() => document.getElementById("compose").value), state.streamEnds.slice(-3)]));
+    check("deaf: …the words after the line join the same phrase", await settle(async () => (await V(() => document.getElementById("compose").value)) === "check the logs" && state.streamEnds.filter((x) => x === sidV4).length === 1), JSON.stringify([await V(() => document.getElementById("compose").value), state.streamEnds.slice(-3)]));
     // The server's voice still being made is not audible: no deafness then.
     await V(() => {
       window.__origAudible = window.mfVoice.tts.audible;
@@ -3723,7 +3745,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await waitFor(pageV, () => window.mfVoice.state === "listening", 3000, "listening after the mic came back");
     await pageV.click("#voice-cancel");
     await sleep(300);
-    check("carry: Cancel drops the carried phrase's stream too (every opened stream ended or DELETEd, no chunk left in flight)", state.streamInflight === 0 && state.streamOpens.slice(opensV0).every((b, i) => { const id = "s" + (opensV0 + i + 1); return state.streamEnds.indexOf(id) >= 0 || state.streamDeletes.indexOf(id) >= 0; }), JSON.stringify({ inflight: state.streamInflight, opens: state.streamOpens.length - opensV0, ends: state.streamEnds.slice(-6), deletes: state.streamDeletes.slice(-6) }));
+    check("carry: Cancel drops the carried phrase's stream too (every opened stream ended or DELETEd, no chunk left in flight)", await settle(async () => state.streamInflight === 0 && state.streamOpens.slice(opensV0).every((b, i) => { const id = "s" + (opensV0 + i + 1); return state.streamEnds.indexOf(id) >= 0 || state.streamDeletes.indexOf(id) >= 0; })), JSON.stringify({ inflight: state.streamInflight, opens: state.streamOpens.length - opensV0, ends: state.streamEnds.slice(-6), deletes: state.streamDeletes.slice(-6) }));
     await pageV.close();
     state.voiceCfg = null;
 
@@ -3814,13 +3836,13 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("words: '… roger' sends, listening on", posts("/send").length === sendsT + 1 && posts("/send")[sendsT].body.text === "fix the login bug and add a test" && (await vstate(pageT)) === "listening", JSON.stringify(posts("/send").slice(sendsT).map((x) => x.body)));
     await pageT.evaluate(() => window.__hear("move it over"));
     await sleep(200);
-    check("words: ours are words now ('… over' is typed, nothing sent)", (await boxT()) === "move it over" && posts("/send").length === sendsT + 1, await boxT());
+    check("words: ours are words now ('… over' is typed, nothing sent)", await settle(async () => (await boxT()) === "move it over" && posts("/send").length === sendsT + 1), await boxT());
     await pageT.evaluate(() => window.__hear("and disregard"));
     await sleep(200);
-    check("words: …'disregard' too", (await boxT()) === "move it over and disregard", await boxT());
+    check("words: …'disregard' too", await settle(async () => (await boxT()) === "move it over and disregard"), await boxT());
     await pageT.evaluate(() => window.__hear("Scrap that."));
     await sleep(200);
-    check("words: 'scrap that' empties the box and listens on", (await boxT()) === "" && (await vstate(pageT)) === "listening", await boxT());
+    check("words: 'scrap that' empties the box and listens on", await settle(async () => (await boxT()) === "" && (await vstate(pageT)) === "listening"), await boxT());
     await pageT.evaluate(() => window.__hear("silence"));
     await sleep(200);
     check("words: 'silence' is the hush (nothing typed, still listening)", (await boxT()) === "" && (await vstate(pageT)) === "listening", await boxT());
@@ -3835,7 +3857,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await pageT.evaluate(() => window.__hear("ship it, roger and out"));
     for (let t = Date.now(); posts("/send").length < sendsT + 2 && Date.now() - t < 3000; ) await sleep(30);
     await sleep(200);
-    check("words: '… roger and out' (the longest first) sends the box and stops", posts("/send").length === sendsT + 2 && posts("/send")[sendsT + 1].body.text === "note the logs and the trace ship it" && (await vstate(pageT)) !== "listening", JSON.stringify([posts("/send").slice(sendsT + 1).map((x) => x.body), await vstate(pageT)]));
+    check("words: '… roger and out' (the longest first) sends the box and stops", await settle(async () => posts("/send").length === sendsT + 2 && posts("/send")[sendsT + 1].body.text === "note the logs and the trace ship it" && (await vstate(pageT)) !== "listening"), JSON.stringify([posts("/send").slice(sendsT + 1).map((x) => x.body), await vstate(pageT)]));
     // Settings → Voice changed them meanwhile: the next refetch brings them.
     state.voiceCfg = Object.assign({}, state.voiceCfg, { words: { send: ["copy"], wake: "computer" } });
     await pageT.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -3862,7 +3884,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("tutorial: opens again from the ⚙ sheet's How to talk, with the current words", (await tutOpen()) && ttT2.indexOf("“copy”") >= 0 && ttT2.indexOf("“Computer”") >= 0 && ttT2.indexOf("“roger”") < 0, ttT2);
     await pageT.click("#voice-tut-ok");
     await sleep(100);
-    check("tutorial: Got it closes it (the voice sheet still open under it, nothing started)", !(await tutOpen()) && (await pageT.evaluate(() => !document.getElementById("voice-sheet").classList.contains("hidden"))) && (await vstate(pageT)) !== "listening", await vstate(pageT));
+    check("tutorial: Got it closes it (the voice sheet still open under it, nothing started)", await settle(async () => !(await tutOpen()) && (await pageT.evaluate(() => !document.getElementById("voice-sheet").classList.contains("hidden"))) && (await vstate(pageT)) !== "listening"), await vstate(pageT));
     await pageT.click("#voice-done");
     // Remembered across a reload: voice on again, no card.
     await pageT.evaluate(() => { try { localStorage.setItem("cs_voice", JSON.stringify({ confirm: false, on: false })); } catch (e) {} });

@@ -239,7 +239,7 @@ describe("names", () => {
   it("the bar, the line's label and the ⋯ say the session's name, not its title", () => {
     useUi.setState({ aliases: { me: "Login fix" } });
     const html = line();
-    expect(html).toContain('<span class="skl-name">Login fix</span>');
+    expect(html).toContain('<span class="skl-name" title="Login fix">Login fix</span>');
     expect(html).toContain('aria-label="Login fix&#x27;s route"');
     expect(html).toContain('aria-label="Actions for Login fix"');
     // Still keyed by the raw title.

@@ -104,6 +104,8 @@ export interface StopDialogProps {
    * sentence under the field it names; `ok` clears the edits (the dialog
    * then shows the saved stop). */
   onSave?(patch: StopPatch): void | Promise<unknown>;
+  /** Its settings unfolded at once (a card's "Edit the stop…"). */
+  openSettings?: boolean;
   /** The current stop's settings can change right now (it failed, or the
    * route waits at its halt point): "Save, then Retry runs it…". */
   saveHint?: string;
@@ -217,6 +219,12 @@ function Shell({
 /** The current stop's remedies, in the order the dialog draws them: the one
  * that usually works (`primary`) first, then Retry · Carry on · Done · Let
  * the agent fix it · Skip — each only when its handler is given. */
+/** After Save on a stop that failed: the dialog says so and offers the
+ * run, never "Its settings can't change now" (judge 2, D9: the saved stop
+ * is reset and waits for Run it again, which read as the edit being lost). */
+export const SAVED_RUN_AGAIN = "Saved. Run it again?";
+export const SAVED_ONLY = "Saved.";
+
 export type RemedyKey = "done" | "retry" | "resume" | "fix" | "skip";
 export interface Remedy {
   key: RemedyKey;
@@ -292,6 +300,8 @@ function StepDialog(p: StopDialogProps) {
   const [refused, setRefused] = useState<FieldProblem | null>(null);
   const [asking, setAsking] = useState(false);
   const [hadSave] = useState(() => !!p.onSave);
+  // Saved here: what this dialog says from then on (`SAVED_RUN_AGAIN`).
+  const [saved, setSaved] = useState(false);
   const shown = draft || n.step || null;
   const editable = !!p.onSave && !!shown;
   const dirty = !!draft && !!n.step && JSON.stringify(draft) !== JSON.stringify(n.step);
@@ -306,7 +316,10 @@ function StepDialog(p: StopDialogProps) {
   const kind = n.step?.kind || n.icon;
   const title = (editable ? "Edit the stop “" : "The stop “") + (n.step?.title || n.title) + "”";
   const state = STOP_STATE_WORD[n.state];
-  const acts = remedies(p);
+  // Saved here on a stop that can run again: Run it again leads, under
+  // the line that says it was saved.
+  const runAgain = saved && !!p.onRetry;
+  const acts = remedies(runAgain ? { ...p, primary: "retry" } : p);
   // Halted, waiting on you, paused: why and what to do lead; the settings fold.
   const parked = acts.length > 0 && (n.state === "halted" || n.state === "perched" || n.state === "paused");
   const check = editable ? clientCheck(shown) : null;
@@ -337,6 +350,7 @@ function StepDialog(p: StopDialogProps) {
       setDraft(null);
       setRefused(null);
     }
+    setSaved(true);
     return true;
   };
   // Retry / Carry on / the agent's fix run the stop: unsaved edits go first.
@@ -434,7 +448,7 @@ function StepDialog(p: StopDialogProps) {
       title={title}
       onClose={close}
       onEscape={() => (asking ? (setAsking(false), true) : false)}
-      purpose={editable ? "Change what this stop does, then Save." : "Its settings can't change now."}
+      purpose={saved ? (runAgain ? SAVED_RUN_AGAIN : SAVED_ONLY) : editable ? "Change what this stop does, then Save." : "Its settings can't change now."}
       dirty={dirty}
       verb={editable ? { label: "Save", onRun: submit, busy: p.busy, title: dirty ? "Save the changes" : "Keep it as it is" } : undefined}
     >
@@ -447,7 +461,7 @@ function StepDialog(p: StopDialogProps) {
           {p.def?.summary && <span className="muted">{p.def.summary}</span>}
         </span>
       </div>
-      {(!editable || parked) && (state || p.note) && (
+      {(!editable || parked) && !saved && (state || p.note) && (
         <p className="stop-dialog-state" role="status">
           {state && <strong className={"stop-dialog-chip fl-st-" + n.state}>{state}</strong>}
           {p.note && <span>{p.note}</span>}
@@ -471,7 +485,7 @@ function StepDialog(p: StopDialogProps) {
         </ul>
       )}
       {parked && p.askBody}
-      {parked && <div className="stop-dialog-remedies fl-chiprow">{remedyButtons}</div>}
+      {(parked || runAgain) && <div className="stop-dialog-remedies fl-chiprow">{remedyButtons}</div>}
       {lost && (
         <p className="fl-note stop-dialog-lost" role="alert">
           {SAVE_LOST}
@@ -479,7 +493,7 @@ function StepDialog(p: StopDialogProps) {
       )}
       {problem && !inForm && <Problem problem={problem} def={p.def} />}
       {parked ? (
-        <details className="stop-dialog-settings" open={dirty || !!refused || inForm || lost || undefined}>
+        <details className="stop-dialog-settings" open={dirty || !!refused || inForm || lost || p.openSettings || undefined}>
           <summary>Its settings</summary>
           {editable && p.saveHint && <p className="fl-note muted stop-dialog-save-hint">{p.saveHint}</p>}
           {settings}
@@ -502,7 +516,7 @@ function StepDialog(p: StopDialogProps) {
         />
       )}
       {p.confirm}
-      {(p.onRemove || (editable && p.onDuplicate) || (!parked && acts.length > 0)) && (
+      {(p.onRemove || (editable && p.onDuplicate) || (!parked && !runAgain && acts.length > 0)) && (
         <div className="stop-dialog-actions">
           {p.onRemove && (
             <button type="button" className="btn btn-ghost btn-broken" disabled={p.busy} onClick={p.onRemove}>
@@ -514,7 +528,7 @@ function StepDialog(p: StopDialogProps) {
               Duplicate
             </button>
           )}
-          {!parked && remedyButtons}
+          {!parked && !runAgain && remedyButtons}
         </div>
       )}
     </Shell>

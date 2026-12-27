@@ -110,7 +110,8 @@ describe("the rows", () => {
     expect(html).toContain("Add a stop");
     // Rename in place, the picker switch and its preview line.
     expect(html).toContain('aria-label="Route name" value="Ship it"');
-    expect(html).toContain("In the picker");
+    expect(html).toContain("Show in New");
+    expect(html).not.toContain("In the picker");
     expect(html).toContain("5 stops · asks you once, at green CI");
   });
 
@@ -167,7 +168,7 @@ describe("lines as long as the route (SPEC §7.2)", () => {
 });
 
 describe("the list", () => {
-  it("In your picker first, in picker order, then More; each item says what starts it", () => {
+  it("Shown in New first, in picker order, then Other routes; each item says what starts it", () => {
     const html = renderToStaticMarkup(
       createElement(RL.RouteListView, {
         plans: PLANS,
@@ -184,10 +185,10 @@ describe("the list", () => {
     expect(html).toContain('placeholder="Find a route"');
     expect(html).toContain("New route");
     const at = (s: string) => html.indexOf(s);
-    expect(at("In your picker")).toBeLessThan(at('data-route="p_ship"'));
+    expect(at("Shown in New")).toBeLessThan(at('data-route="p_ship"'));
     expect(at('data-route="p_ship"')).toBeLessThan(at('data-route="p_short"'));
-    expect(at('data-route="p_short"')).toBeLessThan(at(">More</h2>"));
-    expect(at(">More</h2>")).toBeLessThan(at('data-route="builtin:lane-pr"'));
+    expect(at('data-route="p_short"')).toBeLessThan(at(">Other routes</h2>"));
+    expect(at(">Other routes</h2>")).toBeLessThan(at('data-route="builtin:lane-pr"'));
     expect(html).toContain("By hand · 1 running · default");
     expect(html).toContain("Every day at 03:00");
     expect(html).toContain("By hand · built in");

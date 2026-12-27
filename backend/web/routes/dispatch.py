@@ -2,8 +2,13 @@
 (SPEC §8.3; ``core.prompt_router.split`` and its batches; docs/web-api.md
 "Dispatch").
 
-* ``POST /api/dispatch`` ``{text, tickets?: [{source, id, title}]}`` →
-  ``{"batch"}``: the message split and placed. Each placed piece waits the
+* ``POST /api/dispatch`` ``{text, tickets?: [{source, id, title}], here?}``
+  → ``{"batch"}``: the message split and placed. ``here`` is the title of
+  the session in focus: new work and schedules no project is named for run
+  in its project (``core.work_place``). Without it (the phone, the
+  Dispatch panel) new work the guess has no clue about runs in the likely
+  project, your only one or the one clearly used last, and stays in
+  General when the text plainly isn't about code. Each placed piece waits the
   grace (Settings › New work › Dispatch, 5 s by default), then goes through
   the door that already does the job: a session's ``/send`` (dialog-safe,
   queued when it is busy), a new session (``POST /api/instances``'s path), an
@@ -50,6 +55,7 @@ from backend.web.core import auth as _auth
 from backend.web.core import guests as _guests
 from backend.web.core import phone_gate as _phone_gate
 from backend.web.core import prompt_router as _pr
+from backend.web.core import work_place as _work_place
 from backend.web.routes import _server
 from backend.web.routes import router as _router_routes
 
@@ -105,9 +111,30 @@ def _guess(text: str) -> Optional[dict]:
     return _router_routes._guess(text)
 
 
-def _split(text: str, rows: list, tickets: list, settings: dict) -> list:
-    """:func:`core.prompt_router.split` with the real model."""
-    return _pr.split(text, rows, tickets=tickets, settings=settings, guess=_guess)
+def _likely(rows: list) -> Optional[dict]:
+    """The likely project when no ``here`` came (``core.work_place``)."""
+    return _work_place.likely_place(rows)
+
+
+def _split(
+    text: str,
+    rows: list,
+    tickets: list,
+    settings: dict,
+    here: Optional[dict] = None,
+    likely: Optional[dict] = None,
+) -> list:
+    """:func:`core.prompt_router.split` with the real model. ``here``: the
+    project you are in, where new work runs unless the text names one;
+    ``likely``: with no ``here``, the project that takes work the guess has
+    no clue about (your only one, or the one clearly used last)."""
+    guess = _guess
+    if here or likely:
+
+        def guess(t: str) -> Optional[dict]:
+            return _work_place.new_repo(_guess(t), here, likely)
+
+    return _pr.split(text, rows, tickets=tickets, settings=settings, guess=guess)
 
 
 async def _send_session(title: str, text: str, request) -> Tuple[int, dict]:
@@ -840,7 +867,15 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         return await _repeated(before)
     settings = await asyncio.to_thread(_pr.dispatch_settings)
     rows = await asyncio.to_thread(_session_rows, request)
-    pieces = await asyncio.to_thread(_split, text, rows, tickets, settings)
+    here = _work_place.project_of(str(payload.get("here") or ""), rows)
+    if here:
+        extra = {"here": here}
+    else:
+        # The phone and the Dispatch panel send no here: the likely project
+        # (your only one, or clearly the last) instead of General.
+        likely = await asyncio.to_thread(_likely, rows)
+        extra = {"likely": likely} if likely else {}
+    pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
     if not pieces:
         return _bad("nothing to send")
     try:

@@ -199,6 +199,8 @@ describe("a route stop", () => {
     expect(f.quiet.map((b) => [b.label, b.key, b.run])).toEqual([
       ["Run it again", "R", { do: "route", verb: "retry" }],
       ["Skip this stop", "", { do: "route", verb: "skip" }],
+      // Its settings in one press (judge 2, D9).
+      ["Edit the stop…", "", { do: "stop", edit: true }],
     ]);
     expect(keyHints(f).map((h) => h.key)).toContain("R");
   });

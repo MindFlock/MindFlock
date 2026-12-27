@@ -56,6 +56,19 @@ ANSWER_KEYS = frozenset(
     + ["y", "n", "a", "s", "d"]
 )
 MAX_ANSWER_TEXT = 2000
+#: What ``/answer`` says when the prompt on screen is not the one the answer
+#: was pinned to (409 ``dialog_changed``): a person reads it on a card, the
+#: phone or the CLI, so it is a plain sentence. "prompt changed" stays in it:
+#: older clients look for those words.
+PROMPT_CHANGED_TEXT = (
+    "The prompt changed before this answer arrived, so nothing was typed. "
+    "Answer the one on screen now."
+)
+#: The same, when it is the same-looking prompt asked again (``asked_again``).
+ASKED_AGAIN_TEXT = (
+    "It asked the same thing again before this answer arrived, so nothing was "
+    "typed: the prompt changed. Answer the new one."
+)
 MAX_ANSWER_KEYS = 20
 #: Who pressed an answer: an agent (the MCP's ``answer_prompt``, the default)
 #: or a person clicking a dialog button in the UI.
@@ -470,6 +483,45 @@ def _options_on_screen(screen: str) -> bool:
     return bool(_FIRST_OPTION.search(dialogs.strip_ansi(screen or "")))
 
 
+_NUMBERED_ROW = re.compile(r"^\s*(?:[❯›>]\s*)?(\d{1,2})[.)]\s+(\S.*)$", re.M)
+
+
+def _numbered_rows(screen: str) -> Dict[int, str]:
+    """The numbered rows on the visible screen, ``{number: text}``."""
+    from backend.providers import dialogs
+
+    return {
+        int(n): " ".join(text.split())
+        for n, text in _NUMBERED_ROW.findall(dialogs.strip_ansi(screen or ""))
+    }
+
+
+def _tail_visible(parsed: dict, screen: str) -> bool:
+    """The first options scrolled off a very short pane (a tile ten rows
+    high) and the rest are on it: each option from the lowest number on the
+    screen down is there under its own number, so the scrollback parse is
+    the dialog now showing, never an older answered one above it."""
+    rows = _numbered_rows(screen)
+    opts = parsed.get("options") or []
+    if not rows or not opts:
+        return False
+    low = min(rows)
+    seen = 0
+    for o in opts:
+        key = str(o.get("key") or "")
+        if not key.isdigit():
+            return False
+        if int(key) < low:
+            continue
+        label = " ".join(str(o.get("label") or "").split())[:12]
+        if not label or not rows.get(int(key), "").startswith(label):
+            return False
+        # Every question ends in these two: they tell no two apart.
+        if not label.startswith(("Type somethi", "Chat about t")):
+            seen += 1
+    return seen > 0
+
+
 def _labels_visible(parsed: dict, screen: str) -> bool:
     """Every option the scrollback parse found is on the visible screen, so
     it is the dialog now showing, never an older answered one above it."""
@@ -508,14 +560,19 @@ def current_dialog(name: str, program: str) -> Tuple[Optional[dict], Optional[st
     if err is not None:
         return None, err
     parsed = _parse_dialog(program, screen)
-    if parsed is None and _options_on_screen(screen):
+    if parsed is None and _numbered_rows(screen):
         # A short pane (a grid tile, a phone) can scroll the dialog's top
-        # rule and heading off the screen while its options are still on
-        # it: read again with a few rows of scrollback above.
+        # rule and heading off the screen while its options, or the last of
+        # them, are still on it: read again with a few rows of scrollback
+        # above.
         more, err2 = capture_screen(name, colors=True, back=DIALOG_BACK_ROWS)
         if err2 is None and more:
             again = _parse_dialog(program, more)
-            if again is not None and _labels_visible(again, screen):
+            if again is not None and (
+                _labels_visible(again, screen)
+                if _options_on_screen(screen)
+                else _tail_visible(again, screen)
+            ):
                 parsed, screen = again, more
     # A plan waiting for a go carries the plan (core.plan_card).
     from backend.web.core import plan_card as _plan_card

@@ -198,9 +198,9 @@ export function sleepableHere(insts: Instance[]): string[] {
  * computers; each goes at once, it is idle) · Sleep idle sessions (the
  * `sleepable` ones: idle and still awake). Greyed, saying why, when none is
  * idle or all are asleep already. */
-export function sessionsMenuEntries(idle: string[], hasOthers: boolean, sleepable: string[] = idle): MenuEntry[] {
+export function sessionsMenuEntries(idle: string[], hasOthers: boolean, sleepable: string[] = idle, sleep?: { press: () => void; why: string }): MenuEntry[] {
   const none = idle.length ? undefined : "none is idle";
-  const noneAwake = none ?? (sleepable.length ? undefined : "they are asleep already");
+  const noneAwake = none ?? (sleepable.length ? undefined : sleep?.why || "they are asleep already");
   const out: MenuEntry[] = [];
   if (hasOthers)
     out.push({
@@ -216,7 +216,7 @@ export function sessionsMenuEntries(idle: string[], hasOthers: boolean, sleepabl
     icon: "moon",
     disabled: noneAwake,
     detail: sleepable.length ? String(sleepable.length) : undefined,
-    onSelect: () => sleepable.forEach((t) => void sleepSession(t)),
+    onSelect: () => (sleep ? sleep.press() : sleepable.forEach((t) => void sleepSession(t))),
   });
   return out;
 }

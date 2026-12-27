@@ -39,7 +39,6 @@ const TIERS: Record<string, string> = {
   "fl-gap-add": "quiet, accent-edged (FlywayCanvas.css)",
   "skl-size": "quiet (SkyLine.css)",
   "skl-card-fold": "quiet (SkyLine.css)",
-  "sky-new-close": "quiet (NewSessionBlock.css)",
   "sky-lane-toggle": "quiet (IntakeLane.css)",
   "sky-lane-more": "quiet (IntakeLane.css)",
   "sky-lane-rail-icon": "quiet, a kind badge (IntakeLane.css)",
@@ -112,10 +111,10 @@ describe("every flights button wears a tier", () => {
   });
 
   it("the dialogs name their tiers: every action is btn-primary, btn btn-secondary or btn btn-ghost", () => {
-    for (const f of ["StopDialog.tsx", "TakeoffDialog.tsx", "NewSessionBlock.tsx"]) {
+    for (const f of ["StopDialog.tsx", "TakeoffDialog.tsx"]) {
       const src = SRC["components/flights/" + f];
       const tags = [...tagsWith(src, "type", "button"), ...tagsWith(src, "type", "submit")].filter((t) => t.name === "button");
-      const actions = tags.filter((t) => !/fl-icon-btn|sky-new-close/.test(t.text));
+      const actions = tags.filter((t) => !/fl-icon-btn/.test(t.text));
       for (const t of actions) expect(t.text, f).toMatch(/className="[^"]*\b(btn-primary|btn-secondary|btn-ghost)\b/);
     }
   });
@@ -171,7 +170,6 @@ describe("quiet-icon: the house hover and the accent ring", () => {
     ["components/flights/FlywayCanvas.css", ".fl-gap-add"],
     ["components/flights/SkyLine.css", ".skl-size"],
     ["components/flights/SkyLine.css", ".skl-card-fold"],
-    ["components/flights/NewSessionBlock.css", ".sky-new-close"],
     ["components/flights/IntakeLane.css", ".sky-lane-toggle"],
     ["components/flights/StopShelf.css", ".sky-shelf-fold"],
     ["components/flights/StopShelf.css", ".sky-stop-chip"],

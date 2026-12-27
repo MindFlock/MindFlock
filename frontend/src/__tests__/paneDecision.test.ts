@@ -130,7 +130,7 @@ describe("the compact card on a tile", () => {
     expect(h).toContain(">Please fix it</button>");
     expect(h).toContain(">Stop here…");
     expect(h).not.toContain(">Run it again</button>");
-    expect(cardFace(failedStop()).quiet.map((b) => b.label)).toEqual(["Run it again", "Skip this stop"]);
+    expect(cardFace(failedStop()).quiet.map((b) => b.label)).toEqual(["Run it again", "Skip this stop", "Edit the stop…"]);
   });
 });
 
@@ -206,7 +206,8 @@ describe("answering on the tile", () => {
 
   it("a press right after the card changed is ignored (it was aimed at the one before)", () => {
     const card = permission();
-    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), Date.now());
+    const face = { key: card.key, title: card.title || "", kind: card.kind };
+    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), { face, at: Date.now(), changed: true });
     expect(run).not.toHaveBeenCalled();
   });
 });

@@ -29,7 +29,9 @@ import type { RowExtras } from "../../ui/Row";
 import "./kit.css";
 
 export const CHANGED_CHIP = "changed";
-export const ENV_CHIP = "Set by environment";
+/** On a row an environment variable rules, shown locked with the reason as
+ * its line ("Set by environment" read twice, judge 2). */
+export const ENV_CHIP = "Locked";
 export const PROJECT_CHIP = "Project: ";
 
 export interface ChipOpts {

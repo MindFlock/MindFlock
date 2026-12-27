@@ -158,6 +158,16 @@ def validate(table: dict) -> None:
         for k in ("id", "why", "means"):
             need(isinstance(w.get(k), str) and w[k], "wait %r lacks %s" % (w, k))
         need(w["id"] not in seen, "wait %s twice" % w["id"])
+        # A wait's own word still says the state first ("Waits its turn"),
+        # so every surface reads one state.
+        need(
+            w.get("word") is None
+            or (
+                isinstance(w["word"], str)
+                and w["word"].startswith(_waiting_word(table) + " ")
+            ),
+            "wait %s: its word starts with the waiting state's word" % w["id"],
+        )
         seen.add(w["id"])
     pressure = table.get("pressure")
     need(isinstance(pressure, list) and pressure, "no pressure")
@@ -172,6 +182,10 @@ def validate(table: dict) -> None:
         )
     validate_pages(table, need)
     need('"""' not in json.dumps(table, ensure_ascii=False), "three quotes in a row")
+
+
+def _waiting_word(table: dict) -> str:
+    return next((s["word"] for s in table["states"] if s["id"] == "waiting"), "")
 
 
 #: The views that have an About this page card (SPEC §5.1, §10.3; T-181).
@@ -214,7 +228,11 @@ def validate_pages(table: dict, need) -> None:
 
 
 def wait_word(table: dict, ident: str) -> str:
-    """ "Waits · account limit": the state's word, then why."""
+    """ "Waits · account limit": the state's word, then why; or the wait's
+    own ``word`` when it has one ("Waits its turn")."""
+    own = {w["id"]: w for w in table["waits"]}.get(ident, {}).get("word")
+    if own:
+        return own
     word = lookup(table, "state", "waiting", "word")
     return "%s · %s" % (word, lookup(table, "wait", ident, "why"))
 
@@ -311,12 +329,11 @@ def doc_blocks(table: dict) -> Dict[str, str]:
                     _cell(leg["usage"]),
                 )
             )
-    word = lookup(table, "state", "waiting", "word")
     waits = ["| id | Word (UI, phone, Canvas) | Means |", "|---|---|---|"]
     for w in table.get("waits") or []:
         waits.append(
-            "| `%s` | %s · %s | %s |"
-            % (w["id"], _cell(word), _cell(w["why"]), _cell(w["means"]))
+            "| `%s` | %s | %s |"
+            % (w["id"], _cell(wait_word(table, w["id"])), _cell(w["means"]))
         )
     pressure = ["| id | Word | In a sentence | Means |", "|---|---|---|---|"]
     for p in table.get("pressure") or []:

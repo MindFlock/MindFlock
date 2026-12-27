@@ -90,6 +90,7 @@ import { verifyOf } from "../../lib/sessionState";
 import { useBehaviorsTile } from "./SkyChain";
 import { askOffers, askRetries, askTextOf, canSendSaid, owedGroups, stopAskOf, type OwedGroup, type StopAsk } from "../../lib/stopAsks";
 import { OwedChecks, ReviewFindings } from "./PerchAsks";
+import { subscribeStopAsk, takeStopAsk } from "../../lib/stopOpen";
 
 export interface LineSource {
   rows: readonly Instance[];
@@ -432,7 +433,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
   const [paletteHang, setPaletteHang] = useState<{ node: string | null; pos: { x: number; y: number } | null; withStep?: string } | null>(null);
   // The open dialog (a node id), and the group's to go back to from a
   // sub-step's.
-  const [dialog, setDialog] = useState<{ id: string; back?: string } | null>(null);
+  const [dialog, setDialog] = useState<{ id: string; back?: string; settings?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectIndex, setSelectIndex] = useState<number | null>(null);
   const [foldFlown, setFoldFlown] = useState(false);
@@ -466,6 +467,23 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
   /** The line's own node for one the canvas hands back. */
   const own = (n: DiagramNode) => find(n.id) || n;
   const open = dialog ? find(dialog.id) : null;
+
+  // A card asked for one of this line's stops (lib/stopOpen: a failed
+  // stop's Open ↗ and Edit the stop…): its dialog opens, its settings
+  // unfolded for an edit.
+  const [stopAsked, setStopAsked] = useState(0);
+  useEffect(() => subscribeStopAsk(() => setStopAsked((n) => n + 1)), []);
+  useEffect(() => {
+    // The line comes a moment after the tab: the request waits for it.
+    if (!line.nodes.length) return;
+    const ask = takeStopAsk(title);
+    if (!ask) return;
+    const box = line.nodes.find((x) => x.step?.id === ask.step);
+    if (box) {
+      setSelected(box.id);
+      setDialog({ id: box.id, settings: ask.edit });
+    }
+  }, [stopAsked, title, line]);
 
   // A stop just tacked on from the palette opens in its dialog once the
   // flight has it.
@@ -824,7 +842,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
       if ("planId" in drop) {
         const plan = plans.find((p) => p.id === drop.planId);
         if (plan || flight) void tackPlan(plan || { id: drop.planId, name: "the saved route" }, at);
-        else toast("That saved route isn't on this server any more");
+        else toast("That saved route isn't on this server any more", { error: true });
         return;
       }
       const def = kindOf.get(drop.kind);
@@ -949,6 +967,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
           ) : undefined
         }
         onClose={close}
+        openSettings={!!dialog?.settings}
         saveHint={h.editNow ? "Save, then " + (h.editNow === "retry" ? "Run it again" : "Carry on") + " runs it with these settings" : undefined}
         onSave={
           editable
@@ -992,7 +1011,9 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
         onSkip={here ? () => actClose(() => stepSkip(flight!.id, open.step!.id)) : undefined}
         extra={
           <>
-            {!editable && stopLog(open, flight, rec, row)}
+            {/* What it did: a failed stop's output too, while its settings
+                can still change (judge 2, D9: Open ↗ showed the diff). */}
+            {(!editable || h.editNow === "retry") && stopLog(open, flight, rec, row)}
             {open.step?.kind === "split" && (
               <p className="fl-note muted fl-split-hint">Prompts: one worker per line — each line starts a worker. One line (or none) and Count says how many.</p>
             )}

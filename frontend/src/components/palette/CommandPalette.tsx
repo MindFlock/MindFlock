@@ -311,21 +311,24 @@ export function buildPaletteActions({ config, host, extensions }: PaletteSources
     run: () => ui.setBulkMode(true),
   });
   acts.push({ label: "Prompts…", hint: "manage saved prompts", run: () => ui.openDialogFor("prompts") });
-  // A NEW template's form with its schedule on — it says template, because
-  // that is what it makes ("Schedule a session…" still finds it).
+  // A new schedule's form (every kind: daily, weekdays, once, cron). SPEC
+  // §17.4: "templates" is no word of the UI, so it says task; the words
+  // people learned (template, schedule a session) still find it.
   acts.push({
-    label: "New scheduled template…",
+    label: "Schedule a task…",
     hint: "daily, weekdays, once or cron",
-    keywords: "schedule a session recurring cron every day nightly weekly",
+    keywords: "new scheduled template schedule a session recurring cron every day nightly weekly",
     run: () => ui.openDialogFor("schedule", "schedule"),
   });
-  // Run now: a fresh session from a template, its task already sent —
-  // one row per template that can start one on its own (it has a folder).
+  // Run now (SPEC §16's word on every schedule card): a fresh session from a
+  // saved setup, its task already sent — one row per one that can start on
+  // its own (it has a folder). "template" still finds them.
   for (const tpl of templatesNow()) {
     if (runProblem(tpl)) continue;
     acts.push({
-      label: "Run template: " + tpl.name,
+      label: "Run now: " + tpl.name,
       hint: "fresh session, task sent",
+      keywords: "run template saved setup",
       run: () => void runTemplateNow(tpl.name),
     });
   }

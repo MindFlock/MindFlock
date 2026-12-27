@@ -67,13 +67,16 @@ export const FEATURE_TIPS: readonly FeatureTip[] = [
     used: (w) => w.openDialog === "palette",
   },
   {
+    // The lower bar's Needs you (its button keeps the id `todo-btn`, and
+    // the tip keeps its id so the progress people have stays). "To-do" is a
+    // retired word (SPEC §17.4): what waits on you is Needs you.
     id: "todo",
-    feature: "To-do",
-    text: "To-do gathers what waits on you: questions, approvals and work ready to check.",
+    feature: "Needs you",
+    text: "Needs you gathers what waits on you: questions, approvals and work ready to check.",
     anchor: "#todo-btn",
-    keys: "todo",
-    tryLabel: "Open To-do",
-    used: (w) => w.openDialog === "todo",
+    keys: "decisions",
+    tryLabel: "Open Needs you",
+    used: (w) => w.view === "decisions" || w.openDialog === "todo",
   },
   {
     id: "rail-needs-you",

@@ -111,7 +111,8 @@ describe("the rendered frame", () => {
 
   it("the bar carries no identity colour: the name stands alone (SPEC §4.3, T-120)", () => {
     const html = render(rowOf());
-    expect(html).toContain('<span class="skl-name">me</span>');
+    // The name, whole in its tooltip (judge 2 D11: a long one gives way in the middle).
+    expect(html).toContain('<span class="skl-name" title="me">me</span>');
     expect(html).not.toContain("skl-id-dot");
   });
 

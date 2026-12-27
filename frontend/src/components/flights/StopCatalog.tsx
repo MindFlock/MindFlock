@@ -463,8 +463,10 @@ export function StopCatalogBody({
           )}
           <span className="sky-catalog-name">
             {plan && naming ? <PlanNameField plan={plan} plans={plans} onDone={() => setRenaming("")} /> : <span className="sky-catalog-title">{c.name}</span>}
+            {/* Only a stop that waits on you is tagged: a "MindFlock" tag on
+                every other card said nothing (judge 2, words read twice). */}
             {compact ? null : c.section === "blocks" ? (
-              <span className={"sky-catalog-badge actor-" + (c.perch ? "you" : "robot")}>{c.perch ? "you" : "MindFlock"}</span>
+              c.perch && <span className="sky-catalog-badge actor-you">waits on you</span>
             ) : (
               c.builtin && <span className="sky-catalog-badge builtin">built-in</span>
             )}

@@ -3,6 +3,15 @@
    the fixed order). It sits under the dialog and sheet layers (800) and the
    menus, so a dialog is never covered; over the page. A panel that waits is
    out of the column and unseen, but still measured. */
+/* The stack places itself (CornerStack.tsx reads --corner-base): registered
+   as a length, the browser hands it over resolved ("78px"), not as its
+   calc() text, which read as nothing and put the stack at a fixed 48 px,
+   under the memory notice (MemoryNoticeRoom.css raises the base). */
+@property --corner-base {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 46px;
+}
 .corner-stack {
   --corner-base: calc(var(--lower-bar-h) + var(--s3));
   position: fixed;
@@ -23,8 +32,13 @@
 .corner-slot > * {
   pointer-events: auto;
 }
+/* As wide as it would be shown: the column of nothing shown has no width,
+   and a panel measured at none "fitted" beside a card it then covered, so
+   it came and went four times a second. */
 .corner-slot[data-waiting] {
   position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--s3));
   right: 0;
   bottom: 0;
   visibility: hidden;

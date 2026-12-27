@@ -426,6 +426,8 @@ Node.prototype.appendChild = function (c) { c.parentNode = this; this.childNodes
 Node.prototype.replaceChild = function (n, o) { const i = this.childNodes.indexOf(o); this.childNodes[i] = n; n.parentNode = this; return o; };
 Node.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); if (k === "class") this.className = String(v); };
 Node.prototype.getAttribute = function (k) { return k in this.attrs ? this.attrs[k] : null; };
+Node.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
+Node.prototype.hasAttribute = function (k) { return k in this.attrs; };
 Node.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
 Node.prototype.fire = function (t, ev) { ev = Object.assign({ preventDefault() {}, stopPropagation() {}, target: this, cancelable: true }, ev || {});
   let n = this; const chain = []; while (n) { chain.push(n); n = n.parentNode; } chain.forEach((x) => (x.listeners[t] || []).forEach((f) => f(ev))); };
@@ -461,7 +463,11 @@ global.fetch = (url, init) => {
   if (url === "/api/mobile/phones") return Promise.resolve({ ok: true, json: () => Promise.resolve({ phones: [] }) });
   return Promise.resolve({ ok: false, json: () => Promise.resolve({}) });
 };
-const tick = () => new Promise((r) => setTimeout(r, 5));
+// The page's clock: each wait is a second of a person reading, so a swipe
+// after one lands past the answer guard's half second (mobile-stack.js).
+// `T` may be set by hand to land a tap inside it.
+let T = 1.8e12; Date.now = () => T;
+const tick = () => { T += 1000; return new Promise((r) => setTimeout(r, 5)); };
 function swipeOn(S, dx, dy) {
   const area = all(home, cls("v1s-scroll"))[0];
   const card = all(home, cls("v1s-card"))[0];
@@ -828,3 +834,72 @@ def test_the_phones_words_for_each_end_are_the_servers():
         " return S.farLine({kind: 'review', yes: {op: 'yes'}, review: {far: f, far_options: []}}, false).words; })"
     )
     assert got == [carry.FAR_WORDS[f] for f in ("", "commit", "push", "pr", "merge")]
+
+
+# ---- the answer guard (scripts/phone_shared.py's stamp) --------------------
+# A tap in the half second after the card on screen came up, or became
+# another question, posts nothing; when it replaced a card not answered here
+# the card says so. tests/unit/test_phone_answer_guard.py runs the rule itself.
+GUARD_SCRIPT = (
+    "const wait = () => new Promise((r) => setTimeout(r, 5));\n"
+    "const yes = () => { const b = all(home, cls('v1s-btn')); return b[b.length - 1]; };\n"
+    "const say = () => { const s = all(home, cls('v1s-say'))[0]; return s ? s.textContent : ''; };\n"
+    "const dim = () => all(home, cls('v1s-btns'))[0].hasAttribute('data-not-yet');\n"
+)
+
+
+def test_a_tap_just_after_the_card_became_another_question_sends_nothing_and_says_so():
+    first = _card(cid="permission-aaa")
+    other = dict(
+        _card(cid="permission-bbb"),
+        session={"title": "billing", "agent": "claude"},
+        subject="billing",
+        headline="Wants to run a command: uv add redis",
+    )
+    got = screen(
+        _body(first),
+        GUARD_SCRIPT + "S.open(); await tick(); await tick();\n"
+        # Answered on the computer: the next read brings another session's question.
+        "BODY = { count: 1, cards: [BODY.cards[0]] }; BODY.cards = ["
+        + json.dumps(other)
+        + "];\n"
+        "S.open(); await wait(); await wait();\n"
+        "const out = { card: all(home, cls('v1s-card'))[0].getAttribute('data-card'), dim: dim() };\n"
+        "T += 300; yes().fire('click'); await wait();\n"
+        "out.early = made.posts.slice(); out.say = say();\n"
+        "T += 300; yes().fire('click'); await wait(); await wait();\n"
+        "out.later = made.posts.slice();\n"
+        "done(out);",
+    )
+    assert got["card"] == "permission-bbb"
+    assert got["dim"] is True
+    assert got["early"] == []
+    assert got["say"] == "This just changed. Read it, then answer."
+    assert got["later"] == [{"url": "/api/decisions/permission-bbb/yes", "body": {}}]
+
+
+def test_a_card_the_person_moved_to_holds_a_tap_quietly_and_a_link_card_too():
+    a, b = _card(cid="permission-aaa"), dict(
+        _card(cid="permission-bbb"), headline="Wants to run a command: uv add redis"
+    )
+    got = screen(
+        _body(a, b),
+        GUARD_SCRIPT
+        # Opened on a card (a link): a tap at once takes nothing, quietly.
+        + "S.open('permission-aaa'); await wait(); await wait();\n"
+        "yes().fire('click'); await wait();\n"
+        "const out = { opened: made.posts.slice(), openedSay: say() };\n"
+        "T += 2000;\n"
+        # Not now: the next card is the person's own doing, not a change.
+        "all(home, cls('v1s-notnow'))[0].fire('click'); await wait();\n"
+        "out.next = all(home, cls('v1s-card'))[0].getAttribute('data-card');\n"
+        "T += 100; yes().fire('click'); await wait();\n"
+        "out.moved = made.posts.slice(); out.movedSay = say();\n"
+        "T += 500; yes().fire('click'); await wait(); await wait();\n"
+        "out.later = made.posts.slice();\n"
+        "done(out);",
+    )
+    assert got["opened"] == [] and got["openedSay"] == ""
+    assert got["next"] == "permission-bbb"
+    assert got["moved"] == [] and got["movedSay"] == ""
+    assert got["later"] == [{"url": "/api/decisions/permission-bbb/yes", "body": {}}]

@@ -42,3 +42,34 @@ export function legibleFit(b: Rect | null, vw: number, vh: number, maxZ = 1.25, 
   const y = b.h * z + 2 * pad <= vh ? (vh - b.h * z) / 2 - b.y * z : pad - b.y * z;
   return { x, y, z };
 }
+
+/** How much of a line's head (its name and first stop) must be in the window
+ * for a line longer than the window to count as shown: its top-left, this
+ * wide and this tall (or the whole line, when smaller). */
+export const SHOWN_HEAD = { w: 240, h: 48 };
+
+/** How many of `rects` (plane boxes) a camera shows in a vw × vh window: a
+ * line counts when it is whole on screen (judge 2 D11: "17 sessions, 12
+ * shown", said in routes: `shortNote`) — a tall route cut at the band is
+ * not shown — except along a side it is longer than the window, where its
+ * head being on screen is enough (a route wider than the window never fits
+ * whole). Pure. */
+export function shownCount(rects: readonly Rect[], cam: SkyCamera, vw: number, vh: number): number {
+  let n = 0;
+  for (const r of rects) {
+    const x = cam.x + r.x * cam.z;
+    const y = cam.y + r.y * cam.z;
+    const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
+    const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
+    if (x >= -0.5 && y >= -0.5 && x + w <= vw + 0.5 && y + h <= vh + 0.5) n++;
+  }
+  return n;
+}
+
+/** The note a fit that stopped at the legible floor leaves: "17 routes,
+ * 12 shown", or "" when every line is on screen. Routes, not sessions: a
+ * lead's line draws its workers inside it, so the rail's session count would
+ * not match the lines (the Fit button already says "Fit all routes"). */
+export function shortNote(total: number, shown: number): string {
+  return total > 0 && shown < total ? `${total} routes, ${shown} shown` : "";
+}

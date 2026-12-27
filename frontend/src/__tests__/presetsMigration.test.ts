@@ -124,7 +124,8 @@ describe("presets.ts — the old readers over the server list", () => {
     expect(r.replaced).toBe("Deploy");
     expect(presets.loadUserPresets()).toEqual([{ name: "deploy", prompt: "new" }]);
     const post = calls.find((c) => c.opts?.json);
-    expect(post?.opts?.json).toEqual({ name: "deploy", prompt: "new" });
+    // an edit: it says so, so the server replaces "Deploy" (never "deploy 2")
+    expect(post?.opts?.json).toEqual({ name: "deploy", prompt: "new", replace: true });
     expect(presets.upsertUserPreset("deploy", "newer").replaced).toBeNull();
   });
   it("saveUserPresets deletes what was dropped and saves what changed; names fold ignoring case", async () => {

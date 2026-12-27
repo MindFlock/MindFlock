@@ -123,7 +123,9 @@ describe("What MindFlock talks to", () => {
     doctorData.current = undefined;
     const html = render(Connections);
     expect(html).toContain('id="health-connections"');
-    expect(html).toContain('class="ui-card-title">What MindFlock talks to<');
+    // Named Connections, as the links to it (judge 2 N9), its plain line under it.
+    expect(html).toContain('class="ui-card-title">Connections<');
+    expect(html).toContain('class="ui-card-sub">What MindFlock talks to: your agents, trackers and services.<');
     expect(html).toMatch(/id="connections-incoming-door"[^>]*>Connect a tracker ›</);
     expect(STATE_ICON).toEqual({ connected: "st-landed", needs_attention: "st-asks" });
     const css = code("components/settings/screens/connections.css");

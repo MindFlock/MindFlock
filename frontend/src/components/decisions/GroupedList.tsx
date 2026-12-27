@@ -159,7 +159,7 @@ export function GroupedList({ list, count, current, decided, answered, now, full
                 </li>
               );
             }
-            const name = r.done.title ? windowName(r.done.title) : r.card ? rowName(r.card, windowName) : "Done";
+            const name = r.done.title ? windowName(r.done.title) : r.card ? rowName(r.card, windowName) : r.done.name || "Done";
             return (
               <li key={"done:" + (r.card?.id || r.done.key)} className="dc-q dc-q-done" data-tone="done">
                 <span className="dc-q-mark" aria-hidden="true">

@@ -25,7 +25,7 @@ import { STATE_WORDS, askWordKey } from "./stateWords";
 import { queryClient } from "../state/queries";
 import type { Instance } from "../api/types";
 import { openSettings } from "./openSettings";
-import { slotNumber, windowName } from "./windowName";
+import { windowName } from "./windowName";
 import { selectSession } from "./sessionActions";
 import { openAsk } from "./ask";
 import { isPopoutWindow } from "./popout";
@@ -56,11 +56,10 @@ export function openNeedsYouAt(target: string): void {
   useUi.getState().openDecisions(target ? { target } : {});
 }
 
-/** "[3] name" — the session's rail slot and name, as every notification
- * leads (docs/web-ui.md). */
+/** The session's name, as every notification leads (docs/web-ui.md). Its
+ * rail slot ("[3] name") went (judge 2 N9): it showed nowhere else. */
 function slotted(title: string): string {
-  const n = slotNumber(title);
-  return (n ? "[" + n + "] " : "") + windowName(title);
+  return windowName(title);
 }
 
 function clip(text: string, max = 200): string {

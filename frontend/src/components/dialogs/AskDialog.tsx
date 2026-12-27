@@ -90,8 +90,13 @@ import { forceActivity } from "../../lib/sessionState";
 import { selectSession } from "../../lib/sessionActions";
 import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
-import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive, notYet } from "../../lib/askGuard";
+import { ARM_HINT, askArm, isGoToAsk } from "../../lib/askGuard";
+import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { toast } from "../../lib/toast";
+import { logAnswer } from "../../lib/answerLog";
+import { runDecision } from "../../lib/decisionsRun";
+import type { DecisionCard } from "../../lib/decisions";
+import { NoteForm } from "../decisions/NoteForm";
 import "./AskDialog.css";
 import { Icon } from "../../icons";
 
@@ -109,6 +114,37 @@ export function askKeyPick(d: Dialog | null, e: Pick<KeyboardEvent, "key" | "ctr
   if (!d || !d.parsed || typing || e.ctrlKey || e.metaKey || e.altKey) return null;
   if (/^[1-9]$/.test(e.key)) return d.options.some((o) => o.key === e.key) ? e.key : null;
   return letterOption(d.options, e.key)?.key ?? null;
+}
+
+/** What the pop-up shows, as the guard compares it (lib/deckHold
+ * `sameAsk`): the prompt, or the question asked in words; null while the
+ * prompt is still being read (nothing to press). */
+export function popupFace(title: string, item: { key: string; text?: string }, d: Dialog | null | undefined, isDialog: boolean): AskFace | null {
+  if (d) return dialogFace(title, d);
+  if (isDialog) return null;
+  return { key: item.key, title, kind: "question", want: item.text || "" };
+}
+
+/** What an answer to Claude's question prompt said, for Your answers: the
+ * option picked, the words typed, or the ticked options a Next commits ("" for
+ * a step that answers nothing: back, cancel). Pure. */
+export function selectSaid(f: Pick<SelectFlow, "dialog" | "checked">, a: SelectAct): string {
+  const label = (key: string) => cleanLabel(f.dialog.options.find((o) => o.key === key)?.label || key);
+  if (a.type === "pick") return label(a.key);
+  if (a.type === "text" || a.type === "chat") return a.text.trim();
+  if (a.type === "next")
+    return Object.keys(f.checked || {})
+      .filter((k) => f.checked[k])
+      .map(label)
+      .join(", ");
+  return "";
+}
+
+/** Does this pair's No ask why first? A No that sends words to the agent
+ * ends in "…" in every word set ("No thanks…"), as on the card, the tile
+ * and the phone; a folder-trust gate's or a plan's No presses alone. Pure. */
+export function noAsksWhy(words: { no: string } | null | undefined): boolean {
+  return !!words && /…$/.test(words.no);
 }
 
 /** The caption line for a failed /send of an answer. */
@@ -445,6 +481,12 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
   // without the button's disabled state.
   const sendingRef = useRef(false);
   const [note, setNote] = useState("");
+  // "No thanks…" asks why first, with Cancel, as the card, the tile and the
+  // phone do (judge 2, N6: here it sent No at once). Open: the box's words.
+  const [whyNot, setWhyNot] = useState<string | null>(null);
+  const whyNotRef = useRef(false);
+  whyNotRef.current = whyNot !== null;
+  const noFirstRef = useRef<string>("");
 
   const later = useCallback(() => {
     if (item.kind === "question") {
@@ -473,6 +515,8 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
         const r = await sendAnswer(title, text, say || sayOnSend(false));
         const line = (r?.queued ? "Queued for " : "Sent to ") + name + ".";
         toast(line);
+        // Your answers lists every answer, a question's too (judge 2, N7).
+        logAnswer({ title, want: item.text || "A question", answer: text, key: item.key, from: "popup" });
         onDone("answered");
         return { ok: true, line };
       } catch (err) {
@@ -491,19 +535,28 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
         setSending(false);
       }
     },
-    [title, name, onDone]
+    [title, name, onDone, item.text, item.key]
   );
 
   /** One answer to Claude's question prompt (lib/askSelect's sequences);
-   * `say` for the words of "Chat about this" sent by voice. */
+   * `say` for the words of "Chat about this" sent by voice. Written down
+   * for Your answers once it went through (judge 2, N7: a choice answered
+   * here was never listed). */
   const act = useCallback(
-    (a: SelectAct, say?: boolean) =>
-      selectFlows.act(title, a, {
+    async (a: SelectAct, say?: boolean) => {
+      const before = selectFlows.get(title);
+      await selectFlows.act(title, a, {
         answer: (keys, id, text, seq) => answerSelect(title, keys, id, text, seq),
         send: (text) => sendAnswer(title, text, say ?? sayOnSend(false)),
         fetch: () => fetchDialog(title),
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-      }),
+      });
+      const after = selectFlows.get(title);
+      const said = before ? selectSaid(before, a) : "";
+      if (!before || !said || /^Couldn't answer/.test(after?.note || "")) return;
+      const step = before.dialog.step ?? 0;
+      logAnswer({ title, want: questionText(before.dialog, "thread") || "A question", answer: said, key: "ask:" + title + ":" + (before.dialog.id || "") + ":" + step, from: "popup" });
+    },
     [title]
   );
   /** The open field's words go: "Type something" or "Chat about this". */
@@ -580,16 +633,30 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
 
   // The guard (lib/askGuard): when the card shown last appeared or changed.
   // No answer is taken for ANSWER_GUARD_MS after that, by key or by click.
-  const shownAt = useRef({ id: "\u0000", at: 0 });
-  const shownId = d ? d.id || "?" : isDialog ? "" : "q";
-  if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
+  // The clock (lib/deckHold `nextShowing`) starts again only when what it
+  // shows becomes ANOTHER question: a prompt redrawn or read is the same,
+  // the next step of a walk the person answered here is no change under
+  // their hand (quiet), anything else is (it says so).
+  const showing = useRef<Showing>(NOTHING_SHOWN);
+  const answeredHere = useRef<Set<string>>(new Set());
+  showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
   const armedRef = useRef(armed);
   armedRef.current = armed;
+  /** Inside the guard nothing is taken, and the card says why. A press
+   * that is taken marks what it answered as the person's doing. */
+  const pastGuard = (): boolean => {
+    if (pressVerdict(showing.current) !== "take") {
+      signChange(document.getElementById("ask-dialog"), showing.current);
+      return false;
+    }
+    if (showing.current.face) answeredHere.current.add(showing.current.face.key);
+    return true;
+  };
   /** A click on an answer: refused inside the guard, and — from the
    * keyboard (Enter / Space on a focused button) — while not armed. */
   const mayAnswer = (e?: { detail?: number }): boolean => {
-    if (guarded(shownAt.current.at)) return false;
-    return armedRef.current || !e || e.detail !== 0;
+    if (!(armedRef.current || !e || e.detail !== 0)) return false;
+    return pastGuard();
   };
 
   // Keys: 1–9 and Y / N / A pick an option — only once armed, and past the
@@ -602,26 +669,27 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       if (!armedRef.current) return;
       const el = document.activeElement;
       const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
-      const live = keysLive(true, shownAt.current.at);
       if (isSelect(d)) {
         // Claude's question prompt: a digit presses, ticks, or opens a field.
         const k = selectKey(d, e, typing);
         if (!k) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
+        if (!pastGuard()) return;
         byHand();
         if (k.type === "toggle") selectFlows.toggle(title, k.key);
         else if (k.type === "field") selectFlows.openField(title, k.key);
         else void act({ type: "pick", key: k.key });
         return;
       }
+      if (whyNotRef.current) return; // the "Why not?" box is open: its own keys
       const key = askKeyPick(d, e, typing);
       if (!key) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
+      if (!pastGuard()) return;
       byHand();
+      if (key === noFirstRef.current) return setWhyNot("");
       pickRef.current(key);
     };
     window.addEventListener("keydown", onKey, true);
@@ -666,6 +734,22 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
   const wordSet = useCardWordSet();
   const pair = d && !isSelect(d) ? yesNoPair(d) : null;
   const words = pair && d ? pairWords(d, wordSet) : null;
+  const noFirst = !!pair && noAsksWhy(words);
+  noFirstRef.current = noFirst && pair ? pair.no.key : "";
+  /** "No…" with its why: the No key, a beat, then the words (the card's own
+   * sequence, lib/decisionsRun `answer_then_send`). */
+  const sendWhyNot = async () => {
+    const text = (whyNot || "").trim();
+    if (!text || !pair || !d || busy) return;
+    let why = "";
+    const ok = await runDecision({ title } as DecisionCard, { op: "answer_then_send", key: pair.no.key }, { text, dialog: d, onFail: (w) => (why = w) });
+    if (!ok) return setNote(why || "Couldn't answer: the prompt did not take it");
+    const word = (words?.no || "No").replace(/…$/, "");
+    logAnswer({ title, want: d.command || d.question || "A prompt", answer: word, note: text, key: "ask:" + title + ":" + d.id, from: "popup" });
+    toast(word + " — " + name + ", with your why");
+    setWhyNot(null);
+    onDone("answered", d.id);
+  };
 
   return (
     <div
@@ -740,7 +824,21 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
           onSendField={() => void sendField()}
         />
       )}
-      {d?.parsed && !isSelect(d) && pair && words && strip.state.phase !== "answered" && (
+      {d?.parsed && !isSelect(d) && pair && words && whyNot !== null && strip.state.phase !== "answered" && (
+        <NoteForm
+          id="ask-why-not"
+          ask={"Why not? " + name + " reads this and carries on without it."}
+          send="Send"
+          text={whyNot}
+          onText={setWhyNot}
+          onSend={() => void sendWhyNot()}
+          onCancel={() => {
+            setWhyNot(null);
+            setTimeout(() => primaryBtn.current?.focus({ preventScroll: true }), 0);
+          }}
+        />
+      )}
+      {d?.parsed && !isSelect(d) && pair && words && whyNot === null && strip.state.phase !== "answered" && (
         // A prompt with a plain Yes and a plain No: the card's two buttons,
         // No at the left, Yes at the right and the only filled one, each
         // with what it will do; its other answers as quiet rows under them.
@@ -753,7 +851,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
               data-kind="no"
               disabled={busy}
               title={"The prompt's “" + cleanLabel(pair.no.label) + "”"}
-              onClick={() => strip.pick(pair.no.key)}
+              onClick={() => (noFirst ? setWhyNot("") : strip.pick(pair.no.key))}
             >
               <span className="ask-pair-top">
                 <span className="ask-pair-label">{words.no}</span>

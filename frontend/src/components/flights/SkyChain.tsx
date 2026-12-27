@@ -35,6 +35,7 @@ import { isLive, youItems, type Flight, type StepKindDef } from "../../lib/fligh
 import { verifyOf, verifyWord, type SessionTone } from "../../lib/sessionState";
 import { STATE_WORDS, toneOf } from "../../lib/stateWords";
 import { railChipWords } from "../../lib/railChip";
+import { waitChip, waitWhyOf } from "../../lib/waitWhy";
 import { stateWord, waitWord } from "../../words";
 import { stateChipClass } from "../ui/StateChip";
 import { behaviorSummary, nextNeedingYou, planForSession } from "../../lib/behaviors";
@@ -162,7 +163,7 @@ const AGENT_STOP_ICONS: ReadonlySet<string> = new Set(["agent", "task"]);
  * say so, and the agent tile does not repeat it. `chip` is the session's
  * chip label (lib/sessionState): "Permission" asks for permission. */
 export function agentStep(
-  row: Pick<Instance, "activity" | "status" | "sleeping"> | null | undefined,
+  row: (Pick<Instance, "activity" | "status" | "sleeping"> & Partial<Pick<Instance, "waiting_for_memory">>) | null | undefined,
   nodes?: readonly Pick<DiagramNode, "kind" | "row" | "state" | "title" | "icon" | "ret">[] | null,
   chip?: string
 ): string {
@@ -172,6 +173,10 @@ export function agentStep(
   const working = main.find((n) => n.state === "current" && AGENT_STOP_ICONS.has(n.icon));
   if (working) return working.title;
   if (!row) return "Agent";
+  // A start the launch gate holds has no agent yet ("Agent closed" read as
+  // a crash) and outranks sleep (a held wake): the gate's own chip, the
+  // words the rail and the tile say (judge D7).
+  if (row.waiting_for_memory) return waitChip(waitWhyOf(row.waiting_for_memory), Number(row.waiting_for_memory.position) || 1);
   if (row.sleeping || row.status === "paused") return stateWord("asleep");
   switch (row.activity) {
     case "working":
@@ -373,7 +378,8 @@ export function tileSub(n: DiagramNode): string {
  * Wait for me stop: what it asks of you (its text). A stop the route paused
  * at because it is a halt point (round 21b): says so, plainly — nothing
  * failed; one a person paused: "Paused by you". Else nothing. */
-export const HALT_POINT_LINE = "Your halt point";
+/** "Your halt point" read twice (judge 2 N9): say what it did and why. */
+export const HALT_POINT_LINE = "Paused here, as you asked";
 export const PAUSED_LINE = "Paused by you";
 export function stopWhy(n: Pick<DiagramNode, "state" | "title" | "reason" | "step"> & Partial<Pick<DiagramNode, "ask" | "askNote">>): string {
   if (n.state === "halted") return reasonAfterTitle(n.title, n.reason || "", true);

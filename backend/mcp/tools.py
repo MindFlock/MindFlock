@@ -1296,6 +1296,8 @@ class Toolbox(
         #: answer_prompt pins its keys to it, so an answer chosen for one
         #: prompt never lands on the next one someone else already exposed.
         self.seen_dialogs: Dict[str, str] = {}
+        #: title -> the ask number (``seq``) of the dialog in seen_dialogs.
+        self.seen_seqs: Dict[str, int] = {}
         self.wait_poll_s = WAIT_POLL_S
         self.ready_wait_s = READY_WAIT_S
         self.ready_poll_s = READY_POLL_S
@@ -1545,9 +1547,12 @@ class Toolbox(
                 return self._history_tail(title, max_chars)
             raise self._api_error(err, "read_output(%s)" % title) from None
         if view == "screen" and isinstance(resp, dict):
-            did = self._dialog_id(title) if resp.get("activity") == "clarify" else None
-            if did:
-                self.seen_dialogs[title] = did
+            pin = self._dialog_pin(title) if resp.get("activity") == "clarify" else None
+            self.seen_seqs.pop(title, None)
+            if pin:
+                self.seen_dialogs[title] = pin[0]
+                if pin[1] is not None:
+                    self.seen_seqs[title] = pin[1]
             else:
                 self.seen_dialogs.pop(title, None)
         return resp if isinstance(resp, dict) else {"view": view, "text": str(resp)}
@@ -1556,12 +1561,26 @@ class Toolbox(
         """The id of the dialog ``title`` is blocked on now (``GET /dialog``),
         or None when it isn't on one or the server can't say (an older
         server, a usage-limit menu)."""
+        pin = self._dialog_pin(title)
+        return pin[0] if pin else None
+
+    def _dialog_pin(self, title: str) -> Optional[Tuple[str, Optional[int]]]:
+        """``(id, seq)`` of the dialog ``title`` is blocked on now: its id and
+        its ask number (None from an older server), which together name the
+        very prompt an answer is for. None when there is no dialog id."""
         try:
             resp = self.api.get(self.api.inst_path(title, "/dialog"))
         except client.ApiError:
             return None
-        did = resp.get("id") if isinstance(resp, dict) else None
-        return did if isinstance(did, str) and did else None
+        if not isinstance(resp, dict):
+            return None
+        did = resp.get("id")
+        if not isinstance(did, str) or not did:
+            return None
+        seq = resp.get("seq")
+        return did, (
+            seq if isinstance(seq, int) and not isinstance(seq, bool) else None
+        )
 
     def _history_tail(self, title: str, max_chars: int) -> dict:
         try:
@@ -3046,9 +3065,17 @@ class Toolbox(
         # the one up now. The server then refuses them when the prompt has
         # changed meanwhile, or when someone (the user's answer buttons)
         # already answered this very prompt.
-        dialog_id = self.seen_dialogs.pop(title, None) or self._dialog_id(title)
+        dialog_id = self.seen_dialogs.pop(title, None)
+        seq = self.seen_seqs.pop(title, None)
+        if not dialog_id:
+            pin = self._dialog_pin(title)
+            dialog_id, seq = pin if pin else (None, None)
         if dialog_id:
             body["dialog_id"] = dialog_id
+            # Its ask number too: the same-looking prompt asked again since
+            # is another prompt (the server's ``asked_again``).
+            if seq is not None:
+                body["seq"] = seq
         # No ``by``: this is an agent's answer (the route's default). The
         # route's 400 ``pin_required`` is for a PERSON's click with no id
         # (``by: "user"``); an agent answering a screen no parser gave an id

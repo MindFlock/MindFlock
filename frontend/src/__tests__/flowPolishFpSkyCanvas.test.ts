@@ -175,7 +175,8 @@ describe("3. the drawer holds no Needs you list of its own (Needs you is a view,
     expect(src).not.toContain("useNeedsYou(");
     expect(src).not.toContain("Nothing needs you.");
     expect(src).not.toContain('className="fl-group fl-group-needs"');
-    expect(src).toContain('export const DRAWER_NAME = "Offline and finished";');
+    // Judge 2 N9: a plain name for what it holds (it was "Offline and finished").
+    expect(src).toContain('export const DRAWER_NAME = "Not running";');
     expect(src).toContain('aria-label={DRAWER_NAME}');
   });
 });

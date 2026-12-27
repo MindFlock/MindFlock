@@ -111,7 +111,7 @@
     {
       "id": "new-work",
       "group": "work",
-      "label": "New work",
+      "label": "Incoming",
       "norm": "synced",
       "lede": "Tickets, ideas, sending tasks and the schedule."
     },
@@ -3676,17 +3676,18 @@
       "id": "general.agent_mcp_scope",
       "section": "agent-teams",
       "card": "Shared tools",
-      "label": "Agent MCP scope",
-      "help": "Which sessions an agent may manage",
+      "label": "Sessions an agent may manage",
+      "help": "Its own workers, any session, or none: look only",
       "control": "select",
       "default": "children",
       "scope": "synced",
       "aliases": [
+        "agent mcp scope",
         "scope",
         "permissions",
         "readonly"
       ],
-      "fold": false,
+      "fold": true,
       "editor_surface": "settings",
       "env_override": null,
       "options": [
@@ -3745,7 +3746,7 @@
         "nesting",
         "recursion"
       ],
-      "fold": false,
+      "fold": true,
       "editor_surface": "settings",
       "env_override": null,
       "options": null,
@@ -3791,7 +3792,7 @@
       "section": "agent-teams",
       "card": "Shared tools",
       "label": "Shared MCP servers",
-      "help": "Your own MCP servers, run once for every session on this computer",
+      "help": "Run each of your MCP servers once for every session, to save memory",
       "control": "list",
       "default": [],
       "scope": "computer",
@@ -3800,7 +3801,7 @@
         "shared mcp",
         "stdio servers"
       ],
-      "fold": false,
+      "fold": true,
       "editor_surface": "settings",
       "env_override": null,
       "options": null,
@@ -4738,7 +4739,7 @@
       "id": "repository.fasttrack_failure_notes",
       "section": "routes",
       "card": "Defaults",
-      "label": "Tell the agent when shipping halts",
+      "label": "Tell the agent when shipping fails",
       "help": "It gets a one-line note on what failed, and tries again",
       "control": "switch",
       "default": true,
@@ -6153,7 +6154,7 @@
     {
       "id": "github.token",
       "section": "health",
-      "card": "What MindFlock talks to",
+      "card": "Connections",
       "label": "GitHub token",
       "help": "A token for GitHub when you are not signed in with gh",
       "control": "secret",
@@ -6183,7 +6184,7 @@
     {
       "id": "github.oauth_client_id",
       "section": "health",
-      "card": "What MindFlock talks to",
+      "card": "Connections",
       "label": "GitHub sign-in app",
       "help": "Your own GitHub OAuth app's client id, for Sign in with GitHub",
       "control": "text",

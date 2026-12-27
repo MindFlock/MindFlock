@@ -275,7 +275,7 @@ export function QueueTab({ title, active }: { title: string; active: boolean }) 
       }
     }
     if (!texts.length) {
-      toast("No prompts found in the dropped file");
+      toast("No prompts found in the dropped file", { error: true });
       return;
     }
     try {

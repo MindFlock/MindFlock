@@ -134,7 +134,7 @@ describe("SidebarRow — the status icon and its words come from the one state",
   it("an idle committed branch is Idle, never \"Committed\"; with an open check card it is Review it", () => {
     const html = render(row({ title: "done", activity: "idle", stage: "committed" }));
     expect(icon(html)).toBe("st-idle");
-    expect(tip(html)).toBe("Idle · your turn");
+    expect(tip(html)).toBe("Idle · ready for your next message");
     expect(html).not.toContain("Committed");
     const ready = render(row({ title: "ready", activity: "idle", stage: "committed", ready_to_check: { card: "rv_x", since: 1 } } as never));
     expect(icon(ready)).toBe("st-review");

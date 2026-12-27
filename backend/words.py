@@ -180,11 +180,13 @@ _TABLE_JSON = r"""
     {
       "id": "queue",
       "why": "in line",
-      "means": "it starts after the ones ahead of it"
+      "word": "Waits its turn",
+      "means": "it starts after the ones ahead of it; with how many: \"Waits its turn · 2 ahead\""
     },
     {
       "id": "turn",
       "why": "its turn",
+      "word": "Waits its turn",
       "means": "a worker that starts when the workers before it finish"
     },
     {
@@ -751,6 +753,7 @@ __all__ = [
     "state_of",
     "state_word",
     "wait_word",
+    "wait_turn_word",
     "pressure_word",
 ]
 
@@ -762,8 +765,19 @@ def state_word(state: str) -> str:
 
 def wait_word(why: str) -> str:
     """A session that waits, with why: "Waits · account limit" (the state's
-    word first, then the table's ``waits`` reason)."""
+    word first, then the table's ``waits`` reason), or the wait's own word
+    when the table gives one ("Waits its turn")."""
+    own = WAITS[why].get("word")
+    if own:
+        return own
     return "%s · %s" % (STATES["waiting"]["word"], WAITS[why]["why"])
+
+
+def wait_turn_word(ahead: int = 0) -> str:
+    """A session waiting its turn: "Waits its turn · 2 ahead" (the web's
+    words/index.ts waitTurnWord says the same)."""
+    n = max(0, int(ahead or 0))
+    return wait_word("queue") + (" · %d ahead" % n if n else "")
 
 
 def pressure_word(kind: str) -> str:

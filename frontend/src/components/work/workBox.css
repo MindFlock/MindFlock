@@ -146,6 +146,24 @@
 .wb-time {
   width: 120px;
 }
+/* Where the schedule runs: its own line under How often and At. */
+.wb-sched-in {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+}
+.wb-sched-q {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  margin-right: var(--s1);
+}
+/* Enter was pressed with no folder: the question is what to answer. */
+.wb-sched-in.is-asking .wb-sched-q {
+  color: var(--attn-text);
+  font-weight: var(--fw-medium);
+}
 .wb-confirm {
   display: flex;
   align-items: center;

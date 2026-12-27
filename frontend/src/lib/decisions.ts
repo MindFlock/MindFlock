@@ -775,8 +775,12 @@ function behaviorsCard(p: TestPlan, failing: boolean): DecisionCard {
 
 /** Who a card's toast names ("Run it now — “Docs sweep”"): its session, else
  * the run that never got one, else the team run. */
-export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName" | "group" | "todo">, windowName: (t: string) => string): string {
+export function cardSubject(card: Pick<DecisionCard, "title" | "kind" | "runName" | "group" | "todo" | "served">, windowName: (t: string) => string): string {
   if (card.title) return windowName(card.title);
+  // A server card about no session names what it is about ("mac-mini",
+  // "search-index and api-docs", a follow-up): MindFlock's own questions
+  // read "Yes, it can — mac-mini", never "— the team run" (judge 2, D8).
+  if (card.served?.subject) return card.served.subject;
   if (card.group) return card.group.titles.length + " agents";
   if (card.kind === "unattended") return card.runName ? "“" + card.runName + "”" : "this run";
   if (card.kind === "verify") return card.runName ? "“" + card.runName + "”" : "this Verify";

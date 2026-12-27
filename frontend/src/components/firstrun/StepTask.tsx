@@ -8,10 +8,11 @@
  *     Shift+Enter is a new line; Start stays disabled until there is a task;
  *   - three safe chips, each a whole first task;
  *   - the summary line, each part a button: the agent (back to step 1), the
- *     folder (back to step 2), the branch (name it), how much it asks (a
- *     click turns it to "doesn't ask", the agent's own flag), and the route
- *     ("route: Just the agent" opens the route picker under it);
- *   - "Work can also come in by itself, each on its route:" GitHub issues and
+ *     folder (back to step 2), the branch (name it), and how much it asks (a
+ *     click turns it to "doesn't ask", the agent's own flag). The route is
+ *     not named to a person who has not met routes (SPEC §10.1; wave 1.20,
+ *     N12): the first session is Just the agent;
+ *   - "Later, tickets and pull requests can start work by themselves:" GitHub issues and
  *     PRs (on when the project's remote is on GitHub) · Shortcut · Jira ·
  *     Linear: a pick keeps its sign-in in Finish setting up, a chip left off
  *     takes it out; nothing here blocks Start;
@@ -30,10 +31,10 @@ import { isMemoryCancel, withMemoryConfirm } from "../../lib/memoryConfirm";
 import { needsIdentity, type GithubStatus } from "../../lib/onboarding";
 import { selectSession } from "../../lib/sessionActions";
 import { toast } from "../../lib/toast";
-import { queryClient, refreshInstances, useFlightPlans, useGithubStatus } from "../../state/queries";
+import { queryClient, refreshInstances, useGithubStatus } from "../../state/queries";
 import { titleFromPrompt } from "../dialogs/newSession";
 import { tokenize } from "../dialogs/FlagChips";
-import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, RoutePicker } from "../routes/RoutePicker";
+import { JUST_THE_AGENT } from "../routes/RoutePicker";
 import { SETUP_KEY } from "../setup/useSetup";
 import { AgentLogo } from "../ui/AgentLogo";
 import { Chip } from "../ui/Chip";
@@ -56,7 +57,7 @@ export const NO_ASK_WORDS = "doesn't ask";
 export const ASKS_TIP = "It asks before running commands or editing outside its task. Click to change.";
 export const NO_ASK_TIP = "Faster, but it can change anything in the project. Only for code you trust. Click to change.";
 
-export const SOURCES_LINE = "Work can also come in by itself, each on its route:";
+export const SOURCES_LINE = "Later, tickets and pull requests can start work by themselves:";
 
 /** The work that can come in by itself, and the Finish setting up item each
  * one's sign-in waits in. */
@@ -79,17 +80,12 @@ export function branchName(task: string, typed: string): string {
   return typed.trim() || titleFromPrompt(task);
 }
 
-/** Whether the session gets its own branch: a git repo, or an empty project
- * made into one; else it works in the folder itself. */
+/** Whether the session gets its own branch: a git repo, an empty project
+ * made into one, or a plain folder the person said to make a project of;
+ * else it works in the folder itself. */
 export function ownBranch(p: ProjectPick | null, git: boolean): boolean {
   if (!git || !p) return false;
-  return p.kind === "empty" || p.isGit;
-}
-
-/** The route's words on the summary line. */
-export function routeWords(plan: string, plans: readonly { id: string; name: string }[] | null | undefined): string {
-  if (!plan || plan === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
-  return plans?.find((p) => p.id === plan)?.name || plan;
+  return p.kind === "empty" || p.isGit || !!p.makeRepo;
 }
 
 /** The sources on by default: GitHub's when the project is on GitHub. */
@@ -129,6 +125,9 @@ export function startBody(o: {
   if (o.project.kind === "empty") {
     body.create_folder = true;
     if (o.git) body.init_repo = true;
+  } else if (o.project.makeRepo && !o.project.isGit && o.git) {
+    // "Make it a project" (step 2): git-init the folder, then its own branch.
+    body.init_repo = true;
   } else if (!o.project.isGit || !o.git) {
     body.in_place = true;
   }
@@ -148,7 +147,7 @@ let kept: { task: string; name: string; plan: string; noAsk: boolean; sources: S
 
 // --- The step -------------------------------------------------------------------
 
-type Open = "" | "name" | "route";
+type Open = "" | "name";
 
 /** The step, under the app's one query client (the same as the app root's),
  * so the shared hooks it uses (saved routes, GitHub status) work wherever
@@ -169,7 +168,6 @@ function StepTaskLive({ setReady, setOnNext, next, go }: FirstRunStepProps) {
   const { data: recent } = useRecentRepos();
   const { data: ghRaw } = useGithubStatus();
   const gh = ghRaw as GithubStatus | undefined;
-  const plans = useFlightPlans().data;
   const { data: managed } = useQuery(
     {
       queryKey: ["providers-manage"],
@@ -181,7 +179,7 @@ function StepTaskLive({ setReady, setOnNext, next, go }: FirstRunStepProps) {
 
   const [task, setTask] = useState(kept.task);
   const [name, setName] = useState(kept.name);
-  const [plan, setPlan] = useState(kept.plan);
+  const plan = kept.plan;
   const [noAsk, setNoAsk] = useState(kept.noAsk);
   const [open, setOpen] = useState<Open>("");
   const [error, setError] = useState("");
@@ -276,12 +274,6 @@ function StepTaskLive({ setReady, setOnNext, next, go }: FirstRunStepProps) {
       noAsk={noAsk}
       canSkipAsk={!!skipFlag}
       onAsk={() => setNoAsk((v) => !v)}
-      plan={plan}
-      routeLabel={routeWords(plan, plans)}
-      onPlan={(id) => {
-        setPlan(id);
-        setOpen("");
-      }}
       open={open}
       onOpen={(o) => setOpen((cur) => (cur === o ? "" : o))}
       onAgent={() => go?.(1)}
@@ -315,9 +307,6 @@ export interface StepTaskViewProps {
   /** The agent has a "don't ask" flag. */
   canSkipAsk: boolean;
   onAsk(): void;
-  plan: string;
-  routeLabel: string;
-  onPlan(id: string): void;
   open: Open;
   onOpen(o: Exclude<Open, "">): void;
   onAgent(): void;
@@ -385,7 +374,9 @@ export function StepTaskBody(p: StepTaskViewProps) {
             new branch{p.branch ? <span className="fr-part-mono"> {p.branch}</span> : null}
           </button>
         ) : (
-          <span title="Not a git repo, so there is no branch to work on">in the folder itself</span>
+          <button type="button" className="fr-part" onClick={p.onProject} title="Not a git project: the agent changes your files directly. Pick another folder, or make it a project.">
+            changes your files directly
+          </button>
         )}
         {sep}
         <button
@@ -397,16 +388,6 @@ export function StepTaskBody(p: StepTaskViewProps) {
           title={p.noAsk ? NO_ASK_TIP : p.canSkipAsk ? ASKS_TIP : "It asks before it acts; this agent has no setting to change that."}
         >
           {p.noAsk ? NO_ASK_WORDS : ASKS_WORDS}
-        </button>
-        {sep}
-        <button
-          type="button"
-          className="fr-part"
-          aria-expanded={p.open === "route"}
-          onClick={() => p.onOpen("route")}
-          title="The steps its work goes through after the agent"
-        >
-          route: {p.routeLabel}
         </button>
       </div>
       {p.open === "name" ? (
@@ -420,11 +401,6 @@ export function StepTaskBody(p: StepTaskViewProps) {
             spellCheck={false}
             autoComplete="off"
           />
-        </div>
-      ) : null}
-      {p.open === "route" ? (
-        <div className="fr-task-more">
-          <RoutePicker value={p.plan} onChange={p.onPlan} />
         </div>
       ) : null}
       <div className="fr-sources" role="group" aria-label={SOURCES_LINE}>

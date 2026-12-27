@@ -204,6 +204,12 @@ export type NewWorkWindowProps = {
   onNewRoute?(): void;
   /** The amber line beside Start ("Ship it will open a PR by itself"). */
   startNote: string;
+  /** A small line under the box when it holds a draft kept from last time
+   * ("Kept from last time · Clear"). */
+  kept?: ReactNode;
+  /** The line under the title for one new session when New's own isn't
+   * true (a folder that is not a git project has no branch). */
+  purpose?: string;
   recent: RecentSent[];
   onRecent(r: RecentSent): void;
   error?: string;
@@ -249,7 +255,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
   const sendTargets = p.sendTo ? [{ title: p.sendTo, agent: p.sendToAgent || "" }, ...(p.sendAlso || [])] : [];
   const startLabel = sending ? (sendTargets.length > 1 ? "Send to " + sendTargets.length + " sessions" : "Send to " + p.sendTo) : several ? manyStartLabel(n) : "Start";
   const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
-  const purpose = sending ? SEND_PURPOSE : several ? MANY_PURPOSE : NEW_PURPOSE;
+  const purpose = sending ? SEND_PURPOSE : several ? MANY_PURPOSE : p.purpose || NEW_PURPOSE;
   return (
     <>
       <NewWorkHead title={title} purpose={purpose} onClose={p.onClose} titleId={p.titleId} help={p.help} />
@@ -273,6 +279,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           </p>
           {!sending && p.boxTools}
         </div>
+        {!sending && p.kept}
         {sending ? (
           <div className="nw-hintline" id="new-sendto">
             <Icon name="send" size={14} />

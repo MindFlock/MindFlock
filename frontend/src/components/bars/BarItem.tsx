@@ -45,6 +45,7 @@ import {
   foldLevel,
   foldSteps,
   itemInContext,
+  middleHolder,
   popoverAlign,
   popoverSide,
   subscribeBarItems,
@@ -356,11 +357,29 @@ export type BarProps = {
   children?: ReactNode;
 };
 
+/** The item that has the lower bar's middle to itself now (`takesMiddle`),
+ * live: the bar redraws when any holder's store changes. */
+function useMiddleHolder(drawn: readonly BarItemSpec[]): string | null {
+  const holders = drawn.filter((it) => it.bar === "lower" && it.zone === "middle" && it.takesMiddle);
+  const key = holders.map((h) => h.id).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const subscribe = useCallback(
+    (fn: () => void) => {
+      const offs = holders.map((h) => (h.bar === "lower" && h.takesMiddle ? h.takesMiddle.subscribe(fn) : () => {}));
+      return () => offs.forEach((off) => off());
+    },
+    [key],
+  );
+  const get = () => middleHolder(holders);
+  return useSyncExternalStore(subscribe, get, get);
+}
+
 /** One of the three bars, drawn from the registry. */
 export function Bar({ name, ctx, className, children }: BarProps) {
   const ref = useRef<HTMLDivElement>(null);
   const pref = useBarsPref();
   const drawn = itemsToDraw(useBarItems(name), ctx, pref);
+  const holder = useMiddleHolder(drawn);
   const steps = foldSteps(drawn);
   const level = foldLevel(steps, useFoldTaken(ref, steps.length));
   const { targetProps, menu } = useBarMenu(name);
@@ -379,11 +398,11 @@ export function Bar({ name, ctx, className, children }: BarProps) {
     >
       {(BAR_ZONES[name] as readonly string[]).map((zone) => {
         const inZone = drawn.filter((it) => it.zone === zone);
-        const toMenu = inZone.filter((it) => foldedAs(it, level) === "menu");
+        const toMenu = inZone.filter((it) => foldedAs(it, level, holder) === "menu");
         return (
-          <div key={zone} className="mf-bar-zone" data-zone={zone}>
+          <div key={zone} className="mf-bar-zone" data-zone={zone} data-held={zone === "middle" && holder ? holder : undefined}>
             {inZone.map((it) => {
-              const folded = foldedAs(it, level);
+              const folded = foldedAs(it, level, holder);
               if (folded === "hide" || folded === "menu") return null;
               return <BarItemSlot key={it.id} spec={it} ctx={ctx} folded={folded} />;
             })}

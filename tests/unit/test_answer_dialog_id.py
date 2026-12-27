@@ -161,6 +161,56 @@ def test_an_old_dialog_in_the_scrollback_is_never_read_as_the_current_one(env):
     assert not any("-S" in c for c in env.tm.calls if c[1] == "capture-pane")
 
 
+_ASK = """● Two ways to go here.
+
+────────────────────────────────────────────────────────────
+ ☐ Database
+
+Which database should the dashboard stats use?
+
+❯ 1. Postgres
+     what the API uses
+  2. SQLite
+     one file
+  3. Redis
+     fast, not durable
+  4. Type something.
+────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+"""
+
+
+@pytest.mark.parametrize("rows", range(5, 18))
+def test_a_question_reads_the_same_however_short_its_tile_is(env, rows):
+    # A tile ten rows high scrolls the question AND its first option off.
+    env.tm.with_back = _ASK
+    env.tm.screen = "\n".join(_ASK.splitlines()[-rows:]) + "\n"
+    body = _dialog("w").json()
+    if rows < 7:  # no real option is left on the screen to check against
+        assert body["parsed"] is False
+        return
+    assert body["parsed"] is True, env.tm.screen
+    assert body["question"] == "Which database should the dashboard stats use?"
+    assert [o["label"] for o in body["options"]][:3] == ["Postgres", "SQLite", "Redis"]
+
+
+@pytest.mark.parametrize(
+    "screen",
+    [
+        # The tail of ANOTHER question, under the same numbers.
+        "  2. MySQL\n     one file\n  3. Redis\n     fast\n\nEsc to cancel\n",
+        # Answered: the reply lists the same choices again.
+        "  2. SQLite\n  3. Redis\n\nI picked Postgres.\n\n────────\n❯ \n────────\n",
+    ],
+)
+def test_a_short_tile_never_brings_back_an_older_question(env, screen):
+    env.tm.screen, env.tm.with_back = screen, _ASK + screen
+    r = _dialog("w")
+    assert r.status_code != 200 or r.json()["parsed"] is not True, r.text
+
+
 def test_dialog_unparsed_falls_back_to_the_question_line(env):
     env.tm.screen = "Some CLI\nOverwrite config.yaml? [y/N]\n"
     body = _dialog("aid").json()
@@ -284,7 +334,12 @@ def test_answer_after_the_prompt_changed_is_409_and_types_nothing(env):
     env.tm.screen = _screen("claude_edit_file")
     r = _answer({"keys": ["2"], "dialog_id": did})
     assert r.status_code == 409
-    assert r.json() == {"error": "the prompt changed", "dialog_changed": True}
+    # A plain sentence: a person reads it on a card, the phone or the CLI.
+    assert r.json() == {
+        "error": "The prompt changed before this answer arrived, so nothing was "
+        "typed. Answer the one on screen now.",
+        "dialog_changed": True,
+    }
     assert env.tm.sends() == []
 
 

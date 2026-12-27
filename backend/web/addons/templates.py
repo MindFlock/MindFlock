@@ -24,6 +24,19 @@ a cron expression, ``{"cron": "0 21 * * 1-5"}``, or a one-off, ``{"once":
 ``core.session_create`` path, so session creation still has one code path.
 A template may also carry ``autopilot`` (``commit`` / ``push`` / ``pr``): how
 far each run's session carries its work on its own.
+
+**A name is a key, never a merge.** The store keeps one template per name
+(case ignored), and the clients that make a schedule name it after the task's
+first words (the top box, New's Schedule it instead…, Ideas, Dispatch). Two
+different tasks that start the same way would share a name, and the second
+save used to replace the first without a word. ``POST /api/templates`` now
+saves a DIFFERENT task under the next free number ("Clean out old logs 2",
+the way session names are numbered); the same task again (its prompt and
+folder unchanged) still updates it, and so does an edit, which says so with
+``"replace": true`` (the editors' shared :func:`saveTemplate` in
+``frontend/src/lib/templates.ts``). :func:`save_template` itself stays an
+upsert: settings sync, Pause/Resume and Dispatch call it with a name they
+mean.
 """
 
 from __future__ import annotations
@@ -293,16 +306,64 @@ def _history_status(entry: dict) -> str:
     return "started"
 
 
+def _words(text: object) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+def same_task(a: dict, b: dict) -> bool:
+    """Whether two template bodies are one task: the same prompt (spaces and
+    case aside) in the same folder."""
+    return _words(a.get("prompt")) == _words(b.get("prompt")) and str(
+        a.get("repo_path") or ""
+    ).strip().rstrip("/") == str(b.get("repo_path") or "").strip().rstrip("/")
+
+
+def free_name(name: str, items: List[dict]) -> str:
+    """``name``, or the first of "name 2", "name 3"… no template has (case
+    ignored), cut to fit :data:`_MAX_NAME`."""
+    taken = {_schedule._key(t.get("name")) for t in items}
+    name = str(name or "").strip()
+    if _schedule._key(name) not in taken:
+        return name
+    n = 2
+    while True:
+        tail = " %d" % n
+        out = name[: _MAX_NAME - len(tail)].rstrip() + tail
+        if _schedule._key(out) not in taken:
+            return out
+        n += 1
+
+
+def name_for(body: dict, items: Optional[List[dict]] = None) -> str:
+    """The name ``body`` is saved under by ``POST /api/templates``: its own,
+    unless a template of that name holds a different task and the save is
+    no edit (``"replace": true``); then the next free number."""
+    name = str(body.get("name", "") or "").strip()
+    if body.get("replace") is True:
+        return name
+    items = list_templates() if items is None else items
+    key = _schedule._key(name)
+    prev = next((t for t in items if _schedule._key(t.get("name")) == key), None)
+    if prev is None or same_task(prev, body):
+        return name
+    return free_name(name, items)
+
+
 def list_templates() -> List[dict]:
     with _LOCK:
         return _load()
 
 
-def save_template(body: dict) -> dict:
-    """Upsert a template by name (case-insensitive match). Returns the saved one."""
-    tpl = _clean(body)
+def save_template(body: dict, keep_apart: bool = False) -> dict:
+    """Upsert a template by name (case-insensitive match). Returns the saved one.
+
+    ``keep_apart``: a different task under a taken name is saved under the
+    next free number instead (:func:`name_for`, decided under the lock)."""
     with _LOCK:
         items = _load()
+        if keep_apart:
+            body = dict(body, name=name_for(body, items))
+        tpl = _clean(body)
         key = tpl["name"].lower()
         replaced = False
         for i, existing in enumerate(items):
@@ -451,6 +512,11 @@ class TemplatesAddon(Addon):
                 sched = _schedule.normalize_schedule(body.get("schedule"))
             except ValueError as err:
                 return JSONResponse({"error": str(err)}, status_code=400)
+            # A different task under a taken name is a new template, never a
+            # silent replacement (the module docstring); the checks below
+            # read the template it really is.
+            name = name_for(body)
+            body = dict(body, name=name)
             # A precheck runs a command on this computer: the person's only.
             # An agent's save may not set or change one, and keeps the saved
             # one it leaves out (core.schedules.guard_precheck).
@@ -473,7 +539,7 @@ class TemplatesAddon(Addon):
             if sched:
                 problem = _schedule.run_problem(body)
                 if not problem and not str(body.get("prompt", "") or "").strip():
-                    problem = "a scheduled template needs a prompt"
+                    problem = "it has no prompt to send"
                 if not problem and once_behind(name, sched):
                     problem = "that date and time have already passed"
                 if problem:
@@ -483,7 +549,7 @@ class TemplatesAddon(Addon):
             refusal = save_refusal(body)
             if refusal is not None:
                 return JSONResponse(refusal, status_code=409)
-            saved = save_template(body)
+            saved = save_template(body, keep_apart=True)
             _schedule.arm_saved([saved])
             return JSONResponse({"template": saved, "templates": list_templates()})
 

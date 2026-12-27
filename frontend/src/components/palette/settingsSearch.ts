@@ -73,7 +73,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "orchestration",
-    label: "Agent teams → Guard hooks",
+    label: "Agent teams → Checks before a start or a prompt",
     sub: "Your own scripts, run before a session starts or a prompt is sent",
     terms: ["guard hooks", "guard", "guards", "hooks", "script", "scripts", "policy", "before a prompt", "block a prompt", "user guards"],
     anchor: "#orch-guard-hooks",
@@ -540,16 +540,17 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["engine", "engine & updates", "engine and updates", "restart", "update", "updates", "upgrade", "version", "restart server", "uninstall"],
   },
   {
-    // The section was "New work" before 1.0: its old name still finds it.
+    // The section was "New work" before 1.0: its old name still finds it
+    // (judge 2 N9: it is called Incoming, as the page it sets up).
     key: "new-work",
-    label: "New work → Sources",
+    label: "Incoming → Sources",
     sub: "Where new work comes from: tickets, pull requests and issues",
     terms: ["new work", "incoming work", "sources", "where work comes from"],
     anchor: "#new-work-sources",
   },
   {
     key: "new-work",
-    label: "New work → Ticket sessions",
+    label: "Incoming → Ticket sessions",
     sub: "Tickets as MindFlock sessions, how many at once, and how they copy the repo",
     terms: ["ticket sessions in mindflock", "ticket sessions", "tmux", "terminal tab", "engine enabled", "bare tmux"],
     anchor: '[id="engine.enabled"]',

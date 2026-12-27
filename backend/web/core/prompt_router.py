@@ -425,7 +425,12 @@ def _by_words(text: str, rows: List[dict]) -> dict:
         }
     top, row = hits[0]
     second = hits[1][0] if len(hits) > 1 else 0.0
-    sure = top >= 2.0 and top >= 2 * second
+    # One rare word in common ("tests" in "run the tests" against "Write
+    # tests for the delete button") is a weak match, never a sure one: a sure
+    # pick shares at least WORDS_SURE content words with the session's task,
+    # so a plain task defaults to a new session and the match is offered
+    # second.
+    sure = top >= 2.0 and top >= 2 * second and len(_shared(text, row)) >= WORDS_SURE
     return {
         "target": _name(row),
         "new": False,
@@ -1350,6 +1355,24 @@ def _piece_by_words(text: str, rows: List[dict], guess) -> dict:
             "high",
             "New work no session is on.",
             "words",
+        )
+    if target and pick.get("how") == "words":
+        # A weak word match is not enough to hand a task to a running agent:
+        # it starts a new session, and the match is the second place.
+        shared = _shared(said, by_title.get(target) or {})
+        why = (
+            "Only “%s” matches %s's task, so it starts a new session."
+            % (", ".join(shared), target)
+            if shared
+            else "No session is sure to be on this, so it starts a new one."
+        )
+        return _piece(
+            text,
+            place_new(text, guess(text)),
+            "low",
+            why,
+            "words",
+            choices=[place_session(target)],
         )
     why = pick.get("reason") or "Not sure where this goes."
     if target and pick.get("confidence") == "high":

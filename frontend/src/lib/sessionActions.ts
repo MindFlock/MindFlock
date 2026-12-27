@@ -194,6 +194,7 @@ export function popOutSession(title: string, at?: PopoutPlacement) {
   void openPopout(title, place).then((ok) => {
     if (ok || !popoutSupported()) return;
     toast("Your browser blocked the new window", {
+      error: true,
       duration: 8000,
       action: {
         label: "Open in new window",
@@ -231,6 +232,7 @@ export function popOutView(v: PopView, at?: PopoutPlacement) {
       return;
     }
     toast("Your browser blocked the new window", {
+      error: true,
       duration: 8000,
       action: {
         label: "Open in new window",
@@ -1027,7 +1029,7 @@ export async function undoLastClose() {
       return;
     }
     if (!list.length) {
-      toast("Nothing to reopen");
+      toast("Nothing to reopen", { icon: "st-idle" });
       return;
     }
     let ent: ClosedEntry | null = null;
@@ -1040,7 +1042,7 @@ export async function undoLastClose() {
     }
     if (!ent) ent = [...list].sort((a, b) => closedWhen(b) - closedWhen(a))[0];
     if (!ent) {
-      toast("Nothing to reopen");
+      toast("Nothing to reopen", { icon: "st-idle" });
       return;
     }
     if (!ent.exists) {

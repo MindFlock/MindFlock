@@ -469,7 +469,7 @@ LABELS: Dict[str, str] = {
     "repository.fasttrack_depth": "Default route for batches",
     "repository.default_route": "Default route for new sessions",
     "repository.precommit_retry_hooks": "Pre-commit retry hooks",
-    "repository.fasttrack_failure_notes": "Tell the agent when shipping halts",
+    "repository.fasttrack_failure_notes": "Tell the agent when shipping fails",
     "repository.ship_ask_first": "Ask me before it ships",
     "repository.repo_routes": "Default route per project",
     "repository.verify_repos": "Verify: repositories",

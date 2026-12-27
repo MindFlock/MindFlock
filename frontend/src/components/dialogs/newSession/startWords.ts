@@ -12,6 +12,20 @@ import { pageWords } from "../../../words";
 
 export const NEW_TITLE = "New session";
 export const NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
+/** The same line when the folder is not a git project (and is not being made
+ * one): the promise of a branch would not be true (wave 1.20, N5). */
+export const NEW_PURPOSE_PLAIN = "Say what you want done.";
+
+// --- A folder that is not a git project (wave 1.20, N5) -------------------
+// Said before going on, in New and in the first run, with the same words.
+
+export const NOT_GIT_LINE = "This folder is not a git project. The agent would change your files directly.";
+export const HOME_NOT_GIT_LINE = "This is your whole home folder, and it is not a git project. The agent would change your files directly.";
+export const PICK_ANOTHER = "Pick another folder";
+export const MAKE_PROJECT = "Make it a project";
+export const GO_ON_ANYWAY = "Go on anyway";
+export const MADE_PROJECT_LINE = "It becomes a git project first. The agent works on its own branch; your files stay as they are.";
+export const DIRECT_LINE = "The agent will change the files in this folder directly.";
 export const SEND_TITLE = "Send to a session";
 export const SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
 /** The one muted line under the box. Several lines (T-175) and completing

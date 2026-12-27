@@ -30,6 +30,11 @@
   /* No translate in the entrance: the box is centred by its transform. */
   animation: none;
 }
+/* The folder picker window (FolderPickerWindow.css, z-index 900) is open
+   from Schedule it…'s Other folder…: the box goes under it meanwhile. */
+.tbx.is-under {
+  z-index: 850;
+}
 
 .tbx-head {
   display: flex;

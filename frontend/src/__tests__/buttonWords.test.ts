@@ -217,7 +217,7 @@ describe("a failed stop (OD-6, OD-51)", () => {
     ]);
     const f = cardFace(c);
     expect(f.yes).toMatchObject({ label: "Please fix it", effect: "The agent fixes it, then “Run the tests” runs again", run: { do: "approve" } });
-    expect(f.quiet.map((b) => b.label)).toEqual(["Run it again", "Skip this stop"]);
+    expect(f.quiet.map((b) => b.label)).toEqual(["Run it again", "Skip this stop", "Edit the stop…"]);
     expect(cardFace(c, "plain").yes?.label).toBe("Let the agent fix it");
     expect(cardFace(c, "casual").no?.label).toBe("Stop, I'll look…");
   });

@@ -74,7 +74,7 @@ function Viewer({ linkId, onClose }: { linkId: string; onClose(): void }) {
       const r = await api<{ delivered: boolean }>(base + "/message", { json: { text } });
       setDraft("");
       setSent((n) => n + 1);
-      if (!r.delivered) toast(name + " isn't taking messages right now — it's in your log");
+      if (!r.delivered) toast(name + " isn't taking messages right now — it's in your log", { icon: "st-waiting" });
     } catch (e) {
       toast("Couldn't send — " + errMsg(e));
     }

@@ -1,0 +1,33 @@
+{
+  "_": "The answer guard's cases, run against the desktop (answerGuardCases.test.ts: lib/deckHold, CornerCard's cornerFace) and against every phone file's stamped copy (tests/unit/test_phone_answer_guard.py, scripts/phone_shared.py). A clock case: steps of [face or null, id, now (ms), keys answered here], then [now, verdict] presses after the last step.",
+  "sameAsk": [
+    { "why": "the same key", "was": { "key": "k1", "title": "api", "kind": "permission", "want": "a" }, "now": { "key": "k1", "title": "api", "kind": "permission", "want": "b" }, "same": true },
+    { "why": "another session", "was": { "key": "k1", "title": "api", "kind": "permission", "want": "a" }, "now": { "key": "k2", "title": "web", "kind": "permission", "want": "a" }, "same": false },
+    { "why": "a prompt not read yet, read now", "was": { "key": "c-1", "title": "api", "kind": "permission", "want": "It asks", "loading": true }, "now": { "key": "c-2", "title": "api", "kind": "choice", "want": "Which database?" }, "same": true },
+    { "why": "the same server card", "was": { "key": "a", "title": "api", "kind": "permission", "want": "x" }, "now": { "key": "b", "title": "api", "kind": "permission", "want": "y" }, "ids": { "was": "card-1", "now": "card-1" }, "same": true },
+    { "why": "another kind", "was": { "key": "a", "title": "api", "kind": "permission", "want": "x" }, "now": { "key": "b", "title": "api", "kind": "choice", "want": "x" }, "same": false },
+    { "why": "two numbered asks with the same words", "was": { "key": "ask:api#3", "title": "api", "kind": "permission", "want": "Run npm test?" }, "now": { "key": "ask:api#4", "title": "api", "kind": "permission", "want": "Run npm test?" }, "same": false },
+    { "why": "an older prompt redrawn under another id", "was": { "key": "ask:api@d1", "title": "api", "kind": "permission", "want": "Run npm test?" }, "now": { "key": "ask:api@d2", "title": "api", "kind": "permission", "want": "Run npm test?" }, "same": true },
+    { "why": "an older prompt with other words", "was": { "key": "ask:api@d1", "title": "api", "kind": "permission", "want": "Run npm test?" }, "now": { "key": "ask:api@d2", "title": "api", "kind": "permission", "want": "Delete the branch?" }, "same": false },
+    { "why": "a card id now asking other words", "was": { "key": "permission-aaa", "title": "api", "kind": "permission", "want": "Run npm test?" }, "now": { "key": "permission-bbb", "title": "api", "kind": "permission", "want": "uv add redis" }, "same": false },
+    { "why": "a card id now asking the same words", "was": { "key": "permission-aaa", "title": "api", "kind": "permission", "want": "Run npm test?" }, "now": { "key": "permission-bbb", "title": "api", "kind": "permission", "want": "Run npm test?" }, "same": true }
+  ],
+  "clock": [
+    { "why": "appearing is quiet", "steps": [[{ "key": "c1", "title": "api", "kind": "permission", "want": "a" }, "c1", 1000, []]], "press": [[1100, "settling"], [1499, "settling"], [1500, "take"]] },
+    { "why": "another question under the thumb", "steps": [[{ "key": "c1", "title": "api", "kind": "permission", "want": "a" }, "c1", 0, []], [{ "key": "c2", "title": "web", "kind": "permission", "want": "b" }, "c2", 5000, []]], "press": [[5300, "changed"], [5500, "take"]] },
+    { "why": "the one before was answered here", "steps": [[{ "key": "c1", "title": "api", "kind": "permission", "want": "a" }, "c1", 0, []], [{ "key": "c2", "title": "web", "kind": "permission", "want": "b" }, "c2", 5000, ["c1"]]], "press": [[5300, "settling"], [5500, "take"]] },
+    { "why": "re-read, the same question keeps its clock", "steps": [[{ "key": "c1", "title": "api", "kind": "permission", "want": "It asks", "loading": true }, "c1", 0, []], [{ "key": "c9", "title": "api", "kind": "choice", "want": "Which database?" }, "c9", 5000, []]], "press": [[5100, "take"]] },
+    { "why": "nothing shown, then a card: appearing", "steps": [[{ "key": "c1", "title": "api", "kind": "permission", "want": "a" }, "c1", 0, []], [null, "", 3000, []], [{ "key": "c2", "title": "api", "kind": "permission", "want": "b" }, "c2", 4000, []]], "press": [[4100, "settling"], [4500, "take"]] },
+    { "why": "nothing shown takes nothing", "steps": [[null, "", 0, []]], "press": [[99999, "settling"]] }
+  ],
+  "dialogFace": [
+    { "title": "api", "d": { "id": "d1", "question": "Run it?", "command": "npm test", "seq": 3 }, "face": { "key": "ask:api#3", "title": "api", "kind": "permission", "want": "Run it?\nnpm test" } },
+    { "title": "api", "d": { "id": "d1", "question": "Run it?" }, "face": { "key": "ask:api@d1", "title": "api", "kind": "permission", "want": "Run it?\n" } },
+    { "title": "api", "d": null, "face": null }
+  ],
+  "cardFace": [
+    { "card": { "id": "permission-aaa", "kind": "permission", "headline": "Wants to run a command: uv add redis", "session": { "title": "billing-export" } }, "face": { "key": "permission-aaa", "title": "billing-export", "kind": "permission", "want": "Wants to run a command: uv add redis", "loading": false } },
+    { "card": { "id": "permission-bbb", "kind": "permission", "headline": "It asks something on screen", "session": { "title": "api" }, "unreadable": true }, "face": { "key": "permission-bbb", "title": "api", "kind": "permission", "want": "It asks something on screen", "loading": true } },
+    { "card": { "id": "device_takes-ccc", "kind": "device_takes", "headline": "Can mac-mini take sessions?", "session": null }, "face": { "key": "device_takes-ccc", "title": "", "kind": "device_takes", "want": "Can mac-mini take sessions?", "loading": false } }
+  ]
+}

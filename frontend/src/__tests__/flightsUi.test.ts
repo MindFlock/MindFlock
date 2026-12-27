@@ -417,13 +417,17 @@ describe("the Canvas", () => {
     expect(html).not.toContain('data-line="verify-helper"');
     // Each line: its bar (name, state chip, ⋯), its diagram, the trailing +.
     const line = html.slice(html.indexOf('data-line="sc-12-fix-login"'));
-    expect(line).toContain('class="skl-name">sc-12-fix-login<');
+    // The name, whole in its tooltip; a long one gives way in the middle,
+    // its end kept (judge 2 D11, MidName).
+    expect(line).toContain('class="skl-name" title="sc-12-fix-login"><span class="mid-name"><span class="mid-head">sc-12-fix-</span><span class="mid-tail">login</span></span></span>');
     expect(line).toContain('aria-label="Actions for sc-12-fix-login"');
     // Round 18: its chain (SkyChain), keyed by the session, with the bird
     // where the flight is (the chain draws it: `bird`).
     expect(line).toContain('data-chain="sc-12-fix-login"');
     expect(html.slice(html.indexOf('data-line="second"'))).toContain('data-chain="second"');
-    expect(code("components/flights/SkyLine.tsx")).toContain("bird={birdPerch(moves.diagram)}");
+    // (Computed once: its lane is room only it uses — judge 2 D11.)
+    expect(code("components/flights/SkyLine.tsx")).toContain("const bird = birdPerch(moves.diagram);");
+    expect(code("components/flights/SkyLine.tsx")).toContain("bird={bird}");
     // The toolbar: the views, find, the zoom (New session is the shelf's chip).
     // UX unity pass: Tidy and the tools wait in the ⋯, 1 and 100% in the zoom menu.
     for (const w of [">All<", ">Mine<", ">Needs you<", ">This session<", ">Fit<", 'aria-label="Find a route"'])
@@ -445,7 +449,7 @@ describe("the Canvas", () => {
     const html = render("sky");
     expect(html).toContain('data-tour="flights-sky"');
     const drawer = html.slice(html.indexOf('class="sky-drawer open"'));
-    expect(drawer).toMatch(/^class="sky-drawer open" aria-label="Offline and finished"/);
+    expect(drawer).toMatch(/^class="sky-drawer open" aria-label="Not running"/);
     expect(drawer).not.toContain('id="fl-group-needs-h"');
     expect(drawer).not.toContain("Waiting to start");
     // The perched route's Done / Skip are its card's, in Needs you: not here.

@@ -1,0 +1,21 @@
+/* The room the memory notice takes (MemoryNotice.tsx), unlayered like
+   bars.css, whose numbers it changes. While the notice shows, the strip the
+   page leaves free at its foot (--bottom-bar-h: the body's padding, Settings,
+   Incoming and the docked panel all end there) grows by the notice's measured
+   height (--memory-strip-h), the bottom bar keeps its own 30 px (bars.css),
+   and the corner stack rises above both. */
+:root {
+  --bottom-bar-own-h: 30px;
+}
+:root:has(#memory-notice) {
+  --bottom-bar-h: calc(var(--bottom-bar-own-h) + var(--memory-strip-h, 36px));
+}
+:root:has(#memory-notice) .mf-bar--bottom {
+  height: var(--bottom-bar-own-h);
+}
+:root:has(#memory-notice) .mf-bar--bottom .mf-bar-btn {
+  height: calc(var(--bottom-bar-own-h) - var(--s2));
+}
+:root:has(#memory-notice) .corner-stack {
+  --corner-base: calc(var(--bottom-bar-h) + var(--s3));
+}

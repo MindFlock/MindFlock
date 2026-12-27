@@ -1,76 +1,71 @@
 /* --------------------------------------------------------------------------- *
- * Memory-pressure notice. Bottom-right, the corner ConnBanner uses (both are
- * the machine's status, not the grid's). The two never show together: a
- * server that doesn't answer has no reading, and the notice hides on error.
+ * Memory-pressure notice (MemoryNotice.tsx): one line along the foot of the
+ * window, just above the bottom bar. The page makes room for it
+ * (MemoryNoticeRoom.css), so it covers no control on any page, Settings
+ * included (judge 2, N11: the corner card covered controls everywhere).
+ * Its buttons follow its words on the left: the corner on the right stays
+ * free for the corner card and the toasts.
  * --------------------------------------------------------------------------- */
 #memory-notice {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 3990;
-  width: 330px;
-  max-width: calc(100vw - 32px);
-  padding: 11px 14px 10px;
+  left: 0;
+  right: 0;
+  bottom: var(--bottom-bar-own-h, 30px);
+  z-index: 61; /* the bottom bar's 60, under every menu, dialog and page layer */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s3);
+  row-gap: var(--s1);
+  min-height: 36px;
+  padding: var(--s1) var(--s3);
+  font-size: var(--fs-sm, 12.5px);
   text-align: left;
-  font-size: 12.5px;
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--yellow, #d6a53c);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  border-top: 1px solid var(--hair, var(--border));
+  box-shadow: inset 3px 0 0 var(--yellow, #d6a53c);
 }
 
 #memory-notice.critical {
-  border-left-color: var(--red);
+  box-shadow: inset 3px 0 0 var(--red);
 }
 
-#memory-notice .mn-head {
-  font-weight: 700;
-  font-size: 13px;
+#memory-notice .mn-say {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s2);
+  min-width: 0;
+}
+
+#memory-notice .mn-say .icon,
+#memory-notice .mn-say svg {
+  align-self: center;
   color: var(--yellow, #d6a53c);
 }
 
-#memory-notice.critical .mn-head {
+#memory-notice.critical .mn-say .icon,
+#memory-notice.critical .mn-say svg {
   color: var(--red);
 }
 
-#memory-notice .mn-detail {
-  margin-top: 4px;
-  line-height: 1.45;
+#memory-notice .mn-line {
+  font-weight: 600;
 }
 
-#memory-notice .mn-slots {
-  font-variant-numeric: tabular-nums;
-}
-
-#memory-notice .mn-slow {
+#memory-notice .mn-hint {
   color: var(--muted);
 }
 
 #memory-notice .mn-foot {
-  margin-top: 8px;
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
-}
-
-/* The fix the notice names, on a line of its own: "Put 2 idle agents to
-   sleep · frees about 1.2 GB" (first-time judge, finding 6). */
-#memory-notice .mn-sleep {
-  flex: 1 0 100%;
-  justify-content: center;
+  align-items: center;
+  gap: var(--s2);
 }
 
 #memory-notice .mn-frees {
   font-weight: var(--fw-regular, 400);
   opacity: 0.85;
 }
-
-/* "See what's using it" on the left, Hide stays on the right. */
-#memory-notice .mn-see {
-  margin-right: auto;
-}
-
-
