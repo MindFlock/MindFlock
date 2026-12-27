@@ -307,11 +307,11 @@ export function FailureNotesRow() {
       dflt={true}
       label={
         <>
-          Tell the agent when shipping halts
+          Tell the agent when shipping fails
           <InfoTip>
             When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base,
-            shipping halts and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is
-            a conflict with someone else's change, to stop and tell you. You still get the usual "shipping halted"
+            shipping stops and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is
+            a conflict with someone else's change, to stop and tell you. You still get the usual "Shipping failed"
             notice.
           </InfoTip>
         </>

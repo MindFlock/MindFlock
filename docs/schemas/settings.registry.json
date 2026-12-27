@@ -111,7 +111,7 @@
     {
       "id": "new-work",
       "group": "work",
-      "label": "New work",
+      "label": "Incoming",
       "norm": "synced",
       "lede": "Tickets, ideas, sending tasks and the schedule."
     },
@@ -4738,7 +4738,7 @@
       "id": "repository.fasttrack_failure_notes",
       "section": "routes",
       "card": "Defaults",
-      "label": "Tell the agent when shipping halts",
+      "label": "Tell the agent when shipping fails",
       "help": "It gets a one-line note on what failed, and tries again",
       "control": "switch",
       "default": true,
@@ -6153,7 +6153,7 @@
     {
       "id": "github.token",
       "section": "health",
-      "card": "What MindFlock talks to",
+      "card": "Connections",
       "label": "GitHub token",
       "help": "A token for GitHub when you are not signed in with gh",
       "control": "secret",
@@ -6183,7 +6183,7 @@
     {
       "id": "github.oauth_client_id",
       "section": "health",
-      "card": "What MindFlock talks to",
+      "card": "Connections",
       "label": "GitHub sign-in app",
       "help": "Your own GitHub OAuth app's client id, for Sign in with GitHub",
       "control": "text",

@@ -445,7 +445,7 @@ describe("the Canvas", () => {
     const html = render("sky");
     expect(html).toContain('data-tour="flights-sky"');
     const drawer = html.slice(html.indexOf('class="sky-drawer open"'));
-    expect(drawer).toMatch(/^class="sky-drawer open" aria-label="Offline and finished"/);
+    expect(drawer).toMatch(/^class="sky-drawer open" aria-label="Not running"/);
     expect(drawer).not.toContain('id="fl-group-needs-h"');
     expect(drawer).not.toContain("Waiting to start");
     // The perched route's Done / Skip are its card's, in Needs you: not here.

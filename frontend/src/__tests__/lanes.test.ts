@@ -96,7 +96,8 @@ describe("shipLine: what the rail says about a session's lane", () => {
     expect(shipLine(row({ lane: lane("pr") }), { act: "clarify" })!.title).toMatch(/answer it here, in the bell, or in its pane/);
     // A fast-track that stopped is an escalation too.
     const halted = shipLine(row({ lane: lane("pr"), autopilot: ap({ state: "halted", reason: "no origin remote" }) }))!;
-    expect(halted.lead).toBe("! shipping halted");
+    // "halted" is retired (words table Halted → Failed, judge 2 N9).
+    expect(halted.lead).toBe("! shipping failed");
     expect(halted.rest).toBe(" — no origin remote");
   });
 

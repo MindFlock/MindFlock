@@ -175,7 +175,7 @@ SECTIONS: Tuple[Section, ...] = (
     Section(
         "new-work",
         "work",
-        "New work",
+        "Incoming",
         "synced",
         "Tickets, ideas, sending tasks and the schedule.",
     ),
@@ -654,7 +654,7 @@ _PLACED: Dict[str, _Place] = {
     "repository.fasttrack_failure_notes": _p(
         "routes",
         "Defaults",
-        "Tell the agent when shipping halts",
+        "Tell the agent when shipping fails",
         "It gets a one-line note on what failed, and tries again",
         "failure notes",
         "halt",
@@ -731,7 +731,7 @@ _PLACED: Dict[str, _Place] = {
     # ---- github ----------------------------------------------------------
     "github.token": _p(
         "health",
-        "What MindFlock talks to",
+        "Connections",
         "GitHub token",
         "A token for GitHub when you are not signed in with gh",
         "github",
@@ -907,7 +907,7 @@ _PLACED: Dict[str, _Place] = {
     ),
     "github.oauth_client_id": _p(
         "health",
-        "What MindFlock talks to",
+        "Connections",
         "GitHub sign-in app",
         "Your own GitHub OAuth app's client id, for Sign in with GitHub",
         "oauth",

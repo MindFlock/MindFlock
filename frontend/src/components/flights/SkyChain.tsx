@@ -378,7 +378,8 @@ export function tileSub(n: DiagramNode): string {
  * Wait for me stop: what it asks of you (its text). A stop the route paused
  * at because it is a halt point (round 21b): says so, plainly — nothing
  * failed; one a person paused: "Paused by you". Else nothing. */
-export const HALT_POINT_LINE = "Your halt point";
+/** "Your halt point" read twice (judge 2 N9): say what it did and why. */
+export const HALT_POINT_LINE = "Paused here, as you asked";
 export const PAUSED_LINE = "Paused by you";
 export function stopWhy(n: Pick<DiagramNode, "state" | "title" | "reason" | "step"> & Partial<Pick<DiagramNode, "ask" | "askNote">>): string {
   if (n.state === "halted") return reasonAfterTitle(n.title, n.reason || "", true);

@@ -604,7 +604,7 @@ export function shipLine(row: ShipRow, opts: { act?: string; now?: number; task?
   if (tstate === "failed")
     return line("! failed", reason ? " — " + escalationText(reason) : " — open the bell", "rep-blocked", "escalated", "This line failed" + (reason ? ": " + reason : "") + ".");
   if (ap && ap.state === "halted")
-    return line("! shipping halted", ap.reason ? " — " + ap.reason : "", "rep-blocked", "escalated", "Shipping halted" + (ap.reason ? ": " + ap.reason : "") + ".");
+    return line("! shipping failed", ap.reason ? " — " + ap.reason : "", "rep-blocked", "escalated", "Shipping failed" + (ap.reason ? ": " + ap.reason : "") + ".");
 
   // A one-for-all / split line merges back into its lead's branch: that IS
   // its outcome (its own lane is only "commit"), so say so before the lane.

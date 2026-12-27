@@ -271,7 +271,7 @@ export const SECTIONS = [
     parts: [{ screen: "accounts", bare: true }, { screen: "spending", title: "Spending", bare: true }],
   },
   { id: "agent-teams", group: "agents", label: "Agent teams", icon: "flock", lede: "Workers that sessions start, and the tools they share.", parts: [{ screen: "orchestration", bare: true }] },
-  { id: "new-work", group: "work", label: "New work", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", parts: [{ screen: "newwork", bare: true }] },
+  { id: "new-work", group: "work", label: "Incoming", icon: "incoming", lede: "Tickets, ideas, sending tasks and the schedule.", parts: [{ screen: "newwork", bare: true }] },
   { id: "routes", group: "work", label: "Routes & checks", icon: "route", lede: "How far work goes by itself, and how it is checked.", parts: [{ screen: "routeschecks", bare: true }] },
   {
     id: "projects-git",
@@ -312,7 +312,7 @@ export const SECTIONS = [
     icon: "ci",
     lede: "What MindFlock talks to, and how this computer copes.",
     parts: [
-      { screen: "connections", title: "What MindFlock talks to", bare: true },
+      { screen: "connections", title: "Connections", bare: true },
       { screen: "doctor", title: "Tools on this computer", bare: true },
       { screen: "thiscomputer", title: "This computer", bare: true },
       { screen: "logs", title: "System logs", drill: true },

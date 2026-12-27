@@ -1,4 +1,4 @@
-/** The sky view: the drawer at the sky's right edge, "Offline and finished":
+/** The sky view: the drawer at the sky's right edge, "Not running":
  *
  *  - Offline — sessions whose agent is not running (lib/needsYou
  *    `attentionRows`, kind broken, chip Offline), each with Restart, and NOT
@@ -180,8 +180,10 @@ function useOfflineRows(): NeedsYouRow[] {
 }
 
 /** What the drawer is called: what it holds now that Needs you is a view of
- * its own and waiting work starts from Incoming (T-038, T-053). */
-export const DRAWER_NAME = "Offline and finished";
+ * its own and waiting work starts from Incoming (T-038, T-053) — agents that
+ * closed and routes that finished. It was "Offline and finished" (judge 2 N9
+ * read it twice; "Offline" is not the state's word, Agent closed is). */
+export const DRAWER_NAME = "Not running";
 
 /** The folded drawer's tab, in the sky's band (judge pass 2 m7): one pill at
  * the band's start that opens the drawer, with the count of offline agents
@@ -190,7 +192,7 @@ export const DRAWER_NAME = "Offline and finished";
 export function DrawerBandTab({ onOpen }: { onOpen(): void }) {
   const offline = useOfflineRows().length;
   return (
-    <button type="button" className="sky-drawer-tab sky-band-drawer" aria-expanded={false} title="Offline agents and finished routes: open the drawer" onClick={onOpen} data-tour="flights-drawer">
+    <button type="button" className="sky-drawer-tab sky-band-drawer" aria-expanded={false} title="Agents that closed and routes that finished: open the drawer" onClick={onOpen} data-tour="flights-drawer">
       <span className="sky-drawer-tab-word">{DRAWER_NAME}</span>
       {offline > 0 && <span className="fl-count muted">{offline}</span>}
     </button>
@@ -221,7 +223,7 @@ export function SkyDrawer({ open, onToggle, onFocus }: SkyDrawerProps) {
     // Folded, the drawer draws nothing here: its tab is the band's
     // (`DrawerBandTab`). Open, its tab folds it away again.
     <aside className={"sky-drawer" + (open ? " open" : "")} aria-label={DRAWER_NAME} data-tour={open ? "flights-drawer" : undefined} hidden={!open}>
-      <button type="button" className="sky-drawer-tab" aria-expanded={open} title={open ? "Fold the drawer away" : "Offline agents and finished routes"} onClick={onToggle}>
+      <button type="button" className="sky-drawer-tab" aria-expanded={open} title={open ? "Fold the drawer away" : "Agents that closed and routes that finished"} onClick={onToggle}>
         <span className="sky-drawer-tab-word">{DRAWER_NAME}</span>
         {offline.length > 0 && <span className="fl-count muted">{offline.length}</span>}
       </button>
@@ -232,7 +234,7 @@ export function SkyDrawer({ open, onToggle, onFocus }: SkyDrawerProps) {
               This server can't run routes yet. Update MindFlock to run them.
             </p>
           )}
-          {empty && flightsQ.data !== null && <p className="fl-empty muted">No agent is offline and no route has finished yet.</p>}
+          {empty && flightsQ.data !== null && <p className="fl-empty muted">No agent has closed and no route has finished yet.</p>}
           {offline.length > 0 && (
             <section className="fl-group fl-group-offline" id="fl-group-offline" aria-labelledby="fl-group-offline-h">
               <h3 id="fl-group-offline-h" className="fl-group-head">
