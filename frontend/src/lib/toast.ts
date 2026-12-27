@@ -79,10 +79,11 @@ export interface ToastOpts {
 /** How long an action toast stays up after the pointer or focus leaves it. */
 const ACTION_LINGER_MS = 2000;
 
-/** Whether a message reads as a failure ("Send failed: …", "Couldn't copy") —
- * the toasts that say so are plain strings, so the words decide. */
+/** Whether a message reads as a failure ("Send failed: …", "Couldn't copy",
+ * "Committed and pushed. Not done: open the PR") — the toasts that say so
+ * are plain strings, so the words decide. */
 export function looksLikeError(msg: string): boolean {
-  return /^(couldn[’']t|could not|can[’']t|cannot|error\b)|\bfailed\b/i.test(String(msg || "").trim());
+  return /^(couldn[’']t|could not|can[’']t|cannot|error\b)|\bfailed\b|\bnot done\b/i.test(String(msg || "").trim());
 }
 
 /** How long a toast stays up: long enough to read (~22 characters a second,

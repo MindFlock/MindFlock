@@ -2886,8 +2886,11 @@ the button has focus. (The toast helper takes an optional
 message that arrives meanwhile (*Copied*, *Renamed*) never takes the Undo
 away: the Undo steps up one slot and keeps its own timer — two toasts at most,
 and a newer Undo replaces an older one. A toast stays up as long as its text
-takes to read (at least 1.4 s, 2.5 s for a failure, 6 s with a button) and is a
-polite live region; a failure (*… failed*, *Couldn't …*) is an alert.
+takes to read (at least 1.4 s, 6 s with a button) and is a polite live
+region. A toast that says something failed or was not done (*… failed*,
+*Couldn't …*, *Not done: …*) is an alert: its words wrap over as many lines
+as they need and it stays until you dismiss it (its ×); a newer toast never
+pushes it off.
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),

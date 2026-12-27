@@ -313,6 +313,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A toast that says something failed or was not done: every word shows,
+   over two lines or more, and it stays until dismissed (ui/Toast stays). */
+.ui-toast.is-stays .ui-toast-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.ui-toast.is-stays .ui-toast-icon {
+  align-self: start;
+}
 
 .ui-toast-msg {
   grid-column: 2 / 4;
