@@ -1,7 +1,9 @@
 /** Wave 1.20, N4: the Canvas has no new-session card of its own. + New, its
  * key, the palette, a double-click on empty space and the Session chip open
- * the one New dialog, and the session it starts still lands where the person
- * was looking (dialogs/newSession/landing). */
+ * the one New dialog. The session it starts lands at the spot the person
+ * clicked (a double-click, a drop); from the button, its key or the palette
+ * it takes the next automatic place (judge 2 D11: pinned in the middle of
+ * the view, it lay over the boxes there) — dialogs/newSession/landing. */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SOURCES, code, codeFilesWith } from "./sourceText";
@@ -16,10 +18,9 @@ import {
   type LandingHost,
 } from "../components/dialogs/newSession/landing";
 
-const host = (here: { x: number; y: number } | null = { x: 10, y: 20 }) => {
+const host = () => {
   const h: LandingHost & { calls: unknown[][] } = {
     calls: [],
-    here: () => here,
     pending: (l, g) => void h.calls.push(["pending", l, g]),
     created: (l, t, g) => void h.calls.push(["created", l, t, g]),
     failed: (l, g) => void h.calls.push(["failed", l, g]),
@@ -40,23 +41,23 @@ describe("where a session started from New lands", () => {
     expect(takeLanding()).toBeNull();
   });
 
-  it("the Canvas on screen: the middle of its view, or the spot that was armed (a double-click, a drop) — taken once", () => {
+  it("the Canvas on screen: only the spot that was armed (a double-click, a drop) — taken once; the button's start lands nowhere in particular", () => {
     const h = host();
     off = registerLandingHost(h);
-    expect(takeLanding()).toEqual({ x: 10, y: 20 });
+    // New's button, its key, the palette: nothing armed, no spot (the next
+    // automatic place), and the landing API has no way to offer one.
+    expect(takeLanding()).toBeNull();
+    expect("here" in h).toBe(false);
     armLanding({ x: 300, y: 400 });
     expect(takeLanding()).toEqual({ x: 300, y: 400 });
-    // Taken: the next start lands in the middle again.
-    expect(takeLanding()).toEqual({ x: 10, y: 20 });
-    // The Canvas is mounted but not what the person looks at.
-    off();
-    off = registerLandingHost(host(null));
+    // Taken: the next start from the button has no spot again.
     expect(takeLanding()).toBeNull();
   });
 
   it("tells the Canvas the guessed row, the real title and a refusal; a refusal arms the spot again for the form that comes back", () => {
     const h = host();
     off = registerLandingHost(h);
+    armLanding({ x: 10, y: 20 });
     const l = takeLanding();
     landingPending(l, "fix-login");
     landingCreated(l, "fix-login-2", "fix-login");
@@ -69,9 +70,12 @@ describe("where a session started from New lands", () => {
     landingFailed(again, "x");
     expect(h.calls.at(-1)).toEqual(["failed", { x: 5, y: 6 }, "x"]);
     expect(takeLanding()).toEqual({ x: 5, y: 6 });
-    // Nothing to land: nothing said.
-    landingPending(null, "y");
-    landingCreated(null, "y", "y");
+    // Nothing to land (a start from the button): nothing said.
+    const none = takeLanding();
+    expect(none).toBeNull();
+    landingPending(none, "y");
+    landingCreated(none, "y", "y");
+    landingFailed(none, "y");
     expect(h.calls).toHaveLength(3);
   });
 
@@ -79,7 +83,7 @@ describe("where a session started from New lands", () => {
     off = registerLandingHost(host());
     armLanding({ x: 7, y: 8 });
     dropLanding();
-    expect(takeLanding()).toEqual({ x: 10, y: 20 });
+    expect(takeLanding()).toBeNull();
   });
 });
 
