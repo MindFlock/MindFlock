@@ -1605,6 +1605,29 @@ session list with the second computer answering. Never against your real
 `~/.mindflock` or ports 8765/9000. `tests/integration/test_placement_two_devices.py`
 runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
+`scripts/qa/move_pair.py --run-dir <scratch>` runs on macOS too: the same two
+sealed servers, both on 127.0.0.1 on **two ports**. Each one's tailnet stand-in
+names the other's server with `MindFlockPreviewURL`, the only way to reach a
+peer on another loopback port. A session with a commit, an uncommitted edit
+and an untracked file goes through the app's own calls (Move to is
+`POST /api/instances/{t}/move-to`, Bring back is
+`POST /api/placement/moves/{id}/undo`). Five cases: idle, there and back;
+working, where it waits for its pause; cancelled while it waits; the mac-mini
+stopped halfway, then moved again; the laptop stopped halfway through Bring
+back, then brought back. The branch, the session's own commits (a bundle move
+re-roots older history), the tree, the edit and the file must be the same
+after each, and nothing may be lost when a move fails. The one way it differs
+from two computers: the receiver knows its caller by the caller's remote
+marker, since every request comes from 127.0.0.1, not from a tailnet address.
+`tests/integration/test_move_pair.py` runs it (needs tmux and git, about six
+minutes; `MINDFLOCK_SKIP_E2E=1` skips). The stub agent keeps no conversation,
+so the move's conversation is "Continued from a summary" in every case.
+
+A computer whose memory can't be read (the launch gate has no budget there;
+fair-share then writes `room_for: 0`) reports room as not known (`null`),
+never 0. Read as 0, every move a person asked for to it failed with "it has
+no room".
+
 `scripts/placement_carried.py --run-dir <scratch> --part routes|tickets|three`
 does the same for automatic starts that travel with their route or ticket.
 The mac-mini is reached through a small relay that can lose an answer, lose
