@@ -4936,7 +4936,7 @@ var GRID = 24;
 var PAN_STEP = 80;
 var SHELF_FOLD_KEY = "mf_sky_stops_folded";
 var TIDY_MS = 350;
-var SETTLE_MS = 2500;
+var OPENING_MS = 3e3;
 var MINIMAP_KEY = "mf_sky_minimap";
 var FINISHED_KEY = "mf_sky_finished";
 var TOOL_CHIPS = {
@@ -5592,8 +5592,8 @@ function SkyView() {
 	]);
 	const tidyFit = (0, import_react.useRef)(false);
 	const tidyFitTimer = (0, import_react.useRef)(void 0);
-	const settleFit = (0, import_react.useRef)(0);
-	const settleOnce = (0, import_react.useRef)(false);
+	const opening = (0, import_react.useRef)(0);
+	const fitBounds = (0, import_react.useRef)(null);
 	const armFit = (0, import_react.useCallback)(() => {
 		tidyFit.current = true;
 		clearTimeout(tidyFitTimer.current);
@@ -5607,9 +5607,9 @@ function SkyView() {
 			armFit();
 			return;
 		}
-		if (tidyFit.current || !flow) settleFit.current = settleOnce.current ? 0 : performance.now() + SETTLE_MS;
-		settleOnce.current = false;
 		tidyFit.current = false;
+		if (!flow) opening.current = performance.now() + OPENING_MS;
+		fitBounds.current = b;
 		const maxZ = mode === "one" ? 1.5 : 1;
 		const c = legibleFit(b, w, vp.h, maxZ);
 		setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);
@@ -6541,10 +6541,8 @@ function SkyView() {
 		}
 		return out;
 	};
-	const landingRef = (0, import_react.useRef)(() => null);
-	landingRef.current = () => !narrow && vp.w > 0 && useUi.getState().view === "sky" ? middle() : null;
 	const landSpotRef = (0, import_react.useRef)((want) => want);
-	landSpotRef.current = (want) => {
+	landSpotRef.current = (want, room, self) => {
 		const c = camRef.current;
 		const pad = 16 / c.z;
 		const top = LAND_INSET / c.z;
@@ -6555,21 +6553,53 @@ function SkyView() {
 			h: vp.h / c.z - 2 * top
 		};
 		const taken = [
-			...lines.map((l) => l.id),
+			...lines.map((l) => l.id).filter((id) => id !== self),
 			INTAKE_KEY,
 			PALETTE_KEY
 		].map(rectOf).concat(objects.map((o) => rectOf(o.key))).filter((r) => !!r);
 		const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);
-		const size = drawn.length ? drawn.reduce((a, b) => b.w * b.h < a.w * a.h ? b : a) : chainSize({
+		const size = room ?? (drawn.length ? drawn.reduce((a, b) => b.w * b.h < a.w * a.h ? b : a) : chainSize({
 			nodes: [],
 			edges: [],
 			flightId: "",
 			mode: "none",
 			insertFrom: 0
-		}, true);
-		const at = spotNear(want, taken, size, view);
-		return at.x >= view.x && at.y >= view.y && at.x + size.w <= view.x + view.w && at.y + size.h <= view.y + view.h ? at : want;
+		}, true));
+		return spotNear(want, taken, size, view);
 	};
+	const landedCheck = (0, import_react.useRef)(/* @__PURE__ */ new Map());
+	(0, import_react.useEffect)(() => {
+		for (const [title, want] of [...landedCheck.current]) {
+			const size = measured[title];
+			const at = layout[title];
+			if (!size || !at?.pinned || at.x === void 0 || at.y === void 0) continue;
+			landedCheck.current.delete(title);
+			const box = {
+				x: at.x,
+				y: at.y,
+				w: size.w,
+				h: size.h
+			};
+			const others = [
+				...lines.map((l) => l.id).filter((id) => id !== title),
+				INTAKE_KEY,
+				PALETTE_KEY
+			].map(rectOf).concat(objects.map((o) => rectOf(o.key))).filter((r) => !!r);
+			if (!crowded([box, ...others], PLACE_GAP - 1, /* @__PURE__ */ new Set([0]))) continue;
+			const p = landSpotRef.current(want, size, title);
+			setLayout((l) => patchSkyLine(l, title, {
+				x: p.x,
+				y: p.y,
+				pinned: true
+			}));
+		}
+	}, [
+		measured,
+		layout,
+		lines,
+		objects,
+		rectOf
+	]);
 	const landedAt = (0, import_react.useRef)(/* @__PURE__ */ new WeakMap());
 	(0, import_react.useEffect)(() => {
 		const spot = (at) => {
@@ -6581,7 +6611,7 @@ function SkyView() {
 			return p;
 		};
 		return registerLandingHost({
-			here: () => landingRef.current(),
+			here: () => null,
 			pending: (at, guess) => {
 				const p = spot(at);
 				setLayout((l) => patchSkyLine(l, guess, {
@@ -6596,6 +6626,7 @@ function SkyView() {
 			},
 			created: (at, title, guess) => {
 				const p = spot(at);
+				landedCheck.current.set(title, at);
 				setLayout((l) => patchSkyLine(l, title, {
 					x: p.x,
 					y: p.y,
@@ -7340,13 +7371,29 @@ function SkyView() {
 	const busyNow = () => !!drag || panning || !!pan.current || !!marquee.current || overlayOpen() || !!vpRef.current?.querySelector(".skl-panels, details[open], [role=menu]");
 	const busyRef = (0, import_react.useRef)(busyNow);
 	busyRef.current = busyNow;
+	const crowdFlowed = (0, import_react.useRef)("");
+	const [flowDue, setFlowDue] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
-		if (!settleFit.current || ease.current || mode === "one") return;
-		if (performance.now() > settleFit.current) {
-			settleFit.current = 0;
+		if (!opening.current || mode === "one" || !autoFit.current) return;
+		if (flowDue || tidyFit.current) return;
+		if (performance.now() > opening.current) {
+			opening.current = 0;
 			return;
 		}
-		if (busyRef.current()) return;
+		const was = fitBounds.current;
+		const b = boundsOf(everyRect());
+		if (!was || !b || Math.abs(b.w - was.w) < 8 && Math.abs(b.h - was.h) < 8) return;
+		fitBounds.current = b;
+		setFlowDue(true);
+	}, [
+		lines,
+		posOf,
+		everyRect,
+		mode,
+		flowDue
+	]);
+	(0, import_react.useEffect)(() => {
+		if (mode === "one" || !fitted.current) return;
 		const rects = lines.map((l) => ({
 			...posOf(l.id),
 			w: l.w,
@@ -7354,22 +7401,18 @@ function SkyView() {
 		}));
 		const movable = new Set(lines.flatMap((l, i) => layout[l.id]?.pinned ? [] : [i]));
 		if (!crowded(rects, SKY_GAP / 2, movable)) return;
-		settleFit.current = 0;
-		settleOnce.current = true;
-		setAutoPos({});
-		armFit();
+		const key = lines.map((l) => l.id + ":" + l.w + "x" + l.h + (layout[l.id]?.pinned ? "p" : "")).join(" ");
+		if (crowdFlowed.current === key) return;
+		crowdFlowed.current = key;
+		setFlowDue(true);
 	}, [
-		measured,
-		cam,
 		lines,
 		posOf,
 		layout,
-		mode,
-		armFit
+		mode
 	]);
 	const comeGo = (0, import_react.useMemo)(() => [...rows.filter(inSky).map((r) => r.title)].sort().join("\n") + "\0" + [...groundedIds].sort().join("\n"), [rows, groundedIds]);
 	const comeGoWas = (0, import_react.useRef)("");
-	const [flowDue, setFlowDue] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		if (instQ.data === void 0) return;
 		const was = comeGoWas.current;

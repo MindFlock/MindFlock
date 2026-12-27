@@ -50048,7 +50048,7 @@ var scriptRel = "modulepreload";
 var assetsURL = function(dep) {
 	return "/" + dep;
 };
-var seen = {};
+var seen$1 = {};
 var isCssPreloadUrl = function isCssPreloadUrl(url) {
 	return url.pathname.endsWith(".css");
 };
@@ -50091,7 +50091,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 			depString = assetsURL(depString, importerUrl);
 			const dep = importMetaResolve(depString);
 			const isCss = isCssPreloadUrl(dep);
-			return preloadOnce(seen, dep.href, () => {
+			return preloadOnce(seen$1, dep.href, () => {
 				if (preloadedHrefs === void 0) {
 					preloadedHrefs = {
 						all: /* @__PURE__ */ new Set(),
@@ -148241,6 +148241,55 @@ function useBehaviorsTile(title, row, opts = {}) {
 	};
 }
 //#endregion
+//#region src/components/flights/barRoom.ts
+var seen = /* @__PURE__ */ new WeakMap();
+function widestBar(frame) {
+	const bar = frame.querySelector(":scope > .skl-frame-bar");
+	const host = frame.parentElement;
+	if (!bar || !host) return 0;
+	const key = frame.className + "\0" + bar.textContent;
+	const was = seen.get(frame);
+	if (was && was.key === key) return was.w;
+	const probe = frame.cloneNode(false);
+	for (const a of [
+		"data-line",
+		"data-sky-box",
+		"data-tour",
+		"aria-label",
+		"role",
+		"tabindex",
+		"id"
+	]) probe.removeAttribute(a);
+	probe.setAttribute("aria-hidden", "true");
+	probe.setAttribute("inert", "");
+	probe.setAttribute("data-glance", "");
+	probe.setAttribute("data-lod", "far");
+	probe.classList.add("skl-room-probe");
+	probe.style.setProperty("--sky-z", String(ZOOM_MIN));
+	for (const [k, v] of [
+		["position", "absolute"],
+		["left", "0"],
+		["top", "0"],
+		["visibility", "hidden"],
+		["pointer-events", "none"],
+		["width", "max-content"],
+		["transform", "none"]
+	]) probe.style.setProperty(k, v);
+	const copy = bar.cloneNode(true);
+	copy.removeAttribute("data-tour");
+	copy.style.removeProperty("margin-left");
+	copy.style.removeProperty("transform");
+	probe.appendChild(copy);
+	host.appendChild(probe);
+	const w = probe.offsetWidth;
+	probe.remove();
+	seen.set(frame, {
+		key,
+		w
+	});
+	return w;
+}
+//#endregion
 //#region src/components/flights/skyDevices.ts
 function deviceTagOf(row) {
 	const key = String(row?.device || "").trim();
@@ -150638,7 +150687,7 @@ function SkyLine(p) {
 		if (!el || typeof ResizeObserver === "undefined") return;
 		let last = "";
 		const read = () => {
-			const w = el.offsetWidth;
+			const w = Math.max(el.offsetWidth, widestBar(el));
 			const h = el.offsetHeight;
 			const k = w + "x" + h;
 			if (!w || !h || k === last) return;
@@ -150647,8 +150696,22 @@ function SkyLine(p) {
 		};
 		const ro = new ResizeObserver(read);
 		ro.observe(el);
+		const bar = el.querySelector(":scope > .skl-frame-bar");
+		let frame = 0;
+		const mo = bar && typeof MutationObserver !== "undefined" ? new MutationObserver(() => {
+			if (!frame) frame = requestAnimationFrame(() => (frame = 0, read()));
+		}) : null;
+		if (bar) mo?.observe(bar, {
+			childList: true,
+			subtree: true,
+			characterData: true
+		});
 		read();
-		return () => ro.disconnect();
+		return () => {
+			ro.disconnect();
+			mo?.disconnect();
+			cancelAnimationFrame(frame);
+		};
 	}, []);
 	(0, import_react.useEffect)(() => {
 		const gone = Object.keys(kids).filter((t) => !p.rows.some((r) => r.title === t && r.parent === p.title));
