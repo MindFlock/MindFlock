@@ -17206,7 +17206,7 @@ function GuardHooks() {
 			});
 			if (l) take(l);
 			setTests({});
-			toast("Guard hooks saved");
+			toast("Checks saved");
 		} catch (e) {
 			toast(errMsg(e), { error: true });
 		} finally {
@@ -17256,7 +17256,7 @@ function GuardHooks() {
 }
 function GuardHooksView(p) {
 	const events = p.listing?.events?.length ? p.listing.events : Object.keys(EVENT_LABELS);
-	const status = p.refused ? p.refused : p.failed ? "Couldn't read your guard hooks." : p.listing === null ? "Reading your guard hooks…" : p.rows.length === 0 ? "No guard hooks: nothing runs before a create, launch or prompt." : "";
+	const status = p.refused ? p.refused : p.failed ? "Couldn't read your checks." : p.listing === null ? "Reading your checks…" : p.rows.length === 0 ? "No checks: nothing runs before a start or a prompt." : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 			id: "orch-guard-hooks",
