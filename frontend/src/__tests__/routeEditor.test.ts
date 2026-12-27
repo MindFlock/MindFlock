@@ -187,7 +187,10 @@ describe("the list", () => {
     const at = (s: string) => html.indexOf(s);
     expect(at("Shown in New")).toBeLessThan(at('data-route="p_ship"'));
     expect(at('data-route="p_ship"')).toBeLessThan(at('data-route="p_short"'));
-    expect(at('data-route="p_short"')).toBeLessThan(at(">Other routes</h2>"));
+    // Routes you made come next, before the built-in ones (judge 3 N9).
+    expect(at('data-route="p_short"')).toBeLessThan(at(">Your routes</h2>"));
+    expect(at(">Your routes</h2>")).toBeLessThan(at('data-route="p_night"'));
+    expect(at('data-route="p_night"')).toBeLessThan(at(">Other routes</h2>"));
     expect(at(">Other routes</h2>")).toBeLessThan(at('data-route="builtin:lane-pr"'));
     expect(html).toContain("By hand · 1 running · default");
     expect(html).toContain("Every day at 03:00");
@@ -196,8 +199,9 @@ describe("the list", () => {
   });
 
   it("the search reads names and stop titles", () => {
-    expect(RL.routeListGroups(PLANS, "second opinion")).toEqual({ picker: [SHIP], more: [] });
-    expect(RL.routeListGroups(PLANS, "nightly").more).toEqual([NIGHTLY]);
+    expect(RL.routeListGroups(PLANS, "second opinion")).toEqual({ picker: [SHIP], yours: [], more: [] });
+    expect(RL.routeListGroups(PLANS, "nightly").yours).toEqual([NIGHTLY]);
+    expect(RL.routeListGroups(PLANS, "open a pr").more).toEqual([LANE]);
   });
 
   it("what starts a route, in words", () => {

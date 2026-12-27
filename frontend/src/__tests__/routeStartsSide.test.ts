@@ -160,6 +160,11 @@ describe("What it does: one sentence", () => {
     expect(SIDE.routeDoes(plan({ steps: [], needs_you: "" }))).toBe("No stops yet.");
   });
 
+  it("a blank route (only the agent's turn) says so plainly (judge 3 N9)", () => {
+    const blank = plan({ steps: [step("a", "agent", "Agent works")], needs_you: "never asks you unless it fails" });
+    expect(SIDE.routeDoes(blank)).toBe("The agent works; nothing else happens.");
+  });
+
   it("a kind it has no words for says its title in the third person; a stop said twice is said once", () => {
     expect(SIDE.thirdPerson("Run")).toBe("runs");
     expect(SIDE.thirdPerson("Push")).toBe("pushes");

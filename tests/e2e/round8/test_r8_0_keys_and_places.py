@@ -528,3 +528,48 @@ def test_canvas_fit_leaves_no_route_cut_at_the_edge_or_under_the_map(fleet, surf
     page.mouse.wheel(0, 200)
     page.wait_for_timeout(600)
     assert page.evaluate(_CUT)["cut"] == 0
+
+
+# --------------------------------------------------------------------------
+# A route you made (judge 3, newcomer finding 9): New route › Blank landed
+# last of 23 under "Other routes" and said "Works. Never asks you unless it
+# fails." Now it comes under "Your routes", before the built-in ones, and
+# says what it does. The route is deleted again at the end.
+
+
+def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
+    fleet, surface
+):
+    page = surface("desk", "#routes")
+    expect(page.locator("nav.re-list")).to_be_visible(timeout=15_000)
+    before = {
+        r.get_attribute("data-route")
+        for r in page.locator("nav.re-list .re-item").all()
+    }
+    page.locator("nav.re-list").get_by_role("button", name="New route").click()
+    page.get_by_role("menuitem", name="Blank").click()
+    made = page.locator("nav.re-list .re-item")
+    page.wait_for_function(
+        "(n) => document.querySelectorAll('nav.re-list .re-item').length > n",
+        arg=len(before),
+        timeout=10_000,
+    )
+    ids = [r.get_attribute("data-route") for r in made.all()]
+    new = [i for i in ids if i not in before]
+    assert len(new) == 1, (new, ids)
+    rid = new[0]
+    try:
+        order = page.evaluate(
+            """() => Array.from(document.querySelectorAll('nav.re-list > h2.re-group, nav.re-list > .re-item'))
+              .map((el) => el.tagName === 'H2' ? '#' + el.textContent.trim() : el.getAttribute('data-route'))"""
+        )
+        assert "#Your routes" in order, order
+        assert order.index("#Your routes") < order.index(rid), order
+        if "#Other routes" in order:
+            assert order.index(rid) < order.index("#Other routes"), order
+        page.locator("nav.re-list .re-item[data-route='%s']" % rid).click()
+        expect(
+            page.get_by_text("The agent works; nothing else happens.").first
+        ).to_be_visible(timeout=5_000)
+    finally:
+        page.request.delete(fleet.base_url + "/api/flights/plans/" + rid)
