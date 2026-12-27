@@ -946,7 +946,7 @@ as `state.json.newer-<ts>` (the downgrade notice).
 The person's guard hooks: scripts run before a session is created, an agent
 is launched or a prompt is sent, which can refuse it or rewrite the prompt
 (protocol and events: [extensions.md](extensions.md#1b-guard-hooks-can-refuse-or-rewrite-a-prompt)).
-Written by Settings → Agent teams → Guard hooks (`PUT
+Written by Settings → Agent teams → Shared tools → More options → Checks before a start or a prompt (guard hooks) (`PUT
 /api/user-guards`, owner-only), mode 0600. Never read from a repository and
 never changed by an MCP tool. Absent = no hooks, and nothing runs.
 

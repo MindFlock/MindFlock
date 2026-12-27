@@ -275,7 +275,7 @@ import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
 import { NewSessionBlock } from "./NewSessionBlock";
 import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
-import { FIT_MIN_Z, legibleFit } from "./glance";
+import { FIT_MIN_Z, legibleFit, shortNote, shownCount } from "./glance";
 import { groupByDevice } from "./skyDevices";
 import { BEHAVIORS_EXPLAIN, useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
@@ -568,6 +568,14 @@ export function SkyView() {
   );
   const [vp, setVp] = useState({ w: 0, h: 0 });
   const vpRef = useRef<HTMLDivElement>(null);
+  /** The width an open drawer hides at the viewport's right (`drawerCover`,
+   * kept here for the fits above where it is measured): a fit leaves it out,
+   * so nothing it shows is under the drawer (judge 2 D11). */
+  const coverRef = useRef(0);
+  /** The zoom a fit stopped at, when the legible floor kept it from showing
+   * everything (judge 2 D11): while the camera is still at it, the band says
+   * "17 routes, 12 shown" and offers Show all. */
+  const [fitShortZ, setFitShortZ] = useState<number | null>(null);
   const [newAt, setNewAt] = useState<NewBlockAt | null>(null);
   const [drawerPref, setDrawerPref] = useState(() => readPref(SKY_DRAWER_KEY));
   // The Stops shelf is one slim row, shown unless the owner folds it (then
@@ -977,14 +985,27 @@ export function SkyView() {
    * own zoom (−, +, Ctrl+wheel) are left as they are. */
   const fitAll = useCallback((instant = false) => {
     const b = boundsOf(everyRect());
-    if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
+    // The room left of an open drawer: nothing fitted goes under it.
+    const w = vp.w - coverRef.current;
+    if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
       setAutoPos({});
       armFit();
       return;
     }
     tidyFit.current = false;
-    goTo(legibleFit(b, vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+    const maxZ = mode === "one" ? 1.5 : 1;
+    const c = legibleFit(b, w, vp.h, maxZ);
+    // Stopped at the floor: the band counts what is left out (judge 2 D11).
+    setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);
+    goTo(c, instant);
   }, [everyRect, mode, vp.w, vp.h, goTo, autoPos, armFit]);
+  /** Show all: everything in the room, under the legible floor if it must
+   * be — the way to see the rest the band's note offers. */
+  const fitEverything = useCallback(() => {
+    setFitShortZ(null);
+    goTo(fitCamera(boundsOf(everyRect()), vp.w - coverRef.current, vp.h, mode === "one" ? 1.5 : 1));
+  }, [everyRect, mode, vp.w, vp.h, goTo]);
+  useEffect(() => setFitShortZ(null), [mode]);
   /** The first picture (a first visit, a new view) — legibly (`firstFit`:
    * the width at no less than mid, top-left, when everything would need far).
    * Only this automatic fit keeps the floor; Fit all never does. */
@@ -2364,6 +2385,7 @@ export function SkyView() {
       if (r.width && r.left < v.right && r.right > v.left && r.top < v.bottom && r.bottom > v.top) cover = Math.round(v.right - Math.max(r.left, v.left));
     }
     setDrawerCover(cover);
+    coverRef.current = cover;
   }, [drawerOpen, vp.w, vp.h]);
   const mmHost = useRef<HTMLDivElement>(null);
   const [mmBox, setMmBox] = useState<Rect | null>(null);
@@ -2372,6 +2394,13 @@ export function SkyView() {
   const mmAt: Rect = mmBox || { x: vp.w - 24 - (MINIMAP_W + 2), y: vp.h - 24 - (MINIMAP_H + 30), w: MINIMAP_W + 2, h: MINIMAP_H + 30 };
   const mmCovers = minimapOpen && !mmPeek && screenBoxCovers(mmAt, mapRects.filter((r) => r.kind === "line" || r.kind === "grounded"), cam);
   const mmShown = minimapOpen && !mmCovers;
+  // Judge 2 D11: after a Fit that stopped at the legible floor, how many of
+  // the lines ("13 routes, 11 shown") are on screen in the room left of the drawer (its count follows
+  // a pan; a zoom or another view ends it).
+  const shortSays =
+    fitShortZ !== null && Math.abs(cam.z - fitShortZ) < 1e-6
+      ? shortNote(lines.length, shownCount(lines.map((l) => ({ ...posOf(l.id), w: l.w, h: l.h })), cam, vp.w - drawerCover, vp.h))
+      : "";
   useLayoutEffect(() => {
     if (!mmShown) return;
     const el = mmHost.current?.querySelector(".sky-minimap");
@@ -3329,6 +3358,14 @@ export function SkyView() {
               the shelf's Stops tabs ride over its left end. */}
           <div className="sky-band">
             {!drawerOpen && <DrawerBandTab onOpen={toggleDrawer} />}
+            {shortSays && (
+              <span className="sky-fit-short" role="status">
+                {shortSays}
+                <button type="button" className="linklike" title="Fit every route in the window, smaller than reads well (− and + still zoom)" onClick={fitEverything}>
+                  Show all
+                </button>
+              </span>
+            )}
             <OffscreenHints rects={mapRects} cam={cam} viewport={vp} inset={drawerCover ? { right: drawerCover } : undefined} onJump={jumpTo} />
             {/* Nothing on the sky (no session yet): no minimap — the empty
                 card is the one thing to look at. */}

@@ -3,13 +3,19 @@
  * MindFlock MCP, and how far it may fan out.
  *
  *   Workers       Allow workers (the MCP switch) · Workers per lead · In
- *                 total · How deep workers can nest · Close finished workers
- *                 by themselves (+ the minutes they stay open); More options:
- *                 Let the agent place each prompt · Workers request · Workers
- *                 model · Switch to the next model when one runs out
- *   Shared tools  Agent MCP scope · Shared MCP servers (SharedMcpServers);
- *                 More options: Guard hooks, with their own Save and Undo
- *                 (GuardHooks)
+ *                 total · Close finished workers by themselves (+ the
+ *                 minutes they stay open); More options: Let the agent place
+ *                 each prompt · Workers request · Workers model · Switch to
+ *                 the next model when one runs out · How deep workers can nest
+ *   Shared tools  everything under More options (judge 2 N10: the MCP and
+ *                 hook rows frightened a newcomer up front): Sessions an
+ *                 agent may manage (the MCP scope) · Shared MCP servers
+ *                 (SharedMcpServers) · Checks before a start or a prompt
+ *                 (GuardHooks, with their own Save and Undo)
+ *
+ * A setting a server environment variable rules is drawn as it applies and
+ * locked, "Locked" on it and the reason as its one line (judge 2 N10: Allow
+ * workers showed on beside "Off for now").
  *
  * The spawn caps are guard-rails the server applies at each spawn
  * (backend.web.core.lineage), read per request, so a change applies to the
@@ -34,6 +40,7 @@ import { Picker } from "../../ui/Picker";
 import { Row } from "../../ui/Row";
 import { Switch } from "../../ui/Switch";
 import { SettingNumberRow, SettingTextRow, storedOn } from "../rows";
+import { ENV_CHIP } from "../kit/ScopeChip";
 import { GuardHooks } from "./GuardHooks";
 import { SharedMcpServers } from "./SharedMcpServers";
 import "./agents.css";
@@ -46,35 +53,42 @@ export function AgentOrchestration(_: ScreenProps) {
         sub="Sessions a session starts for parts of its task"
         id="orch-workers-card"
         more={{
-          summary: "Where each prompt goes, the workers request and model",
-          count: 3,
-          children: <WorkersRows />,
+          summary: "Where each prompt goes, the workers request and model, how deep workers nest",
+          count: 4,
+          children: (
+            <>
+              <WorkersRows />
+              <CapRow
+                cap="max_spawn_depth"
+                field="agent_max_spawn_depth"
+                label="How deep workers can nest"
+                hint="1: only your sessions start workers; 2: their workers may too"
+              />
+            </>
+          ),
         }}
       >
         <AgentMcpRows />
         <CapRow cap="max_children" field="agent_max_children" label="Workers per lead" hint="Most workers one session may have running" />
         <CapRow cap="max_spawned" field="agent_max_spawned" label="In total" hint="Workers alive at once, across every lead" />
-        <CapRow
-          cap="max_spawn_depth"
-          field="agent_max_spawn_depth"
-          label="How deep workers can nest"
-          hint="1: only your sessions start workers; 2: their workers may too"
-        />
         <AutoCloseRows />
       </Card>
       <Card
         title="Shared tools"
-        sub="What agents may do to other sessions, and the tool servers they share"
+        sub="What agents may do to other sessions, and the tool servers they share. You rarely need to change these."
         id="orch-shared-tools"
         more={{
-          summary: "Guard hooks: your own scripts before a create, a launch or a prompt",
-          count: 1,
-          children: <GuardHooks />,
+          summary: "Which sessions an agent may manage, shared tool servers, your own checks",
+          count: 3,
+          children: (
+            <>
+              <AgentMcpScopeRow />
+              <SharedMcpServers />
+              <GuardHooks />
+            </>
+          ),
         }}
-      >
-        <AgentMcpScopeRow />
-        <SharedMcpServers />
-      </Card>
+      />
     </>
   );
 }
@@ -227,20 +241,19 @@ function CapRow({
       group="general"
       field={field}
       default={now ? now.default : undefined}
-      chips={env ? ["Set by environment"] : undefined}
-      label={
-        env ? (
-          <>
-            {label}
-            <InfoTip>{`Now ${now.value}: the server was started with ${now.env}=${now.value}, which overrides this box.`}</InfoTip>
-          </>
-        ) : (
-          label
-        )
-      }
-      help={hint}
+      // Ruled by the server's environment: the value that applies, locked,
+      // with the reason as the row's line (judge 2 N10).
+      locked={env ? now.value : undefined}
+      chips={env ? [ENV_CHIP] : undefined}
+      label={label}
+      help={env ? envReason(now.env, now.value) : hint}
     />
   );
+}
+
+/** The one line on a locked row: what applies and why. */
+export function envReason(env: string, value: string | number): string {
+  return `${value} for now: MindFlock was started with ${env}=${value}. Start it without that to change this here.`;
 }
 
 /** The scope picker's options. "" is the server's default (`children`: its
@@ -266,10 +279,11 @@ function AgentMcpRows() {
   const s = useSettings();
   const { data: config } = useConfig();
   const on = storedOn(s.get("general", "agent_mcp"), true);
-  // The server's MINDFLOCK_AGENT_MCP=0 wins over this switch; say so rather
-  // than show an "on" that does nothing. `=== false` so an older server (no
-  // agent_mcp cap) is not reported as overriding anything.
-  const envOff = on && config?.caps?.agent_mcp?.enabled === false;
+  // The server's MINDFLOCK_AGENT_MCP=0 wins over this switch: drawn off and
+  // locked, with the reason (judge 2 N10: it showed on beside "Off for now").
+  // `=== false` so an older server (no agent_mcp cap) is not reported as
+  // overriding anything.
+  const envOff = config?.caps?.agent_mcp?.enabled === false;
   const providers = config?.caps?.agent_mcp?.providers;
   // Provider ids are lower-case ("claude"); the sentence names products.
   const clis =
@@ -281,7 +295,7 @@ function AgentMcpRows() {
       setting="general.agent_mcp"
       id="orch-allow-workers"
       className="agent-mcp-row"
-      chips={envOff ? ["Set by environment"] : undefined}
+      chips={envOff ? [ENV_CHIP] : undefined}
       label={
         <>
           Allow workers
@@ -294,13 +308,13 @@ function AgentMcpRows() {
       }
       help={
         envOff
-          ? "Off for now: the server was started with MINDFLOCK_AGENT_MCP=0"
+          ? "Off for now: MindFlock was started with MINDFLOCK_AGENT_MCP=0. Start it without that to turn this on."
           : "A lead can start, message and steer helpers for parts of its task"
       }
     >
       {/* saveField marks "✓ Saved" by the switch once the save lands (a
           failed save says so instead); no second toast up front. */}
-      <Switch checked={on} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />
+      <Switch checked={on && !envOff} disabled={envOff} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />
     </Row>
   );
 }
@@ -318,18 +332,18 @@ function AgentMcpScopeRow() {
       id="orch-agent-mcp-scope"
       label={
         <>
-          Agent MCP scope
+          Sessions an agent may manage
           <InfoTip>
             How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them.
             Applies on each session's next launch. A guard-rail, not a security boundary.
           </InfoTip>
         </>
       }
-      help="Which sessions an agent may manage"
+      help="Its own workers, any session, or none: look only"
     >
       <span data-group="general" data-field="agent_mcp_scope">
         <Picker
-          label="Agent MCP scope"
+          label="Sessions an agent may manage"
           value={value || SCOPE_DEFAULT_ID}
           items={AGENT_MCP_SCOPE_OPTIONS.map((o) => ({ id: o.value || SCOPE_DEFAULT_ID, label: o.label }))}
           onChange={(v) => void s.saveField("general", "agent_mcp_scope", v === SCOPE_DEFAULT_ID ? "" : v)}

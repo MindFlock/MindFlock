@@ -104,7 +104,11 @@ describe("the SPEC §5.3 sentences, one per state", () => {
 
   it("queued for memory, asleep, moving", () => {
     const q = status({ waiting_for_memory: { position: 1, why: "memory", since: NOW / 1000 } as never });
-    expect(q).toMatchObject({ icon: "st-waiting", word: "Waits · memory", sentence: "Waits for memory to start" });
+    expect(q).toMatchObject({ icon: "st-waiting", word: "Waits · memory", sentence: "Waits · memory" });
+    // Waiting its turn: the tile says what the rail, the Canvas node and the
+    // phone say, one rule (judge D7), never "Waits for memory to start".
+    const t = status({ waiting_for_memory: { position: 3, why: "queue", since: NOW / 1000 } as never });
+    expect(t).toMatchObject({ icon: "st-waiting", word: "Waits its turn · 2 ahead", sentence: "Waits its turn · 2 ahead" });
     const a = status({ activity: "offline", sleeping: { since: NOW / 1000 - 600, reason: "idle" } as never });
     expect(a).toMatchObject({ icon: "st-waiting", word: "Asleep", sentence: "Asleep. Wakes on your next message", body: "asleep" });
     const m = status({ moving: true } as Partial<Instance>);
@@ -113,8 +117,11 @@ describe("the SPEC §5.3 sentences, one per state", () => {
     expect(r).toMatchObject({ body: "moving", sentence: "Moving here from mac-mini…" });
   });
 
-  it("idle, your turn; ready to review; landed", () => {
-    expect(status({ activity: "idle" })).toMatchObject({ icon: "st-idle", word: "Idle", sentence: "Done. Your turn" });
+  it("idle; ready to review; landed", () => {
+    // Idle leads with its word, as the Canvas and the legend say it (judge
+    // N9); "Your turn" is retired (SPEC §17.4).
+    expect(status({ activity: "idle" })).toMatchObject({ icon: "st-idle", word: "Idle", sentence: "Idle. Ready for your next message" });
+    expect(status({ activity: "idle", stopped_by_you: 5 } as Partial<Instance>).sentence).toMatch(/^Idle\. /);
     const review = status({ activity: "idle", ready_to_check: { card: "rv_1", since: 1 } } as Partial<Instance>);
     expect(review).toMatchObject({ icon: "st-review", word: "Review it" });
     const landed = status({ activity: "idle", pr_merged: true, pr_url: "https://github.com/acme/acme-web/pull/312" });

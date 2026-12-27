@@ -72,7 +72,9 @@ describe("the eased camera", () => {
     // Every other setCam stops a glide first.
     expect(v).toMatch(/const setCam: typeof setCamState = useCallback\(\s*\(next\) => \{\s*stopEase\(\);\s*setCamState\(next\);/);
     expect(v).toMatch(/const startPan = [^{]*\{\s*stopEase\(\);/);
-    expect(v).toContain("goTo(legibleFit(b, vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    // Fit all: the legible fit in the room an open drawer leaves (judge 2 D11), eased.
+    expect(v).toContain("const c = legibleFit(b, w, vp.h, maxZ);");
+    expect(v).toContain("goTo(c, instant);");
     expect(v).toContain("goTo(fitCamera(r, vp.w, vp.h, 1.5), instant);");
     expect(v).toContain("goTo(centerOn(r, vp.w, vp.h, Math.max(c.z, 0.85)));");
     expect(v).toMatch(/const zoomTo = \(z: number\) => \{\s*autoFit\.current = false;\s*goTo\(zoomAt\(camRef\.current, z, vp\.w \/ 2, vp\.h \/ 2\)\);/);
@@ -220,7 +222,8 @@ describe("the seams are mounted", () => {
     expect(sheet).toMatch(/\.sky-minimap-host \{\s*position: absolute;\s*right: 12px;\s*bottom: 2px;/);
     // Judge pass 2 m7: the folded drawer's "Needs you" tab leads the band
     // (no second right-hand rail), then the off-screen pills.
-    expect(v).toMatch(/<div className="sky-band">\s*\{!drawerOpen && <DrawerBandTab onOpen=\{toggleDrawer\} \/>\}\s*<OffscreenHints /);
+    // Between them only the note a floored Fit leaves (judge 2 D11, fitShowsAll.test).
+    expect(v).toMatch(/<div className="sky-band">\s*\{!drawerOpen && <DrawerBandTab onOpen=\{toggleDrawer\} \/>\}\s*\{shortSays && \([\s\S]*?<\/span>\s*\)\}\s*<OffscreenHints /);
   });
 
   it("ZoomMenu replaces the readout with min / max / the fits; SkyShortcuts opens on ? and closes on Esc, with the real groups", () => {

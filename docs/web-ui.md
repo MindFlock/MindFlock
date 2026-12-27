@@ -4044,14 +4044,12 @@ feed has no dedupe, and an orchestrator's chatter would bury everything else.
 The toasts are throttled (one per sender per 30 s for messages, one per worker
 and parent per 30 s for reports) and never fire for a replayed backlog.
 
-**Every notification leads with the session's rail slot** — *[3] sitecheck-bot7
-has finished* — the same 1–9 number `Ctrl/Alt+1…9` jump to, resolved
-client-side at render time so drag order and the live sidebar filter are
-honored (the order is per-browser state the server never sees). Desktop
-popups, bell rows and in-app toasts all carry it; rows past the ninth,
-sessions the filter is hiding, and phone (ntfy) pushes — which have no rail to
-agree with — carry no number rather than a wrong one. Extension pages get the
-same resolver as `mindflock.slotNumber(title)`
+**Every notification leads with the session's name** — *sitecheck-bot7 has
+finished* — as the rail shows it. Desktop popups, bell rows and in-app toasts
+used to put its rail slot in front (*[3] sitecheck-bot7*, the 1–9 number
+`Ctrl/Alt+1…9` jump to); that number showed nowhere else in the app, so it
+read as part of the name and went (judge 2 N9). The resolver stays for the
+pop-up ask dialog and for extension pages, as `mindflock.slotNumber(title)`
 (see [extensions.md](extensions.md)).
 
 A raw idle transition no longer produces a row at all. The feed used to log
@@ -4382,7 +4380,7 @@ the one hands-free entry for a dialog: the top-bar mic no longer reads dialogs
 out by itself while the pop-up is on, so nothing is read twice.
 
 **When MindFlock is in the background.** The desktop app raises an OS
-notification — *[3] sitecheck-bot7 needs you: Question*, with the question as
+notification — *sitecheck-bot7 needs you: Question*, with the question as
 the body — at most one per session per 30 seconds, and flashes the taskbar
 button (bounces the dock icon on macOS). Clicking it brings the window
 forward, selects the session and opens the pop-up on it. The browser
@@ -10123,7 +10121,7 @@ A few screens got quieter:
   accounts, per-repo branches and an extension's switch (on its name); a
   failed save's message carries the server's reason. Appearance's switches and
   minute fields, IDE auto-adopt, the Agent MCP switch, *Tell the agent when
-  shipping halts* and a custom agent's binary path use it too, and a switch no
+  shipping fails* and a custom agent's binary path use it too, and a switch no
   longer says "on" before its save has answered.
 - **A screen that can't load says so** — *Couldn't load <what>.* with a
   **Retry** (System logs, Your phone, Shared link, Traffic, Custom agents,
@@ -10567,8 +10565,9 @@ labels above the inputs.
   MCP** (`general.agent_mcp`, **default on**) — launches each Claude Code and Codex session with the MindFlock MCP
   attached (see [Agent teams](#agent-teams-mindflock-mcp)). Applies on each
   session's next launch; a running agent keeps what it started with. When the
-  server runs with `MINDFLOCK_AGENT_MCP=0` the row says the switch is
-  overridden. Beneath it, **Agent MCP scope** (`general.agent_mcp_scope`):
+  server runs with `MINDFLOCK_AGENT_MCP=0` the switch is drawn off and locked,
+  **Locked** on it and the reason as its line (judge 2 N10); a worker limit an
+  environment variable sets shows that value, locked, the same way. Under Shared tools › More options, **Sessions an agent may manage** (`general.agent_mcp_scope`, was Agent MCP scope):
   *Default (children)*, *Children* (manage only the sessions it spawned),
   *Read-only* (look and check its inbox, no messaging) or *All* (manage any
   session). It limits answering, killing and re-parenting other sessions;

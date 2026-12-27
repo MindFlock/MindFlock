@@ -1,6 +1,7 @@
 /** Routes › Saved, the left list (SPEC §7.2): "Find a route", **New route**
- * (Blank · Describe it in a sentence · Duplicate… · Import…, RouteFileIO), then "In your picker ★"
- * (the starred routes in their picker order) and "More" (every other one).
+ * (Blank · Describe it in a sentence · Duplicate… · Import…, RouteFileIO), then "Shown in New ★"
+ * (the starred routes in their picker order) and "Other routes" (every other
+ * one). Judge 2 N9 read "In your picker" and "More" twice.
  *
  * Each item: the name, its stop glyphs in a row at a fixed pitch (so a longer
  * route is a longer row, left-aligned), and one line: what starts it ("By
@@ -146,14 +147,14 @@ export function RouteListView(props: RouteListViewProps) {
       {groups.picker.length > 0 && (
         <>
           <h2 className="re-group">
-            <Icon name="star" size={12} /> In your picker
+            <Icon name="star" size={12} /> Shown in New
           </h2>
           {groups.picker.map(item)}
         </>
       )}
       {groups.more.length > 0 && (
         <>
-          <h2 className="re-group">More</h2>
+          <h2 className="re-group">Other routes</h2>
           {groups.more.map(item)}
         </>
       )}

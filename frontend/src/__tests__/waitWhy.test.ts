@@ -56,9 +56,9 @@ describe("the words for each why", () => {
     expect(waitChip("warming")).toBe("Waits · agents starting");
     expect(waitChip("spacing")).toBe("Waits · a few seconds");
     expect(waitChip("cap")).toBe("Waits · free slot");
-    expect(waitChip("queue", 3)).toBe("Waits · 2 ahead");
-    expect(waitChip("queue", 1)).toBe("Waits · in line");
-    expect(waitChip("restart")).toBe("Waits · in line");
+    expect(waitChip("queue", 3)).toBe("Waits its turn · 2 ahead");
+    expect(waitChip("queue", 1)).toBe("Waits its turn");
+    expect(waitChip("restart")).toBe("Waits its turn");
   });
 
   it("an older server's reason text reads as its why", () => {

@@ -285,7 +285,7 @@ SELECT_ITEMS = [
     "All finished",
     "All sleeping",
     "All working",
-    "All idle or not started",
+    "All idle or waiting their turn",
     "Every session",
 ]
 

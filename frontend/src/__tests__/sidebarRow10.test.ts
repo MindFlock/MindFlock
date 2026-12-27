@@ -67,7 +67,7 @@ describe("rowStatus: one icon, a word and one detail; line 2 while it needs you"
 
   it("working, idle, landed: calm, no line of their own", () => {
     expect(st({ activity: "working" })).toMatchObject({ icon: "st-working", tip: "Working", needsYou: false, line: "" });
-    expect(st({ activity: "idle" })).toMatchObject({ icon: "st-idle", tip: "Idle · your turn", line: "" });
+    expect(st({ activity: "idle" })).toMatchObject({ icon: "st-idle", tip: "Idle · ready for your next message", line: "" });
     const landed = st({ activity: "idle", pr_merged: true, pr_url: "https://example.test/o/r/pull/42" } as Partial<Instance>);
     expect(landed).toMatchObject({ icon: "st-landed", tip: "Landed · PR #42 merged" });
   });

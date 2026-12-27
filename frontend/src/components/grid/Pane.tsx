@@ -873,7 +873,14 @@ function PaneImpl({
             {/* Only a provisioned session clones anything; a plain worktree is
                 a quick `git worktree add`, and saying "clones the base repo"
                 there had people waiting for a download that never happens. */}
-            {inst.provisioned ? (
+            {inst.waiting_for_memory ? (
+              // Not made yet because the launch gate holds its start: the
+              // gate's own words, as the rail and the Canvas say them (D7).
+              <>
+                <p>{gateCover(inst.waiting_for_memory).head}</p>
+                <p className="muted">{gateCover(inst.waiting_for_memory).body}</p>
+              </>
+            ) : inst.provisioned ? (
               <>
                 <p>Provisioning workspace…</p>
                 <p className="muted">

@@ -854,7 +854,9 @@ export const EVENT_LABEL: Record<Exclude<TriggerKind, "manual" | "schedule">, st
  * to find a ticket or a red CI run (routes sweep: the muted line beat the
  * bare label in every group; renaming it "On an event" lost with
  * non-programmers). */
-export const EVENT_GROUP_HINT = "A ticket, a PR, an issue, main moves or goes red, a hook.";
+// Judge 2 (words read twice): shown under By hand, the bare list read as
+// By hand's own; it says which option it describes.
+export const EVENT_GROUP_HINT = "When something happens: a new ticket, pull request or issue, main changing or going red, or a hook.";
 
 /** One line under the chosen kind: what actually starts it. */
 export const TRIGGER_HINT: Record<TriggerKind, string> = {

@@ -88,7 +88,8 @@ describe("#18 revoking a guest link asks first", () => {
 describe("#19 a save reports once, by the control", () => {
   it("Agent MCP and failure notes no longer toast before the save answers", () => {
     const orch = flat(SCREENS + "AgentOrchestration.tsx");
-    expect(orch).toContain('<Switch checked={on} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />');
+    // Drawn off and locked when the environment rules it (judge 2 N10).
+    expect(orch).toContain('<Switch checked={on && !envOff} disabled={envOff} onChange={(v) => void s.saveField("general", "agent_mcp", v)} />');
     expect(orch).not.toContain("Agent MCP on —");
     // The failure-notes switch is the row kit's: it saves on change and the
     // save itself cues by the row (settings/rows.tsx SettingSwitchRow).

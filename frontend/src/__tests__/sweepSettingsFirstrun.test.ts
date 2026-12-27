@@ -65,7 +65,7 @@ describe("settings search finds a setting by the job's words", () => {
     expect(searchSettings("second account", 1)[0].label).toBe("Accounts");
     // Both kinds of hook, the commit's and your own scripts.
     expect(searchSettings("hooks", 2).map((e) => e.label).sort()).toEqual([
-      "Agent teams → Guard hooks",
+      "Agent teams → Checks before a start or a prompt",
       "Projects & git → Retryable pre-commit hooks",
     ]);
   });

@@ -14,6 +14,7 @@
  *   stateCli("offline")    // "closed": the CLI's STATE column and --json
  *   actionWord("run-again") // "Run it again"
  *   waitWord("limit")      // "Waits · account limit"
+ *   waitTurnWord(2)        // "Waits its turn · 2 ahead"
  *   pressureWord("memory") // "Memory tight"
  */
 
@@ -96,6 +97,9 @@ export interface WaitEntry {
   id: WaitId;
   /** The reason after the state's word: "account limit". */
   why: string;
+  /** Its own word, when "Waits · why" would read oddly: "Waits its turn".
+   * Always starts with the state's word (scripts/check_words.py checks). */
+  word?: string;
   means: string;
 }
 
@@ -135,7 +139,16 @@ export function stateWord(id: StateId): string {
  * state's word always comes first, so a chip, a lane head and the phone
  * read the same state (round 9 judge, finding 4). */
 export function waitWord(id: WaitId): string {
-  return STATES.waiting.word + " · " + WAITS[id].why;
+  return WAITS[id].word || STATES.waiting.word + " · " + WAITS[id].why;
+}
+
+/** A session that waits for the ones ahead of it to start: "Waits its turn
+ * · 2 ahead", or "Waits its turn" when none is ahead or the count is not
+ * known. The ONE rule for it: the rail, the tiles, the Canvas, Select ▾
+ * and the phone (backend/words.py wait_turn_word) all read these words. */
+export function waitTurnWord(ahead = 0): string {
+  const n = Math.max(0, Math.floor(Number(ahead) || 0));
+  return waitWord("queue") + (n ? " · " + n + " ahead" : "");
 }
 
 /** The word of a computer that runs short: "Memory tight", "CPU busy". */

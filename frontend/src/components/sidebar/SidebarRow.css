@@ -251,9 +251,15 @@
 /* An automatic start that waited and then failed: red, like a broken state
    — the StateChip's failed tone (its chip.cls carries it), nothing here. */
 
-/* The name's box: it grows into the line and gives way first (ellipsis). */
+/* The name's box: it grows into the line and gives way first (ellipsis).
+   The row wraps (line 2 is a full-width item), and a flex line breaks on an
+   item's natural width before anything shrinks: a long name went to a line
+   of its own, under its icon (judge 2 D12). Its ceiling leaves line 1 room
+   for the icon and the row's right end (the route dots, the ⋯ on hover), so
+   it shrinks in place instead. */
 .inst .meta {
   min-width: 0;
+  max-width: calc(100% - 18px - var(--s2) - var(--row-end-room, 44px));
   flex: 0 1 auto;
   display: flex;
   align-items: baseline;
@@ -1629,6 +1635,16 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
+}
+/* A waiting row (launch gate): Start anyway · Stop waiting on hover and
+   keyboard focus only, so line 2 can say the wait in full (it starts by
+   itself; the hover card and the row's menu keep both too). */
+.inst .row-l2 > .row-l2-links.links-on-hover {
+  display: none;
+}
+.inst:hover .row-l2 > .row-l2-links.links-on-hover,
+.inst:focus-within .row-l2 > .row-l2-links.links-on-hover {
+  display: inline-flex;
 }
 .inst .row-l2-link-wrap {
   display: inline-flex;
