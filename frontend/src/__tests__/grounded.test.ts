@@ -256,7 +256,7 @@ describe("a new session's box appears at once", () => {
   });
 
   it("the Canvas pins the pending row's line at the spot and carries the spot to the real title", () => {
-    expect(sky).toContain("pending: (at, guess) => setLayout((l) => patchSkyLine(l, guess, { x: at.x, y: at.y, pinned: true })),");
+    expect(sky).toContain("setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));");
     expect(sky).toContain("if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));");
     // A pending row is a line like any other (skyLineTitles keeps it).
     expect(code("lib/skyLayout.ts")).toContain("const inSky = (r: Pick<Instance, \"hidden_by\" | \"quiet\">) => !r.hidden_by && !r.quiet;");

@@ -455,6 +455,10 @@ export function chainSize(d: Diagram, head: boolean): { w: number; h: number } {
  * palette, or the intake lane (a source's default stops). */
 type PlaceNear = "shelf" | "palette" | "lane";
 
+/** Screen px kept free above and below a landing spot: the toolbar over the
+ * Canvas's top, the shelf at its foot. */
+const LAND_INSET = 56;
+
 const NO_KINDS: StepKindDef[] = [];
 const NO_ROWS: Instance[] = [];
 const NO_PLANS: FlightPlan[] = [];
@@ -1870,21 +1874,57 @@ export function SkyView() {
   // New's landing (dialogs/newSession/landing): while the Canvas is on
   // screen, a session started from New is pinned where the person looked —
   // its guessed row at once, its real title once the create answers.
+  // Where it lands is the free spot nearest the one asked for (lib/skyLayout
+  // `spotNear`), inside the view, clear of every line and object; a full view
+  // keeps the spot asked for. Read when the row appears, once per start
+  // (`landedAt`).
   const landingRef = useRef<() => Pos | null>(() => null);
   landingRef.current = () => (!narrow && vp.w > 0 && useUi.getState().view === "sky" ? middle() : null);
-  useEffect(
-    () =>
-      registerLandingHost({
-        here: () => landingRef.current(),
-        pending: (at, guess) => setLayout((l) => patchSkyLine(l, guess, { x: at.x, y: at.y, pinned: true })),
-        failed: (_at, guess) => setLayout((l) => tidySkyLayout(l, guess)),
-        created: (at, title, guess) => {
-          setLayout((l) => patchSkyLine(l, title, { x: at.x, y: at.y, pinned: true }));
-          if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
-        },
-      }),
-    []
-  );
+  const landSpotRef = useRef<(want: Pos) => Pos>((want) => want);
+  landSpotRef.current = (want) => {
+    const c = camRef.current;
+    const pad = 16 / c.z;
+    // Clear of the toolbar over the top and the shelf at the foot.
+    const top = LAND_INSET / c.z;
+    const view: Rect = { x: -c.x / c.z + pad, y: -c.y / c.z + top, w: vp.w / c.z - 2 * pad, h: vp.h / c.z - 2 * top };
+    const taken = [...lines.map((l) => l.id), INTAKE_KEY, PALETTE_KEY].map(rectOf).concat(objects.map((o) => rectOf(o.key))).filter((r): r is Rect => !!r);
+    // Its room: a new session's line is one stop, about the smallest session
+    // line drawn here; with none drawn, the Canvas's own estimate.
+    const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);
+    const size = drawn.length ? drawn.reduce((a, b) => (b.w * b.h < a.w * a.h ? b : a)) : chainSize({ nodes: [], edges: [], flightId: "", mode: "none", insertFrom: 0 }, true);
+    const at = spotNear(want, taken, size, view);
+    // A full view has no free spot: it lands where it was asked for, in
+    // sight, rather than somewhere free out of sight.
+    const seen = at.x >= view.x && at.y >= view.y && at.x + size.w <= view.x + view.w && at.y + size.h <= view.y + view.h;
+    return seen ? at : want;
+  };
+  const landedAt = useRef(new WeakMap<object, Pos>());
+  useEffect(() => {
+    const spot = (at: Pos) => {
+      let p = landedAt.current.get(at);
+      if (!p) {
+        p = landSpotRef.current(at);
+        landedAt.current.set(at, p);
+      }
+      return p;
+    };
+    return registerLandingHost({
+      here: () => landingRef.current(),
+      pending: (at, guess) => {
+        const p = spot(at);
+        setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));
+      },
+      failed: (at, guess) => {
+        landedAt.current.delete(at);
+        setLayout((l) => tidySkyLayout(l, guess));
+      },
+      created: (at, title, guess) => {
+        const p = spot(at);
+        setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));
+        if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
+      },
+    });
+  }, []);
   useEffect(
     () =>
       registerSkyHost({

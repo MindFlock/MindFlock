@@ -343,7 +343,7 @@ describe("the wiring", () => {
     expect(sky).toContain("transform: `translate(${intakeAt.x}px, ${intakeAt.y}px)`");
     // Wave 1.20: no card of its own — the New dialog, landing at the spot.
     expect(sky).not.toContain("<NewSessionBlock");
-    expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: at.x, y: at.y, pinned: true }));");
+    expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));");
   });
 
   it("the bird hops (a transition on left / top) and bobs only while the flock works", () => {
