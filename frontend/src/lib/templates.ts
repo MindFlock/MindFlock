@@ -249,10 +249,12 @@ export function ensureTemplates(force = false): Promise<Template[]> {
   return loading;
 }
 
-/** Save (upsert by name, ignoring case — the server's rule). Answers the
- * server's whole list, which becomes the cache. */
+/** Save an edit (upsert by name, ignoring case). `replace: true` says it is
+ * one: without it the server keeps a DIFFERENT task under a taken name apart,
+ * as "<name> 2" (backend/web/addons/templates.py), so a new schedule never
+ * replaces another. Answers the server's whole list, which becomes the cache. */
 export async function saveTemplate(t: Template): Promise<Template[]> {
-  const d = await api<{ templates?: Template[] }>("/api/templates", { json: t });
+  const d = await api<{ templates?: Template[] }>("/api/templates", { json: { ...t, replace: true } });
   return setTemplates(d.templates || []);
 }
 

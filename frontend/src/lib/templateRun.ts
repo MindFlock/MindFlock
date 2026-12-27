@@ -1,7 +1,7 @@
 /** Run now: start a FRESH session from a template, its prompt already sent
  * (POST /api/templates/{name}/run — the server creates it through the same
  * path as the New dialog and names it "<template>-<mon><day>"), then focus
- * it. One click from the command palette ("Run template: …") and from each
+ * it. One click from the command palette ("Run now: …") and from each
  * card in the Templates dialog. */
 
 import { api } from "../api/client";
