@@ -92,12 +92,11 @@ describe("the top card is held", () => {
   it("the deck applies both rules", () => {
     const view = squash(code("components/decisions/DecisionsView.tsx"));
     expect(view).toContain("const deck = useMemo(() => (staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey)), [natural, holdKey, staleNow]);");
-    expect(view).toContain("if (decides(c.cmd) && tooSoon(topChange.current.at)) return notYet(");
+    expect(view).toContain('if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);');
     // The time of the change is taken in render, before any key can arrive,
     // and watched by what the card shows, not only its key (a prompt read
     // under the same key is a change too).
-    expect(view).toContain("const sig = topSig(top);");
-    expect(view).toContain("if (topChange.current.key !== sig) topChange.current = { key: sig, at: topKey ? Date.now() : 0 };");
+    expect(view).toContain("topChange.current = nextShowing(topChange.current, top ? heldOf(top) : null, { id: top ? sidOf(top) : undefined, acted });");
     expect(view).toContain('id="dc-new-ahead" role="status" aria-live="polite"');
   });
 });
@@ -196,6 +195,6 @@ describe("the top card gives way only while nobody can have read it", () => {
     expect(VIEW_SRC).toContain("heldAuto.current = 0;");
     expect(VIEW_SRC).toContain("heldAuto.current = Date.now();");
     // Giving way changes the top card, which starts the ignore window again.
-    expect(VIEW_SRC).toContain("if (topChange.current.key !== sig) topChange.current = { key: sig, at: topKey ? Date.now() : 0 };");
+    expect(VIEW_SRC).toContain("topChange.current = nextShowing(topChange.current, top ? heldOf(top) : null, { id: top ? sidOf(top) : undefined, acted });");
   });
 });

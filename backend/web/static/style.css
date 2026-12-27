@@ -11528,6 +11528,20 @@ p.dc-muted {
 .dc-narrow.dc-view[data-tab="waiting"] {
   overflow: auto;
 }
+.dc-card[data-changed-now]::after {
+  content: attr(data-changed-now);
+  inset: auto 8px 8px 8px;
+  z-index: 2;
+  padding: 6px 10px;
+  border: 1px solid var(--tone-attention-edge);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--tone-attention-tint), var(--tone-attention-tint)), var(--panel);
+  opacity: 1;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  text-align: center;
+}
 .dc-card[data-size="full"] .dc-head-row {
   align-items: center;
   gap: var(--sp-3);
@@ -45834,6 +45848,25 @@ button.mf-chip:focus-visible {
 }
 [data-not-yet] button {
   opacity: 0.45;
+}
+[data-changed-now] {
+  position: relative;
+}
+[data-changed-now]::after {
+  content: attr(data-changed-now);
+  position: absolute;
+  inset: auto 8px 8px 8px;
+  opacity: 1;
+  z-index: 2;
+  padding: 6px 10px;
+  border: 1px solid var(--tone-attention-edge);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--tone-attention-tint), var(--tone-attention-tint)), var(--panel);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
 }
 .mf-section-label {
   margin: 0;

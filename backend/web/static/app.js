@@ -69475,12 +69475,6 @@ function runHeadline(by, name, f) {
 //#endregion
 //#region src/lib/askGuard.ts
 var ANSWER_GUARD_MS = 500;
-function guarded(shownAt, now = Date.now()) {
-	return !shownAt || now - shownAt < ANSWER_GUARD_MS;
-}
-function keysLive(armed, shownAt, now = Date.now()) {
-	return armed && !guarded(shownAt, now);
-}
 var NOT_YET_MIN_MS = 200;
 function notYetFor(shownAt, now = Date.now()) {
 	return Math.max(NOT_YET_MIN_MS, shownAt ? ANSWER_GUARD_MS - (now - shownAt) : ANSWER_GUARD_MS);
@@ -74385,6 +74379,147 @@ function keyHints(face) {
 	return out;
 }
 //#endregion
+//#region src/lib/deckHold.ts
+var TOP_SETTLE_MS = ANSWER_GUARD_MS;
+var PROMPT_KINDS$1 = /* @__PURE__ */ new Set([
+	"permission",
+	"choice",
+	"question",
+	"plan_prompt",
+	"ask"
+]);
+var oldAskKey = (k) => k.startsWith("ask:") && !k.includes("#");
+var numberedAskKey = (k) => k.startsWith("ask:") && k.includes("#");
+function sameAsk(was, now, ids = {}) {
+	if (was.key === now.key) return true;
+	if (!was.title || was.title !== now.title) return false;
+	if (was.loading && PROMPT_KINDS$1.has(now.kind)) return true;
+	if (ids.was && ids.was === ids.now) return true;
+	if (was.kind !== now.kind) return false;
+	if (numberedAskKey(was.key) && numberedAskKey(now.key)) return false;
+	if (oldAskKey(was.key) !== oldAskKey(now.key) && !was.want) return false;
+	return (was.want || "") === (now.want || "");
+}
+function heldKey(cards, held) {
+	if (!held || !held.key) return "";
+	if (cards.some((c) => c.key === held.key)) return held.key;
+	if (!held.title) return "";
+	const same = cards.find((c) => c.title === held.title && sameAsk(held, c));
+	return same ? same.key : "";
+}
+function changedUnder$1(shown, cards, acted, idOf = () => "", shownId = "") {
+	if (!shown || !shown.title || acted(shown.key)) return null;
+	if (cards.some((c) => c.key === shown.key)) return null;
+	const next = cards.find((c) => c.title === shown.title && !acted(c.key));
+	if (!next) return null;
+	return sameAsk(shown, next, {
+		was: shownId,
+		now: idOf(next)
+	}) ? null : next;
+}
+var CHANGED_HEAD = "This changed: see the new one";
+var CHANGED_LINE = "This question changed while it was shown, so it takes no answer. Press J or See the new one.";
+var SEE_NEW = "See the new one";
+var NOTHING_SHOWN = {
+	face: null,
+	at: 0,
+	changed: false
+};
+function nextShowing(prev, face, o = {}) {
+	if (!face) return prev.face ? NOTHING_SHOWN : prev;
+	if (prev.face && sameAsk(prev.face, face, {
+		was: prev.id,
+		now: o.id
+	})) return {
+		...prev,
+		face,
+		id: o.id
+	};
+	const changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+	return {
+		face,
+		id: o.id,
+		at: o.now ?? Date.now(),
+		changed
+	};
+}
+function pressVerdict(s, now = Date.now()) {
+	if (!s.face) return "settling";
+	if (now - s.at >= ANSWER_GUARD_MS) return "take";
+	return s.changed ? "changed" : "settling";
+}
+var CHANGED_NOW = "This just changed. Read it, then answer.";
+var CHANGED_SIGN_MS = 1800;
+var signTimers = /* @__PURE__ */ new WeakMap();
+function signChange(el, s, now = Date.now()) {
+	const v = pressVerdict(s, now);
+	if (!el || v === "take") return v;
+	notYet(el, s.at, now);
+	if (v !== "changed") return v;
+	el.setAttribute("data-changed-now", CHANGED_NOW);
+	const was = signTimers.get(el);
+	if (was) clearTimeout(was);
+	signTimers.set(el, setTimeout(() => {
+		el.removeAttribute("data-changed-now");
+		signTimers.delete(el);
+	}, CHANGED_SIGN_MS));
+	return v;
+}
+function dialogFace(title, d) {
+	if (!d) return null;
+	const n = d.seq;
+	return {
+		key: "ask:" + title + (n !== void 0 && n !== null ? "#" + n : "@" + (d.id || "")),
+		title,
+		kind: "permission",
+		want: [d.question || "", d.command || ""].join("\n")
+	};
+}
+function holdTop(deck, key) {
+	const at = key ? deck.findIndex((c) => c.key === key) : -1;
+	if (at <= 0) return deck.slice();
+	return [
+		deck[at],
+		...deck.slice(0, at),
+		...deck.slice(at + 1)
+	];
+}
+function sameCard(c) {
+	return c.title ? "\0" + c.title + "\0" + (c.kind || "") : "";
+}
+function seenNow(cards) {
+	const seen = /* @__PURE__ */ new Set();
+	for (const c of cards) {
+		seen.add(c.key);
+		const same = sameCard(c);
+		if (same) seen.add(same);
+	}
+	return seen;
+}
+function newAhead(natural, key, seen) {
+	const at = key ? natural.findIndex((c) => c.key === key) : -1;
+	if (at <= 0) return [];
+	return natural.slice(0, at).filter((c) => !seen.has(c.key) && !(sameCard(c) && seen.has(sameCard(c))));
+}
+var OPEN_SETTLE_MS = 1500;
+function yields(autoAt, openedAt, now = Date.now()) {
+	if (autoAt <= 0) return false;
+	return now - autoAt < TOP_SETTLE_MS || now - openedAt < OPEN_SETTLE_MS;
+}
+function newAheadWords(n) {
+	if (n <= 0) return "";
+	return n === 1 ? "1 new, more urgent. It is next." : n + " new, more urgent. They are next.";
+}
+function decides(cmd) {
+	return cmd === "approve" || cmd === "reject" || cmd === "pick" || cmd === "extra";
+}
+function keepsNote(was, now, typed) {
+	if (!was || !now || !typed.trim()) return false;
+	const a = sameCard(was);
+	return !!a && a === sameCard(now);
+}
+var NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";
+//#endregion
 //#region src/components/AnswerStrip.tsx
 var RETIRED_VARIANT = "rail";
 var ANSWER_RECHECK_MS = 3e3;
@@ -74795,11 +74930,20 @@ function useAnswerStrip(title, waiting, opts = {}) {
 		shown,
 		title
 	]);
+	const showing = (0, import_react.useRef)(NOTHING_SHOWN);
+	const answeredHere = (0, import_react.useRef)(/* @__PURE__ */ new Set());
+	showing.current = nextShowing(showing.current, dialogFace(title, state.dialog), { acted: (k) => answeredHere.current.has(k) });
 	const pick = (key) => {
 		const s = live.current;
 		const d = s.dialog;
 		const opt = d?.parsed ? d.options.find((o) => o.key === key) : void 0;
 		if (!d || !opt || s.phase !== "ready") return false;
+		if (pressVerdict(showing.current) !== "take") {
+			signChange(root.current, showing.current);
+			return false;
+		}
+		const face = dialogFace(title, d);
+		if (face) answeredHere.current.add(face.key);
 		dispatch({
 			type: "sending",
 			key
@@ -74851,7 +74995,8 @@ function useAnswerStrip(title, waiting, opts = {}) {
 		state,
 		pick,
 		root,
-		reload
+		reload,
+		showing
 	};
 }
 function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRedirect, children, ref }) {
@@ -74863,21 +75008,8 @@ function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRe
 		activity,
 		onRedirect
 	});
-	const shownAt = (0, import_react.useRef)({
-		id: "",
-		at: 0
-	});
-	const shownId = state.dialog?.id ?? "";
-	if (shownAt.current.id !== shownId) shownAt.current = {
-		id: shownId,
-		at: shownId ? Date.now() : 0
-	};
 	const keyPick = (key) => {
 		if (retired) return false;
-		if (guarded(shownAt.current.at)) {
-			notYet(root.current, shownAt.current.at);
-			return false;
-		}
 		return pick(key);
 	};
 	(0, import_react.useImperativeHandle)(ref, () => ({ answerKey: keyPick }));
@@ -145153,101 +145285,6 @@ function PaneStatusBody({ title, status, hidden }) {
 	return null;
 }
 //#endregion
-//#region src/lib/deckHold.ts
-var TOP_SETTLE_MS = ANSWER_GUARD_MS;
-var PROMPT_KINDS$1 = /* @__PURE__ */ new Set([
-	"permission",
-	"choice",
-	"question",
-	"plan_prompt",
-	"ask"
-]);
-var oldAskKey = (k) => k.startsWith("ask:") && !k.includes("#");
-function sameAsk(was, now, ids = {}) {
-	if (was.key === now.key) return true;
-	if (!was.title || was.title !== now.title) return false;
-	if (was.loading && PROMPT_KINDS$1.has(now.kind)) return true;
-	if (ids.was && ids.was === ids.now) return true;
-	if (was.kind !== now.kind) return false;
-	if (oldAskKey(was.key) && oldAskKey(now.key)) return true;
-	return (was.want || "") === (now.want || "");
-}
-function heldKey(cards, held) {
-	if (!held || !held.key) return "";
-	if (cards.some((c) => c.key === held.key)) return held.key;
-	if (!held.title) return "";
-	const same = cards.find((c) => c.title === held.title && sameAsk(held, c));
-	return same ? same.key : "";
-}
-function changedUnder$1(shown, cards, acted, idOf = () => "", shownId = "") {
-	if (!shown || !shown.title || acted(shown.key)) return null;
-	if (cards.some((c) => c.key === shown.key)) return null;
-	const next = cards.find((c) => c.title === shown.title && !acted(c.key));
-	if (!next) return null;
-	return sameAsk(shown, next, {
-		was: shownId,
-		now: idOf(next)
-	}) ? null : next;
-}
-var CHANGED_HEAD = "This changed: see the new one";
-var CHANGED_LINE = "This question changed while it was shown, so it takes no answer. Press J or See the new one.";
-var SEE_NEW = "See the new one";
-function topSig(c) {
-	return c ? [
-		c.key,
-		c.kind,
-		c.loading ? "1" : "",
-		c.want || ""
-	].join("\0") : "";
-}
-function holdTop(deck, key) {
-	const at = key ? deck.findIndex((c) => c.key === key) : -1;
-	if (at <= 0) return deck.slice();
-	return [
-		deck[at],
-		...deck.slice(0, at),
-		...deck.slice(at + 1)
-	];
-}
-function sameCard(c) {
-	return c.title ? "\0" + c.title + "\0" + (c.kind || "") : "";
-}
-function seenNow(cards) {
-	const seen = /* @__PURE__ */ new Set();
-	for (const c of cards) {
-		seen.add(c.key);
-		const same = sameCard(c);
-		if (same) seen.add(same);
-	}
-	return seen;
-}
-function newAhead(natural, key, seen) {
-	const at = key ? natural.findIndex((c) => c.key === key) : -1;
-	if (at <= 0) return [];
-	return natural.slice(0, at).filter((c) => !seen.has(c.key) && !(sameCard(c) && seen.has(sameCard(c))));
-}
-var OPEN_SETTLE_MS = 1500;
-function yields(autoAt, openedAt, now = Date.now()) {
-	if (autoAt <= 0) return false;
-	return now - autoAt < TOP_SETTLE_MS || now - openedAt < OPEN_SETTLE_MS;
-}
-function newAheadWords(n) {
-	if (n <= 0) return "";
-	return n === 1 ? "1 new, more urgent. It is next." : n + " new, more urgent. They are next.";
-}
-function tooSoon(changedAt, now = Date.now()) {
-	return changedAt > 0 && now - changedAt < TOP_SETTLE_MS;
-}
-function decides(cmd) {
-	return cmd === "approve" || cmd === "reject" || cmd === "pick" || cmd === "extra";
-}
-function keepsNote(was, now, typed) {
-	if (!was || !now || !typed.trim()) return false;
-	const a = sameCard(was);
-	return !!a && a === sameCard(now);
-}
-var NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";
-//#endregion
 //#region src/components/grid/PaneDecision.tsx
 var ANSWERED_HIDE_MS = 15e3;
 function recentlyAnswered(log, now) {
@@ -145355,10 +145392,10 @@ function runOnTile(card, r, text, word, x) {
 		case "canvas": return card.title ? useUi.getState().showSky(card.title) : void 0;
 	}
 }
-function pressOnTile(card, b, words, x, shownAt = 0) {
+function pressOnTile(card, b, words, x, shown = null, el) {
 	const btn = b;
 	if (btn.off) return void toast(btn.off);
-	if (!(b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas" || b.run.do === "scheduled") && !words && tooSoon(shownAt)) return;
+	if (!(b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas" || b.run.do === "scheduled") && !words && shown && pressVerdict(shown) !== "take") return void signChange(el, shown);
 	const word = b.label.replace(/…$/, "");
 	if (btn.note) {
 		const t = (words || "").trim();
@@ -145457,15 +145494,14 @@ function usePaneDecision(inst, o) {
 		log,
 		sending
 	]);
-	const shown = (0, import_react.useRef)({
-		key: "",
-		at: 0
-	});
-	const key = card?.key || "";
-	if (shown.current.key !== key) shown.current = {
-		key,
-		at: key && shown.current.key ? Date.now() : 0
-	};
+	const shown = (0, import_react.useRef)(NOTHING_SHOWN);
+	shown.current = nextShowing(shown.current, card ? {
+		key: card.key,
+		title: card.title || "",
+		kind: card.kind,
+		want: card.want,
+		loading: !!card.loading
+	} : null, { acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k) });
 	const x = (0, import_react.useMemo)(() => ({
 		dialog: dialog.d,
 		loadedAt: dialog.at,
@@ -145475,7 +145511,7 @@ function usePaneDecision(inst, o) {
 			why
 		})
 	}), [dialog.d, dialog.at]);
-	const onPress = (0, import_react.useCallback)((c, b, words) => pressOnTile(c, b, words, x, shown.current.at), [x]);
+	const onPress = (0, import_react.useCallback)((c, b, words, el) => pressOnTile(c, b, words, x, shown.current, el), [x]);
 	if (!card) return null;
 	const why = returned.key === card.key ? returned.why : "";
 	return ({ focused }) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PaneDecisionCard, {
@@ -145497,7 +145533,9 @@ function PaneDecisionCard({ card, instances, focused, alone, returned, onPress, 
 		served,
 		overlap
 	]);
+	const box = (0, import_react.useRef)(null);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		ref: box,
 		className: "pane-decision",
 		"data-size": alone ? "full" : "compact",
 		"data-focused": focused ? "true" : "false",
@@ -145508,7 +145546,7 @@ function PaneDecisionCard({ card, instances, focused, alone, returned, onPress, 
 			instances,
 			primary: focused,
 			returned,
-			onPress: (b, words) => onPress(card, b, words),
+			onPress: (b, words) => onPress(card, b, words, box.current),
 			onOpen: () => openCard(card)
 		})
 	});
@@ -160848,6 +160886,16 @@ function askKeyPick(d, e, typing) {
 	if (/^[1-9]$/.test(e.key)) return d.options.some((o) => o.key === e.key) ? e.key : null;
 	return letterOption(d.options, e.key)?.key ?? null;
 }
+function popupFace(title, item, d, isDialog) {
+	if (d) return dialogFace(title, d);
+	if (isDialog) return null;
+	return {
+		key: item.key,
+		title,
+		kind: "question",
+		want: item.text || ""
+	};
+}
 function selectSaid(f, a) {
 	const label = (key) => cleanLabel(f.dialog.options.find((o) => o.key === key)?.label || key);
 	if (a.type === "pick") return label(a.key);
@@ -161293,20 +161341,22 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 		dialogReady,
 		title
 	]);
-	const shownAt = (0, import_react.useRef)({
-		id: "\0",
-		at: 0
-	});
-	const shownId = d ? d.id || "?" : isDialog ? "" : "q";
-	if (shownAt.current.id !== shownId) shownAt.current = {
-		id: shownId,
-		at: shownId ? Date.now() : 0
-	};
+	const showing = (0, import_react.useRef)(NOTHING_SHOWN);
+	const answeredHere = (0, import_react.useRef)(/* @__PURE__ */ new Set());
+	showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
 	const armedRef = (0, import_react.useRef)(armed);
 	armedRef.current = armed;
+	const pastGuard = () => {
+		if (pressVerdict(showing.current) !== "take") {
+			signChange(document.getElementById("ask-dialog"), showing.current);
+			return false;
+		}
+		if (showing.current.face) answeredHere.current.add(showing.current.face.key);
+		return true;
+	};
 	const mayAnswer = (e) => {
-		if (guarded(shownAt.current.at)) return false;
-		return armedRef.current || !e || e.detail !== 0;
+		if (!(armedRef.current || !e || e.detail !== 0)) return false;
+		return pastGuard();
 	};
 	const pickRef = (0, import_react.useRef)(strip.pick);
 	pickRef.current = strip.pick;
@@ -161316,13 +161366,12 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 			if (!armedRef.current) return;
 			const el = document.activeElement;
 			const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
-			const live = keysLive(true, shownAt.current.at);
 			if (isSelect(d)) {
 				const k = selectKey$1(d, e, typing);
 				if (!k) return;
 				e.preventDefault();
 				e.stopPropagation();
-				if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
+				if (!pastGuard()) return;
 				byHand();
 				if (k.type === "toggle") selectFlows.toggle(title, k.key);
 				else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -161337,7 +161386,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 			if (!key) return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
+			if (!pastGuard()) return;
 			byHand();
 			if (key === noFirstRef.current) return setWhyNot("");
 			pickRef.current(key);
@@ -161928,6 +161977,18 @@ var CORNER_FOOT_ARMED_SHIFT = "Shift+Y and N answer now. Esc goes back to your w
 var CORNER_FOOT_ARMED_CLICK = "N answers now; click Yes, it has no key. Esc goes back to your work.";
 var CORNER_LATER = "Later. It stays in Needs you and does not come back here unless the question changes";
 var CORNER_OPEN = "Answer in Needs you";
+function cornerFace(card) {
+	return {
+		key: card.id,
+		title: card.session?.title || "",
+		kind: card.kind,
+		want: card.headline
+	};
+}
+function cornerSays(body) {
+	if (!body || typeof body.error !== "string" || !body.error) return false;
+	return body.code === "busy" || body.code === "gone" || body.code === "changed" || body.dialog_changed === true;
+}
 function moreWords(count) {
 	const n = Math.max(0, Math.floor(count) - 1);
 	return n > 0 ? n + " more in Needs you" : "";
@@ -162006,10 +162067,7 @@ function CornerCard() {
 	const [place, setPlace] = (0, import_react.useState)("bottom");
 	const root = (0, import_react.useRef)(null);
 	const backTo = (0, import_react.useRef)(null);
-	const shownAt = (0, import_react.useRef)({
-		id: "",
-		at: 0
-	});
+	const shown = (0, import_react.useRef)(NOTHING_SHOWN);
 	(0, import_react.useEffect)(() => {
 		const t = window.setInterval(() => setTick((n) => n + 1), LOOK_MS);
 		const onFocus = () => setTick((n) => n + 1);
@@ -162031,10 +162089,10 @@ function CornerCard() {
 		onScreen: paneShown
 	});
 	const id = card?.id || "";
-	if (shownAt.current.id !== id) shownAt.current = {
-		id,
-		at: Date.now()
-	};
+	shown.current = nextShowing(shown.current, card ? cornerFace(card) : null, {
+		id: card?.id,
+		acted: (k) => answered.has(k) || later.has(k)
+	});
 	(0, import_react.useEffect)(() => {
 		cornerCard.set(!!id);
 		return () => cornerCard.set(false);
@@ -162095,7 +162153,8 @@ function CornerCard() {
 	const no = card.no || null;
 	const more = moreWords(count?.count ?? list?.count ?? 0);
 	const answer = async (op) => {
-		if (busy || guarded(shownAt.current.at)) return;
+		if (busy) return;
+		if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
 		const btn = op === "yes" ? yes : no;
 		if (!btn) return;
 		if (op === "no" && no?.note_required) {
@@ -162118,7 +162177,7 @@ function CornerCard() {
 				return n;
 			});
 			const body = e instanceof ApiError ? e.body : null;
-			if (body?.code === "busy" && typeof body.error === "string" && body.error) setLine(body.error);
+			if (cornerSays(body)) setLine(String(body?.error));
 			else toast("Not sent: " + errMsg(e), { error: true });
 		} finally {
 			setBusy(false);
@@ -162136,7 +162195,7 @@ function CornerCard() {
 		e.stopPropagation();
 		if (a.act === "back") return disarm(true);
 		if (a.act === "say") return setLine(a.line);
-		if (guarded(shownAt.current.at)) return notYet(root.current, shownAt.current.at);
+		if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
 		answer(a.act);
 	};
 	const look = card.look_at?.text || "";
@@ -170976,6 +171035,7 @@ function heldOf(card) {
 		loading: !!card.loading
 	};
 }
+var topCardEl = () => document.querySelector("#decisions-view article.dc-card[data-size=full]");
 var START_WINDOW_MS = 4e3;
 var PICK_SETTLE_MS = 1500;
 function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo, onDeck }) {
@@ -171058,10 +171118,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 	};
 	const heldAuto = (0, import_react.useRef)(0);
 	const openedAt = (0, import_react.useRef)(Date.now());
-	const topChange = (0, import_react.useRef)({
-		key: "",
-		at: 0
-	});
+	const topChange = (0, import_react.useRef)(NOTHING_SHOWN);
 	const [steering, setSteering] = (0, import_react.useState)(false);
 	const [steerText, setSteerText] = (0, import_react.useState)("");
 	const [noteBtn, setNoteBtn] = (0, import_react.useState)(null);
@@ -171133,11 +171190,10 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		setShake((n) => n + 1);
 		setKeyLine(CHANGED_LINE);
 	};
-	const sig = topSig(top);
-	if (topChange.current.key !== sig) topChange.current = {
-		key: sig,
-		at: topKey ? Date.now() : 0
-	};
+	topChange.current = nextShowing(topChange.current, top ? heldOf(top) : null, {
+		id: top ? sidOf(top) : void 0,
+		acted
+	});
 	(0, import_react.useEffect)(() => {
 		if (staleNow) return;
 		if (!top) {
@@ -171499,7 +171555,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			toast(btn.off);
 			return;
 		}
-		if (!(btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas" || btn.run.do === "scheduled") && !btn.note && tooSoon(topChange.current.at)) return;
+		if (!(btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas" || btn.run.do === "scheduled") && !btn.note && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);
 		if (btn.note) {
 			setConfirming(null);
 			setNoteBtn(btn);
@@ -171533,7 +171589,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		if (c.cmd === "undo") return void undo();
 		if (!top || exit) return;
 		if (staleNow) return c.cmd === "later" ? seeNew() : flagChanged();
-		if (decides(c.cmd) && tooSoon(topChange.current.at)) return notYet(document.querySelector("#decisions-view article.dc-card[data-size=full]"), topChange.current.at);
+		if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);
 		switch (c.cmd) {
 			case "approve":
 				if (confirming) return void setShake((n) => n + 1);

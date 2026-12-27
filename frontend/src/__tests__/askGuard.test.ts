@@ -77,12 +77,13 @@ describe("the pop-up (AskDialog)", () => {
   });
   it("takes no key while not armed, and none inside the guard", () => {
     expect(ask).toContain("if (!armedRef.current) return;");
-    expect(ask).toContain("const live = keysLive(true, shownAt.current.at);");
-    // Not taken, never held: the card's buttons dim (lib/askGuard notYet).
-    expect(ask.match(/if \(!live\) return notYet\(/g)?.length).toBe(2);
+    // Inside the guard (lib/deckHold `pressVerdict`): not taken, never held;
+    // the card's buttons dim, and say so when it had just changed.
+    expect(ask.match(/if \(!pastGuard\(\)\) return;/g)?.length).toBe(2);
+    expect(ask).toContain('signChange(document.getElementById("ask-dialog"), showing.current);');
   });
   it("a click inside the guard is refused too; a click on the card arms it", () => {
-    expect(ask).toContain("if (guarded(shownAt.current.at)) return false;");
+    expect(ask).toMatch(/const mayAnswer = \(e\?: \{ detail\?: number \}\): boolean => \{\s*if \(!\(armedRef\.current \|\| !e \|\| e\.detail !== 0\)\) return false;\s*return pastGuard\(\);/);
     expect(ask).toMatch(/onPointerDownCapture=\{\(e\) => \{\s*askArm\.set\(true\);/);
     expect(ask).toContain("onFocusCapture={() => askArm.set(true)}");
   });
@@ -92,9 +93,10 @@ describe("the pop-up (AskDialog)", () => {
 });
 
 describe("the sidebar row's digits", () => {
-  it("go through the guard; a click does not", () => {
+  it("go through the guard, and so does a click (one clock in `pick`)", () => {
     const strip = code("components/AnswerStrip.tsx");
-    expect(strip).toMatch(/const keyPick = \(key: string\) => \{\s*if \(retired\) return false;\s*if \(guarded\(shownAt\.current\.at\)\) \{\s*notYet\(root\.current, shownAt\.current\.at\);\s*return false;\s*\}\s*return pick\(key\);/);
+    expect(strip).toMatch(/const keyPick = \(key: string\) => \{\s*if \(retired\) return false;\s*return pick\(key\);/);
+    expect(strip).toMatch(/if \(pressVerdict\(showing\.current\) !== "take"\) \{\s*signChange\(root\.current, showing\.current\);\s*return false;/);
     expect(strip).toContain("useImperativeHandle(ref, () => ({ answerKey: keyPick }));");
     expect(strip).toContain("onPick={pick}");
   });

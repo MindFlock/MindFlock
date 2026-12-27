@@ -20,7 +20,12 @@
  *    again (an identical command has an identical id) — the server's
  *    one-answer hold has passed (ANSWERED_HOLD_MS); a double-click cannot
  *    answer the next prompt, and the server refuses a second answer to the
- *    same one inside the hold (409 `dialog_answered`) too.
+ *    same one inside the hold (409 `dialog_answered`) too;
+ *  - for half a second after a prompt appears or becomes ANOTHER prompt
+ *    (lib/deckHold `nextShowing`: one only redrawn or read is the same), a
+ *    press — key or click — is not taken: it was on its way to what was
+ *    there before. The strip dims, and says "This just changed" when it had
+ *    replaced a prompt this strip did not answer (`signChange`).
  * An unparsed dialog shows its question and ↗ only: there is nothing it can
  * safely press. Nothing is fetched while the row's activity isn't
  * "clarify", and "not waiting" reads as no dialog, quietly (`?quiet=1`). Keys 1–9 are the HOST's job (only while its row is focused),
@@ -49,7 +54,7 @@ import { instances } from "../lib/sessionActions";
 import { askKindLabel, openAsk } from "../lib/ask";
 import { isSelect, selectStage } from "../lib/askSelect";
 import { pollWhileVisible } from "./grid/visiblePoll";
-import { guarded, notYet } from "../lib/askGuard";
+import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../lib/deckHold";
 import { Icon } from "../icons";
 
 /** Where a strip is drawn. "rail" is retired (the row's state icon and its
@@ -625,11 +630,23 @@ export function useAnswerStrip(
     };
   }, [waiting, shown, title]);
 
+  // When the prompt shown appeared or became another one: one clock for
+  // every press, key or click, here and in the pop-up that shares the strip.
+  const showing = useRef<Showing>(NOTHING_SHOWN);
+  const answeredHere = useRef<Set<string>>(new Set());
+  showing.current = nextShowing(showing.current, dialogFace(title, state.dialog), { acted: (k) => answeredHere.current.has(k) });
+
   const pick = (key: string): boolean => {
     const s = live.current;
     const d = s.dialog;
     const opt = d?.parsed ? d.options.find((o) => o.key === key) : undefined;
     if (!d || !opt || s.phase !== "ready") return false;
+    if (pressVerdict(showing.current) !== "take") {
+      signChange(root.current, showing.current);
+      return false;
+    }
+    const face = dialogFace(title, d);
+    if (face) answeredHere.current.add(face.key);
     dispatch({ type: "sending", key });
     answerFresh(title, key, d, s.loadedAt).then((out) => {
       if (out.kind === "answered") {
@@ -670,7 +687,7 @@ export function useAnswerStrip(
       () => {}
     );
   };
-  return { state, pick, root, reload };
+  return { state, pick, root, reload, showing };
 }
 
 export function AnswerStrip({ title, activity, variant, question, onOpen, onReply, onRedirect, children, ref }: AnswerStripProps) {
@@ -683,18 +700,12 @@ export function AnswerStrip({ title, activity, variant, question, onOpen, onRepl
   const asksInWords = !retired && question !== undefined && activity !== "clarify";
   const waiting = !retired && activity === "clarify";
   const { state, pick, root } = useAnswerStrip(title, waiting, { activity, onRedirect });
-  // A KEY answers only past the guard (lib/askGuard): for ANSWER_GUARD_MS
-  // after a prompt appears or changes on the row, a digit does nothing — it
-  // was on its way to something else. A click is aimed, and goes through.
-  const shownAt = useRef({ id: "", at: 0 });
-  const shownId = state.dialog?.id ?? "";
-  if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
+  // A key or a click answers only past the guard (`pick`, lib/deckHold
+  // `pressVerdict`): for half a second after the prompt appears or becomes
+  // another one, nothing is taken — the press was on its way to something
+  // else.
   const keyPick = (key: string) => {
     if (retired) return false;
-    if (guarded(shownAt.current.at)) {
-      notYet(root.current, shownAt.current.at);
-      return false;
-    }
     return pick(key);
   };
   useImperativeHandle(ref, () => ({ answerKey: keyPick }));

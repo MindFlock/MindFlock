@@ -452,6 +452,12 @@ async def _run(
         if status >= 400:
             out = dict(answer) if isinstance(answer, dict) else {}
             out.setdefault("error", "refused")
+            if out.get("dialog_changed"):
+                # The prompt moved on between the card and the press (the
+                # row a poll behind the screen): the card's answer went
+                # nowhere. The CLI and the phone read `code`, the person
+                # reads `error` (core.agent_io PROMPT_CHANGED_TEXT).
+                out.setdefault("code", "changed")
             out.update(ok=False, id=card_id, op=op, step=path, steps=steps)
             return status, out
         if isinstance(answer, dict) and isinstance(answer.get("detail"), str):

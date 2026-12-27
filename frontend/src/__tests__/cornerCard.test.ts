@@ -154,7 +154,8 @@ describe("the card", () => {
   it("answers through the server's card op, never with a key before you went to it", () => {
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toContain('"/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op)');
-    expect(src).toContain("if (busy || guarded(shownAt.current.at)) return;");
+    expect(src).toContain("if (busy) return;");
+    expect(src).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
     expect(src).toContain("const a = cornerKey(e, card, armed);");
     // Its keys live on the card itself: only a focused (armed) card hears them.
     expect(src).toContain("onKeyDown={onKeyDown}");

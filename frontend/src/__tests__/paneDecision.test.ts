@@ -206,7 +206,8 @@ describe("answering on the tile", () => {
 
   it("a press right after the card changed is ignored (it was aimed at the one before)", () => {
     const card = permission();
-    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), Date.now());
+    const face = { key: card.key, title: card.title || "", kind: card.kind };
+    pressOnTile(card, cardFace(card).yes!, undefined, ctx(), { face, at: Date.now(), changed: true });
     expect(run).not.toHaveBeenCalled();
   });
 });

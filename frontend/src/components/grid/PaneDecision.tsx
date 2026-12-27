@@ -36,7 +36,7 @@ import { openScheduledRun } from "../work/ScheduledTab";
 import { cardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib/cardFace";
 import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
-import { tooSoon } from "../../lib/deckHold";
+import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../../lib/deckHold";
 import { NOT_SENT, notSentToast, UNDO_MS } from "../../lib/deckSend";
 import { actionOf, cardSubject, decisionCards, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
@@ -202,13 +202,16 @@ export function runOnTile(card: Card, r: FaceRun, text: string, word: string, x:
   }
 }
 
-/** A press from the card: `words` are what its own note form collected. */
-export function pressOnTile(card: Card, b: FaceButton | FaceRow, words: string | undefined, x: TileCtx, shownAt = 0): void {
+/** A press from the card: `words` are what its own note form collected.
+ * `shown`: what the tile showed and since when (lib/deckHold `nextShowing`;
+ * null: no guard, a test's press); `el`: the card, for the guard's sign. */
+export function pressOnTile(card: Card, b: FaceButton | FaceRow, words: string | undefined, x: TileCtx, shown: Showing | null = null, el?: Element | null): void {
   const btn = b as FaceButton;
   if (btn.off) return void toast(btn.off);
   const opens = b.run.do === "open" || b.run.do === "diff" || b.run.do === "popup" || b.run.do === "verify_open" || b.run.do === "canvas" || b.run.do === "scheduled";
-  // The card changed a moment ago: this press was aimed at the one before.
-  if (!opens && !words && tooSoon(shownAt)) return;
+  // The card appeared or became another question a moment ago: this press
+  // was aimed at what was there before. Nothing is taken; the card says so.
+  if (!opens && !words && shown && pressVerdict(shown) !== "take") return void signChange(el, shown);
   const word = b.label.replace(/…$/, "");
   if (btn.note) {
     // The card's own note form collected the words; without any, nothing
@@ -287,10 +290,13 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
     });
     return tileCard(cards, title, recentlyAnswered(log, Date.now()), sending);
   }, [on, instances, inst, title, outbox, flights, plans, dialog.d, reviews, log, sending]);
-  // When the card on the tile last changed: a press right after is ignored.
-  const shown = useRef({ key: "", at: 0 });
-  const key = card?.key || "";
-  if (shown.current.key !== key) shown.current = { key, at: key && shown.current.key ? Date.now() : 0 };
+  // When the card on the tile appeared or became another question (a
+  // prompt that was only read is the same one): a press right after is
+  // not taken. One the person answered here is no change under the hand.
+  const shown = useRef<Showing>(NOTHING_SHOWN);
+  shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || "", kind: card.kind, want: card.want, loading: !!card.loading } : null, {
+    acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k),
+  });
   const x = useMemo<TileCtx>(
     () => ({
       dialog: dialog.d,
@@ -300,7 +306,7 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
     }),
     [dialog.d, dialog.at]
   );
-  const onPress = useCallback((c: Card, b: FaceButton | FaceRow, words?: string) => pressOnTile(c, b, words, x, shown.current.at), [x]);
+  const onPress = useCallback((c: Card, b: FaceButton | FaceRow, words?: string, el?: Element | null) => pressOnTile(c, b, words, x, shown.current, el), [x]);
   if (!card) return null;
   const why = returned.key === card.key ? returned.why : "";
   return ({ focused }) => (
@@ -323,7 +329,7 @@ export function PaneDecisionCard({
   focused: boolean;
   alone: boolean;
   returned: string;
-  onPress(c: Card, b: FaceButton | FaceRow, words?: string): void;
+  onPress(c: Card, b: FaceButton | FaceRow, words?: string, el?: Element | null): void;
   /** The other live sessions that changed a file this one changed. */
   overlap?: readonly string[];
 }) {
@@ -336,8 +342,9 @@ export function PaneDecisionCard({
     () => withOverlap(card, cardFace(card, set, serverKeysFor(card, served)), overlap || []),
     [card, set, served, overlap],
   );
+  const box = useRef<HTMLDivElement | null>(null);
   return (
-    <div className="pane-decision" data-size={alone ? "full" : "compact"} data-focused={focused ? "true" : "false"}>
+    <div ref={box} className="pane-decision" data-size={alone ? "full" : "compact"} data-focused={focused ? "true" : "false"}>
       <DecisionCard
         card={card}
         face={face}
@@ -345,7 +352,7 @@ export function PaneDecisionCard({
         instances={instances}
         primary={focused}
         returned={returned}
-        onPress={(b, words) => onPress(card, b, words)}
+        onPress={(b, words) => onPress(card, b, words, box.current)}
         onOpen={() => openCard(card)}
       />
     </div>

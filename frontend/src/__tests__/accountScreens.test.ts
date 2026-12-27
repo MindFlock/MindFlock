@@ -153,10 +153,11 @@ describe("the tile's account chip", () => {
 describe("an answer the server could not record", () => {
   it("the corner card says the server's busy sentence on the card and keeps it answerable", () => {
     const cc = src("components/decisions/CornerCard.tsx");
-    expect(cc).toContain('body?.code === "busy"');
-    expect(cc).toContain("setLine(body.error)");
+    // `cornerSays`: busy (and an answer that went nowhere: gone, changed).
+    expect(cc).toContain('return body.code === "busy" || body.code === "gone" || body.code === "changed" || body.dialog_changed === true;');
+    expect(cc).toContain("if (cornerSays(body)) setLine(String(body?.error));");
     // The card is un-answered first, so its buttons work again.
-    expect(cc.indexOf("unnoteAnswered(refs)")).toBeLessThan(cc.indexOf("setLine(body.error)"));
+    expect(cc.indexOf("unnoteAnswered(refs)")).toBeLessThan(cc.indexOf("setLine(String(body?.error))"));
   });
 });
 

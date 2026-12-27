@@ -715,6 +715,29 @@ def test_a_refused_step_passes_its_status_through(client, seven, calls):
     )
 
 
+def test_a_prompt_that_moved_on_is_refused_with_a_plain_sentence(
+    client, seven, monkeypatch
+):
+    """The row a poll behind the screen: the card's press reaches /answer,
+    which refuses it (the prompt on screen is another one). The person reads
+    the server's sentence, and `code` says what happened to the CLI and the
+    phone: nothing was typed into the new prompt."""
+    from backend.web.core import agent_io
+    from backend.web.routes import decisions as R
+
+    async def moved_on(request, method, path, body):
+        return 409, {"error": agent_io.PROMPT_CHANGED_TEXT, "dialog_changed": True}
+
+    monkeypatch.setattr(R, "_call", moved_on)
+    card = next(c for c in seven if c["kind"] == "failed_stop")
+    r = client.post("/api/decisions/%s/yes" % card["id"], json={})
+    assert r.status_code == 409
+    body = r.json()
+    assert body["code"] == "changed" and body["ok"] is False
+    assert body["error"].startswith("The prompt changed before this answer arrived")
+    assert "nothing was typed" in body["error"]
+
+
 def test_open_does_nothing_on_the_server(client, seven, calls):
     seen, _ = calls
     card = next(c for c in seven if c["kind"] == "permission")
