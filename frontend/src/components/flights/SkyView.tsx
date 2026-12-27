@@ -1258,7 +1258,7 @@ export function SkyView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shelfAsk, plansLoaded]);
   /** New, from the Canvas: the one New dialog; the session lands at `at`
-   * (else the middle of the view, the landing host's `here`). */
+   * (no `at`: the next automatic place — dialogs/newSession/landing). */
   const openNew = (at?: LandingSpot) => {
     if (at) armLanding(at);
     useUi.getState().openDialogFor("new-session");
@@ -1915,8 +1915,8 @@ export function SkyView() {
   // session is pinned there — its guessed row at once, its real title once
   // the create answers. A session started with the button, its key or the
   // palette takes the next automatic place like any other (judge 2 D11:
-  // pinned in the middle of the view, it lay over the boxes there), so the
-  // Canvas offers no spot of its own (`here`: null).
+  // pinned in the middle of the view, it lay over the boxes there): landing
+  // gives the Canvas nothing to pin for it.
   // Where a clicked one lands is the free spot nearest the one asked for
   // (lib/skyLayout `spotNear`), inside the view, else the nearest free one
   // anywhere — never over another box. Read when the row appears, once per
@@ -1971,7 +1971,6 @@ export function SkyView() {
       return p;
     };
     return registerLandingHost({
-      here: () => null,
       pending: (at, guess) => {
         const p = spot(at);
         setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));

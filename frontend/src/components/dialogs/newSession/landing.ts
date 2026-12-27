@@ -2,14 +2,17 @@
  *
  * The Canvas (Routes › Canvas, SkyView) has no form of its own: + New, its
  * key, a double-click on empty space and the Session chip all open the one
- * New dialog (SPEC §7.8 retires the old card's "Then run"). The session still
- * lands where the person was looking: the Canvas registers a host while it is
- * on screen, and New's create path asks it at the press.
+ * New dialog (SPEC §7.8 retires the old card's "Then run"). Only a spot the
+ * person clicked is kept: the Canvas registers a host while it is on screen,
+ * and New's create path asks it at the press. A session started with the
+ * button, its key or the palette has no spot: it takes the next automatic
+ * place on the Canvas, like any other (judge 2 D11: pinned in the middle of
+ * the view, it lay over the boxes there).
  *
  *  - `armLanding` — the Canvas, opening New from a point (a double-click, a
  *    drop): the spot under the pointer.
- *  - `takeLanding` — the create, at the press: the armed spot, else the
- *    middle of the Canvas's view; null when the Canvas is not showing.
+ *  - `takeLanding` — the create, at the press: the armed spot; null when
+ *    nothing was armed or the Canvas is not showing.
  *  - `landingPending` / `landingCreated` / `landingFailed` — the optimistic
  *    row, the answer, a refusal: the Canvas pins the line there (and tidies a
  *    guessed title away), exactly as the old card's callbacks did.
@@ -26,9 +29,6 @@ export interface LandingSpot {
 export type Landing = LandingSpot;
 
 export interface LandingHost {
-  /** Where to land when nothing was armed (the middle of the view), or null
-   * when the Canvas is not what the person is looking at. */
-  here(): LandingSpot | null;
   pending(l: Landing, guess: string): void;
   created(l: Landing, title: string, guess: string): void;
   failed(l: Landing, guess: string): void;
@@ -53,14 +53,12 @@ export function dropLanding(): void {
   armed = null;
 }
 
-/** At the press: this create's landing, or null (no Canvas on screen). */
+/** At the press: this create's landing — the spot the person clicked —
+ * or null (nothing armed: the next automatic place; no Canvas on screen). */
 export function takeLanding(): Landing | null {
   const l = armed;
   armed = null;
-  if (!host) return null;
-  if (l) return l;
-  const here = host.here();
-  return here ? { x: here.x, y: here.y } : null;
+  return host && l ? l : null;
 }
 
 export function landingPending(l: Landing | null, guess: string): void {
