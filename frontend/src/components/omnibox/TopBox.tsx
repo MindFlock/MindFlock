@@ -925,7 +925,7 @@ function ChangePlace({ piece, sessions, onPick }: { piece: Piece; sessions: read
   const m = useMenuTrigger<HTMLButtonElement>();
   return (
     <>
-      <button type="button" className="tbx-change" {...m.triggerProps} aria-label={"Change where “" + piece.quote + "” goes"}>
+      <button type="button" className="btn btn-ghost btn-sm tbx-change" {...m.triggerProps} aria-label={"Change where “" + piece.quote + "” goes"}>
         Change
       </button>
       {m.open && <Menu {...m.menuProps} label="Where it goes" align="end" width={260} entries={changeEntries(sessions, piece.to, (p) => onPick(piece.quote, p))} />}
