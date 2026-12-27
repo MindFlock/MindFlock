@@ -149,8 +149,14 @@
 .wb-date {
   width: 150px;
 }
+/* Schedule: at the end of the How often and At line. */
+.wb-sched-go {
+  order: 1;
+  margin-left: auto;
+}
 /* Where the schedule runs: its own line under How often and At. */
 .wb-sched-in {
+  order: 2;
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;

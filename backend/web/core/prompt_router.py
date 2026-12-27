@@ -49,6 +49,7 @@ docs/web-api.md "Dispatch".
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import os
@@ -1366,6 +1367,30 @@ def _by_name(text: str, rows: List[dict]) -> Optional[dict]:
     return None
 
 
+def _unknown_name(text: str, rows: List[dict], guess) -> Optional[dict]:
+    """An "@name" that is no session ("@zebra fix the header"), after
+    :func:`_by_name` found none: held, never sent and never a new session
+    on its own. Its two places are the session whose name is closest, then a
+    new session (newcomer judge 4, finding 4). A near miss ("@dark-mood")
+    is a name :func:`addressed` already matched, so it never comes here."""
+    m = _AT_RE.match(str(text or "").strip())
+    if not m:
+        return None
+    name, body = m.group("name"), _body(m.group("body"))
+    titles = [_name(r) for r in _recent_first(rows)]
+    close = difflib.get_close_matches(
+        name.lower(), [t.lower() for t in titles], n=1, cutoff=0
+    )
+    first = [t for t in titles if close and t.lower() == close[0]][:1] or titles[:1]
+    choices = [place_session(t) for t in first] + [place_new(body, guess(body))]
+    return _held(body, unknown_name_words(name), "name", choices, quote=text)
+
+
+def unknown_name_words(name: str) -> str:
+    """What a held "@name" that is no session says."""
+    return "No session called %s." % name
+
+
 def _by_cue(text: str) -> Optional[dict]:
     """The cues, before any word overlap: a schedule, then an idea."""
     sched = schedule_cue(text)
@@ -1663,14 +1688,19 @@ def split(
     if items is not None:
         rest = _over_cap([it["text"] for it in items])
         for it in items[: PIECES_MAX - 1] if rest is not None else items:
-            p = _by_name(it["text"], rows) or _from_model(it, rows, guess)
+            p = (
+                _by_name(it["text"], rows)
+                or _unknown_name(it["text"], rows, guess)
+                or _from_model(it, rows, guess)
+            )
             p = p or _by_cue(it["text"]) or _piece_by_words(it["text"], rows, guess)
             pieces.append(p)
     else:
         thoughts = sentences(text)
         rest = _over_cap(thoughts)
         for t in thoughts[: PIECES_MAX - 1] if rest is not None else thoughts:
-            p = _by_name(t, rows) or _by_cue(t) or _piece_by_words(t, rows, guess)
+            p = _by_name(t, rows) or _unknown_name(t, rows, guess)
+            p = p or _by_cue(t) or _piece_by_words(t, rows, guess)
             pieces.append(p)
     out = []
     for p in pieces:
@@ -1700,7 +1730,8 @@ def split_as_given(
     rest = _over_cap(lines)
     out = []
     for t in lines[: PIECES_MAX - 1] if rest is not None else lines:
-        p = _by_name(t, rows) or _by_cue(t) or _piece_by_words(t, rows, guess)
+        p = _by_name(t, rows) or _unknown_name(t, rows, guess)
+        p = p or _by_cue(t) or _piece_by_words(t, rows, guess)
         p["quote"] = t
         p = _finish(p, rows, guess)
         out.append(_apply_settings(p, rows, settings, guess))

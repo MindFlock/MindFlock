@@ -8,7 +8,10 @@
  *   chips    Just the agent (0), then your starred routes in their order
  *            (1, 2, 3…; a plan's `starred` + `order`, set on the Routes
  *            page), then More ▾: every other saved route, with search, and
- *            "New route…"
+ *            "New route…". With no starred route, Just the agent carries
+ *            no digit (a lone "0" read as stray). More lists Your routes
+ *            first, then Built-in routes, under those headings (newcomer judge
+ *            4, finding 10)
  *   digits   while the chips have focus or More is open, a digit picks
  *            (ui/ChipPicker; no Alt keys, C22)
  *   preview  one line under the chips: the route's stop glyphs and ONE
@@ -37,6 +40,9 @@ import "./routePicker.css";
 /** The first chip: the agent works and nothing runs after it. */
 export const JUST_THE_AGENT = "none";
 export const JUST_THE_AGENT_LABEL = "Just the agent";
+/** More's two headings, the Routes page's own words. */
+export const YOUR_ROUTES = "Your routes";
+export const OTHER_ROUTES = "Built-in routes";
 /** What Just the agent does, said like a route's "What it does". */
 export const JUST_THE_AGENT_DOES = "The agent works; nothing runs after it.";
 /** At most this many starred routes are chips: they take the digits 1–9
@@ -79,14 +85,28 @@ export function routePickerItems(
   // digits everywhere), greyed, saying why.
   const off = (id: string) => (why ? why(id) || undefined : undefined);
   const chips: PickerItem[] = [
-    { id: JUST_THE_AGENT, label: JUST_THE_AGENT_LABEL, digit: 0, detail: "Nothing runs after the agent", disabled: off(JUST_THE_AGENT) },
+    { id: JUST_THE_AGENT, label: JUST_THE_AGENT_LABEL, ...(starred.length ? { digit: 0 } : {}), detail: "Nothing runs after the agent", disabled: off(JUST_THE_AGENT) },
     ...starred.map((p, i) => ({ id: p.id, label: p.name, digit: i + 1, detail: stops(p), sub: routeDoes(p), keywords: [p.id], disabled: off(p.id) })),
   ];
-  const more: PickerItem[] = (plans ?? [])
-    .filter((p) => !inChips.has(p.id))
+  const rest = (plans ?? []).filter((p) => !inChips.has(p.id));
+  // Your own routes first, then the built-in ones; headed only when both
+  // are there.
+  const mine = rest.filter((p) => !p.builtin);
+  const theirs = rest.filter((p) => p.builtin);
+  const headed = mine.length > 0 && theirs.length > 0;
+  const more: PickerItem[] = [...mine, ...theirs]
     // Under each name, what the route does ("Pull request", "Bot PR" and
     // "Open a PR" read the same as names: first-time judge, finding 8).
-    .map((p) => ({ id: p.id, label: p.name, icon: "route" as IconName, detail: stops(p), sub: routeDoes(p), keywords: [p.id], disabled: off(p.id) }));
+    .map((p) => ({
+      id: p.id,
+      label: p.name,
+      icon: "route" as IconName,
+      detail: stops(p),
+      sub: routeDoes(p),
+      keywords: [p.id],
+      disabled: off(p.id),
+      ...(headed ? { group: p.builtin ? OTHER_ROUTES : YOUR_ROUTES } : {}),
+    }));
   return { chips, more };
 }
 
@@ -139,6 +159,7 @@ export function RoutePickerView(props: RoutePickerViewProps) {
       label={props.label ?? "Route"}
       className={"rpick" + (props.className ? " " + props.className : "")}
       chips={items.chips}
+      numbered={items.chips.length > 1}
       more={items.more}
       footer={onNewRoute ? { label: "New route…", icon: "plus", onSelect: onNewRoute } : undefined}
       value={value}

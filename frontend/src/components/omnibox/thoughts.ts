@@ -101,6 +101,44 @@ export function leadingNames(thought: string, names: readonly string[]): { title
   return { titles, text: tidyThought(rest) };
 }
 
+/** A thought that starts by naming a session with "@": "@zebra fix the
+ * header" → zebra and "Fix the header" (the server's `_AT_RE`). */
+export function atName(thought: string): { name: string; body: string } | null {
+  const m = /^@([^\s:,]+)[\s:,]+(\S[\s\S]*)$/.exec(String(thought || "").trim());
+  return m ? { name: m[1], body: tidyThought(m[2]) } : null;
+}
+
+/** The "@name" a thought starts with when no session has that name: not a
+ * name of `names` (case ignored, nor a name the thought holds) and not one
+ * the server matched as a near miss (`matchedBy` "name", "@dark-mood" for
+ * dark-mode). null: no "@name", or it is a session (newcomer judge 4,
+ * finding 4). */
+export function unknownAtName(thought: string, names: readonly string[], matchedBy: string | null | undefined): { name: string; body: string } | null {
+  const at = atName(thought);
+  if (!at) return null;
+  if (matchedBy === "name") return null;
+  const lower = at.name.toLowerCase();
+  if (names.some((n) => n.toLowerCase() === lower)) return null;
+  if (leadingNames(thought, names) || namedSession(thought, names)) return null;
+  return at;
+}
+
+/** A thought whose "@name" is no session, held as the server holds it:
+ * "No session called zebra", a session (the router's first choice) and a
+ * new session as its two places. */
+export function heldForName(thought: string, at: { name: string; body: string }, session?: string | null): Piece {
+  const choices: Place[] = [
+    ...(session ? [{ kind: "session", title: session, how: "picked", why: "You picked it", confidence: "" } as Place] : []),
+    { kind: "new", why: "You picked it" },
+  ];
+  return { quote: tidyThought(thought), text: at.body, to: null, why: noSessionCalled(at.name), choices };
+}
+
+/** What the top box says over the sessions to pick from. */
+export function noSessionCalled(name: string): string {
+  return "No session called " + name;
+}
+
 /** "eventually", "someday", "one day", "maybe": an idea for later. */
 export function isIdeaCue(thought: string): boolean {
   return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);

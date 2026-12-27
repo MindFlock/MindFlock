@@ -231,9 +231,18 @@ describe("the keys", () => {
 });
 
 describe("nothing waits", () => {
-  it("says so with the resting flock and the way to Your list", () => {
-    const html = render([]);
+  it("says the agents are working only while one is", () => {
+    expect(V.emptyWords(0)).toBe(V.EMPTY_IDLE_WORDS);
+    expect(V.emptyWords(2)).toBe(V.EMPTY_WORDS);
+    const html = render([{ title: "busy", activity: "working" } as unknown as Instance, { title: "idle", activity: "idle" } as unknown as Instance]);
     expect(html).toContain("<h2>" + V.EMPTY_WORDS + "</h2>");
+  });
+  it("says so with the resting flock and the way to Your list", () => {
+    // No agent is at work: never "Your agents are working" (newcomer judge 4).
+    const html = render([]);
+    expect(html).toContain("<h2>" + V.EMPTY_IDLE_WORDS + "</h2>");
+    expect(html).not.toContain("are working");
+    expect(V.EMPTY_IDLE_WORDS).toBe("Nothing needs you. No agent is working right now.");
     expect(V.EMPTY_WORDS).toBe("Nothing needs you. Your agents are working.");
     expect(html.match(/class="dc-bird"/g)).toHaveLength(3);
     expect(html).toContain('id="dc-empty-yourlist"');

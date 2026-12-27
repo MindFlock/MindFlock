@@ -500,3 +500,86 @@ describe("each thought's place, before Send", () => {
     expect(M.footerWords("many", false)).toContain("Enter sends each to the session it is about, or starts one");
   });
 });
+
+// --------------------------------------------------------------------------- //
+// An "@name" that is no session (newcomer judge 4, finding 4)
+// --------------------------------------------------------------------------- //
+describe("an @name that matches nothing", () => {
+  const NAMES = ["dark-mode", "api-auth", "flaky-ci"];
+
+  it("is told apart from a session's name and from the server's near miss", () => {
+    expect(T.unknownAtName("@zebra fix the header", NAMES, "")).toEqual({ name: "zebra", body: "Fix the header" });
+    // Before the server answers, the name alone decides.
+    expect(T.unknownAtName("@zebra fix the header", NAMES, undefined)?.name).toBe("zebra");
+    // A session's own name, in any case, and several names that all match.
+    expect(T.unknownAtName("@API-auth fix the header", NAMES, "")).toBeNull();
+    expect(T.unknownAtName("@api-auth @flaky-ci pull main", NAMES, "")).toBeNull();
+    // "@dark-mood": the server matched it to dark-mode by name; as today.
+    expect(T.unknownAtName("@dark-mood fix the header", NAMES, "name")).toBeNull();
+    // No "@" in front: not this.
+    expect(T.unknownAtName("fix the header", NAMES, "")).toBeNull();
+    expect(T.noSessionCalled("zebra")).toBe("No session called zebra");
+  });
+
+  it("leads with No session called zebra, the sessions to pick, then a new session, and Enter starts nothing", async () => {
+    const { unknownNameRows, pickOrder } = await import("../components/omnibox/TopBox");
+    const sessions = [
+      { title: "api-auth", name: "api-auth" },
+      { title: "zebra-stripes", name: "zebra-stripes" },
+      { title: "flaky-ci", name: "flaky-ci" },
+    ];
+    const did: string[] = [];
+    const rows = unknownNameRows({ name: "zebra", body: "Fix the header" }, sessions, {
+      send: (t) => did.push("send " + t),
+      startNew: () => did.push("new"),
+      down: () => did.push("down"),
+      newDetail: "Claude Code in acme-web · Just the agent · this computer",
+    });
+    expect(rows.map((r) => r.label)).toEqual([
+      "No session called zebra",
+      "Send to zebra-stripes",
+      "Send to api-auth",
+      "Send to flaky-ci",
+      "Start a new session instead",
+    ]);
+    expect(rows[0].sub).toBe("Pick the session it is for");
+    expect(rows[1].sub).toBe("“Fix the header”");
+    // Enter is on the first row: it goes down to the sessions, nothing else.
+    rows[0].run!();
+    expect(did).toEqual(["down"]);
+    expect(rows[0].moves).toBe(true);
+    rows[1].run!();
+    rows[4].run!();
+    expect(did).toEqual(["down", "send zebra-stripes", "new"]);
+    // Closest name first, then the finder's order, at most four.
+    const many = Array.from({ length: 6 }, (_, i) => ({ title: "s" + i, name: "s" + i }));
+    expect(pickOrder("zebra", many).map((s) => s.name)).toEqual(["s0", "s1", "s2", "s3"]);
+    // No session at all: it says so, and a new session is the one way on.
+    const none = unknownNameRows({ name: "zebra", body: "Fix it" }, [], { send: () => {}, startNew: () => {}, down: () => {} });
+    expect(none.map((r) => r.label)).toEqual(["No session called zebra", "Start a new session instead"]);
+    expect(none[0].sub).toBe("No session is running");
+  });
+
+  it("among several thoughts, its line is held as Dispatch holds it; a near miss is placed as before", () => {
+    const thoughts = ["@zebra fix the header.", "@dark-mood make the toggle bigger."];
+    const picks = new Map<string, RoutePick>([
+      [thoughts[0], pick({ new: true, how: "words", choices: ["flaky-ci"] })],
+      [thoughts[1], pick({ target: "dark-mode", confidence: "high", how: "name" })],
+    ]);
+    const [zebra, near] = piecesNow(thoughts, NAMES, picks);
+    expect(zebra.to).toBeNull();
+    expect(zebra.why).toBe("No session called zebra");
+    expect(zebra.text).toBe("Fix the header.");
+    expect(zebra.choices.map(T.choiceWords)).toEqual(["Send to flaky-ci", "New session"]);
+    expect(near.to).toMatchObject({ kind: "session", title: "dark-mode" });
+  });
+
+  it("the box draws those rows in place of Send it, and Enter waits for the server's answer", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain("if (unknownAt && !atWaiting && !hit && !closedHit) {");
+    expect(box).toContain("} else if (!guest && !stopAsk && (mode === \"one\" || mode === \"many\")) {");
+    expect(box).toMatch(/if \(r\.kind === "dispatch"\) \{\s*(\/\/[^\n]*\s*)?if \(atWaiting\) return;/);
+    // The picked session gets the line as written, picked by hand.
+    expect(box).toContain('pieces: [{ quote: t, to: { kind: "session", title }, picked: true }]');
+  });
+});

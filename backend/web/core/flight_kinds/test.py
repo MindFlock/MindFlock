@@ -472,8 +472,15 @@ KIND = _kinds.register(
                     default="",
                     placeholder="uv run pytest -q",
                 ),
+                # "Expect: pass / fail" read twice (newcomer judge 4): say
+                # when the stop is done.
                 _flights._f(
-                    "expect", "select", "Expect", default="pass", options=EXPECT
+                    "expect",
+                    "select",
+                    "Done when the tests",
+                    default="pass",
+                    options=EXPECT,
+                    option_labels={"pass": "pass", "fail": "fail (test written first)"},
                 ),
                 _flights._f(
                     "rerun_failures",

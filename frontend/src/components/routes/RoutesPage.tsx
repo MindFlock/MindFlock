@@ -34,12 +34,12 @@ import { create } from "zustand";
 import { useUi } from "../../state/store";
 import { queryClient, useFlightPlans } from "../../state/queries";
 import type { Instance } from "../../api/types";
-import { focusRunning, onARoute, setRoutesPicker } from "../../lib/routesPick";
+import { focusRunning, onARoute, setRoutesPicker, setRunOpener } from "../../lib/routesPick";
 import { BarButton } from "../bars/BarItem";
 import { FOLD, registerBarItem, type BarItemProps, type BarContext } from "../bars/registry";
 import type { MenuItem } from "../ui/Menu";
 import { SavedRoutes } from "./RouteEditor";
-import { RunningByItself, liveCount, useUnattended } from "./RunningByItself";
+import { RunningByItself, liveCount, pickedRow, useUnattended, type RunningAnswer } from "./RunningByItself";
 import "./routesPage.css";
 
 // ---- the address ------------------------------------------------------------
@@ -147,6 +147,38 @@ setRoutesPicker((title) => {
   useRoutesTab.setState({ tab: "running" });
   focusRunning(title);
   return true;
+});
+
+/** The list Running by itself reads (its `useUnattended`; the tab count
+ * reads it too, so it is live while Routes is open). */
+const RUNNING_KEY = ["unattended-running"] as const;
+/** How often, and how many times, the list is read for a new run's row. */
+export const RUN_ROW_EVERY_MS = 500;
+export const RUN_ROW_TRIES = 20;
+
+/** Read the list again until it has `title`'s row (true), or give up
+ * (false). Stops early once the page is no longer on Running by itself. */
+export async function waitForRunRow(title: string, every = RUN_ROW_EVERY_MS, tries = RUN_ROW_TRIES): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => setTimeout(r, every));
+    if (useUi.getState().view !== "routes" || useRoutesTab.getState().tab !== "running") return false;
+    await queryClient.refetchQueries({ queryKey: RUNNING_KEY });
+    const d = queryClient.getQueryData<RunningAnswer | null>(RUNNING_KEY);
+    if (d && pickedRow(d.rows || [], title)) return true;
+  }
+  return false;
+}
+
+/** A session New started on a route from this page: its run on Running by
+ * itself (lib/routesPick `showStartedRun`). The create answers before the
+ * session and its run are made, and the page goes to the terminal for a
+ * session it has no row for, so its row is opened once the list has it; till
+ * then the page shows the list, where the row comes in. */
+setRunOpener((title) => {
+  useRoutesTab.setState({ tab: "running" });
+  void waitForRunRow(title).then((has) => {
+    if (has) focusRunning(title);
+  });
 });
 
 // ---- the tabs in the lower bar ----------------------------------------------

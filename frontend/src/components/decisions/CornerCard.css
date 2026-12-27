@@ -23,9 +23,11 @@
   outline: none;
 }
 
+/* Under both top bars, so it never covers the lower bar's controls
+   (About this page). */
 .corner-card[data-place="top"] {
   bottom: auto;
-  top: calc(var(--upper-bar-h) + var(--s3));
+  top: calc(var(--upper-bar-h) + var(--lower-bar-h) + var(--s3));
 }
 
 /* Both corners over something being typed in or edited (a route's

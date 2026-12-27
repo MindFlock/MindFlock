@@ -277,6 +277,29 @@ def test_an_answer_through_the_card_route_is_written_down(client, monkeypatch, h
     )
 
 
+def test_the_answer_is_written_down_before_the_list_is_looked_at_again(
+    client, monkeypatch, home
+):
+    """Newcomer judge 4, finding 9: Your answers, open, refetches on
+    ``decisions.changed``; the route emitted it (``poke``) before it wrote
+    the answer down, so the open page missed the new row."""
+    from backend.web.routes import decisions as R
+
+    cards = _seven()
+    seen = []
+    monkeypatch.setattr(D, "decisions", lambda session="": cards)
+    monkeypatch.setattr(D, "poke", lambda: seen.append(len(N.answers())))
+
+    async def fake(request, method, path, body):
+        return 200, {"ok": True}
+
+    monkeypatch.setattr(R, "_call", fake)
+    card = next(c for c in cards if c["kind"] == "permission")
+    assert client.post("/api/decisions/%s/yes" % card["id"], json={}).status_code == 200
+    # When the list was looked at again, the answer was already kept.
+    assert seen and seen[-1] == 1
+
+
 # --------------------------------------------------------------------------- #
 # mindflock status
 # --------------------------------------------------------------------------- #

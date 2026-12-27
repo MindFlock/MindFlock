@@ -345,6 +345,21 @@ export function nextAfterAnswer<T extends { key: string; title?: string; kind?: 
 // --- The live list ------------------------------------------------------------------
 
 export const ONE_LIST_KEY = ["decisions", "one-list"] as const;
+/** Your answers' query key (components/decisions/History): under the one
+ * list's, so the same refetch that follows `decisions.changed` reads it. */
+export const ANSWERS_KEY = [...ONE_LIST_KEY, "answers"] as const;
+/** How long after an answer Your answers reads the server's record again,
+ * for a record written a moment after the answer's reply. */
+export const ANSWERS_AGAIN_MS = 1500;
+
+/** An answer was given (here, from a card, a tile or the corner): Your
+ * answers, open or not, reads the server's record now and once more a
+ * moment later, so the new row shows while the page is open (newcomer
+ * judge 4, finding 9). No list event comes when the card stays the same. */
+export function refreshAnswers(): void {
+  void queryClient.invalidateQueries({ queryKey: ANSWERS_KEY });
+  setTimeout(() => void queryClient.invalidateQueries({ queryKey: ANSWERS_KEY }), ANSWERS_AGAIN_MS);
+}
 /** How long an answer given here stays off the numbers if the server's list
  * never drops its card (it was refused, or it came back). */
 export const ANSWERED_HOLD_MS = 15_000;

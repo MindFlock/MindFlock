@@ -126,8 +126,14 @@ your list**. The lower bar's count is that list's count.
   keys as on the phone. Every card the count counts is a card you can answer
   here.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
-  keys answer.
-- **Your answers** lists what you answered.
+  keys answer. It never covers a button, link or field of the page: with one
+  under the bottom right it goes to the top right, under the two top bars,
+  and with both corners taken it waits until one is clear. It may sit over a
+  terminal, even one that fills the screen (only the pane you type in moves
+  it). It never repeats an ask the page shows itself, such as a Needs you
+  row on Routes › Running by itself.
+- **Your answers** lists what you answered. An answer you give while it is
+  open shows there at once.
 
 The words on the buttons have three sets: **Plain** (the 0.24 words),
 **Friendly** (the default) and **Casual**. Pick one in Settings › General ›
@@ -167,10 +173,17 @@ have sent.
   of the session you are on. A task that shares only one word with a running
   session's task is not sent there: it starts a new session, and that session
   is offered second.
+- **@name** at the front sends the text to that session; a near miss
+  ("@dark-mood" for dark-mode) still finds it. A name that is no session
+  says **No session called zebra** and lists the running sessions to send it
+  to, closest name first; Enter starts nothing then. **Start a new session
+  instead** is the last row. Dispatch holds such a line the same way.
 - **Schedule it…** runs in the same project. With none (or several equally
   likely) it asks "Which folder should it run in?" right there, with your
   projects and Other folder…. Clicking the highlighted row does what Enter
-  does.
+  does. A click on a row or on one of the schedule's buttons leaves the
+  keyboard in the box, so Enter still schedules; Enter in the time field does
+  too, and the fields end in a **Schedule** button.
 - "colours", "icons", "legend" or "what do the dots mean" finds **What the
   colours and icons mean**: Terminals' About this page, which holds the
   legend.
@@ -1767,7 +1780,7 @@ after the commands whose names contain the text),
 **Show the welcome again** (the one welcome card, [Tours](#tours) — found by
 *tour*, *help* or *how*), Toggle sidebar, Keyboard
 shortcuts — then the focused session's verbs (Commit / Push / **Open PR** /
-**Merge PR** once there is a PR / Open / focus IDE, Rename…, Queue prompt… *runs when idle*, Split…
+**Merge PR** once there is a PR / Open / focus IDE, Rename…, Queue prompt… *sent when the agent is free*, Split…
 only where a split can actually start, **Pause session** (*stops the agent;
 keeps it in the sidebar to resume* — the one place in the desktop UI that
 pauses; the menus and the pane header only resume) / **Resume session**
@@ -2861,7 +2874,7 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
 (ship or move it first). The General folder stays until disk cleanup's
 `auto` sweep.
 
-- **Work** — **Message…** (`Ctrl+K S`) · **Queue prompt…** *runs when idle*
+- **Work** — **Message…** (`Ctrl+K S`) · **Queue prompt…** *sent when the agent is free*
 - **Ship** — **Commit…** (only once there is something to commit) · **Push** ·
   **Open PR** · **Merge PR** once there is a PR · **View PR ↗** (while the
   session's diff-stat reads zero, **Push** and **Open PR** stay in place
@@ -2976,8 +2989,11 @@ the button has focus. (The toast helper takes an optional
 message that arrives meanwhile (*Copied*, *Renamed*) never takes the Undo
 away: the Undo steps up one slot and keeps its own timer — two toasts at most,
 and a newer Undo replaces an older one. A toast stays up as long as its text
-takes to read (at least 1.4 s, 2.5 s for a failure, 6 s with a button) and is a
-polite live region; a failure (*… failed*, *Couldn't …*) is an alert.
+takes to read (at least 1.4 s, 6 s with a button) and is a polite live
+region. A toast that says something failed or was not done (*… failed*,
+*Couldn't …*, *Not done: …*) is an alert: its words wrap over as many lines
+as they need and it stays until you dismiss it (its ×); a newer toast never
+pushes it off.
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),
@@ -5367,7 +5383,7 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   same form, so both ways in have it. With an API-key or
   OpenRouter account (picked, or the app default) the account names its own
   models: its own **Model** field replaces this one, never two side by side.
-- **Task** — what the agent starts on (blank starts it idle), always on the
+- **Task** — what the agent works on (leave it empty to start with no task), always on the
   form — two rows to start, growing with its text up to 220 px, then
   scrolling — with **Insert saved text…** (built-ins first, then yours; it
   goes in at the caret, or after what is there with a blank line between —
@@ -7796,7 +7812,9 @@ a pause says whose it is (*Paused by you*, or *Paused: stop removed*).
 
 **Building a route** (2026-11-20; round 5: a click adds to the route being
 built). The shelf says "Click to add · drag to place" beside its chips (it no longer says "Stops" three times). The
-catalog's compact cards (All stops…) show two lines of what each stop does.
+catalog's compact cards (All stops…) show two lines of what each stop does. A card is named the way the stop is called
+once added (its `default_title`: **Run the tests**, **Second opinion**,
+**Push**), not the kind's short label (newcomer judge 4, finding 10).
 Right-click on empty space opens **Add a stop…** wholly in view: low on the Overview
 it opens upward, above the shelf, and at the right edge leftward
 (lib/skyLayout `menuSpot`).
@@ -8253,8 +8271,10 @@ A remote card's actions go through the forwarding to that computer
 
 **Nothing needs you.** With an empty deck, the view shows a small flock (the
 site's bird, `static/bird.png`, gliding; still under reduced motion), says
-**Nothing needs you** and lists the sessions that are working, with what each
-is working on.
+**Nothing needs you. Your agents are working.** while some agent is working
+(the bottom bar's "working" count), and **Nothing needs you. No agent is
+working right now.** when none is (newcomer judge 4: it said "are working"
+over three idle sessions), then **Open Your list**.
 
 **Where the code is.** `lib/decisions.ts` (pure: cards, actions, order,
 keys, swipes), `lib/decisionsRun.ts` (runs an action),

@@ -27,6 +27,9 @@ import {
   limitQuestion,
   scheduleRefusal,
   preselectIndex,
+  keepTyping,
+  scheduleFieldKey,
+  SCHEDULE_BUTTON,
   scheduleName,
   scheduleWords,
   taskLines,
@@ -260,8 +263,10 @@ describe("Schedule it… runs in a folder", () => {
     const html = renderToStaticMarkup(h(WorkBoxView, props({ rows, scheduleFolder: FOLDERS[0], folders: FOLDERS })));
     expect(html).toContain("Runs in");
     expect(html).toContain('aria-pressed="true"');
-    // The picked folder is pressed, never a second primary button.
-    expect(html).not.toContain("btn-primary");
+    // The picked folder is pressed, never a second primary button: the
+    // one primary button is Schedule.
+    expect(html.match(/btn-primary/g)).toHaveLength(1);
+    expect(html).toMatch(/btn-primary[^>]*>[\s\S]*?Schedule<\/button>/);
     expect(html).toContain('title="/Users/me/acme-web"');
     expect(html).toContain("Other folder…");
   });
@@ -347,5 +352,77 @@ describe("two tasks stay two schedules", () => {
   it("an edit says so, so the server replaces that one", () => {
     const lib = code("lib/templates.ts");
     expect(lib).toContain('api<{ templates?: Template[] }>("/api/templates", { json: { ...t, replace: true } })');
+  });
+});
+
+// --------------------------------------------------------------------------- //
+// Schedule it… by mouse (newcomer judge 4, finding 3): the keyboard stays in
+// the box, Enter schedules, and the fields end in a Schedule button
+// --------------------------------------------------------------------------- //
+
+describe("Schedule it… by mouse", () => {
+  const props = (over: Partial<WorkBoxViewProps> = {}): WorkBoxViewProps => ({
+    rows: destRows(DATA),
+    selected: 3,
+    onSelect: () => {},
+    onDo: () => {},
+    others: DATA.others,
+    onPick: () => {},
+    route: "none",
+    onRoute: () => {},
+    schedule: WEEKDAYS_9,
+    onSchedule: () => {},
+    scheduleFolder: { path: "/Users/me/acme-web", name: "acme-web" },
+    ...over,
+  });
+  /** Did a press on an element with this tag keep the focus where it was? */
+  const press = (tag: string) => {
+    let stopped = false;
+    const target = { tagName: tag, closest: (sel: string) => (sel.split(",").some((s) => s.trim() === tag.toLowerCase()) ? {} : null) };
+    keepTyping({ target: target as unknown as EventTarget, preventDefault: () => (stopped = true) });
+    return stopped;
+  };
+
+  it("a click on a row or a button keeps the focus in the box; a field still takes it", () => {
+    // The rows' grid holds the press, so the box being typed in keeps focus.
+    const tree = WorkBoxView(props());
+    const grid = findAll(tree, (p) => p.className === "wb-grid")[0];
+    expect(grid.props.onMouseDown).toBe(keepTyping);
+    expect(press("DIV")).toBe(true);
+    expect(press("BUTTON")).toBe(true);
+    expect(press("SPAN")).toBe(true);
+    expect(press("INPUT")).toBe(false);
+  });
+
+  it("the fields end in a Schedule button that schedules", () => {
+    const done: number[] = [];
+    const tree = WorkBoxView(props({ onDo: (i) => done.push(i) }));
+    const btn = findAll(tree, (p) => p.children === SCHEDULE_BUTTON)[0];
+    expect(btn).toBeDefined();
+    expect(btn.props.variant).toBe("primary");
+    (btn.props.onClick as () => void)();
+    expect(done).toEqual([3]);
+    // Only under Schedule it…: Start's chips have no Schedule button.
+    expect(findAll(WorkBoxView(props({ selected: 1 })), (p) => p.children === SCHEDULE_BUTTON)).toHaveLength(0);
+  });
+
+  it("Enter in the time or date field schedules; Enter on a button is the button's own", () => {
+    const done: number[] = [];
+    const tree = WorkBoxView(props({ onDo: (i) => done.push(i) }));
+    const fields = findAll(tree, (p) => typeof p.className === "string" && p.className.includes("wb-sched") && typeof p.onKeyDown === "function")[0];
+    const key = (tagName: string, k = "Enter", shiftKey = false) => {
+      let stopped = false;
+      (fields.props.onKeyDown as (e: unknown) => void)({ key: k, shiftKey, target: { tagName }, preventDefault: () => (stopped = true) });
+      return stopped;
+    };
+    expect(key("INPUT")).toBe(true);
+    expect(done).toEqual([3]);
+    expect(key("BUTTON")).toBe(false);
+    expect(key("INPUT", "Enter", true)).toBe(false);
+    expect(key("INPUT", "a")).toBe(false);
+    expect(done).toEqual([3]);
+    let n = 0;
+    scheduleFieldKey({ key: "Enter", target: { tagName: "INPUT" } as unknown as EventTarget, preventDefault: () => {} }, () => n++);
+    expect(n).toBe(1);
   });
 });

@@ -33,8 +33,19 @@ asks you once, at green CI".
 The route starts at once, at its first stop. You have 10 seconds to undo.
 
 In the picker, a digit picks: **0** is Just the agent, **1** to **9** are your
-starred routes. To put a route in the picker, open it in **Routes › Saved**
-and switch on **Show in New**.
+starred routes. With no starred route there are no digits, so Just the agent
+shows no 0. To put a route in the picker, open it in **Routes › Saved**
+and switch on **Show in New**. Under **More ▾**, your own routes come first,
+under **Your routes**, then the built-in ones, under **Built-in routes**
+(Routes › Saved heads them the same way; it said "Other routes").
+
+When you start a session on a route from New while the Routes page is open,
+the page moves to **Running by itself**, with the new session's row open.
+
+In the route editor, the stop picker (**+ Add a stop**, or **+** between two
+stops) names each stop the way it is called once added: **Run the tests**,
+**Second opinion**, **Push**. The route's name has a pencil next to it. Click
+the name to rename the route.
 
 **To change the route** of a running session, click the route's name on the
 tile (for a route called "Docs review", that is **Docs review ▾**) and pick
@@ -5567,7 +5578,7 @@ Frontend part of this task is in `when-ui` below.
 
 | kind | family / risk / actor | config | done when | receipt | task |
 |---|---|---|---|---|---|
-| `test` | work · — · robot | `command` (empty = auto: pytest when pyproject/pytest.ini/setup.cfg, `npm test` when package.json has a test script, `go test ./...`, `cargo test`), `expect` pass\|fail (default pass), `rerun_failures` bool (default true: rerun once when ≤ 3 failures), `timeout_minutes` 30 | the run ends; `expect pass`: exit 0 and no failures; `expect fail`: ≥ 1 failure (a pass "passed unexpectedly" fails the stop). Parses pytest's summary, vitest/jest "Tests: N passed, M failed", go `ok`/`FAIL`, cargo "test result: ok. N passed; M failed". `detail` {passed, failed, failures (≤ 20 names), runs, output tail}; `on_fail: agent` hands the failing names + tail to the agent | "312 passed" / "2 failed" / "failed as expected" | `test` |
+| `test` | work · — · robot | `command` (empty = auto: pytest when pyproject/pytest.ini/setup.cfg, `npm test` when package.json has a test script, `go test ./...`, `cargo test`), `expect` pass\|fail (default pass; the editor's field reads **Done when the tests** pass / fail (test written first)), `rerun_failures` bool (default true: rerun once when ≤ 3 failures), `timeout_minutes` 30 | the run ends; `expect pass`: exit 0 and no failures; `expect fail`: ≥ 1 failure (a pass "passed unexpectedly" fails the stop). Parses pytest's summary, vitest/jest "Tests: N passed, M failed", go `ok`/`FAIL`, cargo "test result: ok. N passed; M failed". `detail` {passed, failed, failures (≤ 20 names), runs, output tail}; `on_fail: agent` hands the failing names + tail to the agent | "312 passed" / "2 failed" / "failed as expected" | `test` |
 | `sync` | ship · — · robot | `with` (branch; empty = the default branch), `how` rebase\|merge (default rebase), `fetch` bool (default true) | HEAD contains `with`'s tip and no rebase/merge is in progress. A conflict is NOT aborted: the stop fails with the conflicting files and the fix note tells the agent to resolve and `git rebase --continue` / commit the merge; the retry re-checks. Refuses (fails) with uncommitted changes in the worktree | "up to date with main" / "rebased 4 commits" / "merged main" | `sync-checkpoint` |
 | `checkpoint` | ship · — · robot | `note` (text) | HEAD's sha and, for uncommitted work, a `git stash create` object are recorded (`detail.sha`, `detail.stash`) and kept alive under `refs/mindflock/flights/<fid>/<sid>`; ops `rewind` (`POST …/op/rewind`): the session idle (409 `working` otherwise) → `git reset --hard <sha>`, re-apply the stash, then the flight jumps to the step after the checkpoint (`op_jump`); the ref is dropped when the flight is deleted (`remove`) | "at a1b2c3d" | `sync-checkpoint` |
 | `land` | ship · irreversible · robot | `delete_branch` bool (true), `remote_branch` bool (true: delete on origin too), `close` delete\|close (default delete: `kill_session(mode="delete")` removes the worktree) | the branch is merged into the default branch (else fail "not merged"); the flight is finished `done` FIRST, then the session is closed on a thread a second later (the flight must not lose its session mid-step). Must be the LAST step of a plan (strict `PlanError` otherwise). `needs_session` true | "landed" | `land-budget` |
