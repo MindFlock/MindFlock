@@ -5,8 +5,10 @@
  * pass in the name resolver (`displayName`, which honours the user's aliases).
  *
  * Three surfaces, deliberately different in volume:
- *  - the toast (EventToasts) shows a `session.message` as one line —
- *    "✉ orch → w1: …" — and the caller throttles it per sender;
+ *  - the toast (EventToasts) shows a `session.message` as one plain line —
+ *    "orch sent w1 a message: …" — and the caller throttles it per sender; a
+ *    message from outside the flock (the person's own note, the CLI) gets no
+ *    toast: whoever sent it already knows, and the app's own send says so;
  *  - the bell feed (NotificationsBell) lists only `kind=result` — a worker
  *    reporting done / blocked / failed is news you want in "what happened while
  *    you were away"; an orchestrator chatting with its workers is not, and
@@ -55,8 +57,10 @@ function resultStatus(d: MessageEventData): string {
 }
 
 /** The toast line for a `session.message` event (`recipient` is the event's
- * session), e.g. "✉ orch → w1: rebase onto main first" or
- * "Worker w1 reported: done — tests pass". */
+ * session), e.g. "orch sent w1 a message: rebase onto main first" or
+ * "Worker w1 reported: done — tests pass"; "" (no toast) for a plain message
+ * from outside the flock — a raw "✉ external → docs-refresh" came after the
+ * person's own Send back (judge 3), which already had its toast. */
 export function messageToastText(
   recipient: string,
   data: MessageEventData | null | undefined,
@@ -71,7 +75,8 @@ export function messageToastText(
     if (status) return head + ": " + status + (body ? " — " + body : "");
     return head + (body ? ": " + body : "");
   }
-  return "✉ " + from + " → " + nameOf(recipient) + (body ? ": " + body : "");
+  if (!d.from) return "";
+  return from + " sent " + nameOf(recipient) + " a message" + (body ? ": " + body : "");
 }
 
 /** The bell-feed row for a `session.message` event, or null to stay out of

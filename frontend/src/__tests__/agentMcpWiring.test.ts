@@ -65,11 +65,12 @@ describe("the rail row renders the lineage sub-line", () => {
 
 describe("session.message: toasts, and only results reach the bell", () => {
   it("toasts every message and phrases a worker's report", () => {
-    expect(messageToastText("w1", { from: "orch", text: "rebase first" }, id)).toMatch(/^✉ orch → w1/);
+    expect(messageToastText("w1", { from: "orch", text: "rebase first" }, id)).toBe("orch sent w1 a message: rebase first");
     expect(messageToastText("orch", { from: "w1", kind: "result", text: "done" }, id)).toContain(" reported");
     const toasts = normCode("components/EventToasts.tsx");
     expect(has(toasts, 'ev.subscribe("session.message", (env) => {')).toBe(true);
     expect(has(toasts, "messageToastText(env.session, d, displayName)")).toBe(true);
+    expect(has(toasts, "if (!line) return;")).toBe(true);
   });
 
   it("the bell routes through messageNotif, which drops plain messages", () => {

@@ -206,7 +206,8 @@ a missing `--mcp-config` file, so the file is emptied rather than deleted).
   a spawned session whose parent is gone (or that an external client spawned).
   The tooltip says which.
 - **Toasts.** Each `session.message` shows a one-line toast:
-  `✉ orch → api-billing: …` for a message, `✓ worker api-billing reported:
+  `orch sent api-billing a message: …` for a message (none for a message from
+  outside the flock, such as your own note or the CLI: you sent it), `✓ worker api-billing reported:
   done — …` for a report (`⚠` for `blocked` or `failed`). Clicking it selects
   the recipient. Messages are throttled to one toast per sender per 30 s, so
   an orchestrator messaging five workers is one toast; reports are throttled

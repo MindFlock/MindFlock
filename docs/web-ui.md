@@ -3157,8 +3157,8 @@ What it looks like in the app:
   prompt" is checked on the screen itself right before typing — a dialog on
   screen holds the message even when the session's status reads idle. A worker's
   report arrives as `[MindFlock result … (status: done) …]`.
-- **A toast** for each message (`✉ orch → api-billing: …`, one per sender per
-  30 s) and for each report (`✓ worker api-billing reported: done — …`, `⚠`
+- **A toast** for each message between sessions (`orch sent api-billing a
+  message: …`, one per sender per 30 s; none for one from outside the flock) and for each report (`✓ worker api-billing reported: done — …`, `⚠`
   for blocked or failed). Clicking one selects the recipient.
 - **The bell** keeps the reports (not the chatter between agents), filed
   under the orchestrator. A worker's **needs you · question** item adds
