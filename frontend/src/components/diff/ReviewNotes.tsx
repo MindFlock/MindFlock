@@ -162,7 +162,7 @@ export function ReviewNotesProvider(props: {
         }
         if (!el) {
           if (++tries < 20) requestAnimationFrame(look);
-          else toast("That line isn't in the diff on screen");
+          else toast("That line isn't in the diff on screen", { error: true });
           return;
         }
         el.scrollIntoView({ block: "center" });

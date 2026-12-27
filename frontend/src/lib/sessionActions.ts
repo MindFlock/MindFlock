@@ -1027,7 +1027,7 @@ export async function undoLastClose() {
       return;
     }
     if (!list.length) {
-      toast("Nothing to reopen");
+      toast("Nothing to reopen", { icon: "st-idle" });
       return;
     }
     let ent: ClosedEntry | null = null;
@@ -1040,7 +1040,7 @@ export async function undoLastClose() {
     }
     if (!ent) ent = [...list].sort((a, b) => closedWhen(b) - closedWhen(a))[0];
     if (!ent) {
-      toast("Nothing to reopen");
+      toast("Nothing to reopen", { icon: "st-idle" });
       return;
     }
     if (!ent.exists) {

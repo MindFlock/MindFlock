@@ -824,7 +824,7 @@ export function useSessionLine(title: string, src: LineSource, opts: SessionLine
       if ("planId" in drop) {
         const plan = plans.find((p) => p.id === drop.planId);
         if (plan || flight) void tackPlan(plan || { id: drop.planId, name: "the saved route" }, at);
-        else toast("That saved route isn't on this server any more");
+        else toast("That saved route isn't on this server any more", { error: true });
         return;
       }
       const def = kindOf.get(drop.kind);

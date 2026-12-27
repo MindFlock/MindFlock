@@ -707,7 +707,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
     if (res.plan) {
       onPick(res.plan.id);
       toast(what + " “" + res.plan.name + "”");
-    } else toast(res.detail || "The route could not be saved.");
+    } else toast(res.detail || "The route could not be saved.", { error: true });
   };
   const blank = () => {
     const def = kinds?.find((k) => k.kind === "agent");
