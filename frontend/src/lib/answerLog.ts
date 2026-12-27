@@ -15,7 +15,7 @@
  * `noteAnswered`). */
 
 import { api } from "../api/client";
-import { noteAnswered, unnoteAnswered } from "./oneList";
+import { noteAnswered, refreshAnswers, unnoteAnswered } from "./oneList";
 
 export interface Answered {
   /** When, ms. */
@@ -131,7 +131,7 @@ export function answerRefs(a: Pick<Answered, "title" | "key">): string[] {
 function tellServer(body: Record<string, unknown>): void {
   if (typeof window === "undefined") return;
   try {
-    void api("/api/decisions/answers", { method: "POST", json: body }).catch(() => {});
+    void api("/api/decisions/answers", { method: "POST", json: body }).then(refreshAnswers, () => {});
   } catch {
     // The browser record still has it.
   }
@@ -149,6 +149,7 @@ export function logAnswer(a: Omit<Answered, "at"> & { at?: number }): void {
   const at = a.at ?? Date.now();
   save(withAnswer(load(), { ...a, at }, at));
   noteAnswered(answerRefs(a), a.key, at);
+  refreshAnswers();
   if (serverKept(a.key)) return;
   tellServer({ said: a.answer, card: a.key, session: a.title, subject: a.subject || "", note: a.note || "", asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });
 }

@@ -10,7 +10,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import { ONE_LIST_KEY, type ServerAnswer } from "../../lib/oneList";
+import { ANSWERS_KEY, type ServerAnswer } from "../../lib/oneList";
 import { answeredWhen } from "../../lib/answerLog";
 import { btnClass } from "../ui/Button";
 import { Icon } from "../../icons";
@@ -21,9 +21,10 @@ export const ANSWERS_PAGE_HEAD = "Your answers";
 export const ANSWERS_PAGE_LINE = "Every answer you gave: what you said, to which session, and what came of it. The same list on your phone.";
 export const ANSWERS_PAGE_EMPTY = "Nothing answered yet. Each answer you give, here, on a tile, on your phone or in the CLI, is listed here.";
 
-/** The record's query key: under the one list's, so the same refetch that
- * follows `decisions.changed` reads it again. */
-export const ANSWERS_KEY = [...ONE_LIST_KEY, "answers"] as const;
+/** The record's query key (lib/oneList): under the one list's, so the same
+ * refetch that follows `decisions.changed` reads it again, and every answer
+ * given here reads it again too (`refreshAnswers`). */
+export { ANSWERS_KEY };
 
 /** What came of an answer, in one line: the server's outcome, else the note
  * you sent in quotes, else nothing. Pure. */

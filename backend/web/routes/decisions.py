@@ -462,13 +462,16 @@ async def _run(
             return status, out
         if isinstance(answer, dict) and isinstance(answer.get("detail"), str):
             outcome = answer["detail"].strip()[:400] or outcome
-    _decisions.poke()
     # Your answers: what was said, to whom, what it does (core.needs_you).
+    # Written down before the list is looked at again, so a page that
+    # refetches on ``decisions.changed`` (Your answers, open) finds the new
+    # row (newcomer judge 4, finding 9).
     await asyncio.to_thread(
         lambda: _needs_you.record_card(
             card, op, note=note, outcome=effect, source=_source(request)
         )
     )
+    _decisions.poke()
     return 200, {
         "ok": True,
         "id": card_id,

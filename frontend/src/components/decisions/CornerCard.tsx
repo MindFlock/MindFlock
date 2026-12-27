@@ -47,7 +47,7 @@ import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
 import { notePrefWrite } from "../../lib/prefs";
 import { firstPrefsPull, prefsPulled } from "../../lib/prefsSync";
-import { noteAnswered, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
+import { noteAnswered, refreshAnswers, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { CAREFUL_LINE, keysOf, NO_KEY, OUTWARD_LINE, SHIFT_Y } from "../../lib/outwardKeys";
 import { toast } from "../../lib/toast";
 import { useUi } from "../../state/store";
@@ -534,6 +534,8 @@ export function CornerCard() {
     try {
       const out = await api<{ ok?: boolean; effect?: string; open?: string; view?: string }>("/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op), { json: {} });
       toast(btn.label.replace(/…$/, "") + " — " + title + (out?.effect ? ". " + out.effect : ""));
+      // Your answers takes the row the server just wrote down.
+      refreshAnswers();
     } catch (e) {
       unnoteAnswered(refs);
       setAnswered((s) => {

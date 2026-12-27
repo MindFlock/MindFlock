@@ -11,6 +11,7 @@ import { budgetSelf } from "../../../lib/selfMemory";
 import { postCheck } from "../../todo/review/data";
 import { raiseBudget, runAction, runPath } from "../../../lib/runsApi";
 import { allowanceMb, type ExtraOp } from "./extra";
+import { refreshAnswers } from "../../../lib/oneList";
 
 /** Carry one out (lib/decisionsRun `runDecision`). `text`: the note's words. */
 export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp, text: string): Promise<boolean> {
@@ -38,6 +39,8 @@ export async function runExtraOp(card: Pick<DecisionCard, "title">, op: ExtraOp,
     case "card": {
       // The server carries it out (and says no when the card is gone).
       await api("/api/decisions/" + encodeURIComponent(op.id) + "/" + encodeURIComponent(op.answer), { json: text ? { note: text } : {} });
+      // Your answers takes the row the server just wrote down.
+      refreshAnswers();
       return true;
     }
     case "raise_run":

@@ -90,7 +90,8 @@ your list**. The lower bar's count is that list's count.
   terminal, even one that fills the screen (only the pane you type in moves
   it). It never repeats an ask the page shows itself, such as a Needs you
   row on Routes › Running by itself.
-- **Your answers** lists what you answered.
+- **Your answers** lists what you answered. An answer you give while it is
+  open shows there at once.
 
 The words on the buttons have three sets: **Plain** (the 0.24 words),
 **Friendly** (the default) and **Casual**. Pick one in Settings › General ›
