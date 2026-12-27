@@ -114,7 +114,9 @@ def test_a_different_task_under_a_taken_name_is_a_second_schedule(store):
     b = _schedule("Clean out old", "Clean out old docker images")
     assert a.status_code == 200 and b.status_code == 200
     assert b.json()["template"]["name"] == "Clean out old 2"
-    by_name = {t["name"]: t["prompt"] for t in client.get("/api/templates").json()["templates"]}
+    by_name = {
+        t["name"]: t["prompt"] for t in client.get("/api/templates").json()["templates"]
+    }
     assert by_name == {
         "Clean out old": "Clean out old log files",
         "Clean out old 2": "Clean out old docker images",
@@ -125,7 +127,11 @@ def test_a_different_task_under_a_taken_name_is_a_second_schedule(store):
 
 def test_the_same_task_again_updates_its_schedule(store):
     _schedule("Clean out old", "Clean out old log files")
-    r = _schedule("Clean out old", "clean out  old log files", schedule={"at": "18:00", "days": "daily"})
+    r = _schedule(
+        "Clean out old",
+        "clean out  old log files",
+        schedule={"at": "18:00", "days": "daily"},
+    )
     listed = r.json()["templates"]
     assert len(listed) == 1 and listed[0]["schedule"]["at"] == "18:00"
 
