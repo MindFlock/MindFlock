@@ -47,6 +47,7 @@ export function checkSession(title: string): void {
 /** The toast after a send the server couldn't confirm. */
 export function toastUnconfirmed(title: string): void {
   toast("Sent to " + displayName(title) + " — but MindFlock couldn't confirm it arrived", {
+    icon: "st-waiting",
     action: { label: CHECK_SESSION_LABEL, onClick: () => checkSession(title) },
     duration: 10000,
   });

@@ -151,7 +151,7 @@ describe("redo (lib/skyUndo)", () => {
   it("the Canvas binds Ctrl+Shift+Z / ⌘⇧Z and says Redid: …; the grounded delete, the merge and the note delete carry redo()", () => {
     expect(v).toContain("if (redoKey(e)) return undoNow(e, true);");
     expect(v).toContain('const redoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && (e.key === "z" || e.key === "Z");');
-    expect(v).toMatch(/const again = popRedo\(\);\s*if \(!again\?\.redo\) \{\s*toast\("Nothing to redo"\);\s*return;\s*\}\s*toast\("Redid: " \+ again\.label\);\s*void again\.redo\(\);/);
+    expect(v).toMatch(/const again = popRedo\(\);\s*if \(!again\?\.redo\) \{\s*toast\("Nothing to redo", \{ icon: "st-idle" \}\);\s*return;\s*\}\s*toast\("Redid: " \+ again\.label\);\s*void again\.redo\(\);/);
     expect(v).toContain("redo: () => deleteFlight(cur),");
     expect(v).toContain("redo: async () => (cur ? deleteFlight(cur) : false),");
     expect(v).toContain("redo: async () => putNotes(notesRef.current.filter((x) => x.id !== id)),");

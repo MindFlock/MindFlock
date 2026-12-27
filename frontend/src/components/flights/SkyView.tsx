@@ -2648,7 +2648,7 @@ export function SkyView() {
     if (redo) {
       const again = popRedo();
       if (!again?.redo) {
-        toast("Nothing to redo");
+        toast("Nothing to redo", { icon: "st-idle" });
         return;
       }
       toast("Redid: " + again.label);
@@ -2659,7 +2659,7 @@ export function SkyView() {
     if (!entry) {
       // The sky takes Ctrl+Z from the app's keymap (where it reopens the last
       // closed session): say where that road went.
-      toast("Nothing to undo", { title: "Ctrl+Shift+T reopens the last closed session" });
+      toast("Nothing to undo", { title: "Ctrl+Shift+T reopens the last closed session", icon: "st-idle" });
       return;
     }
     toast("Undid: " + entry.label);

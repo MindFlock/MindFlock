@@ -194,6 +194,7 @@ export function popOutSession(title: string, at?: PopoutPlacement) {
   void openPopout(title, place).then((ok) => {
     if (ok || !popoutSupported()) return;
     toast("Your browser blocked the new window", {
+      error: true,
       duration: 8000,
       action: {
         label: "Open in new window",
@@ -231,6 +232,7 @@ export function popOutView(v: PopView, at?: PopoutPlacement) {
       return;
     }
     toast("Your browser blocked the new window", {
+      error: true,
       duration: 8000,
       action: {
         label: "Open in new window",

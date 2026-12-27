@@ -532,7 +532,7 @@ describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Overvi
     expect(v).toContain("if (redoKey(e)) return undoNow(e, true);");
     expect(v).toContain('const redoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && (e.key === "z" || e.key === "Z");');
     expect(v).toContain('toast("Redid: " + again.label);');
-    expect(v).toContain('toast("Nothing to redo");');
+    expect(v).toContain('toast("Nothing to redo", { icon: "st-idle" });');
     expect(v).toContain('const undoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "z" || e.key === "Z");');
     expect(v).toContain("if (typing(el) || overlayOpen()) return;");
     expect(v).toContain('el.closest(".pane, .skl-card, [role=menu], [role=dialog], [role=alertdialog]")');

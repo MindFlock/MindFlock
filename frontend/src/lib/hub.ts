@@ -289,7 +289,7 @@ export async function bringHere(items: HubItem[], opts: { secretOk?: boolean } =
   if (got.size === rem.length) hush();
   else if (!got.size)
     say("Couldn't fetch " + (rem.length === 1 ? rem[0].name : rem.length + " items") + " from " + from + " — why is in Shared files", { error: true });
-  else say("Fetched " + got.size + " of " + rem.length + " from " + from + " — why " + (rem.length - got.size) + " couldn't be is in Shared files");
+  else say("Fetched " + got.size + " of " + rem.length + " from " + from + " — why " + (rem.length - got.size) + " couldn't be is in Shared files", { error: true });
   const out: HubItem[] = [];
   for (const i of items) {
     if (!i.remote) out.push(i);
@@ -840,7 +840,8 @@ export async function copyInto(
   flashTarget(title);
   say(
     (r.replaced ? "Replaced " + r.path + " in " + name + "'s folder" : "Saved a copy at " + r.path + " in " + name + "'s folder") +
-      (tell ? (told ? " — and told " + name : " — couldn't tell " + name + " (it may be offline)") : "")
+      (tell ? (told ? " — and told " + name : " — couldn't tell " + name + " (it may be offline)") : ""),
+    { error: !!tell && !told }
   );
   return r;
 }

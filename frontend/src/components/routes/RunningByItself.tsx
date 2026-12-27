@@ -369,7 +369,7 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
     if (!stopAsked || data === undefined) return;
     useStopAllAsk.setState((s) => ({ done: s.asked }));
     if (n > 0 && parts) setAsking(true);
-    else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.");
+    else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.", { icon: "st-idle" });
   }, [stopAsked, data, n, parts]);
 
   return (
