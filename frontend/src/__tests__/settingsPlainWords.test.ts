@@ -99,7 +99,7 @@ describe("Appearance: what sets each theme apart", () => {
   it("names the ways that still switch it (the top bar's theme button is gone), not a moon", () => {
     const a = code("components/settings/screens/Appearance.tsx");
     // "Every bird has both" read twice (newcomer judge 3, line 14).
-    expect(a).toContain("Every theme below comes in light and dark. Ctrl+Shift+L or More in the top bar switches too");
+    expect(a).toContain("Every theme has light and dark. Ctrl+Shift+L or More in the top bar switches too");
     expect(a).not.toContain("Every bird has both");
     expect(a).not.toContain("The theme button");
     expect(a).not.toContain("The moon");
