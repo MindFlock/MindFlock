@@ -1,32 +1,22 @@
-/** The new-session block's pure half (lib/newBlock, docs/flights.md "As
- * built: round 12 new block"): More options' defaults and memory, the closed
- * fold's summary line, the base-branch chips, and From a session — which
- * sessions it offers, the filter, the worker title, the fork's options and
- * lineage keys. */
+/** A worker forked from a session (lib/newBlock: the tile menu's Start
+ * worker — what is left of the Canvas's retired new-session card): the
+ * defaults, the worker title, the fork's options and lineage keys, and the
+ * body — through the New dialog's own builder and the same POST
+ * /api/instances. */
 
-import { describe, expect, it } from "vitest";
-import {
-  MORE_KEY,
-  branchChoices,
-  defaultOptions,
-  filterParents,
-  forkFields,
-  forkOptions,
-  modelOf,
-  optionsSummary,
-  parentChoices,
-  readMoreOpen,
-  workerTitle,
-  workspaceWords,
-  writeMoreOpen,
-} from "../lib/newBlock";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const kv = (init: Record<string, string> = {}) => {
-  const m = new Map(Object.entries(init));
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
-};
+const api = vi.fn((..._args: unknown[]): Promise<unknown> => new Promise(() => {}));
+vi.mock("../api/client", () => ({ api: (...a: unknown[]) => api(...a), ApiError: class extends Error {} }));
+vi.mock("../lib/toast", () => ({ toast: vi.fn() }));
 
-describe("More options", () => {
+const { blockBody, defaultOptions, forkFields, forkOptions, postInstance, workerTitle } = await import("../lib/newBlock");
+
+beforeEach(() => {
+  api.mockClear();
+});
+
+describe("the create body", () => {
   it("starts as the New dialog's defaults: a worktree, the server's base, this device, no account or template", () => {
     expect(defaultOptions()).toEqual({
       profileId: "",
@@ -42,98 +32,69 @@ describe("More options", () => {
     });
   });
 
-  it("remembers open / folded in mf_sky_new_more, folded by default, and survives a storage that throws", () => {
-    expect(MORE_KEY).toBe("mf_sky_new_more");
-    const s = kv();
-    expect(readMoreOpen(s)).toBe(false);
-    writeMoreOpen(true, s);
-    expect(s.m.get("mf_sky_new_more")).toBe("1");
-    expect(readMoreOpen(s)).toBe(true);
-    writeMoreOpen(false, s);
-    expect(readMoreOpen(s)).toBe(false);
-    const broken = {
-      getItem: () => {
-        throw new Error("denied");
-      },
-      setItem: () => {
-        throw new Error("denied");
-      },
-    };
-    expect(readMoreOpen(broken)).toBe(false);
-    expect(() => writeMoreOpen(true, broken)).not.toThrow();
-    expect(readMoreOpen(null)).toBe(false);
-  });
-
-  it("the model: a key account's pick, else a --model in the launch flags", () => {
-    expect(modelOf("anthropic/claude-sonnet-4.5", "--model opus")).toBe("anthropic/claude-sonnet-4.5");
-    expect(modelOf("", "--verbose --model opus")).toBe("opus");
-    expect(modelOf("", "--model=sonnet")).toBe("sonnet");
-    expect(modelOf("", "-m o3")).toBe("o3");
-    expect(modelOf("", "--model --verbose")).toBe("");
-    expect(modelOf("", "")).toBe("");
-  });
-
-  it("the workspace in words", () => {
-    expect(workspaceWords({ inPlace: false, baseBranch: "", provision: false })).toBe("worktree");
-    expect(workspaceWords({ inPlace: false, baseBranch: "main", provision: false })).toBe("worktree from main");
-    expect(workspaceWords({ inPlace: true, baseBranch: "main", provision: false })).toBe("in place");
-    expect(workspaceWords({ inPlace: false, baseBranch: "", provision: true })).toBe("provisioned");
-  });
-
-  it("the closed fold's line: agent · model · workspace, then template and device", () => {
-    const o = defaultOptions();
-    expect(optionsSummary({ program: "claude", options: { ...o, baseBranch: "main" }, launchArgs: "--model opus" })).toBe("claude · opus · worktree from main");
-    expect(optionsSummary({ program: "codex", options: o, launchArgs: "" })).toBe("codex · worktree");
-    expect(
-      optionsSummary({ program: "claude", options: { ...o, inPlace: true, template: "Nightly", device: "mac-mini.ts.net" }, launchArgs: "", deviceName: "mac-mini" })
-    ).toBe("claude · in place · “Nightly” · on mac-mini");
-  });
-
-  it("base branch chips: the default, then the checked-out one, local before remote, one per name, at most six", () => {
-    expect(branchChoices(null)).toEqual([]);
-    const b = {
-      default: "main",
-      current: "feature",
-      branches: [
-        { name: "origin/x", remote: true },
-        { name: "zeta", remote: false },
-        { name: "feature", remote: false },
-        { name: "main", remote: false },
-        { name: "main", remote: false },
-      ],
-    };
-    expect(branchChoices(b).map((c) => c.value)).toEqual(["main", "feature", "zeta", "origin/x"]);
-    expect(branchChoices(b).at(-1)).toEqual({ value: "origin/x", label: "origin/x", remote: true });
-    expect(branchChoices(b, 2).map((c) => c.value)).toEqual(["main", "feature"]);
+  it("every option reaches the body through the New dialog's builder", () => {
+    const body = blockBody({
+      repo: "/code/app",
+      prompt: "fix it",
+      program: "claude",
+      launchArgs: "--model opus --verbose",
+      options: { ...defaultOptions(), profileId: "or", profileModel: "x/z", baseBranch: "origin/dev", baseRemote: true, template: "T" },
+    });
+    expect(body).toEqual({
+      title: "",
+      program: "claude",
+      repo_path: "/code/app",
+      prompt: "fix it",
+      launch_args: ["--model", "opus", "--verbose"],
+      profile_id: "or",
+      profile_model: "x/z",
+      init_repo: false,
+      in_place: false,
+      base_ref: "origin/dev",
+      base_branch: "dev",
+    });
+    const inPlace = blockBody({ repo: "/code/app", prompt: "", program: "codex", launchArgs: "", options: { ...defaultOptions(), inPlace: true, baseBranch: "main" } });
+    expect(inPlace).toMatchObject({ in_place: true, launch_args: [] });
+    expect(inPlace).not.toHaveProperty("base_ref");
+    // Another device signs in with its own accounts: none rides along.
+    const away = blockBody({ repo: "/code/app", prompt: "", program: "claude", launchArgs: "", options: { ...defaultOptions(), device: "mac", profileId: "or" } });
+    expect(away).not.toHaveProperty("profile_id");
   });
 });
 
-describe("From a session", () => {
-  const row = (title: string, extra: Record<string, unknown> = {}) => ({ title, path: "/code/app", branch: "mf/" + title, provider: "claude", ...extra });
-
-  it("offers this device's live sessions by name — not another device's, a pending one, a hidden one or a locked one", () => {
-    const rows = [
-      row("zed"),
-      row("alpha", { branch: "" }),
-      row("mac::far", { device: "mac" }),
-      row("making", { pending_create: true }),
-      row("verify-1", { hidden_by: "verify" }),
-      row("guest", { locked: true }),
-      row("nopath", { path: "" }),
-    ];
-    const names: Record<string, string> = { zed: "Zed work" };
-    const got = parentChoices(rows, (t) => names[t] || "");
-    expect(got.map((c) => c.title)).toEqual(["alpha", "zed"]);
-    expect(got[1]).toEqual({ title: "zed", name: "Zed work", repo: "/code/app", branch: "mf/zed", provider: "claude" });
-    expect(got[0].branch).toBe("");
-  });
-
-  it("filters on every word of the name, title or repository", () => {
-    const c = parentChoices([row("api-fix", { path: "/code/api" }), row("web-ui", { path: "/code/web" })]);
-    expect(filterParents(c, "").length).toBe(2);
-    expect(filterParents(c, "API").map((x) => x.title)).toEqual(["api-fix"]);
-    expect(filterParents(c, "code web").map((x) => x.title)).toEqual(["web-ui"]);
-    expect(filterParents(c, "nothing")).toEqual([]);
+describe("a worker forked from a session", () => {
+  it("a fork's body: the parent's repository, a worktree cut from its branch, parent + spawned, the worker title — POSTed like any other", async () => {
+    const body = blockBody({
+      repo: "/somewhere/else",
+      prompt: "help r12",
+      program: "claude",
+      launchArgs: "",
+      // In place and another device were picked before the fork: the fork wins.
+      options: { ...defaultOptions(), inPlace: true, device: "mac", baseBranch: "dev" },
+      title: "r12-w1",
+      parent: { title: "r12", repo: "/code/app", branch: "mf/r12" },
+    });
+    expect(body).toEqual({
+      title: "r12-w1",
+      program: "claude",
+      repo_path: "/code/app",
+      prompt: "help r12",
+      launch_args: [],
+      init_repo: false,
+      in_place: false,
+      base_ref: "mf/r12",
+      base_branch: "mf/r12",
+      parent: "r12",
+      spawned: true,
+    });
+    api.mockResolvedValueOnce({ title: "r12-w1" });
+    await expect(postInstance(body, "")).resolves.toBe("r12-w1");
+    expect(api).toHaveBeenCalledWith("/api/instances", { json: body });
+    // On another device the same body goes there, and comes back namespaced.
+    api.mockResolvedValueOnce({ title: "x" });
+    await expect(postInstance({ title: "x" }, "mac")).resolves.toBe("mac::x");
+    expect(String(api.mock.calls[1][0])).toContain("/api/instances");
+    expect(String(api.mock.calls[1][0])).toContain("mac");
   });
 
   it("names the worker as spawn_session does: the lowest free <parent>-wN, slugged, at most 40 characters", () => {

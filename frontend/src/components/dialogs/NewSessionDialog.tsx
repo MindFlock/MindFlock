@@ -31,6 +31,7 @@ import {
 } from "react";
 import type { Config, PlanAnswer, RepoBranches } from "../../api/types";
 import { routeForNew, useProjectRoute } from "../../lib/projectRoute";
+import { dropLanding } from "./newSession/landing";
 import {
   refreshConfig,
   queryClient,
@@ -1153,6 +1154,11 @@ export function NewSessionDialog() {
   const toggleSplit = (on: boolean) => setSplit(on);
   useEffect(() => {
     if (!open) setRunBrowse(false);
+  }, [open]);
+  // Closed without a start: the Canvas's spot is no one's any more (a start
+  // took it at the press — dialogs/newSession/landing).
+  useEffect(() => {
+    if (!open) dropLanding();
   }, [open]);
   /** Pick a route: the session's route, and the lane a run (a batch, a
    * split) carries out when it is one of the four lane routes. */

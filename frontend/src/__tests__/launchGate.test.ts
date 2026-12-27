@@ -178,7 +178,7 @@ describe("every person's start goes through the confirm", () => {
     ["lib/sessionActions.ts", '"/resume"'],
     ["components/sidebar/OfflineBar.tsx", '"/api/server/revive-all"'],
     ["lib/newSessionSubmit.ts", '"/api/instances"'],
-    ["components/flights/NewSessionBlock.tsx", '"/api/instances"'],
+    ["lib/newBlock.ts", '"/api/instances"'],
   ])("%s %s", (file, path) => {
     // Some withMemoryConfirm( call wraps this request, and its retry carries
     // start_anyway.

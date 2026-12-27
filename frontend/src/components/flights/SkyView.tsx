@@ -35,9 +35,10 @@
  *
  * Built from the space (docs/flights.md "Round 11"): a double-click on empty
  * sky, the shelf's Session chip (pressed, or dragged onto the sky) or
- * Ctrl/Alt+N opens a NewSessionBlock there — a block the owner can drag by
- * its bar before it flies; its session's line shows at once (the optimistic
- * `pending_create` row), pinned where the block sat. The shelf at the foot
+ * Ctrl/Alt+N opens the one New dialog (wave 1.20: the old card of its own
+ * retired); its session's line shows at once (the optimistic
+ * `pending_create` row), pinned at the spot clicked or the middle of the
+ * view (dialogs/newSession/landing). The shelf at the foot
  * (StopShelf, one row: Session, the stop kinds, the saved stops) is where
  * stops come from: a chip dropped on a line is tacked on there, dropped on
  * empty sky it becomes stops with no session yet — a GROUNDED line
@@ -273,7 +274,7 @@ import { ChipRow, TextField } from "./controls";
 import { OverflowMenu } from "../OverflowMenu";
 import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
-import { NewSessionBlock } from "./NewSessionBlock";
+import { armLanding, registerLandingHost, type LandingSpot } from "../dialogs/newSession/landing";
 import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
 import { FIT_MIN_Z, legibleFit } from "./glance";
 import { groupByDevice } from "./skyDevices";
@@ -335,7 +336,7 @@ export const TOOL_CHIPS: Record<SkyTool, { label: string; title: string }> = {
  * field, an open card, a line's editor, a menu, the selection's bar, the
  * new-session block. */
 const SKY_CONTROLS =
-  "button, a, input, textarea, select, summary, label, [contenteditable=true], [role=menu], [role=menuitem], [data-no-drag], .skl-card, .skl-panels, .sky-selbar, .sky-own-scroll, .sky-new, .sky-palette-slot";
+  "button, a, input, textarea, select, summary, label, [contenteditable=true], [role=menu], [role=menuitem], [data-no-drag], .skl-card, .skl-panels, .sky-selbar, .sky-own-scroll, .sky-palette-slot";
 
 /** Round 15's controls: a block's inline question, the right-click menu. */
 const OBJECT_CONTROLS = SKY_CONTROLS + ", .sky-block-ask, .sky-ground-menu";
@@ -449,14 +450,6 @@ export function chainSize(d: Diagram, head: boolean): { w: number; h: number } {
 
 /** A closed session's line (or removed stops) on its way out: the last
  * picture of it, fading. */
-/** Where the new-session block sits, and what it is for: `attach` = the
- * grounded flight it makes a session for; `flying` = the guessed title of
- * the session it is making (the block hides while its line shows). */
-interface NewBlockAt extends Pos {
-  attach?: { id: string; name: string };
-  flying?: string;
-}
-
 /** The empty lists a query stands for before it has loaded (one object each). */
 /** Where a block placed on the board lands beside: the shelf, the floating
  * palette, or the intake lane (a source's default stops). */
@@ -568,7 +561,6 @@ export function SkyView() {
   );
   const [vp, setVp] = useState({ w: 0, h: 0 });
   const vpRef = useRef<HTMLDivElement>(null);
-  const [newAt, setNewAt] = useState<NewBlockAt | null>(null);
   const [drawerPref, setDrawerPref] = useState(() => readPref(SKY_DRAWER_KEY));
   // The Stops shelf is one slim row, shown unless the owner folds it (then
   // remembered per device).
@@ -1222,7 +1214,13 @@ export function SkyView() {
     if (plan) setTakeoff(plan);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shelfAsk, plansLoaded]);
-  const newHere = () => setNewAt(middle());
+  /** New, from the Canvas: the one New dialog; the session lands at `at`
+   * (else the middle of the view, the landing host's `here`). */
+  const openNew = (at?: LandingSpot) => {
+    if (at) armLanding(at);
+    useUi.getState().openDialogFor("new-session");
+  };
+  const newHere = () => openNew();
 
   // --- The layout store -----------------------------------------------------------
 
@@ -1869,6 +1867,24 @@ export function SkyView() {
     }
     return out;
   };
+  // New's landing (dialogs/newSession/landing): while the Canvas is on
+  // screen, a session started from New is pinned where the person looked —
+  // its guessed row at once, its real title once the create answers.
+  const landingRef = useRef<() => Pos | null>(() => null);
+  landingRef.current = () => (!narrow && vp.w > 0 && useUi.getState().view === "sky" ? middle() : null);
+  useEffect(
+    () =>
+      registerLandingHost({
+        here: () => landingRef.current(),
+        pending: (at, guess) => setLayout((l) => patchSkyLine(l, guess, { x: at.x, y: at.y, pinned: true })),
+        failed: (_at, guess) => setLayout((l) => tidySkyLayout(l, guess)),
+        created: (at, title, guess) => {
+          setLayout((l) => patchSkyLine(l, title, { x: at.x, y: at.y, pinned: true }));
+          if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
+        },
+      }),
+    []
+  );
   useEffect(
     () =>
       registerSkyHost({
@@ -2185,15 +2201,13 @@ export function SkyView() {
   const newAtScreen = (clientX: number, clientY: number) => {
     const r = vpRef.current!.getBoundingClientRect();
     const at = toPlane(camRef.current, clientX - r.left, clientY - r.top);
-    setNewAt({ x: Math.round(at.x), y: Math.round(at.y) });
+    openNew({ x: Math.round(at.x), y: Math.round(at.y) });
   };
-  /** The block for a grounded line: a session made for its stops, which then
-   * take off on it. It opens just above the line. */
+  /** The Session chip dropped on a grounded line: where its stops run (its
+   * own ⋯ Fly on a session… picker — a session, or a new one in a folder). */
   const newForGrounded = (key: string) => {
     const f = grounded.find((x) => groundedKey(x.id) === key);
-    if (!f) return;
-    const p = posOf(key);
-    setNewAt({ x: p.x, y: Math.max(SKY_MARGIN, p.y - 40), attach: { id: f.id, name: groundedName(f) } });
+    if (f) setAttachPick(f);
   };
   /** Round 17: the palette floats at a plane point with its filter focused
    * (Tab) — placing then lands beside it. */
@@ -2420,9 +2434,8 @@ export function SkyView() {
       setDropped({});
       return;
     }
-    if (e.key === "Escape" && ((newAt && !newAt.flying) || attachPick) && !useUi.getState().openDialog) {
+    if (e.key === "Escape" && attachPick && !useUi.getState().openDialog) {
       e.preventDefault();
-      if (!newAt?.flying) setNewAt(null);
       setAttachPick(null);
       return;
     }
@@ -2875,37 +2888,6 @@ export function SkyView() {
     </div>
   );
 
-  // The block, while its session is being made, hides: the session's own
-  // line (the optimistic row) already sits where it was, pinned there.
-  const newBlock = newAt && (
-    <NewSessionBlock
-      x={newAt.x}
-      y={newAt.y}
-      plans={plans}
-      attach={newAt.attach}
-      hidden={!!newAt.flying}
-      zoom={narrow ? undefined : cam.z}
-      onMove={narrow ? undefined : (at) => setNewAt({ ...newAt, ...at })}
-      onCancel={() => setNewAt(null)}
-      onPending={(guess) => {
-        setLayout((l) => patchSkyLine(l, guess, { x: newAt.x, y: newAt.y, pinned: true }));
-        setNewAt({ ...newAt, flying: guess });
-      }}
-      // The guess comes from the block itself: `newAt` here is the one from
-      // the render Fly was pressed in, before `flying` was set.
-      onFailed={(guess) => {
-        if (guess) setLayout((l) => tidySkyLayout(l, guess));
-        setNewAt((cur) => (cur ? { ...cur, flying: undefined } : cur));
-      }}
-      onCreated={(title, guess) => {
-        setLayout((l) => patchSkyLine(l, title, { x: newAt.x, y: newAt.y, pinned: true }));
-        if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));
-        // Its line shows where the block sat; it is not focused for you.
-        setNewAt(null);
-      }}
-    />
-  );
-
   // A phone's This session (round 21b): each route fits the width (no
   // closer than 100 %, no further than the route fit's floor), and the stop
   // that needs you — a perched or halted stop, else an asking agent tile —
@@ -3176,7 +3158,6 @@ export function SkyView() {
         <SkyGuide />
         {pick}
         {drawer}
-        {newBlock}
         <div className="sky-list" ref={phoneList}>
           <SkyEmpty blank={blank} newSession={noSessions && !lines.length} className="fl-empty muted">{empty}</SkyEmpty>
           {phoneOne
@@ -3265,7 +3246,6 @@ export function SkyView() {
               })}
               {/* Round 18: the wires between chains and the one being drawn. */}
               <SkyWires band={wiring.band} wires={xwires} />
-              {newBlock}
               {/* Round 17: the alignment guides of the drag under way — 1 screen
                   px of accent, from the moving box to the one it aligned with. */}
               {guides.map((g, i) => (

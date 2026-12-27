@@ -230,11 +230,10 @@ describe("the Sky hosts them", () => {
     expect(sky).toContain("setLayout((l) => patchSkyLine(l, groundedKey(f.id), { x: at.x, y: at.y, pinned: true }));");
   });
 
-  it("a Session chip on one opens a block that makes its session; ⋯ Fly on a session… picks a line → attach", () => {
-    expect(sky).toContain("setNewAt({ x: p.x, y: Math.max(SKY_MARGIN, p.y - 40), attach: { id: f.id, name: groundedName(f) } });");
+  it("a Session chip on one opens where its stops run (a session, or a new one in a folder); ⋯ Fly on a session… picks a line → attach", () => {
+    expect(sky).toMatch(/const newForGrounded = [\s\S]*?if \(f\) setAttachPick\(f\);/);
     expect(sky).toContain("void attachGrounded(f.id, { title });");
-    const block = code("components/flights/NewSessionBlock.tsx");
-    expect(block).toContain("attach ? await attachGrounded(attach.id, { title })");
+    expect(sky).toContain('void attachGrounded(f.id, { title: "", folder: place.path })');
   });
 
   it("the place picker (a popup with a search) shows names, never raw titles", () => {
@@ -245,20 +244,19 @@ describe("the Sky hosts them", () => {
 
 describe("a new session's box appears at once", () => {
   const sky = code("components/flights/SkyView.tsx");
-  const block = code("components/flights/NewSessionBlock.tsx");
+  const submit = code("lib/newSessionSubmit.ts");
 
-  it("the block writes the optimistic row and tells the sky before the server answers", () => {
-    expect(block.indexOf("onPending?.(guess);")).toBeGreaterThan(block.indexOf("const guess = addPendingSession("));
-    expect(block.indexOf("onPending?.(guess);")).toBeLessThan(block.indexOf('await api<Instance>("/api/instances"'));
-    expect(block).toContain("failPendingSession(guess);");
-    // The block hands back its own guessed title: the sky reads it from the
-    // call, not from a closure that was stale by the time the server answered.
-    expect(block).toContain("onFailed?.(guess);");
+  it("New writes the optimistic row and tells the Canvas before the server answers", () => {
+    expect(submit.indexOf("landingPending(landing, guess);")).toBeGreaterThan(submit.indexOf("const guess = startPendingCreate("));
+    expect(submit.indexOf("landingPending(landing, guess);")).toBeLessThan(submit.indexOf('<StartAnswer>("/api/instances"'));
+    expect(submit).toContain("failPendingSession(guess);");
+    // The guessed title rides the call, never a closure that was stale by
+    // the time the server answered.
+    expect(submit).toContain("landingFailed(landing, guess);");
   });
 
-  it("the sky pins the pending row's line where the block sat, hides the block, and carries the spot to the real title", () => {
-    expect(sky).toContain("setLayout((l) => patchSkyLine(l, guess, { x: newAt.x, y: newAt.y, pinned: true }));");
-    expect(sky).toContain("hidden={!!newAt.flying}");
+  it("the Canvas pins the pending row's line at the spot and carries the spot to the real title", () => {
+    expect(sky).toContain("pending: (at, guess) => setLayout((l) => patchSkyLine(l, guess, { x: at.x, y: at.y, pinned: true })),");
     expect(sky).toContain("if (guess && guess !== title) setLayout((l) => tidySkyLayout(l, guess));");
     // A pending row is a line like any other (skyLineTitles keeps it).
     expect(code("lib/skyLayout.ts")).toContain("const inSky = (r: Pick<Instance, \"hidden_by\" | \"quiet\">) => !r.hidden_by && !r.quiet;");
