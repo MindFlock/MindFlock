@@ -499,7 +499,7 @@ describe("the view", () => {
     expect(html).toContain('<span class="dc-parts" id="dc-parts">2 stopped</span>');
     expect(html).toMatch(/id="dc-keys-tog" aria-expanded="false"[^>]*>[\s\S]*? Keys /);
     expect(html).not.toContain('id="dc-keys"');
-    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
+    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing.");
     expect(html).toMatch(/<li class="dc-q-band" data-band="stopped">Stopped or failing<span class="dc-q-band-n"> 2<\/span><\/li>/);
     expect(html.match(/class="dc-q-band"/g)).toHaveLength(1);
     expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);

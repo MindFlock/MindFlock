@@ -12,6 +12,8 @@
  *                                 open again (the server refuses it once
  *                                 Fast-track has started shipping)
  *   Dismiss a check card          POST verdict "reopen"
+ *   Leave it, with no words       the card was only taken off this
+ *                                 browser's list: it goes back on it
  *
  * Everything else cannot be taken back once it is sent and offers no Undo:
  * a key pressed in a prompt, words typed to an agent, a route stop moved
@@ -24,16 +26,24 @@ import type { DecisionCard, DecisionOp } from "./decisions";
  * (SPEC §6.3, "<the Yes words> — csv-export · Undo" for 4 s). */
 export const UNDO_MS = 4000;
 
-/** Whether `op` on `card` can be taken back after it is sent:
+/** Whether `op` on `card` (with the words `text` that went with it) can be
+ * taken back after it is sent:
  *  "server"  the server reopens it (asked for when the reply says nothing
  *            shipped);
+ *  "local"   it only left this browser's list: it goes back on it;
  *  "none"    it cannot. */
-export function undoKind(card: Pick<DecisionCard, "review">, op: DecisionOp): "server" | "none" {
-  if (!card.review) return "none";
+export function undoKind(card: Pick<DecisionCard, "review">, op: DecisionOp, text = ""): "server" | "local" | "none" {
+  if (!card.review) return op.op === "dismiss" && !text.trim() ? "local" : "none";
   if (op.op === "dismiss") return "server";
   if (op.op === "verdict" && op.verdict === "looks_good") return "server";
   return "none";
 }
+
+/** What Z says when there is nothing it can take back (judge 3, N5): what
+ * it does take back, and the way to take back an answer an agent already
+ * has. */
+export const NOTHING_TO_UNDO =
+  "Nothing to take back. Z takes back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S).";
 
 /** A decision that came back unsent, as one line for its card. */
 export interface Returned {

@@ -23,7 +23,8 @@
  *   No        N · the button (a No that sends work back asks why); ←
  *   Not now   J · ↓ — the next card; nothing is decided
  *   Back      K · ↑
- *   Undo      Z or Ctrl+Z — only where the server can take it back
+ *   Undo      Z or Ctrl+Z — only what can really be taken back (lib/deckSend
+ *             undoKind); with nothing to take back, Z says so and how
  *   E details · O open the session · D the diff · 1–9 a choice's answers
  *
  * A Yes that sends work out of this computer is never under Y or Enter
@@ -70,7 +71,7 @@ import {
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
-import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
+import { NOT_SENT, NOTHING_TO_UNDO, notSentToast, returnedLine, UNDO_MS, undoKind, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
@@ -639,6 +640,19 @@ function Deck({
             const undoIt = o.undo;
             undoStack.current.push({ kind: "decided", key: card.key, undo: undoIt });
             toast(o.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
+          } else if (undoKind(card, op, text) === "local") {
+            // Only taken off this browser's list: Undo puts it back on.
+            undoStack.current.push({
+              kind: "decided",
+              key: card.key,
+              undo: async () =>
+                setDismissed((l) => {
+                  const next = l.filter((k) => k !== card.key);
+                  saveDismissed(next);
+                  return next;
+                }),
+            });
+            toast(o?.line || line, { id: tid, duration: UNDO_MS, action: { label: "Undo", ariaLabel: "Undo " + word, onClick: () => void undo() } });
           } else if (o?.line) toast(o.line, { id: tid });
           return;
         }
@@ -996,7 +1010,14 @@ function Deck({
       }
       const c = deckKey(e, isEditingTarget(document.activeElement));
       if (!c) return;
-      if (c.cmd === "undo" && !undoStack.current.length) return;
+      if (c.cmd === "undo" && !undoStack.current.length) {
+        // Ctrl+Z with nothing here is the keymap's (reopen the last-closed
+        // session); plain Z says what it can take back.
+        if (e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        return void toast(NOTHING_TO_UNDO);
+      }
       e.preventDefault();
       e.stopPropagation();
       run(c);

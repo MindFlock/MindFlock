@@ -70,7 +70,7 @@ export const PERMISSION_NO_DOES = "Answers No and tells it why";
 /** The keys a card answers to, for the view's ? help: the head of the stack
  * carries no legend, and each button shows its own key. */
 export const DECK_KEYS_HELP =
-  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it.";
+  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it.";
 
 // --- The face --------------------------------------------------------------------
 
