@@ -24,6 +24,7 @@ const { TopBox, TopBoxField } = await import("../components/omnibox/TopBox");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
 import type { RoutePick } from "../components/omnibox/placer";
+import type { Piece as TPiece, Place as TPlace } from "../components/omnibox/thoughts";
 
 // The queries' poll intervals read `document.hidden`; a server render has no
 // document, so a quiet one stands in (after the store has loaded).
@@ -249,12 +250,12 @@ describe("Enter sends through Dispatch (T-140)", () => {
   it("the whole text goes to POST /api/dispatch, kept in the box until the server has it", () => {
     const box = code("components/omnibox/TopBox.tsx");
     // With the project you are in: new work no project is named for runs there.
-    expect(box).toContain("await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(places.length ? { places } : {}) });");
+    expect(box).toContain("await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(plan.pieces ? { pieces: plan.pieces } : {}) });");
     expect(box).toContain('toast("Couldn\'t send it: " + (err as Error).message);');
     // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
     const store = code("components/dispatch/dispatchStore.ts");
-    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.places?.length ? { places: opts.places } : {}) };");
+    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}) };");
     expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json })');
   });
   it("after Enter the list is the server's trail, its last row the docked panel", () => {
@@ -417,18 +418,61 @@ describe("the folder picker over the box", () => {
 // D4: each line's place can be changed before Send; the several-lines words
 // --------------------------------------------------------------------------- //
 describe("each thought's place, before Send", () => {
-  it("a pick is matched to its thought by its words and goes with Send", async () => {
+  const P = (quote: string, to: TPlace | null = null): TPiece => ({ quote, text: quote, to, why: "", choices: [] });
+  const api: TPlace = { kind: "session", title: "api-auth", how: "picked", why: "You picked it", confidence: "" };
+  const ci: TPlace = { kind: "session", title: "flaky-ci", how: "picked", why: "You picked it", confidence: "" };
+  const idea: TPlace = { kind: "idea", why: "You picked it" };
+
+  it("no line placed by hand: the text alone goes, and Dispatch splits it", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    expect(TB.sendPlan("Fix the login.\nDark mode", {}, [P("Fix the login."), P("Dark mode")], new Set())).toEqual({ go: true, pieces: null });
+  });
+
+  it("a line placed by hand: every line goes as the preview showed it, the split kept", async () => {
     const TB = await import("../components/omnibox/TopBox");
     expect(TB.quoteKey("  Dark mode for the  invoice PDF. ")).toBe("dark mode for the invoice pdf");
-    const picks = {
-      [TB.quoteKey("Add a /health endpoint")]: { kind: "session", title: "api-auth", how: "picked", why: "You picked it", confidence: "" } as const,
-      [TB.quoteKey("dark mode for the invoice pdf")]: { kind: "idea", why: "You picked it" } as const,
-      [TB.quoteKey("a line no longer there")]: { kind: "new", why: "You picked it" } as const,
-    };
-    expect(TB.placesFor("Add a /health endpoint.\nDark mode for the invoice pdf", picks)).toEqual([
-      { quote: "Add a /health endpoint.", to: { kind: "session", title: "api-auth" } },
-      { quote: "Dark mode for the invoice pdf", to: { kind: "idea" } },
+    const text = "Add a /health endpoint.\nDark mode for the invoice pdf\nTell flaky-ci to retry";
+    const keys = TB.lineKeys(T.splitThoughts(text));
+    const preview = [P("Add a /health endpoint."), P("Dark mode for the invoice pdf", idea), P("Tell flaky-ci to retry")];
+    const plan = TB.sendPlan(text, { [keys[0]]: api }, preview, new Set(keys));
+    expect(plan).toEqual({
+      go: true,
+      pieces: [
+        { quote: "Add a /health endpoint.", to: { kind: "session", title: "api-auth" }, picked: true },
+        { quote: "Dark mode for the invoice pdf", to: { kind: "idea" } },
+        { quote: "Tell flaky-ci to retry" },
+      ],
+    });
+  });
+
+  it("two lines that read the same keep their own picks", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    const text = "Pull main.\nPull main.";
+    const keys = TB.lineKeys(T.splitThoughts(text));
+    expect(keys).toEqual(["pull main#0", "pull main#1"]);
+    const plan = TB.sendPlan(text, { [keys[0]]: api, [keys[1]]: ci }, [P("Pull main."), P("Pull main.")], new Set(keys));
+    expect(plan.go && plan.pieces!.map((p) => p.to)).toEqual([
+      { kind: "session", title: "api-auth" },
+      { kind: "session", title: "flaky-ci" },
     ]);
+  });
+
+  it("an edit after the pick sends nothing and names the line to check", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    const before = "Add a /health endpoint.\nDark mode for the invoice pdf";
+    const keys = TB.lineKeys(T.splitThoughts(before));
+    const picks = { [keys[0]]: api, [keys[1]]: idea };
+    // The picked first line was reworded after the pick.
+    const after = "Add a /healthz endpoint.\nDark mode for the invoice pdf";
+    const plan = TB.sendPlan(after, picks, [P("Add a /healthz endpoint."), P("Dark mode for the invoice pdf", idea)], new Set(keys));
+    expect(plan).toEqual({ go: false, picks: { [keys[1]]: idea }, changed: ["add a /healthz endpoint#0"] });
+    // The picked line deleted: nothing to point at, the whole list is to check.
+    const gone = TB.sendPlan("Dark mode for the invoice pdf", picks, [P("Dark mode for the invoice pdf")], new Set(keys));
+    expect(gone).toEqual({ go: false, picks: { [keys[1]]: idea }, changed: ["*"] });
+    // Pressed again after looking: it goes, the kept pick with it.
+    const again = TB.sendPlan(after, { [keys[1]]: idea }, [P("Add a /healthz endpoint."), P("Dark mode for the invoice pdf", idea)], new Set(keys));
+    expect(again.go && again.pieces!.map((p) => !!p.picked)).toEqual([false, true]);
+    expect(TB.LINE_CHANGED).toBe("This line changed: check where it goes");
   });
 
   it("Change offers a new session, an idea and every running session, the current one checked", async () => {
@@ -440,9 +484,10 @@ describe("each thought's place, before Send", () => {
     (entries[0] as { onSelect(): void }).onSelect();
     expect(got).toEqual(["new"]);
     const src = code("components/omnibox/TopBox.tsx");
-    expect(src).toContain("<ChangePlace piece={p} sessions={sessions} onPick={onPick} />");
-    expect(src).toContain("...(places.length ? { places } : {})");
-    expect(code("components/dispatch/dispatchStore.ts")).toContain("...(opts?.places?.length ? { places: opts.places } : {})");
+    expect(src).toContain("<ChangePlace piece={p} pickKey={keys[i]} sessions={sessions} onPick={onPick} />");
+    expect(src).toContain("const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);");
+    expect(src).toContain("...(plan.pieces ? { pieces: plan.pieces } : {})");
+    expect(code("components/dispatch/dispatchStore.ts")).toContain("...(opts?.pieces?.length ? { pieces: opts.pieces } : {})");
   });
 
   it("New, the top box and Settings › Keyboard say the same about several lines", async () => {

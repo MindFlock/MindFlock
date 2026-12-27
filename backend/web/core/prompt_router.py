@@ -1681,6 +1681,34 @@ def split(
     return out
 
 
+def split_as_given(
+    lines: Iterable[str],
+    sessions: Iterable,
+    settings: Optional[dict] = None,
+    guess=None,
+) -> List[dict]:
+    """The pieces of a message the person has already seen split: the top
+    box's preview, sent as it is once a line's place was changed by hand.
+    One piece per line, in order: never split again, merged or reworded (no
+    model call), each placed the way :func:`split` places a line it split
+    itself (a name, then the cues, then word overlap). Past
+    :data:`PIECES_MAX` lines the last piece holds the rest, as in split."""
+    rows = candidates(list(sessions or []))
+    settings = dict(DISPATCH_DEFAULTS, **(settings or {}))
+    guess = guess or (lambda _t: None)
+    lines = [str(t or "").strip()[:TEXT_MAX] for t in lines]
+    rest = _over_cap(lines)
+    out = []
+    for t in lines[: PIECES_MAX - 1] if rest is not None else lines:
+        p = _by_name(t, rows) or _by_cue(t) or _piece_by_words(t, rows, guess)
+        p["quote"] = t
+        p = _finish(p, rows, guess)
+        out.append(_apply_settings(p, rows, settings, guess))
+    if rest is not None:
+        out.append(_rest_piece(rest, guess))
+    return out
+
+
 # --------------------------------------------------------------------------- #
 # Dispatch: batches (the history, the grace queue's state)
 # --------------------------------------------------------------------------- #

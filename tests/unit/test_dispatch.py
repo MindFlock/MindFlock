@@ -1377,43 +1377,155 @@ def test_the_route_hands_the_likely_project_to_the_split_only_without_here(
 
 
 # --------------------------------------------------------------------------- #
-# D4: each line's place can be changed before Send
+# D4: each line's place can be changed before Send, and the split the
+# person saw is what is sent
 # --------------------------------------------------------------------------- #
-def test_a_place_picked_before_send_wins_over_the_split(client):
-    client.state["ask"] = no_model
+#: Two lines the model would take as one thought ("merges two lines").
+TWO_LINES = "Add a /health endpoint that returns the build version.\nDark mode for the invoice pdf"
+MERGED = json.dumps(
+    {
+        "pieces": [
+            {
+                "text": "Add a /health endpoint that returns the build version, "
+                "and dark mode for the invoice pdf",
+                "place": "billing-export",
+                "confidence": "high",
+                "why": "both about the API",
+            }
+        ]
+    }
+)
+REWORDED = json.dumps(
+    {
+        "pieces": [
+            {
+                "text": "Expose a health route reporting the build.",
+                "place": "csv-export",
+                "confidence": "high",
+                "why": "x",
+            },
+            {
+                "text": "Invoices in dark mode.",
+                "place": "billing-export",
+                "confidence": "high",
+                "why": "x",
+            },
+        ]
+    }
+)
+
+
+def _as_seen(*lines):
+    """The pieces a top box sends: each previewed line, with its place."""
+    return [dict(quote=q, **extra) for q, extra in lines]
+
+
+@pytest.mark.parametrize("model", [MERGED, REWORDED], ids=["merges", "rewords"])
+def test_the_split_the_person_saw_is_sent_as_it_is(client, model):
+    # A model that merges the two lines, or rewords them, is never asked: a
+    # line whose place was changed by hand goes where it was sent.
+    ask = model_says(model)
+    client.state["ask"] = ask
     _grace(client, 0)
-    text = "Add a /health endpoint that returns the build version.\nDark mode for the invoice pdf"
     b = _send(
         client,
-        text,
-        places=[
-            {
-                "quote": "add a /health endpoint that returns the build version",
-                "to": {"kind": "session", "title": "api-auth"},
-            },
-            {"quote": "Dark mode for the invoice pdf.", "to": {"kind": "idea"}},
-        ],
+        TWO_LINES,
+        pieces=_as_seen(
+            (
+                "Add a /health endpoint that returns the build version.",
+                {"to": {"kind": "session", "title": "api-auth"}, "picked": True},
+            ),
+            ("Dark mode for the invoice pdf", {"to": {"kind": "idea"}}),
+        ),
     )
-    got = [(p["to"]["kind"], p["to"].get("title"), p["how"]) for p in b["pieces"]]
-    assert got == [("session", "api-auth", "picked"), ("idea", None, "picked")]
-    # Nothing is held: each went where it was sent (grace 0).
+    assert ask.seen == []
+    got = [
+        (p["quote"], p["to"]["kind"], p["to"].get("title"), p["how"])
+        for p in b["pieces"]
+    ]
+    assert got == [
+        (
+            "Add a /health endpoint that returns the build version.",
+            "session",
+            "api-auth",
+            "picked",
+        ),
+        ("Dark mode for the invoice pdf", "idea", None, "preview"),
+    ]
     assert [p["state"] for p in b["pieces"]] == ["sent", "sent"]
-    assert client.sent[-1][0] == "api-auth"
+    assert client.sent[-1] == (
+        "api-auth",
+        "Add a /health endpoint that returns the build version.",
+    )
 
 
-def test_a_picked_place_that_cannot_be_is_refused(client):
+def test_two_identical_lines_keep_their_own_picks(client):
+    client.state["ask"] = model_says(MERGED)
+    _grace(client, 0)
+    b = _send(
+        client,
+        "Pull main.\nPull main.",
+        pieces=_as_seen(
+            (
+                "Pull main.",
+                {"to": {"kind": "session", "title": "api-auth"}, "picked": True},
+            ),
+            (
+                "Pull main.",
+                {"to": {"kind": "session", "title": "flaky-ci"}, "picked": True},
+            ),
+        ),
+    )
+    assert [p["to"]["title"] for p in b["pieces"]] == ["api-auth", "flaky-ci"]
+    assert sorted(t for t, _ in client.sent[-2:]) == ["api-auth", "flaky-ci"]
+
+
+def test_a_line_without_a_place_is_placed_on_its_own_never_split_again(client):
+    ask = model_says(MERGED)
+    client.state["ask"] = ask
+    b = _send(
+        client,
+        TWO_LINES + "\nTell flaky-ci to retry. And log the seed",
+        pieces=_as_seen(
+            (
+                "Add a /health endpoint that returns the build version.",
+                {"to": {"kind": "idea"}, "picked": True},
+            ),
+            ("Dark mode for the invoice pdf", {}),
+            ("Tell flaky-ci to retry. And log the seed", {}),
+        ),
+    )
+    assert ask.seen == []
+    assert len(b["pieces"]) == 3
+    assert b["pieces"][2]["quote"] == "Tell flaky-ci to retry. And log the seed"
+    assert b["pieces"][2]["to"]["title"] == "flaky-ci"
+
+
+def test_a_picked_place_that_cannot_be_sends_nothing(client):
+    _grace(client, 0)
     r = client.post(
         "/api/dispatch",
         json={
-            "text": "Fix the login",
-            "places": [
-                {"quote": "Fix the login", "to": {"kind": "session", "title": "nobody"}}
-            ],
+            "text": TWO_LINES,
+            "pieces": _as_seen(
+                (
+                    "Add a /health endpoint that returns the build version.",
+                    {"to": {"kind": "idea"}, "picked": True},
+                ),
+                (
+                    "Dark mode for the invoice pdf",
+                    {"to": {"kind": "session", "title": "nobody"}, "picked": True},
+                ),
+            ),
         },
     )
-    assert r.status_code == 400
-    assert "No session is called nobody" in r.text
-    r = client.post(
-        "/api/dispatch", json={"text": "Fix the login", "places": "api-auth"}
-    )
-    assert r.status_code == 400
+    assert r.status_code == 400 and "No session is called nobody" in r.text
+    assert client.sent == []
+    for bad in ("api-auth", [], [{"quote": ""}], [{"quote": "x", "to": "idea"}]):
+        r = client.post("/api/dispatch", json={"text": "Fix the login", "pieces": bad})
+        assert r.status_code == 400, bad
+    # A pick past what one message carries would be folded into the rest.
+    many = [{"quote": "Line %d" % i} for i in range(14)]
+    many[13]["to"] = {"kind": "idea"}
+    r = client.post("/api/dispatch", json={"text": "x", "pieces": many})
+    assert r.status_code == 400 and "11 thoughts at a time" in r.text

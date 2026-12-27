@@ -238,6 +238,21 @@
 .tbx-change {
   margin-left: var(--s1);
 }
+/* An edit left a pick on no line: the line to look at again says so, under
+   its own row (nothing was sent). */
+.tbx-prev.is-changed {
+  row-gap: 0;
+  padding-left: var(--s2);
+  border-left: 2px solid var(--attn-text, var(--warn));
+}
+.tbx-changed {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+}
+.tbx-prev .tbx-changed {
+  margin-top: -4px;
+  margin-bottom: var(--s1);
+}
 .tbx-mark,
 .tbx-warn {
   color: var(--attn-text, var(--warn));
