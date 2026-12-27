@@ -217,7 +217,7 @@ def test_session_state_reads_like_the_rail():
     assert out["asleep"][0] == "Asleep"
     assert out["slot"][0] == "Waits · free slot"
     assert out["memory"][0] == "Waits · memory"
-    assert out["ahead"][0] == "Waits · 2 ahead"
+    assert out["ahead"][0] == "Waits its turn · 2 ahead"
     # Offline is the one with Restart, and it is in the bell (ranked).
     # Offline is red and restartable but NOT needs-you, so it is not ranked
     # with what needs you (Home lifts it just below: mobile.js flockRank).
