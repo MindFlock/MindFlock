@@ -183,9 +183,12 @@ describe("findings 2, 9, 10, 11 — cron seeding and previews", () => {
 });
 
 describe("finding 3 — one word: template", () => {
-  it("the palette says template and task", () => {
+  it("the palette says task and Run now, never template (SPEC §17.4)", () => {
+    // Round 5 chose "template" for the palette; SPEC §17.4 later listed
+    // "templates (in the UI)" under Not. "template" stays a search word.
     expect(PALETTE).toContain('hint: "fresh session, task sent"');
-    expect(PALETTE).toContain('label: "New scheduled template…"');
+    expect(PALETTE).toContain('label: "Schedule a task…"');
+    expect(PALETTE).not.toMatch(/label: "[^"]*[Tt]emplate/);
     expect(PALETTE).not.toMatch(/saved setups|prompt sent|"daily or weekdays"/);
   });
 

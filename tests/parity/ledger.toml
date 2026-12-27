@@ -3887,18 +3887,18 @@ id = "K5"
 area = "Command palette and keyboard"
 was = "Palette: \"Run template: <name>\", \"New scheduled template…\", \"Saved routes…\""
 status = "works"
-way = "Top box › Run template: <name> / New scheduled template… / Saved routes… (plus Routes › <name> rows)"
+way = "Top box › Run now: <name> / Schedule a task… / Saved routes… (plus Routes › <name> rows); the word template still finds the first two"
 where = ["frontend/src/components/palette/CommandPalette.tsx", "frontend/src/components/omnibox/TopBox.tsx"]
 walked = "code"
 spec = "§5.6"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/CommandPalette.tsx"
-text = "Run template: "
+text = "Run now: "
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/CommandPalette.tsx"
-text = "New scheduled template…"
+text = "Schedule a task…"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/CommandPalette.tsx"

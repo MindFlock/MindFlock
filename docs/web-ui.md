@@ -1648,10 +1648,10 @@ Incoming work (plus **Incoming work: Tickets** / **Incoming work: GitHub PRs** /
 GitHub issues** — the tabs' own names — so typing "issues" lands on that queue instead of on a dialog you then
 have to navigate), **Verify — check that pushed changes work**, **Customize…**, **Prompts…** (*manage saved prompts*),
 **Schedule…** (`Alt+S`; also on the short menu), **Templates…** (*your templates — in
-Schedule*, the name it had, kept so the word still finds it), **New scheduled template…**
-(*daily, weekdays, once or cron* — opens Schedule on a new template with **Run on a schedule**
-ticked; *schedule a session* still finds it), one **Run template:
-<name>** (*fresh session, task sent*) per template that has a folder,
+Schedule*, the name it had, kept so the word still finds it), **Schedule a task…**
+(*daily, weekdays, once or cron* — opens Schedule on a new one with **Run on a schedule**
+ticked; *template*, *new scheduled template* and *schedule a session* still find it), one **Run now: <name>** (*fresh session, task sent*) per saved setup that has
+a folder (*template* finds these too; SPEC §17.4 keeps the word out of the UI),
 **Assistant instructions (agent file)…**,
 **Reopen last closed session** (`Ctrl+Shift+T`), **Recently closed…**, Open Settings / Doctor / **Open Setup checklist**,
 **Settings → …** rows for what you typed (`palette/settingsSearch.ts`: one
@@ -5576,7 +5576,7 @@ this template*) starts a fresh session — the template's agent, folder and
 workspace — with its Task already sent, titled after the template and the date
 (`rivian-update-oct13`, `-2` for a second run that day, so a nightly
 template's sessions sort together), and focuses it (Schedule steps aside). The
-palette offers the same as **Run template: <name>**. When the server refuses
+palette offers the same as **Run now: <name>**. When the server refuses
 (its agent isn't installed, no folder — a 409 recorded as a failed run) the
 toast is its own sentence — *Couldn't start pr-bot: codex isn't installed* —
 never *Started…*, nothing is focused, and the card turns red with *Last run
@@ -11352,7 +11352,7 @@ labels above the inputs.
   and an opening prompt; New's **Templates** strip lists them on both pages
   (▶ runs one, ⏰ schedules it) and its **Open Schedule…** (or the top bar's
   **Schedule**, `Alt+S`) opens [Schedule](#incoming).
-  A template's **Run now** (its card, its ▶ in New, or the palette's **Run template: …**)
+  A template's **Run now** (its card, its ▶ in New, or the palette's **Run now: …**)
   starts a fresh session from it with the prompt already sent, and an
   optional schedule (every day / weekdays at a time, once on a date, or a
   cron) starts one on its own.

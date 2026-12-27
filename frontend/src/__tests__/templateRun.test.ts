@@ -77,9 +77,10 @@ describe("runTemplateNow", () => {
   });
 });
 
-describe("the palette offers Run template rows", () => {
+describe("the palette offers Run now rows", () => {
   it("one per runnable template, running runTemplateNow", () => {
-    expect(PALETTE).toContain('"Run template: " + tpl.name');
+    expect(PALETTE).toContain('label: "Run now: " + tpl.name');
+    expect(PALETTE).toContain('keywords: "run template saved setup"');
     expect(PALETTE).toContain("runTemplateNow(tpl.name)");
     expect(PALETTE).toContain("if (runProblem(tpl)) continue;");
   });
