@@ -318,7 +318,10 @@ MindFlock eases it by itself, gentlest first (Settings › Your computers ›
 
 ## Your phone: the phone page and the iPhone app
 
-Open `/m` on your phone (Settings › Your phone shows a code to scan). Home
+Settings › **Your phone** shows a code to scan with your phone's camera: it
+opens MindFlock in the phone's browser, over Tailscale. If the page says your
+phone can't reach this computer yet, click **Let your phone reach this
+computer** there. On the phone, Home
 shows how many sessions need you, with **Go through them**, then Working,
 Waits and Quiet. The box at the bottom works like the top box. A
 session opens on its **Terminal**; **Reader** shows the conversation as text;
@@ -11130,18 +11133,20 @@ labels above the inputs.
   stopped says *Tailscale is installed but not running. Start it:* with the
   one command in a Copy box; not installed or signed out shows the Tailscale
   card with its install guidance and **Sign in**), **2 Tailscale on your
-  phone** (*as <login>* when known, with *This QR gets the app*), **3 Make
-  MindFlock reachable from your phone** (✗ while it only listens on this
-  computer, with **Turn on Make reachable…**), and **4 Scan to open
+  phone** (*as <login>* when known, with *This QR gets the app*), **3 Your
+  phone can reach this computer** (✗ while MindFlock answers only this
+  computer, with **Let your phone reach this computer**), and **4 Scan to open
   MindFlock** — the QR and the `/m` URLs (`GET /api/mobile`; under a list
   with a plain `http://` link: *Voice needs an https link: a phone browser
   gives an http:// page no microphone* — neither recognizer can hear on
   it, and the phone page says so itself), drawn ONLY once
   1 and 3 are ✓, so there is never a QR that opens a URL that hangs. No
   backticked shell in the prose: Tailscale issue lines drop the clause that
-  quotes their own fix (`plainIssueMessage`). Nothing here is a knob. **Turn
-  on Make reachable…** opens Your computers, where **Make reachable**
-  is the one Tailscale-mode switch (it takes the restart the bind needs
+  quotes their own fix (`plainIssueMessage`). **Let your phone reach this
+  computer** asks once, right on this page (*Let your phone reach this
+  computer?*, in plain words: no tailnet, no addresses), then makes the same
+  one save as Your computers' **Make reachable**: Tailscale mode with the
+  access gate on (`useMakeReachable`; it takes the restart the bind needs
   itself — `POST /api/settings` answers `{"restarting": true}`, the screen
   waits for the server to come back — and gives up after three attempts,
   leaving **Restart server to apply**, rather than restart-looping a server
@@ -11175,6 +11180,16 @@ labels above the inputs.
   iPhone · Safari? Sign out / Keep*). Turning it off stops every paired
   phone's sign-in at once and keeps the list; turning it back on signs them
   in again. How it works: [web-api.md, "Paired phones"](web-api.md#paired-phones).
+
+  **The iPhone app is not out**, so until an iPhone has paired from it (a
+  phone of `kind: "app"` in `GET /api/mobile/phones`) nothing on the page
+  speaks of it: the first card says *Open MindFlock in your phone's browser ·
+  Scan the code below with the phone's camera*, the sentence under the QR is
+  *Scan this with your phone's camera. MindFlock opens in the phone's
+  browser.*, and the **Notifications to the app** card is not drawn. With one
+  paired, the app's sentence (*Scan this with your iPhone's camera or in the
+  MindFlock app.*) and that card come back. The words, and the names of the
+  controls they quote, are in one place (`screens/phoneWords.ts`).
 
   Below that one line, `#mobile-voice`, says *Voice settings moved
   to Settings → Voice* and links there (the old anchor still lands on it).

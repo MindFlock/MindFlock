@@ -50,6 +50,7 @@ import { toast } from "../../../lib/toast";
 import {
   ROTATE_TOKENS_LABEL,
   SYNC_RESUME,
+  FAR_SUMMARY,
   MAKE_REACHABLE_TEXT,
   addPairedNote,
   admitLine,
@@ -846,7 +847,7 @@ export function Devices(p: ScreenProps) {
           ) : undefined
         }
         more={{
-          summary: "A computer that isn't on this network",
+          summary: FAR_SUMMARY,
           children: <DevicesFarInvite active={!!p.active} disabled={!!busy} />,
         }}
       >
@@ -919,9 +920,9 @@ export function Devices(p: ScreenProps) {
         {local && !invite ? (
           <div className="devices-warn" id="devices-invite-blocked">
             <p>
-              A computer on your tailnet couldn't use a code made here yet: this one only listens on
-              127.0.0.1, so nothing else can reach it. Make it reachable first, then add the computer —
-              or, for a computer without Tailscale, use “It isn't on my network” below.
+              Another computer can't use a code made here yet: MindFlock here answers only this
+              computer. Make it reachable first, then add the computer. For a computer without
+              Tailscale, open “{FAR_SUMMARY}” below.
             </p>
             {!reachAsk && (
               <button

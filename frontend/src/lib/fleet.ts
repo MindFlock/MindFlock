@@ -787,6 +787,10 @@ export function thisDeviceLine(
   return name + " listens on your tailnet (" + where + ")" + gate;
 }
 
+/** Add a computer's fold for one that isn't on this network: its summary,
+ * and the name every sentence that points at it quotes. */
+export const FAR_SUMMARY = "A computer that isn't on this network";
+
 /** The one confirm "Make reachable" asks: what it changes, said once. */
 export const MAKE_REACHABLE_TEXT =
   "MindFlock restarts listening on your tailnet (Tailscale mode) with the access gate on — your other computers and your phone can reach it, nothing else can without the access token. This browser stays signed in.";
