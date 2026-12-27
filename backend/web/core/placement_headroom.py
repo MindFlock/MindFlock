@@ -99,6 +99,21 @@ def normalize(raw: Any) -> Dict[str, Any]:
         if len(heavy) >= 50:
             break
     room = raw.get("room_for")
+    mem_level = (
+        str(mem.get("level"))
+        if str(mem.get("level") or "") in MEMORY_LEVELS
+        else "unknown"
+    )
+    read_nothing = mem_level == "unknown" and all(
+        _num(mem.get(k)) is None for k in ("free_mb", "available_mb")
+    )
+    if read_nothing and room in (0, 0.0) and not isinstance(room, bool):
+        # fair-share writes 0 when the launch gate could not read memory
+        # (no budget to count room in): that is "not known", never "full".
+        # Read as full, every move a person asked for to such a computer
+        # failed with "it has no room" (judge 4, daily 3), while the launch
+        # gate itself never holds anything back on unknown memory.
+        room = None
     return {
         "cpu": {
             "level": level,
@@ -114,11 +129,7 @@ def normalize(raw: Any) -> Dict[str, Any]:
             "free_mb": _num(mem.get("free_mb")),
             "reserve_mb": _num(mem.get("reserve_mb")) or 0.0,
             "available_mb": _num(mem.get("available_mb")),
-            "level": (
-                str(mem.get("level"))
-                if str(mem.get("level") or "") in MEMORY_LEVELS
-                else "unknown"
-            ),
+            "level": mem_level,
         },
         "room_for": (
             int(room)

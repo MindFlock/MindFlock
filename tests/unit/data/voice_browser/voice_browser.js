@@ -1628,8 +1628,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
       await page6.click('#session-list .sess-row[data-title="' + t + '"] .sess-main');
       await waitOpen6("sheet from the " + t + " row", 3000);
     };
-    // The Flock pops only the ask of the session on screen: put one there
-    // (its row in Sessions, while it asks nothing) before it asks.
+    // Nothing opens the sheet by itself (SPEC 6.6.1): a session's row opens it.
     const goTo6 = async (t, name) => {
       await page6.click("#picker");
       await waitFor(page6, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet");
@@ -1757,7 +1756,11 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     state.dialogsBy["login-fix"] = PERM("d9");
     state.rows[2].asking = { kind: "dialog", text: "Allow npm publish?", ts: t3, dialog_id: "da", parsed: true, source: "" };
     state.dialogsBy["api-docs"] = Object.assign(PERM("da"), { question: "Allow npm publish?", command: "npm publish" });
-    await waitFor(page6, () => !document.getElementById("asking-sheet").classList.contains("hidden") && document.getElementById("asking-step").textContent === "1 of 2", 6000, "two asks");
+    await waitFor(page6, () => document.title.indexOf("(3)") === 0, 6000, "the poll saw the two dialogs");
+    await sleep(4500);
+    check("ask: a dialog of the session on screen does NOT open the sheet by itself (SPEC 6.6.1)", !(await open6()));
+    await openRow6("login-fix");
+    await waitFor(page6, () => document.getElementById("asking-step").textContent === "1 of 2", 6000, "two asks");
     check("ask: two dialogs → one sheet, '1 of 2', the oldest first, the prose question not in it", (await txt6("asking-step")) === "1 of 2" && (await txt6("asking-name")) === "Login fix" && (await shown6("asking-nav")), (await txt6("asking-step")) + " " + (await txt6("asking-name")));
     check("ask: title counts every asking session (3)", (await page6.title()) === "(3) MindFlock — Mobile", await page6.title());
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d9 options");
@@ -1771,9 +1774,12 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await page6.click("#asking-later");
     await sleep(200);
     check("ask: Later on a dialog → snoozed here, no /asking/dismiss", posts6("/asking/dismiss").length === dis0);
-    check("ask: …and the sheet moves to the one left, no stepper", (await open6()) && (await txt6("asking-name")) === "Login fix" && !(await shown6("asking-nav")));
+    await waitShut6("closed after Later on API docs");
+    check("ask: …and the sheet closes: it never goes on to another session's ask by itself", !(await open6()));
     state.rows[2].asking = null;
     delete state.dialogsBy["api-docs"];
+    await openRow6("login-fix");
+    check("ask: …its row opens the one left, no stepper", (await open6()) && (await txt6("asking-name")) === "Login fix" && !(await shown6("asking-nav")));
     await page6.click("#asking-later");
     await waitShut6("closed after Later on the dialog");
     check("ask: Later on a dialog snoozes it here (no server call), the sheet closes", !(await open6()) && posts6("/asking/dismiss").length === dis0);
@@ -1800,8 +1806,10 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     // A new dialog id pops again; 409 dialog_answered → "Already answered".
     state.rows[0].asking = { kind: "dialog", text: "Allow git push?", ts: now6(), dialog_id: "d12", parsed: true, source: "" };
     state.dialogsBy["login-fix"] = PERM("d12");
-    await waitOpen6("a new dialog id pops up");
-    check("ask: a NEW dialog (new id) on a snoozed session pops up", await open6());
+    await sleep(4500);
+    check("ask: a NEW dialog (new id) on a snoozed session does not open by itself either", !(await open6()));
+    await openRow6("login-fix");
+    check("ask: …its row opens it", await open6());
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d12 options");
     state.answerStatus = 409; state.answerReply = { dialog_answered: true };
     await answerTap(page6, '.asking-opt[data-kind="yes"]');
@@ -1825,7 +1833,8 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await goTo6("login-fix", "Login fix");
     state.rows[0].asking = { kind: "dialog", text: "Allow git push?", ts: now6(), dialog_id: "d13", parsed: true, source: "" };
     state.dialogsBy["login-fix"] = PERM("d13");
-    await waitOpen6("d13 pops");
+    await waitFor(page6, () => window.mfAsk.all.some((e) => e.dialogId === "d13"), 6000, "the poll saw d13");
+    await openRow6("login-fix");
     await waitFor(page6, () => document.querySelectorAll(".asking-opt").length === 3, 3000, "d13 options");
     const ans0 = posts6("/answer").length;
     await page6.click("#asking-mic");
@@ -1913,9 +1922,8 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await sleep(4600);
     check("ask: not while you type into that session's compose box", !(await open6()));
     await page6.evaluate(() => { const c = document.getElementById("compose"); c.value = ""; c.blur(); });
-    await waitOpen6("opens once you stop typing");
-    check("ask: …it opens once you stop", await open6());
-    await page6.click("#asking-later");
+    await sleep(4600);
+    check("ask: …nor once you stop: it waits for a tap", !(await open6()));
     state.rows[curT].asking = null;
     delete state.dialogsBy[state.rows[curT].title];
     await page6.close();
@@ -1941,19 +1949,17 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     check("ask: …the strip's 'Tap to hear' gone (one tap, not two)", await page7.evaluate(() => document.getElementById("voice-hear").classList.contains("hidden")));
     const sendsQ7 = posts("/send").length;
     await page7.evaluate(() => window.__hear("yes bump it over"));
-    await waitFor(page7, () => document.getElementById("asking-name").textContent === "API docs", 4000, "deep link answered");
+    await waitFor(page7, () => document.getElementById("asking-sheet").classList.contains("hidden"), 4000, "deep link answered");
     const s7 = posts("/send").slice(sendsQ7);
     check("ask: the spoken answer → /send to that session, say:true", s7.length === 1 && s7[0].path === "/api/instances/invoice-parser/send" && s7[0].body.text === "yes bump it" && s7[0].body.say === true, JSON.stringify(s7));
-    check("ask: …then the sheet moves on to the next ask in it", await page7.evaluate(() => !document.getElementById("asking-sheet").classList.contains("hidden") && document.getElementById("asking-name").textContent === "API docs" && document.getElementById("asking-nav").classList.contains("hidden")));
+    check("ask: …then the sheet closes: it never goes on to another session's ask (API docs waits)", await page7.evaluate(() => document.getElementById("asking-sheet").classList.contains("hidden")));
     state.rows[1].asking = null;
-    await page7.click("#asking-later");
-    await waitFor(page7, () => document.getElementById("asking-sheet").classList.contains("hidden"), 3000, "closed");
     state.rows[2].asking = null;
     delete state.dialogsBy["api-docs"];
     state.rows[0].asking = { kind: "dialog", text: "Allow git push?", ts: now6(), dialog_id: "dq", parsed: true, source: "" };
     state.dialogsBy["login-fix"] = PERM("dq");
     await sleep(4600);
-    check("ask: pop-up off → a new dialog does not open the sheet by itself", await page7.evaluate(() => document.getElementById("asking-sheet").classList.contains("hidden")));
+    check("ask: a new dialog does not open the sheet by itself", await page7.evaluate(() => document.getElementById("asking-sheet").classList.contains("hidden")));
     check("ask: …but the title still counts it", (await page7.title()) === "(1) MindFlock — Mobile", await page7.title());
     state.rows[0].asking = null;
     delete state.dialogsBy["login-fix"];
@@ -1995,8 +2001,7 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     const shown8 = (id) => page8.evaluate((i) => !document.getElementById(i).classList.contains("hidden"), id);
     const opts8 = () => page8.evaluate(() => Array.from(document.querySelectorAll(".asking-opt")).map((b) => ({ key: b.dataset.key, kind: b.dataset.kind, role: b.getAttribute("role") || "", checked: b.getAttribute("aria-checked"), label: (b.querySelector(".asking-opt-label") || {}).textContent, desc: (b.querySelector(".asking-opt-desc") || {}).textContent || "" })));
     const answers8 = () => posts("/answer").filter((x) => x.path.indexOf("/api/instances/login-fix/") === 0 || x.path.indexOf("/api/instances/api-docs/") === 0);
-    // The Flock pops only the ask of the session on screen: go to one (its
-    // row in Sessions, while it asks nothing) before it asks.
+    // Nothing opens the sheet by itself (SPEC 6.6.1): a session's row opens it.
     const goTo8 = async (t, name) => {
       await page8.click("#picker");
       await waitFor(page8, () => !document.getElementById("sessions-sheet").classList.contains("hidden"), 2000, "sessions sheet (page8)");
@@ -2017,8 +2022,12 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     };
     state.dialogsBy["login-fix"] = Q1("s1");
     ask8("login-fix", "s1");
-    await waitFor(page8, () => document.querySelectorAll(".asking-opt").length === 3, 6000, "select Q1 pops up");
-    check("select: a select dialog pops the sheet (kind Question)", (await open8()) && (await txt8("asking-kind")) === "Question", await txt8("asking-kind"));
+    await waitFor(page8, () => window.mfAsk.all.some((e) => e.title === "login-fix"), 6000, "the poll saw Q1");
+    await sleep(300);
+    check("select: a select dialog does not open the sheet by itself", !(await open8()));
+    await goTo8("login-fix", "Login fix");
+    await waitFor(page8, () => document.querySelectorAll(".asking-opt").length === 3, 6000, "select Q1 on a tap");
+    check("select: the session's row opens it (kind Question)", (await open8()) && (await txt8("asking-kind")) === "Question", await txt8("asking-kind"));
     const tabs8 = () => page8.evaluate(() => Array.from(document.querySelectorAll(".asking-step-tab")).map((t) => t.textContent + (t.classList.contains("active") ? "*" : "") + (t.classList.contains("done") ? "+" : "")));
     check("select: the step row like Claude's tabs, the first active, Submit last", JSON.stringify(await tabs8()) === JSON.stringify(["Database*", "Features", "Submit"]), JSON.stringify(await tabs8()));
     const o1 = await opts8();
@@ -2068,7 +2077,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await goTo8("api-docs", "API docs");
     state.dialogsBy["api-docs"] = Q1("t1");
     ask8("api-docs", "t1");
-    await waitFor(page8, () => document.getElementById("asking-name").textContent === "API docs" && document.querySelectorAll(".asking-opt").length === 3, 6000, "flow B pops");
+    await waitFor(page8, () => window.mfAsk.all.some((e) => e.title === "api-docs"), 6000, "the poll saw flow B");
+    await goTo8("api-docs", "API docs");
+    await waitFor(page8, () => document.getElementById("asking-name").textContent === "API docs" && document.querySelectorAll(".asking-opt").length === 3, 6000, "flow B on a tap");
     await answerTap(page8, '.asking-opt[data-kind="text"]');
     check("select: 'Type something' opens the field (nothing posted yet)", (await shown8("asking-reply")) && flowB.length === 0);
     await page8.fill("#asking-text", "MariaDB");
@@ -2109,7 +2120,9 @@ const spokeBare = async (page, name, text) => (await said(page, text)) && !(awai
     await goTo8("login-fix", "Login fix");
     state.dialogsBy["login-fix"] = Q1("v1");
     ask8("login-fix", "v1");
-    await waitFor(page8, () => document.getElementById("asking-name").textContent === "Login fix" && document.getElementById("asking-question").textContent === "Which database?" && !document.getElementById("asking-sheet").classList.contains("hidden"), 6000, "flow C pops");
+    await waitFor(page8, () => window.mfAsk.all.some((e) => e.title === "login-fix"), 6000, "the poll saw flow C");
+    await goTo8("login-fix", "Login fix");
+    await waitFor(page8, () => document.getElementById("asking-name").textContent === "Login fix" && document.getElementById("asking-question").textContent === "Which database?" && !document.getElementById("asking-sheet").classList.contains("hidden"), 6000, "flow C on a tap");
     // A tap on the sheet a moment ago (flow B's Send may or may not be
     // inside its 3 s quiet window by now, depending on the poll): pinned to
     // "just now", so the run never depends on that timing. The mic tap is

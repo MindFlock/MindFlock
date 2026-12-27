@@ -1931,7 +1931,9 @@ Settable from the Settings page (the gear) and persisted server-side:
 - **Question pop-up** (`notifications.ask_popup`, default **on**, Settings →
   Notifications) — whether a session's question (a dialog, or a question its
   turn ended on: the instance rows' `asking`) pops up in the middle of the
-  screen. The desktop app and the phone page both follow it; it is read off
+  screen. The desktop app follows it; the phone page never opens its
+  answer sheet by itself whatever it says (SPEC §6.6.1: it opens on a tap,
+  and the phone has push). It is read off
   `GET /api/notify/ntfy` (and `GET /api/voice` for the phone) and saved with
   `POST /api/notify/ntfy {"ask_popup": false}` or `POST /api/settings`
   (owner only). Written to `settings.json` only when off.

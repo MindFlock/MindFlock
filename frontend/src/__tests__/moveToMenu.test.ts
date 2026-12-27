@@ -47,6 +47,7 @@ import {
   shortError,
   staysHereNote,
   useMoves,
+  offersBringBackAgain,
   type MoveLine,
   type MoveTarget,
 } from "../components/devices/MoveToMenu";
@@ -578,5 +579,23 @@ describe("the old Move dialog retires; no dialog and no toast", () => {
     const verbs = BULK_SRC.slice(BULK_SRC.indexOf('<div className="mf-selbar" role="toolbar"'));
     expect(verbs.indexOf("<MoveManyButton")).toBeGreaterThan(0);
     expect(verbs.indexOf("<MoveManyButton")).toBeLessThan(verbs.indexOf('id="selbar-close"'));
+  });
+});
+
+describe("a failed Bring back can be tried again (judge 4, daily 3)", () => {
+  const back: MoveLine = { title: "mac-mini::docs-search", device: "", label: "ethan-laptop", stage: "failed", back: true, at: 1, from: "mac-mini", error: "mac-mini isn't answering" };
+  it("keeps the row's Bring back link after one failed", () => {
+    expect(offersBringBackAgain(null)).toBe(true);
+    expect(offersBringBackAgain(back)).toBe(true);
+    expect(moveLineWords(back)?.text).toBe("Couldn't bring it back: it isn't answering. Still on mac-mini.");
+  });
+  it("hides it while a move waits, runs or asks", () => {
+    expect(offersBringBackAgain({ ...back, stage: "moving" })).toBe(false);
+    expect(offersBringBackAgain({ ...back, ask: "Move anyway?" })).toBe(false);
+    expect(offersBringBackAgain({ ...back, back: false })).toBe(false);
+  });
+  it("the sidebar row uses it", () => {
+    expect(ROW_SRC).toContain("offersBringBackAgain(moveLine) && <ComeBackLink");
+    expect(ROW_SRC).not.toContain("!moveLine && <ComeBackLink");
   });
 });

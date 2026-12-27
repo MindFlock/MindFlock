@@ -129,7 +129,7 @@ class TestMoveItBack:
         _restart()
         assert Hd.move_by_id(res["id"])["state"] == "rolled_back"
         got = asyncio.run(Hd.undo(res["id"]))
-        assert got["ok"] is False and "no finished move" in got["error"]
+        assert got["ok"] is False and "did not finish" in got["error"]
 
     def test_a_move_a_restart_resolved_as_done_offers_move_it_back(
         self, tmp_path, monkeypatch

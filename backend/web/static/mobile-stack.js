@@ -270,6 +270,9 @@ var MindFlockStack = (function () {
     var label = yes ? str(yes.label) : "";
     return {
       kind: kind, yes: yes, no: no, rows: rows, more: !!(choice && choice.more),
+      // The server's one line when the card has no answer to press here (a
+      // question that asks several things at once, or one it couldn't read).
+      why: rows.length || yes || no ? "" : str(card.why),
       extras: extras, quiet: quiet, hidden: hidden, computer: computer,
       outward: !!(yes && yes.outward),
       // Amber outline, never the filled button: a check failed, or the
@@ -793,6 +796,7 @@ var MindFlockStack = (function () {
       });
       card.appendChild(q);
     }
+    if (f.why) card.appendChild(el("p", "v1s-why", f.why));
     if (f.computer) card.appendChild(el("p", "v1s-computer", f.computer));
     card.appendChild(el("p", "v1s-hint", hint(f)));
     if (S.say && S.say.id === c.id && S.say.text) {

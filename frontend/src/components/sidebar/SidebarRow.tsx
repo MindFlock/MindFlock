@@ -97,7 +97,7 @@ import { railChipWords } from "../../lib/railChip";
 import { stateWord } from "../../words";
 import { closingLine, orphanLine, setKeepOpen } from "../../lib/autoClose";
 import { arrivingLine, cancelArrival } from "../../lib/placement";
-import { MoveRowLine, useMoveData, useMoveLine } from "../devices/MoveToMenu";
+import { MoveRowLine, offersBringBackAgain, useMoveData, useMoveLine } from "../devices/MoveToMenu";
 import { ComeBackLink } from "../grid/DeviceChip";
 import { openWalkingSession } from "../../lib/verifyActions";
 // lib/sessionMenu's model, with Verify in it.
@@ -1563,7 +1563,7 @@ export const SidebarRow = memo(function SidebarRow({
               <TaskLine inst={inst} />
             )}
             {!editing && !moveLine && !closing && !arriving && l2LinkEls}
-            {!editing && !moveLine && <ComeBackLink inst={inst} />}
+            {!editing && offersBringBackAgain(moveLine) && <ComeBackLink inst={inst} />}
             {!editing && !moveLine && <Since place={place} />}
           </div>
           {/* The hover card (600 ms): the state with its remedy, what the

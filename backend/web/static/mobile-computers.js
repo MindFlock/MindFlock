@@ -785,6 +785,9 @@ var MindFlockComputers = (function () {
   }
   // The row's line 2 while its move waits, goes or failed ("" = none).
   function lineFor(title) { return moveWords(lineNow(title)); }
+  // Whether that line is a move or a Bring back that failed: its row shows
+  // the whole reason, wrapped, not one clipped line (judge 4, daily 3).
+  function failedFor(title) { var l = lineNow(title); return !!(l && l.stage === "failed"); }
   function linesSig() {
     var titles = Object.keys(C.lines);
     (hook("rows")() || []).forEach(function (r) { if (r && r.move && r.move.wait && titles.indexOf(str(r.title)) < 0) titles.push(str(r.title)); });
@@ -811,7 +814,7 @@ var MindFlockComputers = (function () {
 
   return {
     mount: mount, refresh: refresh, openList: openList, openMove: openMove, moveRow: moveRow,
-    lineFor: lineFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close,
+    lineFor: lineFor, failedFor: failedFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close,
     isOpen: function () { return !!C.sheet; },
     // the pure rules, for the tests
     linked: linked, selfName: selfName, reportWord: reportWord, others: others, otherLine: otherLine,

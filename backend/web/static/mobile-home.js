@@ -679,6 +679,7 @@ var MindFlockHome = (function () {
     b.appendChild(d);
     var l = line2 != null ? line2 : r.line;
     b.appendChild(el("span", "v1-line", l || ""));
+    if (r.moveFailed && line2 == null) b.classList.add("v1-move-failed");
     press(b, r.title);
     return b;
   }

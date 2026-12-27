@@ -1605,6 +1605,29 @@ session list with the second computer answering. Never against your real
 `~/.mindflock` or ports 8765/9000. `tests/integration/test_placement_two_devices.py`
 runs it (Linux, needs tmux and git; `MINDFLOCK_SKIP_E2E=1` skips).
 
+`scripts/qa/move_pair.py --run-dir <scratch>` runs on macOS too: the same two
+sealed servers, both on 127.0.0.1 on **two ports**. Each one's tailnet stand-in
+names the other's server with `MindFlockPreviewURL`, the only way to reach a
+peer on another loopback port. A session with a commit, an uncommitted edit
+and an untracked file goes through the app's own calls (Move to is
+`POST /api/instances/{t}/move-to`, Bring back is
+`POST /api/placement/moves/{id}/undo`). Five cases: idle, there and back;
+working, where it waits for its pause; cancelled while it waits; the mac-mini
+stopped halfway, then moved again; the laptop stopped halfway through Bring
+back, then brought back. The branch, the session's own commits (a bundle move
+re-roots older history), the tree, the edit and the file must be the same
+after each, and nothing may be lost when a move fails. The one way it differs
+from two computers: the receiver knows its caller by the caller's remote
+marker, since every request comes from 127.0.0.1, not from a tailnet address.
+`tests/integration/test_move_pair.py` runs it (needs tmux and git, about six
+minutes; `MINDFLOCK_SKIP_E2E=1` skips). The stub agent keeps no conversation,
+so the move's conversation is "Continued from a summary" in every case.
+
+A computer whose memory can't be read (the launch gate has no budget there;
+fair-share then writes `room_for: 0`) reports room as not known (`null`),
+never 0. Read as 0, every move a person asked for to it failed with "it has
+no room".
+
 `scripts/placement_carried.py --run-dir <scratch> --part routes|tickets|three`
 does the same for automatic starts that travel with their route or ticket.
 The mac-mini is reached through a small relay that can lose an answer, lose
@@ -1640,7 +1663,7 @@ by side. `tests/integration/test_placement_carried_devices.py` runs them.
 | `POST /api/placement/handoff/{move id}/release` | (receiver) the sender closed its copy: the hold ends, the brief unparks and the agent starts on it; the record is dropped. Also accepted for a verified copy whose hold expired |
 | `POST /api/placement/handoff/{move id}/abort` | (receiver) the sender rolled back: closes the copy made for this move (only a session with the copy's creation time), returns `{ok, title, queued:[texts]}` (the brief left out by its tag); `{ok, gone}` for an unknown id (the sender closes nothing then); with body `{transfers: [id]}` and an unknown id, the inbox transfers named that the calling computer itself sent (and no session here works in) are removed: `{ok, gone, discarded: [id]}`; with no session here, the orphan check; 409 `close_failed` when the close failed (the record as it was), or with `closing: true` when the copy's agent had not stopped within 15 s (its conversation is undone once it has); 409 `{code: "in_use", title, why}` when a person took the copy over after its hold ended (nothing closed); the sending computer only |
 | `POST /api/instances/{title}/handoff/cancel` | (receiver) Cancel move: the person at this computer only (403 otherwise); parks the brief, frees the input, a To-do; the sender sees `cancelled` |
-| `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first) |
+| `GET /api/placement/moves`, `POST …/moves/{id}/undo` | moves; Move it back (`{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` asks first). A Bring back that fails answers 409 `{error}` in plain words: the other computer's own reason, else "mac-mini isn't answering: it may be off or asleep", "mac-mini's MindFlock is too old to send it back" or "mac-mini couldn't do it (error N)". The move it undoes stays done, so Bring back is offered again (the desktop row keeps its Bring back link next to "Couldn't bring it back: … Still on mac-mini."; the phone's row shows that whole line, wrapped, and its Move sheet still has Bring back). A session that just arrived has the move's brief waiting for its agent for a few seconds; Bring back then says "it has messages waiting for its agent — try again when it is idle" |
 | `GET /api/placement/proposals`, `POST …/{id}/accept`, `…/dismiss` | overload proposals (accept takes `{unchecked_ok?}`; 409 `{code: "unchecked", ask: true}` keeps the proposal and asks; 409 `{code: "target_refused"}` drops it: the computer it named fails the target rules now) |
 | `GET /api/placement/stays?title=a&title=b` | why each named session stays put, `{stays: {title: words}}` (at most 8): the never-move rules' short words ("dev server on :5173", "you pinned it"), "" when it may move by itself now; This computer's Biggest sessions here reads it |
 | `GET /api/placement/movable-agents` | `{by_itself: [...], by_hand: [...]}`: the agents whose prompt box can be read (they move by themselves) and the rest |
