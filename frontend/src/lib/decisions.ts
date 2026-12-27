@@ -212,6 +212,8 @@ export interface DecisionSteer extends DecisionAction {
 export interface DecisionPrep {
   /** The command it wants to run. */
   command?: string;
+  /** The file it wants to change (a file prompt's path). */
+  file?: string;
   /** The dialog's or the question's own words. */
   question?: string;
   /** Its options (a choice, and a permission's — keys 1–9). */
@@ -374,6 +376,14 @@ export function agentWords(text: string | null | undefined, max = 180): string {
   return "…" + (at >= 0 && at < max / 2 ? tail.slice(at + 2) : tail.replace(/^\S*\s/, ""));
 }
 
+/** The file a permission prompt asks about ("Edit file", "Create file": the
+ * path is its detail), or undefined — never for a command. The server's
+ * twin: core/decisions.py `dialog_file`. */
+export function dialogFile(d: Pick<Dialog, "command" | "heading" | "detail"> | null | undefined): string | undefined {
+  if (!d || d.command || !/\bfile\b/i.test(d.heading || "")) return undefined;
+  return (d.detail || "").trim() || undefined;
+}
+
 /** What a permission dialog asks, in words anyone reads: "Wants to run a
  * command", "Wants to change a file". */
 export function dialogWant(d: Pick<Dialog, "question" | "command" | "heading" | "kind"> | null | undefined): string {
@@ -492,7 +502,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       kind: "permission",
       chip: chipOfKey("permission"),
       want: dialogWant(d),
-      prep: { question: d?.question || "", command: d?.command || undefined, diff: diffOf(inst) },
+      prep: { question: d?.question || "", command: d?.command || undefined, file: dialogFile(d), diff: diffOf(inst) },
       approve: off("Yes", why),
       reject: off("No", why),
       steer: { label: TELL, op: null, why, placeholder: "" },
@@ -509,7 +519,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
     kind: "permission",
     chip: chipOfKey("permission"),
     want: dialogWant(d),
-    prep: { command: d.command || undefined, question: d.question, options: d.options, diff: diffOf(inst) },
+    prep: { command: d.command || undefined, file: dialogFile(d), question: d.question, options: d.options, diff: diffOf(inst) },
     approve: yes
       ? { label: "Yes", op: { op: "answer", key: yes.key }, why: "Press " + yes.key + ": " + yes.label }
       : off("Yes", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),

@@ -99,7 +99,7 @@ const served = (over: { far?: string; failed?: boolean; source?: string; half?: 
       checks_head: failed ? "1 of 2 failed" : "all 2 passed",
       overlap: null,
       far,
-      far_rule: over.rule ?? "acme-api's rule",
+      far_rule: over.rule ?? "set for acme-api",
       far_source: over.source ?? "project",
       far_options: over.half ? [] : OPTIONS,
       project: "acme/acme-api",
@@ -171,9 +171,9 @@ describe("the review block and the chip line on the full card", () => {
     expect(h).toContain("src/export.ts");
     expect(h).toContain("+40");
     expect(h).toContain("all 2 passed");
-    expect(h).toContain("How far it goes:");
+    expect(h).toContain("Yes goes as far as:");
     expect(h).toContain("commit, push, open PR");
-    expect(h).toContain("· acme-api&#x27;s rule");
+    expect(h).toContain("· set for acme-api");
     // Not said twice: no "What it did" / "Files" folds beside the block.
     expect(h).not.toContain(">What it did<");
   });
@@ -242,7 +242,7 @@ describe("the chip: this card only; the rule is the project's", () => {
   it("a card whose ends can't change says how far without a chip", () => {
     const { c, f } = faceOf(false, served({ half: true, rule: "what is left of your yes", source: "half" }));
     const h = renderToStaticMarkup(createElement(DecisionCard, { card: c, face: f, onPress: () => {} }));
-    expect(h).toContain("How far it goes:");
+    expect(h).toContain("Yes goes as far as:");
     expect(h).not.toContain("dc-far-chip");
   });
 });

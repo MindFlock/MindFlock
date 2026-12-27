@@ -195,7 +195,7 @@
     "device": "",
     "title": "s-paused"
    },
-   "short": "The paused card: what happened, in a\u2026",
+   "short": "The paused card",
    "since": 1799997180.0,
    "subject": "acme-api",
    "yes": {

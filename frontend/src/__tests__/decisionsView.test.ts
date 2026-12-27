@@ -241,7 +241,8 @@ describe("the view", () => {
     expect(html).toContain("Wants to send its work to the remote (push)");
     expect(html).toContain("Fix login");
     // What it will ship is the one thing to look at.
-    expect(html).toMatch(/class="dc-look"[\s\S]*?Look at:[\s\S]*?<span class="dc-look-text">Fix login<\/span>/);
+    expect(html).toMatch(/class="dc-look"[\s\S]*?<span class="dc-look-text">Fix login<\/span>/);
+    expect(html).not.toContain("Look at:");
     expect(html).toMatch(/Files<span class="dc-fold-counts">2 · <span class="dc-add">\+9<\/span> <span class="dc-del">−1<\/span>/);
     // A ship says what it does in its button, and under it.
     expect(html).toMatch(/class="btn btn-primary dc-btn dc-yes dc-approve"[^>]*>[\s\S]*?<span class="dc-btn-label">Push<\/span><kbd>⇧Y<\/kbd><\/span><span class="dc-btn-effect">Pushes the branch to the remote</);

@@ -2,7 +2,7 @@
  * status line's `decision` slot (grid/PaneStatus) while a session needs you.
  *
  *   ┌ glyph  Wants to run: uv add redis                              ⋯ ┐
- *   └ Look at: uv add redis                  [No thanks…] [Sure, just this once] ┘
+ *   └ It wants to run: uv add redis               [No thanks…] [Sure, just this once] ┘
  *   ⋯ Ship it ▾ ▬▬▬▬▬ Step 2 of 5 · Run the tests        ← the route strip (T-041)
  *
  * - The card is the stack's card: the same `decisionCards` list, the same

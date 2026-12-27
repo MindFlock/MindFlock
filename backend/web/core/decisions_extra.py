@@ -700,7 +700,7 @@ def checks_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
         )
         since = D._num(row.get("failed_at")) or D._num(row.get("activity_since"))
         key = "checks:%s@%s:pre:%s" % (title, since, step)
-        look = step and "Look at: the pre-commit step “%s”" % step
+        look = step and "The pre-commit step “%s”" % step
     else:
         rc = check.get("rc")
         headline = (

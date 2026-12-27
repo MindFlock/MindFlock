@@ -34,7 +34,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
 import { isGoToAsk } from "../../lib/askGuard";
-import { agoWords } from "../../lib/cardFace";
+import { agoWords, lookLine } from "../../lib/cardFace";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { PlanBlock } from "./PlanCard";
 import { errMsg } from "../../lib/format";
@@ -420,7 +420,7 @@ export function CornerCard() {
     void answer(a.act);
   };
 
-  const look = card.look_at?.text || "";
+  const look = lookLine(card.look_at);
   return (
     <aside
       ref={root}
@@ -450,7 +450,7 @@ export function CornerCard() {
         </button>
       </div>
       <div className="corner-headline">{card.headline}</div>
-      {look && !small && <div className="corner-look">Look at: {look}</div>}
+      {look && !small && <div className="corner-look">{look}</div>}
       {card.kind === "plan" && card.plan && !small && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
       <div className="corner-buttons">
         {!yes && !no ? (

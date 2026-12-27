@@ -151,12 +151,31 @@ export interface FaceRow {
   run: FaceRun;
 }
 
+/** The label before a look-at line: "It wants to run:" for a command, "The
+ * file:" for a file, else none — the text says what it is (a newcomer read
+ * "Look at:" as an order with no object). core/decisions.py LOOK_LABELS and
+ * mobile-stack.js lookLabel say the same. */
+export function lookLabel(look: { code?: boolean; file?: boolean; kind?: string } | null | undefined): string {
+  if (!look) return "";
+  if (look.code || look.kind === "command") return "It wants to run:";
+  if (look.file || look.kind === "file") return "The file:";
+  return "";
+}
+
+/** A look-at line as one string: its label, then its text. */
+export function lookLine(look: { text: string; code?: boolean; file?: boolean; kind?: string } | null | undefined): string {
+  if (!look || !look.text) return "";
+  const l = lookLabel(look);
+  return l ? l + " " + look.text : look.text;
+}
+
 export type FaceTone = "attention" | "failed" | "done";
 
 export interface CardFace {
   headline: string;
-  /** The one thing to look at ("" = nothing). `code` = it is a command. */
-  lookAt: { text: string; code: boolean } | null;
+  /** The one thing to look at ("" = nothing). `code` = it is a command,
+   * `file` = a file it wants to change (lookLabel names both). */
+  lookAt: { text: string; code: boolean; file?: boolean } | null;
   yes: FaceButton | null;
   no: FaceButton | null;
   /** Quiet buttons beside No / Yes on the full card (a failed stop's Run it
@@ -528,6 +547,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     case "permission": {
       const options = card.prep.options || [];
       if (card.prep.command) face.lookAt = { text: card.prep.command, code: true };
+      else if (card.prep.file) face.lookAt = { text: card.prep.file, code: false, file: true };
       if (!card.approve.op) {
         // No plain Yes: its own answers as rows — or nothing parsed, open it.
         if (options.length) return asRows(face, card, options.map((o) => ({ key: o.key, label: clean(o.label), desc: o.desc || "", run: { do: "pick", key: o.key } })), openIf);

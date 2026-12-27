@@ -55,7 +55,7 @@ describe("the New form", () => {
 
 describe("a check card", () => {
   it("a claim with no proof says so plainly", () => {
-    expect(NO_PROOF).toBe("Not checked: only the agent says so");
+    expect(NO_PROOF).toBe("the agent says so; not checked");
     expect(NO_PROOF).not.toContain("claim only");
   });
 });

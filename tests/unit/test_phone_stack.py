@@ -752,7 +752,8 @@ def test_the_stack_hides_the_box_and_draws_with_the_tokens():
 
 
 # --------------------------------------------------------------------------- #
-# Look at: left out when it says nothing the headline does not (T-154)
+# The look-at line: left out when it says nothing the headline does not
+# (T-154); labelled only for a command or a file (judge 3, newcomer 6)
 # --------------------------------------------------------------------------- #
 def test_look_at_is_left_out_when_the_headline_already_says_it():
     got = stack("""[
@@ -770,10 +771,23 @@ def test_look_at_is_left_out_when_the_headline_already_says_it():
 def test_both_phone_cards_use_the_look_at_rule():
     src = STACK.read_text()
     assert (
-        'if (lookText) look.appendChild(el("span", "", "Look at: " + lookText));' in src
+        'if (lookText) look.appendChild(el("span", "", lookLabel(c) + lookText));'
+        in src
     )
     work = (STACK.parent / "mobile-work.js").read_text()
     assert "st0.lookAtText(c)" in work
+    assert "st0.lookLabel(c)" in work
+    assert "Look at:" not in src and "Look at:" not in work
+
+
+def test_a_look_at_line_is_labelled_only_for_a_command_or_a_file():
+    got = stack("""[
+          S.lookLabel({ look_at: { text: "npm test", kind: "command" } }),
+          S.lookLabel({ look_at: { text: "src/limits.py", kind: "file" } }),
+          S.lookLabel({ look_at: { text: "Only when this computer runs low" } }),
+          S.lookLabel({ look_at: null }),
+        ]""")
+    assert got == ["It wants to run: ", "The file: ", "", ""]
 
 
 # --------------------------------------------------------------------------- #
@@ -802,7 +816,7 @@ def _check_card(far="pr", options=_OPTIONS):
         review={
             "checks": [{"name": "Its tests", "passed": True}],
             "far": far,
-            "far_rule": "acme-api's rule",
+            "far_rule": "set for acme-api",
             "far_options": options,
         },
     )
@@ -815,12 +829,12 @@ def test_the_phone_says_how_far_the_check_card_goes_in_the_servers_words():
         f" S.farLine({json.dumps(_check_card(options=[]))}, false)]"
     )
     assert got == [
-        {"words": "commit, push, open PR", "rule": "acme-api's rule", "pick": True},
+        {"words": "commit, push, open PR", "rule": "set for acme-api", "pick": True},
         # A phone that may only answer reads it, and can't change it.
-        {"words": "commit, push, open PR", "rule": "acme-api's rule", "pick": False},
+        {"words": "commit, push, open PR", "rule": "set for acme-api", "pick": False},
         None,
         # A card whose ends can't change (closed session, the rest of a run).
-        {"words": "commit, push, open PR", "rule": "acme-api's rule", "pick": False},
+        {"words": "commit, push, open PR", "rule": "set for acme-api", "pick": False},
     ]
 
 

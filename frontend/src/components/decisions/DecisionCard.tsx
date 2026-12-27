@@ -38,7 +38,7 @@ import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
-import { agoWords, faceFailure, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { windowName } from "../../lib/windowName";
@@ -503,7 +503,7 @@ function FullCard(p: DecisionCardProps) {
       {face.lookAt && (
         <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
           <Icon name="k-review" size={16} className="dc-eye" />
-          <span className="dc-look-label">Look at:</span>
+          {lookLabel(face.lookAt) && <span className="dc-look-label">{lookLabel(face.lookAt)}</span>}
           {face.lookAt.code ? <CommandBlock command={face.lookAt.text} /> : <span className="dc-look-text">{face.lookAt.text}</span>}
           {stopOutput(card) ? (
             // A failed stop: Open shows that stop's output, not the
@@ -616,7 +616,7 @@ function CompactCard(p: DecisionCardProps) {
   const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => setPlanOpen(false), [card.key]);
   const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
-  const look = face.lookAt ? "Look at: " + face.lookAt.text : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
+  const look = face.lookAt ? lookLine(face.lookAt) : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
   // Everything that is not the two answers: the quiet buttons first (a
   // failed stop's Run it again, Skip this stop), then the extras.
   const more = face.quiet.concat(face.extras);
