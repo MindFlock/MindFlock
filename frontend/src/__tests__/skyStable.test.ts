@@ -176,17 +176,20 @@ describe("the Session chip drags onto the sky", () => {
     expect(css("components/flights/Sky.css")).toMatch(/\.sky-viewport\.is-new-over \{[^}]*background-color:/);
   });
 
-  it("New opened here pins the session it makes where the person looked (wave 1.20: no card of its own)", () => {
+  it("New opened at a clicked spot pins the session it makes there (wave 1.20: no card of its own; judge 2 D11: only a clicked spot)", () => {
     expect(sky).not.toContain("NewSessionBlock");
     expect(sky).toMatch(/const openNew = \(at\?: LandingSpot\) => \{\s*if \(at\) armLanding\(at\);\s*useUi\.getState\(\)\.openDialogFor\("new-session"\);/);
     expect(sky).toMatch(/const newAtScreen = [\s\S]*?openNew\(\{ x: Math\.round\(at\.x\), y: Math\.round\(at\.y\) \}\);/);
     expect(sky).toContain("setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));");
     expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));");
-    // At the free spot nearest the one asked for, inside the view, over nothing.
-    expect(sky).toContain("const at = spotNear(want, taken, size, view);");
+    // At the free spot nearest the one asked for, inside the view, over
+    // nothing; a full view: the nearest free spot anywhere (judge 2 D11: the
+    // spot asked for lay over the boxes there).
+    expect(sky).toContain("return spotNear(want, taken, size, view);");
     expect(sky).toContain("const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);");
-    // …and never out of sight: a full view keeps the spot asked for.
-    expect(sky).toContain("return seen ? at : want;");
+    expect(sky).not.toContain("return seen ? at : want;");
+    // New's button, its key and the palette: no spot of the Canvas's own.
+    expect(sky).toContain("here: () => null,");
   });
 });
 

@@ -104,7 +104,7 @@ describe("the sky view uses it", () => {
     expect(sky.match(/const tidy = \(\) => \{[\s\S]*?\n {2}\};/)?.[0]).toContain("armFit();");
     // Once: fitAll itself disarms before it fits.
     expect(sky).toMatch(/if \(!tidyFit\.current\) return;[\s\S]*?\n {4}fitAll\(\);/);
-    expect(sky.match(/const fitAll = useCallback\([\s\S]*?\n {2}\}, \[/)?.[0]).toMatch(/tidyFit\.current = false;\s*const maxZ = [^;]*;\s*const c = legibleFit\([\s\S]*?goTo\(c, instant\);/);
+    expect(sky.match(/const fitAll = useCallback\([\s\S]*?\n {2}\}, \[/)?.[0]).toMatch(/tidyFit\.current = false;\s*if \(!flow\) opening\.current = performance\.now\(\) \+ OPENING_MS;\s*fitBounds\.current = b;\s*const maxZ = [^;]*;\s*const c = legibleFit\([\s\S]*?goTo\(c, instant\);/);
     const these = sky.match(/const tidyThese = \(ids: string\[\]\) => \{[\s\S]*?\n {2}\};/);
     expect(these).not.toBeNull();
     expect(these![0]).not.toMatch(/tidyFit|armFit/);
