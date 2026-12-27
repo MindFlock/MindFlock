@@ -42,6 +42,25 @@ export function setRoutesPicker(fn: Picker | null): void {
   picker = fn;
 }
 
+/** The Routes page's way to its Running by itself tab on one session's row
+ * (registered by the page, as the picker is). */
+let runOpener: ((title: string) => void) | null = null;
+
+export function setRunOpener(fn: ((title: string) => void) | null): void {
+  runOpener = fn;
+}
+
+/** A session New just started on a route while the Routes page is on
+ * screen: Running by itself opens on its row, so the run is what you see,
+ * not the editor you started from (newcomer judge 4, finding 10). True when
+ * it did; Just the agent ("none" or "") and any other page are left alone. */
+export function showStartedRun(title: string, route: string): boolean {
+  if (!title || !route || route === "none" || !runOpener) return false;
+  if (useUi.getState().view !== "routes" || isPopoutWindow()) return false;
+  runOpener(title);
+  return true;
+}
+
 /** The session Running by itself should open and scroll to; `n` counts the
  * asks, so the same session asked twice scrolls again. */
 export const useRunningFocus = create<{ title: string; n: number }>(() => ({ title: "", n: 0 }));

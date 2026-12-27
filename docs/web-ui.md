@@ -7706,7 +7706,9 @@ a pause says whose it is (*Paused by you*, or *Paused: stop removed*).
 
 **Building a route** (2026-11-20; round 5: a click adds to the route being
 built). The shelf says "Click to add · drag to place" beside its chips (it no longer says "Stops" three times). The
-catalog's compact cards (All stops…) show two lines of what each stop does.
+catalog's compact cards (All stops…) show two lines of what each stop does. A card is named the way the stop is called
+once added (its `default_title`: **Run the tests**, **Second opinion**,
+**Push**), not the kind's short label (newcomer judge 4, finding 10).
 Right-click on empty space opens **Add a stop…** wholly in view: low on the Overview
 it opens upward, above the shelf, and at the right edge leftward
 (lib/skyLayout `menuSpot`).

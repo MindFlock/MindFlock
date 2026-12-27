@@ -35,7 +35,9 @@ describe("the chips", () => {
       ["Docs review", 3],
     ]);
     expect(chips[0].id).toBe(JUST_THE_AGENT);
-    expect(more.map((m) => m.label)).toEqual(["Pull request", "Nightly chores"]);
+    // Your own routes come first in More, then the built-in ones (newcomer
+    // judge 4, finding 10).
+    expect(more.map((m) => m.label)).toEqual(["Nightly chores", "Pull request"]);
     expect(more.every((m) => m.digit === undefined)).toBe(true);
   });
 

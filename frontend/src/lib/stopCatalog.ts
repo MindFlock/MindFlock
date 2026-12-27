@@ -38,9 +38,20 @@ export function catalogMatch(query: string, ...texts: Array<string | undefined>)
   return words.every((w) => hay.includes(w));
 }
 
-/** The kinds the filter keeps: by label (Perch for `you`), kind and summary. */
-export function filterKinds<K extends Pick<StepKindDef, "kind" | "label" | "summary">>(kinds: readonly K[], query: string): K[] {
-  return kinds.filter((k) => catalogMatch(query, kindName(k), k.label, k.kind, k.summary));
+/** The kinds the filter keeps: by the name the stop gets, label (Perch for
+ * `you`), kind and summary. */
+export function filterKinds<K extends Pick<StepKindDef, "kind" | "label" | "summary"> & { default_title?: string }>(kinds: readonly K[], query: string): K[] {
+  return kinds.filter((k) => catalogMatch(query, k.default_title || "", kindName(k), k.label, k.kind, k.summary));
+}
+
+/** A kind's name on its card: the name the stop gets once added (its
+ * `default_title`, "Run the tests", "Second opinion", "Push"), so the stop
+ * on the route reads as what was picked (newcomer judge 4, finding 10). */
+export function stopCardName(def: Pick<StepKindDef, "kind" | "label"> & { default_title?: string }): string {
+  const title = (def.default_title || "").trim();
+  // A title that only repeats the label (an older server) reads as the
+  // palette says the kind ("You" is "Wait for me").
+  return title && title !== def.label ? title : kindName(def);
 }
 
 /** The saved stops the filter keeps: by name, description and their steps'
@@ -212,7 +223,7 @@ export type CatalogCard<K, P> = KindCard<K> | PlanCard<P>;
  * `groups`: by family when the server says them, else one flat group),
  * Multi-step (the saved stops, in the order given), and `all` in the order
  * the arrows walk them (the groups' order). */
-export function catalogCards<K extends Pick<StepKindDef, "kind" | "label" | "summary" | "actor" | "family">, P extends Pick<FlightPlan, "id" | "name" | "description" | "builtin" | "steps">>(
+export function catalogCards<K extends Pick<StepKindDef, "kind" | "label" | "summary" | "actor" | "family"> & { default_title?: string }, P extends Pick<FlightPlan, "id" | "name" | "description" | "builtin" | "steps">>(
   kinds: readonly K[],
   plans: readonly P[],
   query: string
@@ -220,7 +231,7 @@ export function catalogCards<K extends Pick<StepKindDef, "kind" | "label" | "sum
   const grouped = hasFamilies(kinds);
   const groups = familyGroups(filterKinds(catalogKinds(kinds), query), grouped).map((g) => ({
     ...g,
-    items: g.items.map((def): KindCard<K> => ({ section: "blocks", key: "kind:" + def.kind, drop: { kind: def.kind }, name: kindName(def), perch: def.actor === "you", def })),
+    items: g.items.map((def): KindCard<K> => ({ section: "blocks", key: "kind:" + def.kind, drop: { kind: def.kind }, name: stopCardName(def), perch: def.actor === "you", def })),
   }));
   const blocks = groups.flatMap((g) => g.items);
   const multi = filterPlans(plans, query).map(

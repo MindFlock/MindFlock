@@ -33,8 +33,18 @@ asks you once, at green CI".
 The route starts at once, at its first stop. You have 10 seconds to undo.
 
 In the picker, a digit picks: **0** is Just the agent, **1** to **9** are your
-starred routes. To put a route in the picker, open it in **Routes › Saved**
-and switch on **Show in New**.
+starred routes. With no starred route there are no digits, so Just the agent
+shows no 0. To put a route in the picker, open it in **Routes › Saved**
+and switch on **Show in New**. Under **More ▾**, your own routes come first,
+under **Your routes**, then the built-in ones, under **Other routes**.
+
+When you start a session on a route from New while the Routes page is open,
+the page moves to **Running by itself**, with the new session's row open.
+
+In the route editor, the stop picker (**+ Add a stop**, or **+** between two
+stops) names each stop the way it is called once added: **Run the tests**,
+**Second opinion**, **Push**. The route's name has a pencil next to it. Click
+the name to rename the route.
 
 **To change the route** of a running session, click the route's name on the
 tile (for a route called "Docs review", that is **Docs review ▾**) and pick
