@@ -678,6 +678,26 @@ def test_a_question_that_changed_is_never_answered(monkeypatch, capsys, app, ste
     assert steps == []
 
 
+def test_a_prompt_that_moved_on_under_the_card_exits_changed(monkeypatch, capsys, app):
+    """The card is still listed, but the prompt on screen is already the
+    next one (the row a poll behind): /answer refuses the press, the CLI
+    says so in the server's words and exits "changed", not "refused"."""
+    from backend.web.core import agent_io
+    from backend.web.routes import decisions as R
+
+    async def moved_on(request, method, path, body):
+        return 409, {"error": agent_io.PROMPT_CHANGED_TEXT, "dialog_changed": True}
+
+    monkeypatch.setattr(R, "_call", moved_on)
+    cards = _seven()
+    _serve(monkeypatch, cards)
+    _Bridge(monkeypatch, app, [_row("csv-export")])
+    assert cli.main(["answer", "csv-export", "yes"]) == cli_plain.EXIT_CHANGED
+    err = capsys.readouterr().err
+    assert "Not answered: The prompt changed before this answer arrived" in err
+    assert "nothing was typed" in err
+
+
 def test_card_pins_the_answer_to_the_question_seen(monkeypatch, capsys, app, steps):
     cards = _seven()
     _serve(monkeypatch, cards)

@@ -788,10 +788,29 @@ class TestSteering:
         box.answer_prompt({"title": "w1", "keys": ["1"]}, _ctx(clock))
         assert api.calls[-1][2] == {"keys": ["1"], "dialog_id": "next2"}
 
+    def test_answer_prompt_pins_the_ask_number_too(self):
+        """The same-looking prompt asked again since the agent looked is
+        another prompt: its ask number goes with the id, from the screen
+        read or from the fresh read."""
+        box, api, clock = make_box(_tree())
+        api.dialogs["w1"], api.dialog_seqs["w1"] = "d1", 7
+        api.outputs["w1"] = {"view": "screen", "text": "…", "activity": "clarify"}
+        box.read_output({"title": "w1", "view": "screen"}, _ctx(clock))
+        api.dialog_seqs["w1"] = 8  # asked again meanwhile, same words
+        box.answer_prompt({"title": "w1", "keys": ["1"]}, _ctx(clock))
+        assert api.calls[-1][2] == {"keys": ["1"], "dialog_id": "d1", "seq": 7}
+        box.answer_prompt({"title": "w1", "keys": ["1"]}, _ctx(clock))
+        assert api.calls[-1][2] == {"keys": ["1"], "dialog_id": "d1", "seq": 8}
+
     @pytest.mark.parametrize(
         "error,msg",
         [
             ("the prompt changed", "read_output"),
+            (
+                "The prompt changed before this answer arrived, so nothing was "
+                "typed. Answer the one on screen now.",
+                "read_output",
+            ),
             ("that prompt was just answered", "wait_for_session"),
         ],
     )

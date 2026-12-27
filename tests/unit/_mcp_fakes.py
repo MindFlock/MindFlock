@@ -116,6 +116,8 @@ class FakeFlockApi(Api):
         self.outputs: Dict[str, dict] = {}
         #: title -> the dialog id GET /dialog serves (absent: 409 not waiting)
         self.dialogs: Dict[str, str] = {}
+        #: title -> the ask number GET /dialog reports with the id (if any).
+        self.dialog_seqs: Dict[str, int] = {}
         self.diffs: Dict[str, dict] = {}
         self.errors: Dict[tuple, client.ApiError] = {}
         self.created_status = "loading"
@@ -269,7 +271,10 @@ class FakeFlockApi(Api):
                 raise client.ApiError(
                     409, "session is not waiting on a prompt (activity: idle)"
                 )
-            return {"id": self.dialogs[title], "parsed": True, "options": []}
+            out = {"id": self.dialogs[title], "parsed": True, "options": []}
+            if title in self.dialog_seqs:
+                out["seq"] = self.dialog_seqs[title]
+            return out
         if rest == "answer":
             return {"ok": True, "activity_before": self.row(title)["activity"]}
         if rest == "close" or (method == "DELETE" and rest == ""):

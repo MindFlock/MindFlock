@@ -56,6 +56,19 @@ ANSWER_KEYS = frozenset(
     + ["y", "n", "a", "s", "d"]
 )
 MAX_ANSWER_TEXT = 2000
+#: What ``/answer`` says when the prompt on screen is not the one the answer
+#: was pinned to (409 ``dialog_changed``): a person reads it on a card, the
+#: phone or the CLI, so it is a plain sentence. "prompt changed" stays in it:
+#: older clients look for those words.
+PROMPT_CHANGED_TEXT = (
+    "The prompt changed before this answer arrived, so nothing was typed. "
+    "Answer the one on screen now."
+)
+#: The same, when it is the same-looking prompt asked again (``asked_again``).
+ASKED_AGAIN_TEXT = (
+    "It asked the same thing again before this answer arrived, so nothing was "
+    "typed: the prompt changed. Answer the new one."
+)
 MAX_ANSWER_KEYS = 20
 #: Who pressed an answer: an agent (the MCP's ``answer_prompt``, the default)
 #: or a person clicking a dialog button in the UI.

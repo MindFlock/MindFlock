@@ -284,7 +284,12 @@ def test_answer_after_the_prompt_changed_is_409_and_types_nothing(env):
     env.tm.screen = _screen("claude_edit_file")
     r = _answer({"keys": ["2"], "dialog_id": did})
     assert r.status_code == 409
-    assert r.json() == {"error": "the prompt changed", "dialog_changed": True}
+    # A plain sentence: a person reads it on a card, the phone or the CLI.
+    assert r.json() == {
+        "error": "The prompt changed before this answer arrived, so nothing was "
+        "typed. Answer the one on screen now.",
+        "dialog_changed": True,
+    }
     assert env.tm.sends() == []
 
 

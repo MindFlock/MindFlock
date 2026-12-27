@@ -17973,7 +17973,7 @@ async def instance_answer(
     ``dialog_id`` (optional, from ``GET /dialog``) pins the answer to the
     dialog it was meant for: when the dialog on screen now has another id —
     the prompt was answered meanwhile and the NEXT one is up — nothing is
-    typed and the answer is 409 ``{"error": "the prompt changed",
+    typed and the answer is 409 ``{"error": PROMPT_CHANGED_TEXT,
     "dialog_changed": true}``. One answer per dialog: a settling answer
     (a digit, Enter, Escape, y/n) to a ``dialog_id`` that got one less than
     a few seconds ago is 409 ``{"error": "that prompt was just answered",
@@ -18158,12 +18158,15 @@ def _answer_dialog(inst, title: str, text: str, keys, dialog_id, by: str, seq=No
             if derr is not None or body is None or body.get("id") != dialog_id:
                 if derr is None and body is not None:
                     _agent_io.note_dialog_seen(title, body.get("id"))
-                return {"error": "the prompt changed", "dialog_changed": True}, 409
+                return {
+                    "error": _agent_io.PROMPT_CHANGED_TEXT,
+                    "dialog_changed": True,
+                }, 409
             if seq is not None and _agent_io.ask_seq(title, body) != seq:
                 # The same-looking prompt, asked again since the card was
                 # drawn: the click was for the one before it.
                 return {
-                    "error": "the prompt changed",
+                    "error": _agent_io.ASKED_AGAIN_TEXT,
                     "dialog_changed": True,
                     "asked_again": True,
                 }, 409
