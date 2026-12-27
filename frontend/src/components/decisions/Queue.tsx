@@ -98,6 +98,8 @@ export function queueAge(since: number, nowMs: number): string {
 export interface Decided {
   key: string;
   title?: string;
+  /** What it was about when no session was ("mac-mini"): the row's name. */
+  name?: string;
   /** What was answered ("All good"). */
   words?: string;
   want?: string;
@@ -225,7 +227,7 @@ export function Queue({ cards, current, decided, now, full = false, onPick, devi
                 <span className="dc-q-mark" aria-hidden="true">
                   <Icon name="check" size={14} />
                 </span>
-                <span className="dc-q-name">{r.done.title ? windowName(r.done.title) : "Done"}</span>
+                <span className="dc-q-name">{r.done.title ? windowName(r.done.title) : r.done.name || "Done"}</span>
                 <span className="dc-q-age" />
                 <span className="dc-q-words">
                   <span className="sr-only">Answered: </span>

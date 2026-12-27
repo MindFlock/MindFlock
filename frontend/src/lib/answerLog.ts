@@ -22,6 +22,8 @@ export interface Answered {
   at: number;
   /** The session it went to ("" for an answer about no session). */
   title: string;
+  /** What it was about when no session was ("mac-mini"). */
+  subject?: string;
   /** What was asked, in the card's words. */
   want: string;
   /** What you said: the button's words. */
@@ -34,6 +36,8 @@ export interface Answered {
   undone?: boolean;
   /** What came of it, when the surface knows ("PR #412 opened"). */
   outcome?: string;
+  /** The words sent with it (a No's why). */
+  note?: string;
 }
 
 export const LOG_MAX = 300;
@@ -133,11 +137,20 @@ function tellServer(body: Record<string, unknown>): void {
   }
 }
 
+/** Did the server write this answer down itself? A server card's answer
+ * (`card:<id>`, sent to `POST /api/decisions/{id}/{op}`) is recorded there,
+ * with its subject: sending it again listed it twice in Your answers, the
+ * second time as "Your list". Pure. */
+export function serverKept(key: string): boolean {
+  return key.startsWith("card:");
+}
+
 export function logAnswer(a: Omit<Answered, "at"> & { at?: number }): void {
   const at = a.at ?? Date.now();
   save(withAnswer(load(), { ...a, at }, at));
   noteAnswered(answerRefs(a), a.key, at);
-  tellServer({ said: a.answer, card: a.key, session: a.title, asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });
+  if (serverKept(a.key)) return;
+  tellServer({ said: a.answer, card: a.key, session: a.title, subject: a.subject || "", note: a.note || "", asked: a.want, outcome: a.outcome || "", ref: answerRefs(a)[0] || "" });
 }
 
 export function markUndone(key: string): void {
