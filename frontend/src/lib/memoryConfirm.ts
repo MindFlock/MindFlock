@@ -138,6 +138,10 @@ export function askMemoryConfirm(
 export interface SleepIdleAnswer {
   slept: string[];
   freed_mb: number;
+  /** The idle, awake sessions that were not put to sleep, with the rule that
+   * kept each (backend core/sleep: "open in a terminal"…). Absent on an
+   * older server. */
+  stays?: Record<string, string>;
 }
 
 /** Hooks the wrapper uses, swappable in tests. */
@@ -192,11 +196,51 @@ export async function withMemoryConfirm<T>(
   }
 }
 
-/** "Put 3 idle agents to sleep (freed ~1.2 GB)." / "No agent was idle enough
- * to sleep." */
-export function sleptLine(a: SleepIdleAnswer): string {
+/** What keeps an idle agent awake, as the end of "<name> …" (backend
+ * core/sleep's vetoes, the ones an idle, awake session can have). */
+const STAY_WORDS: Record<string, string> = {
+  "open in a terminal": "is open in a terminal",
+  "dialog on screen": "is asking something",
+  "not idle": "is still working",
+  "turn not ended": "is still working",
+  "prompts queued": "has prompts waiting for it",
+  "messages waiting": "has messages waiting for it",
+  "setup running": "is still being set up",
+  "in a team run": "is in a team run",
+  "shipping by itself": "is shipping by itself",
+  "its workers are running": "has workers still running",
+  "its CLI can't resume": "uses an agent that can't pick up its conversation again",
+  "in place": "works in your own folder",
+  "peer-shared": "is shared with a peer",
+  "agent not running": "has no agent running",
+  "workspace missing": "has lost its folder",
+  "its conversation id is unknown and its folder is shared": "shares its folder and could not wake as itself",
+};
+
+/** "flaky-ci is open in a terminal" — why one idle agent stays awake. */
+export function stayWords(name: string, veto: string): string {
+  // The server's veto for commands its agent left running ("background …").
+  if (/^background\b/.test(veto)) return name + " has a command still running";
+  return name + " " + (STAY_WORDS[veto] || "stays awake (" + (veto || "the server said no") + ")");
+}
+
+/** "flaky-ci is open in a terminal" / "… , and 2 more stay awake" — the
+ * first of `stays` in words, "" when none. `name` shows a title. */
+export function staysLine(stays: Record<string, string> | undefined, name: (t: string) => string = (t) => t): string {
+  const all = Object.entries(stays || {});
+  if (!all.length) return "";
+  const [title, veto] = all[0];
+  const more = all.length - 1;
+  return stayWords(name(title), veto) + (more ? ", and " + more + " more " + (more === 1 ? "stays" : "stay") + " awake" : "");
+}
+
+/** "Put 3 idle agents to sleep (freed ~1.2 GB)." / "Couldn't put an agent to
+ * sleep: flaky-ci is open in a terminal." The second is a failure in words
+ * (lib/toast looksLikeError), so whoever toasts it shows it as one, never
+ * with a success tick (judge 2, D3). */
+export function sleptLine(a: SleepIdleAnswer, name?: (t: string) => string): string {
   const n = a.slept.length;
-  if (!n) return "No agent was idle and unwatched, so none was put to sleep.";
+  if (!n) return "Couldn't put an agent to sleep: " + (staysLine(a.stays, name) || "none is idle") + ".";
   const freed = a.freed_mb >= 1024 ? (a.freed_mb / 1024).toFixed(1) + " GB" : a.freed_mb + " MB";
-  return "Put " + n + " idle agent" + (n === 1 ? "" : "s") + " to sleep (freed ~" + freed + ").";
+  return "Put " + n + " idle agent" + (n === 1 ? "" : "s") + " to sleep" + (a.freed_mb > 0 ? " (freed ~" + freed + ")" : "") + ".";
 }

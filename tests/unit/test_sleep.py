@@ -1027,3 +1027,73 @@ def test_putting_a_running_agent_to_sleep_drops_its_stale_hold():
     srv = _Srv(live={"a"})
     assert sleep.put_to_sleep(srv, _Inst(), "a", sleep.REASON_IDLE) is None
     assert sleep.is_sleeping("a") and not held.is_held("a")
+
+
+# --------------------------------------------------------------------------- #
+# the notice's count is the press's own rule (judge 2: D3, N11)
+# --------------------------------------------------------------------------- #
+@pytest.fixture
+def _fresh_offer():
+    sleep.forget_offer()
+    yield
+    sleep.forget_offer()
+
+
+def test_the_offer_counts_what_the_press_puts_to_sleep(monkeypatch, _fresh_offer):
+    """Two idle agents, one open in a terminal of the app: the offer holds
+    the open one apart, and the press then sleeps exactly what it counted."""
+    srv = _tick_world(
+        monkeypatch, [_row("a"), _row("b", activity_since=NOW - 3 * IDLE_S)]
+    )
+    cid = ownership.attach("a", "", "")
+    try:
+        got = sleep.offer(srv)
+        assert got["titles"] == ["b"]
+        assert got["held"] == ["a"]
+        assert sleep.sleep_idle_now(srv)["slept"] == got["titles"]
+    finally:
+        ownership.detach(cid)
+
+
+def test_the_offer_says_why_an_idle_agent_stays(monkeypatch, _fresh_offer):
+    srv = _tick_world(monkeypatch, [_row("a"), _row("w", activity="working")])
+    monkeypatch.setattr(sleep, "_outside_clients", lambda name: 1)  # tmux attach
+    got = sleep.offer(srv)
+    assert got["titles"] == [] and got["held"] == []
+    # The working one is no news; the idle one says what holds it.
+    assert got["stays"] == {"a": sleep.V_VIEWED}
+    answer = sleep.sleep_idle_now(srv)
+    assert answer["slept"] == [] and answer["stays"] == {"a": sleep.V_VIEWED}
+
+
+def test_the_offer_is_reused_briefly_and_dropped_by_a_sleep(monkeypatch, _fresh_offer):
+    srv = _tick_world(monkeypatch, [_row("a")])
+    assert sleep.offer(srv)["titles"] == ["a"]
+    monkeypatch.setattr(events_mod, "sessions_snapshot", lambda: [])
+    assert sleep.offer(srv)["titles"] == ["a"]  # kept for OFFER_TTL_SECONDS
+    sleep.mark("z", sleep.REASON_MANUAL)
+    assert sleep.offer(srv)["titles"] == []  # a sleep changed the answer
+
+
+def test_the_offer_never_counts_past_one_press(monkeypatch, _fresh_offer):
+    rows = [_row("t%d" % i) for i in range(sleep.SLEEP_IDLE_LIMIT + 3)]
+    srv = _tick_world(monkeypatch, rows)
+    assert len(sleep.offer(srv)["titles"]) == sleep.SLEEP_IDLE_LIMIT
+
+
+def test_the_memory_reading_carries_the_offer_only_while_short(monkeypatch):
+    from backend import memory_pressure
+    from backend.web import server
+
+    monkeypatch.setattr(
+        sleep, "offer", lambda srv=None: {"titles": ["a"], "held": [], "stays": {}}
+    )
+    client = TestClient(server.app)
+    for level, carries in (("ok", False), ("low", True), ("critical", True)):
+        monkeypatch.setattr(
+            memory_pressure, "snapshot", lambda level=level, **kw: {"level": level}
+        )
+        body = client.get("/api/system/memory").json()
+        assert ("sleep_now" in body) is carries, level
+        if carries:
+            assert body["sleep_now"]["titles"] == ["a"]
