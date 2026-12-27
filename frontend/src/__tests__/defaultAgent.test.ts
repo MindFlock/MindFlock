@@ -4,7 +4,7 @@
  * settings document, which the save updates at once. */
 
 import { describe, expect, it } from "vitest";
-import { defaultAgentName, matchProvider, planModeHelp } from "../components/settings/screens/defaultAgent";
+import { defaultAgentName, initialDefault, matchProvider, planModeHelp } from "../components/settings/screens/defaultAgent";
 import CODING from "../components/settings/screens/CodingCli.tsx?raw";
 import PROVIDERS from "../components/settings/screens/Providers.tsx?raw";
 
@@ -50,5 +50,33 @@ describe("the screens read the live setting", () => {
   it("the plan line and the tiles follow it", () => {
     expect(CODING).toContain("help={planModeHelp(defaultName, Object.keys(PLAN_FLAGS))}");
     expect(CODING).toContain('const savedDefault = String(s.get("coding_cli", "default_provider") ?? "");');
+  });
+});
+
+/** Judge 4, daily finding 10: on a new install no Default agent tile was
+ * marked until one was clicked, although the list below said "Default". */
+describe("the Default agent tiles mark the default from the start", () => {
+  const status = [
+    { name: "claude", command: "claude", installed: true, is_default: true },
+    { name: "codex", command: "codex", installed: true },
+    { name: "aider", command: "aider", installed: false },
+  ];
+  it("with nothing saved, the agent the server starts sessions with", () => {
+    expect(initialDefault("", status)).toBe("claude");
+    // Before the status rows answer: the setup status's default.
+    expect(initialDefault("", [], "claude")).toBe("");
+    expect(initialDefault("", status.map((p) => ({ ...p, is_default: false })), "codex")).toBe("codex");
+  });
+  it("a saved, installed agent wins; a saved one that isn't installed falls to the first installed", () => {
+    expect(initialDefault("codex", status)).toBe("codex");
+    expect(initialDefault("aider", status)).toBe("claude");
+  });
+  it("never marks an agent that isn't installed", () => {
+    expect(initialDefault("", [{ name: "aider", installed: false, is_default: true }], "aider")).toBe("");
+  });
+  it("the tiles read it, not only a click", () => {
+    expect(CODING).toMatch(/const current = selected \|\| initialDefault\(""/);
+    expect(CODING).toMatch(/on=\{t\.name === current\}/);
+    expect(CODING).toMatch(/const value = initialDefault\(saved, provs\)/);
   });
 });

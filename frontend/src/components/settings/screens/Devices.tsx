@@ -45,11 +45,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../../api/client";
 import type { FleetJoin, FleetStatus, SyncStatus } from "../../../api/types";
 import { copyText } from "../../../lib/clipboard";
+import { useDevices } from "../../../state/queries";
+import { PAIRED_NOTE, pairedLine, pairedOnly } from "./devicesLinked";
 import { openAddComputer, useAddComputerOpen } from "../../devices/AddComputer";
 import { toast } from "../../../lib/toast";
 import {
   ROTATE_TOKENS_LABEL,
   SYNC_RESUME,
+  FAR_SUMMARY,
   MAKE_REACHABLE_TEXT,
   addPairedNote,
   admitLine,
@@ -129,6 +132,8 @@ function errText(e: unknown): string {
 
 export function Devices(p: ScreenProps) {
   const [st, setSt] = useState<FleetStatus | null>(null);
+  /** Every computer the app treats as yours (the bottom bar's list). */
+  const devices = useDevices();
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [loadErr, setLoadErr] = useState("");
   /** Which action is in flight ("" = none) — one at a time, so a slow join
@@ -354,6 +359,8 @@ export function Devices(p: ScreenProps) {
       : null;
   const rolloutRunning = rollout?.state === "running";
   const others = st.members.filter((m) => !m.self);
+  // Yours, but paired rather than on the roster: listed too, never "None yet".
+  const paired = pairedOnly(devices.data, st.members.map((m) => m.key));
   // A member whose hello lags the group still comes back as a candidate:
   // it is already yours, so it gets no join buttons.
   const candidates = joinableCandidates(st.candidates);
@@ -786,7 +793,7 @@ export function Devices(p: ScreenProps) {
             setting="general.serve_mode"
             id="devices-reachable-row"
             label="Reachable from your other computers"
-            help="Over Tailscale, with the access gate on. Off: this computer only"
+            help="On: your phone and other computers can open it. Off: only this computer"
           >
             <span
               data-control="tailscale-mode"
@@ -846,13 +853,35 @@ export function Devices(p: ScreenProps) {
           ) : undefined
         }
         more={{
-          summary: "A computer that isn't on this network",
+          summary: FAR_SUMMARY,
           children: <DevicesFarInvite active={!!p.active} disabled={!!busy} />,
         }}
       >
-        {others.length ? (
-          <div id="devices-members">{others.map(member)}</div>
-        ) : (
+        {others.length ? <div id="devices-members">{others.map(member)}</div> : null}
+        {paired.length ? (
+          <>
+            <div id="devices-paired">
+              {paired.map((d) => (
+                <div key={d.device} data-paired={d.device} className="devices-member">
+                  <Row
+                    label={
+                      <span className="devices-name-line">
+                        <span className={"devices-dot" + (d.connected ? " on" : "")} aria-hidden="true" />
+                        <strong>{d.host || d.device}</strong>
+                      </span>
+                    }
+                    help={pairedLine(d)}
+                  />
+                </div>
+              ))}
+            </div>
+            {/* A direct child of the card: it takes the rows' inset. */}
+            <p className="devices-note devices-card-note" id="devices-paired-note">
+              {PAIRED_NOTE}
+            </p>
+          </>
+        ) : null}
+        {!others.length && !paired.length && (
           <Row
             id="devices-intro"
             label="None yet"
@@ -919,9 +948,9 @@ export function Devices(p: ScreenProps) {
         {local && !invite ? (
           <div className="devices-warn" id="devices-invite-blocked">
             <p>
-              A computer on your tailnet couldn't use a code made here yet: this one only listens on
-              127.0.0.1, so nothing else can reach it. Make it reachable first, then add the computer —
-              or, for a computer without Tailscale, use “It isn't on my network” below.
+              Another computer can't use a code made here yet: MindFlock here answers only this
+              computer. Make it reachable first, then add the computer. For a computer without
+              Tailscale, open “{FAR_SUMMARY}” below.
             </p>
             {!reachAsk && (
               <button

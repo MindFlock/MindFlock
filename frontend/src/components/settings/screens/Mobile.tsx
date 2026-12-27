@@ -3,10 +3,15 @@
  *
  *  1. **Get the app**: Get MindFlock for iPhone (the App Store button once
  *     `IPHONE_APP_URL` exists); until then **On your phone**: open MindFlock
- *     in the phone's browser, pair it below.
- *  2. **Pair a phone**: THE QR with one sentence (`SCAN_LINE`), drawn only
+ *     in the phone's browser by scanning the code below.
+ *  2. **Pair a phone**: THE QR with one sentence (`scanLine`), drawn only
  *     once this computer runs Tailscale and is reachable, so it never opens
  *     a URL that hangs.
+ *
+ * The iPhone app is not out. Until an iPhone has paired from it (a phone of
+ * `kind: "app"` in GET /api/mobile/phones), nothing here speaks of the app:
+ * no app in the sentences, and no "Notifications to the app" card (newcomer
+ * judge 4, blocker 2). With one paired, both come back.
  *  3. **Before you scan** (or **Ready**): the steps with their live state —
  *     Tailscale on this computer (GET /api/tailscale/health), Tailscale on
  *     the phone (the app's QR: we can't see the phone), MindFlock reachable
@@ -14,8 +19,11 @@
  *     in one plain line and, when there is one, the command that fixes it in
  *     ONE Copy box.
  *
- * Nothing here is a knob: the Tailscale-mode switch ("Make it reachable…"),
- * the shared phone link and the access token live on Your computers and
+ * When MindFlock answers only this computer, the reach step's button
+ * (`REACH_BUTTON`, "Let your phone reach this computer") asks once, right
+ * here, and makes it reachable (useMakeReachable: Tailscale mode with the
+ * access gate on, one save, one restart): no trip to Your computers. The
+ * shared phone link and the access token live on Your computers and
  * Access & security.
  *
  * Then "Phones signed in" (screens/PhonePairing.tsx): each phone signs in on
@@ -25,9 +33,9 @@
  * before the ticket expires and whenever a phone pairs, so the QR on screen
  * always works.
  *
- * Then "Notifications to the app" (screens/PhonePush.tsx): whether the
- * iPhone app gets notifications, each phone's last problem, Send a test,
- * and the push relay under More options.
+ * Then, once an iPhone has paired from the app, "Notifications to the app"
+ * (screens/PhonePush.tsx): whether the iPhone app gets notifications, each
+ * phone's last problem, Send a test, and the push relay under More options.
  *
  * Below that, one line (`#mobile-voice`) points at Settings → Voice. */
 
@@ -37,13 +45,17 @@ import { copyText } from "../../../lib/clipboard";
 import { toast } from "../../../lib/toast";
 import { useConfig } from "../../../state/queries";
 import type { ScreenProps } from "../SettingsDialog";
+import { useMakeReachable } from "../useMakeReachable";
+import { listPhones } from "../../../api/phones";
 import { PhonePairing, ticketRefreshDelayMs } from "./PhonePairing";
 import { PhonePush } from "./PhonePush";
 import { TailscaleCard, type TailscaleHealth } from "./TailscaleCard";
 import { Icon, type IconName } from "../../../icons";
 import { Button, btnClass } from "../../ui/Button";
 import { Card } from "../../ui/Card";
+import { Confirm } from "../../ui/Confirm";
 import { Row } from "../../ui/Row";
+import { hasIphone, REACH_BUTTON, REACH_LABEL, REACH_NOT_YET, REACH_OK, REACH_TEXT, REACH_TITLE, REACH_VERB, scanLine } from "./phoneWords";
 
 interface MobilePayload {
   serve_mode?: string;
@@ -138,9 +150,9 @@ function StepGlyph({ state }: { state: RowState }) {
  * TestFlight first), and then the row says so instead of a dead button. */
 export const IPHONE_APP_URL = "";
 
-/** The one sentence under the QR, the same on the desktop and in the app
- * (SPEC §9.3). */
-export const SCAN_LINE = "Scan this with your iPhone's camera or in the MindFlock app.";
+/** The one sentence under the QR (SPEC §9.3), once an iPhone has paired
+ * from the app; until then the browser's (phoneWords). */
+export { SCAN_LINE, SCAN_LINE_BROWSER } from "./phoneWords";
 
 export function Mobile(p: ScreenProps) {
   const { data: config } = useConfig();
@@ -148,6 +160,10 @@ export function Mobile(p: ScreenProps) {
   const [error, setError] = useState("");
   const [health, setHealth] = useState<TailscaleHealth | null>(null);
   const [healthErr, setHealthErr] = useState(false);
+  // Whether an iPhone has paired from the app: until then the page never
+  // speaks of the app (phoneWords).
+  const [iphone, setIphone] = useState(false);
+  const [reachAsk, setReachAsk] = useState(false);
   const caps = config?.caps?.tailscale !== false;
 
   const load = useCallback(async () => {
@@ -156,6 +172,11 @@ export function Mobile(p: ScreenProps) {
       setHealthErr(false);
     } catch {
       setHealthErr(true);
+    }
+    try {
+      setIphone(hasIphone((await listPhones()).phones));
+    } catch {
+      setIphone(false);
     }
     if (!caps) return;
     try {
@@ -178,6 +199,19 @@ export function Mobile(p: ScreenProps) {
     return () => window.clearTimeout(t);
   }, [p.active, expiresAt, load]);
 
+  // "Let your phone reach this computer": the same one save as Your
+  // computers' Make reachable, asked and done here.
+  const reach = useMakeReachable(() => void load());
+  const letReach = () =>
+    void (async () => {
+      try {
+        await reach.apply({ reach: true });
+        setReachAsk(false);
+      } catch (e) {
+        toast((e as Error).message || "Couldn't save it.");
+      }
+    })();
+
   const one = computerRow(health, { caps, error: healthErr });
   const three = reachableRow(data, { caps });
   const ready = one.state === "ok" && three === "ok";
@@ -192,7 +226,13 @@ export function Mobile(p: ScreenProps) {
         <Row
           id="mobile-iphone-app"
           label={IPHONE_APP_URL ? "Get MindFlock for iPhone" : "Open MindFlock in your phone's browser"}
-          help={IPHONE_APP_URL ? "Or open this page in any phone's browser" : "Pair it below. The iPhone app is not out yet"}
+          help={
+            IPHONE_APP_URL
+              ? "Or open this page in any phone's browser"
+              : iphone
+                ? "Scan the code below with the phone's camera, or in the MindFlock app"
+                : "Scan the code below with the phone's camera"
+          }
         >
           {IPHONE_APP_URL ? (
             <a className={btnClass("secondary", "sm")} href={IPHONE_APP_URL} target="_blank" rel="noopener noreferrer">
@@ -218,7 +258,7 @@ export function Mobile(p: ScreenProps) {
               )}
               <div className="mobile-qr-text">
                 <p id="mobile-scan-line">
-                  <strong>{SCAN_LINE}</strong>
+                  <strong>{scanLine(iphone)}</strong>
                 </p>
                 {data.note && <p className="set-hint">{data.note}</p>}
                 <p className="set-hint" id="mobile-sign-in-hint">
@@ -251,12 +291,12 @@ export function Mobile(p: ScreenProps) {
         <PhoneAppRow app={data?.phone_app} />
         <Row
           id="mobile-step-reachable"
-          label="Reachable from your phone"
+          label={REACH_LABEL}
           help={
             three === "fail"
-              ? "MindFlock only listens on this computer, so your phone can't reach it yet"
+              ? REACH_NOT_YET
               : three === "ok"
-                ? "Your other computers on Tailscale can reach MindFlock"
+                ? REACH_OK
                 : error
                   ? error
                   : caps
@@ -267,11 +307,10 @@ export function Mobile(p: ScreenProps) {
         >
           <span data-phone-step="reachable" data-state={three} hidden />
           {three === "fail" ? (
-            // Bound to 127.0.0.1: nothing the phone can open. The one fix is
-            // the Tailscale-mode switch, on Your computers (it restarts
-            // MindFlock once, so it asks there first).
-            <Button size="sm" id="mobile-open-devices" onClick={() => p.gotoScreen("devices")}>
-              Make it reachable…
+            // Bound to this computer only: nothing the phone can open. The
+            // fix is asked and done here (it restarts MindFlock once).
+            <Button size="sm" id="mobile-reach" disabled={reach.busy} onClick={() => setReachAsk(true)}>
+              {REACH_BUTTON}
             </Button>
           ) : error ? (
             <Button size="sm" variant="quiet" id="mobile-load-state" onClick={() => void load()}>
@@ -279,15 +318,33 @@ export function Mobile(p: ScreenProps) {
             </Button>
           ) : null}
         </Row>
+        {reachAsk && (
+          <Confirm
+            id="mobile-reach-confirm"
+            title={REACH_TITLE}
+            body={REACH_TEXT}
+            verb={reach.busy ? (reach.restarting ? "Restarting…" : "Saving…") : REACH_VERB}
+            keepLabel="Not now"
+            busy={reach.busy}
+            onConfirm={letReach}
+            onCancel={() => setReachAsk(false)}
+          />
+        )}
+        {reach.timedOut && (
+          <p className="set-hint" id="mobile-reach-slow">
+            MindFlock is taking long to come back. Reload this page in a minute.
+          </p>
+        )}
       </Card>
       {/* 4. Each phone signs in on its own, and is signed out here. */}
       <PhonePairing active={p.active} onChange={load} />
       {/* 5. Notifications to the iPhone app: on or not, each phone's last
-          problem, Send a test, and the relay under More options. */}
-      <PhonePush active={p.active} />
+          problem, Send a test, and the relay under More options. Only once
+          an iPhone has paired from the app: the app is not out yet. */}
+      {iphone && <PhonePush active={p.active} />}
       {/* Voice used to live here; the mic and old links still scroll to this. */}
       <p className="set-hint voice-moved" id="mobile-voice">
-        Voice settings moved to{" "}
+        Voice has its own page:{" "}
         <button type="button" className="linklike" data-goto-screen="voice" onClick={() => p.gotoScreen("voice")}>
           Settings → Voice
         </button>

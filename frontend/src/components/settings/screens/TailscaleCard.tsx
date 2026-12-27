@@ -152,7 +152,7 @@ function WslOptions() {
       <p className="set-hint">
         <strong>Recommended:</strong> run Tailscale inside WSL too (the command above). It needs
         systemd on in <code>/etc/wsl.conf</code> (<code>[boot] systemd=true</code>, then{" "}
-        <code>wsl --shutdown</code>). It joins your tailnet as its own device, named after this
+        <code>wsl --shutdown</code>). It joins your Tailscale network as its own device, named after this
         computer with <code>-wsl</code>; sign in as the same account.
       </p>
       <p className="set-hint">
@@ -160,7 +160,7 @@ function WslOptions() {
         <code>networkingMode=mirrored</code> in <code>.wslconfig</code>) can let the Windows node's
         address reach MindFlock, with one device instead of two. Tailscale itself recommends
         installing only on Windows, but MindFlock hasn't been tested that way: other devices may
-        not reach it, and joining Your computers checks the caller's tailnet address.
+        not reach it, and joining Your computers checks the caller's Tailscale address.
       </p>
     </div>
   );
@@ -210,7 +210,7 @@ export function TailscaleCardView({
           )}
           {h.tailnet && (
             <div>
-              <dt>Tailnet</dt>
+              <dt>Tailscale network</dt>
               <dd>{h.tailnet}</dd>
             </div>
           )}

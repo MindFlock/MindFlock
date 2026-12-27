@@ -195,9 +195,11 @@ describe("each trust control is rendered by exactly one screen", () => {
     expect(SRC.devices).toMatch(/\/connect`/);
   });
 
-  it("Security points at Your devices and Your phone points at Make reachable", () => {
+  it("Security points at Your devices; Your phone makes itself reachable on its own page", () => {
     expect(SRC.security).toMatch(/id="security-devices-pointer"[\s\S]{0,300}gotoScreen\("devices"\)\}>\s*Open Your computers/);
-    expect(SRC.mobile).toMatch(/gotoScreen\("devices"\)\}>\s*Make it reachable…/);
+    // newcomer judge 4, blocker 2: no silent jump to Your computers
+    expect(SRC.mobile).not.toMatch(/gotoScreen\("devices"\)/);
+    expect(SRC.mobile).toMatch(/id="mobile-reach"[\s\S]{0,120}\{REACH_BUTTON\}/);
   });
 });
 

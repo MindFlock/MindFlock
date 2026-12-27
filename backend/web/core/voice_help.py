@@ -5,7 +5,8 @@ is a question about MindFlock itself ("how do I schedule a template?", "what
 does autopilot do?"); ``POST /api/voice/help`` (routes/voice.py) answers it
 here:
 
-1. **Find the passages.** ``docs/*.md`` split at every heading, each
+1. **Find the passages.** ``docs/*.md`` split at every heading (only the
+   sections :mod:`core.help_docs` names as written for users), each
    section's body cut into passages of a few paragraphs (a table row is its
    own passage; code blocks are dropped — nothing in one is read aloud), ranked
    with BM25 over the passage's words plus its headings (the innermost one
@@ -39,6 +40,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from backend.web.core import help_docs as _help_docs
 from backend.web.core import spoken as _spoken
 
 __all__ = [
@@ -125,9 +127,11 @@ _REPLACED = frozenset(("mac", "laptop", "pc"))
 _SYNONYMS: Dict[str, Tuple[str, ...]] = {
     "phone": ("mobile",),
     "mobile": ("phone",),
-    "mac": ("device",),
-    "laptop": ("device",),
-    "pc": ("device",),
+    "mac": ("device", "computer"),
+    "laptop": ("device", "computer"),
+    "pc": ("device", "computer"),
+    "color": ("colour",),
+    "colors": ("colours",),
     "computer": ("device",),
     "pull": ("pr",),
     "schedule": ("cron",),
@@ -383,7 +387,10 @@ def _index() -> _Index:
                 text = (folder / name).read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            passages.extend(_passages(name, text))
+            # Only the text written for people using MindFlock (help_docs).
+            passages.extend(
+                p for p in _passages(name, text) if _help_docs.served(name, p.headings)
+            )
         _INDEX = _Index(sig, passages)
         return _INDEX
 

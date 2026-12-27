@@ -176,11 +176,17 @@ def test_ten_things_running_by_themselves_are_ten_rows(templates, switches):
         "helpers": 1,
         "total": 10,
     }
-    assert U.stop_all_line(parts) == (
-        "4 routes stop where they are, and an agent that is working on one pauses "
-        "at the end of its turn. 2 agents working with no route pause too. "
-        "2 schedules and 1 source stop starting work. 1 helper closes."
-    )
+    # Short lines, one per kind (newcomer judge 4, finding 5).
+    assert U.stop_all_lines(parts) == [
+        "4 routes stop where they are. An agent at work on one pauses at the end of its turn.",
+        "2 agents working with no route pause.",
+        "2 schedules and 1 source stop starting work.",
+        "1 helper closes.",
+    ]
+    assert U.stop_all_line(parts) == " ".join(U.stop_all_lines(parts))
+    assert U.stop_all_lines({"working": 1, "total": 1}) == [
+        "1 agent working with no route pauses."
+    ]
     # Each row says the button that stops it.
     assert {r["group"]: r["stop"] for r in rows} == {
         "route": "Stop",
@@ -659,16 +665,31 @@ def test_a_computer_that_does_not_answer_or_is_offline_is_said(computers):
     by = {c["key"]: c for c in unheard}
     assert by["mac-mini"]["why"] == "no_answer"
     assert by["mac-mini"]["working"] == ["docs-search"]
+    # Short, one line each; what "not reached" means is said once
+    # (newcomer judge 4, finding 5: two near-identical sentences).
     assert by["mac-mini"]["line"] == (
-        "mac-mini didn't answer, so what runs by itself on it is not listed "
-        "here and Stop all can't reach it. Working there when last seen: "
-        "docs-search."
+        "mac-mini: didn't answer. Last seen working there: docs-search."
     )
     assert by["work-pc"]["why"] == "offline"
-    assert by["work-pc"]["line"] == (
-        "work-pc is offline, so what runs by itself on it is not listed here "
-        "and Stop all can't reach it. Last seen 2 h ago."
+    assert by["work-pc"]["line"] == "work-pc: offline, last seen 2 h ago."
+    assert U.not_reached_line(unheard) == (
+        "Not reached: mac-mini, work-pc. What runs by itself there isn't listed "
+        "here and keeps running. Last seen working there: docs-search (mac-mini)."
     )
+    assert U.not_reached_line([]) == ""
+
+
+def test_many_agents_working_there_are_named_short():
+    line = U.computer_line(
+        {
+            "key": "k",
+            "name": "mac-mini",
+            "why": "no_answer",
+            "working": ["a", "b", "c", "d", "e"],
+        },
+        NOW,
+    )
+    assert line == "mac-mini: didn't answer. Last seen working there: a, b, c +2."
 
 
 def test_a_computer_that_refuses_the_connection_is_said_too(computers):
@@ -712,9 +733,12 @@ def test_the_routes_carry_the_computers_and_stop_all_names_the_unreachable(
     assert relayed == ["mac-mini"]
     assert out["parts"]["working"] == 1
     assert [x["key"] for x in out["computers"]] == ["work-pc"]
-    assert "work-pc is offline" in out["computers"][0]["line"]
+    assert out["computers"][0]["line"].startswith("work-pc: offline")
+    assert out["not_reached"].startswith("Not reached: work-pc.")
+    assert body["not_reached"].startswith("Not reached: ")
+    assert body["lines"] == U.stop_all_lines(body["parts"])
 
 
 def test_remote_control_off_is_said_in_its_own_words():
     line = U.computer_line({"key": "k", "name": "mac-mini", "why": "no_control"}, NOW)
-    assert line.startswith("Remote control is off on mac-mini, so ")
+    assert line == "mac-mini: remote control is off there."

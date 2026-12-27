@@ -201,11 +201,11 @@ describe("the card", () => {
   });
 
   it("reads on_limit_default truthfully: an updater's pool waits until the person picks", () => {
-    expect(M.onLimitHelp("wait", true)).toBe("Not chosen yet: sessions wait for the reset, as before");
+    expect(M.onLimitHelp("wait", true)).toBe("You haven't picked yet: sessions wait for the reset");
     expect(M.onLimitHelp("wait", false)).toBe("Sessions wait and carry on by themselves at the reset");
     expect(M.onLimitHelp("switch", true)).toMatch(/^New pool's default/);
     expect(M.onLimitHelp("switch", false)).toBe("Sessions continue on the next account, same conversation");
-    expect(render({ ...POOL, on_limit: "wait", on_limit_default: true })).toContain("Not chosen yet");
+    expect(render({ ...POOL, on_limit: "wait", on_limit_default: true })).toContain("You haven&#x27;t picked yet");
     // A pool that says nothing waits (the server's own default for one it
     // never stamped). (The early-switch row shows only under Switch and continue.)
     expect(render({ ...POOL, on_limit: undefined })).not.toContain("Switch accounts early at");

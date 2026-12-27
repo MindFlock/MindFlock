@@ -37,7 +37,8 @@ describe("the memory notice names the reason under the numbers", () => {
       why: ["processes stalled on memory 34% of the last minute"],
       message: "memory is critical: processes stalled on memory 34% of the last minute",
     };
-    expect(memoryReason(m)).toBe("Processes stalled on memory 34% of the last minute");
+    // newcomer judge 4: "Processes stalled on memory" read twice
+    expect(memoryReason(m)).toBe("Programs were waiting for memory 34% of the last minute");
     const two = { ...base, why: ["swapping 9.5 MB/s back in from disk", "Windows commit charge is at 98% of its limit"] };
     expect(memoryReason(two)).toBe("Swapping 9.5 MB/s back in from disk; Windows commit charge is at 98% of its limit");
   });

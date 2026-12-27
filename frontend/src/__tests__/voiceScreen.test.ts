@@ -544,7 +544,7 @@ describe("the layout is Settings' cards and rows (T-061 kit, T-069)", () => {
 
 describe("the move off Your phone", () => {
   it("Your phone keeps one pointer line, still #mobile-voice", () => {
-    expect(mobileSrc).toMatch(/id="mobile-voice"[\s\S]{0,200}Voice settings moved to[\s\S]{0,200}gotoScreen\("voice"\)/);
+    expect(mobileSrc).toMatch(/id="mobile-voice"[\s\S]{0,200}Voice has its own page:[\s\S]{0,200}gotoScreen\("voice"\)/);
     expect(mobileSrc).not.toContain("VoiceSection");
     expect(mobileSrc).not.toContain("mobileVoice.css");
   });

@@ -210,6 +210,17 @@
   gap: 6px;
 }
 
+/* A place's label can be long ("Settings › Your computers › When this
+   computer runs short"): it wraps inside the panel, never past its edge
+   (newcomer judge 4: a Show me chip ran past it). */
+#ask-help .ask-place {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  justify-content: flex-start;
+}
+
 #ask-help .ask-places-label {
   color: var(--muted);
   font-size: 12px;

@@ -365,7 +365,7 @@ function FairShareRow({ chips }: { chips?: string[] }) {
  * processes MindFlock started itself, each against a budget for its kind; a
  * shared MCP server holding far too much with nothing running is restarted.
  * Unset reads as ON. The sizes are in the Mem gauge's popover. */
-export const SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
+export const SELF_WATCH_LABEL = "Restart MindFlock's helpers using too much memory";
 export const SELF_WATCH_NOTE =
   "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. One that keeps growing back, one with a call running, or MindFlock itself is asked about instead. Sizes are in the Mem gauge.";
 

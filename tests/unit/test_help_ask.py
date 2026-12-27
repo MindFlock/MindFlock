@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.web.core import commit_message
+from backend.web.core import help_docs
 from backend.web.core import guests
 from backend.web.core import help_ask as ha
 from backend.web.core import voice_help as vh
@@ -47,8 +48,8 @@ def fresh(monkeypatch):
         ("where do I change the theme", "themes"),
         ("how do I connect github", "connect github"),
         ("what are the keyboard shortcuts", "keyboard shortcuts"),
-        ("what is the sky", "sky"),
-        ("how do I send feedback", "feedback"),
+        ("what is the canvas", "canvas"),
+        ("how do I report a problem", "problem"),
     ],
 )
 def test_search_finds_a_section_a_user_reads(question, heading):
@@ -87,7 +88,7 @@ def test_a_number_in_the_question_does_not_sink_it():
 
 
 def test_builder_sections_rank_under_the_users_page():
-    hits = ha.search("what is the sky", 3)
+    hits = ha.search("what is the canvas", 3)
     assert all(not ha._builder(p) for _, p in hits)
 
 
@@ -114,6 +115,9 @@ def docs(monkeypatch, tmp_path):
         "# Other\n\nNothing about it here at all.\n", encoding="utf-8"
     )
     monkeypatch.setenv("MINDFLOCK_DOCS_DIR", str(d))
+    # Our own pages: served whole (the real docs' list is core.help_docs).
+    monkeypatch.setitem(help_docs.HELP_DOCS, "web-ui.md", help_docs.ALL)
+    monkeypatch.setitem(help_docs.HELP_DOCS, "other.md", help_docs.ALL)
     # A two-page corpus scores low and weighs words oddly: keep the floor
     # and the coverage out of the mechanics (the real docs test both).
     monkeypatch.setattr(ha, "MIN_SCORE", 0.01)
@@ -405,7 +409,7 @@ def test_voice_help_is_unchanged(docs, monkeypatch):
 # --- the pop-up's starter questions ---------------------------------------------------
 STARTERS = [
     # "template" is a word the app does not show (newcomer judge, read twice).
-    ("How do I schedule a task?", "scheduled"),
+    ("How do I schedule a task?", "schedule"),
     ("Where do I change the theme?", "themes"),
     ("What do the Commit, Push and Open a PR routes do?", "routes: commit, push"),
     ("How do I connect GitHub?", "connect github"),

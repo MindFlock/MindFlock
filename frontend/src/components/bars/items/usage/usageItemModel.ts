@@ -473,7 +473,7 @@ function barsOf(w: PlanWindow | AccountReading | null | undefined, nowSec: numbe
 const UNREAD_WORDS: Record<string, string> = {
   signed_out: "Not signed in",
   expiring: "Its login renews in its next session; numbers then",
-  keychain: "Numbers come from its sessions",
+  keychain: "Numbers show once one of its sessions runs",
   no_token: "Not signed in",
   unreadable: "Can't read it right now",
   no_reading: "No numbers yet",

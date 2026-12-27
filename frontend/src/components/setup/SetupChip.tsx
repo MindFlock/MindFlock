@@ -49,6 +49,7 @@ import {
   finishItems,
   finishLine,
   finishProgress,
+  finishSub,
   NUDGE_ACTION,
   NUDGE_ASKED_KEY,
   NUDGE_BUTTON,
@@ -335,11 +336,12 @@ function useFacts(): FinishFacts {
 }
 
 function FinishRow({ item, onPick }: { item: FinishItem; onPick: (id: FinishId) => void }) {
-  const sub = item.state === "done" ? "Done" : item.state === "skipped" ? "Skipped for now" : item.sub;
+  const sub = finishSub(item);
   return (
     <button
       type="button"
       className="fs-row"
+      title={sub === item.sub ? undefined : item.sub}
       data-item={item.id}
       data-state={item.state}
       onClick={() => onPick(item.id)}

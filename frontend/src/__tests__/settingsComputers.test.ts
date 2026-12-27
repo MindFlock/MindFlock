@@ -7,8 +7,9 @@
  *    over SSH are drill-ins of their own, as are Settings sync and Update
  *    rollout; the "When this computer runs short" slot (T-110) follows;
  *  - Add a computer sits on the roster card's head;
- *  - Your phone leads with getting the iPhone app, then the QR with its one
- *    sentence; phones sign out here;
+ *  - Your phone leads with the phone's browser (the iPhone app only once
+ *    one has paired from it), then the QR with its one sentence; the phone
+ *    is made reachable right there; phones sign out here;
  *  - People's master switch is on top, the relay settings in More options.
  *
  * The Devices screens draw nothing until the fleet answers and the node test
@@ -89,14 +90,13 @@ describe("Your computers opens on This computer and the roster (the ticket's acc
   });
 });
 
-describe("Your phone leads with the iPhone app, then the QR (SPEC §9.3)", () => {
-  it("the phone card first (the app once it is out); the pairing card says the one sentence", async () => {
-    const { Mobile, SCAN_LINE } = await import("../components/settings/screens/Mobile");
+describe("Your phone leads with the phone, then the QR (SPEC §9.3)", () => {
+  async function render() {
+    const { Mobile } = await import("../components/settings/screens/Mobile");
     const { SettingsCtx } = await import("../components/settings/useSettings");
-    expect(SCAN_LINE).toBe("Scan this with your iPhone's camera or in the MindFlock app.");
     const g = globalThis as Record<string, unknown>;
     g.window ??= {};
-    const html = renderToStaticMarkup(
+    return renderToStaticMarkup(
       createElement(
         QueryClientProvider,
         { client: new QueryClient() },
@@ -107,16 +107,22 @@ describe("Your phone leads with the iPhone app, then the QR (SPEC §9.3)", () =>
         )
       )
     );
+  }
+
+  it("the phone card first (the app once it is out); the pairing card says the one sentence", async () => {
+    const { SCAN_LINE, SCAN_LINE_BROWSER, IPHONE_APP_URL } = await import("../components/settings/screens/Mobile");
+    expect(SCAN_LINE).toBe("Scan this with your iPhone's camera or in the MindFlock app.");
+    expect(SCAN_LINE_BROWSER).toBe("Scan this with your phone's camera. MindFlock opens in the phone's browser.");
+    const html = await render();
     const cards = [...html.matchAll(/<section id="([^"]+)" class="ui-card-wrap"/g)].map((m) => m[1]);
     expect(cards.slice(0, 2)).toEqual(["mobile-get-app", "mobile-pair"]);
     // No App Store address exists yet (TestFlight first, OD-72): the card
     // offers the phone's browser, with no button to a page that isn't there
     // and no "Get MindFlock for iPhone" heading that offers nothing
     // (newcomer judge 3, line 16).
-    const { IPHONE_APP_URL } = await import("../components/settings/screens/Mobile");
     if (!IPHONE_APP_URL) {
       expect(html).toContain("Open MindFlock in your phone&#x27;s browser");
-      expect(html).toContain("Pair it below. The iPhone app is not out yet");
+      expect(html).toContain("Scan the code below with the phone&#x27;s camera");
       expect(html).not.toContain("Get MindFlock for iPhone");
       expect(html).not.toContain(">App Store<");
     } else {
@@ -124,7 +130,60 @@ describe("Your phone leads with the iPhone app, then the QR (SPEC §9.3)", () =>
       expect(html).toContain("Or open this page in any phone&#x27;s browser");
       expect(html).toContain(">App Store<");
     }
-    expect(code("components/settings/screens/Mobile.tsx")).toMatch(/IPHONE_APP_URL \? "Or open this page in any phone's browser"/);
+    expect(code("components/settings/screens/Mobile.tsx")).toMatch(/IPHONE_APP_URL\s*\? "Or open this page in any phone's browser"/);
+  });
+
+  it("with no iPhone paired, nothing on the page speaks of the app (newcomer judge 4, blocker 2)", async () => {
+    const html = await render();
+    for (const word of ["MindFlock app", "iPhone app", "Notifications to the app", "No iPhone paired", "the app is not out"])
+      expect(html, word).not.toContain(word);
+    expect(html).not.toContain('id="phone-push"');
+    // The notifications card is drawn only once an iPhone has paired from the app.
+    expect(code("components/settings/screens/Mobile.tsx")).toMatch(/\{iphone && <PhonePush active=\{p\.active\} \/>\}/);
+  });
+
+  it("an iPhone paired from the app brings the app's sentence back; a browser phone does not", async () => {
+    const { hasIphone, scanLine, SCAN_LINE, SCAN_LINE_BROWSER } = await import("../components/settings/screens/phoneWords");
+    expect(hasIphone(null)).toBe(false);
+    expect(hasIphone([])).toBe(false);
+    expect(hasIphone([{ kind: "browser" }, {}])).toBe(false);
+    expect(hasIphone([{ kind: "browser" }, { kind: "app" }])).toBe(true);
+    expect(scanLine(true)).toBe(SCAN_LINE);
+    expect(scanLine(false)).toBe(SCAN_LINE_BROWSER);
+    expect(SCAN_LINE_BROWSER).not.toMatch(/app\b/i);
+  });
+
+  it("the phone is made reachable on this page, in plain words, never by a jump to Your computers", async () => {
+    const src = code("components/settings/screens/Mobile.tsx");
+    expect(src).not.toMatch(/gotoScreen\("devices"\)/);
+    expect(src).toMatch(/id="mobile-reach"[\s\S]{0,120}\{REACH_BUTTON\}/);
+    expect(src).toMatch(/<Confirm\s+id="mobile-reach-confirm"[\s\S]{0,400}onConfirm=\{letReach\}/);
+    expect(src).toMatch(/reach\.apply\(\{ reach: true \}\)/);
+    const w = await import("../components/settings/screens/phoneWords");
+    expect(w.REACH_BUTTON).toBe("Let your phone reach this computer");
+    // the confirm says what pressing it does
+    expect(src).toMatch(/: REACH_VERB\}/);
+    expect(w.REACH_TEXT).toMatch(/restarts once/);
+    for (const text of [w.REACH_BUTTON, w.REACH_TITLE, w.REACH_TEXT, w.REACH_VERB, w.REACH_LABEL, w.REACH_NOT_YET, w.REACH_OK, w.SCAN_LINE_BROWSER])
+      expect(text).not.toMatch(/tailnet|127\.0\.0\.1|localhost/i);
+    const html = await render();
+    expect(html).not.toMatch(/tailnet|127\.0\.0\.1/i);
+  });
+
+  it("text that names a page quotes Settings' own name for it", async () => {
+    const { SECURITY_PAGE } = await import("../components/settings/screens/phoneWords");
+    expect(NAV).toContain('label: "' + SECURITY_PAGE.replace("Settings › ", "") + '"');
+    const pairing = code("components/settings/screens/PhonePairing.tsx");
+    expect(pairing).not.toContain("Settings → Security");
+    expect(pairing).toContain("SECURITY_PAGE");
+  });
+
+  it("Your computers' box quotes the far-away fold by its real name", async () => {
+    const { FAR_SUMMARY } = await import("../lib/fleet");
+    expect(DEVICES).toMatch(/summary: FAR_SUMMARY,/);
+    expect(DEVICES).toContain("open “{FAR_SUMMARY}” below");
+    expect(DEVICES).not.toContain("It isn't on my network");
+    expect(FAR_SUMMARY).toBe("A computer that isn't on this network");
   });
 
   it("each phone signs out here, asked first", () => {

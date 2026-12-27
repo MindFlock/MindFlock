@@ -210,7 +210,7 @@ export function Workspace({ gotoScreen }: ScreenProps) {
               </InfoTip>
             </>
           }
-          help="The branch that means shipped to users"
+          help="Work merged here counts as shipped"
         />
       </Card>
       <RepoBranches />
