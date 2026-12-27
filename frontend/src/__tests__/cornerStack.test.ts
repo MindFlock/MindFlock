@@ -57,6 +57,16 @@ describe("never over what you act on", () => {
   it("keeps clear of every card, the Not now line and Routes' row buttons", () => {
     for (const s of [".corner-card", ".dc-card", ".dcc", "#dc-later", ".rl-acts", ".re-row-more", "[data-corner-clear]"]) expect(CORNER_KEEP_CLEAR).toContain(s);
   });
+  it("an error that stays: the confirmations sit above it with a gap, never under it (judge 3, D8)", () => {
+    // "Open PR failed" at the stack's foot, 340 px wide, 70 px tall.
+    expect(CORNER_KEEP_CLEAR).toContain("#cs-errors .cs-error");
+    const error = box(1440 - 12 - 320, 900 - 48 - 70, 1440 - 12, 900 - 48);
+    const p = cornerPlan([want("toasts", 120)], [error], v);
+    expect(p.shown).toEqual(["toasts"]);
+    expect(p.bottom).toBe(48 + 70 + 8);
+    // The column's foot is over the error's top: no overlap.
+    expect(900 - p.bottom).toBeLessThanOrEqual(error.top);
+  });
   it("sits under the dialog layer (800), so a dialog is never covered", () => {
     const z = Number(/\.corner-stack \{[^}]*z-index: (\d+);/.exec(STACK_CSS)![1]);
     expect(z).toBeLessThan(800);

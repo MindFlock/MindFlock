@@ -282,3 +282,21 @@ def test_picked_is_the_servers_call_on_every_start(monkeypatch):
     assert F.normalize_start_on("prompt") == "prompt"
     with pytest.raises(F.FlightError):
         F.normalize_start_on("later")
+
+
+def test_a_switch_publishes_the_session_row_before_it_answers(api, monkeypatch):
+    """Judge 3, D8: the tile read the session's row from the 4 s tick's
+    snapshot and still said "Put on a route" for 10 s after the switch. The
+    switch now republishes that one row before it answers."""
+    from backend.web import server
+
+    seen = []
+    monkeypatch.setattr(server, "_republish_session", lambda title: seen.append(title))
+    ship, docs = _plans()
+    _on_ship_it(ship)
+    r = api.post("/api/flights/switch", json={"title": "sess", "plan_id": docs["id"]})
+    assert r.status_code == 202, r.text
+    assert seen == ["sess"]
+    r = api.post("/api/flights/switch", json={"title": "sess", "plan_id": "none"})
+    assert r.status_code == 202, r.text
+    assert seen == ["sess", "sess"]

@@ -28,6 +28,7 @@ import INTAKE_CSS_RAW from "../components/intake/IntakeDialog.css?raw";
 import CAPS_CSS_RAW from "../components/capsGate.css?raw";
 import CONN_CSS_RAW from "../components/ConnBanner.css?raw";
 import SCREENS_CSS_RAW from "../components/settings/screens/screens.css?raw";
+import { CORNER_KEEP_CLEAR } from "../lib/cornerStack";
 
 const { INTAKE_LEDE, LEGACY_SCREEN_TABS, parseIntakeTarget, kindLabel } = await import("../components/intake/IntakeDialog");
 const { visibleBuckets, countInBuckets } = await import("../components/intake/buckets");
@@ -301,11 +302,13 @@ describe("failures", () => {
     // not the 1.4s bottom-centre confirmation strip.
     const stack = rule(CONN_CSS_RAW, "#cs-errors");
     expect(stack).toContain("position: fixed");
-    expect(stack).toContain("right: 16px");
-    expect(stack).toContain("bottom: 16px");
-    // Never stacked ON the connection card.
+    // In the corner stack's column, at its foot (judge 3, D8): the stack
+    // keeps clear of every error card, so the connection card and the
+    // toasts sit above them, never under them.
+    expect(stack).toContain("right: var(--s3)");
+    expect(stack).toContain("bottom: calc(var(--bottom-bar-h, 30px) + var(--s3))");
+    expect(CORNER_KEEP_CLEAR).toContain("#cs-errors .cs-error");
     const conn = css(CONN_CSS_RAW);
-    expect(conn).toContain("body.conn-lost #cs-errors");
     expect(conn).toContain("#cs-errors .cs-error-body");
     expect(ERROR_POP_RAW).toContain('document.getElementById("cs-errors")');
     expect(ERROR_POP_RAW).toContain('el.id = "cs-errors"');

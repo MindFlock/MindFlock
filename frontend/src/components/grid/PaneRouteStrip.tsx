@@ -33,7 +33,7 @@ import { errorPop } from "../../lib/errorPop";
 import { isShown, type Flight, type FlightPlan, type FlightRow, type StepKindDef } from "../../lib/flights";
 import { refreshFlights } from "../../lib/flightsApi";
 import { routeLineOf, routeLineOfPlan, type RouteLine } from "../../lib/routeLine";
-import { toast } from "../../lib/toast";
+import { retractToast, toast } from "../../lib/toast";
 import { queryClient, refreshInstances, useFlightKinds, useFlightPlans, useFlights } from "../../state/queries";
 import { JUST_THE_AGENT, JUST_THE_AGENT_DOES, JUST_THE_AGENT_LABEL, routePickerItems } from "../routes/RoutePicker";
 import { ProgressLine } from "../routes/ProgressLine";
@@ -100,6 +100,12 @@ export function switchedText(title: string, to: string, from: string, waits = fa
   return title + " started " + to;
 }
 
+/** The toast at the click, before the server answers. */
+export function switchingText(title: string, to: string, from: string): string {
+  if (to === JUST_THE_AGENT_LABEL) return from ? "Taking " + title + " off " + from + "…" : "Putting " + title + " on Just the agent…";
+  return "Putting " + title + " on " + to + "…";
+}
+
 // --- Switching ------------------------------------------------------------------
 
 function refusal(err: unknown): string {
@@ -125,10 +131,19 @@ async function postSwitch(body: Record<string, unknown>): Promise<SwitchAnswer |
 /** Switch `title` to `planId` (a saved route, a lane route or Just the
  * agent), optionally at `startAt`; the toast offers Undo for 10 s. */
 export async function switchRoute(title: string, planId: string, opts: { startAt?: string; to: string; from: string }): Promise<SwitchAnswer | null> {
+  // Said at the click (judge 3, D8: no confirmation, so it looked failed);
+  // the answer replaces it in place, with its Undo.
+  const id = "route-switch:" + title;
+  const asked = switchingText(title, opts.to, opts.from);
+  toast(asked, { id, icon: "st-waiting" });
   const d = await postSwitch({ title, plan_id: planId, ...(opts.startAt ? { start_at: opts.startAt } : {}) });
-  if (!d) return null;
+  if (!d) {
+    retractToast(asked);
+    return null;
+  }
   const undo = d.undo;
   toast(switchedText(title, opts.to, opts.from, d.flight?.state === "ready"), {
+    id,
     duration: UNDO_MS,
     action: undo
       ? {

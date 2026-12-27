@@ -1233,7 +1233,12 @@ async def flights_switch(payload: Optional[dict] = None) -> JSONResponse:
         except (_flights.FlightError, _flights.PlanError) as err:
             _log.warning("switch: %s not put back on its route: %s", title, err)
 
-    def _answer(flight: Optional[dict], route: str) -> JSONResponse:
+    async def _answer(flight: Optional[dict], route: str) -> JSONResponse:
+        # The tile reads the session's row from the instances snapshot, which
+        # the tick rebuilds every 4 s: publish this one row now, so the tile
+        # shows the new route as the toast says it (judge 3, D8: the tile
+        # still said "Put on a route" for 10 s).
+        await asyncio.to_thread(srv._republish_session, title)
         return JSONResponse(
             {
                 "flight": flight,
@@ -1255,10 +1260,10 @@ async def flights_switch(payload: Optional[dict] = None) -> JSONResponse:
             await _restore()
             return _err(err, {"unknown_step": "at"})
         flight = out.get("flight")
-        return _answer(flight, (flight or {}).get("plan_id") or "")
+        return await _answer(flight, (flight or {}).get("plan_id") or "")
     if plan_id == _lanes.JUST_THE_AGENT:
         await asyncio.to_thread(_set_lane_back, title, "leave")
-        return _answer(None, plan_id)
+        return await _answer(None, plan_id)
     if _lanes.is_lane_route(plan_id):
         status, out = await _lanes.start_route(
             {"title": title, "plan_id": plan_id, "by": "user"}
@@ -1266,7 +1271,7 @@ async def flights_switch(payload: Optional[dict] = None) -> JSONResponse:
         if status >= 300:
             await _restore()
             return JSONResponse(out, status_code=status)
-        return _answer(None, plan_id)
+        return await _answer(None, plan_id)
     # A switch replaces the route: a lane the session carried is not folded
     # in as leading stops, it is disarmed (undo puts it back).
     await asyncio.to_thread(_set_lane_back, title, "leave")
@@ -1289,7 +1294,7 @@ async def flights_switch(payload: Optional[dict] = None) -> JSONResponse:
     except _flights.FlightError as err:
         await _restore()
         return _err(err, {"unknown_step": "start_at"})
-    return _answer(flight, plan_id)
+    return await _answer(flight, plan_id)
 
 
 @router.post("/api/pr-review")
