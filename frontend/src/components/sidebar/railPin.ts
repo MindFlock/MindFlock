@@ -181,14 +181,31 @@ export const QUIET_FOLD_MIN_ROWS = 8;
  * nothing and hides it). */
 export const QUIET_FOLD_MIN_QUIET = 3;
 
+/** A session started this recently is never folded as quiet: you just
+ * started it, and "+3 quiet" swallowing the three rows you made is where
+ * they went missing (judge 3, daily finding 9). */
+export const RECENT_START_MS = 5 * 60_000;
+
+/** Whether `inst` was started less than RECENT_START_MS before `now`
+ * (`created_at` in epoch seconds; absent or 0: not known to be recent). */
+export function startedRecently(inst: { created_at?: number | null } | undefined, now: number): boolean {
+  const at = Number(inst?.created_at || 0);
+  return at > 0 && now - at * 1000 < RECENT_START_MS;
+}
+
 /** The quiet fold of a long section: its idle sessions leave the list behind
  * a "+N quiet" line at the section's end. Never a row that needs you, the
  * focused one, a run group's member (its group header counts it), a family
- * (a parent or a worker: the family fold owns those), or a window — and,
- * when `tone` is given, only a row whose chip is in the quiet tone (Idle):
- * an Offline row (failed, red, its action Restart) is never folded away.
+ * (a parent or a worker: the family fold owns those), a session started in
+ * the last few minutes (`recent`), or a window — and, when `tone` is given,
+ * only a row whose chip is in the quiet tone (Idle): an Offline row
+ * (failed, red, its action Restart) is never folded away.
  * `open`: the person opened the fold — the rows stay in place, and the line
- * offers to fold them again. */
+ * offers to fold them again.
+ * `held`: the list holds still (the pointer or the keyboard is in it, or was
+ * a moment ago): exactly the rows folded before stay folded — none joins the
+ * fold and none leaves it, but a row that now needs you or is focused.
+ * `folded` is what folds now, for the next `held`. */
 export function foldQuiet<E extends PinEntry>(
   list: E[],
   opts: {
@@ -202,25 +219,40 @@ export function foldQuiet<E extends PinEntry>(
     parents: ReadonlySet<string>;
     /** Rows counted toward "long" (the section's whole length). */
     total?: number;
+    /** Started a few minutes ago (startedRecently): never folds. */
+    recent?(e: E): boolean;
+    /** The rows folded before, while the list holds still. */
+    held?: ReadonlySet<string> | null;
   }
-): { list: E[]; quiet: number } {
+): { list: E[]; quiet: number; folded: ReadonlySet<string> } {
   const total = opts.total ?? list.length;
-  if (total < QUIET_FOLD_MIN_ROWS) return { list, quiet: 0 };
-  const foldable = (e: E) =>
-    !!e.inst &&
-    !opts.needs.has(e.key) &&
-    e.key !== opts.focused &&
-    !e.inst.run &&
-    !e.inst.parent &&
-    !opts.parents.has(e.key) &&
-    (!opts.tone || opts.tone(e) === "quiet") &&
-    opts.isQuiet(e);
-  const quiet = list.filter(foldable);
-  if (quiet.length < QUIET_FOLD_MIN_QUIET) return { list, quiet: 0 };
-  if (opts.open) return { list, quiet: quiet.length };
+  let quiet: E[];
+  if (opts.held) {
+    const held = opts.held;
+    quiet = list.filter((e) => held.has(e.key) && !opts.needs.has(e.key) && e.key !== opts.focused);
+  } else {
+    if (total < QUIET_FOLD_MIN_ROWS) return { list, quiet: 0, folded: new Set() };
+    const foldable = (e: E) =>
+      !!e.inst &&
+      !opts.needs.has(e.key) &&
+      e.key !== opts.focused &&
+      !e.inst.run &&
+      !e.inst.parent &&
+      !opts.parents.has(e.key) &&
+      !(opts.recent && opts.recent(e)) &&
+      (!opts.tone || opts.tone(e) === "quiet") &&
+      opts.isQuiet(e);
+    quiet = list.filter(foldable);
+    if (quiet.length < QUIET_FOLD_MIN_QUIET) return { list, quiet: 0, folded: new Set() };
+  }
   const gone = new Set(quiet.map((e) => e.key));
-  return { list: list.filter((e) => !gone.has(e.key)), quiet: quiet.length };
+  if (!gone.size) return { list, quiet: 0, folded: gone };
+  if (opts.open) return { list, quiet: quiet.length, folded: gone };
+  return { list: list.filter((e) => !gone.has(e.key)), quiet: quiet.length, folded: gone };
 }
+
+/** A section that held nothing folded (it came in while the list held still). */
+export const NONE_FOLDED: ReadonlySet<string> = new Set();
 
 /** "+8 quiet" / "Fold 8 quiet". */
 export function quietText(n: number, open: boolean): string {

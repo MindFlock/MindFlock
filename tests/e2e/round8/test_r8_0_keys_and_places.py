@@ -297,3 +297,68 @@ def test_every_page_by_a_link_from_every_page(fleet, surface):
     page = surface("desk", "")
     misses = _matrix(page, _go_by_link, list(PAGES), fleet.base_url)
     assert not misses, "\n".join(misses)
+
+
+# --------------------------------------------------------------------------
+# The sidebar holds still under the pointer, and a moment after it leaves
+# (judge 3, daily finding 9: rows moved between seeing one and clicking it).
+# The change is made in the page's own copy of the session list (the poll's
+# answer is edited on its way in), so the shared fleet is never touched.
+
+#: The last row of the list (a working session with no card), and a session
+#: that arrives while the pointer is on the list, in the page's copy of the
+#: list only: working too, and waiting longer, so its place is above it.
+LAST = "api-auth"
+ARRIVES = "zz-arrives"
+
+
+def _rail(page) -> list:
+    return page.evaluate(
+        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]'))"
+        ".map((li) => li.getAttribute('data-title'))"
+    )
+
+
+def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, surface):
+    import copy
+    import json as _json
+    import time as _time
+
+    page = surface("desk", "")
+    arrive = {"on": False}
+
+    def edit(route):
+        resp = route.fetch()
+        body = resp.text()
+        if arrive["on"]:
+            rows = _json.loads(body)
+            last = next((r for r in rows if r.get("title") == LAST), None)
+            if last is not None:
+                new = copy.deepcopy(last)
+                new.update(title=ARRIVES, since=1.0, activity_since=1.0, created_at=_time.time())
+                rows.append(new)
+            body = _json.dumps(rows)
+        route.fulfill(response=resp, body=body)
+
+    page.route("**/api/instances", edit)
+    expect(page.locator("#instance-list li.inst[data-title='%s']" % LAST)).to_be_visible(timeout=15_000)
+    page.wait_for_timeout(1_000)
+    before = _rail(page)
+    assert before and before[-1] == LAST, before
+    # The pointer rests on the list; a session arrives meanwhile.
+    page.locator("#instance-list li.inst").first.hover()
+    arrive["on"] = True
+    expect(page.locator("#instance-list li.inst[data-title='%s']" % ARRIVES)).to_have_count(1, timeout=10_000)
+    page.wait_for_timeout(1_500)
+    held = _rail(page)
+    # Nothing moved: the new row waits at the end.
+    assert held == before + [ARRIVES], held
+    # The pointer leaves: still so for a moment…
+    page.mouse.move(900, 450)
+    page.wait_for_timeout(600)
+    assert _rail(page) == held, "the rows moved the moment the pointer left"
+    # …then the new row takes its place, above the one it waited longer than.
+    page.wait_for_timeout(2_500)
+    after = _rail(page)
+    assert after.index(ARRIVES) < after.index(LAST), after
+    page.unroute("**/api/instances")

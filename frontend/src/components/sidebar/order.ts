@@ -21,8 +21,8 @@
  * Calm (`fleetStep`): a session that starts needing you moves up within a
  * second (one settle of FLEET_SETTLE_MS folds a burst of updates into one
  * move), but no row moves while the pointer is over the list, a row is
- * dragged, or a person is typing; what changed meanwhile lands the moment
- * that ends. A row that stops needing you keeps its place for
+ * dragged, or a person is typing; what changed meanwhile lands LIST_HOLD_MS
+ * after that ends. A row that stops needing you keeps its place for
  * LEAVE_GRACE_MS, and a new row ranks no lower than working for
  * NEW_GRACE_MS, as under 0.24's "Needs you first" (lib/railSort).
  *
@@ -280,6 +280,9 @@ export interface FleetInput {
   now: number;
 }
 
+/** Where a row that arrives while the list holds still waits: after all. */
+const HELD_NEW: Place = { rank: URGENCY.finished + 1, since: null };
+
 const samePlace = (a: Place | undefined, b: Place | undefined) =>
   !!a && !!b && a.rank === b.rank && a.since === b.since;
 
@@ -313,7 +316,10 @@ export function fleetStep(prev: FleetState | null, input: FleetInput): { state: 
       if (live.rank > URGENCY.working) live = { rank: URGENCY.working, since: live.since };
     }
     const was = prev!.applied.get(k);
-    const sorted = was ?? live; // a new row is placed at once
+    // A new row is placed at once — at the end while the list holds still,
+    // so it pushes no row down under the pointer; it moves to its place
+    // once the hold ends.
+    const sorted = was ?? (frozen ? HELD_NEW : live);
     applied.set(k, sorted);
     let w = live;
     if (sorted.rank <= URGENCY.check && live.rank > URGENCY.check) {
@@ -346,6 +352,25 @@ export function fleetStep(prev: FleetState | null, input: FleetInput): { state: 
 }
 
 // --- Hooks ----------------------------------------------------------------------------
+
+/** How long the list still holds still after the pointer or the keyboard
+ * leaves it: a row aimed at as the pointer comes back, or clicked on its way
+ * out, is still where it was seen. */
+export const LIST_HOLD_MS = 1_500;
+
+/** `on`, and for `ms` after it turns off. */
+export function useHeldFlag(on: boolean, ms: number): boolean {
+  const [held, setHeld] = useState(on);
+  useEffect(() => {
+    if (on) {
+      setHeld(true);
+      return;
+    }
+    const t = setTimeout(() => setHeld(false), ms);
+    return () => clearTimeout(t);
+  }, [on, ms]);
+  return on || held;
+}
 
 /** How long after a key press the rail still counts a person as typing. */
 export const TYPING_HOLD_MS = 1_200;
