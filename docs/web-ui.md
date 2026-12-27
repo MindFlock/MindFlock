@@ -7507,9 +7507,12 @@ control cycles them) — bigger shows more of each box's text — and an opened
 box has its own width and height. The auto-layout places lines at the size
 they report (`onMeasure`), so wide lines and open boxes get room.
 
-**Placing and Tidy.** Lines you haven't moved flow into rows (`placeLines`):
-newest at the top, left to right, wrapping at the window's width, never on top
-of another line. Drag a line by its bar and it stays where you drop it
+**Placing and Tidy.** Lines you haven't moved are packed (`placeLines`):
+newest first, each at the top-most then left-most free spot, wrapping at the
+width whose Fit shows them largest, never on top of another line. They flow
+again on every Fit, when the Canvas opens and when sessions come or go — not
+while you drag, pan or have a menu open (docs/flights.md "As built: the
+Canvas fills the window"). Drag a line by its bar and it stays where you drop it
 (pinned). **Tidy** in the toolbar (or `T`) forgets every pin and the lines
 slide back to their organized spots; a line's ⋯ **Tidy this line** does it for
 one. All of it — spot, pin, size, open box — is remembered on this device

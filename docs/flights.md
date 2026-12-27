@@ -1076,7 +1076,8 @@ top bar, bell and dialogs stay; App renders it in the Terminals view's place whi
   pin and the lines glide back; a line's `onLayout({pinned: false})` is "Tidy
   this line". (Superseded: rows now wrap at `fillWidth`'s width, not the
   window's, and Tidy ends on a fit — see "As built: Tidy fills the screen
-  (2026-11-03)".)
+  (2026-11-03)"; and the boxes are packed, not rowed, and flow again on
+  every Fit — see "As built: the Canvas fills the window".)
 - **The bird** (`birdPerch(diagram) -> {nodeId, tone} | null`, the canvas's
   `bird` prop): on the flight's current stop, else the fast-track's current
   rung, else the session box while its agent works (or asks you); none when
@@ -2725,25 +2726,21 @@ gutter's band was as wide as its widest chip and the Overview's whole height (at
 
 ### The first picture
 
-`firstFit(bounds, vw, vh, maxZ = 1, pad = FIT_PAD)`: if fitting everything
-(`fitCamera`) is legible (zoom ≥ `LOD_MID`), it does that, centred. If not,
-it fits the drawn content's width at no less than 0.62, anchored at the top
-left: the Incoming work lane and the newest lines are on screen, and the owner pans
-or scrolls down to the rest. It drives the automatic fit (a first visit, a
-new view, the lines changing shape until the owner moves the camera) and the
-`0` key.
+The Canvas opens on the same fit as the toolbar's **Fit** (judge 2 D11):
+every route on screen at the largest scale they all show at, never over
+100 %, down to 56 % (`legibleFit`, 0.9 / 1.6, where the glance counter-scale
+`--sky-g` caps, so a stop's name, its chip and its buttons read on screen as
+they do at 62 %); past that the band says how many show ("17 routes, 12
+shown") and offers **Show all**. (`firstFit` — the width at no less than
+62 %, top-left — is no longer what the Canvas opens on.)
 
-The toolbar's **Fit** fits everything (`legibleFit`) down to 56 % (0.9 / 1.6,
-where the glance counter-scale `--sky-g` caps, so a stop's name, its chip and
-its buttons read on screen as they do at 62 %), then scrolls: see "UX unity
-pass 2 on the Overview" above. When the routes would need less than that,
-Fit first flows the routes on an automatic spot again, at their sizes now,
-into the rows that fill the window best (`fillWidth`), and fits once they
-have their new spots: a spot is kept from when a route first came, at the
-size it had then, so a route that has since narrowed left a gap the width of
-a lane. A pinned route stays where it was put. Where the route is ("at Run
-the tests · exited 1…") fills the room its card already has, never widening
-it (judge finding 5: 14 sessions at 1440 × 900).
+**The boxes fill the window.** Every Fit (the button, `0`, Shift+1, the zoom
+menu, the fit after Tidy) first flows each route on an automatic spot again,
+at its size now, then fits once they all have their spots; the Canvas does
+the same when it opens and when sessions come or go. See "As built: the
+Canvas fills the window" below. A pinned route stays where it was put. Where
+the route is ("at Run the tests · exited 1…") fills the room its card
+already has, never widening it (judge finding 5: 14 sessions at 1440 × 900).
 
 A route's return wire to the agent is drawn only while a fix round runs:
 from the stop that failed, lit, with the reason and the round. A route that
@@ -8851,11 +8848,11 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
   at (the lines at full size; the Incoming work lane, the palette and the right
   column count for their width and top only, the column added right of
   everything) and keeps
-  the largest. A wider width must show things at least 10% larger than the
-  minimum does (`FILL_GAIN`), and a tie goes to the narrowest: a few lines,
-  or a portrait monitor (which would gain a few percent from a second column
-  under the lane), are placed exactly as before; a landscape monitor gets
-  rows that fill it instead of a tall column with empty sides. The widest
+  the largest. (Since judge 2 D11 the widths start at the widest
+  newcomer's, not the window's, there is no 10 % bar a wider width must
+  clear, and a tie goes to the width nearest the window's own: see "As
+  built: the Canvas fills the window".) A landscape monitor gets rows that
+  fill it instead of a tall column with empty sides. The widest
   candidate is also at least the placed lines' right edge, so a session
   arriving on an already-wide Overview can land in a row that wide. The placement
   memo re-runs on window height too: a newcomer whose spot is not saved yet
@@ -8870,9 +8867,65 @@ is `PUT {from_flight: <its id>}`. A split-off piece is a plain chain.
   whole fit (`fitAll(true)`, as Fit). Disarmed after 2 s regardless, so a line
   never measured can't jump the camera later. Tidy these (the selection bar)
   and the lane making way for lines it grew over leave the camera where it is.
-- **Tuning knobs:** `FILL_GAIN` (1.1) and the 24-step count live in
+- **Tuning knobs:** the 24-step count (12 past 60 newcomers) lives in
   `fillWidth` in `frontend/src/lib/skyLayout.ts`; the 2 s Tidy-fit disarm is
   `tidyFitTimer` in `frontend/src/components/flights/SkyView.tsx`.
+
+## As built: the Canvas fills the window (judge 2 D11, 2026-12-26)
+
+Two pairs of reviewers in a row saw Fit cut routes off at the right while a
+strip at the bottom stayed empty, and boxes much larger than what they held
+(release-notes: one stop in a 471 plane px box). The causes, and what each
+does now:
+
+1. **A box was as wide as its bar laid out in one row**: the name, the
+   branch (up to 200 px), the state chip and the ⋯ side by side, so a
+   one-stop route (132 px) got a box three times as wide. Now the branch
+   takes only the room the name, the chip and the route leave (`flex: 1 1
+   0; width: 0; max-width: fit-content`), and a name past 12em gives way in
+   the middle (MidName), whole in its tooltip: a box is as wide as its route
+   and its title need. The 47 px lane the bird flies in over the current
+   stop is 10 px (`BIRD_LANE_EMPTY`) when no bird is over the stops (idle,
+   waiting its turn, done); it grows back when the agent starts working.
+2. **Rows were as tall as their tallest box**: the orchestrator (495 px)
+   left the room under its shorter neighbours empty. `placeLines` now packs
+   each box at the top-most, then left-most, spot that overlaps nothing
+   inside the wrap width, so a short box sits in that room. `fillWidth`
+   tries widths from the widest box's up to all on one row and keeps the one
+   whose fit is largest (capped at 100 %); ties go to the window's own
+   width. When even the best would need less than the 56 % floor, the rows
+   are as wide as the window holds at the floor, so what does not fit is a
+   scroll down, never off to the right as well.
+3. **A spot was kept from when its route first came**, at the size it had
+   then, and re-flowed only when Fit would fall under the floor. Now the
+   automatic spots flow again on every Fit, when the Canvas opens, and when
+   sessions come or go (keyed on the sessions and grounded routes, so the
+   find field and the views move nothing) — never while the person drags,
+   pans, draws a marquee or has a stop's menu, card or a dialog open: the
+   flow waits, looked at twice a second, until nothing is under way. When
+   the camera is still where a fit put it, the fit follows.
+4. **The card's name and chip are drawn larger under 90 %** to stay
+   legible, so a flow made at one zoom can be too tight at the fit's: once
+   the glide is over and the boxes are measured, two that touch flow once
+   more and the fit follows (`settleFit`, once, within 2.5 s).
+
+Boxes placed by hand are stored: a drag pins the route in `mf_sky_layout`
+(`{x, y, pinned: true}`); every flow forgets only the automatic spots
+(`autoPos`) and packs the rest around the pinned ones. Only Tidy, asked for
+by the owner, forgets pins.
+
+"17 routes, 12 shown · Show all" counts a route as shown when it is whole on
+screen (or, along a side longer than the window, when its head is): a route
+cut at the band is not shown.
+
+Measured in the scratch app (v1-fleet, Chrome, 2026-12-26): 14 sessions (12
+routes) at 1440 × 900 with the sidebar open, all in view after Fit at 56 %;
+8 sessions at 1024 × 768 with the sidebar closed, all in view at 56 %; 25
+sessions at 1440 × 900, "23 routes, 18 shown", the rest below. With the
+sidebar open at 1024 × 768 (a 764 × 593 Canvas) the 8 do not fit at 56 %:
+the boxes and gaps need about 1.1 M plane px², the window holds 0.99 M there
+(the orchestrator alone is 512 × 495); the stop row's own height
+(`NODE_H` 116) and the 64 px gap are what would have to give.
 
 ## As built: return wires explain themselves
 
