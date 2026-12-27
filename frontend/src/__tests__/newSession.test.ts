@@ -809,8 +809,9 @@ describe("worktreeClampReason — a positive choice the server would have overri
     // the radio says "New worktree" and the 202 hands back a session running in
     // the folder. Silent was survivable while the mode was an unticked box; it
     // is not survivable now that something is always visibly selected.
-    expect(worktreeClampReason(plain)).toContain("no git repo in that folder");
-    expect(worktreeClampReason(plain)).toContain("run in the folder itself");
+    expect(worktreeClampReason(plain)).toContain("This folder is not a git project");
+    expect(worktreeClampReason(plain)).toContain("change your files directly");
+    expect(worktreeClampReason(plain)).toContain("\u201CMake it a project\u201D");
   });
 
   it("says nothing once Create a git repo is ticked, which supplies the missing repo", () => {

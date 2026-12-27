@@ -43,6 +43,7 @@ import {
   startRefusal,
   type StartAccount,
 } from "../components/dialogs/newSession/startWords";
+import { landingCreated, landingFailed, landingPending, takeLanding } from "../components/dialogs/newSession/landing";
 
 /** What the dialog had chosen at the press: the route (a saved route's id,
  * builtin:* or builtin:lane-*; "none" = Just the agent) and its name, and
@@ -327,6 +328,11 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     // all, and a "Creating…" toast, when there is nothing to name it from:
     // a row called "untitled" never shows during a create.
     const guess = startPendingCreate(pendingTitleFor(body), target);
+    // Started with the Canvas on screen: the session's line lands where the
+    // person was looking (the spot they double-clicked, else the middle of
+    // the view).
+    const landing = takeLanding();
+    landingPending(landing, guess);
     closeDialog();
     try {
       // On another device the create is answered there, and the session joins
@@ -365,6 +371,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       // server numbered it ("-2") — before the refresh, so there is never a
       // moment with no row, or with two.
       if (guess) landPendingSession(guess, inst);
+      landingCreated(landing, inst.title, guess);
       // The create came back 200, so the plan's folder is on disk now — and the
       // question about making it goes with it. A reopen deliberately KEEPS the
       // plan (see planFolderReducer), so without this the next opening would
@@ -396,6 +403,7 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
       return true;
     } catch (err) {
       if (guess) failPendingSession(guess);
+      landingFailed(landing, guess);
       if (err instanceof ShortHere) {
         // Not a failure: the same form, on page 1 where the Where chip is,
         // with the task still in the box. Nothing to fix, so no error line.

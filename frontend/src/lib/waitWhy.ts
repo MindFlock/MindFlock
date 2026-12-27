@@ -15,8 +15,8 @@
  *   warming  Waits · agents starting     they settle
  *   spacing  Waits · a few seconds       a few seconds
  *   cap      Waits · free slot           an agent finishes
- *   queue    Waits · N ahead             the ones ahead start
- *   restart  Waits · in line             its turn after a restart
+ *   queue    Waits its turn · N ahead    the ones ahead start
+ *   restart  Waits its turn              its turn after a restart
  *   drive    Waits · the drive           the drive answers (≤1 min)
  *
  * Every chip is the words table's state word first, then why (words.json
@@ -26,7 +26,7 @@
  * regexes `holdingLine` used to apply). Pure. */
 
 import { relTime } from "./format";
-import { pressureWord, stateWord, waitWord } from "../words";
+import { pressureWord, stateWord, waitTurnWord, waitWord } from "../words";
 
 export type WaitWhy = "memory" | "warming" | "cap" | "spacing" | "queue" | "restart" | "drive";
 
@@ -70,7 +70,7 @@ export function aboutMemory(why: WaitWhy): boolean {
   return why === "memory" || why === "warming";
 }
 
-/** The waiting row's chip: "Waits · memory", "Waits · 2 ahead". */
+/** The waiting row's chip: "Waits · memory", "Waits its turn · 2 ahead". */
 export function waitChip(why: WaitWhy, position = 1): string {
   switch (why) {
     case "memory":
@@ -81,12 +81,10 @@ export function waitChip(why: WaitWhy, position = 1): string {
       return waitWord("spacing");
     case "cap":
       return waitWord("slot");
-    case "queue": {
-      const ahead = Math.max(0, (Number(position) || 1) - 1);
-      return ahead ? stateWord("waiting") + " · " + ahead + " ahead" : waitWord("queue");
-    }
+    case "queue":
+      return waitTurnWord((Number(position) || 1) - 1);
     case "restart":
-      return waitWord("queue");
+      return waitTurnWord(0);
     case "drive":
       return waitWord("drive");
   }

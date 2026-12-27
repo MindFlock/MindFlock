@@ -694,7 +694,7 @@ def source_test_state(source, now: float | None = None) -> tuple[str, str]:
 def _tracker_action(source_id: str = "") -> dict:
     """Connect for a ticket source: Intake → Tickets (where its card lives)."""
     return _action(
-        "Open in Incoming work", "dialog", "intake", tab="tickets", source_id=source_id
+        "Open in Incoming", "dialog", "intake", tab="tickets", source_id=source_id
     )
 
 

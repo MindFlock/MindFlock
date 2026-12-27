@@ -153,7 +153,6 @@ const ALLOWED: Record<string, string> = {
   "fl-icon-btn": "the Sky: quiet",
   "fl-gap-add": "the Sky: quiet, accent-edged (FlywayCanvas.css)",
   "skl-card-fold": "the Sky: quiet (SkyLine.css)",
-  "sky-new-close": "the Sky: quiet (NewSessionBlock.css)",
   "sky-lane-toggle": "the Sky: quiet (IntakeLane.css)",
   "sky-lane-more": "the Sky: quiet (IntakeLane.css)",
   "sky-lane-rail-icon": "the Sky: quiet, a kind badge (IntakeLane.css)",

@@ -300,14 +300,13 @@ describe("the pane control and the settings", () => {
     expect(ORCH_SRC).toMatch(/<SettingTextRow\s+id="orch-workers-model"\s+group="general"\s+field="workers_model"/);
     expect(ORCH_SRC).toContain("Workers request");
     expect(ORCH_SRC).toContain("Workers model");
-    // The Workers card (SPEC §9.3): the switch, the three limits and the
-    // auto-close switch open; the request and the model in its More options.
+    // The Workers card (SPEC §9.3): the switch, two limits and the
+    // auto-close switch open; the request, the model and how deep workers
+    // nest in its More options (judge 2 N10).
     // The model downshift switch moved to Accounts & limits › Spending (T-073).
-    expect(ORCH_SRC).toMatch(/children: <WorkersRows \/>,/);
+    expect(ORCH_SRC).toMatch(/children: \(\s*<>\s*<WorkersRows \/>\s*<CapRow\s+cap="max_spawn_depth"/);
     expect(ORCH_SRC).not.toContain("ModelDownshiftRow");
-    expect(ORCH_SRC).toMatch(
-      /<AgentMcpRows \/>\s*<CapRow cap="max_children"[^>]*\/>\s*<CapRow cap="max_spawned"[^>]*\/>\s*<CapRow\s+cap="max_spawn_depth"[\s\S]*?\/>\s*<AutoCloseRows \/>/
-    );
+    expect(ORCH_SRC).toMatch(/<AgentMcpRows \/>\s*<CapRow cap="max_children"[^>]*\/>\s*<CapRow cap="max_spawned"[^>]*\/>\s*<AutoCloseRows \/>/);
     // "Workers on every prompt" lets the agent place each prompt, unless
     // this switch is off (general.workers_decide; unset reads as on).
     expect(ORCH_SRC).toContain('data-field="workers_decide"');

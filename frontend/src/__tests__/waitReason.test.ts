@@ -19,7 +19,7 @@ describe("the pane's cover over a waiting terminal", () => {
   });
   it("says memory only when memory holds it", () => {
     expect(gateCover({ why: "memory" }).head).toBe("Waits · memory");
-    expect(gateCover({ why: "queue", position: 3 }).head).toBe("Waits · 2 ahead");
+    expect(gateCover({ why: "queue", position: 3 }).head).toBe("Waits its turn · 2 ahead");
   });
   it("guesses no reason before the list says one", () => {
     expect(gateCover(undefined).head).toBe("Waits to start");

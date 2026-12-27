@@ -11,10 +11,10 @@
  *   waits for you at a stop        st-asks      Asks you           "Waiting for you at Look over the guide"
  *   failed                         st-failed    Failed             "Failed: npm test, 2 of 43 tests"
  *   agent closed                   st-offline   Agent closed       "The agent closed after a crash. Your work is kept."
- *   queued / waiting for memory    st-waiting   Waits for memory   "Waits for memory to start"
+ *   queued in the launch gate      st-waiting   Waits its turn · 2 ahead   (the same: lib/waitWhy waitChip)
  *   at its limit, waiting          st-waiting   Waits · 3:40 pm    "Waits for Personal to reset at 3:40 pm"
  *   asleep                         st-waiting   Asleep             "Asleep. Wakes on your next message"
- *   idle, your turn                st-idle      Idle               "Done. Your turn"
+ *   idle                           st-idle      Idle               "Idle. Ready for your next message"
  *   landed                         st-landed    Landed             "Landed: PR #312 merged"
  *
  * The word is the icon's tooltip and screen-reader label; the sentence is
@@ -36,7 +36,12 @@ import { haltedWhy } from "./flights";
 import { HELD_WORKER_LABEL, type SessionState } from "./sessionState";
 import { liveStep } from "./stage";
 import { STATE_WORDS, askWordKey } from "./stateWords";
-import { waitWord } from "../words";
+import { stateWord, waitWord } from "../words";
+
+const IDLE = stateWord("idle");
+
+/** An idle tile's line: the state's word, then what it waits for. */
+export const IDLE_LINE = IDLE + ". Ready for your next message";
 
 export type TileBody = "closed" | "moving" | "asleep";
 
@@ -265,10 +270,15 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   const you = title ? sentLine(title, ss, now) : null;
 
   if (ss.state === "starting") {
-    if (ss.waiting) return make("st-waiting", "Waits for memory to start", { word: ss.label || waitWord("memory"), tip: ss.hint || "" });
+    // The gate's chip is the word AND the line: one wording for one state
+    // on the rail, the tile, the Canvas and the phone (judge D7).
+    if (ss.waiting) {
+      const word = ss.label || waitWord("memory");
+      return make("st-waiting", word, { word, tip: ss.hint || "" });
+    }
     if (ss.label === STATE_WORDS.trying_again.label)
       return make("st-waiting", "Couldn't start yet. Trying again", { word: ss.label, tip: ss.hint || "" });
-    if (ss.label === HELD_WORKER_LABEL) return make("st-waiting", "Waits its turn to start", { word: HELD_WORKER_LABEL, tip: ss.hint || "" });
+    if (ss.label === HELD_WORKER_LABEL) return make("st-waiting", HELD_WORKER_LABEL, { word: HELD_WORKER_LABEL, tip: ss.hint || "" });
     if (you) return make("st-working", "You sent: " + you, { tip: ss.hint || "" });
     const step = stepLine(inst);
     return make("st-working", step?.sentence || "Starting the agent…", { tip: step?.tip || ss.hint || "" });
@@ -291,14 +301,17 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
     return make("st-landed", n ? "Landed: PR " + n + " merged" : "Landed: its pull request is merged");
   }
   if (ss.readyToCheck) return make("st-review", "Done. Look over its work", { tip: aboutLine(inst) });
-  if (ss.end === "stopped") return make("st-idle", "Stopped. Your turn", { tip: ss.hint || "" });
-  if (ss.end === "unconfirmed") return make("st-idle", "Stopped without saying it finished. Your turn", { tip: ss.hint || "" });
+  // Idle says the state's own word first, as the rail, the Canvas and the
+  // legend do (judge N9: "Done. Your turn" against "Idle"; SPEC §17.4
+  // retires "Your turn").
+  if (ss.end === "stopped") return make("st-idle", IDLE + ". You stopped it", { tip: ss.hint || "" });
+  if (ss.end === "unconfirmed") return make("st-idle", IDLE + ". It stopped without saying it finished", { tip: ss.hint || "" });
   if (ss.uncommitted) {
     const n = ss.uncommitted.files;
-    return make("st-idle", "Done, with " + n + (n === 1 ? " file" : " files") + " not committed. Your turn", { tip: ss.hint || "" });
+    return make("st-idle", IDLE + ", with " + n + (n === 1 ? " file" : " files") + " not committed", { tip: ss.hint || "" });
   }
   if (fl?.state === "paused") return make("st-paused", stop ? "Route paused at " + stop : "Route paused", { word: "Paused", tip: ss.hint || "" });
-  return make("st-idle", "Done. Your turn", { tip: aboutLine(inst) });
+  return make("st-idle", IDLE_LINE, { tip: aboutLine(inst) });
 }
 
 /** A route parked on you (waiting for you, failed) or paused: its strip

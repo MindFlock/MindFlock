@@ -29,7 +29,8 @@ export interface RowStatus {
   /** It waits on you: the icon opens Needs you at its card. */
   needsYou: boolean;
   /** Line 2 while it needs you, phrased as the ask ("Allow uv add redis?",
-   * "2 tests failed"); "" when line 2 is the task. */
+   * "2 tests failed"), or while it waits to start ("Waits its turn · 2
+   * ahead"); "" when line 2 is the task. */
   line: string;
 }
 
@@ -93,7 +94,7 @@ type FlightLite = { state?: string; reason?: string; step?: { title?: string; st
  * here, not signed in), which wins over everything: nothing starts. */
 export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: AgentBlock | null): RowStatus {
   // The icon and the word are the state's, from the table; a word passed in
-  // only adds to it ("Waits for memory", "Waits · 3:40 pm").
+  // only adds to it ("Waits its turn · 2 ahead", "Waits · 3:40 pm").
   const out = (state: StateId, word: string = stateWord(state), detail = "", needsYou = false, line = ""): RowStatus => ({
     state,
     icon: STATES[state].icon,
@@ -108,10 +109,12 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
 
   if (noAgent) return out("asks", undefined, lower(oneLine(ss.hint) || ss.label), false, ss.label);
   if (inst.workspace_missing) return out("failed", undefined, "its folder is gone");
-  if (ss.waiting) {
-    const memory = /memory/i.test(ss.label + " " + (ss.hint || ""));
-    return out("waiting", memory ? stateWord("waiting") + " for memory" : undefined, memory ? "" : lower(oneLine(ss.hint)));
-  }
+  // A start the launch gate holds: the gate's own chip, the same words the
+  // tile, the Canvas and the phone say ("Waits its turn · 2 ahead", "Waits ·
+  // memory"; lib/waitWhy waitChip, words/index.ts waitTurnWord).
+  // Line 2 says it too: the row never shows the state word on line 1, and a
+  // queued start has no task line worth more than where it is in line.
+  if (ss.waiting) return out("waiting", ss.label || undefined, "", false, ss.label || "");
   if (ss.startFailed) return out("failed", undefined, lower(oneLine(ss.hint).split(/[\n.]/)[0] || "it couldn't start"));
   if (ss.held) return out("offline", undefined, "after a crash", true);
   if (inst.sleeping) return out("asleep", undefined, "wakes on your next message");
@@ -158,13 +161,13 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   if (inst.pr_merged) return out("landed", undefined, mergedWords(inst));
   if (ss.readyToCheck) return out("review", undefined, "", true, "Ready to review");
   if (ss.end === "stopped") return out("idle", undefined, "stopped by you");
-  // Honest end states: an end the agent never reported is not "your turn".
+  // Honest end states: an end the agent never reported is not a plain idle.
   if (ss.end === "unconfirmed") return out("idle", undefined, "can't confirm it finished");
   if (ss.uncommitted) {
     const n = ss.uncommitted.files;
     return out("idle", undefined, n + " uncommitted file" + (n === 1 ? "" : "s"));
   }
-  return out("idle", undefined, "your turn");
+  return out("idle", undefined, "ready for your next message");
 }
 
 /** The row's aria label: "api-auth, asks you: wants to run uv add redis,

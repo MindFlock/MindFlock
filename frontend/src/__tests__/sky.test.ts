@@ -337,12 +337,13 @@ describe("the wiring", () => {
     expect(sky).not.toContain('"sky-line sky-line-leaving"');
   });
 
-  it("mounts the intake lane on the plane and the new-session card where it was asked for", () => {
+  it("mounts the intake lane on the plane; New lands its session where it was asked for", () => {
     // A sky object at its spot (round 12): the layout key "intake".
     expect(sky).toMatch(/<IntakeLane\s+rows=\{rows\}\s+plans=\{plans\}\s+onFly=\{flashLine\}\s+width=\{intakeW\}/);
     expect(sky).toContain("transform: `translate(${intakeAt.x}px, ${intakeAt.y}px)`");
-    expect(sky).toMatch(/<NewSessionBlock\s+x=\{newAt\.x\}\s+y=\{newAt\.y\}\s+plans=\{plans\}/);
-    expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: newAt.x, y: newAt.y, pinned: true }));");
+    // Wave 1.20: no card of its own — the New dialog, landing at the spot.
+    expect(sky).not.toContain("<NewSessionBlock");
+    expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));");
   });
 
   it("the bird hops (a transition on left / top) and bobs only while the flock works", () => {

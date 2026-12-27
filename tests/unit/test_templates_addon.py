@@ -76,9 +76,10 @@ def test_create_list_update_delete(store):
     listed = client.get("/api/templates").json()["templates"]
     assert len(listed) == 1 and listed[0]["prompt"] == "fix the failing tests"
 
-    # upsert by name (case-insensitive) replaces, does not duplicate
+    # an edit (``replace``) upserts by name, case aside: no duplicate
     r = client.post(
-        "/api/templates", json={"name": "Fix-Tests", "prompt": "new prompt"}
+        "/api/templates",
+        json={"name": "Fix-Tests", "prompt": "new prompt", "replace": True},
     )
     assert r.status_code == 200
     listed = r.json()["templates"]
@@ -92,6 +93,74 @@ def test_create_list_update_delete(store):
     assert client.get("/api/templates").json()["templates"] == []
     # deleting a missing one is a false, not an error
     assert client.delete("/api/templates/nope").json()["deleted"] is False
+
+
+# --------------------------------------------------------------------------- #
+# A name is a key, never a merge: two tasks stay two schedules
+# --------------------------------------------------------------------------- #
+DAILY = {"at": "09:00", "days": "weekdays"}
+
+
+def _schedule(name, prompt, **extra):
+    body = {"name": name, "prompt": prompt, "repo_path": "/tmp", "schedule": DAILY}
+    body.update(extra)
+    return client.post("/api/templates", json=body)
+
+
+def test_a_different_task_under_a_taken_name_is_a_second_schedule(store):
+    """The top box, New and Ideas name a schedule after the task's first
+    words: two tasks that start alike must not replace each other."""
+    a = _schedule("Clean out old", "Clean out old log files")
+    b = _schedule("Clean out old", "Clean out old docker images")
+    assert a.status_code == 200 and b.status_code == 200
+    assert b.json()["template"]["name"] == "Clean out old 2"
+    by_name = {
+        t["name"]: t["prompt"] for t in client.get("/api/templates").json()["templates"]
+    }
+    assert by_name == {
+        "Clean out old": "Clean out old log files",
+        "Clean out old 2": "Clean out old docker images",
+    }
+    c = _schedule("clean out OLD", "Clean out old caches")
+    assert c.json()["template"]["name"] == "clean out OLD 3"
+
+
+def test_the_same_task_again_updates_its_schedule(store):
+    _schedule("Clean out old", "Clean out old log files")
+    r = _schedule(
+        "Clean out old",
+        "clean out  old log files",
+        schedule={"at": "18:00", "days": "daily"},
+    )
+    listed = r.json()["templates"]
+    assert len(listed) == 1 and listed[0]["schedule"]["at"] == "18:00"
+
+
+def test_an_edit_still_replaces_that_schedule(store):
+    """The editors (lib/templates.ts saveTemplate) say ``replace``: a changed
+    prompt is the same schedule edited, not a new one."""
+    _schedule("Nightly", "Run the slow tests")
+    r = _schedule("Nightly", "Run the slow tests and the lint", replace=True)
+    listed = r.json()["templates"]
+    assert [t["name"] for t in listed] == ["Nightly"]
+    assert listed[0]["prompt"] == "Run the slow tests and the lint"
+    assert "replace" not in listed[0]  # a flag of the save, never stored
+
+
+def test_a_numbered_name_still_fits_the_cap(store):
+    long = "x" * templates._MAX_NAME
+    _schedule(long, "one task")
+    r = _schedule(long, "another task")
+    name = r.json()["template"]["name"]
+    assert name.endswith(" 2") and len(name) <= templates._MAX_NAME
+
+
+def test_save_template_is_still_an_upsert_for_internal_callers(store):
+    """Settings sync, Pause/Resume and Dispatch call save_template with a
+    name they mean: it keeps replacing."""
+    templates.save_template({"name": "A", "prompt": "one"})
+    templates.save_template({"name": "a", "prompt": "two"})
+    assert [t["prompt"] for t in templates.list_templates()] == ["two"]
 
 
 def test_validation(store):

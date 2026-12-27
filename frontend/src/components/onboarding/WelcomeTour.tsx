@@ -44,7 +44,7 @@ import "./WelcomeTour.css";
 export const BIRD_TITLE = "Your first bird is flying";
 export const GOT_IT = "Got it";
 export const SHOW_ME_AROUND = "Show me around (1 min)";
-export const ONLY_TOUR = "Help › Show me around starts this tour again. Every page has “About this page” at the right end of the lower bar.";
+export const ONLY_TOUR = "Help › Show me around starts this tour again. Every page has “About this page” at its top right.";
 export const SHOW_WELCOME_AGAIN = "Show the welcome again";
 
 /** The card's line for a session: who is working on what. */

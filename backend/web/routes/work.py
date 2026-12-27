@@ -33,12 +33,13 @@
   ``lines`` counts the non-empty lines (several lines pasted: the box offers
   "Add as N ideas?"). ``repo`` (no confident match) is where a new session
   would start: the project the task names, else the project you are in
-  (``here``: the title of the session in focus), else ``core.repo_guess``'s
-  guess (``core.work_place.new_repo``).
+  (``here``: the title of the session in focus), else, when the guess has
+  no clue, the likely project (your only one, or clearly the last used),
+  else ``core.repo_guess``'s guess (``core.work_place.new_repo``).
 
   ``schedule`` is where "Schedule it…" runs: ``{"repo": {kind, path, name,
   why} | null, "folders": [{path, name}]}``. ``repo`` is the project the
-  task names, else the project you are in, else your only project; null
+  task names, else the project you are in, else the likely project; null
   when none of these (no project, or several equally likely), and then the
   box asks for the folder on the spot from ``folders``
   (``core.work_place.schedule_repo``).
@@ -103,6 +104,10 @@ def _guess(text: str) -> Optional[dict]:
 
 def _projects() -> list:
     return _place.known_projects()
+
+
+def _likely(rows: list, projects: list) -> Optional[dict]:
+    return _place.likely_place(rows, projects)
 
 
 def _default_agent() -> str:
@@ -229,13 +234,14 @@ async def work_destinations(payload: dict, request: Request) -> JSONResponse:
     out["agent"] = agent
     here = _place.project_of(str(payload.get("here") or ""), rows)
     guess = await asyncio.to_thread(_guess, out["text"])
+    projects = await asyncio.to_thread(_projects)
+    likely = None if here else await asyncio.to_thread(_likely, rows, projects)
     if not out["match"] or out["match"]["confidence"] != "high":
-        repo = _place.new_repo(guess, here)
+        repo = _place.new_repo(guess, here, likely)
         if repo is not None:
             out["repo"] = repo
-    projects = await asyncio.to_thread(_projects)
     out["schedule"] = {
-        "repo": _place.schedule_repo(guess, here, projects),
+        "repo": _place.schedule_repo(guess, here, projects, likely),
         "folders": projects,
     }
     return JSONResponse(out)

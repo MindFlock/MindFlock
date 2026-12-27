@@ -169,7 +169,7 @@ describe("Close", () => {
     // newest entry, never to "a".
     api.mockResolvedValueOnce([]);
     await undoLastClose();
-    expect(toast).toHaveBeenLastCalledWith("Nothing to reopen");
+    expect(toast).toHaveBeenLastCalledWith("Nothing to reopen", { icon: "st-idle" });
   });
 
   it("does not hand the focus back when something else took it meanwhile", async () => {

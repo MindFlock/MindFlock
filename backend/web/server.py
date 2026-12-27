@@ -3936,7 +3936,7 @@ async def post_server_revive_all(request: Request) -> JSONResponse:
 
 
 @app.get("/api/system/memory")
-def get_system_memory() -> JSONResponse:
+def get_system_memory(sleep_now: int = 0) -> JSONResponse:
     """The machine's memory headroom (:mod:`backend.memory_pressure`):
     ``{"level": "ok"|"low"|"critical"|"unknown", "available", "total",
     "available_pct", "swap_total", "swap_free", "psi", "at", "message"}``.
@@ -3948,7 +3948,12 @@ def get_system_memory() -> JSONResponse:
     ``{"level": "ok"|"busy"|"overloaded"|"unknown", "words", "load",
     "cores", "psi", "why", …}``), and ``long_commands``: every command an
     agent started that has run long while busy (core.long_commands), for
-    the app's card."""
+    the app's card.
+
+    ``sleep_now`` (core.sleep.offer: who "Put idle agents to sleep" would
+    put to sleep now, who stays and why) comes while memory is short, and
+    whenever ``?sleep_now=1`` asks for it (the sidebar's Sleep idle
+    sessions counts with it at any level)."""
     from backend import cpu_pressure as _cpu
     from backend import memory_pressure as _mem
 
@@ -3962,6 +3967,11 @@ def get_system_memory() -> JSONResponse:
     # Open terminal sockets against the tmux clients the server holds
     # (core.terminal_ws.stats): a difference is a leaked client.
     snap["terminals"] = _terminal_ws.stats()
+    # What "Put idle agents to sleep" would do now, by the press's own rule
+    # (core.sleep.offer), so no button offers more: while memory is short,
+    # or when asked.
+    if sleep_now or snap.get("level") in ("low", "critical"):
+        snap["sleep_now"] = _sleep.offer()
     return JSONResponse(snap)
 
 
@@ -4093,7 +4103,9 @@ async def post_server_sleep_idle(request: Request) -> JSONResponse:
     """Put idle agents to sleep now (the memory confirm's second choice;
     :func:`core.sleep.sleep_idle_now`): every agent whose turn has ended and
     that nobody is watching, longest-idle first, at most ``limit`` (body,
-    default 8). Owner only. → ``{"slept": [titles], "freed_mb": n}``."""
+    default 8). Owner only. → ``{"slept": [titles], "freed_mb": n, "stays":
+    {title: why}}`` (what it counted is ``GET /api/system/memory``'s
+    ``sleep_now``, by the same rule)."""
     if not await _auth.may_configure(request.scope):
         return _auth.configure_refused()
     body = await _body_dict(request)

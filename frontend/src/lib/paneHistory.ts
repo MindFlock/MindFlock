@@ -33,7 +33,7 @@ export function copyPaneHistory(title: string, pane: HistoryPane, loaded?: strin
   return got
     .then((all) => {
       if (!all.trim()) {
-        toast("No history to copy");
+        toast("No history to copy", { icon: "st-idle" });
         return false;
       }
       return copyText(historyForClipboard(all, title, pane)).then((ok) => {

@@ -2,7 +2,7 @@
  * rows, never on a canvas.
  *
  *   title       rename in place
- *   In the picker ★   a switch: the route joins (or leaves) the route
+ *   Show in New ★   a switch: the route joins (or leaves) the route
  *               picker's chips (POST /api/flights/plans/starred); under it
  *               the picker's own preview line ("5 stops · asks you once, at
  *               green CI", the server's `needs_you`), so a change shows there
@@ -523,9 +523,10 @@ export function RouteEditor({ plan, plans, kinds, onDuplicate, initialOpen }: Ro
         <span className="re-status" role="status" aria-live="polite">
           {status === "saving" ? "Saving…" : status === "saved" ? "Saved" : ""}
         </span>
-        <label className="re-star">
-          <Icon name="star" size={14} /> In the picker
-          <Switch label="In the picker" checked={!!plan.starred} onChange={(on) => void toggleStar(on)} />
+        {/* Judge 2 N9: "In the picker" read twice; New is where the chips are. */}
+        <label className="re-star" title="Offer this route as a choice when you start a session in New">
+          <Icon name="star" size={14} /> Show in New
+          <Switch label="Show in New" checked={!!plan.starred} onChange={(on) => void toggleStar(on)} />
         </label>
         <RouteMoreButton plan={plan} />
       </header>
@@ -707,7 +708,7 @@ export function SavedRoutes({ picked, onPick }: { picked: string; onPick(id: str
     if (res.plan) {
       onPick(res.plan.id);
       toast(what + " “" + res.plan.name + "”");
-    } else toast(res.detail || "The route could not be saved.");
+    } else toast(res.detail || "The route could not be saved.", { error: true });
   };
   const blank = () => {
     const def = kinds?.find((k) => k.kind === "agent");

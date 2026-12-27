@@ -17,7 +17,6 @@ import {
   type EventEnvelope,
 } from "../state/queries";
 import { displayName, effectiveViewMode, useUi } from "../state/store";
-import { slotNumber } from "../lib/windowName";
 import { fmtUsd } from "../lib/format";
 import { clearStep, dropActivity, followAutopilot, forceActivity, stepInFlight, sweepSteps, takePushNoWord } from "../lib/stage";
 import { pushNoWord, pushedTail } from "../lib/pushGuard";
@@ -166,13 +165,12 @@ function writeDoneToasted(v: string): void {
   }
 }
 
-// The name with its rail slot in front — "[3] sitecheck-bot7" — so a toast
-// points at a row you can find at a glance. Same live resolver the OS
-// notification and the bell use; blank slot (filtered out, tenth row on)
-// degrades to the bare name.
+// The session's name as the rail shows it. It led with its rail slot
+// ("[3] sitecheck-bot7") until judge 2 (N9): that number showed nowhere else
+// in the app, so it read as part of the name. The bell and the OS
+// notification say the name alone too.
 function namedSlot(session: string): string {
-  const n = slotNumber(session);
-  return (n ? "[" + n + "] " : "") + displayName(session);
+  return displayName(session);
 }
 
 /** A question's words in a toast: one line, short. */
@@ -478,8 +476,9 @@ function MainWindowToasts() {
           notifyOnce(
             env.session,
             "ftstop",
-            "shipping halted on " + namedSlot(env.session) + (d.note ? " — the agent was told what failed" : ""),
-            { onClick: () => selectSession(env.session) }
+            // "halted" is a retired word (words table: Halted → Failed; judge 2 N9).
+            "Shipping failed on " + namedSlot(env.session) + (d.note ? " — the agent was told what failed" : ""),
+            { onClick: () => selectSession(env.session), error: true }
           );
       })
     );
@@ -644,6 +643,7 @@ function MainWindowToasts() {
         notifyOnce("*unattended:" + String(d.key || ""), "failed", n.title + ": " + n.body, {
           onClick: () => useUi.getState().openDecisions(d.session ? { target: d.session } : {}),
           duration: 12000,
+          error: true,
         });
       }),
       ev.subscribe("run.unattended_cleared", () => {

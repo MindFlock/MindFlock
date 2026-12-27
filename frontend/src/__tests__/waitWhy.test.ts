@@ -56,9 +56,9 @@ describe("the words for each why", () => {
     expect(waitChip("warming")).toBe("Waits · agents starting");
     expect(waitChip("spacing")).toBe("Waits · a few seconds");
     expect(waitChip("cap")).toBe("Waits · free slot");
-    expect(waitChip("queue", 3)).toBe("Waits · 2 ahead");
-    expect(waitChip("queue", 1)).toBe("Waits · in line");
-    expect(waitChip("restart")).toBe("Waits · in line");
+    expect(waitChip("queue", 3)).toBe("Waits its turn · 2 ahead");
+    expect(waitChip("queue", 1)).toBe("Waits its turn");
+    expect(waitChip("restart")).toBe("Waits its turn");
   });
 
   it("an older server's reason text reads as its why", () => {
@@ -159,10 +159,9 @@ describe("the memory reading's reasons", () => {
     expect(memoryReasons(null)).toBe("");
   });
 
-  it("the notice renders it", () => {
-    const src = code("components/MemoryNotice.tsx");
-    expect(src).toContain("memoryReason(data)");
-    expect(src).toContain("mn-why");
+  it("\"See what's using it\" renders it, one press from the notice", () => {
+    expect(code("components/usage/OverallMemory.tsx")).toContain("reasons: memoryReasons(reading)");
+    expect(code("components/MemoryNotice.tsx")).toContain("MemoryPopAt");
   });
 });
 

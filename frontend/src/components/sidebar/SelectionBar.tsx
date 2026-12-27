@@ -3,9 +3,11 @@
  *
  *   3 selected · Message… · Sleep · Wake · Pause · Move to ▾ · Put on a route ▾ · Close · ⋯ · Esc clears
  *
- * It sits in the middle of the lower bar (a registered bar item, on
- * Terminals and a session's page) and is drawn only while something is
- * selected: with nothing selected it is not in the DOM. The lower bar keeps
+ * It sits in the middle of the lower bar (a registered bar item, on every
+ * view) and is drawn only while something is selected: with nothing
+ * selected it is not in the DOM. While it is up it has the middle to
+ * itself: a view's own tabs there (Routes' Saved · Running by itself ·
+ * Canvas, Incoming's, Needs you's) fold into the ▾ beside it. The lower bar keeps
  * its height either way, so no pane and no button moves when a selection
  * starts or ends. Rows are picked in the sidebar (./Selection: Ctrl/⌘-click,
  * Shift-click, Space, Shift+↑/↓, Ctrl+A; ./SelectByState: Select ▾).
@@ -532,7 +534,7 @@ async function wakeMany(a: Applies, n: number) {
   );
   void refreshInstances();
   const head = doneLine("Waking " + ofThem(k, n) + "…", a.skip);
-  toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8000 : undefined });
+  toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8000 : undefined, error: failed.length > 0 });
 }
 
 function pauseMany(a: Applies, n: number) {
@@ -1000,13 +1002,24 @@ export function SelectionBarView({ rows, instances, folded }: { rows: Instance[]
   );
 }
 
+/** Whether the selection bar is up: some session is selected. */
+export function selectionUp(): boolean {
+  const picked = useUi.getState().bulkSelected;
+  if (!picked.size) return false;
+  const rows = queryClient.getQueryData<Instance[]>(["instances"]);
+  return !rows || rows.some((i) => !i.pending && picked.has(i.title));
+}
+
 registerBarItem({
   id: "lower.selection",
   bar: "lower",
   zone: "middle",
   order: 5,
   label: "The selection bar",
-  view: ["terminals", "session"],
+  // Every view (judge 2 D6: on Routes a selection had no actions). While it
+  // is up it has the middle to itself: the view's own tabs fold into the ▾
+  // beside it, and come back when the selection ends.
+  takesMiddle: { get: selectionUp, subscribe: (fn) => useUi.subscribe(fn) },
   render: SelectionBar,
   // Narrow: "Put on a route" says "Route" and "Esc clears" goes.
   foldAs: { step: FOLD.lowerMiddle, to: "short" },

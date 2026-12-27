@@ -85,7 +85,7 @@ export function MessageThread(props: {
     try {
       const r = await api<{ delivered: boolean }>(base + "/message", { json: { text } });
       setDraft("");
-      if (!r.delivered) toast(`${peerName} isn't taking messages right now — it's in your log`);
+      if (!r.delivered) toast(`${peerName} isn't taking messages right now — it's in your log`, { icon: "st-waiting" });
       setBump((b) => b + 1);
     } catch (e) {
       setErr("Couldn't send: " + errText(e));

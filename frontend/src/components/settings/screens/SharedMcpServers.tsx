@@ -99,7 +99,7 @@ export function SharedMcpServersView({
     : info === null
       ? "Reading your MCP servers…"
       : !info.available
-        ? "Off on this machine: the server was started with MINDFLOCK_MCP_SHARE=0 (or this OS has no bridge)."
+        ? "Off on this computer: MindFlock was started with MINDFLOCK_MCP_SHARE=0, or this system can't share them."
         : info.servers.length === 0
           ? "No MCP servers in your Claude config."
           : "";
@@ -119,7 +119,7 @@ export function SharedMcpServersView({
             </InfoTip>
           </>
         }
-        help={status || "Your own MCP servers, run once for every session on this computer"}
+        help={status || "Run each of your MCP servers once for every session, to save memory"}
       />
       {info &&
         info.servers.map((row) => {

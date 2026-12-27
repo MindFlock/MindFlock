@@ -227,7 +227,7 @@ export function GuardHooksView(p: {
         className={p.refused ? "guard-refused" : p.listing && p.rows.length === 0 ? "guard-empty" : undefined}
         label={
           <>
-            Guard hooks
+            Checks before a start or a prompt
             <InfoTip>
               Your own scripts, run before a session is created, an agent is launched or a prompt is sent — for every
               session, the ticket pipeline's included. A script reads one JSON document on stdin and answers with its
@@ -239,7 +239,7 @@ export function GuardHooksView(p: {
             </InfoTip>
           </>
         }
-        help={status || "Your own scripts, run before a create, a launch or a prompt"}
+        help={status || "Your own scripts that can stop a session starting or a prompt going out"}
       />
       {p.listing &&
         p.rows.map((h, i) => {

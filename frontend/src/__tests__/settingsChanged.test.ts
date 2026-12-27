@@ -133,7 +133,7 @@ describe("Changed from default", () => {
   it("a value an environment variable sets is listed, locked, with its chip", () => {
     const s = schema({ "engine.max_sessions": { value: 7, changed: true, set_by_env: true } });
     const html = render(createElement(ChangedScreen, { schema: s, sections: DOC.sections }));
-    expect(html).toMatch(/id="changed-engine.max_sessions"[\s\S]*?Set by environment/);
+    expect(html).toMatch(/id="changed-engine.max_sessions"[\s\S]*?Locked/);
     expect(html).not.toContain('data-changed-reset="engine.max_sessions"');
   });
 });

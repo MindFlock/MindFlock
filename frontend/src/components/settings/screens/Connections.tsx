@@ -649,7 +649,10 @@ export function Connections({ gotoScreen }: ScreenProps) {
       <Card
         id="health-connections"
         className="health-conns"
-        title="What MindFlock talks to"
+        // Named as every link to it says ("Settings › Connections"; judge 2
+        // N9: such a link landed on a page with no Connections on it).
+        title="Connections"
+        sub="What MindFlock talks to: your agents, trackers and services."
         // Where most non-programmers looked first for "connect our Jira" (the
         // usability study, U1): the tracker's sources and auto-start live in
         // Incoming work, so say so here and open it.

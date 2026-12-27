@@ -98,7 +98,8 @@ describe("provisioning fields: current names, repo-neutral copy, no sitecheck-er
   it("only a provisioned session says it clones; a plain worktree says what it does", () => {
     const pane = code("components/grid/Pane.tsx");
     const clone = pane.indexOf("The first provisioned run clones the base repo");
-    expect(pane.lastIndexOf("{inst.provisioned ? (", clone)).toBeGreaterThan(-1);
+    // A start still waiting in the gate says its wait first (judge 2 D7).
+    expect(pane.lastIndexOf(") : inst.provisioned ? (", clone)).toBeGreaterThan(-1);
     expect(pane).toContain('<p>Creating worktree{inst.branch ? " on " + inst.branch : ""}…</p>');
     expect(pane).toContain("<p>Starting the session…</p>");
   });

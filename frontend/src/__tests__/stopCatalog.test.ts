@@ -237,16 +237,18 @@ describe("StopCatalog", () => {
     expect(html).toContain('class="sky-catalog-list sky-own-scroll" id="sky-catalog-list" role="listbox"');
   });
 
-  it("Stops: a card per kind — icon, name, robot / you badge, its summary — the defaults first", () => {
+  it("Stops: a card per kind — icon, name, a waits-on-you badge on the one that does, its summary — the defaults first", () => {
     const blocks = html.slice(html.indexOf('data-section="blocks"'), html.indexOf('data-section="multi"'));
     expect(blocks).toContain('<h3 class="sky-catalog-label">Stops</h3>');
     expect([...blocks.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1])).toEqual(["agent", "you", "ship", "verify", "wait", "split", "notify"]);
     expect(blocks).toContain(
-      '<span class="sky-catalog-name"><span class="sky-catalog-title">Agent</span><span class="sky-catalog-badge actor-robot">MindFlock</span></span></div><span class="sky-catalog-summary">Give the session&#x27;s agent a prompt</span>'
+      '<span class="sky-catalog-name"><span class="sky-catalog-title">Agent</span></span></div><span class="sky-catalog-summary">Give the session&#x27;s agent a prompt</span>'
     );
     const perch = blocks.slice(blocks.indexOf('data-kind="you"'));
     expect(blocks).toMatch(/class="sky-catalog-card perch" data-kind="you" draggable="true"/);
-    expect(perch).toContain('<span class="sky-catalog-name"><span class="sky-catalog-title">Wait for me</span><span class="sky-catalog-badge actor-you">you</span></span>');
+    expect(perch).toContain('<span class="sky-catalog-name"><span class="sky-catalog-title">Wait for me</span><span class="sky-catalog-badge actor-you">waits on you</span></span>');
+    // Judge 2: no "MindFlock" tag on every other card.
+    expect(blocks).not.toContain("actor-robot");
     expect(perch).toContain("fl-stop-icon-perch");
     // A kind card has no ⋯ (only the ★, when the host passes the pick).
     expect(blocks).not.toContain("ofm-item");

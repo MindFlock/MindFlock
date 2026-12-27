@@ -310,7 +310,7 @@ export function CornerCard() {
       // because the question moved on (`gone`: answered or changed; a prompt
       // that changed under it: `changed`), or could not be recorded just now.
       if (cornerSays(body)) setLine(String(body?.error));
-      else toast("Not sent: " + errMsg(e));
+      else toast("Not sent: " + errMsg(e), { error: true });
     } finally {
       setBusy(false);
     }

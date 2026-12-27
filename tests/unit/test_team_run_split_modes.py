@@ -771,7 +771,7 @@ class TestPerSessionFence:
 
 
 def test_a_split_honours_make_it_a_git_repo_first(env, tmp_path):
-    """New's "Make it a git repo first" + Auto-split: the run used to refuse
+    """New's "Make it a project" + Auto-split: the run used to refuse
     a plain folder ("repo_path must be a git repository") even with the box
     ticked, because only the plain create path ran git init. The run path
     now prepares the folder the same way first."""
@@ -795,7 +795,7 @@ def test_a_split_honours_make_it_a_git_repo_first(env, tmp_path):
     # what to do about it.
     other = tmp_path / "plain2"
     other.mkdir()
-    with pytest.raises(drv.RunError, match="Make it a git repo first"):
+    with pytest.raises(drv.RunError, match="Make it a project"):
         asyncio.run(
             drv.create_run({**payload, "repo_path": str(other), "init_repo": False})
         )

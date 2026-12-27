@@ -1347,14 +1347,14 @@
     warming: "Waits · agents starting" /*w:wait.warming*/,
     spacing: "Waits · a few seconds" /*w:wait.spacing*/,
     cap: "Waits · free slot" /*w:wait.slot*/,
-    queue: "Waits · in line" /*w:wait.queue*/,
-    restart: "Waits · in line" /*w:wait.queue*/,
+    queue: "Waits its turn" /*w:wait.queue*/,
+    restart: "Waits its turn" /*w:wait.queue*/,
     drive: "Waits · the drive" /*w:wait.drive*/,
   };
   function waitChip(w) {
     var why = w && WAIT_CHIP[w.why] ? w.why : "memory";
     var ahead = Math.max(0, (Number(w && w.position) || 1) - 1);
-    if (why === "queue" && ahead) return "Waits" /*w:state.waiting*/ + " · " + ahead + " ahead";
+    if (why === "queue" && ahead) return "Waits its turn" /*w:wait.queue*/ + " · " + ahead + " ahead";
     return WAIT_CHIP[why];
   }
 

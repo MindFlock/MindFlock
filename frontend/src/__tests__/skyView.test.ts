@@ -514,7 +514,7 @@ describe("round 13: nothing focused, place don't tack, the floating palette", ()
     // Its blocks' drags are read as the shelf's are.
     expect(v).toMatch(/className=\{"sky-palette-slot"[\s\S]*?onDragStart=\{onShelfDragStart\}\s*onDragEnd=\{onShelfDragEnd\}/);
     // A press on it is its own (never a pan or a marquee), and Delete there is not the sky's.
-    expect(v).toContain(".sky-new, .sky-palette-slot\";");
+    expect(v).toContain(".sky-own-scroll, .sky-palette-slot\";");
     expect(v).toContain(".sky-selbar, .sky-palette-slot, [role=menu]");
     // The marquee never takes it: selectables lists the lines and the lane only.
     expect(v).not.toContain("out.lines.push({ id: PALETTE_KEY");
@@ -532,7 +532,7 @@ describe("round 14: Ctrl+Z, removals that don't ask, All blocks… on the Overvi
     expect(v).toContain("if (redoKey(e)) return undoNow(e, true);");
     expect(v).toContain('const redoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && e.shiftKey && (e.key === "z" || e.key === "Z");');
     expect(v).toContain('toast("Redid: " + again.label);');
-    expect(v).toContain('toast("Nothing to redo");');
+    expect(v).toContain('toast("Nothing to redo", { icon: "st-idle" });');
     expect(v).toContain('const undoKey = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "z" || e.key === "Z");');
     expect(v).toContain("if (typing(el) || overlayOpen()) return;");
     expect(v).toContain('el.closest(".pane, .skl-card, [role=menu], [role=dialog], [role=alertdialog]")');

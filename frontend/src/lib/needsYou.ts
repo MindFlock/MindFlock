@@ -500,7 +500,7 @@ export function jumpToNeedsYou(current: string | null | undefined) {
   const order = needsYouNow();
   const next = nextNeedsYou(order, current);
   if (!next) {
-    toast("Nothing needs you right now");
+    toast("Nothing needs you right now", { icon: "st-idle" });
     return;
   }
   selectSession(next);

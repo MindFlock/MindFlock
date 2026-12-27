@@ -680,8 +680,12 @@ NO_ASK_TIP = (
     "Faster, but it can change anything in the project. Only for code you trust."
 )
 PROJECT_TITLE = "Which project?"
-PROJECT_LEAD = (
-    "The agent works on its own branch, in its own copy. Your folder stays as it is."
+#: True whichever folder is picked: only a git project gets a branch.
+PROJECT_LEAD = "In a git project the agent works on its own branch, and your folder stays as it is."
+#: A folder with no git (the app's words, StepProject.tsx): said before
+#: anything starts there.
+PLAIN_FOLDER = (
+    "This folder is not a git project. The agent would change your files directly."
 )
 TASK_TITLE = "What should it do first?"
 TASK_LEAD = "Say it the way you'd say it to a colleague."
@@ -906,7 +910,9 @@ def _git_available() -> bool:
         return bool(shutil.which("git"))
 
 
-def _pick_project(candidates: List[dict], assume_yes: bool = False) -> Optional[dict]:
+def _pick_project(
+    candidates: List[dict], assume_yes: bool = False, tries: int = _MAX_REPO_PROMPTS
+) -> Optional[dict]:
     """Question 3: which project → ``{"path", "kind": "folder" | "empty" |
     "clone", "url"?}``, or ``None`` when no folder came of it. A clone runs
     here, when a person typed its URL; an empty project is made at Start."""
@@ -937,6 +943,17 @@ def _pick_project(candidates: List[dict], assume_yes: bool = False) -> Optional[
             print("  There's already a folder at %s — run mindflock init again" % path)
             return None
         return {"path": path, "kind": "empty"}
+    listed = next((c for c in candidates if c.get("path") == answer), {})
+    if not (listed.get("is_git") or _is_git_worktree(answer)):
+        print("  " + PLAIN_FOLDER)
+        if not assume_yes:
+            more = _ask("  Enter picks another folder, y goes on anyway: ")
+            if more is None:
+                return None
+            if more.lower() not in ("y", "yes"):
+                if tries <= 1:
+                    return None
+                return _pick_project(candidates, tries=tries - 1)
     return {"path": answer, "kind": "folder"}
 
 

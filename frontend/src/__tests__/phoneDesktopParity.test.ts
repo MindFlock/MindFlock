@@ -168,8 +168,8 @@ describe("one usage figure", () => {
     });
   }
 
-  it("the phone's line prints it as the desktop's pill does", () => {
-    expect(FL.statusLine({ counts: { working: 2, queued: 1, held: 0 }, usage: { name: "Claude", pct: 100 } })).toBe("2 working · 1 queued · Claude 100%");
-    expect(FL.statusLine({ counts: { working: 0, queued: 0, held: 0 }, usage: { name: "Claude", pct: null } })).toBe("0 working · Claude –");
+  it("the phone's line prints the pill's figure, and says it is what is used", () => {
+    expect(FL.statusLine({ counts: { working: 2, queued: 1, held: 0 }, usage: { name: "Claude", pct: 100 } })).toBe("2 working · 1 queued · Claude 100% used");
+    expect(FL.statusLine({ counts: { working: 0, queued: 0, held: 0 }, usage: { name: "Claude", pct: null } })).toBe("0 working · Claude usage unknown");
   });
 });

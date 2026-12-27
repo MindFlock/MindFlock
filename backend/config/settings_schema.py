@@ -175,7 +175,7 @@ SECTIONS: Tuple[Section, ...] = (
     Section(
         "new-work",
         "work",
-        "New work",
+        "Incoming",
         "synced",
         "Tickets, ideas, sending tasks and the schedule.",
     ),
@@ -654,7 +654,7 @@ _PLACED: Dict[str, _Place] = {
     "repository.fasttrack_failure_notes": _p(
         "routes",
         "Defaults",
-        "Tell the agent when shipping halts",
+        "Tell the agent when shipping fails",
         "It gets a one-line note on what failed, and tries again",
         "failure notes",
         "halt",
@@ -731,7 +731,7 @@ _PLACED: Dict[str, _Place] = {
     # ---- github ----------------------------------------------------------
     "github.token": _p(
         "health",
-        "What MindFlock talks to",
+        "Connections",
         "GitHub token",
         "A token for GitHub when you are not signed in with gh",
         "github",
@@ -907,7 +907,7 @@ _PLACED: Dict[str, _Place] = {
     ),
     "github.oauth_client_id": _p(
         "health",
-        "What MindFlock talks to",
+        "Connections",
         "GitHub sign-in app",
         "Your own GitHub OAuth app's client id, for Sign in with GitHub",
         "oauth",
@@ -1568,14 +1568,16 @@ _PLACED: Dict[str, _Place] = {
     "general.agent_mcp_scope": _p(
         "agent-teams",
         "Shared tools",
-        "Agent MCP scope",
-        "Which sessions an agent may manage",
+        "Sessions an agent may manage",
+        "Its own workers, any session, or none: look only",
+        "agent mcp scope",
         "scope",
         "permissions",
         "readonly",
         control="select",
         default="children",
         options=settings_store.AGENT_MCP_SCOPES,
+        fold=True,
     ),
     "general.agent_max_children": _p(
         "agent-teams",
@@ -1597,6 +1599,7 @@ _PLACED: Dict[str, _Place] = {
         "recursion",
         default=3,
         min=0,
+        fold=True,
     ),
     "general.agent_max_spawned": _p(
         "agent-teams",
@@ -1625,11 +1628,12 @@ _PLACED: Dict[str, _Place] = {
         "agent-teams",
         "Shared tools",
         "Shared MCP servers",
-        "Your own MCP servers, run once for every session on this computer",
+        "Run each of your MCP servers once for every session, to save memory",
         "mcp servers",
         "shared mcp",
         "stdio servers",
         control="list",
+        fold=True,
     ),
     "general.agent_memory": _p(
         "experimental",
