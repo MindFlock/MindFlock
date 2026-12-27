@@ -384,6 +384,47 @@ def test_names_win_in_the_fallback_too():
     assert pieces[0]["to"] == {"kind": "session", "title": "docs-refresh"}
 
 
+def test_an_at_name_that_is_no_session_is_held_never_a_new_session():
+    """Newcomer judge 4, finding 4: "@zebra fix the header" started a
+    session called zebra-fix-header. It is held now: "No session called
+    zebra", the closest session first, a new session second; in every path
+    (the words, the model, the split as the top box showed it)."""
+    model = json.dumps(
+        {
+            "pieces": [
+                {
+                    "text": "@zebra fix the header",
+                    "place": "new",
+                    "confidence": "high",
+                    "why": "new work",
+                }
+            ]
+        }
+    )
+    for pieces in (
+        pr.split("@zebra fix the header", ROWS, ask=no_model, guess=guess),
+        pr.split("@zebra fix the header", ROWS, ask=model_says(model), guess=guess),
+        pr.split_as_given(["@zebra fix the header"], ROWS, guess=guess),
+    ):
+        (p,) = pieces
+        assert p["to"] is None
+        assert p["why"] == "No session called zebra."
+        assert p["text"] == "Fix the header"
+        assert p["quote"] == "@zebra fix the header"
+        assert [c["kind"] for c in p["choices"]] == ["session", "new"]
+    titles = {r["title"] for r in ROWS}
+    assert p["choices"][0]["title"] in titles
+    # A near miss is a name, as before ("@dark-mood" for dark-mode).
+    (p,) = pr.split("@flaky-cl rerun it", ROWS, ask=no_model, guess=guess)
+    assert p["to"] == {"kind": "session", "title": "flaky-ci"}
+    # With no session at all, still held: a new session is the one place.
+    (p,) = pr.split("@zebra fix the header", [], ask=no_model, guess=guess)
+    assert p["to"] is None and [c["kind"] for c in p["choices"]] == ["new"]
+    # A name that is a session still goes there at once.
+    (p,) = pr.split("@docs-refresh fix the header", ROWS, ask=no_model, guess=guess)
+    assert p["to"] == {"kind": "session", "title": "docs-refresh"}
+
+
 def test_a_project_name_never_picks_a_session():
     """ "acme-api" says where new work runs, not which session is on it."""
     pieces = pr.split("Add rate limits to acme-api", ROWS, ask=no_model, guess=guess)

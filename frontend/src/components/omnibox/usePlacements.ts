@@ -6,7 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { routePrompt, type RoutePick } from "./placer";
-import { placeByCue, placeFromPick, splitThoughts, waitingPiece, type Piece } from "./thoughts";
+import { heldForName, placeByCue, placeFromPick, splitThoughts, unknownAtName, waitingPiece, type Piece } from "./thoughts";
 
 /** Milliseconds typing must pause before the router is asked. */
 export const PLACE_DEBOUNCE_MS = 400;
@@ -14,9 +14,18 @@ export const PLACE_DEBOUNCE_MS = 400;
 const CACHE_MAX = 64;
 
 /** The pieces for `thoughts` from what is known: a cue, a cached answer, or
- * "looking". Pure. */
+ * "looking". An "@name" the router did not match to a session is held, as
+ * Dispatch holds it ("No session called zebra"). Pure. */
 export function piecesNow(thoughts: readonly string[], names: readonly string[], picks: ReadonlyMap<string, RoutePick>): Piece[] {
-  return thoughts.map((t) => placeByCue(t, names) ?? (picks.has(t) ? placeFromPick(t, picks.get(t)!) : waitingPiece(t)));
+  return thoughts.map((t) => {
+    const cue = placeByCue(t, names);
+    if (cue) return cue;
+    const pick = picks.get(t);
+    if (!pick) return waitingPiece(t);
+    const at = unknownAtName(t, names, pick.how);
+    if (at) return heldForName(t, at, pick.choices[0] || names[0] || null);
+    return placeFromPick(t, pick);
+  });
 }
 
 export function usePlacements(text: string, enabled: boolean, names: readonly string[]) {

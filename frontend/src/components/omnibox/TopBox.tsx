@@ -75,7 +75,7 @@ import {
 import { askStopAll } from "../../lib/routesPick";
 import { openRoutes } from "../routes/RoutesPage";
 import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
-import { placeByCue, sendAllWords, placeWords, splitThoughts, type Piece, type Place } from "./thoughts";
+import { noSessionCalled, placeByCue, sendAllWords, placeWords, splitThoughts, unknownAtName, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
 import { namesLine, useSentView } from "./placer";
 import { RecentlySent } from "../work/RecentlySent";
@@ -153,7 +153,7 @@ export function TopBoxField({ after }: { after?: ReactNode }) {
 
 type Row = {
   key: string;
-  kind: "lead" | "open" | "reopen" | "dispatch" | "dest" | "session" | "command" | "setting" | "route" | "past";
+  kind: "lead" | "open" | "reopen" | "dispatch" | "dest" | "session" | "command" | "setting" | "route" | "past" | "pick";
   label: string;
   sub?: string;
   hint?: string;
@@ -162,6 +162,9 @@ type Row = {
   /** The destination's index (kind "dest"). */
   dest?: number;
   keepOpen?: boolean;
+  /** Its run moves the cursor itself (keepOpen rows otherwise go back to
+   * the first row). */
+  moves?: boolean;
   run?: () => void;
 };
 
@@ -252,6 +255,61 @@ export function stopRows(ask: StopAsk, focused: string | null): Row[] {
       sub: "Enter opens it",
       icon: "chev-r",
       run: () => selectSession(ask.title, { open: true }),
+    },
+  ];
+}
+
+/** The sessions an "@name" that is no session is offered, closest name
+ * first (the finder's order after that), at most SESSIONS_MAX. */
+export function pickOrder<T extends { name: string }>(name: string, sessions: readonly T[]): T[] {
+  const scored = sessions.map((s, i) => ({ s, i, f: fuzzyScore(name, s.name) }));
+  const near = scored.filter((x) => x.f >= 0).sort((a, b) => a.f - b.f || a.i - b.i);
+  const rest = scored.filter((x) => x.f < 0);
+  return [...near, ...rest].slice(0, SESSIONS_MAX).map((x) => x.s);
+}
+
+/** The rows an "@name" that is no session leads with (newcomer judge 4,
+ * finding 4): "No session called zebra" first (Enter goes down to the
+ * sessions, it sends nothing), then a Send to row per session, closest
+ * name first, then Start a new session instead. Nothing starts or is sent
+ * until a row below the first is chosen. */
+export function unknownNameRows(
+  at: { name: string; body: string },
+  sessions: readonly { title: string; name: string; state?: Row["state"] }[],
+  go: { send(title: string): void; startNew(): void; down(): void; newDetail?: string }
+): Row[] {
+  const picks = pickOrder(at.name, sessions);
+  return [
+    {
+      key: "unknown:" + at.name,
+      kind: "lead",
+      label: noSessionCalled(at.name),
+      sub: picks.length ? "Pick the session it is for" : "No session is running",
+      icon: "st-asks",
+      keepOpen: true,
+      moves: true,
+      run: go.down,
+    },
+    ...picks.map(
+      (r): Row => ({
+        key: "pick:" + r.title,
+        kind: "pick",
+        label: "Send to " + r.name,
+        sub: "“" + at.body + "”",
+        icon: "terminal",
+        state: r.state,
+        keepOpen: true,
+        run: () => go.send(r.title),
+      })
+    ),
+    {
+      key: "unknown:new",
+      kind: "command",
+      label: "Start a new session instead",
+      sub: go.newDetail,
+      icon: "plus",
+      keepOpen: true,
+      run: go.startNew,
     },
   ];
 }
@@ -449,6 +507,18 @@ export function TopBox({ host }: { host: KeymapHost }) {
     onUndo: (t) => openTopBox(t),
   });
 
+  // "@zebra fix the header" with no session called zebra: pick a session
+  // first (the server's near miss, "@dark-mood", is a name and goes on as
+  // before). Until the server has answered, Enter waits.
+  const unknownAt = useMemo(
+    () => (mode === "one" && !guest && !stopAsk ? unknownAtName(text, names, wb.data ? wb.data.match?.how ?? "" : undefined) : null),
+    [mode, guest, stopAsk, text, names, wb.data]
+  );
+  const atWaiting = !!unknownAt && !wb.data;
+  const wbNow = useRef(wb);
+  wbNow.current = wb;
+  const newDetail = wb.viewProps.rows[DEST_ORDER.indexOf("new")]?.detail;
+
   // The one thought's place: a cue (a name, "eventually", "every Friday"),
   // else the work box's pick (a sure session, else a new session).
   const onePiece = useMemo<Piece | null>(() => {
@@ -492,6 +562,23 @@ export function TopBox({ host }: { host: KeymapHost }) {
       toast("Couldn't send it: " + (err as Error).message);
     }
   }, [picks, placedRaw.pieces]);
+
+  // A session picked for an "@name" that is no session: the line goes there
+  // as written (the server takes the name off and sends the rest).
+  const sendPicked = useCallback(async (all: string, title: string) => {
+    const t = all.trim();
+    if (!t || useDispatch.getState().sending) return;
+    try {
+      await useDispatch.getState().send(t, { here: useUi.getState().focused, pieces: [{ quote: t, to: { kind: "session", title }, picked: true }] });
+      setText("");
+      setOnePlace(false);
+      setPicks({});
+      setChanged(new Set());
+      setCursor(0);
+    } catch (err) {
+      toast("Couldn't send it: " + (err as Error).message);
+    }
+  }, []);
 
   // --- the list ---------------------------------------------------------------
   // The registry, read once someone types (the settings rows' index).
@@ -577,7 +664,18 @@ export function TopBox({ host }: { host: KeymapHost }) {
     } else if (lead) {
       out.push({ id: "lead", label: "Best match", rows: [lead] });
     }
-    if (!guest && !stopAsk && (mode === "one" || mode === "many")) {
+    if (unknownAt && !atWaiting && !hit && !closedHit) {
+      out.push({
+        id: "unknown",
+        label: "Send it to",
+        rows: unknownNameRows(unknownAt, sessions, {
+          send: (title) => void sendPicked(text, title),
+          startNew: () => wbNow.current.viewProps.onDo(DEST_ORDER.indexOf("new")),
+          down: () => setCursor((c) => c + 1),
+          newDetail,
+        }),
+      });
+    } else if (!guest && !stopAsk && (mode === "one" || mode === "many")) {
       const where = onePiece?.to ? "→ " + placeLabel(onePiece.to) : onePiece && onePiece.choices.length ? "held until you pick a place" : "each goes to the right session, or starts one";
       out.push({
         id: "dispatch",
@@ -643,7 +741,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, atWaiting, sendPicked, newDetail]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {
@@ -671,6 +769,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const runRow = (r: Row | undefined) => {
     if (!r) return;
     if (r.kind === "dispatch") {
+      // An "@name" the server has not answered for yet: Enter waits.
+      if (atWaiting) return;
       void send(text);
       return;
     }
@@ -680,7 +780,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }
     if (r.keepOpen) {
       r.run?.();
-      setCursor(0);
+      if (!r.moves) setCursor(0);
       return;
     }
     close();

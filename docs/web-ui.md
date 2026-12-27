@@ -125,6 +125,11 @@ have sent.
   of the session you are on. A task that shares only one word with a running
   session's task is not sent there: it starts a new session, and that session
   is offered second.
+- **@name** at the front sends the text to that session; a near miss
+  ("@dark-mood" for dark-mode) still finds it. A name that is no session
+  says **No session called zebra** and lists the running sessions to send it
+  to, closest name first; Enter starts nothing then. **Start a new session
+  instead** is the last row. Dispatch holds such a line the same way.
 - **Schedule it…** runs in the same project. With none (or several equally
   likely) it asks "Which folder should it run in?" right there, with your
   projects and Other folder…. Clicking the highlighted row does what Enter
