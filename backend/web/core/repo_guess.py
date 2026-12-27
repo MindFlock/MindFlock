@@ -53,6 +53,9 @@ MAX_REPOS = 30
 MAX_HISTORY = 400
 #: A repo must score at least this to be guessed over General.
 REPO_FLOOR = 1.5
+#: General's reason when nothing at all points anywhere: no clue either way
+#: (``core.work_place`` reads it as "not plainly about something else").
+NOTHING_WHY = "nothing points at a repo"
 #: Half-life of a past session's weight (days).
 HALF_LIFE_DAYS = 21.0
 
@@ -396,7 +399,7 @@ def guess(
         "path": "",
         "name": "General",
         "score": round(g_score, 3),
-        "why": g_why or "nothing points at a repo",
+        "why": g_why or NOTHING_WHY,
     }
 
     results.sort(key=lambda r: -r["score"])

@@ -412,6 +412,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("MINDFLOCK_TEMPLATES_FILE", str(tmp_path / "templates.json"))
     monkeypatch.setattr(rt, "_session_rows", lambda request: ROWS)
     monkeypatch.setattr(rt, "_guess", guess)
+    # No likely project unless a test sets one (it would read this computer).
+    monkeypatch.setattr(rt, "_likely", lambda rows: None)
     state = {"ask": model_says(MODEL_ANSWER)}
     monkeypatch.setattr(
         rt,
@@ -1251,3 +1253,63 @@ def test_new_work_runs_in_the_project_you_are_in(monkeypatch):
     assert p["to"]["kind"] == "new" and p["to"]["repo_path"] == "/w/acme-api"
     [p] = rt._split("build a weather station dashboard", ROWS, [], {})
     assert p["to"]["kind"] == "new" and "repo_path" not in p["to"]
+
+
+# --------------------------------------------------------------------------- #
+# No here (the phone, the Dispatch panel): the likely project, not General
+# --------------------------------------------------------------------------- #
+ONLY = {
+    "kind": "repo",
+    "path": "/w/acme-api",
+    "name": "acme-api",
+    "why": "your only project",
+}
+
+
+def _general(why):
+    return lambda t: {"kind": "general", "path": "", "name": "General", "why": why}
+
+
+def test_with_no_here_work_with_no_clue_starts_in_the_likely_project(monkeypatch):
+    from backend.web.core.repo_guess import NOTHING_WHY
+    from backend.web.routes import dispatch as rt
+
+    monkeypatch.setattr(rt, "_guess", _general(NOTHING_WHY))
+    [p] = rt._split("build a weather station dashboard", ROWS, [], {}, likely=ONLY)
+    assert p["to"]["kind"] == "new" and p["to"]["repo_path"] == "/w/acme-api"
+
+
+def test_with_no_here_text_plainly_not_about_code_stays_in_general(monkeypatch):
+    from backend.web.routes import dispatch as rt
+
+    monkeypatch.setattr(rt, "_guess", _general("a general question"))
+    [p] = rt._split("how do I free up disk space", ROWS, [], {}, likely=ONLY)
+    assert p["to"]["kind"] == "new" and "repo_path" not in p["to"]
+
+
+def test_the_route_hands_the_likely_project_to_the_split_only_without_here(
+    client, monkeypatch
+):
+    from backend.web.routes import dispatch as rt
+
+    seen = []
+
+    def split(text, rows, tickets, settings, **kw):
+        seen.append(kw)
+        return pr.split(
+            text,
+            rows,
+            ask=model_says(MODEL_ANSWER),
+            tickets=tickets,
+            settings=settings,
+            guess=guess,
+        )
+
+    monkeypatch.setattr(rt, "_split", split)
+    monkeypatch.setattr(rt, "_likely", lambda rows: ONLY)
+    client.post("/api/dispatch", json={"text": "build a weather station dashboard"})
+    client.post(
+        "/api/dispatch", json={"text": "build a weather dashboard", "here": "api-auth"}
+    )
+    assert seen[0] == {"likely": ONLY}
+    assert list(seen[1]) == ["here"] and seen[1]["here"]["path"] == "/w/acme-api"
