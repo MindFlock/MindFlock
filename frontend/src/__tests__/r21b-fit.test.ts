@@ -61,7 +61,9 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
   it("judge finding 5: more rows before a smaller scale — Fit flows the lines on an automatic spot again first, when they would need less than the floor", () => {
     const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/)![0];
     expect(fit).toContain("const b = boundsOf(everyRect());");
-    expect(fit).toContain('if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {');
+    // In the room an open drawer leaves (judge 2 D11).
+    expect(fit).toContain("const w = vp.w - coverRef.current;");
+    expect(fit).toContain('if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {');
     // Only the automatic spots go (pinned lines and open windows stay), and
     // the fit follows once the lines have their new spots — once.
     expect(fit).toContain("setAutoPos({});\n      armFit();\n      return;");
@@ -75,7 +77,9 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
   it("fitAll is legibleFit over every line, the lane, the right column and the notes — no `whole` flag", () => {
     const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/);
     expect(fit).not.toBeNull();
-    expect(fit![0]).toContain("goTo(legibleFit(b, vp.w, vp.h, mode === \"one\" ? 1.5 : 1), instant);");
+    expect(fit![0]).toContain("const maxZ = mode === \"one\" ? 1.5 : 1;");
+    expect(fit![0]).toContain("const c = legibleFit(b, w, vp.h, maxZ);");
+    expect(fit![0]).toContain("goTo(c, instant);");
     expect(fit![0]).not.toContain("firstFit");
     expect(sky).not.toMatch(/fitAll\((true|false)/);
     const every = sky.match(/const everyRect = useCallback\(\(\): Rect\[\] => \{[\s\S]*?\n {2}\}, \[/);
