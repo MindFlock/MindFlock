@@ -996,6 +996,26 @@ class TestReceiving:
         assert Hd.release(self.HID)["ok"]
         assert not IH.reason("moved") and Hd.received(self.HID) is None
 
+    def test_a_sweep_while_it_is_armed_never_drops_it(self, here, monkeypatch):
+        """The sweep runs before every read, on any thread: one that lands
+        right after the record is written must find its copy."""
+        real = Hd._received
+
+        def then_sweep(hid, **kw):
+            real(hid, **kw)
+            Hd._sweep_received()
+
+        monkeypatch.setattr(Hd, "_received", then_sweep)
+        hid = "fed321cba654"
+        err = Hd.arm_receive(
+            here.inst,
+            "moved",
+            {"id": hid, "transfer": "", "file": Hd.PATCH_NAME, "tree": "t"},
+            in_place=False,
+            repo_path="",
+        )
+        assert err == "" and Hd.received(hid) is not None
+
     def test_a_queue_toggle_or_new_prompt_never_starts_it(self, here, monkeypatch):
         """N2: the queue's flags do not decide it — the hold does, and only
         the release (sender-only route) ends it."""
@@ -1583,6 +1603,26 @@ class TestSenderSurvives:
         monkeypatch.setattr(Hd, "VERIFY_SILENCE_S", 0.05)
         got = asyncio.run(Hd._wait_verified({"key": "rig"}, "abc123def456"))
         assert got == {"state": "failed", "error": "rig lost the copy (it restarted)"}
+
+    def test_a_slow_restart_then_no_record_yet_still_gets_its_wait(self, monkeypatch):
+        """The wait for a record starts when the device answers again: a long
+        silence before it must not make the first 404 final."""
+        from backend.web.core import remote as R
+
+        now = [1000.0]
+        monkeypatch.setattr(Hd.time, "monotonic", lambda: now[0])
+        answers = (
+            [(0, None)] * 5 + [(404, {})] * 3 + [(200, {"state": "ok", "tree": "t"})]
+        )
+
+        async def get_json(dev, path, timeout=0):
+            now[0] += Hd.VERIFY_SILENCE_S / 5.5
+            return answers.pop(0)
+
+        monkeypatch.setattr(R, "get_json", get_json)
+        monkeypatch.setattr(Hd, "VERIFY_POLL", 0.0)
+        got = asyncio.run(Hd._wait_verified({"key": "rig"}, "abc123def456"))
+        assert got["state"] == "ok"
 
     def test_a_cancelled_resolve_keeps_the_record(self, tmp_path, monkeypatch):
         """L3: a shutdown that cancels the resolve of a cancelled move keeps

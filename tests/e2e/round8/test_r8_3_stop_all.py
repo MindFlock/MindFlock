@@ -85,7 +85,8 @@ def test_g_stop_takes_one_off_and_stop_all_leaves_no_agent_working(fleet, surfac
     page.get_by_role("button", name="Stop all %d…" % n).click()
     dlg = page.locator(".ui-confirm")
     expect(dlg).to_be_visible()
-    expect(dlg).to_contain_text(api["line"])
+    for line in api["lines"]:  # one short line each, not one long one
+        expect(dlg).to_contain_text(line)
     dlg.get_by_role("button", name="Stop all %d" % n, exact=True).click()
     wait_for(
         lambda: fleet.get("/api/unattended/running")["count"] == 0,

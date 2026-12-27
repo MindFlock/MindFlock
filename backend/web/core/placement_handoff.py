@@ -1172,6 +1172,11 @@ def arm_receive(
             )
         except ValueError as err:
             return str(err)
+    # The copy first, its record after: a sweep between the two would find a
+    # record with no copy and drop it, and the sender would then hear "no
+    # handoff here" until it gave up ("lost the copy").
+    with _LOCK:
+        _RECEIVED_INST[hid] = inst
     _received(
         hid,
         title=title,
@@ -1183,8 +1188,6 @@ def arm_receive(
         **({"from": sender[:63]} if sender else {}),
         **({"from_verified": True} if sender and sender_verified else {}),
     )
-    with _LOCK:
-        _RECEIVED_INST[hid] = inst
     _input_hold.hold(title, "being handed over from another of your computers")
     if in_place:
         st = receive_now(hid, repo_path, handoff)
@@ -2518,8 +2521,14 @@ async def _wait_verified(
     path = "/api/placement/handoff/" + urllib.parse.quote(hid, safe="")
     deadline = time.monotonic() + timeout
     heard = time.monotonic()
+    missing = 0.0  # since when it answers, but knows no such move
     while time.monotonic() < deadline:
         status, body = await _remote.get_json(dev, path, 6.0)
+        if status != 404:
+            missing = 0.0
+        elif not missing:
+            # Its silence while it restarted is not part of this wait.
+            missing = heard = time.monotonic()
         if status == 200 and isinstance(body, dict):
             heard = time.monotonic()
             if body.get("state") in ("ok", "failed", "expired", "cancelled"):
