@@ -26,8 +26,9 @@ vi.mock("../lib/oneList", async (orig) => ({
   useOneCount: () => ({ count: 3 }),
 }));
 vi.mock("../lib/ask", async (orig) => ({ ...((await orig()) as object), useAskPopup: () => true }));
+vi.mock("../lib/prefsSync", async (orig) => ({ ...((await orig()) as object), prefsPulled: () => true }));
 
-const { CornerCard, CORNER_FOOT, CORNER_HINT_SEEN, CORNER_READ, CORNER_SMALL_PX, SMALL_HEAD_CHARS, SMALL_LOOK_CHARS, cornerHint, cornerKey, cornerPlace, editedBoxes, laterWith, smallFace } = await import("../components/decisions/CornerCard");
+const { CornerCard, CORNER_FOOT, CORNER_HINT_SEEN, CORNER_READ, CORNER_SMALL_PX, SMALL_HEAD_CHARS, SMALL_LOOK_CHARS, cornerHint, cornerKey, cornerPlace, editedBoxes, keyboardPane, laterWith, smallFace } = await import("../components/decisions/CornerCard");
 
 const ask = (id = "permission-aaa") => ({
   id,
@@ -49,6 +50,20 @@ describe("the hint line: once per person", () => {
     expect(cornerHint([CORNER_HINT_SEEN], "a", "a")).toBe(true);
     expect(cornerHint([CORNER_HINT_SEEN], "a", "b")).toBe(false);
     expect(cornerHint([CORNER_HINT_SEEN], "", "b")).toBe(false);
+  });
+  it("counts as seen only once its card stayed on screen a while, not a card that showed for a moment", () => {
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toMatch(/export const CORNER_HINT_MS = 2000;/);
+    // Going to it, answering it or putting it away (Later) reads it at once.
+    expect(src.match(/readHint\(\);/g)?.length).toBe(3);
+    expect(src).toMatch(/const arm = \(\) => \{\s*if \(armed \|\| !root\.current\) return;\s*readHint\(\);/);
+    expect(src).toMatch(/const putAway = \(\) => \{\s*readHint\(\);/);
+    expect(src).toMatch(/if \(!hint \|\| !id \|\| off\) return;\s*const t = setTimeout\(\(\) => \{\s*hintCard = id;\s*markHintSeen\(\);\s*\}, CORNER_HINT_MS\);\s*return \(\) => clearTimeout\(t\);/);
+  });
+  it("waits for this page's synced prefs: a hint seen on another page never shows again (cornerCard.test renders it)", () => {
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toMatch(/const \[pulled, setPulled\] = useState\(prefsPulled\);[\s\S]{0,120}firstPrefsPull\.then\(\(\) => live && setPulled\(true\)\)/);
+    expect(src).toMatch(/const hint = pulled && !!card && !small && cornerHint\(/);
   });
   it("is kept in the synced tours_seen list, so another device knows too", () => {
     expect(code("components/decisions/CornerCard.tsx")).toMatch(/localStorage\.setItem\("mf_tours_seen"[\s\S]{0,80}notePrefWrite\("mf_tours_seen"\)/);
@@ -76,7 +91,7 @@ describe("Later: the same ask doesn't come back", () => {
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toMatch(/const putOff = new Set<string>\(loadLater\(\)\)/);
     expect(src).toMatch(/localStorage\.setItem\(LATER_KEY/);
-    expect(src).toMatch(/const putAway = \(\) => \{\s*putAwayId\(card\.id\)/);
+    expect(src).toMatch(/const putAway = \(\) => \{\s*readHint\(\);\s*putAwayId\(card\.id\)/);
   });
 });
 
@@ -88,7 +103,7 @@ describe("under 1200 px it is the small one", () => {
     expect(src).toMatch(/data-size=\{small \? "small" : undefined\}/);
     expect(src).toMatch(/const sf = small \? smallFace\(card\) : null;/);
     expect(src).toMatch(/const look = sf \? sf\.look : lookLine\(card\.look_at\);/);
-    expect(src).toMatch(/const hint = !!card && !small && cornerHint/);
+    expect(src).toMatch(/const hint = pulled && !!card && !small && cornerHint/);
     expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \{\s*width: 300px/);
     // A kept look-at line wraps to two lines instead of being cut on one.
     expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \.corner-look \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/);
@@ -153,6 +168,14 @@ describe("never over a panel being edited", () => {
     expect(cornerPlace(bottom, top, [box(0, 800)])).toBe("off");
     expect(cornerPlace(bottom, top, [box(0, 800, 0, 500)])).toBe("bottom");
   });
+  it("the pane that has the keyboard only moves it: over a pane filling the screen it goes to the top, never off", () => {
+    const full = box(0, 800, 0, 1280);
+    expect(cornerPlace(bottom, top, [], full)).toBe("top");
+    expect(cornerPlace(bottom, top, [], box(500, 800))).toBe("top");
+    expect(cornerPlace(bottom, top, [], box(0, 300))).toBe("bottom");
+    expect(cornerPlace(bottom, top, [box(0, 300)], full)).toBe("bottom");
+    expect(cornerPlace(bottom, top, [box(0, 800)], full)).toBe("off");
+  });
 
   type El = { matches(s: string): boolean; closest(s: string): El | null; name: string };
   const el = (name: string, is: string[], up: Record<string, El | null> = {}): El => ({
@@ -175,7 +198,10 @@ describe("never over a panel being edited", () => {
     expect(names(doc(el("input", ["input"], { ".rs-side": side })))).toEqual(["rs-side"]);
     expect(names(doc(el("textarea", ["textarea"])))).toEqual(["textarea"]);
     const pane = el("pane", []);
-    expect(names(doc(el("xterm", [], { ".pane": pane })))).toEqual(["pane"]);
+    // A pane's terminal is no panel being edited: it is the keyboard pane.
+    expect(names(doc(el("xterm", ["textarea"], { ".pane": pane })))).toEqual([]);
+    expect((keyboardPane(doc(el("xterm", ["textarea"], { ".pane": pane }))) as unknown as El).name).toBe("pane");
+    expect(keyboardPane(doc(el("input", ["input"])))).toBe(null);
   });
   it("not a button that has focus, nor the corner card itself", () => {
     expect(names(doc(el("button", ["button"])))).toEqual([]);

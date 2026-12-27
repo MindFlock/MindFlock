@@ -21,6 +21,9 @@ vi.mock("../lib/oneList", async (orig) => ({
 }));
 vi.mock("../lib/ask", async (orig) => ({ ...((await orig()) as object), useAskPopup: () => POPUP.on }));
 
+// This page has the synced prefs (the hint waits for them: cornerOnce.test).
+const PULLED = { now: true };
+vi.mock("../lib/prefsSync", async (orig) => ({ ...((await orig()) as object), prefsPulled: () => PULLED.now }));
 const { CornerCard, cornerPick, cornerHidden, cornerKey, yesKey, moreWords, overlaps, CORNER_FOOT } = await import("../components/decisions/CornerCard");
 const { CAREFUL_LINE, OUTWARD_LINE } = await import("../lib/outwardKeys");
 
@@ -133,6 +136,11 @@ describe("the card", () => {
     expect(h).toContain("Sure, just this once");
     expect(h).toContain(CORNER_FOOT);
     expect(h).toContain("11 more in Needs you");
+    // Not before this page has the synced prefs: the hint may have been
+    // seen on another page or device (cornerOnce.test).
+    PULLED.now = false;
+    expect(html()).not.toContain(CORNER_FOOT);
+    PULLED.now = true;
     expect(h).toContain('aria-label="Later"');
     // No keys shown until you go to it.
     expect(h).not.toContain("<kbd");

@@ -277,6 +277,14 @@ let settleFirstPull: () => void = () => {};
 export const firstPrefsPull: Promise<void> = new Promise<void>((r) => {
   settleFirstPull = r;
 });
+let firstPulled = false;
+void firstPrefsPull.then(() => {
+  firstPulled = true;
+});
+/** Whether that first pull has finished, for a first render. */
+export function prefsPulled(): boolean {
+  return firstPulled;
+}
 
 let installed = false;
 
