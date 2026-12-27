@@ -1380,7 +1380,7 @@
     "band": "blocked",
     "extras": [
      {
-      "label": "Not now",
+      "label": "Stop asking",
       "op": "dismiss"
      },
      {
@@ -3000,7 +3000,7 @@
     "band": "blocked",
     "extras": [
      {
-      "label": "Not now",
+      "label": "Stop asking",
       "op": "dismiss"
      },
      {
@@ -4620,7 +4620,7 @@
     "band": "blocked",
     "extras": [
      {
-      "label": "Not now",
+      "label": "Stop asking",
       "op": "dismiss"
      },
      {

@@ -271,3 +271,61 @@ def test_no_button_is_named_approve_or_reject():
         for b in (c["card"].get("yes"), c["card"].get("no")):
             if b:
                 assert b["label"] not in ("Approve", "Reject"), c
+
+
+# --------------------------------------------------------------------------- #
+# No two buttons with the same words (judge 3, D5 and N6)
+# --------------------------------------------------------------------------- #
+#: The skip under every card, on the desktop (J) and the phone: never also
+#: the words of one of a card's own answers.
+SKIP = "Not now"
+
+
+def _words_of(card: dict) -> list:
+    out = [SKIP]
+    for b in (card.get("yes"), card.get("no")):
+        if b:
+            out.append(b["label"])
+    out += [x["label"] for x in card.get("extras") or []]
+    out += [o["label"] for o in ((card.get("choice") or {}).get("options") or [])]
+    return [w.strip().rstrip("…").strip().lower() for w in out]
+
+
+def _more_cards() -> list:
+    """Cards outside :func:`cases` whose No once said "Not now": the
+    computer card ("Can mac-mini take sessions…?"), a branch that moved."""
+    from backend.web.core import placement as P
+
+    asks = [
+        {
+            "device": "mac-mini",
+            "label": "mac-mini",
+            "question": P.TAKES_QUESTION % "mac-mini",
+            "since": NOW - 600,
+        }
+    ]
+    orig = P.takes_asks
+    P.takes_asks = lambda now=None: asks
+    try:
+        takes = P.takes_cards(NOW)
+    finally:
+        P.takes_asks = orig
+    moved = D.build([_row("api-auth", shared_branch=True, behind=3)], [], now=NOW)
+    return [D.public(c) for c in D.build([], [], now=NOW, cards_in=takes)] + [
+        D.public(c) for c in moved
+    ]
+
+
+def test_no_card_has_two_buttons_with_the_same_words():
+    cards = [c["card"] for c in cases()] + _more_cards()
+    kinds = {c["kind"] for c in cards}
+    assert {"device_takes", "branch_moved", "question", "review"} <= kinds
+    for card in cards:
+        words = _words_of(card)
+        assert len(words) == len(set(words)), (card["kind"], words)
+
+
+def test_the_computer_card_says_what_no_keeps():
+    (card,) = [c for c in _more_cards() if c["kind"] == "device_takes"]
+    assert card["no"]["label"] == "No, keep them here"
+    assert "mac-mini" in card["no"]["effect"]

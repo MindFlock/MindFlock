@@ -566,7 +566,7 @@
    },
    "no": {
     "effect": "Nothing moves to mac-mini by itself; you can change this in Settings, Your computers",
-    "label": "Not now",
+    "label": "No, keep them here",
     "note_required": false,
     "op": "no"
    },

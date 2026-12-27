@@ -796,7 +796,7 @@ def _question_card(ctx: _Ctx, w: dict) -> dict:
         acts=acts,
         folds=[_details(row)],
         extras=[
-            {"label": "Not now", "op": "dismiss"},
+            {"label": "Stop asking", "op": "dismiss"},
             {"label": "Open session", "op": "open"},
         ],
     )

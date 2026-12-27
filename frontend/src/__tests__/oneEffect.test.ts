@@ -204,3 +204,32 @@ describe("Details lists the buttons drawn, never a second reading of the card", 
     }
   });
 });
+
+describe("no card has two buttons with the same words (judge 3, D5 and N6)", () => {
+  /** The skip under every card (J on the desktop, the phone's own). */
+  const SKIP = "Not now";
+  const norm = (w: string) => w.trim().replace(/…$/, "").trim().toLowerCase();
+  const wordsOf = (f: ReturnType<typeof cardFace>) =>
+    [SKIP, ...[f.yes, f.no, ...f.quiet, ...f.extras].filter((b): b is NonNullable<typeof b> => !!b).map((b) => b.label), ...f.rows.map((r) => r.label)].map(norm);
+  // The kinds of their own (T-165), as cardKindsExtra.test builds them.
+  const extra = [
+    inst("api", { setup: { state: "approval", approval: { id: "r1", repo: "acme/api", kind: "setup", hash: "h1", text: "npm ci", sessions: ["api"], summary: "" } } } as unknown as Partial<Instance>),
+    inst("api", { budget: { cost: 5.2, base: 5, limit: 5, expires: null, locked: true } } as unknown as Partial<Instance>),
+    inst("api", { redzone: { zones: 1, breaches: 0, last_block_ts: NOW, guard: "guarded", mode: "green", scope_requests: [{ path: "src/db.py", ts: NOW - 5, reason: "" }] } } as unknown as Partial<Instance>),
+    inst("api", { behind: 2, shared_branch: true } as unknown as Partial<Instance>),
+    inst("api", { merge_state: { number: 42, url: "https://github.com/acme/api/pull/42", state: "unstable", mergeable: true, checks: "failed", can_merge: false, blockers: [] } } as unknown as Partial<Instance>),
+  ].map((i) => decisionCards({ instances: [i] })[0]);
+  const cards = [...fixture.cases.map((c) => [name(c), webCard(c), c.card] as const), ...extra.map((c) => [c.kind, c, null] as const)];
+
+  it.each(cards)("%s", (_n, card, served) => {
+    expect(card).toBeTruthy();
+    for (const set of ["plain", "friendly", "casual"] as const)
+      for (const presence of ["up", "down", "gone"] as const) {
+        const c = presence === "up" ? card : withPresence(card, presence, { repo: "acme-api", repoPath: "/src/acme-api", provider: "claude", branch: "feat/x", state: "offline", revive: "Restart" });
+        for (const server of [null, served ? serverKeysFor(c, [served]) : null]) {
+          const words = wordsOf(cardFace(c, set, server));
+          expect(words.length, words.join(" · ")).toBe(new Set(words).size);
+        }
+      }
+  });
+});

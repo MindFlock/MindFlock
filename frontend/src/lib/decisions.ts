@@ -535,7 +535,7 @@ export function questionCard(inst: Instance, text: string, since: number): Decis
     reason: "",
     prep: { question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply", diff: diffOf(inst) },
     approve: off("Yes", "It asked in words — answer it in words"),
-    reject: { label: "Not now", op: { op: "dismiss_question" }, why: "Stop asking — the question leaves the list" },
+    reject: { label: "Stop asking", op: { op: "dismiss_question" }, why: "Takes the question off the list. Nothing is sent" },
     steer: { label: "Reply", op: { op: "send" }, why: "Type the answer — it goes to the agent", placeholder: "Your answer…" },
     hasDiff: hasDiffHere(inst),
     since,
