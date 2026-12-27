@@ -20,7 +20,7 @@ export function AnswerRows({ rows, now, nameOf, onOpen }: { rows: readonly Answe
       {rows.map((a, i) => (
         <li key={a.at + ":" + i} className={"ans-row" + (a.undone ? " is-undone" : "")}>
           <span className="ans-when">{answeredWhen(a.at, now)}</span>
-          <span className="ans-who">{a.title ? nameOf(a.title) : "Your list"}</span>
+          <span className="ans-who">{a.title ? nameOf(a.title) : a.subject || "Your list"}</span>
           <span className="ans-want" title={a.want}>
             {a.want || "A card"}
           </span>

@@ -58,6 +58,7 @@ import { rowGlyph } from "./GroupedList";
 import { ReviewBlock } from "./ReviewBlock";
 import { PlanBlock } from "./PlanCard";
 import { planFirstLine } from "../../lib/planPrompt";
+import { openStop } from "../../lib/stopOpen";
 import "./Decisions.css";
 import { inTeamWords } from "../sidebar/TeamChips";
 import "./DecisionCard.css";
@@ -122,6 +123,13 @@ interface Fold {
 }
 
 const DIFF_PRESS: FaceButton = { label: "Open the diff", effect: "", key: "D", run: { do: "diff" } };
+/** A failed stop's Open: that stop's dialog with its output (lib/stopOpen). */
+const STOP_OUTPUT: FaceButton = { label: "Open the stop", effect: "", key: "", run: { do: "stop", edit: false } };
+/** Does the card's Open show a route stop's output: a failed stop on a
+ * route of this computer, with its session and its stop known. Pure. */
+export function stopOutput(card: Pick<Card, "kind" | "title" | "device" | "flight">): boolean {
+  return card.kind === "halted" && !!card.title && !card.device && !!card.flight?.step_id;
+}
 /** A choice card's "Choose…" (Enter): every answer in the ask pop-up, over
  * the stack; after Send the stack shows the next card (SPEC §6.5). */
 export const CHOOSE_PRESS: FaceButton = { label: "Choose…", effect: "Every answer, in its own window", key: "", run: { do: "popup" } };
@@ -216,6 +224,8 @@ function useOwnForms(p: DecisionCardProps) {
     setText("");
   };
   const press = (b: FaceButton | FaceRow) => {
+    // A failed stop's own dialog: the card opens it (lib/stopOpen).
+    if (b.run.do === "stop") return openStop(p.card.title, p.card.flight?.step_id || "", b.run.edit);
     if (own && "note" in b && b.note) return setNoteFor(b);
     if (own && "confirm" in b && b.confirm) return setConfirmFor(b);
     p.onPress(b);
@@ -495,10 +505,19 @@ function FullCard(p: DecisionCardProps) {
           <Icon name="k-review" size={16} className="dc-eye" />
           <span className="dc-look-label">Look at:</span>
           {face.lookAt.code ? <CommandBlock command={face.lookAt.text} /> : <span className="dc-look-text">{face.lookAt.text}</span>}
-          {card.hasDiff && !face.lookAt.code && (
-            <button type="button" className="dc-look-open linklike" onClick={() => f.press(DIFF_PRESS)}>
+          {stopOutput(card) ? (
+            // A failed stop: Open shows that stop's output, not the
+            // session's diff (judge 2, D9).
+            <button type="button" className="dc-look-open linklike" title="What this stop did, and its settings" onClick={() => f.press(STOP_OUTPUT)}>
               Open <Icon name="external" size={12} />
             </button>
+          ) : (
+            card.hasDiff &&
+            !face.lookAt.code && (
+              <button type="button" className="dc-look-open linklike" onClick={() => f.press(DIFF_PRESS)}>
+                Open <Icon name="external" size={12} />
+              </button>
+            )
           )}
         </div>
       )}

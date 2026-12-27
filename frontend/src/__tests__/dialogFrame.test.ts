@@ -152,9 +152,10 @@ describe("tabs under the title", () => {
   it("Decisions' views are tabs (your list's among them), and the leftovers view has one name", () => {
     const todo = code("components/todo/TodoDialog.tsx");
     // Your list's own tabs (Couldn't do and Left over among them, T-034);
-    // History is the page Your answers, not a tab of it.
+    // Your answers is a page of its own; your list's own history (what was
+    // checked off or removed) is a tab of Your list, never under the answers.
     expect(code("components/decisions/DecisionsView.tsx")).toContain("<DialogTabs tabs={yourListTabs}");
-    expect(code("components/decisions/DecisionsView.tsx")).toContain('const yourListTabs = listTabs.filter((t) => t.key !== "history");');
+    expect(code("components/decisions/DecisionsView.tsx")).toContain('const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or removed" } : t));');
     expect(todo).toContain('export const LEFT_OVER = "Left over";');
     expect(todo).toContain("finished agent sessions you can tidy up");
     for (const id of ["todo-leftovers", "todo-couldnt", "todo-history"]) expect(todo).toContain('id: "' + id + '"');

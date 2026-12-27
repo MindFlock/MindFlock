@@ -861,6 +861,38 @@ p.dc-muted {
   color: var(--tone-attention-text);
   flex: none;
 }
+/* The card shown changed into another question (lib/deckHold
+   `changedUnder`): it stays where it was, says so above itself, and its
+   answers are drawn spent until the person goes to the new one. */
+.dc-changed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 8px;
+  max-width: 720px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--tone-attention-edge);
+  border-radius: var(--radius-md);
+  background: var(--tone-attention-tint);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.dc-changed svg {
+  color: var(--tone-attention-text);
+  flex: none;
+}
+.dc-changed-text {
+  flex: 1;
+  font-weight: 600;
+}
+.dc-changed kbd {
+  margin-left: 4px;
+}
+.dc-stack.is-changed .dc-card .dc-actions,
+.dc-stack.is-changed .dc-card .dc-rows,
+.dc-stack.is-changed .dc-card .dc-quiet {
+  opacity: 0.45;
+}
 /* A card that just came on top: its buttons take a moment to arm (lib/
    deckHold TOP_SETTLE_MS), so a press aimed at the card before it, or the
    second half of a double press, decides nothing. */
