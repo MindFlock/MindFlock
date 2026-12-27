@@ -20,6 +20,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { toast } from "./toast";
 import { noteTyped } from "./typedPrompt";
+import { askRow, rowHandoffKey } from "./rowHandoff";
 import { attachFileDrop, copyText, pasteClipboard } from "./clipboard";
 import { agentCopyText, runsClaudeCode } from "./agentCopy";
 import { quoteBarCol } from "./claudeCopy";
@@ -354,6 +355,12 @@ export function attachCopyOnSelect(
     if (e.button === 0) setTimeout(doCopy, 0);
   });
   host.addEventListener("contextmenu", (e) => {
+    // The Menu key with the keyboard handed over by a row click is the row's
+    // (lib/rowHandoff), never a paste into the agent.
+    if (e.button !== 2 && rowHandoffKey({ key: "ContextMenu" }, session)) {
+      e.preventDefault();
+      return;
+    }
     if (term.options.disableStdin) {
       if (doCopy()) e.preventDefault();
       return;
@@ -362,6 +369,14 @@ export function attachCopyOnSelect(
     pasteClipboard(term, session, opts.canSend);
   });
   term.attachCustomKeyEventHandler((ev) => {
+    // F2 and the Menu key right after a click on this session's row are the
+    // row's (rename, its menu), not the agent's (lib/rowHandoff).
+    const forRow = rowHandoffKey(ev, session);
+    if (forRow) {
+      ev.preventDefault();
+      if (ev.type === "keydown") askRow(forRow);
+      return false;
+    }
     const mod = ev.ctrlKey || ev.metaKey;
     if (ev.type === "keydown" && mod && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
       if (doCopy()) {
