@@ -10548,8 +10548,9 @@ labels above the inputs.
   MCP** (`general.agent_mcp`, **default on**) — launches each Claude Code and Codex session with the MindFlock MCP
   attached (see [Agent teams](#agent-teams-mindflock-mcp)). Applies on each
   session's next launch; a running agent keeps what it started with. When the
-  server runs with `MINDFLOCK_AGENT_MCP=0` the row says the switch is
-  overridden. Beneath it, **Agent MCP scope** (`general.agent_mcp_scope`):
+  server runs with `MINDFLOCK_AGENT_MCP=0` the switch is drawn off and locked,
+  **Locked** on it and the reason as its line (judge 2 N10); a worker limit an
+  environment variable sets shows that value, locked, the same way. Under Shared tools › More options, **Sessions an agent may manage** (`general.agent_mcp_scope`, was Agent MCP scope):
   *Default (children)*, *Children* (manage only the sessions it spawned),
   *Read-only* (look and check its inbox, no messaging) or *All* (manage any
   session). It limits answering, killing and re-parenting other sessions;

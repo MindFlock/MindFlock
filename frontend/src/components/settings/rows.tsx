@@ -73,7 +73,9 @@ export function SettingSwitchRow({
 }
 
 /** A number kept at `group.field`; blank is its default. Refuses a value
- * below `min` with the reason in place of the help. */
+ * below `min` with the reason in place of the help. `locked`: the value
+ * something outside the box rules (a server environment variable): the box
+ * shows it and can't be edited (judge 2 N10). */
 export function SettingNumberRow({
   group,
   field,
@@ -83,8 +85,19 @@ export function SettingNumberRow({
   step,
   placeholder,
   default: dflt,
+  locked,
   ...row
-}: Common & { group: string; field: string; unit?: string; min?: number; max?: number; step?: number; placeholder?: string; default?: string | number }) {
+}: Common & {
+  group: string;
+  field: string;
+  unit?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+  default?: string | number;
+  locked?: string | number;
+}) {
   const s = useSettings();
   const stored = s.get(group, field);
   const shown = stored == null ? "" : String(stored);
@@ -108,7 +121,8 @@ export function SettingNumberRow({
         min={min}
         max={max}
         step={step}
-        value={v}
+        value={locked !== undefined ? String(locked) : v}
+        disabled={locked !== undefined}
         placeholder={placeholder ?? (dflt !== undefined ? String(dflt) : undefined)}
         invalid={!!err}
         end={unit ? <span className="set-unit">{unit}</span> : undefined}

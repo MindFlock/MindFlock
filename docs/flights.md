@@ -34,7 +34,7 @@ The route starts at once, at its first stop. You have 10 seconds to undo.
 
 In the picker, a digit picks: **0** is Just the agent, **1** to **9** are your
 starred routes. To put a route in the picker, open it in **Routes › Saved**
-and switch on **In the picker**.
+and switch on **Show in New**.
 
 **To change the route** of a running session, click the route's name on the
 tile (for a route called "Docs review", that is **Docs review ▾**) and pick

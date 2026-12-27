@@ -73,7 +73,7 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
   },
   {
     key: "orchestration",
-    label: "Agent teams → Guard hooks",
+    label: "Agent teams → Checks before a start or a prompt",
     sub: "Your own scripts, run before a session starts or a prompt is sent",
     terms: ["guard hooks", "guard", "guards", "hooks", "script", "scripts", "policy", "before a prompt", "block a prompt", "user guards"],
     anchor: "#orch-guard-hooks",

@@ -185,7 +185,7 @@ upgraded, or when you flipped the toggle, gets the change on its next
 |---|---|---|
 | `general.agent_mcp` | Settings → Agent teams → **Give agents the MindFlock MCP**, or `settings.json` (`POST /api/settings` → `{"general": {"agent_mcp": false}}`) | `false` stops attaching it to new launches. Unset means **on**. |
 | `MINDFLOCK_AGENT_MCP=0` | the server's environment | Kill switch (`0`/`false`/`no`/`off`). Wins over settings; the Settings switch then says it is overridden. A truthy value does **not** force attaching on. |
-| `general.agent_mcp_scope` | Settings → Agent teams → **Agent MCP scope**, or `settings.json` | `readonly`, `children` (default; `""` means this too) or `all`. Handed to every attached server as `MINDFLOCK_MCP_SCOPE`. Unknown values read as the default. |
+| `general.agent_mcp_scope` | Settings → Agent teams → Shared tools → More options → **Sessions an agent may manage**, or `settings.json` | `readonly`, `children` (default; `""` means this too) or `all`. Handed to every attached server as `MINDFLOCK_MCP_SCOPE`. Unknown values read as the default. |
 
 Both settings are read fresh from the settings file at each launch. A save
 reaches the next launch without a restart, including launches from the ticket

@@ -3676,17 +3676,18 @@
       "id": "general.agent_mcp_scope",
       "section": "agent-teams",
       "card": "Shared tools",
-      "label": "Agent MCP scope",
-      "help": "Which sessions an agent may manage",
+      "label": "Sessions an agent may manage",
+      "help": "Its own workers, any session, or none: look only",
       "control": "select",
       "default": "children",
       "scope": "synced",
       "aliases": [
+        "agent mcp scope",
         "scope",
         "permissions",
         "readonly"
       ],
-      "fold": false,
+      "fold": true,
       "editor_surface": "settings",
       "env_override": null,
       "options": [
@@ -3745,7 +3746,7 @@
         "nesting",
         "recursion"
       ],
-      "fold": false,
+      "fold": true,
       "editor_surface": "settings",
       "env_override": null,
       "options": null,
@@ -3791,7 +3792,7 @@
       "section": "agent-teams",
       "card": "Shared tools",
       "label": "Shared MCP servers",
-      "help": "Your own MCP servers, run once for every session on this computer",
+      "help": "Run each of your MCP servers once for every session, to save memory",
       "control": "list",
       "default": [],
       "scope": "computer",
@@ -3800,7 +3801,7 @@
         "shared mcp",
         "stdio servers"
       ],
-      "fold": false,
+      "fold": true,
       "editor_surface": "settings",
       "env_override": null,
       "options": null,
