@@ -5437,8 +5437,10 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   Fast-track's rungs past Off are greyed until it is a repo. The first run's
   step 2 asks the same before Continue, and says *Your folder stays as it is*
   only when it does.
-  A draft kept from last time comes back with the caret at its end and one
-  small line, *Kept from last time · Clear* (N8). The folder chip's menu shows
+  A draft kept from last time (a Cancel, Esc, ×) comes back **selected**, so
+  typing replaces it and an arrow key keeps it, under a line easy to see:
+  *Kept from last time · typing replaces it · Clear* (N8; judge 4 daily 9).
+  The line goes once the kept text is gone. The folder chip's menu shows
   each folder's name first and its path under it, shortened in the middle,
   the full path as its tooltip (D10).
 - **More options** — only what a first session may want: **Name** (*optional;

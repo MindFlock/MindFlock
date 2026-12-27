@@ -17,6 +17,7 @@
  * its Base branch picker, and per-session launch flags behind progressive
  * disclosure. */
 
+import { Icon } from "../../icons";
 import { noteServerHome, pathLeaf, splitPath } from "../../lib/serverPaths";
 import {
   useCallback,
@@ -141,6 +142,8 @@ import {
   leafName,
   advancedSummary,
   caretToEnd,
+  keptStill,
+  selectAllText,
   homeOrAbove,
   homeRelative,
   shortPath,
@@ -278,6 +281,10 @@ export function NewSessionDialog() {
   // The box holds a draft kept from the last opening (a Cancel, Esc, ×): one
   // small line says so, with Clear (wave 1.20, N8).
   const [keptLine, setKeptLine] = useState(false);
+  // That draft's words, and whether this opening selects them (judge 4
+  // daily 9: typing replaces a kept draft instead of running onto it).
+  const keptText = useRef("");
+  const keptSelect = useRef(false);
   // A folder that is not a git project, gone on with anyway ("Go on anyway",
   // wave 1.20 N5): the folder it was said for. Another folder asks again.
   const [plainOk, setPlainOk] = useState("");
@@ -925,6 +932,7 @@ export function NewSessionDialog() {
       setGeneral(moved.general);
       folderDo({ t: "suggested", path: moved.path });
     }
+    keptSelect.current = false;
     // A fresh opening: no short-memory preset, no armed start-here.
     setShortThere(null);
     startAnyway.current = false;
@@ -960,6 +968,8 @@ export function NewSessionDialog() {
       // Kept from a Cancel (not a trip to Templates and back): said, once,
       // on the box (N8). Once per opening, never per letter.
       setKeptLine(!newSessionResume.keep && !!describe.trim());
+      keptSelect.current = !newSessionResume.keep && !!describe.trim();
+      keptText.current = keptSelect.current ? describe : "";
       newSessionResume.keep = false;
       const picked = newSessionResume.prompt;
       newSessionResume.prompt = undefined;
@@ -1052,8 +1062,11 @@ export function NewSessionDialog() {
       })
     ) {
       el.focus();
-      // A kept draft goes on where it stopped (N8).
-      caretToEnd(el);
+      // A kept draft comes back selected, so typing replaces it (judge 4
+      // daily 9); anything else goes on where it stopped (N8).
+      if (keptSelect.current && el === describeRef.current) selectAllText(el);
+      else caretToEnd(el);
+      keptSelect.current = false;
     }
     // `page` is deliberately NOT a dependency: this is the OPENING's focus, and
     // re-running it on every page change would fight the two focus moves that
@@ -2560,9 +2573,10 @@ export function NewSessionDialog() {
             }
             boxTools={<BoxTools boxRef={describeRef} text={describe} setText={setDescribe} saved={savedPresets} onInserted={many.keepOne} />}
             kept={
-              keptLine && describe.trim() ? (
+              keptLine && keptStill(describe, keptText.current) ? (
                 <p className="nw-kept" id="new-kept">
-                  Kept from last time ·{" "}
+                  <Icon name="undo" size={14} />
+                  <b>Kept from last time</b> · typing replaces it ·{" "}
                   <button type="button" className="linklike" id="new-kept-clear" title="Empty the box and start again" onClick={clearDraft}>
                     Clear
                   </button>
