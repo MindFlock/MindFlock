@@ -27,7 +27,7 @@ vi.mock("../lib/oneList", async (orig) => ({
 }));
 vi.mock("../lib/ask", async (orig) => ({ ...((await orig()) as object), useAskPopup: () => true }));
 
-const { CornerCard, CORNER_FOOT, CORNER_HINT_SEEN, CORNER_SMALL_PX, cornerHint, cornerPlace, editedBoxes, laterWith } = await import("../components/decisions/CornerCard");
+const { CornerCard, CORNER_FOOT, CORNER_HINT_SEEN, CORNER_READ, CORNER_SMALL_PX, SMALL_HEAD_CHARS, SMALL_LOOK_CHARS, cornerHint, cornerKey, cornerPlace, editedBoxes, laterWith, smallFace } = await import("../components/decisions/CornerCard");
 
 const ask = (id = "permission-aaa") => ({
   id,
@@ -81,14 +81,65 @@ describe("Later: the same ask doesn't come back", () => {
 });
 
 describe("under 1200 px it is the small one", () => {
-  it("drops the look-at line, the plan and the hint", () => {
+  it("drops the plan and the hint, and keeps the look-at line by smallFace", () => {
     expect(CORNER_SMALL_PX).toBe(1200);
     const src = code("components/decisions/CornerCard.tsx");
     expect(src).toMatch(/window\.innerWidth < CORNER_SMALL_PX/);
     expect(src).toMatch(/data-size=\{small \? "small" : undefined\}/);
-    expect(src).toMatch(/look && !small &&/);
+    expect(src).toMatch(/const sf = small \? smallFace\(card\) : null;/);
+    expect(src).toMatch(/const look = sf \? sf\.look : lookLine\(card\.look_at\);/);
     expect(src).toMatch(/const hint = !!card && !small && cornerHint/);
     expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \{\s*width: 300px/);
+    // A kept look-at line wraps to two lines instead of being cut on one.
+    expect(code("components/decisions/CornerCard.css")).toMatch(/\.corner-card\[data-size="small"\] \.corner-look \{[^}]*-webkit-line-clamp: 2;[^}]*white-space: normal;/);
+  });
+});
+
+describe("the small card never offers a Yes for what it can't show (judge 3)", () => {
+  const card = (over: Record<string, unknown> = {}) => ({ kind: "permission", headline: "Wants to run a command", look_at: { text: "npm test", kind: "command" as const }, plan: null, ...over });
+  it("keeps the look-at line when the headline doesn't show it", () => {
+    expect(smallFace(card())).toEqual({ look: "It wants to run: npm test", read: false });
+  });
+  it("drops it when the headline already says all of it", () => {
+    expect(smallFace(card({ headline: "Wants to run: npm test" }))).toEqual({ look: "", read: false });
+    expect(smallFace(card({ headline: "“Push” failed: the remote refused the push.", look_at: { text: "the remote refused the push" } }))).toEqual({ look: "", read: false });
+    expect(smallFace(card({ look_at: null }))).toEqual({ look: "", read: false });
+  });
+  it("a long command: not shown by the headline, too long for two lines: Read it", () => {
+    const long = "npm run build && npm test -- --coverage --reporter=verbose && ./scripts/deploy.sh staging";
+    expect(long.length).toBeGreaterThan(SMALL_LOOK_CHARS);
+    expect(smallFace(card({ headline: "Wants to run: " + long, look_at: { text: long, kind: "command" } }))).toEqual({ look: "", read: true });
+    expect(smallFace(card({ look_at: { text: long, kind: "command" } }))).toEqual({ look: "", read: true });
+  });
+  it("a cut headline: Read it, even when it holds the look-at text", () => {
+    const head = "Wants to change services/search/limits.py, services/search/index.py and three more files";
+    expect(head.length).toBeGreaterThan(SMALL_HEAD_CHARS);
+    expect(smallFace(card({ headline: head, look_at: null }))).toEqual({ look: "", read: true });
+  });
+  it("a plan: Read it", () => {
+    expect(smallFace(card({ kind: "plan", headline: "Wants to start on this plan", plan: { steps: [] }, look_at: null }))).toEqual({ look: "", read: true });
+  });
+  it("Read it stands in place of Yes, and Y does the same: it opens the card on Needs you", () => {
+    expect(CORNER_READ).toBe("Read it");
+    const yes = { yes: { label: "Yes", effect: "", op: "yes" }, no: { label: "No", effect: "", op: "no" }, extras: [] };
+    expect(cornerKey({ key: "y" }, yes, true, true)).toEqual({ act: "read" });
+    expect(cornerKey({ key: "Y", shiftKey: true }, yes, true, true)).toEqual({ act: "read" });
+    expect(cornerKey({ key: "y" }, yes, true, false)).toEqual({ act: "yes" });
+    expect(cornerKey({ key: "n" }, yes, true, true)).toEqual({ act: "no" });
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toMatch(/cornerKey\(e, card, armed, !!sf\?\.read\)/);
+    expect(src).toMatch(/if \(a\.act === "read"\) return openCard\(\);/);
+    expect(src).toMatch(/\{yes && sf\?\.read && \([\s\S]{0,200}onClick=\{openCard\}>\s*\{CORNER_READ\}/);
+    expect(src).toMatch(/\{yes && !sf\?\.read && \(/);
+  });
+});
+
+describe("an invisible card is never armed", () => {
+  it("with data-place off, Alt+A does not arm it and does not go to it", () => {
+    const src = code("components/decisions/CornerCard.tsx");
+    expect(src).toMatch(/const off = place === "off";/);
+    expect(src).toMatch(/cornerCard\.set\(!!id && !off\)/);
+    expect(src).toMatch(/if \(!isGoToAsk\(e\) \|\| useUi\.getState\(\)\.openDialog \|\| off\) return;/);
   });
 });
 
