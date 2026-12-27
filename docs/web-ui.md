@@ -169,6 +169,13 @@ have sent.
   own confirm. "pause api-auth" or "close api-auth" lists that session's
   Pause or Close first. A request to stop is never sent to an agent and never
   starts a session.
+- **Commands and settings:** when the whole text is one MindFlock has —
+  "switch to light", "dark mode", "move billing-export to mac-mini" (a
+  session's name and one of your computers), or a command's exact name such
+  as "go to routes" — that is the first row, **Best match**, and Enter does
+  it; **Send it** stays one row down. A task is
+  never taken: "switch the invoice pdf to dark mode" or "move the auth code
+  to a new module" are sent as before.
 - **Where new work runs:** in the project the text names, else in the project
   of the session you are on. A task that shares only one word with a running
   session's task is not sent there: it starts a new session, and that session
