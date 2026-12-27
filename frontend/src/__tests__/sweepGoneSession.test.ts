@@ -49,7 +49,7 @@ describe("a parked route whose session is gone can be ended from its Needs-you r
   it("session open: Retry, the fix, Skip; the name flies to it; no Stop", () => {
     const html = row([{ title: "sc-12" }]);
     expect(html).toContain(">Run it again<");
-    expect(html).toContain("Ask agent to fix");
+    expect(html).toContain("Please fix it");
     expect(html).not.toMatch(/>Stop</);
     expect(html).toMatch(/<button[^>]*class="sky-perch-name"/);
   });
@@ -57,7 +57,7 @@ describe("a parked route whose session is gone can be ended from its Needs-you r
   it("session closed: Stop, no fix, and the name is not a dead link", () => {
     const html = row([{ title: "other" }]);
     expect(html).toContain(">Stop<");
-    expect(html).not.toContain("Ask agent to fix");
+    expect(html).not.toContain("Please fix it");
     expect(html).not.toMatch(/<button[^>]*class="sky-perch-name"/);
     expect(html).toContain("is closed");
   });

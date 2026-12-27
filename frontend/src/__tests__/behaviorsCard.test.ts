@@ -156,7 +156,7 @@ describe("BehaviorsCard renders", () => {
       expect(visible(html)).toContain("Failed · 1 — halted. The route waits here until you Run it again, Skip or let the agent fix it.");
       expect(html).toMatch(/class="btn btn-primary bh-retry"[^>]*>Run it again</);
       expect(html).toMatch(/class="btn btn-secondary bh-skip"[^>]*>Skip</);
-      expect(html).toMatch(/class="btn btn-secondary bh-fix-agent"[^>]*>Ask agent to fix</);
+      expect(html).toMatch(/class="btn btn-secondary bh-fix-agent"[^>]*>Please fix it</);
       expect(html).not.toContain("Skip this stop");
       expect(html).not.toMatch(/>Done</);
     } finally {

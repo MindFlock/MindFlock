@@ -44,7 +44,7 @@ import { StopIcon } from "./Bird";
 import { FlField, PromptBox, TextField, Toggle } from "./controls";
 import { StopForm, formFieldNames, kindName } from "./StopParts";
 import { VerifyStopLive } from "./VerifyStopFields";
-import { ASK_FIX } from "./skyChip";
+import { askFix } from "../../lib/buttonWords";
 import "./StopDialog.css";
 import { ACTION_WORDS, STATE_WORDS } from "../../lib/stateWords";
 
@@ -139,7 +139,7 @@ export interface StopDialogProps {
   /** What the stop asks of the person (a Verify sign-off's steps to check,
    * a blocked check's way out), listed under its reason. */
   asks?: readonly string[];
-  /** A halted Verify stop: Ask agent to fix. */
+  /** A halted Verify stop: the card's own fix word (lib/buttonWords askFix). */
   onFix?(): void;
   /** Fix's own words (a stop whose result could not be read: "Send it to
    * the agent"). */
@@ -239,7 +239,7 @@ export function remedies(p: Pick<StopDialogProps, "onDone" | "onRetry" | "onResu
     retry: [p.retryLabel || ACTION_WORDS.retry, p.retryTitle || "Run this stop again"],
     resume: ["Carry on", "The route goes on from here"],
     done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-    fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],
+    fix: [p.fixLabel || askFix(), p.fixTitle || "The agent gets the failure, then the stop runs again"],
     skip: ["Skip", "Skip this stop — the route goes on without it"],
   };
   const lead = p.primary && has[p.primary] ? p.primary : null;
