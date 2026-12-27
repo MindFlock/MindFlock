@@ -47276,8 +47276,9 @@ function CornerStack({ slots }) {
 		};
 		place();
 		const about = (n) => n instanceof Element && (n.matches(CORNER_KEEP_CLEAR) || !!n.querySelector(CORNER_KEEP_CLEAR));
+		const inCard = (n) => !!(n instanceof Element ? n : n.parentElement)?.closest(CORNER_KEEP_CLEAR);
 		const seen = new MutationObserver((records) => {
-			if (shownKey.current !== "" && records.some((m) => host.contains(m.target) || m.target instanceof Element && m.target.matches(CORNER_KEEP_CLEAR) || [...m.addedNodes].some(about))) (0, import_react_dom.flushSync)(place);
+			if (shownKey.current !== "" && records.some((m) => host.contains(m.target) || inCard(m.target) || [...m.addedNodes].some(about))) (0, import_react_dom.flushSync)(place);
 			soon();
 		});
 		seen.observe(document.body, {

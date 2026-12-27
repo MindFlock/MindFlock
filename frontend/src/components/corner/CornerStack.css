@@ -32,8 +32,13 @@
 .corner-slot > * {
   pointer-events: auto;
 }
+/* As wide as it would be shown: the column of nothing shown has no width,
+   and a panel measured at none "fitted" beside a card it then covered, so
+   it came and went four times a second. */
 .corner-slot[data-waiting] {
   position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--s3));
   right: 0;
   bottom: 0;
   visibility: hidden;

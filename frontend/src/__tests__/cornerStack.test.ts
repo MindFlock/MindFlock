@@ -85,4 +85,12 @@ describe("the stack keeps up with a card that changes", () => {
     expect(STACK).toContain("flushSync(place);\n      if (performance.now() < movingUntil) soon();");
     expect(STACK).toContain('document.addEventListener("animationstart", moves, true);');
   });
+  it("a change inside a card counts, and a waiting panel is measured as wide as it shows", () => {
+    // The nudge came and went four times a second over docs-refresh's Yes: it
+    // waited in a column of no width, measured 0 px wide and "fitted".
+    expect(STACK).toContain("inCard(m.target) ||");
+    const waiting = STACK_CSS.match(/\.corner-slot\[data-waiting\] \{([^}]*)\}/)![1];
+    expect(waiting).toContain("width: max-content;");
+    expect(waiting).toContain("max-width: calc(100vw - 2 * var(--s3));");
+  });
 });

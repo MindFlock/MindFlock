@@ -98,10 +98,13 @@ export function CornerStack({ slots }: { slots: Partial<Record<CornerSlotId, Rea
     // (one card replaces another under a standing toast on J). Anything else
     // (a terminal's lines) waits for the frame.
     const about = (n: Node): boolean => n instanceof Element && (n.matches(CORNER_KEEP_CLEAR) || !!n.querySelector(CORNER_KEEP_CLEAR));
+    // A change inside a card counts as the card's: a plan's text that loads
+    // pushes the card's Yes down, under a standing toast.
+    const inCard = (n: Node): boolean => !!(n instanceof Element ? n : n.parentElement)?.closest(CORNER_KEEP_CLEAR);
     const seen = new MutationObserver((records) => {
       const now =
         shownKey.current !== "" &&
-        records.some((m) => host.contains(m.target) || (m.target instanceof Element && m.target.matches(CORNER_KEEP_CLEAR)) || [...m.addedNodes].some(about));
+        records.some((m) => host.contains(m.target) || inCard(m.target) || [...m.addedNodes].some(about));
       if (now) flushSync(place);
       soon();
     });

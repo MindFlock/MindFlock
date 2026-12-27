@@ -1649,6 +1649,8 @@ body:has(.mf-bottom-bar) #machine-notices {
 }
 .corner-slot[data-waiting] {
   position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--s3));
   right: 0;
   bottom: 0;
   visibility: hidden;
