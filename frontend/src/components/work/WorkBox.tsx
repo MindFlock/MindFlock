@@ -29,7 +29,14 @@
  *
  * The actions go through the endpoints that already do them: POST
  * /api/router/send (a session, or a new one), POST /api/flights/start (the
- * new session's route), POST /api/ideas, POST /api/templates (a schedule). */
+ * new session's route), POST /api/ideas, POST /api/templates (a schedule).
+ *
+ * A schedule runs in a folder: the server's `schedule.repo` (the project the
+ * task names, else the project you are in, else your only project). With
+ * none, "Schedule it…" asks for the folder on the spot ("Which folder should
+ * it run in?", the projects MindFlock knows, Other folder…) and sends
+ * nothing until one is picked (newcomer judge N3). Clicking the selected row
+ * does what Enter does; an error goes away when the text changes. */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons";
 import { api, ApiError } from "../../api/client";
@@ -46,6 +53,7 @@ import { Kbd } from "../ui/Kbd";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Segment } from "../ui/Segment";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, RoutePickerView } from "../routes/RoutePicker";
+import { openFolderPicker } from "../../lib/folderPicker";
 import "./workBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -82,7 +90,26 @@ export type WorkDestinations = {
   agent?: string;
   /** Where a new session would start (no sure match). */
   repo?: { kind?: string; path?: string; name?: string; why?: string } | null;
+  /** Where "Schedule it…" runs: `repo` null means ask, from `folders`. */
+  schedule?: { repo: (WorkFolder & { why?: string }) | null; folders: WorkFolder[] };
 };
+
+/** A folder a schedule can run in. */
+export type WorkFolder = { path: string; name: string };
+
+/** "/Users/me/acme-web/" → "acme-web". */
+export function folderName(path: string): string {
+  const parts = String(path || "")
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+/** The server's refusal without its own "can't schedule it:" lead, so the
+ * box never says it twice. */
+export function scheduleRefusal(message: string): string {
+  return "Couldn't schedule it: " + String(message || "").replace(/^can't schedule it:\s*/i, "");
+}
 
 /** Where the box is: the server pre-selects for "top" and "new"; the phone's
  * "+" sheet behaves as the top box. */
@@ -156,6 +183,8 @@ export type DestRowOpts = {
   /** The new session's route name ("Ship it"; Just the agent by default). */
   routeName?: string;
   schedule?: ScheduleFields;
+  /** The folder the schedule runs in, by name ("" not known yet). */
+  scheduleIn?: string;
   /** The text in the box (its lines decide "Add as N ideas?"). */
   text?: string;
 };
@@ -183,7 +212,12 @@ export function destRows(data: WorkDestinations | null, opts: DestRowOpts = {}):
       label: lines > 1 ? `Add as ${lines} ideas?` : "Save as an idea",
       detail: data?.idea.rule || "Kept in Your list until you start it",
     },
-    { id: "schedule", icon: "schedule", label: "Schedule it…", detail: scheduleWords(opts.schedule ?? DEFAULT_SCHEDULE) },
+    {
+      id: "schedule",
+      icon: "schedule",
+      label: "Schedule it…",
+      detail: scheduleWords(opts.schedule ?? DEFAULT_SCHEDULE) + (opts.scheduleIn ? " · in " + opts.scheduleIn : ""),
+    },
   ];
 }
 
@@ -228,6 +262,15 @@ export type WorkBoxViewProps = {
   kinds?: readonly StepKindDef[] | null;
   schedule: ScheduleFields;
   onSchedule(s: ScheduleFields): void;
+  /** The folder the schedule runs in (null: not known, ask). */
+  scheduleFolder?: WorkFolder | null;
+  /** The projects to pick from when asking. */
+  folders?: WorkFolder[];
+  /** Enter was pressed with no folder: the question is the thing to answer. */
+  askFolder?: boolean;
+  onFolder?(f: WorkFolder): void;
+  /** Other folder…: the folder picker window. */
+  onOtherFolder?(anchor: HTMLElement | null): void;
   /** A question to answer before the selected row goes (a limit, low memory). */
   confirm?: { text: string; yes: string } | null;
   onConfirm?(): void;
@@ -301,8 +344,8 @@ export function WorkBoxView(props: WorkBoxViewProps) {
                 aria-selected={on}
                 className={"wb-dest" + (on ? " is-on" : "") + (on && extras ? " has-more" : "") + (i === sendAt && wrong ? " has-wrong" : "")}
                 style={{ gridRow: grid.rows[i] }}
-                onClick={() => onSelect(i)}
-                onDoubleClick={() => onDo(i)}
+                // The selected row does on a click what Enter does.
+                onClick={() => (on ? onDo(i) : onSelect(i))}
               >
                 <span className="wb-ic">{r.id === "send" && r.session ? <AgentLogo agent={r.session.agent} size={14} decorative /> : <Icon name={r.icon} size={14} />}</span>
                 <span className="wb-l">{r.label}</span>
@@ -339,6 +382,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
               ]}
             />
             <Field type="time" label="At" className="wb-time" value={props.schedule.at} onChange={(at) => props.onSchedule({ ...props.schedule, at })} />
+            <ScheduleFolder {...props} />
           </div>
         ) : null}
       </div>
@@ -364,6 +408,35 @@ export function WorkBoxView(props: WorkBoxViewProps) {
   );
 }
 
+/** Where the schedule runs: "Runs in acme-web", or, when no project is
+ * clear, "Which folder should it run in?" with the projects and Other
+ * folder…. */
+function ScheduleFolder(props: WorkBoxViewProps) {
+  const sel = props.scheduleFolder || null;
+  const folders = props.folders || [];
+  const list = sel && !folders.some((f) => f.path === sel.path) ? [sel, ...folders] : folders;
+  return (
+    <div className={"wb-sched-in" + (props.askFolder && !sel ? " is-asking" : "")} role="group" aria-label="Where it runs">
+      <span className="wb-sched-q">{sel ? "Runs in" : "Which folder should it run in?"}</span>
+      {list.map((f) => (
+        <Button
+          key={f.path}
+          size="sm"
+          variant={sel?.path === f.path ? "primary" : "secondary"}
+          aria-pressed={sel?.path === f.path}
+          title={f.path}
+          onClick={() => props.onFolder?.(f)}
+        >
+          {f.name}
+        </Button>
+      ))}
+      <Button size="sm" variant="quiet" onClick={(e) => props.onOtherFolder?.(e.currentTarget as HTMLElement)}>
+        {list.length ? "Other folder…" : "Choose a folder…"}
+      </Button>
+    </div>
+  );
+}
+
 // --------------------------------------------------------------------------- //
 // The hook: fetch, keys, actions
 // --------------------------------------------------------------------------- //
@@ -376,6 +449,9 @@ export type UseWorkBoxOpts = {
   onDone?(done: WorkDone): void;
   /** Milliseconds to wait for typing to settle before asking the server. */
   debounceMs?: number;
+  /** The session in focus: new work and schedules run in its project
+   * unless the task names another (POST /api/work/destinations `here`). */
+  here?: string | null;
   /** Send's toast Undo was pressed in its 4 s: nothing reached the session;
    * `text` is what was typed (the top box puts it back, to send elsewhere). */
   onUndo?(text: string): void;
@@ -387,7 +463,7 @@ function errText(err: unknown): string {
 
 type Confirm = { text: string; yes: string; go(): void };
 
-export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo }: UseWorkBoxOpts) {
+export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, here }: UseWorkBoxOpts) {
   const [data, setData] = useState<WorkDestinations | null>(null);
   const [selected, setSelected] = useState(1);
   const [picked, setPicked] = useState<WorkSession | null>(null);
@@ -396,10 +472,18 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [schedFolder, setSchedFolder] = useState<WorkFolder | null>(null);
+  const [askFolder, setAskFolder] = useState(false);
   const touched = useRef(false);
   const plans = useFlightPlans();
   const kinds = useFlightKinds();
   const trimmed = text.trim();
+
+  // A changed text answers a new question: the last one's error goes.
+  useEffect(() => {
+    setError("");
+    setAskFolder(false);
+  }, [trimmed]);
 
   useEffect(() => {
     if (!trimmed) {
@@ -410,7 +494,7 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     }
     let live = true;
     const t = setTimeout(() => {
-      api<WorkDestinations>("/api/work/destinations", { json: { text: trimmed, place: place === "new" ? "new" : "top" } })
+      api<WorkDestinations>("/api/work/destinations", { json: { text: trimmed, place: place === "new" ? "new" : "top", ...(here ? { here } : {}) } })
         .then((d) => {
           if (!live) return;
           setData(d);
@@ -422,10 +506,16 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
       live = false;
       clearTimeout(t);
     };
-  }, [trimmed, place, debounceMs]);
+  }, [trimmed, place, debounceMs, here]);
+
+  // Where the schedule runs: the folder picked here, else the server's.
+  const folderNow: WorkFolder | null = schedFolder ?? (data?.schedule?.repo?.path ? { path: data.schedule.repo.path, name: data.schedule.repo.name || folderName(data.schedule.repo.path) } : null);
 
   const routeName = useMemo(() => (route === JUST_THE_AGENT ? JUST_THE_AGENT_LABEL : plans.data?.find((p) => p.id === route)?.name), [route, plans.data]);
-  const rows = useMemo(() => destRows(data, { picked, routeName, schedule, text }), [data, picked, routeName, schedule, text]);
+  const rows = useMemo(
+    () => destRows(data, { picked, routeName, schedule, text, scheduleIn: folderNow?.name || "" }),
+    [data, picked, routeName, schedule, text, folderNow?.name]
+  );
 
   const select = useCallback((i: number) => {
     touched.current = true;
@@ -440,6 +530,8 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
       setError("");
       touched.current = false;
       setPicked(null);
+      setSchedFolder(null);
+      setAskFolder(false);
       onDone?.(done);
     },
     [onDone]
@@ -511,19 +603,42 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
   }, [text, trimmed, finish]);
 
   const saveSchedule = useCallback(async () => {
+    // No folder yet: ask for it right here, and send nothing.
+    if (!folderNow) {
+      setAskFolder(true);
+      return;
+    }
     setBusy(true);
     try {
       const name = scheduleName(trimmed);
       await api("/api/templates", {
-        json: { name, prompt: trimmed, program: data?.agent || undefined, repo_path: data?.repo?.path || undefined, schedule: { at: schedule.at, days: schedule.days } },
+        json: { name, prompt: trimmed, program: data?.agent || undefined, repo_path: folderNow.path, schedule: { at: schedule.at, days: schedule.days } },
       });
-      toast(`Scheduled: ${name} · ${scheduleWords(schedule)}`);
+      toast(`Scheduled: ${name} · ${scheduleWords(schedule)} · in ${folderNow.name}`);
       finish({ dest: "schedule", title: name });
     } catch (err) {
       setBusy(false);
-      setError("Couldn't schedule it: " + errText(err));
+      setError(scheduleRefusal(errText(err)));
     }
-  }, [data, trimmed, schedule, finish]);
+  }, [data, trimmed, schedule, finish, folderNow]);
+
+  const pickFolder = useCallback((f: WorkFolder) => {
+    setSchedFolder(f);
+    setAskFolder(false);
+    setError("");
+  }, []);
+
+  const otherFolder = useCallback(
+    (anchor: HTMLElement | null) => {
+      openFolderPicker({
+        title: "Where should it run?",
+        start: folderNow?.path || data?.schedule?.folders?.[0]?.path || "",
+        anchor,
+        onPick: (path) => pickFolder({ path, name: folderName(path) }),
+      });
+    },
+    [folderNow, data, pickFolder]
+  );
 
   const run = useCallback(
     (i: number) => {
@@ -595,6 +710,11 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     kinds: kinds.data,
     schedule,
     onSchedule: setSchedule,
+    scheduleFolder: folderNow,
+    folders: data?.schedule?.folders || [],
+    askFolder,
+    onFolder: pickFolder,
+    onOtherFolder: otherFolder,
     confirm: confirm ? { text: confirm.text, yes: confirm.yes } : null,
     onConfirm: () => confirm?.go(),
     onCancel: () => setConfirm(null),

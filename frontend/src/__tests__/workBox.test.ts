@@ -22,7 +22,9 @@ import {
   clockWords,
   cycleDest,
   destRows,
+  folderName,
   limitQuestion,
+  scheduleRefusal,
   preselectIndex,
   scheduleName,
   scheduleWords,
@@ -196,5 +198,125 @@ describe("the view", () => {
       const html = renderToStaticMarkup(h(WorkBoxView, props({ selected })));
       for (const g of BANNED) expect(html, g).not.toContain(g);
     }
+  });
+});
+
+
+// --------------------------------------------------------------------------- //
+// Schedule it… (newcomer judge N3): the folder, the click, the old error
+// --------------------------------------------------------------------------- //
+
+/** Every element of a rendered tree whose props match `test` (WorkBoxView
+ * has no hooks of its own, so calling it gives its element tree). */
+type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
+function findAll(node: unknown, test: (p: El["props"]) => boolean, out: El[] = []): El[] {
+  if (Array.isArray(node)) node.forEach((n) => findAll(n, test, out));
+  else if (node && typeof node === "object" && "props" in (node as El)) {
+    const el = node as El;
+    if (test(el.props)) out.push(el);
+    findAll(el.props.children, test, out);
+  }
+  return out;
+}
+
+describe("Schedule it… runs in a folder", () => {
+  const props = (over: Partial<WorkBoxViewProps> = {}): WorkBoxViewProps => ({
+    rows: destRows(DATA),
+    selected: 3,
+    onSelect: () => {},
+    onDo: () => {},
+    others: DATA.others,
+    onPick: () => {},
+    route: "none",
+    onRoute: () => {},
+    schedule: DEFAULT_SCHEDULE,
+    onSchedule: () => {},
+    ...over,
+  });
+  const FOLDERS = [
+    { path: "/Users/me/acme-web", name: "acme-web" },
+    { path: "/Users/me/acme-api", name: "acme-api" },
+  ];
+
+  it("says where it runs, in the row and under it", () => {
+    const rows = destRows(DATA, { scheduleIn: "acme-web" });
+    expect(rows[3].detail).toBe("Every weekday at 9:00 · in acme-web");
+    const html = renderToStaticMarkup(h(WorkBoxView, props({ rows, scheduleFolder: FOLDERS[0], folders: FOLDERS })));
+    expect(html).toContain("Runs in");
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('title="/Users/me/acme-web"');
+    expect(html).toContain("Other folder…");
+  });
+
+  it("with no project clear, asks for the folder on the spot", () => {
+    const html = renderToStaticMarkup(h(WorkBoxView, props({ scheduleFolder: null, folders: FOLDERS, askFolder: true })));
+    expect(html).toContain("Which folder should it run in?");
+    expect(html).toContain("wb-sched-in is-asking");
+    expect(html).toContain("acme-web");
+    expect(html).toContain("acme-api");
+    // With no project at all, the one way on is choosing a folder.
+    const none = renderToStaticMarkup(h(WorkBoxView, props({ scheduleFolder: null, folders: [] })));
+    expect(none).toContain("Choose a folder…");
+    expect(none).not.toContain("template");
+  });
+
+  it("picking a project hands it to the box", () => {
+    const picked: string[] = [];
+    const tree = WorkBoxView(props({ scheduleFolder: null, folders: FOLDERS, onFolder: (f) => picked.push(f.path) }));
+    // The folder line is its own small component: draw it from its props.
+    const line = findAll(tree, (p) => Array.isArray(p.folders) && typeof p.onFolder === "function")[0];
+    expect(line).toBeDefined();
+    const drawn = (line.type as (p: unknown) => unknown)(line.props);
+    const api = findAll(drawn, (p) => p.title === "/Users/me/acme-api")[0];
+    (api.props.onClick as () => void)();
+    expect(picked).toEqual(["/Users/me/acme-api"]);
+  });
+
+  it("the server's refusal is said once, and never names a template", () => {
+    expect(scheduleRefusal("can't schedule it: it has no folder to run in: pick one")).toBe("Couldn't schedule it: it has no folder to run in: pick one");
+    expect(scheduleRefusal("that date and time have already passed")).toBe("Couldn't schedule it: that date and time have already passed");
+    expect(folderName("/Users/me/acme-web/")).toBe("acme-web");
+    expect(folderName("C:\\work\\site")).toBe("site");
+  });
+});
+
+describe("clicking a row", () => {
+  const props = (over: Partial<WorkBoxViewProps> = {}): WorkBoxViewProps => ({
+    rows: destRows(DATA),
+    selected: 3,
+    onSelect: () => {},
+    onDo: () => {},
+    others: DATA.others,
+    onPick: () => {},
+    route: "none",
+    onRoute: () => {},
+    schedule: DEFAULT_SCHEDULE,
+    onSchedule: () => {},
+    ...over,
+  });
+
+  it("the selected row does what Enter does; another row is selected first", () => {
+    const did: number[] = [];
+    const sel: number[] = [];
+    const tree = WorkBoxView(props({ onDo: (i) => did.push(i), onSelect: (i) => sel.push(i) }));
+    const options = findAll(tree, (p) => p.role === "option");
+    expect(options).toHaveLength(4);
+    (options[3].props.onClick as () => void)();
+    expect(did).toEqual([3]);
+    expect(sel).toEqual([]);
+    (options[1].props.onClick as () => void)();
+    expect(sel).toEqual([1]);
+    expect(did).toEqual([3]);
+  });
+});
+
+describe("the hook's rules, in its source", () => {
+  it("an error goes when the text changes, and nothing is sent without a folder", async () => {
+    const { code } = await import("./sourceText");
+    const wb = code("components/work/WorkBox.tsx");
+    expect(wb).toContain("useEffect(() => {\n    setError(\"\");\n    setAskFolder(false);\n  }, [trimmed]);");
+    expect(wb).toContain("if (!folderNow) {\n      setAskFolder(true);\n      return;\n    }");
+    expect(wb).toContain("repo_path: folderNow.path");
+    expect(wb).toContain("...(here ? { here } : {})");
   });
 });

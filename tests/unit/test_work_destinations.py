@@ -45,6 +45,7 @@ def client(monkeypatch):
         work, "_route", lambda text, rows: pr.route(text, rows, ask=no_model)
     )
     monkeypatch.setattr(work, "_default_agent", lambda: "claude")
+    monkeypatch.setattr(work, "_projects", lambda: [])
     monkeypatch.setattr(
         work,
         "_guess",
@@ -140,3 +141,101 @@ def test_bad_bodies(client):
     assert client.post("/api/work/destinations", json={"text": "  "}).status_code == 400
     r = client.post("/api/work/destinations", json={"text": "x", "place": "phone"})
     assert r.status_code == 400 and r.json()["field"] == "place"
+
+
+# --------------------------------------------------------------------------- #
+# The project you are in (core.work_place; newcomer judge N1 and N3)
+# --------------------------------------------------------------------------- #
+PLACED = [
+    {
+        "title": "write-tests-delete-button",
+        "program": "claude",
+        "repo": "todo-app",
+        "path": "/w/todo-app",
+        "task_headline": "Write tests for delete button",
+    },
+    {
+        "title": "add-footer-year",
+        "program": "claude",
+        "repo": "site",
+        "path": "/w/site",
+        "task_headline": "Add footer with year",
+    },
+    {"title": "ask", "program": "claude", "path": "/g/ask", "general": True},
+]
+GENERAL = {"kind": "general", "path": "", "name": "General", "why": "x"}
+TWO = [{"path": "/w/todo-app", "name": "todo-app"}, {"path": "/w/site", "name": "site"}]
+
+
+@pytest.fixture
+def placed(monkeypatch):
+    from backend.web import server
+    from backend.web.routes import work
+
+    monkeypatch.setattr(work, "_session_rows", lambda request: PLACED)
+    monkeypatch.setattr(
+        work, "_route", lambda text, rows: pr.route(text, rows, ask=no_model)
+    )
+    monkeypatch.setattr(work, "_default_agent", lambda: "claude")
+    state = {"guess": dict(GENERAL, confident=False), "projects": TWO}
+    monkeypatch.setattr(work, "_guess", lambda text: state["guess"])
+    monkeypatch.setattr(work, "_projects", lambda: state["projects"])
+    c = TestClient(server.app)
+    c.state = state
+    return c
+
+
+def _ask(c, text, **extra):
+    r = c.post("/api/work/destinations", json=dict(text=text, **extra))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_weak_word_match_starts_a_new_session_in_the_project_you_are_in(placed):
+    body = _ask(
+        placed, "Update the dependencies and run the tests", here="add-footer-year"
+    )
+    # The one shared word ("tests") is offered second, never the default.
+    assert body["match"]["title"] == "write-tests-delete-button"
+    assert body["match"]["confidence"] == "low"
+    assert body["preselect"] == "new"
+    assert body["repo"]["path"] == "/w/site"
+    assert body["repo"]["why"] == "the project you are in"
+
+
+def test_a_schedule_runs_in_the_project_you_are_in(placed):
+    body = _ask(placed, "Clean out old log files", here="write-tests-delete-button")
+    assert body["schedule"]["repo"]["path"] == "/w/todo-app"
+    assert body["schedule"]["folders"] == TWO
+
+
+def test_a_schedule_with_two_projects_and_none_in_focus_asks_for_the_folder(placed):
+    body = _ask(placed, "Clean out old log files")
+    assert body["schedule"]["repo"] is None  # the box asks, on the spot
+    assert [f["name"] for f in body["schedule"]["folders"]] == ["todo-app", "site"]
+
+
+def test_a_general_session_in_focus_is_no_project(placed):
+    body = _ask(placed, "Clean out old log files", here="ask")
+    assert body["schedule"]["repo"] is None
+    assert body["repo"]["kind"] == "general"
+
+
+def test_a_schedule_with_one_project_runs_there(placed):
+    placed.state["projects"] = TWO[:1]
+    body = _ask(placed, "Clean out old log files")
+    assert body["schedule"]["repo"]["path"] == "/w/todo-app"
+    assert body["schedule"]["repo"]["why"] == "your only project"
+
+
+def test_a_project_named_in_the_task_beats_the_one_you_are_in(placed):
+    placed.state["guess"] = {
+        "kind": "repo",
+        "path": "/w/todo-app",
+        "name": "todo-app",
+        "why": "named in the prompt",
+        "confident": True,
+    }
+    body = _ask(placed, "cut a release", here="add-footer-year")
+    assert body["repo"]["path"] == "/w/todo-app"
+    assert body["schedule"]["repo"]["path"] == "/w/todo-app"

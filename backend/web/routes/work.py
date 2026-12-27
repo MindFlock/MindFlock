@@ -32,7 +32,16 @@
   ``agent`` is the agent a new session starts with (the default one).
   ``lines`` counts the non-empty lines (several lines pasted: the box offers
   "Add as N ideas?"). ``repo`` (no confident match) is where a new session
-  would start: ``core.repo_guess``'s guess.
+  would start: the project the task names, else the project you are in
+  (``here``: the title of the session in focus), else ``core.repo_guess``'s
+  guess (``core.work_place.new_repo``).
+
+  ``schedule`` is where "Schedule it…" runs: ``{"repo": {kind, path, name,
+  why} | null, "folders": [{path, name}]}``. ``repo`` is the project the
+  task names, else the project you are in, else your only project; null
+  when none of these (no project, or several equally likely), and then the
+  box asks for the folder on the spot from ``folders``
+  (``core.work_place.schedule_repo``).
 
 400 for an empty text, 403 for a guest link. The actions themselves go
 through the endpoints that already do them: ``POST /api/router/send``,
@@ -51,6 +60,7 @@ from fastapi.responses import JSONResponse
 from backend.web.core import guests as _guests
 from backend.web.core import idea_backlog as _ib
 from backend.web.core import prompt_router as _router
+from backend.web.core import work_place as _place
 from backend.web.routes import router as _router_routes
 
 router = APIRouter()
@@ -89,6 +99,10 @@ def _route(text: str, rows: list) -> dict:
 
 def _guess(text: str) -> Optional[dict]:
     return _router_routes._guess(text)
+
+
+def _projects() -> list:
+    return _place.known_projects()
 
 
 def _default_agent() -> str:
@@ -213,8 +227,15 @@ async def work_destinations(payload: dict, request: Request) -> JSONResponse:
         idea_settings=settings,
     )
     out["agent"] = agent
+    here = _place.project_of(str(payload.get("here") or ""), rows)
+    guess = await asyncio.to_thread(_guess, out["text"])
     if not out["match"] or out["match"]["confidence"] != "high":
-        guess = await asyncio.to_thread(_guess, out["text"])
-        if guess is not None:
-            out["repo"] = guess
+        repo = _place.new_repo(guess, here)
+        if repo is not None:
+            out["repo"] = repo
+    projects = await asyncio.to_thread(_projects)
+    out["schedule"] = {
+        "repo": _place.schedule_repo(guess, here, projects),
+        "folders": projects,
+    }
     return JSONResponse(out)

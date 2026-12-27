@@ -106,6 +106,102 @@ export function reopenRowWords(r: ClosedRow): { label: string; sub: string } {
     : { label: "Reopen " + r.name + "…", sub: "Closed, and its folder is gone · opens Recently closed" };
 }
 
+// --------------------------------------------------------------------------- //
+// A request to stop (newcomer judge N1)
+// --------------------------------------------------------------------------- //
+
+/** What a request to stop asks for: everything running by itself (Stop
+ * all… on Routes › Running by itself, with its confirm), or one session's
+ * own Pause or Close. */
+export type StopAsk = { kind: "all" } | { kind: "one"; action: "pause" | "close"; title: string; name: string };
+
+/** Verbs that stop everything when said alone or with "all". */
+const STOP_ALL_VERBS = "stop|pause|halt|freeze|kill|abort";
+/** Verbs that act on one named session, and which of its commands each is. */
+const ONE_VERBS: Record<string, "pause" | "close"> = {
+  stop: "pause",
+  pause: "pause",
+  halt: "pause",
+  freeze: "pause",
+  close: "close",
+  end: "close",
+  quit: "close",
+};
+/** "all", "everything", "every agent", "the sessions", "all the work"… */
+const EVERYTHING =
+  "all|everything|everyone|everybody|it all|all of it|all of them|them all|(?:every|each) (?:agent|session|thing)s?|(?:all )?(?:of )?(?:the |my )?(?:agents|sessions|work|routes)|all work";
+const STOP_ALL_RE = new RegExp("^(?:" + STOP_ALL_VERBS + ")(?: (?:" + EVERYTHING + "))?(?: now)?$");
+
+/** The text as a short command: lower case, edge spaces, a polite word and
+ * the end mark taken off ("Please stop everything!" → "stop everything"). */
+function commandWords(text: string): string {
+  return String(text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[.!]+$/, "")
+    .replace(/^(?:please|ok|okay|hey)[ ,]+/, "")
+    .replace(/[ ,]+please$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Whether `text` is a request to stop, and what it stops: "stop", "stop
+ * all", "stop everything", "pause all", "halt" are Stop all…; "pause
+ * api-auth", "stop api-auth", "close api-auth" are that session's own
+ * command (its name as its row shows it, or its title). Only a short
+ * command counts: "stop the server when the tests pass" is a task for an
+ * agent. A request to stop never starts a session. */
+export function stopRequest<T extends { name: string; title: string }>(text: string, sessions: readonly T[]): StopAsk | null {
+  const t = commandWords(text);
+  if (!t || t.length > 80) return null;
+  if (STOP_ALL_RE.test(t)) return { kind: "all" };
+  const m = /^(\w+) (?:the )?(.+?)(?: session)?$/.exec(t);
+  if (!m || !(m[1] in ONE_VERBS)) return null;
+  const hit = exactName(m[2], sessions);
+  return hit ? { kind: "one", action: ONE_VERBS[m[1]], title: hit.title, name: hit.name } : null;
+}
+
+// --------------------------------------------------------------------------- //
+// "What do the dots mean?" (newcomer judge, task 6)
+// --------------------------------------------------------------------------- //
+
+/** The words people use for the signs on screen. */
+const LEGEND_RE = /\b(colou?rs?|icons?|legend|dots?|symbols?|signs?|shapes?|marks?|key to the)\b/;
+/** The keywords the legend's command is found by. */
+export const LEGEND_KEYWORDS = "colours colors icons legend dots signs symbols shapes marks states what do the dots mean what does this icon mean key";
+
+/** Whether `text` asks what the colours, icons or dots on screen mean: a
+ * short search ("colours", "icons", "legend") or a short question ("what do
+ * the dots mean?"). Then About this page's legend leads the list. */
+export function asksForLegend(text: string): boolean {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t || t.includes("\n") || !LEGEND_RE.test(t)) return false;
+  const words = t.split(/\s+/).length;
+  if (words <= FIND_WORDS) return true;
+  return words <= 8 && (/^(what|which|how|where)\b/.test(t) || t.endsWith("?"));
+}
+
+// --------------------------------------------------------------------------- //
+// Hints
+// --------------------------------------------------------------------------- //
+
+/** A key's name in a hint ("Ctrl", "Alt", "Enter", "F1"), or one sign. */
+const KEY_TOKEN = /^(?:ctrl|alt|shift|meta|cmd|option|enter|return|esc|tab|space|backspace|delete|del|up|down|left|right|home|end|pgup|pgdn|f\d{1,2}|\S)$/i;
+
+/** Whether a row's hint is a key ("Ctrl+B", "?", "Alt+N", "Ctrl+K G") —
+ * drawn as a keycap, the platform's way — rather than words ("in Routes ›
+ * Saved", "fresh session, prompt sent"), drawn as plain text with its
+ * spaces. Only a hint made of key names is a key; one word that is not
+ * ("in", "while") makes it words. */
+export function isKeyHint(hint: string): boolean {
+  const t = String(hint || "").trim();
+  if (!t) return false;
+  return t.split(/\s+/).every((tok) => {
+    const keys = tok.split("+").filter(Boolean);
+    return keys.length > 0 && keys.every((k) => KEY_TOKEN.test(k));
+  });
+}
+
 /** At most this many words reads as a search rather than a task. */
 export const FIND_WORDS = 2;
 

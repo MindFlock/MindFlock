@@ -116,6 +116,23 @@ schedule. In the docs and in Settings this is called **Dispatch**.
 Ctrl+Shift+Space opens Dispatch as a panel at the side, with everything you
 have sent.
 
+- **Stopping:** "stop", "stop all", "stop everything", "pause all" or "halt"
+  lists **Stop all…** first: Enter opens Routes › Running by itself with its
+  own confirm. "pause api-auth" or "close api-auth" lists that session's
+  Pause or Close first. A request to stop is never sent to an agent and never
+  starts a session.
+- **Where new work runs:** in the project the text names, else in the project
+  of the session you are on. A task that shares only one word with a running
+  session's task is not sent there: it starts a new session, and that session
+  is offered second.
+- **Schedule it…** runs in the same project. With none (or several equally
+  likely) it asks "Which folder should it run in?" right there, with your
+  projects and Other folder…. Clicking the highlighted row does what Enter
+  does.
+- "colours", "icons", "legend" or "what do the dots mean" finds **What the
+  colours and icons mean**: Terminals' About this page, which holds the
+  legend.
+
 ## Incoming
 
 **Incoming** (Alt+I) is work that arrives by itself, and what starts on a

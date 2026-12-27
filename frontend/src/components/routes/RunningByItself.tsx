@@ -42,7 +42,7 @@ import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
 import { Empty } from "../ui/Empty";
 import { RunRow, useRunning, type RunItem } from "./RunningList";
-import { useRunningFocus } from "../../lib/routesPick";
+import { useRunningFocus, useStopAllAsk } from "../../lib/routesPick";
 import { openFlightTab } from "../flights/FlightStrip";
 import { useUi } from "../../state/store";
 import "./runningList.css";
@@ -361,6 +361,16 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
     setTimeout(() => document.querySelector(`[data-row="${CSS.escape(row.id)}"], li[data-session="${CSS.escape(title)}"]`)?.scrollIntoView?.({ block: "nearest" }), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus.n, data === undefined]);
+
+  // "Stop all…" asked for from the top box: this page's own confirm, once
+  // the list is read (the numbers in it are the ones Stop all acts on).
+  const stopAsked = useStopAllAsk((s) => s.asked > s.done);
+  useEffect(() => {
+    if (!stopAsked || data === undefined) return;
+    useStopAllAsk.setState((s) => ({ done: s.asked }));
+    if (n > 0 && parts) setAsking(true);
+    else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.");
+  }, [stopAsked, data, n, parts]);
 
   return (
     <section className="rp-col rp-running rl rbi" aria-label="Running by itself">

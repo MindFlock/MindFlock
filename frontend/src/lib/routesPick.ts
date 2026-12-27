@@ -50,6 +50,16 @@ export function focusRunning(title: string): void {
   useRunningFocus.setState((s) => ({ title, n: s.n + 1 }));
 }
 
+/** "Stop all…" asked for from elsewhere (the top box's "stop everything"):
+ * Running by itself opens its own Stop all confirm once its list is read.
+ * `asked` counts the asks, `done` the ones the page answered, so an ask
+ * made before the page mounts is still answered, and only once. */
+export const useStopAllAsk = create<{ asked: number; done: number }>(() => ({ asked: 0, done: 0 }));
+
+export function askStopAll(): void {
+  useStopAllAsk.setState((s) => ({ asked: s.asked + 1 }));
+}
+
 /** The sidebar row's click. On Routes (Saved or Running): the session's run
  * when it is on a route, else its terminal; anywhere else: select it. */
 export function railPick(title: string): void {

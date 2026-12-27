@@ -194,6 +194,35 @@ def test_a_close_call_is_low_confidence():
     assert set(out["choices"][:2]) == {"a", "b"}
 
 
+# The newcomer judge (N1): "Update the dependencies and run the tests" went
+# by default to write-tests-delete-button, on the one word "tests".
+FLEET = [
+    {"title": "add-dark-mode-toggle", "task_headline": "Add dark mode toggle"},
+    {
+        "title": "write-tests-delete-button",
+        "task_headline": "Write tests for delete button",
+    },
+    {
+        "title": "make-tiny-todo-list-web-page",
+        "task_headline": "Make tiny todo list web page",
+    },
+    {"title": "add-footer-year", "task_headline": "Add footer with year"},
+]
+
+
+def test_one_rare_shared_word_is_never_a_sure_match():
+    out = pr.route("Update the dependencies and run the tests", FLEET, ask=no_model)
+    assert out["how"] == "words"
+    assert out["target"] == "write-tests-delete-button"
+    assert out["confidence"] == "low"  # offered, never the default
+
+
+def test_two_shared_words_are_a_sure_match():
+    out = pr.route("the delete button tests flake", FLEET, ask=no_model)
+    assert out["target"] == "write-tests-delete-button"
+    assert out["confidence"] == "high"
+
+
 def test_overlap_is_stable_and_best_first():
     ranked = pr.overlap("redirect loop", ROWS)
     assert ranked[0][1]["title"] == "sitecheck-bot7"

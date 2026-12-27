@@ -100,11 +100,21 @@ describe("the tips registry", () => {
     }
   });
 
+  it("no tip names the retired To-do: what waits on you is Needs you (newcomer judge N9)", () => {
+    for (const t of T.FEATURE_TIPS) {
+      for (const words of [t.feature, t.text, t.tryLabel]) expect(words, t.id).not.toMatch(/\bto-?dos?\b/i);
+    }
+    const needs = T.tipById("todo")!;
+    expect(needs.feature).toBe("Needs you");
+    expect(needs.tryLabel).toBe("Open Needs you");
+    expect(needs.keys).toBe("decisions");
+  });
+
   it("no tip counts as used on a neutral screen; each one's own use retires it", () => {
     for (const t of T.FEATURE_TIPS) expect(t.used(NEUTRAL), t.id).toBe(false);
     const uses: Record<string, Partial<import("../lib/featureTips").TipWatch>> = {
       palette: { openDialog: "palette" },
-      todo: { openDialog: "todo" },
+      todo: { view: "decisions" },
       "rail-needs-you": { railSort: "needs_you" },
       queue: { lastTab: { a: "queue" } },
       sky: { view: "sky" },

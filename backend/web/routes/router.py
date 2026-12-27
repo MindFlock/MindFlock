@@ -81,7 +81,11 @@ def _guess(text: str) -> Optional[dict]:
         return None
     if not isinstance(g, dict):
         return None
-    return {k: g.get(k) for k in ("kind", "path", "name", "why")}
+    out = {k: g.get(k) for k in ("kind", "path", "name", "why")}
+    # Whether the guess is sure (the project is named in the text): only a
+    # sure guess beats the project you are in (core.work_place).
+    out["confident"] = g.get("confident") is True
+    return out
 
 
 def _text(payload) -> str:

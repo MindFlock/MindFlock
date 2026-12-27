@@ -40,7 +40,7 @@ import { routePastedCode } from "../../lib/deviceActions";
 import { findSessions, finderManyDevices, finderSub, resetPaletteScope, usePaletteScope } from "../../lib/sessionFinder";
 import { MIN_QUERY, openPastSession, searchRows, searchSessions, setSearchEnabled, type SearchResponse } from "../../lib/sessionSearch";
 import { buildPaletteActions, finderRows } from "../palette/CommandPalette";
-import { fuzzyScore, isKeyHint, paletteCode, rankActions, type PaletteAction } from "../palette/paletteRank";
+import { fuzzyScore, paletteCode, rankActions, type PaletteAction } from "../palette/paletteRank";
 import { searchSettings, settingsMatchScore } from "../palette/settingsSearch";
 import { settingsIndexActions, useSettingsIndexSchema } from "../../lib/settingsSearch";
 import { Button } from "../ui/Button";
@@ -51,7 +51,29 @@ import { useWorkBox, WorkBoxView, cycleDest, DEST_ORDER } from "../work/WorkBox"
 import { PastSessionDialog } from "./PastSessionDialog";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import { boxMode, clearClosed, closedRows, commandHolds, exactName, findClosed, reopenRowWords, type ClosedRow, EXAMPLE_TEXT, fieldRows, footerWords, looksLikeFind, settingsRowLabel } from "./omniModel";
+import {
+  asksForLegend,
+  boxMode,
+  clearClosed,
+  closedRows,
+  commandHolds,
+  exactName,
+  findClosed,
+  isKeyHint,
+  LEGEND_KEYWORDS,
+  reopenRowWords,
+  stopRequest,
+  type ClosedRow,
+  type StopAsk,
+  EXAMPLE_TEXT,
+  fieldRows,
+  footerWords,
+  looksLikeFind,
+  settingsRowLabel,
+} from "./omniModel";
+import { askStopAll } from "../../lib/routesPick";
+import { openRoutes } from "../routes/RoutesPage";
+import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
 import { placeByCue, sendAllWords, placeWords, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
 import { namesLine, useSentView } from "./placer";
@@ -59,6 +81,7 @@ import { RecentlySent } from "../work/RecentlySent";
 import { DispatchTrail, openDispatch, PIECES_MAX } from "../dispatch/Dispatch";
 import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
+import { useFolderPicker } from "../../lib/folderPicker";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -162,6 +185,75 @@ function reopenRow(r: ClosedRow): Row {
   };
 }
 
+/** About this page on Terminals, the card that holds the legend (every
+ * row sign with its word, the route dots), opened by its own address. */
+function openLegend(): void {
+  window.location.hash = "#terminals/about";
+}
+
+/** The legend's command: found by "colours", "icons", "legend", "dots". */
+export const LEGEND_ACTION: PaletteAction = {
+  label: "What the colours and icons mean",
+  hint: "About this page › Terminals",
+  keywords: LEGEND_KEYWORDS,
+  run: openLegend,
+};
+
+/** The rows a request to stop leads with (newcomer judge N1): Stop all…
+ * (Running by itself's own, with its confirm), or the named session's own
+ * Pause or Close. Never a send, never a new session. */
+export function stopRows(ask: StopAsk, focused: string | null): Row[] {
+  if (ask.kind === "all") {
+    const rows: Row[] = [
+      {
+        key: "stop:all",
+        kind: "lead",
+        label: "Stop all…",
+        sub: "Routes, schedules and agents running by themselves · asks before it stops anything",
+        icon: "stop",
+        run: () => {
+          askStopAll();
+          openRoutes("running");
+        },
+      },
+    ];
+    const c = focused ? actionCtx(focused) : null;
+    if (focused && c && sessionAction("pause").enabled(c))
+      rows.push({
+        key: "stop:focused",
+        kind: "command",
+        label: actionLabel("pause", c) + " — " + windowName(focused),
+        sub: actionNote("pause", c),
+        icon: "pause",
+        run: () => sessionAction("pause").run(focused),
+      });
+    return rows;
+  }
+  const c = actionCtx(ask.title);
+  if (sessionAction(ask.action).enabled(c))
+    return [
+      {
+        key: "stop:" + ask.action + ":" + ask.title,
+        kind: "lead",
+        label: actionLabel(ask.action, c) + " — " + ask.name,
+        sub: actionNote(ask.action, c),
+        icon: ask.action === "pause" ? "pause" : "x",
+        run: () => sessionAction(ask.action).run(ask.title),
+      },
+    ];
+  const paused = c.inst?.status === "paused";
+  return [
+    {
+      key: "stop:open:" + ask.title,
+      kind: "lead",
+      label: paused ? ask.name + " is paused already" : ask.name + " can't be paused now",
+      sub: "Enter opens it",
+      icon: "chev-r",
+      run: () => selectSession(ask.title, { open: true }),
+    },
+  ];
+}
+
 function fromAction(a: PaletteAction, kind: Row["kind"], i: number): Row {
   return { key: kind + ":" + a.label + ":" + i, kind, label: a.label, sub: a.sub, hint: a.hint, state: a.state, keepOpen: a.keepOpen, run: () => a.run() };
 }
@@ -183,6 +275,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const dsp = useDispatch();
   const batch = shownBatch(dsp);
   const sentOn = useSentView((s) => s.on);
+  // "Schedule it…"'s Other folder… opens the folder picker window: the box
+  // steps under it while it is open, so the window is never covered.
+  const pickerOpen = !!useFolderPicker();
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -267,10 +362,17 @@ export function TopBox({ host }: { host: KeymapHost }) {
     enabled: open && !guest,
   });
   const closed = useMemo(() => (open && !guest ? closedRows(closedList, sessions, displayName) : []), [open, guest, closedList, sessions]);
-  const mode = guest ? (text.trim() ? "one" : "empty") : boxMode(text, sessions, closed);
+  const boxModeNow = guest ? (text.trim() ? "one" : "empty") : boxMode(text, sessions, closed);
+  // A request to stop ("stop everything", "pause api-auth"): its command
+  // leads, and nothing is sent or started from it.
+  const stopAsk = useMemo(
+    () => (open && !guest && boxModeNow !== "name" && boxModeNow !== "closed" ? stopRequest(text, sessions) : null),
+    [open, guest, boxModeNow, text, sessions]
+  );
+  const mode = stopAsk && boxModeNow === "many" ? "one" : boxModeNow;
   const many = mode === "many" && !onePlace;
   const actions = useMemo<PaletteAction[]>(
-    () => (open ? buildPaletteActions({ config, host, extensions }) : []),
+    () => (open ? [...buildPaletteActions({ config, host, extensions }), LEGEND_ACTION] : []),
     // tplVersion: the Templates list landed or changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [open, config, host, extensions, tplVersion]
@@ -313,10 +415,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
     [nameToTitle]
   );
   const close = useCallback(() => closeDialog(), [closeDialog]);
-  const wbText = !guest && (mode === "one" || (mode === "many" && onePlace)) ? text : "";
+  const wbText = !guest && !stopAsk && (mode === "one" || (mode === "many" && onePlace)) ? text : "";
+  // The project you are in: the session in focus (new work and schedules
+  // the text names no project for run there).
+  const here = useUi((s) => s.focused);
   const wb = useWorkBox({
     text: wbText,
     place: "top",
+    here,
     onDone: () => {
       setText("");
       close();
@@ -346,8 +452,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const send = useCallback(async (all: string) => {
     const t = all.trim();
     if (!t || useDispatch.getState().sending) return;
+    // A request to stop never goes to an agent and never starts a session.
+    if (stopRequest(t, finderRows())) return;
     try {
-      await useDispatch.getState().send(t);
+      await useDispatch.getState().send(t, { here: useUi.getState().focused });
       setText("");
       setOnePlace(false);
       setCursor(0);
@@ -412,7 +520,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
     const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
     const settingRows: Row[] = settings.map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear", hint: undefined }));
     const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-    if (!hit && !closedHit && (guest || looksLikeFind(text))) {
+    if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
+    else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
       const strongSetting =
         settings[0]?.strong ||
         searchSettings(q, 1).find((e) => {
@@ -426,7 +535,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
       else if (ranked.length && commandHolds(q, ranked[0].label) && !ranked[0].outward) lead = { ...fromAction(ranked[0], "lead", 0), icon: "chev-r" };
       else if (strongSetting && settingRows.length) lead = { ...settingRows[0], kind: "lead" };
     }
-    if (hit) {
+    if (stopAsk) {
+      out.push({ id: "stop", label: stopAsk.kind === "all" ? "Stop" : "Session", rows: stopRows(stopAsk, useUi.getState().focused) });
+    } else if (hit) {
       out.push({
         id: "open",
         label: "Session",
@@ -437,7 +548,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     } else if (lead) {
       out.push({ id: "lead", label: "Best match", rows: [lead] });
     }
-    if (!guest && (mode === "one" || mode === "many")) {
+    if (!guest && !stopAsk && (mode === "one" || mode === "many")) {
       const where = onePiece?.to ? "→ " + placeLabel(onePiece.to) : onePiece && onePiece.choices.length ? "held until you pick a place" : "each goes to the right session, or starts one";
       out.push({
         id: "dispatch",
@@ -471,6 +582,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       });
     ranked
       .filter((a) => !(lead && lead.kind === "lead" && lead.label === a.label))
+      .filter((a) => !(stopAsk && a.label.startsWith("Pause session — ")))
       .slice(0, COMMANDS_MAX)
       .forEach((a, i) => commandRows.push(fromAction(a, "command", i)));
     settingRows.filter((r) => !(lead && lead.label === r.label)).forEach((r) => commandRows.push(r));
@@ -502,7 +614,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {
@@ -633,7 +745,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
   return (
     <>
       <PastSessionDialog />
-      <div id="palette" ref={panelRef} className="mf-float tbx" role="dialog" aria-label="The top box">
+      <div id="palette" ref={panelRef} className={"mf-float tbx" + (pickerOpen ? " is-under" : "")} role="dialog" aria-label="The top box">
         <div className="tbx-head">
           <Icon name={guest ? "search" : "send"} size={14} />
           <textarea
