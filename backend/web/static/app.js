@@ -68806,6 +68806,13 @@ var settleFirstPull = () => {};
 var firstPrefsPull = new Promise((r) => {
 	settleFirstPull = r;
 });
+var firstPulled = false;
+firstPrefsPull.then(() => {
+	firstPulled = true;
+});
+function prefsPulled() {
+	return firstPulled;
+}
 var installed$5 = false;
 function installPrefsSync() {
 	if (installed$5) return;
@@ -162985,12 +162992,17 @@ function smallFace(card) {
 	};
 }
 var CORNER_HINT_SEEN = "corner-hint";
+var CORNER_HINT_MS = 2e3;
 function cornerHint(seen, hintCard, id) {
 	return hintCard ? hintCard === id : !seen.includes(CORNER_HINT_SEEN);
 }
-function cornerPlace(bottom, top, avoid) {
-	if (!avoid.some((b) => overlaps(bottom, b))) return "bottom";
-	if (!avoid.some((b) => overlaps(top, b))) return "top";
+function cornerPlace(bottom, top, avoid, pane) {
+	const clear = (c) => !avoid.some((b) => overlaps(c, b));
+	const free = (c) => clear(c) && !(pane && overlaps(c, pane));
+	if (free(bottom)) return "bottom";
+	if (free(top)) return "top";
+	if (pane && clear(top)) return "top";
+	if (pane && clear(bottom)) return "bottom";
 	return "off";
 }
 function cornerHidden(ctx) {
@@ -163040,14 +163052,16 @@ var OPEN_FOR_EDIT = "[data-editing], .re-open";
 function editedBoxes(doc = document) {
 	const out = [];
 	const a = doc.activeElement;
-	if (a && a !== doc.body && !a.closest(".corner-card")) {
-		const pane = a.closest(".pane");
-		const typing = a.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']");
-		if (pane) out.push(pane);
-		else if (typing) out.push(a.closest(EDIT_PANEL) || a);
+	if (a && a !== doc.body && !a.closest(".corner-card") && !a.closest(".pane")) {
+		if (a.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']")) out.push(a.closest(EDIT_PANEL) || a);
 	}
 	doc.querySelectorAll(OPEN_FOR_EDIT).forEach((el) => out.push(el));
 	return out;
+}
+function keyboardPane(doc = document) {
+	const a = doc.activeElement;
+	if (!a || a === doc.body || a.closest(".corner-card")) return null;
+	return a.closest(".pane") || null;
 }
 var LATER_KEY = "mf-corner-later";
 function loadLater() {
@@ -163139,6 +163153,7 @@ function CornerCard() {
 	}, [id]);
 	const arm = () => {
 		if (armed || !root.current) return;
+		readHint();
 		const a = document.activeElement;
 		backTo.current = a && !root.current.contains(a) ? a : backTo.current;
 		setArmed(true);
@@ -163165,7 +163180,8 @@ function CornerCard() {
 		const el = root.current;
 		if (!el) return;
 		const avoid = editedBoxes().map((b) => b.getBoundingClientRect());
-		if (!avoid.length) return setPlace("bottom");
+		const pane = keyboardPane()?.getBoundingClientRect() || null;
+		if (!avoid.length && !pane) return setPlace("bottom");
 		const r = el.getBoundingClientRect();
 		const h = r.height;
 		const bottomBox = {
@@ -163180,14 +163196,34 @@ function CornerCard() {
 			left: r.left,
 			right: r.right
 		};
-		setPlace(cornerPlace(bottomBox, topBox, avoid));
+		setPlace(cornerPlace(bottomBox, topBox, avoid, pane));
 	});
-	const hint = !!card && !small && cornerHint(toursSeen, hintCard, card.id);
+	const [pulled, setPulled] = (0, import_react.useState)(prefsPulled);
 	(0, import_react.useEffect)(() => {
+		let live = true;
+		firstPrefsPull.then(() => live && setPulled(true));
+		return () => {
+			live = false;
+		};
+	}, []);
+	const hint = pulled && !!card && !small && cornerHint(toursSeen, hintCard, card.id);
+	(0, import_react.useEffect)(() => {
+		if (!hint || !id || off) return;
+		const t = setTimeout(() => {
+			hintCard = id;
+			markHintSeen();
+		}, CORNER_HINT_MS);
+		return () => clearTimeout(t);
+	}, [
+		hint,
+		id,
+		off
+	]);
+	const readHint = () => {
 		if (!hint || !id) return;
 		hintCard = id;
 		markHintSeen();
-	}, [hint, id]);
+	};
 	(0, import_react.useLayoutEffect)(() => {
 		const el = root.current;
 		const doc = document.documentElement;
@@ -163209,6 +163245,7 @@ function CornerCard() {
 			return;
 		}
 		const refs = [card.ref, card.id];
+		readHint();
 		setBusy(true);
 		setAnswered((s) => /* @__PURE__ */ new Set([...s, card.id]));
 		noteAnswered(refs);
@@ -163231,6 +163268,7 @@ function CornerCard() {
 		}
 	};
 	const putAway = () => {
+		readHint();
 		putAwayId(card.id);
 		setLater(new Set(putOff));
 		if (armed) disarm(true);

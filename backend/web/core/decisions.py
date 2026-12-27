@@ -2402,14 +2402,23 @@ def _on_event(env: dict) -> None:
 
 
 def watch() -> None:
-    """Tap the event bus (idempotent): every change to what the list is built
-    from comes through it, so the list is rebuilt then and only then."""
+    """Tap the event bus and the published rows (idempotent): every change to
+    what the list is built from comes through one of them, so the list is
+    rebuilt then and only then. The rows, because the bus says nothing of a
+    new ask while the server starts, nor of a question that follows another
+    (the session's activity reads ``clarify`` throughout)."""
     with _WATCH_LOCK:
         if _WATCH["unsub"] is not None:
             return
     from backend.web.core import events as _events
 
-    unsub = _events.BUS.subscribe(_on_event)
+    off_bus = _events.BUS.subscribe(_on_event)
+    off_rows = _events.on_rows_changed(poke)
+
+    def unsub() -> None:
+        off_bus()
+        off_rows()
+
     with _WATCH_LOCK:
         _WATCH["unsub"] = unsub
 

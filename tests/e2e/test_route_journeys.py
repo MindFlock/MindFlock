@@ -195,7 +195,7 @@ def test_a_route_waits_for_me_then_lands(mf_server, page, open_app):
 
     # The filled button says what it does, in its name and the line under it.
     expect(_yes(card).locator(".dc-btn-label")).to_have_text("All good")
-    expect(_yes(card)).to_contain_text("Marks this stop done. The route goes on")
+    expect(_yes(card)).to_contain_text("Goes on to “Look again”")
     _decide(page, card, "yes")  # it is sent at the press
     # The second stop: the same route, waiting on me again, one row still.
     deadline = time.time() + ROUTE_TIMEOUT_S
