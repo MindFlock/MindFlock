@@ -27,7 +27,7 @@ and returns the map ``GET /api/instances/{title}/keys`` serves::
     {"provider": "claude",
      "stop": {"meaning": "Stop", "keys": ["Escape"], "bytes": "\\u001b",
               "hint": "Esc", "declared": true},
-     "dialog": {"id", "kind", "question", "multi"} | null,
+     "dialog": {"id", "kind", "question", "command", "multi", "seq"?} | null,
      "keys": [{"id": "stop", "meaning": "Stop", "hint": "Esc",
                "keys": ["Escape"], "bytes": "\\u001b", "send": "pty"},
               {"id": "opt:1", "meaning": "Yes", "label": "Yes",
@@ -36,7 +36,10 @@ and returns the map ``GET /api/instances/{title}/keys`` serves::
 
 ``send`` says how the phone delivers it: ``pty`` writes ``bytes`` to the
 agent's terminal socket (a turn in flight, no dialog); ``answer`` posts
-``keys`` to ``/answer`` with ``dialog.id`` as ``dialog_id``.
+``keys`` to ``/answer`` with ``dialog.id`` as ``dialog_id`` (and
+``dialog.seq``, the ask's number, as ``seq`` when the server numbered it).
+The question, the command and the number are also what the phone's answer
+guard knows the dialog by (the desktop's ``deckHold.dialogFace``).
 """
 
 from __future__ import annotations
@@ -197,8 +200,13 @@ def key_map(program: str, dialog: Optional[dict] = None) -> Dict[str, Any]:
                 "id": str(dialog.get("id")),
                 "kind": str(dialog.get("kind") or "dialog"),
                 "question": str(dialog.get("question") or ""),
+                "command": str(dialog.get("command") or ""),
                 "multi": bool(dialog.get("multi")),
             }
+            if isinstance(dialog.get("seq"), int) and not isinstance(
+                dialog.get("seq"), bool
+            ):
+                dlg["seq"] = dialog["seq"]
             keys = opts
     if dlg is None:
         keys = [dict(stop, id="stop", send="pty")]

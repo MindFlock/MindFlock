@@ -14,6 +14,58 @@
 (function () {
   "use strict";
 
+  // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)
+  // A press in the first ANSWER_GUARD_MS after the question shown appeared,
+  // or became another one, takes nothing; when it replaced a question not
+  // answered here, the place says CHANGED_NOW (the desktop's lib/deckHold).
+  // A face: {key, title, kind, want, loading}; a Showing: {face, id, at,
+  // changed}. Re-reading the same question keeps its clock.
+  var ANSWER_GUARD_MS = 500;
+  var CHANGED_NOW = "This just changed. Read it, then answer.";
+  var CHANGED_SIGN_MS = 1800;
+  var GUARD_PROMPT_KINDS = ["permission", "choice", "question", "plan_prompt", "ask"];
+  var NOTHING_SHOWN = { face: null, id: "", at: 0, changed: false };
+  function guardNumbered(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") >= 0; }
+  function guardOldKey(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") < 0; }
+  function sameAsk(was, now, ids) {
+    ids = ids || {};
+    if (was.key === now.key) return true;
+    if (!was.title || was.title !== now.title) return false;
+    if (was.loading && GUARD_PROMPT_KINDS.indexOf(now.kind) >= 0) return true;
+    if (ids.was && ids.was === ids.now) return true;
+    if (was.kind !== now.kind) return false;
+    if (guardNumbered(was.key) && guardNumbered(now.key)) return false;
+    if (guardOldKey(was.key) !== guardOldKey(now.key) && !was.want) return false;
+    return (was.want || "") === (now.want || "");
+  }
+  function nextShowing(prev, face, o) {
+    o = o || {};
+    if (!face) return prev.face ? NOTHING_SHOWN : prev;
+    if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { face: face, id: o.id, at: prev.at, changed: prev.changed };
+    var changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+    return { face: face, id: o.id, at: o.now != null ? o.now : Date.now(), changed: changed };
+  }
+  function pressVerdict(s, now) {
+    if (!s.face) return "settling";
+    if ((now != null ? now : Date.now()) - s.at >= ANSWER_GUARD_MS) return "take";
+    return s.changed ? "changed" : "settling";
+  }
+  // A card of GET /api/decisions as the guard knows it (the desktop's corner
+  // card agrees): its id names the ask, so another question is another id;
+  // a prompt not read yet (`unreadable`) that is read now is the same one.
+  function guardCardFace(c) {
+    if (!c) return null;
+    return { key: String(c.id || ""), title: String((c.session && c.session.title) || ""), kind: String(c.kind || ""), want: String(c.headline || ""), loading: !!c.unreadable };
+  }
+  // A dialog read from the screen (GET /dialog, /keys) as the guard knows
+  // it: the ask's number when the server gave one, else its id; its words.
+  function guardDialogFace(title, d) {
+    if (!d) return null;
+    var n = d.seq;
+    return { key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")), title: title, kind: "permission", want: [d.question || "", d.command || ""].join("\n") };
+  }
+  // guard:end
+
   var FitAddon = window.FitAddon ? window.FitAddon.FitAddon : null;
   // Terminal colors follow the shared appearance themes (theme.css): the
   // surface set drives the canvas, the accent drives the cursor. Fallbacks are
@@ -5671,12 +5723,15 @@
     send: function (bytes) { send(bytes); },
     layout: function () { fitSoon(); },
     note: function (msg) { flashStatus(msg); },
-    // POST /answer pinned to the dialog the keys were read from, by the person.
-    answer: function (title, dialogId, keys) {
+    // POST /answer pinned to the dialog the keys were read from (and its
+    // ask's number, when the server gave one), by the person.
+    answer: function (title, dialogId, keys, seq) {
+      var body = { keys: keys, dialog_id: dialogId, by: "user" };
+      if (typeof seq === "number") body.seq = seq;
       return fetch("/api/instances/" + encodeURIComponent(title) + "/answer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keys: keys, dialog_id: dialogId, by: "user" }),
+        body: JSON.stringify(body),
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (r.ok) return { ok: true };
@@ -14050,6 +14105,9 @@
   var ASK_BUZZ = [70, 60, 70];           // a new ask on a visible phone (the listening cue is one 30 ms tick)
   var ASK_HAND_QUIET_MS = 3000;          // a step (or ask) the sheet moves to this soon after a tap is not read aloud
   var ask = {
+    // The answer guard (guard:begin at the top): the dialog on the sheet and
+    // since when, the ones answered here, and the clock a No's reason began on.
+    shown: NOTHING_SHOWN, mine: {}, whyAt: 0, holdTimer: null,
     popup: true,         // notifications.ask_popup (GET /api/notify/ntfy)
     ntfyActive: false,   // ntfy pushes already reach a phone (said next to the notify button)
     all: [],             // every ask the rows (and events) show, in sheet order
@@ -14253,6 +14311,7 @@
   // --- the sheet ------------------------------------------------------------------
   function askShow(e, origin) {
     var wasOpen = ask.open;
+    ask.shown = NOTHING_SHOWN;   // opened or moved by hand: what comes up is new, not "changed"
     ask.open = true;
     ask.origin = origin;
     askSetEntry(e);
@@ -14494,6 +14553,8 @@
     if (!e) return;
     var d = e.kind === "dialog" ? ask.dialog : null;
     if (d && d.id) voiceDialogNote(e.title, String(d.id));   // on the sheet: seen
+    ask.shown = nextShowing(ask.shown, d ? guardDialogFace(e.title, d) : null, { acted: function (k) { return !!ask.mine[k]; } });
+    askHold();
     var list = askList();
     var at = askIndex(list, e.key);
     var n = rowOrder.indexOf(e.title);
@@ -14816,6 +14877,9 @@
   function askSelPost(keys, text) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !askIsSelect(d) || ask.busy) return;
+    // Typed words and voice (which keeps its own clock) are past the guard.
+    if (!ask.sel.voice && !text && askGuardRefuses()) return;
+    askMarkMine();
     ask.busy = true;
     askErr("");
     if (!ask.sel.voice) askSelVoiceStop(e.title);
@@ -14973,6 +15037,8 @@
   function askWhyStart(opt) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
+    if (askGuardRefuses()) return;
+    ask.whyAt = ask.shown.at;
     ask.why = e.key;
     ask.whyOpt = opt;
     askErr("");
@@ -14980,11 +15046,48 @@
     askRender();
     try { askTextEl.focus(); } catch (x) {}
   }
+  // The sheet's answers dim for the guard's half second (the desktop's
+  // [data-not-yet]).
+  function askHold() {
+    var left = ask.shown.face ? ANSWER_GUARD_MS - (Date.now() - ask.shown.at) : 0;
+    clearTimeout(ask.holdTimer);
+    if (left <= 0) { askEl.removeAttribute("data-not-yet"); return; }
+    askEl.setAttribute("data-not-yet", "");
+    ask.holdTimer = setTimeout(function () { askEl.removeAttribute("data-not-yet"); }, left);
+  }
+  // CHANGED_NOW on the sheet, for CHANGED_SIGN_MS.
+  function askSayChanged() {
+    askErr(CHANGED_NOW);
+    setTimeout(function () { if (askErrEl.textContent === CHANGED_NOW) askErr(""); }, CHANGED_SIGN_MS);
+  }
+  // Whether a tap lands in the guard: nothing is sent; when the dialog
+  // replaced one not answered here, the sheet says so.
+  function askGuardRefuses() {
+    var v = pressVerdict(ask.shown);
+    if (v === "take") return false;
+    if (v === "changed") askSayChanged();
+    return true;
+  }
+  // The prompt a No's reason was written for became another one: the reason
+  // is put down (its words stay in the box) and the new prompt is shown.
+  function askWhyMoved() {
+    if (ask.shown.face && ask.shown.at === ask.whyAt) return false;
+    ask.why = "";
+    ask.whyOpt = null;
+    askRender();
+    askSayChanged();
+    return true;
+  }
+  function askMarkMine() { if (ask.shown.face) ask.mine[ask.shown.face.key] = true; }
   // `after`: called once the answer is in, instead of the usual "answered"
   // line and moving on — the No that carries a reason behind it.
   function askAnswer(opt, after) {
     var e = ask.entry, d = ask.dialog;
     if (!e || !d || ask.busy) return;
+    // A tap in the guard's half second answers nothing; a No whose reason
+    // was being written answers nothing once the prompt became another one.
+    if (after ? askWhyMoved() : askGuardRefuses()) return;
+    askMarkMine();
     ask.busy = true;
     askErr("");
     askRender();

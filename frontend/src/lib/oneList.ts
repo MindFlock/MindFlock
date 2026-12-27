@@ -68,6 +68,9 @@ export interface ServerCard {
   review?: ServerReview | null;
   /** A plan waiting for a go: the plan itself (backend core.plan_card). */
   plan?: import("../api/types").DialogPlan | null;
+  /** A prompt MindFlock could not read yet: no Yes / No, the answer is in
+   * the session. Read a moment later, it is the same question. */
+  unreadable?: boolean;
 }
 
 /** One check that ran for the work: passed, failed, or not known / still

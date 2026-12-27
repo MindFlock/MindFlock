@@ -176,7 +176,7 @@ describe("the tile's Yes/No", () => {
 describe("the corner card", () => {
   it("is compared by the server's card id, stable for the life of an ask", () => {
     const card = { id: "ask-1", kind: "ask", headline: "Run npm test?", session: { title: "api" } } as never;
-    expect(cornerFace(card)).toEqual({ key: "ask-1", title: "api", kind: "ask", want: "Run npm test?" });
+    expect(cornerFace(card)).toEqual({ key: "ask-1", title: "api", kind: "ask", want: "Run npm test?", loading: false });
   });
 
   it("a click and a key both go through the guard, and both get the sign", () => {

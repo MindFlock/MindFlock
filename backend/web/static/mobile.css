@@ -3039,6 +3039,10 @@ html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.red
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* The answer guard's half second on the ask sheet (mobile.js askHold): the answers dim, a tap takes nothing. */
+#asking-sheet[data-not-yet] .asking-opt { opacity: .45; }
+/* The answer guard's half second (mobile-keys.js smartHold): the answers dim; Stop never. */
+#smart-keys[data-not-yet] .sk-answer { opacity: .45; }
 #smart-keys.hidden,
 #app.reading > #smart-keys,
 #app.flock[data-screen="home"] > #smart-keys,
@@ -4776,6 +4780,8 @@ html.v1 .v1s-btns {
 }
 html.v1 .v1s-btns.v1s-one, html.v1 .v1s-btns.v1s-rows { grid-template-columns: 1fr; }
 html.v1 .v1s-btns[hidden] { display: none; }
+/* The answer guard's half second (mobile-stack.js holdButtons): dimmed, a tap takes nothing. */
+html.v1 .v1s-btns[data-not-yet] .v1s-btn { opacity: .45; }
 html.v1 .v1s-btn {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);

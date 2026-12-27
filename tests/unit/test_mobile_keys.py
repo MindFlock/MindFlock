@@ -91,6 +91,7 @@ def test_a_dialog_turns_the_keys_into_its_options_meaning_first():
         "id": "abc123",
         "kind": "dialog",
         "question": "Do you want to proceed?",
+        "command": "",
         "multi": False,
     }
     assert [(k["meaning"], k["hint"], k["send"]) for k in m["keys"]] == [

@@ -32,6 +32,58 @@ var MindFlockKeys = (function () {
   var MAX_TEXT = 500;
   var MAX_LABEL = 12;
 
+  // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)
+  // A press in the first ANSWER_GUARD_MS after the question shown appeared,
+  // or became another one, takes nothing; when it replaced a question not
+  // answered here, the place says CHANGED_NOW (the desktop's lib/deckHold).
+  // A face: {key, title, kind, want, loading}; a Showing: {face, id, at,
+  // changed}. Re-reading the same question keeps its clock.
+  var ANSWER_GUARD_MS = 500;
+  var CHANGED_NOW = "This just changed. Read it, then answer.";
+  var CHANGED_SIGN_MS = 1800;
+  var GUARD_PROMPT_KINDS = ["permission", "choice", "question", "plan_prompt", "ask"];
+  var NOTHING_SHOWN = { face: null, id: "", at: 0, changed: false };
+  function guardNumbered(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") >= 0; }
+  function guardOldKey(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") < 0; }
+  function sameAsk(was, now, ids) {
+    ids = ids || {};
+    if (was.key === now.key) return true;
+    if (!was.title || was.title !== now.title) return false;
+    if (was.loading && GUARD_PROMPT_KINDS.indexOf(now.kind) >= 0) return true;
+    if (ids.was && ids.was === ids.now) return true;
+    if (was.kind !== now.kind) return false;
+    if (guardNumbered(was.key) && guardNumbered(now.key)) return false;
+    if (guardOldKey(was.key) !== guardOldKey(now.key) && !was.want) return false;
+    return (was.want || "") === (now.want || "");
+  }
+  function nextShowing(prev, face, o) {
+    o = o || {};
+    if (!face) return prev.face ? NOTHING_SHOWN : prev;
+    if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { face: face, id: o.id, at: prev.at, changed: prev.changed };
+    var changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+    return { face: face, id: o.id, at: o.now != null ? o.now : Date.now(), changed: changed };
+  }
+  function pressVerdict(s, now) {
+    if (!s.face) return "settling";
+    if ((now != null ? now : Date.now()) - s.at >= ANSWER_GUARD_MS) return "take";
+    return s.changed ? "changed" : "settling";
+  }
+  // A card of GET /api/decisions as the guard knows it (the desktop's corner
+  // card agrees): its id names the ask, so another question is another id;
+  // a prompt not read yet (`unreadable`) that is read now is the same one.
+  function guardCardFace(c) {
+    if (!c) return null;
+    return { key: String(c.id || ""), title: String((c.session && c.session.title) || ""), kind: String(c.kind || ""), want: String(c.headline || ""), loading: !!c.unreadable };
+  }
+  // A dialog read from the screen (GET /dialog, /keys) as the guard knows
+  // it: the ask's number when the server gave one, else its id; its words.
+  function guardDialogFace(title, d) {
+    if (!d) return null;
+    var n = d.seq;
+    return { key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")), title: title, kind: "permission", want: [d.question || "", d.command || ""].join("\n") };
+  }
+  // guard:end
+
   // The keys MindFlock knows. seq: what the terminal gets. arrow: the CSI
   // final byte (modifiers fold into "ESC [ 1 ; m X"). mod: a modifier.
   var BUILTIN = {
@@ -523,9 +575,12 @@ var MindFlockKeys = (function () {
 
   // --- the agent's keys (DOM) -------------------------------------------------
   // hooks: {title(), row(title), onTerminal() (the agent's terminal is on
-  // screen), send(bytes), answer(title, dialogId, keys) → Promise<{ok,
+  // screen), send(bytes), answer(title, dialogId, keys, seq) → Promise<{ok,
   // changed}>, note(msg)}
-  var smart = { el: null, hooks: null, sig: "", map: null, title: "", seq: 0, busy: false, timer: null };
+  // shown / mine / hold: the answer guard (guard:begin above) — the dialog
+  // on the row and since when, and the ones answered here.
+  var smart = { el: null, hooks: null, sig: "", map: null, title: "", seq: 0, busy: false, timer: null,
+    shown: NOTHING_SHOWN, mine: {}, hold: null };
 
   function smartMount(host, hooks) {
     smart.el = host;
@@ -565,7 +620,7 @@ var MindFlockKeys = (function () {
     var sig = smartSig(title, row);
     if (force || sig !== smart.sig) {
       smart.sig = sig;
-      if (smart.title !== title) smart.map = null;
+      if (smart.title !== title) { smart.map = null; smart.shown = NOTHING_SHOWN; }
       if (row.activity === "working" || rowAsks(row)) smartFetch(title, row);
       else { smart.map = null; smart.title = title; }
     }
@@ -577,6 +632,9 @@ var MindFlockKeys = (function () {
     var title = h.title && h.title();
     var keys = (ui.layout && ui.layout.smart !== false && title === smart.title)
       ? smartView(smart.map, (h.row && h.row(title)) || {}, barSeqs(ui.layout)) : [];
+    var asked = title === smart.title && smart.map && smart.map.dialog ? guardDialogFace(title, smart.map.dialog) : null;
+    smart.shown = nextShowing(smart.shown, asked, { acted: function (k) { return !!smart.mine[k]; } });
+    smartHold();
     if (!keys.length || !(h.onTerminal && h.onTerminal())) { smartHide(); return; }
     var was = !smart.el.classList.contains("hidden");
     smart.el.textContent = "";
@@ -586,7 +644,7 @@ var MindFlockKeys = (function () {
       smart.el.appendChild(q);
     }
     keys.forEach(function (k) {
-      var b = el("button", "sk sk-" + (k.kind || k.id));
+      var b = el("button", "sk sk-" + (k.kind || k.id) + (k.send === "answer" ? " sk-answer" : ""));
       b.type = "button";
       b.setAttribute("aria-label", smartName(k) + (k.label && k.label !== k.meaning ? " (" + k.label + ")" : ""));
       b.appendChild(el("span", "sk-m", k.meaning));
@@ -599,6 +657,17 @@ var MindFlockKeys = (function () {
     smart.el.classList.remove("hidden");
     if (!was && h.layout) h.layout();
   }
+  // The answers dim for the guard's half second (the desktop's
+  // [data-not-yet]); the Stop key never does.
+  function smartHold() {
+    var e = smart.el;
+    if (!e) return;
+    var left = smart.shown.face ? ANSWER_GUARD_MS - (Date.now() - smart.shown.at) : 0;
+    clearTimeout(smart.hold);
+    if (left <= 0) { e.removeAttribute("data-not-yet"); return; }
+    e.setAttribute("data-not-yet", "");
+    smart.hold = setTimeout(function () { e.removeAttribute("data-not-yet"); }, left);
+  }
   function smartTap(title, k) {
     var h = smart.hooks || {};
     if (smart.busy) return;
@@ -608,9 +677,17 @@ var MindFlockKeys = (function () {
     }
     var map = smart.map;
     if (!map || !map.dialog || !h.answer) return;
+    // The dialog came up, or became another one, a moment ago: this tap
+    // answers nothing; when it replaced one not answered here, it says so.
+    var v = pressVerdict(smart.shown);
+    if (v !== "take") {
+      if (v === "changed" && h.note) h.note(CHANGED_NOW);
+      return;
+    }
+    smart.mine[smart.shown.face.key] = true;
     smart.busy = true;
     smartPaint();
-    h.answer(title, map.dialog.id, k.keys).then(function (out) {
+    h.answer(title, map.dialog.id, k.keys, map.dialog.seq).then(function (out) {
       smart.busy = false;
       if (out && out.ok) {
         // Answered: the agent carries on; the next poll's row says what now.
@@ -632,6 +709,7 @@ var MindFlockKeys = (function () {
     comboSeq: comboSeq, modSeq: modSeq, modsStart: modsStart, tapMod: tapMod, release: release,
     seqFor: seqFor, typed: typed,
     smartView: smartView, barSeqs: barSeqs, smartSig: smartSig, rowAsks: rowAsks, smartName: smartName,
+    guardDialogFace: guardDialogFace, nextShowing: nextShowing, pressVerdict: pressVerdict, NOTHING_SHOWN: NOTHING_SHOWN,
     // DOM
     mount: mount, render: render, press: press, onTyped: onTyped, resetMods: resetMods,
     ctrlHeld: ctrlHeld, setCtrl: setCtrl, openEditor: openEditor,

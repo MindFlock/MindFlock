@@ -12,7 +12,17 @@ a copy of its own of:
   ``?layout=classic`` keeps 0.24's palette for its release);
 * the icons it draws: the glyphs of :data:`ICONS` from
   ``frontend/src/icons/sprite.svg``, stamped into ``mobile-home.js`` between
-  ``// sprite:begin`` and ``// sprite:end``.
+  ``// sprite:begin`` and ``// sprite:end``;
+* the answer guard: for half a second after what a place shows appears or
+  becomes another question, a press takes nothing, and when it replaced one
+  not answered there the place says so. Its numbers, its sentence and its
+  prompt kinds are read from ``frontend/src/lib/askGuard.ts`` and
+  ``frontend/src/lib/deckHold.ts``; the identity (``sameAsk``,
+  ``nextShowing``, ``pressVerdict``) is deckHold's, written out in ES5 below
+  (:data:`GUARD_JS`), and the same case table
+  (``frontend/src/__tests__/answerGuardCases.json``) is run against both.
+  Stamped between ``// guard:begin`` and ``// guard:end`` into every phone
+  file that answers (:data:`GUARD_FILES`).
 
 The agent logos and the fonts need no stamp: the page links the shared files
 (``/agents/<file>``, ``/fonts/<file>``, from ``frontend/public``).
@@ -28,6 +38,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -38,6 +49,20 @@ TOKENS = ROOT / "frontend" / "src" / "styles" / "tokens.css"
 SPRITE = ROOT / "frontend" / "src" / "icons" / "sprite.svg"
 CSS = ROOT / "backend" / "web" / "static" / "mobile.css"
 HOME_JS = ROOT / "backend" / "web" / "static" / "mobile-home.js"
+ASK_GUARD = ROOT / "frontend" / "src" / "lib" / "askGuard.ts"
+DECK_HOLD = ROOT / "frontend" / "src" / "lib" / "deckHold.ts"
+STATIC = ROOT / "backend" / "web" / "static"
+
+#: The phone files that answer a question, each with its own copy of the
+#: guard (none of them can import another): the card stack, the session
+#: page's card, the agent's keys under the terminal, and mobile.js (the ask
+#: sheet).
+GUARD_FILES = (
+    STATIC / "mobile-stack.js",
+    STATIC / "mobile-work.js",
+    STATIC / "mobile-keys.js",
+    STATIC / "mobile.js",
+)
 
 #: The glyphs the phone page draws, by sprite id.
 ICONS = (
@@ -179,6 +204,90 @@ def sprite_stamp() -> str:
     return "".join(lines)
 
 
+GUARD_BEGIN = "  // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)\n"
+GUARD_END = "  // guard:end"
+
+#: deckHold's identity in ES5. ``%(...)s`` are filled from the desktop's
+#: source (:func:`guard_values`).
+GUARD_JS = """\
+  // A press in the first ANSWER_GUARD_MS after the question shown appeared,
+  // or became another one, takes nothing; when it replaced a question not
+  // answered here, the place says CHANGED_NOW (the desktop's lib/deckHold).
+  // A face: {key, title, kind, want, loading}; a Showing: {face, id, at,
+  // changed}. Re-reading the same question keeps its clock.
+  var ANSWER_GUARD_MS = %(ms)s;
+  var CHANGED_NOW = %(now)s;
+  var CHANGED_SIGN_MS = %(sign_ms)s;
+  var GUARD_PROMPT_KINDS = %(kinds)s;
+  var NOTHING_SHOWN = { face: null, id: "", at: 0, changed: false };
+  function guardNumbered(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") >= 0; }
+  function guardOldKey(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") < 0; }
+  function sameAsk(was, now, ids) {
+    ids = ids || {};
+    if (was.key === now.key) return true;
+    if (!was.title || was.title !== now.title) return false;
+    if (was.loading && GUARD_PROMPT_KINDS.indexOf(now.kind) >= 0) return true;
+    if (ids.was && ids.was === ids.now) return true;
+    if (was.kind !== now.kind) return false;
+    if (guardNumbered(was.key) && guardNumbered(now.key)) return false;
+    if (guardOldKey(was.key) !== guardOldKey(now.key) && !was.want) return false;
+    return (was.want || "") === (now.want || "");
+  }
+  function nextShowing(prev, face, o) {
+    o = o || {};
+    if (!face) return prev.face ? NOTHING_SHOWN : prev;
+    if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { face: face, id: o.id, at: prev.at, changed: prev.changed };
+    var changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+    return { face: face, id: o.id, at: o.now != null ? o.now : Date.now(), changed: changed };
+  }
+  function pressVerdict(s, now) {
+    if (!s.face) return "settling";
+    if ((now != null ? now : Date.now()) - s.at >= ANSWER_GUARD_MS) return "take";
+    return s.changed ? "changed" : "settling";
+  }
+  // A card of GET /api/decisions as the guard knows it (the desktop's corner
+  // card agrees): its id names the ask, so another question is another id;
+  // a prompt not read yet (`unreadable`) that is read now is the same one.
+  function guardCardFace(c) {
+    if (!c) return null;
+    return { key: String(c.id || ""), title: String((c.session && c.session.title) || ""), kind: String(c.kind || ""), want: String(c.headline || ""), loading: !!c.unreadable };
+  }
+  // A dialog read from the screen (GET /dialog, /keys) as the guard knows
+  // it: the ask's number when the server gave one, else its id; its words.
+  function guardDialogFace(title, d) {
+    if (!d) return null;
+    var n = d.seq;
+    return { key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")), title: title, kind: "permission", want: [d.question || "", d.command || ""].join("\\n") };
+  }
+"""
+
+
+def guard_values() -> Dict[str, str]:
+    """The guard's numbers, sentence and prompt kinds, from the desktop."""
+    ask = ASK_GUARD.read_text(encoding="utf-8")
+    deck = DECK_HOLD.read_text(encoding="utf-8")
+
+    def one(src: str, pat: str, name: str) -> str:
+        m = re.search(pat, src)
+        if not m:
+            raise SystemExit("phone_shared: %s not found" % name)
+        return m.group(1)
+
+    kinds = one(deck, r"PROMPT_KINDS[^=]*= new Set\((\[[^\]]*\])\)", "PROMPT_KINDS")
+    return {
+        "ms": one(ask, r"export const ANSWER_GUARD_MS = (\d+);", "ANSWER_GUARD_MS"),
+        "now": one(deck, r'export const CHANGED_NOW = ("[^"]*");', "CHANGED_NOW"),
+        "sign_ms": one(
+            deck, r"export const CHANGED_SIGN_MS = (\d+);", "CHANGED_SIGN_MS"
+        ),
+        "kinds": json.dumps(json.loads(kinds)),
+    }
+
+
+def guard_stamp() -> str:
+    return GUARD_BEGIN + GUARD_JS % guard_values() + GUARD_END
+
+
 def _swap(text: str, begin: str, end: str, stamp: str, where: Path) -> str:
     b = text.find(begin)
     e = text.find(end, b)
@@ -196,6 +305,10 @@ def plan() -> List[Tuple[Path, str, str]]:
     out.append((CSS, css, _swap(css, CSS_BEGIN, CSS_END, tokens_stamp(), CSS)))
     js = HOME_JS.read_text(encoding="utf-8")
     out.append((HOME_JS, js, _swap(js, JS_BEGIN, JS_END, sprite_stamp(), HOME_JS)))
+    guard = guard_stamp()
+    for p in GUARD_FILES:
+        t = p.read_text(encoding="utf-8")
+        out.append((p, t, _swap(t, GUARD_BEGIN, GUARD_END, guard, p)))
     return out
 
 
@@ -216,7 +329,7 @@ def main(argv=None) -> int:
                 % p.relative_to(ROOT)
             )
         return 1
-    print("phone_shared: the phone's tokens and icons are current")
+    print("phone_shared: the phone's tokens, icons and answer guard are current")
     return 0
 
 

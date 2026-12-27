@@ -47,6 +47,58 @@ var MindFlockStack = (function () {
   var TOAST_MS = 4000;
   var DIFF_LINES = 400;
 
+  // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)
+  // A press in the first ANSWER_GUARD_MS after the question shown appeared,
+  // or became another one, takes nothing; when it replaced a question not
+  // answered here, the place says CHANGED_NOW (the desktop's lib/deckHold).
+  // A face: {key, title, kind, want, loading}; a Showing: {face, id, at,
+  // changed}. Re-reading the same question keeps its clock.
+  var ANSWER_GUARD_MS = 500;
+  var CHANGED_NOW = "This just changed. Read it, then answer.";
+  var CHANGED_SIGN_MS = 1800;
+  var GUARD_PROMPT_KINDS = ["permission", "choice", "question", "plan_prompt", "ask"];
+  var NOTHING_SHOWN = { face: null, id: "", at: 0, changed: false };
+  function guardNumbered(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") >= 0; }
+  function guardOldKey(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") < 0; }
+  function sameAsk(was, now, ids) {
+    ids = ids || {};
+    if (was.key === now.key) return true;
+    if (!was.title || was.title !== now.title) return false;
+    if (was.loading && GUARD_PROMPT_KINDS.indexOf(now.kind) >= 0) return true;
+    if (ids.was && ids.was === ids.now) return true;
+    if (was.kind !== now.kind) return false;
+    if (guardNumbered(was.key) && guardNumbered(now.key)) return false;
+    if (guardOldKey(was.key) !== guardOldKey(now.key) && !was.want) return false;
+    return (was.want || "") === (now.want || "");
+  }
+  function nextShowing(prev, face, o) {
+    o = o || {};
+    if (!face) return prev.face ? NOTHING_SHOWN : prev;
+    if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { face: face, id: o.id, at: prev.at, changed: prev.changed };
+    var changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+    return { face: face, id: o.id, at: o.now != null ? o.now : Date.now(), changed: changed };
+  }
+  function pressVerdict(s, now) {
+    if (!s.face) return "settling";
+    if ((now != null ? now : Date.now()) - s.at >= ANSWER_GUARD_MS) return "take";
+    return s.changed ? "changed" : "settling";
+  }
+  // A card of GET /api/decisions as the guard knows it (the desktop's corner
+  // card agrees): its id names the ask, so another question is another id;
+  // a prompt not read yet (`unreadable`) that is read now is the same one.
+  function guardCardFace(c) {
+    if (!c) return null;
+    return { key: String(c.id || ""), title: String((c.session && c.session.title) || ""), kind: String(c.kind || ""), want: String(c.headline || ""), loading: !!c.unreadable };
+  }
+  // A dialog read from the screen (GET /dialog, /keys) as the guard knows
+  // it: the ask's number when the server gave one, else its id; its words.
+  function guardDialogFace(title, d) {
+    if (!d) return null;
+    var n = d.seq;
+    return { key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")), title: title, kind: "permission", want: [d.question || "", d.command || ""].join("\n") };
+  }
+  // guard:end
+
   // ---- what a phone that may only answer can press --------------------------
   // A copy of core/phone_gate.py ANSWER_ONLY_CARD_OPS (tests/unit/
   // test_phone_stack.py keeps the two equal): kind → the ops it may make, or
@@ -375,6 +427,10 @@ var MindFlockStack = (function () {
     want: null, answerOnly: false, phoneRead: false, busy: "", sheet: null,
     confirm: "", fold: "", say: null, diff: null, timer: null, seq: 0,
     pushed: false, popping: false, sig: "", mine: {}, toastTimer: null,
+    // The answer guard (guard:begin above): the card shown, since when, and
+    // the cards the person passed by hand (Not now, a swipe up), which are
+    // not "changed under the thumb" when the next one comes up.
+    shown: NOTHING_SHOWN, passed: {}, holdTimer: null,
   };
   function H() { return W ? W.MindFlockHome : null; }
   function el(tag, cls, text) {
@@ -472,6 +528,7 @@ var MindFlockStack = (function () {
     if (want.id) S.id = want.id;
     S.confirm = ""; S.fold = ""; S.say = null; S.diff = null;
     if (!S.isOpen) {
+      S.shown = NOTHING_SHOWN;
       S.isOpen = true;
       S.root.hidden = false;
       var app = document.getElementById("app");
@@ -578,6 +635,8 @@ var MindFlockStack = (function () {
     if (!S.root || !S.isOpen) return;
     var c = current();
     var f = c ? face(c, S.answerOnly) : null;
+    S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
+    holdButtons();
     S.els.of.textContent = c ? counter(S.body, c.id) : "";
     var sig = JSON.stringify([c, S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], cards().length, c && nameOf(c)]);
     if (sig === S.sig && !force) return;
@@ -823,6 +882,7 @@ var MindFlockStack = (function () {
     if (!cs.length) return;
     var at = 0;
     for (var i = 0; i < cs.length; i++) if (cs[i].id === S.id) { at = i; break; }
+    if (S.id) S.passed[S.id] = true;
     S.id = cs[(at + delta + cs.length) % cs.length].id;
     S.confirm = ""; S.fold = ""; S.say = null;
     paint(true);
@@ -893,12 +953,41 @@ var MindFlockStack = (function () {
   }
 
   // ---- answering --------------------------------------------------------------
+  // The buttons dim for the guard's half second after the card shown
+  // appeared or became another question (the desktop's [data-not-yet]).
+  function holdButtons() {
+    var b = S.els && S.els.btns;
+    if (!b) return;
+    var left = S.shown.face ? ANSWER_GUARD_MS - (Date.now() - S.shown.at) : 0;
+    clearTimeout(S.holdTimer);
+    if (left <= 0) { b.removeAttribute("data-not-yet"); return; }
+    b.setAttribute("data-not-yet", "");
+    S.holdTimer = setTimeout(function () { b.removeAttribute("data-not-yet"); }, left);
+  }
+  // Whether a press on `c` lands inside the guard: then nothing is sent, and
+  // when `c` replaced a card not answered here the card says CHANGED_NOW
+  // for CHANGED_SIGN_MS. A press for a card that is not the one shown is
+  // refused the same way.
+  function guardRefuses(c) {
+    var v = S.shown.face && S.shown.id === str(c.id) ? pressVerdict(S.shown) : "changed";
+    if (v === "take") return false;
+    if (v === "changed") {
+      buzz("warning");
+      var said = { id: c.id, text: CHANGED_NOW };
+      S.say = said;
+      setTimeout(function () { if (S.say === said) { S.say = null; paint(true); } }, CHANGED_SIGN_MS);
+    }
+    paint(true);
+    return true;
+  }
   // One of the card's ops: POST /api/decisions/<id>/<op> {note?}. A Yes is
   // never queued: with no answer from the computer nothing is sent.
   function press(c, op, label, note) {
     if (!c || S.busy) return;
     op = str(op);
     if (op === "open") { openSession(c); return; }
+    // Words the person wrote (a No's reason) took longer than the guard.
+    if (!note && guardRefuses(c)) return;
     S.busy = c.id;
     S.say = null;
     paint(true);
@@ -1230,6 +1319,8 @@ var MindFlockStack = (function () {
     parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, linkCard: linkCard,
     planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
+    guardCardFace: guardCardFace, sameAsk: sameAsk, nextShowing: nextShowing, pressVerdict: pressVerdict,
+    NOTHING_SHOWN: NOTHING_SHOWN, ANSWER_GUARD_MS: ANSWER_GUARD_MS, CHANGED_NOW: CHANGED_NOW,
   };
 })();
 
