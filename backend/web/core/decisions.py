@@ -744,7 +744,7 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     acts["yes"] = [press(yes_opt)]
     acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
-    yes = _yes(yes_w, "Runs this one command" if command else "Allows this one action")
+    yes = _yes(yes_w, "Runs this one command" if command else "Answers Yes, this once")
     no = _no(no_w, "Answers No and tells it why", note=True)
     if _truth.is_trust(dialog, yes_opt):
         # A folder-trust gate: its Yes lasts, its No may quit the agent.

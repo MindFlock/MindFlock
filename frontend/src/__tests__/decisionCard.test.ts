@@ -92,7 +92,7 @@ describe("the full card", () => {
     expect(h).not.toContain("dc-fold-body");
     // No left, Yes right, each with what it will do.
     expect(h.indexOf("dc-btn dc-no")).toBeLessThan(h.indexOf("dc-btn dc-yes"));
-    expect(h).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it<\/span>/);
+    expect(h).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why and the agent fixes it<\/span>/);
     expect(h).toMatch(/<span class="dc-btn-label">Do it anyway: commit, push, open PR<\/span><span class="dc-btn-click">no key<\/span><\/span><span class="dc-btn-effect">[^<]+<\/span>/);
   });
 

@@ -518,7 +518,7 @@ describe("the view", () => {
     // Closed: the claims are behind the fold, not on the card.
     expect(html).not.toContain("dc-checkmark");
     expect(html).toMatch(/<span class="dc-btn-label">Looks great: mark it reviewed<\/span><kbd>Y<\/kbd>/);
-    expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it</);
+    expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why and the agent fixes it</);
     const q = inst("docs", { asking: { kind: "question", text: "Should I update the README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
     const qh = render((c) => c.setQueryData(["instances"], [q]));
     // The agent's question is the headline, in its own words.

@@ -524,6 +524,11 @@ p.dc-muted {
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* One of the card's own buttons, under its own words (DecisionCard
+   detailButtons): a dt/dd pair that stays in the grid. */
+.dc-fact-btn {
+  display: contents;
+}
 .dc-diff {
   margin: 0;
   max-height: 340px;

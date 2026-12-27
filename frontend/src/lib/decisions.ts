@@ -440,7 +440,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
     since,
   };
   if (d === undefined) {
-    const wait = off("Approve", "Reading the prompt…");
+    const wait = off("Yes", "Reading the prompt…");
     return {
       ...base,
       key: askKey || "ask:" + title + "@" + since,
@@ -449,7 +449,7 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       want: "Wants your permission",
       prep: { diff: diffOf(inst) },
       approve: wait,
-      reject: { ...wait, label: "Reject" },
+      reject: { ...wait, label: "No" },
       steer: { ...wait, label: TELL, placeholder: "" },
       loading: true,
     };
@@ -467,8 +467,8 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       want: d.question ? "Asks you to choose: " + d.question : "Asks you to choose",
       prep: { question: d.question, options: single ? d.options.filter((o) => o.kind !== "text" && o.kind !== "chat") : undefined, diff: diffOf(inst) },
       approve: single
-        ? off("Approve", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer")
-        : off("Approve", "It asks several things at once — answer them in its pop-up (Open)"),
+        ? off("Yes", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer")
+        : off("Yes", "It asks several things at once — answer them in its pop-up (Open)"),
       reject: { label: "Cancel", op: { op: "select", act: "cancel" }, why: "Close the question without an answer (Esc)" },
       steer: words
         ? {
@@ -489,8 +489,8 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
       chip: chipOfKey("permission"),
       want: dialogWant(d),
       prep: { question: d?.question || "", command: d?.command || undefined, diff: diffOf(inst) },
-      approve: off("Approve", why),
-      reject: off("Reject", why),
+      approve: off("Yes", why),
+      reject: off("No", why),
       steer: { label: TELL, op: null, why, placeholder: "" },
     };
   }
@@ -507,11 +507,11 @@ export function dialogCard(inst: Instance, d: Dialog | null | undefined, since: 
     want: dialogWant(d),
     prep: { command: d.command || undefined, question: d.question, options: d.options, diff: diffOf(inst) },
     approve: yes
-      ? { label: "Approve", op: { op: "answer", key: yes.key }, why: "Press " + yes.key + ": " + yes.label }
-      : off("Approve", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+      ? { label: "Yes", op: { op: "answer", key: yes.key }, why: "Press " + yes.key + ": " + yes.label }
+      : off("Yes", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
     reject: no
-      ? { label: "Reject", op: { op: "answer", key: no.key }, why: "Press " + no.key + ": " + no.label }
-      : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+      ? { label: "No", op: { op: "answer", key: no.key }, why: "Press " + no.key + ": " + no.label }
+      : off("No", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
     steer: no
       ? {
           label: TELL,
@@ -534,7 +534,7 @@ export function questionCard(inst: Instance, text: string, since: number): Decis
     want: "Asks you a question",
     reason: "",
     prep: { question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply", diff: diffOf(inst) },
-    approve: off("Approve", "It asked in words — answer it in words"),
+    approve: off("Yes", "It asked in words — answer it in words"),
     reject: { label: "Not now", op: { op: "dismiss_question" }, why: "Stop asking — the question leaves the list" },
     steer: { label: "Reply", op: { op: "send" }, why: "Type the answer — it goes to the agent", placeholder: "Your answer…" },
     hasDiff: hasDiffHere(inst),
@@ -803,7 +803,7 @@ export function todoCard(w: OutboxWaiting): DecisionCard {
     reason: w.reason || "",
     prep: {},
     approve: { label: "Open Your list", op: null, opens: true, why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do" },
-    reject: off("Reject", "Nothing to turn down here — its answers are on the to-do"),
+    reject: off("No", "Nothing to turn down here — its answers are on the to-do"),
     steer: { ...off(TELL, "Its answers are on the to-do, in Your list"), placeholder: "" },
     hasDiff: false,
     since: w.since || 0,
@@ -863,14 +863,14 @@ function teamCard(w: OutboxWaiting, inst: Instance | undefined): DecisionCard {
         : off("Raise the budget", "This row has no team run to act on")
       : primary
         ? { label: primary.label, op: { op: "wait", key: primary.key }, why: primary.title }
-        : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
+        : off("Yes", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
     reject: budget
       ? (w.actions || []).includes("stop") && runId
         ? { label: "Stop the run", op: { op: "cancel_run" }, why: "Cancel the team run — nothing new starts or ships; sessions and branches stay" }
-        : off("Reject", "Nothing to turn down here")
+        : off("No", "Nothing to turn down here")
       : skip
         ? { label: skip.label, op: { op: "wait", key: skip.key }, why: skip.title }
-        : off("Reject", "Nothing to turn down here — tell the lead in words instead"),
+        : off("No", "Nothing to turn down here — tell the lead in words instead"),
     steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
     // The helper memory card's other answers (Allow it, Keep restarting it,
     // Change the allowance…) in ⋯.
@@ -1195,9 +1195,9 @@ export function withPresence(card: DecisionCard, presence: Presence, where: Card
     }
     out.steer = { label: card.steer.op || card.kind === "question" ? card.steer.label : TELL, op: { op: "revive_send" }, why: verb + "s it. Your note goes in when it is ready", placeholder: steerPlaceholder };
     if (card.kind === "permission" || card.kind === "choice" || card.kind === "plan_prompt") {
-      out.approve = card.kind === "permission" || card.kind === "plan_prompt" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+      out.approve = card.kind === "permission" || card.kind === "plan_prompt" ? back(card.approve.label, promptWords(card, true)) : out.approve;
       out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
-      if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
+      if (card.kind === "choice") out.approve = off("Yes", "Pick one of its options (1–9) — it gets your pick when it's back");
     }
     if (needsSession(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = { ...out.approve, revive: true };
     // A No that is words to the agent (Hold it…, Not right…, Not yet…):

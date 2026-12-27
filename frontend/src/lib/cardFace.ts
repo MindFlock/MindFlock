@@ -344,7 +344,31 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server);
+  return servedEffects(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), server);
+}
+
+/** The presses a served card's Yes or No can stand for: the card's own
+ * answer, not a door (open the session, the pop-up, the diff, a stop's
+ * dialog, a row elsewhere), which says what it opens instead. */
+const ANSWERS: ReadonlySet<FaceRun["do"]> = new Set(["approve", "reject", "say", "pick", "op", "route", "end_route"]);
+
+/** One effect line per button (judge 3, D1): when the server served this
+ * card, its Yes and No say the server's effect lines — the very lines the
+ * phone, the corner card and the bell print — so no two surfaces tell a
+ * person two things about one press. The words on the button stay this
+ * browser's word set (the effect is plain in every set). A button that is
+ * a door, or one that can't be pressed, keeps its own line. Pure. */
+export function servedEffects(face: CardFace, server: ServerKeys | null): CardFace {
+  const sc = server?.served;
+  if (!sc) return face;
+  const take = (b: FaceButton | null, said: { effect?: string } | null | undefined): FaceButton | null => {
+    const effect = String(said?.effect || "").trim();
+    if (!b || !effect || b.off || !ANSWERS.has(b.run.do)) return b;
+    return b.effect === effect ? b : { ...b, effect };
+  };
+  if (!server?.headlineOnly) face.yes = take(face.yes, sc.yes);
+  face.no = take(face.no, sc.no);
+  return face;
 }
 
 /** One headline per card (judge finding 3): the server's card is where it
@@ -545,7 +569,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       // reviewed" when nothing ships (OD-52); "Do it anyway: …" when its own
       // check failed and it would still ship.
       face.yes = { label: reviewYes(set, card.ships || "", !!failed), effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" }, outward: !!card.ships };
-      face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+      face.no = noteNo(card, w("review")[1], "You say why and the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
       // Have an agent review it (SPEC §6.2), for a card on this computer.
       if (card.review && !card.device) face.extras.push(agentCheckButton(card.review));
       face.extras.push(...diffIf, ...openIf);

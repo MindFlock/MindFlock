@@ -164,7 +164,7 @@ describe("what a Looks good ships", () => {
     expect(c.ships).toBe("");
     const f = cardFace(c);
     expect(f.yes).toMatchObject({ label: "Looks great: mark it reviewed", effect: "Marks it reviewed — nothing ships", key: "Y" });
-    expect(f.no).toMatchObject({ label: "Not quite…", effect: "You say why; the agent fixes it" });
+    expect(f.no).toMatchObject({ label: "Not quite…", effect: "You say why and the agent fixes it" });
     expect(cardFace(c, "plain").yes?.label).toBe("Looks good: mark it reviewed");
     expect(cardFace(c, "casual").yes?.label).toBe("Nice: mark it reviewed");
   });
