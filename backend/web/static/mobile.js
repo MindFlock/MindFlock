@@ -3413,6 +3413,8 @@
   var newFolderBtn = document.getElementById("new-folder");
   var newFolderNameEl = document.getElementById("new-folder-name");
   var newModeEl = document.getElementById("new-mode");
+  var newInplaceRow = document.getElementById("new-inplace-row");
+  var newInplaceEl = document.getElementById("new-inplace");
   var newNoteEl = document.getElementById("new-note");
   var newConfirmRow = document.getElementById("new-confirm-row");
   var newConfirmEl = document.getElementById("new-confirm");
@@ -3616,6 +3618,7 @@
     // with stdin closed, so that is bounded and harmless rather than something
     // worth building a kill channel for.
     planSeq += 1;
+    foldersSeq += 1;
     // Same for the create: bumping this is what makes a 202 (or a failure) that
     // lands after the dismissal a no-op instead of closing — or writing the
     // previous session's error into — a sheet the user has reopened and is
@@ -3664,16 +3667,69 @@
   // out of the server's note. The note is a paragraph about the whole plan; this
   // is the single fact both screens are really asking about — where the work
   // lands — and it has to be readable without reading the paragraph.
+  //
+  // Every start is on its own branch, as on the desktop (SPEC §9, §10: "It
+  // starts on its own branch. Your folder stays as it is."). The two ways a
+  // session works in the folder itself are said in as many words BEFORE
+  // Start: the person ticked "Work in the folder itself", or the folder is
+  // not a git project (no HEAD to make a branch from; the create route forces
+  // it in place). A brand-new folder is the third: it is made for this
+  // session, so there is nothing of the person's in it to keep apart.
   function modeLine(p) {
     if (!p.folder_exists) {
       return "A new folder" +
-        (p.init_repo ? ", with a git repo created inside it" : "") + " — " +
-        (p.in_place ? "work happens in the folder directly."
-                    : "work happens in a new worktree.");
+        (p.init_repo ? ", with a git repo created inside it" : "") +
+        ". The agent works in it directly.";
     }
+    if (!p.is_git) return NOT_GIT_LINE;
     return p.in_place
-      ? "Work happens in the folder directly."
-      : "Work happens in a new worktree, not in the folder itself.";
+      ? "It works in your folder itself, on its current branch."
+      : "It starts on its own branch. Your folder stays as it is.";
+  }
+  var NOT_GIT_LINE = "This folder is not a git project. The agent would change your files directly.";
+
+  // Whether the review offers "Work in the folder itself": only over a git
+  // project that is already there. Anywhere else the answer is fixed and the
+  // mode line says which.
+  function canChooseMode(p) {
+    return !!(p && p.folder_exists && p.is_git);
+  }
+
+  // The name a session gets when nobody named it: from the words of its task,
+  // else from its folder. The server's own ladder (session_create:
+  // title_from_prompt, title_from_place), which is also the desktop's
+  // (newSession.ts: titleFromPrompt, titleFromFolder). Shown as the Name
+  // field's placeholder and never typed into it: an empty Name is sent empty,
+  // so the server names it and numbers it ("-2") when the name is taken,
+  // where a typed name that is taken is a 409.
+  var TITLE_FILLER = ("a an the to of in on at for and or with by from into please can could " +
+    "you we i my our your this that it is be some").split(" ");
+  var TITLE_FROM_PROMPT_MAX = 32;
+  function titleFromPrompt(prompt) {
+    var lines = String(prompt || "").split(/\r?\n/);
+    var first = "";
+    for (var i = 0; i < lines.length; i++) { if (lines[i].trim()) { first = lines[i]; break; } }
+    var words = first.toLowerCase().match(/[a-z0-9]+/g) || [];
+    var kept = [];
+    for (var k = 0; k < words.length; k++) if (TITLE_FILLER.indexOf(words[k]) < 0) kept.push(words[k]);
+    var use = kept.length ? kept : words;
+    var out = "";
+    for (var j = 0; j < use.length && j < 6; j++) {
+      var next = out ? out + "-" + use[j] : use[j];
+      if (next.length > TITLE_FROM_PROMPT_MAX) break;
+      out = next;
+    }
+    if (!out && use.length) out = use[0].slice(0, TITLE_FROM_PROMPT_MAX);
+    return out;
+  }
+  function titleFromFolder(folder) {
+    var name = String(folder || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+    var words = name.toLowerCase().match(/[a-z0-9]+/g) || [];
+    return words.join("-").slice(0, TITLE_FROM_PROMPT_MAX).replace(/^-+|-+$/g, "");
+  }
+  function namePlaceholder() {
+    var p = newPlan || {};
+    return titleFromPrompt(newPromptEl.value) || titleFromFolder(p.repo_path) || "untitled";
   }
 
   // The note's first sentence is the desktop dialog's preamble, and it names a
@@ -3699,6 +3755,7 @@
     if (!newPlan) return;
     newPlan.title = newTitleEl.value.trim();
     newPlan.prompt = newPromptEl.value;
+    if (canChooseMode(newPlan)) newPlan.in_place = newPlan.asked_in_place = !!newInplaceEl.checked;
   }
 
   // A family name capitalised for the row only; the value sent is the
@@ -3775,8 +3832,19 @@
     newConfirmWhere.textContent = p.device ? deviceLabel(p.device) : "this machine";
     newTitleEl.value = p.title || "";
     newPromptEl.value = p.prompt || "";
+    newTitleEl.placeholder = namePlaceholder();
     newFolderNameEl.textContent = p.folder_display || p.repo_path || "";
+    // What the PERSON asked for (the tick, or a sentence that asked to work in
+    // the folder itself), kept apart from in_place: a folder with no git
+    // forces in_place, and that must not follow them to the next folder
+    // they pick. A non-git folder in place is not something they chose, so it
+    // reads as a warning, not as a quiet muted fact.
+    if (p.asked_in_place === undefined) p.asked_in_place = canChooseMode(p) && !!p.in_place;
+    if (!canChooseMode(p) && p.folder_exists) p.in_place = true;
+    newInplaceRow.classList.toggle("hidden", !canChooseMode(p));
+    newInplaceEl.checked = !!p.in_place;
     newModeEl.textContent = modeLine(p);
+    newModeEl.classList.toggle("new-warn", p.folder_exists && !p.is_git);
     loadModels(p);
     newNoteEl.textContent = planNote(p.note);
     newNoteEl.classList.toggle("hidden", !newNoteEl.textContent);
@@ -3847,6 +3915,9 @@
           // wrong about a missing value, only `false` opens a worktree and
           // writes a branch into somebody's repo.
           in_place: j.in_place !== false,
+          // Older servers send no is_git; only an explicit false says "not a
+          // git project", so the warning is never shown over a repo.
+          is_git: j.is_git !== false,
           init_repo: !!j.init_repo,
           // And an absent key here means the folder is NOT there — the fail-safe
           // direction, because the cost of being wrong is one extra tick on a
@@ -3865,8 +3936,11 @@
         var why = errText(err, "couldn't read that");
         // The server's reason is for a log; the phone says it plainly.
         if (/newsession|answered without|nothing to read|timed out|no cli/i.test(why)) why = "Couldn't work out the folder from that";
-        loadFolders(why +
-                    " — pick the folder yourself.", 1);
+        // Naming failed, the start does not. When a project is obvious (the
+        // one used last, or the only one) the review comes up on it at once,
+        // named from the words of the task and on its own branch; otherwise
+        // the folder list asks, one tap.
+        loadFolders(why + " — pick the folder yourself.", 1, true);
       });
   }
 
@@ -3914,7 +3988,11 @@
   // came out of a walk of the filesystem the SERVER did (the same suggestions
   // the desktop dialog's chips show), which is exactly what makes tapping one
   // safe to hand straight to create as a path.
-  function loadFolders(msg, from) {
+  // Bumped by every list load: an answer for a list the person has since
+  // left (Back, another load, the sheet closed) changes nothing.
+  var foldersSeq = 0;
+  function loadFolders(msg, from, auto) {
+    var fseq = ++foldersSeq;
     // Where Back goes, TRACKED rather than inferred. It used to be
     // `newStep(newPlan ? 2 : 1)` — "is there a plan" standing in for "which
     // screen did I come from" — which is how the fallback list (entered from
@@ -3929,9 +4007,19 @@
     fetch(devicePath(newTarget, "/api/repos/suggest"))
       .then(function (r) { return r.json(); })
       .then(function (j) {
+        if (fseq !== foldersSeq) return;
         suggestHome = (j && j.home) || "";
         var rows = (j && j.suggestions) || [];
         mkdirParents = mkdirParentsFrom(suggestHome, rows);
+        var obvious = auto ? obviousFolder(rows) : null;
+        if (obvious && !newFolders.classList.contains("hidden") && !newSheet.classList.contains("hidden")) {
+          pickFolder(obvious, obvious.source === "recent"
+            ? "Couldn't work out the folder from that, so it is " + (obvious.name || homeRel(obvious.path)) +
+              ", the one you used last. Tap it to change."
+            : "Couldn't work out the folder from that, so it is " + (obvious.name || homeRel(obvious.path)) +
+              ", the only one here. Tap it to change.");
+          return;
+        }
         newListEl.innerHTML = "";
         if (!rows.length) {
           newListEl.appendChild(folderNote(
@@ -3944,6 +4032,7 @@
           newListEl.appendChild(folderRow(rows[i]));
       })
       .catch(function () {
+        if (fseq !== foldersSeq) return;
         newListEl.innerHTML = "";
         newListEl.appendChild(folderNote("couldn't read the folder list"));
       });
@@ -4063,13 +4152,14 @@
         }
         showPlan({
           device: dev,
-          title: (newPlan && newPlan.title) || name,
+          title: (newPlan && newPlan.title) || "",
           repo_path: path,
           prompt: (newPlan && newPlan.prompt) || newTextEl.value.trim(),
           // A brand-new project: the server's own `new:` plan shape —
           // in place, with a git repo made inside (init + first commit), so
           // the session has git features from its first turn.
           in_place: true,
+          is_git: true,
           init_repo: true,
           folder_exists: false,
           folder_display: homeRel(path),
@@ -4083,13 +4173,25 @@
       });
   }
 
+  // The folder a start goes to without asking, or null: the one used last
+  // (the suggestions list them first, as "recent"), else the only one there
+  // is. Several equally likely: null, and the list asks.
+  function obviousFolder(rows) {
+    rows = rows || [];
+    if (rows.length && rows[0] && rows[0].source === "recent" && rows[0].path) return rows[0];
+    if (rows.length === 1 && rows[0] && rows[0].path) return rows[0];
+    return null;
+  }
+
   // A hand-picked folder becomes the same shape a plan has, so step 2 and Start
   // have exactly one kind of thing to read.
-  function pickFolder(row) {
+  function pickFolder(row, note) {
     var git = !!row.is_git;
     showPlan({
       device: newTarget,
-      title: (newPlan && newPlan.title) || row.name || "",
+      // Never the folder's name: an empty Name is named by the server from
+      // the task (the placeholder shows it), as the desktop does.
+      title: (newPlan && newPlan.title) || "",
       repo_path: row.path || "",
       prompt: (newPlan && newPlan.prompt) || newTextEl.value.trim(),
       // Mirrors the create route's own clamp instead of hoping: a non-git folder
@@ -4098,7 +4200,9 @@
       // something the 202 quietly does not do. A plan's worktree choice survives
       // a folder correction; a bare pick defaults in-place for the same reason
       // the absent key does.
-      in_place: newPlan ? (!!newPlan.in_place || !git) : true,
+      in_place: !git || !!(newPlan && newPlan.asked_in_place),
+      asked_in_place: !!(newPlan && newPlan.asked_in_place),
+      is_git: git,
       // Never ticked for a folder the user chose off a list of folders that
       // already exist: git init here is a decision nobody made.
       init_repo: false,
@@ -4106,7 +4210,7 @@
       // disk, so there is nothing here to confirm the creation of.
       folder_exists: true,
       folder_display: homeRel(row.path),
-      note: "",
+      note: note || "",
     });
   }
 
@@ -4282,6 +4386,14 @@
   });
   newModelEl.addEventListener("change", function () {
     modelPick = newModelEl.value || "";
+  });
+  newInplaceEl.addEventListener("change", function () {
+    if (!newPlan || !canChooseMode(newPlan)) return;
+    newPlan.in_place = newPlan.asked_in_place = !!newInplaceEl.checked;
+    newModeEl.textContent = modeLine(newPlan);
+  });
+  newPromptEl.addEventListener("input", function () {
+    newTitleEl.placeholder = namePlaceholder();
   });
   newFolderBtn.addEventListener("click", function () {
     harvestPlan();

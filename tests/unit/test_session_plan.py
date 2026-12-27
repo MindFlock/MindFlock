@@ -48,6 +48,7 @@ ANSWER_KEYS = {
     "init_repo",
     "folder_exists",
     "folder_display",
+    "is_git",
     "note",
 }
 
@@ -511,19 +512,46 @@ def test_a_commitless_repo_says_a_first_commit_will_be_made(home, menu):
     "answer",
     [
         {"folder": 2, "title": "t"},
-        {"folder": 2, "title": "t", "where": "in_place"},
         {"folder": 2, "title": "t", "where": None},
         {"folder": 2, "title": "t", "where": "WORKTREE-ish"},
         {"folder": 2, "title": "t", "where": 7},
-        {"folder": "new:thing", "title": "t"},
+        {"folder": 2, "title": "t", "where": "worktree"},
+        {"folder": 2, "title": "t", "where": "in place"},
     ],
 )
-def test_in_place_is_always_present_and_never_silently_false(home, menu, answer):
-    """Of the two ways to be wrong about a missing or unreadable ``where``, only
-    ``false`` cuts a branch and a worktree in somebody's repo."""
+def test_a_git_project_starts_on_its_own_branch_unless_asked(home, menu, answer):
+    """Every start is on its own branch (SPEC §9, §10: "It starts on its own
+    branch. Your folder stays as it is."). A missing, unreadable or near-miss
+    ``where`` is NOT a request to work in the person's checkout: before this,
+    the phone's + sheet started "Add a /version endpoint" on ``main`` in the
+    person's own folder (judge 2, daily, finding 2). The key is always there."""
     out = _resolve(answer, menu, home)
     assert "in_place" in out
-    assert out["in_place"] is True
+    assert out["in_place"] is False
+    assert out["is_git"] is True
+    assert "new worktree" in out["note"]
+
+
+def test_working_in_the_folder_itself_is_honoured_when_asked(home, menu):
+    out = _resolve({"folder": 2, "title": "t", "where": "in_place"}, menu, home)
+    assert out["in_place"] is True and out["is_git"] is True
+    assert "in the folder directly" in out["note"]
+
+
+def test_a_folder_that_is_not_a_git_project_says_so(home, menu):
+    """Forced in place (no HEAD to make a branch from), and said in plain words
+    before Start, so nobody is told their folder stays as it is."""
+    out = _resolve({"folder": 1, "title": "t", "prompt": "p"}, menu, home)
+    assert out["in_place"] is True and out["is_git"] is False
+    assert "not a git project" in out["note"]
+    assert "change your files directly" in out["note"]
+
+
+def test_the_plan_prompt_asks_for_its_own_branch_by_default(menu, home):
+    prompt = sp.build_prompt("add a /version endpoint", sp.menu_rows(menu, home))
+    assert '"where" is "worktree" unless' in prompt
+    assert 'When in any doubt, answer "worktree".' in prompt
+    assert 'is "in_place" unless' not in prompt
 
 
 def test_provisioned_never_appears_in_the_answer(home, menu):
