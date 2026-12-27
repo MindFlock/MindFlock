@@ -28,6 +28,56 @@ const { HELP_PLACES, placeById, placesForModel, matchPlaces, pointersFor, isWher
   "../lib/helpPlaces"
 );
 const { SETTINGS_SEARCH } = await import("../components/palette/settingsSearch");
+const { SETTINGS_PAGE, settingsPath } = await import("../lib/helpPlaces");
+import SETTINGS_SRC from "../components/settings/SettingsDialog.tsx?raw";
+
+/** Settings' own list, read from SettingsDialog's SECTIONS: each page's
+ * label and its parts (screen → title, "" for an untitled part). */
+function settingsSections(): { label: string; parts: [string, string][] }[] {
+  const out: { label: string; parts: [string, string][] }[] = [];
+  const body = SETTINGS_SRC.slice(SETTINGS_SRC.indexOf("export const SECTIONS"));
+  const re = /\{\s*id: "[^"]+",\s*group: "[^"]+",\s*label: "([^"]+)"[\s\S]*?parts: \[([\s\S]*?)\]\s*,?\s*\}/g;
+  for (let m = re.exec(body); m; m = re.exec(body)) {
+    const parts = [...m[2].matchAll(/screen: "([^"]+)"(?:, title: "([^"]+)")?/g)].map((p) => [p[1], p[2] ?? ""] as [string, string]);
+    out.push({ label: m[1], parts });
+    if (m[1] === "Experimental") break;
+  }
+  return out;
+}
+
+describe("Help names Settings pages as they are called now (newcomer judge N4)", () => {
+  const sections = settingsSections();
+  it("knows where every screen sits, as Settings' own list says", () => {
+    expect(sections.map((s) => s.label)).toContain("Health");
+    const want: Record<string, string> = {};
+    for (const s of sections)
+      for (const [screen, title] of s.parts) want[screen] = s.parts.length > 1 && title ? s.label + " › " + title : s.label;
+    expect(SETTINGS_PAGE).toEqual(want);
+  });
+  it("every Settings place of Help names a real page, then a real part of it", () => {
+    const labels = new Map(sections.map((s) => [s.label, s.parts.map((p) => p[1]).filter(Boolean)]));
+    const settingsPlaces = HELP_PLACES.filter((p) => p.reach.kind === "settings" && p.id !== "settings.search");
+    expect(settingsPlaces.length).toBeGreaterThan(50);
+    for (const p of settingsPlaces) {
+      expect(p.label.startsWith("Settings › "), p.label).toBe(true);
+      const [, page, part] = p.label.split(" › ");
+      expect(labels.has(page), p.label).toBe(true);
+      const titled = labels.get(page)!;
+      if (titled.length > 1 && part !== undefined) expect([...titled, ...SETTINGS_SEARCH.map((e) => e.label.split(" → ").slice(1).join(" → "))], p.label).toContain(part);
+      expect(p.how, p.id).toContain(p.label.slice("Settings › ".length));
+    }
+  });
+  it("the link the newcomer followed says Health, where it lands", () => {
+    expect(placeById("settings.connections.github")!.label).toBe("Settings › Health › Connections › GitHub");
+    expect(placeById("settings.doctor")!.label).toBe("Settings › Health › Tools on this computer");
+    expect(placeById("settings.workspace")!.label).toBe("Settings › Projects & git › Folders and branches");
+  });
+  it("an answer's footer names the section, never the file", () => {
+    expect(ASK_SRC).toContain('{lead ? "Also in the docs: " : "From the docs: "}');
+    expect(ASK_SRC).not.toContain("{answer.source.doc}");
+    expect(ASK_SRC).not.toMatch(/answer\.source\.doc\s*\+/);
+  });
+});
 const { selectorParts } = await import("../components/onboarding/CoachTour");
 const { toAnswer, takeAskSlot, ASK_GAP_MS, STARTERS } = await import("../components/helpAsk/askApi");
 const { AnswerText } = await import("../components/helpAsk/AskHelp");
@@ -116,7 +166,10 @@ describe("the place registry", () => {
 
   it("holds every Settings search entry, on its screen, with its words", () => {
     for (const e of SETTINGS_SEARCH) {
-      const p = HELP_PLACES.find((x) => x.label === "Settings → " + e.label);
+      const rest = e.label.split(" → ").slice(1).join(" ");
+      const id = "settings." + e.key + (rest ? "." + rest.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : "");
+      const p = HELP_PLACES.find((x) => x.id === id);
+      expect(p?.label, e.label).toBe("Settings › " + settingsPath(e).join(" › "));
       expect(p, e.label).toBeDefined();
       expect(p!.reach).toEqual({ kind: "settings", screen: e.key });
       for (const t of e.terms) expect(p!.keywords, e.label).toContain(t);

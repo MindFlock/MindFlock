@@ -415,7 +415,7 @@ its levels) and the value is a plain name: no path, web address,
 it here. The reason names the flag, never its value. Permission-lowering
 flags (the provider's skip-permissions flag, or one named like it) are never
 carried and keep nothing here: the create there applies that computer's own
-default launch flags (Settings → Coding CLI, synced between your computers),
+default launch flags (Settings → Agents, synced between your computers),
 so its own setting decides. This computer's default launch flags are not
 sent for the same reason. The receiving computer checks everything again
 with its own provider data and refuses (400 `{code: "bad_launch", field:

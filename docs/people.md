@@ -171,7 +171,7 @@ inside is the credential; the hostname is only where it is presented). A
 *Copy on-your-network link* beside it is the tailnet/LAN address, for
 someone already on your network. The block lists every link with **Copy**
 and **Revoke**; the last revoke takes the tunnel down. The access gate must
-be on (Settings → Security) — with it off a tunnel would be this whole
+be on (Settings → Access & security) — with it off a tunnel would be this whole
 machine on the internet, so links and the tunnel are refused until it is,
 and the block offers to turn it on first.
 

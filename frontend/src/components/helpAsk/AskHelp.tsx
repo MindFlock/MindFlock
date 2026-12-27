@@ -320,9 +320,11 @@ export function AskHelp() {
           )}
           {answer.source && (
             <div className="ask-source">
-              <span title={answer.source.doc + " › " + answer.source.path}>
-                {lead ? "Also in the docs: " : "From "}
-                {answer.source.doc} › {answer.source.heading}
+              {/* The section's own heading, never the file it lives in
+                  (newcomer judge N4: "From web-ui.md"). */}
+              <span title={answer.source.path}>
+                {lead ? "Also in the docs: " : "From the docs: "}
+                {answer.source.heading}
                 {!answer.model && !lead && (answer.limited ? " (many questions at once: the docs' own words)" : " (the docs' own words)")}
               </span>
               {answer.source.excerpt && (
