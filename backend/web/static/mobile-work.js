@@ -43,6 +43,58 @@ var MindFlockWork = (function () {
   var MOVES_MS = 20000;      // the moves list, for Home's notices
   var STARTS_MS = 30000;     // the starts waiting to hear from another computer
   var NOTICE_S = 24 * 3600;  // a notice stays a day
+
+  // guard:begin (scripts/phone_shared.py --write copies this from frontend/src/lib/deckHold.ts; do not edit)
+  // A press in the first ANSWER_GUARD_MS after the question shown appeared,
+  // or became another one, takes nothing; when it replaced a question not
+  // answered here, the place says CHANGED_NOW (the desktop's lib/deckHold).
+  // A face: {key, title, kind, want, loading}; a Showing: {face, id, at,
+  // changed}. Re-reading the same question keeps its clock.
+  var ANSWER_GUARD_MS = 500;
+  var CHANGED_NOW = "This just changed. Read it, then answer.";
+  var CHANGED_SIGN_MS = 1800;
+  var GUARD_PROMPT_KINDS = ["permission", "choice", "question", "plan_prompt", "ask"];
+  var NOTHING_SHOWN = { face: null, id: "", at: 0, changed: false };
+  function guardNumbered(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") >= 0; }
+  function guardOldKey(k) { return String(k).indexOf("ask:") === 0 && String(k).indexOf("#") < 0; }
+  function sameAsk(was, now, ids) {
+    ids = ids || {};
+    if (was.key === now.key) return true;
+    if (!was.title || was.title !== now.title) return false;
+    if (was.loading && GUARD_PROMPT_KINDS.indexOf(now.kind) >= 0) return true;
+    if (ids.was && ids.was === ids.now) return true;
+    if (was.kind !== now.kind) return false;
+    if (guardNumbered(was.key) && guardNumbered(now.key)) return false;
+    if (guardOldKey(was.key) !== guardOldKey(now.key) && !was.want) return false;
+    return (was.want || "") === (now.want || "");
+  }
+  function nextShowing(prev, face, o) {
+    o = o || {};
+    if (!face) return prev.face ? NOTHING_SHOWN : prev;
+    if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { face: face, id: o.id, at: prev.at, changed: prev.changed };
+    var changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+    return { face: face, id: o.id, at: o.now != null ? o.now : Date.now(), changed: changed };
+  }
+  function pressVerdict(s, now) {
+    if (!s.face) return "settling";
+    if ((now != null ? now : Date.now()) - s.at >= ANSWER_GUARD_MS) return "take";
+    return s.changed ? "changed" : "settling";
+  }
+  // A card of GET /api/decisions as the guard knows it (the desktop's corner
+  // card agrees): its id names the ask, so another question is another id;
+  // a prompt not read yet (`unreadable`) that is read now is the same one.
+  function guardCardFace(c) {
+    if (!c) return null;
+    return { key: String(c.id || ""), title: String((c.session && c.session.title) || ""), kind: String(c.kind || ""), want: String(c.headline || ""), loading: !!c.unreadable };
+  }
+  // A dialog read from the screen (GET /dialog, /keys) as the guard knows
+  // it: the ask's number when the server gave one, else its id; its words.
+  function guardDialogFace(title, d) {
+    if (!d) return null;
+    var n = d.seq;
+    return { key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")), title: title, kind: "permission", want: [d.question || "", d.command || ""].join("\n") };
+  }
+  // guard:end
   var DEST_MS = 400;         // the "+" box asks where a task could go
 
   // ---- pure rules (tests/unit/test_mobile_work.py runs these in node) -------
@@ -394,6 +446,9 @@ var MindFlockWork = (function () {
     starts: null, startsAt: 0, startsBusy: false, startsOk: true, startOpen: "", startBusy: {}, startErr: {},
     frames: [], sock: null, sockBackoff: 2000, noticeSig: "",
     nw: null, dest: null, destSeq: 0, destTimer: null, nwBusy: false,
+    // The answer guard (guard:begin above): the card shown and since when,
+    // and the cards answered here (their leaving is no change under a thumb).
+    shown: NOTHING_SHOWN, mine: {}, holdTimer: null,
   };
   function H() { return W && W.MindFlockHome; }
   function ST() { return W && W.MindFlockStack; }
@@ -532,6 +587,7 @@ var MindFlockWork = (function () {
     S.row = row || null;
     S.title = inst ? str(inst.title) : "";
     if (S.title !== was) {
+      S.shown = NOTHING_SHOWN;
       S.say = null; S.noteFor = ""; S.busy = ""; S.flight = null; S.flightId = ""; S.flightSig = "";
       closeSheet(true);
       if (S.els.line) S.els.line.removeAttribute("data-scrolled");
@@ -615,6 +671,8 @@ var MindFlockWork = (function () {
     }
     paintHead();
     var cards = sessionCards();
+    S.shown = nextShowing(S.shown, guardCardFace(cards[0] || null), { id: cards[0] ? str(cards[0].id) : "", acted: function (k) { return !!S.mine[k]; } });
+    holdCard();
     var fl = S.inst && S.inst.flight;
     var line = null;
     if (S.flight && S.flightId === str(fl && fl.id)) line = lineOfFlight(S.flight);
@@ -793,12 +851,40 @@ var MindFlockWork = (function () {
     var ta = S.els && S.els.card.querySelector(".wk-note textarea");
     if (ta) { try { ta.focus({ preventScroll: false }); } catch (e) { ta.focus(); } }
   }
+  // The card's buttons dim for the guard's half second after it appeared
+  // or became another question (the desktop's [data-not-yet]).
+  function holdCard() {
+    var b = S.els && S.els.card;
+    if (!b) return;
+    var left = S.shown.face ? ANSWER_GUARD_MS - (Date.now() - S.shown.at) : 0;
+    clearTimeout(S.holdTimer);
+    if (left <= 0) { b.removeAttribute("data-not-yet"); return; }
+    b.setAttribute("data-not-yet", "");
+    S.holdTimer = setTimeout(function () { b.removeAttribute("data-not-yet"); }, left);
+  }
+  // Whether a press on `c` lands inside the guard: nothing is sent, and when
+  // `c` replaced a card not answered here it says CHANGED_NOW for
+  // CHANGED_SIGN_MS. A press for a card that is not the one shown, likewise.
+  function guardRefuses(c) {
+    var v = S.shown.face && S.shown.id === str(c.id) ? pressVerdict(S.shown) : "changed";
+    if (v === "take") return false;
+    if (v === "changed") {
+      buzz("warning");
+      var said = { id: c.id, text: CHANGED_NOW };
+      S.say = said;
+      setTimeout(function () { if (S.say === said) { S.say = null; paintSession(true); } }, CHANGED_SIGN_MS);
+    }
+    paintSession(true);
+    return true;
+  }
   // One of the card's ops: POST /api/decisions/<id>/<op> {note?}. Nothing is
   // queued: with no answer from the computer nothing was sent, and it says so.
   function press(c, op, label, note) {
     if (!c || S.busy) return;
     op = str(op);
     if (op === "open") return;
+    // Words the person wrote (a No's reason) took longer than the guard.
+    if (!note && guardRefuses(c)) return;
     S.busy = str(c.id);
     S.say = null;
     paintSession(true);
@@ -810,6 +896,7 @@ var MindFlockWork = (function () {
       if (res.status >= 200 && res.status < 300 && j.ok !== false) {
         var yf = face(c);
         buzz(yf.yes && yf.yes.op === op ? "success" : "tap");
+        S.mine[str(c.id)] = true;
         S.noteFor = "";
         if (j.open && str(j.open) !== S.title) { hook("open")(str(j.open)); return; }
         // The card leaves this page; what came of it stays as a line until
@@ -1343,6 +1430,7 @@ var MindFlockWork = (function () {
     ".wk-note-row, .wk-sh-row { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); } .wk-grow { flex: 1 1 auto; }",
     ".wk-send { min-height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r8); background: var(--accent); color: var(--accent-ink); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-medium); display: inline-flex; align-items: center; gap: var(--s1); touch-action: manipulation; }",
     ".wk-say { margin: 0; font-size: var(--fs-sm); color: var(--text); }",
+    ".wk-cardbox[data-not-yet] button { opacity: .45; }",
     ".wk-line { width: 100%; } .wk-line-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); font-size: var(--fs-sm); margin-bottom: var(--s2); color: var(--text); }",
     ".wk-route { font-weight: var(--fw-semibold); } .wk-sep { width: 1px; height: var(--s3); background: var(--hair); } .wk-next { color: var(--muted); }",
     ".wk-scroll { overflow-x: auto; overflow-y: hidden; padding-top: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; } .wk-scroll::-webkit-scrollbar { display: none; }",

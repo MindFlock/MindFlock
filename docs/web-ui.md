@@ -12081,6 +12081,22 @@ into `mobile.css` and `mobile-home.js` by `scripts/phone_shared.py`
 the agent logos are the shared files under `/fonts/` and `/agents/`. The 1.0
 look is scoped to `html.v1`, so the classic layouts keep 0.24's.
 
+The same script stamps the desktop's **answer guard** into every phone file
+that answers — the stack (`mobile-stack.js`), the session page's card
+(`mobile-work.js`), the agent's keys under the terminal (`mobile-keys.js`) and
+the ask sheet (`mobile.js`), between `// guard:begin` and `// guard:end`. Its
+half second and its sentence are read from `frontend/src/lib/askGuard.ts` and
+`deckHold.ts`, and its identity is deckHold's (a server card by its id, a
+prompt not read yet read now is the same one; a dialog by its ask's number,
+else its id and words). For that half second after what a place shows comes
+up, or becomes another question, its answers dim and a tap sends nothing;
+when it replaced one not answered there, the place says "This just changed.
+Read it, then answer." A card the person moved to (Not now, a link) or
+answered is no change. A No whose reason was being written on the ask sheet
+sends nothing once the prompt became another one. The case table
+`frontend/src/__tests__/answerGuardCases.json` is run against the desktop
+(vitest) and against each phone copy (`tests/unit/test_phone_answer_guard.py`).
+
 ### The stack (Needs you, one card at a time)
 
 **Go through them** or the need-you pill opens the stack
