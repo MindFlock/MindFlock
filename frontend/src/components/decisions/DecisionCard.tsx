@@ -38,7 +38,7 @@ import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
-import { agoWords, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { agoWords, faceFailure, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { windowName } from "../../lib/windowName";
@@ -491,7 +491,7 @@ function FullCard(p: DecisionCardProps) {
       {card.failure ? (
         // A run that started by itself: MindFlock's words, not the agent's —
         // why, the stop, when, the fix and what trying again does.
-        <FailureFacts failure={card.failure} />
+        <FailureFacts failure={faceFailure(card, face)} />
       ) : (
         card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && (
           <p className="dc-reason">{card.group ? namesLine(card.group.titles.map((t) => windowName(t))) : card.reason}</p>

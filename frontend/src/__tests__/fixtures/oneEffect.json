@@ -1469,6 +1469,7 @@
      "op": "no"
     },
     "ref": "session:flaky-ci",
+    "run_by": "",
     "session": {
      "agent": "claude",
      "agent_logo": "/agents/claude.svg",
@@ -3089,6 +3090,7 @@
      "op": "no"
     },
     "ref": "session:flaky-ci",
+    "run_by": "",
     "session": {
      "agent": "claude",
      "agent_logo": "/agents/claude.svg",
@@ -4709,6 +4711,7 @@
      "op": "no"
     },
     "ref": "session:flaky-ci",
+    "run_by": "",
     "session": {
      "agent": "claude",
      "agent_logo": "/agents/claude.svg",

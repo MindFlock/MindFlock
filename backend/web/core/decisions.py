@@ -1238,13 +1238,25 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
     folds.append(_details(row, [("Route", flight.get("plan_name") or "")]))
     if title:
         acts["open"] = [_open(title)]
+    # A run nobody pressed (a schedule, a webhook, a watched branch) says
+    # which run it was (judge 3, D12: "A stop failed", like any other).
+    by = run_by(flight)
+    if by:
+        from backend.web.core import unattended as _un
+
+        run = "%s run" % _un.BY_WORDS.get(by, "automatic").capitalize()
+        if flight.get("plan_name"):
+            run += " of “%s”" % flight["plan_name"]
+        headline = "%s failed at “%s”" % (run, stitle)
+    else:
+        headline = "“%s” failed" % stitle
     return _card(
         ctx,
         "failed_stop",
         "halt:%s:%s@%s" % (fid, sid, ss.get("since") or flight.get("updated") or ""),
         title,
         _num(ss.get("since")) or _num(flight.get("updated")),
-        ("“%s” failed: %s" % (stitle, reason)) if reason else "“%s” failed" % stitle,
+        ("%s: %s" % (headline, reason)) if reason else headline,
         "trouble",
         yes=(
             _yes(yes_w, "The agent fixes it, then “%s” runs again" % stitle)
@@ -1271,7 +1283,17 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         ]
         + ([{"label": "Open session", "op": "open"}] if title else []),
         subject=title or str(flight.get("plan_name") or ""),
+        run_by=by,
     )
+
+
+def run_by(flight: dict) -> str:
+    """Who started a route nobody pressed ("schedule", "hook", "main_push",
+    "main_red", the ticket pipeline's "intake"), else "" (core.unattended
+    ``is_unattended``)."""
+    from backend.web.core import unattended as _un
+
+    return str(flight.get("by") or "") if _un.is_unattended(flight) else ""
 
 
 def _helper_card(ctx: _Ctx, w: dict) -> dict:

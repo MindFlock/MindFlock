@@ -359,3 +359,59 @@ def test_a_pushed_session_with_no_failure_is_the_plain_card():
     # A run that only went to push never says the PR failed.
     (card,) = _pushed(state="halted", depth="push", reason="stopped")
     assert not card["headline"].startswith("Pushed, but")
+
+
+# --------------------------------------------------------------------------- #
+# A failed scheduled run says which run it was (judge 3, D12)
+# --------------------------------------------------------------------------- #
+def test_a_scheduled_route_that_failed_says_it_was_the_scheduled_run():
+    from backend.web.core import needs_you
+
+    fl = dict(_flight("halted", "the tests failed"), by="schedule")
+    fl["plan_name"] = "weekly-digest"
+    card = _one([_row("flaky-ci")], flights=[fl])
+    assert card["headline"] == (
+        "Scheduled run of “weekly-digest” failed at “Run the tests”: "
+        "The tests failed: 2 of 43"
+    )
+    assert needs_you.short_of(card) == "Scheduled run failed"
+    # One somebody started is a stop that failed, as before.
+    card = _one([_row("flaky-ci")], flights=[_flight("halted", "x")])
+    assert card["headline"].startswith("“Run the tests” failed")
+    assert needs_you.short_of(card) == "A stop failed"
+
+
+def test_what_to_do_names_the_button_that_is_there():
+    from backend.web.core import decisions_extra as DX
+
+    fix = "Open the session to see it, then Run it again"
+    assert DX.fix_in_words(fix, "Try again") == (
+        "Open the session to see it, then Try again"
+    )
+    assert DX.fix_in_words(fix, "") == (
+        "Open the session to see it, then run it again from Incoming › Scheduled"
+    )
+    for words in ("plain", "friendly", "casual"):
+        unattended = outbox._unattended_row(
+            {
+                "key": "u2",
+                "state": "open",
+                "kind": "template",
+                "name": "weekly-digest",
+                "by": "schedule",
+                "at": NOW - 4000,
+                "reason": {
+                    "code": "agent_error",
+                    "text": "claude stopped on an error",
+                    "fix": fix,
+                    "at": NOW - 4000,
+                },
+                "action": {"kind": "run_template", "template": "digest"},
+            }
+        )
+        card = _one([], [unattended], words=words)
+        assert card["headline"] == "Scheduled run of “weekly-digest” didn't succeed"
+        assert card["look_at"]["text"] == (
+            "claude stopped on an error — Open the session to see it, then %s"
+            % card["yes"]["label"]
+        )

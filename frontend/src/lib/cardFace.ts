@@ -202,6 +202,38 @@ export function asksYesOrNo(text: string): boolean {
 /** A scheduled run's door to its row (SPEC §6.2: the kind's extra). */
 export const SCHEDULED_PLACE = "Open in Incoming › Scheduled";
 
+/** A scheduled run's "What to do" with its "Run it again" said as the
+ * button drawn (`yes`), or, with none, where to run it from. Pure; the
+ * server's decisions_extra.fix_in_words. */
+export function fixInWords(fix: string, yes: string): string {
+  return fix.replace(/\bRun it again\b/, yes || "run it again from Incoming › Scheduled");
+}
+
+/** A failed stop's "What to do", in the card's own button names: the
+ * agent's fix first, then doing it yourself. Pure. */
+export function fixWhat(fixWord: string, stop: string): string {
+  return fixWord + ": the agent fixes it, then " + stop + " runs again. Or fix it yourself in the session, then " + EXTRA_WORDS.runAgain;
+}
+
+/** The card's failure facts as its face draws them: "What to do" says the
+ * buttons drawn, by the names they have in this word set (judge 3, D12: it
+ * said "fix it, then Run it again" over a "Please fix it"). Pure. */
+export function faceFailure(card: DecisionCard, face: CardFace): DecisionCard["failure"] {
+  const f = card.failure;
+  if (!f) return f;
+  const yes = face.yes && face.yes.run.do === "approve" ? face.yes.label : "";
+  if (card.kind === "halted" && f.code === "step_failed" && yes) {
+    const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+    return { ...f, fix: fixWhat(yes, stop) };
+  }
+  if (card.kind === "unattended" && f.fix) {
+    const op = card.approve.op;
+    const run = op && op.op === "wait" && op.key === "run_now" ? yes : "";
+    return { ...f, fix: fixInWords(f.fix, run) };
+  }
+  return f;
+}
+
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
 const OPEN: FaceButton = { label: EXTRA_WORDS.openSession, effect: "Shows its terminal", key: "O", run: { do: "open" } };
