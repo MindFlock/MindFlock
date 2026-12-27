@@ -166,7 +166,24 @@ describe("the doors", () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).toMatch(/data-item="github" data-state="done">.*?Done/);
     expect(html).toMatch(/data-item="voice" data-state="done"/);
-    expect(html).toMatch(/data-item="tracker" data-state="todo">.*?Tickets start work by themselves/);
+    // newcomer judge 4, finding 6: a counted item still to do is "Not set up
+    // yet" (what it gives rides the row's tooltip), never "Skipped for now"
+    expect(html).toMatch(/title="Tickets start work by themselves" data-item="tracker" data-state="todo">.*?Not set up yet/);
+    expect(html).not.toContain("Skipped for now");
+    // one for when you want it still says what it gives
+    expect(html).toMatch(/data-item="notifications" data-state="todo">.*?A nudge when a session needs you/);
+  });
+
+  it("says Skipped for now only for what the person skipped", () => {
+    const items = M.finishItems(status(READY, { skipped: ["phone"] }));
+    const sub = Object.fromEntries(items.map((x) => [x.id, M.finishSub(x)]));
+    expect(sub.phone).toBe("Skipped for now");
+    expect(sub.github).toBe(M.FINISH_NOT_YET);
+    expect(sub.tracker).toBe("Not set up yet");
+    // the agent row names the step to do next
+    const agent = M.finishItems(status(["tools"], { first_run: { step: 3, done: true, skipped: true } }))[0];
+    expect(agent.id).toBe("agent");
+    expect(M.finishSub(agent)).toBe(agent.sub);
   });
 });
 

@@ -94,16 +94,18 @@ export function defaultSources(p: ProjectPick | null): SourceId[] {
 }
 
 /** What Start does to each Finish setting up item the chips speak for: a
- * picked source keeps its sign-in there ("unskip"), none picked takes it out
- * ("skip"); an item already done or already so is left alone. */
-export function sourceSteps(on: readonly SourceId[], steps: SetupStatus["steps"] | undefined): Array<{ step: string; act: "skip" | "unskip" }> {
-  const out: Array<{ step: string; act: "skip" | "unskip" }> = [];
+ * picked source brings back one the person had skipped ("unskip"). A source
+ * left off is not a skip: the person never said so, and Finish setting up
+ * keeps it as "Not set up yet" (newcomer judge 4, finding 6: Start used to
+ * mark GitHub and the tracker "Skipped for now" and the count fell by two).
+ * An item already done is left alone. */
+export function sourceSteps(on: readonly SourceId[], steps: SetupStatus["steps"] | undefined): Array<{ step: string; act: "unskip" }> {
+  const out: Array<{ step: string; act: "unskip" }> = [];
   for (const step of ["github", "tracker"]) {
     const row = (steps || []).find((s) => s.id === step);
     if (!row || row.done) continue;
     const want = SOURCES.some((s) => s.step === step && on.includes(s.id));
     if (want && row.skipped) out.push({ step, act: "unskip" });
-    if (!want && !row.skipped) out.push({ step, act: "skip" });
   }
   return out;
 }

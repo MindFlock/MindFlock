@@ -35,6 +35,9 @@ The window has three bars and a sidebar.
   Shift+click selects several; a bar with actions for all of them appears.
   The foot of the sidebar has **Finish setting up**, ⚙ **Customize**,
   **Favorites** and **Recently closed** (Ctrl+Shift+T reopens the last one).
+  **Finish setting up** lists what is left: Connect GitHub, Connect your
+  tracker and Your phone say **Not set up yet** until you set one up (it is
+  ticked) or skip it; its count goes down only then.
 
 The status icon's tooltip is the state's word: **Working**, **Asks you**,
 **Paused**, **Review it**, **Failed**, **Agent closed**, **Waits**, **Idle**,
