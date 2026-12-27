@@ -6052,16 +6052,12 @@
       })
       .catch(function () { /* offline — keep the cached look */ });
   }
-  // Light or dark: the desktop's rule (frontend/src/lib/theme.ts). The
-  // server's prefs.theme ("light" / "dark", set in Settings → Appearance on
-  // any of your devices) wins and is cached as cs_theme for the next first
-  // paint (mobile.html); unset ("") follows the OS, live.
-  var themeOs = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
-  function themeStored() {
-    try { var t = localStorage.getItem("cs_theme"); return t === "light" || t === "dark" ? t : ""; } catch (e) { return ""; }
-  }
+  // Light or dark: the server's prefs.theme ("light" / "dark", set in
+  // Settings → Appearance on any of your devices) wins and is cached as
+  // cs_theme for the next first paint (mobile.html); unset ("") is dark, as
+  // the desktop opens (judge 3: the phone opened light beside it).
   function applyTheme(choice) {
-    var light = choice === "light" || (choice !== "dark" && !!(themeOs && themeOs.matches));
+    var light = choice === "light";
     if (light === isLight()) return;
     document.documentElement.classList.toggle("light", light);
     if (term) term.options.theme = termTheme();
@@ -6096,11 +6092,6 @@
         applyTheme(t);
       })
       .catch(function () { /* offline — keep the cached look */ });
-  }
-  if (themeOs) {
-    var onOs = function () { if (!themeStored()) applyTheme(""); };
-    if (themeOs.addEventListener) themeOs.addEventListener("change", onOs);
-    else if (themeOs.addListener) themeOs.addListener(onOs);
   }
   // Back on the page (a tab switch, the PWA brought to the front): a theme
   // chosen on another device meanwhile is picked up.

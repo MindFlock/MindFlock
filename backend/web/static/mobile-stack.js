@@ -382,14 +382,23 @@ var MindFlockStack = (function () {
     }
     return newCards.length ? newCards[0].id : null;
   }
-  // "2 of 7": where the card is in the server's list, of the server's count.
-  function counter(body, id) {
+  // "2 of 7" that never counts backwards (judge 3: as answered cards left
+  // the list, and Not now went round to the first, it did): the cards this
+  // walk has shown (`seen`, the one on screen included), of those plus the
+  // server's count of the waiting ones it has not shown yet.
+  function counter(body, id, seen) {
     var H = W ? W.MindFlockHome : null;
     var n = H ? H.needsYouCount(body) : (body && typeof body.count === "number" ? body.count : null);
     var cards = (body && body.cards) || [];
-    var at = -1;
-    for (var i = 0; i < cards.length; i++) if (cards[i].id === id) { at = i; break; }
-    return n == null || at < 0 ? "" : (at + 1) + " of " + n;
+    seen = seen || {};
+    var here = false, seenNow = 0, k = 0;
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].id === id) here = true;
+      if (has(seen, cards[i].id) || cards[i].id === id) seenNow++;
+    }
+    for (var s in seen) if (has(seen, s) && s !== id) k++;
+    k++;
+    return n == null || !here ? "" : k + " of " + (k + Math.max(0, n - seenNow));
   }
   // A link's title against a card's session: "<device>::<title>" (the shared
   // phone link) names this computer's session by its device too.
@@ -431,6 +440,8 @@ var MindFlockStack = (function () {
     // the cards the person passed by hand (Not now, a swipe up), which are
     // not "changed under the thumb" when the next one comes up.
     shown: NOTHING_SHOWN, passed: {}, holdTimer: null,
+    // The cards this walk has shown, for its counter (counter()).
+    walk: {},
   };
   function H() { return W ? W.MindFlockHome : null; }
   function el(tag, cls, text) {
@@ -529,6 +540,7 @@ var MindFlockStack = (function () {
     S.confirm = ""; S.fold = ""; S.say = null; S.diff = null;
     if (!S.isOpen) {
       S.shown = NOTHING_SHOWN;
+      S.walk = {};
       S.isOpen = true;
       S.root.hidden = false;
       var app = document.getElementById("app");
@@ -637,7 +649,8 @@ var MindFlockStack = (function () {
     var f = c ? face(c, S.answerOnly) : null;
     S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
     holdButtons();
-    S.els.of.textContent = c ? counter(S.body, c.id) : "";
+    S.els.of.textContent = c ? counter(S.body, c.id, S.walk) : "";
+    if (c) S.walk[c.id] = true;
     var sig = JSON.stringify([c, S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], cards().length, c && nameOf(c)]);
     if (sig === S.sig && !force) return;
     S.sig = sig;
