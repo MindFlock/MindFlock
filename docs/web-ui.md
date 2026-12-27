@@ -12384,9 +12384,13 @@ a session, and the voice strip names the session it listens for (*Voice →
 api-auth · Listening…*). Home holds no terminal socket. The mic shows on Home
 only while voice is on.
 
-On Home, an ask never pops up by itself: it is the card at the top. On a
-session's screen, only that session's ask pops up. The others are the badge on
-‹ and the notification. When polls stop answering, Home greys its cards,
+Nothing opens by itself over what you look at (SPEC §6.6.1). On Home an ask
+is the card at the top; on a session's screen it is that session's card and
+its Answer button. The answer sheet opens when you tap one of them, the
+session's row, a notification or the push's link. It stays with the session
+it opened for: after an answer or a Later it shows that session's next ask, or
+closes; it never goes on to another session's ask by itself. Other sessions'
+asks are the badge on ‹ and the notification. When polls stop answering, Home greys its cards,
 disables their pills and says *Couldn't reach MindFlock… Showing what was
 true 2m ago.*; an ask sheet opened then says it can't reach MindFlock rather
 than that the prompt is gone.

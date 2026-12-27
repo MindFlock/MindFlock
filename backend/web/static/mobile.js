@@ -14046,18 +14046,16 @@
   // outside, Back, Esc — puts the one shown off: a question is dismissed
   // on the server (POST /asking/dismiss), a dialog snoozed here by its id.
   //
-  // It opens by itself (notifications.ask_popup, on unless Settings turn
-  // it off) for a DIALOG it has not shown yet — never one put off or
-  // answered, and not while you are typing into that session's compose box
-  // (it waits for you). A question in prose never opens it by itself (the
-  // word "question" in a reply is not a prompt): it keeps its Question
-  // chip and notification, and opens on its row's tap or notification.
-  // Nor does a dialog the server could not parse (no options to answer
-  // here — a misread frame of a busy screen is the usual reason there is
-  // one): it keeps its chip and notification the same way.
-  // Several dialogs → one sheet, "1 of N", oldest first (a prose question
-  // is in the stepper only while it is the one shown). Voice reading a
-  // select question shows it here too. A push's tap (/m?s=<title>&voice=1) opens it
+  // It never opens by itself (SPEC §6.6.1: nothing opens over your work;
+  // the phone has push). It opens when tapped: the session's Answer, its
+  // row, a Needs-you card, a notification or the push's link. A new ask
+  // buzzes, notifies and shows on its row and the ‹ badge instead.
+  // It stays with the session it opened for: once that ask is answered or
+  // put off it closes (the same session asking again stays), and it never
+  // goes on to another session's ask by itself. Several dialogs → "1 of N",
+  // oldest first, to step through by hand (a prose question is in the
+  // stepper only while it is the one shown). Voice reading a select
+  // question shows it here too. A push's tap (/m?s=<title>&voice=1) opens it
   // for that session whatever the setting, with "Hear it and answer" (a page
   // cannot speak before a tap). The count of asking sessions is in the
   // tab's title; a new ask buzzes a visible phone and, hidden, raises a
@@ -14237,18 +14235,10 @@
       askMaybeSpeak(e);
     });
     if (ask.open) { askRelist(); return; }
-    if (!ask.deepDone) { askDeepLink(); if (ask.open) return; }
-    if (!ask.popup) return;
-    // Flock: on Home the ask is a card at the top of the list, one tap away;
-    // a sheet popping over the whole flock would hide what else needs you.
-    // On a session's screen only ITS ask comes up by itself; the others are
-    // the badge on ‹ (and the notification), not a sheet over your reading.
-    if (flock.on && flock.state.screen === "home") return;
-    var fresh = all.filter(function (e) {
-      if (flock.on && e.title !== current) return false;
-      return e.kind === "dialog" && e.parsed && !ask.answered[e.key] && !ask.later[e.key] && !ask.seen[e.key] && !askTypingInto(e.title);
-    });
-    if (fresh.length) askShow(fresh[0], "auto");
+    // The push's link: the person tapped it, so its sheet opens.
+    if (!ask.deepDone) askDeepLink();
+    // Nothing else opens it by itself (SPEC §6.6.1): the ask is the
+    // session's Answer, its row and the ‹ badge, one tap away.
   }
   // The push's /m?s=<title>[&voice=1]: that session's sheet, whatever the
   // pop-up setting or a Later — the tap asked for it. A link that does not
@@ -14368,8 +14358,10 @@
     // Answered No a moment ago and saying why: the sheet stays on it.
     if (e && ask.why === e.key) { askRender(); return; }
     if (e && at < 0) {
-      if (!list.length) { askClose(); return; }
-      askSetEntry(list[0]);
+      // Gone: the same session's next ask, never another session's.
+      var next = askSameSession(list, e);
+      if (!next) { askClose(); return; }
+      askSetEntry(next);
       askMaybeSpeak(ask.entry);
     } else if (!e) {
       if (!list.length) { askClose(); return; }
@@ -14410,11 +14402,17 @@
     askAdvance();
   }
   function askAdvance() {
-    var list = askList().filter(function (x) { return !ask.entry || x.key !== ask.entry.key; });
-    if (!list.length) { askClose(); return; }
-    askSetEntry(list[0]);
+    var e = ask.entry;
+    var next = e ? askSameSession(askList().filter(function (x) { return x.key !== e.key; }), e) : null;
+    if (!next) { askClose(); return; }
+    askSetEntry(next);
     askRender();
     askMaybeSpeak(ask.entry);
+  }
+  // The sheet stays with the session it shows (SPEC §6.6.1): after an
+  // answer or a Later, that session's next ask, else nothing (it closes).
+  function askSameSession(list, e) {
+    return list.filter(function (x) { return x.title === e.title; })[0] || null;
   }
   // The decision card's words for a permission prompt, as the desktop says
   // them (frontend lib/cardFace CARD_WORDS.permission; the same browser
@@ -15648,7 +15646,8 @@
 
   // --- the pop-up setting -------------------------------------------------------------
   // notifications.ask_popup on GET /api/notify/ntfy (on when absent: an
-  // older server); re-read when the page comes back.
+  // older server); re-read when the page comes back. Kept for Diagnostics:
+  // the phone's sheet never opens by itself whatever it says (§6.6.1).
   function askLoadSettings() {
     fetch("/api/notify/ntfy")
       .then(function (r) { return r.ok ? r.json() : null; })
