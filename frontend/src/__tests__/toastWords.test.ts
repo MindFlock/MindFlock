@@ -23,18 +23,6 @@ const ADDONS = import.meta.glob<string>("../../../backend/web/static/addons/*.js
 /** The words of a failure, a refusal or nothing done. */
 const WORDS = /\b(couldn[’']t|could not|can[’']t|cannot|not sent|not saved|blocked|nothing to|isn[’']t taking|halted)\b/i;
 
-/** Calls in a fenced folder of wave 1.20 that this worker could not change:
- * listed for the lead (file and the call's words). Each must still be there
- * — fixing one fails this list until its line goes, so it only shrinks. */
-const FENCED: Array<[string, string]> = [
-  ["components/decisions/CornerCard.tsx", "Not sent: "],
-  ["components/decisions/DecisionsView.tsx", "Nothing to steer here"],
-  ["components/settings/screens/DevicesPlacement.tsx", "Not saved: "],
-  ["components/settings/screens/peer/MessageThread.tsx", "isn't taking messages"],
-  ["components/sidebar/SelectionBar.tsx", " · couldn't wake "],
-  ["backend/web/static/addons/notify.js", "Notifications are blocked by the browser"],
-];
-
 /** The string and template literals of `arg`, each with where it starts. */
 function literals(arg: string): Array<{ text: string; at: number }> {
   const out: Array<{ text: string; at: number }> = [];
@@ -134,18 +122,13 @@ describe("the reader of toast calls", () => {
 
 describe("every toast that says it failed or did nothing has its kind", () => {
   it("in the app", () => {
-    const found = findings(APP).filter((f) => !FENCED.some(([file, words]) => f.file === file && f.says.includes(words)));
+    const found = findings(APP);
     expect(found.map((f) => `${f.where}  "${f.says}"`)).toEqual([]);
   });
 
   it("in the hand-written addons", () => {
     expect(Object.keys(HAND).length).toBeGreaterThan(0);
-    const found = findings(HAND, true).filter((f) => !FENCED.some(([file, words]) => f.file === file && f.says.includes(words)));
+    const found = findings(HAND, true);
     expect(found.map((f) => `${f.where}  "${f.says}"`)).toEqual([]);
-  });
-
-  it("the fenced list only shrinks: each entry is still a finding", () => {
-    const all = [...findings(APP), ...findings(HAND, true)];
-    for (const [file, words] of FENCED) expect(all.some((f) => f.file === file && f.says.includes(words)), file + " " + words).toBe(true);
   });
 });

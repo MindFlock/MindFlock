@@ -702,7 +702,7 @@ function Deck({
       const op = opOverride || a.op;
       if (!op) {
         setShake((n) => n + 1);
-        toast(a.why || "Not something this card can do");
+        toast(a.why || "Not something this card can do", { icon: "st-idle" });
         return;
       }
       if (op.op === "make_pr") {
@@ -800,7 +800,7 @@ function Deck({
   };
 
   const openDiff = (card: DecisionCard) => {
-    if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one");
+    if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one", { icon: "st-idle" });
     openSession(card.title, "diff");
     if (!windowed) setView("grid");
   };
@@ -933,7 +933,7 @@ function Deck({
         case "steer":
           if (!top.steer.op) {
             setShake((n) => n + 1);
-            return void toast(top.steer.why || "Nothing to steer here");
+            return void toast(top.steer.why || "Nothing to steer here", { icon: "st-idle" });
           }
           return setSteering(true);
         case "later":

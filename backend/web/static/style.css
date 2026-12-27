@@ -1622,6 +1622,11 @@ body:has(.mf-bottom-bar) #machine-notices {
   color: var(--muted);
   font-family: inherit;
 }
+@property --corner-base {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 46px;
+}
 .corner-stack {
   --corner-base: calc(var(--lower-bar-h) + var(--s3));
   position: fixed;
@@ -20183,7 +20188,7 @@ details.fl-group-waiting > summary {
 .corner-card {
   position: fixed;
   right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
+  bottom: calc(var(--bottom-bar-h) + var(--s3));
   z-index: 900;
   box-sizing: border-box;
   width: 380px;
@@ -20271,7 +20276,7 @@ details.fl-group-waiting > summary {
   white-space: nowrap;
 }
 :root:has(.corner-card[data-place="bottom"]) .ui-toasts {
-  bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
+  bottom: calc(var(--bottom-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
 }
 @media (max-width: 720px) {
   .corner-card {

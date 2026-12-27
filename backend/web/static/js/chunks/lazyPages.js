@@ -7350,7 +7350,7 @@ function SkyView() {
 		if (redo) {
 			const again = popRedo();
 			if (!again?.redo) {
-				toast("Nothing to redo");
+				toast("Nothing to redo", { icon: "st-idle" });
 				return;
 			}
 			toast("Redid: " + again.label);
@@ -7359,7 +7359,10 @@ function SkyView() {
 		}
 		const entry = popUndo();
 		if (!entry) {
-			toast("Nothing to undo", { title: "Ctrl+Shift+T reopens the last closed session" });
+			toast("Nothing to undo", {
+				title: "Ctrl+Shift+T reopens the last closed session",
+				icon: "st-idle"
+			});
 			return;
 		}
 		toast("Undid: " + entry.label);
@@ -20640,7 +20643,7 @@ function DevicesPlacement() {
 		try {
 			setCfg(await placementApi.saveSettings(patch));
 		} catch (e) {
-			toast("Not saved: " + (e.message || "error"));
+			toast("Not saved: " + (e.message || "error"), { error: true });
 		}
 	};
 	const saveRule = (key, rule) => void save({ repos: { [key]: rule } });
@@ -21506,7 +21509,7 @@ function Devices(p) {
 			fetchSettingsDoc().catch(() => {});
 			refreshConfig();
 			loadAll();
-		} else if (j.state === "denied" || j.state === "expired") toast(joinLine(j));
+		} else if (j.state === "denied" || j.state === "expired") toast(joinLine(j), { error: true });
 	}, [st?.join, loadAll]);
 	const readiness = useFleetReadiness(!!p.active && !!st?.in_fleet, (st?.members || []).map((m) => m.key));
 	const run = async (key, fn, ok) => {

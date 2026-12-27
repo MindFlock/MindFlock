@@ -314,7 +314,7 @@ window.mindflockAddons.notify = {
           ? "granted"
           : await Notification.requestPermission();
       if (perm !== "granted") {
-        if (typeof ctx.toast === "function") ctx.toast("Notifications are blocked by the browser");
+        if (typeof ctx.toast === "function") ctx.toast("Notifications are blocked by the browser", { error: true });
         announce();
         return state();
       }

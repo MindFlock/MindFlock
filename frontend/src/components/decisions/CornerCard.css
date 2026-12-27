@@ -5,7 +5,7 @@
 .corner-card {
   position: fixed;
   right: var(--s3);
-  bottom: calc(var(--lower-bar-h) + var(--s3));
+  bottom: calc(var(--bottom-bar-h) + var(--s3));
   z-index: 900;
   box-sizing: border-box;
   width: 380px;
@@ -108,7 +108,7 @@
 /* The toasts share the corner (ui/dialog.css .ui-toasts): above the card
  * while it sits there. */
 :root:has(.corner-card[data-place="bottom"]) .ui-toasts {
-  bottom: calc(var(--lower-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
+  bottom: calc(var(--bottom-bar-h) + var(--s3) + var(--corner-card-h, 0px) + var(--s2));
 }
 
 /* A narrow window (1280 px at 200 % zoom is 640 px): the card and the toasts

@@ -42,7 +42,8 @@ import {
   usePeerLinkMap,
   useSharesWithYou,
 } from "./PeopleGroups";
-import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, sleepableHere, useDropMarks } from "./DeviceGroups";
+import { useSleepMenu } from "../usage/useMemoryActs";
+import { DeviceHeader, DropLines, idleHere, sessionsMenuEntries, useDropMarks } from "./DeviceGroups";
 import { selectionListProps } from "./Selection";
 import { installPeerFocus, isPeerRow, peerGroups, peerGroupWords } from "../../lib/peerSessions";
 import { useExtensionBarDefs } from "../../extensions/ExtensionBar";
@@ -477,6 +478,8 @@ export function Sidebar({ onOpenChat }: Props) {
   const peerLinks = usePeerLinkMap();
   const shares = useSharesWithYou();
   const localRows = useMemo(() => allRows.filter((i) => !i.device), [allRows]);
+  // Who sleeps now is the server's answer: the menu never offers what a press refuses.
+  const sleepMenu = useSleepMenu(localRows);
   const byDev = useMemo(() => {
     const m = new Map<string, Instance[]>();
     for (const i of allRows) {
@@ -980,7 +983,7 @@ export function Sidebar({ onOpenChat }: Props) {
                     collapsed={local.collapsed}
                     title={"This computer" + (devices?.self?.host ? " — " + devices.self.host : "")}
                     showForget={false}
-                    sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepableHere(localRows))}
+                    sessionsMenu={sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepMenu.titles, sleepMenu)}
                     onToggle={() => ui.toggleDeviceCollapsed("__self")}
                   />
                 )}

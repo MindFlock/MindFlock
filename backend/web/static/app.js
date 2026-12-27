@@ -33430,7 +33430,7 @@ async function bringHere(items, opts = {}) {
 	refreshHub();
 	if (got.size === rem.length) hush();
 	else if (!got.size) say$1("Couldn't fetch " + (rem.length === 1 ? rem[0].name : rem.length + " items") + " from " + from + " — why is in Shared files", { error: true });
-	else say$1("Fetched " + got.size + " of " + rem.length + " from " + from + " — why " + (rem.length - got.size) + " couldn't be is in Shared files");
+	else say$1("Fetched " + got.size + " of " + rem.length + " from " + from + " — why " + (rem.length - got.size) + " couldn't be is in Shared files", { error: true });
 	const out = [];
 	for (const i of items) if (!i.remote) out.push(i);
 	else if (got.has(i.id)) out.push(got.get(i.id));
@@ -33819,7 +33819,7 @@ async function copyInto(title, it, path, replace, tell = false) {
 		told = false;
 	}
 	flashTarget(title);
-	say$1((r.replaced ? "Replaced " + r.path + " in " + name + "'s folder" : "Saved a copy at " + r.path + " in " + name + "'s folder") + (tell ? told ? " — and told " + name : " — couldn't tell " + name + " (it may be offline)" : ""));
+	say$1((r.replaced ? "Replaced " + r.path + " in " + name + "'s folder" : "Saved a copy at " + r.path + " in " + name + "'s folder") + (tell ? told ? " — and told " + name : " — couldn't tell " + name + " (it may be offline)" : ""), { error: !!tell && !told });
 	return r;
 }
 async function freePath(title, it, path = "") {
@@ -35672,6 +35672,7 @@ function popOutSession(title, at) {
 	openPopout(title, place).then((ok) => {
 		if (ok || !popoutSupported()) return;
 		toast("Your browser blocked the new window", {
+			error: true,
 			duration: 8e3,
 			action: {
 				label: "Open in new window",
@@ -35702,6 +35703,7 @@ function popOutView(v, at) {
 			return;
 		}
 		toast("Your browser blocked the new window", {
+			error: true,
 			duration: 8e3,
 			action: {
 				label: "Open in new window",
@@ -38244,7 +38246,7 @@ function useMemory() {
 	(0, import_react.useEffect)(bridgeMemoryEvents, []);
 	return useQuery({
 		queryKey: ["system-memory"],
-		queryFn: () => api("/api/system/memory"),
+		queryFn: () => api("/api/system/memory?sleep_now=1"),
 		refetchInterval: (q) => q.state.data?.gate?.holding ? 5e3 : 15e3,
 		retry: false
 	});
@@ -53608,9 +53610,9 @@ function sleepableHere(insts) {
 	const asleep = new Set(insts.filter((i) => i.sleeping).map((i) => i.title));
 	return idleHere(insts).filter((t) => !asleep.has(t));
 }
-function sessionsMenuEntries(idle, hasOthers, sleepable = idle) {
+function sessionsMenuEntries(idle, hasOthers, sleepable = idle, sleep) {
 	const none = idle.length ? void 0 : "none is idle";
-	const noneAwake = none ?? (sleepable.length ? void 0 : "they are asleep already");
+	const noneAwake = none ?? (sleepable.length ? void 0 : sleep?.why || "they are asleep already");
 	const out = [];
 	if (hasOthers) out.push({
 		id: "move-idle",
@@ -53625,7 +53627,7 @@ function sessionsMenuEntries(idle, hasOthers, sleepable = idle) {
 		icon: "moon",
 		disabled: noneAwake,
 		detail: sleepable.length ? String(sleepable.length) : void 0,
-		onSelect: () => sleepable.forEach((t) => void sleepSession(t))
+		onSelect: () => sleep ? sleep.press() : sleepable.forEach((t) => void sleepSession(t))
 	});
 	return out;
 }
@@ -53769,6 +53771,31 @@ function MoveManyButton({ titles, disabled, onDone }) {
 	})] });
 }
 //#endregion
+//#region src/components/usage/sleepPress.ts
+async function pressSleep(release, deps = {
+	let: (t) => releaseTerms(t, true),
+	wait: (ms) => new Promise((res) => setTimeout(res, ms)),
+	sleepIdle: () => memoryConfirmDeps.sleepIdle()
+}) {
+	for (const t of release) deps.let(t);
+	if (release.length) await deps.wait(SLEEP_RETRY_MS);
+	const a = await deps.sleepIdle();
+	if (!release.filter((t) => !a.slept.includes(t) && (a.stays || {})[t] === "open in a terminal").length) return a;
+	await deps.wait(SLEEP_RETRY_MS);
+	const b = await deps.sleepIdle();
+	return {
+		slept: [...a.slept, ...b.slept],
+		freed_mb: (a.freed_mb || 0) + (b.freed_mb || 0),
+		stays: b.stays
+	};
+}
+function pressSleepAndSay(release) {
+	return pressSleep(release).then((a) => void toast(sleptLine(a, displayName))).catch((err) => void toast("Couldn't put them to sleep: " + err.message, { error: true })).finally(() => {
+		queryClient.invalidateQueries({ queryKey: ["system-memory"] });
+		refreshInstances();
+	});
+}
+//#endregion
 //#region src/components/usage/useMemoryActs.ts
 function useActSessions() {
 	const insts = useInstances().data;
@@ -53788,6 +53815,26 @@ function useRoomyComputer(on) {
 	useMoveData(on);
 	if (!on) return null;
 	return roomyComputer(moveTargets({ computers: cachedComputers() }));
+}
+function useSleepMenu(rows) {
+	const now = useMemory().data?.sleep_now;
+	return (0, import_react.useMemo)(() => {
+		if (!now) {
+			const titles = sleepableHere(rows);
+			return {
+				titles,
+				press: () => titles.forEach((t) => void sleepSession(t)),
+				why: ""
+			};
+		}
+		const parked = parkedTitles();
+		const { titles, release } = pressTitles(now, parked);
+		return {
+			titles,
+			press: () => void pressSleepAndSay(release),
+			why: nothingToSleepWhy(now, parked, displayName)
+		};
+	}, [rows, now]);
 }
 //#endregion
 //#region src/lib/deviceGauges.ts
@@ -121361,7 +121408,7 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 		if (!stopAsked || data === void 0) return;
 		useStopAllAsk.setState((s) => ({ done: s.asked }));
 		if (n > 0 && parts) setAsking(true);
-		else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.");
+		else if (data !== null) toast("Nothing is running by itself, so there is nothing to stop.", { icon: "st-idle" });
 	}, [
 		stopAsked,
 		data,
@@ -125683,23 +125730,6 @@ function pressureLine(critical, windows) {
 	return what + " is nearly full; things will be slow.";
 }
 var WINDOWS_HINT = "Close Windows apps, or run wsl --shutdown and reopen, to make WSL give memory back.";
-async function pressSleep(release, deps = {
-	let: (t) => releaseTerms(t, true),
-	wait: (ms) => new Promise((res) => setTimeout(res, ms)),
-	sleepIdle: () => memoryConfirmDeps.sleepIdle()
-}) {
-	for (const t of release) deps.let(t);
-	if (release.length) await deps.wait(SLEEP_RETRY_MS);
-	const a = await deps.sleepIdle();
-	if (!release.filter((t) => !a.slept.includes(t) && (a.stays || {})[t] === "open in a terminal").length) return a;
-	await deps.wait(SLEEP_RETRY_MS);
-	const b = await deps.sleepIdle();
-	return {
-		slept: [...a.slept, ...b.slept],
-		freed_mb: (a.freed_mb || 0) + (b.freed_mb || 0),
-		stays: b.stays
-	};
-}
 function useStripHeight(ref, on) {
 	(0, import_react.useLayoutEffect)(() => {
 		const el = ref.current;
@@ -125784,11 +125814,7 @@ function MemoryNotice() {
 						title: "Their conversations are kept; each wakes on your next message",
 						onClick: () => {
 							setSleeping(true);
-							pressSleep(offer.release).then((a) => toast(sleptLine(a, displayName))).catch((err) => toast("Couldn't put them to sleep: " + err.message)).finally(() => {
-								setSleeping(false);
-								queryClient.invalidateQueries({ queryKey: ["system-memory"] });
-								refreshInstances();
-							});
+							pressSleepAndSay(offer.release).finally(() => setSleeping(false));
 						},
 						children: [words.label, words.frees && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 							className: "mn-frees",
@@ -129705,7 +129731,10 @@ async function wakeMany(a, n) {
 	}));
 	refreshInstances();
 	const head = doneLine("Waking " + ofThem(k, n) + "…", a.skip);
-	toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8e3 : void 0 });
+	toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, {
+		duration: failed.length ? 8e3 : void 0,
+		error: failed.length > 0
+	});
 }
 function pauseMany(a, n) {
 	pauseWhenTurnEnds(a.apply);
@@ -136937,6 +136966,7 @@ function Sidebar({ onOpenChat }) {
 	const peerLinks = usePeerLinkMap();
 	const shares = useSharesWithYou();
 	const localRows = (0, import_react.useMemo)(() => allRows.filter((i) => !i.device), [allRows]);
+	const sleepMenu = useSleepMenu(localRows);
 	const byDev = (0, import_react.useMemo)(() => {
 		const m = /* @__PURE__ */ new Map();
 		for (const i of allRows) {
@@ -137291,7 +137321,7 @@ function Sidebar({ onOpenChat }) {
 								collapsed: local.collapsed,
 								title: "This computer" + (devices?.self?.host ? " — " + devices.self.host : ""),
 								showForget: false,
-								sessionsMenu: sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepableHere(localRows)),
+								sessionsMenu: sessionsMenuEntries(idleHere(localRows), remoteDevs.length > 0, sleepMenu.titles, sleepMenu),
 								onToggle: () => ui.toggleDeviceCollapsed("__self")
 							}),
 							renderRail(local.pinned),
@@ -140414,6 +140444,7 @@ function checkSession(title) {
 }
 function toastUnconfirmed(title) {
 	toast("Sent to " + displayName(title) + " — but MindFlock couldn't confirm it arrived", {
+		icon: "st-waiting",
 		action: {
 			label: CHECK_SESSION_LABEL,
 			onClick: () => checkSession(title)
@@ -150708,7 +150739,7 @@ function SkyLine(p) {
 		rootRef.current?.focus({ preventScroll: true });
 		if (!save || !next || next === name) return;
 		if (nameTakenBy(p.title, next)) {
-			toast("Another session is already named “" + next + "”");
+			toast("Another session is already named “" + next + "”", { error: true });
 			return;
 		}
 		renameSession(p.title, next);
@@ -151263,7 +151294,7 @@ async function moveSelectedStops(f, nodes, target, kinds) {
 	const first = moveFirstOpen(f);
 	const plan = why ? null : blockMove(f.steps, idx, dropBefore(target, f.steps, first), first);
 	if (!plan || !plan.ok) {
-		toast(why || (plan && !plan.ok ? plan.why : "These stops can't move there"));
+		toast(why || (plan && !plan.ok ? plan.why : "These stops can't move there"), { error: true });
 		return false;
 	}
 	if (!plan.moves.length) return false;
@@ -159562,7 +159593,7 @@ function MessageThread(props) {
 		try {
 			const r = await api(base + "/message", { json: { text } });
 			setDraft("");
-			if (!r.delivered) toast(`${peerName} isn't taking messages right now — it's in your log`);
+			if (!r.delivered) toast(`${peerName} isn't taking messages right now — it's in your log`, { icon: "st-waiting" });
 			setBump((b) => b + 1);
 		} catch (e) {
 			setErr("Couldn't send: " + errText$4(e));
@@ -162088,7 +162119,7 @@ function CornerCard() {
 			});
 			const body = e instanceof ApiError ? e.body : null;
 			if (body?.code === "busy" && typeof body.error === "string" && body.error) setLine(body.error);
-			else toast("Not sent: " + errMsg(e));
+			else toast("Not sent: " + errMsg(e), { error: true });
 		} finally {
 			setBusy(false);
 		}
@@ -162796,6 +162827,7 @@ function CouldntDoForm({ title }) {
 			});
 			close();
 			toast(`${displayName(title)} is on the Couldn’t do list. Click to open it.`, {
+				icon: "check",
 				duration: 5e3,
 				onClick: () => useUi.getState().openDialogFor("todo", COULDNT_DO_TODO_TARGET)
 			});
@@ -171340,7 +171372,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		const op = opOverride || a.op;
 		if (!op) {
 			setShake((n) => n + 1);
-			toast(a.why || "Not something this card can do");
+			toast(a.why || "Not something this card can do", { icon: "st-idle" });
 			return;
 		}
 		if (op.op === "make_pr") {
@@ -171425,7 +171457,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		if (!windowed) setView("grid");
 	};
 	const openDiff = (card) => {
-		if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one");
+		if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one", { icon: "st-idle" });
 		openSession(card.title, "diff");
 		if (!windowed) setView("grid");
 	};
@@ -171532,7 +171564,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			case "steer":
 				if (!top.steer.op) {
 					setShake((n) => n + 1);
-					toast(top.steer.why || "Nothing to steer here");
+					toast(top.steer.why || "Nothing to steer here", { icon: "st-idle" });
 					return;
 				}
 				return setSteering(true);

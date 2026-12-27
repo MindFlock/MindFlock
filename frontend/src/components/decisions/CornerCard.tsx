@@ -284,7 +284,7 @@ export function CornerCard() {
       // card, which stays answerable; anything else is "Not sent: …".
       const body = (e instanceof ApiError ? e.body : null) as { code?: unknown; error?: unknown } | null;
       if (body?.code === "busy" && typeof body.error === "string" && body.error) setLine(body.error);
-      else toast("Not sent: " + errMsg(e));
+      else toast("Not sent: " + errMsg(e), { error: true });
     } finally {
       setBusy(false);
     }
