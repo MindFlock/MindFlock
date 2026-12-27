@@ -253,37 +253,53 @@ def _matrix(page, door, targets, base: str) -> list:
             if dst == src:
                 continue
             if not page.url.startswith(base):
-                misses.append("%s → %s: the step before left the app (%s)" % (src, dst, page.url))
+                misses.append(
+                    "%s → %s: the step before left the app (%s)" % (src, dst, page.url)
+                )
                 page.goto(base + "/")
                 expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)
             _to_source(page, src)
             try:
                 door(page, dst)
             except Exception as exc:  # noqa: BLE001 — a door that is not there
-                misses.append("%s → %s: the door failed (%s)" % (src, dst, str(exc)[:120]))
+                misses.append(
+                    "%s → %s: the door failed (%s)" % (src, dst, str(exc)[:120])
+                )
                 page.keyboard.press("Escape")
                 continue
             got = _wait_on(page, dst)
             if got:
-                misses.append("%s → %s: stayed on %s (%s)" % (src, dst, got["drawn"], got["hash"]))
+                misses.append(
+                    "%s → %s: stayed on %s (%s)" % (src, dst, got["drawn"], got["hash"])
+                )
                 continue
             if dst in OVER and src not in OVER:
                 page.go_back()
                 got = _wait_on(page, src)
                 if got:
-                    misses.append("%s → %s, Back: on %s (%s)" % (src, dst, got["drawn"], got["hash"]))
+                    misses.append(
+                        "%s → %s, Back: on %s (%s)"
+                        % (src, dst, got["drawn"], got["hash"])
+                    )
     return misses
 
 
 def test_every_page_by_the_bars_from_every_page(fleet, surface):
     page = surface("desk", "")
-    misses = _matrix(page, lambda p, dst: p.locator(TABS[dst]).first.click(), list(PAGES), fleet.base_url)
+    misses = _matrix(
+        page,
+        lambda p, dst: p.locator(TABS[dst]).first.click(),
+        list(PAGES),
+        fleet.base_url,
+    )
     assert not misses, "\n".join(misses)
 
 
 def test_every_page_by_its_key_from_every_page(fleet, surface):
     page = surface("desk", "")
-    misses = _matrix(page, lambda p, dst: _press(p, KEYS[dst]), list(KEYS), fleet.base_url)
+    misses = _matrix(
+        page, lambda p, dst: _press(p, KEYS[dst]), list(KEYS), fleet.base_url
+    )
     assert not misses, "\n".join(misses)
 
 
@@ -335,20 +351,29 @@ def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, sur
             last = next((r for r in rows if r.get("title") == LAST), None)
             if last is not None:
                 new = copy.deepcopy(last)
-                new.update(title=ARRIVES, since=1.0, activity_since=1.0, created_at=_time.time())
+                new.update(
+                    title=ARRIVES,
+                    since=1.0,
+                    activity_since=1.0,
+                    created_at=_time.time(),
+                )
                 rows.append(new)
             body = _json.dumps(rows)
         route.fulfill(response=resp, body=body)
 
     page.route("**/api/instances", edit)
-    expect(page.locator("#instance-list li.inst[data-title='%s']" % LAST)).to_be_visible(timeout=15_000)
+    expect(
+        page.locator("#instance-list li.inst[data-title='%s']" % LAST)
+    ).to_be_visible(timeout=15_000)
     page.wait_for_timeout(1_000)
     before = _rail(page)
     assert before and before[-1] == LAST, before
     # The pointer rests on the list; a session arrives meanwhile.
     page.locator("#instance-list li.inst").first.hover()
     arrive["on"] = True
-    expect(page.locator("#instance-list li.inst[data-title='%s']" % ARRIVES)).to_have_count(1, timeout=10_000)
+    expect(
+        page.locator("#instance-list li.inst[data-title='%s']" % ARRIVES)
+    ).to_have_count(1, timeout=10_000)
     page.wait_for_timeout(1_500)
     held = _rail(page)
     # Nothing moved: the new row waits at the end.
@@ -362,3 +387,93 @@ def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, sur
     after = _rail(page)
     assert after.index(ARRIVES) < after.index(LAST), after
     page.unroute("**/api/instances")
+
+
+# --------------------------------------------------------------------------
+# A terminal scrolled back (judge 3, newcomer finding 7): the wheel put the
+# pane in tmux's scroll-back mode, typing went nowhere, and nothing said why.
+# Now the pane says "Scrolled back · Back to live", and typing goes back to
+# live and reaches the agent, first letter included.
+
+
+def _tmux(fleet, *args: str) -> str:
+    import subprocess
+
+    out = subprocess.run(
+        ["tmux", "-S", str(fleet.tmux_socket), *args],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return out.stdout
+
+
+def _tmux_name(fleet, title: str) -> str:
+    names = _tmux(fleet, "list-sessions", "-F", "#{session_name}").split()
+    hits = [n for n in names if n.endswith(title)]
+    assert hits, "no tmux session for %s in %s" % (title, names)
+    return min(hits, key=len)
+
+
+def _scrolled_back(fleet, name: str) -> bool:
+    return (
+        _tmux(
+            fleet, "display-message", "-p", "-t", "=%s:" % name, "#{pane_in_mode}"
+        ).strip()
+        == "1"
+    )
+
+
+def _scroll_back(page, fleet, name: str, pane) -> None:
+    box = pane.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    for _ in range(20):
+        page.mouse.wheel(0, -300)
+        page.wait_for_timeout(150)
+        if _scrolled_back(fleet, name):
+            return
+    raise AssertionError("the wheel never scrolled the pane back")
+
+
+def test_a_terminal_scrolled_back_says_so_and_typing_goes_back_to_live(fleet, surface):
+    import time as _time
+
+    page = surface("desk", "")
+    name = _tmux_name(fleet, QUIET)
+    _click_row(page, QUIET)
+    section = page.locator("section.pane[data-title='%s']" % QUIET).first
+    term = section.locator(".xterm").first
+    expect(term).to_be_visible(timeout=10_000)
+    _tmux(fleet, "send-keys", "-t", "=%s:" % name, "-X", "cancel")
+    chip = section.locator(".scrolled-back")
+    expect(chip).to_have_count(0)
+
+    # Back to live, by its button.
+    _scroll_back(page, fleet, name, term)
+    expect(chip).to_be_visible(timeout=5_000)
+    expect(chip).to_contain_text("Scrolled back")
+    chip.get_by_role("button", name="Back to live").click()
+    deadline = _time.time() + 5
+    while _scrolled_back(fleet, name) and _time.time() < deadline:
+        page.wait_for_timeout(100)
+    assert not _scrolled_back(fleet, name), "Back to live left the pane scrolled back"
+    expect(chip).to_have_count(0, timeout=5_000)
+
+    # Back to live, by typing: every letter reaches the agent.
+    _scroll_back(page, fleet, name, term)
+    expect(chip).to_be_visible(timeout=5_000)
+    term.click()
+    page.keyboard.type("xylophone")
+    deadline = _time.time() + 8
+    shown = ""
+    while _time.time() < deadline:
+        shown = _tmux(fleet, "capture-pane", "-p", "-t", "=%s:" % name)
+        if "xylophone" in shown:
+            break
+        page.wait_for_timeout(200)
+    page.keyboard.press("Control+u")
+    assert not _scrolled_back(fleet, name), "typing left the pane scrolled back"
+    assert "xylophone" in shown, (
+        "the typed word did not reach the agent whole:\n" + shown[-400:]
+    )
+    expect(chip).to_have_count(0, timeout=5_000)

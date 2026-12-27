@@ -1677,3 +1677,28 @@
   user-select: text;
   cursor: text;
 }
+
+/* A terminal scrolled back in tmux (lib/scrolledBack): one line over the
+   bottom of the pane, "Scrolled back · Back to live", where .term-stall sits
+   (the two never show at once: a stalled agent is live). */
+.scrolled-back {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 2px 4px 2px 12px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.scrolled-back .scrolled-back-live {
+  color: var(--accent);
+}

@@ -4147,6 +4147,14 @@ Protocol (shared by all terminal sockets, implemented in
   probes (cursor position, device attributes, OSC colours, focus reports —
   `core/terminal.py::is_terminal_reply`) always pass and are never presence.
   Old clients ignore both frames (they are JSON without `type: "error"`)
+- the agent terminal (`/terminal`) only — scrolled back in tmux
+  (`core/scroll_back.py`): on attach, after the pane's mouse input, and every
+  2 s while it lasts, a change of tmux's scroll-back mode is sent as
+  `{"type":"scroll","back":bool}` (the UI shows "Scrolled back · Back to
+  live"). Typed input while scrolled back leaves the scroll-back first, then
+  lands, first key included; a lone Escape only leaves; the arrows, Page
+  Up/Down, Home and End move through it. `{"type":"live"}` from the client
+  (Back to live) leaves it, from the terminal that drives only
 - close codes: **4404** session gone, **4409** workspace not ready, **4423**
   session paused (agent terminal only: the agent is never relaunched for a
   paused session — Resume does that — preceded by an error frame with
