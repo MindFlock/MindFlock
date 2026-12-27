@@ -136,7 +136,10 @@ type DispatchStore = {
    * words (the caller keeps the text). */
   /** `here`: the session in focus; new work no project is named for runs
    * in its project (the top box sends it). */
-  send(text: string, opts?: { here?: string | null }): Promise<DBatch>;
+  /** `pieces`: the split the person saw in the top box, each line with its
+   * place, sent once a line's place was changed by hand (the server takes it
+   * as it is). */
+  send(text: string, opts?: { here?: string | null; pieces?: { quote: string; to?: Record<string, unknown>; picked?: boolean }[] }): Promise<DBatch>;
   undo(batch: string, piece: string): Promise<void>;
   /** Elsewhere (`to`), or the same place again (no `to`: Send it again,
    * Try again, Start anyway with `startAnyway`). */
@@ -272,7 +275,7 @@ export const useDispatch = create<DispatchStore>((set, get) => {
       if (!t) throw new Error("Write something first.");
       set({ sending: true });
       try {
-        const json = opts?.here ? { text: t, here: opts.here } : { text: t };
+        const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}) };
         const body = await api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json });
         const b = batchOf(body);
         if (!b) throw new Error("The server did not say where it went.");

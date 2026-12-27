@@ -31,6 +31,7 @@ import { askOffers } from "./stopAsks";
 import { fmtDuration } from "./lineTime";
 import { ACTION_WORDS } from "./stateWords";
 import type { IconName } from "../icons";
+import { askFix } from "./buttonWords";
 
 // --- Gaps on the line -------------------------------------------------------------
 
@@ -316,7 +317,7 @@ function boxItems(n: DiagramNode, ctx: StopMenuCtx): StopMenuItem[] {
     if (n.state === "halted")
       items.push({
         key: "fix",
-        label: "Ask agent to fix",
+        label: askFix(),
         title: verify ? "Hand the failed steps and their evidence to the agent — it verifies again after its fix" : "Hand the failure to the agent — this stop runs again after its fix",
       });
     items.push({ key: "skip", label: "Skip", title: "Skip this stop — the route goes on without it" });

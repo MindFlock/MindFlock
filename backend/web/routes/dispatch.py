@@ -2,8 +2,14 @@
 (SPEC §8.3; ``core.prompt_router.split`` and its batches; docs/web-api.md
 "Dispatch").
 
-* ``POST /api/dispatch`` ``{text, tickets?: [{source, id, title}], here?}``
-  → ``{"batch"}``: the message split and placed. ``here`` is the title of
+* ``POST /api/dispatch`` ``{text, tickets?: [{source, id, title}], here?,
+  pieces?: [{quote, to?: place, picked?}]}`` → ``{"batch"}``: the message
+  split and placed. ``pieces``: the split the person saw (the top box's
+  preview, sent once a line's place was changed by hand), taken as it is:
+  one piece per line, in order, never split again or merged; a line with
+  ``to`` goes there (``picked``: by hand), one without is placed on its own,
+  and a place that cannot be is refused (400) — nothing of a message with a
+  refused place is sent. ``here`` is the title of
   the session in focus: new work and schedules no project is named for run
   in its project (``core.work_place``). Without it (the phone, the
   Dispatch panel) new work the guess has no clue about runs in the likely
@@ -116,6 +122,20 @@ def _likely(rows: list) -> Optional[dict]:
     return _work_place.likely_place(rows)
 
 
+def _guess_for(here: Optional[dict] = None, likely: Optional[dict] = None):
+    """Where a new session runs: ``here``, the project you are in, unless the
+    text names one; ``likely``: with no ``here``, the project that takes work
+    the guess has no clue about (your only one, or the one clearly used
+    last)."""
+    if not (here or likely):
+        return _guess
+
+    def guess(t: str) -> Optional[dict]:
+        return _work_place.new_repo(_guess(t), here, likely)
+
+    return guess
+
+
 def _split(
     text: str,
     rows: list,
@@ -124,17 +144,21 @@ def _split(
     here: Optional[dict] = None,
     likely: Optional[dict] = None,
 ) -> list:
-    """:func:`core.prompt_router.split` with the real model. ``here``: the
-    project you are in, where new work runs unless the text names one;
-    ``likely``: with no ``here``, the project that takes work the guess has
-    no clue about (your only one, or the one clearly used last)."""
-    guess = _guess
-    if here or likely:
-
-        def guess(t: str) -> Optional[dict]:
-            return _work_place.new_repo(_guess(t), here, likely)
-
+    """:func:`core.prompt_router.split` with the real model."""
+    guess = _guess_for(here, likely)
     return _pr.split(text, rows, tickets=tickets, settings=settings, guess=guess)
+
+
+def _split_given(
+    lines: list,
+    rows: list,
+    settings: dict,
+    here: Optional[dict] = None,
+    likely: Optional[dict] = None,
+) -> list:
+    """:func:`core.prompt_router.split_as_given`: the person's own split."""
+    guess = _guess_for(here, likely)
+    return _pr.split_as_given(lines, rows, settings=settings, guess=guess)
 
 
 async def _send_session(title: str, text: str, request) -> Tuple[int, dict]:
@@ -737,6 +761,81 @@ def _tickets(raw) -> Optional[list]:
     return out
 
 
+#: The most lines a message sent as split may carry (the box takes no more).
+GIVEN_MAX = 200
+
+
+def _given_pieces(raw) -> Tuple[list, list, str]:
+    """``pieces`` as the top box sends them → ``(lines, places, "")``, each
+    place ``(to, picked)`` or None, or ``([], [], why)`` for a malformed
+    list. A place on a line past what one message carries
+    (:data:`core.prompt_router.PIECES_MAX`) is refused: it would be folded
+    into the held rest and the person's pick lost."""
+    bad = "pieces must be a list of {quote, to?, picked?}"
+    if not isinstance(raw, list) or not raw or len(raw) > GIVEN_MAX:
+        return [], [], bad
+    lines, places = [], []
+    for item in raw:
+        if not isinstance(item, dict):
+            return [], [], bad
+        quote = str(item.get("quote") or "").strip()
+        to = item.get("to")
+        if not quote or (to is not None and not isinstance(to, dict)):
+            return [], [], bad
+        lines.append(quote)
+        places.append((to, bool(item.get("picked"))) if to is not None else None)
+    if len(lines) > _pr.PIECES_MAX and any(places[_pr.PIECES_MAX - 1 :]):
+        return (
+            [],
+            [],
+            (
+                "Dispatch sends %d thoughts at a time: place the rest after these go."
+                % (_pr.PIECES_MAX - 1)
+            ),
+        )
+    return lines, places, ""
+
+
+def _same_spot(a: Optional[dict], b: Optional[dict]) -> bool:
+    """Whether the place a line showed and the one placed again are the same
+    spot: same kind, and the same session for a session."""
+    if not a or not b or a.get("kind") != b.get("kind"):
+        return False
+    return a.get("kind") != "session" or a.get("title") == b.get("title")
+
+
+def _with_places(pieces: list, places: list, rows: list) -> Tuple[list, str]:
+    """The pieces of a message sent as split, each line that came with a
+    place given it (by index: two lines that read the same keep their own)
+    → ``(pieces, "")``, or ``([], why)`` for a place that cannot be. A line
+    the person picked goes where they picked; one that only showed its place
+    keeps it (placed afresh the same way, it keeps its richer place)."""
+    out = []
+    for i, piece in enumerate(pieces):
+        given = places[i] if i < len(places) else None
+        if given is None:
+            out.append(piece)
+            continue
+        to, picked = given
+        if not picked and _same_spot(to, piece.get("to")):
+            out.append(piece)
+            continue
+        place, why = _place(to, piece, rows)
+        if place is None:
+            return [], why
+        out.append(
+            dict(
+                piece,
+                to=place,
+                confidence="high",
+                why="You picked it." if picked else "Where it showed before Send.",
+                how="picked" if picked else "preview",
+                choices=[],
+            )
+        )
+    return out, ""
+
+
 def _place(raw, piece: dict, rows: list) -> Tuple[Optional[dict], str]:
     """A place a person gave (move, pick) → ``(place, "")`` or ``(None,
     why)``."""
@@ -749,7 +848,9 @@ def _place(raw, piece: dict, rows: list) -> Tuple[Optional[dict], str]:
         title = str(raw.get("title") or "")
         if title not in titles:
             return None, "No session is called %s." % (title or "that")
-        return _pr.place_session(title), ""
+        also = raw.get("also") if isinstance(raw.get("also"), list) else []
+        also = [str(t) for t in also if str(t) in titles and str(t) != title]
+        return _pr.place_session(title, also or None), ""
     if kind == "new":
         place = _pr.place_new(text, _guess(text))
         if raw.get("repo_path"):
@@ -875,7 +976,17 @@ async def dispatch(payload: dict, request: Request) -> JSONResponse:
         # (your only one, or clearly the last) instead of General.
         likely = await asyncio.to_thread(_likely, rows)
         extra = {"likely": likely} if likely else {}
-    pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
+    if payload.get("pieces") is not None:
+        # The split the person saw, as it is (a line's place changed by hand).
+        lines, places, why = _given_pieces(payload.get("pieces"))
+        if why:
+            return _bad(why)
+        pieces = await asyncio.to_thread(_split_given, lines, rows, settings, **extra)
+        pieces, why = _with_places(pieces, places, rows)
+        if why:
+            return _bad(why)
+    else:
+        pieces = await asyncio.to_thread(_split, text, rows, tickets, settings, **extra)
     if not pieces:
         return _bad("nothing to send")
     try:

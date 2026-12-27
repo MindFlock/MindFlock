@@ -38,7 +38,7 @@ import type { Instance } from "../../api/types";
 import { api } from "../../api/client";
 import { setCapped } from "../../lib/capMap";
 import { deckKey, diffFiles, diffWords, KIND_WORDS, namesLine, shellTokens, type DecisionCard as Card } from "../../lib/decisions";
-import { agoWords, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
+import { agoWords, faceFailure, lookLabel, lookLine, outwardKeyLine, type CardFace, type FaceButton, type FaceRow } from "../../lib/cardFace";
 import { NO_KEY, SHIFT_Y } from "../../lib/outwardKeys";
 import { DO_IT_ANYWAY } from "../../lib/buttonWords";
 import { windowName } from "../../lib/windowName";
@@ -419,7 +419,7 @@ function FullCard(p: DecisionCardProps) {
     card.kind === "question" || (card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked)) ? asked : "";
   // A card to check says what changed and its checks in its review block:
   // not again in a fold.
-  const folds = face.review ? cardFolds(card).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card);
+  const folds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
   const isOpen = (id: string) => f.details || fold === id;
   // A budget's Yes ▾ (its other raises): beside the Yes, not in ⋯ too.
   const yesMore = yesMenu(card, face);
@@ -491,7 +491,7 @@ function FullCard(p: DecisionCardProps) {
       {card.failure ? (
         // A run that started by itself: MindFlock's words, not the agent's —
         // why, the stop, when, the fix and what trying again does.
-        <FailureFacts failure={card.failure} />
+        <FailureFacts failure={faceFailure(card, face)} />
       ) : (
         card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && (
           <p className="dc-reason">{card.group ? namesLine(card.group.titles.map((t) => windowName(t))) : card.reason}</p>
@@ -503,7 +503,7 @@ function FullCard(p: DecisionCardProps) {
       {face.lookAt && (
         <div className={"dc-look" + (face.lookAt.code ? " dc-look-code" : "")}>
           <Icon name="k-review" size={16} className="dc-eye" />
-          <span className="dc-look-label">Look at:</span>
+          {lookLabel(face.lookAt) && <span className="dc-look-label">{lookLabel(face.lookAt)}</span>}
           {face.lookAt.code ? <CommandBlock command={face.lookAt.text} /> : <span className="dc-look-text">{face.lookAt.text}</span>}
           {stopOutput(card) ? (
             // A failed stop: Open shows that stop's output, not the
@@ -616,7 +616,7 @@ function CompactCard(p: DecisionCardProps) {
   const [planOpen, setPlanOpen] = useState(false);
   useEffect(() => setPlanOpen(false), [card.key]);
   const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
-  const look = face.lookAt ? "Look at: " + face.lookAt.text : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
+  const look = face.lookAt ? lookLine(face.lookAt) : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
   // Everything that is not the two answers: the quiet buttons first (a
   // failed stop's Run it again, Skip this stop), then the extras.
   const more = face.quiet.concat(face.extras);
@@ -731,7 +731,7 @@ function CompactCard(p: DecisionCardProps) {
 /** The folds of a full card, in the contract's order: What it did (✓/✗
  * counts), Files (n · +/−), How to check, The plan, Details. Empty ones are
  * left out; Details is always there but on a served copy (kind "ask"). */
-function cardFolds(card: Card): Fold[] {
+function cardFolds(card: Card, face: CardFace): Fold[] {
   const checks = card.prep.checks || [];
   const pass = checks.filter((c) => c.result === "pass").length;
   const fail = checks.filter((c) => c.result === "fail").length;
@@ -823,7 +823,7 @@ function cardFolds(card: Card): Fold[] {
     });
   // A served card drawn from its copy has no details of its own: the fold
   // would only say its two buttons again.
-  if (card.kind !== "ask") folds.push({ id: "details", title: "Details", body: <CardDetails card={card} /> });
+  if (card.kind !== "ask") folds.push({ id: "details", title: "Details", body: <CardDetails card={card} face={face} /> });
   return folds;
 }
 
@@ -966,8 +966,28 @@ function DiffSummary({ card }: { card: Card }) {
   );
 }
 
+/** The buttons a card draws, as Details lists them: each under its own
+ * words, with the line that says what it does — the very face the buttons
+ * are drawn from (lib/cardFace), never a second reading of the card (judge
+ * 3, D1: Details said "Approve: Marks it reviewed — nothing ships" under a
+ * Yes that pushed and opened a PR). Rows of a choice, then No, then Yes,
+ * then the quiet buttons and the "Or:" line, in the order they are drawn.
+ * Pure. */
+export function detailButtons(face: CardFace): Array<{ label: string; effect: string }> {
+  const out: Array<{ label: string; effect: string }> = [];
+  const add = (label: string, effect: string) => label && out.push({ label, effect });
+  if (face.rows.length) for (const r of face.rows) add(r.label, r.desc);
+  else {
+    for (const b of face.quiet) add(b.label, b.effect);
+    if (face.no) add(face.no.label, face.no.off || face.no.effect);
+    if (face.yes) add(face.yes.label, face.yes.off || face.yes.effect);
+  }
+  if (face.alt) add("Or: " + face.alt.label, face.alt.effect);
+  return out;
+}
+
 /** One tap below: the whole question, the steps to try, the diff. */
-function CardDetails({ card }: { card: Card }) {
+function CardDetails({ card, face }: { card: Card; face: CardFace }) {
   const [diff, setDiff] = useState<{ text: string; error: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const loadDiff = () => {
@@ -1014,12 +1034,12 @@ function CardDetails({ card }: { card: Card }) {
             </dd>
           </>
         )}
-        <dt>Approve</dt>
-        <dd>{card.approve.why || card.approve.label}</dd>
-        <dt>Reject</dt>
-        <dd>{card.reject.why || card.reject.label}</dd>
-        <dt>Steer</dt>
-        <dd>{card.steer.why || card.steer.label}</dd>
+        {detailButtons(face).map((b, i) => (
+          <div key={i} className="dc-fact-btn">
+            <dt>{b.label}</dt>
+            <dd>{b.effect || "—"}</dd>
+          </div>
+        ))}
       </dl>
       {card.hasDiff &&
         (diff ? (

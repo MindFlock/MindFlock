@@ -52,6 +52,7 @@ import { fmtMb } from "../../lib/sessionMemory";
 import { allowanceMb, allowSelf, budgetSelf, keepSelf, leaveSelf, restartSelf } from "../../lib/selfMemory";
 import { btnClass } from "../ui/Button";
 import { Icon } from "../../icons";
+import { askFix } from "../../lib/buttonWords";
 
 /** Take the user to a session's pane (optionally a tab of it), closing any
  * open dialog and the bell ("mf-close-bell") — the pane is where the thing
@@ -851,7 +852,7 @@ function FlightHaltedRow({ w, row, shown }: { w: OutboxWaiting; row?: Instance; 
               if (r === "fix")
                 return (
                   <button key={r} type="button" className={cls} disabled={busy} title={"Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix"} onClick={() => void run(() => stepFix(fl.id, fl.step.id))}>
-                    Ask agent to fix
+                    {askFix()}
                   </button>
                 );
               if (r === "retry")

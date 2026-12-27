@@ -6,8 +6,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  NONE_FOLDED,
   QUIET_FOLD_MIN_QUIET,
   QUIET_FOLD_MIN_ROWS,
+  RECENT_START_MS,
   deviceCounts,
   deviceTitle,
   familyMarksOf,
@@ -16,6 +18,7 @@ import {
   pinNeedsYou,
   quietText,
   remoteKids,
+  startedRecently,
   type PinEntry,
 } from "../components/sidebar/railPin";
 import { drawnBars, toolsNames } from "../components/sidebar/ToolsFold";
@@ -103,7 +106,7 @@ describe("foldQuiet", () => {
 
   it("leaves a short list alone", () => {
     const list = long(QUIET_FOLD_MIN_ROWS - 1, 5);
-    expect(foldQuiet(list, opts())).toEqual({ list, quiet: 0 });
+    expect(foldQuiet(list, opts())).toEqual({ list, quiet: 0, folded: new Set() });
   });
 
   it("does not fold fewer than the minimum quiet rows", () => {
@@ -152,6 +155,39 @@ describe("foldQuiet", () => {
     for (const k of ["q1", "q2", "q3"]) expect(keys(r.list), k).not.toContain(k);
     // The Sidebar passes the chip's tone.
     expect(code("components/sidebar/Sidebar.tsx")).toContain("tone: toneOfEntry");
+  });
+
+  it("never folds a session started in the last few minutes (judge 3: three new rows went into +3 quiet)", () => {
+    const now = 1_800_000_000_000;
+    const list = long(12, 4);
+    const created = new Map(list.map((e, i) => [e.key, i >= 10 ? now / 1000 - 60 : now / 1000 - 3600]));
+    const r = foldQuiet(list, opts({ recent: (e: E) => startedRecently({ created_at: created.get(e.key) }, now) }));
+    // r10 and r11 started a minute ago: on the list; two quiet left is below
+    // the minimum, so nothing folds.
+    expect(r.quiet).toBe(0);
+    expect(startedRecently({ created_at: now / 1000 - RECENT_START_MS / 1000 + 5 }, now)).toBe(true);
+    expect(startedRecently({ created_at: now / 1000 - RECENT_START_MS / 1000 - 5 }, now)).toBe(false);
+    expect(startedRecently({ created_at: 0 }, now)).toBe(false);
+    expect(startedRecently(undefined, now)).toBe(false);
+  });
+
+  it("holds still with the list: what was folded stays folded, nothing new folds", () => {
+    const list = long(12, 4);
+    const before = foldQuiet(list, opts());
+    expect([...before.folded]).toEqual(["r8", "r9", "r10", "r11"]);
+    // While held, r7 turns quiet too: it does not fold under the pointer.
+    const more = list.map((e) => (e.key === "r7" ? { ...e, quiet: true } : e));
+    const held = foldQuiet(more, opts({ held: before.folded }));
+    expect(held.quiet).toBe(4);
+    expect(keys(held.list)).toContain("r7");
+    // A held row that starts needing you comes out; the rest stay folded.
+    const lit = foldQuiet(list, opts({ held: before.folded, needs: new Set(["r9"]) }));
+    expect(keys(lit.list)).toContain("r9");
+    expect(lit.quiet).toBe(3);
+    // A section that held nothing folds nothing while held.
+    expect(foldQuiet(more, opts({ held: NONE_FOLDED })).quiet).toBe(0);
+    // The Sidebar holds the fold with the list.
+    expect(code("components/sidebar/Sidebar.tsx")).toContain("held: listHeld ? (quietHeld.current.get(dkey) ?? NONE_FOLDED) : null");
   });
 
   it("words the line", () => {

@@ -235,8 +235,8 @@ export function footerWords(state: FootState, mac: boolean): string {
     state === "sent"
       ? "Esc closes · each session's tile shows “You sent: …”"
       : state === "many"
-        ? "Enter sends all · Tab sends it to one place instead · Shift+Enter new line · Esc close"
-        : "↑↓ move · Enter open · Tab destinations · Esc close";
+        ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close"
+        : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close";
   return platformKeys(words, mac);
 }
 

@@ -237,7 +237,7 @@ start off for a new install.
 | System logs as a pane | Settings › Experimental › **Logs as a pane** |
 | A block per linked person on the Canvas | Settings › Experimental › **People blocks on the Canvas** |
 | Each computer's fit score and report | Settings › Experimental › **Placement details** |
-| Mirror, joint tasks and contracts with a linked person | Settings › Experimental › **Joint tasks, contracts and Mirror** |
+| Mirror, joint tasks and contracts with a linked person | Settings › Experimental › **Tasks shared with a linked person** |
 | Trusted Tailscale accounts, remote control or a pasted token | Settings › Experimental › **Other ways to trust a computer** |
 | The phone page as it was | On the phone: ⋯ › Experimental › **Classic layout** |
 

@@ -1,7 +1,9 @@
 /** Routes › Saved, the left list (SPEC §7.2): "Find a route", **New route**
  * (Blank · Describe it in a sentence · Duplicate… · Import…, RouteFileIO), then "Shown in New ★"
- * (the starred routes in their picker order) and "Other routes" (every other
- * one). Judge 2 N9 read "In your picker" and "More" twice.
+ * (the starred routes in their picker order), "Your routes" (the other
+ * routes you made) and "Other routes" (the built-in ones). Judge 2 N9 read
+ * "In your picker" and "More" twice; judge 3 N9 found a new route last of
+ * 23, under Other routes.
  *
  * Each item: the name, its stop glyphs in a row at a fixed pitch (so a longer
  * route is a longer row, left-aligned), and one line: what starts it ("By
@@ -60,13 +62,22 @@ export function routeItemLine(p: FlightPlan, running: number, isDefault: boolean
   return [routeStarts(p), running ? running + " running" : "", isDefault ? "default" : "", isFixedRoute(p) ? "built in" : ""].filter(Boolean).join(" · ");
 }
 
-/** The list's two sections for a search: the starred routes in picker order,
- * then the rest in the server's order (built-ins first). */
-export function routeListGroups(plans: readonly FlightPlan[], query: string): { picker: FlightPlan[]; more: FlightPlan[] } {
+/** The list's three sections for a search: the starred routes in picker
+ * order, then the other routes you made, then the built-in ones (each in
+ * the server's order). */
+export function routeListGroups(
+  plans: readonly FlightPlan[],
+  query: string
+): { picker: FlightPlan[]; yours: FlightPlan[]; more: FlightPlan[] } {
   const hit = (p: FlightPlan) => !query.trim() || catalogMatch(query, p.name, p.description, ...p.steps.map((s) => s.title));
   const picker = starredRoutes(plans);
   const inPicker = new Set(picker.map((p) => p.id));
-  return { picker: picker.filter(hit), more: plans.filter((p) => !inPicker.has(p.id) && hit(p)) };
+  const rest = plans.filter((p) => !inPicker.has(p.id) && hit(p));
+  return {
+    picker: picker.filter(hit),
+    yours: rest.filter((p) => !p.builtin && !isFixedRoute(p)),
+    more: rest.filter((p) => p.builtin || isFixedRoute(p)),
+  };
 }
 
 /** The stop glyphs of a saved route, one per stop as its line draws them. */
@@ -137,7 +148,7 @@ export function RouteListView(props: RouteListViewProps) {
       </button>
     );
   };
-  const none = !groups.picker.length && !groups.more.length;
+  const none = !groups.picker.length && !groups.yours.length && !groups.more.length;
   return (
     <nav className="re-list" aria-label="Saved routes">
       <div className="re-list-head">
@@ -150,6 +161,12 @@ export function RouteListView(props: RouteListViewProps) {
             <Icon name="star" size={12} /> Shown in New
           </h2>
           {groups.picker.map(item)}
+        </>
+      )}
+      {groups.yours.length > 0 && (
+        <>
+          <h2 className="re-group">Your routes</h2>
+          {groups.yours.map(item)}
         </>
       )}
       {groups.more.length > 0 && (

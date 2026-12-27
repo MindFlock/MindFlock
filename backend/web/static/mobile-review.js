@@ -304,7 +304,9 @@ var MindFlockHomeReview = (function () {
         li.appendChild(m);
         var body = el("div", "fl-rv-claim-body");
         body.appendChild(el("div", "fl-rv-claim-text", k && k.text || ""));
-        var how = r === "none" ? "claim only" : [e.how, byWords(e)].filter(Boolean).join(" \u2014 ");
+        // A claim with no proof (core/decisions.py NO_PROOF, the desktop's
+        // CheckCardDetail NO_PROOF).
+        var how = r === "none" ? "the agent says so; not checked" : [e.how, byWords(e)].filter(Boolean).join(" \u2014 ");
         if (how) body.appendChild(el("div", "fl-rv-how", how));
         if (e.link) {
           var a = el("a", "fl-rv-link", "See the proof");

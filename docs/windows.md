@@ -127,7 +127,7 @@ CLIs as native `.exe`/`.cmd` (claude, codex, …), PowerShell 5.1, ConPTY
 beside it, move the live one aside, install, check, and put the old one back
 on any failure.** One design for every update path: the desktop app and a
 hand-run `install.ps1` (PowerShell, `Install-EngineSwapped`), and
-`mindflock update` and Settings → Advanced's in-app update
+`mindflock update` and Settings → Updates' in-app update
 (`backend/web/core/engine_swap.py`, the same steps in Python; the in-app
 updater copies it out of the venv and runs it with the base interpreter).
 

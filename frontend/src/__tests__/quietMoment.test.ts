@@ -3,7 +3,7 @@
  * What moved came 30–60 s in, over the work). */
 
 import { describe, expect, it } from "vitest";
-import { FIRST_MINUTES_MS, TYPING_QUIET_MS, isTypingTarget, notQuietWhy } from "../lib/quietMoment";
+import { ACT_QUIET_MS, FIRST_MINUTES_MS, TYPING_QUIET_MS, isTypingTarget, movedMomentWhy, notQuietWhy, toastUp } from "../lib/quietMoment";
 import { movedMayOpen } from "../lib/whatMoved";
 import { QUIET_AFTER_LOAD_MS, TYPING_QUIET_MS as TIP_TYPING } from "../lib/featureTips";
 import MOVED_SRC from "../components/onboarding/WhatMoved.tsx?raw";
@@ -37,7 +37,25 @@ describe("who reads it", () => {
     const free = { otherOpen: false, whatsNewOpen: false, deciding: false, listLoaded: true, questionUp: false };
     expect(movedMayOpen({ ...free, quiet: false })).toBe(false);
     expect(movedMayOpen({ ...free, quiet: true })).toBe(true);
-    expect(MOVED_SRC).toContain("quiet: quietMoment(true),");
+    expect(MOVED_SRC).toContain("quiet: movedMoment(),");
+  });
+  it("What moved opens at load, or later only in a pause with no toast up (daily judge D7)", () => {
+    const now = t0 + 5 * 60_000;
+    // At load, nothing touched yet: now, whatever the clock says.
+    expect(movedMomentWhy({ now: t0 + 2_000, lastActedAt: 0, lastTypedAt: 0, toastUp: false })).toBe("");
+    // Right after Start (a click 5 s ago): not over the work.
+    expect(movedMomentWhy({ now, lastActedAt: now - 5_000, lastTypedAt: 0, toastUp: false })).toBe("busy");
+    expect(ACT_QUIET_MS).toBe(30_000);
+    expect(movedMomentWhy({ now, lastActedAt: now - 31_000, lastTypedAt: 0, toastUp: false })).toBe("");
+    // An error toast on screen: never covered, however long the pause.
+    expect(movedMomentWhy({ now, lastActedAt: now - 120_000, lastTypedAt: 0, toastUp: true })).toBe("toast");
+    expect(movedMomentWhy({ now, lastActedAt: now - 2_000, lastTypedAt: now - 2_000, toastUp: false })).toBe("typing");
+    const doc = (hit: string | null) => ({ querySelector: (s: string) => (hit && s.includes(hit) ? {} : null) }) as unknown as Document;
+    expect(toastUp(doc(".ui-toast"))).toBe(true);
+    expect(toastUp(doc("#cs-toast.show"))).toBe(true);
+    expect(toastUp(doc(null))).toBe(false);
+    // The three-minute hold is the tips' alone now.
+    expect(MOVED_SRC).not.toContain("quietMoment(true)");
   });
   it("What's new never opens while the person types, and looks again at the next pause", () => {
     expect(NEWS_SRC).toContain("|| !quietMoment(false),");

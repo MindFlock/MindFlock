@@ -277,7 +277,7 @@ import { liveBoxParts } from "./FlightStrip";
 import { IntakeLane, openDefaultEditor } from "./IntakeLane";
 import { armLanding, registerLandingHost, type LandingSpot } from "../dialogs/newSession/landing";
 import { DrawerBandTab, SkyDrawer } from "./SkyDrawer";
-import { FIT_MIN_Z, legibleFit, shortNote, shownCount } from "./glance";
+import { atFit, FIT_MIN_Z, legibleFit, lineShown, shortNote, shownCount } from "./glance";
 import { groupByDevice } from "./skyDevices";
 import { BEHAVIORS_EXPLAIN, useBehaviorsBoard, useBehaviorsRequest } from "./BehaviorsBoard";
 import { SkyFlock, WeatherWord } from "./SkyFlock";
@@ -970,6 +970,8 @@ export function SkyView() {
    * below), and the bounds the last fit fitted. */
   const opening = useRef(0);
   const fitBounds = useRef<Rect | null>(null);
+  /** The camera of the last Fit that stopped at the floor, else null. */
+  const shortFitCam = useRef<SkyCamera | null>(null);
   const armFit = useCallback(() => {
     tidyFit.current = true;
     clearTimeout(tidyFitTimer.current);
@@ -1010,7 +1012,9 @@ export function SkyView() {
     const maxZ = mode === "one" ? 1.5 : 1;
     const c = legibleFit(b, w, vp.h, maxZ);
     // Stopped at the floor: the band counts what is left out (judge 2 D11).
-    setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);
+    const short = c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9;
+    setFitShortZ(short ? c.z : null);
+    shortFitCam.current = short ? c : null;
     goTo(c, instant);
     // The camera is at the fit until the owner moves it: a session coming
     // or going fits again (the flow on come and go, below).
@@ -1020,6 +1024,7 @@ export function SkyView() {
    * be — the way to see the rest the band's note offers. */
   const fitEverything = useCallback(() => {
     setFitShortZ(null);
+    shortFitCam.current = null;
     goTo(fitCamera(boundsOf(everyRect()), vp.w - coverRef.current, vp.h, mode === "one" ? 1.5 : 1));
   }, [everyRect, mode, vp.w, vp.h, goTo]);
   useEffect(() => setFitShortZ(null), [mode]);
@@ -1258,7 +1263,7 @@ export function SkyView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shelfAsk, plansLoaded]);
   /** New, from the Canvas: the one New dialog; the session lands at `at`
-   * (else the middle of the view, the landing host's `here`). */
+   * (no `at`: the next automatic place — dialogs/newSession/landing). */
   const openNew = (at?: LandingSpot) => {
     if (at) armLanding(at);
     useUi.getState().openDialogFor("new-session");
@@ -1915,8 +1920,8 @@ export function SkyView() {
   // session is pinned there — its guessed row at once, its real title once
   // the create answers. A session started with the button, its key or the
   // palette takes the next automatic place like any other (judge 2 D11:
-  // pinned in the middle of the view, it lay over the boxes there), so the
-  // Canvas offers no spot of its own (`here`: null).
+  // pinned in the middle of the view, it lay over the boxes there): landing
+  // gives the Canvas nothing to pin for it.
   // Where a clicked one lands is the free spot nearest the one asked for
   // (lib/skyLayout `spotNear`), inside the view, else the nearest free one
   // anywhere — never over another box. Read when the row appears, once per
@@ -1971,7 +1976,6 @@ export function SkyView() {
       return p;
     };
     return registerLandingHost({
-      here: () => null,
       pending: (at, guess) => {
         const p = spot(at);
         setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));
@@ -2493,6 +2497,11 @@ export function SkyView() {
   // Judge 2 D11: after a Fit that stopped at the legible floor, how many of
   // the lines ("13 routes, 11 shown") are on screen in the room left of the drawer (its count follows
   // a pan; a zoom or another view ends it).
+  // …and while the camera is at that fit, a line it does not show whole is
+  // not drawn: no row cut in half at the bottom edge or under the Map
+  // (judge 3, daily). A pan or a zoom draws every line again.
+  const cutAtFit = fitShortZ !== null && atFit(cam, shortFitCam.current);
+  const cutOff = (id: string, w: number, h: number) => cutAtFit && !lineShown({ ...posOf(id), w, h }, cam, vp.w - drawerCover, vp.h);
   const shortSays =
     fitShortZ !== null && Math.abs(cam.z - fitShortZ) < 1e-6
       ? shortNote(lines.length, shownCount(lines.map((l) => ({ ...posOf(l.id), w: l.w, h: l.h })), cam, vp.w - drawerCover, vp.h))
@@ -3436,6 +3445,7 @@ export function SkyView() {
                     data-slot={l.id}
                     data-tour={l.flight ? undefined : "sky-line"}
                     data-dim={dimmed(l.id) ? "" : undefined}
+                    data-cut={cutOff(l.id, l.w, l.h) ? "" : undefined}
                     style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
                   >
                     {lineFor(l.id, at)}

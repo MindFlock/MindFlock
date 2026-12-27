@@ -235,8 +235,8 @@ def test_c_the_check_card_lists_the_diffs_files_and_its_reach(fleet, surface, ki
         assert "also changed" not in rows, (t, rows)
         repo = "acme-api" if t.startswith(("csv", "search")) else "acme-web"
         far = card.locator("p.dc-far")
-        expect(far).to_contain_text("How far it goes:")
-        expect(far).to_contain_text("%s's rule" % repo)
+        expect(far).to_contain_text("Yes goes as far as:")
+        expect(far).to_contain_text("set for %s" % repo)
         label = card.locator("button.dc-yes .dc-btn-label").inner_text()
         failed = any(
             k.get("passed") is False
@@ -759,10 +759,22 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     """P19k / SPEC §6.6.1: while you type in a pane, an ask for a session not
     on screen shows in the corner without focus; Y and N go to your pane, not
     to the card; it never shows over Needs you or at 390 px."""
+    # The hint line shows on the first card a person sees, once (judge 3,
+    # N3), kept in the synced tours_seen: an earlier test's page may have
+    # been that first card, and then this one goes without it.
+    seen = "corner-hint" in (fleet.get("/api/prefs").get("tours_seen") or [])
     page = surface("desk", "")
     pane = _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
     expect(corner).to_be_visible(timeout=15_000)
+    # (A card that showed for a moment while the panes changed has not used
+    # it up: CornerCard CORNER_HINT_MS.)
+    if seen:
+        expect(corner).not_to_contain_text("Your typing stays where it was")
+    else:
+        expect(corner.locator(".corner-foot")).to_contain_text(
+            "Your typing stays where it was"
+        )
     # Put every corner card away (Later), so the next one comes up while
     # the keyboard is in the pane: a new ask, worker-api's.
     for _ in range(8):
@@ -785,9 +797,8 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
         # either way it came up while the keyboard was in the pane.
         expect(corner).to_be_visible(timeout=20_000)
         expect(corner).to_have_attribute("data-armed", "false")
-        expect(corner.locator(".corner-foot")).to_contain_text(
-            "Your typing stays where it was"
-        )
+        # Seen once already: never again.
+        expect(corner).not_to_contain_text("Your typing stays where it was")
         time.sleep(0.6)  # past the card's guard: a key now would answer it
         assert not page.evaluate(
             "() => !!document.activeElement.closest('aside.corner-card')"

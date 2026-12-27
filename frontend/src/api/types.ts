@@ -796,6 +796,8 @@ export interface Dialog {
   parsed: boolean;
   question: string;
   command: string | null;
+  /** One line of context: the path, for a file dialog ("Edit file"). */
+  detail?: string | null;
   options: DialogOption[];
   /** Who raised it, from the dialog's tab header — "general-purpose agent"
    * for a Claude background sub-agent's prompt. Only sent when known. */

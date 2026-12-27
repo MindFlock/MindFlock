@@ -138,7 +138,7 @@ describe("Share", () => {
   });
 
   it("the joint task and its tour hook live in Share", () => {
-    // Settings › Experimental › Joint tasks, contracts and Mirror (T-162).
+    // Settings › Experimental › Tasks shared with a linked person (T-162).
     adoptExperiments({ ui: { experimental: { items: { joint: true } } } });
     const html = card({ sas_verified: true });
     const share = html.slice(html.indexOf("peer-group-share"), html.indexOf("peer-group-talk"));

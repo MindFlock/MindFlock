@@ -25,10 +25,12 @@ export const CORNER_ORDER = ["connection", "memory", "long-command", "toasts", "
 export type CornerSlotId = (typeof CORNER_ORDER)[number];
 
 /** What is never covered: every card (the Needs you card, a pane's compact
- * card, the corner card), the Not now line, Routes' row buttons, and any
- * element that marks itself `data-corner-clear`. A dialog draws over the
+ * card, the corner card), the Not now line, Routes' row buttons, an error
+ * card (lib/errorPop: it stays until closed, at the stack's foot, so the
+ * stack rises above it and a confirmation still shows), and any element
+ * that marks itself `data-corner-clear`. A dialog draws over the
  * stack (it sits under the dialog layer), so it needs no entry here. */
-export const CORNER_KEEP_CLEAR = ".corner-card, .dc-card, .dcc, #dc-later, .rl-acts, .rl-row button, .re-row-more, [data-corner-clear]";
+export const CORNER_KEEP_CLEAR = ".corner-card, .dc-card, .dcc, #dc-later, .rl-acts, .rl-row button, .re-row-more, #cs-errors .cs-error, [data-corner-clear]";
 
 /** Never higher than this (the two top bars stay clear), px from the top. */
 export const TOP_ROOM = 88;

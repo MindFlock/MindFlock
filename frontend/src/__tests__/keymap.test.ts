@@ -400,7 +400,7 @@ describe("Ctrl+Y switches views (the owner's pick over Alt+Y)", () => {
     expect(defaultCombosFor("view")).toEqual([expect.objectContaining({ key: "y", mod: true })]);
   });
 
-  it("fires from a terminal, as Ctrl+P / B / N do; a text field keeps it (redo); never behind a dialog", () => {
+  it("fires from a terminal, as Ctrl+P / B / N do; a text field keeps it (redo); from Settings and Incoming (pages); never behind a dialog", () => {
     const term = { tagName: "TEXTAREA", className: "xterm-helper-textarea", closest: (s: string) => (s === ".xterm" ? {} : null) };
     const input = { tagName: "INPUT", closest: () => null };
     const body = { tagName: "BODY", closest: () => null };
@@ -410,7 +410,13 @@ describe("Ctrl+Y switches views (the owner's pick over Alt+Y)", () => {
     expect(view().when!()).toBe(false);
     withActive(body);
     expect(view().when!()).toBe(true);
+    // Settings and Incoming are pages drawn over the view, not dialogs.
     useUi.setState({ openDialog: "settings" } as never);
+    expect(view().when!()).toBe(true);
+    useUi.setState({ openDialog: "intake" } as never);
+    expect(view().when!()).toBe(true);
+    useUi.setState({ openDialog: "new-session" } as never);
     expect(view().when!()).toBe(false);
+    useUi.setState({ openDialog: null } as never);
   });
 });

@@ -2370,7 +2370,8 @@ def _history_cards(now: float) -> List[dict]:
             "folds": [],
             "yes": _d._yes("Yes", move + "; nothing is deleted"),
             "no": _d._no(
-                "Not now",
+                # Not "Not now": that is the skip (J) under every card.
+                "No, keep them apart",
                 "Nothing moves; each account keeps its own history until you "
                 "turn sharing on in Settings, Connections",
             ),

@@ -430,7 +430,63 @@ def test_a_permission_card_presses_the_prompts_own_keys_pinned_to_its_ask():
         "op": "allow_always",
         "effect": "It won't ask for this again. Answers “2. Yes, and don't ask again”",
     } in card["extras"]
-    assert card["look_at"] == {"text": "npm test -- --watch=false"}
+    assert card["look_at"] == {"text": "npm test -- --watch=false", "kind": "command"}
+
+
+def _permission_card(dialog):
+    rows = [
+        _row(
+            "api-auth",
+            activity="clarify",
+            asking={
+                "kind": "dialog",
+                "ts": NOW - 5,
+                "dialog": dialog,
+                "dialog_id": "d1",
+            },
+        )
+    ]
+    waiting = outbox.build(rows, [], {}, now=NOW, today_start=NOW)["groups"]["waiting"]
+    (card,) = D.build(rows, waiting, now=NOW)
+    return card
+
+
+def test_a_look_at_line_says_what_it_is_a_command_a_file_or_nothing():
+    """Judge 3 read "Look at:" as an order with no object: a command is
+    labelled "It wants to run:", a file "The file:", anything else nothing
+    (the web's lib/cardFace lookLabel, the phone's mobile-stack lookLabel)."""
+    edit = dict(
+        DIALOG,
+        heading="Edit file",
+        command=None,
+        detail="services/search/limits.py",
+        question="Do you want to make this edit to limits.py?",
+    )
+    assert _permission_card(edit)["look_at"] == {
+        "text": "services/search/limits.py",
+        "kind": "file",
+    }
+    trust = dict(
+        DIALOG, heading="Accessing workspace:", command=None, detail="/Users/me/app"
+    )
+    assert _permission_card(trust)["look_at"] == {"text": DIALOG["question"]}
+    assert D.LOOK_LABELS == {"command": "It wants to run:", "file": "The file:"}
+    assert D.dialog_file({"heading": "Create file", "detail": "a.txt"}) == "a.txt"
+    assert D.dialog_file({"heading": "Edit file", "command": "x", "detail": "a"}) == ""
+
+
+def test_a_halt_point_says_who_put_it_there_and_its_short_says_where():
+    from backend.web.core import needs_you
+
+    card = {
+        "kind": "paused",
+        "headline": "Paused before “Push”: you asked it to stop there",
+    }
+    assert needs_you.short_of(card) == "Paused before “Push”"
+
+
+def test_a_claim_with_no_proof_says_so_plainly():
+    assert D.NO_PROOF == "the agent says so; not checked"
 
 
 def test_the_id_is_stable_for_the_ask_and_new_for_the_next_one():

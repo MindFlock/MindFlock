@@ -21,6 +21,9 @@ vi.mock("../lib/oneList", async (orig) => ({
 }));
 vi.mock("../lib/ask", async (orig) => ({ ...((await orig()) as object), useAskPopup: () => POPUP.on }));
 
+// This page has the synced prefs (the hint waits for them: cornerOnce.test).
+const PULLED = { now: true };
+vi.mock("../lib/prefsSync", async (orig) => ({ ...((await orig()) as object), prefsPulled: () => PULLED.now }));
 const { CornerCard, cornerPick, cornerHidden, cornerKey, yesKey, moreWords, overlaps, CORNER_FOOT } = await import("../components/decisions/CornerCard");
 const { CAREFUL_LINE, OUTWARD_LINE } = await import("../lib/outwardKeys");
 
@@ -37,7 +40,7 @@ function card(over: Over = {}) {
     headline: "Wants to run: npm test",
     short: "Permission",
     ref: "session:" + ((over.title as string) || "api-auth"),
-    look_at: { text: "npm test" },
+    look_at: { text: "npm test", kind: "command" },
     yes: { label: "Sure, just this once", effect: "Runs this one command", op: "yes", outward: false, careful: false },
     no: { label: "No thanks…", effect: "Answers No and tells it why", op: "no", note_required: true },
     extras: [],
@@ -128,11 +131,16 @@ describe("the card", () => {
     expect(h).toContain("api-auth");
     expect(h).toContain("asks you · 2 min ago");
     expect(h).toContain("Wants to run: npm test");
-    expect(h).toContain("Look at: npm test");
+    expect(h).toContain("It wants to run: npm test");
     expect(h).toContain("No thanks…");
     expect(h).toContain("Sure, just this once");
     expect(h).toContain(CORNER_FOOT);
     expect(h).toContain("11 more in Needs you");
+    // Not before this page has the synced prefs: the hint may have been
+    // seen on another page or device (cornerOnce.test).
+    PULLED.now = false;
+    expect(html()).not.toContain(CORNER_FOOT);
+    PULLED.now = true;
     expect(h).toContain('aria-label="Later"');
     // No keys shown until you go to it.
     expect(h).not.toContain("<kbd");
@@ -156,7 +164,7 @@ describe("the card", () => {
     expect(src).toContain('"/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op)');
     expect(src).toContain("if (busy) return;");
     expect(src).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
-    expect(src).toContain("const a = cornerKey(e, card, armed);");
+    expect(src).toContain("const a = cornerKey(e, card, armed, !!sf?.read);");
     // Its keys live on the card itself: only a focused (armed) card hears them.
     expect(src).toContain("onKeyDown={onKeyDown}");
     expect(src).not.toMatch(/addEventListener\("keydown", onKeyDown/);

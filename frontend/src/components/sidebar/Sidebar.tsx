@@ -25,7 +25,7 @@ import { SidebarRow } from "./SidebarRow";
 import { windowRows, WindowRowItem, type WindowRow } from "./WindowList";
 import { guestNote } from "../../lib/guest";
 import { useRailSort } from "./useRailSort";
-import { cardsByRow, fleetOrder, namedOrder, placeOf, URGENCY, useFleetOrder, useTyping, type Place } from "./order";
+import { cardsByRow, fleetOrder, LIST_HOLD_MS, namedOrder, placeOf, URGENCY, useFleetOrder, useHeldFlag, useTyping, type Place } from "./order";
 import { samePlaces, useRowPlaces } from "./Since";
 import { useOneList } from "../../lib/oneList";
 import { repoName } from "../../lib/waiting";
@@ -64,6 +64,8 @@ import {
   quietText,
   remoteKids,
   saveQuietOpen,
+  startedRecently,
+  NONE_FOLDED,
   type FarNeeds,
 } from "./railPin";
 import { SidebarFooter } from "./SidebarFooter";
@@ -384,6 +386,9 @@ export function Sidebar({ onOpenChat }: Props) {
   const instByTitle = useMemo(() => new Map(allRows.map((i) => [i.title, i])), [allRows]);
   const [overList, setOverList] = useState(false);
   const [keysInList, setKeysInList] = useState(false);
+  // The list holds still while the pointer or the keyboard is in it or a row
+  // is dragged, and LIST_HOLD_MS after: a row aimed at is where it was seen.
+  const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);
   const legacyKeys = useRailSort({
     mode: ui.railSort === "needs_you" ? "needs_you" : "manual",
     keys: manualKeys,
@@ -392,7 +397,7 @@ export function Sidebar({ onOpenChat }: Props) {
       const inst = instByTitle.get(k);
       return inst ? railClassOf(inst, needsKind.get(k)) : CLASS_IDLE;
     },
-    frozen: overList || keysInList || !!dragging,
+    frozen: listHeld,
   });
   // The fleet order (./order, SPEC §5.2, T-182): what waits on you first,
   // the longest wait first. "Waits on you" is the server's one Needs you
@@ -412,7 +417,7 @@ export function Sidebar({ onOpenChat }: Props) {
     keys: manualKeys,
     parentOf: (k) => parentOf.get(k),
     place: (k) => places.get(k),
-    frozen: overList || keysInList || !!dragging || typing,
+    frozen: listHeld || typing,
   });
   // By name / By project: a fixed order, families filed under their lead.
   const namedKeys = useMemo(() => {
@@ -518,7 +523,7 @@ export function Sidebar({ onOpenChat }: Props) {
   // never slides the row away under the cursor. A row that needs you is on
   // the rail either way (the folds read `needsSet`, not this).
   const pinHeld = useRef<Set<string>>(needsSet);
-  if (!(overList || keysInList || dragging)) pinHeld.current = needsSet;
+  if (!listHeld) pinHeld.current = needsSet;
   // Under the fleet order: the rows it sorted as waiting on you, stopped or
   // to check — the one list's, as calm as the order itself.
   const fleetPinSig = JSON.stringify(fleet.keys.filter((k) => (fleet.applied.get(k)?.rank ?? URGENCY.idle) <= URGENCY.check));
@@ -670,6 +675,10 @@ export function Sidebar({ onOpenChat }: Props) {
   // The chip's tone (lib/stateWords): only a quiet (Idle) row folds — an
   // Offline one is red and keeps its Restart in sight.
   const toneOfEntry = (e: Entry): StateTone => (e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet");
+  // The quiet fold holds still with the list: what each section folded when
+  // the pointer came in stays folded, and nothing new folds away under it.
+  const quietHeld = useRef<Map<string, ReadonlySet<string>>>(new Map());
+  const now = Date.now();
   const shapeSection = (dkey: string, full: Entry[]) => {
     const folded = foldFamilies(full, opened, ui.focused, needsSet, foldedTeams);
     const collapsed = grouped && ui.collapsedDevices.has(dkey);
@@ -689,7 +698,10 @@ export function Sidebar({ onOpenChat }: Props) {
       open: quietOpen.has(dkey),
       parents: parentsOnRail,
       total: folded.length,
+      recent: (e) => startedRecently(e.inst as { created_at?: number | null } | undefined, now),
+      held: listHeld ? (quietHeld.current.get(dkey) ?? NONE_FOLDED) : null,
     });
+    if (!listHeld) quietHeld.current.set(dkey, q.folded);
     return { dkey, all: folded, pinned, rest: q.list, quiet: q.quiet, collapsed };
   };
   const local = shapeSection("__self", toRail(localRows, windows));

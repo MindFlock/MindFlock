@@ -66,9 +66,6 @@
     "frontend/src/components/flights/StopDialog.tsx": {
       "state:Failed": 1
     },
-    "frontend/src/components/flights/skyChip.ts": {
-      "not:Ask agent to fix": 1
-    },
     "frontend/src/components/grid/CodeMapTab.tsx": {
       "not:Flew": 1,
       "not:blast radius": 1,
@@ -94,9 +91,6 @@
     },
     "frontend/src/components/intake/vocab.ts": {
       "not:Intake": 1
-    },
-    "frontend/src/components/outbox/WaitingRow.tsx": {
-      "not:Ask agent to fix": 1
     },
     "frontend/src/components/palette/settingsSearch.ts": {
       "not:running time": 2
@@ -216,7 +210,6 @@
       "state:Paused": 1
     },
     "frontend/src/lib/stopEditing.ts": {
-      "not:Ask agent to fix": 1,
       "state:Waits": 1
     },
     "frontend/src/lib/tileState.ts": {

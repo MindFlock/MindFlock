@@ -206,7 +206,7 @@ def test_a_branch_that_moved_offers_rebase_and_push_outward():
     assert card["band"] == "trouble"
     # It pushes: outward, so no key presses it.
     assert card["yes"]["label"] == "Rebase and push" and card["yes"]["outward"]
-    assert card["no"]["label"] == "Not now…" and not card["no"]["note_required"]
+    assert card["no"]["label"] == "Don't rebase…" and not card["no"]["note_required"]
     assert card["_acts"]["yes"] == [
         _post("/api/instances/api-auth/rebase-remote", {"remote": "origin"}),
         _post("/api/instances/api-auth/push-branch"),

@@ -9,7 +9,7 @@
  *                 (the row's budget.locked; ▾: 4 hours, 24 hours, for good)
  *   scope         Wants to edit outside its zone      Allow this file · No…
  *                 (the row's redzone.scope_requests, newest first)
- *   branch_moved  The branch moved                    Rebase and push · Not now…
+ *   branch_moved  The branch moved                    Rebase and push · Don't rebase…
  *                 (the row's behind: someone pushed to the branch)
  *   pr_checks     The PR's checks failed              Please fix it · Leave it
  *                 (the row's merge_state.checks)
@@ -240,7 +240,7 @@ export function branchMovedCard(inst: Instance): DecisionCard | null {
     reason: inst.shared_branch ? "Someone else works on this branch too." : "Pushing waits until it has them.",
     prep: {},
     approve: { label: "Rebase and push", op: { op: "extra", act: "rebase_push" }, why: "Puts its commits on top of origin/" + inst.branch + ", then pushes. Never a force-push" },
-    reject: { label: "Not now…", op: { op: "dismiss" }, why: "Nothing changes; it asks again when the branch moves" },
+    reject: { label: "Don't rebase…", op: { op: "dismiss" }, why: "Nothing changes; it asks again when the branch moves" },
   };
 }
 
@@ -272,7 +272,7 @@ export type OverlapServerCard = ServerCard & {
   yes?: ServerButton | null;
   no?: ServerButton | null;
   alt?: ServerButton | null;
-  look_at?: { text: string } | null;
+  look_at?: { text: string; kind?: "command" | "file" } | null;
   overlap?: { path: string; paths: string[]; sessions: string[] };
 };
 
@@ -397,7 +397,7 @@ export function extraFace(card: DecisionCard, face: CardFace, more: readonly Fac
     }
     case "branch_moved":
       face.yes = { ...yes(), outward: true };
-      face.no = { ...leave(), note: { ask: "What should " + name + " know? Nothing is rebased or pushed.", send: "Not now", prefix: "Not now: " } };
+      face.no = { ...leave(), note: { ask: "What should " + name + " know? Nothing is rebased or pushed.", send: "Send", prefix: "Not now: " } };
       break;
     case "pr_checks":
       if (card.reason) face.lookAt = { text: card.reason, code: false };

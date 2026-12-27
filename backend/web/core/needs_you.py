@@ -160,12 +160,22 @@ def short_of(card: dict) -> str:
             if "did not start" in head
             else "Scheduled run failed"
         )
+    if kind == "failed_stop" and card.get("run_by"):
+        # A run nobody pressed: which kind of run, as its headline says.
+        from backend.web.core.unattended import BY_WORDS
+
+        by = BY_WORDS.get(str(card["run_by"]), "automatic")
+        return "%s run failed" % by.capitalize()
     if kind == "approval":
         yes = card.get("yes") if isinstance(card.get("yes"), dict) else {}
         if str(yes.get("label") or "").startswith("Approve"):
             return _clip(str(yes.get("label")))
     if kind in _SHORT:
         return _SHORT[kind]
+    if kind == "paused":
+        # "Paused before “Push”: you asked it to stop there" — where, not the
+        # why cut mid-sentence.
+        return _clip(str(card.get("headline") or "").split(": ", 1)[0])
     return _clip(str(card.get("headline") or "")) or "Waits on you"
 
 

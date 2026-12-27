@@ -1,11 +1,18 @@
 /** When something may pop up by itself (first-time judge, finding 7): never
- * while the person is typing, and the things that are only news (What
- * moved, a feature tip) never in their first minutes either. One rule, read
- * by What moved, What's new and the feature tips.
+ * while the person is typing, and a feature tip never in their first
+ * minutes either. Read by What's new and the feature tips.
  *
  *   typing        a key in a terminal or a text box in the last
  *                 TYPING_QUIET_MS (8 s)
  *   first minutes the first FIRST_MINUTES_MS (3 min) after the page loaded
+ *                 (the feature tips)
+ *
+ * What moved has its own moment (daily judge D7: held for the first
+ * minutes, it came up 3 to 7 minutes in, right after Start and over an
+ * error toast). SPEC §14.4 says the first launch: it opens at load, before
+ * the person has clicked or pressed anything; once they have, it waits for
+ * a real pause — no click or key for ACT_QUIET_MS (30 s) and no toast on
+ * screen (movedMomentWhy).
  *
  * The key listener is installed once, by the first caller in a browser. */
 
@@ -17,6 +24,8 @@ export const FIRST_MINUTES_MS = 3 * 60_000;
 export const TYPING_QUIET_MS = 8_000;
 
 let lastTypedAt = 0;
+/** The last click or key anywhere on the page (0: none since it loaded). */
+let lastActedAt = 0;
 let listening = false;
 
 /** Keys here count as typing (a terminal's helper textarea is one). */
@@ -35,10 +44,27 @@ export function listenForTyping(): void {
   document.addEventListener(
     "keydown",
     (e) => {
+      lastActedAt = Date.now();
       if (isTypingTarget(e.target)) lastTypedAt = Date.now();
     },
     true
   );
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      lastActedAt = Date.now();
+    },
+    true
+  );
+}
+
+/** The last click or key (ms), 0 for none since the page loaded. Tests may
+ * set it. */
+export function lastActed(): number {
+  return lastActedAt;
+}
+export function noteActed(at = Date.now()): void {
+  lastActedAt = at;
 }
 
 /** The last key typed (ms), 0 for none yet. Tests may set it. */
@@ -67,4 +93,38 @@ export function notQuietWhy(c: QuietCtx, news: boolean): "" | "typing" | "first 
 export function quietMoment(news: boolean, now = Date.now()): boolean {
   listenForTyping();
   return notQuietWhy({ now, loadedAt: PAGE_LOADED_AT, lastTypedAt }, news) === "";
+}
+
+/** No click or key this long = a pause What moved may use. */
+export const ACT_QUIET_MS = 30_000;
+
+export interface MovedCtx {
+  now: number;
+  /** The last click or key anywhere, 0 for none since the page loaded. */
+  lastActedAt: number;
+  lastTypedAt: number;
+  /** A toast is on screen (an error, a confirmation): never cover it. */
+  toastUp: boolean;
+}
+
+/** Why What moved may not open now ("" = it may). Pure. At load, before
+ * the person has done anything, it may; after that only in a pause. */
+export function movedMomentWhy(c: MovedCtx): "" | "toast" | "typing" | "busy" {
+  if (c.toastUp) return "toast";
+  if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
+  if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
+  return "";
+}
+
+/** A toast on screen: the app's stack (ui/Toast) or the plain one
+ * (lib/toast's #cs-toast, shown). */
+export function toastUp(doc: Pick<Document, "querySelector"> | null = typeof document === "undefined" ? null : document): boolean {
+  if (!doc || typeof doc.querySelector !== "function") return false;
+  return !!doc.querySelector(".ui-toast, #cs-toast.show, #cs-toast-held.show");
+}
+
+/** May What moved open by itself now? */
+export function movedMoment(now = Date.now()): boolean {
+  listenForTyping();
+  return movedMomentWhy({ now, lastActedAt, lastTypedAt, toastUp: toastUp() }) === "";
 }

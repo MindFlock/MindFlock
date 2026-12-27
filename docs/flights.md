@@ -1094,8 +1094,9 @@ top bar, bell and dialogs stay; App renders it in the Terminals view's place whi
   that holds it if its box measures larger than the room it was given. A
   session made with the button, its key or the palette takes the next
   automatic place, like any other (judge 2 D11: pinned in the middle of the
-  view, it lay over the boxes there; the Canvas's landing host offers no spot
-  of its own). A route picked in New starts as New starts it.
+  view, it lay over the boxes there): `takeLanding()` gives the create path
+  only an armed spot, and null when nothing was armed. A route picked in New
+  starts as New starts it.
 - **Flyways from the Overview**: the folding shelf at the foot (`FlywayShelf
   {plans, onNew, onFly, onEdit}`, remembered as `mf_sky_shelf`). `onFly(plan,
   title?)` → `POST /api/flights/start {plan_id, title}` on that line, else the

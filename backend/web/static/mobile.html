@@ -13,11 +13,12 @@
   <title>MindFlock — Mobile</title>
   <!-- Apply the cached appearance before first paint; mobile.js then syncs the
        server copy (ui.accent / ui.surface) so the phone matches the desktop. -->
-  <!-- Light or dark before first paint, the desktop's rule (frontend/src/lib/theme.ts):
-       html.light when cs_theme is "light", or unset and the OS prefers light.
-       mobile.js syncTheme then adopts the server's prefs.theme (your choice on
-       any device) over this browser's copy. -->
-  <script>try{var _t=localStorage.getItem('cs_theme');if(_t==='light'||(_t!=='dark'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('light');}catch(e){}</script>
+  <!-- Light or dark before first paint, the desktop's own rule (frontend/index.html,
+       the same script): cs_theme when chosen; never chosen, cs_theme_default,
+       dark on a new phone and the phone's own setting on one MindFlock already
+       used. mobile.js syncTheme then adopts the server's prefs.theme (your
+       choice in Settings › Appearance) over this browser's copy. -->
+  <script>try{var _t=localStorage.getItem('cs_theme');if(!_t){_t=localStorage.getItem('cs_theme_default');if(!_t){_t='dark';for(var _i=0;_i<localStorage.length;_i++)if(/^(cs|mf)_/.test(localStorage.key(_i)||''))_t='os';localStorage.setItem('cs_theme_default',_t);}}if(_t==='light'||(_t==='os'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches))document.documentElement.classList.add('light');}catch(e){}</script>
   <!-- Reduce motion before first paint, as the desktop's index.html: the
        switch in Settings › Appearance (prefs.reduce_motion, cached here as
        mf_reduce_motion by mobile.js syncTheme) or the system setting sets

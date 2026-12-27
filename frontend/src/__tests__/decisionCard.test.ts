@@ -83,7 +83,9 @@ describe("the full card", () => {
     // The headline once.
     expect(h.match(/<h2 class="dc-want">/g)).toHaveLength(1);
     // One thing to look at: the failing claim.
-    expect(h).toMatch(/<div class="dc-look">[\s\S]*?<span class="dc-look-label">Look at:<\/span><span class="dc-look-text">Amounts keep two decimals — its own check of this failed<\/span>/);
+    // No label: the line says what it is (only a command or a file has one).
+    expect(h).not.toContain("dc-look-label");
+    expect(h).toMatch(/<div class="dc-look">[\s\S]*?<span class="dc-look-text">Amounts keep two decimals — its own check of this failed<\/span>/);
     // Four closed folds, the counts on the fold.
     const folds = [...h.matchAll(/class="dc-fold" aria-expanded="false">[\s\S]*?<\/svg><\/span>([^<]+)/g)].map((m) => m[1]);
     expect(folds).toEqual(["What it did", "Files", "How to check", "Details"]);
@@ -92,7 +94,7 @@ describe("the full card", () => {
     expect(h).not.toContain("dc-fold-body");
     // No left, Yes right, each with what it will do.
     expect(h.indexOf("dc-btn dc-no")).toBeLessThan(h.indexOf("dc-btn dc-yes"));
-    expect(h).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it<\/span>/);
+    expect(h).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why and the agent fixes it<\/span>/);
     expect(h).toMatch(/<span class="dc-btn-label">Do it anyway: commit, push, open PR<\/span><span class="dc-btn-click">no key<\/span><\/span><span class="dc-btn-effect">[^<]+<\/span>/);
   });
 

@@ -328,9 +328,9 @@ export function newSessionSubmit(ctx: NewSessionSubmitCtx) {
     // all, and a "Creating…" toast, when there is nothing to name it from:
     // a row called "untitled" never shows during a create.
     const guess = startPendingCreate(pendingTitleFor(body), target);
-    // Started with the Canvas on screen: the session's line lands where the
-    // person was looking (the spot they double-clicked, else the middle of
-    // the view).
+    // Started with the Canvas on screen from a spot the person clicked (a
+    // double-click, a drop): the session's line lands there. Otherwise null,
+    // and it takes the next automatic place.
     const landing = takeLanding();
     landingPending(landing, guess);
     closeDialog();

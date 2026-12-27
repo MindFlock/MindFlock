@@ -869,6 +869,49 @@ BUS = EventBus()
 # --------------------------------------------------------------------------- #
 _SESSIONS_LOCK = threading.Lock()
 _SESSIONS_SNAPSHOT: List[dict] = []
+#: Told (with nothing) when a published row's state or question changed.
+#: Not the bus: a ``session.*`` event is news for a person, held back while
+#: the server starts and silent when one question follows another. What is
+#: built from the rows (core.decisions) has to look again either way.
+_ROW_WATCHERS: List[Callable[[], None]] = []
+
+
+def on_rows_changed(cb: Callable[[], None]) -> Callable[[], None]:
+    """Call ``cb`` when a published row's state or question changes (from the
+    publishing thread, so it must be quick). -> unsubscribe."""
+    _ROW_WATCHERS.append(cb)
+
+    def off() -> None:
+        try:
+            _ROW_WATCHERS.remove(cb)
+        except ValueError:
+            pass
+
+    return off
+
+
+def _row_state(row: dict) -> tuple:
+    """What of a row can put a session on (or take it off) Needs you."""
+    asking = row.get("asking")
+    asking = asking if isinstance(asking, dict) else {}
+    dialog = asking.get("dialog")
+    dialog = dialog if isinstance(dialog, dict) else {}
+    return (
+        row.get("status"),
+        row.get("activity"),
+        row.get("stage"),
+        asking.get("dialog_id") or dialog.get("id"),
+        asking.get("seq"),
+        asking.get("text") or dialog.get("question"),
+    )
+
+
+def _rows_changed() -> None:
+    for cb in list(_ROW_WATCHERS):
+        try:
+            cb()
+        except Exception:  # noqa: BLE001 (a watcher never breaks a publish)
+            pass
 
 
 def set_sessions_snapshot(sessions: List[dict]) -> None:
@@ -876,7 +919,11 @@ def set_sessions_snapshot(sessions: List[dict]) -> None:
     handler calls this on every list)."""
     global _SESSIONS_SNAPSHOT
     with _SESSIONS_LOCK:
+        before = {s.get("title"): _row_state(s) for s in _SESSIONS_SNAPSHOT}
         _SESSIONS_SNAPSHOT = [dict(s) for s in sessions]
+        changed = before != {s.get("title"): _row_state(s) for s in _SESSIONS_SNAPSHOT}
+    if changed:
+        _rows_changed()
 
 
 def patch_session_snapshot(title: str, row: dict) -> None:
@@ -894,12 +941,17 @@ def patch_session_snapshot(title: str, row: dict) -> None:
     """
     if not title:
         return
+    changed = True
     with _SESSIONS_LOCK:
         for i, s in enumerate(_SESSIONS_SNAPSHOT):
             if s.get("title") == title:
+                changed = _row_state(s) != _row_state(row)
                 _SESSIONS_SNAPSHOT[i] = dict(row)
-                return
-        _SESSIONS_SNAPSHOT.append(dict(row))
+                break
+        else:
+            _SESSIONS_SNAPSHOT.append(dict(row))
+    if changed:
+        _rows_changed()
 
 
 def drop_session_snapshot(titles) -> None:

@@ -1208,3 +1208,17 @@ details.fl-group-waiting > summary {
   flex: none;
   max-width: 100%;
 }
+
+/* After a Fit that stopped at the legible floor ("16 routes, 13 shown ·
+   Show all"), a route the fit does not show whole is not drawn while the
+   camera stays there (SkyView cutAtFit): no row cut in half at the bottom
+   edge or under the Map. A pan or a zoom draws it again. */
+.sky-line-slot[data-cut] {
+  /* opacity, not visibility: a part that sets its own visibility (the glance
+     state chip) must go too; the box keeps its size, so nothing re-flows. */
+  opacity: 0;
+  pointer-events: none;
+}
+.sky-line-slot[data-cut] * {
+  pointer-events: none !important;
+}

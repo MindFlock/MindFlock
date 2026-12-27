@@ -331,7 +331,9 @@ describe("the wiring", () => {
   const STORE = normCode("state/store.ts");
   const NEEDS = normCode("lib/needsYou.ts");
   it("freezes on hover, a drag and keyboard focus; everything shown reads the sorted keys", () => {
-    expect(has(SIDEBAR, "frozen: overList || keysInList || !!dragging")).toBe(true);
+    // …and LIST_HOLD_MS after the pointer or the keyboard leaves.
+    expect(has(SIDEBAR, "const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);")).toBe(true);
+    expect(has(SIDEBAR, "frozen: listHeld })")).toBe(true);
     expect(has(SIDEBAR, "onPointerEnter={() => setOverList(true)}")).toBe(true);
     expect(has(SIDEBAR, "onPointerLeave={() => setOverList(false)}")).toBe(true);
     expect(has(SIDEBAR, "return railKeys.filter((k) => byKey.has(k)).map((k) => byKey.get(k)!);")).toBe(true);

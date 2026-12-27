@@ -62,7 +62,7 @@ export interface ServerCard {
    * key at all) are the server's, never guessed here (lib/outwardKeys). */
   yes?: { label: string; effect: string; op: string; outward?: boolean; careful?: boolean } | null;
   no?: { label: string; effect: string; op: string; note_required?: boolean } | null;
-  look_at?: { text: string } | null;
+  look_at?: { text: string; kind?: "command" | "file" } | null;
   extras?: Array<{ label: string; op: string; key?: string; outward?: boolean }>;
   /** A card to check: the whole review (SPEC §6.1.1, backend core.carry). */
   review?: ServerReview | null;

@@ -207,7 +207,8 @@ describe("Manage… trips hand the form back", () => {
 describe("Templates vs Prompts: one line each", () => {
   it("says which starts a session and which talks to a running one", () => {
     expect(SCHEDULED_TAB).toContain("Everything here starts a new session by itself on a timer");
-    expect(SCHEDULED_TAB).toContain("To send text to a session that's already running, use Prompts.");
+    // Prompts is not on screen here (newcomer judge, read twice): the top box is.
+    expect(SCHEDULED_TAB).toContain("To tell a session that is already running, write @ and its name in the top box.");
     expect(PROMPTS_DIALOG).toContain("Saved text you send to a running session.");
     // The contradictions the judges quoted are gone.
     for (const src of [TEMPLATES_DIALOG, SCHEDULED_TAB]) {

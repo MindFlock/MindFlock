@@ -151,12 +151,12 @@ describe("the device_takes card on the desktop", () => {
     const shown = html.replace(/aria-label="[^"]*"/g, "");
     expect(shown.split("Can mac-mini take sessions when this computer runs short?").length - 1).toBe(1);
     expect(html).toContain("Yes, it can");
-    expect(html).toContain("Not now");
+    expect(html).toContain("No, keep them here");
     expect(html).not.toContain(">Details<");
   });
 
   it("has the server's Yes and No, with Y and N, and no note", () => {
-    expect([face.yes?.label, face.yes?.key, face.no?.label, face.no?.key]).toEqual(["Yes, it can", "Y", "Not now", "N"]);
+    expect([face.yes?.label, face.yes?.key, face.no?.label, face.no?.key]).toEqual(["Yes, it can", "Y", "No, keep them here", "N"]);
     expect(face.no?.note).toBeUndefined();
   });
 

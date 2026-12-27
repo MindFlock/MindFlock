@@ -64,7 +64,8 @@ import { focusPopout, popoutSupported, usePopouts } from "../../lib/popout";
 import { tearOffPlacement } from "../grid/tearOff";
 import { nameTakenBy } from "../../lib/windowName";
 import { renameSession } from "../../lib/renameSession";
-import { peekTerm, subscribeTermStates } from "../../lib/terminals";
+import { focusTerm, peekTerm, subscribeTermStates } from "../../lib/terminals";
+import { noteRowHandoff, useRowHandoffAsk } from "../../lib/rowHandoff";
 import { codemapSeenAt, redZoneChip, subscribeCodemapSeen } from "../../lib/codemapSeen";
 import { zoneChipFocus } from "../../lib/mapEntry";
 import {
@@ -394,6 +395,10 @@ export const SidebarRow = memo(function SidebarRow({
   // When a click ends an edit, that same click also reaches the row — without
   // this the dismiss would immediately re-arm the rename.
   const editEndedAt = useRef(0);
+  // The edit was started by F2 in this session's terminal, right after a
+  // click on this row (lib/rowHandoff): when it ends, the keyboard goes back
+  // to the terminal, where it was, not to the row.
+  const editFromTerm = useRef(false);
   const { data: config } = useConfig();
   // This row's own answer, not the focused title: selecting the title made
   // EVERY row re-render on each focus change (30 rows per click or arrow key).
@@ -788,8 +793,9 @@ export const SidebarRow = memo(function SidebarRow({
   // not clickable until they are back (lib/peerSessions).
   const theirs = isPeerRow(inst);
   const offlinePeer = isOfflinePeerRow(inst);
-  const startRename = () => {
+  const startRename = (fromTerm = false) => {
     if (pending || picking || theirs) return;
+    editFromTerm.current = fromTerm;
     cancelled.current = false;
     setRenameTaken("");
     setEditing(true);
@@ -798,6 +804,19 @@ export const SidebarRow = memo(function SidebarRow({
   /** Select this session — again, if it already is: its terminal takes the
    * keyboard, and a narrow window's drawer closes the way it does when the
    * pick changes (App closes it on a selection CHANGE only). */
+  // F2 / the Menu key in this session's terminal, right after a click on this
+  // row: the terminal hands them back (lib/rowHandoff). Each ask is acted on
+  // once; one made before this row mounted is not this row's.
+  const handoffSeen = useRef(useRowHandoffAsk.getState().n);
+  const handoffAsk = useRowHandoffAsk((s) => (s.title === title ? s.n : 0));
+  useEffect(() => {
+    if (!handoffAsk || handoffAsk === handoffSeen.current) return;
+    handoffSeen.current = handoffAsk;
+    if (useRowHandoffAsk.getState().what === "menu") openAtKebab(true);
+    else startRename(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handoffAsk]);
+
   const reselect = () => {
     // On Routes the pick shows the session's run, or its terminal
     // (lib/routesPick); elsewhere it selects it.
@@ -1190,6 +1209,7 @@ export const SidebarRow = memo(function SidebarRow({
             const k = railRowKey(e);
             if (k === "select") {
               e.preventDefault();
+              noteRowHandoff(title);
               reselect();
               return;
             }
@@ -1265,6 +1285,8 @@ export const SidebarRow = memo(function SidebarRow({
             }
             // The selected row too: a click on it is "back to this session"
             // (its terminal, a narrow window's drawer closed), never a rename.
+            // Its terminal then gives F2 and the Menu key back to this row.
+            noteRowHandoff(title);
             reselect();
           }}
           onDoubleClick={() => {
@@ -1328,13 +1350,25 @@ export const SidebarRow = memo(function SidebarRow({
                       if (row?.isConnected && (!document.activeElement || document.activeElement === document.body))
                         row.focus({ preventScroll: true });
                     });
+                  // Started from the terminal: back to it. Its focus blurs
+                  // the input, and the blur commits (or drops) the edit, so
+                  // the rename keeps the keyboard in the terminal.
+                  const backToTerm = () => {
+                    if (!editFromTerm.current) return false;
+                    editFromTerm.current = false;
+                    const input = e.currentTarget;
+                    focusTerm(title);
+                    return document.activeElement !== input;
+                  };
                   if (e.key === "Enter") {
                     e.preventDefault();
+                    if (backToTerm()) return;
                     commitRename(e.currentTarget.value);
                     backToRow();
                   } else if (e.key === "Escape") {
                     e.preventDefault();
                     cancelled.current = true;
+                    if (backToTerm()) return;
                     editEndedAt.current = Date.now();
                     setRenameTaken("");
                     setEditing(false);

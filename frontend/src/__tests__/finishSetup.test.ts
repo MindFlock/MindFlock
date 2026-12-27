@@ -183,10 +183,23 @@ describe("notifications, asked the first time a session needs you", () => {
   it("says SPEC §10.2's words, and remembers it asked", () => {
     expect(M.NUDGE_WORDS).toBe("Want a nudge when this happens?");
     expect(M.NUDGE_ACTION).toBe("Turn on notifications");
-    expect(CHIP_SRC).toMatch(/writeFlag\(NUDGE_ASKED_KEY, true\);\s*toastStore\.show\(\{/);
+    expect(CHIP_SRC).toMatch(/writeFlag\(NUDGE_ASKED_KEY, true\);\s*markNudged\(true\);\s*toastStore\.show\(\{/);
     expect(CHIP_SRC).toContain('message: NUDGE_WORDS + " " + NUDGE_ACTION + ".",');
     expect(CHIP_SRC).toContain("action: { label: NUDGE_BUTTON, onRun: () => void turnOnNotifications() }");
     // The chip is always mounted, so the nudge runs even while it is hidden.
     expect(CHIP_SRC.indexOf("useNotifyNudge();")).toBeLessThan(CHIP_SRC.indexOf("if (sessions < 0) return null;"));
+  });
+
+  it("once per person, not once per address: the mark is in the synced prefs (newcomer judge 3)", () => {
+    // A new address (another port, 127.0.0.1 for localhost, the desktop app)
+    // starts with empty browser storage: the synced mark still says asked.
+    expect(M.nudgeAsked(false, [])).toBe(false);
+    expect(M.nudgeAsked(true, [])).toBe(true);
+    expect(M.nudgeAsked(false, ["welcome", M.NUDGE_MARK])).toBe(true);
+    expect(CHIP_SRC).toContain("asked: nudgeAsked(readFlag(NUDGE_ASKED_KEY), toursSeen)");
+    expect(CHIP_SRC).toContain('notePrefWrite("mf_tours_seen");');
+    // Decided only once this page's first pull of the prefs is in.
+    expect(CHIP_SRC).toContain("void firstPrefsPull.then(() => live && setPulled(true));");
+    expect(CHIP_SRC).toMatch(/if \(!pulled\) return;\s*if \(!shouldNudge/);
   });
 });

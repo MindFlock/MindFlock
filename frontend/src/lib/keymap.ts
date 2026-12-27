@@ -32,7 +32,7 @@ import { jumpToNeedsYou } from "./needsYou";
 import { openTodo } from "./todoHub";
 import { extensionEnabled } from "../extensions/host";
 import { openDatabase } from "../extensions/host/doors";
-import { newSession, openRoutesView, setView, toggleView } from "./viewMode";
+import { newSession, openRoutesView, pageOverOpen, setView, shownPage, toggleView } from "./viewMode";
 import { setTheme } from "./theme";
 import { openSettings } from "./openSettings";
 import { useHubUi } from "./hub";
@@ -242,11 +242,32 @@ function elementVisible(el: Element): boolean {
 /** A dialog, overlay or keyboard-holding popover is on screen. */
 export function overlayOpen(): boolean {
   if (useUi.getState().openDialog) return true;
+  return overlayDrawn();
+}
+
+/** Something that holds the keys is up, besides Incoming and Settings: those
+ * two are pages drawn over the view (lib/viewMode), so the keys that go to a
+ * page (Ctrl+Y, Alt+R, Alt+J, the Canvas) work from them as from any view. */
+export function overlayOverPages(): boolean {
+  if (useUi.getState().openDialog && !pageOverOpen()) return true;
+  return overlayDrawn(PAGE_ROOTS);
+}
+
+/** The roots of the two pages drawn over the view: they carry `.modal` for
+ * their look, but they are pages. */
+const PAGE_ROOTS = "#incoming-page, #settings-page";
+
+/** An overlay or a keyboard-holding popover is drawn (the DOM's part); an
+ * element matching `skip` does not count. */
+function overlayDrawn(skip = ""): boolean {
   const doc = typeof document !== "undefined" ? document : null;
   if (!doc) return false;
   if (typeof doc.querySelectorAll === "function") {
     const nodes = doc.querySelectorAll(OVERLAY_SELECTOR);
-    for (let i = 0; i < nodes.length; i++) if (elementVisible(nodes[i])) return true;
+    for (let i = 0; i < nodes.length; i++) {
+      if (skip && typeof nodes[i].matches === "function" && nodes[i].matches(skip)) continue;
+      if (elementVisible(nodes[i])) return true;
+    }
   }
   if (typeof doc.getElementById === "function") {
     for (const id of POPOVER_IDS) {
@@ -651,7 +672,7 @@ export const KEYMAP: KeymapEntry[] = [
     mod: true,
     shift: "any",
     id: "palette",
-    help: ["Navigation", "Ctrl+Space / Ctrl+P", "The top box: tell your agents, or find (⌘K on a Mac)"],
+    help: ["Navigation", "Ctrl+Space / Ctrl+P", "The top box: tell your agents, or find (⌘K on a Mac); several lines or sentences: each goes to the session it is about, or starts one"],
     run: () => _host?.togglePalette(),
   },
   {
@@ -717,7 +738,7 @@ export const KEYMAP: KeymapEntry[] = [
     mod: true,
     id: "view",
     help: ["Navigation", "Ctrl+Y", "Switch views — Terminals, Routes and Needs you in turn (the same sessions, the same focus)"],
-    when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+    when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     run: () => toggleView(),
   },
   {
@@ -729,8 +750,8 @@ export const KEYMAP: KeymapEntry[] = [
     key: "",
     id: "canvas",
     help: ["Navigation", "", "Canvas — every route on one map (Routes › Canvas); again to go back to Terminals"],
-    when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
-    run: () => setView(useUi.getState().view === "sky" ? "grid" : "sky"),
+    when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+    run: () => setView(shownPage() === "sky" ? "grid" : "sky"),
   },
   {
     // Routes (components/routes/RoutesPage): the lower bar's middle tab of
@@ -742,7 +763,7 @@ export const KEYMAP: KeymapEntry[] = [
     alt: true,
     id: "routes",
     help: ["Navigation", "Alt+R", "Routes — your saved routes, what runs by itself, and the Canvas"],
-    when: () => !overlayOpen() && !isEditingTarget(document.activeElement),
+    when: () => !overlayOverPages() && !isEditingTarget(document.activeElement),
     run: () => openRoutesView(),
   },
   {
@@ -755,9 +776,11 @@ export const KEYMAP: KeymapEntry[] = [
     key: "j",
     alt: true,
     id: "decisions",
-    help: ["Navigation", "Alt+J", "Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z undo; → and ← still answer this release; a button that commits or pushes takes a click)"],
-    when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
-    run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions"),
+    help: ["Navigation", "Alt+J", "Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z takes back Not now or Leave it; → and ← still answer this release; a button that commits or pushes takes a click)"],
+    when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+    // From Incoming or Settings (pages over the view), Needs you, even when
+    // it is the view under them.
+    run: () => setView(shownPage() === "decisions" ? "grid" : "decisions"),
   },
   {
     // Alt for the same reasons as Alt+I next door — Ctrl+V is paste and always

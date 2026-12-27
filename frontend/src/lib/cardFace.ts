@@ -70,7 +70,7 @@ export const PERMISSION_NO_DOES = "Answers No and tells it why";
 /** The keys a card answers to, for the view's ? help: the head of the stack
  * carries no legend, and each button shows its own key. */
 export const DECK_KEYS_HELP =
-  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it.";
+  "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer (a push, a pull request) needs Shift+Y, so a stray Y never sends it. When the button says “no key”, click it.";
 
 // --- The face --------------------------------------------------------------------
 
@@ -151,12 +151,31 @@ export interface FaceRow {
   run: FaceRun;
 }
 
+/** The label before a look-at line: "It wants to run:" for a command, "The
+ * file:" for a file, else none — the text says what it is (a newcomer read
+ * "Look at:" as an order with no object). core/decisions.py LOOK_LABELS and
+ * mobile-stack.js lookLabel say the same. */
+export function lookLabel(look: { code?: boolean; file?: boolean; kind?: string } | null | undefined): string {
+  if (!look) return "";
+  if (look.code || look.kind === "command") return "It wants to run:";
+  if (look.file || look.kind === "file") return "The file:";
+  return "";
+}
+
+/** A look-at line as one string: its label, then its text. */
+export function lookLine(look: { text: string; code?: boolean; file?: boolean; kind?: string } | null | undefined): string {
+  if (!look || !look.text) return "";
+  const l = lookLabel(look);
+  return l ? l + " " + look.text : look.text;
+}
+
 export type FaceTone = "attention" | "failed" | "done";
 
 export interface CardFace {
   headline: string;
-  /** The one thing to look at ("" = nothing). `code` = it is a command. */
-  lookAt: { text: string; code: boolean } | null;
+  /** The one thing to look at ("" = nothing). `code` = it is a command,
+   * `file` = a file it wants to change (lookLabel names both). */
+  lookAt: { text: string; code: boolean; file?: boolean } | null;
   yes: FaceButton | null;
   no: FaceButton | null;
   /** Quiet buttons beside No / Yes on the full card (a failed stop's Run it
@@ -201,6 +220,38 @@ export function asksYesOrNo(text: string): boolean {
 
 /** A scheduled run's door to its row (SPEC §6.2: the kind's extra). */
 export const SCHEDULED_PLACE = "Open in Incoming › Scheduled";
+
+/** A scheduled run's "What to do" with its "Run it again" said as the
+ * button drawn (`yes`), or, with none, where to run it from. Pure; the
+ * server's decisions_extra.fix_in_words. */
+export function fixInWords(fix: string, yes: string): string {
+  return fix.replace(/\bRun it again\b/, yes || "run it again from Incoming › Scheduled");
+}
+
+/** A failed stop's "What to do", in the card's own button names: the
+ * agent's fix first, then doing it yourself. Pure. */
+export function fixWhat(fixWord: string, stop: string): string {
+  return fixWord + ": the agent fixes it, then " + stop + " runs again. Or fix it yourself in the session, then " + EXTRA_WORDS.runAgain;
+}
+
+/** The card's failure facts as its face draws them: "What to do" says the
+ * buttons drawn, by the names they have in this word set (judge 3, D12: it
+ * said "fix it, then Run it again" over a "Please fix it"). Pure. */
+export function faceFailure(card: DecisionCard, face: CardFace): DecisionCard["failure"] {
+  const f = card.failure;
+  if (!f) return f;
+  const yes = face.yes && face.yes.run.do === "approve" ? face.yes.label : "";
+  if (card.kind === "halted" && f.code === "step_failed" && yes) {
+    const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+    return { ...f, fix: fixWhat(yes, stop) };
+  }
+  if (card.kind === "unattended" && f.fix) {
+    const op = card.approve.op;
+    const run = op && op.op === "wait" && op.key === "run_now" ? yes : "";
+    return { ...f, fix: fixInWords(f.fix, run) };
+  }
+  return f;
+}
 
 /** The No of a card that only takes itself off the list. */
 const LEAVE_IT = "Leave it";
@@ -344,7 +395,35 @@ export function shiftYes(face: Pick<CardFace, "yes">): FaceButton | null {
 /** The face of `card` in word set `set`. `server`: the server's key flags
  * for it (lib/outwardKeys `serverKeysFor`). Pure. */
 export function cardFace(card: DecisionCard, set: WordSet = "friendly", server: ServerKeys | null = null): CardFace {
-  return servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server);
+  return servedEffects(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), server);
+}
+
+/** The presses a served card's Yes or No can stand for: the card's own
+ * answer, not a door (open the session, the pop-up, the diff, a stop's
+ * dialog, a row elsewhere), which says what it opens instead. */
+const ANSWERS: ReadonlySet<FaceRun["do"]> = new Set(["approve", "reject", "say", "pick", "op", "route", "end_route"]);
+
+/** One effect line per button (judge 3, D1): when the server served this
+ * card, its Yes and No say the server's effect lines — the very lines the
+ * phone, the corner card and the bell print — so no two surfaces tell a
+ * person two things about one press. The words on the button stay this
+ * browser's word set (the effect is plain in every set). A button that is
+ * a door (it opens the session, a form, the pop-up), or one that can't be
+ * pressed, keeps its own line. Pure. */
+export function servedEffects(face: CardFace, server: ServerKeys | null): CardFace {
+  const sc = server?.served;
+  if (!sc) return face;
+  const take = (b: FaceButton | null, said: { effect?: string } | null | undefined): FaceButton | null => {
+    const effect = String(said?.effect || "").trim();
+    if (!b || !effect || b.off || !ANSWERS.has(b.run.do)) return b;
+    // A door ("Open a PR…": a form, where the act is confirmed) is another
+    // press than the server's, which acts at once: it keeps its own line.
+    if (/…$/.test(b.label) && !b.note) return b;
+    return b.effect === effect ? b : { ...b, effect };
+  };
+  if (!server?.headlineOnly) face.yes = take(face.yes, sc.yes);
+  face.no = take(face.no, sc.no);
+  return face;
 }
 
 /** One headline per card (judge finding 3): the server's card is where it
@@ -468,6 +547,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
     case "permission": {
       const options = card.prep.options || [];
       if (card.prep.command) face.lookAt = { text: card.prep.command, code: true };
+      else if (card.prep.file) face.lookAt = { text: card.prep.file, code: false, file: true };
       if (!card.approve.op) {
         // No plain Yes: its own answers as rows — or nothing parsed, open it.
         if (options.length) return asRows(face, card, options.map((o) => ({ key: o.key, label: clean(o.label), desc: o.desc || "", run: { do: "pick", key: o.key } })), openIf);
@@ -545,7 +625,7 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       // reviewed" when nothing ships (OD-52); "Do it anyway: …" when its own
       // check failed and it would still ship.
       face.yes = { label: reviewYes(set, card.ships || "", !!failed), effect: reviewEffect(card.ships || ""), key: "Y", run: { do: "approve" }, outward: !!card.ships };
-      face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+      face.no = noteNo(card, w("review")[1], "You say why and the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
       // Have an agent review it (SPEC §6.2), for a card on this computer.
       if (card.review && !card.device) face.extras.push(agentCheckButton(card.review));
       face.extras.push(...diffIf, ...openIf);
@@ -641,9 +721,13 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       return face;
     }
     case "ready_for_pr": {
-      face.headline = "Its work is pushed. Open a pull request?";
+      // Its PR step failed: the card says why, and Try again opens the form.
+      face.headline = card.prFailed ? card.want : "Its work is pushed. Open a pull request?";
+      if (card.prFailed) face.tone = "failed";
       face.yes = card.approve.op
-        ? { label: "Open a PR…", effect: "Opens the form. You pick the base and confirm", key: "Y", run: { do: "approve" } }
+        ? card.prFailed
+          ? { label: "Try again…", effect: "Opens the PR form again. You pick the base and confirm", key: "Y", run: { do: "approve" } }
+          : { label: "Open a PR…", effect: "Opens the form. You pick the base and confirm", key: "Y", run: { do: "approve" } }
         : own(card, "approve", "Y");
       face.no = noteNo(card, "Not yet…", "The agent gets your why", "What should change first? " + name(card) + " reads this.");
       face.extras.push(...diffIf, ...openIf);

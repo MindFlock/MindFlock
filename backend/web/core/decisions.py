@@ -16,7 +16,7 @@ A card (the contract, docs/web-api.md "Decisions")::
 
     {id, kind, glyph, band, session{title, lineage_id, agent, agent_logo,
      device, lead?} | null, subject, age_text, since, headline,
-     look_at{text, open_url?} | null, folds[{id, title, counts?, body}],
+     look_at{text, kind?, open_url?} | null, folds[{id, title, counts?, body}],
      review? {...}, yes{label, effect, op, outward, careful} | null,
      no{label, effect, op, note_required} | null, extras[{label, op, key?}],
      choice? {options[{key, label, op}], more}, short, ref}
@@ -272,6 +272,28 @@ def age_text(since: float, now: float) -> str:
         return "%d h ago" % int(s // 3600)
     d = int(s // 86400)
     return "1 day ago" if d == 1 else "%d days ago" % d
+
+
+#: The label before a card's look-at line, by its kind: a command it wants
+#: to run, a file it wants to change; any other look-at has none (its text
+#: says what it is). The web's twin: lib/cardFace ``lookLabel``; the phone's:
+#: mobile-stack.js ``lookLabel``.
+LOOK_LABELS = {"command": "It wants to run:", "file": "The file:"}
+
+#: A claim with no proof ("claim only" read as jargon to a newcomer, judge
+#: 3): the web's CheckCardDetail NO_PROOF and mobile-review.js say the same.
+NO_PROOF = "the agent says so; not checked"
+
+
+def dialog_file(dialog) -> str:
+    """The file a permission prompt asks about ("Edit file", "Create file":
+    the path is the dialog's detail), or "" — never for a command."""
+    d = dialog or {}
+    if d.get("command") or not re.search(
+        r"\bfile\b", str(d.get("heading") or ""), re.I
+    ):
+        return ""
+    return str(d.get("detail") or "").strip()
 
 
 def _one_line(text, limit: int = 240) -> str:
@@ -723,7 +745,16 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         a_label, a_effect = _truth.always_words(always)
         extras.append({"label": a_label, "op": "allow_always", "effect": a_effect})
     extras.append(open_x)
-    look = {"text": command} if command else ({"text": question} if question else None)
+    path = dialog_file(dialog)
+    look = (
+        {"text": command, "kind": "command"}
+        if command
+        else (
+            {"text": path, "kind": "file"}
+            if path
+            else ({"text": question} if question else None)
+        )
+    )
     if not (dialog and dialog.get("parsed") and yes_opt and no_opt):
         # Unread (or no plain Yes / No): the answer is in the session.
         return _card(
@@ -744,7 +775,7 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     acts["yes"] = [press(yes_opt)]
     acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
-    yes = _yes(yes_w, "Runs this one command" if command else "Allows this one action")
+    yes = _yes(yes_w, "Runs this one command" if command else "Answers Yes, this once")
     no = _no(no_w, "Answers No and tells it why", note=True)
     if _truth.is_trust(dialog, yes_opt):
         # A folder-trust gate: its Yes lasts, its No may quit the agent.
@@ -796,7 +827,7 @@ def _question_card(ctx: _Ctx, w: dict) -> dict:
         acts=acts,
         folds=[_details(row)],
         extras=[
-            {"label": "Not now", "op": "dismiss"},
+            {"label": "Stop asking", "op": "dismiss"},
             {"label": "Open session", "op": "open"},
         ],
     )
@@ -1190,7 +1221,9 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         "pause:%s:%s" % (fid, sid),
         title,
         _num(ss.get("since")) or _num(flight.get("updated")),
-        "Paused before “%s”, your halt point" % stitle,
+        # "your halt point" read as jargon to a newcomer (judge 3): say who
+        # put the stop there.
+        "Paused before “%s”: you asked it to stop there" % stitle,
         "blocked",
         yes=_yes(yes_w, effect, outward=_step_outward(step)),
         no=(
@@ -1238,13 +1271,25 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
     folds.append(_details(row, [("Route", flight.get("plan_name") or "")]))
     if title:
         acts["open"] = [_open(title)]
+    # A run nobody pressed (a schedule, a webhook, a watched branch) says
+    # which run it was (judge 3, D12: "A stop failed", like any other).
+    by = run_by(flight)
+    if by:
+        from backend.web.core import unattended as _un
+
+        run = "%s run" % _un.BY_WORDS.get(by, "automatic").capitalize()
+        if flight.get("plan_name"):
+            run += " of “%s”" % flight["plan_name"]
+        headline = "%s failed at “%s”" % (run, stitle)
+    else:
+        headline = "“%s” failed" % stitle
     return _card(
         ctx,
         "failed_stop",
         "halt:%s:%s@%s" % (fid, sid, ss.get("since") or flight.get("updated") or ""),
         title,
         _num(ss.get("since")) or _num(flight.get("updated")),
-        ("“%s” failed: %s" % (stitle, reason)) if reason else "“%s” failed" % stitle,
+        ("%s: %s" % (headline, reason)) if reason else headline,
         "trouble",
         yes=(
             _yes(yes_w, "The agent fixes it, then “%s” runs again" % stitle)
@@ -1271,7 +1316,17 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         ]
         + ([{"label": "Open session", "op": "open"}] if title else []),
         subject=title or str(flight.get("plan_name") or ""),
+        run_by=by,
     )
+
+
+def run_by(flight: dict) -> str:
+    """Who started a route nobody pressed ("schedule", "hook", "main_push",
+    "main_red", the ticket pipeline's "intake"), else "" (core.unattended
+    ``is_unattended``)."""
+    from backend.web.core import unattended as _un
+
+    return str(flight.get("by") or "") if _un.is_unattended(flight) else ""
 
 
 def _helper_card(ctx: _Ctx, w: dict) -> dict:
@@ -1324,7 +1379,7 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
 
 def _review_checks(c: dict) -> List[dict]:
     """Every check that ran for this work (SPEC §6.1.1): the agent's own
-    claims (pass, fail, or "claim only"), and an agent's review that is still
+    claims (pass, fail, or NO_PROOF), and an agent's review that is still
     running. ``passed``: True, False, or None (not run, or still running:
     ``running``)."""
     checks = []
@@ -1337,7 +1392,7 @@ def _review_checks(c: dict) -> List[dict]:
             {
                 "name": str(x["text"]),
                 "detail": _one_line(ev.get("how") or ev.get("output") or "", 160)
-                or ("claim only" if res == "none" else ""),
+                or (NO_PROOF if res == "none" else ""),
                 "passed": True if res == "pass" else False if res == "fail" else None,
             }
         )
@@ -1662,8 +1717,24 @@ def _pr_on_the_way(rec: dict) -> bool:
     return rec.get("state") == "running" and rec.get("depth") in ("pr", "merge")
 
 
+def pr_failed(rec: dict) -> str:
+    """Why a Yes that went to a PR stopped after its push ("" = it didn't):
+    its Fast-track run halted on the way to the PR, with a reason. The card
+    and the bell say it (judge 3, D10: the reason lived only in a 6-second
+    toast and on Routes › Running by itself)."""
+    if rec.get("state") != "halted" or rec.get("depth") not in ("pr", "merge"):
+        return ""
+    return _one_line(rec.get("reason") or "", 200)
+
+
+def pr_failed_line(reason: str) -> str:
+    """ "Pushed, but couldn't open the PR: <reason>" (the card's headline)."""
+    return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
+
+
 def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
-    """Pushed, ready for a PR (and nobody said to stop at push)."""
+    """Pushed, ready for a PR (and nobody said to stop at push). A Yes whose
+    PR step failed says so, with the reason, and Try again."""
     if row.get("stage") != "pushed" or row.get("pr_merged") or row.get("pr_url"):
         return None
     if str(row.get("activity") or "") != "idle" or row.get("device"):
@@ -1680,6 +1751,7 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         # or nothing can open one: the halt says why).
         return None
     base = str(rec.get("base") or "")
+    failed = pr_failed(rec)
     acts = {
         "yes": [_post("/api/instances/%s/make-pr" % _enc(title))],
         "no": [_send(title, "Not yet: " + NOTE)],
@@ -1692,16 +1764,28 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         "pr:%s@%s" % (title, row.get("branch") or ""),
         title,
         _num(row.get("activity_since")),
-        _first(
-            _report(row),
-            row.get("purpose") and "Pushed: %s" % row.get("purpose"),
-            "Its work is pushed and ready for a PR",
+        (
+            pr_failed_line(failed)
+            if failed
+            else _first(
+                _report(row),
+                row.get("purpose") and "Pushed: %s" % row.get("purpose"),
+                "Its work is pushed and ready for a PR",
+            )
         ),
         "to_check",
-        yes=_yes(
-            "Open the PR",
-            "Into %s, title from the commits" % (base or "its base branch"),
-            outward=True,
+        yes=(
+            _yes(
+                "Try again",
+                "Opens the PR into %s again" % (base or "its base branch"),
+                outward=True,
+            )
+            if failed
+            else _yes(
+                "Open the PR",
+                "Into %s, title from the commits" % (base or "its base branch"),
+                outward=True,
+            )
         ),
         no=_no("Not yet…", "The agent gets your why", note=True),
         acts=acts,
@@ -2318,14 +2402,23 @@ def _on_event(env: dict) -> None:
 
 
 def watch() -> None:
-    """Tap the event bus (idempotent): every change to what the list is built
-    from comes through it, so the list is rebuilt then and only then."""
+    """Tap the event bus and the published rows (idempotent): every change to
+    what the list is built from comes through one of them, so the list is
+    rebuilt then and only then. The rows, because the bus says nothing of a
+    new ask while the server starts, nor of a question that follows another
+    (the session's activity reads ``clarify`` throughout)."""
     with _WATCH_LOCK:
         if _WATCH["unsub"] is not None:
             return
     from backend.web.core import events as _events
 
-    unsub = _events.BUS.subscribe(_on_event)
+    off_bus = _events.BUS.subscribe(_on_event)
+    off_rows = _events.on_rows_changed(poke)
+
+    def unsub() -> None:
+        off_bus()
+        off_rows()
+
     with _WATCH_LOCK:
         _WATCH["unsub"] = unsub
 

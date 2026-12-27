@@ -3,6 +3,7 @@
  * the platform's way, and its markup. */
 
 import { createElement as h } from "react";
+import { setClock12 } from "../components/work/quickSchedule";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { code } from "./sourceText";
@@ -23,6 +24,7 @@ const { TopBox, TopBoxField } = await import("../components/omnibox/TopBox");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 
 import type { RoutePick } from "../components/omnibox/placer";
+import type { Piece as TPiece, Place as TPlace } from "../components/omnibox/thoughts";
 
 // The queries' poll intervals read `document.hidden`; a server render has no
 // document, so a quiet one stands in (after the store has loaded).
@@ -86,13 +88,23 @@ describe("where a thought goes before the router is asked", () => {
   });
 
   it("\"every Friday morning\" is a schedule, at 9:00, the cue taken off the task", () => {
+    setClock12(true);
     const p = T.placeByCue("every friday morning, update the dependencies", SESSIONS)!;
-    expect(p.to).toMatchObject({ kind: "schedule", when: "Fridays at 9:00", schedule: { cron: "0 9 * * 5" }, prompt: "Update the dependencies" });
-    expect(T.scheduleCue("every weekday at 8 run the smoke tests")).toMatchObject({ schedule: { at: "08:00", days: "weekdays" }, when: "Every weekday at 8:00" });
+    expect(p.to).toMatchObject({ kind: "schedule", when: "Fridays at 9:00 AM", schedule: { cron: "0 9 * * 5" }, prompt: "Update the dependencies" });
+    expect(T.scheduleCue("every weekday at 8 run the smoke tests")).toMatchObject({ schedule: { at: "08:00", days: "weekdays" }, when: "Every weekday at 8:00 AM" });
+    setClock12(null);
     expect(T.scheduleCue("every night rebuild the index")).toMatchObject({ schedule: { at: "21:00", days: "daily" } });
     expect(T.scheduleCue("on Fridays at 5pm send the report")).toMatchObject({ schedule: { cron: "0 17 * * 5" } });
     // "on Monday" is a date, not a schedule.
     expect(T.scheduleCue("ship it on Monday")).toBeNull();
+  });
+
+  it("\"tonight\" and \"tomorrow morning\" schedule it once; \"at 9\" alone does not move it", () => {
+    const now = new Date(2026, 11, 26, 15, 20);
+    expect(T.scheduleCue("Update the dependencies tonight", now)).toMatchObject({ schedule: { once: "2026-12-26T21:00" }, prompt: "Update the dependencies" });
+    expect(T.scheduleCue("run the migrations tomorrow morning", now)).toMatchObject({ schedule: { once: "2026-12-27T09:00" }, prompt: "Run the migrations" });
+    expect(T.scheduleCue("bump the version at 9", now)).toBeNull();
+    expect(T.placeByCue("Update the dependencies tonight", SESSIONS)!.to).toMatchObject({ kind: "schedule", prompt: "Update the dependencies" });
   });
 
   it("anything else is for the router", () => {
@@ -187,9 +199,9 @@ describe("which list the box shows", () => {
   });
 
   it("the footer follows the state, keys the platform's way", () => {
-    expect(M.footerWords("list", false)).toBe("↑↓ move · Enter open · Tab destinations · Esc close");
-    expect(M.footerWords("many", false)).toBe("Enter sends all · Tab sends it to one place instead · Shift+Enter new line · Esc close");
-    expect(M.footerWords("many", true)).toBe("Enter sends all · Tab sends it to one place instead · ⇧Enter new line · Esc close");
+    expect(M.footerWords("list", false)).toBe("↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close");
+    expect(M.footerWords("many", false)).toBe("Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close");
+    expect(M.footerWords("many", true)).toBe("Enter sends each to the session it is about, or starts one · ⇧Enter new line · Tab sends it all to one place · Esc close");
     expect(M.footerWords("sent", false)).toBe("Esc closes · each session's tile shows “You sent: …”");
   });
 
@@ -238,12 +250,12 @@ describe("Enter sends through Dispatch (T-140)", () => {
   it("the whole text goes to POST /api/dispatch, kept in the box until the server has it", () => {
     const box = code("components/omnibox/TopBox.tsx");
     // With the project you are in: new work no project is named for runs there.
-    expect(box).toContain("await useDispatch.getState().send(t, { here: useUi.getState().focused });");
+    expect(box).toContain("await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(plan.pieces ? { pieces: plan.pieces } : {}) });");
     expect(box).toContain('toast("Couldn\'t send it: " + (err as Error).message);');
     // Enter keeps its meaning: several thoughts send all, one runs the row.
     expect(box).toContain("if (many) void send(text);\n      else runRow(active);");
     const store = code("components/dispatch/dispatchStore.ts");
-    expect(store).toContain("const json = opts?.here ? { text: t, here: opts.here } : { text: t };");
+    expect(store).toContain("const json = { text: t, ...(opts?.here ? { here: opts.here } : {}), ...(opts?.pieces?.length ? { pieces: opts.pieces } : {}) };");
     expect(store).toContain('api<{ batch?: DBatch }>("/api/dispatch", { method: "POST", json })');
   });
   it("after Enter the list is the server's trail, its last row the docked panel", () => {
@@ -293,7 +305,7 @@ describe("the markup", () => {
     expect(html).toContain('role="combobox"');
     expect(html).toContain("Write as much as you like.");
     expect(html).toContain("Try an example");
-    expect(html).toContain("↑↓ move · Enter open · Tab destinations · Esc close");
+    expect(html).toContain("↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close");
     // No scrim: the panes stay as they are.
     expect(html).not.toContain('class="modal');
   });
@@ -399,5 +411,92 @@ describe("the folder picker over the box", () => {
     const under = Number(/\.tbx\.is-under \{\s*z-index: (\d+);/.exec(css)![1]);
     const picker = Number(/\.fpw \{[^}]*z-index: (\d+);/.exec(fpw)![1]);
     expect(under).toBeLessThan(picker);
+  });
+});
+
+// --------------------------------------------------------------------------- //
+// D4: each line's place can be changed before Send; the several-lines words
+// --------------------------------------------------------------------------- //
+describe("each thought's place, before Send", () => {
+  const P = (quote: string, to: TPlace | null = null): TPiece => ({ quote, text: quote, to, why: "", choices: [] });
+  const api: TPlace = { kind: "session", title: "api-auth", how: "picked", why: "You picked it", confidence: "" };
+  const ci: TPlace = { kind: "session", title: "flaky-ci", how: "picked", why: "You picked it", confidence: "" };
+  const idea: TPlace = { kind: "idea", why: "You picked it" };
+
+  it("no line placed by hand: the text alone goes, and Dispatch splits it", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    expect(TB.sendPlan("Fix the login.\nDark mode", {}, [P("Fix the login."), P("Dark mode")], new Set())).toEqual({ go: true, pieces: null });
+  });
+
+  it("a line placed by hand: every line goes as the preview showed it, the split kept", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    expect(TB.quoteKey("  Dark mode for the  invoice PDF. ")).toBe("dark mode for the invoice pdf");
+    const text = "Add a /health endpoint.\nDark mode for the invoice pdf\nTell flaky-ci to retry";
+    const keys = TB.lineKeys(T.splitThoughts(text));
+    const preview = [P("Add a /health endpoint."), P("Dark mode for the invoice pdf", idea), P("Tell flaky-ci to retry")];
+    const plan = TB.sendPlan(text, { [keys[0]]: api }, preview, new Set(keys));
+    expect(plan).toEqual({
+      go: true,
+      pieces: [
+        { quote: "Add a /health endpoint.", to: { kind: "session", title: "api-auth" }, picked: true },
+        { quote: "Dark mode for the invoice pdf", to: { kind: "idea" } },
+        { quote: "Tell flaky-ci to retry" },
+      ],
+    });
+  });
+
+  it("two lines that read the same keep their own picks", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    const text = "Pull main.\nPull main.";
+    const keys = TB.lineKeys(T.splitThoughts(text));
+    expect(keys).toEqual(["pull main#0", "pull main#1"]);
+    const plan = TB.sendPlan(text, { [keys[0]]: api, [keys[1]]: ci }, [P("Pull main."), P("Pull main.")], new Set(keys));
+    expect(plan.go && plan.pieces!.map((p) => p.to)).toEqual([
+      { kind: "session", title: "api-auth" },
+      { kind: "session", title: "flaky-ci" },
+    ]);
+  });
+
+  it("an edit after the pick sends nothing and names the line to check", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    const before = "Add a /health endpoint.\nDark mode for the invoice pdf";
+    const keys = TB.lineKeys(T.splitThoughts(before));
+    const picks = { [keys[0]]: api, [keys[1]]: idea };
+    // The picked first line was reworded after the pick.
+    const after = "Add a /healthz endpoint.\nDark mode for the invoice pdf";
+    const plan = TB.sendPlan(after, picks, [P("Add a /healthz endpoint."), P("Dark mode for the invoice pdf", idea)], new Set(keys));
+    expect(plan).toEqual({ go: false, picks: { [keys[1]]: idea }, changed: ["add a /healthz endpoint#0"] });
+    // The picked line deleted: nothing to point at, the whole list is to check.
+    const gone = TB.sendPlan("Dark mode for the invoice pdf", picks, [P("Dark mode for the invoice pdf")], new Set(keys));
+    expect(gone).toEqual({ go: false, picks: { [keys[1]]: idea }, changed: ["*"] });
+    // Pressed again after looking: it goes, the kept pick with it.
+    const again = TB.sendPlan(after, { [keys[1]]: idea }, [P("Add a /healthz endpoint."), P("Dark mode for the invoice pdf", idea)], new Set(keys));
+    expect(again.go && again.pieces!.map((p) => !!p.picked)).toEqual([false, true]);
+    expect(TB.LINE_CHANGED).toBe("This line changed: check where it goes");
+  });
+
+  it("Change offers a new session, an idea and every running session, the current one checked", async () => {
+    const TB = await import("../components/omnibox/TopBox");
+    const got: string[] = [];
+    const entries = TB.changeEntries(["api-auth", "csv-export"], { kind: "session", title: "csv-export", how: "words", why: "", confidence: "high" }, (p) => got.push(p.kind));
+    expect(entries.map((e) => ("label" in e ? e.label : ""))).toEqual(["New session", "Save as an idea", "Send to api-auth", "Send to csv-export"]);
+    expect(entries.map((e) => ("checked" in e ? !!e.checked : false))).toEqual([false, false, false, true]);
+    (entries[0] as { onSelect(): void }).onSelect();
+    expect(got).toEqual(["new"]);
+    const src = code("components/omnibox/TopBox.tsx");
+    expect(src).toContain("<ChangePlace piece={p} pickKey={keys[i]} sessions={sessions} onPick={onPick} />");
+    expect(src).toContain("const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);");
+    expect(src).toContain("...(plan.pieces ? { pieces: plan.pieces } : {})");
+    expect(code("components/dispatch/dispatchStore.ts")).toContain("...(opts?.pieces?.length ? { pieces: opts.pieces } : {})");
+  });
+
+  it("New, the top box and Settings › Keyboard say the same about several lines", async () => {
+    const W = await import("../components/dialogs/newSession/startWords");
+    expect(W.BOX_HINT).toBe("Enter: one line starts a session, several lines several sessions. Shift+Enter adds a line. @name at the front sends it to a session that is already running.");
+    const keymap = code("lib/keymap.ts");
+    expect(keymap).toContain(W.SEVERAL_LINES_NEW);
+    expect(keymap).toContain(W.SEVERAL_LINES_TOP);
+    expect(code("components/omnibox/TopBox.tsx")).toContain('Enter sends it; with {SEVERAL_LINES_TOP}. {platformKey("Shift+Enter", onMac())} adds a line.');
+    expect(M.footerWords("many", false)).toContain("Enter sends each to the session it is about, or starts one");
   });
 });

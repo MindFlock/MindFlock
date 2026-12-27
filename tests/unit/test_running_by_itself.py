@@ -557,3 +557,164 @@ def test_the_routes_serve_the_list(templates, switches, monkeypatch):
     assert c.post("/api/unattended/running/nothing:here/stop").status_code == 404
     # The old list is where it was.
     assert c.get("/api/unattended").status_code == 200
+
+
+# ---- every computer of yours (judge 3, newcomer finding 2) -------------------------
+
+
+@pytest.fixture
+def computers(monkeypatch):
+    """Two linked computers: mac-mini (paired by a token, reachable) and
+    work-pc (a fleet member, offline 2 h), plus a MindFlock that only shares
+    the tailnet. What each answers is set per test in ``answers``."""
+    from backend.web.core import fleet
+    from backend.web.core import remote
+
+    devs = {
+        "mac-mini": {"key": "mac-mini", "host": "mac-mini", "reachable": True},
+        "stranger": {"key": "stranger", "host": "stranger", "reachable": True},
+    }
+    asked: list = []
+    answers: dict = {}
+
+    async def get_json(dev, path, timeout=3.0):
+        asked.append((dev["key"], path))
+        got = answers.get(dev["key"])
+        if isinstance(got, Exception):
+            raise got
+        return got if got is not None else (404, None)
+
+    monkeypatch.setattr(U, "running_rows", lambda now=None: [])
+    monkeypatch.setattr(
+        remote, "connected_devices", lambda: [dict(d) for d in devs.values()]
+    )
+    monkeypatch.setattr(remote, "is_linked", lambda d: d.get("key") != "stranger")
+    monkeypatch.setattr(remote, "paired_tokens", lambda: {"mac-mini": "t"})
+    monkeypatch.setattr(fleet, "live_members", lambda: {"work-pc": {"host": "work-pc"}})
+    monkeypatch.setattr(remote, "self_identity", lambda: {"key": "laptop"})
+    monkeypatch.setattr(
+        remote,
+        "find_device",
+        lambda k: (
+            {"key": "work-pc", "host": "work-pc", "reachable": False}
+            if k == "work-pc"
+            else None
+        ),
+    )
+    monkeypatch.setattr(
+        remote, "last_seen", lambda k: NOW - 2 * 3600 if k == "work-pc" else 0.0
+    )
+    monkeypatch.setattr(remote, "get_json", get_json)
+    monkeypatch.setattr(
+        remote,
+        "merged_instances",
+        lambda: [
+            {
+                "device": "mac-mini",
+                "title": "mac-mini::docs-search",
+                "display_title": "docs-search",
+                "activity": "working",
+            },
+            {
+                "device": "mac-mini",
+                "title": "mac-mini::idle-one",
+                "display_title": "idle-one",
+                "activity": "idle",
+            },
+        ],
+    )
+    return {"asked": asked, "answers": answers}
+
+
+def test_an_agent_on_a_computer_paired_by_token_is_listed(computers):
+    computers["answers"]["mac-mini"] = (
+        200,
+        {
+            "device": "mac-mini",
+            "rows": [
+                {
+                    "id": "agent:docs-search",
+                    "group": "working",
+                    "name": "docs-search",
+                    "title": "docs-search",
+                    "state": "running",
+                    "stop": "Pause",
+                }
+            ],
+        },
+    )
+    rows, unheard = asyncio.run(U.running_answer(NOW))
+    assert [r["id"] for r in rows] == ["mac-mini::agent:docs-search"]
+    assert rows[0]["device"] == "mac-mini" and rows[0]["device_name"] == "mac-mini"
+    # Stop all counts it, and says so.
+    assert U.stop_all_parts(rows)["working"] == 1
+    # The offline one is still said; the stranger is never asked.
+    assert [c["key"] for c in unheard] == ["work-pc"]
+    assert all(k != "stranger" for k, _ in computers["asked"])
+
+
+def test_a_computer_that_does_not_answer_or_is_offline_is_said(computers):
+    rows, unheard = asyncio.run(U.running_answer(NOW))
+    assert rows == []
+    by = {c["key"]: c for c in unheard}
+    assert by["mac-mini"]["why"] == "no_answer"
+    assert by["mac-mini"]["working"] == ["docs-search"]
+    assert by["mac-mini"]["line"] == (
+        "mac-mini didn't answer, so what runs by itself on it is not listed "
+        "here and Stop all can't reach it. Working there when last seen: "
+        "docs-search."
+    )
+    assert by["work-pc"]["why"] == "offline"
+    assert by["work-pc"]["line"] == (
+        "work-pc is offline, so what runs by itself on it is not listed here "
+        "and Stop all can't reach it. Last seen 2 h ago."
+    )
+
+
+def test_a_computer_that_refuses_the_connection_is_said_too(computers):
+    computers["answers"]["mac-mini"] = OSError("connection refused")
+    _, unheard = asyncio.run(U.running_answer(NOW))
+    assert {c["key"]: c["why"] for c in unheard} == {
+        "mac-mini": "no_answer",
+        "work-pc": "offline",
+    }
+
+
+def test_the_routes_carry_the_computers_and_stop_all_names_the_unreachable(
+    computers, monkeypatch
+):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.web.routes import unattended as R
+
+    async def no_stop():
+        return {"parts": U.stop_all_parts([]), "line": "", "failed": []}
+
+    monkeypatch.setattr(U, "stop_all", no_stop)
+    relayed: list = []
+
+    async def relay(device, path):
+        relayed.append(device)
+        return 200, {"parts": {"working": 1, "total": 1}, "failed": []}
+
+    monkeypatch.setattr(U, "relay", relay)
+    app = FastAPI()
+    app.include_router(R.router)
+    c = TestClient(app)
+    body = c.get("/api/unattended/running").json()
+    assert {x["key"] for x in body["computers"]} == {"mac-mini", "work-pc"}
+    # ?mine=1 (what the others ask) never fans out.
+    assert c.get("/api/unattended/running?mine=1").json()["computers"] == []
+    out = c.post("/api/unattended/running/stop-all").json()
+    # Stop all reaches mac-mini (linked, reachable), not the stranger, and
+    # says work-pc could not be reached.
+    assert relayed == ["mac-mini"]
+    assert out["parts"]["working"] == 1
+    assert [x["key"] for x in out["computers"]] == ["work-pc"]
+    assert "work-pc is offline" in out["computers"][0]["line"]
+
+
+def test_remote_control_off_is_said_in_its_own_words():
+    line = U.computer_line({"key": "k", "name": "mac-mini", "why": "no_control"}, NOW)
+    assert line.startswith("Remote control is off on mac-mini, so ")

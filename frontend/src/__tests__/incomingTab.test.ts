@@ -16,6 +16,7 @@ import PAGE_RAW from "../components/work/IncomingTab.tsx?raw";
 import TICKETS_RAW from "../components/intake/TicketsTab.tsx?raw";
 import KIT_RAW from "../components/intake/kit.tsx?raw";
 import LOWER_RAW from "../components/LowerBar.tsx?raw";
+import VIEWMODE_RAW from "../lib/viewMode.ts?raw";
 import APP_RAW from "../App.tsx?raw";
 
 const {
@@ -77,8 +78,10 @@ describe("where Incoming is", () => {
     expect(code(APP_RAW)).toContain("<IncomingPage />");
     const lower = code(LOWER_RAW);
     expect(lower).toContain('const ctx: BarContext = { view: incoming ? "incoming" : barViewOf(view), session, overlay };');
-    // Another view's tab leaves it, as it leaves Settings.
-    expect(lower).toContain('if (over === "settings" || over === "intake") useUi.getState().closeDialog();');
+    // Another view's tab leaves it, as it leaves Settings (lib/viewMode's
+    // leavePageOver closes either; every view door calls it).
+    expect(lower).toContain("const leave = (go: () => void) => () => { leavePageOver(); go(); };");
+    expect(code(VIEWMODE_RAW)).toContain('const PAGES_OVER = new Set(["intake", "settings"]);');
     const page = code(PAGE_RAW);
     expect(page).toContain('view: "incoming",');
     expect(page).toContain("render: IncomingTabsItem,");

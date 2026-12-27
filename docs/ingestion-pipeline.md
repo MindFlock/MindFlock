@@ -884,7 +884,7 @@ startup, ignored from the next release). The pipeline carries the raw
 that last rung is really last, and it re-resolves on every poll with a 60 s
 memo instead of caching for the life of the process — a token pasted into
 Connect GitHub reaches the loops within a minute, restart or not. The token
-has one home, **Settings → Connections → GitHub → Connect** (the Incoming work tabs
+has one home, **Settings → Health → Connections → GitHub → Connect** (the Incoming work tabs
 only offer the button that opens it); its **Test** does a real `GET /user`
 plus one repo check, and a repository's **Test access** checks that the
 resolved credential reaches that particular repo
@@ -892,7 +892,7 @@ resolved credential reaches that particular repo
 through the same chain; a per-source `api_token` an older release stored is
 read as the last fallback this release only (GitHub-shaped tokens only — see
 the on-ramp above), with a one-time log notice and an *Action needed* row in
-Settings → Connections.
+Settings → Health → Connections.
 
 ## Issue-handling flow
 

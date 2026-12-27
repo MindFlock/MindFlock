@@ -12,6 +12,7 @@
 
 import { create } from "zustand";
 import { useUi } from "../../state/store";
+import { leavePageOver } from "../../lib/viewMode";
 
 export type ReportsTab = "projects" | "work" | "sent-back" | "usage" | "couldnt-do";
 
@@ -74,5 +75,7 @@ export function openReports(tab?: ReportsTab, opts: { project?: string } = {}) {
     const project = tab === "work" ? (opts.project ?? useReportsTab.getState().project) : useReportsTab.getState().project;
     useReportsTab.setState({ tab, project });
   }
+  // From Incoming or Settings too: the page on top is left (lib/viewMode).
+  leavePageOver();
   useUi.getState().setView("reports");
 }

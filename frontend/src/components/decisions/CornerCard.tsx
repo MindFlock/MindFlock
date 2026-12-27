@@ -34,11 +34,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
 import { isGoToAsk } from "../../lib/askGuard";
-import { agoWords } from "../../lib/cardFace";
+import { agoWords, lookLine } from "../../lib/cardFace";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { PlanBlock } from "./PlanCard";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
+import { notePrefWrite } from "../../lib/prefs";
+import { firstPrefsPull, prefsPulled } from "../../lib/prefsSync";
 import { noteAnswered, unnoteAnswered, useOneCount, useOneList, type ServerCard } from "../../lib/oneList";
 import { CAREFUL_LINE, keysOf, NO_KEY, OUTWARD_LINE, SHIFT_Y } from "../../lib/outwardKeys";
 import { toast } from "../../lib/toast";
@@ -98,17 +100,86 @@ export function cornerPick(
   return null;
 }
 
+/** Under this width the corner card is the small one: the head, the
+ * headline and the buttons (judge 3, N3). */
+export const CORNER_SMALL_PX = 1200;
+
+/** What two lines of the small card hold, in characters (300 px wide; the
+ * headline's 13 px semibold, the look-at line's 12 px), kept on the short
+ * side: past it the text is cut, and a cut line is not read. */
+export const SMALL_HEAD_CHARS = 64;
+export const SMALL_LOOK_CHARS = 76;
+
+/** The small card's button in place of a Yes the person can't read there:
+ * it opens the card on Needs you. */
+export const CORNER_READ = "Read it";
+
+const plainWords = (x: string) =>
+  x
+    .toLowerCase()
+    .replace(/[\u201c\u201d"'\u2018\u2019]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/[.!:;,\s]+$/, "")
+    .trim();
+
+/** What the small card (under CORNER_SMALL_PX) shows, so it never offers a
+ * Yes for something the person can't read on it (judge 3): the look-at line
+ * whenever the headline does not already show all of it (a cut headline
+ * shows none of it), and only Read it in place of Yes for a plan, a headline
+ * cut at two lines, or a look-at line too long for its two. Pure. */
+export function smallFace(card: Pick<ServerCard, "kind" | "headline" | "plan" | "look_at">): { look: string; read: boolean } {
+  const head = String(card.headline || "");
+  const look = lookLine(card.look_at);
+  const cut = head.length > SMALL_HEAD_CHARS;
+  const shown = !look || (!cut && plainWords(head).includes(plainWords(card.look_at?.text || "")));
+  const read = (card.kind === "plan" && !!card.plan) || cut || (!shown && look.length > SMALL_LOOK_CHARS);
+  return { look: shown || read ? "" : look, read };
+}
+
+/** The tours_seen entry (synced per person, lib/prefs) once the foot's hint
+ * has been shown: it shows on one card, then never again (judge 3, N3). */
+export const CORNER_HINT_SEEN = "corner-hint";
+
+/** How long the hint's card has to stay on screen before the hint counts as
+ * seen: a card that shows for a moment and gives way to another (the panes
+ * changing) has not been read, and the next card carries the hint. */
+export const CORNER_HINT_MS = 2000;
+
+/** Whether this card shows the hint line: the person has never seen it, or
+ * this is the card it first showed on (it stays for that card). Pure. */
+export function cornerHint(seen: readonly string[], hintCard: string, id: string): boolean {
+  return hintCard ? hintCard === id : !seen.includes(CORNER_HINT_SEEN);
+}
+
+/** Where the card goes: the bottom right, else the top right, clear of
+ * every panel being edited (`avoid`) and of the pane that has the keyboard
+ * (`pane`). A pane only moves it: over a pane that fills the screen it goes
+ * to the top right, away from the line being typed (the corner card is for
+ * asks while you type in a terminal, SPEC §6.6.1). Only a panel being edited
+ * keeps it off the screen. Pure. */
+export function cornerPlace(bottom: Box, top: Box, avoid: readonly Box[], pane?: Box | null): "bottom" | "top" | "off" {
+  const clear = (c: Box) => !avoid.some((b) => overlaps(c, b));
+  const free = (c: Box) => clear(c) && !(pane && overlaps(c, pane));
+  if (free(bottom)) return "bottom";
+  if (free(top)) return "top";
+  if (pane && clear(top)) return "top";
+  if (pane && clear(bottom)) return "bottom";
+  return "off";
+}
+
 /** Whether the corner shows nothing at all now. */
 export function cornerHidden(ctx: { on: boolean; view: string; overlay: boolean; narrow: boolean }): boolean {
   return !ctx.on || ctx.view === "decisions" || ctx.overlay || ctx.narrow;
 }
 
 /** What a key does on the card once you went to it (null: not its key). */
-export type CornerKeyAct = { act: "yes" } | { act: "no" } | { act: "say"; line: string } | { act: "back" };
+export type CornerKeyAct = { act: "yes" } | { act: "no" } | { act: "say"; line: string } | { act: "back" } | { act: "read" };
 export function cornerKey(
   e: { key: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; repeat?: boolean },
   card: Pick<ServerCard, "yes" | "no" | "extras">,
-  armed: boolean
+  armed: boolean,
+  /** The small card shows Read it in place of Yes: Y does what it does. */
+  read = false
 ): CornerKeyAct | null {
   if (!armed || e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return { act: "back" };
@@ -116,6 +187,7 @@ export function cornerKey(
   const k = e.key.toLowerCase();
   if (k === "n") return card.no ? { act: "no" } : null;
   if (k !== "y" || !card.yes) return null;
+  if (read) return { act: "read" };
   const keys = keysOf(card);
   // The server's key rule (lib/outwardKeys): no key on a careful Yes; never
   // plain Y on an outward one, Shift+Y when it is clean.
@@ -153,15 +225,76 @@ function paneShown(title: string): boolean {
   return r.width > 0 && r.height > 0;
 }
 
-/** The pane that has the keyboard, if any. */
-function keyboardPane(): HTMLElement | null {
-  const a = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
-  return (a?.closest?.(".pane") as HTMLElement | null) || null;
+/** What the card must not cover: a field
+ * being typed in (outside a pane: keyboardPane) and the panel it is part of (a route's settings, a form, a
+ * side column); and a panel open for editing, focused or not (a route's
+ * stop opened in place, `.re-open`; anything marked `data-editing`). */
+const EDIT_PANEL = '[role="dialog"], form, fieldset, aside, [data-editing], .re-open, .rs-side, .re-editor';
+const OPEN_FOR_EDIT = "[data-editing], .re-open";
+export function editedBoxes(doc: Document = document): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const a = doc.activeElement as HTMLElement | null;
+  if (a && a !== doc.body && !a.closest(".corner-card") && !a.closest(".pane")) {
+    const typing = a.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']");
+    if (typing) out.push((a.closest(EDIT_PANEL) as HTMLElement | null) || a);
+  }
+  doc.querySelectorAll<HTMLElement>(OPEN_FOR_EDIT).forEach((el) => out.push(el));
+  return out;
 }
 
-// --- Later, by card id (for this page) ----------------------------------------------
+/** The pane that has the keyboard, if any: the card moves off it but is
+ * never hidden for it (cornerPlace). */
+export function keyboardPane(doc: Document = document): HTMLElement | null {
+  const a = doc.activeElement as HTMLElement | null;
+  if (!a || a === doc.body || a.closest(".corner-card")) return null;
+  return (a.closest(".pane") as HTMLElement | null) || null;
+}
 
-const putOff = new Set<string>();
+// --- Later, by card id: kept, so a card put away doesn't come back ---------------------
+
+/** Card ids put away with Later (✕), newest last. An id is the ask itself
+ * (core.decisions `_card_id`: its kind and what it asks), so a question
+ * that changes is a new card and does show. */
+const LATER_KEY = "mf-corner-later";
+const LATER_MAX = 200;
+function loadLater(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(LATER_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+/** `ids` with `id` added, the oldest dropped past LATER_MAX. Pure. */
+export function laterWith(ids: readonly string[], id: string): string[] {
+  return [...ids.filter((x) => x !== id), id].slice(-LATER_MAX);
+}
+const putOff = new Set<string>(loadLater());
+function putAwayId(id: string): void {
+  const next = laterWith([...putOff], id);
+  putOff.clear();
+  next.forEach((x) => putOff.add(x));
+  try {
+    localStorage.setItem(LATER_KEY, JSON.stringify(next));
+  } catch {
+    /* storage unavailable: for this page only */
+  }
+}
+
+/** The card the hint first showed on, this page. */
+let hintCard = "";
+function markHintSeen(): void {
+  const seen = useUi.getState().toursSeen;
+  if (seen.includes(CORNER_HINT_SEEN)) return;
+  const next = [...seen, CORNER_HINT_SEEN];
+  try {
+    localStorage.setItem("mf_tours_seen", JSON.stringify(next));
+    notePrefWrite("mf_tours_seen");
+  } catch {
+    /* storage unavailable */
+  }
+  useUi.setState({ toursSeen: next });
+}
 
 // --- The card ------------------------------------------------------------------------
 
@@ -184,7 +317,8 @@ export function CornerCard() {
   const [armed, setArmed] = useState(false);
   const [line, setLine] = useState("");
   const [busy, setBusy] = useState(false);
-  const [place, setPlace] = useState<"bottom" | "top">("bottom");
+  const [place, setPlace] = useState<"bottom" | "top" | "off">("bottom");
+  const toursSeen = useUi((s) => s.toursSeen);
   const root = useRef<HTMLElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
   // When the card shown appeared or became another question (lib/deckHold
@@ -202,6 +336,7 @@ export function CornerCard() {
   }, []);
 
   const narrow = typeof window !== "undefined" && window.innerWidth < 600;
+  const small = typeof window !== "undefined" && window.innerWidth < CORNER_SMALL_PX;
   const hidden = cornerHidden({ on, view, overlay: !!dialog || overlayOpen(), narrow });
   const card = hidden ? null : cornerPick(list?.cards || [], { later, answered, onScreen: paneShown });
   const id = card?.id || "";
@@ -210,11 +345,13 @@ export function CornerCard() {
     acted: (k) => answered.has(k) || later.has(k),
   });
 
-  // Alt+A goes here while it shows (lib/ask `cornerCard`).
+  // Alt+A goes here while it shows (lib/ask `cornerCard`) — not while it is
+  // off (both corners over what is being edited): nothing invisible arms.
+  const off = place === "off";
   useEffect(() => {
-    cornerCard.set(!!id);
+    cornerCard.set(!!id && !off);
     return () => cornerCard.set(false);
-  }, [id]);
+  }, [id, off]);
   // A new card starts unarmed, with nothing said.
   useEffect(() => {
     setLine("");
@@ -223,6 +360,7 @@ export function CornerCard() {
 
   const arm = () => {
     if (armed || !root.current) return;
+    readHint();
     const a = document.activeElement as HTMLElement | null;
     backTo.current = a && !root.current.contains(a) ? a : backTo.current;
     setArmed(true);
@@ -239,7 +377,7 @@ export function CornerCard() {
   useEffect(() => {
     if (!id) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!isGoToAsk(e) || useUi.getState().openDialog) return;
+      if (!isGoToAsk(e) || useUi.getState().openDialog || off) return;
       e.preventDefault();
       e.stopPropagation();
       arm();
@@ -248,19 +386,47 @@ export function CornerCard() {
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  // Never over the pane that has the keyboard: then at the top right.
+  // Never over the pane that has the keyboard, nor a panel being edited
+  // (a route's settings): then at the top right, else not at all until that
+  // is done (judge 3, N3).
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const pane = keyboardPane();
-    if (!pane) return setPlace("bottom");
-    const p = pane.getBoundingClientRect();
-    // Where it would sit at the bottom: measured from the window's corner.
+    const avoid = editedBoxes().map((b) => b.getBoundingClientRect());
+    const pane = keyboardPane()?.getBoundingClientRect() || null;
+    if (!avoid.length && !pane) return setPlace("bottom");
+    // Where it would sit at each corner: measured from the window's edges.
     const r = el.getBoundingClientRect();
     const h = r.height;
     const bottomBox = { top: window.innerHeight - h - 48, bottom: window.innerHeight - 48, left: r.left, right: r.right };
-    setPlace(overlaps(bottomBox, p) ? "top" : "bottom");
+    const topBox = { top: 48, bottom: 48 + h, left: r.left, right: r.right };
+    setPlace(cornerPlace(bottomBox, topBox, avoid, pane));
   });
+  // The hint line shows on one card, once per person: only once this page
+  // has the synced list, so a hint seen on another page never shows again.
+  const [pulled, setPulled] = useState(prefsPulled);
+  useEffect(() => {
+    let live = true;
+    void firstPrefsPull.then(() => live && setPulled(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const hint = pulled && !!card && !small && cornerHint(toursSeen, hintCard, card.id);
+  useEffect(() => {
+    if (!hint || !id || off) return;
+    const t = setTimeout(() => {
+      hintCard = id;
+      markHintSeen();
+    }, CORNER_HINT_MS);
+    return () => clearTimeout(t);
+  }, [hint, id, off]);
+  // Going to the card, answering it or putting it away reads it too.
+  const readHint = () => {
+    if (!hint || !id) return;
+    hintCard = id;
+    markHintSeen();
+  };
   // The toasts share the corner: they stack above the card while it is up.
   useLayoutEffect(() => {
     const el = root.current;
@@ -288,6 +454,7 @@ export function CornerCard() {
       return;
     }
     const refs = [card.ref, card.id];
+    readHint();
     setBusy(true);
     setAnswered((s) => new Set([...s, card.id]));
     noteAnswered(refs);
@@ -316,28 +483,37 @@ export function CornerCard() {
     }
   };
   const putAway = () => {
-    putOff.add(card.id);
+    readHint();
+    putAwayId(card.id);
     setLater(new Set(putOff));
     if (armed) disarm(true);
   };
+  const sf = small ? smallFace(card) : null;
+  const openCard = () => {
+    if (armed) disarm(false);
+    useUi.getState().openDecisions({ target: title });
+  };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
-    const a = cornerKey(e, card, armed);
+    const a = cornerKey(e, card, armed, !!sf?.read);
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
     if (a.act === "back") return disarm(true);
+    if (a.act === "read") return openCard();
     if (a.act === "say") return setLine(a.line);
     if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
     void answer(a.act);
   };
 
-  const look = card.look_at?.text || "";
+  const look = sf ? sf.look : lookLine(card.look_at);
   return (
     <aside
       ref={root}
       className="corner-card"
       data-armed={armed ? "true" : "false"}
       data-place={place}
+      data-size={small ? "small" : undefined}
+      aria-hidden={place === "off" || undefined}
       role="group"
       aria-label={title + " asks you"}
       // Never focused by itself: reachable by a click or Alt+A only.
@@ -359,8 +535,8 @@ export function CornerCard() {
         </button>
       </div>
       <div className="corner-headline">{card.headline}</div>
-      {look && <div className="corner-look">Look at: {look}</div>}
-      {card.kind === "plan" && card.plan && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
+      {look && <div className="corner-look">{look}</div>}
+      {card.kind === "plan" && card.plan && !small && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
       <div className="corner-buttons">
         {!yes && !no ? (
           <button type="button" className={btnClass("primary", "sm")} onClick={() => useUi.getState().openDecisions({ target: title })}>
@@ -374,7 +550,13 @@ export function CornerCard() {
                 {armed && <Kbd>N</Kbd>}
               </button>
             )}
-            {yes && (
+            {yes && sf?.read && (
+              <button type="button" className={btnClass("primary", "sm") + " corner-read"} title="Opens this card on Needs you" onClick={openCard}>
+                {CORNER_READ}
+                {armed && <Kbd>Y</Kbd>}
+              </button>
+            )}
+            {yes && !sf?.read && (
               <button
                 type="button"
                 className={btnClass("primary", "sm") + " corner-yes"}
@@ -396,14 +578,16 @@ export function CornerCard() {
           {line}
         </p>
       )}
-      <div className="corner-foot">
-        <span title={armed ? armedFoot(card) : CORNER_FOOT}>{armed ? armedFoot(card) : CORNER_FOOT}</span>
-        {more && (
-          <button type="button" className={btnClass("quiet", "sm") + " corner-more"} onClick={() => useUi.getState().openDecisions({})}>
-            {more}
-          </button>
-        )}
-      </div>
+      {(armed || (hint && !small) || more) && (
+        <div className="corner-foot">
+          {armed ? <span title={sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}>{sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}</span> : hint && !small ? <span title={CORNER_FOOT}>{CORNER_FOOT}</span> : <span />}
+          {more && (
+            <button type="button" className={btnClass("quiet", "sm") + " corner-more"} onClick={() => useUi.getState().openDecisions({})}>
+              {more}
+            </button>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

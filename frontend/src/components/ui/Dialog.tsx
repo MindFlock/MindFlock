@@ -201,6 +201,22 @@ function inOtherModal(t: EventTarget | null, el: HTMLElement): boolean {
   return !!layer && !layer.contains(el);
 }
 
+/** Focus what a dialog opens on, unless something inside already has it (a
+ * field that focused and selected itself). When `first` can't take focus (a
+ * field inside a closed <details>, a hidden one) the panel itself does, so
+ * Esc and Enter still reach the dialog (judge 3, point 8: the stop dialog's
+ * first field is under its closed "Its settings", so focus stayed on the
+ * page and Esc didn't close it). */
+export function focusOnOpen(
+  el: Pick<HTMLElement, "contains" | "focus">,
+  first: Pick<HTMLElement, "focus">,
+  doc: Pick<Document, "activeElement">
+): void {
+  if (el.contains(doc.activeElement)) return;
+  first.focus({ preventScroll: true });
+  if (!el.contains(doc.activeElement)) el.focus({ preventScroll: true });
+}
+
 /** While mounted: focus `initial` (or the first field, or the panel), keep
  * focus inside the panel, and on unmount hand focus back to what had it
  * when the dialog opened, unless the way it closed put focus somewhere on
@@ -228,9 +244,7 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>, initial?: Re
     // The page under it is out of reach while it is open (ui/inert.ts): the
     // whole layer (scrim and panel) is what stays.
     const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);
-    const first = initial?.current ?? el.querySelector<HTMLElement>(FIELD) ?? el;
-    // A field the dialog already focused itself (and selected) keeps it.
-    if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
+    focusOnOpen(el, initial?.current ?? el.querySelector<HTMLElement>(FIELD) ?? el, document);
     // Focus that wanders out (a click on the page behind, a script) comes
     // back to the top modal.
     const onFocusIn = (e: FocusEvent) => {

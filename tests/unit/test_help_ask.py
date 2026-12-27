@@ -404,7 +404,8 @@ def test_voice_help_is_unchanged(docs, monkeypatch):
 
 # --- the pop-up's starter questions ---------------------------------------------------
 STARTERS = [
-    ("How do I schedule a template?", "scheduled"),
+    # "template" is a word the app does not show (newcomer judge, read twice).
+    ("How do I schedule a task?", "scheduled"),
     ("Where do I change the theme?", "themes"),
     ("What do the Commit, Push and Open a PR routes do?", "routes: commit, push"),
     ("How do I connect GitHub?", "connect github"),

@@ -119,7 +119,7 @@ def test_voice_a_halt_point_needs_you_and_a_pause_of_yours_is_calm():
     ss = vr.session_state(_row(_flight("paused", "ship", "Push", reason="halt point")))
     assert ss["label"] == "Paused before Push" and ss["in_bell"] is True
     assert ss["reason"] == "flight_paused"
-    assert vr._state_word(ss) == "paused before Push, at your halt point"
+    assert vr._state_word(ss) == "paused before Push: you asked it to stop there"
     mine = vr.session_state(_row(_flight("paused", "ship", "Push")))
     assert mine == {
         "state": "idle",

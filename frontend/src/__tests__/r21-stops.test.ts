@@ -91,7 +91,7 @@ describe("a halted stop keeps its name, says why, then the buttons", () => {
     const name = t.indexOf("sky-node-title");
     const why = t.indexOf("sky-node-reason");
     const retry = t.indexOf(">Run it again</button>");
-    const fix = t.indexOf(">Ask agent to fix</button>");
+    const fix = t.indexOf(">Please fix it</button>");
     const skip = t.indexOf(">Skip</button>");
     expect(name).toBeGreaterThan(0);
     expect(why).toBeGreaterThan(name);

@@ -846,7 +846,7 @@ export function ScheduledTabView(p: ScheduledTabViewProps) {
     <section className="inc-body scd-tab" id="incoming-scheduled" aria-labelledby="incoming-title">
       <IncomingHead
         pill={n > 0 ? n + " on a timer" : undefined}
-        line="Everything here starts a new session by itself on a timer, or now with Run now. To send text to a session that's already running, use Prompts."
+        line="Everything here starts a new session by itself on a timer, or now with Run now. To tell a session that is already running, write @ and its name in the top box."
       />
       {elsewhere ? (
         <p className="scd-note" id="schedule-elsewhere">

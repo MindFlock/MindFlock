@@ -1858,7 +1858,7 @@ def _state_word(ss: dict) -> str:
         # "needs you: Approve the merge" — the stop's name keeps its case.
         return "needs you" + ss["label"][len(_words.state_word("asks")) :]
     if ss["reason"] == "flight_paused":
-        return "p" + ss["label"][1:] + ", at your halt point"
+        return "p" + ss["label"][1:] + ": you asked it to stop there"
     # The chip words (lib/stateWords) as a sentence says them: "<name> is
     # idle", never "is agent closed".
     spoken = _SPOKEN_LABEL.get(ss["label"])

@@ -195,7 +195,7 @@
     "device": "",
     "title": "s-paused"
    },
-   "short": "The paused card: what happened, in a\u2026",
+   "short": "The paused card",
    "since": 1799997180.0,
    "subject": "acme-api",
    "yes": {
@@ -566,7 +566,7 @@
    },
    "no": {
     "effect": "Nothing moves to mac-mini by itself; you can change this in Settings, Your computers",
-    "label": "Not now",
+    "label": "No, keep them here",
     "note_required": false,
     "op": "no"
    },

@@ -14,6 +14,7 @@ import { openRoutesView } from "../../lib/viewMode";
 import { useUi } from "../../state/store";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { Empty } from "../ui/Empty";
+import { shownKey } from "../../lib/platform";
 import { Button } from "../ui/Button";
 import "./gridEmpty.css";
 
@@ -90,7 +91,7 @@ export function GridEmpty() {
           variant="primary"
           icon="plus"
           className="grid-empty-new"
-          title={"New session · " + usableShortcuts("new").join(" / ")}
+          title={"New session · " + usableShortcuts("new").map((k) => shownKey(k)).join(" / ")}
           onClick={(e) => {
             e.stopPropagation();
             useUi.getState().openDialogFor("new-session");

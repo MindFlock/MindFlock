@@ -286,7 +286,8 @@ describe("4. no two boxes ever overlap (judge 2 D11: four did at 43 %)", () => {
 
   it("a session made with New's button takes the next automatic place; only a clicked spot is kept, and never over another box", () => {
     const view = code("components/flights/SkyView.tsx");
-    expect(view).toContain("here: () => null,");
+    expect(view).not.toContain("here:");
+    expect(code("components/dialogs/newSession/landing.ts")).toContain("return host && l ? l : null;");
     expect(view).toContain("return spotNear(want, taken, size, view);");
     expect(view).not.toContain("return seen ? at : want;");
     // Measured larger than the room it was given: to the nearest spot that holds it.

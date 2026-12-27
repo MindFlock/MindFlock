@@ -19,7 +19,7 @@ import { useOfflineBar } from "./OfflineBar";
 
 /** The tip's id (the dismissed-hints set, as `<Hint id="customize">`). */
 export const TIP_ID = "customize";
-export const TIP_WORDS = "More sidebar bars, like Prompts, are under Customize.";
+export const TIP_WORDS = "The sidebar can show more, such as your saved prompts: Customize, at its foot.";
 
 /** The folded line's words: "2 notices". Pure. */
 export function noticesLine(n: number): string {

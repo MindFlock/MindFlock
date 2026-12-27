@@ -21,7 +21,7 @@
  * hand-written TOML keeps its other tables. Row shapes are derived in
  * lib/providerRows (unit-tested). */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { api } from "../../../api/client";
 import type { ConnectionRow, ProviderStatus, ProvidersStatusResponse } from "../../../api/types";
 import { agentName } from "../../../lib/agentNames";
@@ -45,6 +45,8 @@ import { Menu, useMenuTrigger } from "../../ui/Menu";
 import { Row } from "../../ui/Row";
 import { AgentFlagsField, MANAGE_KEY } from "./CodingCli";
 import { queryClient } from "../../../state/queries";
+import { SettingsCtx } from "../useSettings";
+import { defaultAgentName } from "./defaultAgent";
 import "./agents.css";
 
 interface ManagedProvider {
@@ -355,6 +357,8 @@ export function CustomAgentForm({
 }
 
 export function Providers({ gotoScreen }: ScreenProps) {
+  // Optional: the screen also renders on its own (a test, a sub-screen).
+  const settings = useContext(SettingsCtx);
   const [statuses, setStatuses] = useState<ProviderStatus[]>([]);
   const [loadErrors, setLoadErrors] = useState<ProvidersStatusResponse["errors"]>([]);
   /** Where this server reads custom-agent TOMLs ("" = an older server). */
@@ -500,7 +504,12 @@ export function Providers({ gotoScreen }: ScreenProps) {
   const replaceStatus = (fresh: ProviderStatus) =>
     setStatuses((list) => list.map((p) => (p.name === fresh.name ? fresh : p)));
 
-  const rows: ProvRow[] = providerRows(statuses, loadErrors);
+  // The "Default" tag follows the setting the moment it is saved (the
+  // Default agent tiles above save it), not the status read on open.
+  const defaultName = defaultAgentName(settings?.get("coding_cli", "default_provider"), statuses);
+  const rows: ProvRow[] = providerRows(statuses, loadErrors).map((r) =>
+    r.kind === "provider" && defaultName ? { ...r, isDefault: r.name === defaultName } : r
+  );
 
   const { shown, folded } = splitProviderRows(rows, (name) => !!managed[name]?.editable);
   const renderRow = (row: ProvRow) => {

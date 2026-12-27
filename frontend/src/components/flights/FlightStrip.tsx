@@ -51,7 +51,7 @@ import { OwedChecks, OwedNote, ReviewFindings } from "./PerchAsks";
 import { FlywayCanvas } from "./FlywayCanvas";
 import "./Flights.css";
 import { canFixStep, haltedRemedies, nextIsHaltPoint, retryWorksGone, sessionGone, skipCarriesOn, type Remedy } from "../../lib/flights";
-import { ASK_FIX } from "./skyChip";
+import { askFix } from "../../lib/buttonWords";
 
 // Pure rules the bell's rows share (outbox/WaitingRow): they live in
 // lib/flights so that importing them does not pull this component's
@@ -452,7 +452,7 @@ function RemedyButton({
           }
           onClick={() => void run(() => stepFix(flight.id, step.id))}
         >
-          {ASK_FIX}
+          {askFix()}
         </button>
       );
     case "skip":

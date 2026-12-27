@@ -89,13 +89,34 @@ export type UnattendedRow = {
 
 export type StopAllParts = { route: number; working: number; schedules: number; sources: number; helpers: number; total: number };
 
+/** One of your computers whose rows are not on the page (core.unattended
+ * `running_answer`): offline, remote control off there, or no answer. */
+export type UnheardComputer = {
+  key: string;
+  name: string;
+  why: "offline" | "no_control" | "no_answer";
+  last_seen?: number;
+  /** The sessions last seen working there. */
+  working?: string[];
+  /** The page's sentence for it. */
+  line: string;
+};
+
 export type RunningAnswer = {
   rows: UnattendedRow[];
   count: number;
   parts: StopAllParts;
   line: string;
   device: string;
+  /** Older servers: absent. */
+  computers?: UnheardComputer[];
 };
+
+/** What Stop all's confirm adds for the computers it can't reach: their own
+ * lines, so "after Stop all, nothing works" is never said of them. */
+export function unheardText(computers: readonly UnheardComputer[] | null | undefined): string {
+  return (computers || []).map((c) => c.line).filter(Boolean).join(" ");
+}
 
 /** The head's line (SPEC §7.2). */
 export const HEAD_LINE =
@@ -230,9 +251,11 @@ async function startAgain(row: UnattendedRow) {
 
 async function stopAll(n: number) {
   try {
-    const out = await api<{ failed?: Array<{ id: string; detail: string }> }>("/api/unattended/running/stop-all", { method: "POST" });
+    const out = await api<{ failed?: Array<{ id: string; detail: string }>; computers?: UnheardComputer[] }>("/api/unattended/running/stop-all", { method: "POST" });
     const failed = out?.failed || [];
+    const unheard = unheardText(out?.computers);
     if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; "), { error: true });
+    else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard, { error: true });
     else toast("Stopped all " + n + ". Each one is kept with Start again");
   } catch (err) {
     toast("Stop all didn't go through: " + refusal(err), { error: true });
@@ -386,6 +409,13 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
       </div>
       <p className="rp-line">{HEAD_LINE}</p>
       {data === null && <p className="rp-line rbi-off">The list couldn't be read. It tries again every few seconds.</p>}
+      {/* A computer of yours whose rows can't be read is said, never passed
+          over: the list is everything only when this says nothing. */}
+      {(data?.computers || []).map((c) => (
+        <p key={c.key} className="rp-line rbi-off rbi-computer" data-computer={c.key}>
+          <Icon name="device" size={12} /> {c.line}
+        </p>
+      ))}
       {data === undefined ? null : !rows.length ? (
         data === null ? null : <Empty icon="route" title="Nothing is running by itself" line="Routes, schedules and agents that work without you show up here, each with its Stop." />
       ) : (
@@ -420,7 +450,7 @@ export function RunningByItself({ data: given, initialOpen = "" }: RunningByItse
       {asking && parts && (
         <Confirm
           title={stopAllTitle(parts.total)}
-          body={(data?.line || "") + " Every row stays here with Start again."}
+          body={[data?.line || "", "Every row stays here with Start again.", unheardText(data?.computers)].filter(Boolean).join(" ")}
           verb={"Stop all " + parts.total}
           onCancel={() => setAsking(false)}
           onConfirm={() => {

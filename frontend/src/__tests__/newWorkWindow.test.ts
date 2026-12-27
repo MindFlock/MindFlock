@@ -61,13 +61,13 @@ describe("the route New preselects, and whose it is", () => {
   });
 
   it("names whose default is preselected on the Route row", () => {
-    expect(routeWhose("p_ship", ALL)).toBe("Ship it is your default for new sessions");
-    expect(routeWhose("none", ALL)).toBe("Just the agent: no default route set");
+    expect(routeWhose("p_ship", ALL)).toBe("Ship it is your default for new sessions.");
+    expect(routeWhose("none", ALL)).toBe("You have no default route, so a new session starts with Just the agent.");
     expect(routeName("none", ALL)).toBe("Just the agent");
     expect(routeName("builtin:lane-pr", ALL)).toBe("Open a PR");
     // A project's page picked it: the project's default, never yours.
-    expect(routeWhose("p_ship", ALL, "acme-api")).toBe("Ship it is acme-api's default");
-    expect(routeWhose("none", ALL, "acme-api")).toBe("Just the agent is acme-api's default");
+    expect(routeWhose("p_ship", ALL, "acme-api")).toBe("Ship it is acme-api's default.");
+    expect(routeWhose("none", ALL, "acme-api")).toBe("Just the agent is acme-api's default.");
     expect(DIALOG).toContain('routeWhose={routeWhose(defaultRoute, plans.data, projectRoute ? routeProject : "")}');
   });
 
@@ -296,7 +296,7 @@ const base = (over: Partial<NewWorkWindowProps> = {}): NewWorkWindowProps => ({
   route: "p_ship",
   onRoute: () => {},
   plans: ALL,
-  routeWhose: "Ship it is your default for new sessions",
+  routeWhose: "Ship it is your default for new sessions.",
   startNote: "Ship it will open a PR by itself",
   recent: [],
   onRecent: () => {},

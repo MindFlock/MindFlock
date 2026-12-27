@@ -3,7 +3,7 @@
  * "Next card, next card": what needs you, one card at a time, the same cards
  * as the desktop (GET /api/decisions builds them once for every surface). A
  * card shows the same head (the agent's logo · the session · "6 min ago"),
- * the same headline, Look at, folds (closed), button words and effect lines.
+ * the same headline, look-at line, folds (closed), button words and effect lines.
  * Two thumb-sized buttons at the bottom: No left, Yes right.
  *
  *   swipe →   Yes, sent at once. A Yes that sends work out of this computer
@@ -152,6 +152,13 @@ var MindFlockStack = (function () {
     var norm = function (x) { return str(x).toLowerCase().replace(/[\u201c\u201d"'\u2018\u2019]/g, "").replace(/\s+/g, " ").replace(/[.!:;,\s]+$/, "").trim(); };
     var lt = norm(t), hl = norm(card.headline);
     return lt && hl.indexOf(lt) >= 0 ? "" : t;
+  }
+  // The label before a look-at line: a command it wants to run, a file it
+  // wants to change; any other look-at has none (core/decisions.py
+  // LOOK_LABELS, the desktop's lib/cardFace lookLabel).
+  function lookLabel(card) {
+    var k = card && card.look_at && card.look_at.kind;
+    return k === "command" ? "It wants to run: " : k === "file" ? "The file: " : "";
   }
   // ---- the plan on a plan card (core/plan_card.py; the desktop's twin is
   // frontend/src/lib/planPrompt.ts) ---------------------------------------------
@@ -382,14 +389,23 @@ var MindFlockStack = (function () {
     }
     return newCards.length ? newCards[0].id : null;
   }
-  // "2 of 7": where the card is in the server's list, of the server's count.
-  function counter(body, id) {
+  // "2 of 7" that never counts backwards (judge 3: as answered cards left
+  // the list, and Not now went round to the first, it did): the cards this
+  // walk has shown (`seen`, the one on screen included), of those plus the
+  // server's count of the waiting ones it has not shown yet.
+  function counter(body, id, seen) {
     var H = W ? W.MindFlockHome : null;
     var n = H ? H.needsYouCount(body) : (body && typeof body.count === "number" ? body.count : null);
     var cards = (body && body.cards) || [];
-    var at = -1;
-    for (var i = 0; i < cards.length; i++) if (cards[i].id === id) { at = i; break; }
-    return n == null || at < 0 ? "" : (at + 1) + " of " + n;
+    seen = seen || {};
+    var here = false, seenNow = 0, k = 0;
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].id === id) here = true;
+      if (has(seen, cards[i].id) || cards[i].id === id) seenNow++;
+    }
+    for (var s in seen) if (has(seen, s) && s !== id) k++;
+    k++;
+    return n == null || !here ? "" : k + " of " + (k + Math.max(0, n - seenNow));
   }
   // A link's title against a card's session: "<device>::<title>" (the shared
   // phone link) names this computer's session by its device too.
@@ -431,6 +447,8 @@ var MindFlockStack = (function () {
     // the cards the person passed by hand (Not now, a swipe up), which are
     // not "changed under the thumb" when the next one comes up.
     shown: NOTHING_SHOWN, passed: {}, holdTimer: null,
+    // The cards this walk has shown, for its counter (counter()).
+    walk: {},
   };
   function H() { return W ? W.MindFlockHome : null; }
   function el(tag, cls, text) {
@@ -529,6 +547,7 @@ var MindFlockStack = (function () {
     S.confirm = ""; S.fold = ""; S.say = null; S.diff = null;
     if (!S.isOpen) {
       S.shown = NOTHING_SHOWN;
+      S.walk = {};
       S.isOpen = true;
       S.root.hidden = false;
       var app = document.getElementById("app");
@@ -637,7 +656,8 @@ var MindFlockStack = (function () {
     var f = c ? face(c, S.answerOnly) : null;
     S.shown = nextShowing(S.shown, guardCardFace(c), { id: c ? str(c.id) : "", acted: function (k) { return !!(S.mine[k] || S.passed[k]); } });
     holdButtons();
-    S.els.of.textContent = c ? counter(S.body, c.id) : "";
+    S.els.of.textContent = c ? counter(S.body, c.id, S.walk) : "";
+    if (c) S.walk[c.id] = true;
     var sig = JSON.stringify([c, S.answerOnly, S.busy, S.confirm, S.fold, S.say, S.diff && [S.diff.title, S.diff.err, S.diff.files && S.diff.files.length, S.diff.file], cards().length, c && nameOf(c)]);
     if (sig === S.sig && !force) return;
     S.sig = sig;
@@ -693,7 +713,7 @@ var MindFlockStack = (function () {
     if (lookText || url) {
       var look = el("div", "v1s-look");
       look.appendChild(icon("k-review", 16));
-      if (lookText) look.appendChild(el("span", "", "Look at: " + lookText));
+      if (lookText) look.appendChild(el("span", "", lookLabel(c) + lookText));
       if (url) {
         var a = el("a", "v1s-open", "Open ");
         a.href = url;
@@ -724,12 +744,13 @@ var MindFlockStack = (function () {
     var fl = farLine(c, S.answerOnly);
     if (fl) {
       var far = el("p", "v1s-far");
-      far.appendChild(document.createTextNode("How far it goes: "));
+      // The desktop's FarChip FAR_LEAD.
+      far.appendChild(document.createTextNode("Yes goes as far as: "));
       if (fl.pick) {
         var chip = el("button", "v1s-far-chip", fl.words);
         chip.type = "button";
         chip.disabled = !!S.busy;
-        chip.setAttribute("aria-label", "How far it goes: " + fl.words + ". Change it for this card");
+        chip.setAttribute("aria-label", "Yes goes as far as: " + fl.words + ". Change it for this card");
         chip.appendChild(icon("chev-d", 12));
         chip.addEventListener("click", function () { farSheet(c); });
         far.appendChild(chip);
@@ -1158,8 +1179,8 @@ var MindFlockStack = (function () {
   function farSheet(c) {
     var rv = c && c.review;
     if (!rv || S.answerOnly) return;
-    var sh = openSheet(c.id, "more", "How far it goes");
-    sh.appendChild(el("b", "v1s-sh-title", "How far it goes, for this card only"));
+    var sh = openSheet(c.id, "more", "How far Yes goes");
+    sh.appendChild(el("b", "v1s-sh-title", "How far Yes goes, for this card only"));
     (rv.far_options || []).forEach(function (o) {
       var b = el("button", "v1s-sh-row-btn" + (o.id === rv.far ? " v1s-on" : ""), str(o.label));
       b.type = "button";
@@ -1316,7 +1337,7 @@ var MindFlockStack = (function () {
     // the pure rules, for the tests
     face: face, swipe: swipe, act: act, hint: hint, checksLine: checksLine, overlapLine: overlapLine, farLine: farLine, seenBody: seenBody,
     headline: headline, alsoSent: alsoSent, noteAsk: noteAsk, nextAfter: nextAfter, counter: counter, sameSession: sameSession,
-    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, linkCard: linkCard,
+    parseDiff: parseDiff, safeUrl: safeUrl, opAllowed: opAllowed, word: word, lookAtText: lookAtText, lookLabel: lookLabel, linkCard: linkCard,
     planBlocks: planBlocks, planSpans: planSpans, planNote: planNote, planEl: planEl, PLAN_MISSING: PLAN_MISSING,
     ANSWER_ONLY_OPS: ANSWER_ONLY_OPS, NOTE_ASKS: NOTE_ASKS, NOTE_ASK: NOTE_ASK, SWIPE_PX: SWIPE_PX,
     guardCardFace: guardCardFace, sameAsk: sameAsk, nextShowing: nextShowing, pressVerdict: pressVerdict,

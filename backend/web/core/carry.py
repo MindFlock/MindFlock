@@ -435,7 +435,7 @@ def reach(
     ``snap``: :func:`snapshot` (None: an updating home with nothing set, the
     0.24 reading). ``key``: :func:`card_key`. ``session_depth``: the
     session's own Fast-track rung. ``rule`` is the words after the chip
-    ("acme-api's rule", "this card only").
+    ("set for acme-api", "this card only").
 
     A project with no remote (``snap["remotes"]``) stops at commit whatever
     was picked, and the rule says so: the button never says "push" where
@@ -465,7 +465,9 @@ def _reach(
     snap = snap or {"seed": "before", "rules": {}, "cards": {}, "projects": {}}
     project = str((snap.get("projects") or {}).get(title) or "")
     name = project_name(project) if project else ""
-    whose = ("%s's rule" % name) if name else "the project's rule"
+    # "set for acme-web": "acme-web's rule" read as jargon to a newcomer
+    # (judge 3); the line reads "Yes goes as far as: commit · set for acme-web".
+    whose = ("set for %s" % name) if name else "set for this project"
     base = {"project": project, "name": name}
     if not live:
         return dict(base, far="", source="closed", rule="its session is closed")

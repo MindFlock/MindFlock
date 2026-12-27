@@ -41,7 +41,7 @@ export function defaultFixInSession(plan: TestPlan, _stepIds?: string[]): Promis
   return actions.fixInSession(plan.id, plan.title || plan.id);
 }
 import { FailedSteps, VerifyConfirm } from "./VerifyConfirm";
-import { ASK_FIX } from "../flights/skyChip";
+import { askFix } from "../../lib/buttonWords";
 import "./BehaviorsCard.css";
 import { Icon } from "../../icons";
 
@@ -262,11 +262,11 @@ export function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, on
               disabled={!!busy}
               onClick={() =>
                 void withBusy("agentfix", () =>
-                  flightAction(ASK_FIX, flightPath(flightStep.flightId, "/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"), {}, "Handed to the agent — it verifies again after its fix")
+                  flightAction(askFix(), flightPath(flightStep.flightId, "/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"), {}, "Handed to the agent — it verifies again after its fix")
                 )
               }
             >
-              {busy === "agentfix" ? "…" : ASK_FIX}
+              {busy === "agentfix" ? "…" : askFix()}
             </button>
           </div>
         ) : s.action || flightStep ? (

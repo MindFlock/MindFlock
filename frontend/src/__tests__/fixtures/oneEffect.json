@@ -1,0 +1,4871 @@
+{
+ "cases": [
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Marks it reviewed \u2014 nothing ships",
+     "label": "Looks good: mark it reviewed",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Marks it reviewed \u2014 nothing ships",
+     "label": "Looks good: mark it reviewed",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "commit",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits the work on feat/release-notes",
+     "label": "Looks good: commit",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "commit",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "commit",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits the work on feat/release-notes",
+     "label": "Do it anyway: commit",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "commit",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "push",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits and pushes it to origin",
+     "label": "Looks good: commit, push",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "push",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "push",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits and pushes it to origin",
+     "label": "Do it anyway: commit, push",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "push",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "pr",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits, pushes and opens a PR into main",
+     "label": "Looks good: commit, push, open PR",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "pr",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "pr",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits, pushes and opens a PR into main",
+     "label": "Do it anyway: commit, push, open PR",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "pr",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "merge",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits, pushes, opens a PR into main and merges it when checks pass",
+     "label": "Looks good: commit, push, open PR, merge when green",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "merge",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Send back\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "merge",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits, pushes, opens a PR into main and merges it when checks pass",
+     "label": "Do it anyway: commit, push, open PR, merge when green",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "merge",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+      "label": "Allow always",
+      "op": "allow_always"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/api-auth",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-permission",
+    "headline": "Wants to run a command: npm test -- --watch=false",
+    "id": "permission-5b62537bc337",
+    "kind": "permission",
+    "look_at": {
+     "kind": "command",
+     "text": "npm test -- --watch=false"
+    },
+    "no": {
+     "effect": "Answers No and tells it why",
+     "label": "Don't allow\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:api-auth",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "api-auth",
+     "title": "api-auth"
+    },
+    "short": "Wants to run a command: npm test\u2026",
+    "since": 499880.0,
+    "subject": "api-auth",
+    "yes": {
+     "careful": false,
+     "effect": "Runs this one command",
+     "label": "Allow once",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "permission",
+   "command": "npm test -- --watch=false",
+   "dialog": {
+    "command": "npm test -- --watch=false",
+    "id": "d1",
+    "kind": "dialog",
+    "options": [
+     {
+      "key": "1",
+      "kind": "yes",
+      "label": "Yes"
+     },
+     {
+      "key": "2",
+      "kind": "always",
+      "label": "Yes, and don't ask again"
+     },
+     {
+      "key": "3",
+      "kind": "no",
+      "label": "No"
+     }
+    ],
+    "parsed": true,
+    "question": "Do you want to proceed?"
+   },
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+      "label": "Allow always",
+      "op": "allow_always"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/api-auth",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-permission",
+    "headline": "Do you want to proceed?",
+    "id": "permission-5b62537bc337",
+    "kind": "permission",
+    "look_at": {
+     "text": "Do you want to proceed?"
+    },
+    "no": {
+     "effect": "Answers No and tells it why",
+     "label": "Don't allow\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:api-auth",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "api-auth",
+     "title": "api-auth"
+    },
+    "short": "Do you want to proceed?",
+    "since": 499880.0,
+    "subject": "api-auth",
+    "yes": {
+     "careful": false,
+     "effect": "Answers Yes, this once",
+     "label": "Allow once",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "permission",
+   "command": "",
+   "dialog": {
+    "command": "",
+    "id": "d1",
+    "kind": "dialog",
+    "options": [
+     {
+      "key": "1",
+      "kind": "yes",
+      "label": "Yes"
+     },
+     {
+      "key": "2",
+      "kind": "always",
+      "label": "Yes, and don't ask again"
+     },
+     {
+      "key": "3",
+      "kind": "no",
+      "label": "No"
+     }
+    ],
+    "parsed": true,
+    "question": "Do you want to proceed?"
+   },
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "10 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "label": "Stop asking",
+      "op": "dismiss"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/search-index",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-question",
+    "headline": "Should the index skip archived projects too?",
+    "id": "question-eac12548c9ba",
+    "kind": "question",
+    "look_at": null,
+    "no": {
+     "effect": "Sends No and your why",
+     "label": "No\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:search-index",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "search-index",
+     "title": "search-index"
+    },
+    "short": "Should the index skip archived\u2026",
+    "since": 499400.0,
+    "subject": "search-index",
+    "yes": {
+     "careful": false,
+     "effect": "Sends \u201cYes\u201d",
+     "label": "Yes",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "question",
+   "question": "Should the index skip archived projects too?",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "15 min ago",
+    "band": "trouble",
+    "extras": [
+     {
+      "key": "R",
+      "label": "Run it again",
+      "op": "run_again"
+     },
+     {
+      "label": "Skip this stop",
+      "op": "skip"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/flaky-ci\nRoute: Fix and ship",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-failed",
+    "headline": "\u201cRun the tests\u201d failed: The tests failed: 2 of 43",
+    "id": "failed_stop-b83bc3e1d0b5",
+    "kind": "failed_stop",
+    "look_at": {
+     "text": "The tests failed: 2 of 43"
+    },
+    "no": {
+     "effect": "Ends the route here; the work and branch stay; the agent gets your why",
+     "label": "Stop the route\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:flaky-ci",
+    "run_by": "",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "flaky-ci",
+     "title": "flaky-ci"
+    },
+    "short": "A stop failed",
+    "since": 499100.0,
+    "subject": "flaky-ci",
+    "yes": {
+     "careful": false,
+     "effect": "The agent fixes it, then \u201cRun the tests\u201d runs again",
+     "label": "Let the agent fix it",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "failed_stop",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "15 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "label": "Skip this stop",
+      "op": "skip"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/flaky-ci\nRoute: Fix and ship",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-paused",
+    "headline": "Paused before \u201cPush\u201d: you asked it to stop there",
+    "id": "paused-73c56c1c63dd",
+    "kind": "paused",
+    "look_at": null,
+    "no": {
+     "effect": "Stays paused; the agent gets your why",
+     "label": "Hold it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:flaky-ci",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "flaky-ci",
+     "title": "flaky-ci"
+    },
+    "short": "Paused before \u201cPush\u201d",
+    "since": 499100.0,
+    "subject": "flaky-ci",
+    "yes": {
+     "careful": false,
+     "effect": "Commits and pushes it to origin",
+     "label": "Carry on",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "paused",
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "1 h ago",
+    "band": "trouble",
+    "extras": [
+     {
+      "label": "Open in Incoming \u203a Scheduled",
+      "op": "scheduled"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Run: Nightly docs sweep",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-failed",
+    "headline": "The nightly docs sweep did not start: the folder is gone",
+    "id": "scheduled_failure-d5847d030a1e",
+    "kind": "scheduled_failure",
+    "look_at": {
+     "text": "Pick its folder again in Schedule"
+    },
+    "no": {
+     "effect": "Off the list",
+     "label": "Leave it",
+     "note_required": false,
+     "op": "no"
+    },
+    "ref": "unattended:u1",
+    "session": null,
+    "short": "Scheduled run did not start",
+    "since": 496000.0,
+    "subject": "\u201cNightly docs sweep\u201d",
+    "yes": {
+     "careful": false,
+     "effect": "Starts it now in a new session",
+     "label": "Run it again",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "scheduled_failure",
+   "waiting": {
+    "actions": [
+     "run_now",
+     "dismiss"
+    ],
+    "key": "unattended::u1",
+    "kind": "unattended",
+    "preview": null,
+    "reason": "The nightly docs sweep did not start: the folder is gone",
+    "run": null,
+    "since": 496000.0,
+    "text": "Automatic run of \u201cNightly docs sweep\u201d didn't succeed",
+    "title": "",
+    "unattended": {
+     "action": {
+      "kind": "run_template",
+      "template": "docs"
+     },
+     "by": "",
+     "device": "",
+     "key": "u1",
+     "name": "Nightly docs sweep",
+     "reason": {
+      "at": 496000.0,
+      "code": "refused",
+      "fix": "Pick its folder again in Schedule",
+      "text": "The nightly docs sweep did not start: the folder is gone"
+     }
+    }
+   },
+   "words": "plain"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Marks it reviewed \u2014 nothing ships",
+     "label": "Looks great: mark it reviewed",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Marks it reviewed \u2014 nothing ships",
+     "label": "Looks great: mark it reviewed",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "commit",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits the work on feat/release-notes",
+     "label": "Looks great: commit",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "commit",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "commit",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits the work on feat/release-notes",
+     "label": "Do it anyway: commit",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "commit",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "push",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits and pushes it to origin",
+     "label": "Looks great: commit, push",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "push",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "push",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits and pushes it to origin",
+     "label": "Do it anyway: commit, push",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "push",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "pr",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits, pushes and opens a PR into main",
+     "label": "Looks great: commit, push, open PR",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "pr",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "pr",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits, pushes and opens a PR into main",
+     "label": "Do it anyway: commit, push, open PR",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "pr",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "merge",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits, pushes, opens a PR into main and merges it when checks pass",
+     "label": "Looks great: commit, push, open PR, merge when green",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "merge",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Not quite\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "merge",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits, pushes, opens a PR into main and merges it when checks pass",
+     "label": "Do it anyway: commit, push, open PR, merge when green",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "merge",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+      "label": "Allow always",
+      "op": "allow_always"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/api-auth",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-permission",
+    "headline": "Wants to run a command: npm test -- --watch=false",
+    "id": "permission-5b62537bc337",
+    "kind": "permission",
+    "look_at": {
+     "kind": "command",
+     "text": "npm test -- --watch=false"
+    },
+    "no": {
+     "effect": "Answers No and tells it why",
+     "label": "No thanks\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:api-auth",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "api-auth",
+     "title": "api-auth"
+    },
+    "short": "Wants to run a command: npm test\u2026",
+    "since": 499880.0,
+    "subject": "api-auth",
+    "yes": {
+     "careful": false,
+     "effect": "Runs this one command",
+     "label": "Sure, just this once",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "permission",
+   "command": "npm test -- --watch=false",
+   "dialog": {
+    "command": "npm test -- --watch=false",
+    "id": "d1",
+    "kind": "dialog",
+    "options": [
+     {
+      "key": "1",
+      "kind": "yes",
+      "label": "Yes"
+     },
+     {
+      "key": "2",
+      "kind": "always",
+      "label": "Yes, and don't ask again"
+     },
+     {
+      "key": "3",
+      "kind": "no",
+      "label": "No"
+     }
+    ],
+    "parsed": true,
+    "question": "Do you want to proceed?"
+   },
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+      "label": "Allow always",
+      "op": "allow_always"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/api-auth",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-permission",
+    "headline": "Do you want to proceed?",
+    "id": "permission-5b62537bc337",
+    "kind": "permission",
+    "look_at": {
+     "text": "Do you want to proceed?"
+    },
+    "no": {
+     "effect": "Answers No and tells it why",
+     "label": "No thanks\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:api-auth",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "api-auth",
+     "title": "api-auth"
+    },
+    "short": "Do you want to proceed?",
+    "since": 499880.0,
+    "subject": "api-auth",
+    "yes": {
+     "careful": false,
+     "effect": "Answers Yes, this once",
+     "label": "Sure, just this once",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "permission",
+   "command": "",
+   "dialog": {
+    "command": "",
+    "id": "d1",
+    "kind": "dialog",
+    "options": [
+     {
+      "key": "1",
+      "kind": "yes",
+      "label": "Yes"
+     },
+     {
+      "key": "2",
+      "kind": "always",
+      "label": "Yes, and don't ask again"
+     },
+     {
+      "key": "3",
+      "kind": "no",
+      "label": "No"
+     }
+    ],
+    "parsed": true,
+    "question": "Do you want to proceed?"
+   },
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "10 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "label": "Stop asking",
+      "op": "dismiss"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/search-index",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-question",
+    "headline": "Should the index skip archived projects too?",
+    "id": "question-eac12548c9ba",
+    "kind": "question",
+    "look_at": null,
+    "no": {
+     "effect": "Sends No and your why",
+     "label": "No\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:search-index",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "search-index",
+     "title": "search-index"
+    },
+    "short": "Should the index skip archived\u2026",
+    "since": 499400.0,
+    "subject": "search-index",
+    "yes": {
+     "careful": false,
+     "effect": "Sends \u201cYes\u201d",
+     "label": "Yes",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "question",
+   "question": "Should the index skip archived projects too?",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "15 min ago",
+    "band": "trouble",
+    "extras": [
+     {
+      "key": "R",
+      "label": "Run it again",
+      "op": "run_again"
+     },
+     {
+      "label": "Skip this stop",
+      "op": "skip"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/flaky-ci\nRoute: Fix and ship",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-failed",
+    "headline": "\u201cRun the tests\u201d failed: The tests failed: 2 of 43",
+    "id": "failed_stop-b83bc3e1d0b5",
+    "kind": "failed_stop",
+    "look_at": {
+     "text": "The tests failed: 2 of 43"
+    },
+    "no": {
+     "effect": "Ends the route here; the work and branch stay; the agent gets your why",
+     "label": "Stop here\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:flaky-ci",
+    "run_by": "",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "flaky-ci",
+     "title": "flaky-ci"
+    },
+    "short": "A stop failed",
+    "since": 499100.0,
+    "subject": "flaky-ci",
+    "yes": {
+     "careful": false,
+     "effect": "The agent fixes it, then \u201cRun the tests\u201d runs again",
+     "label": "Please fix it",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "failed_stop",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "15 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "label": "Skip this stop",
+      "op": "skip"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/flaky-ci\nRoute: Fix and ship",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-paused",
+    "headline": "Paused before \u201cPush\u201d: you asked it to stop there",
+    "id": "paused-73c56c1c63dd",
+    "kind": "paused",
+    "look_at": null,
+    "no": {
+     "effect": "Stays paused; the agent gets your why",
+     "label": "Wait a bit\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:flaky-ci",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "flaky-ci",
+     "title": "flaky-ci"
+    },
+    "short": "Paused before \u201cPush\u201d",
+    "since": 499100.0,
+    "subject": "flaky-ci",
+    "yes": {
+     "careful": false,
+     "effect": "Commits and pushes it to origin",
+     "label": "Carry on",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "paused",
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "1 h ago",
+    "band": "trouble",
+    "extras": [
+     {
+      "label": "Open in Incoming \u203a Scheduled",
+      "op": "scheduled"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Run: Nightly docs sweep",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-failed",
+    "headline": "The nightly docs sweep did not start: the folder is gone",
+    "id": "scheduled_failure-d5847d030a1e",
+    "kind": "scheduled_failure",
+    "look_at": {
+     "text": "Pick its folder again in Schedule"
+    },
+    "no": {
+     "effect": "Off the list",
+     "label": "Leave it",
+     "note_required": false,
+     "op": "no"
+    },
+    "ref": "unattended:u1",
+    "session": null,
+    "short": "Scheduled run did not start",
+    "since": 496000.0,
+    "subject": "\u201cNightly docs sweep\u201d",
+    "yes": {
+     "careful": false,
+     "effect": "Starts it now in a new session",
+     "label": "Try again",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "scheduled_failure",
+   "waiting": {
+    "actions": [
+     "run_now",
+     "dismiss"
+    ],
+    "key": "unattended::u1",
+    "kind": "unattended",
+    "preview": null,
+    "reason": "The nightly docs sweep did not start: the folder is gone",
+    "run": null,
+    "since": 496000.0,
+    "text": "Automatic run of \u201cNightly docs sweep\u201d didn't succeed",
+    "title": "",
+    "unattended": {
+     "action": {
+      "kind": "run_template",
+      "template": "docs"
+     },
+     "by": "",
+     "device": "",
+     "key": "u1",
+     "name": "Nightly docs sweep",
+     "reason": {
+      "at": 496000.0,
+      "code": "refused",
+      "fix": "Pick its folder again in Schedule",
+      "text": "The nightly docs sweep did not start: the folder is gone"
+     }
+    }
+   },
+   "words": "friendly"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Marks it reviewed \u2014 nothing ships",
+     "label": "Nice: mark it reviewed",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Marks it reviewed \u2014 nothing ships",
+     "label": "Nice: mark it reviewed",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "commit",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits the work on feat/release-notes",
+     "label": "Ship it: commit",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "commit",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "commit",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits the work on feat/release-notes",
+     "label": "Do it anyway: commit",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "commit",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "push",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits and pushes it to origin",
+     "label": "Ship it: commit, push",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "push",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "push",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits and pushes it to origin",
+     "label": "Do it anyway: commit, push",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "push",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "pr",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits, pushes and opens a PR into main",
+     "label": "Ship it: commit, push, open PR",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "pr",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "pr",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits, pushes and opens a PR into main",
+     "label": "Do it anyway: commit, push, open PR",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "pr",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2713 The notes build",
+      "counts": "1\u2713 0\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": null,
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": true
+      }
+     ],
+     "checks_head": "passed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "merge",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": false,
+     "effect": "Commits, pushes, opens a PR into main and merges it when checks pass",
+     "label": "Ship it: commit, push, open PR, merge when green",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": false,
+   "far": "merge",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "to_check",
+    "extras": [
+     {
+      "label": "Have an agent review it",
+      "op": "agent_check"
+     },
+     {
+      "key": "D",
+      "label": "Open diff",
+      "op": "open"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "\u2717 The notes build",
+      "counts": "0\u2713 1\u2717",
+      "id": "did",
+      "title": "What it did"
+     },
+     {
+      "body": "",
+      "counts": "1 file \u00b7 +2 \u22121",
+      "id": "files",
+      "title": "Files"
+     },
+     {
+      "body": "Repo: acme-api\nBranch: feat/release-notes",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-review",
+    "headline": "Drafted the 1.4 release notes.",
+    "id": "review-9eb4fe807027",
+    "kind": "review",
+    "look_at": {
+     "text": "The notes build \u2014 its own check of this failed"
+    },
+    "no": {
+     "effect": "You say why and the agent fixes it",
+     "label": "Nah, fix it\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:release-notes",
+    "review": {
+     "base": "main",
+     "branch": "feat/release-notes",
+     "checks": [
+      {
+       "detail": "",
+       "name": "The notes build",
+       "passed": false
+      }
+     ],
+     "checks_head": "1 of 1 failed",
+     "diff": {
+      "added": 2,
+      "files": 1,
+      "removed": 1
+     },
+     "far": "merge",
+     "far_options": [
+      {
+       "id": "",
+       "label": "mark it reviewed"
+      },
+      {
+       "id": "commit",
+       "label": "commit"
+      },
+      {
+       "id": "push",
+       "label": "commit, push"
+      },
+      {
+       "id": "pr",
+       "label": "commit, push, open PR"
+      },
+      {
+       "id": "merge",
+       "label": "commit, push, open PR, merge when green"
+      }
+     ],
+     "far_rule": "this session's route, as before 1.0",
+     "far_source": "before",
+     "files": [],
+     "half": null,
+     "project": "",
+     "project_name": "",
+     "review_id": "c_rn"
+    },
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "release-notes",
+     "title": "release-notes"
+    },
+    "short": "Ready to review",
+    "since": 499880.0,
+    "subject": "release-notes",
+    "yes": {
+     "careful": true,
+     "effect": "Commits, pushes, opens a PR into main and merges it when checks pass",
+     "label": "Do it anyway: commit, push, open PR, merge when green",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "review",
+   "failed": true,
+   "far": "merge",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+      "label": "Allow always",
+      "op": "allow_always"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/api-auth",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-permission",
+    "headline": "Wants to run a command: npm test -- --watch=false",
+    "id": "permission-5b62537bc337",
+    "kind": "permission",
+    "look_at": {
+     "kind": "command",
+     "text": "npm test -- --watch=false"
+    },
+    "no": {
+     "effect": "Answers No and tells it why",
+     "label": "Nah\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:api-auth",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "api-auth",
+     "title": "api-auth"
+    },
+    "short": "Wants to run a command: npm test\u2026",
+    "since": 499880.0,
+    "subject": "api-auth",
+    "yes": {
+     "careful": false,
+     "effect": "Runs this one command",
+     "label": "Sure, once",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "permission",
+   "command": "npm test -- --watch=false",
+   "dialog": {
+    "command": "npm test -- --watch=false",
+    "id": "d1",
+    "kind": "dialog",
+    "options": [
+     {
+      "key": "1",
+      "kind": "yes",
+      "label": "Yes"
+     },
+     {
+      "key": "2",
+      "kind": "always",
+      "label": "Yes, and don't ask again"
+     },
+     {
+      "key": "3",
+      "kind": "no",
+      "label": "No"
+     }
+    ],
+    "parsed": true,
+    "question": "Do you want to proceed?"
+   },
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "2 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "effect": "It won't ask for this again. Answers \u201c2. Yes, and don't ask again\u201d",
+      "label": "Allow always",
+      "op": "allow_always"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/api-auth",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-permission",
+    "headline": "Do you want to proceed?",
+    "id": "permission-5b62537bc337",
+    "kind": "permission",
+    "look_at": {
+     "text": "Do you want to proceed?"
+    },
+    "no": {
+     "effect": "Answers No and tells it why",
+     "label": "Nah\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:api-auth",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "api-auth",
+     "title": "api-auth"
+    },
+    "short": "Do you want to proceed?",
+    "since": 499880.0,
+    "subject": "api-auth",
+    "yes": {
+     "careful": false,
+     "effect": "Answers Yes, this once",
+     "label": "Sure, once",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "permission",
+   "command": "",
+   "dialog": {
+    "command": "",
+    "id": "d1",
+    "kind": "dialog",
+    "options": [
+     {
+      "key": "1",
+      "kind": "yes",
+      "label": "Yes"
+     },
+     {
+      "key": "2",
+      "kind": "always",
+      "label": "Yes, and don't ask again"
+     },
+     {
+      "key": "3",
+      "kind": "no",
+      "label": "No"
+     }
+    ],
+    "parsed": true,
+    "question": "Do you want to proceed?"
+   },
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "10 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "label": "Stop asking",
+      "op": "dismiss"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/search-index",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-question",
+    "headline": "Should the index skip archived projects too?",
+    "id": "question-eac12548c9ba",
+    "kind": "question",
+    "look_at": null,
+    "no": {
+     "effect": "Sends No and your why",
+     "label": "No\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:search-index",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "search-index",
+     "title": "search-index"
+    },
+    "short": "Should the index skip archived\u2026",
+    "since": 499400.0,
+    "subject": "search-index",
+    "yes": {
+     "careful": false,
+     "effect": "Sends \u201cYes\u201d",
+     "label": "Yes",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "question",
+   "question": "Should the index skip archived projects too?",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "15 min ago",
+    "band": "trouble",
+    "extras": [
+     {
+      "key": "R",
+      "label": "Run it again",
+      "op": "run_again"
+     },
+     {
+      "label": "Skip this stop",
+      "op": "skip"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/flaky-ci\nRoute: Fix and ship",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-failed",
+    "headline": "\u201cRun the tests\u201d failed: The tests failed: 2 of 43",
+    "id": "failed_stop-b83bc3e1d0b5",
+    "kind": "failed_stop",
+    "look_at": {
+     "text": "The tests failed: 2 of 43"
+    },
+    "no": {
+     "effect": "Ends the route here; the work and branch stay; the agent gets your why",
+     "label": "Stop, I'll look\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:flaky-ci",
+    "run_by": "",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "flaky-ci",
+     "title": "flaky-ci"
+    },
+    "short": "A stop failed",
+    "since": 499100.0,
+    "subject": "flaky-ci",
+    "yes": {
+     "careful": false,
+     "effect": "The agent fixes it, then \u201cRun the tests\u201d runs again",
+     "label": "Intern, please fix",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "failed_stop",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "15 min ago",
+    "band": "blocked",
+    "extras": [
+     {
+      "label": "Skip this stop",
+      "op": "skip"
+     },
+     {
+      "label": "Open session",
+      "op": "open"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Repo: acme-api\nBranch: feat/flaky-ci\nRoute: Fix and ship",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-paused",
+    "headline": "Paused before \u201cPush\u201d: you asked it to stop there",
+    "id": "paused-73c56c1c63dd",
+    "kind": "paused",
+    "look_at": null,
+    "no": {
+     "effect": "Stays paused; the agent gets your why",
+     "label": "Hold up\u2026",
+     "note_required": true,
+     "op": "no"
+    },
+    "ref": "session:flaky-ci",
+    "session": {
+     "agent": "claude",
+     "agent_logo": "/agents/claude.svg",
+     "device": "",
+     "lineage_id": "flaky-ci",
+     "title": "flaky-ci"
+    },
+    "short": "Paused before \u201cPush\u201d",
+    "since": 499100.0,
+    "subject": "flaky-ci",
+    "yes": {
+     "careful": false,
+     "effect": "Commits and pushes it to origin",
+     "label": "Carry on",
+     "op": "yes",
+     "outward": true
+    }
+   },
+   "case": "paused",
+   "words": "casual"
+  },
+  {
+   "card": {
+    "age_text": "1 h ago",
+    "band": "trouble",
+    "extras": [
+     {
+      "label": "Open in Incoming \u203a Scheduled",
+      "op": "scheduled"
+     }
+    ],
+    "folds": [
+     {
+      "body": "Run: Nightly docs sweep",
+      "id": "details",
+      "title": "Details"
+     }
+    ],
+    "glyph": "k-failed",
+    "headline": "The nightly docs sweep did not start: the folder is gone",
+    "id": "scheduled_failure-d5847d030a1e",
+    "kind": "scheduled_failure",
+    "look_at": {
+     "text": "Pick its folder again in Schedule"
+    },
+    "no": {
+     "effect": "Off the list",
+     "label": "Leave it",
+     "note_required": false,
+     "op": "no"
+    },
+    "ref": "unattended:u1",
+    "session": null,
+    "short": "Scheduled run did not start",
+    "since": 496000.0,
+    "subject": "\u201cNightly docs sweep\u201d",
+    "yes": {
+     "careful": false,
+     "effect": "Starts it now in a new session",
+     "label": "Run it again",
+     "op": "yes",
+     "outward": false
+    }
+   },
+   "case": "scheduled_failure",
+   "waiting": {
+    "actions": [
+     "run_now",
+     "dismiss"
+    ],
+    "key": "unattended::u1",
+    "kind": "unattended",
+    "preview": null,
+    "reason": "The nightly docs sweep did not start: the folder is gone",
+    "run": null,
+    "since": 496000.0,
+    "text": "Automatic run of \u201cNightly docs sweep\u201d didn't succeed",
+    "title": "",
+    "unattended": {
+     "action": {
+      "kind": "run_template",
+      "template": "docs"
+     },
+     "by": "",
+     "device": "",
+     "key": "u1",
+     "name": "Nightly docs sweep",
+     "reason": {
+      "at": 496000.0,
+      "code": "refused",
+      "fix": "Pick its folder again in Schedule",
+      "text": "The nightly docs sweep did not start: the folder is gone"
+     }
+    }
+   },
+   "words": "casual"
+  }
+ ],
+ "now": 500000.0
+}

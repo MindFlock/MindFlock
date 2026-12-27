@@ -1,0 +1,575 @@
+"""Keys a session row advertises, and the ways between pages (wave 1.21).
+
+F2 right after a click on a session row renamed nothing and typed "OQ" into
+the agent: the click hands the keyboard to the row's terminal, and the
+terminal sent F2 on as an escape code (judge 3, daily finding 2). The Menu
+key pasted the clipboard into the agent the same way. Now the terminal gives
+both back to the row while a row is the last thing clicked; a click INTO the
+terminal makes F2 the agent's again.
+
+Runs first in the package, before anything else changes the fleet: it renames
+nothing (the edit is left with Escape) and clears what it typed (Ctrl+U).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import expect  # noqa: E402
+
+#: A finished session no other round-8 test answers, ships or types into.
+QUIET = "csv-export"
+#: xterm's escape code for F2.
+F2_SEQ = "\x1bOQ"
+
+
+def _sent_frames(page) -> list:
+    """Every text frame the page sends on any socket, from now on."""
+    sent: list = []
+
+    def on_ws(ws):
+        ws.on(
+            "framesent",
+            lambda payload: sent.append(payload if isinstance(payload, str) else ""),
+        )
+
+    page.on("websocket", on_ws)
+    return sent
+
+
+def _typed(frame: str) -> bool:
+    """Whether a frame is a key or a paste for the agent: plain text, a
+    bracketed paste, or Shift+F10's escape code; not a JSON control message
+    nor the terminal's answer to a query."""
+    if not frame or frame.startswith("{"):
+        return False
+    if frame.startswith(("\x1b[?", "\x1b[>", "\x1b]")):
+        return "\x1b[200~" in frame
+    return True
+
+
+def _keyboard_in_terminal(page) -> bool:
+    return page.evaluate(
+        "() => !!(document.activeElement && document.activeElement.closest('.xterm'))"
+    )
+
+
+def _row(page, title: str):
+    return page.locator("li.inst[data-title='%s']" % title)
+
+
+def _click_row(page, title: str) -> None:
+    row = _row(page, title)
+    expect(row).to_be_visible(timeout=15_000)
+    row.scroll_into_view_if_needed()
+    row.locator(".inst-row .meta").first.click()
+    page.wait_for_function(
+        "() => !!(document.activeElement && document.activeElement.closest('.xterm'))",
+        timeout=10_000,
+    )
+
+
+def test_f2_after_a_click_on_a_row_renames_it_and_types_nothing(fleet, surface):
+    page = surface("desk", "")
+    sent = _sent_frames(page)
+    _click_row(page, QUIET)
+    page.wait_for_timeout(300)
+    page.keyboard.press("F2")
+    edit = _row(page, QUIET).locator("input.title-edit")
+    expect(edit).to_be_visible(timeout=5_000)
+    expect(edit).to_be_focused()
+    assert not any(F2_SEQ in f for f in sent), "F2 reached the agent"
+    # Escape leaves the name as it was and gives the keyboard back to the
+    # terminal, where it was before F2.
+    page.keyboard.press("Escape")
+    expect(edit).to_have_count(0)
+    page.wait_for_function(
+        "() => !!(document.activeElement && document.activeElement.closest('.xterm'))",
+        timeout=5_000,
+    )
+    # Typing still reaches the agent after all that (that is what the click
+    # is for): one letter goes out, then Ctrl+U clears the stub's prompt.
+    before = len(sent)
+    page.keyboard.type("q")
+    page.wait_for_timeout(400)
+    assert any("q" in f for f in sent[before:]), sent[before:]
+    page.keyboard.press("Control+u")
+
+
+def test_the_menu_key_after_a_click_on_a_row_opens_its_menu(fleet, surface):
+    page = surface("desk", "")
+    sent = _sent_frames(page)
+    for key in ("ContextMenu", "Shift+F10"):
+        _click_row(page, QUIET)
+        before = len(sent)
+        page.keyboard.press(key)
+        menu = page.locator("[role=menu]").first
+        expect(menu).to_be_visible(timeout=5_000)
+        page.wait_for_timeout(300)
+        # Nothing was pasted or typed into the agent (the terminal's own
+        # replies to its attach, ESC [ ? / ESC [ > / ESC ], are not keys).
+        assert not [f for f in sent[before:] if _typed(f)], (key, sent[before:])
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+
+
+def test_f2_in_a_terminal_clicked_into_is_the_agents(fleet, surface):
+    page = surface("desk", "")
+    sent = _sent_frames(page)
+    _click_row(page, QUIET)
+    pane = page.locator("section.pane[data-title='%s'] .xterm" % QUIET).first
+    expect(pane).to_be_visible(timeout=10_000)
+    pane.click()
+    assert _keyboard_in_terminal(page)
+    page.keyboard.press("F2")
+    page.wait_for_timeout(400)
+    expect(_row(page, QUIET).locator("input.title-edit")).to_have_count(0)
+    assert any(F2_SEQ in f for f in sent), "the terminal did not get its F2"
+    page.keyboard.press("Control+u")
+
+
+# --------------------------------------------------------------------------
+# Every way to every page, from every other page (judge 3, daily finding 3:
+# Reports' tab did nothing from Incoming, a page drawn over the view).
+
+#: The six pages, and the hash each one's address starts with.
+PAGES = {
+    "terminals": "#terminals",
+    "routes": "#routes",
+    "needs-you": "#needs-you",
+    "reports": "#reports",
+    "incoming": "#incoming",
+    "settings": "#settings",
+}
+
+#: The bars' door to each page.
+TABS = {
+    "terminals": "#view-terminals-btn",
+    "routes": "#view-routes-btn",
+    "needs-you": "#todo-btn",
+    "reports": "#view-reports-btn",
+    "incoming": "#intake-btn",
+    "settings": "#settings-btn",
+}
+
+#: The keys (Settings › Keyboard's defaults); Terminals and Reports have no
+#: key of their own.
+KEYS = {
+    "routes": "Alt+r",
+    "needs-you": "Alt+j",
+    "incoming": "Alt+i",
+    "settings": "ControlOrMeta+Comma",
+}
+
+#: The top box: what is typed, and the row picked.
+TOP_BOX = {
+    "terminals": ("terminals", "Go to Terminals"),
+    "routes": ("go to routes", "Go to Routes"),
+    "needs-you": ("needs you", "Needs you — everything waiting on you"),
+    "reports": ("reports", "Reports"),
+    "incoming": ("incoming", "Incoming…"),
+    "settings": ("open settings", "Open Settings"),
+}
+
+_SHOWN = """() => {
+  const vis = (sel) => { const el = document.querySelector(sel);
+    return !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'); };
+  const h = location.hash || '';
+  let drawn = '';
+  if (vis('#incoming-title')) drawn = 'incoming';
+  else if (vis('#settings-page')) drawn = 'settings';
+  else if (vis('#reports-page')) drawn = 'reports';
+  else if (vis('#decisions-view')) drawn = 'needs-you';
+  else if (h.startsWith('#routes') && !h.startsWith('#routes/canvas')) drawn = 'routes';
+  else if (h.startsWith('#terminals')) drawn = 'terminals';
+  return {drawn, hash: h};
+}"""
+
+
+def _on(page, name: str) -> bool:
+    got = page.evaluate(_SHOWN)
+    return got["drawn"] == name and got["hash"].startswith(PAGES[name])
+
+
+def _wait_on(page, name: str, timeout_ms: int = 4_000) -> dict:
+    """Wait until ``name`` is the page drawn and the address says so; the
+    last look when it never is."""
+    end = page.evaluate("Date.now()") + timeout_ms
+    while True:
+        got = page.evaluate(_SHOWN)
+        if got["drawn"] == name and got["hash"].startswith(PAGES[name]):
+            return {}
+        if page.evaluate("Date.now()") > end:
+            return got
+        page.wait_for_timeout(100)
+
+
+def _go_by_link(page, name: str) -> None:
+    """A link to the page (an in-app href, or one pasted): its address."""
+    page.evaluate("(h) => { location.hash = h; }", PAGES[name])
+
+
+def _to_source(page, name: str) -> None:
+    # Off any element, so a key is not a text field's.
+    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+    _go_by_link(page, name)
+    assert not _wait_on(page, name, 8_000), "could not land on %s" % name
+    page.wait_for_timeout(250)
+
+
+def _press(page, key: str) -> None:
+    page.evaluate("() => document.activeElement && document.activeElement.blur()")
+    page.keyboard.press(key)
+
+
+def _top_box(page, target: str) -> None:
+    typed, label = TOP_BOX[target]
+    page.get_by_role("button", name="Tell your agents anything").first.click()
+    box = page.locator("#palette-input")
+    expect(box).to_be_visible(timeout=5_000)
+    box.fill(typed)
+    row = page.locator("#palette .tbx-row").filter(
+        has=page.locator(".tbx-label", has_text=label)
+    )
+    expect(row.first).to_be_visible(timeout=5_000)
+    row.first.click()
+
+
+#: The pages drawn over the view: opening one adds a history entry, so Back
+#: closes it and shows the page under it. A switch between the views
+#: themselves replaces the address (one entry for the app's views, pinned in
+#: frontend routesPage.test.ts and shellRound4.test.ts), so Back is checked
+#: from these two only.
+OVER = ("incoming", "settings")
+
+
+def _matrix(page, door, targets, base: str) -> list:
+    """Each page × each other page through ``door`` (and Back, from a page
+    over the view). The misses, as lines of a table."""
+    misses = []
+    for src in PAGES:
+        for dst in targets:
+            if dst == src:
+                continue
+            if not page.url.startswith(base):
+                misses.append(
+                    "%s → %s: the step before left the app (%s)" % (src, dst, page.url)
+                )
+                page.goto(base + "/")
+                expect(page.locator("#boot-loading")).to_have_count(0, timeout=30_000)
+            _to_source(page, src)
+            try:
+                door(page, dst)
+            except Exception as exc:  # noqa: BLE001 — a door that is not there
+                misses.append(
+                    "%s → %s: the door failed (%s)" % (src, dst, str(exc)[:120])
+                )
+                page.keyboard.press("Escape")
+                continue
+            got = _wait_on(page, dst)
+            if got:
+                misses.append(
+                    "%s → %s: stayed on %s (%s)" % (src, dst, got["drawn"], got["hash"])
+                )
+                continue
+            if dst in OVER and src not in OVER:
+                page.go_back()
+                got = _wait_on(page, src)
+                if got:
+                    misses.append(
+                        "%s → %s, Back: on %s (%s)"
+                        % (src, dst, got["drawn"], got["hash"])
+                    )
+    return misses
+
+
+def test_every_page_by_the_bars_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(
+        page,
+        lambda p, dst: p.locator(TABS[dst]).first.click(),
+        list(PAGES),
+        fleet.base_url,
+    )
+    assert not misses, "\n".join(misses)
+
+
+def test_every_page_by_its_key_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(
+        page, lambda p, dst: _press(p, KEYS[dst]), list(KEYS), fleet.base_url
+    )
+    assert not misses, "\n".join(misses)
+
+
+def test_every_page_by_the_top_box_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(page, _top_box, list(PAGES), fleet.base_url)
+    assert not misses, "\n".join(misses)
+
+
+def test_every_page_by_a_link_from_every_page(fleet, surface):
+    page = surface("desk", "")
+    misses = _matrix(page, _go_by_link, list(PAGES), fleet.base_url)
+    assert not misses, "\n".join(misses)
+
+
+# --------------------------------------------------------------------------
+# The sidebar holds still under the pointer, and a moment after it leaves
+# (judge 3, daily finding 9: rows moved between seeing one and clicking it).
+# The change is made in the page's own copy of the session list (the poll's
+# answer is edited on its way in), so the shared fleet is never touched.
+
+#: The last row of the list (a working session with no card), and a session
+#: that arrives while the pointer is on the list, in the page's copy of the
+#: list only: working too, and waiting longer, so its place is above it.
+LAST = "api-auth"
+ARRIVES = "zz-arrives"
+
+
+def _rail(page) -> list:
+    return page.evaluate(
+        "() => Array.from(document.querySelectorAll('#instance-list li.inst[data-title]'))"
+        ".map((li) => li.getAttribute('data-title'))"
+    )
+
+
+def test_the_sidebar_holds_still_under_the_pointer_and_a_moment_after(fleet, surface):
+    import copy
+    import json as _json
+    import time as _time
+
+    page = surface("desk", "")
+    arrive = {"on": False}
+
+    def edit(route):
+        resp = route.fetch()
+        body = resp.text()
+        if arrive["on"]:
+            rows = _json.loads(body)
+            last = next((r for r in rows if r.get("title") == LAST), None)
+            if last is not None:
+                new = copy.deepcopy(last)
+                new.update(
+                    title=ARRIVES,
+                    since=1.0,
+                    activity_since=1.0,
+                    created_at=_time.time(),
+                )
+                rows.append(new)
+            body = _json.dumps(rows)
+        route.fulfill(response=resp, body=body)
+
+    page.route("**/api/instances", edit)
+    expect(
+        page.locator("#instance-list li.inst[data-title='%s']" % LAST)
+    ).to_be_visible(timeout=15_000)
+    page.wait_for_timeout(1_000)
+    before = _rail(page)
+    assert before and before[-1] == LAST, before
+    # The pointer rests on the list; a session arrives meanwhile.
+    page.locator("#instance-list li.inst").first.hover()
+    arrive["on"] = True
+    expect(
+        page.locator("#instance-list li.inst[data-title='%s']" % ARRIVES)
+    ).to_have_count(1, timeout=10_000)
+    page.wait_for_timeout(1_500)
+    held = _rail(page)
+    # Nothing moved: the new row waits at the end.
+    assert held == before + [ARRIVES], held
+    # The pointer leaves: still so for a moment…
+    page.mouse.move(900, 450)
+    page.wait_for_timeout(600)
+    assert _rail(page) == held, "the rows moved the moment the pointer left"
+    # …then the new row takes its place, above the one it waited longer than.
+    page.wait_for_timeout(2_500)
+    after = _rail(page)
+    assert after.index(ARRIVES) < after.index(LAST), after
+    page.unroute("**/api/instances")
+
+
+# --------------------------------------------------------------------------
+# A terminal scrolled back (judge 3, newcomer finding 7): the wheel put the
+# pane in tmux's scroll-back mode, typing went nowhere, and nothing said why.
+# Now the pane says "Scrolled back · Back to live", and typing goes back to
+# live and reaches the agent, first letter included.
+
+
+def _tmux(fleet, *args: str) -> str:
+    import subprocess
+
+    out = subprocess.run(
+        ["tmux", "-S", str(fleet.tmux_socket), *args],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return out.stdout
+
+
+def _tmux_name(fleet, title: str) -> str:
+    names = _tmux(fleet, "list-sessions", "-F", "#{session_name}").split()
+    hits = [n for n in names if n.endswith(title)]
+    assert hits, "no tmux session for %s in %s" % (title, names)
+    return min(hits, key=len)
+
+
+def _scrolled_back(fleet, name: str) -> bool:
+    return (
+        _tmux(
+            fleet, "display-message", "-p", "-t", "=%s:" % name, "#{pane_in_mode}"
+        ).strip()
+        == "1"
+    )
+
+
+def _scroll_back(page, fleet, name: str, pane) -> None:
+    box = pane.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    for _ in range(20):
+        page.mouse.wheel(0, -300)
+        page.wait_for_timeout(150)
+        if _scrolled_back(fleet, name):
+            return
+    raise AssertionError("the wheel never scrolled the pane back")
+
+
+def test_a_terminal_scrolled_back_says_so_and_typing_goes_back_to_live(fleet, surface):
+    import time as _time
+
+    page = surface("desk", "")
+    name = _tmux_name(fleet, QUIET)
+    _click_row(page, QUIET)
+    section = page.locator("section.pane[data-title='%s']" % QUIET).first
+    term = section.locator(".xterm").first
+    expect(term).to_be_visible(timeout=10_000)
+    _tmux(fleet, "send-keys", "-t", "=%s:" % name, "-X", "cancel")
+    chip = section.locator(".scrolled-back")
+    expect(chip).to_have_count(0)
+
+    # Back to live, by its button.
+    _scroll_back(page, fleet, name, term)
+    expect(chip).to_be_visible(timeout=5_000)
+    expect(chip).to_contain_text("Scrolled back")
+    chip.get_by_role("button", name="Back to live").click()
+    deadline = _time.time() + 5
+    while _scrolled_back(fleet, name) and _time.time() < deadline:
+        page.wait_for_timeout(100)
+    assert not _scrolled_back(fleet, name), "Back to live left the pane scrolled back"
+    expect(chip).to_have_count(0, timeout=5_000)
+
+    # Back to live, by typing: every letter reaches the agent.
+    _scroll_back(page, fleet, name, term)
+    expect(chip).to_be_visible(timeout=5_000)
+    term.click()
+    page.keyboard.type("xylophone")
+    deadline = _time.time() + 8
+    shown = ""
+    while _time.time() < deadline:
+        shown = _tmux(fleet, "capture-pane", "-p", "-t", "=%s:" % name)
+        if "xylophone" in shown:
+            break
+        page.wait_for_timeout(200)
+    page.keyboard.press("Control+u")
+    assert not _scrolled_back(fleet, name), "typing left the pane scrolled back"
+    assert "xylophone" in shown, (
+        "the typed word did not reach the agent whole:\n" + shown[-400:]
+    )
+    expect(chip).to_have_count(0, timeout=5_000)
+
+
+# --------------------------------------------------------------------------
+# Canvas Fit (judge 3, daily): at the legible floor ("16 routes, 13 shown"),
+# the next row was drawn cut in half at the bottom edge, under the Map.
+
+_CUT = """() => {
+  const vp = document.querySelector('.sky-viewport').getBoundingClientRect();
+  const slots = Array.from(document.querySelectorAll('.sky-line-slot'));
+  const drawn = slots.filter((s) => !s.hasAttribute('data-cut'));
+  const out = drawn.filter((s) => {
+    const r = s.firstElementChild ? s.firstElementChild.getBoundingClientRect() : s.getBoundingClientRect();
+    return r.width > 0 && (r.top < vp.top - 1 || r.bottom > vp.bottom + 1 || r.left < vp.left - 1 || r.right > vp.right + 1);
+  }).map((s) => s.getAttribute('data-slot'));
+  const map = document.querySelector('.sky-minimap');
+  const m = map ? map.getBoundingClientRect() : null;
+  const under = !m || !m.width ? [] : drawn.filter((s) => {
+    const r = (s.firstElementChild || s).getBoundingClientRect();
+    return r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+  }).map((s) => s.getAttribute('data-slot'));
+  const note = document.querySelector('.sky-fit-short');
+  return {total: slots.length, cut: slots.length - drawn.length, out, under, note: note ? note.textContent : ''};
+}"""
+
+
+def test_canvas_fit_leaves_no_route_cut_at_the_edge_or_under_the_map(fleet, surface):
+    import re
+
+    page = surface("desk", "#routes/canvas")
+    expect(page.locator(".sky-line-slot").first).to_be_visible(timeout=15_000)
+    # Every route, as the judge had it.
+    page.locator(".sky-modes").get_by_text("All", exact=True).first.click()
+    page.wait_for_function(
+        "() => document.querySelectorAll('.sky-line-slot').length > 8", timeout=10_000
+    )
+    page.get_by_role("button", name="Fit all routes").click()
+    page.wait_for_timeout(1_500)
+    seen = page.evaluate(_CUT)
+    assert seen["total"] > 0, seen
+    assert not seen["out"], "routes drawn cut at the canvas's edge: %s" % seen
+    assert not seen["under"], "routes drawn under the Map: %s" % seen
+    m = re.search(r"(\d+) routes, (\d+) shown", seen["note"])
+    if m:
+        # What is not drawn is what the note leaves out.
+        assert seen["cut"] == int(m.group(1)) - int(m.group(2)), seen
+    # A pan draws every route again.
+    box = page.locator(".sky-viewport").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 200)
+    page.wait_for_timeout(600)
+    assert page.evaluate(_CUT)["cut"] == 0
+
+
+# --------------------------------------------------------------------------
+# A route you made (judge 3, newcomer finding 9): New route › Blank landed
+# last of 23 under "Other routes" and said "Works. Never asks you unless it
+# fails." Now it comes under "Your routes", before the built-in ones, and
+# says what it does. The route is deleted again at the end.
+
+
+def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
+    fleet, surface
+):
+    page = surface("desk", "#routes")
+    expect(page.locator("nav.re-list")).to_be_visible(timeout=15_000)
+    before = {
+        r.get_attribute("data-route")
+        for r in page.locator("nav.re-list .re-item").all()
+    }
+    page.locator("nav.re-list").get_by_role("button", name="New route").click()
+    page.get_by_role("menuitem", name="Blank").click()
+    made = page.locator("nav.re-list .re-item")
+    page.wait_for_function(
+        "(n) => document.querySelectorAll('nav.re-list .re-item').length > n",
+        arg=len(before),
+        timeout=10_000,
+    )
+    ids = [r.get_attribute("data-route") for r in made.all()]
+    new = [i for i in ids if i not in before]
+    assert len(new) == 1, (new, ids)
+    rid = new[0]
+    try:
+        order = page.evaluate(
+            """() => Array.from(document.querySelectorAll('nav.re-list > h2.re-group, nav.re-list > .re-item'))
+              .map((el) => el.tagName === 'H2' ? '#' + el.textContent.trim() : el.getAttribute('data-route'))"""
+        )
+        assert "#Your routes" in order, order
+        assert order.index("#Your routes") < order.index(rid), order
+        if "#Other routes" in order:
+            assert order.index(rid) < order.index("#Other routes"), order
+        page.locator("nav.re-list .re-item[data-route='%s']" % rid).click()
+        expect(
+            page.get_by_text("The agent works; nothing else happens.").first
+        ).to_be_visible(timeout=5_000)
+    finally:
+        page.request.delete(fleet.base_url + "/api/flights/plans/" + rid)

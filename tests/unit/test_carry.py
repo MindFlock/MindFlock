@@ -106,7 +106,7 @@ def test_a_new_install_carries_to_commit_push_open_pr_by_the_projects_rule(acme)
     assert card["yes"]["effect"] == "Commits, pushes and opens a PR into main"
     assert card["yes"]["outward"] is True and card["yes"]["careful"] is False
     rv = card["review"]
-    assert rv["far"] == "pr" and rv["far_rule"] == "acme-api's rule"
+    assert rv["far"] == "pr" and rv["far_rule"] == "set for acme-api"
     assert rv["far_source"] == "default" and rv["project"] == "acme/acme-api"
     assert [o["label"] for o in rv["far_options"]] == [
         "mark it reviewed",
@@ -431,6 +431,6 @@ def test_a_session_s_project_is_keyed_as_settings_keys_it(tmp_path):
     C.set_rule(os.path.realpath(str(repo)), "commit")
     snap = C.snapshot([{"title": "api-auth", "repo": "acme-api", "path": str(repo)}])
     got = C.reach(snap, title="api-auth", key="k", session_depth="", live=True)
-    assert (got["far"], got["rule"]) == ("commit", "acme-api's rule")
+    assert (got["far"], got["rule"]) == ("commit", "set for acme-api")
     # A bare name is never read as a folder of the server's own.
     assert C.snapshot([{"title": "x", "repo": "acme-api"}])["projects"] == {}

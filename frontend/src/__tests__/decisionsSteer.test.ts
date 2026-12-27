@@ -499,7 +499,7 @@ describe("the view", () => {
     expect(html).toContain('<span class="dc-parts" id="dc-parts">2 stopped</span>');
     expect(html).toMatch(/id="dc-keys-tog" aria-expanded="false"[^>]*>[\s\S]*? Keys /);
     expect(html).not.toContain('id="dc-keys"');
-    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo.");
+    expect(html).toContain("Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing.");
     expect(html).toMatch(/<li class="dc-q-band" data-band="stopped">Stopped or failing<span class="dc-q-band-n"> 2<\/span><\/li>/);
     expect(html.match(/class="dc-q-band"/g)).toHaveLength(1);
     expect(html).not.toMatch(/<kbd>[←→]<\/kbd>/);
@@ -518,7 +518,7 @@ describe("the view", () => {
     // Closed: the claims are behind the fold, not on the card.
     expect(html).not.toContain("dc-checkmark");
     expect(html).toMatch(/<span class="dc-btn-label">Looks great: mark it reviewed<\/span><kbd>Y<\/kbd>/);
-    expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why; the agent fixes it</);
+    expect(html).toMatch(/<span class="dc-btn-label">Not quite…<\/span><kbd>N<\/kbd><\/span><span class="dc-btn-effect">You say why and the agent fixes it</);
     const q = inst("docs", { asking: { kind: "question", text: "Should I update the README too?", ts: NOW, dialog_id: null, parsed: false, source: null } });
     const qh = render((c) => c.setQueryData(["instances"], [q]));
     // The agent's question is the headline, in its own words.

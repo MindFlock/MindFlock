@@ -306,8 +306,18 @@ export function showFinish(opts: {
  * Settings row shrinks to a small count by Back to your flock. */
 export const FINISH_HIDDEN_KEY = "mindflock.finishSetup.hidden";
 
-/** Where "asked once" is kept for the notifications nudge. */
+/** Where "asked once" is kept for the notifications nudge: this browser's
+ * flag, and the mark in the person's synced `tours_seen` (prefs), so a new
+ * address for the same MindFlock (localhost and 127.0.0.1, a Tailscale name,
+ * the desktop app), whose browser storage starts empty, does not ask again
+ * (newcomer judge 3: it came back on every load). */
 export const NUDGE_ASKED_KEY = "mindflock.finishSetup.nudgeAsked";
+export const NUDGE_MARK = "notify-nudge";
+
+/** Whether the nudge was asked already: here, or for this person anywhere. */
+export function nudgeAsked(flag: boolean, toursSeen: readonly string[]): boolean {
+  return flag || toursSeen.includes(NUDGE_MARK);
+}
 
 /** The nudge's words (SPEC §10.2): a toast whose bold line says what just
  * happened, the question under it (the muted line wraps; the bold one is cut

@@ -9,7 +9,11 @@
  *   sky        the Routes page's Canvas (the Overview, drawn as lines)
  *   decisions  Needs you
  *
- * (Incoming is still a dialog until it becomes a view of its own, T-053.)
+ * Incoming and Settings are pages too, but each is drawn OVER the view
+ * under it (the store's `openDialog` is "intake" / "settings"). So every
+ * door to a view here leaves them first (leavePageOver): before, Reports'
+ * tab, Alt+R onto Routes already under Incoming, and the keys behind either
+ * page changed the view under it and left the page on top, so nothing moved.
  *
  * The Canvas is the grid drawn another way: the same sessions, the same
  * focused one (`useUi.focused` is the only selection either view has), the
@@ -65,7 +69,31 @@ export const VIEW_BLURB: Record<MainView, string> = {
   reports: "How the work and each project are doing",
 };
 
+/** The pages drawn over the view (store `openDialog`), not dialogs. */
+const PAGES_OVER = new Set(["intake", "settings"]);
+
+/** Whether Incoming or Settings is the page on screen. */
+export function pageOverOpen(): boolean {
+  return PAGES_OVER.has(useUi.getState().openDialog || "");
+}
+
+/** The page a person sees: Incoming or Settings when one is up, else the
+ * view under it. The lower bar's tabs, the keys that toggle a view and the
+ * top box's "Go to …" rows ask this, not the view alone. */
+export function shownPage(): MainView | "incoming" | "settings" {
+  const s = useUi.getState();
+  if (s.openDialog === "intake") return "incoming";
+  if (s.openDialog === "settings") return "settings";
+  return s.view;
+}
+
+/** Leave Incoming or Settings, if one is up: a door to a view goes there. */
+export function leavePageOver(): void {
+  if (pageOverOpen()) useUi.getState().closeDialog();
+}
+
 export function setView(v: MainView) {
+  leavePageOver();
   // Into Needs you from elsewhere: a plain door — it starts at the oldest
   // card of the first group (SPEC §6.6), like the lower bar's tab.
   if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "" });
@@ -82,6 +110,7 @@ export function nextView(v: MainView): MainView {
 /** Alt+R and the lower bar's Routes tab: the Routes page, on the tab it was
  * last on (the Canvas counts: it is a tab of Routes). Already there: stay. */
 export function openRoutesView() {
+  leavePageOver();
   const v = useUi.getState().view;
   if (v === "routes" || v === "sky") return;
   setView("routes");
@@ -89,7 +118,10 @@ export function openRoutesView() {
 
 /** Ctrl+Y: the next view of the cycle. */
 export function toggleView() {
-  setView(nextView(useUi.getState().view));
+  // From Incoming (the loop's first stop) the next is Routes; from Settings,
+  // the view after the one under it.
+  const shown = shownPage();
+  setView(shown === "incoming" ? "routes" : nextView(useUi.getState().view));
 }
 
 /** The sky on one session alone ("This session") — selects it, like

@@ -188,8 +188,10 @@ describe("the Session chip drags onto the sky", () => {
     expect(sky).toContain("return spotNear(want, taken, size, view);");
     expect(sky).toContain("const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);");
     expect(sky).not.toContain("return seen ? at : want;");
-    // New's button, its key and the palette: no spot of the Canvas's own.
-    expect(sky).toContain("here: () => null,");
+    // New's button, its key and the palette: no spot (landing.ts keeps
+    // only an armed one), and the Canvas offers none of its own.
+    expect(sky).not.toContain("here:");
+    expect(code("components/dialogs/newSession/landing.ts")).toContain("return host && l ? l : null;");
   });
 });
 

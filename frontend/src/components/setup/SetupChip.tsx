@@ -52,6 +52,8 @@ import {
   NUDGE_ACTION,
   NUDGE_ASKED_KEY,
   NUDGE_BUTTON,
+  NUDGE_MARK,
+  nudgeAsked,
   NUDGE_TITLE,
   NUDGE_WORDS,
   setupLeft,
@@ -62,6 +64,8 @@ import {
   type FinishItem,
 } from "./setupModel";
 import { refreshSetup, useSetup } from "./useSetup";
+import { firstPrefsPull } from "../../lib/prefsSync";
+import { notePrefWrite } from "../../lib/prefs";
 import "./finishSetup.css";
 
 // ---------------------------------------------------------------------------
@@ -154,6 +158,21 @@ function useNotifyState(): string {
 
 const NUDGE_TOAST = "notify-nudge";
 
+/** Put the nudge's mark in the synced `tours_seen`, or take it out (the
+ * same write What moved makes). */
+function markNudged(on: boolean): void {
+  const seen = useUi.getState().toursSeen;
+  if (seen.includes(NUDGE_MARK) === on) return;
+  const next = on ? [...seen, NUDGE_MARK] : seen.filter((x) => x !== NUDGE_MARK);
+  try {
+    localStorage.setItem("mf_tours_seen", JSON.stringify(next));
+  } catch {
+    /* storage unavailable: the in-memory list still holds for this load */
+  }
+  notePrefWrite("mf_tours_seen");
+  useUi.setState({ toursSeen: next });
+}
+
 /** Ask once, the first time something needs you (SPEC §10.2) — on Needs you,
  * so the toast covers neither the Canvas's map, a pane's terminal nor a
  * Settings page (setupModel `shouldNudge`); elsewhere it waits until you get
@@ -165,9 +184,21 @@ function useNotifyNudge(): void {
   // Dispatch's docked panel has its writing box in the toast's corner.
   const panel = useDispatch((s) => s.panelOpen);
   const dialog = openDialog || (panel ? "dispatch" : null);
+  const toursSeen = useUi((s) => s.toursSeen);
+  // The person's synced prefs first: asked on another address already?
+  const [pulled, setPulled] = useState(false);
   useEffect(() => {
-    if (!shouldNudge({ needs, notif: notifyState(), asked: readFlag(NUDGE_ASKED_KEY), view, dialog })) return;
+    let live = true;
+    void firstPrefsPull.then(() => live && setPulled(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!pulled) return;
+    if (!shouldNudge({ needs, notif: notifyState(), asked: nudgeAsked(readFlag(NUDGE_ASKED_KEY), toursSeen), view, dialog })) return;
     writeFlag(NUDGE_ASKED_KEY, true);
+    markNudged(true);
     toastStore.show({
       id: NUDGE_TOAST,
       icon: "bell",
@@ -176,13 +207,14 @@ function useNotifyNudge(): void {
       action: { label: NUDGE_BUTTON, onRun: () => void turnOnNotifications() },
       duration: 15_000,
     });
-  }, [needs, view, dialog]);
+  }, [needs, view, dialog, pulled, toursSeen]);
   // Showing already as the panel opens: it steps aside, and asks again once
   // the panel is closed.
   useEffect(() => {
     if (!panel || !toastStore.shown().some((t) => t.id === NUDGE_TOAST)) return;
     toastStore.dismiss(NUDGE_TOAST);
     writeFlag(NUDGE_ASKED_KEY, false);
+    markNudged(false);
   }, [panel]);
 }
 

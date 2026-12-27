@@ -7,7 +7,7 @@
  *   1. a sentence or a line is one thought;
  *   2. a session named in it ("tell api-auth to …", "api-auth: …") takes it;
  *   3. "eventually / someday / maybe" makes it an idea, "every Friday
- *      morning" a schedule (checked before any word overlap);
+ *      morning" or "tonight" a schedule (checked before any word overlap);
  *   4. the rest goes to the router (`POST /api/router/route`: names, the
  *      small model, then the task's words): a sure session takes it, nothing
  *      running fits → a new session, an unsure pick is HELD with its two best
@@ -17,6 +17,7 @@
  * place. */
 
 import { namesLine, whyLine, type RoutePick } from "./placer";
+import { scheduleBody, scheduleFromText, scheduleWords, type ScheduleBody, type ScheduleFields } from "../work/quickSchedule";
 
 // --------------------------------------------------------------------------- //
 // Splitting
@@ -42,7 +43,7 @@ export function tidyThought(t: string): string {
 // Places
 // --------------------------------------------------------------------------- //
 
-export type ScheduleSpec = { at: string; days: "daily" | "weekdays" } | { cron: string };
+export type ScheduleSpec = ScheduleBody;
 
 export type Place =
   /** `also`: the other sessions named with it ("@a @b pull main"): each
@@ -105,55 +106,16 @@ export function isIdeaCue(thought: string): boolean {
   return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
 }
 
-const DAY_NUM: Record<string, number> = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
-
-/** "9:00", "17:30": a clock time from "at 9", "at 9:30", "5pm", or the part
- * of the day; "" when the thought names none. */
-function timeOf(t: string): string {
-  const m = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(t);
-  if (m) {
-    let h = Number(m[1] ?? m[4]);
-    const min = m[2] ?? m[5] ?? "00";
-    const ap = (m[3] ?? m[6] ?? "").toLowerCase();
-    if (ap === "pm" && h < 12) h += 12;
-    if (ap === "am" && h === 12) h = 0;
-    if (h <= 23) return h + ":" + min;
-  }
-  if (/\b(evening)\b/i.test(t)) return "18:00";
-  if (/\b(night|nightly|tonight)\b/i.test(t)) return "21:00";
-  if (/\bnoon\b/i.test(t)) return "12:00";
-  return "9:00";
-}
-
-const pad = (at: string) => (at.length === 4 ? "0" + at : at);
-
 /** A schedule in the thought ("every Friday morning", "every weekday at 8",
- * "every night"), with its words and the task without the cue; null when it
- * names none. */
-export function scheduleCue(thought: string): { when: string; schedule: ScheduleSpec; prompt: string } | null {
-  // "every Friday", "each weekday", "on Fridays" ("on Friday" alone is a
-  // date, not a schedule: "on" needs the plural).
-  const days = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-  const re = new RegExp(
-    `\\b(?:(?:every|each)\\s+(day|weekday|morning|evening|night|week|${days})s?|on\\s+(${days})s)\\b(?:\\s+(?:morning|evening|night|afternoon))?(?:\\s+at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)?`,
-    "i"
-  );
-  const m = re.exec(thought);
-  if (!m) return null;
-  const unit = (m[1] ?? m[2]).toLowerCase();
-  const at = timeOf(m[0]);
-  const prompt = tidyThought(thought.replace(m[0], "").replace(/^[\s,;:-]+|[\s,;:-]+$/g, "").replace(/\s{2,}/g, " ")) || tidyThought(thought);
-  if (unit in DAY_NUM) {
-    const [h, mi] = at.split(":");
-    const day = unit[0].toUpperCase() + unit.slice(1);
-    return { when: day + "s at " + at, schedule: { cron: `${Number(mi)} ${Number(h)} * * ${DAY_NUM[unit]}` }, prompt };
-  }
-  if (unit === "weekday") return { when: "Every weekday at " + at, schedule: { at: pad(at), days: "weekdays" }, prompt };
-  if (unit === "week") {
-    const [h, mi] = at.split(":");
-    return { when: "Mondays at " + at, schedule: { cron: `${Number(mi)} ${Number(h)} * * 1` }, prompt };
-  }
-  return { when: "Every day at " + at, schedule: { at: pad(at), days: "daily" }, prompt };
+ * "every night", "tonight", "tomorrow morning"), with its words and the task
+ * without the cue; null when it names none. A time alone ("at 9") sets the
+ * quick schedule's time but never sends a task to a schedule. One parser
+ * with the work box and New (work/quickSchedule), and the server's
+ * `prompt_router.schedule_cue` reads the same words. */
+export function scheduleCue(thought: string, now: Date = new Date()): { when: string; schedule: ScheduleSpec; prompt: string; fields: ScheduleFields } | null {
+  const cue = scheduleFromText(thought, now);
+  if (!cue || cue.kind === "time") return null;
+  return { when: scheduleWords(cue.fields, { now }), schedule: scheduleBody(cue.fields), prompt: cue.prompt, fields: cue.fields };
 }
 
 /** The place a thought takes before the router is asked: a named session,
@@ -168,7 +130,7 @@ export function placeByCue(thought: string, names: readonly string[]): Piece | n
   const named = namedSession(thought, names);
   if (named) return { quote, text: named.text, to: { kind: "session", title: named.title, how: "name", why: "You named it", confidence: "high" }, why: "", choices: [] };
   const sched = scheduleCue(thought);
-  if (sched) return { quote, text: sched.prompt, to: { kind: "schedule", ...sched, why: "It says when" }, why: "", choices: [] };
+  if (sched) return { quote, text: sched.prompt, to: { kind: "schedule", when: sched.when, schedule: sched.schedule, prompt: sched.prompt, why: "It says when" }, why: "", choices: [] };
   if (isIdeaCue(thought)) return { quote, text: quote, to: { kind: "idea", why: "It reads like an idea for later" }, why: "", choices: [] };
   return null;
 }

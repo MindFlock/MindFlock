@@ -206,7 +206,8 @@ a missing `--mcp-config` file, so the file is emptied rather than deleted).
   a spawned session whose parent is gone (or that an external client spawned).
   The tooltip says which.
 - **Toasts.** Each `session.message` shows a one-line toast:
-  `✉ orch → api-billing: …` for a message, `✓ worker api-billing reported:
+  `orch sent api-billing a message: …` for a message (none for a message from
+  outside the flock, such as your own note or the CLI: you sent it), `✓ worker api-billing reported:
   done — …` for a report (`⚠` for `blocked` or `failed`). Clicking it selects
   the recipient. Messages are throttled to one toast per sender per 30 s, so
   an orchestrator messaging five workers is one toast; reports are throttled
@@ -561,7 +562,7 @@ skip-permissions**:
 
 So an orchestrator launched **without** skip-permissions stops on a
 permission dialog for each message, spawn, answer and close/delete. Run orchestrators
-with skip-permissions (the default launch flags in Settings → Agent CLI, or
+with skip-permissions (the default launch flags in Settings → Agents, or
 the session's own launch flags) when they should work unattended. A worker
 starts with your default launch flags for its CLI plus any `launch_args` the
 orchestrator adds, so skip-permissions set as a default reaches the workers
@@ -762,7 +763,7 @@ cancelled wait never eats a message nobody sees.
 | `status` | `done`, `blocked` or `failed` |
 | `summary` | ≤ 4000 chars: what changed, the tests run with their results, open issues |
 | `details` | optional, ≤ 12000 chars, appended under "Details:" |
-| `claims` | optional, ≤ 30: `[{text, evidence?, how?, link?, result?}]` — what you did, each backed by `evidence` (the output, numbers, a URL) and `how` (the command you ran); `result` `pass`/`fail`/`none` defaults to `pass` with evidence or `how`, else `none` (shown as "claim only") |
+| `claims` | optional, ≤ 30: `[{text, evidence?, how?, link?, result?}]` — what you did, each backed by `evidence` (the output, numbers, a URL) and `how` (the command you ran); `result` `pass`/`fail`/`none` defaults to `pass` with evidence or `how`, else `none` (shown as "the agent says so; not checked") |
 | `how_to_check` | optional, ≤ 30: `[{text, expect}]` — steps only a person can verify |
 
 A **worker** (it has a parent) sends a `kind: "result"` message to its
@@ -3400,7 +3401,7 @@ else.
 
 **`ship_session` returns a `handoff`.** Neither the `gh` CLI nor a GitHub token
 is available, so the PR (or the merge) is one click on GitHub instead. Add a
-token with Settings → Connections → GitHub → **Connect**, or install `gh`, to
+token with Settings → Health → Connections → GitHub → **Connect**, or install `gh`, to
 let it finish on its own.
 
 **`spawn_ticket_session` can't find the ticket.** It matches against the

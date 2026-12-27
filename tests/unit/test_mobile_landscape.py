@@ -338,9 +338,15 @@ def test_portrait_needs_you_cards_put_the_button_on_the_name_row():
 
 def test_light_theme_follows_the_desktops_rule():
     html, js, css = HTML.read_text(), JS.read_text(), CSS.read_text()
-    # Before first paint: cs_theme "light", or unset and the OS prefers light.
-    assert "localStorage.getItem('cs_theme')" in html
-    assert "(prefers-color-scheme: light)" in html and "classList.add('light')" in html
+    # Before first paint: the very script the desktop runs (dark on a new
+    # phone, the phone's own setting on one MindFlock already used).
+    desktop = (HTML.parents[3] / "frontend" / "index.html").read_text()
+    rule = desktop.split("<script>try{", 1)[1].split("var _a=")[0]
+    assert "cs_theme_default" in rule and "classList.add('light')" in rule
+    assert rule in html
+    # The live rule says the same once the server's answer is in.
+    assert 'localStorage.getItem("cs_theme_default") === "os"' in js
+    assert 'var light = choice === "light" ||' in js
     # Then the server's prefs.theme (chosen on any device) wins.
     assert 'fetch("/api/prefs")' in js and "applyTheme(t);" in js
     # The light half of the desktop's tokens (frontend/src/styles/tokens.css .light).

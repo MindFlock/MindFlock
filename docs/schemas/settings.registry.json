@@ -708,7 +708,7 @@
       "section": "appearance",
       "card": "Mode",
       "label": "Light or dark",
-      "help": "Every bird has both. Ctrl+Shift+L or More in the top bar switches too",
+      "help": "Every theme has light and dark. Ctrl+Shift+L or More in the top bar switches too",
       "control": "select",
       "default": "",
       "scope": "synced",

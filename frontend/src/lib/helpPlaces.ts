@@ -39,7 +39,7 @@ export type PlaceReach =
 export interface HelpPlace {
   /** Stable, lower-case: `[a-z0-9._:-]` (the server drops anything else). */
   id: string;
-  /** What it is, as the UI names it ("Settings → Appearance → Mode"). */
+  /** What it is, as the UI names it ("Settings › Appearance › Mode"). */
   label: string;
   /** One plain sentence, shown beside the spotlight. */
   caption: string;
@@ -59,21 +59,76 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+/** Where each Settings screen sits today, as the Settings list names it:
+ * the page, then the part's title on a page of several (SettingsDialog's
+ * SECTIONS; a test pins the two). Help names a place by this, never by the
+ * screen's old name (newcomer judge N4: "Settings → Connections → GitHub"
+ * landed on a page called Health). */
+export const SETTINGS_PAGE: Readonly<Record<string, string>> = {
+  general: "General",
+  appearance: "Appearance",
+  notifications: "Notifications",
+  voice: "Voice",
+  voicewords: "Voice › Voice words",
+  pronounce: "Voice › Say it as",
+  keyboard: "Keyboard",
+  coding: "Agents › Default agent",
+  providers: "Agents › Installed agents",
+  localmodel: "Agents › Local model",
+  accounts: "Accounts & limits",
+  spending: "Accounts & limits › Spending",
+  orchestration: "Agent teams",
+  newwork: "Incoming",
+  routeschecks: "Routes & checks",
+  workspace: "Projects & git › Folders and branches",
+  ide: "Projects & git › Editor",
+  cleanup: "Disk cleanup",
+  devices: "Your computers",
+  devicesync: "Your computers › Settings sync",
+  devicereach: "Your computers › Reach from anywhere",
+  devicessh: "Your computers › Add over SSH",
+  devicerollout: "Your computers › Update rollout",
+  mobile: "Your phone",
+  peer: "People",
+  security: "Access & security",
+  connections: "Health › Connections",
+  doctor: "Health › Tools on this computer",
+  thiscomputer: "Health › This computer",
+  logs: "Health › System logs",
+  advanced: "Updates",
+  extensions: "Extensions",
+  traffic: "Extensions › Site traffic",
+  experimental: "Experimental",
+};
+
+/** "Settings › Health › Connections › GitHub" for a search entry: the page
+ * it sits on today, then the control it names (an entry's own first word is
+ * the screen's, sometimes an old name, so it is replaced). */
+export function settingsPath(e: Pick<SettingsSearchEntry, "key" | "label">): string[] {
+  const parts = e.label.split(" → ");
+  const page = SETTINGS_PAGE[e.key];
+  if (!page) return parts;
+  const head = page.split(" › ");
+  const rest = parts.slice(1).filter((w) => !head.includes(w));
+  return [...head, ...rest];
+}
+
 /** A Settings search entry as a place: its screen (the nav button, else the
  * screen itself) or its anchor inside the screen. */
 export function settingsPlace(e: SettingsSearchEntry): HelpPlace {
   const parts = e.label.split(" → ");
   const id = "settings." + e.key + (parts.length > 1 ? "." + slug(parts.slice(1).join(" ")) : "");
+  const path = settingsPath(e);
   return {
     id,
-    label: "Settings → " + e.label,
+    label: "Settings › " + path.join(" › "),
     caption: e.sub.replace(/\.$/, "") + ".",
     keywords: ["settings", ...e.terms],
     target: e.anchor
       ? "#settings-screens " + e.anchor
       : '.set-nav-item[data-screen="' + e.key + '"], #settings-screens [data-screen="' + e.key + '"]',
     reach: { kind: "settings", screen: e.key },
-    how: "Open Settings (the gear in the top bar) and pick " + parts.join(" → ") + ".",
+    how: "Open Settings (the gear in the top bar) and pick " + path.join(" › ") + ".",
   };
 }
 
@@ -154,7 +209,7 @@ const UI_PLACES: HelpPlace[] = [
   },
   {
     id: "settings.search",
-    label: "Settings → search",
+    label: "Settings search",
     caption: "Type a word like dark, phone or parallel and jump straight to that setting.",
     keywords: ["search settings", "find a setting", "settings search", "setting"],
     target: "#settings-search",
@@ -168,7 +223,7 @@ const UI_PLACES: HelpPlace[] = [
     keywords: ["command palette", "palette", "commands", "command", "search", "find", "launcher", "quick open", "ctrl+p", "ctrl+k"],
     target: "#palette-btn",
     reach: { kind: "none" },
-    how: "Press Ctrl+P (Cmd+P on a Mac), or click the search box at the top bar's right end.",
+    how: "Press Ctrl+P, or click the search box at the top bar's right end.",
   },
   {
     id: "topbar.theme",
