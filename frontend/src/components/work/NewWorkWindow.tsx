@@ -382,9 +382,14 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             <div className="nw-route" id="new-route-row">
               <div className="nw-route-label">
                 <b>Route</b>
-                <span className="muted">
-                  {" "}
-                  {ROUTE_SAYS} · <span id="new-route-whose">{p.routeWhose}</span>
+                <span className="muted nw-route-says">
+                  {ROUTE_SAYS}
+                  {p.routeWhose ? (
+                    <>
+                      {" "}
+                      <span id="new-route-whose">{p.routeWhose}</span>
+                    </>
+                  ) : null}
                 </span>
               </div>
               <RoutePickerView value={p.route} onChange={p.onRoute} plans={p.plans} kinds={p.kinds} why={p.routeWhy} onNewRoute={p.onNewRoute} label="Route" />

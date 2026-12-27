@@ -67,16 +67,18 @@ export function defaultRouteFor(configured: string | null | undefined, plans: re
   return r;
 }
 
-/** The end of the Route row's label: whose default is preselected. */
+/** The Route row's second sentence: whose default is preselected (a
+ * sentence of its own after the definition; newcomer judge, read twice:
+ * "… and so on. · Just the agent: no default route set"). */
 export function routeWhose(
   defaultId: string,
   plans: readonly Pick<FlightPlan, "id" | "name">[] | null | undefined,
   project = ""
 ): string {
   // A project's page picked it (Settings › Projects): the project's, not yours.
-  if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default";
-  if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
-  return routeName(defaultId, plans) + " is your default for new sessions";
+  if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default.";
+  if (!defaultId || defaultId === JUST_THE_AGENT) return "You have no default route, so a new session starts with Just the agent.";
+  return routeName(defaultId, plans) + " is your default for new sessions.";
 }
 
 type ShipLane = "push" | "pr" | "merge";

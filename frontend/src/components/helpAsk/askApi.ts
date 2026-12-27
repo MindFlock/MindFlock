@@ -40,7 +40,7 @@ export interface HelpAnswer extends HelpReply {
 /** Starter questions, shown while the box is empty: ones the docs answer
  * well (each pinned by a backend test against the real docs). */
 export const STARTERS: readonly string[] = [
-  "How do I schedule a template?",
+  "How do I schedule a task?",
   "Where do I change the theme?",
   "What do the Commit, Push and Open a PR routes do?",
   "How do I connect GitHub?",

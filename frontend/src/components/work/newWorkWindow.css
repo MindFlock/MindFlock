@@ -119,6 +119,11 @@
 .nw-route-label {
   font-size: var(--fs-sm);
 }
+/* The label on its own line, the definition and whose default under it:
+   never "Route A list of stops …" read as one phrase. */
+.nw-route-says {
+  display: block;
+}
 .nw-recent {
   border-top: 1px solid var(--hair);
   padding-top: var(--s2);
