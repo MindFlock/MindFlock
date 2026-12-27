@@ -286,10 +286,16 @@ def test_the_head_says_the_loop_and_the_status_line():
     assert [p["text"] for p in got[1]] == ["4 incoming", "1 on routes", "1 needs you"]
     assert got[2][2]["hot"] is False
     assert flock(
-        '[F.statusLine({working: 6, usage: {name: "Claude", pct: 42}}), F.statusLine({working: 0})]'
+        '[F.statusLine({working: 6, usage: {name: "Claude", pct: 42}}), F.statusLine({working: 0}),'
+        ' F.statusLine({working: 1, usage: {name: "Claude", pct: 100}}),'
+        ' F.statusLine({working: 1, usage: {name: "Claude", pct: null}})]'
     ) == [
-        "6 working \u00b7 Claude 42%",
+        "6 working \u00b7 Claude 42% used",
         "0 working",
+        # Said as what it is (judge 2, newcomer: "Claude 100%" read as a
+        # riddle): the share USED, and words, never a dash, with no reading.
+        "1 working \u00b7 Claude 100% used",
+        "1 working \u00b7 Claude usage unknown",
     ]
 
 
@@ -530,7 +536,7 @@ def test_the_home_leads_with_what_needs_you_then_working_and_quiet():
     # Two on a route: api-auth, and docs (in the block, not a row).
     assert got["loop"] == ["Incoming", "2 on routes", "5 need you"]
     assert got["hot"] == ["5 need you"]
-    assert got["status"] == "1 working \u00b7 Claude 42%"
+    assert got["status"] == "1 working \u00b7 Claude 42% used"
     # The block: the count, its groups, the first one (by its name), the button.
     assert got["block"] == [
         "5 need you",
