@@ -37,7 +37,7 @@ function card(over: Over = {}) {
     headline: "Wants to run: npm test",
     short: "Permission",
     ref: "session:" + ((over.title as string) || "api-auth"),
-    look_at: { text: "npm test" },
+    look_at: { text: "npm test", kind: "command" },
     yes: { label: "Sure, just this once", effect: "Runs this one command", op: "yes", outward: false, careful: false },
     no: { label: "No thanks…", effect: "Answers No and tells it why", op: "no", note_required: true },
     extras: [],
@@ -128,7 +128,7 @@ describe("the card", () => {
     expect(h).toContain("api-auth");
     expect(h).toContain("asks you · 2 min ago");
     expect(h).toContain("Wants to run: npm test");
-    expect(h).toContain("Look at: npm test");
+    expect(h).toContain("It wants to run: npm test");
     expect(h).toContain("No thanks…");
     expect(h).toContain("Sure, just this once");
     expect(h).toContain(CORNER_FOOT);

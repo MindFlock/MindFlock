@@ -1001,9 +1001,15 @@ def _show_card(card: dict, title: str) -> None:
         for line in _plan_lines(card["plan"]):
             print("  | " + line if line else "  |")
         print()
-    look = _one_line((card.get("look_at") or {}).get("text"))
+    look_at = card.get("look_at") or {}
+    look = _one_line(look_at.get("text"))
     if look:
-        print("  Look at: " + look)
+        # A command or a file says what it is (core/decisions.py LOOK_LABELS);
+        # any other look-at line is its own words.
+        label = {"command": "It wants to run: ", "file": "The file: "}.get(
+            look_at.get("kind"), ""
+        )
+        print("  " + label + look)
     print("Answers:")
     rows = []
     for word, btn in (("yes", card.get("yes")), ("no", card.get("no"))):
@@ -1125,7 +1131,7 @@ def _answer_one(
             yes = card.get("yes") or {}
             if not args.as_json:
                 print(
-                    "  How far it goes: %s · %s"
+                    "  Yes goes as far as: %s · %s"
                     % (
                         _FAR_SAYS.get(want, want),
                         (card.get("review") or {}).get("far_rule") or "this card only",

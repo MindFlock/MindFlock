@@ -32,7 +32,7 @@ import { Icon } from "../../../icons";
 
 /** A claim with no proof, said plainly ("claim only" read as jargon to a
  * newcomer: first-time judge, finding 9). */
-export const NO_PROOF = "Not checked: only the agent says so";
+export const NO_PROOF = "the agent says so; not checked";
 
 export interface CheckCardDetailProps {
   id: string;

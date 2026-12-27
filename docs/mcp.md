@@ -763,7 +763,7 @@ cancelled wait never eats a message nobody sees.
 | `status` | `done`, `blocked` or `failed` |
 | `summary` | ≤ 4000 chars: what changed, the tests run with their results, open issues |
 | `details` | optional, ≤ 12000 chars, appended under "Details:" |
-| `claims` | optional, ≤ 30: `[{text, evidence?, how?, link?, result?}]` — what you did, each backed by `evidence` (the output, numbers, a URL) and `how` (the command you ran); `result` `pass`/`fail`/`none` defaults to `pass` with evidence or `how`, else `none` (shown as "claim only") |
+| `claims` | optional, ≤ 30: `[{text, evidence?, how?, link?, result?}]` — what you did, each backed by `evidence` (the output, numbers, a URL) and `how` (the command you ran); `result` `pass`/`fail`/`none` defaults to `pass` with evidence or `how`, else `none` (shown as "the agent says so; not checked") |
 | `how_to_check` | optional, ≤ 30: `[{text, expect}]` — steps only a person can verify |
 
 A **worker** (it has a parent) sends a `kind: "result"` message to its

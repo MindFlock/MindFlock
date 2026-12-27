@@ -755,7 +755,7 @@ var MindFlockWork = (function () {
     // Not when it says nothing the headline does not (a failed stop's reason).
     var st0 = ST();
     var look = st0 && st0.lookAtText ? st0.lookAtText(c) : str(c.look_at && c.look_at.text);
-    if (look) card.appendChild(el("p", "wk-look", "Look at: " + look));
+    if (look) card.appendChild(el("p", "wk-look", (st0 && st0.lookLabel ? st0.lookLabel(c) : "") + look));
     var st = ST();
     var chk = st && st.checksLine ? st.checksLine(c.review) : null;
     if (chk) card.appendChild(el("p", "wk-look" + (chk.bad ? " wk-bad" : ""), chk.text));

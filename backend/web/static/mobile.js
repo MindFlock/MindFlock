@@ -8717,7 +8717,7 @@
       var yt = String(ss.label || "").replace(/^(asks you|needs you|wait for me|your turn|your step|you)(:\s*|$)/i, "");
       return "needs you" + (yt ? ": " + yt : "");
     }
-    if (ss.reason === "flight_paused") return "p" + String(ss.label || "").slice(1) + ", at your halt point";
+    if (ss.reason === "flight_paused") return "p" + String(ss.label || "").slice(1) + ": you asked it to stop there";
     if (ss.reason === "precommit_failed") return "stuck on a failed pre-commit";
     if (ss.reason === "checks_failing") return "waiting on failing checks";
     if (ss.reason === "setup_failed") return "stuck on a failed setup";

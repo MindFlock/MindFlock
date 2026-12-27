@@ -249,7 +249,7 @@ function check(name, ok, info) { out.push((ok ? "PASS " : "FAIL ") + name + (ok 
     h: Math.min(...[...document.querySelectorAll(".fl-rv-pill")].map((b) => b.getBoundingClientRect().height)),
   }));
   check("claims with marks", JSON.stringify(s.marks) === JSON.stringify(["✓", "✗", "?"]), s);
-  check("claims say how", s.hows[0].includes("pytest") && s.hows[1].includes("another agent") && s.hows[2] === "claim only", s);
+  check("claims say how", s.hows[0].includes("pytest") && s.hows[1].includes("another agent") && s.hows[2] === "the agent says so; not checked", s);
   check("steps listed", s.steps.length === 2, s);
   check("three buttons", JSON.stringify(s.pills) === JSON.stringify(["Looks good", "Send back", "Have an agent check"]), s);
   check("thumb-sized buttons", s.h >= 44, s);

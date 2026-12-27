@@ -16,7 +16,7 @@ A card (the contract, docs/web-api.md "Decisions")::
 
     {id, kind, glyph, band, session{title, lineage_id, agent, agent_logo,
      device, lead?} | null, subject, age_text, since, headline,
-     look_at{text, open_url?} | null, folds[{id, title, counts?, body}],
+     look_at{text, kind?, open_url?} | null, folds[{id, title, counts?, body}],
      review? {...}, yes{label, effect, op, outward, careful} | null,
      no{label, effect, op, note_required} | null, extras[{label, op, key?}],
      choice? {options[{key, label, op}], more}, short, ref}
@@ -272,6 +272,28 @@ def age_text(since: float, now: float) -> str:
         return "%d h ago" % int(s // 3600)
     d = int(s // 86400)
     return "1 day ago" if d == 1 else "%d days ago" % d
+
+
+#: The label before a card's look-at line, by its kind: a command it wants
+#: to run, a file it wants to change; any other look-at has none (its text
+#: says what it is). The web's twin: lib/cardFace ``lookLabel``; the phone's:
+#: mobile-stack.js ``lookLabel``.
+LOOK_LABELS = {"command": "It wants to run:", "file": "The file:"}
+
+#: A claim with no proof ("claim only" read as jargon to a newcomer, judge
+#: 3): the web's CheckCardDetail NO_PROOF and mobile-review.js say the same.
+NO_PROOF = "the agent says so; not checked"
+
+
+def dialog_file(dialog) -> str:
+    """The file a permission prompt asks about ("Edit file", "Create file":
+    the path is the dialog's detail), or "" — never for a command."""
+    d = dialog or {}
+    if d.get("command") or not re.search(
+        r"\bfile\b", str(d.get("heading") or ""), re.I
+    ):
+        return ""
+    return str(d.get("detail") or "").strip()
 
 
 def _one_line(text, limit: int = 240) -> str:
@@ -723,7 +745,16 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         a_label, a_effect = _truth.always_words(always)
         extras.append({"label": a_label, "op": "allow_always", "effect": a_effect})
     extras.append(open_x)
-    look = {"text": command} if command else ({"text": question} if question else None)
+    path = dialog_file(dialog)
+    look = (
+        {"text": command, "kind": "command"}
+        if command
+        else (
+            {"text": path, "kind": "file"}
+            if path
+            else ({"text": question} if question else None)
+        )
+    )
     if not (dialog and dialog.get("parsed") and yes_opt and no_opt):
         # Unread (or no plain Yes / No): the answer is in the session.
         return _card(
@@ -1190,7 +1221,9 @@ def _paused_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         "pause:%s:%s" % (fid, sid),
         title,
         _num(ss.get("since")) or _num(flight.get("updated")),
-        "Paused before “%s”, your halt point" % stitle,
+        # "your halt point" read as jargon to a newcomer (judge 3): say who
+        # put the stop there.
+        "Paused before “%s”: you asked it to stop there" % stitle,
         "blocked",
         yes=_yes(yes_w, effect, outward=_step_outward(step)),
         no=(
@@ -1346,7 +1379,7 @@ def _helper_card(ctx: _Ctx, w: dict) -> dict:
 
 def _review_checks(c: dict) -> List[dict]:
     """Every check that ran for this work (SPEC §6.1.1): the agent's own
-    claims (pass, fail, or "claim only"), and an agent's review that is still
+    claims (pass, fail, or NO_PROOF), and an agent's review that is still
     running. ``passed``: True, False, or None (not run, or still running:
     ``running``)."""
     checks = []
@@ -1359,7 +1392,7 @@ def _review_checks(c: dict) -> List[dict]:
             {
                 "name": str(x["text"]),
                 "detail": _one_line(ev.get("how") or ev.get("output") or "", 160)
-                or ("claim only" if res == "none" else ""),
+                or (NO_PROOF if res == "none" else ""),
                 "passed": True if res == "pass" else False if res == "fail" else None,
             }
         )

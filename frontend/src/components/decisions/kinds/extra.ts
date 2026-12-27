@@ -272,7 +272,7 @@ export type OverlapServerCard = ServerCard & {
   yes?: ServerButton | null;
   no?: ServerButton | null;
   alt?: ServerButton | null;
-  look_at?: { text: string } | null;
+  look_at?: { text: string; kind?: "command" | "file" } | null;
   overlap?: { path: string; paths: string[]; sessions: string[] };
 };
 

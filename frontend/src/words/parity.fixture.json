@@ -554,8 +554,8 @@
    },
    "subject": "release-notes",
    "since": 1798300000,
-   "headline": "Paused before “Push”, your halt point",
-   "short": "Paused before “Push”, your halt point",
+   "headline": "Paused before “Push”: you asked it to stop there",
+   "short": "Paused before “Push”",
    "ref": "session:release-notes",
    "yes": {
     "label": "Yes",

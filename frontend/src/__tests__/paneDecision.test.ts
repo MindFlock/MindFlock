@@ -99,7 +99,7 @@ describe("the compact card on a tile", () => {
     const card = permission();
     const h = draw(card, true);
     expect(h).toMatch(/^<div class="pane-decision" data-size="compact" data-focused="true"><div class="dcc-box" data-size="compact">/);
-    expect(h).toContain("Look at: uv add redis");
+    expect(h).toContain("It wants to run: uv add redis");
     expect(h).toContain(">No thanks…");
     expect(h).toContain(">Sure, just this once</button>");
     // Not a third button (OD-11): the two answers are the only buttons in

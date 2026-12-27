@@ -346,7 +346,7 @@ describe("the card", () => {
     const out = html(card());
     expect(out).toContain('<code class="rv-how">npm test -- export</code>');
     expect(out).toContain('<span class="rv-who">agent</span>');
-    expect(out).toContain("Not checked: only the agent says so");
+    expect(out).toContain("the agent says so; not checked");
     expect(out).not.toContain("claim only");
     expect(out).toContain(">Have an agent check<");
   });

@@ -172,6 +172,10 @@ def short_of(card: dict) -> str:
             return _clip(str(yes.get("label")))
     if kind in _SHORT:
         return _SHORT[kind]
+    if kind == "paused":
+        # "Paused before “Push”: you asked it to stop there" — where, not the
+        # why cut mid-sentence.
+        return _clip(str(card.get("headline") or "").split(": ", 1)[0])
     return _clip(str(card.get("headline") or "")) or "Waits on you"
 
 
