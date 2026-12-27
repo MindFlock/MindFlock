@@ -496,15 +496,16 @@ describe("a question in words reads Question, like a dialog", () => {
 // --- Notifications ------------------------------------------------------------------ //
 
 describe("the OS notification and the toast", () => {
-  it("a dialog and a question: '[3] name asks you', the question as the body, the click opens Needs you on its card", () => {
+  // The rail slot ("[3]") went from every notification (judge 2 N9): the name alone.
+  it("a dialog and a question: 'name asks you', the question as the body, the click opens Needs you on its card", () => {
     useUi.setState({ railOrder: ["x", "y", "bot"] });
     expect(desktopNoteFor("session.question", { text: "Use Postgres or SQLite?" }, { session: "bot" })).toEqual({
-      title: "[3] bot asks you",
+      title: "bot asks you",
       body: "Use Postgres or SQLite?",
       target: DECISIONS_TARGET + "bot",
     });
     expect(desktopNoteFor("session.activity_changed", { question: "Allow git push?" }, { session: "bot", new: "clarify" })).toEqual({
-      title: "[3] bot asks you",
+      title: "bot asks you",
       body: "Allow git push?",
       target: DECISIONS_TARGET + "bot",
     });

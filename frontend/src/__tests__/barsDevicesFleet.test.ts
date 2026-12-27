@@ -209,7 +209,7 @@ describe("the working counts", () => {
     expect(c.waiting.map((w) => [w.name, w.reason])).toEqual([
       ["worker-ui", "Waits for worker-api"],
       ["f", "Waits · memory"],
-      ["ticket-42", "Waits · 1 ahead"],
+      ["ticket-42", "Waits its turn · 1 ahead"],
     ]);
   });
 
