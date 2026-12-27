@@ -1562,7 +1562,11 @@
   line-height: calc(18px * var(--sky-g));
 }
 
-.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .sky-restart {
+/* The Restart beside an Offline chip, counter-scaled — and its unseen twin
+   in the bar's middle with it, so the room it keeps is the room it is drawn
+   in (the branch no longer pads that room: "Resta…" was cut). */
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .sky-restart,
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > .sky-restart {
   zoom: var(--sky-g);
 }
 
@@ -1581,7 +1585,8 @@
 .skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid {
   position: relative;
   display: inline-flex;
-  flex: 0 1 auto;
+  /* The room the name and the route leave is the where-line's. */
+  flex: 1 1 auto;
   align-items: center;
   gap: inherit;
   min-width: 0;
