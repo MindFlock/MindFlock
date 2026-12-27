@@ -292,6 +292,10 @@ export interface DecisionCard {
   /** A Ready to check card: how far a Yes ships it by itself ("commit",
    * "push", "pr", "merge"; "" = nothing ships). */
   ships?: string;
+  /** A pushed session whose PR step failed: why (lib/decisions `prFailed`;
+   * the server's decisions.pr_failed). The card says "Pushed, but couldn't
+   * open the PR: <why>" and Try again. */
+  prFailed?: string;
   /** The item of lib/waiting's one list this card is (a Needs-you row's
    * key, "check:<id>", a ready row's key): what a door names to start here. */
   rowKey?: string;
@@ -1041,14 +1045,30 @@ function planCard(r: NeedsYouRow, inst: Instance | undefined): DecisionCard {
   };
 }
 
+/** Why a Yes that went to a PR stopped after its push ("" = it didn't): its
+ * Fast-track run halted on the way to the PR, with a reason (the server's
+ * decisions.pr_failed, judge 3 D10). Pure. */
+export function prFailed(inst: Pick<Instance, "autopilot">): string {
+  const a = inst.autopilot;
+  if (!a || a.state !== "halted" || (a.depth !== "pr" && a.depth !== "merge")) return "";
+  return String(a.reason || "").replace(/\s+/g, " ").trim();
+}
+
+/** "Pushed, but couldn't open the PR: <why>". */
+export function prFailedLine(why: string): string {
+  return "Pushed, but couldn't open the PR: " + why.replace(/\.$/, "");
+}
+
 function readyForPrCard(inst: Instance): DecisionCard {
+  const failed = prFailed(inst);
   return {
     key: "pr:" + inst.title + "@" + String(inst.branch || ""),
     kind: "ready_for_pr",
     title: inst.title,
     device: deviceOfTitle(inst.title),
-    chip: { label: "Pushed", tone: "quiet" },
-    want: "Its work is pushed — open a pull request?",
+    chip: { label: "Pushed", tone: failed ? "failed" : "quiet" },
+    want: failed ? prFailedLine(failed) : "Its work is pushed — open a pull request?",
+    prFailed: failed || undefined,
     reason: agentWords(inst.last_report?.summary || inst.last_turn),
     prep: { diff: diffOf(inst) },
     approve: inst.title.includes("::")

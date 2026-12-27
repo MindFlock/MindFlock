@@ -357,13 +357,17 @@ const ANSWERS: ReadonlySet<FaceRun["do"]> = new Set(["approve", "reject", "say",
  * phone, the corner card and the bell print — so no two surfaces tell a
  * person two things about one press. The words on the button stay this
  * browser's word set (the effect is plain in every set). A button that is
- * a door, or one that can't be pressed, keeps its own line. Pure. */
+ * a door (it opens the session, a form, the pop-up), or one that can't be
+ * pressed, keeps its own line. Pure. */
 export function servedEffects(face: CardFace, server: ServerKeys | null): CardFace {
   const sc = server?.served;
   if (!sc) return face;
   const take = (b: FaceButton | null, said: { effect?: string } | null | undefined): FaceButton | null => {
     const effect = String(said?.effect || "").trim();
     if (!b || !effect || b.off || !ANSWERS.has(b.run.do)) return b;
+    // A door ("Open a PR…": a form, where the act is confirmed) is another
+    // press than the server's, which acts at once: it keeps its own line.
+    if (/…$/.test(b.label) && !b.note) return b;
     return b.effect === effect ? b : { ...b, effect };
   };
   if (!server?.headlineOnly) face.yes = take(face.yes, sc.yes);
@@ -665,9 +669,13 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
       return face;
     }
     case "ready_for_pr": {
-      face.headline = "Its work is pushed. Open a pull request?";
+      // Its PR step failed: the card says why, and Try again opens the form.
+      face.headline = card.prFailed ? card.want : "Its work is pushed. Open a pull request?";
+      if (card.prFailed) face.tone = "failed";
       face.yes = card.approve.op
-        ? { label: "Open a PR…", effect: "Opens the form. You pick the base and confirm", key: "Y", run: { do: "approve" } }
+        ? card.prFailed
+          ? { label: "Try again…", effect: "Opens the PR form again. You pick the base and confirm", key: "Y", run: { do: "approve" } }
+          : { label: "Open a PR…", effect: "Opens the form. You pick the base and confirm", key: "Y", run: { do: "approve" } }
         : own(card, "approve", "Y");
       face.no = noteNo(card, "Not yet…", "The agent gets your why", "What should change first? " + name(card) + " reads this.");
       face.extras.push(...diffIf, ...openIf);

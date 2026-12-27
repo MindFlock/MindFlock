@@ -329,3 +329,33 @@ def test_the_computer_card_says_what_no_keeps():
     (card,) = [c for c in _more_cards() if c["kind"] == "device_takes"]
     assert card["no"]["label"] == "No, keep them here"
     assert "mac-mini" in card["no"]["effect"]
+
+
+# --------------------------------------------------------------------------- #
+# A ship whose PR step failed (judge 3, D10)
+# --------------------------------------------------------------------------- #
+def _pushed(**ap) -> list:
+    row = _row("release-notes", stage="pushed", purpose="Draft 1.4 release notes")
+    rec = {"depth": "pr", "base": "main", **ap}
+    return D.build([row], [], now=NOW, autopilot={"release-notes": rec})
+
+
+def test_a_pr_step_that_failed_says_why_with_try_again():
+    (card,) = _pushed(state="halted", step="push", reason="gh not available.")
+    assert card["kind"] == "ready_for_pr"
+    assert card["headline"] == "Pushed, but couldn't open the PR: gh not available"
+    assert card["yes"]["label"] == "Try again"
+    assert card["yes"]["effect"] == "Opens the PR into main again"
+    assert card["yes"]["outward"] is True
+    assert card["_acts"]["yes"][0]["path"] == "/api/instances/release-notes/make-pr"
+
+
+def test_a_pushed_session_with_no_failure_is_the_plain_card():
+    (card,) = _pushed(state="done")
+    assert card["headline"] == "Pushed: Draft 1.4 release notes"
+    assert card["yes"]["label"] == "Open the PR"
+    # On its way: no card at all (the run opens the PR itself).
+    assert _pushed(state="running") == []
+    # A run that only went to push never says the PR failed.
+    (card,) = _pushed(state="halted", depth="push", reason="stopped")
+    assert not card["headline"].startswith("Pushed, but")

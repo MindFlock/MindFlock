@@ -1662,8 +1662,24 @@ def _pr_on_the_way(rec: dict) -> bool:
     return rec.get("state") == "running" and rec.get("depth") in ("pr", "merge")
 
 
+def pr_failed(rec: dict) -> str:
+    """Why a Yes that went to a PR stopped after its push ("" = it didn't):
+    its Fast-track run halted on the way to the PR, with a reason. The card
+    and the bell say it (judge 3, D10: the reason lived only in a 6-second
+    toast and on Routes › Running by itself)."""
+    if rec.get("state") != "halted" or rec.get("depth") not in ("pr", "merge"):
+        return ""
+    return _one_line(rec.get("reason") or "", 200)
+
+
+def pr_failed_line(reason: str) -> str:
+    """ "Pushed, but couldn't open the PR: <reason>" (the card's headline)."""
+    return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
+
+
 def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
-    """Pushed, ready for a PR (and nobody said to stop at push)."""
+    """Pushed, ready for a PR (and nobody said to stop at push). A Yes whose
+    PR step failed says so, with the reason, and Try again."""
     if row.get("stage") != "pushed" or row.get("pr_merged") or row.get("pr_url"):
         return None
     if str(row.get("activity") or "") != "idle" or row.get("device"):
@@ -1680,6 +1696,7 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         # or nothing can open one: the halt says why).
         return None
     base = str(rec.get("base") or "")
+    failed = pr_failed(rec)
     acts = {
         "yes": [_post("/api/instances/%s/make-pr" % _enc(title))],
         "no": [_send(title, "Not yet: " + NOTE)],
@@ -1692,16 +1709,28 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         "pr:%s@%s" % (title, row.get("branch") or ""),
         title,
         _num(row.get("activity_since")),
-        _first(
-            _report(row),
-            row.get("purpose") and "Pushed: %s" % row.get("purpose"),
-            "Its work is pushed and ready for a PR",
+        (
+            pr_failed_line(failed)
+            if failed
+            else _first(
+                _report(row),
+                row.get("purpose") and "Pushed: %s" % row.get("purpose"),
+                "Its work is pushed and ready for a PR",
+            )
         ),
         "to_check",
-        yes=_yes(
-            "Open the PR",
-            "Into %s, title from the commits" % (base or "its base branch"),
-            outward=True,
+        yes=(
+            _yes(
+                "Try again",
+                "Opens the PR into %s again" % (base or "its base branch"),
+                outward=True,
+            )
+            if failed
+            else _yes(
+                "Open the PR",
+                "Into %s, title from the commits" % (base or "its base branch"),
+                outward=True,
+            )
         ),
         no=_no("Not yet…", "The agent gets your why", note=True),
         acts=acts,
