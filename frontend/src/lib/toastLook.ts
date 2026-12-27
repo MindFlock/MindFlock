@@ -102,3 +102,11 @@ export function installToastLook(store: ToastStore = toastStore): () => void {
   setToastSink({ show: (msg, o) => void say(msg, o, store), retract: (msg) => retractSaid(msg, store) });
   return () => setToastSink(null);
 }
+
+/** "Shipping failed on release-notes: failed to open a pull request: gh:
+ * not available": the reason is in the toast, not only on Routes (judge 4
+ * daily 5). */
+export function shipFailedToast(name: string, reason: string, told: boolean): string {
+  const why = String(reason || "").trim();
+  return "Shipping failed on " + name + (why ? ": " + why : "") + (told ? " — the agent was told what failed" : "");
+}

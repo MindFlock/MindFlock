@@ -3000,7 +3000,9 @@ takes to read (at least 1.4 s, 6 s with a button) and is a polite live
 region. A toast that says something failed or was not done (*… failed*,
 *Couldn't …*, *Not done: …*) is an alert: its words wrap over as many lines
 as they need and it stays until you dismiss it (its ×); a newer toast never
-pushes it off.
+pushes it off. It says its reason (*Shipping failed on release-notes: failed
+to open a pull request: gh: not available*), and its **Open** puts the session
+it is about in front, even from Needs you (`EventToasts` `openSession`).
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),
