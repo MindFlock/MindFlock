@@ -62,8 +62,8 @@ export const CORNER_OPEN = "Answer in Needs you";
 /** "11 more in Needs you" (the server's one count, less this card). */
 /** A served card as the guard compares two of them (lib/deckHold
  * `sameAsk`): the server's id, stable for the life of an ask, is its key. */
-export function cornerFace(card: Pick<ServerCard, "id" | "kind" | "headline" | "session">): AskFace {
-  return { key: card.id, title: card.session?.title || "", kind: card.kind, want: card.headline };
+export function cornerFace(card: Pick<ServerCard, "id" | "kind" | "headline" | "session" | "unreadable">): AskFace {
+  return { key: card.id, title: card.session?.title || "", kind: card.kind, want: card.headline, loading: !!card.unreadable };
 }
 
 /** Whether a refused answer's own sentence belongs on the card: the
