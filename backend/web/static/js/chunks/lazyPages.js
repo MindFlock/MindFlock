@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as withoutSteps, $a as setCardWordSet, $c as getIntakeDefault, $d as ModalPortal, $f as useGithubStatus, $i as phraseError, $l as takePendingDevicesFocus, $n as readRouteEdits, $o as prefersReducedMotion$1, $p as newStep, $r as waiveZone, $s as boundsOf, $t as openDefaultEditor, $u as farConfirmBody, A as planScope, Aa as MODE_CHOICES, Ac as rightColumn, Ad as shareClosed, Af as Chip, Ai as talkHotkey, Al as useSetup, An as ROUTE_EDITS_KEY, Ao as reducedMotion$1, Ap as displayName, Ar as searchIndex, As as LANDING_MAX, At as gestureFor, Au as removedToast, B as SkyLine, Ba as clearUpdateRestart, Bc as zoomAt, Bd as capsHeadline, Bf as refreshProviders, Bi as dictHint, Bl as termStateText, Bn as groundedFlights, Bo as DEFAULT_WORKERS_MODEL, Bp as useExperiments, Br as browserOrder, Bs as PALETTE_MAX, Bt as screenToPlane, Bu as updateAllLine, C as isTestPath, Ca as VISION_BREATH, Cc as nearLines, Cd as mirrorStatusText, Cf as Picker, Ci as sizeText, Cl as InstallMissing, Cn as onShelf, Co as restoreKeyOverrides, Cp as useOutbox, Cr as JUST_THE_AGENT_LABEL, Cs as INTAKE_MAX_W, Ct as undoAction, Cu as pasteJoinBody, D as nextStepText, Da as needsIdentity, Dc as pickThisSession, Dd as rememberSas, Df as Field, Di as usedAgo, Dl as checkLabel, Dn as kindName, Do as setRebindCapturing, Dp as DEFAULT_SETTINGS_SCREEN, Dr as landOnHit, Ds as INTAKE_W, Dt as addSelection, Du as readmittedLines, E as nextStep, Ea as hasSyncedAgentStep, Ec as patchSkyLine, Ed as reconnectKind, Ef as Segment, Ei as uncheckedConfirm, El as runTest, En as StopPalette, Eo as setKeyCombos, Ep as withMemoryConfirm, Er as DRILL_EVENT, Es as INTAKE_OPEN_W, Et as SKY_TOOLS, Eu as plausibleCode, F as zoneAddTell, Fa as sharePeerSession, Fc as skyLineTitles, Fd as poolsOf, Ff as queryClient, Fi as wakeSwitchLabel, Fl as loginClosePath, Fn as defaultStepFor, Fo as doorName, Fp as useBehaviorsFocus, Fr as scopeChip, Fs as NOTE_H, Ft as planeToScreen, Fu as routeCode, G as inspectorDef, Ga as runFailText, Gc as askBehaviorsForBranch, Gd as peerHeadline, Gf as useConfig, Gi as voiceAudioCtx, Gl as openConnectGitHub, Gn as isDefaultEditor, Go as useNeedsYou, Gp as api, Gr as fetchFileView, Gs as ROUTE_FIT_MIN, Gt as toggleLine, Gu as FAR_CONFIRM_TITLE, H as atGlance, Ha as UPDATE_MODES, Hc as BehaviorsCard, Hd as gpuLine, Hf as refreshUsage, Hi as localVoice, Hl as extActivationError, Hn as groundedKey, Ho as FLOCK_KEYS, Hp as isDevShell, Hr as addZone, Hs as PALETTE_W$1, Ht as selectLines, Hu as ANYWHERE_LABEL, I as zoneDoc, Ia as shareableSessions, Ic as spotNear, Id as resetWord, If as refreshAuthProfiles, Ii as lastSettingsScreen, Il as loginTerminalPath, In as editedPlanOf, Io as inDoorOrder, Ip as deriveSessionState, Ir as withBrowserValues, Is as NOTE_MAX, It as pruneSelection, Iu as syncDeviceLine, J as StopDialog, Ja as updateModeOf, Jc as attachGrounded, Jd as AgentLogo, Jf as useExtensions, Ji as normalizePronounce, Jl as Confirm, Jn as isRemoveKey, Jo as Bird, Jp as toast, Jr as goPlan, Js as SKY_MARGIN, Jt as Modal, Ju as FAR_TURN_ON_BODY, K as orderedPlans, Ka as updateAvailable, Kc as fetchVerifyRepos, Kd as placementApi, Kf as useDevices, Ki as PRONOUNCE_MAX, Kl as GATE_ON_NOTE, Kn as isFreeRun, Ko as liveBoxParts, Kp as apiRaw, Kr as fetchLive, Ks as SKY_DRAWER_KEY, Kt as undoAt, Ku as FAR_REACHABLE_HINT, L as MessageThread, La as theirsLine, Lc as tidySkyLayout, Ld as weekOf, Lf as refreshConfig, Li as rememberSettingsScreen, Ll as sameAccountText, Ln as editorLabel, Lo as openDoor, Lp as viewPopoutSupported, Lr as searchStatus, Ls as NOTE_MIN, Lt as rectFrom, Lu as syncLabel, M as scopeRequests, Ma as fetchPeerSessions, Mc as screenBoxCovers, Md as syncedText, Mf as Icon, Mi as onWakeStatus, Ml as agentDisplayName, Mn as buildingRoute, Mo as addsText, Mp as useUi, Mr as SEARCH_LIMIT, Ms as LANDING_W, Mt as loadSkyTool, Mu as rolloutLine, N as sessionsOnWorktree, Na as isPeerRow, Nc as skyDrawerOpen, Nd as USAGE_HOT, Nf as InfoTip, Ni as wakeStatus, Nl as closeLoginTerminal, Nn as chainRunFor, No as doorIcon, Np as findPlan, Nr as changedSettings, Ns as LINES_LEFT, Nt as mergeTargetAt, Nu as rolloutRowText, O as peeksOf, Oa as readinessLine$1, Oc as pinnedPositions, Od as roleText, Of as Row, Oi as whyLine, Ol as isRequiredCheck, On as ChipRow, Oo as subscribeKeymap, Op as openSettings, Or as openSettingRow, Os as LANDING_H, Ot as clickSelect, Ou as removalLines, P as snapStale, Pa as mineLine, Pc as skyIsNarrow, Pd as fiveHourOf, Pf as fetchSettingsDoc, Pi as wakeSwitchHint, Pl as identityLine, Pn as defaultChanged, Po as doorLine, Pp as openBehaviors, Pr as fetchSettingsSchema, Ps as NEW_SESSION_MIME, Pt as nodeById, Pu as rotatedToast, Q as withSteps, Qa as WORD_SET_LABELS, Qc as dropStop, Qd as Dialog, Qf as useGithubConnected, Qi as normPhrase, Ql as joinPeerInvite, Qn as planToSave, Qo as StopIcon, Qp as isShown, Qr as setExempt, Qs as assignSpots, Qt as IntakeLane, Qu as anywhereWarn, R as SkySelectionBar, Ra as withdrawPeerSession, Rc as toPlane, Rd as useNow, Rf as refreshExtensions, Ri as DEFAULT_VOICE_CFG, Rl as signInLink, Rn as editorTitle, Ro as opensInReports, Rp as experimentOn, Rr as searchStatusText, Rs as NOTE_W, Rt as removableBox, Ru as thisDeviceLine, S as isGreenDeny, Sa as VIEWS_LINE, Sc as menuSpot, Sd as listenText, Sf as noteTouched, Si as sessionLabel, Sl as useAct, Sn as catalogMatch, So as resetKeyOverride, Sp as useNotifyConfig, Sr as JUST_THE_AGENT$1, Ss as INTAKE_MAX_H, St as pushUndo, Su as memberUpdateChips, T as liveAllowState, Ta as clampStep, Tc as paletteFrame$1, Td as openProposals, Tf as Switch, Ti as summaryLine, Tl as notifyConnectionsChanged, Tn as toggleShelf, To as setChordKey, Tp as isMemoryCancel, Tr as StateChip, Ts as INTAKE_MIN_W, Tt as NO_SELECTION, Tu as pinChoices, U as legibleFit, Ua as installPath, Uc as flightChip, Ud as logLine$1, Uf as reprobeDoctor, Ui as onVoicePrefs, Ul as hostVersion, Un as groundedShown, Uo as Appearance, Up as create, Ur as allowPath, Us as PLACE_GAP, Ut as selectionEmpty, Uu as FAR_ADD_HINT, V as FIT_MIN_Z, Va as expectUpdateRestart, Vc as OverflowMenu, Vd as credChips, Vf as refreshTraffic, Vi as loadVoicePrefs, Vl as useAccountLoginWatch, Vn as groundedIdOf, Vo as DEFAULT_WORKERS_TEMPLATE, Vp as inShell, Vr as buildSheet, Vs as PALETTE_MIN, Vt as select, Vu as ANYWHERE_HINT, W as NEW_ROUTE_STARTS_ON, Wa as restartLanded, Wc as headChip, Wd as moveWithAsk, Wf as useAuthProfiles, Wi as saveVoicePrefs, Wl as subscribeHost, Wn as handoffLinks, Wo as needsYouTitles, Wp as ApiError, Wr as askPlan, Ws as QUICK_ADD_SIZE, Wt as stopSelection, Wu as FAR_ADD_LABEL, X as optimisticDelete, Xa as vLabel, Xc as deleteFlight, Xd as revealInSettings, Xf as useFlightPlans, Xi as PHRASE_KINDS, Xl as useAddComputerOpen, Xn as needsSession, Xo as SPRITE_H, Xp as STOP_MIME, Xr as removeZone, Xs as ZOOM_MAX, Xt as AddRepoFlow, Xu as anywhereLine, Y as optimistic, Ya as updateStateLine, Yc as controlFlight, Yd as agentPickerItem, Yf as useFlightKinds, Yi as BUILTIN_VOICE_WORDS, Yl as openAddComputer, Yn as lastRunWords, Yo as HINGE, Yp as PICKED_STARTS_ON, Yr as previewZone, Ys as SKY_MODES, Yt as LEGACY_SCREEN_TABS, Yu as FAR_TURN_ON_TITLE, Z as stopToOpen, Za as WORD_SETS, Zc as dropGroup, Zd as Popover, Zf as useFlights, Zi as applyVoiceView, Zl as DEVICES_FOCUS_EVENT, Zn as perchWhy, Zo as SPRITE_W, Zp as canFixStep, Zr as searchCode, Zs as ZOOM_MIN, Zt as RepoEditor, Zu as anywherePollMs, _ as exemptSet, _a as OVERVIEW_EMPTY_ACTION, _c as lerpCamera, _d as isoSeconds, _f as SettingField, _i as needsConfirm, _l as tackOnPlan, _n as CodeTreeRow, _o as keyOverridesSnapshot, _p as behaviorSummary, _r as agentRowFor, _s as CAM_EASE_MS, _t as StopShelf, _u as keyConflicts, a as birdSprite, aa as startWavRecording, ac as easeOut, ad as baseName, af as useMenuTrigger, ai as canRemove, al as saveStop, am as useQuery, an as IDEAS_KEY, ao as viewTearProps, ap as useUsage, ar as BIRD_LANE, as as collapseGroups, at as useChainEntry, au as addPairedNote, b as guardPill, ba as SKY_LINE, bc as loadSkyLayout, bd as jointPath, bf as useSettingsModel, bi as removedText, bl as GuestLinks, bn as CheckRow, bo as resetAllOverrides, bp as planForSession, br as TOUR_REVEAL, bs as GROUNDED_HIDDEN_LINE, bt as popRedo, bu as matchText, c as KIND_GLYPH, ca as SkyGuide, cc as firstFit, cd as contractLineDiff, cf as setExperiment, ci as confirmText, cl as startFlightOn, cm as useQueryClient, cn as TakeoffDialog, co as serverNow, cp as moveRefusal, cr as chainGraph, cs as firstStepOf, ct as useSkyWiring, cu as automationLine, d as blastFrom, da as showWelcome, dc as fitSelection, dd as exportDoneText, df as SettingNumberRow, di as groupItems, dl as stepFix, dm as require_react, dn as NewSessionBlock, do as chordShadowedBy, dp as windowName, dr as useComeBack, ds as sessionDiagram, dt as SkyChain, du as fmtCountdown, ea as quoted, ec as catalogFrame, ed as farConfirmLabel, ef as enterRunsVerb, ei as CLEANUP_MODES, el as moveStop, em as toneClass, en as useWaiting, eo as ONE_LIST_KEY, ep as useInstances, er as runChip, es as motionReduced, et as ChainPanels, eu as PEER_JOIN_EVENT, f as blastRows, fa as FIRST_RUN_QUESTIONS, fc as groundedLanding, fd as exportErrorText, ff as SettingSwitchRow, fi as humanBytes, fl as stepRetry, fn as PathField, fo as comboLabel, fp as useWsTerm, fr as AgentFlagsField, fs as askOffers, ft as stopTileBoxes, fu as formatCode, g as effectiveTests, ga as GRID_LINE, gc as intakeSize, gd as isCutOffInvite, gf as SECRET_MASK, gi as logLine, gl as tackOnParallel, gn as setCapped, go as hasOverrides, gp as useHubUi, gr as AgentCard$1, gs as BLOCK_W, gt as SaveRouteAsk, gu as joinedToast, h as currentBreaches, ha as FIRST_RUN_WELCOME_LINE, hc as intakeFrame, hd as inviteOpensText, hf as storedOn, hi as ledgerRowFacts, hl as tackOnNew, hn as tokenize, ho as getKeyOverride, hp as useHub, hr as StepAgent, hs as BLOCK_H, ht as useChainMenu, hu as joinableCandidates, i as Flock, ia as MIC_CONSTRAINTS, ic as closeSkyWindows, id as PEER_LIVE_EVENTS, if as Menu, ii as atRiskLine, il as savePlan, im as agentName, in as useAutosave, io as useProseQuestions, ip as useTraffic, ir as triggerHeadFor, is as birdPerch, it as runWireIntent, iu as SYNC_RESUME, j as reverseIndex, ja as canShare, jc as sameCamera, jd as shareErrorText, jf as Card, ji as useVoiceWords, jl as SignInWindow, jn as addedToRouteText, jo as registerSkyHost, jp as effectiveViewMode, jr as SCHEMA_KEY, js as LANDING_MIN, jt as isStopNode, ju as requestNote, k as planProgress, ka as pinFairShare, kc as renameSkyLine, kd as sasChanged, kf as RowExtrasContext, ki as micDiagnostics, kl as SETUP_KEY, kn as TextField, ko as openRoutesView, kp as showSettingsPlace, kr as openTarget, ks as LANDING_KEY, kt as deleteFor, ku as removeConfirmText, l as anchoredZonePath, la as SkyGuideButton, lc as fitCamera, ld as defaultMirrorBranch, lf as ChoiceControl, li as failSentence$1, ll as startGrounded, lm as require_jsx_runtime, ln as useClickOrDouble, lo as CHORDS, lp as popOutView, lr as JointCheck, ls as loopSlotAfter, lt as useTourHooks, lu as candidateBlocker, m as classifyPath, ma as FIRST_RUN_WELCOME, mc as inSky, md as inviteMessage, mf as savedAt, mi as kindLabel, ml as tackOn, mn as joinTokens, mo as defaultCombosFor, mp as refreshHub, mr as MANAGE_KEY, ms as flightAsk, mt as pillAimer, mu as joinSettingsNote, n as SkyDrawer, na as wakeName, nc as clampZoom, nd as farSafetyLine, nf as useModalFocus, ni as STATE_LABEL, nl as patchStopGroup, nm as errMsg, nn as HeadAction, no as saveProseQuestions, np as useSettingsDoc, nr as savedWords$1, ns as startSavedRoute, nt as handoffWires, nu as MAKE_REACHABLE_TEXT, o as tinted, oa as loadSent, oc as estimateLine, od as carrierText, of as Button, oi as cleanupModeOf, ol as setHalt, om as QueryClientContext, on as IDEAS_PATH, oo as onSessionRenamed, op as instances, or as NODE_H, os as drawnCanvas, ot as useChainRegistry, ou as admitLine, p as changedUnder, pa as FIRST_RUN_STEPS, pc as grownOver, pd as inviteExpiryText, pf as SettingTextRow, pi as isUnchecked, pl as stepSkip, pn as titleFromPrompt, po as comboProblem, pp as humanSize, pr as CodingCli, ps as askRetries, pt as TileIcon, pu as joinLine, q as shelfPlanFor, qa as updateButtonLabel, qc as DEFAULT_SESSION, qd as powerLine, qf as useDoctor, qi as PRONOUNCE_MAX_CHARS, ql as turnGateOn, qn as isGroundedKey, qo as useCancelAsk, qp as instApi, qr as fetchSnapshot, qs as SKY_GAP, qt as openRoutes, qu as FAR_REACHABLE_LABEL, r as FolderBrowser, ra as wordsFrom, rc as clearRightColumn, rd as CONTRACT_TEMPLATE, rf as Tooltip, ri as agoText, rl as renameFlight, rm as relTime, rn as WorkGroup, ro as useAskPopup, rp as useTestPlans, rr as sourcePlanId, rs as atHaltPoint, rt as HEAD, ru as ROTATE_TOKENS_LABEL, s as JoinFlock, sa as setAskFirst, sc as fillWidth, sd as connectedText, sf as btnClass, si as collectedText, sl as setIntakeDefault, sm as QueryClientProvider, sn as StopCatalogBody, so as markCodemapSeen, sp as moveErrorText, sr as PITCH_X, ss as findNode, st as useNodeMoves, su as admitToast, t as DrawerBandTab, ta as wakeError, tc as centerOn, td as farInviteLine, tf as trapTab, ti as KIND_ONE, tl as patchStop, tm as stateWord, tn as AutomationSwitch, to as saveAskPopup, tp as usePeerLinks, tr as savedStopOrder, ts as watchMotion, tt as SkyWires, tu as takePendingPeerJoin, u as autoMode, ua as SHOW_WELCOME_AGAIN, uc as fitRoute, ud as disableConfirmText, uf as SettingChoiceRow, ui as groupFreesText, ul as stepDone, um as require_react_dom, un as useCardWordSet, uo as chordKeyFor, up as selectSession, ur as COME_BACK_KEY, us as loopStepTo, ut as groupByDevice, uu as candidateNote, v as feedState, va as OVERVIEW_EMPTY_DETAIL, vc as lineLayout, vd as joinPeerCode, vf as SettingsCtx, vi as needsPersonText, vl as tackOnSteps, vn as FinishSetupCount, vo as keymapVersion, vp as nextNeedingYou, vr as loadAgentRows, vs as FLYWAY_MIME, vt as sessionDragData, vu as leftLines, w as keepOutWarn, wa as VISION_PARTS, wc as objectFrame, wd as newOpId, wf as Kbd, wi as splitDismissed, wl as Connections, wn as savedChainLabel, wo as sameCombo, wp as copyText, wr as RoutePicker, ws as INTAKE_MIN_H, wt as MARQUEE_MIN, wu as phoneLinkLine, x as isGreen, xa as STOP_TEST, xc as lodFor, xd as jointPhase, xf as flashSaved, xi as scanNote, xl as errText$1, xn as takeAccountsIntent, xo as resetChordOverride, xp as planName, xr as findTarget, xs as INTAKE_KEY, xt as popUndo, xu as memberStatus, y as findPattern, ya as OVERVIEW_EMPTY_LEAD, yc as linePerched, yd as joinedText, yf as useSettings, yi as nextPassText, yl as ungroupStops, yn as FinishSetupRow, yo as overlayOpen, yp as orphanPlans, yr as CoachTour, ys as FULL_DETAIL_LODS, yt as useShelfPick, yu as liveInvite, z as moveSelectedStops, za as openWhatsNew, zc as withLiveFlights, zd as otherComputers$1, zf as refreshInstances, zi as REPLIES_CHOICES, zl as signInSteps, zn as groundedDiagram, zo as ASK_WORKERS_KEYS, zp as useExperiment, zr as setSearchEnabled, zs as PALETTE_H$1, zt as saveSkyTool, zu as unpinReplaces } from "../../app.js";
+import { $ as stopToOpen, $a as WORD_SETS, $c as dropGroup, $d as Popover, $f as useFlights, $i as applyVoiceView, $l as DEVICES_FOCUS_EVENT, $n as editorTitle, $o as SPRITE_W, $p as canFixStep, $r as searchCode, $s as ZOOM_MIN, $t as FinishSetupCount, $u as anywherePollMs, A as planScope, Aa as readinessLine$1, Ac as pinnedPositions, Ad as roleText, Af as Row, Ai as whyLine, Al as isRequiredCheck, An as useAutosave, Ao as subscribeKeymap, Ap as openSettings, Ar as openSettingRow, As as LANDING_H, At as clickSelect, Au as removalLines, B as SkyLine, Ba as withdrawPeerSession, Bc as toPlane, Bd as useNow, Bf as refreshExtensions, Bi as DEFAULT_VOICE_CFG, Bl as signInLink, Bn as TextField, Bo as opensInReports, Bp as experimentOn, Br as searchStatusText, Bs as NOTE_W, Bt as removableBox, Bu as thisDeviceLine, C as isTestPath, Ca as STOP_TEST, Cc as lodFor, Cd as jointPhase, Cf as flashSaved, Ci as scanNote, Cl as errText$1, Cn as RepoEditor, Co as resetChordOverride, Cp as planName, Cr as chainGraph, Cs as INTAKE_KEY, Ct as popUndo, Cu as memberStatus, D as nextStepText, Da as clampStep, Dc as paletteFrame$1, Dd as openProposals, Df as Switch, Di as summaryLine, Dl as notifyConnectionsChanged, Dn as AutomationSwitch, Do as setChordKey, Dp as isMemoryCancel, Dr as StateChip, Ds as INTAKE_MIN_W, Dt as NO_SELECTION, Du as pinChoices, E as nextStep, Ea as VISION_PARTS, Ec as objectFrame, Ed as newOpId, Ef as Kbd, Ei as splitDismissed, El as Connections, En as useWaiting, Eo as sameCombo, Ep as copyText, Er as RoutePicker, Es as INTAKE_MIN_H, Et as MARQUEE_MIN, Eu as phoneLinkLine, F as zoneAddTell, Fa as isPeerRow, Fc as skyDrawerOpen, Fd as USAGE_HOT, Ff as InfoTip, Fi as wakeStatus, Fl as closeLoginTerminal, Fn as PathField, Fo as doorIcon, Fp as findPlan, Fr as changedSettings, Fs as LINES_LEFT, Ft as mergeTargetAt, Fu as rolloutRowText, G as shownCount, Ga as installPath, Gc as flightChip, Gd as logLine$1, Gf as reprobeDoctor, Gi as onVoicePrefs, Gl as hostVersion, Gn as ROUTE_EDITS_KEY, Go as Appearance, Gp as create, Gr as allowPath, Gs as PLACE_GAP, Gt as selectionEmpty, Gu as FAR_ADD_HINT, H as atGlance, Ha as clearUpdateRestart, Hc as zoomAt, Hd as capsHeadline, Hf as refreshProviders, Hi as dictHint, Hl as termStateText, Hn as onShelf, Ho as DEFAULT_WORKERS_MODEL, Hp as useExperiments, Hr as browserOrder, Hs as PALETTE_MAX, Ht as screenToPlane, Hu as updateAllLine, I as zoneDoc, Ia as mineLine, Ic as skyIsNarrow, Id as fiveHourOf, If as fetchSettingsDoc, Ii as wakeSwitchHint, Il as identityLine, In as useClickOrDouble, Io as doorLine, Ip as openBehaviors, Ir as fetchSettingsSchema, Is as NEW_SESSION_MIME, It as nodeById, Iu as rotatedToast, J as orderedPlans, Ja as updateAvailable, Jc as fetchVerifyRepos, Jd as placementApi, Jf as useDevices, Ji as PRONOUNCE_MAX, Jl as GATE_ON_NOTE, Jn as chainRunFor, Jo as liveBoxParts, Jp as apiRaw, Jr as fetchLive, Js as SKY_DRAWER_KEY, Jt as undoAt, Ju as FAR_REACHABLE_HINT, K as NEW_ROUTE_STARTS_ON, Ka as restartLanded, Kc as headChip, Kd as moveWithAsk, Kf as useAuthProfiles, Ki as saveVoicePrefs, Kl as subscribeHost, Kn as addedToRouteText, Ko as needsYouTitles, Kp as ApiError, Kr as askPlan, Ks as QUICK_ADD_SIZE, Kt as stopSelection, Ku as FAR_ADD_LABEL, L as MessageThread, La as sharePeerSession, Lc as skyLineTitles, Ld as poolsOf, Lf as queryClient, Li as wakeSwitchLabel, Ll as loginClosePath, Ln as StopPalette, Lo as doorName, Lp as useBehaviorsFocus, Lr as scopeChip, Ls as NOTE_H, Lt as planeToScreen, Lu as routeCode, M as scopeRequests, Ma as MODE_CHOICES, Mc as rightColumn, Md as shareClosed, Mf as Chip, Mi as talkHotkey, Ml as useSetup, Mn as StopCatalogBody, Mo as reducedMotion$1, Mp as displayName, Mr as searchIndex, Ms as LANDING_MAX, Mt as gestureFor, Mu as removedToast, N as sessionsOnWorktree, Na as canShare, Nc as sameCamera, Nd as shareErrorText, Nf as Card, Ni as useVoiceWords, Nl as SignInWindow, Nn as TakeoffDialog, No as registerSkyHost, Np as effectiveViewMode, Nr as SCHEMA_KEY, Ns as LANDING_MIN, Nt as isStopNode, Nu as requestNote, O as peeksOf, Oa as hasSyncedAgentStep, Oc as patchSkyLine, Od as reconnectKind, Of as Segment, Oi as uncheckedConfirm, Ol as runTest, On as HeadAction, Oo as setKeyCombos, Op as withMemoryConfirm, Or as DRILL_EVENT, Os as INTAKE_OPEN_W, Ot as SKY_TOOLS, Ou as plausibleCode, P as snapStale, Pa as fetchPeerSessions, Pc as screenBoxCovers, Pd as syncedText, Pf as Icon, Pi as onWakeStatus, Pl as agentDisplayName, Pn as titleFromPrompt, Po as addsText, Pp as useUi, Pr as SEARCH_LIMIT, Ps as LANDING_W, Pt as loadSkyTool, Pu as rolloutLine, Q as optimisticDelete, Qa as vLabel, Qc as deleteFlight, Qd as revealInSettings, Qf as useFlightPlans, Qi as PHRASE_KINDS, Ql as useAddComputerOpen, Qn as editorLabel, Qo as SPRITE_H, Qp as STOP_MIME, Qr as removeZone, Qs as ZOOM_MAX, Qt as CodeTreeRow, Qu as anywhereLine, R as SkySelectionBar, Ra as shareableSessions, Rc as spotNear, Rd as resetWord, Rf as refreshAuthProfiles, Ri as lastSettingsScreen, Rl as loginTerminalPath, Rn as kindName, Ro as inDoorOrder, Rp as deriveSessionState, Rr as withBrowserValues, Rs as NOTE_MAX, Rt as pruneSelection, Ru as syncDeviceLine, S as isGreenDeny, Sa as SKY_LINE, Sc as loadSkyLayout, Sd as jointPath, Sf as useSettingsModel, Si as removedText, Sl as GuestLinks, Sn as AddRepoFlow, So as resetAllOverrides, Sp as planForSession, Sr as PITCH_X, Ss as GROUNDED_HIDDEN_LINE, St as popRedo, Su as matchText, T as liveAllowState, Ta as VISION_BREATH, Tc as nearLines, Td as mirrorStatusText, Tf as Picker, Ti as sizeText, Tl as InstallMissing, Tn as openDefaultEditor, To as restoreKeyOverrides, Tp as useOutbox, Tr as JUST_THE_AGENT_LABEL, Ts as INTAKE_MAX_W, Tt as undoAction, Tu as pasteJoinBody, U as legibleFit, Ua as expectUpdateRestart, Uc as OverflowMenu, Ud as credChips, Uf as refreshTraffic, Ui as loadVoicePrefs, Ul as useAccountLoginWatch, Un as savedChainLabel, Uo as DEFAULT_WORKERS_TEMPLATE, Up as inShell, Ur as buildSheet, Us as PALETTE_MIN, Ut as select, Uu as ANYWHERE_HINT, V as FIT_MIN_Z, Va as openWhatsNew, Vc as withLiveFlights, Vd as otherComputers$1, Vf as refreshInstances, Vi as REPLIES_CHOICES, Vl as signInSteps, Vn as catalogMatch, Vo as ASK_WORKERS_KEYS, Vp as useExperiment, Vr as setSearchEnabled, Vs as PALETTE_H$1, Vt as saveSkyTool, Vu as unpinReplaces, W as shortNote, Wa as UPDATE_MODES, Wc as BehaviorsCard, Wd as gpuLine, Wf as refreshUsage, Wi as localVoice, Wl as extActivationError, Wn as toggleShelf, Wo as FLOCK_KEYS, Wp as isDevShell, Wr as addZone, Ws as PALETTE_W$1, Wt as selectLines, Wu as ANYWHERE_LABEL, X as StopDialog, Xa as updateModeOf, Xc as attachGrounded, Xd as AgentLogo, Xf as useExtensions, Xi as normalizePronounce, Xl as Confirm, Xn as defaultStepFor, Xo as Bird, Xp as toast, Xr as goPlan, Xs as SKY_MARGIN, Xt as joinTokens, Xu as FAR_TURN_ON_BODY, Y as shelfPlanFor, Ya as updateButtonLabel, Yc as DEFAULT_SESSION, Yd as powerLine, Yf as useDoctor, Yi as PRONOUNCE_MAX_CHARS, Yl as turnGateOn, Yn as defaultChanged, Yo as useCancelAsk, Yp as instApi, Yr as fetchSnapshot, Ys as SKY_GAP, Yt as NewSessionBlock, Yu as FAR_REACHABLE_LABEL, Z as optimistic, Za as updateStateLine, Zc as controlFlight, Zd as agentPickerItem, Zf as useFlightKinds, Zi as BUILTIN_VOICE_WORDS, Zl as openAddComputer, Zn as editedPlanOf, Zo as HINGE, Zp as PICKED_STARTS_ON, Zr as previewZone, Zs as SKY_MODES, Zt as tokenize, Zu as FAR_TURN_ON_TITLE, _ as exemptSet, _a as FIRST_RUN_WELCOME_LINE, _c as intakeFrame, _d as inviteOpensText, _f as storedOn, _i as ledgerRowFacts, _l as tackOnNew, _n as IDEAS_KEY, _o as getKeyOverride, _p as useHub, _r as savedWords$1, _s as BLOCK_H, _t as useChainMenu, _u as joinableCandidates, a as birdSprite, aa as wordsFrom, ac as clearRightColumn, ad as CONTRACT_TEMPLATE, af as Tooltip, ai as agoText, al as renameFlight, am as relTime, an as useComeBack, ao as useAskPopup, ap as useTestPlans, ar as handoffLinks, as as atHaltPoint, at as HEAD, au as ROTATE_TOKENS_LABEL, b as guardPill, ba as OVERVIEW_EMPTY_DETAIL, bc as lineLayout, bd as joinPeerCode, bf as SettingsCtx, bi as needsPersonText, bl as tackOnSteps, bn as Modal, bo as keymapVersion, bp as nextNeedingYou, br as BIRD_LANE, bs as FLYWAY_MIME, bt as sessionDragData, bu as leftLines, c as KIND_GLYPH, ca as loadSent, cc as estimateLine, cd as carrierText, cf as Button, ci as cleanupModeOf, cl as setHalt, cm as QueryClientContext, cn as MANAGE_KEY, co as onSessionRenamed, cp as instances, cr as isGroundedKey, cs as drawnCanvas, ct as useChainRegistry, cu as admitLine, d as blastFrom, da as SkyGuideButton, dc as fitCamera, dd as defaultMirrorBranch, df as ChoiceControl, di as failSentence$1, dl as startGrounded, dm as require_jsx_runtime, dn as agentRowFor, do as CHORDS, dp as popOutView, dr as needsSession, ds as loopSlotAfter, dt as useTourHooks, du as candidateBlocker, ea as normPhrase, ec as assignSpots, ed as anywhereWarn, ef as Dialog, ei as setExempt, el as dropStop, em as isShown, en as FinishSetupRow, eo as WORD_SET_LABELS, ep as useGithubConnected, er as groundedDiagram, es as StopIcon, et as withSteps, eu as joinPeerInvite, f as blastRows, fa as SHOW_WELCOME_AGAIN, fc as fitRoute, fd as disableConfirmText, ff as SettingChoiceRow, fi as groupFreesText, fl as stepDone, fm as require_react_dom, fn as loadAgentRows, fo as chordKeyFor, fp as selectSession, fr as perchWhy, fs as loopStepTo, ft as groupByDevice, fu as candidateNote, g as effectiveTests, ga as FIRST_RUN_WELCOME, gc as inSky, gd as inviteMessage, gf as savedAt, gi as kindLabel, gl as tackOn, gn as openRoutes, go as defaultCombosFor, gp as refreshHub, gr as savedStopOrder, gs as flightAsk, gt as pillAimer, gu as joinSettingsNote, h as currentBreaches, ha as FIRST_RUN_STEPS, hc as grownOver, hd as inviteExpiryText, hf as SettingTextRow, hi as isUnchecked, hl as stepSkip, hn as findTarget, ho as comboProblem, hp as humanSize, hr as runChip, hs as askRetries, ht as TileIcon, hu as joinLine, i as Flock, ia as wakeName, ic as clampZoom, id as farSafetyLine, if as useModalFocus, ii as STATE_LABEL, il as patchStopGroup, im as errMsg, in as COME_BACK_KEY, io as saveProseQuestions, ip as useSettingsDoc, ir as groundedShown, is as startSavedRoute, it as handoffWires, iu as MAKE_REACHABLE_TEXT, j as reverseIndex, ja as pinFairShare, jc as renameSkyLine, jd as sasChanged, jf as RowExtrasContext, ji as micDiagnostics, jl as SETUP_KEY, jn as useCardWordSet, jo as openRoutesView, jp as showSettingsPlace, jr as openTarget, js as LANDING_KEY, jt as deleteFor, ju as removeConfirmText, k as planProgress, ka as needsIdentity, kc as pickThisSession, kd as rememberSas, kf as Field, ki as usedAgo, kl as checkLabel, kn as WorkGroup, ko as setRebindCapturing, kp as DEFAULT_SETTINGS_SCREEN, kr as landOnHit, ks as INTAKE_W, kt as addSelection, ku as readmittedLines, l as anchoredZonePath, la as setAskFirst, lc as fillWidth, ld as connectedText, lf as btnClass, li as collectedText, ll as setIntakeDefault, lm as QueryClientProvider, ln as StepAgent, lo as markCodemapSeen, lp as moveErrorText, lr as isRemoveKey, ls as findNode, lt as useNodeMoves, lu as admitToast, m as classifyPath, ma as FIRST_RUN_QUESTIONS, mc as groundedLanding, md as exportErrorText, mf as SettingSwitchRow, mi as humanBytes, ml as stepRetry, mn as TOUR_REVEAL, mo as comboLabel, mp as useWsTerm, mr as readRouteEdits, ms as askOffers, mt as stopTileBoxes, mu as formatCode, n as SkyDrawer, na as quoted, nc as catalogFrame, nd as farConfirmLabel, nf as enterRunsVerb, ni as CLEANUP_MODES, nl as moveStop, nm as toneClass, nn as takeAccountsIntent, no as ONE_LIST_KEY, np as useInstances, nr as groundedIdOf, ns as motionReduced, nt as ChainPanels, nu as PEER_JOIN_EVENT, o as tinted, oa as MIC_CONSTRAINTS, oc as closeSkyWindows, od as PEER_LIVE_EVENTS, of as Menu, oi as atRiskLine, ol as savePlan, om as agentName, on as AgentFlagsField, oo as useProseQuestions, op as useTraffic, or as isDefaultEditor, os as birdPerch, ot as runWireIntent, ou as SYNC_RESUME, p as changedUnder, pa as showWelcome, pc as fitSelection, pd as exportDoneText, pf as SettingNumberRow, pi as groupItems, pl as stepFix, pm as require_react, pn as CoachTour, po as chordShadowedBy, pp as windowName, pr as planToSave, ps as sessionDiagram, pt as SkyChain, pu as fmtCountdown, q as inspectorDef, qa as runFailText, qc as askBehaviorsForBranch, qd as peerHeadline, qf as useConfig, qi as voiceAudioCtx, ql as openConnectGitHub, qn as buildingRoute, qo as useNeedsYou, qp as api, qr as fetchFileView, qs as ROUTE_FIT_MIN, qt as toggleLine, qu as FAR_CONFIRM_TITLE, r as FolderBrowser, ra as wakeError, rc as centerOn, rd as farInviteLine, rf as trapTab, ri as KIND_ONE, rl as patchStop, rm as stateWord, rn as JointCheck, ro as saveAskPopup, rp as usePeerLinks, rr as groundedKey, rs as watchMotion, rt as SkyWires, ru as takePendingPeerJoin, s as JoinFlock, sa as startWavRecording, sc as easeOut, sd as baseName, sf as useMenuTrigger, si as canRemove, sl as saveStop, sm as useQuery, sn as CodingCli, so as viewTearProps, sp as useUsage, sr as isFreeRun, ss as collapseGroups, st as useChainEntry, su as addPairedNote, t as DrawerBandTab, ta as phraseError, tc as boundsOf, td as farConfirmBody, tf as ModalPortal, ti as waiveZone, tl as getIntakeDefault, tm as newStep, tn as CheckRow, to as setCardWordSet, tp as useGithubStatus, tr as groundedFlights, ts as prefersReducedMotion$1, tt as withoutSteps, tu as takePendingDevicesFocus, u as autoMode, ua as SkyGuide, uc as firstFit, ud as contractLineDiff, uf as setExperiment, ui as confirmText, ul as startFlightOn, um as useQueryClient, un as AgentCard$1, uo as serverNow, up as moveRefusal, ur as lastRunWords, us as firstStepOf, ut as useSkyWiring, uu as automationLine, v as feedState, va as GRID_LINE, vc as intakeSize, vd as isCutOffInvite, vf as SECRET_MASK, vi as logLine, vl as tackOnParallel, vn as IDEAS_PATH, vo as hasOverrides, vp as useHubUi, vr as sourcePlanId, vs as BLOCK_W, vt as SaveRouteAsk, vu as joinedToast, w as keepOutWarn, wa as VIEWS_LINE, wc as menuSpot, wd as listenText, wf as noteTouched, wi as sessionLabel, wl as useAct, wn as IntakeLane, wo as resetKeyOverride, wp as useNotifyConfig, wr as JUST_THE_AGENT$1, ws as INTAKE_MAX_H, wt as pushUndo, wu as memberUpdateChips, x as isGreen, xa as OVERVIEW_EMPTY_LEAD, xc as linePerched, xd as joinedText, xf as useSettings, xi as nextPassText, xl as ungroupStops, xn as LEGACY_SCREEN_TABS, xo as overlayOpen, xp as orphanPlans, xr as NODE_H, xs as FULL_DETAIL_LODS, xt as useShelfPick, xu as liveInvite, y as findPattern, ya as OVERVIEW_EMPTY_ACTION, yc as lerpCamera, yd as isoSeconds, yf as SettingField, yi as needsConfirm, yl as tackOnPlan, yn as setCapped, yo as keyOverridesSnapshot, yp as behaviorSummary, yr as triggerHeadFor, ys as CAM_EASE_MS, yt as StopShelf, yu as keyConflicts, z as moveSelectedStops, za as theirsLine, zc as tidySkyLayout, zd as weekOf, zf as refreshConfig, zi as rememberSettingsScreen, zl as sameAccountText, zn as ChipRow, zo as openDoor, zp as viewPopoutSupported, zr as searchStatus, zs as NOTE_MIN, zt as rectFrom, zu as syncLabel } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -5101,6 +5101,8 @@ function SkyView() {
 		h: 0
 	});
 	const vpRef = (0, import_react.useRef)(null);
+	const coverRef = (0, import_react.useRef)(0);
+	const [fitShortZ, setFitShortZ] = (0, import_react.useState)(null);
 	const [newAt, setNewAt] = (0, import_react.useState)(null);
 	const [drawerPref, setDrawerPref] = (0, import_react.useState)(() => readPref(SKY_DRAWER_KEY));
 	const [shelfFolded, setShelfFolded] = (0, import_react.useState)(() => readPref(SHELF_FOLD_KEY) !== "0");
@@ -5595,13 +5597,17 @@ function SkyView() {
 	}, []);
 	const fitAll = (0, import_react.useCallback)((instant = false) => {
 		const b = boundsOf(everyRect());
-		if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, vp.w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
+		const w = vp.w - coverRef.current;
+		if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {
 			setAutoPos({});
 			armFit();
 			return;
 		}
 		tidyFit.current = false;
-		goTo(legibleFit(b, vp.w, vp.h, mode === "one" ? 1.5 : 1), instant);
+		const maxZ = mode === "one" ? 1.5 : 1;
+		const c = legibleFit(b, w, vp.h, maxZ);
+		setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);
+		goTo(c, instant);
 	}, [
 		everyRect,
 		mode,
@@ -5611,6 +5617,17 @@ function SkyView() {
 		autoPos,
 		armFit
 	]);
+	const fitEverything = (0, import_react.useCallback)(() => {
+		setFitShortZ(null);
+		goTo(fitCamera(boundsOf(everyRect()), vp.w - coverRef.current, vp.h, mode === "one" ? 1.5 : 1));
+	}, [
+		everyRect,
+		mode,
+		vp.w,
+		vp.h,
+		goTo
+	]);
+	(0, import_react.useEffect)(() => setFitShortZ(null), [mode]);
 	const firstPicture = (0, import_react.useCallback)(() => {
 		goTo(firstFit(boundsOf(everyRect()), vp.w, vp.h, mode === "one" ? 1.5 : 1), true);
 	}, [
@@ -7040,6 +7057,7 @@ function SkyView() {
 			if (r.width && r.left < v.right && r.right > v.left && r.top < v.bottom && r.bottom > v.top) cover = Math.round(v.right - Math.max(r.left, v.left));
 		}
 		setDrawerCover(cover);
+		coverRef.current = cover;
 	}, [
 		drawerOpen,
 		vp.w,
@@ -7057,6 +7075,11 @@ function SkyView() {
 	};
 	const mmCovers = minimapOpen && !mmPeek && screenBoxCovers(mmAt, mapRects.filter((r) => r.kind === "line" || r.kind === "grounded"), cam);
 	const mmShown = minimapOpen && !mmCovers;
+	const shortSays = fitShortZ !== null && Math.abs(cam.z - fitShortZ) < 1e-6 ? shortNote(lines.length, shownCount(lines.map((l) => ({
+		...posOf(l.id),
+		w: l.w,
+		h: l.h
+	})), cam, vp.w - drawerCover, vp.h)) : "";
 	(0, import_react.useLayoutEffect)(() => {
 		if (!mmShown) return;
 		const el = mmHost.current?.querySelector(".sky-minimap");
@@ -8012,6 +8035,17 @@ function SkyView() {
 							className: "sky-band",
 							children: [
 								!drawerOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DrawerBandTab, { onOpen: toggleDrawer }),
+								shortSays && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "sky-fit-short",
+									role: "status",
+									children: [shortSays, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										className: "linklike",
+										title: "Fit every route in the window, smaller than reads well (− and + still zoom)",
+										onClick: fitEverything,
+										children: "Show all"
+									})]
+								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(OffscreenHints, {
 									rects: mapRects,
 									cam,
@@ -17026,6 +17060,54 @@ function ModelRow({ model, models, onSave }) {
 	});
 }
 //#endregion
+//#region src/components/settings/kit/ScopeChip.tsx
+var CHANGED_CHIP = "changed";
+var ENV_CHIP = "Locked";
+var PROJECT_CHIP = "Project: ";
+function rowChips(schema, def, opts = {}) {
+	const out = [];
+	const scope = scopeChip(schema, def, !!opts.list);
+	if (scope) out.push(scope);
+	if (opts.project) out.push(PROJECT_CHIP + opts.project);
+	else if (!opts.list && def.changed === true && !def.set_by_env) out.push(CHANGED_CHIP);
+	if (def.set_by_env) out.push(ENV_CHIP);
+	return out;
+}
+function copiedWords(key) {
+	return "Copied " + key;
+}
+async function copyKey(key) {
+	const ok = await copyText(key);
+	toast(ok ? copiedWords(key) : "Couldn't copy the key");
+}
+function KeyMenu({ id }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: "set-row-more",
+		"data-key-menu": id,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
+			label: "More for this setting",
+			items: [{
+				key: "copy-key",
+				label: "Copy key",
+				onSelect: () => void copyKey(id)
+			}]
+		})
+	});
+}
+function rowExtras(schema) {
+	const byId = new Map(schema.settings.map((d) => [d.id, d]));
+	return (key, own) => {
+		const def = byId.get(key);
+		if (!def) return null;
+		const mine = (own || []).filter((c) => typeof c === "string");
+		const project = mine.find((c) => c.startsWith(PROJECT_CHIP));
+		return {
+			chips: rowChips(schema, def, { project: project ? project.slice(9) : void 0 }).filter((c) => !mine.includes(c)),
+			menu: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: key })
+		};
+	};
+}
+//#endregion
 //#region src/components/settings/screens/GuardHooks.tsx
 var EVENT_LABELS = {
 	"session.create": "Before a session is created",
@@ -17160,7 +17242,7 @@ function GuardHooksView(p) {
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 			id: "orch-guard-hooks",
 			className: p.refused ? "guard-refused" : p.listing && p.rows.length === 0 ? "guard-empty" : void 0,
-			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Guard hooks", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
+			label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Checks before a start or a prompt", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
 				"Your own scripts, run before a session is created, an agent is launched or a prompt is sent — for every session, the ticket pipeline's included. A script reads one JSON document on stdin and answers with its exit code: 0 allows, 2 denies (the last line on stderr is the reason the asker sees). It may instead print",
 				" ",
 				"{\"decision\": \"deny\", \"reason\": \"…\"}",
@@ -17168,7 +17250,7 @@ function GuardHooksView(p) {
 				"{\"prompt\": \"…\"}",
 				" to send it rewritten. A script that crashes or takes longer than its timeout lets the action through with a warning, unless it is set to fail closed. Kept in MindFlock's own config on this computer; never read from a repository, and agents can't change them."
 			] })] }),
-			help: status || "Your own scripts, run before a create, a launch or a prompt"
+			help: status || "Your own scripts that can stop a session starting or a prompt going out"
 		}),
 		p.listing && p.rows.map((h, i) => {
 			const t = p.tests[i];
@@ -17357,12 +17439,12 @@ function SharedMcpServers() {
 }
 function SharedMcpServersView({ info, failed, shared, onToggle }) {
 	const upstream = (name) => info?.bridge?.upstreams?.find((u) => u.name === name);
-	const status = failed ? "Couldn't read your MCP servers." : info === null ? "Reading your MCP servers…" : !info.available ? "Off on this machine: the server was started with MINDFLOCK_MCP_SHARE=0 (or this OS has no bridge)." : info.servers.length === 0 ? "No MCP servers in your Claude config." : "";
+	const status = failed ? "Couldn't read your MCP servers." : info === null ? "Reading your MCP servers…" : !info.available ? "Off on this computer: MindFlock was started with MINDFLOCK_MCP_SHARE=0, or this system can't share them." : info.servers.length === 0 ? "No MCP servers in your Claude config." : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		id: "orch-shared-mcp",
 		className: info && !info.available ? "mcp-share-unavailable" : info && info.servers.length === 0 ? "mcp-share-empty" : void 0,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Shared MCP servers", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "Every agent window starts its own copy of each MCP server in your Claude config — often hundreds of MB per window. A server switched on here runs once on this machine and every session connects to that copy. Applies on each session's next launch; needs Allow workers to be on." })] }),
-		help: status || "Your own MCP servers, run once for every session on this computer"
+		help: status || "Run each of your MCP servers once for every session, to save memory"
 	}), info && info.servers.map((row) => {
 		const on = shared.includes(row.name);
 		const up = upstream(row.name);
@@ -17399,9 +17481,14 @@ function AgentOrchestration(_) {
 		sub: "Sessions a session starts for parts of its task",
 		id: "orch-workers-card",
 		more: {
-			summary: "Where each prompt goes, the workers request and model",
-			count: 3,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkersRows, {})
+			summary: "Where each prompt goes, the workers request and model, how deep workers nest",
+			count: 4,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorkersRows, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CapRow, {
+				cap: "max_spawn_depth",
+				field: "agent_max_spawn_depth",
+				label: "How deep workers can nest",
+				hint: "1: only your sessions start workers; 2: their workers may too"
+			})] })
 		},
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentMcpRows, {}),
@@ -17417,24 +17504,21 @@ function AgentOrchestration(_) {
 				label: "In total",
 				hint: "Workers alive at once, across every lead"
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CapRow, {
-				cap: "max_spawn_depth",
-				field: "agent_max_spawn_depth",
-				label: "How deep workers can nest",
-				hint: "1: only your sessions start workers; 2: their workers may too"
-			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AutoCloseRows, {})
 		]
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
 		title: "Shared tools",
-		sub: "What agents may do to other sessions, and the tool servers they share",
+		sub: "What agents may do to other sessions, and the tool servers they share. You rarely need to change these.",
 		id: "orch-shared-tools",
 		more: {
-			summary: "Guard hooks: your own scripts before a create, a launch or a prompt",
-			count: 1,
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuardHooks, {})
-		},
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentMcpScopeRow, {}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SharedMcpServers, {})]
+			summary: "Which sessions an agent may manage, shared tool servers, your own checks",
+			count: 3,
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentMcpScopeRow, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SharedMcpServers, {}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GuardHooks, {})
+			] })
+		}
 	})] });
 }
 function WorkersRows() {
@@ -17553,10 +17637,14 @@ function CapRow({ cap, field, label, hint }) {
 		group: "general",
 		field,
 		default: now ? now.default : void 0,
-		chips: env ? ["Set by environment"] : void 0,
-		label: env ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [label, /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: `Now ${now.value}: the server was started with ${now.env}=${now.value}, which overrides this box.` })] }) : label,
-		help: hint
+		locked: env ? now.value : void 0,
+		chips: env ? [ENV_CHIP] : void 0,
+		label,
+		help: env ? envReason(now.env, now.value) : hint
 	});
+}
+function envReason(env, value) {
+	return `${value} for now: MindFlock was started with ${env}=${value}. Start it without that to change this here.`;
 }
 var AGENT_MCP_SCOPE_OPTIONS = [
 	{
@@ -17581,22 +17669,23 @@ function AgentMcpRows() {
 	const s = useSettings();
 	const { data: config } = useConfig();
 	const on = storedOn(s.get("general", "agent_mcp"), true);
-	const envOff = on && config?.caps?.agent_mcp?.enabled === false;
+	const envOff = config?.caps?.agent_mcp?.enabled === false;
 	const providers = config?.caps?.agent_mcp?.providers;
 	const clis = providers && providers.length ? providers.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" and ") : "Claude and Codex";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		setting: "general.agent_mcp",
 		id: "orch-allow-workers",
 		className: "agent-mcp-row",
-		chips: envOff ? ["Set by environment"] : void 0,
+		chips: envOff ? [ENV_CHIP] : void 0,
 		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Allow workers", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(InfoTip, { children: [
 			"Launches each ",
 			clis,
 			" session with MindFlock's MCP server attached (agent-to-agent messaging and orchestration), so its agent can see the other sessions, message them, and start and steer worker sessions of its own. Applies on each session's next launch — running agents keep what they started with."
 		] })] }),
-		help: envOff ? "Off for now: the server was started with MINDFLOCK_AGENT_MCP=0" : "A lead can start, message and steer helpers for parts of its task",
+		help: envOff ? "Off for now: MindFlock was started with MINDFLOCK_AGENT_MCP=0. Start it without that to turn this on." : "A lead can start, message and steer helpers for parts of its task",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
-			checked: on,
+			checked: on && !envOff,
+			disabled: envOff,
 			onChange: (v) => void s.saveField("general", "agent_mcp", v)
 		})
 	});
@@ -17607,13 +17696,13 @@ function AgentMcpScopeRow() {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 		setting: "general.agent_mcp_scope",
 		id: "orch-agent-mcp-scope",
-		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Agent MCP scope", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them. Applies on each session's next launch. A guard-rail, not a security boundary." })] }),
-		help: "Which sessions an agent may manage",
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Sessions an agent may manage", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "How far an agent may manage other sessions through the MCP: answer their prompts, close them, re-parent them. Applies on each session's next launch. A guard-rail, not a security boundary." })] }),
+		help: "Its own workers, any session, or none: look only",
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 			"data-group": "general",
 			"data-field": "agent_mcp_scope",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
-				label: "Agent MCP scope",
+				label: "Sessions an agent may manage",
 				value: (typeof raw === "string" ? raw : "") || SCOPE_DEFAULT_ID,
 				items: AGENT_MCP_SCOPE_OPTIONS.map((o) => ({
 					id: o.value || SCOPE_DEFAULT_ID,
@@ -18065,7 +18154,7 @@ function FailureNotesRow() {
 		group: "repository",
 		field: "fasttrack_failure_notes",
 		dflt: true,
-		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Tell the agent when shipping halts", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base, shipping halts and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is a conflict with someone else's change, to stop and tell you. You still get the usual \"shipping halted\" notice." })] }),
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Tell the agent when shipping fails", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "When a pre-commit step or the verification check fails, CI goes red or the PR conflicts with its base, shipping stops and MindFlock leaves the agent a one-line note: what failed and to fix it — or, when it is a conflict with someone else's change, to stop and tell you. You still get the usual \"Shipping failed\" notice." })] }),
 		help: "It gets a one-line note on what failed, and tries again"
 	});
 }
@@ -24721,54 +24810,6 @@ function LooksGoodCard({ project }) {
 	});
 }
 //#endregion
-//#region src/components/settings/kit/ScopeChip.tsx
-var CHANGED_CHIP = "changed";
-var ENV_CHIP = "Set by environment";
-var PROJECT_CHIP = "Project: ";
-function rowChips(schema, def, opts = {}) {
-	const out = [];
-	const scope = scopeChip(schema, def, !!opts.list);
-	if (scope) out.push(scope);
-	if (opts.project) out.push(PROJECT_CHIP + opts.project);
-	else if (!opts.list && def.changed === true && !def.set_by_env) out.push(CHANGED_CHIP);
-	if (def.set_by_env) out.push(ENV_CHIP);
-	return out;
-}
-function copiedWords(key) {
-	return "Copied " + key;
-}
-async function copyKey(key) {
-	const ok = await copyText(key);
-	toast(ok ? copiedWords(key) : "Couldn't copy the key");
-}
-function KeyMenu({ id }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-		className: "set-row-more",
-		"data-key-menu": id,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(OverflowMenu, {
-			label: "More for this setting",
-			items: [{
-				key: "copy-key",
-				label: "Copy key",
-				onSelect: () => void copyKey(id)
-			}]
-		})
-	});
-}
-function rowExtras(schema) {
-	const byId = new Map(schema.settings.map((d) => [d.id, d]));
-	return (key, own) => {
-		const def = byId.get(key);
-		if (!def) return null;
-		const mine = (own || []).filter((c) => typeof c === "string");
-		const project = mine.find((c) => c.startsWith(PROJECT_CHIP));
-		return {
-			chips: rowChips(schema, def, { project: project ? project.slice(9) : void 0 }).filter((c) => !mine.includes(c)),
-			menu: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(KeyMenu, { id: key })
-		};
-	};
-}
-//#endregion
 //#region src/components/settings/SectionRows.tsx
 var CARD_ROWS = 6;
 function settingsKey(def) {
@@ -28442,7 +28483,7 @@ var SECTIONS = [
 	{
 		id: "new-work",
 		group: "work",
-		label: "New work",
+		label: "Incoming",
 		icon: "incoming",
 		lede: "Tickets, ideas, sending tasks and the schedule.",
 		parts: [{
@@ -28562,7 +28603,7 @@ var SECTIONS = [
 		parts: [
 			{
 				screen: "connections",
-				title: "What MindFlock talks to",
+				title: "Connections",
 				bare: true
 			},
 			{

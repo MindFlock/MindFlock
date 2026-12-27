@@ -159,10 +159,9 @@ describe("the memory reading's reasons", () => {
     expect(memoryReasons(null)).toBe("");
   });
 
-  it("the notice renders it", () => {
-    const src = code("components/MemoryNotice.tsx");
-    expect(src).toContain("memoryReason(data)");
-    expect(src).toContain("mn-why");
+  it("\"See what's using it\" renders it, one press from the notice", () => {
+    expect(code("components/usage/OverallMemory.tsx")).toContain("reasons: memoryReasons(reading)");
+    expect(code("components/MemoryNotice.tsx")).toContain("MemoryPopAt");
   });
 });
 

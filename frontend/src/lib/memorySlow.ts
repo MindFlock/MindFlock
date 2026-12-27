@@ -5,9 +5,6 @@
  * the session list stops refreshing. Without a word about it a person reads
  * that as the app being broken; these lines name the cause and the fix. */
 
-/** The memory notice's line about responsiveness. */
-export const SLOW_SESSIONS_LINE = "Sessions may lag, and agents that start on their own wait until it recovers.";
-
 /** What frees memory fastest (both cards say it the same way). */
 export const FREE_MEMORY_HINT = "Sleeping idle agents or closing sessions frees memory fastest.";
 
