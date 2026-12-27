@@ -275,6 +275,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
   // Where the person sent a thought before Send (each line's Change), by its
   // words; Dispatch takes these over its own split (POST /api/dispatch places).
   const [picks, setPicks] = useState<Record<string, Place>>({});
+  // The lines as they were when the person last picked a place (lineKeys),
+  // and the lines to check after an edit made a pick fit no line.
+  const pickedFrom = useRef<ReadonlySet<string>>(new Set());
+  const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
   const [tplVersion, setTplVersion] = useState(0);
   const dsp = useDispatch();
@@ -297,6 +301,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
       setCursor(0);
       setOnePlace(false);
       setPicks({});
+      setChanged(new Set());
       setShowAll(false);
       setTimeout(() => fieldRef.current?.focus(), 0);
       void ensureTemplates().catch(() => {});
@@ -413,7 +418,10 @@ export function TopBox({ host }: { host: KeymapHost }) {
   // Where each thought goes (several thoughts), and the work box (one).
   const placedRaw = usePlacements(text, open && mode === "many", names);
   const placed = useMemo(
-    () => ({ ...placedRaw, pieces: placedRaw.pieces.map((p) => (picks[quoteKey(p.quote)] ? { ...p, to: picks[quoteKey(p.quote)] } : p)) }),
+    () => {
+      const keys = lineKeys(placedRaw.pieces.map((p) => p.quote));
+      return { ...placedRaw, pieces: placedRaw.pieces.map((p, i) => (picks[keys[i]] ? { ...p, to: picks[keys[i]] } : p)) };
+    },
     [placedRaw, picks]
   );
   const resolve = useCallback(
@@ -464,17 +472,26 @@ export function TopBox({ host }: { host: KeymapHost }) {
     if (!t || useDispatch.getState().sending) return;
     // A request to stop never goes to an agent and never starts a session.
     if (stopRequest(t, finderRows())) return;
+    // A line's place changed by hand: what the person saw is what is sent
+    // (the previewed lines with their places, taken as they are). An edit
+    // that left a pick on no line sends nothing: the lines to check say so.
+    const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);
+    if (!plan.go) {
+      setPicks(plan.picks);
+      setChanged(new Set(plan.changed));
+      return;
+    }
     try {
-      const places = placesFor(t, picks);
-      await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(places.length ? { places } : {}) });
+      await useDispatch.getState().send(t, { here: useUi.getState().focused, ...(plan.pieces ? { pieces: plan.pieces } : {}) });
       setText("");
       setOnePlace(false);
       setPicks({});
+      setChanged(new Set());
       setCursor(0);
     } catch (err) {
       toast("Couldn't send it: " + (err as Error).message);
     }
-  }, [picks]);
+  }, [picks, placedRaw.pieces]);
 
   // --- the list ---------------------------------------------------------------
   // The registry, read once someone types (the settings rows' index).
@@ -843,7 +860,12 @@ export function TopBox({ host }: { host: KeymapHost }) {
                       <Previews
                         pieces={placed.pieces}
                         sessions={sessions.map((r) => r.title)}
-                        onPick={(quote, place) => setPicks((m) => ({ ...m, [quoteKey(quote)]: place }))}
+                        changed={changed}
+                        onPick={(key, place) => {
+                          pickedFrom.current = new Set(lineKeys(splitThoughts(text)));
+                          setChanged(new Set());
+                          setPicks((m) => ({ ...m, [key]: place }));
+                        }}
                       />
                     ) : null}
                     {s.id === "dispatch" && many ? (
@@ -892,17 +914,67 @@ export function quoteKey(text: string): string {
     .replace(/[\s.!?;,]+$/, "");
 }
 
-/** The picks still in the text, as POST /api/dispatch takes them. */
-export function placesFor(text: string, picks: Record<string, Place>): { quote: string; to: Record<string, unknown> }[] {
-  const out: { quote: string; to: Record<string, unknown> }[] = [];
-  for (const t of splitThoughts(text)) {
-    const p = picks[quoteKey(t)];
-    if (!p) continue;
-    const to = p.kind === "session" ? { kind: "session", title: p.title } : p.kind === "new" ? { kind: "new", ...(p.repoPath ? { repo_path: p.repoPath } : {}) } : { kind: p.kind };
-    out.push({ quote: t, to });
-  }
-  return out;
+/** Each line's key: its words (quoteKey) and which time those words come,
+ * so two lines that read the same keep a place each. */
+export function lineKeys(lines: readonly string[]): string[] {
+  const seen = new Map<string, number>();
+  return lines.map((l) => {
+    const k = quoteKey(l);
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    return k + "#" + n;
+  });
 }
+
+/** A place as POST /api/dispatch takes it (a schedule's time is read again
+ * from the line's own words). */
+export function wirePlace(p: Place): Record<string, unknown> {
+  if (p.kind === "session") return { kind: "session", title: p.title, ...(p.also?.length ? { also: p.also } : {}) };
+  if (p.kind === "new") return { kind: "new", ...(p.repoPath ? { repo_path: p.repoPath } : {}) };
+  if (p.kind === "schedule") return { kind: "schedule", ...(p.repoPath ? { repo_path: p.repoPath } : {}) };
+  return { kind: p.kind };
+}
+
+/** One line of the split the person saw, as POST /api/dispatch `pieces`. */
+export type SeenPiece = { quote: string; to?: Record<string, unknown>; picked?: boolean };
+
+/** What Enter does with the box's text. No line placed by hand: the text
+ * alone (Dispatch splits it). A line placed by hand: every previewed line,
+ * in order, with the place it showed (`picked` for the hand-placed ones),
+ * which the server takes as it is. A pick that fits no line any more (the
+ * text was edited after it): nothing is sent; the pick is dropped and
+ * `changed` names the lines to check ("*" when the line is gone). */
+export function sendPlan(
+  text: string,
+  picks: Readonly<Record<string, Place>>,
+  preview: readonly Piece[],
+  pickedFrom: ReadonlySet<string>
+): { go: true; pieces: SeenPiece[] | null } | { go: false; picks: Record<string, Place>; changed: string[] } {
+  const picked = Object.keys(picks);
+  if (!picked.length) return { go: true, pieces: null };
+  const lines = splitThoughts(text);
+  const keys = lineKeys(lines);
+  if (picked.some((k) => !keys.includes(k))) {
+    const kept: Record<string, Place> = {};
+    for (const k of picked) if (keys.includes(k)) kept[k] = picks[k];
+    const changed = keys.filter((k) => !kept[k] && !pickedFrom.has(k));
+    return { go: false, picks: kept, changed: changed.length ? changed : ["*"] };
+  }
+  const shown = new Map(lineKeys(preview.map((p) => p.quote)).map((k, i) => [k, preview[i]] as const));
+  return {
+    go: true,
+    pieces: lines.map((quote, i): SeenPiece => {
+      const mine = picks[keys[i]];
+      if (mine) return { quote, to: wirePlace(mine), picked: true };
+      const seen = shown.get(keys[i])?.to;
+      return seen ? { quote, to: wirePlace(seen) } : { quote };
+    }),
+  };
+}
+
+/** What a line the person must look at again says (an edit left its pick
+ * on no line). */
+export const LINE_CHANGED = "This line changed: check where it goes";
 
 /** The places a thought can be sent to before Send, in one menu: a new
  * session, an idea, or any running session. */
@@ -921,14 +993,14 @@ export function changeEntries(sessions: readonly string[], now: Place | null, pi
 }
 
 /** "Change": where one thought goes, before anything is sent. */
-function ChangePlace({ piece, sessions, onPick }: { piece: Piece; sessions: readonly string[]; onPick(quote: string, p: Place): void }) {
+function ChangePlace({ piece, pickKey, sessions, onPick }: { piece: Piece; pickKey: string; sessions: readonly string[]; onPick(key: string, p: Place): void }) {
   const m = useMenuTrigger<HTMLButtonElement>();
   return (
     <>
       <button type="button" className="btn btn-ghost btn-sm tbx-change" {...m.triggerProps} aria-label={"Change where “" + piece.quote + "” goes"}>
         Change
       </button>
-      {m.open && <Menu {...m.menuProps} label="Where it goes" align="end" width={260} entries={changeEntries(sessions, piece.to, (p) => onPick(piece.quote, p))} />}
+      {m.open && <Menu {...m.menuProps} label="Where it goes" align="end" width={260} entries={changeEntries(sessions, piece.to, (p) => onPick(pickKey, p))} />}
     </>
   );
 }
@@ -936,9 +1008,20 @@ function ChangePlace({ piece, sessions, onPick }: { piece: Piece; sessions: read
 /** Where each thought will go (several thoughts), one line each, each with
  * Change to send it elsewhere before Send. Past 12 the last line is the rest
  * of the text, held for you to place. */
-function Previews({ pieces, sessions, onPick }: { pieces: Piece[]; sessions: readonly string[]; onPick(quote: string, p: Place): void }) {
+function Previews({
+  pieces,
+  sessions,
+  changed,
+  onPick,
+}: {
+  pieces: Piece[];
+  sessions: readonly string[];
+  changed: ReadonlySet<string>;
+  onPick(key: string, p: Place): void;
+}) {
   const over = pieces.length > PIECES_MAX;
   const shown = over ? pieces.slice(0, PIECES_MAX - 1) : pieces;
+  const keys = lineKeys(pieces.map((p) => p.quote));
   return (
     <div className="tbx-previews" aria-label="Where each thought will go">
       {shown.map((p, i) => (
@@ -961,10 +1044,20 @@ function Previews({ pieces, sessions, onPick }: { pieces: Piece[]; sessions: rea
             ) : (
               <span className="tbx-muted">finding its place…</span>
             )}
-            <ChangePlace piece={p} sessions={sessions} onPick={onPick} />
+            <ChangePlace piece={p} pickKey={keys[i]} sessions={sessions} onPick={onPick} />
           </span>
+          {changed.has(keys[i]) ? (
+            <span className="tbx-warn tbx-changed" role="status">
+              {LINE_CHANGED}
+            </span>
+          ) : null}
         </div>
       ))}
+      {changed.has("*") ? (
+        <div className="tbx-warn tbx-changed" role="status">
+          A line you placed changed: check where each goes
+        </div>
+      ) : null}
       {over ? (
         <div className="tbx-prev is-held">
           <span className="tbx-q">“{pieces.slice(PIECES_MAX - 1).map((p) => p.quote).join(" ")}”</span>
