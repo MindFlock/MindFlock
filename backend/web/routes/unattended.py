@@ -91,6 +91,10 @@ async def running_list(request: Request) -> JSONResponse:
             "count": _un.count_running(rows),
             "parts": parts,
             "line": _un.stop_all_line(parts),
+            # The confirm's counts, one short line each, and ONE line for the
+            # computers it can't reach (newcomer judge 4, finding 5).
+            "lines": _un.stop_all_lines(parts),
+            "not_reached": _un.not_reached_line(computers),
             "device": _un.this_device(),
             # Each of your computers whose rows aren't here, and why.
             "computers": computers,
@@ -135,6 +139,7 @@ async def running_stop_all(request: Request) -> JSONResponse:
                 if isinstance(f, dict)
             ]
         out["line"] = _un.stop_all_line(out["parts"])
+    out["not_reached"] = _un.not_reached_line(out["computers"])
     return JSONResponse(out)
 
 
