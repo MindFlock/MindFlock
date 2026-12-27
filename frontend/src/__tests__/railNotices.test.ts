@@ -17,7 +17,7 @@ describe("the rail's notices", () => {
   it("one notice is its own compact row; the tip is one line with its ×", async () => {
     const out = renderToStaticMarkup(h(TipRow));
     expect(out).toContain('class="rn-tip"');
-    expect(out).toContain("More sidebar bars, like Prompts, are under Customize.");
+    expect(out).toContain("The sidebar can show more, such as your saved prompts: Customize, at its foot.");
     expect(out).toContain('aria-label="Dismiss hint"');
     const src = (await import("../components/sidebar/RailNotices.tsx?raw")).default;
     expect(src).toContain('if (!foldsNotices(rows.length)) return <div className="rail-notices">{rows[0].node}</div>;');

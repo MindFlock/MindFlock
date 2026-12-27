@@ -15,7 +15,7 @@ export const WELCOME_TOUR: TourDef = {
     {
       target: '[data-tour="about-this-page"]',
       title: "About this page",
-      body: "Every page has About this page at the top right. Click it to read what the page is for; it never opens by itself.",
+      body: "Click it, at the top right of any page, to read what that page is for.",
     },
     {
       target: '[data-tour="needs-you"], #todo-btn',

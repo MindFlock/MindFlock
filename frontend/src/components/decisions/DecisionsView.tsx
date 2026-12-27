@@ -1556,7 +1556,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   const help = (
     <HelpTip id="dc-help">
       {"Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. " +
-        "Each card has two answers and says what each will do; a Yes that sends work out of this computer has no key: you click it. " +
+        "Each card has two answers and says what each will do. " +
         "One at a time or All at once is in the bar above. " +
         DECK_KEYS_HELP +
         " Enter presses the filled button. " +

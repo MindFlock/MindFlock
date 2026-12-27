@@ -87,6 +87,9 @@ export const NOTIF_CLASS: Readonly<Record<string, Rule>> = {
   // A run that started by itself didn't succeed (lib/unattended): you are
   // the one who can fix it.
   "run.unattended_failed": "needs_you",
+  // Only a row when a Yes got as far as the push and the PR failed: its card
+  // waits with the reason and Try again.
+  "session.autopilot_changed": "needs_you",
   "template.run_skipped": "info",
   // Your devices: a join to approve, a pairing that didn't finish, sync
   // paused until answered need you; a join or removal done is news.
