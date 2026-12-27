@@ -10,7 +10,7 @@ import { rowStatus } from "../components/sidebar/rowStatus";
 import { agentStep } from "../components/flights/SkyChain";
 import { groupSessions, STATE_GROUPS } from "../components/sidebar/SelectByState";
 import { stateWord, waitTurnWord, waitWord, WAITS } from "../words";
-import { code } from "./sourceText";
+import { code, css, cssRule } from "./sourceText";
 
 const queued = (position: number, over: Partial<Instance> = {}) =>
   ({
@@ -60,6 +60,13 @@ describe("one word for a session that waits its turn", () => {
     const g = groupSessions([queued(3)], new Map(), true);
     expect(g.idle).toEqual(["nightly-deps"]);
     expect(STATE_GROUPS.find((x) => x.id === "idle")?.label).toBe("All idle or waiting their turn");
+  });
+
+  it("the rail's waiting line keeps its words: its two links show on hover and focus", () => {
+    expect(code("components/sidebar/SidebarRow.tsx")).toContain('(ss.waiting && !inst.device ? " links-on-hover" : "")');
+    const rowCss = css("components/sidebar/SidebarRow.css");
+    expect(cssRule(rowCss, ".inst .row-l2 > .row-l2-links.links-on-hover")).toContain("display: none");
+    expect(cssRule(rowCss, ".inst:hover .row-l2 > .row-l2-links.links-on-hover")).toContain("display: inline-flex");
   });
 
   it("the Terminals tile of a start not made yet says the wait, never Provisioning", () => {

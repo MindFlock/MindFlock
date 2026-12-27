@@ -164,9 +164,10 @@ describe("the wiring that outlived the dialog", () => {
   const ROW = code("components/sidebar/SidebarRow.tsx");
   const PANE = code("components/grid/Pane.tsx");
 
-  it("puts the verdict into the pane's SHIP menu, and truncates row names at the end", () => {
+  it("puts the verdict into the pane's SHIP menu, and shortens row names in the middle", () => {
     expect(has(PANE, "withVerifyVerdict(")).toBe(true);
-    expect(ROW).toMatch(/\(-\\d\+\|\\\(\\d\+\\\)\)\$\/\.test\(shown\) \? <MidName text=\{shown\} \/> : shown/);
+    // Every name (judge 2 D12): MidName draws a short one as it is.
+    expect(ROW).toContain("<MidName text={shown} />");
   });
 
   it("no Verify dialog is left to open", () => {
