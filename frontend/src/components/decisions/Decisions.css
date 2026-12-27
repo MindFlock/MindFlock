@@ -1165,6 +1165,27 @@ p.dc-muted {
     transform: rotate(360deg);
   }
 }
+/* It came back, or it didn't (DecisionsView RevivingLines). */
+.dc-reviving li[data-state="started"] {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+  background: color-mix(in srgb, var(--ok) 8%, var(--panel));
+}
+.dc-reviving li[data-state="failed"] {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--panel));
+}
+.dc-rev-mark {
+  flex: none;
+}
+.dc-reviving li[data-state="started"] .dc-rev-mark {
+  color: var(--ok);
+}
+.dc-reviving li[data-state="failed"] .dc-rev-mark {
+  color: var(--danger);
+}
+.dc-rev-close {
+  margin-left: 2px;
+}
 
 /* --- Nothing needs you: the flock is out ------------------------------------ */
 

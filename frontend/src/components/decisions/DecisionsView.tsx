@@ -71,7 +71,23 @@ import {
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
 import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
-import { NOT_SENT, NOTHING_TO_UNDO, notSentToast, returnedLine, UNDO_MS, undoKind, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
+import {
+  NOT_SENT,
+  NOTHING_TO_UNDO,
+  notSentToast,
+  returnedLine,
+  REVIVAL_FAILED_MS,
+  REVIVAL_SAID_MS,
+  revivalState,
+  revivalWords,
+  UNDO_MS,
+  undoKind,
+  withReturned,
+  withoutReturned,
+  type Returned,
+  type Revival,
+  type RevivalState,
+} from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
@@ -152,13 +168,12 @@ const EXIT_MS = 140;
 
 type Dir = "right" | "left" | "up" | "down";
 
-/** A session coming back with words waiting for it (the deck's line under
- * the card: "Restarting api…, your note goes in when it's ready"). */
-interface Reviving {
-  title: string;
-  how: string;
-  queued: boolean;
-  at: number;
+/** A session coming back (the deck's line under the card: "Restarting
+ * api…, your note goes in when it's ready"), and how it ended once it did
+ * (lib/deckSend revivalState): "api started", or "Didn't start: … · Open".
+ * Nothing says it is coming back after it stopped coming back. */
+interface Reviving extends Revival {
+  end?: RevivalState;
 }
 
 /** Cards taken away for good (a gone session's Dismiss), kept across
@@ -565,16 +580,31 @@ function Deck({
     const t = window.setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
   }, []);
+  // While one comes back, look every 2 s: its line ends as soon as it did.
+  const [revTick, setRevTick] = useState(0);
+  useEffect(() => {
+    if (!reviving.length) return;
+    const t = window.setInterval(() => setRevTick((x) => x + 1), 2000);
+    return () => clearInterval(t);
+  }, [reviving.length]);
   useEffect(() => {
     if (!reviving.length) return;
     const live = new Map(instances.map((i) => [i.title, i]));
-    const keep = reviving.filter((r) => {
-      const i = live.get(r.title);
-      if (Date.now() - r.at > 180_000) return false;
-      return !(i && i.activity === "working" && Date.now() - r.at > 3000);
+    const at = Date.now();
+    let changed = false;
+    const next = reviving.flatMap((r) => {
+      if (r.end) {
+        const ends = r.end.state === "started" ? REVIVAL_SAID_MS : REVIVAL_FAILED_MS;
+        if (r.end.state !== "coming" && at - r.end.since > ends) return (changed = true), [];
+        return [r];
+      }
+      const end = revivalState(r, live.get(r.title), at);
+      if (end.state === "coming") return [r];
+      changed = true;
+      return [{ ...r, end }];
     });
-    if (keep.length !== reviving.length) setReviving(keep);
-  }, [instances, now, reviving]);
+    if (changed) setReviving(next);
+  }, [instances, now, reviving, revTick]);
 
   // Decided cards come back if the server still lists them after a while.
   useEffect(() => {
@@ -1182,7 +1212,7 @@ function Deck({
             )}
             {deck.length === 1 && <span className="dc-next dc-next-text">Last one</span>}
           </div>
-          <RevivingLines items={reviving} />
+          <RevivingLines items={reviving} onClose={(t) => setReviving((l) => l.filter((x) => x.title !== t))} />
           {ahead.length > 0 && (
             <div className="dc-new-ahead" id="dc-new-ahead" role="status" aria-live="polite">
               <DecisionIcon family={FAMILY_OF[ahead[0].kind]} size={13} />
@@ -1195,7 +1225,7 @@ function Deck({
         </div>
         ) : (
           <div className="dc-stage dc-stage-empty">
-            <RevivingLines items={reviving} />
+            <RevivingLines items={reviving} onClose={(t) => setReviving((l) => l.filter((x) => x.title !== t))} />
             {/* The server lists cards this view draws none of its own for:
                 each opens from its row on the left. */}
             {oneCount && oneCount.count > 0 ? (
@@ -1706,18 +1736,34 @@ function ProgressStrip({ items, current }: { items: Array<{ key: string; family:
 }
 
 /** "Restarting api…, your note goes in when it's ready" — one line per
- * session coming back with words waiting for it. */
-function RevivingLines({ items }: { items: Reviving[] }) {
+ * session coming back; once it did, "api started" for a moment, or "Didn't
+ * start: api — <why> · Open" until it is read (✕) or a while passed. */
+export function RevivingLines({ items, onClose }: { items: Reviving[]; onClose?(title: string): void }) {
   if (!items.length) return null;
   return (
     <ul className="dc-reviving" aria-live="polite">
-      {items.map((r) => (
-        <li key={r.title}>
-          <span className="dc-spin" aria-hidden="true" />
-          <span className="dc-dot" style={{ background: chainColor(r.title) }} aria-hidden="true" />
-          {revivingLine(windowName(r.title), r.how, r.queued)}
-        </li>
-      ))}
+      {items.map((r) => {
+        const name = windowName(r.title);
+        const end = r.end && r.end.state !== "coming" ? r.end : null;
+        return (
+          <li key={r.title} data-state={end ? end.state : "coming"}>
+            {end ? <Icon name={end.state === "started" ? "check" : "st-failed"} size={14} className="dc-rev-mark" /> : <span className="dc-spin" aria-hidden="true" />}
+            <span className="dc-dot" style={{ background: chainColor(r.title) }} aria-hidden="true" />
+            {end ? revivalWords(name, end) : revivingLine(name, r.how, r.queued)}
+            {end?.state === "failed" && (
+              <>
+                <span aria-hidden="true">·</span>
+                <button type="button" className="linklike dc-rev-open" onClick={() => openSession(r.title)}>
+                  Open
+                </button>
+                <button type="button" className={btnClass("quiet", "sm") + " btn-icon dc-rev-close"} aria-label={"Close this line about " + name} onClick={() => onClose?.(r.title)}>
+                  <Icon name="x" size={12} />
+                </button>
+              </>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
