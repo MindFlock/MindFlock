@@ -22,6 +22,12 @@
  *  - Never over Needs you, a dialog or a menu you opened, or a narrow
  *    window; and never over the pane that has the keyboard: then it sits
  *    at the top right.
+ *  - Never over a control of the page (a button, a link, a field: the
+ *    terminal's own text is not one), at either corner: with both corners
+ *    over one it waits until they are clear. A terminal that fills the
+ *    screen still gets it. And never an ask the page itself shows (Routes ›
+ *    Running by itself lists its Needs you rows; newcomer judge 4,
+ *    finding 7).
  *  - Off with Settings › Notifications "Show a card when asked"
  *    (`notifications.ask_popup`, lib/ask `useAskPopup`): asks then show only
  *    in panes, the count and the bell.
@@ -88,16 +94,72 @@ export function moreWords(count: number): string {
  * off with Later, not just answered here. */
 export function cornerPick(
   cards: readonly ServerCard[],
-  ctx: { later: ReadonlySet<string>; answered: ReadonlySet<string>; onScreen: (title: string) => boolean }
+  ctx: {
+    later: ReadonlySet<string>;
+    answered: ReadonlySet<string>;
+    onScreen: (title: string) => boolean;
+    /** The page itself shows this ask (askOnPage). */
+    onPage?: (card: ServerCard) => boolean;
+  }
 ): ServerCard | null {
   for (const c of cards) {
     const title = c.session?.title || "";
     if (c.band !== "blocked" || !title) continue;
     if (ctx.later.has(c.id) || ctx.answered.has(c.id) || ctx.answered.has(c.ref)) continue;
     if (ctx.onScreen(title)) continue;
+    if (ctx.onPage?.(c)) continue;
     return c;
   }
   return null;
+}
+
+/** Where a page shows an ask itself: a Needs you row of Routes › Running
+ * by itself (RunningList `li[data-group="needs"]`), a row that carries the
+ * card's id or ref (the away strip's `data-card`, Needs you's `data-ref`),
+ * or anything marked `data-ask-shown` with the session's title. */
+export function askSelectors(card: Pick<ServerCard, "id" | "ref" | "session">): string {
+  const q = (v: string) => '"' + v.replace(/["\\]/g, "\\$&") + '"';
+  const title = card.session?.title || "";
+  const out: string[] = [];
+  if (title) out.push("[data-session=" + q(title) + '][data-group="needs"]', "[data-ask-shown=" + q(title) + "]");
+  if (card.id) out.push("[data-card=" + q(card.id) + "]");
+  if (card.ref) out.push("[data-ref=" + q(card.ref) + "]");
+  return out.join(", ");
+}
+
+/** Whether the page itself shows this ask, on screen (not the corner). */
+export function askOnPage(card: Pick<ServerCard, "id" | "ref" | "session">, given?: Pick<Document, "querySelectorAll">): boolean {
+  const doc = given ?? (typeof document === "undefined" ? null : document);
+  const sel = askSelectors(card);
+  if (!sel || !doc) return false;
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(sel))) {
+    if (el.closest(".corner-card")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return true;
+  }
+  return false;
+}
+
+/** A control of the page the card must not cover. */
+export const PAGE_CONTROL =
+  'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="option"], [contenteditable="true"], [contenteditable=""]';
+/** What is not the page's: the card itself, the toasts that share its
+ * corner, and the terminal panes (the card is for asks while you type in a
+ * terminal: it may sit over one, even one that fills the screen, and only
+ * the pane with the keyboard moves it, cornerPlace). */
+const NOT_A_CONTROL = ".corner-card, .ui-toasts, .pane";
+
+/** The boxes of the page's controls under either place the card can take. */
+export function controlBoxes(places: readonly Box[], doc: Pick<Document, "querySelectorAll"> = document): Box[] {
+  const out: Box[] = [];
+  for (const el of Array.from(doc.querySelectorAll<HTMLElement>(PAGE_CONTROL))) {
+    if (el.closest(NOT_A_CONTROL)) continue;
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) continue;
+    const b = { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    if (places.some((p) => overlaps(p, b))) out.push(b);
+  }
+  return out;
 }
 
 /** Under this width the corner card is the small one: the head, the
@@ -318,6 +380,8 @@ export function CornerCard() {
   const [line, setLine] = useState("");
   const [busy, setBusy] = useState(false);
   const [place, setPlace] = useState<"bottom" | "top" | "off">("bottom");
+  // Where the card's foot was when last drawn at the bottom.
+  const bottomAt = useRef(0);
   const toursSeen = useUi((s) => s.toursSeen);
   const root = useRef<HTMLElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -338,7 +402,7 @@ export function CornerCard() {
   const narrow = typeof window !== "undefined" && window.innerWidth < 600;
   const small = typeof window !== "undefined" && window.innerWidth < CORNER_SMALL_PX;
   const hidden = cornerHidden({ on, view, overlay: !!dialog || overlayOpen(), narrow });
-  const card = hidden ? null : cornerPick(list?.cards || [], { later, answered, onScreen: paneShown });
+  const card = hidden ? null : cornerPick(list?.cards || [], { later, answered, onScreen: paneShown, onPage: (c) => askOnPage(c) });
   const id = card?.id || "";
   shown.current = nextShowing(shown.current, card ? cornerFace(card) : null, {
     id: card?.id,
@@ -387,19 +451,27 @@ export function CornerCard() {
   });
 
   // Never over the pane that has the keyboard, nor a panel being edited
-  // (a route's settings): then at the top right, else not at all until that
-  // is done (judge 3, N3).
+  // (a route's settings), nor a control of the page (judge 4, finding 7):
+  // then at the top right, else not at all until that is clear (judge 3,
+  // N3).
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const avoid = editedBoxes().map((b) => b.getBoundingClientRect());
-    const pane = keyboardPane()?.getBoundingClientRect() || null;
-    if (!avoid.length && !pane) return setPlace("bottom");
-    // Where it would sit at each corner: measured from the window's edges.
+    // Where it would sit at each corner: the bottom one as it was last
+    // drawn there (over the bottom bar, the memory strip when it shows),
+    // the top one under the two top bars (CornerCard.css).
     const r = el.getBoundingClientRect();
     const h = r.height;
-    const bottomBox = { top: window.innerHeight - h - 48, bottom: window.innerHeight - 48, left: r.left, right: r.right };
-    const topBox = { top: 48, bottom: 48 + h, left: r.left, right: r.right };
+    if (place === "bottom") bottomAt.current = r.bottom;
+    const low = bottomAt.current || window.innerHeight - 42;
+    const css = getComputedStyle(document.documentElement);
+    const bar = (name: string, or: number) => parseFloat(css.getPropertyValue(name)) || or;
+    const high = bar("--upper-bar-h", 38) + bar("--lower-bar-h", 34) + 12;
+    const bottomBox = { top: low - h, bottom: low, left: r.left, right: r.right };
+    const topBox = { top: high, bottom: high + h, left: r.left, right: r.right };
+    const avoid = [...editedBoxes().map((b) => b.getBoundingClientRect()), ...controlBoxes([bottomBox, topBox])];
+    const pane = keyboardPane()?.getBoundingClientRect() || null;
+    if (!avoid.length && !pane) return setPlace("bottom");
     setPlace(cornerPlace(bottomBox, topBox, avoid, pane));
   });
   // The hint line shows on one card, once per person: only once this page

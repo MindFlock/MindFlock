@@ -84,7 +84,12 @@ your list**. The lower bar's count is that list's count.
   keys as on the phone. Every card the count counts is a card you can answer
   here.
 - A card can show up in the corner of any view. **Alt+A** goes to it, so its
-  keys answer.
+  keys answer. It never covers a button, link or field of the page: with one
+  under the bottom right it goes to the top right, under the two top bars,
+  and with both corners taken it waits until one is clear. It may sit over a
+  terminal, even one that fills the screen (only the pane you type in moves
+  it). It never repeats an ask the page shows itself, such as a Needs you
+  row on Routes › Running by itself.
 - **Your answers** lists what you answered.
 
 The words on the buttons have three sets: **Plain** (the 0.24 words),
