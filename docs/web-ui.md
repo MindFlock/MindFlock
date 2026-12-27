@@ -10861,7 +10861,14 @@ labels above the inputs.
   1, or *MindFlock is already on <name>. Join it* when exactly one is found)
   takes the code alone: a wrong or expired code says so under the field and
   keeps it; a person's invite is refused there before anything is sent. Then
-  *You're in.* says what came along and asks only for the agent sign-in. It opens with **Tailscale on this computer** (`GET
+  *You're in.* says what came along and asks only for the agent sign-in.
+  **Your other computers** lists every computer the app treats as yours, by
+  the bottom bar's rule (one of Your devices, paired with its access token,
+  or answering now): the roster, then each paired computer that isn't on it
+  with its state now (*Connected · 2 sessions*, *Not connected*, *Remote
+  control is off there*) and one line under them, *Paired with its access
+  token: sessions can start and move there, but settings don't sync with
+  it.* (`devicesLinked.ts`). *None yet* only when there is none at all. It opens with **Tailscale on this computer** (`GET
   /api/tailscale/health`; the same list the doctor's tailscale row reads):
   signed in as whom (a tagged device shows its tag), the tailnet, this
   computer's name and IP, then each problem with its fix, worst first. Signed
