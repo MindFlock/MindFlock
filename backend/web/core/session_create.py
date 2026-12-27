@@ -3062,6 +3062,10 @@ async def start_batch(
             # Its own project: a repository, never General.
             one["repo_path"] = folders[i]
             one.pop("general", None)
+            # The branches picked are the other project's: this one starts
+            # from its own default.
+            for key in ("base_ref", "base_branch", "continue_branch"):
+                one.pop(key, None)
         if link is not None or i == 0:
             # A person's start: the gate was asked above (or by the far
             # computer), so it is not asked again per task.
