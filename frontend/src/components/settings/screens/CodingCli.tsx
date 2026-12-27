@@ -51,6 +51,8 @@ import { Field } from "../../ui/Field";
 import { Row } from "../../ui/Row";
 import { SettingNumberRow, SwitchRow } from "../rows";
 import { openSettingRow } from "../../../lib/settingsSearch";
+import { defaultAgentName, matchProvider, planModeHelp } from "./defaultAgent";
+import { notifyConnectionsChanged } from "./Connections";
 import "./agents.css";
 
 /** The flags field's example, per agent: a harmless flag that agent really
@@ -335,16 +337,10 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
       // Candidate defaults are installed CLIs only. Map the saved raw command /
       // alias to an installed provider NAME.
       const installed = provs.filter((p) => p.installed);
-      const lower = saved.toLowerCase();
-      const match = installed.find(
-        (p) =>
-          (p.name || "").toLowerCase() === lower ||
-          (p.aliases || []).some((a) => String(a).toLowerCase() === lower) ||
-          String(p.command || "").toLowerCase() === lower
-      );
+      const match = matchProvider(saved, installed);
       // If the stored default isn't installed, fall back to the first installed
       // CLI and PERSIST the correction, so the default is never a missing CLI.
-      const value = match ? match.name : saved ? installed[0]?.name || "" : "";
+      const value = match ? match : saved ? installed[0]?.name || "" : "";
       setSelected(value);
       if (saved && !match && value) {
         s.saveField("coding_cli", "default_provider", value);
@@ -352,6 +348,14 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The default changed anywhere else (settings search, another window): the
+  // tiles follow the settings document, as every other line here does.
+  const savedDefault = String(s.get("coding_cli", "default_provider") ?? "");
+  useEffect(() => {
+    const m = matchProvider(savedDefault, providers.filter((p) => p.installed));
+    if (m) setSelected(m);
+  }, [savedDefault, providers]);
 
   /** Bumped after the default changes, so the agent's card re-reads it. */
   const [defaultSaved, setDefaultSaved] = useState(0);
@@ -362,6 +366,8 @@ function DefaultAgent({ gotoScreen }: { gotoScreen(name: string): void }) {
       if (!ok) return;
       setDefaultSaved((n) => n + 1);
       void refreshSetup();
+      // Health's agent row ("Change agent") is the default's.
+      notifyConnectionsChanged();
     });
   };
 
@@ -458,7 +464,8 @@ function HowSessionsStart({ gotoScreen }: { gotoScreen(name: string): void }) {
   const ask = asksBeforeActing(map, agents);
   const skipping = agentsThatSkip(map, agents).map(agentName);
   const plan = startsInPlanMode(map, agents);
-  const planners = Object.keys(PLAN_FLAGS).map(agentName);
+  const setup = useSetup();
+  const defaultName = defaultAgentName(s.get("coding_cli", "default_provider"), agents, setup.data?.default_provider || "");
   return (
     <Card
       title="How new sessions start"
@@ -526,7 +533,7 @@ function HowSessionsStart({ gotoScreen }: { gotoScreen(name: string): void }) {
       <SwitchRow
         id="agents-plan-mode"
         label={PLAN_LABEL}
-        help={planners.join(", ") + " writes a plan and waits for your go"}
+        help={planModeHelp(defaultName, Object.keys(PLAN_FLAGS))}
         checked={plan}
         onChange={(on) => void saveLaunchArgs(setPlanMode(map, on), document.getElementById("agents-plan-mode"))}
       />
