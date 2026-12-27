@@ -62,6 +62,9 @@ export {
 
 /** The permission No's effect line (SPEC §6.2): one sentence on the card,
  * the rail's strip, the ask pop-up and the phone (mobile.js askPairWords). */
+/** A failed stop's "Edit the stop…": its dialog with its settings open. */
+export const EDIT_STOP: FaceButton = { label: "Edit the stop…", effect: "Opens this stop's settings. Save, then Run it again", key: "", run: { do: "stop", edit: true } };
+
 export const PERMISSION_NO_DOES = "Answers No and tells it why";
 
 /** The keys a card answers to, for the view's ? help: the head of the stack
@@ -88,6 +91,10 @@ export type FaceRun =
   | { do: "verify_open" }
   /** End the route at this stop. */
   | { do: "end_route" }
+  /** A failed route stop's own dialog, on its session's Route tab: its
+   * output, or (`edit`) its settings unfolded (lib/stopOpen). The card opens
+   * it itself; no host carries it out. */
+  | { do: "stop"; edit: boolean }
   /** A run a schedule started: Incoming › Scheduled, on its row (`key`: the
    * run's key, lib/unattended). */
   | { do: "scheduled"; key: string }
@@ -613,6 +620,9 @@ function buildFace(card: DecisionCard, set: WordSet): CardFace {
         : null;
       face.quiet.push(...extrasOf(card, true));
       if (!face.yes && face.quiet.length) face.yes = { ...face.quiet.shift()!, key: "Y" };
+      // Its settings in one press (judge 2, D9: the way there was ⋯ › Show
+      // on the canvas › the stop › Its settings).
+      if (here && card.title && card.flight?.step_id) face.quiet.push(EDIT_STOP);
       face.extras.push(...diffIf, ...openIf);
       return face;
     }

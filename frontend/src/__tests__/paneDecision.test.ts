@@ -130,7 +130,7 @@ describe("the compact card on a tile", () => {
     expect(h).toContain(">Please fix it</button>");
     expect(h).toContain(">Stop here…");
     expect(h).not.toContain(">Run it again</button>");
-    expect(cardFace(failedStop()).quiet.map((b) => b.label)).toEqual(["Run it again", "Skip this stop"]);
+    expect(cardFace(failedStop()).quiet.map((b) => b.label)).toEqual(["Run it again", "Skip this stop", "Edit the stop…"]);
   });
 });
 
