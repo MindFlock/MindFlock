@@ -191,7 +191,7 @@ describe("copy the entire history", () => {
   it("says when there is nothing, when the clipboard refused, and when the fetch failed", async () => {
     serve(200, "  \n");
     expect(await copyPaneHistory("s", "agent")).toBe(false);
-    expect(toast).toHaveBeenLastCalledWith("No history to copy");
+    expect(toast).toHaveBeenLastCalledWith("No history to copy", { icon: "st-idle" });
     expect(copyText).not.toHaveBeenCalled();
 
     serve(200, "x");

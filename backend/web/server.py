@@ -3962,6 +3962,10 @@ def get_system_memory() -> JSONResponse:
     # Open terminal sockets against the tmux clients the server holds
     # (core.terminal_ws.stats): a difference is a leaked client.
     snap["terminals"] = _terminal_ws.stats()
+    # While memory is short: what "Put idle agents to sleep" would do now, by
+    # the press's own rule (core.sleep.offer), so the notice offers only that.
+    if snap.get("level") in ("low", "critical"):
+        snap["sleep_now"] = _sleep.offer()
     return JSONResponse(snap)
 
 
@@ -4093,7 +4097,9 @@ async def post_server_sleep_idle(request: Request) -> JSONResponse:
     """Put idle agents to sleep now (the memory confirm's second choice;
     :func:`core.sleep.sleep_idle_now`): every agent whose turn has ended and
     that nobody is watching, longest-idle first, at most ``limit`` (body,
-    default 8). Owner only. → ``{"slept": [titles], "freed_mb": n}``."""
+    default 8). Owner only. → ``{"slept": [titles], "freed_mb": n, "stays":
+    {title: why}}`` (what it counted is ``GET /api/system/memory``'s
+    ``sleep_now``, by the same rule)."""
     if not await _auth.may_configure(request.scope):
         return _auth.configure_refused()
     body = await _body_dict(request)

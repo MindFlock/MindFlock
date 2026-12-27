@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance, LaunchGateStatus, LaunchWait } from "../api/types";
 import { code } from "./sourceText";
+import { looksLikeError } from "../lib/toast";
 
 const { ApiError } = await import("../api/client");
 const mc = await import("../lib/memoryConfirm");
@@ -123,7 +124,17 @@ describe("withMemoryConfirm", () => {
   });
 
   it("sleptLine says when nothing could sleep", () => {
-    expect(mc.sleptLine({ slept: [], freed_mb: 0 })).toMatch(/none was put to sleep/);
+    // A failure in words (lib/toast looksLikeError), so it never wears a tick
+    // whoever toasts it, and it says what held each idle agent (judge 2, D3).
+    expect(mc.sleptLine({ slept: [], freed_mb: 0 })).toBe("Couldn't put an agent to sleep: none is idle.");
+    expect(looksLikeError(mc.sleptLine({ slept: [], freed_mb: 0 }))).toBe(true);
+    expect(mc.sleptLine({ slept: [], freed_mb: 0, stays: { "flaky-ci": "open in a terminal" } })).toBe(
+      "Couldn't put an agent to sleep: flaky-ci is open in a terminal."
+    );
+    expect(mc.sleptLine({ slept: [], freed_mb: 0, stays: { a: "dialog on screen", b: "prompts queued", c: "x" } })).toBe(
+      "Couldn't put an agent to sleep: a is asking something, and 2 more stay awake."
+    );
+    expect(mc.sleptLine({ slept: ["a"], freed_mb: 0 })).toBe("Put 1 idle agent to sleep.");
     expect(mc.sleptLine({ slept: ["a"], freed_mb: 400 })).toBe("Put 1 idle agent to sleep (freed ~400 MB).");
   });
 });

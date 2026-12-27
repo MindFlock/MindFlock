@@ -283,7 +283,7 @@ export async function renameSession(title: string, name: string, opts: { plain?:
     return now;
   } catch (err) {
     putBack();
-    if (err instanceof ApiError && err.status >= 400 && err.status < 500) toast(err.message || `Couldn't rename it to “${next}”`);
+    if (err instanceof ApiError && err.status >= 400 && err.status < 500) toast(err.message || `Couldn't rename it to “${next}”`, { error: true });
     else errorPop("Rename failed", errMsg(err));
     return "";
   }

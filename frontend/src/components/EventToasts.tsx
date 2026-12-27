@@ -478,7 +478,7 @@ function MainWindowToasts() {
             "ftstop",
             // "halted" is a retired word (words table: Halted → Failed; judge 2 N9).
             "Shipping failed on " + namedSlot(env.session) + (d.note ? " — the agent was told what failed" : ""),
-            { onClick: () => selectSession(env.session) }
+            { onClick: () => selectSession(env.session), error: true }
           );
       })
     );
@@ -643,6 +643,7 @@ function MainWindowToasts() {
         notifyOnce("*unattended:" + String(d.key || ""), "failed", n.title + ": " + n.body, {
           onClick: () => useUi.getState().openDecisions(d.session ? { target: d.session } : {}),
           duration: 12000,
+          error: true,
         });
       }),
       ev.subscribe("run.unattended_cleared", () => {

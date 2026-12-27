@@ -3,15 +3,18 @@
  * hunt for it"):
  *
  *  - the memory notice's own button: "Put 3 idle agents to sleep" with about
- *    how much it frees, from the idle, awake sessions here and their last
- *    memory reading (an estimate: the server picks the idle, unwatched ones,
- *    POST /api/server/sleep-idle, and says what it really freed);
+ *    how much it frees. The count is the server's own answer (GET
+ *    /api/system/memory `sleep_now`, the rule POST /api/server/sleep-idle
+ *    applies), so it never offers what the press then refuses (judge 2, D3
+ *    and N11); the amount is their last memory reading, an estimate;
  *  - each session in "See what's using it": Sleep beside an idle one, and
  *    "Move to <computer>" when one of your computers has room for it.
  *
  * Pure (no React, no fetch) so the vitest node env can pin it. */
 
 import { fmtMb } from "../../lib/sessionMemory";
+import { staysLine } from "../../lib/memoryConfirm";
+import type { SleepNow } from "../../api/types";
 
 /** A session as these helpers need it. */
 export interface ActSession {
@@ -36,11 +39,44 @@ export interface RoomyComputer {
 export interface SleepOffer {
   titles: string[];
   mb: number;
+  /** The ones this window holds a terminal on, off screen (lib/terminals,
+   * parked): let go before the press, or the server keeps them awake. */
+  release: string[];
 }
 
-export function sleepOffer(sessions: readonly ActSession[]): SleepOffer {
-  const idle = sessions.filter((s) => s.sleepable);
-  return { titles: idle.map((s) => s.title), mb: idle.reduce((n, s) => n + (s.mb > 0 ? s.mb : 0), 0) };
+/** The titles the server's answer says a press puts to sleep from this
+ * window: those it would sleep now, plus the ones only a terminal this
+ * window keeps off screen holds (`parked`). One on screen is not offered. */
+export function pressTitles(now: SleepNow, parked: readonly string[]): { titles: string[]; release: string[] } {
+  const off = new Set(parked);
+  const release = (now.held || []).filter((t) => off.has(t));
+  return { titles: [...(now.titles || []), ...release], release };
+}
+
+/** What the notice offers: the server's count when it sent one (`now`), else
+ * (an older server) the idle, awake sessions here. */
+export function sleepOffer(sessions: readonly ActSession[], now?: SleepNow | null, parked: readonly string[] = []): SleepOffer {
+  const mbOf = new Map(sessions.map((s) => [s.title, s.mb > 0 ? s.mb : 0]));
+  const { titles, release } = now ? pressTitles(now, parked) : { titles: sessions.filter((s) => s.sleepable).map((s) => s.title), release: [] };
+  return { titles, mb: titles.reduce((n, t) => n + (mbOf.get(t) || 0), 0), release };
+}
+
+/** Why nothing is offered, when an idle agent is there: "flaky-ci is on
+ * screen" (held by a terminal shown here or in another window), else the
+ * server's rule for the first one that stays ("billing-export is asking
+ * something"). "" when no agent is idle. `name` shows a title. */
+export function nothingToSleepWhy(now: SleepNow | null | undefined, parked: readonly string[] = [], name: (t: string) => string = (t) => t): string {
+  if (!now) return "";
+  const off = new Set(parked);
+  const stays: Record<string, string> = {};
+  for (const t of now.held || []) if (!off.has(t)) stays[t] = "on screen";
+  Object.assign(stays, now.stays || {});
+  const first = Object.keys(stays)[0];
+  if (first && stays[first] === "on screen") {
+    const more = Object.keys(stays).length - 1;
+    return name(first) + " is on screen" + (more ? ", and " + more + " more " + (more === 1 ? "stays" : "stay") + " awake" : "");
+  }
+  return staysLine(stays, name);
 }
 
 /** Less than this is not worth a number beside the button. */

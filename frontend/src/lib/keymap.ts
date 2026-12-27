@@ -585,7 +585,7 @@ function _handleChordKey(e: KeyboardEvent) {
     return;
   }
   if (!focused) {
-    toast("No focused session");
+    toast("No focused session", { icon: "st-idle" });
     return;
   }
   chord.run(focused);
