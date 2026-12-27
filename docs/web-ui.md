@@ -128,7 +128,9 @@ have sent.
 - **Schedule it…** runs in the same project. With none (or several equally
   likely) it asks "Which folder should it run in?" right there, with your
   projects and Other folder…. Clicking the highlighted row does what Enter
-  does.
+  does. A click on a row or on one of the schedule's buttons leaves the
+  keyboard in the box, so Enter still schedules; Enter in the time field does
+  too, and the fields end in a **Schedule** button.
 - "colours", "icons", "legend" or "what do the dots mean" finds **What the
   colours and icons mean**: Terminals' About this page, which holds the
   legend.

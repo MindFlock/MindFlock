@@ -36,7 +36,12 @@
  * none, "Schedule it…" asks for the folder on the spot ("Which folder should
  * it run in?", the projects MindFlock knows, Other folder…) and sends
  * nothing until one is picked (newcomer judge N3). Clicking the selected row
- * does what Enter does; an error goes away when the text changes. */
+ * does what Enter does; an error goes away when the text changes.
+ *
+ * A click on a row or on a button among the rows leaves the keyboard in the
+ * box (`keepTyping`), so Enter still does the selected row; the schedule
+ * fields end in a **Schedule** button, and Enter in the time or date field
+ * schedules too (newcomer judge 4, finding 3). */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons";
 import { api, ApiError } from "../../api/client";
@@ -116,6 +121,10 @@ export function scheduleRefusal(message: string): string {
 /** Where the box is: the server pre-selects for "top" and "new"; the phone's
  * "+" sheet behaves as the top box. */
 export type WorkPlace = "top" | "new" | "phone";
+
+/** The schedule fields' own button (SPEC §8.2: Schedule it… opens the
+ * fields; this does it). */
+export const SCHEDULE_BUTTON = "Schedule";
 
 export type DestId = "send" | "new" | "idea" | "schedule";
 export const DEST_ORDER: readonly DestId[] = ["send", "new", "idea", "schedule"];
@@ -292,6 +301,24 @@ export function WrongOne({ others, onPick }: { others: WorkSession[]; onPick(s: 
   );
 }
 
+/** A press on the rows or their buttons keeps the focus where it is (the
+ * box being typed in), so Enter goes on doing the selected row after a
+ * click. Fields the person types into (the time, the date) still take it. */
+export function keepTyping(e: { target: EventTarget | null; preventDefault(): void }): void {
+  const t = e.target as Element | null;
+  if (t?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+  e.preventDefault();
+}
+
+/** Enter in the schedule's own fields (the time, the date) schedules, as
+ * Enter in the box does. */
+export function scheduleFieldKey(e: { key: string; shiftKey?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; target: EventTarget | null; preventDefault(): void }, schedule: () => void): void {
+  if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+  if ((e.target as Element | null)?.tagName !== "INPUT") return;
+  e.preventDefault();
+  schedule();
+}
+
 /** The grid row each destination sits on, and the row its extras (the new
  * session's chips, the schedule fields) open on under the selected one. */
 function destGridRows(n: number, selected: number, extras: boolean): { rows: number[]; extra: number } {
@@ -323,7 +350,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
       <div className="wb-label" id={listId + "-label"}>
         Where should your task go?
       </div>
-      <div className="wb-grid">
+      <div className="wb-grid" onMouseDown={keepTyping}>
         <div className="wb-dests" role="listbox" id={listId} aria-labelledby={listId + "-label"} aria-activedescendant={sel ? listId + "-" + sel.id : undefined}>
           {rows.map((r, i) => {
             const on = i === selected;
@@ -362,9 +389,14 @@ export function WorkBoxView(props: WorkBoxViewProps) {
           </div>
         ) : null}
         {extras && sel.id === "schedule" ? (
-          <div className="wb-more wb-sched is-on" style={{ gridRow: grid.extra }}>
+          <div className="wb-more wb-sched is-on" style={{ gridRow: grid.extra }} onKeyDown={(e) => scheduleFieldKey(e, () => onDo(selected))}>
             <ScheduleWhen value={props.schedule} onChange={props.onSchedule} className="wb" />
             <ScheduleFolder {...props} />
+            <span className="wb-sched-go">
+              <Button size="sm" variant="primary" icon="schedule" disabled={props.busy} onClick={() => onDo(selected)}>
+                {SCHEDULE_BUTTON}
+              </Button>
+            </span>
           </div>
         ) : null}
       </div>
@@ -424,8 +456,8 @@ function ScheduleFolder(props: WorkBoxViewProps) {
         <Button
           key={f.path}
           size="sm"
-          // The picked folder is pressed, not primary: Schedule it is the
-          // one primary thing while the schedule is open.
+          // The picked folder is pressed, not primary: the Schedule button
+          // is the one primary thing while the schedule is open.
           variant="secondary"
           icon={sel?.path === f.path ? "check" : undefined}
           className={sel?.path === f.path ? "is-on" : undefined}
