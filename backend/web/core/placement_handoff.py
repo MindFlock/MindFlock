@@ -1878,7 +1878,7 @@ def turn_boundary(row: Dict[str, Any], dormant: str = "") -> str:
         return "its agent is mid-turn (%s)" % act
     q = row.get("queue") or {}
     if isinstance(q, dict) and int(q.get("pending") or 0) > 0:
-        return "it has queued prompts"
+        return "it has messages waiting for its agent"
     jobs = row.get("background_jobs") or row.get("jobs") or []
     if isinstance(jobs, list) and any(
         isinstance(j, dict) and j.get("state") in ("running", "stuck") for j in jobs
@@ -4100,11 +4100,19 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
 
     m = move_by_id(mid)
     if not m or m.get("state") != "done":
-        return {"ok": False, "error": "no finished move %s to undo" % mid}
+        return {
+            "ok": False,
+            "code": "no_move",
+            "error": (
+                "that move did not finish, so it never went there"
+                if m
+                else "this computer has no record of moving it there"
+            ),
+        }
     try:
         dev = _send.resolve_device(m["device"])
     except Refusal as r:
-        return {"ok": False, "error": r.message}
+        return {"ok": False, "code": r.code, "error": r.message}
     me = str(_remote.self_identity().get("key") or "")
     status, body = await _remote.post_json(
         dev,
@@ -4138,23 +4146,36 @@ async def undo(mid: str, *, unchecked_ok: bool = False) -> Dict[str, Any]:
             "only by hand there)" % (where, m["title"], m["remote_title"], where),
         )
     ok = status == 200 and isinstance(body, dict) and body.get("state") == "done"
+    why = "" if ok else undo_why(status, body, str(dev.get("host") or m["device"]))
     _log.record(
         "move.undone" if ok else "move.undo_failed",
         m["title"],
         m["device"],
-        (
-            "moved back from %s" % m["device"]
-            if ok
-            else "could not move it back: %s"
-            % (
-                (body or {}).get("error")
-                if isinstance(body, dict)
-                else "HTTP %d" % status
-            )
-        ),
+        "moved back from %s" % m["device"] if ok else "could not move it back: " + why,
         id=mid,
     )
-    return {"ok": ok, "status": status, "move": body}
+    out: Dict[str, Any] = {"ok": ok, "status": status, "move": body}
+    if not ok:
+        # Bring back can be pressed again: the move it undoes stays done.
+        out["error"] = why
+    return out
+
+
+def undo_why(status: int, body: Any, where: str) -> str:
+    """Why a Bring back did not happen, in plain words, from what the other
+    computer answered (``status`` 0: it did not answer at all). Its own
+    words when it gave any; never a bare "could not move it back" (judge
+    4, daily 3: the stand-in answered 501 with no words, and that was all
+    the person saw)."""
+    if isinstance(body, dict) and str(body.get("error") or "").strip():
+        return str(body["error"]).strip()
+    if status == 0:
+        return "%s isn't answering: it may be off or asleep" % where
+    if status in (404, 405, 501):
+        return "%s's MindFlock is too old to send it back" % where
+    if isinstance(body, dict) and body.get("state") == "rolled_back":
+        return "it could not be moved and stays on %s, untouched" % where
+    return "%s couldn't do it (error %d)" % (where, status)
 
 
 async def _resolve_one(m: Dict[str, Any]) -> Dict[str, Any]:

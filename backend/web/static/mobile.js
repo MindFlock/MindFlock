@@ -17617,6 +17617,7 @@
     // Working is what that bar counts as working; a queued or held start,
     // an account's limit and a start under way wait, in their own group.
     var group = FL.homeGroup(r);
+    var moveFailed = !!(window.MindFlockComputers && window.MindFlockComputers.failedFor && window.MindFlockComputers.failedFor(inst.title));
     return {
       title: inst.title,
       group: group,
@@ -17624,7 +17625,9 @@
       // The icon's label after its word: what it needs from you, or why it
       // stopped. Never a running time.
       detail: r.needs ? flockClip(flockLine(r), 90) : "",
-      line: flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", 90),
+      line: flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
+      // A move or Bring back that failed: the row wraps its whole reason.
+      moveFailed: moveFailed,
       dots: FL.dots(fl),
       route: FL.onRoute(fl) ? flockRouteWhere(inst).replace(/\u00a0/g, " ") + (step ? ": " + step : "") : "",
     };

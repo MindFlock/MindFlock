@@ -4533,6 +4533,9 @@ html.v1 #home-note { margin: var(--s2) var(--s3) 0; border-color: var(--hair); }
   text-overflow: ellipsis;
 }
 .v1-line:empty { display: none; }
+/* A move or Bring back that failed: its whole reason, wrapped, and where the
+   session still is ("Couldn't bring it back: … Still on mac-mini."). */
+.v1-move-failed .v1-line { white-space: normal; overflow: visible; overflow-wrap: break-word; }
 .v1-ghost { min-height: 56px; cursor: default; opacity: 0.55; }
 /* Your list · 9 (T-168, SPEC §12.2 PH4): one row under the Needs you block. */
 .v1-list-row { width: 100%; border: 0; text-align: left; font: inherit; color: var(--text); }
