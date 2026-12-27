@@ -73,7 +73,7 @@ import { openScheduledRun } from "../work/ScheduledTab";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
 import { notYet } from "../../lib/askGuard";
-import { decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, seenNow, tooSoon, yields, type Held } from "../../lib/deckHold";
+import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, tooSoon, topSig, yields, type Held } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
@@ -262,6 +262,11 @@ function useDeckSources(gone: ReadonlySet<string>, dismissed: ReadonlySet<string
   return { cards, instances: instances || [], dialogs: known, read, sigs };
 }
 
+/** What the deck holds on top for `card` (lib/deckHold `Held`). */
+function heldOf(card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "loading">): Held {
+  return { key: card.key, title: card.title, kind: card.kind, want: card.want, loading: !!card.loading };
+}
+
 /** How long after a door opened Decisions its start card may still turn up
  * (the prompt is read, the cards load) and go on top. */
 const START_WINDOW_MS = 4000;
@@ -389,10 +394,10 @@ function Deck({
   cardsRef.current = cards;
   /** Hold `card` on top by choice (a door, a click in the queue, Back):
    * every card there now is "already there", not new. */
-  const hold = (card: Pick<DecisionCard, "key" | "title" | "kind">) => {
+  const hold = (card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "loading">) => {
     seenAtHold.current = seenNow(cardsRef.current);
     heldAuto.current = 0; // chosen: it stays whatever arrives
-    setHeld({ key: card.key, title: card.title, kind: card.kind });
+    setHeld(heldOf(card));
   };
   // When the deck itself put the held card on top (0: the person chose it),
   // and when the view opened: a card nobody can have read yet still gives
@@ -441,28 +446,61 @@ function Deck({
   // The hold: the card shown stays on top whatever arrives.
   const heldNow = heldKey(natural, held);
   const holdKey = heldNow && natural[0]?.key !== heldNow && yields(heldAuto.current, openedAt.current) ? "" : heldNow;
-  const deck = useMemo(() => holdTop(natural, holdKey), [natural, holdKey]);
+  // The card shown never turns into another question under the hand (lib/
+  // deckHold `changedUnder`, judge 2 finding D4: a review card became
+  // "'Push' failed" as N was pressed, and N opened "Stop the route"). When
+  // its session asks something else, the card shown stays, marked "This
+  // changed", and takes no answer until the person goes to the new one.
+  // Worked out here, in the render, so no frame shows the new question
+  // under a key already on its way.
+  const sidOf = (c: DecisionCard) => (c.key.startsWith("card:") ? c.key.slice(5) : (oneList && serverCardFor(c, oneList.cards)?.id) || "");
+  const shownTop = useRef<{ card: DecisionCard; sid: string } | null>(null);
+  const letGo = useRef(new Set<string>());
+  const acted = (k: string) => doneSet.has(k) || later.includes(k) || decided.some((d) => d.key === k) || letGo.current.has(k);
+  const [stale, setStale] = useState<DecisionCard | null>(null);
+  let staleNow = stale && !acted(stale.key) && !natural.some((c) => c.key === stale.key) ? stale : null;
+  if (!staleNow && shownTop.current && changedUnder(shownTop.current.card, natural, acted, sidOf, shownTop.current.sid)) staleNow = shownTop.current.card;
+  if (staleNow !== stale) setStale(staleNow);
+  const deck = useMemo(() => (staleNow ? [staleNow, ...natural] : holdTop(natural, holdKey)), [natural, holdKey, staleNow]);
   const top = deck[0] || null;
   const topKey = top?.key || "";
+  if (!staleNow) shownTop.current = top ? { card: top, sid: sidOf(top) } : null;
+  /** Leave the changed card for its session's new one. */
+  const seeNew = () => {
+    if (!staleNow) return;
+    letGo.current.add(staleNow.key);
+    const next = natural.find((c) => c.title === staleNow!.title && !acted(c.key));
+    setStale(null);
+    setKeyLine("");
+    if (next) hold(next);
+  };
+  const flagChanged = () => {
+    setShake((n) => n + 1);
+    setKeyLine(CHANGED_LINE);
+  };
   // Read during render, not in an effect: a key press can arrive between
-  // the paint of a new top card and the effects that follow it.
-  if (topChange.current.key !== topKey) topChange.current = { key: topKey, at: topKey ? Date.now() : 0 };
+  // the paint of a new top card and the effects that follow it. Watched by
+  // what the card shows, not only its key: a card whose prompt was just
+  // read (the same key) is a new thing to read too, in the same session.
+  const sig = topSig(top);
+  if (topChange.current.key !== sig) topChange.current = { key: sig, at: topKey ? Date.now() : 0 };
   useEffect(() => {
+    if (staleNow) return;
     if (!top) {
       if (held) setHeld(null);
       return;
     }
     if (held && holdKey === top.key) {
       // The same card under another key (its prompt was read): follow it.
-      if (held.key !== top.key) setHeld({ key: top.key, title: top.title, kind: top.kind });
+      if (held.key !== top.key || held.want !== top.want || !!held.loading !== !!top.loading) setHeld(heldOf(top));
       return;
     }
     // A new card is on top: it is the one held now, and everything in the
     // deck at this moment is "already there".
     seenAtHold.current = seenNow(natural);
     heldAuto.current = Date.now();
-    setHeld({ key: top.key, title: top.title, kind: top.kind });
-  }, [topKey, holdKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    setHeld(heldOf(top));
+  }, [topKey, holdKey, staleNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const ahead = useMemo(() => newAhead(natural, topKey, seenAtHold.current), [natural, topKey]);
   const liveSig = deck.map((c) => c.title).join("\n");
   useEffect(() => {
@@ -585,7 +623,7 @@ function Deck({
       }).then((ok) => {
         if (ok) {
           // Written down: what was asked, what you said, to whom, when.
-          logAnswer({ title: card.title || "", want: card.want || "", answer: word, key: card.key, from: "deck" });
+          logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck" });
           if (sentNote.current?.title === card.title) sentNote.current = null;
           if (op.op === "dismiss")
             setDismissed((l) => {
@@ -713,7 +751,7 @@ function Deck({
         setDone((m) => new Map(m).set(card.key, Date.now()));
         setDecided((l) => [
           ...l.filter((x) => x.key !== card.key),
-          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: word, want: card.want, group: groupForRef.current(card), since: card.since },
+          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, name: card.title ? undefined : cardSubject(card, windowName), words: word, want: card.want, group: groupForRef.current(card), since: card.since },
         ]);
       });
     },
@@ -735,7 +773,7 @@ function Deck({
         if (!card) return;
         setDecided((l) => [
           ...l.filter((x) => x.key !== card.key),
-          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, words: "Answered", want: card.want, group: groupForRef.current(card), since: card.since },
+          { key: card.key, family: FAMILY_OF[card.kind], title: card.title, name: card.title ? undefined : cardSubject(card, windowName), words: "Answered", want: card.want, group: groupForRef.current(card), since: card.since },
         ]);
       }),
     []
@@ -811,6 +849,7 @@ function Deck({
    * note opens the note form; a merge asks once more; the rest goes. */
   const press = (b: FaceButton | FaceRow, confirmed = false) => {
     if (!top || exit) return;
+    if (staleNow) return flagChanged();
     const btn = b as FaceButton;
     if (btn.off) {
       setShake((n) => n + 1);
@@ -831,6 +870,8 @@ function Deck({
   const sendNote = () => {
     const t = steerText.trim();
     if (!t || !top) return;
+    // The question changed under the words: they stay in the box.
+    if (staleNow) return flagChanged();
     const b = noteBtn;
     // The words are on their way: the box closes with them. Should the
     // server refuse them, they come back into the box with the card.
@@ -849,6 +890,9 @@ function Deck({
     (c: DeckCommand) => {
       if (c.cmd === "undo") return void undo();
       if (!top || exit) return;
+      // The card shown changed into another question: J (and See the new
+      // one) go to it; every other key only says so.
+      if (staleNow) return c.cmd === "later" ? seeNew() : flagChanged();
       // The card on top changed a moment ago: this press was aimed at the
       // one before it (or is the second half of a double press). Ignored.
       if (decides(c.cmd) && tooSoon(topChange.current.at))
@@ -916,7 +960,7 @@ function Deck({
         }
       }
     },
-    [top, exit, decide, putLater, undo, face, confirming, later, cards] // eslint-disable-line react-hooks/exhaustive-deps
+    [top, exit, decide, putLater, undo, face, confirming, later, cards, staleNow] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // The keyboard: the deck's own keys while it shows and nothing is on top.
@@ -1060,7 +1104,16 @@ function Deck({
           {/* The pile: the next cards' edges peek out under the top one —
               one fewer as the deck runs down. The card's drag (--dc-pull)
               and its exit lift them into place. */}
-          <div className={"dc-stack" + (exit ? " dc-advancing" : "")}>
+          {staleNow && (
+            <div className="dc-changed" id="dc-changed" role="status" aria-live="polite">
+              <Icon name="update" size={14} />
+              <span className="dc-changed-text">{CHANGED_HEAD}</span>
+              <button type="button" className={btnClass("primary", "sm")} id="dc-see-new" onClick={seeNew} title="Its new question (J)">
+                {SEE_NEW} <kbd>J</kbd>
+              </button>
+            </div>
+          )}
+          <div className={"dc-stack" + (exit ? " dc-advancing" : "") + (staleNow ? " is-changed" : "")} data-changed={staleNow ? "1" : undefined}>
             {!list && deck.slice(1, 3).map((_, i) => <div key={i} className={"dc-ghost dc-ghost-" + (i + 1)} aria-hidden="true" />)}
           <DecisionCardFace
             key={top.key}
@@ -1137,7 +1190,11 @@ function Deck({
 }
 
 const WAITING_TAB = "waiting";
-type DeckTab = typeof WAITING_TAB | TodoView;
+/** Your list's own history (what was checked off or removed, with Restore):
+ * a tab of Your list. It used to sit under Your answers, where its "No
+ * history yet" box read as the answers' (judge 2, N7). */
+const LIST_HISTORY_TAB = "list-history";
+type DeckTab = typeof WAITING_TAB | TodoView | typeof LIST_HISTORY_TAB;
 
 /** The head's Keys ▾ is remembered open or closed in this browser. */
 const KEYS_OPEN_KEY = "mf_needsyou_keys_open";
@@ -1325,10 +1382,13 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   // A pick while Needs you shows (lib/sessionActions selectSession, a
   // main-window pick for this window): bring the session's thing forward,
   // or say "open" and let the session come up in the workspace.
-  const sources = useRef<PickSources>({ tab, front, waiting: [], elsewhere: [], couldnt: [], leftovers: [] });
+  // What the store and the pick know of the tab: Your list's history is a
+  // page of Your list there.
+  const storeTab = tab === LIST_HISTORY_TAB ? "todo" : tab;
+  const sources = useRef<PickSources>({ tab: storeTab, front, waiting: [], elsewhere: [], couldnt: [], leftovers: [] });
   const scopedTitles = deckLive.current || list.items.map((i) => i.title);
   sources.current = {
-    tab,
+    tab: storeTab,
     front,
     waiting: scopedTitles,
     elsewhere: scope ? all.items.map((i) => i.title).filter((t) => t && !list.items.some((i) => i.title === t)) : [],
@@ -1358,8 +1418,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   }, [windowed]);
 
   // Leaving: remember the page and the session in front (store deckReturn).
-  const here = useRef({ tab, front });
-  here.current = { tab, front };
+  const here = useRef({ tab: storeTab, front });
+  here.current = { tab: storeTab, front };
   useEffect(
     () => () => {
       if (!windowed) useUi.getState().setDeckReturn({ tab: here.current.tab, target: here.current.front });
@@ -1368,7 +1428,7 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
   );
   const leave = windowed ? () => {} : () => setView("grid");
   const listTabs = useListTabs();
-  const yourListTabs = listTabs.filter((t) => t.key !== "history");
+  const yourListTabs = listTabs.map((t) => (t.key === "history" ? { ...t, key: LIST_HISTORY_TAB, label: "Done or removed" } : t));
   useSyncExternalStore(subscribeHost, hostVersion, hostVersion);
   const extOn = extensionEnabled(TODO_EXT_ID);
   const [keysOpen, setKeysOpen] = useState(keysOpenAtStart);
@@ -1540,7 +1600,8 @@ export function DecisionsView({ windowed = false }: { windowed?: boolean }) {
       <>
         {/* Your answers: the server's record (components/decisions/History). */}
         {tab === "history" && <YourAnswers nameOf={windowName} onOpen={(t) => openSession(t)} />}
-        <ListView view={tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />
+        {/* Your answers lists answers only; Your list's history is a tab of Your list. */}
+        {tab !== "history" && <ListView view={tab === LIST_HISTORY_TAB ? "history" : tab} leave={leave} target={shownOn?.tab === tab ? shownOn.title : ""} nonce={nonce} />}
         {/* History's foot: how much you sent back, in Reports (SPEC §5.8). */}
         {tab === "history" && <ReportsLink tab="sent-back" words="How often you sent work back, week by week:" label="Reports › Sent back" />}
         {/* Ideas, a section of Your list (T-054). */}

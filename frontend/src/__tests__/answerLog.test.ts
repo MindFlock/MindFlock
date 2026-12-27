@@ -71,7 +71,7 @@ describe("Every answer in the stack is written down", () => {
     // answer for Your answers.
     expect(view).toContain("const [decided, setDecided] = useState<Decided[]>([]);");
     expect(view).not.toContain("doneFromLog(");
-    expect(view).toContain('logAnswer({ title: card.title || "", want: card.want || "", answer: word, key: card.key, from: "deck" });');
+    expect(view).toContain('logAnswer({ title: card.title || "", subject: card.title ? undefined : cardSubject(card, windowName), want: card.want || "", answer: word, key: card.key, from: "deck" });');
     expect(view).toContain("markUndone(last.key);");
   });
 });
