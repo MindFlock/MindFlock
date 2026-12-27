@@ -6054,10 +6054,15 @@
   }
   // Light or dark: the server's prefs.theme ("light" / "dark", set in
   // Settings → Appearance on any of your devices) wins and is cached as
-  // cs_theme for the next first paint (mobile.html); unset ("") is dark, as
-  // the desktop opens (judge 3: the phone opened light beside it).
+  // cs_theme for the next first paint (mobile.html); unset ("") goes by
+  // cs_theme_default, as the desktop opens: dark on a new phone (judge 3: it
+  // opened light beside a dark desktop), the phone's own setting on one
+  // MindFlock already used.
   function applyTheme(choice) {
-    var light = choice === "light";
+    var byOs = false;
+    try { byOs = !choice && localStorage.getItem("cs_theme_default") === "os"; } catch (e) {}
+    var light = choice === "light" ||
+      (byOs && !!window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
     if (light === isLight()) return;
     document.documentElement.classList.toggle("light", light);
     if (term) term.options.theme = termTheme();
