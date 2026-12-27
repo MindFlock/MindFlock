@@ -81,6 +81,7 @@ import { RecentlySent } from "../work/RecentlySent";
 import { DispatchTrail, openDispatch, PIECES_MAX } from "../dispatch/Dispatch";
 import { shownBatch, useDispatch } from "../dispatch/dispatchStore";
 import { onMac, platformKey, topBoxKey } from "../../lib/platform";
+import { useFolderPicker } from "../../lib/folderPicker";
 import "./topBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -274,6 +275,9 @@ export function TopBox({ host }: { host: KeymapHost }) {
   const dsp = useDispatch();
   const batch = shownBatch(dsp);
   const sentOn = useSentView((s) => s.on);
+  // "Schedule it…"'s Other folder… opens the folder picker window: the box
+  // steps under it while it is open, so the window is never covered.
+  const pickerOpen = !!useFolderPicker();
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
@@ -741,7 +745,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
   return (
     <>
       <PastSessionDialog />
-      <div id="palette" ref={panelRef} className="mf-float tbx" role="dialog" aria-label="The top box">
+      <div id="palette" ref={panelRef} className={"mf-float tbx" + (pickerOpen ? " is-under" : "")} role="dialog" aria-label="The top box">
         <div className="tbx-head">
           <Icon name={guest ? "search" : "send"} size={14} />
           <textarea

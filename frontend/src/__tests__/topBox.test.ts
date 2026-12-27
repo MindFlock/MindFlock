@@ -388,3 +388,16 @@ describe("a hint in words keeps its spaces", () => {
     for (const w of ["in Routes › Saved", "fresh session, task sent", "Alt+O while it shows", "About this page › Terminals", ""]) expect(M.isKeyHint(w), w).toBe(false);
   });
 });
+
+describe("the folder picker over the box", () => {
+  it("the box steps under the folder picker window while it is open", () => {
+    const box = code("components/omnibox/TopBox.tsx");
+    expect(box).toContain("const pickerOpen = !!useFolderPicker();");
+    expect(box).toContain('className={"mf-float tbx" + (pickerOpen ? " is-under" : "")}');
+    const css = code("components/omnibox/topBox.css");
+    const fpw = code("components/FolderPickerWindow.css");
+    const under = Number(/\.tbx\.is-under \{\s*z-index: (\d+);/.exec(css)![1]);
+    const picker = Number(/\.fpw \{[^}]*z-index: (\d+);/.exec(fpw)![1]);
+    expect(under).toBeLessThan(picker);
+  });
+});
