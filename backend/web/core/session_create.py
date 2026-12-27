@@ -2982,7 +2982,9 @@ async def start_batch(
     the same choices (agent, account, folder, computer, ``plan``…: every key
     ``POST /api/instances`` takes, but ``title`` and ``prompt``).
 
-    ``{"tasks": ["…", "…"], ...create keys, "start_anyway"?}``:
+    ``{"tasks": ["…", "…"], ...create keys, "start_anyway"?}``. A task may
+    be ``{"task": "…", "repo_path": "…"}``: that one starts in its own
+    folder (never General), the others in the body's:
 
     * 2 to :data:`BATCH_MAX` non-empty tasks, else **400** (one task is
       ``POST /api/instances``).
@@ -3011,7 +3013,18 @@ async def start_batch(
             {"error": "tasks must be a list of what each session should do"},
             status_code=400,
         )
-    tasks = [str(t).strip() for t in raw if isinstance(t, str) and str(t).strip()]
+    # A line is its words, or {"task", "repo_path"}: a line the person put
+    # in a project of its own (New, SPEC §8.4.1). The rest share the body's.
+    tasks: list = []
+    folders: list = []
+    for t in raw:
+        own = ""
+        if isinstance(t, dict):
+            own = str(t.get("repo_path") or "").strip()
+            t = t.get("task")
+        if isinstance(t, str) and t.strip():
+            tasks.append(t.strip())
+            folders.append(own)
     if len(tasks) < 2:
         return JSONResponse(
             {
@@ -3045,6 +3058,10 @@ async def start_batch(
     failed: list = []
     for i, (task, title) in enumerate(zip(tasks, titles)):
         one = dict(body, prompt=task, title=title)
+        if folders[i]:
+            # Its own project: a repository, never General.
+            one["repo_path"] = folders[i]
+            one.pop("general", None)
         if link is not None or i == 0:
             # A person's start: the gate was asked above (or by the far
             # computer), so it is not asked again per task.

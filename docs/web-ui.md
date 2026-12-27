@@ -5305,7 +5305,17 @@ after typing stops, from 8 characters) as the Task changes. It **pre-selects**
 its pick only while you have not chosen a place yourself: a chip clicked, a
 folder typed or browsed, or the General door. A repo is pre-selected whenever
 one was found, and General only when the guess is sure. Being wrong is cheap,
-because the session can be moved later (**Move to repo…**).
+because the session can be moved later (**Move to repo…**). A folder only the
+guess put there goes back at the next opening: a guess never sticks.
+
+On New's first page the guess never moves the folder chip: the chip is yours.
+Each line of the box is guessed by itself (`lib/linePlaces.ts`, the same
+`POST /api/repo-guess` the top box places a new session with). A line whose
+words point at another repository says so on that line, *Looks like acme-api ·
+Start it in acme-api*; picked, the row reads *in acme-api · Undo* and that one
+session starts there, while the other lines keep the chip's folder, all in one
+Start (`POST /api/instances/batch` with `{task, repo_path}`). With one line,
+*Start it in acme-api* moves the chip.
 
 In the Terminals view a General session's header has a quiet **General** tag. It has no
 Diff or Map tab, no guided step and no ⏩. Its menu leaves out Commit, Push,

@@ -838,8 +838,10 @@ Several sessions at once, one per task: the New box's several lines (SPEC
 §8.4.1; `core.session_create.start_batch`). Body: every key `POST
 /api/instances` takes but `title` and `prompt` (the agent, account, folder,
 computer, `plan`, `place`…: the same for every session), plus `tasks` (2 to
-20 non-empty strings, each one session's prompt), `start_anyway?` and
-`request_id?`. Each session is named from its task by `title_from_prompt`,
+20 non-empty strings, each one session's prompt; a task may instead be
+`{task, repo_path}`, a line the person put in a project of its own: that
+session starts in `repo_path`, never General, and the others in the body's
+folder), `start_anyway?` and `request_id?`. Each session is named from its task by `title_from_prompt`,
 numbered past every name taken and past the earlier tasks of the same batch
 (`fix-login`, `fix-login-2`).
 

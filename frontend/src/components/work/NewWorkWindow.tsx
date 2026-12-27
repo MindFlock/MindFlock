@@ -48,7 +48,8 @@ import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { RoutePickerView } from "../routes/RoutePicker";
 import { ScheduleWhen } from "./WorkBox";
 import { defaultSchedule, scheduleFromText, scheduleProblem, scheduleWords, type ScheduleFields } from "./quickSchedule";
-import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type ManyLinesState } from "./ManyLines";
+import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type LinePlace, type ManyLinesState } from "./ManyLines";
+import { looksLike, startItIn, type LinePick } from "../../lib/linePlaces";
 import {
   BOX_HINT,
   BOX_PLACEHOLDER,
@@ -179,6 +180,11 @@ export type NewWorkWindowProps = {
   manyNames?: readonly string[];
   /** This computer's room for more sessions now (null: no limit known). */
   manyRoom?: number | null;
+  /** Each line's place (lib/linePlaces), in task order, and its choice. */
+  linePlaces?: readonly LinePlace[];
+  onPlaceLine?(i: number, pick: LinePick | null): void;
+  /** One line whose words point at another project: said under the box. */
+  onePlace?: { name: string; onPick(): void } | null;
   /** Saved setups ▾, in the chips row after the agent and account. */
   setups?: ReactNode;
   /** The small buttons at the box's right end (saved text, shared files). */
@@ -335,7 +341,15 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             <span>{p.unknownName}</span>
           </div>
         ) : p.many?.shown ? (
-          <ManyLines state={p.many} names={p.manyNames ?? []} room={p.manyRoom ?? null} />
+          <ManyLines state={p.many} names={p.manyNames ?? []} room={p.manyRoom ?? null} places={p.linePlaces} onPlace={p.onPlaceLine} />
+        ) : p.onePlace ? (
+          <div className="nw-hintline" id="new-line-place">
+            <Icon name="folder" size={14} />
+            <span className="nw-grow">{looksLike(p.onePlace.name)}</span>
+            <Button size="sm" id="new-line-place-pick" onClick={p.onePlace.onPick}>
+              {startItIn(p.onePlace.name)}
+            </Button>
+          </div>
         ) : p.hint ? (
           <div className="nw-hintline" id="new-match">
             <Icon name="send" size={14} />

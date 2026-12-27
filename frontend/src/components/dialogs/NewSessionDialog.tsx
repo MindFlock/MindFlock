@@ -132,6 +132,7 @@ import {
   type PlaceChip,
   type PlaceGuess,
 } from "../../lib/placeGuess";
+import { batchTasks, otherPlace, useLineGuesses, type LinePick } from "../../lib/linePlaces";
 import { GeneralPlace, WhereRow } from "./newSession/WhereRow";
 import {
   DESCRIBE_MAX_CHARS,
@@ -239,6 +240,12 @@ export function NewSessionDialog() {
   const [placeGuess, setPlaceGuess] = useState<PlaceGuess | null>(null);
   const [guessing, setGuessing] = useState(false);
   const placePicked = useRef(false);
+  /** The form's guess moved the folder (or to General): where it was
+   * before, so the next opening puts it back (a guess never sticks). */
+  const guessMoved = useRef<{ path: string; general: boolean } | null>(null);
+  /** Lines the person put in a project of their own (lib/linePlaces), by
+   * the line's words. */
+  const [linePicks, setLinePicks] = useState<Record<string, LinePick>>({});
   // Drop a file on the prompt box and its uploaded path is spliced in at the
   // caret. No session exists yet on this form, so the bytes land in
   // ~/.mindflock/pastes and the agent is handed an absolute path.
@@ -770,6 +777,8 @@ export function NewSessionDialog() {
     setPlaceGuess(null);
     setGuessing(false);
     placePicked.current = false;
+    guessMoved.current = null;
+    setLinePicks({});
     setLaunchArgs("");
     // The Describe box and everything it leaves behind. Each of these is here
     // because a useState without a reset line leaks from one opening to the
@@ -907,6 +916,14 @@ export function NewSessionDialog() {
       setAdvancedOpen(true);
       refreshAgentState();
       return;
+    }
+    // Last opening's guess does not stick: a folder only the form's guess
+    // put there goes back to what it was (a kept draft keeps the folder).
+    const moved = guessMoved.current;
+    guessMoved.current = null;
+    if (moved && !placePicked.current && !folderTouched.current) {
+      setGeneral(moved.general);
+      folderDo({ t: "suggested", path: moved.path });
     }
     // A fresh opening: no short-memory preset, no armed start-here.
     setShortThere(null);
@@ -1330,15 +1347,18 @@ export function NewSessionDialog() {
   // The guess: asked again whenever the task settles (debounced), on page 2
   // while the dialog is open. It pre-selects its pick only while nobody has
   // chosen a place (no chip, no typed or browsed folder) — General only when
-  // it is sure, a repo whenever it found one.
+  // it is sure, a repo whenever it found one — and the Where row says it,
+  // with its reason. Page 1 never: the folder chip there is the person's,
+  // and each line says its own guess (lib/linePlaces, judge 4 daily 1).
   // Read when the answer lands, not when the ask went out: a folder typed
   // during the wait is the person's pick.
   const folderTouched = useRef(false);
   folderTouched.current = folder.touched;
+  const folderNow = useRef({ path: "", general: false });
+  folderNow.current = { path: folder.path, general };
   useEffect(() => {
-    // Page 1 guesses from the box (the folder chip follows), the form from its Task.
-    if (!open || runMode || batch) return;
-    const text = page === 1 ? describe : prompt;
+    if (!open || runMode || batch || page === 1) return;
+    const text = prompt;
     if (!shouldGuess(text)) {
       if (guessing) setGuessing(false);
       return;
@@ -1351,6 +1371,7 @@ export function NewSessionDialog() {
           if (!live) return;
           setPlaceGuess(g);
           if (guessMayApply(placePicked.current || folderTouched.current, g)) {
+            if (!guessMoved.current) guessMoved.current = { ...folderNow.current };
             if (g.kind === "general") setGeneral(true);
             else {
               setGeneral(false);
@@ -1367,7 +1388,7 @@ export function NewSessionDialog() {
     };
     // The picks are read through refs at answer time; a typed folder re-runs
     // nothing (it is already the person's pick).
-  }, [open, page, prompt, describe, dapi, runMode, batch]);
+  }, [open, page, prompt, dapi, runMode, batch]);
 
   // "This looks like api-auth's work": the work box's own answer for the
   // box's words (POST /api/work/destinations, place "new"), on page 1 only.
@@ -1419,6 +1440,11 @@ export function NewSessionDialog() {
   const readRoom = useCallback(() => dapi<{ room?: number | null }>("/api/memory/capacity"), [dapi]);
   const manyRoom = useRoom(open && many.shown, readRoom);
   const manyRequest = useRef({ key: "", id: "" });
+  // Each line's own guess (lib/linePlaces): the top box's placement, asked
+  // per line, said on that line; never moves the chip by itself.
+  const boxLines = many.shown ? many.tasks : describe.trim() ? [describe.trim()] : [];
+  const askPlace = useCallback((t: string) => dapi<PlaceGuess>("/api/repo-guess", { json: { prompt: t } }), [dapi]);
+  const lineGuesses = useLineGuesses(boxLines, open && page === 1 && !batch && !describe.trimStart().startsWith("@"), askPlace);
   // What 0.24's New kept on its first screen (work/SavedSetups): Save this
   // setup's name (null: closed), File it as a ticket's brief (null: closed),
   // and the Where chip's "Start here after sleeping idle sessions", which
@@ -1976,6 +2002,32 @@ export function NewSessionDialog() {
     });
   })();
 
+  /** Each line's place, in task order: the other project its words point
+   * at (unless it is the chip's), and the one the person put it in. */
+  const linePlaces = boxLines.map((t) => ({ other: otherPlace(lineGuesses[t], folderPath, general), picked: linePicks[t] || null }));
+  const placeLine = (i: number, pick: LinePick | null) => {
+    const t = boxLines[i];
+    if (!t) return;
+    setLinePicks((m) => {
+      const next = { ...m };
+      if (pick) next[t] = pick;
+      else delete next[t];
+      return next;
+    });
+  };
+  /** One line: its other project, said under the box; picking it moves
+   * the chip (the line is the whole start). */
+  const onePlace =
+    !many.shown && !sendTo && !badName && linePlaces[0]?.other
+      ? {
+          name: linePlaces[0].other.name,
+          onPick: () => {
+            const o = linePlaces[0].other!;
+            pickPlace({ kind: "repo", path: o.path, label: o.name, why: "", guessed: false });
+          },
+        }
+      : null;
+
   /** Start (Enter, Ctrl+Enter, the button): one session, through the one
    * start path, with the chips' agent, account, folder and computer and the
    * Route row's route — or, with `@name` at the front, a send. */
@@ -2005,11 +2057,12 @@ export function NewSessionDialog() {
       }
       // Several sessions, one per task, as the rows show them. The same
       // tasks keep the same request id, so a second press starts nothing.
-      const key = JSON.stringify([device, many.tasks]);
+      const tasks = batchTasks(many.tasks, linePicks);
+      const key = JSON.stringify([device, tasks]);
       if (manyRequest.current.key !== key)
         manyRequest.current = { key, id: "new-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10) };
       setKeeping(true);
-      void submitMany({ tasks: many.tasks, requestId: manyRequest.current.id }).finally(() => setKeeping(false));
+      void submitMany({ tasks, requestId: manyRequest.current.id }).finally(() => setKeeping(false));
       return;
     }
     submit({ prompt: text });
@@ -2494,6 +2547,9 @@ export function NewSessionDialog() {
             many={sendTo || badName ? undefined : many}
             manyNames={manyNames}
             manyRoom={manyRoom}
+            linePlaces={linePlaces}
+            onPlaceLine={placeLine}
+            onePlace={onePlace}
             setups={
               <SavedSetupsChip
                 templates={setupTemplates}
