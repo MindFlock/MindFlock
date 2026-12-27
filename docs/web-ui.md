@@ -7979,7 +7979,10 @@ under the toggle (`#dc-mode-hint`, *One card at a time. To see everything on
 one screen, switch to All at once here.*; a new key, `mf_decisions_mode_hint2`, so
 everyone v0.19.0 put on the List sees it once); ✕ or using the toggle closes
 it. **All at once** is the same items on one screen
-([Decisions' List and Your list](#decisions-list-and-your-list)).
+([Decisions' List and Your list](#decisions-list-and-your-list)): one line a
+row, the name, what the card asks and its age, while the list is wider than
+560 px; narrower (a 1024 px window), each row goes back to two lines, the
+words under the name, so every row still says what its card asks.
 
 **Every control is the design system's** (`styles/system.css`): buttons are
 `btn` + a variant (one primary per row or card; a destructive action, such as
