@@ -79,8 +79,3 @@ export function flightChip(f: { state?: string } | null | undefined): { label: s
   return key ? { label: STATE_WORDS[key].label, tone: STATE_WORDS[key].tone } : null;
 }
 
-/** The halted stop's hand-it-to-the-agent button, in the button family's
- * short words (judge pass 2 M7: "Let the agent fix it" was a sentence on a
- * button). The If it fails OPTION keeps its own name (lib/flights
- * FAILURE_WORDS): that is a setting, this is the action. */
-export const ASK_FIX = "Ask agent to fix";
