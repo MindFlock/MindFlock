@@ -57148,39 +57148,41 @@ function placeLines(lines, saved, area) {
 	const x0 = area.left ?? SKY_MARGIN;
 	const y0 = area.top ?? SKY_MARGIN;
 	const right = Math.max(area.width, x0 + 1);
-	let cx = x0;
-	let cy = y0;
-	let rowH = 0;
+	const full = /* @__PURE__ */ new Map();
 	for (const l of lines) {
 		if (out[l.id]) continue;
-		for (let guard = 0; guard < 1e4; guard++) {
-			if (cx > x0 && cx + l.w > right) {
-				cx = x0;
-				cy += (rowH || 0) + SKY_GAP;
-				rowH = 0;
-			}
-			const at = {
-				x: cx,
-				y: cy,
-				w: l.w,
-				h: l.h
-			};
-			const hit = taken.find((t) => hits(at, t, 63));
-			if (hit) {
-				cx = hit.x + hit.w + SKY_GAP;
-				continue;
-			}
-			out[l.id] = {
-				x: cx,
-				y: cy
-			};
-			taken.push(at);
-			cx += l.w + SKY_GAP;
-			rowH = Math.max(rowH, l.h);
-			break;
-		}
+		const at = packSpot(taken, l.w, l.h, x0, y0, right, full);
+		out[l.id] = at;
+		taken.push({
+			...at,
+			w: l.w,
+			h: l.h
+		});
 	}
 	return out;
+}
+function packSpot(taken, w, h, x0, y0, right, full) {
+	const g = 63;
+	const ys = [.../* @__PURE__ */ new Set([y0, ...taken.map((t) => t.y + t.h + SKY_GAP).filter((y) => y > y0)])].sort((a, b) => a - b);
+	for (const y of ys) {
+		const failed = full.get(y);
+		if (failed?.some(([fw, fh]) => fw <= w && fh <= h)) continue;
+		const band = taken.filter((t) => y < t.y + t.h + g && t.y < y + h + g);
+		const xs = [.../* @__PURE__ */ new Set([x0, ...band.map((t) => t.x + t.w + SKY_GAP).filter((x) => x > x0)])].sort((a, b) => a - b);
+		for (const x of xs) {
+			if (x > x0 && x + w > right) break;
+			if (!band.some((t) => x < t.x + t.w + g && t.x < x + w + g)) return {
+				x,
+				y
+			};
+		}
+		if (failed) failed.push([w, h]);
+		else full.set(y, [[w, h]]);
+	}
+	return {
+		x: x0,
+		y: Math.max(y0, ...taken.map((t) => t.y + t.h + SKY_GAP))
+	};
 }
 function assignSpots(existing, newcomers, area) {
 	const saved = {};
@@ -57193,16 +57195,16 @@ function assignSpots(existing, newcomers, area) {
 	const all = placeLines([...existing, ...fresh], saved, area);
 	return Object.fromEntries(fresh.map((n) => [n.id, all[n.id]]));
 }
-var FILL_GAIN = 1.1;
 function fillWidth(existing, newcomers, area, vw, vh, opts = {}) {
-	const min = area.width;
+	const natural = area.width;
 	const fresh = newcomers.filter((n) => !existing.some((e) => e.id === n.id));
-	if (!fresh.length || !(vw > 0) || !(vh > 0)) return min;
+	if (!fresh.length || !(vw > 0) || !(vh > 0)) return natural;
 	const maxZ = opts.maxZ ?? 1;
 	const flat = new Set(opts.flat || []);
 	const aside = new Set((opts.right || []).map((r) => r.id));
 	const rightW = (opts.right || []).reduce((m, r) => Math.max(m, r.w), 0);
 	const x0 = area.left ?? SKY_MARGIN;
+	const steps = fresh.length > 60 ? 12 : 24;
 	const stops = [];
 	let run = x0;
 	for (const n of fresh) {
@@ -57210,16 +57212,22 @@ function fillWidth(existing, newcomers, area, vw, vh, opts = {}) {
 		stops.push(run);
 		run += SKY_GAP;
 	}
-	const max = Math.max(min, run - SKY_GAP, ...existing.map((e) => e.x + e.w));
-	const steps = 24;
-	const k = max > min ? (max / Math.max(1, min)) ** (1 / 23) : 1;
-	const widths = /* @__PURE__ */ new Set([min]);
+	const every = Math.max(1, Math.ceil(stops.length / steps));
+	const min = Math.min(natural, x0 + Math.max(...fresh.map((n) => n.w)));
+	const max = Math.max(natural, run - SKY_GAP, ...existing.map((e) => e.x + e.w));
+	const k = max > min ? (max / Math.max(1, min)) ** (1 / (steps - 1)) : 1;
+	const widths = /* @__PURE__ */ new Set([min, natural]);
 	if (max > min) for (let i = 1; i < steps; i++) widths.add(Math.min(max, Math.round(min * k ** i)));
-	for (const s of stops) if (s > min && s <= max) widths.add(s);
+	stops.forEach((s, i) => {
+		if (s > min && s <= max && (i % every === 0 || i === stops.length - 1)) widths.add(s);
+	});
 	const counted = existing.filter((e) => !aside.has(e.id));
-	let best = min;
+	let best = natural;
 	let bestZ = -Infinity;
-	let minZ = -Infinity;
+	const floor = opts.floor ?? 0;
+	let fitsAtFloor = 0;
+	let fitsAtFloorH = Infinity;
+	const nearer = (a, b) => Math.abs(Math.log(a / natural)) < Math.abs(Math.log(b / natural));
 	for (const width of [...widths].sort((a, b) => a - b)) {
 		const spots = assignSpots(existing, fresh, {
 			...area,
@@ -57239,13 +57247,25 @@ function fillWidth(existing, newcomers, area, vw, vh, opts = {}) {
 		if (!b) continue;
 		const w = b.w + (rightW > 0 ? rightW + SKY_GAP : 0);
 		const z = Math.min(maxZ, (vw - 112) / w, (vh - 112) / Math.max(1, b.h));
-		if (width === min) minZ = z;
-		if (z > bestZ + .001) {
-			bestZ = z;
+		if (z > bestZ + .001 || z > bestZ - .001 && nearer(width, best)) {
+			bestZ = Math.max(z, bestZ);
 			best = width;
 		}
+		if (w * floor <= vw - 112 && b.h < fitsAtFloorH) {
+			fitsAtFloorH = b.h;
+			fitsAtFloor = width;
+		}
 	}
-	return bestZ >= minZ * FILL_GAIN ? best : min;
+	return bestZ < floor - 1e-9 && fitsAtFloor ? fitsAtFloor : best;
+}
+function crowded(rects, gap, movable) {
+	for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+		if (movable && !movable.has(i) && !movable.has(j)) continue;
+		const a = rects[i];
+		const b = rects[j];
+		if (a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap) return true;
+	}
+	return false;
 }
 function boundsOf(rects) {
 	if (!rects.length) return null;
@@ -57285,16 +57305,6 @@ function fitCamera(b, vw, vh, maxZ = 1.25, pad = FIT_PAD) {
 		x: b.w * z + 2 * pad <= vw ? (vw - b.w * z) / 2 - b.x * z : pad - b.x * z,
 		y: b.h * z + 2 * pad <= vh ? (vh - b.h * z) / 2 - b.y * z : pad - b.y * z,
 		z
-	};
-}
-function firstFit(b, vw, vh, maxZ = 1, pad = FIT_PAD) {
-	const all = fitCamera(b, vw, vh, maxZ, pad);
-	if (!b || b.w <= 0 || b.h <= 0 || vw <= 0 || vh <= 0 || all.z >= LOD_MID) return all;
-	const z = clampZoom(Math.min(maxZ, Math.max(LOD_MID, (vw - 2 * pad) / b.w)));
-	return {
-		z,
-		x: pad - b.x * z,
-		y: pad - b.y * z
 	};
 }
 var ROUTE_FIT_PAD = 48;
@@ -96977,6 +96987,7 @@ var PILL_CHAR = 6.4;
 var PILL_PAD = 20;
 var BIRD_W = 22;
 var BIRD_LANE = Math.ceil(43.4) + 3;
+var BIRD_LANE_EMPTY = 10;
 var HEAD_ID = "head";
 var isStopish$1 = (n) => n.kind === "stop" || n.kind === "group";
 var isBranchRow = (n) => n.row === "branch" || n.row === "below";
@@ -150319,8 +150330,8 @@ function shownCount(rects, cam, vw, vh) {
 	for (const r of rects) {
 		const x = cam.x + r.x * cam.z;
 		const y = cam.y + r.y * cam.z;
-		const w = Math.min(r.w, SHOWN_HEAD.w) * cam.z;
-		const h = Math.min(r.h, SHOWN_HEAD.h) * cam.z;
+		const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
+		const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
 		if (x >= -.5 && y >= -.5 && x + w <= vw + .5 && y + h <= vh + .5) n++;
 	}
 	return n;
@@ -150664,6 +150675,7 @@ function SkyLine(p) {
 	const rowOf = (t) => t ? p.rows.find((r) => r.title === t) : void 0;
 	const where = row ? lineWhere(line.diagram) : "";
 	const moves = useNodeMoves(line.flight?.id, line.graphDiagram, p.title);
+	const bird = birdPerch(moves.diagram);
 	const sessionNode = (0, import_react.useMemo)(() => moves.diagram.nodes.find((n) => n.kind === "session" && n.row === "main"), [moves.diagram]);
 	const agent = agentTitle(row?.provider || row?.program, row?.program);
 	const step = agentStep(row, moves.diagram.nodes, agentSs.label);
@@ -151049,7 +151061,7 @@ function SkyLine(p) {
 			"--sky-z": p.zoom || 1,
 			"--sky-lines": nearLines(p.zoom || 1),
 			"--sky-chain-color": head.color,
-			"--sky-bird-lane": BIRD_LANE + "px"
+			"--sky-bird-lane": (bird ? BIRD_LANE : BIRD_LANE_EMPTY) + "px"
 		},
 		role: "group",
 		tabIndex: -1,
@@ -151085,7 +151097,8 @@ function SkyLine(p) {
 				children: [
 					naming === null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "skl-name",
-						children: name
+						title: name,
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MidName, { text: name })
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 						className: "fl-input skl-name-input",
 						"aria-label": "Rename “" + name + "”",
@@ -151237,7 +151250,7 @@ function SkyLine(p) {
 						highlighted: p.highlighted,
 						targets: p.targets,
 						over: p.over,
-						bird: birdPerch(moves.diagram),
+						bird,
 						onSelect: gc.onSelect,
 						onModSelect: p.onModSelect,
 						onSelectionDrop: p.onSelectionDrop,
@@ -178436,4 +178449,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { stopToOpen as $, restartLanded as $a, headChip as $c, moveWithAsk as $d, useAuthProfiles as $f, saveVoicePrefs as $i, subscribeHost as $l, toggleShelf as $n, needsYouTitles as $o, ApiError as $p, askPlan as $r, QUICK_ADD_SIZE as $s, CodeTreeRow as $t, FAR_ADD_LABEL as $u, planScope as A, STOP_TEST as Aa, lodFor as Ac, jointPhase as Ad, flashSaved as Af, scanNote as Ai, errText$4 as Al, WorkGroup as An, resetChordOverride as Ao, planName as Ap, NODE_H as Ar, INTAKE_KEY as As, clickSelect as At, memberStatus as Au, SkyLine as B, canShare as Ba, sameCamera as Bc, shareErrorText as Bd, Card as Bf, useVoiceWords as Bi, SignInWindow as Bl, NOT_GIT_LINE as Bn, registerSkyHost as Bo, effectiveViewMode as Bp, SCHEMA_KEY as Br, LANDING_MIN as Bs, removableBox as Bt, requestNote as Bu, isTestPath as C, FIRST_RUN_WELCOME as Ca, inSky as Cc, inviteMessage as Cd, savedAt as Cf, kindLabel$1 as Ci, tackOn as Cl, AddRepoFlow as Cn, defaultCombosFor as Co, refreshHub as Cp, readRouteEdits as Cr, flightAsk as Cs, popUndo as Ct, joinSettingsNote as Cu, nextStepText as D, OVERVIEW_EMPTY_DETAIL as Da, lineLayout as Dc, joinPeerCode as Dd, SettingsCtx as Df, needsPersonText as Di, tackOnSteps as Dl, useWaiting as Dn, keymapVersion as Do, nextNeedingYou as Dp, sourcePlanId as Dr, FLYWAY_MIME as Ds, NO_SELECTION as Dt, leftLines as Du, nextStep as E, OVERVIEW_EMPTY_ACTION as Ea, lerpCamera as Ec, isoSeconds as Ed, SettingField as Ef, needsConfirm as Ei, tackOnPlan as El, openDefaultEditor as En, keyOverridesSnapshot as Eo, behaviorSummary as Ep, savedWords as Er, CAM_EASE_MS as Es, MARQUEE_MIN as Et, keyConflicts as Eu, zoneAddTell as F, hasSyncedAgentStep as Fa, patchSkyLine as Fc, reconnectKind as Fd, Segment as Ff, uncheckedConfirm as Fi, runTest as Fl, DIRECT_LINE as Fn, setKeyCombos as Fo, withMemoryConfirm as Fp, DRILL_EVENT as Fr, INTAKE_OPEN_W as Fs, mergeTargetAt as Ft, plausibleCode as Fu, shownCount as G, shareableSessions as Ga, spotNear as Gc, resetWord as Gd, refreshAuthProfiles as Gf, lastSettingsScreen as Gi, loginTerminalPath as Gl, useClickOrDouble as Gn, inDoorOrder as Go, deriveSessionState as Gp, withBrowserValues as Gr, NOTE_MAX as Gs, selectionEmpty as Gt, syncDeviceLine as Gu, atGlance as H, isPeerRow as Ha, skyDrawerOpen as Hc, USAGE_HOT as Hd, InfoTip as Hf, wakeStatus as Hi, closeLoginTerminal as Hl, homeOrAbove as Hn, doorIcon as Ho, findPlan as Hp, changedSettings as Hr, LINES_LEFT as Hs, screenToPlane as Ht, rolloutRowText as Hu, zoneDoc as I, needsIdentity as Ia, pickThisSession as Ic, rememberSas as Id, Field as If, usedAgo as Ii, checkLabel as Il, GO_ON_ANYWAY as In, setRebindCapturing as Io, DEFAULT_SETTINGS_SCREEN as Ip, landOnHit as Ir, INTAKE_W as Is, nodeById as It, readmittedLines as Iu, orderedPlans as J, openWhatsNew as Ja, withLiveFlights as Jc, otherComputers as Jd, refreshInstances as Jf, REPLIES_CHOICES as Ji, signInSteps as Jl, ChipRow as Jn, ASK_WORKERS_KEYS as Jo, useExperiment as Jp, setSearchEnabled as Jr, PALETTE_H as Js, undoAt as Jt, unpinReplaces as Ju, NEW_ROUTE_STARTS_ON as K, theirsLine as Ka, tidySkyLayout as Kc, weekOf as Kd, refreshConfig as Kf, rememberSettingsScreen as Ki, sameAccountText as Kl, StopPalette as Kn, openDoor as Ko, viewPopoutSupported as Kp, searchStatus as Kr, NOTE_MIN as Ks, stopSelection as Kt, syncLabel as Ku, MessageThread as L, readinessLine as La, pinnedPositions as Lc, roleText as Ld, Row$1 as Lf, whyLine as Li, isRequiredCheck as Ll, HOME_NOT_GIT_LINE as Ln, subscribeKeymap as Lo, openSettings as Lp, openSettingRow as Lr, LANDING_H as Ls, planeToScreen as Lt, removalLines as Lu, scopeRequests as M, VISION_BREATH as Ma, nearLines as Mc, mirrorStatusText as Md, Picker as Mf, sizeText as Mi, InstallMissing as Ml, useCardWordSet as Mn, restoreKeyOverrides as Mo, useOutbox as Mp, chainGraph as Mr, INTAKE_MAX_W as Ms, gestureFor as Mt, pasteJoinBody as Mu, sessionsOnWorktree as N, VISION_PARTS as Na, objectFrame as Nc, newOpId as Nd, Kbd as Nf, splitDismissed as Ni, Connections as Nl, StopCatalogBody as Nn, sameCombo as No, copyText as Np, JUST_THE_AGENT as Nr, INTAKE_MIN_H as Ns, isStopNode as Nt, phoneLinkLine as Nu, peeksOf as O, OVERVIEW_EMPTY_LEAD as Oa, linePerched as Oc, joinedText as Od, useSettings as Of, nextPassText as Oi, ungroupStops as Ol, AutomationSwitch as On, overlayOpen as Oo, orphanPlans as Op, triggerHeadFor as Or, FULL_DETAIL_LODS as Os, SKY_TOOLS as Ot, liveInvite as Ou, snapStale as P, clampStep as Pa, paletteFrame as Pc, openProposals as Pd, Switch as Pf, summaryLine as Pi, notifyConnectionsChanged as Pl, TakeoffDialog as Pn, setChordKey as Po, isMemoryCancel as Pp, StateChip$1 as Pr, INTAKE_MIN_W as Ps, loadSkyTool as Pt, pinChoices as Pu, optimisticDelete as Q, installPath as Qa, flightChip as Qc, logLine$1 as Qd, reprobeDoctor as Qf, onVoicePrefs as Qi, hostVersion as Ql, savedChainLabel as Qn, Appearance as Qo, create as Qp, allowPath as Qr, PLACE_GAP as Qs, tokenize as Qt, FAR_ADD_HINT as Qu, SkySelectionBar as R, pinFairShare as Ra, renameSkyLine as Rc, sasChanged as Rd, RowExtrasContext as Rf, micDiagnostics as Ri, SETUP_KEY as Rl, MADE_PROJECT_LINE as Rn, openRoutesView as Ro, showSettingsPlace as Rp, openTarget as Rr, LANDING_KEY as Rs, pruneSelection as Rt, removeConfirmText as Ru, isGreenDeny as S, FIRST_RUN_STEPS as Sa, grownOver as Sc, inviteExpiryText as Sd, SettingTextRow as Sf, isUnchecked as Si, stepSkip as Sl, LEGACY_SCREEN_TABS as Sn, comboProblem as So, humanSize as Sp, planToSave as Sr, askRetries as Ss, popRedo as St, joinLine as Su, liveAllowState as T, GRID_LINE as Ta, intakeSize as Tc, isCutOffInvite as Td, SECRET_MASK as Tf, logLine as Ti, tackOnParallel as Tl, IntakeLane as Tn, hasOverrides as To, useHubUi as Tp, savedStopOrder as Tr, BLOCK_W as Ts, undoAction as Tt, joinedToast as Tu, legibleFit as U, mineLine as Ua, skyIsNarrow as Uc, fiveHourOf as Ud, fetchSettingsDoc as Uf, wakeSwitchHint as Ui, identityLine as Ul, titleFromPrompt as Un, doorLine as Uo, openBehaviors as Up, fetchSettingsSchema as Ur, NEW_SESSION_MIME as Us, select as Ut, rotatedToast as Uu, FIT_MIN_Z as V, fetchPeerSessions as Va, screenBoxCovers as Vc, syncedText as Vd, Icon as Vf, onWakeStatus as Vi, agentDisplayName as Vl, PICK_ANOTHER as Vn, addsText as Vo, useUi as Vp, SEARCH_LIMIT as Vr, LANDING_W as Vs, saveSkyTool as Vt, rolloutLine as Vu, shortNote as W, sharePeerSession as Wa, skyLineTitles as Wc, poolsOf as Wd, queryClient as Wf, wakeSwitchLabel as Wi, loginClosePath as Wl, PathField as Wn, doorName as Wo, useBehaviorsFocus as Wp, scopeChip as Wr, NOTE_H as Ws, selectLines as Wt, routeCode as Wu, StopDialog as X, expectUpdateRestart as Xa, OverflowMenu as Xc, credChips as Xd, refreshTraffic as Xf, loadVoicePrefs as Xi, useAccountLoginWatch as Xl, catalogMatch as Xn, DEFAULT_WORKERS_TEMPLATE as Xo, inShell as Xp, buildSheet as Xr, PALETTE_MIN as Xs, registerLandingHost as Xt, ANYWHERE_HINT as Xu, shelfPlanFor as Y, clearUpdateRestart as Ya, zoomAt as Yc, capsHeadline as Yd, refreshProviders as Yf, dictHint as Yi, termStateText as Yl, TextField as Yn, DEFAULT_WORKERS_MODEL as Yo, useExperiments as Yp, browserOrder as Yr, PALETTE_MAX as Ys, armLanding as Yt, updateAllLine as Yu, optimistic as Z, UPDATE_MODES as Za, BehaviorsCard as Zc, gpuLine as Zd, refreshUsage as Zf, localVoice as Zi, extActivationError as Zl, onShelf as Zn, FLOCK_KEYS as Zo, isDevShell as Zp, addZone as Zr, PALETTE_W as Zs, joinTokens as Zt, ANYWHERE_LABEL as Zu, exemptSet as _, SkyGuide as _a, firstFit as _c, contractLineDiff as _d, setExperiment as _f, confirmText as _i, startFlightOn as _l, useQueryClient as _m, openRoutes as _n, serverNow as _o, moveRefusal as _p, isGroundedKey as _r, firstStepOf as _s, useChainMenu as _t, automationLine as _u, birdSprite as a, PHRASE_KINDS as aa, ZOOM_MAX as ac, anywhereLine as ad, revealInSettings as af, removeZone as ai, deleteFlight as al, STOP_MIME as am, COME_BACK_KEY as an, vLabel as ao, useFlightPlans as ap, defaultStepFor as ar, SPRITE_H$1 as as, HEAD as at, useAddComputerOpen as au, guardPill as b, showWelcome as ba, fitSelection as bc, exportDoneText as bd, SettingNumberRow as bf, groupItems as bi, stepFix as bl, require_react as bm, setCapped as bn, chordShadowedBy as bo, windowName as bp, needsSession as br, sessionDiagram as bs, sessionDragData as bt, fmtCountdown as bu, KIND_GLYPH as c, phraseError as ca, boundsOf as cc, farConfirmBody as cd, ModalPortal as cf, waiveZone as ci, getIntakeDefault as cl, newStep as cm, CodingCli as cn, setCardWordSet as co, useGithubStatus as cp, editorTitle as cr, prefersReducedMotion as cs, useChainRegistry as ct, takePendingDevicesFocus as cu, blastFrom as d, wakeName as da, clampZoom as dc, farSafetyLine as dd, useModalFocus as df, STATE_LABEL as di, patchStopGroup as dl, errMsg as dm, AgentCard as dn, saveProseQuestions as do, useSettingsDoc as dp, groundedIdOf as dr, startSavedRoute as ds, useTourHooks as dt, MAKE_REACHABLE_TEXT as du, voiceAudioCtx as ea, ROUTE_FIT_MIN as ec, FAR_CONFIRM_TITLE as ed, peerHeadline as ef, fetchFileView as ei, askBehaviorsForBranch as el, api as em, FinishSetupCount as en, runFailText as eo, useConfig as ep, ROUTE_EDITS_KEY as er, useNeedsYou as es, withSteps as et, openConnectGitHub as eu, blastRows as f, wordsFrom as fa, clearRightColumn as fc, CONTRACT_TEMPLATE as fd, Tooltip as ff, agoText as fi, renameFlight as fl, relTime as fm, agentRowFor as fn, useAskPopup as fo, useTestPlans as fp, groundedKey as fr, atHaltPoint as fs, groupByDevice as ft, ROTATE_TOKENS_LABEL as fu, effectiveTests as g, setAskFirst as ga, fillWidth as gc, connectedText as gd, btnClass as gf, collectedText as gi, setIntakeDefault as gl, QueryClientProvider as gm, findTarget as gn, markCodemapSeen as go, moveErrorText as gp, isFreeRun as gr, findNode as gs, pillAimer as gt, admitToast as gu, currentBreaches as h, loadSent as ha, estimateLine as hc, carrierText as hd, Button as hf, cleanupModeOf as hi, setHalt as hl, QueryClientContext as hm, TOUR_REVEAL as hn, onSessionRenamed as ho, instances$2 as hp, isDefaultEditor as hr, drawnCanvas as hs, TileIcon as ht, admitLine as hu, Flock as i, BUILTIN_VOICE_WORDS as ia, SKY_MODES$1 as ic, FAR_TURN_ON_TITLE as id, agentPickerItem as if, previewZone as ii, controlFlight as il, PICKED_STARTS_ON as im, JointCheck as in, updateStateLine as io, useFlightKinds as ip, defaultChanged as ir, HINGE$1 as is, handoffWires as it, openAddComputer as iu, reverseIndex as j, VIEWS_LINE as ja, menuSpot as jc, listenText as jd, noteTouched as jf, sessionLabel as ji, useAct as jl, useAutosave as jn, resetKeyOverride as jo, useNotifyConfig as jp, PITCH_X as jr, INTAKE_MAX_H as js, deleteFor as jt, memberUpdateChips as ju, planProgress as k, SKY_LINE as ka, loadSkyLayout as kc, jointPath as kd, useSettingsModel as kf, removedText as ki, GuestLinks as kl, HeadAction as kn, resetAllOverrides as ko, planForSession as kp, BIRD_LANE as kr, GROUNDED_HIDDEN_LINE as ks, addSelection as kt, matchText as ku, anchoredZonePath as l, quoted as la, catalogFrame as lc, farConfirmLabel as ld, enterRunsVerb as lf, CLEANUP_MODES as li, moveStop as ll, toneClass as lm, MANAGE_KEY as ln, ONE_LIST_KEY as lo, useInstances as lp, groundedDiagram as lr, motionReduced as ls, useNodeMoves as lt, PEER_JOIN_EVENT as lu, classifyPath as m, startWavRecording as ma, easeOut as mc, baseName$2 as md, useMenuTrigger as mf, canRemove as mi, saveStop as ml, useQuery as mm, CoachTour as mn, viewTearProps as mo, useUsage as mp, handoffLinks as mr, collapseGroups as ms, stopTileBoxes as mt, addPairedNote as mu, SkyDrawer as n, PRONOUNCE_MAX_CHARS as na, SKY_GAP as nc, FAR_REACHABLE_LABEL as nd, powerLine as nf, fetchSnapshot as ni, DEFAULT_SESSION as nl, instApi as nm, CheckRow as nn, updateButtonLabel as no, useDoctor as np, buildingRoute as nr, useCancelAsk as ns, ChainPanels as nt, turnGateOn as nu, tinted as o, applyVoiceView as oa, ZOOM_MIN as oc, anywherePollMs as od, Popover as of, searchCode as oi, dropGroup as ol, canFixStep as om, useComeBack as on, WORD_SETS as oo, useFlights as op, editedPlanOf as or, SPRITE_W$1 as os, runWireIntent as ot, DEVICES_FOCUS_EVENT as ou, changedUnder as p, MIC_CONSTRAINTS as pa, closeSkyWindows as pc, PEER_LIVE_EVENTS as pd, Menu as pf, atRiskLine as pi, savePlan as pl, agentName as pm, loadAgentRows as pn, useProseQuestions as po, useTraffic as pp, groundedShown as pr, birdPerch as ps, SkyChain as pt, SYNC_RESUME as pu, inspectorDef as q, withdrawPeerSession as qa, toPlane as qc, useNow as qd, refreshExtensions as qf, DEFAULT_VOICE_CFG as qi, signInLink as ql, kindName as qn, opensInReports as qo, experimentOn as qp, searchStatusText as qr, NOTE_W as qs, toggleLine as qt, thisDeviceLine as qu, FolderBrowser as r, normalizePronounce as ra, SKY_MARGIN as rc, FAR_TURN_ON_BODY as rd, AgentLogo as rf, goPlan as ri, attachGrounded as rl, toast as rm, takeAccountsIntent as rn, updateModeOf as ro, useExtensions as rp, chainRunFor as rr, Bird as rs, SkyWires as rt, Confirm as ru, JoinFlock as s, normPhrase as sa, assignSpots as sc, anywhereWarn as sd, Dialog as sf, setExempt as si, dropStop as sl, isShown$1 as sm, AgentFlagsField as sn, WORD_SET_LABELS as so, useGithubConnected as sp, editorLabel as sr, StopIcon as ss, useChainEntry as st, joinPeerInvite as su, DrawerBandTab as t, PRONOUNCE_MAX as ta, SKY_DRAWER_KEY as tc, FAR_REACHABLE_HINT as td, placementApi as tf, fetchLive as ti, fetchVerifyRepos as tl, apiRaw as tm, FinishSetupRow as tn, updateAvailable as to, useDevices as tp, addedToRouteText as tr, liveBoxParts as ts, withoutSteps as tt, GATE_ON_NOTE as tu, autoMode as u, wakeError as ua, centerOn as uc, farInviteLine as ud, trapTab as uf, KIND_ONE as ui, patchStop as ul, stateWord$1 as um, StepAgent as un, saveAskPopup as uo, usePeerLinks as up, groundedFlights as ur, watchMotion as us, useSkyWiring as ut, takePendingPeerJoin as uu, feedState as v, SkyGuideButton as va, fitCamera as vc, defaultMirrorBranch as vd, ChoiceControl as vf, failSentence as vi, startGrounded as vl, require_jsx_runtime as vm, IDEAS_KEY as vn, CHORDS as vo, popOutView as vp, isRemoveKey as vr, loopSlotAfter as vs, SaveRouteAsk as vt, candidateBlocker as vu, keepOutWarn as w, FIRST_RUN_WELCOME_LINE as wa, intakeFrame as wc, inviteOpensText as wd, storedOn as wf, ledgerRowFacts as wi, tackOnNew as wl, RepoEditor as wn, getKeyOverride as wo, useHub as wp, runChip as wr, BLOCK_H as ws, pushUndo as wt, joinableCandidates as wu, isGreen as x, FIRST_RUN_QUESTIONS as xa, groundedLanding as xc, exportErrorText as xd, SettingSwitchRow as xf, humanBytes as xi, stepRetry as xl, Modal as xn, comboLabel as xo, useWsTerm as xp, perchWhy as xr, askOffers as xs, useShelfPick as xt, formatCode as xu, findPattern as y, SHOW_WELCOME_AGAIN as ya, fitRoute as yc, disableConfirmText as yd, SettingChoiceRow as yf, groupFreesText as yi, stepDone as yl, require_react_dom as ym, IDEAS_PATH as yn, chordKeyFor as yo, selectSession as yp, lastRunWords as yr, loopStepTo as ys, StopShelf as yt, candidateNote as yu, moveSelectedStops as z, MODE_CHOICES as za, rightColumn as zc, shareClosed as zd, Chip as zf, talkHotkey as zi, useSetup as zl, MAKE_PROJECT as zn, reducedMotion$2 as zo, displayName as zp, searchIndex as zr, LANDING_MAX as zs, rectFrom as zt, removedToast$1 as zu };
+export { stopToOpen as $, restartLanded as $a, headChip as $c, moveWithAsk as $d, useAuthProfiles as $f, saveVoicePrefs as $i, subscribeHost as $l, toggleShelf as $n, needsYouTitles as $o, ApiError as $p, askPlan as $r, QUICK_ADD_SIZE as $s, CodeTreeRow as $t, FAR_ADD_LABEL as $u, planScope as A, STOP_TEST as Aa, lodFor as Ac, jointPhase as Ad, flashSaved as Af, scanNote as Ai, errText$4 as Al, WorkGroup as An, resetChordOverride as Ao, planName as Ap, NODE_H as Ar, INTAKE_KEY as As, clickSelect as At, memberStatus as Au, SkyLine as B, canShare as Ba, sameCamera as Bc, shareErrorText as Bd, Card as Bf, useVoiceWords as Bi, SignInWindow as Bl, NOT_GIT_LINE as Bn, registerSkyHost as Bo, effectiveViewMode as Bp, SCHEMA_KEY as Br, LANDING_MIN as Bs, removableBox as Bt, requestNote as Bu, isTestPath as C, FIRST_RUN_WELCOME as Ca, inSky as Cc, inviteMessage as Cd, savedAt as Cf, kindLabel$1 as Ci, tackOn as Cl, AddRepoFlow as Cn, defaultCombosFor as Co, refreshHub as Cp, readRouteEdits as Cr, flightAsk as Cs, popUndo as Ct, joinSettingsNote as Cu, nextStepText as D, OVERVIEW_EMPTY_DETAIL as Da, lineLayout as Dc, joinPeerCode as Dd, SettingsCtx as Df, needsPersonText as Di, tackOnSteps as Dl, useWaiting as Dn, keymapVersion as Do, nextNeedingYou as Dp, sourcePlanId as Dr, FLYWAY_MIME as Ds, NO_SELECTION as Dt, leftLines as Du, nextStep as E, OVERVIEW_EMPTY_ACTION as Ea, lerpCamera as Ec, isoSeconds as Ed, SettingField as Ef, needsConfirm as Ei, tackOnPlan as El, openDefaultEditor as En, keyOverridesSnapshot as Eo, behaviorSummary as Ep, savedWords as Er, CAM_EASE_MS as Es, MARQUEE_MIN as Et, keyConflicts as Eu, zoneAddTell as F, hasSyncedAgentStep as Fa, patchSkyLine as Fc, reconnectKind as Fd, Segment as Ff, uncheckedConfirm as Fi, runTest as Fl, DIRECT_LINE as Fn, setKeyCombos as Fo, withMemoryConfirm as Fp, DRILL_EVENT as Fr, INTAKE_OPEN_W as Fs, mergeTargetAt as Ft, plausibleCode as Fu, shownCount as G, shareableSessions as Ga, spotNear as Gc, resetWord as Gd, refreshAuthProfiles as Gf, lastSettingsScreen as Gi, loginTerminalPath as Gl, useClickOrDouble as Gn, inDoorOrder as Go, deriveSessionState as Gp, withBrowserValues as Gr, NOTE_MAX as Gs, selectionEmpty as Gt, syncDeviceLine as Gu, atGlance as H, isPeerRow as Ha, skyDrawerOpen as Hc, USAGE_HOT as Hd, InfoTip as Hf, wakeStatus as Hi, closeLoginTerminal as Hl, homeOrAbove as Hn, doorIcon as Ho, findPlan as Hp, changedSettings as Hr, LINES_LEFT as Hs, screenToPlane as Ht, rolloutRowText as Hu, zoneDoc as I, needsIdentity as Ia, pickThisSession as Ic, rememberSas as Id, Field as If, usedAgo as Ii, checkLabel as Il, GO_ON_ANYWAY as In, setRebindCapturing as Io, DEFAULT_SETTINGS_SCREEN as Ip, landOnHit as Ir, INTAKE_W as Is, nodeById as It, readmittedLines as Iu, orderedPlans as J, openWhatsNew as Ja, withLiveFlights as Jc, otherComputers as Jd, refreshInstances as Jf, REPLIES_CHOICES as Ji, signInSteps as Jl, ChipRow as Jn, ASK_WORKERS_KEYS as Jo, useExperiment as Jp, setSearchEnabled as Jr, PALETTE_H as Js, undoAt as Jt, unpinReplaces as Ju, NEW_ROUTE_STARTS_ON as K, theirsLine as Ka, tidySkyLayout as Kc, weekOf as Kd, refreshConfig as Kf, rememberSettingsScreen as Ki, sameAccountText as Kl, StopPalette as Kn, openDoor as Ko, viewPopoutSupported as Kp, searchStatus as Kr, NOTE_MIN as Ks, stopSelection as Kt, syncLabel as Ku, MessageThread as L, readinessLine as La, pinnedPositions as Lc, roleText as Ld, Row$1 as Lf, whyLine as Li, isRequiredCheck as Ll, HOME_NOT_GIT_LINE as Ln, subscribeKeymap as Lo, openSettings as Lp, openSettingRow as Lr, LANDING_H as Ls, planeToScreen as Lt, removalLines as Lu, scopeRequests as M, VISION_BREATH as Ma, nearLines as Mc, mirrorStatusText as Md, Picker as Mf, sizeText as Mi, InstallMissing as Ml, useCardWordSet as Mn, restoreKeyOverrides as Mo, useOutbox as Mp, chainGraph as Mr, INTAKE_MAX_W as Ms, gestureFor as Mt, pasteJoinBody as Mu, sessionsOnWorktree as N, VISION_PARTS as Na, objectFrame as Nc, newOpId as Nd, Kbd as Nf, splitDismissed as Ni, Connections as Nl, StopCatalogBody as Nn, sameCombo as No, copyText as Np, JUST_THE_AGENT as Nr, INTAKE_MIN_H as Ns, isStopNode as Nt, phoneLinkLine as Nu, peeksOf as O, OVERVIEW_EMPTY_LEAD as Oa, linePerched as Oc, joinedText as Od, useSettings as Of, nextPassText as Oi, ungroupStops as Ol, AutomationSwitch as On, overlayOpen as Oo, orphanPlans as Op, triggerHeadFor as Or, FULL_DETAIL_LODS as Os, SKY_TOOLS as Ot, liveInvite as Ou, snapStale as P, clampStep as Pa, paletteFrame as Pc, openProposals as Pd, Switch as Pf, summaryLine as Pi, notifyConnectionsChanged as Pl, TakeoffDialog as Pn, setChordKey as Po, isMemoryCancel as Pp, StateChip$1 as Pr, INTAKE_MIN_W as Ps, loadSkyTool as Pt, pinChoices as Pu, optimisticDelete as Q, installPath as Qa, flightChip as Qc, logLine$1 as Qd, reprobeDoctor as Qf, onVoicePrefs as Qi, hostVersion as Ql, savedChainLabel as Qn, Appearance as Qo, create as Qp, allowPath as Qr, PLACE_GAP as Qs, tokenize as Qt, FAR_ADD_HINT as Qu, SkySelectionBar as R, pinFairShare as Ra, renameSkyLine as Rc, sasChanged as Rd, RowExtrasContext as Rf, micDiagnostics as Ri, SETUP_KEY as Rl, MADE_PROJECT_LINE as Rn, openRoutesView as Ro, showSettingsPlace as Rp, openTarget as Rr, LANDING_KEY as Rs, pruneSelection as Rt, removeConfirmText as Ru, isGreenDeny as S, FIRST_RUN_STEPS as Sa, grownOver as Sc, inviteExpiryText as Sd, SettingTextRow as Sf, isUnchecked as Si, stepSkip as Sl, LEGACY_SCREEN_TABS as Sn, comboProblem as So, humanSize as Sp, planToSave as Sr, askRetries as Ss, popRedo as St, joinLine as Su, liveAllowState as T, GRID_LINE as Ta, intakeSize as Tc, isCutOffInvite as Td, SECRET_MASK as Tf, logLine as Ti, tackOnParallel as Tl, IntakeLane as Tn, hasOverrides as To, useHubUi as Tp, savedStopOrder as Tr, BLOCK_W as Ts, undoAction as Tt, joinedToast as Tu, legibleFit as U, mineLine as Ua, skyIsNarrow as Uc, fiveHourOf as Ud, fetchSettingsDoc as Uf, wakeSwitchHint as Ui, identityLine as Ul, titleFromPrompt as Un, doorLine as Uo, openBehaviors as Up, fetchSettingsSchema as Ur, NEW_SESSION_MIME as Us, select as Ut, rotatedToast as Uu, FIT_MIN_Z as V, fetchPeerSessions as Va, screenBoxCovers as Vc, syncedText as Vd, Icon as Vf, onWakeStatus as Vi, agentDisplayName as Vl, PICK_ANOTHER as Vn, addsText as Vo, useUi as Vp, SEARCH_LIMIT as Vr, LANDING_W as Vs, saveSkyTool as Vt, rolloutLine as Vu, shortNote as W, sharePeerSession as Wa, skyLineTitles as Wc, poolsOf as Wd, queryClient as Wf, wakeSwitchLabel as Wi, loginClosePath as Wl, PathField as Wn, doorName as Wo, useBehaviorsFocus as Wp, scopeChip as Wr, NOTE_H as Ws, selectLines as Wt, routeCode as Wu, StopDialog as X, expectUpdateRestart as Xa, OverflowMenu as Xc, credChips as Xd, refreshTraffic as Xf, loadVoicePrefs as Xi, useAccountLoginWatch as Xl, catalogMatch as Xn, DEFAULT_WORKERS_TEMPLATE as Xo, inShell as Xp, buildSheet as Xr, PALETTE_MIN as Xs, registerLandingHost as Xt, ANYWHERE_HINT as Xu, shelfPlanFor as Y, clearUpdateRestart as Ya, zoomAt as Yc, capsHeadline as Yd, refreshProviders as Yf, dictHint as Yi, termStateText as Yl, TextField as Yn, DEFAULT_WORKERS_MODEL as Yo, useExperiments as Yp, browserOrder as Yr, PALETTE_MAX as Ys, armLanding as Yt, updateAllLine as Yu, optimistic as Z, UPDATE_MODES as Za, BehaviorsCard as Zc, gpuLine as Zd, refreshUsage as Zf, localVoice as Zi, extActivationError as Zl, onShelf as Zn, FLOCK_KEYS as Zo, isDevShell as Zp, addZone as Zr, PALETTE_W as Zs, joinTokens as Zt, ANYWHERE_LABEL as Zu, exemptSet as _, SkyGuide as _a, fillWidth as _c, contractLineDiff as _d, setExperiment as _f, confirmText as _i, startFlightOn as _l, useQueryClient as _m, openRoutes as _n, serverNow as _o, moveRefusal as _p, isGroundedKey as _r, firstStepOf as _s, useChainMenu as _t, automationLine as _u, birdSprite as a, PHRASE_KINDS as aa, ZOOM_MAX as ac, anywhereLine as ad, revealInSettings as af, removeZone as ai, deleteFlight as al, STOP_MIME as am, COME_BACK_KEY as an, vLabel as ao, useFlightPlans as ap, defaultStepFor as ar, SPRITE_H$1 as as, HEAD as at, useAddComputerOpen as au, guardPill as b, showWelcome as ba, fitSelection as bc, exportDoneText as bd, SettingNumberRow as bf, groupItems as bi, stepFix as bl, require_react as bm, setCapped as bn, chordShadowedBy as bo, windowName as bp, needsSession as br, sessionDiagram as bs, sessionDragData as bt, fmtCountdown as bu, KIND_GLYPH as c, phraseError as ca, boundsOf as cc, farConfirmBody as cd, ModalPortal as cf, waiveZone as ci, getIntakeDefault as cl, newStep as cm, CodingCli as cn, setCardWordSet as co, useGithubStatus as cp, editorTitle as cr, prefersReducedMotion as cs, useChainRegistry as ct, takePendingDevicesFocus as cu, blastFrom as d, wakeName as da, clampZoom as dc, farSafetyLine as dd, useModalFocus as df, STATE_LABEL as di, patchStopGroup as dl, errMsg as dm, AgentCard as dn, saveProseQuestions as do, useSettingsDoc as dp, groundedIdOf as dr, startSavedRoute as ds, useTourHooks as dt, MAKE_REACHABLE_TEXT as du, voiceAudioCtx as ea, ROUTE_FIT_MIN as ec, FAR_CONFIRM_TITLE as ed, peerHeadline as ef, fetchFileView as ei, askBehaviorsForBranch as el, api as em, FinishSetupCount as en, runFailText as eo, useConfig as ep, ROUTE_EDITS_KEY as er, useNeedsYou as es, withSteps as et, openConnectGitHub as eu, blastRows as f, wordsFrom as fa, clearRightColumn as fc, CONTRACT_TEMPLATE as fd, Tooltip as ff, agoText as fi, renameFlight as fl, relTime as fm, agentRowFor as fn, useAskPopup as fo, useTestPlans as fp, groundedKey as fr, atHaltPoint as fs, groupByDevice as ft, ROTATE_TOKENS_LABEL as fu, effectiveTests as g, setAskFirst as ga, estimateLine as gc, connectedText as gd, btnClass as gf, collectedText as gi, setIntakeDefault as gl, QueryClientProvider as gm, findTarget as gn, markCodemapSeen as go, moveErrorText as gp, isFreeRun as gr, findNode as gs, pillAimer as gt, admitToast as gu, currentBreaches as h, loadSent as ha, easeOut as hc, carrierText as hd, Button as hf, cleanupModeOf as hi, setHalt as hl, QueryClientContext as hm, TOUR_REVEAL as hn, onSessionRenamed as ho, instances$2 as hp, isDefaultEditor as hr, drawnCanvas as hs, TileIcon as ht, admitLine as hu, Flock as i, BUILTIN_VOICE_WORDS as ia, SKY_MODES$1 as ic, FAR_TURN_ON_TITLE as id, agentPickerItem as if, previewZone as ii, controlFlight as il, PICKED_STARTS_ON as im, JointCheck as in, updateStateLine as io, useFlightKinds as ip, defaultChanged as ir, HINGE$1 as is, handoffWires as it, openAddComputer as iu, reverseIndex as j, VIEWS_LINE as ja, menuSpot as jc, listenText as jd, noteTouched as jf, sessionLabel as ji, useAct as jl, useAutosave as jn, resetKeyOverride as jo, useNotifyConfig as jp, PITCH_X as jr, INTAKE_MAX_H as js, deleteFor as jt, memberUpdateChips as ju, planProgress as k, SKY_LINE as ka, loadSkyLayout as kc, jointPath as kd, useSettingsModel as kf, removedText as ki, GuestLinks as kl, HeadAction as kn, resetAllOverrides as ko, planForSession as kp, BIRD_LANE as kr, GROUNDED_HIDDEN_LINE as ks, addSelection as kt, matchText as ku, anchoredZonePath as l, quoted as la, catalogFrame as lc, farConfirmLabel as ld, enterRunsVerb as lf, CLEANUP_MODES as li, moveStop as ll, toneClass as lm, MANAGE_KEY as ln, ONE_LIST_KEY as lo, useInstances as lp, groundedDiagram as lr, motionReduced as ls, useNodeMoves as lt, PEER_JOIN_EVENT as lu, classifyPath as m, startWavRecording as ma, crowded as mc, baseName$2 as md, useMenuTrigger as mf, canRemove as mi, saveStop as ml, useQuery as mm, CoachTour as mn, viewTearProps as mo, useUsage as mp, handoffLinks as mr, collapseGroups as ms, stopTileBoxes as mt, addPairedNote as mu, SkyDrawer as n, PRONOUNCE_MAX_CHARS as na, SKY_GAP as nc, FAR_REACHABLE_LABEL as nd, powerLine as nf, fetchSnapshot as ni, DEFAULT_SESSION as nl, instApi as nm, CheckRow as nn, updateButtonLabel as no, useDoctor as np, buildingRoute as nr, useCancelAsk as ns, ChainPanels as nt, turnGateOn as nu, tinted as o, applyVoiceView as oa, ZOOM_MIN as oc, anywherePollMs as od, Popover as of, searchCode as oi, dropGroup as ol, canFixStep as om, useComeBack as on, WORD_SETS as oo, useFlights as op, editedPlanOf as or, SPRITE_W$1 as os, runWireIntent as ot, DEVICES_FOCUS_EVENT as ou, changedUnder as p, MIC_CONSTRAINTS as pa, closeSkyWindows as pc, PEER_LIVE_EVENTS as pd, Menu as pf, atRiskLine as pi, savePlan as pl, agentName as pm, loadAgentRows as pn, useProseQuestions as po, useTraffic as pp, groundedShown as pr, birdPerch as ps, SkyChain as pt, SYNC_RESUME as pu, inspectorDef as q, withdrawPeerSession as qa, toPlane as qc, useNow as qd, refreshExtensions as qf, DEFAULT_VOICE_CFG as qi, signInLink as ql, kindName as qn, opensInReports as qo, experimentOn as qp, searchStatusText as qr, NOTE_W as qs, toggleLine as qt, thisDeviceLine as qu, FolderBrowser as r, normalizePronounce as ra, SKY_MARGIN as rc, FAR_TURN_ON_BODY as rd, AgentLogo as rf, goPlan as ri, attachGrounded as rl, toast as rm, takeAccountsIntent as rn, updateModeOf as ro, useExtensions as rp, chainRunFor as rr, Bird as rs, SkyWires as rt, Confirm as ru, JoinFlock as s, normPhrase as sa, assignSpots as sc, anywhereWarn as sd, Dialog as sf, setExempt as si, dropStop as sl, isShown$1 as sm, AgentFlagsField as sn, WORD_SET_LABELS as so, useGithubConnected as sp, editorLabel as sr, StopIcon as ss, useChainEntry as st, joinPeerInvite as su, DrawerBandTab as t, PRONOUNCE_MAX as ta, SKY_DRAWER_KEY as tc, FAR_REACHABLE_HINT as td, placementApi as tf, fetchLive as ti, fetchVerifyRepos as tl, apiRaw as tm, FinishSetupRow as tn, updateAvailable as to, useDevices as tp, addedToRouteText as tr, liveBoxParts as ts, withoutSteps as tt, GATE_ON_NOTE as tu, autoMode as u, wakeError as ua, centerOn as uc, farInviteLine as ud, trapTab as uf, KIND_ONE as ui, patchStop as ul, stateWord$1 as um, StepAgent as un, saveAskPopup as uo, usePeerLinks as up, groundedFlights as ur, watchMotion as us, useSkyWiring as ut, takePendingPeerJoin as uu, feedState as v, SkyGuideButton as va, fitCamera as vc, defaultMirrorBranch as vd, ChoiceControl as vf, failSentence as vi, startGrounded as vl, require_jsx_runtime as vm, IDEAS_KEY as vn, CHORDS as vo, popOutView as vp, isRemoveKey as vr, loopSlotAfter as vs, SaveRouteAsk as vt, candidateBlocker as vu, keepOutWarn as w, FIRST_RUN_WELCOME_LINE as wa, intakeFrame as wc, inviteOpensText as wd, storedOn as wf, ledgerRowFacts as wi, tackOnNew as wl, RepoEditor as wn, getKeyOverride as wo, useHub as wp, runChip as wr, BLOCK_H as ws, pushUndo as wt, joinableCandidates as wu, isGreen as x, FIRST_RUN_QUESTIONS as xa, groundedLanding as xc, exportErrorText as xd, SettingSwitchRow as xf, humanBytes as xi, stepRetry as xl, Modal as xn, comboLabel as xo, useWsTerm as xp, perchWhy as xr, askOffers as xs, useShelfPick as xt, formatCode as xu, findPattern as y, SHOW_WELCOME_AGAIN as ya, fitRoute as yc, disableConfirmText as yd, SettingChoiceRow as yf, groupFreesText as yi, stepDone as yl, require_react_dom as ym, IDEAS_PATH as yn, chordKeyFor as yo, selectSession as yp, lastRunWords as yr, loopStepTo as ys, StopShelf as yt, candidateNote as yu, moveSelectedStops as z, MODE_CHOICES as za, rightColumn as zc, shareClosed as zd, Chip as zf, talkHotkey as zi, useSetup as zl, MAKE_PROJECT as zn, reducedMotion$2 as zo, displayName as zp, searchIndex as zr, LANDING_MAX as zs, rectFrom as zt, removedToast$1 as zu };

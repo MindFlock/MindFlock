@@ -17101,7 +17101,8 @@ body:has(#topbar):has(.mf-lower-bar) {
   font-size: calc(var(--fs-xs) * var(--sky-g));
   line-height: calc(18px * var(--sky-g));
 }
-.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .sky-restart {
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar .skl-glance-line .sky-restart,
+.skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid > .sky-restart {
   zoom: var(--sky-g);
 }
 .skl[data-glance] .sky-subframe-bar {
@@ -17116,7 +17117,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 .skl-chainline.skl-frame[data-glance] > .skl-bar.skl-frame-bar > .skl-bar-mid {
   position: relative;
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   align-items: center;
   gap: inherit;
   min-width: 0;
@@ -18287,7 +18288,7 @@ body:has(#topbar):has(.mf-lower-bar) {
 }
 .skl-chainline.skl-frame > .skl-bar.skl-frame-bar .skl-name {
   flex: 0 1 auto;
-  max-width: 21em;
+  max-width: 12em;
   font-size: clamp(12.5px, calc(12px / var(--sky-z, 1)), 24px);
   line-height: 1.15;
 }
@@ -18311,9 +18312,10 @@ body:has(#topbar):has(.mf-lower-bar) {
   margin-left: auto;
 }
 .skl-frame-bar .skl-branch {
-  flex: 0 1 auto;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
-  max-width: 200px;
+  max-width: fit-content;
   overflow: hidden;
   color: var(--muted);
   font-family: var(--mono, ui-monospace, monospace);
