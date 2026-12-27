@@ -40,6 +40,45 @@ The status icon's tooltip is the state's word: **Working**, **Asks you**,
 **Paused**, **Review it**, **Failed**, **Agent closed**, **Waits**, **Idle**,
 **Asleep**, **Landed** or **Moving**.
 
+**Closing a session** (Tile ⋯ › Close session…, or its row's menu) shows
+**Undo** for a few seconds. After that, **Recently closed** at the foot of the
+sidebar has **Reopen** on each one, and Ctrl+Shift+T reopens the last.
+
+## What the colours and icons mean
+
+Colour says what state a thing is in, nothing else. **Amber** means it needs
+you. **Red** means it failed. **Green** means it is done. Grey is quiet:
+idle, still to come, or nothing to do. A choice you made yourself, like
+pausing a session, is never painted as a problem.
+
+Each session row has an icon for its state. Rest the pointer on it for the
+word:
+
+- **Working:** the agent is in a turn.
+- **Asks you:** it stopped on a question, a permission, a plan or a choice.
+  It is in Needs you.
+- **Paused:** it stopped before a stop because you asked it to.
+- **Review it:** it finished, and there is work to check.
+- **Failed:** a stop failed, and it will not go on by itself.
+- **Agent closed:** the agent ended. It will not start again by itself.
+- **Waits:** it will start or go on by itself: when an account's limit
+  resets, when there is memory, or when its turn comes.
+- **Idle:** nothing to do. Your turn, if you want one.
+- **Asleep:** it was idle and was put to sleep to save memory. It wakes on
+  your next message. See [When memory or CPU is tight](#when-memory-or-cpu-is-tight).
+- **Landed:** its work is merged or closed out.
+- **Moving:** it is on its way to another computer.
+
+A session on a route has a row of dots, one per stop: green is done, white
+is working on it, amber needs you, red failed, grey is still to come.
+
+The percentages at the bottom right of the window are how much of each
+agent's 5-hour limit is used (the week's, on a plan with only a weekly
+limit). An amber dot shows at 80% or more.
+
+Terminals › **About this page** (at the right end of the lower bar) shows
+the same legend, with the icons.
+
 ## Terminals and a session's tile
 
 **Terminals** shows your sessions side by side, each in a **tile** (also
@@ -200,7 +239,28 @@ its name. Rarely needed rows sit under each card's **More options**.
 
 From a terminal: `mindflock settings get|set|list|reset <id>`.
 
-## Your computers, and moving a session
+### Light or dark, and themes
+
+Settings › Appearance › **Mode** picks light or dark; Ctrl+Shift+L switches
+from anywhere. The same page picks a **Theme** (the colours of the bars and
+pages) and an **Accent**. The phone page is always dark.
+
+## Connect GitHub and your tracker
+
+**GitHub** lets MindFlock open and merge pull requests and watch their
+checks. Open **Finish setting up** at the foot of the sidebar and click
+**Connect GitHub**, or go to Settings › Health › Connections. Click **Sign in
+with GitHub** and type the code it shows on GitHub's page. If that button is
+not there, make a token on GitHub (the dialog's first step opens the page,
+already filled in), paste it and click **Save & test**. You can push without
+it: MindFlock pushes with git, over your own remote.
+
+**Your tracker** (Jira, Linear, Shortcut, Asana or GitHub Issues) brings
+tickets into **Incoming › Arrived**. Click **+ Add source** there, or
+**Connect your tracker** in Finish setting up. Nothing starts by itself until
+you turn on **Auto-start…** for that source.
+
+## Your computers: adding one, and moving a session
 
 The bottom bar's computers item ("ethans-laptop +1") opens a list of your
 computers, each with its memory and CPU, and for each other computer a
@@ -256,7 +316,7 @@ MindFlock eases it by itself, gentlest first (Settings › Your computers ›
 "Eased · 1 moved" for 10 minutes. The details are in
 [placement.md](placement.md).
 
-## The phone page and the iPhone app
+## Your phone: the phone page and the iPhone app
 
 Open `/m` on your phone (Settings › Your phone shows a code to scan). Home
 shows how many sessions need you, with **Go through them**, then Working,
@@ -269,7 +329,43 @@ The **iPhone app** shows the same page, with a scanner, a sign-in of its own
 and Face ID. It is not on the App Store yet. Its notifications need a push
 relay that is not running yet. See [iphone.md](iphone.md).
 
-## Keys
+## Voice
+
+The microphone at the end of the top box talks to the session you are on.
+Click it and speak: your words are typed into the session. End with
+**"over"** to send them, or **"disregard"** to take them back. Settings ›
+Voice › **Voice words** changes these words, and the wake word. To hear the
+agents' replies, right-click the mic (or Settings › Voice › This computer's
+mic) and set **Read replies aloud**. You can also ask MindFlock itself, out
+loud, how something works: see [the voice assistant](voice-assistant.md).
+
+## The bell
+
+The bell in the upper bar is a feed of what happened while you were away.
+What waits on you is in **Needs you**, not in the bell. Settings ›
+Notifications picks where alerts reach you, and which events send one.
+
+## Working with other people
+
+Settings › **People** connects your MindFlock to someone else's.
+**Invite someone** makes a one-time code to give them; **Join someone** takes
+theirs. Each link has one shared folder, and you can share sessions with
+them. Nothing else on your computer is open to them.
+
+## Help, and telling us about a problem
+
+**Help** (the **?** in the upper bar, or F1) has **Ask how something
+works…**, **Keyboard shortcuts**, **Docs**, **What's new**, **Report a
+problem…** and **About this page**.
+
+- **Ask how something works…** answers a question about MindFlock from the
+  pages written for people using it, and can point at the place in the app.
+- **Report a problem…** asks what happened, and can attach the last lines of
+  the log and the versions. It shows the whole report first, with keys,
+  passwords and your sessions' names taken out. Nothing is sent until you
+  press **Open on GitHub** (or save it to a file instead).
+
+## Keys and keyboard shortcuts
 
 | Key | Does |
 |---|---|
@@ -4510,7 +4606,11 @@ F1 is Help.
 **An answer** has up to two parts:
 
 - **The text** — a few short sentences or numbered steps from the docs
-  (inline `code` kept), with the section it came from under it (**From
+  (inline `code` kept). Only the pages and sections written for people using
+  MindFlock are read: `core/help_docs.py` names every doc under `docs/` as
+  all for users, some sections for users, or none (a contract, the API, the
+  rules for whoever changes the screens), and a test fails when a new doc
+  is not named. It shows the section it came from under it (**From
   web-ui.md › Themes**) and **Read the section** to show that passage. It is
   worded by the same quick model call voice help makes (the `claude` CLI,
   Haiku, through your own Claude sign-in); without it — no `claude`, offline,

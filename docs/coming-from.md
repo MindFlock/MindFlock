@@ -30,7 +30,7 @@ please [open an issue](https://github.com/MindFlock/MindFlock/issues).
 | auto-accept prompts | — | `-y` / `--autoyes` (experimental) | the agent's own flag as a launch flag (New → Launch flags, e.g. `--dangerously-skip-permissions`), shown with a warning |
 | tickets | — | — | **Incoming work**: tickets assigned to you in Jira, Linear, GitHub Issues, Shortcut or Asana start sessions with nothing typed; no account |
 | agents working together | — | — | the [MindFlock MCP](mcp.md): read, message and spawn other sessions |
-| from your phone | — | — | the phone page at `/m` in your phone's browser, over your tailnet (no app store app) |
+| from your phone | — | — | the phone page at `/m` in your phone's browser, over Tailscale (no app store app) |
 | away from your laptop | Conductor Cloud | — | no MindFlock cloud; run MindFlock on another computer you own and send sessions there ([devices.md](devices.md)) |
 
 What MindFlock does not have: a chat view of the agent (sessions are the

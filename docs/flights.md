@@ -49,6 +49,23 @@ mindflock flight start "Docs review" --title docs-refresh
 
 Without `--title`, it starts a new session for the route.
 
+## The four short routes: Commit, Push, Open a PR, Merge when green
+
+These built-in routes have one stop each. They say what happens once the
+agent is done:
+
+- **Commit:** commits the work, with a message written from the changes.
+- **Push:** commits and pushes the branch.
+- **Open a PR:** commits, pushes and opens a pull request.
+- **Merge when green:** all of that, then merges the pull request once its
+  checks pass.
+
+**Just the agent** does nothing after the agent: the work stays on its branch
+for you. Pick one in New's **Route** row, or Tile ⋯ › **Route** for a session
+that is already running. You can't edit these four; duplicate one in
+Routes › Saved to make your own. (0.24 called this choice **Goes as far
+as**, or autopilot.)
+
 ## Watch it
 
 - **On the tile.** Under the head is the route's name and a short line with a
