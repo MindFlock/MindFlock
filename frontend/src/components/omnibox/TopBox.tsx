@@ -1025,7 +1025,7 @@ function Previews({
   return (
     <div className="tbx-previews" aria-label="Where each thought will go">
       {shown.map((p, i) => (
-        <div key={i} className={"tbx-prev" + (p.to ? "" : " is-held")}>
+        <div key={i} className={"tbx-prev" + (p.to ? "" : " is-held") + (changed.has(keys[i]) ? " is-changed" : "")}>
           <span className="tbx-q">“{p.quote}”</span>
           <span className="tbx-to">
             {p.to ? (
