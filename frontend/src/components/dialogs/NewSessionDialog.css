@@ -2336,3 +2336,37 @@
 .tpl-usage-note {
   font-size: 10px;
 }
+
+/* A folder that is not a git project (wave 1.20, N5): said plainly, with the
+   three ways on (PlainFolderAsk) — under the box on New's first page, as
+   Works in on the form. Answered, one muted line with Change. */
+.nf-plain-ask {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid color-mix(in srgb, var(--warn), transparent 50%);
+  border-radius: var(--r8);
+  background: color-mix(in srgb, var(--bg), var(--warn) 8%);
+}
+.nf-plain-line {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.nf-plain-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.nf-plain-done {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* "Kept from last time · Clear" under New's box (wave 1.20, N8). */
+.nw-kept {
+  margin: calc(-1 * var(--s1)) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}

@@ -21,6 +21,16 @@ import {
   type PlannedName,
 } from "../newSession";
 import { Picker } from "../../ui/Picker";
+import { Button } from "../../ui/Button";
+import {
+  DIRECT_LINE,
+  GO_ON_ANYWAY,
+  HOME_NOT_GIT_LINE,
+  MADE_PROJECT_LINE,
+  MAKE_PROJECT,
+  NOT_GIT_LINE,
+  PICK_ANOTHER,
+} from "./startWords";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -280,78 +290,74 @@ export interface WorksInProps {
   sharers: string[];
   /** Sessions already working in this repo, any way. */
   others: string[];
-  /** The folder is real but has no git repo: the question becomes "make it
-   * a repo first, or just run in the folder?" (see PlainWorksIn). */
+  /** The folder is real but has no git repo: Works in becomes the plain
+   * question about it (PlainWorksIn). */
   plainFolder?: boolean;
-  initRepo?: boolean;
-  setInitRepo?: Set<boolean>;
+  /** The question about a plain folder (`plainFolder`): its state and its
+   * answers, kept by the dialog. */
+  plain?: PlainAskProps;
 }
 
-/** "Works in" for a folder with no git repo: the one question that folder
- * raises, as two radios on the form — never a pointer to a checkbox folded
- * away elsewhere, and "recommended" only on the answer that can happen. */
-export function PlainWorksIn({
-  initRepo,
-  setInitRepo,
-  setInPlace,
-  laneNeedsWorktree,
-  draft,
-}: {
-  initRepo: boolean;
-  setInitRepo: Set<boolean>;
-  setInPlace: Set<boolean>;
-  laneNeedsWorktree: boolean;
-  draft: RunDraft;
-}) {
+/** The question a folder that is not a git project raises (wave 1.20, N5),
+ * said plainly before Start: what would happen, then "Pick another folder",
+ * "Make it a project" (never for the home folder or one above it) and,
+ * quiet, "Go on anyway". Answered, one line says what was chosen, with
+ * Change. New draws it on its first page (under the box) and as Works in on
+ * the form; Start waits for an answer. */
+export interface PlainAskProps {
+  /** "" = not answered yet; "make" = initRepo is on; "direct" = go on. */
+  answer: "" | "make" | "direct";
+  /** The home folder or above it: no "Make it a project". */
+  top: boolean;
+  onAnother(): void;
+  onMake(): void;
+  onDirect(): void;
+  /** Back to the question. */
+  onChange(): void;
+}
+
+export function PlainFolderAsk({ answer, top, onAnother, onMake, onDirect, onChange }: PlainAskProps) {
+  if (answer)
+    return (
+      <p className="nf-plain-done" id="new-plain-done" role="status">
+        {answer === "make" ? MADE_PROJECT_LINE : DIRECT_LINE}{" "}
+        <button type="button" className="linklike" id="new-plain-change" onClick={onChange}>
+          Change
+        </button>
+      </p>
+    );
+  return (
+    <div className="nf-plain-ask" id="new-plain-ask" role="group" aria-label="Not a git project">
+      <p className="nf-plain-line" role="alert">
+        {top ? HOME_NOT_GIT_LINE : NOT_GIT_LINE}
+      </p>
+      <div className="nf-plain-acts">
+        <Button size="sm" variant="secondary" id="new-plain-another" onClick={onAnother}>
+          {PICK_ANOTHER}
+        </Button>
+        {!top ? (
+          <Button size="sm" variant="secondary" id="new-plain-make" onClick={onMake}>
+            {MAKE_PROJECT}
+          </Button>
+        ) : null}
+        <Button size="sm" variant="quiet" id="new-plain-direct" onClick={onDirect}>
+          {GO_ON_ANYWAY}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** "Works in" for a folder with no git repo: the plain question above, on
+ * the form's own row. */
+export function PlainWorksIn(p: PlainAskProps) {
   return (
     <div id="new-works-in" className="rt-row rt-row-top nf-works-in" data-caps="git">
       <span className="rt-label" id="new-mode-label">
         Works in
       </span>
-      <div className="rt-ctl nf-mode" role="radiogroup" aria-labelledby="new-mode-label">
-        <label className="check nf-opt">
-          <input
-            type="radio"
-            name="new-workspace-mode"
-            id="new-git-first"
-            checked={initRepo}
-            onChange={() => {
-              setInitRepo(true);
-              setInPlace(false);
-            }}
-          />
-          <ModeText
-            title={
-              <>
-                Make it a git repo first <span className="nf-rec">recommended</span>
-              </>
-            }
-            desc="Turns on diff, commit and PR — git init and a first commit here"
-          />
-        </label>
-        <label className="check nf-opt">
-          <input
-            type="radio"
-            name="new-workspace-mode"
-            id="new-in-place"
-            checked={!initRepo}
-            onChange={() => {
-              setInitRepo(false);
-              setInPlace(true);
-              // Fast-track commits, and a folder with no repo has nothing to
-              // commit to.
-              if (laneNeedsWorktree) draft.setLane("leave");
-            }}
-          />
-          <ModeText
-            title="Just run in the folder"
-            desc={
-              laneNeedsWorktree
-                ? "Sets the route to Just the agent — there is no repo to commit to"
-                : "The agent edits the files as they are; no diff, commit or PR"
-            }
-          />
-        </label>
+      <div className="rt-ctl">
+        <PlainFolderAsk {...p} />
       </div>
     </div>
   );
@@ -379,19 +385,9 @@ export function WorksIn({
   sharers,
   others,
   plainFolder,
-  initRepo,
-  setInitRepo,
+  plain,
 }: WorksInProps) {
-  if (plainFolder && setInitRepo)
-    return (
-      <PlainWorksIn
-        initRepo={!!initRepo}
-        setInitRepo={setInitRepo}
-        setInPlace={setInPlace}
-        laneNeedsWorktree={laneNeedsWorktree}
-        draft={draft}
-      />
-    );
+  if (plainFolder && plain) return <PlainWorksIn {...plain} />;
   const worktree = !inPlace || laneNeedsWorktree || provisionOn;
   const warn = sharedCheckoutWarning(sharers);
   // In place, the shared-checkout warning below says it louder.

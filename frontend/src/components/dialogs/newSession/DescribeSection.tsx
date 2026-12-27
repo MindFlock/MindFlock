@@ -15,6 +15,7 @@ import {
   DESCRIBE_SLOW_MS,
   SUBMIT_ARM_MS,
   cancelPlanRun,
+  caretToEnd,
   describeBlockReason,
   enterAction,
   matchFolderInSentence,
@@ -386,6 +387,7 @@ export function useDescribeFocus({
     if (!el) return;
     focusOpeningNext.current = false;
     el.focus();
+    caretToEnd(el);
   }, [open, page]);
 }
 

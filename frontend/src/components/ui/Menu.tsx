@@ -77,6 +77,9 @@ export type MenuItem = {
   sub?: string;
   /** The key that does the same thing, as shown ("F2", "⌘K", "Alt+R"). */
   shortcut?: string;
+  /** The row's tooltip: what a shortened label or sub-line leaves out (a
+   * folder's full path). */
+  title?: string;
   /** A toggle that is on: a check in the icon column. Set `false` for one
    * that is off, so it reads as a checkbox. */
   checked?: boolean;
@@ -472,6 +475,7 @@ function MenuSurface(props: SurfaceProps) {
               tabIndex={active === i || (active < 0 && i === 0) ? 0 : -1}
               className={menuRowClass(item, active === i)}
               aria-label={menuItemName(item)}
+              title={item.title}
               aria-keyshortcuts={item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : undefined}
               aria-disabled={item.disabled ? true : undefined}
               aria-checked={item.checked !== undefined ? item.checked : undefined}

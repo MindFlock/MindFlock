@@ -725,7 +725,8 @@ export function FolderAids({
 
       {newFolderRow}
 
-      {isHomeFolder(folderPath, homePath) && (
+      {/* A plain home folder: the question about it says so (PlainFolderAsk). */}
+      {isHomeFolder(folderPath, homePath) && !(plainFolder && gitAsked) && (
         <p className="nf-git-nudge" id={scope + "-home-folder"} role="status">
           {HOME_FOLDER_WARNING}
         </p>

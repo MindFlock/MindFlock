@@ -151,6 +151,18 @@ export function homeRelative(path: string, home: string): string {
   return rest[0] === "/" || rest[0] === "\\" ? "~" + rest : path;
 }
 
+/** A folder's path for a list row under its name (D10): home-relative, and
+ * past `max` characters shortened in the middle — the start says where it
+ * lives, the end names it — so two long paths never read the same. The row
+ * carries the full path as its tooltip. */
+export function shortPath(path: string, home: string, max = 44): string {
+  const p = homeRelative(path, home);
+  if (p.length <= max) return p;
+  const keep = max - 1;
+  const head = Math.ceil(keep * 0.4);
+  return p.slice(0, head) + "\u2026" + p.slice(p.length - (keep - head));
+}
+
 /** Whether a child ending at ``childRight`` fits inside a row ending at
  * ``rowRight``. Both edges must come from the SAME coordinate space — mixing
  * an offsetParent-relative offset with a container width is what emptied the
@@ -932,6 +944,33 @@ export function isHomeFolder(folder: string, home: string): boolean {
   const f = (folder || "").trim();
   if (f === "~" || f === "~/" || f === "~\\") return true;
   return !!(home || "").trim() && samePath(f, home);
+}
+
+/** The caret at the end of a box's text: a kept draft goes on where it
+ * stopped, never glued in front of it (wave 1.20, N8). */
+export function caretToEnd(el: HTMLInputElement | HTMLTextAreaElement | null | undefined): void {
+  if (!el || typeof el.setSelectionRange !== "function") return;
+  const n = el.value.length;
+  try {
+    el.setSelectionRange(n, n);
+  } catch {
+    /* an input type without a selection */
+  }
+}
+
+/** Whether `path` is the home folder or a folder above it ("/", "/Users"):
+ * never a project to make (wave 1.20, N5), and the worst place for an agent
+ * to change files in. A blank path counts as one. */
+export function homeOrAbove(path: string, home: string): boolean {
+  const norm = (p: string) => (p || "").trim().replace(/[\\/]+$/, "");
+  const p = norm(path);
+  const h = norm(home);
+  if (!p || p === "~") return true;
+  if (!h) return false;
+  if (samePath(p, h)) return true;
+  const hh = serverIsWindows() ? h.toLowerCase() : h;
+  const pp = serverIsWindows() ? p.toLowerCase() : p;
+  return hh.startsWith(pp + "/") || hh.startsWith(pp + "\\");
 }
 
 /** The line under the Folder field when it is the home folder itself. */
