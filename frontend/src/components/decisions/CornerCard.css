@@ -35,11 +35,22 @@
   pointer-events: none;
 }
 
-/* Under 1200 px: the small one: the head, the headline, the buttons. */
+/* Under 1200 px: the small one: the head, the headline, the look-at line
+   when the headline does not say it, the buttons (Read it in place of a Yes
+   it can't show: CornerCard smallFace). */
 .corner-card[data-size="small"] {
   width: 300px;
   gap: var(--s1);
   padding: var(--s2) var(--s2) var(--s1);
+}
+/* A look-at line the small card keeps: up to two lines, never cut on one. */
+.corner-card[data-size="small"] .corner-look {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .corner-card[data-size="small"] .corner-headline {
   display: -webkit-box;

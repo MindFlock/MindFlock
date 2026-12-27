@@ -156,7 +156,7 @@ describe("the card", () => {
     expect(src).toContain('"/api/decisions/" + encodeURIComponent(card.id) + "/" + encodeURIComponent(btn.op)');
     expect(src).toContain("if (busy) return;");
     expect(src).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
-    expect(src).toContain("const a = cornerKey(e, card, armed);");
+    expect(src).toContain("const a = cornerKey(e, card, armed, !!sf?.read);");
     // Its keys live on the card itself: only a focused (armed) card hears them.
     expect(src).toContain("onKeyDown={onKeyDown}");
     expect(src).not.toMatch(/addEventListener\("keydown", onKeyDown/);

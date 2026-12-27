@@ -103,6 +103,38 @@ export function cornerPick(
  * headline and the buttons (judge 3, N3). */
 export const CORNER_SMALL_PX = 1200;
 
+/** What two lines of the small card hold, in characters (300 px wide; the
+ * headline's 13 px semibold, the look-at line's 12 px), kept on the short
+ * side: past it the text is cut, and a cut line is not read. */
+export const SMALL_HEAD_CHARS = 64;
+export const SMALL_LOOK_CHARS = 76;
+
+/** The small card's button in place of a Yes the person can't read there:
+ * it opens the card on Needs you. */
+export const CORNER_READ = "Read it";
+
+const plainWords = (x: string) =>
+  x
+    .toLowerCase()
+    .replace(/[\u201c\u201d"'\u2018\u2019]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/[.!:;,\s]+$/, "")
+    .trim();
+
+/** What the small card (under CORNER_SMALL_PX) shows, so it never offers a
+ * Yes for something the person can't read on it (judge 3): the look-at line
+ * whenever the headline does not already show all of it (a cut headline
+ * shows none of it), and only Read it in place of Yes for a plan, a headline
+ * cut at two lines, or a look-at line too long for its two. Pure. */
+export function smallFace(card: Pick<ServerCard, "kind" | "headline" | "plan" | "look_at">): { look: string; read: boolean } {
+  const head = String(card.headline || "");
+  const look = lookLine(card.look_at);
+  const cut = head.length > SMALL_HEAD_CHARS;
+  const shown = !look || (!cut && plainWords(head).includes(plainWords(card.look_at?.text || "")));
+  const read = (card.kind === "plan" && !!card.plan) || cut || (!shown && look.length > SMALL_LOOK_CHARS);
+  return { look: shown || read ? "" : look, read };
+}
+
 /** The tours_seen entry (synced per person, lib/prefs) once the foot's hint
  * has been shown: it shows on one card, then never again (judge 3, N3). */
 export const CORNER_HINT_SEEN = "corner-hint";
@@ -127,11 +159,13 @@ export function cornerHidden(ctx: { on: boolean; view: string; overlay: boolean;
 }
 
 /** What a key does on the card once you went to it (null: not its key). */
-export type CornerKeyAct = { act: "yes" } | { act: "no" } | { act: "say"; line: string } | { act: "back" };
+export type CornerKeyAct = { act: "yes" } | { act: "no" } | { act: "say"; line: string } | { act: "back" } | { act: "read" };
 export function cornerKey(
   e: { key: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; repeat?: boolean },
   card: Pick<ServerCard, "yes" | "no" | "extras">,
-  armed: boolean
+  armed: boolean,
+  /** The small card shows Read it in place of Yes: Y does what it does. */
+  read = false
 ): CornerKeyAct | null {
   if (!armed || e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === "Escape") return { act: "back" };
@@ -139,6 +173,7 @@ export function cornerKey(
   const k = e.key.toLowerCase();
   if (k === "n") return card.no ? { act: "no" } : null;
   if (k !== "y" || !card.yes) return null;
+  if (read) return { act: "read" };
   const keys = keysOf(card);
   // The server's key rule (lib/outwardKeys): no key on a careful Yes; never
   // plain Y on an outward one, Shift+Y when it is clean.
@@ -290,11 +325,13 @@ export function CornerCard() {
     acted: (k) => answered.has(k) || later.has(k),
   });
 
-  // Alt+A goes here while it shows (lib/ask `cornerCard`).
+  // Alt+A goes here while it shows (lib/ask `cornerCard`) — not while it is
+  // off (both corners over what is being edited): nothing invisible arms.
+  const off = place === "off";
   useEffect(() => {
-    cornerCard.set(!!id);
+    cornerCard.set(!!id && !off);
     return () => cornerCard.set(false);
-  }, [id]);
+  }, [id, off]);
   // A new card starts unarmed, with nothing said.
   useEffect(() => {
     setLine("");
@@ -319,7 +356,7 @@ export function CornerCard() {
   useEffect(() => {
     if (!id) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!isGoToAsk(e) || useUi.getState().openDialog) return;
+      if (!isGoToAsk(e) || useUi.getState().openDialog || off) return;
       e.preventDefault();
       e.stopPropagation();
       arm();
@@ -409,18 +446,24 @@ export function CornerCard() {
     setLater(new Set(putOff));
     if (armed) disarm(true);
   };
+  const sf = small ? smallFace(card) : null;
+  const openCard = () => {
+    if (armed) disarm(false);
+    useUi.getState().openDecisions({ target: title });
+  };
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
-    const a = cornerKey(e, card, armed);
+    const a = cornerKey(e, card, armed, !!sf?.read);
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
     if (a.act === "back") return disarm(true);
+    if (a.act === "read") return openCard();
     if (a.act === "say") return setLine(a.line);
     if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
     void answer(a.act);
   };
 
-  const look = lookLine(card.look_at);
+  const look = sf ? sf.look : lookLine(card.look_at);
   return (
     <aside
       ref={root}
@@ -450,7 +493,7 @@ export function CornerCard() {
         </button>
       </div>
       <div className="corner-headline">{card.headline}</div>
-      {look && !small && <div className="corner-look">{look}</div>}
+      {look && <div className="corner-look">{look}</div>}
       {card.kind === "plan" && card.plan && !small && <PlanBlock plan={card.plan} size="corner" onOpen={() => useUi.getState().openDecisions({ target: title })} />}
       <div className="corner-buttons">
         {!yes && !no ? (
@@ -465,7 +508,13 @@ export function CornerCard() {
                 {armed && <Kbd>N</Kbd>}
               </button>
             )}
-            {yes && (
+            {yes && sf?.read && (
+              <button type="button" className={btnClass("primary", "sm") + " corner-read"} title="Opens this card on Needs you" onClick={openCard}>
+                {CORNER_READ}
+                {armed && <Kbd>Y</Kbd>}
+              </button>
+            )}
+            {yes && !sf?.read && (
               <button
                 type="button"
                 className={btnClass("primary", "sm") + " corner-yes"}
@@ -489,7 +538,7 @@ export function CornerCard() {
       )}
       {(armed || (hint && !small) || more) && (
         <div className="corner-foot">
-          {armed ? <span title={armedFoot(card)}>{armedFoot(card)}</span> : hint && !small ? <span title={CORNER_FOOT}>{CORNER_FOOT}</span> : <span />}
+          {armed ? <span title={sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}>{sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)}</span> : hint && !small ? <span title={CORNER_FOOT}>{CORNER_FOOT}</span> : <span />}
           {more && (
             <button type="button" className={btnClass("quiet", "sm") + " corner-more"} onClick={() => useUi.getState().openDecisions({})}>
               {more}
