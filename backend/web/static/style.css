@@ -1208,6 +1208,14 @@ button.ui-chip:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ui-toast.is-stays .ui-toast-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.ui-toast.is-stays .ui-toast-icon {
+  align-self: start;
+}
 .ui-toast-msg {
   grid-column: 2 / 4;
   color: var(--muted);
@@ -6450,7 +6458,12 @@ button.assist-chip:hover {
 .wb-date {
   width: 150px;
 }
+.wb-sched-go {
+  order: 1;
+  margin-left: auto;
+}
 .wb-sched-in {
+  order: 2;
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
@@ -7159,6 +7172,28 @@ button.assist-chip:hover {
   outline: none;
   border-color: var(--border);
   box-shadow: var(--focus-ring);
+}
+.re-title-edit {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  cursor: text;
+}
+.re-title-edit .re-title-input {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: 4ch;
+  max-width: 100%;
+}
+.re-title-pencil {
+  flex: none;
+  color: var(--muted);
+}
+.re-title-edit:hover .re-title-pencil,
+.re-title-input:focus + .re-title-pencil {
+  color: var(--text);
 }
 .re-status {
   flex: none;
@@ -12488,6 +12523,12 @@ p.dc-muted {
 .rbi-note {
   padding: 0 var(--s3) var(--s2) calc(var(--s3) + 16px + var(--s3));
   margin-top: calc(-1 * var(--s1));
+}
+.rbi-stop-line {
+  display: block;
+}
+.rbi-stop-line + .rbi-stop-line {
+  margin-top: var(--s1);
 }
 #routes-page {
   display: flex;
@@ -20286,7 +20327,7 @@ details.fl-group-waiting > summary {
 }
 .corner-card[data-place="top"] {
   bottom: auto;
-  top: calc(var(--upper-bar-h) + var(--s3));
+  top: calc(var(--upper-bar-h) + var(--lower-bar-h) + var(--s3));
 }
 .corner-card[data-place="off"] {
   visibility: hidden;
@@ -23950,6 +23991,13 @@ td.rpt-proj .rpt-ic {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+#ask-help .ask-place {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  justify-content: flex-start;
 }
 #ask-help .ask-places-label {
   color: var(--muted);

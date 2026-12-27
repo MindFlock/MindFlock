@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as optimistic, $a as openWhatsNew, $c as fetchVerifyRepos, $d as credChips, $f as refreshTraffic, $i as loadVoicePrefs, $l as GATE_ON_NOTE, $n as catalogMatch, $o as useNeedsYou, $p as inShell, $r as buildSheet, $s as SKY_GAP, $t as joinTokens, $u as FAR_REACHABLE_HINT, A as planScope, Aa as OVERVIEW_EMPTY_DETAIL, Ac as objectFrame, Ad as mirrorStatusText, Af as SettingsCtx, Ai as needsPersonText, Al as InstallMissing, An as useWaiting, Ao as overlayOpen, Ap as nextNeedingYou, Ar as sourcePlanId, As as INTAKE_MIN_H, At as SKY_TOOLS, Au as pasteJoinBody, B as SkyLine, Ba as readinessLine$1, Bc as skyIsNarrow, Bd as USAGE_HOT, Bf as Row, Bi as whyLine, Bl as closeLoginTerminal, Bn as HOME_NOT_GIT_LINE, Bo as addsText, Bp as openSettings, Br as openSettingRow, Bs as NEW_SESSION_MIME, Bt as pruneSelection, Bu as rolloutRowText, C as isTestPath, Ca as showWelcome, Cc as lerpCamera, Cd as isCutOffInvite, Cf as SettingNumberRow, Ci as groupItems, Cl as tackOnParallel, Cm as require_react, Cn as setCapped, Co as comboLabel, Cp as windowName, Cr as needsSession, Cs as CAM_EASE_MS, Ct as useShelfPick, Cu as joinedToast, D as nextStepText, Da as FIRST_RUN_WELCOME_LINE, Dc as lodFor, Dd as jointPath, Df as storedOn, Di as ledgerRowFacts, Dl as GuestLinks, Dn as RepoEditor, Do as hasOverrides, Dp as useHub, Dr as runChip, Ds as INTAKE_KEY, Dt as undoAction, Du as matchText, E as nextStep, Ea as FIRST_RUN_WELCOME, Ec as loadSkyLayout, Ed as joinedText, Ef as savedAt, Ei as kindLabel, El as ungroupStops, En as AddRepoFlow, Eo as getKeyOverride, Ep as refreshHub, Er as readRouteEdits, Es as GROUNDED_HIDDEN_LINE, Et as pushUndo, Eu as liveInvite, F as zoneAddTell, Fa as VISION_BREATH, Fc as renameSkyLine, Fd as roleText, Ff as Picker, Fi as sizeText, Fl as isRequiredCheck, Fn as useCardWordSet, Fo as sameCombo, Fp as useOutbox, Fr as chainGraph, Fs as LANDING_KEY, Ft as isStopNode, Fu as removalLines, G as lineShown, Ga as canShare, Gc as withLiveFlights, Gd as openRoutesView, Gf as InfoTip, Gi as wakeStatus, Gl as signInLink, Gn as homeOrAbove, Go as openDoor, Gp as findPlan, Gr as changedSettings, Gs as PALETTE_H$1, Gt as select, Gu as thisDeviceLine, H as atFit, Ha as headChip, Hc as spotNear, Hd as poolsOf, Hf as Chip, Hi as talkHotkey, Hl as loginClosePath, Hn as MAKE_PROJECT, Ho as doorLine, Hp as displayName, Hr as searchIndex, Hs as NOTE_MAX, Ht as removableBox, Hu as routeCode, I as zoneDoc, Ia as VISION_PARTS, Ic as rightColumn, Id as sasChanged, If as Kbd, Ii as splitDismissed, Il as SETUP_KEY, In as StopCatalogBody, Io as setChordKey, Ip as copyText, Ir as JUST_THE_AGENT$1, Is as LANDING_MAX, It as loadSkyTool, Iu as removeConfirmText, J as NEW_ROUTE_STARTS_ON, Ja as mineLine, Jc as BehaviorsCard, Jd as motionReduced, Jf as refreshAuthProfiles, Ji as lastSettingsScreen, Jl as useAccountLoginWatch, Jn as useClickOrDouble, Jo as DEFAULT_WORKERS_MODEL, Jp as deriveSessionState, Jr as withBrowserValues, Js as PALETTE_W$1, Jt as stopSelection, Ju as ANYWHERE_HINT, K as shortNote, Ka as fetchPeerSessions, Kc as zoomAt, Kd as reducedMotion$1, Kf as fetchSettingsDoc, Ki as wakeSwitchHint, Kl as signInSteps, Kn as titleFromPrompt, Ko as opensInReports, Kp as openBehaviors, Kr as fetchSettingsSchema, Ks as PALETTE_MAX, Kt as selectLines, Ku as unpinReplaces, L as MessageThread, La as clampStep, Lc as sameCamera, Ld as shareClosed, Lf as Switch, Li as summaryLine, Ll as useSetup, Ln as TakeoffDialog, Lo as setKeyCombos, Lp as isMemoryCancel, Lr as StateChip, Ls as LANDING_MIN, Lt as mergeTargetAt, Lu as removedToast, M as scopeRequests, Ma as SKY_LINE, Mc as patchSkyLine, Md as openProposals, Mf as useSettingsModel, Mi as removedText, Ml as notifyConnectionsChanged, Mn as HeadAction, Mo as resetChordOverride, Mp as planForSession, Mr as BIRD_LANE, Ms as INTAKE_OPEN_W, Mt as clickSelect, Mu as pinChoices, N as sessionsOnWorktree, Na as STOP_TEST, Nc as pickThisSession, Nd as reconnectKind, Nf as flashSaved, Ni as scanNote, Nl as runTest, Nn as WorkGroup, No as resetKeyOverride, Np as planName, Nr as NODE_H, Ns as INTAKE_W, Nt as deleteFor, Nu as plausibleCode, O as peeksOf, Oa as GRID_LINE, Oc as menuSpot, Od as jointPhase, Of as SECRET_MASK, Oi as logLine, Ol as errText$1, On as IntakeLane, Oo as keyOverridesSnapshot, Op as useHubUi, Or as savedStopOrder, Os as INTAKE_MAX_H, Ot as MARQUEE_MIN, Ou as memberStatus, P as snapStale, Pa as VIEWS_LINE, Pc as pinnedPositions, Pd as rememberSas, Pf as noteTouched, Pi as sessionLabel, Pl as checkLabel, Pn as useAutosave, Po as restoreKeyOverrides, Pp as useNotifyConfig, Pr as PITCH_X, Ps as LANDING_H, Pt as gestureFor, Pu as readmittedLines, Q as StopDialog, Qa as withdrawPeerSession, Qc as askBehaviorsForBranch, Qd as capsHeadline, Qf as refreshProviders, Qi as dictHint, Ql as openConnectGitHub, Qn as TextField, Qo as needsYouTitles, Qp as useExperiments, Qr as browserOrder, Qs as SKY_DRAWER_KEY, Qt as registerLandingHost, Qu as FAR_CONFIRM_TITLE, R as SkySelectionBar, Ra as hasSyncedAgentStep, Rc as screenBoxCovers, Rd as shareErrorText, Rf as Segment, Ri as uncheckedConfirm, Rl as SignInWindow, Rn as DIRECT_LINE, Ro as setRebindCapturing, Rp as withMemoryConfirm, Rr as DRILL_EVENT, Rs as LANDING_W, Rt as nodeById, Ru as requestNote, S as isGreenDeny, Sa as SHOW_WELCOME_AGAIN, Sc as intakeSize, Sd as inviteOpensText, Sf as SettingChoiceRow, Si as groupFreesText, Sl as tackOnNew, Sm as require_react_dom, Sn as IDEAS_PATH, So as chordShadowedBy, Sp as selectSession, Sr as lastRunWords, Ss as BLOCK_W, St as sessionDragData, Su as joinableCandidates, T as liveAllowState, Ta as FIRST_RUN_STEPS, Tc as linePerched, Td as joinPeerCode, Tf as SettingTextRow, Ti as isUnchecked, Tl as tackOnSteps, Tn as LEGACY_SCREEN_TABS, To as defaultCombosFor, Tp as humanSize, Tr as planToSave, Ts as FULL_DETAIL_LODS, Tt as popUndo, Tu as leftLines, U as atGlance, Ua as pinFairShare, Uc as tidySkyLayout, Ud as resetWord, Uf as Card, Ui as useVoiceWords, Ul as loginTerminalPath, Un as NOT_GIT_LINE, Uo as doorName, Up as effectiveViewMode, Ur as SCHEMA_KEY, Us as NOTE_MIN, Ut as saveSkyTool, Uu as syncDeviceLine, V as FIT_MIN_Z, Va as flightChip, Vc as skyLineTitles, Vd as fiveHourOf, Vf as RowExtrasContext, Vi as micDiagnostics, Vl as identityLine, Vn as MADE_PROJECT_LINE, Vo as doorIcon, Vp as showSettingsPlace, Vr as openTarget, Vs as NOTE_H, Vt as rectFrom, Vu as rotatedToast, W as legibleFit, Wa as MODE_CHOICES, Wc as toPlane, Wd as weekOf, Wf as Icon, Wi as onWakeStatus, Wl as sameAccountText, Wn as PICK_ANOTHER, Wo as inDoorOrder, Wp as useUi, Wr as SEARCH_LIMIT, Ws as NOTE_W, Wt as screenToPlane, Wu as syncLabel, X as orderedPlans, Xa as shareableSessions, Xc as WORD_SET_LABELS, Xd as useNow, Xf as refreshExtensions, Xi as DEFAULT_VOICE_CFG, Xl as hostVersion, Xn as kindName, Xo as FLOCK_KEYS, Xp as experimentOn, Xr as searchStatusText, Xs as QUICK_ADD_SIZE, Xt as undoAt, Xu as FAR_ADD_HINT, Y as inspectorDef, Ya as sharePeerSession, Yc as WORD_SETS, Yd as watchMotion, Yf as refreshConfig, Yi as rememberSettingsScreen, Yl as extActivationError, Yn as StopPalette, Yo as DEFAULT_WORKERS_TEMPLATE, Yp as viewPopoutSupported, Yr as searchStatus, Ys as PLACE_GAP, Yt as toggleLine, Yu as ANYWHERE_LABEL, Z as shelfPlanFor, Za as theirsLine, Zc as setCardWordSet, Zd as otherComputers$1, Zf as refreshInstances, Zi as REPLIES_CHOICES, Zl as subscribeHost, Zn as ChipRow, Zo as Appearance, Zp as useExperiment, Zr as setSearchEnabled, Zs as ROUTE_FIT_MIN, Zt as armLanding, Zu as FAR_ADD_LABEL, _ as exemptSet, _a as startWavRecording, _c as fitSelection, _d as disableConfirmText, _f as useMenuTrigger, _i as canRemove, _l as stepDone, _m as useQuery, _n as CoachTour, _o as onSessionRenamed, _p as useUsage, _r as handoffLinks, _s as sessionDiagram, _t as TileIcon, _u as candidateNote, a as birdSprite, aa as PRONOUNCE_MAX_CHARS, ac as boundsOf, ad as anywhereWarn, af as powerLine, ai as fetchSnapshot, al as dropStop, am as instApi, an as takeAccountsIntent, ao as runFailText, ap as useDoctor, ar as buildingRoute, as as SPRITE_W, at as SkyWires, au as joinPeerInvite, b as guardPill, ba as SkyGuide, bc as inSky, bd as inviteExpiryText, bf as setExperiment, bi as confirmText, bl as stepSkip, bm as useQueryClient, bn as openRoutes, bo as CHORDS, bp as moveRefusal, br as isGroundedKey, bs as flightAsk, bt as SaveRouteAsk, bu as joinLine, c as KIND_GLYPH, ca as PHRASE_KINDS, cc as clampZoom, cd as farInviteLine, cf as revealInSettings, ci as removeZone, cl as patchStop, cm as STOP_MIME, cn as useComeBack, co as updateModeOf, cp as useFlightPlans, cr as defaultStepFor, cs as startSavedRoute, ct as runWireIntent, cu as takePendingPeerJoin, d as blastFrom, da as phraseError, dc as crowded, dd as PEER_LIVE_EVENTS, df as ModalPortal, di as waiveZone, dl as savePlan, dm as newStep, dn as MANAGE_KEY, do as ONE_LIST_KEY, dp as useGithubStatus, dr as editorTitle, ds as collapseGroups, dt as useNodeMoves, du as SYNC_RESUME, ea as localVoice, ec as SKY_MARGIN, ed as FAR_REACHABLE_LABEL, ef as gpuLine, ei as addZone, el as DEFAULT_SESSION, em as isDevShell, en as tokenize, eo as clearUpdateRestart, ep as refreshUsage, er as onShelf, es as liveBoxParts, et as optimisticDelete, eu as turnGateOn, f as blastRows, fa as quoted, fc as easeOut, fd as baseName, ff as enterRunsVerb, fi as CLEANUP_MODES, fl as saveStop, fm as toneClass, fn as defaultAgentName, fo as saveAskPopup, fp as useInstances, fr as groundedDiagram, fs as drawnCanvas, ft as useSkyWiring, fu as addPairedNote, g as effectiveTests, ga as MIC_CONSTRAINTS, gc as fitRoute, gd as defaultMirrorBranch, gf as Menu, gi as atRiskLine, gl as startGrounded, gm as agentName, gn as loadAgentRows, go as viewTearProps, gp as useTraffic, gr as groundedShown, gs as loopStepTo, gt as stopTileBoxes, gu as candidateBlocker, h as currentBreaches, ha as wordsFrom, hc as fitCamera, hd as contractLineDiff, hf as Tooltip, hi as agoText, hl as startFlightOn, hm as relTime, hn as agentRowFor, ho as useProseQuestions, hp as useTestPlans, hr as groundedKey, hs as loopSlotAfter, ht as SkyChain, hu as automationLine, i as Flock, ia as PRONOUNCE_MAX, ic as assignSpots, id as anywherePollMs, if as placementApi, ii as fetchLive, il as dropGroup, im as apiRaw, in as CheckRow, io as restartLanded, ip as useDevices, ir as addedToRouteText, is as SPRITE_H, it as ChainPanels, iu as DEVICES_FOCUS_EVENT, j as reverseIndex, ja as OVERVIEW_EMPTY_LEAD, jc as paletteFrame$1, jd as newOpId, jf as useSettings, ji as nextPassText, jl as Connections, jn as AutomationSwitch, jo as resetAllOverrides, jp as orphanPlans, jr as triggerHeadFor, js as INTAKE_MIN_W, jt as addSelection, ju as phoneLinkLine, k as planProgress, ka as OVERVIEW_EMPTY_ACTION, kc as nearLines, kd as listenText, kf as SettingField, ki as needsConfirm, kl as useAct, kn as openDefaultEditor, ko as keymapVersion, kp as behaviorSummary, kr as savedWords$1, ks as INTAKE_MAX_W, kt as NO_SELECTION, ku as memberUpdateChips, l as anchoredZonePath, la as applyVoiceView, lc as clearRightColumn, ld as farSafetyLine, lf as Popover, li as searchCode, ll as patchStopGroup, lm as canFixStep, ln as AgentFlagsField, lo as updateStateLine, lp as useFlights, lr as editedPlanOf, ls as atHaltPoint, lt as useChainEntry, lu as MAKE_REACHABLE_TEXT, m as classifyPath, ma as wakeName, mc as fillWidth, md as connectedText, mf as useModalFocus, mi as STATE_LABEL, ml as setIntakeDefault, mm as errMsg, mn as AgentCard$1, mo as useAskPopup, mp as useSettingsDoc, mr as groundedIdOf, ms as firstStepOf, mt as groupByDevice, mu as admitToast, n as SkyDrawer, na as saveVoicePrefs, nc as ZOOM_MAX, nd as FAR_TURN_ON_TITLE, nf as moveWithAsk, ni as askPlan, nl as controlFlight, nm as ApiError, nn as FinishSetupCount, no as UPDATE_MODES, np as useAuthProfiles, nr as toggleShelf, ns as Bird, nt as withSteps, nu as openAddComputer, o as tinted, oa as normalizePronounce, oc as catalogFrame, od as farConfirmBody, of as AgentLogo, oi as goPlan, ol as getIntakeDefault, om as toast, on as JointCheck, oo as updateAvailable, op as useExtensions, or as chainRunFor, os as StopIcon, ot as handoffWires, ou as takePendingDevicesFocus, p as changedUnder, pa as wakeError, pc as estimateLine, pd as carrierText, pf as trapTab, pi as KIND_ONE, pl as setHalt, pm as stateWord, pn as StepAgent, po as saveProseQuestions, pp as usePeerLinks, pr as groundedFlights, ps as findNode, pt as useTourHooks, pu as admitLine, q as shownCount, qa as isPeerRow, qc as OverflowMenu, qd as registerSkyHost, qf as queryClient, qi as wakeSwitchLabel, ql as termStateText, qn as PathField, qo as ASK_WORKERS_KEYS, qp as useBehaviorsFocus, qr as scopeChip, qs as PALETTE_MIN, qt as selectionEmpty, qu as updateAllLine, r as FolderBrowser, ra as voiceAudioCtx, rc as ZOOM_MIN, rd as anywhereLine, rf as peerHeadline, ri as fetchFileView, rl as deleteFlight, rm as api, rn as FinishSetupRow, ro as installPath, rp as useConfig, rr as ROUTE_EDITS_KEY, rs as HINGE, rt as withoutSteps, ru as useAddComputerOpen, s as JoinFlock, sa as BUILTIN_VOICE_WORDS, sc as centerOn, sd as farConfirmLabel, sf as agentPickerItem, si as previewZone, sl as moveStop, sm as PICKED_STARTS_ON, sn as COME_BACK_KEY, so as updateButtonLabel, sp as useFlightKinds, sr as defaultChanged, ss as prefersReducedMotion$1, st as HEAD, su as PEER_JOIN_EVENT, t as DrawerBandTab, ta as onVoicePrefs, tc as SKY_MODES, td as FAR_TURN_ON_BODY, tf as logLine$1, ti as allowPath, tl as attachGrounded, tm as create, tn as CodeTreeRow, to as expectUpdateRestart, tp as reprobeDoctor, tr as savedChainLabel, ts as useCancelAsk, tt as stopToOpen, tu as Confirm, u as autoMode, ua as normPhrase, uc as closeSkyWindows, ud as CONTRACT_TEMPLATE, uf as Dialog, ui as setExempt, ul as renameFlight, um as isShown, un as CodingCli, uo as vLabel, up as useGithubConnected, ur as editorLabel, us as birdPerch, ut as useChainRegistry, uu as ROTATE_TOKENS_LABEL, v as feedState, va as loadSent, vc as groundedLanding, vd as exportDoneText, vf as Button, vi as cleanupModeOf, vl as stepFix, vm as QueryClientContext, vn as TOUR_REVEAL, vo as markCodemapSeen, vp as instances, vr as isDefaultEditor, vs as askOffers, vt as pillAimer, vu as fmtCountdown, w as keepOutWarn, wa as FIRST_RUN_QUESTIONS, wc as lineLayout, wd as isoSeconds, wf as SettingSwitchRow, wi as humanBytes, wl as tackOnPlan, wn as Modal, wo as comboProblem, wp as useWsTerm, wr as perchWhy, ws as FLYWAY_MIME, wt as popRedo, wu as keyConflicts, x as isGreen, xa as SkyGuideButton, xc as intakeFrame, xd as inviteMessage, xf as ChoiceControl, xi as failSentence$1, xl as tackOn, xm as require_jsx_runtime, xn as IDEAS_KEY, xo as chordKeyFor, xp as popOutView, xr as isRemoveKey, xs as BLOCK_H, xt as StopShelf, xu as joinSettingsNote, y as findPattern, ya as setAskFirst, yc as grownOver, yd as exportErrorText, yf as btnClass, yi as collectedText, yl as stepRetry, ym as QueryClientProvider, yn as findTarget, yo as serverNow, yp as moveErrorText, yr as isFreeRun, ys as askRetries, yt as useChainMenu, yu as formatCode, z as moveSelectedStops, za as needsIdentity, zc as skyDrawerOpen, zd as syncedText, zf as Field, zi as usedAgo, zl as agentDisplayName, zn as GO_ON_ANYWAY, zo as subscribeKeymap, zp as DEFAULT_SETTINGS_SCREEN, zr as landOnHit, zs as LINES_LEFT, zt as planeToScreen, zu as rolloutLine } from "../../app.js";
+import { $ as optimistic, $a as openWhatsNew, $c as fetchVerifyRepos, $d as linkedDevices, $f as refreshInstances, $i as loadVoicePrefs, $l as GATE_ON_NOTE, $n as catalogMatch, $o as useNeedsYou, $p as useExperiment, $r as buildSheet, $s as SKY_GAP, $t as joinTokens, $u as FAR_CONFIRM_TITLE, A as planScope, Aa as OVERVIEW_EMPTY_DETAIL, Ac as objectFrame, Ad as listenText, Af as SECRET_MASK, Ai as needsPersonText, Al as InstallMissing, An as useWaiting, Ao as overlayOpen, Ap as useHubUi, Ar as sourcePlanId, As as INTAKE_MIN_H, At as SKY_TOOLS, Au as memberUpdateChips, B as SkyLine, Ba as readinessLine$1, Bc as skyIsNarrow, Bd as syncedText, Bf as Segment, Bi as whyLine, Bl as closeLoginTerminal, Bn as HOME_NOT_GIT_LINE, Bo as addsText, Bp as withMemoryConfirm, Br as openSettingRow, Bs as NEW_SESSION_MIME, Bt as pruneSelection, Bu as rolloutLine, C as isTestPath, Ca as showWelcome, Cc as lerpCamera, Cd as inviteOpensText, Cf as ChoiceControl, Ci as groupItems, Cl as tackOnParallel, Cm as require_jsx_runtime, Cn as setCapped, Co as comboLabel, Cp as popOutView, Cr as needsSession, Cs as CAM_EASE_MS, Ct as useShelfPick, Cu as joinableCandidates, D as nextStepText, Da as FIRST_RUN_WELCOME_LINE, Dc as lodFor, Dd as joinedText, Df as SettingTextRow, Di as ledgerRowFacts, Dl as GuestLinks, Dn as RepoEditor, Do as hasOverrides, Dp as humanSize, Dr as runChip, Ds as INTAKE_KEY, Dt as undoAction, Du as liveInvite, E as nextStep, Ea as FIRST_RUN_WELCOME, Ec as loadSkyLayout, Ed as joinPeerCode, Ef as SettingSwitchRow, Ei as kindLabel, El as ungroupStops, En as AddRepoFlow, Eo as getKeyOverride, Ep as useWsTerm, Er as readRouteEdits, Es as GROUNDED_HIDDEN_LINE, Et as pushUndo, Eu as leftLines, F as zoneAddTell, Fa as VISION_BREATH, Fc as renameSkyLine, Fd as rememberSas, Ff as flashSaved, Fi as sizeText, Fl as isRequiredCheck, Fn as useCardWordSet, Fo as sameCombo, Fp as planName, Fr as chainGraph, Fs as LANDING_KEY, Ft as isStopNode, Fu as readmittedLines, G as lineShown, Ga as canShare, Gc as withLiveFlights, Gd as weekOf, Gf as Card, Gi as wakeStatus, Gl as signInLink, Gn as homeOrAbove, Go as openDoor, Gp as effectiveViewMode, Gr as changedSettings, Gs as PALETTE_H$1, Gt as select, Gu as syncLabel, H as atFit, Ha as headChip, Hc as spotNear, Hd as fiveHourOf, Hf as Row, Hi as talkHotkey, Hl as loginClosePath, Hn as MAKE_PROJECT, Ho as doorLine, Hp as openSettings, Hr as searchIndex, Hs as NOTE_MAX, Ht as removableBox, Hu as rotatedToast, I as zoneDoc, Ia as VISION_PARTS, Ic as rightColumn, Id as roleText, If as noteTouched, Ii as splitDismissed, Il as SETUP_KEY, In as StopCatalogBody, Io as setChordKey, Ip as useNotifyConfig, Ir as JUST_THE_AGENT$1, Is as LANDING_MAX, It as loadSkyTool, Iu as removalLines, J as NEW_ROUTE_STARTS_ON, Ja as mineLine, Jc as BehaviorsCard, Jd as registerSkyHost, Jf as fetchSettingsDoc, Ji as lastSettingsScreen, Jl as useAccountLoginWatch, Jn as useClickOrDouble, Jo as DEFAULT_WORKERS_MODEL, Jp as openBehaviors, Jr as withBrowserValues, Js as PALETTE_W$1, Jt as stopSelection, Ju as updateAllLine, K as shortNote, Ka as fetchPeerSessions, Kc as zoomAt, Kd as openRoutesView, Kf as Icon, Ki as wakeSwitchHint, Kl as signInSteps, Kn as titleFromPrompt, Ko as opensInReports, Kp as useUi, Kr as fetchSettingsSchema, Ks as PALETTE_MAX, Kt as selectLines, Ku as thisDeviceLine, L as MessageThread, La as clampStep, Lc as sameCamera, Ld as sasChanged, Lf as Picker, Li as summaryLine, Ll as useSetup, Ln as TakeoffDialog, Lo as setKeyCombos, Lp as useOutbox, Lr as StateChip, Ls as LANDING_MIN, Lt as mergeTargetAt, Lu as removeConfirmText, M as scopeRequests, Ma as SKY_LINE, Mc as patchSkyLine, Md as newOpId, Mf as SettingsCtx, Mi as removedText, Ml as notifyConnectionsChanged, Mn as HeadAction, Mo as resetChordOverride, Mp as nextNeedingYou, Mr as BIRD_LANE, Ms as INTAKE_OPEN_W, Mt as clickSelect, Mu as phoneLinkLine, N as sessionsOnWorktree, Na as STOP_TEST, Nc as pickThisSession, Nd as openProposals, Nf as useSettings, Ni as scanNote, Nl as runTest, Nn as WorkGroup, No as resetKeyOverride, Np as orphanPlans, Nr as NODE_H, Ns as INTAKE_W, Nt as deleteFor, Nu as pinChoices, O as peeksOf, Oa as GRID_LINE, Oc as menuSpot, Od as jointPath, Of as savedAt, Oi as logLine, Ol as errText$1, On as IntakeLane, Oo as keyOverridesSnapshot, Op as refreshHub, Or as savedStopOrder, Os as INTAKE_MAX_H, Ot as MARQUEE_MIN, Ou as matchText, P as snapStale, Pa as VIEWS_LINE, Pc as pinnedPositions, Pd as reconnectKind, Pf as useSettingsModel, Pi as sessionLabel, Pl as checkLabel, Pn as useAutosave, Po as restoreKeyOverrides, Pp as planForSession, Pr as PITCH_X, Ps as LANDING_H, Pt as gestureFor, Pu as plausibleCode, Q as StopDialog, Qa as withdrawPeerSession, Qc as askBehaviorsForBranch, Qd as otherComputers$1, Qf as refreshExtensions, Qi as dictHint, Ql as openConnectGitHub, Qn as TextField, Qo as needsYouTitles, Qp as experimentOn, Qr as browserOrder, Qs as SKY_DRAWER_KEY, Qt as registerLandingHost, Qu as FAR_ADD_LABEL, R as SkySelectionBar, Ra as hasSyncedAgentStep, Rc as screenBoxCovers, Rd as shareClosed, Rf as Kbd, Ri as uncheckedConfirm, Rl as SignInWindow, Rn as DIRECT_LINE, Ro as setRebindCapturing, Rp as copyText, Rr as DRILL_EVENT, Rs as LANDING_W, Rt as nodeById, Ru as removedToast, S as isGreenDeny, Sa as SHOW_WELCOME_AGAIN, Sc as intakeSize, Sd as inviteMessage, Sf as setExperiment, Si as groupFreesText, Sl as tackOnNew, Sm as useQueryClient, Sn as IDEAS_PATH, So as chordShadowedBy, Sp as moveRefusal, Sr as lastRunWords, Ss as BLOCK_W, St as sessionDragData, Su as joinSettingsNote, T as liveAllowState, Ta as FIRST_RUN_STEPS, Tc as linePerched, Td as isoSeconds, Tf as SettingNumberRow, Ti as isUnchecked, Tl as tackOnSteps, Tm as require_react, Tn as LEGACY_SCREEN_TABS, To as defaultCombosFor, Tp as windowName, Tr as planToSave, Ts as FULL_DETAIL_LODS, Tt as popUndo, Tu as keyConflicts, U as atGlance, Ua as pinFairShare, Uc as tidySkyLayout, Ud as poolsOf, Uf as RowExtrasContext, Ui as useVoiceWords, Ul as loginTerminalPath, Un as NOT_GIT_LINE, Uo as doorName, Up as showSettingsPlace, Ur as SCHEMA_KEY, Us as NOTE_MIN, Ut as saveSkyTool, Uu as routeCode, V as FIT_MIN_Z, Va as flightChip, Vc as skyLineTitles, Vd as USAGE_HOT, Vf as Field, Vi as micDiagnostics, Vl as identityLine, Vn as MADE_PROJECT_LINE, Vo as doorIcon, Vp as DEFAULT_SETTINGS_SCREEN, Vr as openTarget, Vs as NOTE_H, Vt as rectFrom, Vu as rolloutRowText, W as legibleFit, Wa as MODE_CHOICES, Wc as toPlane, Wd as resetWord, Wf as Chip, Wi as onWakeStatus, Wl as sameAccountText, Wn as PICK_ANOTHER, Wo as inDoorOrder, Wp as displayName, Wr as SEARCH_LIMIT, Ws as NOTE_W, Wt as screenToPlane, Wu as syncDeviceLine, X as orderedPlans, Xa as shareableSessions, Xc as WORD_SET_LABELS, Xd as watchMotion, Xf as refreshAuthProfiles, Xi as DEFAULT_VOICE_CFG, Xl as hostVersion, Xn as kindName, Xo as FLOCK_KEYS, Xp as deriveSessionState, Xr as searchStatusText, Xs as QUICK_ADD_SIZE, Xt as undoAt, Xu as ANYWHERE_LABEL, Y as inspectorDef, Ya as sharePeerSession, Yc as WORD_SETS, Yd as motionReduced, Yf as queryClient, Yi as rememberSettingsScreen, Yl as extActivationError, Yn as StopPalette, Yo as DEFAULT_WORKERS_TEMPLATE, Yp as useBehaviorsFocus, Yr as searchStatus, Ys as PLACE_GAP, Yt as toggleLine, Yu as ANYWHERE_HINT, Z as shelfPlanFor, Za as theirsLine, Zc as setCardWordSet, Zd as useNow, Zf as refreshConfig, Zi as REPLIES_CHOICES, Zl as subscribeHost, Zn as ChipRow, Zo as Appearance, Zp as viewPopoutSupported, Zr as setSearchEnabled, Zs as ROUTE_FIT_MIN, Zt as armLanding, Zu as FAR_ADD_HINT, _ as exemptSet, _a as startWavRecording, _c as fitSelection, _d as defaultMirrorBranch, _f as Tooltip, _i as canRemove, _l as stepDone, _m as relTime, _n as CoachTour, _o as onSessionRenamed, _p as useTestPlans, _r as handoffLinks, _s as sessionDiagram, _t as TileIcon, _u as candidateBlocker, a as birdSprite, aa as PRONOUNCE_MAX_CHARS, ac as boundsOf, ad as anywherePollMs, af as peerHeadline, ai as fetchSnapshot, al as dropStop, am as api, an as takeAccountsIntent, ao as runFailText, ap as useConfig, ar as buildingRoute, as as SPRITE_W, at as SkyWires, au as joinPeerInvite, b as guardPill, ba as SkyGuide, bc as inSky, bd as exportErrorText, bf as Button, bi as confirmText, bl as stepSkip, bm as QueryClientContext, bn as openRoutes, bo as CHORDS, bp as instances, br as isGroundedKey, bs as flightAsk, bt as SaveRouteAsk, bu as formatCode, c as KIND_GLYPH, ca as PHRASE_KINDS, cc as clampZoom, cd as farConfirmLabel, cf as AgentLogo, ci as removeZone, cl as patchStop, cm as toast, cn as useComeBack, co as updateModeOf, cp as useExtensions, cr as defaultStepFor, cs as startSavedRoute, ct as runWireIntent, cu as takePendingPeerJoin, d as blastFrom, da as phraseError, dc as crowded, dd as CONTRACT_TEMPLATE, df as Popover, di as waiveZone, dl as savePlan, dm as canFixStep, dn as MANAGE_KEY, do as ONE_LIST_KEY, dp as useFlights, dr as editorTitle, ds as collapseGroups, dt as useNodeMoves, du as ROTATE_TOKENS_LABEL, ea as localVoice, ec as SKY_MARGIN, ed as FAR_REACHABLE_HINT, ef as capsHeadline, ei as addZone, el as DEFAULT_SESSION, em as useExperiments, en as tokenize, eo as clearUpdateRestart, ep as refreshProviders, er as onShelf, es as liveBoxParts, et as optimisticDelete, eu as turnGateOn, f as blastRows, fa as quoted, fc as easeOut, fd as PEER_LIVE_EVENTS, ff as Dialog, fi as CLEANUP_MODES, fl as saveStop, fm as isShown, fn as defaultAgentName, fo as saveAskPopup, fp as useGithubConnected, fr as groundedDiagram, fs as drawnCanvas, ft as useSkyWiring, fu as SYNC_RESUME, g as effectiveTests, ga as MIC_CONSTRAINTS, gc as fitRoute, gd as contractLineDiff, gf as useModalFocus, gi as atRiskLine, gl as startGrounded, gm as errMsg, gn as loadAgentRows, go as viewTearProps, gp as useSettingsDoc, gr as groundedShown, gs as loopStepTo, gt as stopTileBoxes, gu as automationLine, h as currentBreaches, ha as wordsFrom, hc as fitCamera, hd as connectedText, hf as trapTab, hi as agoText, hl as startFlightOn, hm as stateWord, hn as agentRowFor, ho as useProseQuestions, hp as usePeerLinks, hr as groundedKey, hs as loopSlotAfter, ht as SkyChain, hu as admitToast, i as Flock, ia as PRONOUNCE_MAX, ic as assignSpots, id as anywhereLine, if as moveWithAsk, ii as fetchLive, il as dropGroup, im as ApiError, in as CheckRow, io as restartLanded, ip as useAuthProfiles, ir as addedToRouteText, is as SPRITE_H, it as ChainPanels, iu as DEVICES_FOCUS_EVENT, j as reverseIndex, ja as OVERVIEW_EMPTY_LEAD, jc as paletteFrame$1, jd as mirrorStatusText, jf as SettingField, ji as nextPassText, jl as Connections, jn as AutomationSwitch, jo as resetAllOverrides, jp as behaviorSummary, jr as triggerHeadFor, js as INTAKE_MIN_W, jt as addSelection, ju as pasteJoinBody, k as planProgress, ka as OVERVIEW_EMPTY_ACTION, kc as nearLines, kd as jointPhase, kf as storedOn, ki as needsConfirm, kl as useAct, kn as openDefaultEditor, ko as keymapVersion, kp as useHub, kr as savedWords$1, ks as INTAKE_MAX_W, kt as NO_SELECTION, ku as memberStatus, l as anchoredZonePath, la as applyVoiceView, lc as clearRightColumn, ld as farInviteLine, lf as agentPickerItem, li as searchCode, ll as patchStopGroup, lm as PICKED_STARTS_ON, ln as AgentFlagsField, lo as updateStateLine, lp as useFlightKinds, lr as editedPlanOf, ls as atHaltPoint, lt as useChainEntry, lu as FAR_SUMMARY, m as classifyPath, ma as wakeName, mc as fillWidth, md as carrierText, mf as enterRunsVerb, mi as STATE_LABEL, ml as setIntakeDefault, mm as toneClass, mn as AgentCard$1, mo as useAskPopup, mp as useInstances, mr as groundedIdOf, ms as firstStepOf, mt as groupByDevice, mu as admitLine, n as SkyDrawer, na as saveVoicePrefs, nc as ZOOM_MAX, nd as FAR_TURN_ON_BODY, nf as gpuLine, ni as askPlan, nl as controlFlight, nm as isDevShell, nn as FinishSetupCount, no as UPDATE_MODES, np as refreshUsage, nr as toggleShelf, ns as Bird, nt as withSteps, nu as openAddComputer, o as tinted, oa as normalizePronounce, oc as catalogFrame, od as anywhereWarn, of as placementApi, oi as goPlan, ol as getIntakeDefault, om as apiRaw, on as JointCheck, oo as updateAvailable, op as useDevices, or as chainRunFor, os as StopIcon, ot as handoffWires, ou as takePendingDevicesFocus, p as changedUnder, pa as wakeError, pc as estimateLine, pd as baseName, pf as ModalPortal, pi as KIND_ONE, pl as setHalt, pm as newStep, pn as StepAgent, po as saveProseQuestions, pp as useGithubStatus, pr as groundedFlights, ps as findNode, pt as useTourHooks, pu as addPairedNote, q as shownCount, qa as isPeerRow, qc as OverflowMenu, qd as reducedMotion$1, qf as InfoTip, qi as wakeSwitchLabel, ql as termStateText, qn as PathField, qo as ASK_WORKERS_KEYS, qp as findPlan, qr as scopeChip, qs as PALETTE_MIN, qt as selectionEmpty, qu as unpinReplaces, r as FolderBrowser, ra as voiceAudioCtx, rc as ZOOM_MIN, rd as FAR_TURN_ON_TITLE, rf as logLine$1, ri as fetchFileView, rl as deleteFlight, rm as create, rn as FinishSetupRow, ro as installPath, rp as reprobeDoctor, rr as ROUTE_EDITS_KEY, rs as HINGE, rt as withoutSteps, ru as useAddComputerOpen, s as JoinFlock, sa as BUILTIN_VOICE_WORDS, sc as centerOn, sd as farConfirmBody, sf as powerLine, si as previewZone, sl as moveStop, sm as instApi, sn as COME_BACK_KEY, so as updateButtonLabel, sp as useDoctor, sr as defaultChanged, ss as prefersReducedMotion$1, st as HEAD, su as PEER_JOIN_EVENT, t as DrawerBandTab, ta as onVoicePrefs, tc as SKY_MODES, td as FAR_REACHABLE_LABEL, tf as credChips, ti as allowPath, tl as attachGrounded, tm as inShell, tn as CodeTreeRow, to as expectUpdateRestart, tp as refreshTraffic, tr as savedChainLabel, ts as useCancelAsk, tt as stopToOpen, tu as Confirm, u as autoMode, ua as normPhrase, uc as closeSkyWindows, ud as farSafetyLine, uf as revealInSettings, ui as setExempt, ul as renameFlight, um as STOP_MIME, un as CodingCli, uo as vLabel, up as useFlightPlans, ur as editorLabel, us as birdPerch, ut as useChainRegistry, uu as MAKE_REACHABLE_TEXT, v as feedState, va as loadSent, vc as groundedLanding, vd as disableConfirmText, vf as Menu, vi as cleanupModeOf, vl as stepFix, vm as agentName, vn as TOUR_REVEAL, vo as markCodemapSeen, vp as useTraffic, vr as isDefaultEditor, vs as askOffers, vt as pillAimer, vu as candidateNote, w as keepOutWarn, wa as FIRST_RUN_QUESTIONS, wc as lineLayout, wd as isCutOffInvite, wf as SettingChoiceRow, wi as humanBytes, wl as tackOnPlan, wm as require_react_dom, wn as Modal, wo as comboProblem, wp as selectSession, wr as perchWhy, ws as FLYWAY_MIME, wt as popRedo, wu as joinedToast, x as isGreen, xa as SkyGuideButton, xc as intakeFrame, xd as inviteExpiryText, xf as btnClass, xi as failSentence$1, xl as tackOn, xm as QueryClientProvider, xn as IDEAS_KEY, xo as chordKeyFor, xp as moveErrorText, xr as isRemoveKey, xs as BLOCK_H, xt as StopShelf, xu as joinLine, y as findPattern, ya as setAskFirst, yc as grownOver, yd as exportDoneText, yf as useMenuTrigger, yi as collectedText, yl as stepRetry, ym as useQuery, yn as findTarget, yo as serverNow, yp as useUsage, yr as isFreeRun, ys as askRetries, yt as useChainMenu, yu as fmtCountdown, z as moveSelectedStops, za as needsIdentity, zc as skyDrawerOpen, zd as shareErrorText, zf as Switch, zi as usedAgo, zl as agentDisplayName, zn as GO_ON_ANYWAY, zo as subscribeKeymap, zp as isMemoryCancel, zr as landOnHit, zs as LINES_LEFT, zt as planeToScreen, zu as requestNote } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -8527,7 +8527,7 @@ function FairShareRow({ chips }) {
 		})
 	}, t))] });
 }
-var SELF_WATCH_LABEL = "Keep MindFlock's own helpers in check";
+var SELF_WATCH_LABEL = "Restart MindFlock's helpers using too much memory";
 var SELF_WATCH_NOTE = "MindFlock measures what its own helpers hold (its server, shared MCP servers, the ticket pipeline, tmux). A shared server holding far more memory than it should with nothing running is restarted; the next call brings it back. One that keeps growing back, one with a call running, or MindFlock itself is asked about instead. Sizes are in the Mem gauge.";
 function SelfWatchRow({ chips }) {
 	const s = useSettings();
@@ -8591,6 +8591,93 @@ function KeepAwakeRow({ chips }) {
 	});
 }
 //#endregion
+//#region src/components/settings/useServerRestart.ts
+var RESTART_TIMEOUT_MS = 3e4;
+var POLL_INTERVAL_MS = 1e3;
+function useServerRestart() {
+	const [restarting, setRestarting] = (0, import_react.useState)(false);
+	const [timedOut, setTimedOut] = (0, import_react.useState)(false);
+	const timer = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => () => {
+		if (timer.current) clearInterval(timer.current);
+	}, []);
+	return {
+		restarting,
+		timedOut,
+		restart: (0, import_react.useCallback)((opts) => {
+			if (timer.current) clearInterval(timer.current);
+			setRestarting(true);
+			setTimedOut(false);
+			if (!opts?.alreadyRequested) api("/api/server/restart", { method: "POST" }).catch(() => {});
+			const t0 = Date.now();
+			const finish = (didTimeOut) => {
+				if (timer.current) clearInterval(timer.current);
+				timer.current = null;
+				if (!didTimeOut && opts?.reload) {
+					window.location.reload();
+					return;
+				}
+				setRestarting(false);
+				setTimedOut(didTimeOut);
+				opts?.onBack?.();
+			};
+			timer.current = setInterval(async () => {
+				try {
+					await api("/api/mobile");
+				} catch {
+					if (Date.now() - t0 > RESTART_TIMEOUT_MS) finish(true);
+					return;
+				}
+				finish(false);
+			}, POLL_INTERVAL_MS);
+		}, [])
+	};
+}
+//#endregion
+//#region src/components/settings/useMakeReachable.ts
+function reachableFields(opts) {
+	const g = {};
+	if (opts.reach) {
+		g.serve_mode = "tailscale";
+		g.auth_mode = "on";
+	}
+	if (opts.sharedLink) g.shared_link = opts.sharedLink;
+	return g;
+}
+async function keepSignedIn() {
+	try {
+		const r = await api("/api/settings/auth-token");
+		if (r?.token) await api("/api/auth", { json: { token: r.token } });
+	} catch {}
+}
+function useMakeReachable(onBack) {
+	const { restarting, timedOut, restart } = useServerRestart();
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const apply = (0, import_react.useCallback)(async (opts) => {
+		const general = reachableFields(opts);
+		if (!Object.keys(general).length) return null;
+		setSaving(true);
+		try {
+			if (opts.reach) await keepSignedIn();
+			const res = await api("/api/settings", { json: { general } });
+			if (res?.restarting) restart({
+				alreadyRequested: true,
+				onBack
+			});
+			else onBack?.();
+			return res;
+		} finally {
+			setSaving(false);
+		}
+	}, [restart, onBack]);
+	return {
+		busy: saving || restarting,
+		restarting,
+		timedOut,
+		apply
+	};
+}
+//#endregion
 //#region src/api/phones.ts
 var getPairing = () => api("/api/mobile/pairing");
 var setPairing = (enabled) => api("/api/mobile/pairing", {
@@ -8601,8 +8688,26 @@ var listPhones = () => api("/api/mobile/phones");
 var renamePhone = (id, name) => api("/api/mobile/phones/" + encodeURIComponent(id) + "/rename", { json: { name } });
 var revokePhone = (id) => api("/api/mobile/phones/" + encodeURIComponent(id) + "/revoke", { method: "POST" });
 //#endregion
+//#region src/components/settings/screens/phoneWords.ts
+var REACH_BUTTON = "Let your phone reach this computer";
+var REACH_TITLE = "Let your phone reach this computer?";
+var REACH_TEXT = "Right now MindFlock answers only this computer. After this, your phone and your other computers on Tailscale can open it too, with this computer's access token or a sign-in of their own. MindFlock restarts once: your sessions keep running, and this window stays signed in.";
+var REACH_VERB = "Allow and restart";
+var REACH_LABEL = "Your phone can reach this computer";
+var REACH_NOT_YET = "Not yet: MindFlock answers only this computer";
+var REACH_OK = "Yes, over Tailscale";
+var SECURITY_PAGE = "Settings › Access & security";
+var SCAN_LINE = "Scan this with your iPhone's camera or in the MindFlock app.";
+var SCAN_LINE_BROWSER = "Scan this with your phone's camera. MindFlock opens in the phone's browser.";
+function scanLine(iphonePaired) {
+	return iphonePaired ? SCAN_LINE : SCAN_LINE_BROWSER;
+}
+function hasIphone(phones) {
+	return !!phones?.some((p) => p.kind === "app");
+}
+//#endregion
 //#region src/components/settings/screens/PhonePairing.tsx
-var PAIRING_LABEL = "Each phone signs in on its own";
+var PAIRING_LABEL = "A sign-in for each phone";
 var PAIRING_NOTE = "The QR signs in one phone, once, within 10 minutes. Each phone keeps its own sign-in, which you can sign out here without signing out the others. Off: the QR carries this computer's access token, so every phone shares one sign-in.";
 var PAIRING_HELP = "Each phone keeps its own sign-in, signed out here alone";
 var PHONES_POLL_MS = 1e4;
@@ -8616,8 +8721,8 @@ function lastSeenText(lastSeen, nowS) {
 	return unit(Math.floor(s / 86400), "day");
 }
 function pairingStatusText(st) {
-	if (!st.enabled) return "Off. Phones sign in with this computer's access token.";
-	if (!st.auth_enabled) return "On, but sign-in is off on this computer (Settings → Security), so phones need no sign-in at all. It takes effect when sign-in is on.";
+	if (!st.enabled) return "Off: every phone uses this computer's access token.";
+	if (!st.auth_enabled) return "On, but sign-in is off on this computer (" + SECURITY_PAGE + "), so phones need no sign-in at all. It takes effect when sign-in is on.";
 	const n = st.phones;
 	return "On. " + (n === 0 ? "No phone has paired yet." : n === 1 ? "1 phone paired." : n + " phones paired.");
 }
@@ -8666,7 +8771,7 @@ function PhonePairing({ active, onChange }) {
 		setPairing(on).then((next) => {
 			setSt(next);
 			onChange();
-			toast(on ? next.live ? "Each phone now signs in on its own. Scan the new QR on each phone." : "Saved. It takes effect when sign-in is on (Settings → Security)." : "Phones sign in with the access token again. Paired phones are signed out until you turn this back on.");
+			toast(on ? next.live ? "Each phone now gets its own sign-in. Scan the new QR on each phone." : "Saved. It takes effect when sign-in is on (" + SECURITY_PAGE + ")." : "Phones sign in with the access token again. Paired phones are signed out until you turn this back on.");
 		}).catch((e) => toast("Couldn't change phone sign-ins: " + e.message)).finally(() => setBusy(false));
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
@@ -9102,7 +9207,7 @@ function WslOptions() {
 				", then",
 				" ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "wsl --shutdown" }),
-				"). It joins your tailnet as its own device, named after this computer with ",
+				"). It joins your Tailscale network as its own device, named after this computer with ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "-wsl" }),
 				"; sign in as the same account."
 			]
@@ -9114,7 +9219,7 @@ function WslOptions() {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "networkingMode=mirrored" }),
 				" in ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: ".wslconfig" }),
-				") can let the Windows node's address reach MindFlock, with one device instead of two. Tailscale itself recommends installing only on Windows, but MindFlock hasn't been tested that way: other devices may not reach it, and joining Your computers checks the caller's tailnet address."
+				") can let the Windows node's address reach MindFlock, with one device instead of two. Tailscale itself recommends installing only on Windows, but MindFlock hasn't been tested that way: other devices may not reach it, and joining Your computers checks the caller's Tailscale address."
 			]
 		})]
 	});
@@ -9157,7 +9262,7 @@ function TailscaleCardView({ health, login, busy, onSignIn }) {
 				className: "ts-facts",
 				children: [
 					who && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Signed in as" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: who })] }),
-					h.tailnet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Tailnet" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: h.tailnet })] }),
+					h.tailnet && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Tailscale network" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: h.tailnet })] }),
 					dev && (dev.dns || dev.name) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "This device" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("dd", { children: [dev.dns || dev.name, ipv4 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
 						className: "ts-ip",
 						children: ipv4
@@ -9355,13 +9460,14 @@ function StepGlyph({ state }) {
 		})
 	});
 }
-var SCAN_LINE = "Scan this with your iPhone's camera or in the MindFlock app.";
 function Mobile(p) {
 	const { data: config } = useConfig();
 	const [data, setData] = (0, import_react.useState)(null);
 	const [error, setError] = (0, import_react.useState)("");
 	const [health, setHealth] = (0, import_react.useState)(null);
 	const [healthErr, setHealthErr] = (0, import_react.useState)(false);
+	const [iphone, setIphone] = (0, import_react.useState)(false);
+	const [reachAsk, setReachAsk] = (0, import_react.useState)(false);
 	const caps = config?.caps?.tailscale !== false;
 	const load = (0, import_react.useCallback)(async () => {
 		try {
@@ -9369,6 +9475,11 @@ function Mobile(p) {
 			setHealthErr(false);
 		} catch {
 			setHealthErr(true);
+		}
+		try {
+			setIphone(hasIphone((await listPhones()).phones));
+		} catch {
+			setIphone(false);
 		}
 		if (!caps) return;
 		try {
@@ -9391,6 +9502,15 @@ function Mobile(p) {
 		expiresAt,
 		load
 	]);
+	const reach = useMakeReachable(() => void load());
+	const letReach = () => void (async () => {
+		try {
+			await reach.apply({ reach: true });
+			setReachAsk(false);
+		} catch (e) {
+			toast(e.message || "Couldn't save it.");
+		}
+	})();
 	const one = computerRow(health, {
 		caps,
 		error: healthErr
@@ -9404,7 +9524,7 @@ function Mobile(p) {
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 				id: "mobile-iphone-app",
 				label: "Open MindFlock in your phone's browser",
-				help: "Pair it below. The iPhone app is not out yet",
+				help: iphone ? "Scan the code below with the phone's camera, or in the MindFlock app" : "Scan the code below with the phone's camera",
 				children: null
 			})
 		}),
@@ -9428,7 +9548,7 @@ function Mobile(p) {
 					children: [
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							id: "mobile-scan-line",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: SCAN_LINE })
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: scanLine(iphone) })
 						}),
 						data.note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "set-hint",
@@ -9473,8 +9593,8 @@ function Mobile(p) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhoneAppRow, { app: data?.phone_app }),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
 					id: "mobile-step-reachable",
-					label: "Reachable from your phone",
-					help: three === "fail" ? "MindFlock only listens on this computer, so your phone can't reach it yet" : three === "ok" ? "Your other computers on Tailscale can reach MindFlock" : error ? error : caps ? "Checking…" : "Waits for Tailscale on this computer",
+					label: REACH_LABEL,
+					help: three === "fail" ? REACH_NOT_YET : three === "ok" ? REACH_OK : error ? error : caps ? "Checking…" : "Waits for Tailscale on this computer",
 					chips: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StepGlyph, { state: three }, "s")],
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						"data-phone-step": "reachable",
@@ -9482,9 +9602,10 @@ function Mobile(p) {
 						hidden: true
 					}), three === "fail" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						size: "sm",
-						id: "mobile-open-devices",
-						onClick: () => p.gotoScreen("devices"),
-						children: "Make it reachable…"
+						id: "mobile-reach",
+						disabled: reach.busy,
+						onClick: () => setReachAsk(true),
+						children: REACH_BUTTON
 					}) : error ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 						size: "sm",
 						variant: "quiet",
@@ -9492,6 +9613,21 @@ function Mobile(p) {
 						onClick: () => void load(),
 						children: "Look again"
 					}) : null]
+				}),
+				reachAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
+					id: "mobile-reach-confirm",
+					title: REACH_TITLE,
+					body: REACH_TEXT,
+					verb: reach.busy ? reach.restarting ? "Restarting…" : "Saving…" : REACH_VERB,
+					keepLabel: "Not now",
+					busy: reach.busy,
+					onConfirm: letReach,
+					onCancel: () => setReachAsk(false)
+				}),
+				reach.timedOut && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "set-hint",
+					id: "mobile-reach-slow",
+					children: "MindFlock is taking long to come back. Reload this page in a minute."
 				})
 			]
 		}),
@@ -9499,12 +9635,12 @@ function Mobile(p) {
 			active: p.active,
 			onChange: load
 		}),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhonePush, { active: p.active }),
+		iphone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PhonePush, { active: p.active }),
 		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "set-hint voice-moved",
 			id: "mobile-voice",
 			children: [
-				"Voice settings moved to",
+				"Voice has its own page:",
 				" ",
 				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
@@ -15600,7 +15736,7 @@ var UNREAD = {
 	signed_out: "Not signed in",
 	no_token: "Not signed in",
 	expiring: "Its login renews in its next session; numbers then",
-	keychain: "Numbers come from its sessions",
+	keychain: "Numbers show once one of its sessions runs",
 	unreadable: "Can't read it right now",
 	shared_history: "Its numbers can't be told apart from the others'",
 	no_reading: "No numbers yet"
@@ -15701,7 +15837,7 @@ function onLimitOptions() {
 	}));
 }
 function onLimitHelp(value, isDefault = false) {
-	if (isDefault) return value === "switch" ? "New pool's default: sessions continue on the next account" : "Not chosen yet: sessions wait for the reset, as before";
+	if (isDefault) return value === "switch" ? "New pool's default: sessions continue on the next account" : "You haven't picked yet: sessions wait for the reset";
 	if (value === "switch") return "Sessions continue on the next account, same conversation";
 	if (value === "ask") return "A card asks: continue on the next account, or wait";
 	return "Sessions wait and carry on by themselves at the reset";
@@ -18214,7 +18350,7 @@ function Workspace({ gotoScreen }) {
 					field: "live_branch",
 					placeholder: "main",
 					label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Default live branch", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(InfoTip, { children: "The branch that means shipped. Verify asks you to check a change once it lands here. A repository can set its own in Incoming. Blank = the PR base branch, then the default base branch." })] }),
-					help: "The branch that means shipped to users"
+					help: "Work merged here counts as shipped"
 				})
 			]
 		}),
@@ -19953,91 +20089,20 @@ function Security(p) {
 	})] });
 }
 //#endregion
-//#region src/components/settings/useServerRestart.ts
-var RESTART_TIMEOUT_MS = 3e4;
-var POLL_INTERVAL_MS = 1e3;
-function useServerRestart() {
-	const [restarting, setRestarting] = (0, import_react.useState)(false);
-	const [timedOut, setTimedOut] = (0, import_react.useState)(false);
-	const timer = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => () => {
-		if (timer.current) clearInterval(timer.current);
-	}, []);
-	return {
-		restarting,
-		timedOut,
-		restart: (0, import_react.useCallback)((opts) => {
-			if (timer.current) clearInterval(timer.current);
-			setRestarting(true);
-			setTimedOut(false);
-			if (!opts?.alreadyRequested) api("/api/server/restart", { method: "POST" }).catch(() => {});
-			const t0 = Date.now();
-			const finish = (didTimeOut) => {
-				if (timer.current) clearInterval(timer.current);
-				timer.current = null;
-				if (!didTimeOut && opts?.reload) {
-					window.location.reload();
-					return;
-				}
-				setRestarting(false);
-				setTimedOut(didTimeOut);
-				opts?.onBack?.();
-			};
-			timer.current = setInterval(async () => {
-				try {
-					await api("/api/mobile");
-				} catch {
-					if (Date.now() - t0 > RESTART_TIMEOUT_MS) finish(true);
-					return;
-				}
-				finish(false);
-			}, POLL_INTERVAL_MS);
-		}, [])
-	};
+//#region src/components/settings/screens/devicesLinked.ts
+var PAIRED_NOTE = "Paired with its access token: sessions can start and move there, but settings don't sync with it. Add it with Add a computer to share settings too.";
+function pairedOnly(resp, memberKeys) {
+	const keys = new Set(memberKeys.map((k) => k.toLowerCase()));
+	return linkedDevices(resp).filter((d) => !d.member && !keys.has(d.device.toLowerCase()));
 }
-//#endregion
-//#region src/components/settings/useMakeReachable.ts
-function reachableFields(opts) {
-	const g = {};
-	if (opts.reach) {
-		g.serve_mode = "tailscale";
-		g.auth_mode = "on";
+function pairedLine(d) {
+	if (d.connected) {
+		const n = d.sessions || 0;
+		return "Connected" + (n ? " · " + n + (n === 1 ? " session" : " sessions") : "");
 	}
-	if (opts.sharedLink) g.shared_link = opts.sharedLink;
-	return g;
-}
-async function keepSignedIn() {
-	try {
-		const r = await api("/api/settings/auth-token");
-		if (r?.token) await api("/api/auth", { json: { token: r.token } });
-	} catch {}
-}
-function useMakeReachable(onBack) {
-	const { restarting, timedOut, restart } = useServerRestart();
-	const [saving, setSaving] = (0, import_react.useState)(false);
-	const apply = (0, import_react.useCallback)(async (opts) => {
-		const general = reachableFields(opts);
-		if (!Object.keys(general).length) return null;
-		setSaving(true);
-		try {
-			if (opts.reach) await keepSignedIn();
-			const res = await api("/api/settings", { json: { general } });
-			if (res?.restarting) restart({
-				alreadyRequested: true,
-				onBack
-			});
-			else onBack?.();
-			return res;
-		} finally {
-			setSaving(false);
-		}
-	}, [restart, onBack]);
-	return {
-		busy: saving || restarting,
-		restarting,
-		timedOut,
-		apply
-	};
+	if (d.reachable && d.remote_control === false) return "Remote control is off there";
+	if (d.reachable && d.needs_token) return "It asks for a new access token";
+	return "Not connected" + (d.error ? ": " + d.error : "");
 }
 //#endregion
 //#region src/components/settings/screens/PersonCard.tsx
@@ -21497,6 +21562,7 @@ function errText(e) {
 }
 function Devices(p) {
 	const [st, setSt] = (0, import_react.useState)(null);
+	const devices = useDevices();
 	const [sync, setSync] = (0, import_react.useState)(null);
 	const [loadErr, setLoadErr] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)("");
@@ -21660,6 +21726,7 @@ function Devices(p) {
 	const rollout = st.update && (st.update.state === "running" || st.update.state !== "idle" && now - (st.update.finished_at || 0) < 86400) ? st.update : null;
 	const rolloutRunning = rollout?.state === "running";
 	const others = st.members.filter((m) => !m.self);
+	const paired = pairedOnly(devices.data, st.members.map((m) => m.key));
 	const candidates = joinableCandidates(st.candidates);
 	const conflicts = keyConflicts(st.members);
 	const removals = removalLines(st);
@@ -22038,7 +22105,7 @@ function Devices(p) {
 						setting: "general.serve_mode",
 						id: "devices-reachable-row",
 						label: "Reachable from your other computers",
-						help: "Over Tailscale, with the access gate on. Off: this computer only",
+						help: "On: your phone and other computers can open it. Off: only this computer",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							"data-control": "tailscale-mode",
 							"data-group": "general",
@@ -22102,7 +22169,7 @@ function Devices(p) {
 				children: "Add a computer"
 			}) : void 0,
 			more: {
-				summary: "A computer that isn't on this network",
+				summary: FAR_SUMMARY,
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DevicesFarInvite, {
 					active: !!p.active,
 					disabled: !!busy
@@ -22112,7 +22179,29 @@ function Devices(p) {
 				others.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					id: "devices-members",
 					children: others.map(member)
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				}) : null,
+				paired.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					id: "devices-paired",
+					children: paired.map((d) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						"data-paired": d.device,
+						className: "devices-member",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+							label: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "devices-name-line",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "devices-dot" + (d.connected ? " on" : ""),
+									"aria-hidden": "true"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: d.host || d.device })]
+							}),
+							help: pairedLine(d)
+						})
+					}, d.device))
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "devices-note devices-card-note",
+					id: "devices-paired-note",
+					children: PAIRED_NOTE
+				})] }) : null,
+				!others.length && !paired.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
 					id: "devices-intro",
 					label: "None yet",
 					help: "Add one and sessions can move there when this computer runs short"
@@ -22170,7 +22259,11 @@ function Devices(p) {
 				local && !invite ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "devices-warn",
 					id: "devices-invite-blocked",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", { children: "A computer on your tailnet couldn't use a code made here yet: this one only listens on 127.0.0.1, so nothing else can reach it. Make it reachable first, then add the computer — or, for a computer without Tailscale, use “It isn't on my network” below." }), !reachAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", { children: [
+						"Another computer can't use a code made here yet: MindFlock here answers only this computer. Make it reachable first, then add the computer. For a computer without Tailscale, open “",
+						FAR_SUMMARY,
+						"” below."
+					] }), !reachAsk && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "btn btn-primary",
 						disabled: reach.busy,
@@ -45617,14 +45710,9 @@ function sourceSteps(on, steps) {
 	for (const step of ["github", "tracker"]) {
 		const row = (steps || []).find((s) => s.id === step);
 		if (!row || row.done) continue;
-		const want = SOURCES.some((s) => s.step === step && on.includes(s.id));
-		if (want && row.skipped) out.push({
+		if (SOURCES.some((s) => s.step === step && on.includes(s.id)) && row.skipped) out.push({
 			step,
 			act: "unskip"
-		});
-		if (!want && !row.skipped) out.push({
-			step,
-			act: "skip"
 		});
 	}
 	return out;

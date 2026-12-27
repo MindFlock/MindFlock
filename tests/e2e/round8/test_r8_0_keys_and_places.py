@@ -25,7 +25,10 @@ F2_SEQ = "\x1bOQ"
 
 
 def _sent_frames(page) -> list:
-    """Every text frame the page sends on any socket, from now on."""
+    """Every text frame the page sends on any socket, from now on. The page
+    loads again, so no socket is older than the listener: a session already
+    on screen had its terminal's socket open before this, and what was typed
+    into it was never seen here."""
     sent: list = []
 
     def on_ws(ws):
@@ -35,6 +38,7 @@ def _sent_frames(page) -> list:
         )
 
     page.on("websocket", on_ws)
+    page.reload()
     return sent
 
 
@@ -92,8 +96,55 @@ def test_f2_after_a_click_on_a_row_renames_it_and_types_nothing(fleet, surface):
     # is for): one letter goes out, then Ctrl+U clears the stub's prompt.
     before = len(sent)
     page.keyboard.type("q")
-    page.wait_for_timeout(400)
+    # At once, or when this terminal's first connection is up: letters typed
+    # before that wait for it (lib/heldKeys), they are never lost.
+    for _ in range(15):
+        page.wait_for_timeout(200)
+        if any("q" in f for f in sent[before:]):
+            break
     assert any("q" in f for f in sent[before:]), sent[before:]
+    page.keyboard.press("Control+u")
+
+
+#: Every terminal socket opens 1.5 s late, as on a slow link.
+SLOW_TERMINALS = """
+(() => {
+  const Real = window.WebSocket;
+  window.WebSocket = class extends EventTarget {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    constructor(url, p) {
+      if (!String(url).includes("/terminal")) return new Real(url, p);
+      super();
+      this.binaryType = "arraybuffer";
+      setTimeout(() => {
+        const w = (this.w = new Real(url, p));
+        w.binaryType = this.binaryType;
+        for (const k of ["open", "message", "close", "error"])
+          w.addEventListener(k, (e) => this["on" + k] && this["on" + k](e));
+      }, 1500);
+    }
+    get readyState() { return this.w ? this.w.readyState : 0; }
+    send(d) { this.w.send(d); }
+    close(...a) { if (this.w) this.w.close(...a); }
+  };
+})();
+"""
+
+
+def test_letters_typed_before_the_terminal_is_connected_arrive(fleet, surface):
+    """A click on a session and typing at once: the letters wait for the
+    terminal's first connection (lib/heldKeys) and arrive in order."""
+    page = surface("desk", "")
+    page.add_init_script(SLOW_TERMINALS)
+    sent = _sent_frames(page)
+    _click_row(page, QUIET)
+    page.keyboard.type("held")
+    assert not [f for f in sent if _typed(f)], "typed before it was connected"
+    for _ in range(40):
+        page.wait_for_timeout(200)
+        if any(_typed(f) for f in sent):
+            break
+    assert [f for f in sent if _typed(f)][:1] == ["held"], sent
     page.keyboard.press("Control+u")
 
 
