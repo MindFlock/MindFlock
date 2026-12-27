@@ -37,7 +37,8 @@ def test_the_new_box_keeps_every_letter(fleet, surface):
 
 def test_the_top_box_keeps_every_letter(fleet, surface):
     page = surface("desk", "")
-    page.keyboard.press("ControlOrMeta+k")
+    # Its button, not a key: ⌘K opens it on a Mac only.
+    page.get_by_role("button", name="Tell your agents anything").first.click()
     box = page.locator("input:focus, textarea:focus").first
     expect(box).to_be_visible(timeout=10_000)
     assert not _typed(page, box)
