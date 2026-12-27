@@ -86,8 +86,15 @@ export type LoopState = {
 /** The four tabs, in the bar's order (the loop, then Terminals). Pure, for
  * the test. */
 export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSpec[] {
+  // The count is the sessions on a route (SPEC §7.2), not Running by
+  // itself's, which also counts agents with no route and what starts work by
+  // itself: the tip and the spoken label say so (judge 3: "3 vs 5").
+  const onRouteWords = s.onRoute === 1 ? "1 session on a route" : s.onRoute + " sessions on a route";
   const routesLine =
-    s.onRoute === 1 ? "1 session is on a route now" : s.onRoute > 1 ? s.onRoute + " sessions are on a route now" : "";
+    s.onRoute > 0
+      ? (s.onRoute === 1 ? "1 session is on a route now" : s.onRoute + " sessions are on a route now") +
+        ". Running by itself also counts agents working with no route, and what starts work by itself"
+      : "";
   return [
     {
       key: "incoming",
@@ -108,6 +115,7 @@ export function loopTabs(s: LoopState, open: Record<LoopTab, () => void>): TabSp
       tip: "Routes: the steps a session goes through after its agent is done" + (routesLine ? ". " + routesLine : ""),
       kbd: s.key("routes"),
       count: s.onRoute,
+      countWords: onRouteWords,
       selected: !s.incomingOpen && s.view === "routes",
       open: open.routes,
     },

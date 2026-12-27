@@ -477,3 +477,54 @@ def test_a_terminal_scrolled_back_says_so_and_typing_goes_back_to_live(fleet, su
         "the typed word did not reach the agent whole:\n" + shown[-400:]
     )
     expect(chip).to_have_count(0, timeout=5_000)
+
+
+# --------------------------------------------------------------------------
+# Canvas Fit (judge 3, daily): at the legible floor ("16 routes, 13 shown"),
+# the next row was drawn cut in half at the bottom edge, under the Map.
+
+_CUT = """() => {
+  const vp = document.querySelector('.sky-viewport').getBoundingClientRect();
+  const slots = Array.from(document.querySelectorAll('.sky-line-slot'));
+  const drawn = slots.filter((s) => !s.hasAttribute('data-cut'));
+  const out = drawn.filter((s) => {
+    const r = s.firstElementChild ? s.firstElementChild.getBoundingClientRect() : s.getBoundingClientRect();
+    return r.width > 0 && (r.top < vp.top - 1 || r.bottom > vp.bottom + 1 || r.left < vp.left - 1 || r.right > vp.right + 1);
+  }).map((s) => s.getAttribute('data-slot'));
+  const map = document.querySelector('.sky-minimap');
+  const m = map ? map.getBoundingClientRect() : null;
+  const under = !m || !m.width ? [] : drawn.filter((s) => {
+    const r = (s.firstElementChild || s).getBoundingClientRect();
+    return r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+  }).map((s) => s.getAttribute('data-slot'));
+  const note = document.querySelector('.sky-fit-short');
+  return {total: slots.length, cut: slots.length - drawn.length, out, under, note: note ? note.textContent : ''};
+}"""
+
+
+def test_canvas_fit_leaves_no_route_cut_at_the_edge_or_under_the_map(fleet, surface):
+    import re
+
+    page = surface("desk", "#routes/canvas")
+    expect(page.locator(".sky-line-slot").first).to_be_visible(timeout=15_000)
+    # Every route, as the judge had it.
+    page.locator(".sky-modes").get_by_text("All", exact=True).first.click()
+    page.wait_for_function(
+        "() => document.querySelectorAll('.sky-line-slot').length > 8", timeout=10_000
+    )
+    page.get_by_role("button", name="Fit all routes").click()
+    page.wait_for_timeout(1_500)
+    seen = page.evaluate(_CUT)
+    assert seen["total"] > 0, seen
+    assert not seen["out"], "routes drawn cut at the canvas's edge: %s" % seen
+    assert not seen["under"], "routes drawn under the Map: %s" % seen
+    m = re.search(r"(\d+) routes, (\d+) shown", seen["note"])
+    if m:
+        # What is not drawn is what the note leaves out.
+        assert seen["cut"] == int(m.group(1)) - int(m.group(2)), seen
+    # A pan draws every route again.
+    box = page.locator(".sky-viewport").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.wheel(0, 200)
+    page.wait_for_timeout(600)
+    assert page.evaluate(_CUT)["cut"] == 0

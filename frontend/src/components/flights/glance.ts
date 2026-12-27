@@ -56,14 +56,26 @@ export const SHOWN_HEAD = { w: 240, h: 48 };
  * whole). Pure. */
 export function shownCount(rects: readonly Rect[], cam: SkyCamera, vw: number, vh: number): number {
   let n = 0;
-  for (const r of rects) {
-    const x = cam.x + r.x * cam.z;
-    const y = cam.y + r.y * cam.z;
-    const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
-    const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
-    if (x >= -0.5 && y >= -0.5 && x + w <= vw + 0.5 && y + h <= vh + 0.5) n++;
-  }
+  for (const r of rects) if (lineShown(r, cam, vw, vh)) n++;
   return n;
+}
+
+/** Whether one line counts as shown (`shownCount`'s rule). After a Fit that
+ * stopped at the floor, a line that does not is not drawn while the camera
+ * stays at that fit (SkyView `cutAtFit`): a row cut in half at the bottom
+ * edge, under the Map, read as broken (judge 3, daily). Pure. */
+export function lineShown(r: Rect, cam: SkyCamera, vw: number, vh: number): boolean {
+  const x = cam.x + r.x * cam.z;
+  const y = cam.y + r.y * cam.z;
+  const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
+  const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
+  return x >= -0.5 && y >= -0.5 && x + w <= vw + 0.5 && y + h <= vh + 0.5;
+}
+
+/** Whether camera `cam` is at `fit` (the one a Fit went to): not panned,
+ * not zoomed, not still easing there. */
+export function atFit(cam: SkyCamera, fit: SkyCamera | null): boolean {
+  return !!fit && Math.abs(cam.x - fit.x) < 0.5 && Math.abs(cam.y - fit.y) < 0.5 && Math.abs(cam.z - fit.z) < 1e-6;
 }
 
 /** The note a fit that stopped at the legible floor leaves: "17 routes,
