@@ -16,6 +16,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Instance } from "../api/types";
 import {
   FLEET_SETTLE_MS,
+  LIST_HOLD_MS,
   URGENCY,
   bandUrgency,
   cardsByRow,
@@ -366,6 +367,24 @@ describe("fleetStep: calm", () => {
     s.advance(FLEET_SETTLE_MS);
     expect(s.step().keys).toEqual(["a", "b", "n"]);
   });
+
+  it("a row that arrives while the list holds still waits at the end, then takes its place", () => {
+    const places: Record<string, Place> = { a: work(), b: { rank: URGENCY.idle, since: minAgo(9) } };
+    const keys = ["a", "b"];
+    const s = sim(keys, places);
+    expect(s.step().keys).toEqual(["a", "b"]);
+    s.frozen.on = true;
+    keys.unshift("n");
+    places.n = ask(0);
+    // Under the pointer nothing is pushed down: the new row is last.
+    expect(s.step().keys).toEqual(["a", "b", "n"]);
+    s.advance(5_000);
+    expect(s.step().keys).toEqual(["a", "b", "n"]);
+    s.frozen.on = false;
+    s.step();
+    s.advance(FLEET_SETTLE_MS);
+    expect(s.step().keys).toEqual(["n", "a", "b"]);
+  });
 });
 
 // --- The real Sidebar -----------------------------------------------------------------
@@ -452,7 +471,10 @@ describe("the Sidebar, by default, is the fleet view", () => {
 
   it("freezes on hover, a drag, keyboard focus and typing; Auto's panes read the urgent order", () => {
     const SB = normCode("components/sidebar/Sidebar.tsx");
-    expect(has(SB, "frozen: overList || keysInList || !!dragging || typing")).toBe(true);
+    // …and a moment after the pointer or the keyboard leaves (LIST_HOLD_MS).
+    expect(has(SB, "const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);")).toBe(true);
+    expect(has(SB, "frozen: listHeld || typing")).toBe(true);
+    expect(LIST_HOLD_MS).toBeGreaterThanOrEqual(1000);
     expect(has(SB, "useUi.getState().setUrgentOrder(JSON.parse(urgentSig));")).toBe(true);
     // Auto's urgent order ranks each session by its own place, not its family's.
     expect(has(SB, "fleetOrder(\n      fleet.keys.filter((k) => !instByTitle.get(k)?.device),\n      () => undefined,")).toBe(true);

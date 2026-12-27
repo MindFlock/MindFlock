@@ -60,6 +60,10 @@ function andList(xs: readonly string[]): string {
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
+/** A route that is only the agent's turn (New route › Blank), said plainly
+ * (judge 3 N9 read "Works. Never asks you unless it fails."). */
+export const BLANK_ROUTE_DOES = "The agent works; nothing else happens.";
+
 /** What it does, in one sentence (two with when it asks you): the route's
  * own description first; else its stops, each said once in order. */
 export function routeDoes(plan: Pick<FlightPlan, "description" | "steps" | "needs_you">): string {
@@ -71,6 +75,7 @@ export function routeDoes(plan: Pick<FlightPlan, "description" | "steps" | "need
     if (p && !phrases.includes(p)) phrases.push(p);
   }
   if (!phrases.length) return "No stops yet.";
+  if (plan.steps.every((s) => s.kind === "agent")) return BLANK_ROUTE_DOES;
   const asks = (plan.needs_you || "").trim().replace(/\.$/, "");
   return cap(andList(phrases)) + "." + (asks ? " " + cap(asks) + "." : "");
 }

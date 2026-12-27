@@ -74,6 +74,7 @@ modules under
     mobile_access    phone access: tailscale URLs, QR codes, startup banner
     pane_find        in-place Ctrl+F in a live pane (tmux copy-mode search)
     pane_scroll_find in-place Ctrl+F for apps that scroll themselves (wheel + look)
+    scroll_back      a terminal scrolled back in tmux: told to the pane, left by typing
     plain_repo       base-folder selection/validation for plain sessions
     ports            per-session port-block reservations
     pr_review        automated PR-review pipeline glue
@@ -297,6 +298,7 @@ from backend.web.core import ntfy as _ntfy
 from backend.web.core import find_query as _find_query
 from backend.web.core import pane_find as _pane_find
 from backend.web.core import pane_scroll_find as _pane_scroll_find
+from backend.web.core import scroll_back as _scroll_back
 from backend.web.core import pane_table as _pane_table
 from backend.web.core import session_plan as _session_plan
 from backend.web.core import session_branch as _session_branch
@@ -18918,6 +18920,13 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
     # over the pane instead of leaving a prompt that looks dead
     # (core.agent_cgroups.StallWatch).
     stall = _agent_cgroups.StallWatch(name, _tell)
+    # Scrolled back in tmux (core.scroll_back): the pane is told, and typing
+    # leaves the scroll-back before its keys land.
+    scroll = _scroll_back.ScrollBack(name, _tell).start()
+
+    async def deliver(data: bytes) -> None:
+        if await scroll.before(data):
+            into_pane(data)
 
     def note_presence(data=b"") -> None:
         if is_terminal_reply(data):
@@ -18967,7 +18976,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                 # half). Resize control frames (text/JSON) still pass below.
                 if await over_budget() or not driving(b):
                     continue
-                into_pane(b)
+                await deliver(b)
                 continue
             t = msg.get("text")
             if t is not None:
@@ -18978,7 +18987,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                     note_presence(t)
                     if await over_budget() or not driving(t):
                         continue
-                    into_pane(t.encode("utf-8"))
+                    await deliver(t.encode("utf-8"))
                     continue
                 if isinstance(j, dict) and j.get("type") == "resize":
                     # NOT presence: resizes fire on layout changes with nobody
@@ -18989,13 +18998,17 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
                         proc.setwinsize(*_terminal_ws.bounded_dims(j))
                     except Exception:  # noqa: BLE001
                         pass
+                elif isinstance(j, dict) and j.get("type") == "live":
+                    # The pane's Back to live: only the one who may type.
+                    if not watch and driving(""):
+                        await scroll.live()
                 else:
                     # A keystroke that happens to parse as JSON ("1", "true",
                     # "{}"). Stamp before the budget gate, same as the other
                     # two input branches — presence is about the person.
                     note_presence(t)
                     if not await over_budget() and driving(t):
-                        into_pane(t.encode("utf-8"))
+                        await deliver(t.encode("utf-8"))
     except WebSocketDisconnect:
         pass
     finally:
@@ -19014,6 +19027,7 @@ async def terminal_ws(ws: WebSocket, title: str) -> None:
         _terminal_ws.reap(proc, writer)
         for step in (
             stall.close,
+            scroll.close,
             (lambda: _ownership.detach(conn)) if conn is not None else None,
             typist.close if typist is not None else None,
         ):

@@ -3,8 +3,8 @@
  * shown" with a way to see the rest. The note counts routes: a lead's line
  * draws its workers inside it. */
 import { describe, expect, it } from "vitest";
-import { code } from "./sourceText";
-import { FIT_MIN_Z, legibleFit, SHOWN_HEAD, shortNote, shownCount } from "../components/flights/glance";
+import { code, css } from "./sourceText";
+import { atFit, FIT_MIN_Z, legibleFit, lineShown, SHOWN_HEAD, shortNote, shownCount } from "../components/flights/glance";
 import { boundsOf, fitCamera, type Rect } from "../lib/skyLayout";
 
 const VW = 1180;
@@ -47,11 +47,37 @@ describe("Fit with more than reads well", () => {
     const sky = code("components/flights/SkyView.tsx");
     expect(sky).toContain("coverRef.current = cover;");
     expect(sky).toContain("const w = vp.w - coverRef.current;");
-    expect(sky).toContain("setFitShortZ(c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9 ? c.z : null);");
+    expect(sky).toContain("const short = c.z > fitCamera(b, w, vp.h, maxZ).z + 1e-9;");
+    expect(sky).toContain("setFitShortZ(short ? c.z : null);");
     const band = sky.slice(sky.indexOf('<div className="sky-band">'), sky.indexOf("<OffscreenHints"));
     expect(band).toContain('<span className="sky-fit-short" role="status">');
     expect(band).toContain("onClick={fitEverything}");
     expect(band).toContain("Show all");
     expect(sky).toContain("goTo(fitCamera(boundsOf(everyRect()), vp.w - coverRef.current, vp.h, mode === \"one\" ? 1.5 : 1));");
+  });
+});
+
+describe("a Fit at the floor draws no route cut in half (judge 3, daily)", () => {
+  const cam = { x: 0, y: 0, z: 0.5 };
+  it("a line is shown whole, or not drawn while the camera stays at the fit", () => {
+    expect(lineShown({ x: 0, y: 0, w: 400, h: 200 }, cam, 1000, 800)).toBe(true);
+    // The next row starts on screen and ends past the bottom edge: cut.
+    expect(lineShown({ x: 0, y: 1500, w: 400, h: 200 }, cam, 1000, 800)).toBe(false);
+    // shownCount is the same rule, line by line.
+    const rects = [{ x: 0, y: 0, w: 400, h: 200 }, { x: 0, y: 1500, w: 400, h: 200 }];
+    expect(shownCount(rects, cam, 1000, 800)).toBe(rects.filter((r) => lineShown(r, cam, 1000, 800)).length);
+  });
+  it("only at the fit: a pan, a zoom or the ease toward it draws every line", () => {
+    expect(atFit(cam, cam)).toBe(true);
+    expect(atFit({ ...cam, y: -40 }, cam)).toBe(false);
+    expect(atFit({ ...cam, z: 0.6 }, cam)).toBe(false);
+    expect(atFit(cam, null)).toBe(false);
+  });
+  it("the Canvas marks the lines it leaves out, and the stylesheet hides them without a re-flow", () => {
+    const view = code("components/flights/SkyView.tsx");
+    expect(view).toContain("const cutAtFit = fitShortZ !== null && atFit(cam, shortFitCam.current);");
+    expect(view).toContain('data-cut={cutOff(l.id, l.w, l.h) ? "" : undefined}');
+    expect(view).toContain("shortFitCam.current = short ? c : null;");
+    expect(css("components/flights/Sky.css")).toMatch(/\.sky-line-slot\[data-cut\] \{[^}]*opacity: 0;/);
   });
 });

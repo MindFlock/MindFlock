@@ -20,12 +20,14 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { toast } from "./toast";
 import { noteTyped } from "./typedPrompt";
+import { askRow, rowHandoffKey } from "./rowHandoff";
 import { attachFileDrop, copyText, pasteClipboard } from "./clipboard";
 import { agentCopyText, runsClaudeCode } from "./agentCopy";
 import { quoteBarCol } from "./claudeCopy";
 import { findQuoteBlock, quoteBlockText, quoteFromTranscript } from "./quoteBlock";
 import { apiText } from "../api/client";
 import { controlNotice, HELD_CLOSE, PAUSED_CLOSE, setTermStall, showTermNotice, stallNotice } from "./wsTerm";
+import { LIVE_FRAME, scrollFrame, setScrolledBack } from "./scrolledBack";
 import { ansiPalette, SELECTION_DARK, SELECTION_LIGHT, withStateColours } from "./termPalette";
 import { onTermFontChange, restyleTerm, TERM_FONT_FAMILY, termFontSize } from "./terminalFont";
 
@@ -354,6 +356,12 @@ export function attachCopyOnSelect(
     if (e.button === 0) setTimeout(doCopy, 0);
   });
   host.addEventListener("contextmenu", (e) => {
+    // The Menu key with the keyboard handed over by a row click is the row's
+    // (lib/rowHandoff), never a paste into the agent.
+    if (e.button !== 2 && rowHandoffKey({ key: "ContextMenu" }, session)) {
+      e.preventDefault();
+      return;
+    }
     if (term.options.disableStdin) {
       if (doCopy()) e.preventDefault();
       return;
@@ -362,6 +370,14 @@ export function attachCopyOnSelect(
     pasteClipboard(term, session, opts.canSend);
   });
   term.attachCustomKeyEventHandler((ev) => {
+    // F2 and the Menu key right after a click on this session's row are the
+    // row's (rename, its menu), not the agent's (lib/rowHandoff).
+    const forRow = rowHandoffKey(ev, session);
+    if (forRow) {
+      ev.preventDefault();
+      if (ev.type === "keydown") askRow(forRow);
+      return false;
+    }
     const mod = ev.ctrlKey || ev.metaKey;
     if (ev.type === "keydown" && mod && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
       if (doCopy()) {
@@ -869,7 +885,7 @@ function makeTerm(
         if (typeof ev.data === "string") {
           try {
             const t = JSON.parse(ev.data)?.type;
-            control = t === "driver" || t === "readonly" || t === "stalled";
+            control = t === "driver" || t === "readonly" || t === "stalled" || t === "scroll";
           } catch {
             control = false;
           }
@@ -894,6 +910,16 @@ function makeTerm(
             const stall = stallNotice(j);
             if (stall !== null) {
               setTermStall(container, stall);
+              return;
+            }
+            // Scrolled back in tmux (core.scroll_back): say so, with the way
+            // back; typing goes back by itself.
+            const back = scrollFrame(j);
+            if (back !== null) {
+              setScrolledBack(container, back, () => {
+                if (ws && ws.readyState === WebSocket.OPEN) ws.send(LIVE_FRAME);
+                term.focus();
+              });
               return;
             }
             // Another person drives (core.ownership): say so over the pane.
@@ -923,6 +949,7 @@ function makeTerm(
       };
       sock.onclose = (ev) => {
         setTermStall(container, ""); // the next socket says so again if it holds
+        setScrolledBack(container, false, () => {});
         if (!downSince) downSince = Date.now();
         const code = closed ? undefined : ev?.code;
         // A waiting worker stays "waiting" across its slow re-checks (no

@@ -232,6 +232,11 @@ describe("the lower bar: the loop, then Terminals ▾, then the open view's cont
     expect(t[2].attn).toBe(true);
     expect(loopTabs({ view: "x", incomingOpen: false, onRoute: 0, needs: 0, needsLine: "", key: () => undefined }, open)[2].attn).toBe(false);
     expect(t[1].tip).toContain("4 sessions are on a route now");
+    // The badge says what it counts, and why Running by itself's count is
+    // bigger (judge 3, daily: "the Routes badge counts fewer than the list
+    // under it").
+    expect(t[1].tip).toContain("Running by itself also counts agents working with no route, and what starts work by itself");
+    expect(t[1].countWords).toBe("4 sessions on a route");
     expect(t[2].tip).toBe("Needs you: everything that waits on you · 5 need you");
     // Incoming open (today's dialog): it is the selected one.
     const inc = loopTabs({ view: "terminals", incomingOpen: true, onRoute: 0, needs: 0, needsLine: "", key: () => undefined }, open);

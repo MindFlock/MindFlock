@@ -19,18 +19,22 @@ Routes › Running by itself (SPEC §7.2; ``core.unattended`` "Running by
 itself"): everything that works or starts without the person.
 
 * ``GET /api/unattended/running`` → ``{"rows": [Row], "count", "parts",
-  "line", "device"}``: this computer's rows and every fleet member's (their
-  ids ``<device>::<id>``); ``?mine=1`` only this computer's (what the
-  others ask). ``count`` is the rows still going by themselves; ``parts``
-  and ``line`` what Stop all says.
+  "line", "device", "computers"}``: this computer's rows and those of each
+  of the person's other linked computers (their ids ``<device>::<id>``);
+  ``?mine=1`` only this computer's (what the others ask). ``count`` is the
+  rows still going by themselves; ``parts`` and ``line`` what Stop all
+  says; ``computers`` one ``{key, name, why, last_seen, working, line}``
+  per linked computer whose rows could not be read (offline, remote
+  control off, no answer).
 * ``POST /api/unattended/running/{id}/stop`` → ``{"row", "undo"?}``: End
   route / Pause / Stop / Close on one row; a row on another computer is
   relayed to it.
 * ``POST /api/unattended/running/{id}/start`` → ``{"row"}``: Start again
   (and the 10 s Undo of a route's Stop).
 * ``POST /api/unattended/running/stop-all`` → ``{"parts", "line",
-  "failed"}``: every row here and on each fleet member; every working agent
-  pauses at the end of its turn.
+  "failed", "computers"}``: every row here and on each linked computer it
+  can reach; every working agent pauses at the end of its turn;
+  ``computers`` names the ones it could not reach.
 
 A guest link gets 403. Routes only translate HTTP into core calls.
 """
@@ -75,10 +79,11 @@ async def running_list(request: Request) -> JSONResponse:
     refused = _refuse_guest(request)
     if refused is not None:
         return refused
+    computers: list = []
     if request.query_params.get("mine") in ("1", "true"):
         rows = await asyncio.to_thread(_un.running_rows)
     else:
-        rows = await _un.all_rows()
+        rows, computers = await _un.running_answer()
     parts = _un.stop_all_parts(rows)
     return JSONResponse(
         {
@@ -87,6 +92,8 @@ async def running_list(request: Request) -> JSONResponse:
             "parts": parts,
             "line": _un.stop_all_line(parts),
             "device": _un.this_device(),
+            # Each of your computers whose rows aren't here, and why.
+            "computers": computers,
         }
     )
 
@@ -97,13 +104,19 @@ async def running_stop_all(request: Request) -> JSONResponse:
     if refused is not None:
         return refused
     out = await _un.stop_all()
+    out["computers"] = []
     if request.query_params.get("mine") not in ("1", "true"):
         try:
-            from backend.web.core import remote
-
-            devices = [str(d.get("key") or "") for d in remote.fleet_devices()]
+            asked, unreachable = _un.your_computers()
         except Exception:  # noqa: BLE001
-            devices = []
+            asked, unreachable = [], []
+        devices = [str(d.get("key") or "") for d in asked]
+        # A computer that can't be asked is said, never passed over: what
+        # works there still works.
+        for c in unreachable:
+            c["working"] = _un._working_there(c["key"])
+            c["line"] = _un.computer_line(c)
+            out["computers"].append(c)
         for dev in devices:
             status, body = await _un.relay(
                 dev, "/api/unattended/running/stop-all?mine=1"
