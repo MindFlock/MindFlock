@@ -544,7 +544,7 @@ export interface GitOptionsProps {
   setInitRepo: Set<boolean>;
   /** The folder is already a git repo: "Create a git repo" is not offered. */
   isGit: boolean;
-  /** Works in already asks "Make it a git repo first?" for this folder. */
+  /** Works in already asks about this folder (not a git project, N5). */
   plainFolder?: boolean;
 }
 
@@ -593,7 +593,7 @@ export function GitOptions({
           <button
             type="button"
             className="linklike"
-            title="Picks “Make it a git repo first”"
+            title="Picks “Make it a project”"
             onClick={armInitRepo}
           >
             Create one here

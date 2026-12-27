@@ -479,8 +479,8 @@ export function worktreeClampReason(where: {
   if (where.inPlace || where.provisionOn) return "";
   if (!where.plainFolder || where.initRepo) return "";
   return (
-    "There is no git repo in that folder, so this will run in the folder itself " +
-    "\u2014 pick \u201CMake it a git repo first\u201D to get a real worktree."
+    "This folder is not a git project, so the agent would change your files directly " +
+    "\u2014 pick \u201CMake it a project\u201D to work on its own branch."
   );
 }
 

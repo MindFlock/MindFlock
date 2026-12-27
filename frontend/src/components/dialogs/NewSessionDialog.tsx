@@ -1541,7 +1541,7 @@ export function NewSessionDialog() {
   /** Why a lane route can't be picked here ("" = it can). */
   const laneWhy = (lane: string): string =>
     plainFolder && !initRepo && lane !== "leave"
-      ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Just the agent"
+      ? "Not a git project, so nothing to commit — pick “Make it a project” to go further than Just the agent"
       : splitOn && lane === "leave"
       ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine"
       : !prOk && (lane === "pr" || lane === "merge")

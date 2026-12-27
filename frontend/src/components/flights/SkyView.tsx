@@ -37,7 +37,8 @@
  * sky, the shelf's Session chip (pressed, or dragged onto the sky) or
  * Ctrl/Alt+N opens the one New dialog (wave 1.20: the old card of its own
  * retired); its session's line shows at once (the optimistic
- * `pending_create` row), pinned at the spot clicked or the middle of the
+ * `pending_create` row), pinned at the free spot in view nearest the spot
+ * clicked or the middle of the
  * view (dialogs/newSession/landing). The shelf at the foot
  * (StopShelf, one row: Session, the stop kinds, the saved stops) is where
  * stops come from: a chip dropped on a line is tacked on there, dropped on
@@ -104,8 +105,8 @@
  * fit, focus and jump EASES the camera (~220 ms ease-out, `goTo`; none under
  * reduced motion); Ctrl+Shift+Z / ⌘⇧Z REDOES what Ctrl+Z undid ("Redid: …",
  * lib/skyUndo `popRedo`); Tab floats the palette with its filter focused and
- * a second Tab docks it (a double-click on empty sky is the new-session
- * block, as the guide says); F with a selection is FOCUS MODE (`.sky-focus` on the plane,
+ * a second Tab docks it (a double-click on empty sky opens New, as the guide
+ * says); F with a selection is FOCUS MODE (`.sky-focus` on the plane,
  * `data-dim` on the rest — a click or Esc lifts it); `?` opens the shortcuts
  * sheet; the minimap and the off-screen hints sit bottom-right, the zoom
  * readout is a menu (Minimap, OffscreenHints, ZoomMenu, SkyShortcuts).
@@ -2264,7 +2265,7 @@ export function SkyView() {
     const c = toPlane(camRef.current, Math.max(24, vp.w / 2 - PALETTE_W * camRef.current.z / 2), 48);
     return { x: Math.round(c.x), y: Math.round(c.y) };
   };
-  // A double-click on empty sky opens the new-session block at the pointer
+  // A double-click on empty sky opens New, its session landing at the pointer
   // — what the guide and the shelf's Session chip say it does (Tab floats
   // the palette). A double-click on a line keeps its meaning — it never gets
   // here.
