@@ -168,7 +168,7 @@ describe("lines as long as the route (SPEC §7.2)", () => {
 });
 
 describe("the list", () => {
-  it("Shown in New first, in picker order, then Other routes; each item says what starts it", () => {
+  it("Shown in New first, in picker order, then Built-in routes; each item says what starts it", () => {
     const html = renderToStaticMarkup(
       createElement(RL.RouteListView, {
         plans: PLANS,
@@ -190,8 +190,8 @@ describe("the list", () => {
     // Routes you made come next, before the built-in ones (judge 3 N9).
     expect(at('data-route="p_short"')).toBeLessThan(at(">Your routes</h2>"));
     expect(at(">Your routes</h2>")).toBeLessThan(at('data-route="p_night"'));
-    expect(at('data-route="p_night"')).toBeLessThan(at(">Other routes</h2>"));
-    expect(at(">Other routes</h2>")).toBeLessThan(at('data-route="builtin:lane-pr"'));
+    expect(at('data-route="p_night"')).toBeLessThan(at(">Built-in routes</h2>"));
+    expect(at(">Built-in routes</h2>")).toBeLessThan(at('data-route="builtin:lane-pr"'));
     expect(html).toContain("By hand · 1 running · default");
     expect(html).toContain("Every day at 03:00");
     expect(html).toContain("By hand · built in");

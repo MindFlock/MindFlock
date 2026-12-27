@@ -1678,7 +1678,7 @@ after the commands whose names contain the text),
 **Show the welcome again** (the one welcome card, [Tours](#tours) — found by
 *tour*, *help* or *how*), Toggle sidebar, Keyboard
 shortcuts — then the focused session's verbs (Commit / Push / **Open PR** /
-**Merge PR** once there is a PR / Open / focus IDE, Rename…, Queue prompt… *runs when idle*, Split…
+**Merge PR** once there is a PR / Open / focus IDE, Rename…, Queue prompt… *sent when the agent is free*, Split…
 only where a split can actually start, **Pause session** (*stops the agent;
 keeps it in the sidebar to resume* — the one place in the desktop UI that
 pauses; the menus and the pane header only resume) / **Resume session**
@@ -2772,7 +2772,7 @@ as their first prompt. A worktree with uncommitted or unshipped work is refused
 (ship or move it first). The General folder stays until disk cleanup's
 `auto` sweep.
 
-- **Work** — **Message…** (`Ctrl+K S`) · **Queue prompt…** *runs when idle*
+- **Work** — **Message…** (`Ctrl+K S`) · **Queue prompt…** *sent when the agent is free*
 - **Ship** — **Commit…** (only once there is something to commit) · **Push** ·
   **Open PR** · **Merge PR** once there is a PR · **View PR ↗** (while the
   session's diff-stat reads zero, **Push** and **Open PR** stay in place
@@ -5277,7 +5277,7 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   same form, so both ways in have it. With an API-key or
   OpenRouter account (picked, or the app default) the account names its own
   models: its own **Model** field replaces this one, never two side by side.
-- **Task** — what the agent starts on (blank starts it idle), always on the
+- **Task** — what the agent works on (leave it empty to start with no task), always on the
   form — two rows to start, growing with its text up to 220 px, then
   scrolling — with **Insert saved text…** (built-ins first, then yours; it
   goes in at the caret, or after what is there with a blank line between —
@@ -8165,8 +8165,10 @@ A remote card's actions go through the forwarding to that computer
 
 **Nothing needs you.** With an empty deck, the view shows a small flock (the
 site's bird, `static/bird.png`, gliding; still under reduced motion), says
-**Nothing needs you** and lists the sessions that are working, with what each
-is working on.
+**Nothing needs you. Your agents are working.** while some agent is working
+(the bottom bar's "working" count), and **Nothing needs you. No agent is
+working right now.** when none is (newcomer judge 4: it said "are working"
+over three idle sessions), then **Open Your list**.
 
 **Where the code is.** `lib/decisions.ts` (pure: cards, actions, order,
 keys, swipes), `lib/decisionsRun.ts` (runs an action),

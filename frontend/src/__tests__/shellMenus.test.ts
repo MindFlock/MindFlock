@@ -245,7 +245,7 @@ describe("a dimmed row's reason fits beside its label", () => {
   it("keeps a short reason, the first clause of a sentence, else cuts at a word", async () => {
     const { shortReason } = await import("../components/sidebar/SessionMenu");
     expect(shortReason("Nothing to push yet")).toBe("Nothing to push yet");
-    expect(shortReason("It is on screen here. Sleep is for a session you are not looking at")).toBe("It is on screen here");
+    expect(shortReason("Not while it is on screen. Sleep is for a session you are not looking at")).toBe("Not while it is on screen");
     expect(shortReason("needs a running agent that has finished its turn first")).toBe("needs a running agent that has…");
     expect(shortReason("")).toBe("not now");
   });

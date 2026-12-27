@@ -565,8 +565,8 @@ def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
         )
         assert "#Your routes" in order, order
         assert order.index("#Your routes") < order.index(rid), order
-        if "#Other routes" in order:
-            assert order.index(rid) < order.index("#Other routes"), order
+        if "#Built-in routes" in order:
+            assert order.index(rid) < order.index("#Built-in routes"), order
         page.locator("nav.re-list .re-item[data-route='%s']" % rid).click()
         expect(
             page.get_by_text("The agent works; nothing else happens.").first

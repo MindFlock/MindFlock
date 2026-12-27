@@ -52,7 +52,7 @@ export interface SessionMenuProps {
 const DETAIL_MAX = 24;
 
 /** A dimmed row's reason sits in the same detail column, so a sentence
- * ("It is on screen here. Sleep is for a session you are not looking at")
+ * ("Not while it is on screen. Sleep is for a session you are not looking at")
  * would push the label out: its first clause, if that is short enough. */
 const REASON_MAX = DETAIL_MAX + 8;
 export function shortReason(why: string): string {

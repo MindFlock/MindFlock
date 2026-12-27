@@ -50,7 +50,7 @@ export function insertSaved(
 
 export function TaskField({
   scope = "new",
-  hint = "what the agent starts on; blank starts it idle",
+  hint = "what the agent works on; leave it empty to start with no task",
   placeholder = "e.g. add a section about setup to the README",
   prompt,
   setPrompt,

@@ -49,7 +49,7 @@ describe("the route's name looks editable", () => {
 });
 
 describe("New's route picker", () => {
-  it("lists your routes first in More, under Your routes, then Other routes", () => {
+  it("lists your routes first in More, under Your routes, then Built-in routes", () => {
     const { more } = routePickerItems(PLANS);
     expect(more.map((m) => [m.label, m.group])).toEqual([
       ["Nightly chores", YOUR_ROUTES],
