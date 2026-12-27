@@ -5,8 +5,8 @@
  * - D4: the card being read never turns into another question under the
  *   hand, not even for the same session: it stays, marked "This changed",
  *   and takes no answer (lib/deckHold `changedUnder`); a prompt that was only
- *   read is no change (`sameAsk`); the guard after a change watches what the
- *   card shows, not only its key (`topSig`).
+ *   read is no change (`sameAsk`), for the hold and for the guard
+ *   (`nextShowing`).
  * - D8: MindFlock's own questions name what they are about ("mac-mini") in
  *   the toast, the struck row and Your answers.
  * - N6: the pop-up's "No thanks…" asks why first, with Cancel.
@@ -36,7 +36,7 @@ vi.mock("../api/client", () => ({
   ApiError: class extends Error {},
 }));
 
-const { sameAsk, changedUnder, heldKey, topSig, CHANGED_HEAD, SEE_NEW } = await import("../lib/deckHold");
+const { sameAsk, changedUnder, heldKey, nextShowing, NOTHING_SHOWN, CHANGED_HEAD, SEE_NEW } = await import("../lib/deckHold");
 const { cardSubject, decisionCards } = await import("../lib/decisions");
 const { servedCard } = await import("../components/decisions/kinds/served");
 const { serverKept, logAnswer } = await import("../lib/answerLog");
@@ -91,10 +91,10 @@ describe("D4: the card shown never turns into another question", () => {
     expect(heldKey([card("step:f1:a2", "docs", "route_step", "Waiting for you at “Read it”")], held)).toBe("step:f1:a2");
   });
 
-  it("the guard watches what the card shows: a prompt read under the same key is a change", () => {
-    expect(topSig(card("ask:api#3", "api", "permission", "", true))).not.toBe(topSig(card("ask:api#3", "api", "choice", "Which database?")));
-    expect(topSig(card("ask:api#3", "api", "choice", "Which?"))).toBe(topSig(card("ask:api#3", "api", "choice", "Which?")));
-    expect(topSig(null)).toBe("");
+  it("the guard's clock follows the ask: a prompt only read keeps it, another question starts it again", () => {
+    const loading = nextShowing(NOTHING_SHOWN, card("ask:api@100", "api", "permission", "", true), { now: 1000 });
+    expect(nextShowing(loading, card("ask:api#3", "api", "choice", "Which database?"), { now: 1300 }).at).toBe(1000);
+    expect(nextShowing(loading, card("ask:web#1", "web", "permission", "npm test"), { now: 1300 })).toMatchObject({ at: 1300, changed: true });
   });
 
   it("the deck keeps the changed card, says so, and lets only J and See the new one through", () => {

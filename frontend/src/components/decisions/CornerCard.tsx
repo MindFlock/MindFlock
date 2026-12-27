@@ -33,8 +33,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ApiError, api } from "../../api/client";
 import { cornerCard, useAskPopup } from "../../lib/ask";
-import { guarded, isGoToAsk, notYet } from "../../lib/askGuard";
+import { isGoToAsk } from "../../lib/askGuard";
 import { agoWords } from "../../lib/cardFace";
+import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { PlanBlock } from "./PlanCard";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
@@ -59,6 +60,20 @@ export const CORNER_LATER = "Later. It stays in Needs you and does not come back
 export const CORNER_OPEN = "Answer in Needs you";
 
 /** "11 more in Needs you" (the server's one count, less this card). */
+/** A served card as the guard compares two of them (lib/deckHold
+ * `sameAsk`): the server's id, stable for the life of an ask, is its key. */
+export function cornerFace(card: Pick<ServerCard, "id" | "kind" | "headline" | "session">): AskFace {
+  return { key: card.id, title: card.session?.title || "", kind: card.kind, want: card.headline };
+}
+
+/** Whether a refused answer's own sentence belongs on the card: the
+ * question moved on (`gone`, `changed`, or a prompt that changed under the
+ * press), or the choice could not be recorded just now (`busy`). */
+export function cornerSays(body: { code?: unknown; error?: unknown; dialog_changed?: unknown } | null | undefined): boolean {
+  if (!body || typeof body.error !== "string" || !body.error) return false;
+  return body.code === "busy" || body.code === "gone" || body.code === "changed" || body.dialog_changed === true;
+}
+
 export function moreWords(count: number): string {
   const n = Math.max(0, Math.floor(count) - 1);
   return n > 0 ? n + " more in Needs you" : "";
@@ -172,7 +187,9 @@ export function CornerCard() {
   const [place, setPlace] = useState<"bottom" | "top">("bottom");
   const root = useRef<HTMLElement | null>(null);
   const backTo = useRef<HTMLElement | null>(null);
-  const shownAt = useRef({ id: "", at: 0 });
+  // When the card shown appeared or became another question (lib/deckHold
+  // `nextShowing`): a press right after it is not taken.
+  const shown = useRef<Showing>(NOTHING_SHOWN);
 
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), LOOK_MS);
@@ -188,7 +205,10 @@ export function CornerCard() {
   const hidden = cornerHidden({ on, view, overlay: !!dialog || overlayOpen(), narrow });
   const card = hidden ? null : cornerPick(list?.cards || [], { later, answered, onScreen: paneShown });
   const id = card?.id || "";
-  if (shownAt.current.id !== id) shownAt.current = { id, at: Date.now() };
+  shown.current = nextShowing(shown.current, card ? cornerFace(card) : null, {
+    id: card?.id,
+    acted: (k) => answered.has(k) || later.has(k),
+  });
 
   // Alt+A goes here while it shows (lib/ask `cornerCard`).
   useEffect(() => {
@@ -256,7 +276,10 @@ export function CornerCard() {
   const more = moreWords(count?.count ?? list?.count ?? 0);
 
   const answer = async (op: "yes" | "no") => {
-    if (busy || guarded(shownAt.current.at)) return;
+    if (busy) return;
+    // It appeared or turned into another question a moment ago: the press
+    // was aimed at what was there before. Nothing goes; the card says so.
+    if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
     const btn = op === "yes" ? yes : no;
     if (!btn) return;
     // A No that hands work back needs its why: the note form is in Needs you.
@@ -283,7 +306,10 @@ export function CornerCard() {
       // (503 `busy`, e.g. an account switch's journal was held) goes on the
       // card, which stays answerable; anything else is "Not sent: …".
       const body = (e instanceof ApiError ? e.body : null) as { code?: unknown; error?: unknown } | null;
-      if (body?.code === "busy" && typeof body.error === "string" && body.error) setLine(body.error);
+      // The server's sentence goes on the card when the answer went nowhere
+      // because the question moved on (`gone`: answered or changed; a prompt
+      // that changed under it: `changed`), or could not be recorded just now.
+      if (cornerSays(body)) setLine(String(body?.error));
       else toast("Not sent: " + errMsg(e));
     } finally {
       setBusy(false);
@@ -301,7 +327,7 @@ export function CornerCard() {
     e.stopPropagation();
     if (a.act === "back") return disarm(true);
     if (a.act === "say") return setLine(a.line);
-    if (guarded(shownAt.current.at)) return notYet(root.current, shownAt.current.at);
+    if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
     void answer(a.act);
   };
 
