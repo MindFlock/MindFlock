@@ -6,7 +6,8 @@
  * in this window until the session's pause, Bring back, the receipt (which
  * says "the conversation" only when the server marked it so), the drop
  * lines while a row is dragged, the group ⋯ and the tile chip's menu.
- * No dialog and no toast anywhere.
+ * No dialog. One toast per move, at the click, with Cancel (judge 2, D5:
+ * a move gave five seconds of nothing where it was clicked).
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -18,13 +19,14 @@ vi.mock("../api/client", async (orig) => ({
   api: apiMock,
 }));
 const toastMock = vi.hoisted(() => vi.fn());
-vi.mock("../lib/toast", () => ({ toast: toastMock, retractToast: vi.fn() }));
+vi.mock("../lib/toast", () => ({ toast: toastMock, retractToast: vi.fn(), looksLikeError: () => false, setToastSink: vi.fn() }));
 
 import { ApiError } from "../api/client";
 import type { Instance, MoveWait } from "../api/types";
 import type { OtherComputer } from "../components/bars/items/memory/thisComputerModel";
 import type { PlacementDecision } from "../lib/placement";
 import { queryClient } from "../state/queries";
+import { toastStore } from "../components/ui/Toast";
 import {
   MOVE_TO,
   BRING_BACK,
@@ -254,17 +256,30 @@ describe("the server keeps the move; the row carries its line", () => {
     queryClient.removeQueries({ queryKey: ["instances"] });
   });
 
-  it("Move to asks the server to keep it, even for a working session; no toast", async () => {
+  it("Move to asks the server to keep it, even for a working session; one toast at the click, with Cancel", async () => {
     set([{ activity: "working" }]);
     apiMock.mockImplementation((path: string) =>
       path.endsWith("/move-to") ? Promise.resolve({ move: { pinned: false, wait: wait() } }) : Promise.resolve([])
     );
     requestMove("api-auth", "mac-mini", "mac-mini");
+    // At once, before the server answers: the line, and the toast that says it.
     expect(useMoves.getState().lines["api-auth"].stage).toBe("waiting");
+    const said = toastStore.shown().filter((t) => t.id === "move-failed:api-auth");
+    expect(said).toHaveLength(1);
+    expect(said[0].title).toBe("api-auth moves to mac-mini");
+    expect(said[0].message).toBe("At its next pause, with its branch and changes.");
+    expect(said[0].action?.label).toBe("Cancel");
     await vi.waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/api/instances/api-auth/move-to", { json: { device: "mac-mini", label: "mac-mini" } })
     );
-    await vi.waitFor(() => expect(useMoves.getState().lines["api-auth"]).toBeUndefined());
+    await vi.waitFor(() => expect(queryClient.getQueryData<Instance[]>(["instances"])![0].move?.wait?.device).toBe("mac-mini"));
+    const row = () => queryClient.getQueryData<Instance[]>(["instances"])![0];
+    expect(lineFor(row(), useMoves.getState().lines["api-auth"])).toMatchObject({ server: true, stage: "waiting" });
+    // A re-read that does not carry the move yet (the server republishes its
+    // row seconds later) still shows the line, never nothing (judge 2, D5).
+    queryClient.setQueryData<Instance[]>(["instances"], (old) => old!.map((r) => ({ ...r, move: null })));
+    expect(lineFor(row(), useMoves.getState().lines["api-auth"])).toMatchObject({ stage: "waiting", label: "mac-mini" });
+    expect(apiMock.mock.calls.filter(([p]) => p === "/api/instances").length).toBe(0); // no re-read raced the answer
     expect(toastMock).not.toHaveBeenCalled();
     expect(apiMock.mock.calls.some(([p]) => String(p).endsWith("/handoff"))).toBe(false);
   });
@@ -282,12 +297,67 @@ describe("the server keeps the move; the row carries its line", () => {
     expect(lineFor(row, back)).toBe(back);
   });
 
-  it("Cancel goes to the server; it drops a move that has not started", async () => {
+  it("Cancel answers at once: the row's line goes before the server answers, then the server's word stands", async () => {
     set([{ move: { pinned: false, wait: wait() } }]);
-    apiMock.mockResolvedValue({ move: null });
+    let answer: (v: unknown) => void = () => {};
+    apiMock.mockReturnValue(new Promise((res) => (answer = res)));
     cancelMove("api-auth");
+    const row = () => queryClient.getQueryData<Instance[]>(["instances"])![0];
+    expect(lineFor(row(), useMoves.getState().lines["api-auth"])).toBeNull();
+    // A re-read that still carries the cancelled move draws nothing either…
+    queryClient.setQueryData<Instance[]>(["instances"], (old) => old!.map((r) => ({ ...r, move: { pinned: false, wait: wait() } })));
+    expect(lineFor(row(), useMoves.getState().lines["api-auth"])).toBeNull();
+    // …but a newer move does.
+    queryClient.setQueryData<Instance[]>(["instances"], (old) => old!.map((r) => ({ ...r, move: { pinned: false, wait: wait({ at: 9e9 }) } })));
+    expect(lineFor(row(), useMoves.getState().lines["api-auth"])).not.toBeNull();
+    queryClient.setQueryData<Instance[]>(["instances"], (old) => old!.map((r) => ({ ...r, move: { pinned: false, wait: wait() } })));
+    expect(toastStore.shown().find((t) => t.id === "move-failed:api-auth")?.title).toBe("api-auth stays here");
+    answer({ move: null });
     await vi.waitFor(() => expect(apiMock).toHaveBeenCalledWith("/api/instances/api-auth/move-to/cancel", { method: "POST" }));
     await vi.waitFor(() => expect(queryClient.getQueryData<Instance[]>(["instances"])![0].move).toBeNull());
+  });
+
+  it("Cancel while the request is on its way: nothing comes back, and the cancel follows the request", async () => {
+    set([{}]);
+    const order: string[] = [];
+    let moved: (v: unknown) => void = () => {};
+    apiMock.mockImplementation((path: string) => {
+      order.push(path);
+      if (path.endsWith("/move-to")) return new Promise((res) => (moved = res));
+      return Promise.resolve({ move: null });
+    });
+    requestMove("api-auth", "mac-mini", "mac-mini");
+    cancelMove("api-auth");
+    const shown = () => lineFor(queryClient.getQueryData<Instance[]>(["instances"])![0], useMoves.getState().lines["api-auth"]);
+    expect(shown()).toBeNull();
+    expect(order).toEqual(["/api/instances/api-auth/move-to"]); // not sent ahead of the request
+    // The server's live update brings the move before its answer does: still no line.
+    queryClient.setQueryData<Instance[]>(["instances"], (old) => old!.map((r) => ({ ...r, move: { pinned: false, wait: wait() } })));
+    expect(shown()).toBeNull();
+    moved({ move: { pinned: false, wait: wait() } });
+    await vi.waitFor(() => expect(order).toEqual(["/api/instances/api-auth/move-to", "/api/instances/api-auth/move-to/cancel"]));
+    // The cancel landed; a stale row (republished late) still shows nothing.
+    await vi.waitFor(() => expect(queryClient.getQueryData<Instance[]>(["instances"])![0].move).toBeNull());
+    queryClient.setQueryData<Instance[]>(["instances"], (old) => old!.map((r) => ({ ...r, move: { pinned: false, wait: wait() } })));
+    expect(shown()).toBeNull();
+    // A move asked for again shows at once.
+    let again: (v: unknown) => void = () => {};
+    apiMock.mockImplementation(() => new Promise((res) => (again = res)));
+    requestMove("api-auth", "mac-mini", "mac-mini");
+    expect(shown()).not.toBeNull();
+    again({ move: { pinned: false, wait: wait({ at: 9e9 }) } });
+    await vi.waitFor(() => expect(queryClient.getQueryData<Instance[]>(["instances"])![0].move?.wait?.at).toBe(9e9));
+    useMoves.setState({ lines: {} });
+  });
+
+  it("a cancel the server refuses puts the line back and says so", async () => {
+    set([{ move: { pinned: false, wait: wait() } }]);
+    apiMock.mockRejectedValue(new ApiError(409, "too late to cancel", { error: "too late to cancel" }));
+    cancelMove("api-auth");
+    await vi.waitFor(() => expect(lineFor(queryClient.getQueryData<Instance[]>(["instances"])![0], null)).not.toBeNull());
+    const t = toastStore.shown().find((x) => x.id === "move-failed:api-auth");
+    expect(t?.title).toBe("Couldn't stop the move of api-auth");
+    expect(t?.icon).toBe("st-failed");
   });
 
   it("a request the server refuses stays on the line in its words", async () => {

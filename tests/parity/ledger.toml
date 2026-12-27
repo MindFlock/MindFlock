@@ -3887,18 +3887,18 @@ id = "K5"
 area = "Command palette and keyboard"
 was = "Palette: \"Run template: <name>\", \"New scheduled template…\", \"Saved routes…\""
 status = "works"
-way = "Top box › Run template: <name> / New scheduled template… / Saved routes… (plus Routes › <name> rows)"
+way = "Top box › Run now: <name> / Schedule a task… / Saved routes… (plus Routes › <name> rows); the word template still finds the first two"
 where = ["frontend/src/components/palette/CommandPalette.tsx", "frontend/src/components/omnibox/TopBox.tsx"]
 walked = "code"
 spec = "§5.6"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/CommandPalette.tsx"
-text = "Run template: "
+text = "Run now: "
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/CommandPalette.tsx"
-text = "New scheduled template…"
+text = "Schedule a task…"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/CommandPalette.tsx"
@@ -5223,17 +5223,17 @@ id = "R16"
 area = "Routes: the Overview canvas, stops, saved routes"
 was = "New-session block on the canvas"
 status = "works"
-way = "Lower bar › Routes › Canvas (Alt+R, #routes/canvas) › New (double-click the board) › the New block"
-where = ["frontend/src/components/flights/SkyView.tsx", "frontend/src/components/flights/NewSessionBlock.tsx"]
+way = "Lower bar › Routes › Canvas (Alt+R, #routes/canvas) › New (or double-click the board) opens New; the session lands there"
+where = ["frontend/src/components/flights/SkyView.tsx", "frontend/src/components/dialogs/newSession/landing.ts"]
 walked = "code"
 spec = "§7.8"
 [[row.checks]]
 kind = "symbol"
 path = "frontend/src/components/flights/SkyView.tsx"
-name = "NewSessionBlock"
+name = "registerLandingHost"
 [[row.checks]]
 kind = "file"
-path = "frontend/src/components/flights/NewSessionBlock.tsx"
+path = "frontend/src/components/dialogs/newSession/landing.ts"
 [[row.checks]]
 kind = "bar_item"
 id = "lower.routes.tabs"
@@ -6522,7 +6522,7 @@ id = "A10"
 area = "Automatic behaviour, limits and safety"
 was = "Guard hooks: your scripts allow, deny or rewrite create / launch / prompt (Settings › Agent orchestration)"
 status = "works"
-way = "Settings › Agent teams › Shared tools › More options › Guard hooks (search \"guard hooks\" lands there)"
+way = "Settings › Agent teams › Shared tools › More options › Checks before a start or a prompt (search \"guard hooks\" lands there)"
 where = ["frontend/src/components/settings/screens/AgentOrchestration.tsx", "frontend/src/components/settings/screens/GuardHooks.tsx", "frontend/src/components/palette/settingsSearch.ts"]
 walked = "desktop"
 spec = "§9.3"
@@ -6534,7 +6534,7 @@ name = "GuardHooks"
 [[row.checks]]
 kind = "words"
 path = "frontend/src/components/palette/settingsSearch.ts"
-text = "Agent teams → Guard hooks"
+text = "Agent teams → Checks before a start or a prompt"
 
 [[row]]
 id = "A11"

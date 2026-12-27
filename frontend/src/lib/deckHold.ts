@@ -20,9 +20,16 @@
  *     "This changed: see the new one", and takes no answer until the person
  *     goes to the new one (`changedUnder`). A prompt that was only read
  *     (a permission whose text came in as a choice or a plan: the same ask)
- *     is no change, and follows quietly (`sameAsk`). */
+ *     is no change, and follows quietly (`sameAsk`).
+ *
+ * Every other place that answers (the corner card, a tile's Yes/No, the ask
+ * pop-up and its buttons) keeps rule 2 by the same clock: `nextShowing`
+ * notes when what it shows became another question, `pressVerdict` says
+ * whether a press now may answer, and `signChange` shows a press that was
+ * not taken because the question had just changed. */
 
-import { ANSWER_GUARD_MS } from "./askGuard";
+import type { Dialog } from "../api/types";
+import { ANSWER_GUARD_MS, notYet } from "./askGuard";
 
 /** How long after the top card changed a decision is ignored: the one
  * guard every card that takes a key uses (lib/askGuard). */
@@ -58,6 +65,10 @@ const PROMPT_KINDS: ReadonlySet<string> = new Set(["permission", "choice", "ques
  * ask number (`#<seq>`), so a redraw of the same prompt changes it. */
 const oldAskKey = (k: string) => k.startsWith("ask:") && !k.includes("#");
 
+/** A prompt key with the server's ask number (`ask:<title>#<seq>`): two of
+ * them name two asks, even when they ask the same words. */
+const numberedAskKey = (k: string) => k.startsWith("ask:") && k.includes("#");
+
 /** Is `now` the same ask as `was` (the same session's card, perhaps under
  * another key)? Yes when only its reading changed: the same key; a prompt
  * whose text had not come in yet, read now as any prompt kind; the same card
@@ -71,7 +82,10 @@ export function sameAsk(was: AskFace, now: AskFace, ids: { was?: string; now?: s
   if (was.loading && PROMPT_KINDS.has(now.kind)) return true;
   if (ids.was && ids.was === ids.now) return true;
   if (was.kind !== now.kind) return false;
-  if (oldAskKey(was.key) && oldAskKey(now.key)) return true;
+  // The server numbered both asks, differently: two asks, whatever they say.
+  if (numberedAskKey(was.key) && numberedAskKey(now.key)) return false;
+  // An older server's prompt redrawn: the same words, under another id.
+  if (oldAskKey(was.key) !== oldAskKey(now.key) && !was.want) return false;
   return (was.want || "") === (now.want || "");
 }
 
@@ -106,11 +120,82 @@ export const CHANGED_LINE = "This question changed while it was shown, so it tak
 /** The button that goes to the new card. */
 export const SEE_NEW = "See the new one";
 
-/** What the guard watches on the top card: its key, and what it shows. The
- * same key can start to show another thing (a prompt's text came in), and a
- * press in the moment after that is not aimed at what is shown now either. */
-export function topSig(c: AskFace | null): string {
-  return c ? [c.key, c.kind, c.loading ? "1" : "", c.want || ""].join("\u0000") : "";
+/** What one place that answers shows, for the guard (rule 2): the question,
+ * the server card it stands for, when it last became ANOTHER question
+ * (`sameAsk`: a prompt that was only read is the same one), and whether it
+ * replaced one the person had not answered there (`changed`). */
+export interface Showing {
+  face: AskFace | null;
+  id?: string;
+  at: number;
+  changed: boolean;
+}
+
+/** Nothing shown yet. */
+export const NOTHING_SHOWN: Showing = { face: null, at: 0, changed: false };
+
+/** `prev` after a paint that shows `face` (null: nothing to answer). The
+ * clock starts again only when it is another question, not when the same
+ * one was read or redrawn. `acted(key)`: the person answered or put off that
+ * card here, so the next one is no change under their hand. Pure. */
+export function nextShowing(prev: Showing, face: AskFace | null, o: { now?: number; id?: string; acted?: (key: string) => boolean } = {}): Showing {
+  if (!face) return prev.face ? NOTHING_SHOWN : prev;
+  if (prev.face && sameAsk(prev.face, face, { was: prev.id, now: o.id })) return { ...prev, face, id: o.id };
+  const changed = !!prev.face && !(o.acted && o.acted(prev.face.key));
+  return { face, id: o.id, at: o.now ?? Date.now(), changed };
+}
+
+/** What a press at `now` does: `take` it; `changed` (the question became
+ * another one a moment ago: take nothing and say so); `settling` (it just
+ * appeared: take nothing, quietly). Pure. */
+export type PressVerdict = "take" | "changed" | "settling";
+export function pressVerdict(s: Showing, now: number = Date.now()): PressVerdict {
+  if (!s.face) return "settling";
+  if (now - s.at >= ANSWER_GUARD_MS) return "take";
+  return s.changed ? "changed" : "settling";
+}
+
+/** The sign a press gets when it was not taken because the question had
+ * just changed. */
+export const CHANGED_NOW = "This just changed. Read it, then answer.";
+/** How long the sign stays, so it can be read (ms). */
+export const CHANGED_SIGN_MS = 1800;
+
+const signTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+
+/** A press on `el` was not taken: its buttons dim for the rest of the guard
+ * (lib/askGuard `notYet`), and when the question had just changed the card
+ * says so (`[data-changed-now]`, styles/system.css). */
+export function signChange(el: Element | null | undefined, s: Showing, now: number = Date.now()): PressVerdict {
+  const v = pressVerdict(s, now);
+  if (!el || v === "take") return v;
+  notYet(el, s.at, now);
+  if (v !== "changed") return v;
+  el.setAttribute("data-changed-now", CHANGED_NOW);
+  const was = signTimers.get(el);
+  if (was) clearTimeout(was);
+  signTimers.set(
+    el,
+    setTimeout(() => {
+      el.removeAttribute("data-changed-now");
+      signTimers.delete(el);
+    }, CHANGED_SIGN_MS),
+  );
+  return v;
+}
+
+/** A prompt on an agent's screen as `sameAsk` compares it: keyed by the
+ * server's ask number when it has one, else by its dialog id (an older
+ * server: the same words under another id are the same prompt). */
+export function dialogFace(title: string, d: Dialog | null | undefined): AskFace | null {
+  if (!d) return null;
+  const n = (d as { seq?: number }).seq;
+  return {
+    key: "ask:" + title + (n !== undefined && n !== null ? "#" + n : "@" + (d.id || "")),
+    title,
+    kind: "permission",
+    want: [d.question || "", d.command || ""].join("\n"),
+  };
 }
 
 /** `deck` with the held card first and the rest in their own order. A hold

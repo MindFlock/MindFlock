@@ -90,7 +90,8 @@ import { forceActivity } from "../../lib/sessionState";
 import { selectSession } from "../../lib/sessionActions";
 import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
-import { ARM_HINT, askArm, guarded, isGoToAsk, keysLive, notYet } from "../../lib/askGuard";
+import { ARM_HINT, askArm, isGoToAsk } from "../../lib/askGuard";
+import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
 import { toast } from "../../lib/toast";
 import { logAnswer } from "../../lib/answerLog";
 import { runDecision } from "../../lib/decisionsRun";
@@ -113,6 +114,15 @@ export function askKeyPick(d: Dialog | null, e: Pick<KeyboardEvent, "key" | "ctr
   if (!d || !d.parsed || typing || e.ctrlKey || e.metaKey || e.altKey) return null;
   if (/^[1-9]$/.test(e.key)) return d.options.some((o) => o.key === e.key) ? e.key : null;
   return letterOption(d.options, e.key)?.key ?? null;
+}
+
+/** What the pop-up shows, as the guard compares it (lib/deckHold
+ * `sameAsk`): the prompt, or the question asked in words; null while the
+ * prompt is still being read (nothing to press). */
+export function popupFace(title: string, item: { key: string; text?: string }, d: Dialog | null | undefined, isDialog: boolean): AskFace | null {
+  if (d) return dialogFace(title, d);
+  if (isDialog) return null;
+  return { key: item.key, title, kind: "question", want: item.text || "" };
 }
 
 /** What an answer to Claude's question prompt said, for Your answers: the
@@ -623,16 +633,30 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
 
   // The guard (lib/askGuard): when the card shown last appeared or changed.
   // No answer is taken for ANSWER_GUARD_MS after that, by key or by click.
-  const shownAt = useRef({ id: "\u0000", at: 0 });
-  const shownId = d ? d.id || "?" : isDialog ? "" : "q";
-  if (shownAt.current.id !== shownId) shownAt.current = { id: shownId, at: shownId ? Date.now() : 0 };
+  // The clock (lib/deckHold `nextShowing`) starts again only when what it
+  // shows becomes ANOTHER question: a prompt redrawn or read is the same,
+  // the next step of a walk the person answered here is no change under
+  // their hand (quiet), anything else is (it says so).
+  const showing = useRef<Showing>(NOTHING_SHOWN);
+  const answeredHere = useRef<Set<string>>(new Set());
+  showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
   const armedRef = useRef(armed);
   armedRef.current = armed;
+  /** Inside the guard nothing is taken, and the card says why. A press
+   * that is taken marks what it answered as the person's doing. */
+  const pastGuard = (): boolean => {
+    if (pressVerdict(showing.current) !== "take") {
+      signChange(document.getElementById("ask-dialog"), showing.current);
+      return false;
+    }
+    if (showing.current.face) answeredHere.current.add(showing.current.face.key);
+    return true;
+  };
   /** A click on an answer: refused inside the guard, and — from the
    * keyboard (Enter / Space on a focused button) — while not armed. */
   const mayAnswer = (e?: { detail?: number }): boolean => {
-    if (guarded(shownAt.current.at)) return false;
-    return armedRef.current || !e || e.detail !== 0;
+    if (!(armedRef.current || !e || e.detail !== 0)) return false;
+    return pastGuard();
   };
 
   // Keys: 1–9 and Y / N / A pick an option — only once armed, and past the
@@ -645,14 +669,13 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       if (!armedRef.current) return;
       const el = document.activeElement;
       const typing = !!el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT");
-      const live = keysLive(true, shownAt.current.at);
       if (isSelect(d)) {
         // Claude's question prompt: a digit presses, ticks, or opens a field.
         const k = selectKey(d, e, typing);
         if (!k) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
+        if (!pastGuard()) return;
         byHand();
         if (k.type === "toggle") selectFlows.toggle(title, k.key);
         else if (k.type === "field") selectFlows.openField(title, k.key);
@@ -664,7 +687,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       if (!key) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!live) return notYet(document.getElementById("ask-dialog"), shownAt.current.at);
+      if (!pastGuard()) return;
       byHand();
       if (key === noFirstRef.current) return setWhyNot("");
       pickRef.current(key);

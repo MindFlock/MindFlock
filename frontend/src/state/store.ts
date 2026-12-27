@@ -957,7 +957,7 @@ export const useUi = create<UiState>((set, get) => ({
     api("/api/aliases", { json: { title, alias: alias || "" } }).catch((err) => {
       if (!(err instanceof ApiError) || err.status !== 409) return; // offline: keep it
       if ((get().aliases[title] || "") === alias) write(prev);
-      toast(err.message || `Another session is already named “${alias}”`);
+      toast(err.message || `Another session is already named “${alias}”`, { error: true });
     });
   },
   toggleDeviceCollapsed: (device) => {

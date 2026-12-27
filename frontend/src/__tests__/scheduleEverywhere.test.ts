@@ -100,8 +100,9 @@ describe("wiring", () => {
     expect(scheduledLineText(3)).toBe("3 scheduled");
   });
 
-  it("the palette's New scheduled template… opens a new template with its schedule on", () => {
-    expect(PALETTE).toContain('label: "New scheduled template…"');
+  it("the palette's Schedule a task… opens a new schedule's form", () => {
+    // SPEC §17.4: no "template" in the UI; the door is unchanged.
+    expect(PALETTE).toContain('label: "Schedule a task…"');
     expect(PALETTE).toContain('hint: "daily, weekdays, once or cron"');
     expect(PALETTE).toContain('ui.openDialogFor("schedule", "schedule")');
     // "schedule" = a new template; New's ⏰ on a chip names one (lib/templates'

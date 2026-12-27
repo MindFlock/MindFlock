@@ -79,7 +79,7 @@ export function ReportsPage() {
               </button>
             ))}
           </div>
-          <button type="button" className={btnClass("ghost", "sm") + " rpt-export"} id="reports-export" onClick={() => exportCsv(tab) || toast("Nothing to export on this tab yet.")}>
+          <button type="button" className={btnClass("ghost", "sm") + " rpt-export"} id="reports-export" onClick={() => exportCsv(tab) || toast("Nothing to export on this tab yet.", { icon: "st-idle" })}>
             <Icon name="external" size={12} />
             Export
           </button>

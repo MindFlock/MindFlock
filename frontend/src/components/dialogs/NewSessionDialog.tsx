@@ -31,6 +31,7 @@ import {
 } from "react";
 import type { Config, PlanAnswer, RepoBranches } from "../../api/types";
 import { routeForNew, useProjectRoute } from "../../lib/projectRoute";
+import { dropLanding } from "./newSession/landing";
 import {
   refreshConfig,
   queryClient,
@@ -57,6 +58,7 @@ import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
 import {
   NEW_PURPOSE,
+  NEW_PURPOSE_PLAIN,
   NEW_TITLE,
   addressedAll,
   addressedBody,
@@ -136,7 +138,10 @@ import {
   SUBMIT_ARM_MS,
   leafName,
   advancedSummary,
+  caretToEnd,
+  homeOrAbove,
   homeRelative,
+  shortPath,
   prNeedsGithubReason,
   PLAN_FOLDER_NONE,
   cancelPlanRun,
@@ -182,7 +187,7 @@ import {
   type FolderCheck,
 } from "./newSession/FolderPicker";
 import { AgentFields, ModelRow, accountSetter } from "./newSession/AgentAccount";
-import { GitOptions, WorksIn, nameClashText, useBaseBranches } from "./newSession/WorkspaceFold";
+import { GitOptions, PlainFolderAsk, WorksIn, nameClashText, useBaseBranches, type PlainAskProps } from "./newSession/WorkspaceFold";
 import { PlanFirstRow, TaskField } from "./newSession/PromptFold";
 import { LaunchFold } from "./newSession/LaunchFold";
 import { FooterActions, SaveTemplateRow } from "./newSession/FooterActions";
@@ -262,6 +267,12 @@ export function NewSessionDialog() {
   // overwrite another's edits. "This folder directly" is one click away.
   const [inPlace, setInPlace] = useState(false);
   const [initRepo, setInitRepo] = useState(false);
+  // The box holds a draft kept from the last opening (a Cancel, Esc, ×): one
+  // small line says so, with Clear (wave 1.20, N8).
+  const [keptLine, setKeptLine] = useState(false);
+  // A folder that is not a git project, gone on with anyway ("Go on anyway",
+  // wave 1.20 N5): the folder it was said for. Another folder asks again.
+  const [plainOk, setPlainOk] = useState("");
   // Plan first: the launch prompt also asks the agent to list every file it
   // means to touch (with intent) and wait — the Map tab turns that list into
   // ghost tiles and blast arms you can red-zone before a single edit.
@@ -812,6 +823,8 @@ export function NewSessionDialog() {
     setProvision(false);
     setInPlace(false);
     setInitRepo(false);
+    setPlainOk("");
+    setKeptLine(false);
     setPlanFirst(false);
     setSplit(false);
     setMaxPieces(SPLIT_DEFAULT);
@@ -926,6 +939,9 @@ export function NewSessionDialog() {
       // The form exactly as it was left, with the lists it reads fetched
       // again (Templates/Prompts are where they get edited). A prompt picked
       // in Prompts (New → Manage…) lands in the Task box.
+      // Kept from a Cancel (not a trip to Templates and back): said, once,
+      // on the box (N8). Once per opening, never per letter.
+      setKeptLine(!newSessionResume.keep && !!describe.trim());
       newSessionResume.keep = false;
       const picked = newSessionResume.prompt;
       newSessionResume.prompt = undefined;
@@ -1016,8 +1032,11 @@ export function NewSessionDialog() {
         activeIsTarget: active === el,
         activeInsideDialog: !!active && !!rootRef.current?.contains(active),
       })
-    )
+    ) {
       el.focus();
+      // A kept draft goes on where it stopped (N8).
+      caretToEnd(el);
+    }
     // `page` is deliberately NOT a dependency: this is the OPENING's focus, and
     // re-running it on every page change would fight the two focus moves that
     // belong to the flow itself — the Folder field after a fill, and whatever
@@ -1153,6 +1172,11 @@ export function NewSessionDialog() {
   const toggleSplit = (on: boolean) => setSplit(on);
   useEffect(() => {
     if (!open) setRunBrowse(false);
+  }, [open]);
+  // Closed without a start: the Canvas's spot is no one's any more (a start
+  // took it at the press — dialogs/newSession/landing).
+  useEffect(() => {
+    if (!open) dropLanding();
   }, [open]);
   /** Pick a route: the session's route, and the lane a run (a batch, a
    * split) carries out when it is one of the four lane routes. */
@@ -1422,6 +1446,10 @@ export function NewSessionDialog() {
   // reply for an older path is stale by definition, whether it arrived late or
   // is simply what we last learned before the current keystrokes.
   const plainFolder = folderCheck?.asked === folderPath && !!folderCheck?.plain;
+  // Its question (PlainFolderAsk): answered by making it a project (initRepo)
+  // or by going on anyway for this very folder; until then Start waits.
+  const plainAnswer: "" | "make" | "direct" = !plainFolder ? "" : initRepo ? "make" : plainOk === folderPath ? "direct" : "";
+  const plainAsk = plainFolder && !general && !plainAnswer;
   // The matches that are actually on screen: only for the text now in the field
   // (an answer to an older query is stale by definition), only while the user
   // hasn't dismissed them, and never underneath the folder browser — that is a
@@ -1513,7 +1541,7 @@ export function NewSessionDialog() {
   /** Why a lane route can't be picked here ("" = it can). */
   const laneWhy = (lane: string): string =>
     plainFolder && !initRepo && lane !== "leave"
-      ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Just the agent"
+      ? "Not a git project, so nothing to commit — pick “Make it a project” to go further than Just the agent"
       : splitOn && lane === "leave"
       ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine"
       : !prOk && (lane === "pr" || lane === "merge")
@@ -1598,6 +1626,8 @@ export function NewSessionDialog() {
     ? ""
     : askFolder && !general
     ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists."
+    : plainAsk
+    ? "This folder is not a git project. Pick another folder, make it a project, or go on anyway."
     : planned.clash
     ? nameClashText(planned.title)
     : agentMissing
@@ -1636,6 +1666,41 @@ export function NewSessionDialog() {
   const missingRow = askFolder ? (
     <MissingFolderRow label={askFolder} onCreate={() => void createFolder()} busy={mkBusy} error={mkError} />
   ) : null;
+  /** The plain folder's answers (PlainFolderAsk, page 1 and the form). */
+  const plainAskProps: PlainAskProps = {
+    answer: plainAnswer,
+    top: homeOrAbove(folderPath, homePath) || (folderCheck?.asked === folderPath && !!folderCheck.resolved && homeOrAbove(folderCheck.resolved, homePath)),
+    onAnother: () => {
+      setPlainOk("");
+      setError("");
+      // The Folder field, its text selected: type or Browse… another.
+      if (page !== 2) setPage(2);
+      setTimeout(() => {
+        const el = document.getElementById("new-repo-path") as HTMLInputElement | null;
+        el?.focus();
+        el?.select();
+      }, 0);
+    },
+    onMake: () => {
+      setInitRepo(true);
+      setInPlace(false);
+      setError("");
+    },
+    onDirect: () => {
+      setInitRepo(false);
+      setInPlace(true);
+      setPlainOk(folderPath);
+      setError("");
+      // A lane route commits, and a folder with no repo has nothing to
+      // commit to.
+      if (laneNeedsWorktree) draft.setLane("leave");
+    },
+    onChange: () => {
+      setInitRepo(false);
+      setPlainOk("");
+    },
+  };
+  const plainNote = plainFolder && !general ? <PlainFolderAsk {...plainAskProps} /> : null;
 
   const {
     buildBody,
@@ -2097,15 +2162,18 @@ export function NewSessionDialog() {
       // "No project" first (0.24's General, ledger W4): no folder, no git.
       { id: "general", label: "No project", detail: "no folder, no git", icon: "terminal" as const, checked: general, onSelect: () => pickPlace({ kind: "general", path: "", label: GENERAL_SAYS, why: "", guessed: false }) },
       { kind: "group" as const },
+      // The name first, the path under it (shortened in the middle), the
+      // full path as the row's tooltip (D10: two long paths read the same).
       ...suggestions.slice(0, 8).map((f) => ({
         id: f.path,
         label: f.name || leafName(f.path),
-        detail: homeRelative(f.path, homePath),
+        sub: shortPath(f.path, homePath),
+        title: f.path,
         checked: !general && f.path === folderPath,
         onSelect: () => pickPlace({ kind: "repo", path: f.path, label: f.name || leafName(f.path), why: "", guessed: false }),
       })),
       ...(folderPath && !general && !suggestions.some((f) => f.path === folderPath)
-        ? [{ id: folderPath, label: leafName(folderPath), detail: homeRelative(folderPath, homePath), checked: true }]
+        ? [{ id: folderPath, label: leafName(folderPath), sub: shortPath(folderPath, homePath), title: folderPath, checked: true }]
         : []),
       { kind: "group" as const },
       {
@@ -2431,6 +2499,16 @@ export function NewSessionDialog() {
               />
             }
             boxTools={<BoxTools boxRef={describeRef} text={describe} setText={setDescribe} saved={savedPresets} onInserted={many.keepOne} />}
+            kept={
+              keptLine && describe.trim() ? (
+                <p className="nw-kept" id="new-kept">
+                  Kept from last time ·{" "}
+                  <button type="button" className="linklike" id="new-kept-clear" title="Empty the box and start again" onClick={clearDraft}>
+                    Clear
+                  </button>
+                </p>
+              ) : null
+            }
             keepMore={keepEntries({ onSaveSetup: () => setSetupName(""), onFileTicket: () => setTicketBrief(describe.trim()), several: manyOn })}
             below={
               setupName !== null ? (
@@ -2450,7 +2528,8 @@ export function NewSessionDialog() {
             account={accountChip}
             folder={folderChip}
             computer={computerChip}
-            note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow}
+            note={agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow || plainNote}
+            purpose={plainFolder && !general && !initRepo ? NEW_PURPOSE_PLAIN : undefined}
             route={route}
             onRoute={(id) => setRoute(id)}
             plans={plans.data}
@@ -2479,7 +2558,7 @@ export function NewSessionDialog() {
           </>
         ) : (
         <>
-        <NewHead onClose={closeDialog} />
+        <NewHead onClose={closeDialog} plain={plainFolder && !general && !initRepo} />
 
         <div className="nf-body">
           {(startable.length > 0 || autoActive) && !batch && (
@@ -2658,8 +2737,7 @@ export function NewSessionDialog() {
                   sharers={sharers}
                   others={others}
                   plainFolder={plainFolder}
-                  initRepo={initRepo}
-                  setInitRepo={setInitRepo}
+                  plain={plainAskProps}
                 />
               )}
 
@@ -2950,6 +3028,7 @@ export function NewSessionDialog() {
 
 /** The full form's head (More options, and a batch from Intake): the same
  * title and line as New's one screen, the ×. No tabs (decision 87). */
-function NewHead({ onClose, help }: { onClose(): void; help?: ReactNode }) {
-  return <NewWorkHead title={NEW_TITLE} purpose={NEW_PURPOSE} onClose={onClose} titleId="new-dialog-title" help={help} />;
+function NewHead({ onClose, help, plain }: { onClose(): void; help?: ReactNode; plain?: boolean }) {
+  // "It starts on its own branch" only while it is true (wave 1.20, N5).
+  return <NewWorkHead title={NEW_TITLE} purpose={plain ? NEW_PURPOSE_PLAIN : NEW_PURPOSE} onClose={onClose} titleId="new-dialog-title" help={help} />;
 }

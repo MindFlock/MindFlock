@@ -4,9 +4,10 @@
  * Step 2: the repos most recently changed first (branch · "changed 2 h
  * ago" · the path from ~), the first picked, Choose another folder… / Clone
  * from a URL… / Start an empty project (the last two lead when none is
- * found), the git-missing note. Step 3: the work box, three safe chips, the
- * summary line with every part a button ("route: Just the agent" opens the
- * route picker), the sources whose sign-ins wait in Finish setting up, the
+ * found), the git-missing note, and a folder that is not a git project said
+ * before Continue (wave 1.20, N5). Step 3: the work box, three safe chips,
+ * the summary line with every part a button (no route named, N12), the
+ * sources whose sign-ins wait in Finish setting up, the
  * git identity row only when unset, and Start's one POST /api/instances.
  *
  * The vitest environment is node: the views through react-dom/server, the
@@ -201,6 +202,89 @@ describe("step 2: Which project?", () => {
   });
 });
 
+describe("step 2: a folder that is not a git project (wave 1.20, N5)", () => {
+  const plain = (path: string, extra: Partial<ProjectPick> = {}): ProjectPick =>
+    ({ kind: "repo", path, name: path.split("/").pop() || path, branch: "", github: false, isGit: false, ...extra }) as ProjectPick;
+  const view = (o: Partial<import("../components/firstrun/StepProject").StepProjectViewProps> = {}) =>
+    renderToStaticMarkup(
+      createElement(P.StepProjectBody, {
+        loading: false,
+        loadFailed: false,
+        onRetry: noop,
+        rows: [repo("acme-api", 7200)],
+        now: NOW,
+        hidden: 0,
+        onShowAll: noop,
+        home: HOME,
+        git: true,
+        none: false,
+        pick: plain(HOME + "/notes"),
+        onPick: noop,
+        panel: "",
+        onPanel: noop,
+        parent: HOME + "/code",
+        onAdd: noop,
+        onEmpty: noop,
+        ...o,
+      })
+    );
+
+  it("is said before going on: Pick another folder, Make it a project, and quiet Go on anyway", () => {
+    const html = view();
+    const t = text(html);
+    expect(t).toContain("This folder is not a git project. The agent would change your files directly.");
+    expect(t).toMatch(/Pick another folder Make it a project Go on anyway/);
+    expect(html).toMatch(/class="btn btn-ghost btn-sm[^"]*fr-nogit-anyway/);
+    // A git project asks nothing.
+    expect(view({ pick: P.pickOf(repo("acme-api", 7200)) })).not.toContain("fr-nogit");
+  });
+
+  it("the home folder (or one above it) is never made a project", () => {
+    for (const top of [HOME, "/Users", "/"]) {
+      const t = text(view({ pick: plain(top) }));
+      expect(t).toContain("This is your whole home folder, and it is not a git project.");
+      expect(t).not.toContain("Make it a project");
+      expect(t).toContain("Go on anyway");
+    }
+    expect(P.homeOrAbove(HOME + "/", HOME)).toBe(true);
+    expect(P.homeOrAbove(HOME + "/notes", HOME)).toBe(false);
+  });
+
+  it("answered, one quiet line says what was chosen; Continue waits for the answer", () => {
+    expect(text(view({ pick: plain(HOME + "/notes", { makeRepo: true }) }))).toContain("It becomes a git project first.");
+    expect(text(view({ pick: plain(HOME + "/notes", { direct: true }) }))).toContain("The agent will change the files in this folder directly.");
+    expect(P.folderAsk(plain(HOME + "/notes"), true)).toBe(true);
+    expect(P.folderAsk(plain(HOME + "/notes", { makeRepo: true }), true)).toBe(false);
+    expect(P.folderAsk(plain(HOME + "/notes", { direct: true }), true)).toBe(false);
+    expect(P.folderAsk(P.pickOf(repo("acme-api", 1)), true)).toBe(false);
+    // Without git every folder is plain: it asks until gone on with.
+    expect(P.folderAsk(P.pickOf(repo("acme-api", 1)), false)).toBe(true);
+    expect(PROJECT_SRC).toContain("setReady(!!pick && (pick.kind !== \"empty\" || emptyOk) && !folderAsk(pick, git));");
+  });
+
+  it("'Your folder stays as it is' only while it is true", () => {
+    expect(P.keepsFolder(P.pickOf(repo("acme-api", 1)), true)).toBe(true);
+    expect(P.keepsFolder({ kind: "empty", path: "/x", name: "x" }, true)).toBe(true);
+    expect(P.keepsFolder(plain(HOME + "/notes", { makeRepo: true }), true)).toBe(true);
+    expect(P.keepsFolder(plain(HOME + "/notes"), true)).toBe(false);
+    expect(P.keepsFolder(plain(HOME + "/notes", { direct: true }), true)).toBe(false);
+    expect(P.keepsFolder(P.pickOf(repo("acme-api", 1)), false)).toBe(false);
+    expect(PROJECT_SRC).toContain("setLead?.(keeps ? null : PLAIN_LEAD);");
+    expect(FIRSTRUN_SRC).toContain("{lead ?? q.lead}");
+  });
+
+  it("Make it a project git-inits the folder at Start (its own branch); Go on anyway works in it", () => {
+    const base = { task: "t", agent: "claude", git: true, plan: "", name: "", skipFlag: "" };
+    const made = T.startBody({ ...base, project: plain("/x/notes", { makeRepo: true }) });
+    expect(made.init_repo).toBe(true);
+    expect(made).not.toHaveProperty("in_place");
+    expect(made).not.toHaveProperty("create_folder");
+    const direct = T.startBody({ ...base, project: plain("/x/notes", { direct: true }) });
+    expect(direct.in_place).toBe(true);
+    expect(direct).not.toHaveProperty("init_repo");
+  });
+});
+
 describe("step 3: What should it do first?", () => {
   const pick: ProjectPick = { kind: "repo", path: HOME + "/code/acme-api", name: "acme-api", branch: "main", github: true, isGit: true };
 
@@ -210,19 +294,16 @@ describe("step 3: What should it do first?", () => {
     expect(T.branchName("", "")).toBe("");
   });
 
-  it("a branch of its own only in a git repo (or an empty project made one)", () => {
+  it("a branch of its own only in a git repo (or an empty project made one, or a folder said to become one)", () => {
     expect(T.ownBranch(pick, true)).toBe(true);
     expect(T.ownBranch({ ...pick, isGit: false }, true)).toBe(false);
+    expect(T.ownBranch({ ...pick, isGit: false, makeRepo: true }, true)).toBe(true);
+    expect(T.ownBranch({ ...pick, isGit: false, makeRepo: true }, false)).toBe(false);
     expect(T.ownBranch({ kind: "empty", path: "/x/new", name: "new" }, true)).toBe(true);
     expect(T.ownBranch(pick, false)).toBe(false);
     expect(T.ownBranch(null, true)).toBe(false);
   });
 
-  it("the route's words: Just the agent, else the saved route's name", () => {
-    expect(T.routeWords("none", [])).toBe("Just the agent");
-    expect(T.routeWords("", null)).toBe("Just the agent");
-    expect(T.routeWords("ship", [{ id: "ship", name: "Ship it" }])).toBe("Ship it");
-  });
 
   it("GitHub issues and PRs is on when the project is on GitHub", () => {
     expect(T.defaultSources(pick)).toEqual(["github"]);
@@ -295,9 +376,6 @@ describe("step 3: What should it do first?", () => {
         noAsk: false,
         canSkipAsk: true,
         onAsk: noop,
-        plan: "none",
-        routeLabel: "Just the agent",
-        onPlan: noop,
         open: "",
         onOpen: noop,
         onAgent: noop,
@@ -322,23 +400,21 @@ describe("step 3: What should it do first?", () => {
     expect(view({ task: "Improve the README" })).toMatch(/aria-pressed="true"[^>]*>(<[^>]+>)*Improve the README/);
   });
 
-  it("the summary line: every part a button", () => {
+  it("the summary line: every part a button, and no route named (SPEC §10.1; wave 1.20, N12)", () => {
     const html = view({ branch: "health-endpoint" });
-    expect(text(html)).toContain(
-      "Claude Code · in acme-api · new branch health-endpoint · asks before it acts · route: Just the agent"
-    );
+    expect(text(html)).toContain("Claude Code · in acme-api · new branch health-endpoint · asks before it acts " + T.SOURCES_LINE);
+    expect(text(html)).not.toMatch(/route/i);
     const parts = html.match(/<button type="button" class="fr-part"/g) || [];
-    expect(parts).toHaveLength(5);
+    expect(parts).toHaveLength(4);
     expect(text(view({ noAsk: true }))).toContain("doesn't ask");
-    expect(text(view({ ownBranch: false }))).toContain("in the folder itself");
+    // Not a git project: said plainly, and a click goes back to the folder.
+    expect(view({ ownBranch: false })).toMatch(/<button type="button" class="fr-part" title="Not a git project: the agent changes your files directly\.[^"]*">changes your files directly<\/button>/);
+    expect(TASK_SRC).not.toContain("RoutePicker value=");
   });
 
-  it("'route: Just the agent' opens the route picker under the line", () => {
+  it("the name opens under the line", () => {
     expect(view()).not.toContain("fr-task-more");
-    const open = view({ open: "route" });
-    expect(open).toContain("fr-task-more");
-    expect(open).toMatch(/aria-expanded="true"[^>]*>route: Just the agent/);
-    expect(text(open)).toContain("Just the agent");
+    expect(view({ open: "name" })).toContain("fr-task-more");
   });
 
   it("an agent without a 'don't ask' flag can't be switched to it", () => {
@@ -349,7 +425,7 @@ describe("step 3: What should it do first?", () => {
     const html = view();
     const t = text(html);
     expect(t).toContain(T.SOURCES_LINE + " GitHub issues and PRs Shortcut Jira Linear");
-    expect(T.SOURCES_LINE).toBe("Work can also come in by itself, each on its route:");
+    expect(T.SOURCES_LINE).toBe("Later, tickets and pull requests can start work by themselves:");
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
   });
 

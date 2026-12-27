@@ -72,7 +72,7 @@ describe("GuardHooksView", () => {
   });
 
   it("says nothing runs when there are no hooks", () => {
-    expect(render({ listing: listing([]) })).toContain("No guard hooks: nothing runs");
+    expect(render({ listing: listing([]) })).toContain("No checks: nothing runs");
   });
 
   it("one row per hook with its fields, Test and Remove", () => {

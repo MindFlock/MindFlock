@@ -610,10 +610,12 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     }
     setBusy(true);
     try {
-      const name = scheduleName(trimmed);
-      await api("/api/templates", {
-        json: { name, prompt: trimmed, program: data?.agent || undefined, repo_path: folderNow.path, schedule: { at: schedule.at, days: schedule.days } },
+      // The server may number the name ("… 2") when another task has it.
+      const asked = scheduleName(trimmed);
+      const d = await api<{ template?: { name?: string } }>("/api/templates", {
+        json: { name: asked, prompt: trimmed, program: data?.agent || undefined, repo_path: folderNow.path, schedule: { at: schedule.at, days: schedule.days } },
       });
+      const name = d?.template?.name || asked;
       toast(`Scheduled: ${name} · ${scheduleWords(schedule)} · in ${folderNow.name}`);
       finish({ dest: "schedule", title: name });
     } catch (err) {

@@ -76,6 +76,10 @@ export interface FirstRunStepProps {
   go?(step: FirstRunStep): void;
   /** Join your flock instead (T-145): step 1's "Join it" line. */
   join?(): void;
+  /** Say another line under the question while the step's own would not be
+   * true (step 2: "Your folder stays as it is" over a folder that is not a
+   * git project); null = the step's own. */
+  setLead?(lead: string | null): void;
 }
 
 /** Each step's body; a step without one shows its question alone. */
@@ -131,6 +135,8 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
   const [step, setStep] = useState<FirstRunStep>(() => clampStep(initialStep));
   const [ready, setReady] = useState(() => readyByDefault(clampStep(initialStep)));
   const [busy, setBusy] = useState(false);
+  // A step's own line under the question, when it says another (setLead).
+  const [lead, setLead] = useState<string | null>(null);
   // Join your flock (T-145): a second computer gives the code instead of
   // the three steps; the card keeps its frame and top line.
   const [joining, setJoining] = useState(false);
@@ -144,6 +150,7 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
     (to: FirstRunStep) => {
       onNextRef.current = null;
       setReady(readyByDefault(to));
+      setLead(null);
       setStep(to);
       onStep(to);
     },
@@ -278,12 +285,12 @@ export default function FirstRun({ initialStep, onStep, onClose, inline }: First
                 {q.title}
               </h2>
               <p className="fr-lead" id={uid + "-lead"}>
-                {q.lead}
+                {lead ?? q.lead}
               </p>
             </div>
             {Body ? (
               <div className="fr-body" ref={body}>
-                <Body step={step} setReady={setReady} setOnNext={setOnNext} next={() => void next()} go={goFromBody} join={() => setJoining(true)} />
+                <Body step={step} setReady={setReady} setOnNext={setOnNext} next={() => void next()} go={goFromBody} join={() => setJoining(true)} setLead={setLead} />
               </div>
             ) : null}
           </div>

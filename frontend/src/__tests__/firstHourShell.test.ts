@@ -119,17 +119,25 @@ describe("the palette", () => {
     expect(rankActions(actions, "install").map((a) => a.label).sort()).toEqual(["Open Doctor", "Open Setup checklist"]);
   });
 
-  it("finds New scheduled template… by the words people use for it, phrases too", () => {
-    const sched = act("New scheduled template…", { keywords: "schedule a session recurring cron every day nightly weekly" });
-    const actions = [act("New session…"), sched, act("Templates…")];
-    for (const q of ["recurring", "cron", "every day", "nightly", "weekly", "Every Day"])
-      expect(rankActions(actions, q)[0]?.label, q).toBe("New scheduled template…");
-    // The old label still finds it
-    expect(rankActions(actions, "schedule a session")[0]?.label).toBe("New scheduled template…");
-    expect(rankActions(actions, "every night").map((a) => a.label)).not.toContain("New scheduled template…");
-    expect(code("components/palette/CommandPalette.tsx")).toContain(
-      'keywords: "schedule a session recurring cron every day nightly weekly"'
-    );
+  it("finds Schedule a task… by the words people use for it, phrases too", () => {
+    const kw = "new scheduled template schedule a session recurring cron every day nightly weekly";
+    const sched = act("Schedule a task…", { keywords: kw });
+    const actions = [act("New session…"), sched, act("Prompts…")];
+    for (const q of ["recurring", "cron", "every day", "nightly", "weekly", "Every Day", "template", "scheduled template"])
+      expect(rankActions(actions, q)[0]?.label, q).toBe("Schedule a task…");
+    // The old labels still find it
+    expect(rankActions(actions, "schedule a session")[0]?.label).toBe("Schedule a task…");
+    expect(rankActions(actions, "new scheduled template")[0]?.label).toBe("Schedule a task…");
+    expect(rankActions(actions, "every night").map((a) => a.label)).not.toContain("Schedule a task…");
+    expect(code("components/palette/CommandPalette.tsx")).toContain(`keywords: "${kw}"`);
+  });
+
+  it("Run now: <name> rows are found by the word template", () => {
+    const run = act("Run now: Nightly lint", { keywords: "run template saved setup" });
+    const actions = [act("Schedule…"), run, act("New session…")];
+    expect(rankActions(actions, "template")[0]?.label).toBe("Run now: Nightly lint");
+    expect(rankActions(actions, "run template")[0]?.label).toBe("Run now: Nightly lint");
+    expect(rankActions(actions, "nightly")[0]?.label).toBe("Run now: Nightly lint");
   });
 
   it("opens on a short menu plus All commands…, not the whole index", () => {

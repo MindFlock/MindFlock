@@ -72,8 +72,7 @@ import { openBehaviors } from "../../lib/behaviorsFocus";
 import { openScheduledRun } from "../work/ScheduledTab";
 import { NOT_SENT, notSentToast, returnedLine, UNDO_MS, withReturned, withoutReturned, type Returned } from "../../lib/deckSend";
 import { errMsg } from "../../lib/format";
-import { notYet } from "../../lib/askGuard";
-import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, tooSoon, topSig, yields, type Held } from "../../lib/deckHold";
+import { CHANGED_HEAD, CHANGED_LINE, changedUnder, decides, heldKey, holdTop, keepsNote, newAhead, newAheadWords, NOTE_KEPT, SEE_NEW, seenNow, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, yields, type Held, type Showing } from "../../lib/deckHold";
 import { chainColor } from "../../lib/skyGraph";
 import { DecisionIcon } from "./DecisionIcons";
 import { AwayList, AwayStrip, setAwayFilter, useAway, useAwayFilter } from "./AwayStrip";
@@ -267,6 +266,9 @@ function heldOf(card: Pick<DecisionCard, "key" | "title" | "kind" | "want" | "lo
   return { key: card.key, title: card.title, kind: card.kind, want: card.want, loading: !!card.loading };
 }
 
+/** The card on top, as drawn (the guard's signs go on it). */
+const topCardEl = () => document.querySelector("#decisions-view article.dc-card[data-size=full]");
+
 /** How long after a door opened Decisions its start card may still turn up
  * (the prompt is read, the cards load) and go on top. */
 const START_WINDOW_MS = 4000;
@@ -406,7 +408,7 @@ function Deck({
   const openedAt = useRef(Date.now());
   // When the top card last changed, for any reason: a decision made right
   // after is ignored (nobody has read the new card yet).
-  const topChange = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+  const topChange = useRef<Showing>(NOTHING_SHOWN);
   const [steering, setSteering] = useState(false);
   const [steerText, setSteerText] = useState("");
   // The button whose note form is open (null: the card's own words), and
@@ -482,8 +484,9 @@ function Deck({
   // the paint of a new top card and the effects that follow it. Watched by
   // what the card shows, not only its key: a card whose prompt was just
   // read (the same key) is a new thing to read too, in the same session.
-  const sig = topSig(top);
-  if (topChange.current.key !== sig) topChange.current = { key: sig, at: topKey ? Date.now() : 0 };
+  // When the card on top became ANOTHER question (lib/deckHold
+  // `nextShowing`): a prompt that was only read is the same one.
+  topChange.current = nextShowing(topChange.current, top ? heldOf(top) : null, { id: top ? sidOf(top) : undefined, acted });
   useEffect(() => {
     if (staleNow) return;
     if (!top) {
@@ -702,7 +705,7 @@ function Deck({
       const op = opOverride || a.op;
       if (!op) {
         setShake((n) => n + 1);
-        toast(a.why || "Not something this card can do");
+        toast(a.why || "Not something this card can do", { icon: "st-idle" });
         return;
       }
       if (op.op === "make_pr") {
@@ -800,7 +803,7 @@ function Deck({
   };
 
   const openDiff = (card: DecisionCard) => {
-    if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one");
+    if (!card.title || !card.hasDiff) return toast("There is no diff to open for this one", { icon: "st-idle" });
     openSession(card.title, "diff");
     if (!windowed) setView("grid");
   };
@@ -856,7 +859,7 @@ function Deck({
       return void toast(btn.off);
     }
     const opens = btn.run.do === "open" || btn.run.do === "diff" || btn.run.do === "popup" || btn.run.do === "canvas" || btn.run.do === "scheduled";
-    if (!opens && !btn.note && tooSoon(topChange.current.at)) return;
+    if (!opens && !btn.note && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);
     if (btn.note) {
       setConfirming(null);
       setNoteBtn(btn);
@@ -895,8 +898,7 @@ function Deck({
       if (staleNow) return c.cmd === "later" ? seeNew() : flagChanged();
       // The card on top changed a moment ago: this press was aimed at the
       // one before it (or is the second half of a double press). Ignored.
-      if (decides(c.cmd) && tooSoon(topChange.current.at))
-        return notYet(document.querySelector("#decisions-view article.dc-card[data-size=full]"), topChange.current.at);
+      if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);
       switch (c.cmd) {
         case "approve":
           // "Are you sure?" is never answered by the key that asked it: a
@@ -933,7 +935,7 @@ function Deck({
         case "steer":
           if (!top.steer.op) {
             setShake((n) => n + 1);
-            return void toast(top.steer.why || "Nothing to steer here");
+            return void toast(top.steer.why || "Nothing to steer here", { icon: "st-idle" });
           }
           return setSteering(true);
         case "later":

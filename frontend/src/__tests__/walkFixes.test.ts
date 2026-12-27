@@ -137,11 +137,14 @@ describe("a key in a card's first half second is not taken, and the card shows i
   });
 
   it("every place a key can answer shows it, and none holds the key for later", () => {
-    expect(code("components/decisions/DecisionsView.tsx")).toMatch(/tooSoon\(topChange\.current\.at\)\)\s*return notYet\(/);
-    expect(code("components/decisions/CornerCard.tsx")).toContain("if (guarded(shownAt.current.at)) return notYet(root.current, shownAt.current.at);");
-    expect(code("components/AnswerStrip.tsx")).toMatch(/if \(guarded\(shownAt\.current\.at\)\) \{\s*notYet\(root\.current, shownAt\.current\.at\);\s*return false;/);
+    // One sign for all of them (lib/deckHold `signChange`, which dims through
+    // lib/askGuard `notYet`).
+    expect(code("components/decisions/DecisionsView.tsx")).toContain('if (decides(c.cmd) && pressVerdict(topChange.current) !== "take") return void signChange(topCardEl(), topChange.current);');
+    expect(code("components/decisions/CornerCard.tsx")).toContain('if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);');
+    expect(code("components/AnswerStrip.tsx")).toMatch(/if \(pressVerdict\(showing\.current\) !== "take"\) \{\s*signChange\(root\.current, showing\.current\);\s*return false;/);
     const ask = code("components/dialogs/AskDialog.tsx");
-    expect(ask.match(/if \(!live\) return notYet\(document\.getElementById\("ask-dialog"\), shownAt\.current\.at\);/g)?.length).toBe(2);
+    expect(ask.match(/if \(!pastGuard\(\)\) return;/g)?.length).toBe(2);
+    expect(code("lib/deckHold.ts")).toContain("notYet(el, s.at, now);");
     expect(code("lib/askGuard.ts")).not.toMatch(/setTimeout\([^)]*pick/);
   });
 });

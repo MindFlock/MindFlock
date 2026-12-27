@@ -534,7 +534,7 @@ async function wakeMany(a: Applies, n: number) {
   );
   void refreshInstances();
   const head = doneLine("Waking " + ofThem(k, n) + "…", a.skip);
-  toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8000 : undefined });
+  toast(failed.length ? head + " · couldn't wake " + bulkFailText(failed) : head, { duration: failed.length ? 8000 : undefined, error: failed.length > 0 });
 }
 
 function pauseMany(a: Applies, n: number) {

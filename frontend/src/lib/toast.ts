@@ -9,6 +9,8 @@
  * its button and its own timer, and the message takes the bottom slot. A new
  * action toast does replace an older one (one Undo at a time). */
 
+import type { IconName } from "../icons";
+
 /** Each slot's hide timer, so the held toast keeps counting down on its own. */
 const timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 
@@ -68,6 +70,10 @@ export interface ToastOpts {
   /** The same id again updates that toast in place (ui/Toast): an answer
    * keeps one toast from the press to its real outcome (lib/answerToast). */
   id?: string;
+  /** The state glyph ui/Toast draws (lib/toastLook): a toast that says
+   * nothing happened ("Nothing to reopen") is `st-idle`, one kept for later
+   * `st-waiting` — never the plain check a success wears. */
+  icon?: IconName;
 }
 
 /** How long an action toast stays up after the pointer or focus leaves it. */

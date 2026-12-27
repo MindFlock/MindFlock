@@ -2231,3 +2231,21 @@ p.dc-muted {
 .dc-narrow.dc-view[data-tab="waiting"] {
   overflow: auto;
 }
+
+/* The guard's sign (lib/deckHold `signChange`, styles/system.css) on a card
+   whose ::after is its drag tint: unlayered, so it is said again here, and
+   the sign wins over the tint for as long as it shows. */
+.dc-card[data-changed-now]::after {
+  content: attr(data-changed-now);
+  inset: auto 8px 8px 8px;
+  z-index: 2;
+  padding: 6px 10px;
+  border: 1px solid var(--tone-attention-edge);
+  border-radius: var(--radius-md);
+  background: linear-gradient(var(--tone-attention-tint), var(--tone-attention-tint)), var(--panel);
+  opacity: 1;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  text-align: center;
+}

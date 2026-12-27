@@ -390,3 +390,20 @@
   text-overflow: ellipsis;
   color: var(--text);
 }
+
+/* The notice's numbers the table has no row for: Windows' own, heavy jobs. */
+.mem-pop-number {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--fs-micro, 11px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A move asked for from the row: its line, in the place of its buttons. */
+.mem-pop-moving {
+  align-items: center;
+}
+.mem-pop-move-line {
+  color: var(--muted);
+  font-size: var(--fs-micro, 11px);
+}

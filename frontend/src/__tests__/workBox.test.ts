@@ -16,6 +16,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { code } from "./sourceText";
 import {
   DEFAULT_SCHEDULE,
   WorkBoxView,
@@ -312,11 +313,22 @@ describe("clicking a row", () => {
 
 describe("the hook's rules, in its source", () => {
   it("an error goes when the text changes, and nothing is sent without a folder", async () => {
-    const { code } = await import("./sourceText");
     const wb = code("components/work/WorkBox.tsx");
     expect(wb).toContain("useEffect(() => {\n    setError(\"\");\n    setAskFolder(false);\n  }, [trimmed]);");
     expect(wb).toContain("if (!folderNow) {\n      setAskFolder(true);\n      return;\n    }");
     expect(wb).toContain("repo_path: folderNow.path");
     expect(wb).toContain("...(here ? { here } : {})");
+  });
+});
+
+describe("two tasks stay two schedules", () => {
+  it("the toast names the schedule the server kept, numbered or not", () => {
+    const box = code("components/work/WorkBox.tsx");
+    expect(box).toContain("const name = d?.template?.name || asked;");
+    expect(box).toContain("toast(`Scheduled: ${name}");
+  });
+  it("an edit says so, so the server replaces that one", () => {
+    const lib = code("lib/templates.ts");
+    expect(lib).toContain('api<{ templates?: Template[] }>("/api/templates", { json: { ...t, replace: true } })');
   });
 });

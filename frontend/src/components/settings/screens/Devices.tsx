@@ -313,7 +313,7 @@ export function Devices(p: ScreenProps) {
       void fetchSettingsDoc().catch(() => {});
       void refreshConfig();
       void loadAll();
-    } else if (j.state === "denied" || j.state === "expired") toast(joinLine(j));
+    } else if (j.state === "denied" || j.state === "expired") toast(joinLine(j), { error: true });
   }, [st?.join, loadAll]);
 
   // Each member's own "ready to work?" summary (read-only; fixes run there).

@@ -155,17 +155,19 @@ describe("the Session chip drags onto the sky", () => {
     const shelf = code("components/flights/StopShelf.tsx");
     expect(shelf).toContain('[NEW_SESSION_MIME, "session"],');
     expect(shelf).toContain('e.dataTransfer.effectAllowed = "copy";');
-    // Double-click and Ctrl/Alt+N (the view switch's newHere) still open it.
+    // Double-click and Ctrl/Alt+N (the view switch's newHere) open New.
     expect(sky).toMatch(/const onDouble = [\s\S]*?newAtScreen\(e\.clientX, e\.clientY\);/);
     expect(sky).toContain("hostRef.current.newHere = newHere;");
+    expect(sky).toContain("const newHere = () => openNew();");
   });
 
-  it("the viewport takes the drop on empty sky and opens the block there, like a double-click", () => {
+  it("the viewport takes the drop on empty sky and opens New for that spot, like a double-click", () => {
     expect(sky).toContain("onDragOver={onNewDragOver}");
     expect(sky).toContain("onDrop={onNewDrop}");
     expect(sky).toMatch(/const onNewDrop = \(e: ReactDragEvent<HTMLDivElement>\) => \{[\s\S]*?if \(t \|\| !ground\(e\.target\)\) return;[\s\S]*?newAtScreen\(e\.clientX, e\.clientY\);/);
-    // On a grounded line: a block that makes a session for those stops.
+    // On a grounded line: where its stops run (its own place picker).
     expect(sky).toMatch(/const onNewDrop = [\s\S]*?if \(isGroundedKey\(t\)\) \{[\s\S]*?newForGrounded\(t\);/);
+    expect(sky).toMatch(/const newForGrounded = [\s\S]*?if \(f\) setAttachPick\(f\);/);
     expect(sky).toMatch(/const onDouble = [\s\S]*?newAtScreen\(e\.clientX, e\.clientY\);/);
     expect(sky).toMatch(/const newAtScreen = [\s\S]*?toPlane\(camRef\.current, clientX - r\.left, clientY - r\.top\)/);
     expect(sky).toMatch(/const onNewDragOver = [\s\S]*?e\.preventDefault\(\);/);
@@ -174,17 +176,17 @@ describe("the Session chip drags onto the sky", () => {
     expect(css("components/flights/Sky.css")).toMatch(/\.sky-viewport\.is-new-over \{[^}]*background-color:/);
   });
 
-  it("the block moves by its bar, and the session it makes is pinned where it sat", () => {
-    expect(sky).toMatch(/onMove=\{narrow \? undefined : \(at\) => setNewAt\(\{ \.\.\.newAt, \.\.\.at \}\)\}/);
-    expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: newAt.x, y: newAt.y, pinned: true }));");
-    const block = code("components/flights/NewSessionBlock.tsx");
-    expect(block).toMatch(/className=\{"sky-new-head" \+ \(onMove \? " is-movable" : ""\)\}[\s\S]*?onPointerDown=\{onBarDown\}/);
-    expect(block).toContain("<Bird size={13} />");
-    expect(block).toMatch(/onMove\(\{ x: Math\.round\(g\.x \+ \(ev\.clientX - g\.sx\) \/ g\.z\), y: Math\.round\(g\.y \+ \(ev\.clientY - g\.sy\) \/ g\.z\) \}\)/);
-    expect(block).not.toMatch(/\bwindow\.(prompt|alert|confirm)\(/);
-    const sheet = css("components/flights/NewSessionBlock.css");
-    expect(sheet).toMatch(/\.sky-new-head\.is-movable \{[^}]*cursor: move;/);
-    expect(sheet).toMatch(/\.light \.sky-new\.fl-form \{/);
+  it("New opened here pins the session it makes where the person looked (wave 1.20: no card of its own)", () => {
+    expect(sky).not.toContain("NewSessionBlock");
+    expect(sky).toMatch(/const openNew = \(at\?: LandingSpot\) => \{\s*if \(at\) armLanding\(at\);\s*useUi\.getState\(\)\.openDialogFor\("new-session"\);/);
+    expect(sky).toMatch(/const newAtScreen = [\s\S]*?openNew\(\{ x: Math\.round\(at\.x\), y: Math\.round\(at\.y\) \}\);/);
+    expect(sky).toContain("setLayout((l) => patchSkyLine(l, guess, { x: p.x, y: p.y, pinned: true }));");
+    expect(sky).toContain("setLayout((l) => patchSkyLine(l, title, { x: p.x, y: p.y, pinned: true }));");
+    // At the free spot nearest the one asked for, inside the view, over nothing.
+    expect(sky).toContain("const at = spotNear(want, taken, size, view);");
+    expect(sky).toContain("const drawn = lines.filter((l) => !l.flight && measured[l.id]).map((l) => measured[l.id]);");
+    // …and never out of sight: a full view keeps the spot asked for.
+    expect(sky).toContain("return seen ? at : want;");
   });
 });
 

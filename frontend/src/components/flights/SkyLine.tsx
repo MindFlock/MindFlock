@@ -718,7 +718,7 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
     if (!save || !next || next === name) return;
     const taken = nameTakenBy(p.title, next);
     if (taken) {
-      toast("Another session is already named “" + next + "”");
+      toast("Another session is already named “" + next + "”", { error: true });
       return;
     }
     void renameSession(p.title, next);
