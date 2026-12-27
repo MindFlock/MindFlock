@@ -437,9 +437,11 @@ describe("the bar", () => {
     expect(html).toContain("More for the 3 sessions: Hide, Delete…");
   });
 
-  it("lives in the lower bar's middle on Terminals and a session's page", () => {
+  it("lives in the lower bar's middle on every view, taking it while up (judge 2 D6)", () => {
     const src = code("components/sidebar/SelectionBar.tsx");
-    expect(src).toContain('view: ["terminals", "session"]');
+    const reg = src.slice(src.indexOf('id: "lower.selection"'));
+    expect(reg.slice(0, reg.indexOf("render:"))).not.toContain("view:");
+    expect(reg).toContain("takesMiddle: { get: selectionUp");
     expect(src).toContain('"/api/flights/switch"');
   });
 });
