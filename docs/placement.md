@@ -318,9 +318,6 @@ run twice, once there and once here, on the same repository. So:
    older than anything in it is kept (30 days): it is moved aside as
    `<file>.damaged-<time>` (kept) and the store starts empty. A file that
    merely can't be read is never moved.
-   What an interrupted move left here (an agent that outlived the restart)
-   ends before the next copy takes its name, and once after a restart. A
-   copy that could not start here says why to the computer that sent it.
 
 A forwarded create (`placement_apply.forward`):
 
@@ -658,6 +655,9 @@ How the grant is checked:
      stays parked, its hold ends, and a To-do says which tmux session to
      check (`move.orphan_unsure`). The sender, which sees "no such move" for
      the same wait as silence, rolls back;
+     The same check runs before the next copy takes its name, so an agent
+     an interrupted move left in tmux never stops that copy from starting.
+     A copy whose agent could not start tells its sender why.
    - a copy's agent still **launches** while it is held, even when its
      launch comes later (a terminal reattach, a revive): its prompt is
      empty, so the launch types nothing, and its input stays held. A handoff
