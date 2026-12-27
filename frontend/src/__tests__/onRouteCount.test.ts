@@ -7,7 +7,7 @@ const inst = (o: object) => ({ title: "a", ...o }) as never;
 
 describe("on a route now", () => {
   it("a live route, whether it works or waits", () => {
-    expect(onRouteNow(inst({ flight: { id: "f", state: "working" } }))).toBe(true);
+    expect(onRouteNow(inst({ flight: { id: "f", state: "running" } }))).toBe(true);
     expect(onRouteNow(inst({ flight: { id: "f", state: "halted" } }))).toBe(true);
   });
   it("a short route that has not reached its end", () => {
