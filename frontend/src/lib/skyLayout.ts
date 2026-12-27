@@ -244,11 +244,13 @@ export const FIT_PAD = 56;
 const hits = (a: Rect, b: Rect, gap: number) =>
   a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 
-/** Every line's position. A saved one stays where it was put; the rest flow
- * into rows (in the order given — newest first — so the newest sit at the
- * top), each at the first spot on its row that overlaps nothing, wrapping
- * when the row runs past the area's width. A line wider than the area still
- * gets a row of its own. */
+/** Every line's position. A saved one stays where it was put; the rest are
+ * packed in the order given (newest first, so the newest sit at the top),
+ * each at the top-most, then left-most, spot that overlaps nothing and ends
+ * inside the area's width: beside the lines already placed, or in the room
+ * a tall line leaves under its shorter neighbours (a row is no longer as
+ * tall as its tallest line — the Canvas filled half its window with those
+ * gaps). A line wider than the area still gets a row of its own. */
 export function placeLines(lines: readonly LineBox[], saved: Readonly<Record<string, Pos>>, area: PlaceArea): Record<string, Pos> {
   const out: Record<string, Pos> = {};
   const taken: Rect[] = [];
@@ -262,31 +264,44 @@ export function placeLines(lines: readonly LineBox[], saved: Readonly<Record<str
   const x0 = area.left ?? SKY_MARGIN;
   const y0 = area.top ?? SKY_MARGIN;
   const right = Math.max(area.width, x0 + 1);
-  let cx = x0;
-  let cy = y0;
-  let rowH = 0;
+  const full: Full = new Map();
   for (const l of lines) {
     if (out[l.id]) continue;
-    for (let guard = 0; guard < 10_000; guard++) {
-      if (cx > x0 && cx + l.w > right) {
-        cx = x0;
-        cy += (rowH || 0) + SKY_GAP;
-        rowH = 0;
-      }
-      const at: Rect = { x: cx, y: cy, w: l.w, h: l.h };
-      const hit = taken.find((t) => hits(at, t, SKY_GAP - 1));
-      if (hit) {
-        cx = hit.x + hit.w + SKY_GAP;
-        continue;
-      }
-      out[l.id] = { x: cx, y: cy };
-      taken.push(at);
-      cx += l.w + SKY_GAP;
-      rowH = Math.max(rowH, l.h);
-      break;
-    }
+    const at = packSpot(taken, l.w, l.h, x0, y0, right, full);
+    out[l.id] = at;
+    taken.push({ ...at, w: l.w, h: l.h });
   }
   return out;
+}
+
+/** The top-most, then left-most, spot for a w × h box clear of every taken
+ * rect by the gap, its left at `x0` or after, its right inside `right`
+ * (unless it starts at `x0`: a box wider than the area). Such a spot always
+ * starts at `y0` or a gap under some rect, and at `x0` or a gap right of
+ * one of the rects beside it — so only those are tried. `full` remembers
+ * the tops where a box found no room: rects are only ever added, so a box at
+ * least as wide and as tall finds none there either and skips them (a
+ * whole `fillWidth` for 200 lines: 2.3 s without it, 0.4 s with it and
+ * fewer widths). */
+type Full = Map<number, Array<[number, number]>>;
+function packSpot(taken: readonly Rect[], w: number, h: number, x0: number, y0: number, right: number, full: Full): Pos {
+  const g = SKY_GAP - 1;
+  const ys = [...new Set([y0, ...taken.map((t) => t.y + t.h + SKY_GAP).filter((y) => y > y0)])].sort((a, b) => a - b);
+  for (const y of ys) {
+    const failed = full.get(y);
+    if (failed?.some(([fw, fh]) => fw <= w && fh <= h)) continue;
+    // The rects this row of the box would meet, top to bottom.
+    const band = taken.filter((t) => y < t.y + t.h + g && t.y < y + h + g);
+    const xs = [...new Set([x0, ...band.map((t) => t.x + t.w + SKY_GAP).filter((x) => x > x0)])].sort((a, b) => a - b);
+    for (const x of xs) {
+      if (x > x0 && x + w > right) break;
+      if (!band.some((t) => x < t.x + t.w + g && t.x < x + w + g)) return { x, y };
+    }
+    if (failed) failed.push([w, h]);
+    else full.set(y, [[w, h]]);
+  }
+  // Unreachable (under the lowest rect is always free); kept for safety.
+  return { x: x0, y: Math.max(y0, ...taken.map((t) => t.y + t.h + SKY_GAP)) };
 }
 
 /** A line that already has its spot: where it sits, at its size now. */
@@ -313,40 +328,43 @@ export function assignSpots(existing: readonly PlacedLine[], newcomers: readonly
  * width and top only (the intake lane: its height is its own scroll's, as in
  * the toolbar's Fit), and `right` is the column placed right of every line
  * afterwards (the strip, the people) — its widest box plus a gap is added to
- * the width, wherever those objects sit now. `maxZ` is the fit's cap. */
+ * the width, wherever those objects sit now. `maxZ` is the fit's cap, and
+ * `floor` the zoom a fit never goes under (glance.ts `FIT_MIN_Z`). */
 export interface FillOpts {
   flat?: readonly string[];
   right?: readonly LineBox[];
   maxZ?: number;
+  floor?: number;
 }
 
-/** How much larger a wider layout must show things than the minimum's to
- * be worth it: a portrait window gains a few percent from a second column
- * under the lane, and keeps its tall column instead. */
-export const FILL_GAIN = 1.1;
-
 /** The wrap width that best fills a vw × vh window: `assignSpots` is run at
- * a set of widths from `area.width` (the minimum) up to every newcomer on one
- * row — about two dozen geometric steps, plus each width at which one more
- * newcomer fits on the first row. The width whose layout a fit shows
- * largest wins, if it shows them at least `FILL_GAIN` larger than the
- * minimum does. A tie (everything already fits at `maxZ`) goes to the
- * narrowest, so a few lines or a tall monitor are placed exactly as at the
- * minimum; a wide monitor gets rows that fill it. Never less than the
- * minimum; with no newcomer (nothing to place) or no window, the minimum.
- * The zoom is scored unclamped, so two layouts both past the zoom floor
- * still compare. */
+ * a set of widths from the widest newcomer's (a tall column) up to every
+ * newcomer on one row — about two dozen geometric steps, plus the window's
+ * own width (`area.width`) and each width at which one more newcomer fits
+ * on the first row. The width whose layout a fit shows largest wins (the
+ * zoom capped at `maxZ`, 100 %): the rows wrap for the window's shape, so a
+ * landscape window gets wide rows and a portrait one a tall column. A tie
+ * (everything already fits at `maxZ`, say) goes to the width nearest the
+ * window's own, so a few lines are placed in one row as they always were.
+ * When even the best would need less than the `floor` (a fleet that truly
+ * does not fit: the fit stops at the floor and shows the first ones), the
+ * rows are as wide as the window holds at the floor, so the rest is below,
+ * a scroll down, never off to the right as well.
+ * With no newcomer (nothing to place) or no window, `area.width`. */
 export function fillWidth(existing: readonly PlacedLine[], newcomers: readonly LineBox[], area: PlaceArea, vw: number, vh: number, opts: FillOpts = {}): number {
-  const min = area.width;
+  const natural = area.width;
   const fresh = newcomers.filter((n) => !existing.some((e) => e.id === n.id));
-  if (!fresh.length || !(vw > 0) || !(vh > 0)) return min;
+  if (!fresh.length || !(vw > 0) || !(vh > 0)) return natural;
   const pad = FIT_PAD;
   const maxZ = opts.maxZ ?? 1;
   const flat = new Set(opts.flat || []);
   const aside = new Set((opts.right || []).map((r) => r.id));
   const rightW = (opts.right || []).reduce((m, r) => Math.max(m, r.w), 0);
   const x0 = area.left ?? SKY_MARGIN;
-  // Breakpoints: the first row holding one more newcomer each time.
+  // About two dozen widths, a dozen for a large fleet (each is one packing).
+  const steps = fresh.length > 60 ? 12 : 24;
+  // Breakpoints: the first row holding one more newcomer each time (at most
+  // `steps` of them, spread over the run, for a large fleet).
   const stops: number[] = [];
   let run = x0;
   for (const n of fresh) {
@@ -354,16 +372,23 @@ export function fillWidth(existing: readonly PlacedLine[], newcomers: readonly L
     stops.push(run);
     run += SKY_GAP;
   }
-  const max = Math.max(min, run - SKY_GAP, ...existing.map((e) => e.x + e.w));
-  const steps = 24;
+  const every = Math.max(1, Math.ceil(stops.length / steps));
+  const min = Math.min(natural, x0 + Math.max(...fresh.map((n) => n.w)));
+  const max = Math.max(natural, run - SKY_GAP, ...existing.map((e) => e.x + e.w));
   const k = max > min ? (max / Math.max(1, min)) ** (1 / (steps - 1)) : 1;
-  const widths = new Set<number>([min]);
+  const widths = new Set<number>([min, natural]);
   if (max > min) for (let i = 1; i < steps; i++) widths.add(Math.min(max, Math.round(min * k ** i)));
-  for (const s of stops) if (s > min && s <= max) widths.add(s);
+  stops.forEach((s, i) => {
+    if (s > min && s <= max && (i % every === 0 || i === stops.length - 1)) widths.add(s);
+  });
   const counted = existing.filter((e) => !aside.has(e.id));
-  let best = min;
+  let best = natural;
   let bestZ = -Infinity;
-  let minZ = -Infinity;
+  // At the floor: the shortest layout whose width the window holds there.
+  const floor = opts.floor ?? 0;
+  let fitsAtFloor = 0;
+  let fitsAtFloorH = Infinity;
+  const nearer = (a: number, b: number) => Math.abs(Math.log(a / natural)) < Math.abs(Math.log(b / natural));
   for (const width of [...widths].sort((a, b) => a - b)) {
     const spots = assignSpots(existing, fresh, { ...area, width });
     const rects: Rect[] = [...counted, ...fresh.filter((n) => spots[n.id] && !aside.has(n.id)).map((n) => ({ id: n.id, ...spots[n.id], w: n.w, h: n.h }))].map(
@@ -373,13 +398,30 @@ export function fillWidth(existing: readonly PlacedLine[], newcomers: readonly L
     if (!b) continue;
     const w = b.w + (rightW > 0 ? rightW + SKY_GAP : 0);
     const z = Math.min(maxZ, (vw - 2 * pad) / w, (vh - 2 * pad) / Math.max(1, b.h));
-    if (width === min) minZ = z;
-    if (z > bestZ + 1e-3) {
-      bestZ = z;
+    if (z > bestZ + 1e-3 || (z > bestZ - 1e-3 && nearer(width, best))) {
+      bestZ = Math.max(z, bestZ);
       best = width;
     }
+    if (w * floor <= vw - 2 * pad && b.h < fitsAtFloorH) {
+      fitsAtFloorH = b.h;
+      fitsAtFloor = width;
+    }
   }
-  return bestZ >= minZ * FILL_GAIN ? best : min;
+  return bestZ < floor - 1e-9 && fitsAtFloor ? fitsAtFloor : best;
+}
+
+/** Whether two of the rects come closer than `gap`, one of them at least
+ * among `movable` (indices; all of them when omitted): a box a flow placed
+ * that has since grown into its neighbour. */
+export function crowded(rects: readonly Rect[], gap: number, movable?: ReadonlySet<number>): boolean {
+  for (let i = 0; i < rects.length; i++)
+    for (let j = i + 1; j < rects.length; j++) {
+      if (movable && !movable.has(i) && !movable.has(j)) continue;
+      const a = rects[i];
+      const b = rects[j];
+      if (a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap) return true;
+    }
+  return false;
 }
 
 /** The smallest rectangle holding them all, or null for none. */

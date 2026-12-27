@@ -44,20 +44,23 @@ export function legibleFit(b: Rect | null, vw: number, vh: number, maxZ = 1.25, 
 }
 
 /** How much of a line's head (its name and first stop) must be in the window
- * for the line to count as shown: its top-left, this wide and this tall (or
- * the whole line, when smaller). */
+ * for a line longer than the window to count as shown: its top-left, this
+ * wide and this tall (or the whole line, when smaller). */
 export const SHOWN_HEAD = { w: 240, h: 48 };
 
 /** How many of `rects` (plane boxes) a camera shows in a vw × vh window: a
- * line counts when its head is whole on screen (judge 2 D11: "17 sessions,
- * 12 shown", said in routes: `shortNote`). Pure. */
+ * line counts when it is whole on screen (judge 2 D11: "17 sessions, 12
+ * shown", said in routes: `shortNote`) — a tall route cut at the band is
+ * not shown — except along a side it is longer than the window, where its
+ * head being on screen is enough (a route wider than the window never fits
+ * whole). Pure. */
 export function shownCount(rects: readonly Rect[], cam: SkyCamera, vw: number, vh: number): number {
   let n = 0;
   for (const r of rects) {
     const x = cam.x + r.x * cam.z;
     const y = cam.y + r.y * cam.z;
-    const w = Math.min(r.w, SHOWN_HEAD.w) * cam.z;
-    const h = Math.min(r.h, SHOWN_HEAD.h) * cam.z;
+    const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
+    const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
     if (x >= -0.5 && y >= -0.5 && x + w <= vw + 0.5 && y + h <= vh + 0.5) n++;
   }
   return n;

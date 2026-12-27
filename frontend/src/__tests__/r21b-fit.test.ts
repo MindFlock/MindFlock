@@ -58,12 +58,12 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
     expect(legibleFit(null, VW, VH)).toEqual(fitCamera(null, VW, VH));
   });
 
-  it("judge finding 5: more rows before a smaller scale — Fit flows the lines on an automatic spot again first, when they would need less than the floor", () => {
-    const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/)![0];
+  it("judge finding 5, then judge 2 D11: every Fit flows the lines on an automatic spot again first (not only under the floor)", () => {
+    const fit = sky.match(/const fitAll = useCallback\(\(instant = false, flow = true\) => \{[\s\S]*?\n {2}\}, \[/)![0];
     expect(fit).toContain("const b = boundsOf(everyRect());");
     // In the room an open drawer leaves (judge 2 D11).
     expect(fit).toContain("const w = vp.w - coverRef.current;");
-    expect(fit).toContain('if (!tidyFit.current && mode !== "one" && Object.keys(autoPos).length && fitCamera(b, w, vp.h, 1).z < FIT_MIN_Z - 1e-9) {');
+    expect(fit).toContain('if (flow && !tidyFit.current && mode !== "one" && Object.keys(autoPos).length) {');
     // Only the automatic spots go (pinned lines and open windows stay), and
     // the fit follows once the lines have their new spots — once.
     expect(fit).toContain("setAutoPos({});\n      armFit();\n      return;");
@@ -75,13 +75,15 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
   });
 
   it("fitAll is legibleFit over every line, the lane, the right column and the notes — no `whole` flag", () => {
-    const fit = sky.match(/const fitAll = useCallback\(\(instant = false\) => \{[\s\S]*?\n {2}\}, \[/);
+    const fit = sky.match(/const fitAll = useCallback\(\(instant = false, flow = true\) => \{[\s\S]*?\n {2}\}, \[/);
     expect(fit).not.toBeNull();
     expect(fit![0]).toContain("const maxZ = mode === \"one\" ? 1.5 : 1;");
     expect(fit![0]).toContain("const c = legibleFit(b, w, vp.h, maxZ);");
     expect(fit![0]).toContain("goTo(c, instant);");
     expect(fit![0]).not.toContain("firstFit");
-    expect(sky).not.toMatch(/fitAll\((true|false)/);
+    // One call with arguments: the first picture's (at once, no second flow).
+    expect(sky.match(/fitAll\((true|false)/g)).toEqual(["fitAll(true"]);
+    expect(sky).toContain("useCallback(() => fitAll(true, false), [fitAll])");
     const every = sky.match(/const everyRect = useCallback\(\(\): Rect\[\] => \{[\s\S]*?\n {2}\}, \[/);
     expect(every).not.toBeNull();
     expect(every![0]).toContain('if (o.def.kind === "note") rects.push({ ...posOf(o.key), ...objectBox(o) });');
@@ -94,8 +96,9 @@ describe("finding 1: 0, Shift+1, the zoom menu's Fit all and the Fit button are 
     expect(sky).toMatch(/className="sky-zoom-btn sky-fit"[\s\S]{0,200}onClick=\{\(\) => fitAll\(\)\}/);
   });
 
-  it("only the automatic first picture keeps the legibility floor", () => {
-    expect(sky.match(/firstFit\(/g)).toHaveLength(1);
+  it("the first picture is the same fit as Fit (judge 2 D11), of the spots the Canvas has just given", () => {
+    expect(sky).not.toContain("firstFit(");
+    expect(sky).toContain("const firstPicture = useCallback(() => fitAll(true, false), [fitAll]);");
     expect(sky).toContain('else if (mode !== "one") firstPicture();');
   });
 });
