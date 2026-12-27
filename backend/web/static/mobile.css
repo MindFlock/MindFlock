@@ -2845,14 +2845,25 @@ html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.red
 @media (max-width: 359px) { #app.flock #picker-title { font-size: 15.5px; } }
 
 /* --- review 5 -------------------------------------------------------------- */
-/* The session's name never cuts: it takes another line and the header
-   grows; below 360 the step button gives up padding first. */
+/* The session's name takes another line and the header grows; below 360
+   the step button gives up padding first. It breaks only between words (a
+   space, or after a "-"), never inside one: with Answer showing, the name
+   had 57 px and read "worker / - / schem / a" (judge 4, daily 12). A word
+   that is wider than the room ends in "…" on its line instead. */
 #app.flock[data-screen="session"] #picker-title {
   white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  overflow-wrap: break-word;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: manual;
   line-height: 1.15;
+}
+/* A narrow column (Answer showing beside it on a phone): a smaller name,
+   so "worker-" and "schema" each fit their line. */
+#app.flock[data-screen="session"] #picker { container-type: inline-size; }
+@container (max-width: 96px) {
+  #app.flock[data-screen="session"] #picker-title { font-size: 14px; letter-spacing: -0.01em; }
 }
 #app.flock[data-screen="session"] #picker { height: auto; min-height: 44px; padding-top: 4px; padding-bottom: 4px; }
 

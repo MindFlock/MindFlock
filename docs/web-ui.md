@@ -12188,6 +12188,10 @@ headless Chrome, for a phone that may type and one that may only answer.
   with Home's back above it; ⋯ More › *Your list* opens the same list. A ✓
   ticks an item off, with Undo for five seconds; an approval wanted has its
   Approve, I'll do it myself and Not needed.
+- **The session's name in its head** takes a second line when it needs one,
+  breaking only between words (at a space, or after a "-"), never inside
+  one. When Answer sits beside it on a narrow phone, it is a size smaller:
+  "worker-" over "schema". A word that still doesn't fit ends in "…".
 - **The tabs: Terminal · Reader · Shell · Diff** (OD-76). A session opens on
   **Terminal**, the agent's own terminal, with the key bar under it.
   **Reader** is the phone's one re-rendered view: the conversation set as
