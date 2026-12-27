@@ -763,6 +763,11 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
     pane = _one_calm_pane(page)
     corner = page.locator("aside.corner-card")
     expect(corner).to_be_visible(timeout=15_000)
+    # The hint line shows on the first card a person sees, once (judge 3,
+    # N3): this one.
+    expect(corner.locator(".corner-foot")).to_contain_text(
+        "Your typing stays where it was"
+    )
     # Put every corner card away (Later), so the next one comes up while
     # the keyboard is in the pane: a new ask, worker-api's.
     for _ in range(8):
@@ -785,9 +790,8 @@ def test_k_the_corner_card_takes_no_key_until_you_go_to_it(fleet, surface):
         # either way it came up while the keyboard was in the pane.
         expect(corner).to_be_visible(timeout=20_000)
         expect(corner).to_have_attribute("data-armed", "false")
-        expect(corner.locator(".corner-foot")).to_contain_text(
-            "Your typing stays where it was"
-        )
+        # Seen once already: never again.
+        expect(corner).not_to_contain_text("Your typing stays where it was")
         time.sleep(0.6)  # past the card's guard: a key now would answer it
         assert not page.evaluate(
             "() => !!document.activeElement.closest('aside.corner-card')"

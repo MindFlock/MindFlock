@@ -28,6 +28,27 @@
   top: calc(var(--upper-bar-h) + var(--s3));
 }
 
+/* Both corners over something being typed in or edited (a route's
+ * settings): not shown until that is done (judge 3, N3). */
+.corner-card[data-place="off"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Under 1200 px: the small one: the head, the headline, the buttons. */
+.corner-card[data-size="small"] {
+  width: 300px;
+  gap: var(--s1);
+  padding: var(--s2) var(--s2) var(--s1);
+}
+.corner-card[data-size="small"] .corner-headline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
 .corner-card[data-armed="true"] {
   cursor: default;
   border-color: var(--accent);
