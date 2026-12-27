@@ -169,6 +169,13 @@ have sent.
   own confirm. "pause api-auth" or "close api-auth" lists that session's
   Pause or Close first. A request to stop is never sent to an agent and never
   starts a session.
+- **Commands and settings:** when the whole text is one MindFlock has —
+  "switch to light", "dark mode", "move billing-export to mac-mini" (a
+  session's name and one of your computers), or a command's exact name such
+  as "go to routes" — that is the first row, **Best match**, and Enter does
+  it; **Send it** stays one row down. A task is
+  never taken: "switch the invoice pdf to dark mode" or "move the auth code
+  to a new module" are sent as before.
 - **Where new work runs:** in the project the text names, else in the project
   of the session you are on. A task that shares only one word with a running
   session's task is not sent there: it starts a new session, and that session
@@ -2993,7 +3000,9 @@ takes to read (at least 1.4 s, 6 s with a button) and is a polite live
 region. A toast that says something failed or was not done (*… failed*,
 *Couldn't …*, *Not done: …*) is an alert: its words wrap over as many lines
 as they need and it stays until you dismiss it (its ×); a newer toast never
-pushes it off.
+pushes it off. It says its reason (*Shipping failed on release-notes: failed
+to open a pull request: gh: not available*), and its **Open** puts the session
+it is about in front, even from Needs you (`EventToasts` `openSession`).
 
 **Open PR** and **Merge** say what they did: *Opened PR for <name>* (the PR
 opens in a new tab — or, if the browser blocked that, the toast is the link),
@@ -5305,7 +5314,17 @@ after typing stops, from 8 characters) as the Task changes. It **pre-selects**
 its pick only while you have not chosen a place yourself: a chip clicked, a
 folder typed or browsed, or the General door. A repo is pre-selected whenever
 one was found, and General only when the guess is sure. Being wrong is cheap,
-because the session can be moved later (**Move to repo…**).
+because the session can be moved later (**Move to repo…**). A folder only the
+guess put there goes back at the next opening: a guess never sticks.
+
+On New's first page the guess never moves the folder chip: the chip is yours.
+Each line of the box is guessed by itself (`lib/linePlaces.ts`, the same
+`POST /api/repo-guess` the top box places a new session with). A line whose
+words point at another repository says so on that line, *Looks like acme-api ·
+Start it in acme-api*; picked, the row reads *in acme-api · Undo* and that one
+session starts there, while the other lines keep the chip's folder, all in one
+Start (`POST /api/instances/batch` with `{task, repo_path}`). With one line,
+*Start it in acme-api* moves the chip.
 
 In the Terminals view a General session's header has a quiet **General** tag. It has no
 Diff or Map tab, no guided step and no ⏩. Its menu leaves out Commit, Push,
@@ -5427,8 +5446,10 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   Fast-track's rungs past Off are greyed until it is a repo. The first run's
   step 2 asks the same before Continue, and says *Your folder stays as it is*
   only when it does.
-  A draft kept from last time comes back with the caret at its end and one
-  small line, *Kept from last time · Clear* (N8). The folder chip's menu shows
+  A draft kept from last time (a Cancel, Esc, ×) comes back **selected**, so
+  typing replaces it and an arrow key keeps it, under a line easy to see:
+  *Kept from last time · typing replaces it · Clear* (N8; judge 4 daily 9).
+  The line goes once the kept text is gone. The folder chip's menu shows
   each folder's name first and its path under it, shortened in the middle,
   the full path as its tooltip (D10).
 - **More options** — only what a first session may want: **Name** (*optional;
@@ -7960,7 +7981,10 @@ under the toggle (`#dc-mode-hint`, *One card at a time. To see everything on
 one screen, switch to All at once here.*; a new key, `mf_decisions_mode_hint2`, so
 everyone v0.19.0 put on the List sees it once); ✕ or using the toggle closes
 it. **All at once** is the same items on one screen
-([Decisions' List and Your list](#decisions-list-and-your-list)).
+([Decisions' List and Your list](#decisions-list-and-your-list)): one line a
+row, the name, what the card asks and its age, while the list is wider than
+560 px; narrower (a 1024 px window), each row goes back to two lines, the
+words under the name, so every row still says what its card asks.
 
 **Every control is the design system's** (`styles/system.css`): buttons are
 `btn` + a variant (one primary per row or card; a destructive action, such as

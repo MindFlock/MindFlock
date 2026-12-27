@@ -72,7 +72,9 @@ export type BatchAnswer = {
 
 /** Several sessions from New's lines: the tasks, and the id that makes a
  * second press answer the first instead of starting them again. */
-export type ManyStart = { tasks: string[]; requestId: string };
+/** Several sessions: each line, or a line in a project of its own as
+ * `{task, repo_path}` (lib/linePlaces). */
+export type ManyStart = { tasks: Array<string | { task: string; repo_path: string }>; requestId: string };
 
 /** What the create path reads from the dialog at the render it was built in. */
 export interface NewSessionSubmitCtx {

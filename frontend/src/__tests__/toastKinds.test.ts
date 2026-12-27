@@ -25,7 +25,7 @@ describe("a toast's kind follows what it says", () => {
     expect(toastInput("That line isn't in the diff on screen", { error: true }).icon).toBe("st-failed");
   });
   const calls: Array<[string, string]> = [
-    ["components/EventToasts.tsx", '{ onClick: () => selectSession(env.session), error: true }'],
+    ["components/EventToasts.tsx", '{ onClick: () => openSession(env.session), error: true }'],
     ["components/EventToasts.tsx", "duration: 12000,\n          error: true,\n        });"],
     ["components/PeerSessionViewer.tsx", `toast(name + " isn't taking messages right now — it's in your log", { icon: "st-waiting" })`],
     ["components/flights/useSessionLine.tsx", `toast("That saved route isn't on this server any more", { error: true })`],

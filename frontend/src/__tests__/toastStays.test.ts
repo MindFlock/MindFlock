@@ -8,7 +8,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { looksLikeError } from "../lib/toast";
-import { showToast, toastInput } from "../lib/toastLook";
+import { shipFailedToast, showToast, toastInput } from "../lib/toastLook";
 import { Toast, createToastStore, TOAST_MAX } from "../components/ui/Toast";
 import { code } from "./sourceText";
 
@@ -61,5 +61,29 @@ describe("a toast that says something failed or was not done", () => {
     showToast(toastInput("Started b"), two);
     showToast(toastInput("Started c"), two);
     expect(two.shown().map((t) => t.title)).toEqual(["Couldn't send it", "Started b", "Started c"]);
+  });
+});
+
+/** Judge 4 daily 5: "Shipping failed on release-n…" hid its reason, and its
+ * Open went to Settings › Health, a page that said nothing about it. */
+describe("a failure toast says why and opens the session", () => {
+  it("the shipping toast carries the reason", () => {
+    expect(shipFailedToast("release-notes", "failed to open a pull request: gh: not available", false)).toBe(
+      "Shipping failed on release-notes: failed to open a pull request: gh: not available"
+    );
+    expect(shipFailedToast("release-notes", "", true)).toBe("Shipping failed on release-notes — the agent was told what failed");
+    expect(code("components/EventToasts.tsx")).toContain('shipFailedToast(namedSlot(env.session), String(d.reason || ""), !!d.note)');
+  });
+
+  it("every failure toast's Open puts the session it is about in front, never its card", () => {
+    const src = code("components/EventToasts.tsx");
+    expect(src).toMatch(/export function openSession\(title: string\): void \{\s*selectSession\(title, \{ open: true \}\);/);
+    for (const kind of ['"setupfail"', '"checkfail"']) {
+      const at = src.indexOf(kind);
+      expect(src.slice(at, at + 200), kind).toContain("onClick: () => openSession(env.session)");
+    }
+    expect(src).toContain('onClick: () => (n.setup ? useUi.getState().openDialogFor("setup") : openSession(env.session))');
+    expect(src).toContain("{ onClick: () => openSession(env.session), error: true }");
+    expect(src).toContain("say(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => openSession(t) });");
   });
 });

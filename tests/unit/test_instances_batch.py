@@ -164,3 +164,29 @@ def test_pressing_start_twice_starts_the_batch_once(env, monkeypatch, tmp_path):
     assert first.status_code == again.status_code == 202
     assert again.json()["replayed"] is True and again.json()["titles"] == ["a", "b"]
     assert len(runs) == 1
+
+
+def test_a_line_with_its_own_project_starts_there_and_only_that_line(env, monkeypatch):
+    """Daily 1 (judge 4): three tasks in two repositories is one trip
+    through New. A line the person put in another project goes as
+    {task, repo_path}; the others keep the folder the chip has."""
+    _go(monkeypatch)
+    calls = []
+
+    async def _now(payload, *, person="", link=None):
+        calls.append(dict(payload))
+        return sc.JSONResponse({"title": payload["title"]}, status_code=202)
+
+    async def _gated(payload, *, person="", auto="", peer_share=""):
+        calls.append(dict(payload))
+        return 202, {"title": payload["title"]}
+
+    monkeypatch.setattr(sc, "create_requested", _now)
+    monkeypatch.setattr(sc, "create_result", _gated)
+    tasks = [LINES[0], {"task": LINES[1], "repo_path": "/work/acme-api"}, LINES[2]]
+    status, body = _batch(_body(tasks=tasks, general=True))
+    assert status == 202, body
+    assert [c["prompt"] for c in calls] == LINES
+    assert [c["repo_path"] for c in calls] == [_FOLDER, "/work/acme-api", _FOLDER]
+    # Its own project is a repository, so that line is never General.
+    assert [c.get("general") for c in calls] == [True, None, True]

@@ -226,7 +226,9 @@ describe("the wiring", () => {
   });
 
   it("the same tasks keep one request id, so a second press starts nothing", () => {
-    expect(DIALOG).toContain("const key = JSON.stringify([device, many.tasks]);");
+    // The tasks with each line's own project (lib/linePlaces): a changed
+    // pick is a new start, the same ones the same.
+    expect(DIALOG).toContain("const tasks = batchTasks(many.tasks, linePicks);\n      const key = JSON.stringify([device, tasks]);");
     expect(DIALOG).toMatch(/if \(manyRequest\.current\.key !== key\)/);
     expect(DIALOG).toContain("setKeeping(true);\n      void submitMany(");
   });

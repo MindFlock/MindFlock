@@ -28,7 +28,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "../../icons";
 import { displayName, useUi } from "../../state/store";
-import { useConfig, useExtensions, useFlightPlans } from "../../state/queries";
+import { useConfig, useDevices, useExtensions, useFlightPlans } from "../../state/queries";
+import { setTheme } from "../../lib/theme";
+import { requestMove } from "../devices/MoveToMenu";
+import { commandFor, commandWords, type BoxCommand } from "./boxCommands";
 import type { KeymapHost } from "../../lib/keymap";
 import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import { openRoutesView } from "../../lib/viewMode";
@@ -318,12 +321,36 @@ function fromAction(a: PaletteAction, kind: Row["kind"], i: number): Row {
   return { key: kind + ":" + a.label + ":" + i, kind, label: a.label, sub: a.sub, hint: a.hint, state: a.state, keepOpen: a.keepOpen, run: () => a.run() };
 }
 
+/** The Enter row for words that are a command (boxCommands): the switch,
+ * the move, or the command whose label they are. */
+export function commandRow(c: BoxCommand, actions: readonly PaletteAction[], lightNow: boolean): Row {
+  const { label, sub } = commandWords(c, lightNow);
+  if (c.kind === "action") {
+    const a = actions.find((x) => x.label === c.label);
+    if (a) return { ...fromAction(a, "lead", 0), key: "cmd:" + a.label, sub: a.sub || sub, icon: "chev-r" };
+  }
+  return {
+    key: "cmd:" + label,
+    kind: "lead",
+    label,
+    sub,
+    icon: c.kind === "theme" ? "moon" : c.kind === "move" ? "device" : "chev-r",
+    run: () => {
+      if (c.kind === "theme") setTheme(c.light);
+      else if (c.kind === "move") requestMove(c.title, c.device, c.computer);
+    },
+  };
+}
+
 export function TopBox({ host }: { host: KeymapHost }) {
   const open = useUi((s) => s.openDialog === "palette");
   const closeDialog = useUi((s) => s.closeDialog);
   const { data: config } = useConfig();
   const { data: extensions } = useExtensions();
   const plans = useFlightPlans(open);
+  const { data: devices } = useDevices();
+  const computers = devices?.devices;
+  const themeLight = useUi((s) => s.themeLight);
   const guest = !!config?.guest;
   const scope = usePaletteScope((s) => s.scope);
   const [mac] = useState(onMac);
@@ -636,7 +663,12 @@ export function TopBox({ host }: { host: KeymapHost }) {
     const settings = q.length >= 2 ? settingsIndexActions(q, settingsSchema).slice(0, SETTINGS_MAX) : [];
     const settingRows: Row[] = settings.map((a, i) => ({ ...fromAction(a, "setting", i), label: settingsRowLabel(a.label.replace(/^Settings → /, "")), icon: "gear", hint: undefined }));
     const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-    if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
+    // Words that ARE a command or a setting MindFlock has ("switch to
+    // light", "move billing-export to mac-mini"): that is the Enter row,
+    // sending them to an agent one row down (judge 4 daily 7, boxCommands).
+    const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
+    if (cmd) lead = commandRow(cmd, actions, themeLight);
+    else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
     else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
       const strongSetting =
         settings[0]?.strong ||
@@ -741,7 +773,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, atWaiting, sendPicked, newDetail]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, atWaiting, sendPicked, newDetail, computers, themeLight]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {

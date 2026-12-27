@@ -2088,6 +2088,33 @@ p.dc-muted {
   grid-column: 4;
   grid-row: 1;
 }
+/* A narrow list (All at once at 1024 px, judge 4 daily 8): one line left the
+   words a letter ("W..") between the name and the age. Under 560 px the row
+   goes back to two lines, the words under the name, up to two lines of them,
+   so each row says what its card asks. */
+.dc-queue-col.is-full {
+  container: dc-queue / inline-size;
+}
+@container dc-queue (max-width: 560px) {
+  .dc-queue-col.is-full .dc-q-btn,
+  .dc-queue-col.is-full .dc-q-done {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+  }
+  .dc-queue-col.is-full .dc-q-age {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .dc-queue-col.is-full .dc-q-words {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
 .dc-queue-foot {
   flex: none;
   display: flex;

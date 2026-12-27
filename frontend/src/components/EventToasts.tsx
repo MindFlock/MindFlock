@@ -22,7 +22,7 @@ import { clearStep, dropActivity, followAutopilot, forceActivity, stepInFlight, 
 import { pushNoWord, pushedTail } from "../lib/pushGuard";
 import { deriveSessionState, notifyRuleFor, type SessionState } from "../lib/sessionState";
 import { selectSession } from "../lib/sessionActions";
-import { say, installToastLook, type LookOpts } from "../lib/toastLook";
+import { say, installToastLook, shipFailedToast, type LookOpts } from "../lib/toastLook";
 import { quietToastFor } from "../lib/quietNews";
 import { messageToastText, type MessageEventData } from "../lib/agentMessages";
 import { runNote } from "../lib/runs";
@@ -102,6 +102,13 @@ export function attentionToast(name: string, ss: SessionState, snippet?: string 
 // the reader hunt for a session that doesn't appear to exist.
 // The same key again, after its 30s, replaces its toast if still up.
 const notifyAt = new Map<string, number>();
+/** A failure toast's Open: the session it is about, in front (judge 4
+ * daily 5: it opened a page that said nothing about it). Never "show its
+ * card" while Needs you shows: Open means the session. */
+export function openSession(title: string): void {
+  selectSession(title, { open: true });
+}
+
 function notifyOnce(session: string, state: string, msg: string, opts?: LookOpts) {
   const key = session + "|" + state;
   const now = Date.now();
@@ -348,7 +355,7 @@ function MainWindowToasts() {
             : " — prompts held";
         notifyOnce(env.session, "setupfail", attentionToast(namedSlot(env.session), ss) + tail, {
           icon: "st-failed",
-          onClick: () => selectSession(env.session),
+          onClick: () => openSession(env.session),
         });
       })
     );
@@ -370,7 +377,7 @@ function MainWindowToasts() {
         if (!ruleOn(notifyRuleFor(ss))) return;
         notifyOnce(env.session, "checkfail", attentionToast(namedSlot(env.session), ss), {
           icon: "st-failed",
-          onClick: () => selectSession(env.session),
+          onClick: () => openSession(env.session),
         });
       })
     );
@@ -399,7 +406,7 @@ function MainWindowToasts() {
         refreshInstancesSoon();
         const n = pushFailedNote(namedSlot(env.session), env.data as Record<string, string>);
         notifyOnce(env.session, "pushfail", n.text, {
-          onClick: () => (n.setup ? useUi.getState().openDialogFor("setup") : selectSession(env.session)),
+          onClick: () => (n.setup ? useUi.getState().openDialogFor("setup") : openSession(env.session)),
           duration: 10000,
         });
       })
@@ -477,8 +484,8 @@ function MainWindowToasts() {
             env.session,
             "ftstop",
             // "halted" is a retired word (words table: Halted → Failed; judge 2 N9).
-            "Shipping failed on " + namedSlot(env.session) + (d.note ? " — the agent was told what failed" : ""),
-            { onClick: () => selectSession(env.session), error: true }
+            shipFailedToast(namedSlot(env.session), String(d.reason || ""), !!d.note),
+            { onClick: () => openSession(env.session), error: true }
           );
       })
     );
@@ -984,7 +991,7 @@ function MainWindowToasts() {
       sweepSteps();
       for (const t of takePushNoWord()) {
         refreshInstancesSoon();
-        say(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => selectSession(t) });
+        say(pushNoWord(namedSlot(t)), { duration: 10000, onClick: () => openSession(t) });
       }
     }, 5000);
     unsubs.push(() => clearInterval(sweep));
