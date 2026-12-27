@@ -120,6 +120,17 @@ describe("your other computers (judge 3, newcomer finding 2)", () => {
   });
 });
 
+describe("Stop all asks in short lines (judge 4, newcomer finding 5)", () => {
+  it("the counts, one line for what it can't reach, and that nothing is lost", () => {
+    const lines = ["4 routes stop where they are.", "1 helper closes."];
+    const not_reached = "Not reached: mac-mini, work-pc.";
+    expect(RB.stopAllLines({ line: "old", lines, not_reached })).toEqual([...lines, not_reached, "Every row stays here with Start again."]);
+  });
+  it("an older server's one sentence still says everything", () => {
+    expect(RB.stopAllLines({ line: "Stops 2." })).toEqual(["Stops 2.", "Every row stays here with Start again."]);
+  });
+});
+
 describe("the page", () => {
   const page = draw(DATA);
 

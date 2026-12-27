@@ -30,7 +30,7 @@ import type { Instance } from "../../api/types";
 import { Icon } from "../../icons";
 import { ROUTE_LABEL, laneOfRoute, normalizeLane, routeOfLane, type Lane } from "../../lib/autopilot";
 import { errorPop } from "../../lib/errorPop";
-import { isShown, type Flight, type FlightPlan, type FlightRow, type StepKindDef } from "../../lib/flights";
+import { isLive, isShown, type Flight, type FlightPlan, type FlightRow, type StepKindDef } from "../../lib/flights";
 import { refreshFlights } from "../../lib/flightsApi";
 import { routeLineOf, routeLineOfPlan, type RouteLine } from "../../lib/routeLine";
 import { retractToast, toast } from "../../lib/toast";
@@ -69,6 +69,14 @@ export function laneRouteOf(inst: Pick<Instance, "title" | "lane">): Lane | "" {
   if (!lane || lane === "leave") return "";
   if (inst.lane?.owner && inst.lane.owner !== inst.title) return "";
   return lane;
+}
+
+/** Whether a session is on a route now, by Running by itself's rule: one of
+ * its routes is live, or a short route (Commit, Push, Open a PR, Merge) has
+ * not reached its end. Pure. */
+export function onRouteNow(i: Pick<Instance, "title" | "flight" | "lane" | "autopilot">): boolean {
+  if (i.flight && isLive(i.flight)) return true;
+  return !!laneRouteOf(i) && i.autopilot?.state !== "done";
 }
 
 /** "Keeps the 4 done stops · undo for 10 s" — the switch menu's one line. */

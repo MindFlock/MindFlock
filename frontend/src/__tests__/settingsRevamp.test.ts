@@ -322,7 +322,8 @@ describe("agent sign-in", () => {
     expect(cli).toContain("filter((p) => p.installed)"); // default candidates = installed CLIs
     // A missing stored default falls back to the first installed CLI AND persists it.
     expect(cli).toContain('saveField("coding_cli", "default_provider"');
-    expect(cli).toContain("installed[0]");
+    expect(cli).toContain("initialDefault(saved, provs)");
+    expect(src("components/settings/screens/defaultAgent.ts")).toContain("installed[0]");
   });
 
   it("Agent providers signs in through the shared window", () => {
