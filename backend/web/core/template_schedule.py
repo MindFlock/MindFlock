@@ -613,7 +613,7 @@ def run_problem(tpl: dict) -> str:
     session with no folder would run in the server's own working directory —
     never what a template meant."""
     if not str(tpl.get("repo_path") or "").strip() and not tpl.get("provisioned"):
-        return "this template has no folder — edit it and pick one"
+        return "it has no folder to run in: pick one"
     return ""
 
 

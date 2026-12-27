@@ -473,7 +473,7 @@ class TemplatesAddon(Addon):
             if sched:
                 problem = _schedule.run_problem(body)
                 if not problem and not str(body.get("prompt", "") or "").strip():
-                    problem = "a scheduled template needs a prompt"
+                    problem = "it has no prompt to send"
                 if not problem and once_behind(name, sched):
                     problem = "that date and time have already passed"
                 if problem:
