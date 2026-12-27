@@ -64,12 +64,14 @@ describe("never create a folder implicitly (finding 1)", () => {
   });
 });
 
-describe("a folder with no git repo asks one question (finding 4)", () => {
-  it("swaps Works in for two radios, recommended only where it can happen", () => {
+describe("a folder with no git repo asks one question (finding 4; wave 1.20 N5)", () => {
+  it("swaps Works in for the plain question: what would happen, then Pick another folder, Make it a project (never for home), Go on anyway", () => {
     expect(WORKSPACE).toContain("export function PlainWorksIn(");
-    expect(WORKSPACE).toContain("Make it a git repo first <span className=\"nf-rec\">recommended</span>");
-    expect(WORKSPACE).toContain('title="Just run in the folder"');
+    expect(WORKSPACE).toContain("{top ? HOME_NOT_GIT_LINE : NOT_GIT_LINE}");
+    expect(WORKSPACE).toMatch(/\{!top \? \(\s*<Button size="sm" variant="secondary" id="new-plain-make" onClick=\{onMake\}>/);
+    expect(WORKSPACE).toContain('<Button size="sm" variant="quiet" id="new-plain-direct" onClick={onDirect}>');
     expect(DIALOG).toContain("plainFolder={plainFolder}");
+    expect(DIALOG).toContain("plain={plainAskProps}");
     // Never "below" about a folded control.
     expect(WORKSPACE + DIALOG).not.toMatch(/” below/);
   });

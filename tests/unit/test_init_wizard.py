@@ -1428,12 +1428,30 @@ class TestFirstRunParity:
     def test_a_plain_folder_runs_in_place(self, monkeypatch, capsys, wired):
         plain = wired["tmp"] / "notes"
         plain.mkdir()
-        self._say(monkeypatch, wired, "", "", str(plain), "tidy the notes")
+        self._say(monkeypatch, wired, "", "", str(plain), "y", "tidy the notes")
         assert init_wizard.run() == 0
         body = wired["started"][0][0]
         assert body["repo_path"] == str(plain.resolve())
         assert body["in_place"] is True
-        assert "· in notes · in the folder itself ·" in capsys.readouterr().out
+        out = capsys.readouterr().out
+        assert init_wizard.PLAIN_FOLDER in out
+        assert "· in notes · in the folder itself ·" in out
+
+    def test_enter_at_the_plain_folder_warning_asks_again(self, monkeypatch, wired):
+        plain = wired["tmp"] / "notes"
+        plain.mkdir()
+        self._say(monkeypatch, wired, "", "", str(plain), "", "", "add a test")
+        assert init_wizard.run() == 0
+        body = wired["started"][0][0]
+        assert body["repo_path"] == str(wired["repo"])
+        assert "in_place" not in body
+
+    def test_only_enter_never_asks_for_ever(self, monkeypatch, wired):
+        plain = wired["tmp"] / "notes"
+        plain.mkdir()
+        entry = dict(_entry(plain), is_git=False)
+        monkeypatch.setattr("builtins.input", lambda prompt="": "")
+        assert init_wizard._pick_project([entry]) is None
 
     def test_no_projects_leads_with_an_empty_one(self, monkeypatch, wired):
         _candidates(monkeypatch)

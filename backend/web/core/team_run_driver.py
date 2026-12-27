@@ -2712,7 +2712,7 @@ async def create_run(payload: dict) -> Tuple[dict, List[str]]:
     if repo_root:
         repo_root = os.path.abspath(os.path.expanduser(repo_root))
         if payload.get("init_repo") is True and os.path.isdir(repo_root):
-            # New's "Make it a git repo first": the same git init + first
+            # New's "Make it a project": the same git init + first
             # commit the plain create path does, so an auto-split can start
             # in a folder that isn't a repo yet (it used to refuse it even
             # with the box ticked).
@@ -2724,8 +2724,8 @@ async def create_run(payload: dict) -> Tuple[dict, List[str]]:
                 raise RunError(str(err)) from None
         if not os.path.isdir(repo_root) or not srv._is_git_repo(repo_root):
             raise RunError(
-                'repo_path must be a git repository: %s (tick "Make it a git '
-                'repo first" in New, or pick a repo)' % repo_root
+                'repo_path must be a git repository: %s (pick "Make it a '
+                'project" in New, or pick a repo)' % repo_root
             )
     created_by = str(payload.get("created_by") or "user")
     if created_by != "user":

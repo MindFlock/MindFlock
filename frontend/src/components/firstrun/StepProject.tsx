@@ -10,7 +10,12 @@
  *     Clone from a URL… (POST /api/repos/clone) · Start an empty project
  *     (a new folder and git repo, made when Start creates the session);
  *     with no repo found, the last two lead;
- *   - without git, one note: sessions still run, in the folder itself.
+ *   - without git, one note: sessions still run, in the folder itself;
+ *   - a folder that is not a git project (the home folder above all) is said
+ *     plainly before Continue (wave 1.20, N5): "Pick another folder", "Make
+ *     it a project" (never for the home folder or one above it) and, quiet,
+ *     "Go on anyway" — Continue waits for one of them. The card's line "Your
+ *     folder stays as it is" shows only when it is true (`keepsFolder`).
  *
  * The pick is kept (firstRunProject) for step 3, which names it on its
  * summary line and starts the session in it, and survives a reload. */
@@ -21,6 +26,18 @@ import { api } from "../../api/client";
 import { Icon } from "../../icons";
 import { queryClient } from "../../state/queries";
 import { FolderBrowser } from "../dialogs/newSession/FolderBrowser";
+import { homeOrAbove } from "../dialogs/newSession";
+
+export { homeOrAbove };
+import {
+  DIRECT_LINE,
+  GO_ON_ANYWAY,
+  HOME_NOT_GIT_LINE,
+  MADE_PROJECT_LINE,
+  MAKE_PROJECT,
+  NOT_GIT_LINE,
+  PICK_ANOTHER,
+} from "../dialogs/newSession/startWords";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import type { FirstRunStepProps } from "./FirstRun";
@@ -33,6 +50,8 @@ export const NONE_FOUND_LINE = "No projects found on this computer yet.";
 export const CHOOSE_FOLDER = "Choose another folder…";
 export const CLONE_URL = "Clone from a URL…";
 export const START_EMPTY = "Start an empty project";
+/** Step 2's line when its promise ("Your folder stays as it is") isn't true. */
+export const PLAIN_LEAD = "The agent works in the folder you pick.";
 
 // --- The data ---------------------------------------------------------------
 
@@ -62,7 +81,19 @@ export const RECENT_KEY = ["repos-recent"] as const;
 /** What the person picked: a folder that is there, or an empty project made
  * when Start creates the session. */
 export type ProjectPick =
-  | { kind: "repo"; path: string; name: string; branch: string; github: boolean; isGit: boolean }
+  | {
+      kind: "repo";
+      path: string;
+      name: string;
+      branch: string;
+      github: boolean;
+      isGit: boolean;
+      /** Not a git project, and the person said "Make it a project": Start
+       * git-inits it first (`init_repo`), so the agent gets its own branch. */
+      makeRepo?: boolean;
+      /** Not a git project, and the person said "Go on anyway". */
+      direct?: boolean;
+    }
   | { kind: "empty"; path: string; name: string };
 
 const PICK_KEY = "mf_first_run_project";
@@ -125,6 +156,24 @@ export function tildePath(path: string, home: string): string {
   if (path === h) return "~";
   if (path.startsWith(h + "/") || path.startsWith(h + "\\")) return "~" + path.slice(h.length);
   return path;
+}
+
+/** Whether the picked folder still waits for an answer: not a git project
+ * (or no git on this computer), and neither made into one nor gone on with. */
+export function folderAsk(p: ProjectPick | null, git: boolean): boolean {
+  if (!p || p.kind !== "repo") return false;
+  if (p.direct) return false;
+  if (git && (p.isGit || p.makeRepo)) return false;
+  return true;
+}
+
+/** Whether "The agent works on its own branch, in its own copy. Your folder
+ * stays as it is." is true of the pick: a git project, one it will make, or
+ * an empty project (git installed). Nothing picked yet: the promise stands. */
+export function keepsFolder(p: ProjectPick | null, git: boolean): boolean {
+  if (!p) return git;
+  if (!git) return false;
+  return p.kind === "empty" || p.isGit || !!p.makeRepo;
 }
 
 /** The last part of a path. */
@@ -195,7 +244,7 @@ type Panel = "" | "folder" | "clone" | "empty";
 
 // --- The step -------------------------------------------------------------------
 
-export default function StepProject({ setReady }: FirstRunStepProps) {
+export default function StepProject({ setReady, setLead }: FirstRunStepProps) {
   const { data, isError, refetch } = useRecentRepos();
   const [pick, setPickState] = useState<ProjectPick | null>(() => firstRunProject.get());
   // A folder chosen or cloned here; a stored pick from before a reload
@@ -227,11 +276,18 @@ export default function StepProject({ setReady }: FirstRunStepProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
 
-  // Continue needs a project.
+  // Continue needs a project — and, for a folder that is not a git
+  // project, an answer to the question about it.
+  const git = data ? data.git : true;
   const [emptyOk, setEmptyOk] = useState(true);
   useEffect(() => {
-    setReady(!!pick && (pick.kind !== "empty" || emptyOk));
-  }, [pick, emptyOk, setReady]);
+    setReady(!!pick && (pick.kind !== "empty" || emptyOk) && !folderAsk(pick, git));
+  }, [pick, emptyOk, git, setReady]);
+  // The card's promise only while it is true of the pick.
+  const keeps = keepsFolder(pick, git);
+  useEffect(() => {
+    setLead?.(keeps ? null : PLAIN_LEAD);
+  }, [keeps, setLead]);
 
   const addRepo = (r: RecentRepo) => {
     setAdded((a) => [r, ...a.filter((x) => x.path !== r.path)]);
@@ -252,12 +308,19 @@ export default function StepProject({ setReady }: FirstRunStepProps) {
       hidden={rows.length - shown.length}
       onShowAll={() => setShowAll(true)}
       home={home}
-      git={data ? data.git : true}
+      git={git}
       none={none}
       pick={pick}
       onPick={(r) => {
         setPick(pickOf(r));
         setPanel("");
+      }}
+      onFolderAnswer={(a) => {
+        if (pick?.kind !== "repo") return;
+        if (a === "another") {
+          setPick(null);
+          setPanel("folder");
+        } else setPick({ ...pick, makeRepo: a === "make", direct: a === "direct" });
       }}
       panel={panel}
       onPanel={(p) => {
@@ -298,6 +361,8 @@ export interface StepProjectViewProps {
   parent: string;
   onAdd(r: RecentRepo): void;
   onEmpty(p: ProjectPick | null, ok: boolean): void;
+  /** The answer about a folder that is not a git project. */
+  onFolderAnswer?(a: "another" | "make" | "direct"): void;
   /** The clock for "changed …" (epoch seconds; default now). */
   now?: number;
 }
@@ -381,6 +446,7 @@ export function StepProjectBody(props: StepProjectViewProps) {
           </Button>
         ))}
       </div>
+      <FolderAsk pick={pick} home={home} git={props.git} onAnswer={(a) => props.onFolderAnswer?.(a)} />
       {panel ? (
         <div className="fr-panel" onKeyDown={panelKeys}>
           {panel === "folder" ? <ChooseFolder home={home} onAdd={props.onAdd} /> : null}
@@ -390,6 +456,61 @@ export function StepProjectBody(props: StepProjectViewProps) {
           ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// --- A folder that is not a git project ----------------------------------------
+
+/** Said before going on (wave 1.20, N5): what happens in a folder that is not
+ * a git project, and the three ways on. Once answered, one quiet line says
+ * what was chosen. */
+export function FolderAsk({
+  pick,
+  home,
+  git,
+  onAnswer,
+}: {
+  pick: ProjectPick | null;
+  home: string;
+  git: boolean;
+  onAnswer(a: "another" | "make" | "direct"): void;
+}) {
+  if (!pick || pick.kind !== "repo" || (git && pick.isGit)) return null;
+  if (pick.makeRepo && git)
+    return (
+      <p className="fr-project-note fr-nogit-done" role="status">
+        <Icon name="branch" size={14} />
+        {MADE_PROJECT_LINE}
+      </p>
+    );
+  if (pick.direct)
+    return (
+      <p className="fr-project-note fr-nogit-done" role="status">
+        <Icon name="folder" size={14} />
+        {DIRECT_LINE}
+      </p>
+    );
+  const top = homeOrAbove(pick.path, home);
+  return (
+    <div className="fr-nogit" role="group" aria-label="Not a git project">
+      <p className="fr-nogit-line" role="alert">
+        <Icon name="folder" size={14} />
+        {top ? HOME_NOT_GIT_LINE : NOT_GIT_LINE}
+      </p>
+      <div className="fr-nogit-acts">
+        <Button variant="secondary" size="sm" className="fr-nogit-another" onClick={() => onAnswer("another")}>
+          {PICK_ANOTHER}
+        </Button>
+        {git && !top ? (
+          <Button variant="secondary" size="sm" className="fr-nogit-make" onClick={() => onAnswer("make")}>
+            {MAKE_PROJECT}
+          </Button>
+        ) : null}
+        <Button variant="quiet" size="sm" className="fr-nogit-anyway" onClick={() => onAnswer("direct")}>
+          {GO_ON_ANYWAY}
+        </Button>
+      </div>
     </div>
   );
 }

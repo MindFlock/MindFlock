@@ -5050,7 +5050,7 @@ built-in alias.
 |---|---|
 | `Ctrl+P` / `Ctrl+Shift+P` | Command palette (fuzzy: focus session, rename, send/queue, commit/push/PR/IDE, work, settings, doctor, shortcuts…) |
 | `Ctrl+B` | Toggle sidebar |
-| `Ctrl+N` / `Alt+N` | New-session dialog — in the Overview, a new-session card in the middle of the view |
+| `Ctrl+N` / `Alt+N` | New-session dialog — from the Canvas, the session it makes lands in view |
 | `Alt+I` | Incoming — tickets, PRs and issues waiting to become sessions (Arrived; `Alt+S` opens Scheduled) |
 | `Alt+T` | Your list — your own to-dos and notes, Decisions' Your list tab (the pinned pane instead, if you pinned it) |
 | `Ctrl+Y` | Switch views — Terminals, Routes and Needs you in turn (the Overview is Routes › Canvas; see [Two views](#two-views-terminals-and-overview)); fires from a terminal too, never from a text field or behind a dialog |
@@ -5294,12 +5294,22 @@ task, fast-track) to run again or schedule.* — then **Folder** and **Agent**,
   already edits that folder directly warns *“<session>” is already editing
   this folder directly. Pick “Separate worktree” so they don't overwrite each
   other.*
-  For a real folder with **no git repo**, Works in asks that one question
-  instead: **Make it a git repo first** `recommended` / *Turns on diff, commit
-  and PR — git init and a first commit here* or **Just run in the folder** /
-  *The agent edits the files as they are; no diff, commit or PR* (the default —
-  nothing is git-inited unasked). Fast-track's rungs past Off are greyed until
-  it is a repo.
+  For a real folder that is **not a git project** (wave 1.20, N5), New says so
+  before Start — under the box on the first page and as Works in on the form:
+  *This folder is not a git project. The agent would change your files
+  directly.* (for the home folder or one above it: *This is your whole home
+  folder, and it is not a git project.*), with **Pick another folder**, **Make
+  it a project** (git init and a first commit, then its own branch; never
+  offered for the home folder or above it) and, quiet, **Go on anyway**. Start
+  waits for an answer; the head drops *It starts on its own branch* while that
+  isn't true. Once answered, one line says what was chosen, with **Change**.
+  Fast-track's rungs past Off are greyed until it is a repo. The first run's
+  step 2 asks the same before Continue, and says *Your folder stays as it is*
+  only when it does.
+  A draft kept from last time comes back with the caret at its end and one
+  small line, *Kept from last time · Clear* (N8). The folder chip's menu shows
+  each folder's name first and its path under it, shortened in the middle,
+  the full path as its tooltip (D10).
 - **More options** — only what a first session may want: **Name** (*optional;
   empty names it from the task* — the placeholder is the name it will get),
   **Goes as far as** (*Agent only / Commit / Push / Open PR / Merge when green*; without
@@ -7353,7 +7363,7 @@ Every row is a rule the code keeps true (pinned in `skyView.test.ts`):
 | View **1** | **1** — fit the focused line | entering the Overview from a grid at 1 fits the focused line; `1` in the Overview does it again |
 | View **2 / 4 / 9 / Auto** | **Fit** — every line | entering from any other size fits them all; `0` does it again |
 | the bell's needs-you rows | the drawer's **Perched on you** | the same data (flights perched on you or halted, due checklists) |
-| New session dialog | a new-session card on the Overview | `Ctrl/Alt+N` and the top bar's **New** open the card mid-view in the Overview (`NewSessionBlock`), the dialog in the Terminals view |
+| New session dialog | the same New dialog | `Ctrl/Alt+N` and the top bar's **New** open it everywhere; from the Overview the session lands in a free spot in view (`dialogs/newSession/landing.ts`) |
 | the ⏩ fast-track | the ladder's boxes on the line | arming ⏩ draws its rungs on the line; tacking a stop on takes them over |
 | Incoming work's sources | the Incoming work lane | the same sources and waiting items, at the plane's left edge |
 | a grid with one pane (View 1) | **This session** | the Overview's This session is exactly the focused session's line alone |
@@ -7532,11 +7542,11 @@ session** — the focused session's line alone, centred and fit
 the first. The chosen view (not This session) is remembered per device
 (`mf_sky_view`).
 
-**Build from the space.** Double-click empty space — or **+ New session**, or
-`Ctrl/Alt+N` — and a new-session card opens right there (`NewSessionBlock`: a
-repository, a prompt, an optional flyway, **Fly**); the session it makes
-appears where the card was, pinned. Esc folds the card away. To add to a line,
-press its **+**.
+**Build from the space.** Double-click empty space — or **+ New session**, the top
+bar's **New**, or `Ctrl/Alt+N` — and the one New dialog opens; the session it
+makes lands at the free spot nearest where you double-clicked (else the middle of the
+view), inside the view, pinned. A full view keeps the spot itself, so the new
+line is never out of sight. To add to a line, press its **+**.
 
 **The bird.** On every line a bird (~22px, the Flights glyph) stands on the
 active box (`birdPerch` in `lib/flightDiagram.ts`): the flight's current stop,

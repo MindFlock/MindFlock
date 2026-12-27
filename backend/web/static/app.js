@@ -26519,7 +26519,7 @@ var BY_LS = new Map(PREF_MAP.map((p) => [p.ls, p]));
 var BY_FIELD = new Map(PREF_MAP.map((p) => [p.field, p]));
 var THEME_CHANGED = "mf-theme-changed";
 var SEEDED_KEY = "mf_prefs_seeded";
-function storage$6() {
+function storage$5() {
 	try {
 		return globalThis.localStorage || null;
 	} catch {
@@ -26538,7 +26538,7 @@ function coerce(p, v) {
 		case "raw": return typeof v === "string" && (!p.values || p.values.includes(v)) ? v : void 0;
 	}
 }
-function readLocal(field, kv = storage$6()) {
+function readLocal(field, kv = storage$5()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return void 0;
 	let raw = null;
@@ -26555,7 +26555,7 @@ function readLocal(field, kv = storage$6()) {
 		return;
 	}
 }
-function readAllLocal(kv = storage$6()) {
+function readAllLocal(kv = storage$5()) {
 	const out = {};
 	for (const p of PREF_MAP) {
 		const v = readLocal(p.field, kv);
@@ -26563,7 +26563,7 @@ function readAllLocal(kv = storage$6()) {
 	}
 	return out;
 }
-function writeLocal(field, value, kv = storage$6()) {
+function writeLocal(field, value, kv = storage$5()) {
 	const p = BY_FIELD.get(field);
 	if (!p || !kv) return;
 	try {
@@ -26732,7 +26732,7 @@ function setPrefBeacon(fn) {
 	return prev;
 }
 var FIELDS = new Set(PREF_MAP.map((p) => p.field));
-function dirtyFields(kv = storage$6()) {
+function dirtyFields(kv = storage$5()) {
 	const out = /* @__PURE__ */ new Set();
 	if (!kv) return out;
 	try {
@@ -26756,7 +26756,7 @@ function markDirty(field, kv) {
 	d.add(field);
 	saveDirty(d, kv);
 }
-function settleFields(fields, sentGen = null, kv = storage$6()) {
+function settleFields(fields, sentGen = null, kv = storage$5()) {
 	const d = dirtyFields(kv);
 	let changed = false;
 	for (const f of fields) {
@@ -26779,12 +26779,12 @@ function withoutEcho(fn) {
 		suspended--;
 	}
 }
-function pendingFields(kv = storage$6()) {
+function pendingFields(kv = storage$5()) {
 	const out = dirtyFields(kv);
 	for (const f of pending$6) out.add(f);
 	return out;
 }
-function notePrefWrite(lsKey, kv = storage$6()) {
+function notePrefWrite(lsKey, kv = storage$5()) {
 	const field = prefFieldFor(lsKey);
 	if (!field || suspended) return;
 	pending$6.add(field);
@@ -26806,7 +26806,7 @@ function bodyFor(fields, kv) {
 	}
 	return body;
 }
-async function flushPrefWrites(kv = storage$6()) {
+async function flushPrefWrites(kv = storage$5()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$6, ...dirtyFields(kv)]);
@@ -26839,7 +26839,7 @@ function settleExcept(fields, refused, sentGen, kv, resOrErr) {
 	const mine = refused.filter((f) => fields.has(f));
 	if (mine.length) noteRefused(mine, resOrErr);
 }
-function flushPrefsOnHide(kv = storage$6()) {
+function flushPrefsOnHide(kv = storage$5()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
 	const fields = /* @__PURE__ */ new Set([...pending$6, ...dirtyFields(kv)]);
@@ -26914,7 +26914,7 @@ function flagsDoc(f) {
 		kept: f.kept
 	} : { items: f.items };
 }
-function storage$5() {
+function storage$4() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -26924,7 +26924,7 @@ function storage$5() {
 function flagStore(field, storageKey) {
 	const readStored = () => {
 		try {
-			const raw = storage$5()?.getItem(storageKey);
+			const raw = storage$4()?.getItem(storageKey);
 			return raw ? normalizeFlags(JSON.parse(raw)) : EMPTY$3;
 		} catch {
 			return EMPTY$3;
@@ -26964,7 +26964,7 @@ function flagStore(field, storageKey) {
 			if (same(next, current)) return;
 			current = next;
 			try {
-				if (next.set) storage$5()?.setItem(storageKey, JSON.stringify(flagsDoc(next)));
+				if (next.set) storage$4()?.setItem(storageKey, JSON.stringify(flagsDoc(next)));
 			} catch {}
 			for (const l of [...listeners]) l();
 		},
@@ -31591,7 +31591,7 @@ function glyphMarkup(name) {
 //#endregion
 //#region src/lib/errorPop.ts
 var MAX_CARDS = 3;
-function host() {
+function host$1() {
 	let el = document.getElementById("cs-errors");
 	if (!el) {
 		el = document.createElement("div");
@@ -31611,7 +31611,7 @@ function confirmPop(title, detail, actions, cancel = "Cancel") {
 	}] : actions);
 }
 function pop(kind, title, detail, actions) {
-	const box = host();
+	const box = host$1();
 	const key = title + "\0" + detail;
 	for (const existing of Array.from(box.children)) if (existing.dataset.key === key) return;
 	const card = document.createElement("div");
@@ -39312,7 +39312,7 @@ function defaultRoot() {
 	return typeof document === "undefined" ? null : document.documentElement;
 }
 var DENSITY_STORAGE_KEY = "mf_density";
-function storage$4() {
+function storage$3() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -39321,7 +39321,7 @@ function storage$4() {
 }
 function readStored$1() {
 	try {
-		return normalizeDensity(storage$4()?.getItem(DENSITY_STORAGE_KEY));
+		return normalizeDensity(storage$3()?.getItem(DENSITY_STORAGE_KEY));
 	} catch {
 		return DEFAULT_DENSITY;
 	}
@@ -39333,7 +39333,7 @@ function adoptDensity(d) {
 	if (d === current$5) return;
 	current$5 = d;
 	try {
-		storage$4()?.setItem(DENSITY_STORAGE_KEY, d);
+		storage$3()?.setItem(DENSITY_STORAGE_KEY, d);
 	} catch {}
 	for (const l of [...listeners$17]) l();
 }
@@ -41036,7 +41036,7 @@ function withItemShown(pref, id, shown) {
 	} };
 }
 var BARS_STORAGE_KEY = "mf_bars";
-function storage$3() {
+function storage$2() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
@@ -41045,7 +41045,7 @@ function storage$3() {
 }
 function readStored() {
 	try {
-		const raw = storage$3()?.getItem(BARS_STORAGE_KEY);
+		const raw = storage$2()?.getItem(BARS_STORAGE_KEY);
 		return raw ? normalizeBarsPref(JSON.parse(raw)) : EMPTY_BARS_PREF;
 	} catch {
 		return EMPTY_BARS_PREF;
@@ -41061,7 +41061,7 @@ function adoptBarsPref(pref) {
 	if (samePref(pref, current$4)) return;
 	current$4 = pref;
 	try {
-		storage$3()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
+		storage$2()?.setItem(BARS_STORAGE_KEY, JSON.stringify(pref));
 	} catch {}
 	for (const l of [...listeners$16]) l();
 }
@@ -41373,7 +41373,7 @@ var TEMPLATES_CHANGED = "mf-presets-changed";
 var TEMPLATES_MIRROR_KEY = "mindflock.templates_cache";
 var OLD_PRESETS_STORAGE_KEY = "mindflock.prompt_presets";
 var PRESETS_MIGRATED_KEY = "mf_presets_migrated";
-function storage$2() {
+function storage$1() {
 	try {
 		return typeof localStorage !== "undefined" ? localStorage : null;
 	} catch {
@@ -41399,7 +41399,7 @@ function runInfoFor(name) {
 function notify$2() {
 	if (typeof document !== "undefined") document.dispatchEvent(new Event(TEMPLATES_CHANGED));
 }
-function setTemplates(list, kv = storage$2()) {
+function setTemplates(list, kv = storage$1()) {
 	cache$3 = cleanList(list);
 	try {
 		kv?.setItem(TEMPLATES_MIRROR_KEY, JSON.stringify(cache$3));
@@ -41407,7 +41407,7 @@ function setTemplates(list, kv = storage$2()) {
 	notify$2();
 	return cache$3;
 }
-function templatesNow(kv = storage$2()) {
+function templatesNow(kv = storage$1()) {
 	if (cache$3) return cache$3;
 	try {
 		return cleanList(JSON.parse(kv?.getItem(TEMPLATES_MIRROR_KEY) || "[]"));
@@ -41711,7 +41711,7 @@ function planPresetMigration(local, server) {
 		skipped
 	};
 }
-async function migratePresetsOnce(server, kv = storage$2(), post = (t) => api("/api/templates", { json: t })) {
+async function migratePresetsOnce(server, kv = storage$1(), post = (t) => api("/api/templates", { json: t })) {
 	if (!kv) return 0;
 	let done = false;
 	let local = [];
@@ -42386,6 +42386,7 @@ function MenuSurface(props) {
 					tabIndex: active === i || active < 0 && i === 0 ? 0 : -1,
 					className: menuRowClass(item, active === i),
 					"aria-label": menuItemName(item),
+					title: item.title,
 					"aria-keyshortcuts": item.shortcut ? ariaKeyShortcuts(shownKey(item.shortcut)) : void 0,
 					"aria-disabled": item.disabled ? true : void 0,
 					"aria-checked": item.checked !== void 0 ? item.checked : void 0,
@@ -69453,13 +69454,13 @@ function isGoToAsk(e) {
 	return e.code === "KeyA" || !e.code && (e.key === "a" || e.key === "A");
 }
 var ARM_HINT = "Click here or press Alt+A to answer with keys";
-var armed = true;
+var armed$1 = true;
 var subs$2 = /* @__PURE__ */ new Set();
 var askArm = {
-	get: () => armed,
+	get: () => armed$1,
 	set(v) {
-		if (armed === v) return;
-		armed = v;
+		if (armed$1 === v) return;
+		armed$1 = v;
 		subs$2.forEach((f) => f());
 	},
 	subscribe(f) {
@@ -79350,7 +79351,7 @@ function pushFailedNote(session, data) {
 var BIRD_TITLE = "Your first bird is flying";
 var GOT_IT = "Got it";
 var SHOW_ME_AROUND = "Show me around (1 min)";
-var ONLY_TOUR = "Help › Show me around starts this tour again. Every page has “About this page” at the right end of the lower bar.";
+var ONLY_TOUR = "Help › Show me around starts this tour again. Every page has “About this page” at its top right.";
 var SHOW_WELCOME_AGAIN = "Show the welcome again";
 function landingLine(agent, title) {
 	return `${agent} is working on ${title}. Keep working: Needs you tells you when it wants you.`;
@@ -85712,14 +85713,14 @@ function normPrefs(v, stored = false) {
 function sayOnSend(byVoice, p = loadVoicePrefs()) {
 	return p.replies === "all" || byVoice && p.replies === "mine";
 }
-function storage$1() {
+function storage() {
 	try {
 		return typeof localStorage === "undefined" ? null : localStorage;
 	} catch {
 		return null;
 	}
 }
-function loadVoicePrefs(kv = storage$1()) {
+function loadVoicePrefs(kv = storage()) {
 	let raw = null;
 	try {
 		const s = kv?.getItem(VOICE_PREFS_KEY);
@@ -85730,7 +85731,7 @@ function loadVoicePrefs(kv = storage$1()) {
 	return normPrefs(raw, true);
 }
 var VOICE_PREFS_EVENT = "mindflock:voice-prefs";
-function saveVoicePrefs(p, kv = storage$1(), sync = syncSayAll) {
+function saveVoicePrefs(p, kv = storage(), sync = syncSayAll) {
 	const next = normPrefs(p);
 	const flip = sayAllFlip(loadVoicePrefs(kv).replies, next.replies);
 	try {
@@ -95255,15 +95256,6 @@ function RoutePickerView(props) {
 		})] }) : null
 	});
 }
-function RoutePicker(props) {
-	const plans = useFlightPlans();
-	const kinds = useFlightKinds();
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
-		...props,
-		plans: plans.data,
-		kinds: kinds.data
-	});
-}
 //#endregion
 //#region src/lib/folderPicker.ts
 var current = null;
@@ -99963,6 +99955,13 @@ function homeRelative(path, home) {
 	if (!rest) return "~";
 	return rest[0] === "/" || rest[0] === "\\" ? "~" + rest : path;
 }
+function shortPath(path, home, max = 44) {
+	const p = homeRelative(path, home);
+	if (p.length <= max) return p;
+	const keep = max - 1;
+	const head = Math.ceil(keep * .4);
+	return p.slice(0, head) + "…" + p.slice(p.length - (keep - head));
+}
 function fitsWithin(childRight, rowRight) {
 	return childRight <= rowRight + .5;
 }
@@ -100192,7 +100191,7 @@ function provisionBlockReason(where) {
 function worktreeClampReason(where) {
 	if (where.inPlace || where.provisionOn) return "";
 	if (!where.plainFolder || where.initRepo) return "";
-	return "There is no git repo in that folder, so this will run in the folder itself — pick “Make it a git repo first” to get a real worktree.";
+	return "This folder is not a git project, so the agent would change your files directly — pick “Make it a project” to work on its own branch.";
 }
 function describeBlockReason(where) {
 	if (where.busy) return "";
@@ -100330,6 +100329,24 @@ function isHomeFolder(folder, home) {
 	const f = (folder || "").trim();
 	if (f === "~" || f === "~/" || f === "~\\") return true;
 	return !!(home || "").trim() && samePath(f, home);
+}
+function caretToEnd(el) {
+	if (!el || typeof el.setSelectionRange !== "function") return;
+	const n = el.value.length;
+	try {
+		el.setSelectionRange(n, n);
+	} catch {}
+}
+function homeOrAbove(path, home) {
+	const norm = (p) => (p || "").trim().replace(/[\\/]+$/, "");
+	const p = norm(path);
+	const h = norm(home);
+	if (!p || p === "~") return true;
+	if (!h) return false;
+	if (samePath(p, h)) return true;
+	const hh = serverIsWindows() ? h.toLowerCase() : h;
+	const pp = serverIsWindows() ? p.toLowerCase() : p;
+	return hh.startsWith(pp + "/") || hh.startsWith(pp + "\\");
 }
 var HOME_FOLDER_WARNING = "This is your whole home folder — the agent works on everything in it. Pick (or create) a project folder inside it instead.";
 function sessionsInFolder(rows, paths) {
@@ -101026,7 +101043,7 @@ function FolderAids({ scope = "new", searchHits, selIndex, searchListRef, setSea
 			]
 		}),
 		newFolderRow,
-		isHomeFolder(folderPath, homePath) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		isHomeFolder(folderPath, homePath) && !(plainFolder && gitAsked) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 			className: "nf-git-nudge",
 			id: scope + "-home-folder",
 			role: "status",
@@ -101196,6 +101213,154 @@ function PlanFirstRow({ prompt, planOk, planFirst, setPlanFirst }) {
 	});
 }
 //#endregion
+//#region src/components/dialogs/newSession/startWords.ts
+var NEW_TITLE = "New session";
+var NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
+var NEW_PURPOSE_PLAIN = "Say what you want done.";
+var NOT_GIT_LINE = "This folder is not a git project. The agent would change your files directly.";
+var HOME_NOT_GIT_LINE = "This is your whole home folder, and it is not a git project. The agent would change your files directly.";
+var PICK_ANOTHER = "Pick another folder";
+var MAKE_PROJECT = "Make it a project";
+var GO_ON_ANYWAY = "Go on anyway";
+var MADE_PROJECT_LINE = "It becomes a git project first. The agent works on its own branch; your files stay as they are.";
+var DIRECT_LINE = "The agent will change the files in this folder directly.";
+var SEND_TITLE = "Send to a session";
+var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
+var BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
+var ROUTE_SAYS = routeDefinition();
+function routeDefinition() {
+	const said = pageWords("routes").for.replace(/^A route is\s+/i, "");
+	return said.charAt(0).toUpperCase() + said.slice(1);
+}
+function routeName(id, plans) {
+	const r = String(id || "").trim();
+	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
+	return (plans ?? []).find((p) => p.id === r)?.name || r;
+}
+function defaultRouteFor(configured, plans) {
+	const r = String(configured || "").trim();
+	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT;
+	if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT;
+	return r;
+}
+function routeWhose(defaultId, plans, project = "") {
+	if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default";
+	if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
+	return routeName(defaultId, plans) + " is your default for new sessions";
+}
+var OUT_WORDS = {
+	push: "push the branch",
+	pr: "open a PR",
+	merge: "open a PR and merge it"
+};
+var OUT_RANK = [
+	"push",
+	"pr",
+	"merge"
+];
+function waitsForYou(s) {
+	const cfg = s.config || {};
+	if (s.halt) return true;
+	if (s.kind === "you") return true;
+	if (s.kind === "verify") return String(cfg.who || "both") !== "agent";
+	return s.kind === "ship" && cfg.ask_first === true;
+}
+function startNote(id, plans, o = {}) {
+	const r = String(id || "").trim();
+	if (!r || r === JUST_THE_AGENT) return "";
+	const plan = (plans ?? []).find((p) => p.id === r);
+	if (!plan) return "";
+	if (plan.lane && o.askFirst) return "";
+	const steps = plan.steps || [];
+	let most = -1;
+	if (!steps.length && plan.lane) most = OUT_RANK.indexOf(plan.lane);
+	for (const s of steps) {
+		if (waitsForYou(s)) break;
+		if (s.kind !== "ship") continue;
+		most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push")));
+	}
+	return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
+}
+function newRouteWhy(id, plans, o) {
+	const lane = (plans ?? []).find((p) => p.id === id)?.lane;
+	if (!lane) return "";
+	if (o.general) return "Needs a project: a General session has no branch to ship";
+	if (!o.git) return "Needs git, and git isn't installed here";
+	if ((lane === "pr" || lane === "merge") && !o.prOk) return o.prWhy || "Needs GitHub: connect it in Settings › Connections";
+	return "";
+}
+function startRefusal(body, fallback, route) {
+	const b = body && typeof body === "object" ? body : {};
+	const err = typeof b.error === "string" && b.error.trim() ? b.error.trim() : fallback;
+	switch (b.code) {
+		case "unknown_plan": return `The route ${route} no longer exists. Pick another route, or Just the agent.`;
+		case "unknown_step": return `${route} has no stop to start at by that name. Pick the route again.`;
+		case "needs_project": return `${route} ships a branch, and a General session has none. Pick a project folder, or Just the agent.`;
+		case "preflight": {
+			const words = (Array.isArray(b.problems) ? b.problems : []).map((p) => p && typeof p === "object" ? String(p.detail || "") : "").filter(Boolean);
+			return `${route} can't start here: ${(words.length ? words.join("; ") : err).replace(/\.$/, "")}. Nothing was started.`;
+		}
+		case "bad_plan": return `That route can't be started from here (${err}). Nothing was started.`;
+		case "bad_from": return `The server didn't accept this start (${err}). Nothing was started.`;
+		default: return err;
+	}
+}
+function accountWords(a) {
+	if (!a || !(a.label || a.profile_id)) return "";
+	const on = a.label || a.profile_id;
+	const from = a.from ? a.from : "your default account";
+	const why = a.why === "limit" ? `${from} is at its limit` : a.why === "early" ? `${from} is past 90% of its 5-hour window` : a.why === "kept" ? `${from} is kept for sessions you start` : "";
+	return `Started on ${on}` + (why ? `: ${why}` : "");
+}
+function routeFailedWords(title, route, error) {
+	const e = String(error || "").trim().replace(/\.$/, "");
+	return `${title || "The session"} started on Just the agent: ${route} didn't start${e ? ` (${e})` : ""}.`;
+}
+function matchHint(match, text) {
+	if (!match || match.confidence !== "high" || match.how === "name") return null;
+	if (/^\s*@/.test(text)) return null;
+	return match;
+}
+function sendInsteadText(title, text) {
+	return `@${title} ${text.replace(/^\s+/, "")}`;
+}
+function frontNames(text) {
+	const run = /^\s*((?:@[^\s,]+[\s,]*)+)/.exec(text);
+	if (!run) return [];
+	const out = [];
+	for (const m of run[1].matchAll(/@([^\s,]+)/g)) if (!out.includes(m[1])) out.push(m[1]);
+	return out;
+}
+function addressed(match, text, liveTitles) {
+	const names = frontNames(text);
+	if (names.length !== 1) return null;
+	if (match && match.how === "name" && match.title) return match.title;
+	return liveTitles.includes(names[0]) ? names[0] : null;
+}
+function addressedAll(match, text, liveTitles) {
+	const names = frontNames(text);
+	if (names.length <= 1) {
+		const one = addressed(match, text, liveTitles);
+		return one ? [one] : [];
+	}
+	return names.every((n) => liveTitles.includes(n)) ? names : [];
+}
+function unknownName(text, liveTitles) {
+	const names = frontNames(text);
+	const bad = names.find((n) => !liveTitles.includes(n));
+	if (!bad) return "";
+	return `No session is called @${bad}. Nothing will be sent until ${names.length > 1 ? "every name matches" : "the name matches"}.`;
+}
+function addressedBody(text) {
+	return text.replace(/^\s*(?:@[^\s,]+[\s,]*)+/, "").trim();
+}
+function sentToWords(got, failed) {
+	const n = got.length + failed.length;
+	const head = `${got.length} of ${n} sessions got it`;
+	return failed.length ? head + ". " + failed.map((f) => `${f.title} didn't: ${f.error}`).join("; ") : head;
+}
+//#endregion
 //#region src/components/dialogs/newSession/WorkspaceFold.tsx
 function useBaseBranches({ open, page, repoPath, dapi, setBaseBranch, setBranches }) {
 	(0, import_react.useEffect)(() => {
@@ -101354,7 +101519,61 @@ function BranchLine({ parts, muted }) {
 		}) : null]
 	});
 }
-function PlainWorksIn({ initRepo, setInitRepo, setInPlace, laneNeedsWorktree, draft }) {
+function PlainFolderAsk({ answer, top, onAnother, onMake, onDirect, onChange }) {
+	if (answer) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "nf-plain-done",
+		id: "new-plain-done",
+		role: "status",
+		children: [
+			answer === "make" ? MADE_PROJECT_LINE : DIRECT_LINE,
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				id: "new-plain-change",
+				onClick: onChange,
+				children: "Change"
+			})
+		]
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "nf-plain-ask",
+		id: "new-plain-ask",
+		role: "group",
+		"aria-label": "Not a git project",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "nf-plain-line",
+			role: "alert",
+			children: top ? HOME_NOT_GIT_LINE : NOT_GIT_LINE
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nf-plain-acts",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					id: "new-plain-another",
+					onClick: onAnother,
+					children: PICK_ANOTHER
+				}),
+				!top ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					id: "new-plain-make",
+					onClick: onMake,
+					children: MAKE_PROJECT
+				}) : null,
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					id: "new-plain-direct",
+					onClick: onDirect,
+					children: GO_ON_ANYWAY
+				})
+			]
+		})]
+	});
+}
+function PlainWorksIn(p) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "new-works-in",
 		className: "rt-row rt-row-top nf-works-in",
@@ -101363,56 +101582,14 @@ function PlainWorksIn({ initRepo, setInitRepo, setInPlace, laneNeedsWorktree, dr
 			className: "rt-label",
 			id: "new-mode-label",
 			children: "Works in"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "rt-ctl nf-mode",
-			role: "radiogroup",
-			"aria-labelledby": "new-mode-label",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "check nf-opt",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "radio",
-					name: "new-workspace-mode",
-					id: "new-git-first",
-					checked: initRepo,
-					onChange: () => {
-						setInitRepo(true);
-						setInPlace(false);
-					}
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-					title: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: ["Make it a git repo first ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "nf-rec",
-						children: "recommended"
-					})] }),
-					desc: "Turns on diff, commit and PR — git init and a first commit here"
-				})]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "check nf-opt",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					type: "radio",
-					name: "new-workspace-mode",
-					id: "new-in-place",
-					checked: !initRepo,
-					onChange: () => {
-						setInitRepo(false);
-						setInPlace(true);
-						if (laneNeedsWorktree) draft.setLane("leave");
-					}
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModeText, {
-					title: "Just run in the folder",
-					desc: laneNeedsWorktree ? "Sets the route to Just the agent — there is no repo to commit to" : "The agent edits the files as they are; no diff, commit or PR"
-				})]
-			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "rt-ctl",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainFolderAsk, { ...p })
 		})]
 	});
 }
-function WorksIn({ inPlace, setInPlace, setProvision, provisionOn, laneNeedsWorktree, draft, splitOn, setSplit, worktreeClamped, isGit, name, prefix, baseLabel, continueBranch, sharers, others, plainFolder, initRepo, setInitRepo }) {
-	if (plainFolder && setInitRepo) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainWorksIn, {
-		initRepo: !!initRepo,
-		setInitRepo,
-		setInPlace,
-		laneNeedsWorktree,
-		draft
-	});
+function WorksIn({ inPlace, setInPlace, setProvision, provisionOn, laneNeedsWorktree, draft, splitOn, setSplit, worktreeClamped, isGit, name, prefix, baseLabel, continueBranch, sharers, others, plainFolder, plain }) {
+	if (plainFolder && plain) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainWorksIn, { ...plain });
 	const worktree = !inPlace || laneNeedsWorktree || provisionOn;
 	const warn = sharedCheckoutWarning(sharers);
 	const othersLine = warn && !worktree ? "" : otherSessionsLine(others, worktree);
@@ -101540,7 +101717,7 @@ function GitOptions({ provision, setProvision, setInPlace, provisionOn, offerPro
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						className: "linklike",
-						title: "Picks “Make it a git repo first”",
+						title: "Picks “Make it a project”",
 						onClick: armInitRepo,
 						children: "Create one here"
 					})
@@ -123334,7 +123511,7 @@ var TOURS = { welcome: {
 		{
 			target: "[data-tour=\"about-this-page\"]",
 			title: "About this page",
-			body: "Every page has About this page at the right end of the lower bar: what the page is for, opened only when you ask."
+			body: "About this page, at the top right of every page, says what the page is for, opened only when you ask."
 		},
 		{
 			target: "[data-tour=\"needs-you\"], #todo-btn",
@@ -143293,241 +143470,6 @@ function chipRefusal(err) {
 	return "Couldn't switch: " + errMsg(err);
 }
 //#endregion
-//#region src/components/dialogs/FlagChips.tsx
-var SKIP = {
-	label: SKIP_PERMS_LABEL,
-	title: SKIP_PERMS_TITLE
-};
-var LAUNCH_FLAG_PRESETS = {
-	claude: [
-		{
-			...SKIP,
-			flag: "--dangerously-skip-permissions"
-		},
-		{
-			label: "Plan mode",
-			flag: "--permission-mode plan"
-		},
-		{
-			label: "Verbose",
-			flag: "--verbose"
-		}
-	],
-	codex: [{
-		...SKIP,
-		flag: "--dangerously-bypass-approvals-and-sandbox"
-	}, {
-		label: "Web search",
-		flag: "--search"
-	}],
-	antigravity: [{
-		...SKIP,
-		flag: "--dangerously-skip-permissions"
-	}, {
-		label: "Sandbox",
-		flag: "--sandbox"
-	}],
-	aider: [{
-		...SKIP,
-		flag: "--yes-always"
-	}, {
-		label: "No auto-commit",
-		flag: "--no-auto-commits"
-	}],
-	opencode: [{
-		...SKIP,
-		flag: "--auto"
-	}]
-};
-function tokenize(s) {
-	if (!s) return [];
-	const out = [];
-	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-	let m;
-	while ((m = re.exec(s)) !== null) out.push(m[1] || m[2] || m[3] || "");
-	return out.filter(Boolean);
-}
-var quote = (t) => /\s/.test(t) ? "\"" + t + "\"" : t;
-function joinTokens(tokens) {
-	return tokens.map(quote).join(" ");
-}
-function seqIndex(tokens, seq) {
-	if (!seq.length) return -1;
-	for (let i = 0; i + seq.length <= tokens.length; i++) {
-		let ok = true;
-		for (let j = 0; j < seq.length; j++) if (tokens[i + j] !== seq[j]) {
-			ok = false;
-			break;
-		}
-		if (ok) return i;
-	}
-	return -1;
-}
-function FlagChips({ provider, value, onChange }) {
-	const presets = LAUNCH_FLAG_PRESETS[(provider || "").trim().toLowerCase()] || [];
-	if (!presets.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "flag-chips" });
-	const tokens = tokenize(value);
-	const toggle = (p) => {
-		let next = tokenize(value);
-		const seq = tokenize(p.flag);
-		const at = seqIndex(next, seq);
-		if (at >= 0) next.splice(at, seq.length);
-		else {
-			if (p.group) for (const other of presets) {
-				if (other === p || other.group !== p.group) continue;
-				const osq = tokenize(other.flag);
-				let oi;
-				while ((oi = seqIndex(next, osq)) >= 0) next.splice(oi, osq.length);
-			}
-			next = next.concat(seq);
-		}
-		onChange(next.map(quote).join(" "));
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "flag-chips",
-		children: presets.map((p) => {
-			const on = seqIndex(tokens, tokenize(p.flag)) >= 0;
-			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "flag-chip" + (on ? " active" : ""),
-				"data-flag": p.flag,
-				title: p.title,
-				"aria-pressed": on,
-				onClick: (e) => {
-					e.preventDefault();
-					toggle(p);
-				},
-				children: p.label
-			}, p.flag);
-		})
-	});
-}
-//#endregion
-//#region src/lib/newBlock.ts
-var MORE_KEY = "mf_sky_new_more";
-var PARENT_FILTER_AT = 8;
-function defaultOptions() {
-	return {
-		profileId: "",
-		profileModel: "",
-		inPlace: false,
-		baseBranch: "",
-		baseRemote: false,
-		template: "",
-		provision: false,
-		strategy: "worktree",
-		initRepo: false,
-		device: ""
-	};
-}
-function readMoreOpen(kv = storage()) {
-	try {
-		return kv?.getItem(MORE_KEY) === "1";
-	} catch {
-		return false;
-	}
-}
-function writeMoreOpen(open, kv = storage()) {
-	try {
-		kv?.setItem(MORE_KEY, open ? "1" : "0");
-	} catch {}
-}
-function storage() {
-	try {
-		return typeof localStorage === "undefined" ? null : localStorage;
-	} catch {
-		return null;
-	}
-}
-function modelOf(profileModel, launchArgs) {
-	if (profileModel.trim()) return profileModel.trim();
-	const toks = tokenize(launchArgs);
-	for (let i = 0; i < toks.length; i++) {
-		const t = toks[i];
-		if (t.startsWith("--model=")) return t.slice(8);
-		if ((t === "--model" || t === "-m") && toks[i + 1] && !toks[i + 1].startsWith("-")) return toks[i + 1];
-	}
-	return "";
-}
-function workspaceWords(o) {
-	if (o.provision) return "provisioned";
-	if (o.inPlace) return "in place";
-	return o.baseBranch.trim() ? "worktree from " + o.baseBranch.trim() : "worktree";
-}
-function optionsSummary$1(p) {
-	const o = p.options;
-	const parts = [
-		p.program.trim(),
-		modelOf(o.profileModel, p.launchArgs),
-		workspaceWords(o)
-	];
-	if (o.template) parts.push("“" + o.template + "”");
-	if (o.device) parts.push("on " + (p.deviceName || o.device));
-	return parts.filter(Boolean).join(" · ");
-}
-function branchChoices(b, max = 6) {
-	if (!b) return [];
-	const rank = (n) => n.name === b.default ? 0 : n.name === b.current ? 1 : n.remote ? 3 : 2;
-	const sorted = [...b.branches].sort((x, y) => rank(x) - rank(y));
-	const out = [];
-	for (const n of sorted) {
-		if (!n.name || out.some((o) => o.value === n.name)) continue;
-		out.push({
-			value: n.name,
-			label: n.name,
-			remote: n.remote
-		});
-		if (out.length >= max) break;
-	}
-	return out;
-}
-function parentChoices(rows, nameOf = (t) => t) {
-	return rows.filter((r) => !r.device && !r.hidden_by && !r.locked && !r.pending_create && !!r.path && !r.title.includes("::")).map((r) => ({
-		title: r.title,
-		name: nameOf(r.title) || r.title,
-		repo: r.path,
-		branch: r.branch || "",
-		provider: r.provider || r.program || ""
-	})).sort((a, b) => a.name.localeCompare(b.name));
-}
-function filterParents(choices, q) {
-	const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-	if (!words.length) return [...choices];
-	return choices.filter((c) => {
-		const hay = (c.name + " " + c.title + " " + c.repo).toLowerCase();
-		return words.every((w) => hay.includes(w));
-	});
-}
-function slug$1(text) {
-	return (text || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
-}
-function workerTitle(parent, taken) {
-	const s = slug$1(parent).slice(0, 40);
-	const prefix = s ? s + "-w" : "worker-";
-	const used = new Set(taken);
-	let n = 1;
-	while (used.has(prefix + n)) n++;
-	return prefix + n;
-}
-function forkOptions(o, parent) {
-	return {
-		...o,
-		inPlace: false,
-		provision: false,
-		strategy: "worktree",
-		initRepo: false,
-		device: "",
-		baseBranch: parent.branch,
-		baseRemote: false
-	};
-}
-function forkFields(parent) {
-	return {
-		parent: parent.title,
-		spawned: true
-	};
-}
-//#endregion
 //#region src/lib/nextWithRoom.ts
 function roomPickFor(resp, agent) {
 	if (!resp || (resp.profiles || []).length < 2) return null;
@@ -143713,6 +143655,116 @@ function claimTry(title, body) {
 	if (!isPendingTry(p, String(body.prompt || ""), Date.now())) return;
 	pending = null;
 	recordTry(p.id, title, String(body.profile_model || "")).catch(() => {});
+}
+//#endregion
+//#region src/components/dialogs/FlagChips.tsx
+var SKIP = {
+	label: SKIP_PERMS_LABEL,
+	title: SKIP_PERMS_TITLE
+};
+var LAUNCH_FLAG_PRESETS = {
+	claude: [
+		{
+			...SKIP,
+			flag: "--dangerously-skip-permissions"
+		},
+		{
+			label: "Plan mode",
+			flag: "--permission-mode plan"
+		},
+		{
+			label: "Verbose",
+			flag: "--verbose"
+		}
+	],
+	codex: [{
+		...SKIP,
+		flag: "--dangerously-bypass-approvals-and-sandbox"
+	}, {
+		label: "Web search",
+		flag: "--search"
+	}],
+	antigravity: [{
+		...SKIP,
+		flag: "--dangerously-skip-permissions"
+	}, {
+		label: "Sandbox",
+		flag: "--sandbox"
+	}],
+	aider: [{
+		...SKIP,
+		flag: "--yes-always"
+	}, {
+		label: "No auto-commit",
+		flag: "--no-auto-commits"
+	}],
+	opencode: [{
+		...SKIP,
+		flag: "--auto"
+	}]
+};
+function tokenize(s) {
+	if (!s) return [];
+	const out = [];
+	const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+	let m;
+	while ((m = re.exec(s)) !== null) out.push(m[1] || m[2] || m[3] || "");
+	return out.filter(Boolean);
+}
+var quote = (t) => /\s/.test(t) ? "\"" + t + "\"" : t;
+function joinTokens(tokens) {
+	return tokens.map(quote).join(" ");
+}
+function seqIndex(tokens, seq) {
+	if (!seq.length) return -1;
+	for (let i = 0; i + seq.length <= tokens.length; i++) {
+		let ok = true;
+		for (let j = 0; j < seq.length; j++) if (tokens[i + j] !== seq[j]) {
+			ok = false;
+			break;
+		}
+		if (ok) return i;
+	}
+	return -1;
+}
+function FlagChips({ provider, value, onChange }) {
+	const presets = LAUNCH_FLAG_PRESETS[(provider || "").trim().toLowerCase()] || [];
+	if (!presets.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "flag-chips" });
+	const tokens = tokenize(value);
+	const toggle = (p) => {
+		let next = tokenize(value);
+		const seq = tokenize(p.flag);
+		const at = seqIndex(next, seq);
+		if (at >= 0) next.splice(at, seq.length);
+		else {
+			if (p.group) for (const other of presets) {
+				if (other === p || other.group !== p.group) continue;
+				const osq = tokenize(other.flag);
+				let oi;
+				while ((oi = seqIndex(next, osq)) >= 0) next.splice(oi, osq.length);
+			}
+			next = next.concat(seq);
+		}
+		onChange(next.map(quote).join(" "));
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "flag-chips",
+		children: presets.map((p) => {
+			const on = seqIndex(tokens, tokenize(p.flag)) >= 0;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "flag-chip" + (on ? " active" : ""),
+				"data-flag": p.flag,
+				title: p.title,
+				"aria-pressed": on,
+				onClick: (e) => {
+					e.preventDefault();
+					toggle(p);
+				},
+				children: p.label
+			}, p.flag);
+		})
+	});
 }
 //#endregion
 //#region src/components/work/ManyLines.tsx
@@ -143921,144 +143973,42 @@ function ManyLines({ state, names, room }) {
 	});
 }
 //#endregion
-//#region src/components/dialogs/newSession/startWords.ts
-var NEW_TITLE = "New session";
-var NEW_PURPOSE = "Say what you want done. It starts on its own branch.";
-var SEND_TITLE = "Send to a session";
-var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
-var BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
-var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
-var ROUTE_SAYS = routeDefinition();
-function routeDefinition() {
-	const said = pageWords("routes").for.replace(/^A route is\s+/i, "");
-	return said.charAt(0).toUpperCase() + said.slice(1);
+//#region src/components/dialogs/newSession/landing.ts
+var host = null;
+var armed = null;
+function registerLandingHost(h) {
+	host = h;
+	return () => {
+		if (host === h) host = null;
+	};
 }
-function routeName(id, plans) {
-	const r = String(id || "").trim();
-	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT_LABEL;
-	return (plans ?? []).find((p) => p.id === r)?.name || r;
+function armLanding(l) {
+	armed = { ...l };
 }
-function defaultRouteFor(configured, plans) {
-	const r = String(configured || "").trim();
-	if (!r || r === JUST_THE_AGENT) return JUST_THE_AGENT;
-	if (plans && !plans.some((p) => p.id === r)) return JUST_THE_AGENT;
-	return r;
+function dropLanding() {
+	armed = null;
 }
-function routeWhose(defaultId, plans, project = "") {
-	if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default";
-	if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
-	return routeName(defaultId, plans) + " is your default for new sessions";
+function takeLanding() {
+	const l = armed;
+	armed = null;
+	if (!host) return null;
+	if (l) return l;
+	const here = host.here();
+	return here ? {
+		x: here.x,
+		y: here.y
+	} : null;
 }
-var OUT_WORDS = {
-	push: "push the branch",
-	pr: "open a PR",
-	merge: "open a PR and merge it"
-};
-var OUT_RANK = [
-	"push",
-	"pr",
-	"merge"
-];
-function waitsForYou(s) {
-	const cfg = s.config || {};
-	if (s.halt) return true;
-	if (s.kind === "you") return true;
-	if (s.kind === "verify") return String(cfg.who || "both") !== "agent";
-	return s.kind === "ship" && cfg.ask_first === true;
+function landingPending(l, guess) {
+	if (l && guess) host?.pending(l, guess);
 }
-function startNote(id, plans, o = {}) {
-	const r = String(id || "").trim();
-	if (!r || r === JUST_THE_AGENT) return "";
-	const plan = (plans ?? []).find((p) => p.id === r);
-	if (!plan) return "";
-	if (plan.lane && o.askFirst) return "";
-	const steps = plan.steps || [];
-	let most = -1;
-	if (!steps.length && plan.lane) most = OUT_RANK.indexOf(plan.lane);
-	for (const s of steps) {
-		if (waitsForYou(s)) break;
-		if (s.kind !== "ship") continue;
-		most = Math.max(most, OUT_RANK.indexOf(String(s.config?.lane || "push")));
-	}
-	return most < 0 ? "" : `${plan.name} will ${OUT_WORDS[OUT_RANK[most]]} by itself`;
+function landingCreated(l, title, guess) {
+	if (l && title) host?.created(l, title, guess);
 }
-function newRouteWhy(id, plans, o) {
-	const lane = (plans ?? []).find((p) => p.id === id)?.lane;
-	if (!lane) return "";
-	if (o.general) return "Needs a project: a General session has no branch to ship";
-	if (!o.git) return "Needs git, and git isn't installed here";
-	if ((lane === "pr" || lane === "merge") && !o.prOk) return o.prWhy || "Needs GitHub: connect it in Settings › Connections";
-	return "";
-}
-function startRefusal(body, fallback, route) {
-	const b = body && typeof body === "object" ? body : {};
-	const err = typeof b.error === "string" && b.error.trim() ? b.error.trim() : fallback;
-	switch (b.code) {
-		case "unknown_plan": return `The route ${route} no longer exists. Pick another route, or Just the agent.`;
-		case "unknown_step": return `${route} has no stop to start at by that name. Pick the route again.`;
-		case "needs_project": return `${route} ships a branch, and a General session has none. Pick a project folder, or Just the agent.`;
-		case "preflight": {
-			const words = (Array.isArray(b.problems) ? b.problems : []).map((p) => p && typeof p === "object" ? String(p.detail || "") : "").filter(Boolean);
-			return `${route} can't start here: ${(words.length ? words.join("; ") : err).replace(/\.$/, "")}. Nothing was started.`;
-		}
-		case "bad_plan": return `That route can't be started from here (${err}). Nothing was started.`;
-		case "bad_from": return `The server didn't accept this start (${err}). Nothing was started.`;
-		default: return err;
-	}
-}
-function accountWords(a) {
-	if (!a || !(a.label || a.profile_id)) return "";
-	const on = a.label || a.profile_id;
-	const from = a.from ? a.from : "your default account";
-	const why = a.why === "limit" ? `${from} is at its limit` : a.why === "early" ? `${from} is past 90% of its 5-hour window` : a.why === "kept" ? `${from} is kept for sessions you start` : "";
-	return `Started on ${on}` + (why ? `: ${why}` : "");
-}
-function routeFailedWords(title, route, error) {
-	const e = String(error || "").trim().replace(/\.$/, "");
-	return `${title || "The session"} started on Just the agent: ${route} didn't start${e ? ` (${e})` : ""}.`;
-}
-function matchHint(match, text) {
-	if (!match || match.confidence !== "high" || match.how === "name") return null;
-	if (/^\s*@/.test(text)) return null;
-	return match;
-}
-function sendInsteadText(title, text) {
-	return `@${title} ${text.replace(/^\s+/, "")}`;
-}
-function frontNames(text) {
-	const run = /^\s*((?:@[^\s,]+[\s,]*)+)/.exec(text);
-	if (!run) return [];
-	const out = [];
-	for (const m of run[1].matchAll(/@([^\s,]+)/g)) if (!out.includes(m[1])) out.push(m[1]);
-	return out;
-}
-function addressed(match, text, liveTitles) {
-	const names = frontNames(text);
-	if (names.length !== 1) return null;
-	if (match && match.how === "name" && match.title) return match.title;
-	return liveTitles.includes(names[0]) ? names[0] : null;
-}
-function addressedAll(match, text, liveTitles) {
-	const names = frontNames(text);
-	if (names.length <= 1) {
-		const one = addressed(match, text, liveTitles);
-		return one ? [one] : [];
-	}
-	return names.every((n) => liveTitles.includes(n)) ? names : [];
-}
-function unknownName(text, liveTitles) {
-	const names = frontNames(text);
-	const bad = names.find((n) => !liveTitles.includes(n));
-	if (!bad) return "";
-	return `No session is called @${bad}. Nothing will be sent until ${names.length > 1 ? "every name matches" : "the name matches"}.`;
-}
-function addressedBody(text) {
-	return text.replace(/^\s*(?:@[^\s,]+[\s,]*)+/, "").trim();
-}
-function sentToWords(got, failed) {
-	const n = got.length + failed.length;
-	const head = `${got.length} of ${n} sessions got it`;
-	return failed.length ? head + ". " + failed.map((f) => `${f.title} didn't: ${f.error}`).join("; ") : head;
+function landingFailed(l, guess) {
+	if (!l) return;
+	armed = l;
+	if (guess) host?.failed(l, guess);
 }
 //#endregion
 //#region src/lib/newSessionSubmit.ts
@@ -144137,6 +144087,8 @@ function newSessionSubmit(ctx) {
 		const target = deviceRef.current;
 		if (!target && autoRef?.current) body.place = "auto";
 		const guess = startPendingCreate(pendingTitleFor(body), target);
+		const landing = takeLanding();
+		landingPending(landing, guess);
 		closeDialog();
 		try {
 			const anywayNow = !target && !!ctx.startAnywayRef?.current;
@@ -144166,6 +144118,7 @@ function newSessionSubmit(ctx) {
 			const moved = accountWords(made.account);
 			if (moved) toast(moved, { duration: 6e3 });
 			if (guess) landPendingSession(guess, inst);
+			landingCreated(landing, inst.title, guess);
 			planFolderDo({ t: "created" });
 			if (!target && !body.general) rememberNewSessionChoice(String(body.repo_path || ""), {
 				template: activeTemplate,
@@ -144182,6 +144135,7 @@ function newSessionSubmit(ctx) {
 			return true;
 		} catch (err) {
 			if (guess) failPendingSession(guess);
+			landingFailed(landing, guess);
 			if (err instanceof ShortHere) {
 				setError("");
 				const ui = useUi.getState();
@@ -144306,459 +144260,49 @@ function newSessionSubmit(ctx) {
 	};
 }
 //#endregion
-//#region src/components/dialogs/newSession/TemplatesStrip.tsx
-var LANES = [
-	"leave",
-	"commit",
-	"push",
-	"pr",
-	"merge"
-];
-function templateFiller(ctx) {
-	const { setAgent, folderDo, setPrompt, setProvision, setStrategy, setInPlace, setInitRepo, setActiveTemplate, setAdvancedOpen, setLane, setAskFirst } = ctx;
-	const fillFromTemplate = (t, opts = {}) => {
-		if (t.program) setAgent(t.program);
-		if (t.repo_path) folderDo({
-			t: "user-set",
-			path: t.repo_path
-		});
-		if (t.prompt) setPrompt(t.prompt);
-		setProvision(!!t.provisioned);
-		if (t.workspace_strategy) setStrategy(t.workspace_strategy);
-		setInPlace(!!t.in_place && !t.provisioned);
-		setInitRepo(!!t.init_repo);
-		const ft = t.autopilot;
-		setLane(ft && LANES.includes(ft) ? ft : "leave");
-		setAskFirst(false);
-		setActiveTemplate(t.name);
-		if (opts.quiet) return;
-		setAdvancedOpen(!!(t.provisioned || t.init_repo || ft));
+//#region src/lib/newBlock.ts
+function defaultOptions() {
+	return {
+		profileId: "",
+		profileModel: "",
+		inPlace: false,
+		baseBranch: "",
+		baseRemote: false,
+		template: "",
+		provision: false,
+		strategy: "worktree",
+		initRepo: false,
+		device: ""
 	};
-	return fillFromTemplate;
 }
-function chipScheduleText(t, line = templateScheduleLine(t)) {
-	if (!hasSchedule(t)) return "";
-	if (t.schedule?.paused || runInfoFor(t.name).paused) return "paused";
-	const hm = /\b\d\d:\d\d\b/.exec(line || "") || /\b\d\d:\d\d\b/.exec(t.schedule?.at || "");
-	return hm ? hm[0] : "on";
+function slug$1(text) {
+	return (text || "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-.]+|[-.]+$/g, "");
 }
-function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, landing }) {
-	if (!templates.length) return null;
-	const acts = !!(onRun || onSchedule);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "new-templates",
-		className: "new-templates" + (landing ? " nt-landing" : ""),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "nt-head",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				title: "Your templates — one list on every computer",
-				children: [
-					"Templates",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "muted",
-						children: acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-							"— ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "play",
-								size: 12
-							}),
-							" runs one now · ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "schedule",
-								size: 12
-							}),
-							" schedules it · its name fills the form"
-						] }) : "— click one to fill the form"
-					})
-				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				id: "new-templates-manage",
-				className: "linklike",
-				title: "Run, schedule, edit and delete templates in Schedule — you come back here on Close",
-				onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
-					fromNew: true,
-					schedule: null
-				})),
-				children: "Open Schedule…"
-			})]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			id: "new-templates-list",
-			className: "nt-list",
-			children: templates.map((t) => {
-				const problem = runProblem(t);
-				const line = templateScheduleLine(t);
-				const sched = chipScheduleText(t, line);
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "nt-tpl" + (acts ? " nt-tpl-acts" : ""),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "nt-chip" + (activeTemplate === t.name ? " active" : ""),
-							"data-name": t.name,
-							"aria-pressed": activeTemplate === t.name,
-							title: "Fill the form from “" + t.name + "”" + (t.prompt ? ": " + t.prompt : ""),
-							onClick: () => onPick(t),
-							children: t.name
-						}),
-						onRun && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "nt-act nt-run",
-							"aria-label": "Run “" + t.name + "” now",
-							title: problem ? problem + " (Open Schedule… → Edit)" : "Run now — starts a new session from “" + t.name + "”",
-							disabled: !!problem,
-							onClick: () => onRun(t),
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "play",
-								size: 12
-							})
-						}),
-						onSchedule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							className: "nt-act nt-sched" + (sched ? " on" : ""),
-							"aria-label": sched ? "Change the schedule of “" + t.name + "”: " + line : "Schedule “" + t.name + "”",
-							title: sched ? line + " — change or stop it" : "Schedule… — start it by itself every day, weekdays, once or on a cron",
-							onClick: () => onSchedule(t),
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "schedule",
-								size: 12
-							}), sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "nt-sched-at",
-								children: [" ", sched]
-							})]
-						})
-					]
-				}, t.name);
-			})
-		})]
-	});
+function workerTitle(parent, taken) {
+	const s = slug$1(parent).slice(0, 40);
+	const prefix = s ? s + "-w" : "worker-";
+	const used = new Set(taken);
+	let n = 1;
+	while (used.has(prefix + n)) n++;
+	return prefix + n;
 }
-//#endregion
-//#region src/components/flights/newBlockOptions.tsx
-function optionSetter(set, k) {
-	return (v) => set((o) => ({
+function forkOptions(o, parent) {
+	return {
 		...o,
-		[k]: typeof v === "function" ? v(o[k]) : v
-	}));
+		inPlace: false,
+		provision: false,
+		strategy: "worktree",
+		initRepo: false,
+		device: "",
+		baseBranch: parent.branch,
+		baseRemote: false
+	};
 }
-function MoreOptions({ program, setProgram, options: o, setOptions, launchArgs, setLaunchArgs, authProfiles, branches, templates, onTemplate, devices, forkedFrom }) {
-	const [profileModels, setProfileModels] = (0, import_react.useState)({});
-	const [otherBranch, setOtherBranch] = (0, import_react.useState)("");
-	const profiles = authProfiles?.profiles || [];
-	const setAccount = accountSetter({
-		authProfiles,
-		program,
-		profileModels,
-		canonAgent: (raw) => (raw.trim().split(/\s+/)[0] || "").toLowerCase(),
-		setAgent: setProgram,
-		setProfileId: optionSetter(setOptions, "profileId"),
-		setProfileModel: optionSetter(setOptions, "profileModel"),
-		setProfileModels
-	});
-	const selected = profiles.find((p) => p.id === o.profileId);
-	const chips = (0, import_react.useMemo)(() => branchChoices(branches), [branches]);
-	const remoteOf = (name) => !!branches?.branches.some((b) => b.name === name && b.remote);
-	const setBase = (name) => setOptions((p) => ({
-		...p,
-		baseBranch: name,
-		baseRemote: remoteOf(name)
-	}));
-	const baseOptions = [{
-		value: "",
-		label: branches?.default ? "Default (" + branches.default + ")" : "Default"
-	}, ...chips];
-	if (o.baseBranch && !baseOptions.some((c) => c.value === o.baseBranch)) baseOptions.push({
-		value: o.baseBranch,
-		label: o.baseBranch,
-		remote: o.baseRemote
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "sky-new-more-body",
-		children: [
-			!o.device && profiles.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Account"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-account",
-					label: "Account",
-					value: o.profileId,
-					options: [
-						{
-							value: "",
-							label: authProfiles?.default_profile ? "App default (" + authProfiles.default_profile + ")" : "App default"
-						},
-						{
-							value: "default",
-							label: "CLI's own login"
-						},
-						...profiles.map((p) => ({
-							value: p.id,
-							label: p.label || p.id
-						}))
-					],
-					onChange: (id) => setAccount(id)
-				})]
-			}),
-			selected && selected.kind !== "account" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-				className: "fl-fld fl-fld-wide",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "fl-fld-label",
-						children: "Model"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						className: "sky-new-input sky-new-model",
-						type: "text",
-						autoComplete: "off",
-						list: "sky-new-models",
-						placeholder: selected.model ? "Account default (" + selected.model + ")" : "Account default",
-						value: o.profileModel,
-						onChange: (e) => setOptions((p) => ({
-							...p,
-							profileModel: e.target.value
-						}))
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", {
-						id: "sky-new-models",
-						children: (profileModels[selected.id] || []).map((m) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: m }, m))
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Workspace"
-				}), forkedFrom ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "sky-new-note",
-					children: [
-						"A worktree of its own, cut at “",
-						forkedFrom,
-						"”'s HEAD"
-					]
-				}) : o.provision ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-					className: "sky-new-note",
-					children: [
-						"Provisioned (",
-						o.strategy,
-						") — from the template"
-					]
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-workspace",
-					label: "Workspace",
-					value: o.inPlace ? "in-place" : "worktree",
-					options: [{
-						value: "worktree",
-						label: "Worktree",
-						title: "Its own branch, so several sessions can run at once"
-					}, {
-						value: "in-place",
-						label: "In place",
-						title: "Edits your checkout as it is, on its current branch"
-					}],
-					onChange: (v) => setOptions((p) => ({
-						...p,
-						inPlace: v === "in-place"
-					}))
-				})]
-			}),
-			!forkedFrom && !o.inPlace && !o.provision && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "fl-fld-label",
-						children: "Base branch"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-						className: "sky-new-base",
-						label: "Base branch",
-						value: o.baseBranch,
-						options: baseOptions,
-						onChange: setBase
-					}),
-					(branches?.branches.length || 0) > chips.length && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						className: "sky-new-input sky-new-base-other",
-						type: "text",
-						autoComplete: "off",
-						list: "sky-new-branches",
-						"aria-label": "Another base branch",
-						placeholder: "Another branch…",
-						value: otherBranch,
-						onChange: (e) => {
-							setOtherBranch(e.target.value);
-							if (branches?.branches.some((b) => b.name === e.target.value.trim())) setBase(e.target.value.trim());
-						}
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("datalist", {
-						id: "sky-new-branches",
-						children: (branches?.branches || []).map((b) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: b.name }, b.name))
-					})
-				]
-			}),
-			templates.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Template"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-templates",
-					label: "Template",
-					value: o.template,
-					options: [{
-						value: "",
-						label: "None"
-					}, ...templates.map((t) => ({
-						value: t.name,
-						label: t.name,
-						title: t.prompt || void 0
-					}))],
-					onChange: (name) => onTemplate(templates.find((t) => t.name === name) || null)
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "fl-fld-label",
-						children: "Launch flags"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-						className: "sky-new-input sky-new-args",
-						type: "text",
-						autoComplete: "off",
-						"aria-label": "Launch flags",
-						placeholder: "e.g. --verbose — after the agent's saved defaults",
-						value: launchArgs,
-						onChange: (e) => setLaunchArgs(e.target.value)
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlagChips, {
-						provider: program,
-						value: launchArgs,
-						onChange: setLaunchArgs
-					})
-				]
-			}),
-			devices.length > 0 && !forkedFrom && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Computer"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-device",
-					label: "Computer",
-					value: o.device,
-					options: [{
-						value: "",
-						label: "This computer"
-					}, ...devices.map((d) => ({
-						value: d.device,
-						label: d.label
-					}))],
-					onChange: (device) => setOptions((p) => ({
-						...p,
-						device,
-						profileId: device ? "" : p.profileId,
-						profileModel: device ? "" : p.profileModel,
-						baseBranch: "",
-						baseRemote: false
-					}))
-				})]
-			})
-		]
-	});
-}
-function ParentPicker({ choices, value, onPick }) {
-	const [q, setQ] = (0, import_react.useState)("");
-	const shown = filterParents(choices, q);
-	if (!choices.length) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "sky-new-note sky-new-parents-none",
-		children: "No sessions running on this computer to fork from."
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "sky-new-parents",
-		children: [choices.length > PARENT_FILTER_AT && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			className: "sky-new-input sky-new-parent-filter",
-			type: "search",
-			autoComplete: "off",
-			"aria-label": "Filter sessions",
-			placeholder: "Filter " + choices.length + " sessions…",
-			value: q,
-			onChange: (e) => setQ(e.target.value)
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "fl-chiprow sky-new-parent-list",
-			role: "radiogroup",
-			"aria-label": "Fork from a session",
-			children: [shown.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				role: "radio",
-				"aria-checked": c.title === value,
-				className: "fl-pick" + (c.title === value ? " on" : ""),
-				"data-value": c.title,
-				title: c.repo + (c.branch ? " · " + c.branch : ""),
-				onClick: () => onPick(c),
-				children: c.name
-			}, c.title)), !shown.length && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "sky-new-note",
-				children: [
-					"No session matches “",
-					q,
-					"”."
-				]
-			})]
-		})]
-	});
-}
-//#endregion
-//#region src/components/flights/NewSessionBlock.tsx
-var REPO_CHIPS = 6;
-function savedStopChoices(plans) {
-	return [{
-		value: "",
-		label: "Nothing more"
-	}, ...[...plans.filter((p) => p.builtin), ...plans.filter((p) => !p.builtin)].map((p) => ({
-		value: p.id,
-		label: p.name
-	}))];
-}
-function repoChoices(suggestions, max = REPO_CHIPS) {
-	const rank = (s) => s.source === "recent" ? 0 : s.source === "cwd" ? 1 : 2;
-	const seen = /* @__PURE__ */ new Set();
-	const out = [];
-	for (const s of [...suggestions].sort((a, b) => rank(a) - rank(b))) {
-		if (!s.path || seen.has(s.path)) continue;
-		seen.add(s.path);
-		out.push({
-			value: s.path,
-			label: s.name || pathLeaf(s.path) || s.path,
-			title: s.path
-		});
-		if (out.length >= max) break;
-	}
-	return out;
-}
-function flyBlocked(repo) {
-	if (!repo.trim()) return "Pick a repository first";
-	if (isNameQuery(repo)) return "Type " + fullPathHint() + " (Browse… fills one in)";
-	return "";
-}
-var promptDraft = "";
-var newBlockDraft = () => promptDraft;
-function keepNewBlockDraft(text) {
-	promptDraft = text.trim() ? text : "";
-}
-function cardKey(e, onCancel) {
-	if (e.key !== "Escape") return;
-	e.preventDefault();
-	e.stopPropagation();
-	onCancel();
-}
-function promptKey(e, fly) {
-	if (e.key !== "Enter" || e.shiftKey || e.nativeEvent?.isComposing) return;
-	e.preventDefault();
-	fly();
+function forkFields(parent) {
+	return {
+		parent: parent.title,
+		spawned: true
+	};
 }
 var noop = () => {};
 function blockBody(c) {
@@ -144818,405 +144362,6 @@ function blockBody(c) {
 		...body,
 		...forkFields(c.parent)
 	} : body;
-}
-function NewSessionBlock({ x, y, plans, zoom = 1, onMove, onCreated, onCancel, attach, onPending, onFailed, hidden }) {
-	const [repo, setRepo] = (0, import_react.useState)("");
-	const [prompt, setPrompt] = (0, import_react.useState)(newBlockDraft);
-	(0, import_react.useEffect)(() => keepNewBlockDraft(prompt), [prompt]);
-	const [plan, setPlan] = (0, import_react.useState)("");
-	const [picked, setPicked] = (0, import_react.useState)(null);
-	const [suggestions, setSuggestions] = (0, import_react.useState)([]);
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const [error, setError] = (0, import_react.useState)("");
-	const [made, setMade] = (0, import_react.useState)("");
-	const [options, setOptions] = (0, import_react.useState)(defaultOptions);
-	const [moreOpen, setMoreOpen] = (0, import_react.useState)(readMoreOpen);
-	const [fromOpen, setFromOpen] = (0, import_react.useState)(false);
-	const [parent, setParent] = (0, import_react.useState)(null);
-	const [argsEdit, setArgsEdit] = (0, import_react.useState)(null);
-	const [templates, setTemplates] = (0, import_react.useState)(() => templatesNow());
-	const [branches, setBranches] = (0, import_react.useState)(null);
-	const cardRef = (0, import_react.useRef)(null);
-	const agents = useAgentChoices$1().data;
-	const settings = useSettingsDoc(true).data;
-	const authProfiles = useAuthProfiles().data;
-	const rows = useInstances().data;
-	const startable = startableDevices(useDevices().data);
-	const names = agents?.names || [];
-	const program = picked ?? (agents?.fallback || names[0] || "");
-	const device = parent || !startable.some((d) => d.device === options.device) ? "" : options.device;
-	const shown = parent ? forkOptions(options, parent) : {
-		...options,
-		device
-	};
-	const folder = parent ? parent.repo : repo;
-	const dapi = (0, import_react.useMemo)(() => deviceApi(device), [device]);
-	(0, import_react.useEffect)(() => {
-		let live = true;
-		dapi("/api/repos/suggest").then((d) => {
-			if (!live) return;
-			const sug = d?.suggestions || [];
-			setSuggestions(sug);
-			setRepo((cur) => cur || sug[0]?.path || "");
-		}).catch(() => {});
-		return () => {
-			live = false;
-		};
-	}, [dapi]);
-	(0, import_react.useEffect)(() => {
-		let live = true;
-		ensureTemplates().then((t) => live && setTemplates(t)).catch(() => {});
-		return () => {
-			live = false;
-		};
-	}, []);
-	useBaseBranches({
-		open: true,
-		page: 2,
-		repoPath: folder,
-		dapi,
-		setBaseBranch: parent ? noop : optionSetter(setOptions, "baseBranch"),
-		setBranches
-	});
-	(0, import_react.useEffect)(() => {
-		cardRef.current?.querySelector("textarea")?.focus();
-	}, []);
-	const repoChips = (0, import_react.useMemo)(() => repoChoices(suggestions), [suggestions]);
-	const parents = (0, import_react.useMemo)(() => parentChoices(rows || [], windowName), [rows]);
-	const blocked = flyBlocked(folder);
-	const defaultArgs = (() => {
-		const raw = settings?.coding_cli?.default_launch_args || {};
-		const hit = Object.keys(raw).find((k) => k.toLowerCase() === program.trim().toLowerCase());
-		return hit ? String(raw[hit] || "").trim() : "";
-	})();
-	const launchArgs = argsEdit ?? defaultArgs;
-	const pickProgram = (name) => {
-		setPicked(name);
-		setArgsEdit(null);
-	};
-	const toggleMore = () => {
-		setMoreOpen((open) => {
-			writeMoreOpen(!open);
-			return !open;
-		});
-	};
-	const fillTemplate = templateFiller({
-		setAgent: pickProgram,
-		folderDo: (a) => {
-			if (a.t === "user-set" && !parent) setRepo(a.path);
-		},
-		setPrompt,
-		setProvision: optionSetter(setOptions, "provision"),
-		setStrategy: optionSetter(setOptions, "strategy"),
-		setInPlace: optionSetter(setOptions, "inPlace"),
-		setInitRepo: optionSetter(setOptions, "initRepo"),
-		setActiveTemplate: optionSetter(setOptions, "template"),
-		setAdvancedOpen: noop,
-		setLane: noop,
-		setAskFirst: noop
-	});
-	const forkFrom = (c) => {
-		setParent(c);
-		setFromOpen(false);
-		if (c.provider && names.includes(c.provider) && c.provider !== program) pickProgram(c.provider);
-	};
-	const deviceName = (d) => {
-		const hit = startable.find((s) => s.device === d);
-		return hit ? deviceLabel(hit, startable) : d;
-	};
-	const summary = optionsSummary$1({
-		program,
-		options: shown,
-		launchArgs,
-		deviceName: deviceName(device)
-	});
-	const onBarDown = (e) => {
-		if (!onMove || e.button !== 0 || e.target.closest("button")) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const g = {
-			pid: e.pointerId,
-			sx: e.clientX,
-			sy: e.clientY,
-			x,
-			y,
-			z: zoom || 1
-		};
-		const move = (ev) => {
-			if (ev.pointerId !== g.pid) return;
-			onMove({
-				x: Math.round(g.x + (ev.clientX - g.sx) / g.z),
-				y: Math.round(g.y + (ev.clientY - g.sy) / g.z)
-			});
-		};
-		const up = (ev) => {
-			if (ev.pointerId !== g.pid) return;
-			window.removeEventListener("pointermove", move);
-			window.removeEventListener("pointerup", up);
-			window.removeEventListener("pointercancel", up);
-		};
-		window.addEventListener("pointermove", move);
-		window.addEventListener("pointerup", up);
-		window.addEventListener("pointercancel", up);
-	};
-	const fly = async () => {
-		if (busy || blocked) return;
-		if (made) return onCreated(made);
-		setBusy(true);
-		setError("");
-		const named = parent ? workerTitle(parent.title, (rows || []).map((r) => r.title)) : "";
-		const body = blockBody({
-			repo,
-			prompt,
-			program,
-			launchArgs,
-			options: {
-				...options,
-				device
-			},
-			title: named,
-			parent
-		});
-		const guess = startPendingCreate(pendingTitleFor({
-			title: named,
-			prompt,
-			repo_path: folder
-		}), device);
-		if (guess) onPending?.(guess);
-		let title = "";
-		try {
-			title = await postInstance(body, device);
-			keepNewBlockDraft("");
-			if (!device) rememberNewSessionChoice(String(body.repo_path || ""), {
-				template: shown.template,
-				program: String(body.program || ""),
-				profile_id: String(body.profile_id || "")
-			});
-			if (guess) landPendingSession(guess, { title });
-			clearStaleAlias(title);
-			await refreshInstances();
-		} catch (err) {
-			if (guess) failPendingSession(guess);
-			setError(errMsg(err));
-			setBusy(false);
-			onFailed?.(guess);
-			return;
-		}
-		if (!(attach ? await attachGrounded(attach.id, { title }) : plan ? await startFlightOn(title, plan) : true)) {
-			setMade(title);
-			setError("“" + windowName(title) + "” started, but " + (attach ? "“" + attach.name + "”" : "the stops") + " didn't start — the error card says why.");
-			setBusy(false);
-			onFailed?.(guess);
-			return;
-		}
-		setBusy(false);
-		onCreated(title, guess);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref: cardRef,
-		className: "sky-new sky-new-block fl-form",
-		role: "dialog",
-		"aria-label": attach ? "A new session for “" + attach.name + "”" : "New session",
-		hidden,
-		style: {
-			left: x,
-			top: y
-		},
-		onKeyDown: (e) => cardKey(e, onCancel),
-		onDoubleClick: (e) => e.stopPropagation(),
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sky-new-head" + (onMove ? " is-movable" : ""),
-				title: onMove ? "Drag to move this — the session starts where it sits" : void 0,
-				onPointerDown: onBarDown,
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bird, { size: 13 }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "sky-new-name",
-						children: attach ? "New session for “" + attach.name + "”" : "New session"
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "sky-new-close",
-						"aria-label": "Cancel the new session",
-						title: "Cancel (Esc) — a prompt you typed is kept for next time",
-						onClick: onCancel,
-						children: "×"
-					})
-				]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Repository"
-				}), parent ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "sky-new-forked",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "sky-new-forked-text",
-						title: parent.repo,
-						children: [
-							"forked from ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: parent.name }),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "sky-new-forked-repo",
-								children: parent.repo + (parent.branch ? " · " + parent.branch : "")
-							})
-						]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						className: "btn btn-secondary btn-sm fl-btn sky-new-unfork",
-						title: "Back to a plain new session",
-						onClick: () => setParent(null),
-						children: "Clear"
-					})]
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [repoChips.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-repos",
-					label: "Repository",
-					value: repo,
-					options: repoChips,
-					onChange: setRepo
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PathField, {
-					className: "sky-new-path",
-					value: repo,
-					onChange: setRepo,
-					pickerTitle: "Pick the repository",
-					"aria-label": "Repository folder",
-					placeholder: "/path/to/repo"
-				})] })]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Task"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-					className: "fl-prompt sky-new-prompt",
-					"aria-label": "Task",
-					rows: 3,
-					value: prompt,
-					placeholder: "What should the agent do? Enter runs it, Shift+Enter for a new line.",
-					onChange: (e) => setPrompt(e.target.value),
-					onKeyDown: (e) => promptKey(e, () => void fly())
-				})]
-			}),
-			plans.length > 0 && !attach && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Then run"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-stops",
-					label: "Then run",
-					value: plan,
-					options: savedStopChoices(plans),
-					onChange: setPlan
-				})]
-			}),
-			names.length > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "fl-fld fl-fld-wide",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "fl-fld-label",
-					children: "Agent"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChipRow, {
-					className: "sky-new-agent",
-					label: "Agent",
-					value: program,
-					options: names.map((n) => ({
-						value: n,
-						label: n,
-						title: n === agents?.fallback ? "Your default agent" : void 0
-					})),
-					onChange: pickProgram
-				})]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sky-new-folds",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "fl-icon-btn sky-new-fold sky-new-more",
-					"aria-expanded": moreOpen,
-					onClick: toggleMore,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "sky-new-caret",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: moreOpen ? "chev-d" : "chev-r",
-							size: 12
-						})
-					}), "More options"]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "fl-icon-btn sky-new-fold sky-new-from" + (parent ? " is-on" : ""),
-					"aria-expanded": fromOpen,
-					title: "Start a worker forked from a running session — its repository, at its HEAD",
-					onClick: () => setFromOpen((o) => !o),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "sky-new-caret",
-						"aria-hidden": "true",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: fromOpen ? "chev-d" : "chev-r",
-							size: 12
-						})
-					}), "From a session"]
-				})]
-			}),
-			!moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "sky-new-summary",
-				title: "More options",
-				children: [summary, parent && " · as " + workerTitle(parent.title, (rows || []).map((r) => r.title))]
-			}),
-			fromOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ParentPicker, {
-				choices: parents,
-				value: parent?.title || "",
-				onPick: forkFrom
-			}),
-			moreOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoreOptions, {
-				program,
-				setProgram: pickProgram,
-				options: shown,
-				setOptions,
-				launchArgs,
-				setLaunchArgs: setArgsEdit,
-				authProfiles,
-				branches,
-				templates,
-				onTemplate: (t) => t ? fillTemplate(t) : setOptions((o) => ({
-					...o,
-					template: "",
-					provision: false,
-					strategy: "worktree",
-					initRepo: false
-				})),
-				devices: startable.map((d) => ({
-					device: d.device,
-					label: deviceLabel(d, startable)
-				})),
-				forkedFrom: parent?.name
-			}),
-			error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "error fl-error sky-new-error",
-				role: "alert",
-				children: error
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "sky-new-actions",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-secondary btn-sm fl-btn",
-					onClick: onCancel,
-					children: "Cancel"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: "btn btn-primary btn-sm fl-btn sky-new-fly",
-					disabled: busy || !!blocked,
-					title: blocked || (attach ? "Start the session and run “" + attach.name + "” on it" : plan ? "Start the session, then run the saved route" : "Start the session"),
-					onClick: () => void fly(),
-					children: busy ? "Starting…" : made ? "Open session" : "Run"
-				})]
-			})
-		]
-	});
 }
 async function postInstance(body, device) {
 	if (device) return deviceTitle$1(device, (await deviceApi(device)("/api/instances", { json: body })).title);
@@ -155642,10 +154787,11 @@ function NewWorkWindow(p) {
 	}, ...p.sendAlso || []] : [];
 	const startLabel = sending ? sendTargets.length > 1 ? "Send to " + sendTargets.length + " sessions" : "Send to " + p.sendTo : several ? manyStartLabel(n) : "Start";
 	const title = sending ? SEND_TITLE : several ? manyTitle(n) : NEW_TITLE;
+	const purpose = sending ? SEND_PURPOSE : several ? MANY_PURPOSE : p.purpose || NEW_PURPOSE;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
 		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkHead, {
 			title,
-			purpose: sending ? SEND_PURPOSE : several ? MANY_PURPOSE : NEW_PURPOSE,
+			purpose,
 			onClose: p.onClose,
 			titleId: p.titleId,
 			help: p.help
@@ -155674,6 +154820,7 @@ function NewWorkWindow(p) {
 						children: BOX_HINT
 					}), !sending && p.boxTools]
 				}),
+				!sending && p.kept,
 				sending ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nw-hintline",
 					id: "new-sendto",
@@ -157160,6 +156307,7 @@ function useDescribeFocus({ open, page, focusFolderNext, focusOpeningNext, opene
 		if (!el) return;
 		focusOpeningNext.current = false;
 		el.focus();
+		caretToEnd(el);
 	}, [open, page]);
 }
 function DescribeSection({ batch, describe, setDescribe, describing, describeRef, runMode, cancelDescribe, draft, planNoteShown, planError, setPlanError, describeFailed, fillFormInstead, newFolderRow, runBrowse, setRunBrowse, repoPath, folderDo, suggestions, device, homePath, onClear, agentNote, agentLabel, describeSince, onEnterStart }) {
@@ -157372,6 +156520,135 @@ function DescribeSection({ batch, describe, setDescribe, describing, describeRef
 	});
 }
 //#endregion
+//#region src/components/dialogs/newSession/TemplatesStrip.tsx
+var LANES = [
+	"leave",
+	"commit",
+	"push",
+	"pr",
+	"merge"
+];
+function templateFiller(ctx) {
+	const { setAgent, folderDo, setPrompt, setProvision, setStrategy, setInPlace, setInitRepo, setActiveTemplate, setAdvancedOpen, setLane, setAskFirst } = ctx;
+	const fillFromTemplate = (t, opts = {}) => {
+		if (t.program) setAgent(t.program);
+		if (t.repo_path) folderDo({
+			t: "user-set",
+			path: t.repo_path
+		});
+		if (t.prompt) setPrompt(t.prompt);
+		setProvision(!!t.provisioned);
+		if (t.workspace_strategy) setStrategy(t.workspace_strategy);
+		setInPlace(!!t.in_place && !t.provisioned);
+		setInitRepo(!!t.init_repo);
+		const ft = t.autopilot;
+		setLane(ft && LANES.includes(ft) ? ft : "leave");
+		setAskFirst(false);
+		setActiveTemplate(t.name);
+		if (opts.quiet) return;
+		setAdvancedOpen(!!(t.provisioned || t.init_repo || ft));
+	};
+	return fillFromTemplate;
+}
+function chipScheduleText(t, line = templateScheduleLine(t)) {
+	if (!hasSchedule(t)) return "";
+	if (t.schedule?.paused || runInfoFor(t.name).paused) return "paused";
+	const hm = /\b\d\d:\d\d\b/.exec(line || "") || /\b\d\d:\d\d\b/.exec(t.schedule?.at || "");
+	return hm ? hm[0] : "on";
+}
+function TemplatesStrip({ templates, activeTemplate, onPick, onRun, onSchedule, landing }) {
+	if (!templates.length) return null;
+	const acts = !!(onRun || onSchedule);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "new-templates",
+		className: "new-templates" + (landing ? " nt-landing" : ""),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "nt-head",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				title: "Your templates — one list on every computer",
+				children: [
+					"Templates",
+					" ",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "muted",
+						children: acts ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							"— ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							}),
+							" runs one now · ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}),
+							" schedules it · its name fills the form"
+						] }) : "— click one to fill the form"
+					})
+				]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				id: "new-templates-manage",
+				className: "linklike",
+				title: "Run, schedule, edit and delete templates in Schedule — you come back here on Close",
+				onClick: () => useUi.getState().openDialogFor("templates", templatesTarget({
+					fromNew: true,
+					schedule: null
+				})),
+				children: "Open Schedule…"
+			})]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			id: "new-templates-list",
+			className: "nt-list",
+			children: templates.map((t) => {
+				const problem = runProblem(t);
+				const line = templateScheduleLine(t);
+				const sched = chipScheduleText(t, line);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "nt-tpl" + (acts ? " nt-tpl-acts" : ""),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "nt-chip" + (activeTemplate === t.name ? " active" : ""),
+							"data-name": t.name,
+							"aria-pressed": activeTemplate === t.name,
+							title: "Fill the form from “" + t.name + "”" + (t.prompt ? ": " + t.prompt : ""),
+							onClick: () => onPick(t),
+							children: t.name
+						}),
+						onRun && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "nt-act nt-run",
+							"aria-label": "Run “" + t.name + "” now",
+							title: problem ? problem + " (Open Schedule… → Edit)" : "Run now — starts a new session from “" + t.name + "”",
+							disabled: !!problem,
+							onClick: () => onRun(t),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "play",
+								size: 12
+							})
+						}),
+						onSchedule && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							className: "nt-act nt-sched" + (sched ? " on" : ""),
+							"aria-label": sched ? "Change the schedule of “" + t.name + "”: " + line : "Schedule “" + t.name + "”",
+							title: sched ? line + " — change or stop it" : "Schedule… — start it by itself every day, weekdays, once or on a cron",
+							onClick: () => onSchedule(t),
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "schedule",
+								size: 12
+							}), sched && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "nt-sched-at",
+								children: [" ", sched]
+							})]
+						})
+					]
+				}, t.name);
+			})
+		})]
+	});
+}
+//#endregion
 //#region src/components/dialogs/newSession/LaunchFold.tsx
 var SKIP_PERMS_FLAGS = [
 	"--dangerously-skip-permissions",
@@ -157479,6 +156756,8 @@ function NewSessionDialog() {
 	const [strategy, setStrategy] = (0, import_react.useState)("worktree");
 	const [inPlace, setInPlace] = (0, import_react.useState)(false);
 	const [initRepo, setInitRepo] = (0, import_react.useState)(false);
+	const [keptLine, setKeptLine] = (0, import_react.useState)(false);
+	const [plainOk, setPlainOk] = (0, import_react.useState)("");
 	const [planFirst, setPlanFirst] = (0, import_react.useState)(false);
 	const [split, setSplit] = (0, import_react.useState)(false);
 	const [maxPieces, setMaxPieces] = (0, import_react.useState)(SPLIT_DEFAULT);
@@ -157763,6 +157042,8 @@ function NewSessionDialog() {
 		setProvision(false);
 		setInPlace(false);
 		setInitRepo(false);
+		setPlainOk("");
+		setKeptLine(false);
 		setPlanFirst(false);
 		setSplit(false);
 		setMaxPieces(SPLIT_DEFAULT);
@@ -157845,6 +157126,7 @@ function NewSessionDialog() {
 			}),
 			spent: draftSpent.current
 		}) === "resume") {
+			setKeptLine(!newSessionResume.keep && !!describe.trim());
 			newSessionResume.keep = false;
 			const picked = newSessionResume.prompt;
 			newSessionResume.prompt = void 0;
@@ -157900,7 +157182,10 @@ function NewSessionDialog() {
 		if (mayTakeOpeningFocus({
 			activeIsTarget: active === el,
 			activeInsideDialog: !!active && !!rootRef.current?.contains(active)
-		})) el.focus();
+		})) {
+			el.focus();
+			caretToEnd(el);
+		}
 	}, [open]);
 	useFolderLookups({
 		open,
@@ -157982,6 +157267,9 @@ function NewSessionDialog() {
 	const toggleSplit = (on) => setSplit(on);
 	(0, import_react.useEffect)(() => {
 		if (!open) setRunBrowse(false);
+	}, [open]);
+	(0, import_react.useEffect)(() => {
+		if (!open) dropLanding();
 	}, [open]);
 	const setRoute = (0, import_react.useCallback)((id, touched = true) => {
 		if (touched) routeTouched.current = true;
@@ -158203,6 +157491,8 @@ function NewSessionDialog() {
 	const folderPath = repoPath.trim();
 	const offerProvision = provisioningAvailable || !!folderPath;
 	const plainFolder = folderCheck?.asked === folderPath && !!folderCheck?.plain;
+	const plainAnswer = !plainFolder ? "" : initRepo ? "make" : plainOk === folderPath ? "direct" : "";
+	const plainAsk = plainFolder && !general && !plainAnswer;
 	const searchHits = search && search.asked === folderPath && searchOpen && !browserOpen ? search : null;
 	const selIndex = searchHits && searchHits.matches.length ? Math.min(searchSel, searchHits.matches.length - 1) : -1;
 	const provisionOn = offerProvision && provision;
@@ -158239,7 +157529,7 @@ function NewSessionDialog() {
 	const gitOn = config?.caps?.git !== false && !general;
 	const prOk = !!device || hasPrSupport(config?.caps);
 	const prWhy = prNeedsGithubReason(PR_FALLBACK_HINT);
-	const laneWhy = (lane) => plainFolder && !initRepo && lane !== "leave" ? "No git repo here, so nothing to commit — pick “Make it a git repo first” to go further than Just the agent" : splitOn && lane === "leave" ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine" : !prOk && (lane === "pr" || lane === "merge") ? prWhy : "";
+	const laneWhy = (lane) => plainFolder && !initRepo && lane !== "leave" ? "Not a git project, so nothing to commit — pick “Make it a project” to go further than Just the agent" : splitOn && lane === "leave" ? "Splitting into workers commits each worker into its branch — Commit keeps it all on this machine" : !prOk && (lane === "pr" || lane === "merge") ? prWhy : "";
 	const askWhy = splitOn ? "Splitting into workers always asks you before anything leaves this machine" : askFirstApplies(draft.lane) ? "" : "Just the agent: nothing is committed, pushed or merged for you";
 	const deepSummary = advancedSummary([
 		["ask me first", gitOn],
@@ -158279,7 +157569,7 @@ function NewSessionDialog() {
 	const folderMissing = folderCheck?.asked === folderPath && !!folderCheck?.missing;
 	const missingLabel = homeRelative(folderCheck?.asked === folderPath && folderCheck?.resolved || folderPath, homePath);
 	const askFolder = newFolderAsk && !newFolderOk ? newFolderAsk : folderMissing ? missingLabel : "";
-	const startBlocked = runMode ? "" : askFolder && !general ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists." : planned.clash ? nameClashText(planned.title) : agentMissing ? "Can't start yet — pick an agent that's installed." : "";
+	const startBlocked = runMode ? "" : askFolder && !general ? "No folder at " + askFolder + " — press “Create this folder”, or pick a folder that already exists." : plainAsk ? "This folder is not a git project. Pick another folder, make it a project, or go on anyway." : planned.clash ? nameClashText(planned.title) : agentMissing ? "Can't start yet — pick an agent that's installed." : "";
 	const createFolder = async () => {
 		const full = folderCheck?.asked === folderPath && folderCheck?.resolved || folderPath;
 		const { parent, name } = splitPath(full.trim());
@@ -158314,6 +157604,37 @@ function NewSessionDialog() {
 		busy: mkBusy,
 		error: mkError
 	}) : null;
+	const plainAskProps = {
+		answer: plainAnswer,
+		top: homeOrAbove(folderPath, homePath) || folderCheck?.asked === folderPath && !!folderCheck.resolved && homeOrAbove(folderCheck.resolved, homePath),
+		onAnother: () => {
+			setPlainOk("");
+			setError("");
+			if (page !== 2) setPage(2);
+			setTimeout(() => {
+				const el = document.getElementById("new-repo-path");
+				el?.focus();
+				el?.select();
+			}, 0);
+		},
+		onMake: () => {
+			setInitRepo(true);
+			setInPlace(false);
+			setError("");
+		},
+		onDirect: () => {
+			setInitRepo(false);
+			setInPlace(true);
+			setPlainOk(folderPath);
+			setError("");
+			if (laneNeedsWorktree) draft.setLane("leave");
+		},
+		onChange: () => {
+			setInitRepo(false);
+			setPlainOk("");
+		}
+	};
+	const plainNote = plainFolder && !general ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlainFolderAsk, { ...plainAskProps }) : null;
 	const { buildBody, postCreate, startRun, submit: submitRaw } = newSessionSubmit({
 		title,
 		repoPath,
@@ -158758,7 +158079,8 @@ function NewSessionDialog() {
 			...suggestions.slice(0, 8).map((f) => ({
 				id: f.path,
 				label: f.name || leafName(f.path),
-				detail: homeRelative(f.path, homePath),
+				sub: shortPath(f.path, homePath),
+				title: f.path,
 				checked: !general && f.path === folderPath,
 				onSelect: () => pickPlace({
 					kind: "repo",
@@ -158771,7 +158093,8 @@ function NewSessionDialog() {
 			...folderPath && !general && !suggestions.some((f) => f.path === folderPath) ? [{
 				id: folderPath,
 				label: leafName(folderPath),
-				detail: homeRelative(folderPath, homePath),
+				sub: shortPath(folderPath, homePath),
+				title: folderPath,
 				checked: true
 			}] : [],
 			{ kind: "group" },
@@ -159056,6 +158379,22 @@ function NewSessionDialog() {
 						saved: savedPresets,
 						onInserted: many.keepOne
 					}),
+					kept: keptLine && describe.trim() ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+						className: "nw-kept",
+						id: "new-kept",
+						children: [
+							"Kept from last time ·",
+							" ",
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								className: "linklike",
+								id: "new-kept-clear",
+								title: "Empty the box and start again",
+								onClick: clearDraft,
+								children: "Clear"
+							})
+						]
+					}) : null,
 					keepMore: keepEntries({
 						onSaveSetup: () => setSetupName(""),
 						onFileTicket: () => setTicketBrief(describe.trim()),
@@ -159082,7 +158421,8 @@ function NewSessionDialog() {
 					account: accountChip,
 					folder: folderChip,
 					computer: computerChip,
-					note: agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow,
+					note: agentMissing ? missingNote : agentSignedOut ? signedOutNote : missingRow || plainNote,
+					purpose: plainFolder && !general && !initRepo ? NEW_PURPOSE_PLAIN : void 0,
 					route,
 					onRoute: (id) => setRoute(id),
 					plans: plans.data,
@@ -159112,7 +158452,10 @@ function NewSessionDialog() {
 						onClose: () => setTicketBrief(null)
 					})
 				}) : null] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewHead, { onClose: closeDialog }),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewHead, {
+						onClose: closeDialog,
+						plain: plainFolder && !general && !initRepo
+					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "nf-body",
 						children: [(startable.length > 0 || autoActive) && !batch && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -159262,8 +158605,7 @@ function NewSessionDialog() {
 								sharers,
 								others,
 								plainFolder,
-								initRepo,
-								setInitRepo
+								plain: plainAskProps
 							}),
 							gitOn && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								id: "new-ft-row",
@@ -159533,10 +158875,10 @@ function NewSessionDialog() {
 		]
 	});
 }
-function NewHead({ onClose, help }) {
+function NewHead({ onClose, help, plain }) {
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NewWorkHead, {
 		title: NEW_TITLE,
-		purpose: NEW_PURPOSE,
+		purpose: plain ? NEW_PURPOSE_PLAIN : NEW_PURPOSE,
 		onClose,
 		titleId: "new-dialog-title",
 		help
@@ -179006,4 +178348,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { stopToOpen as $, WORD_SETS as $a, dropGroup as $c, Popover as $d, useFlights as $f, applyVoiceView as $i, DEVICES_FOCUS_EVENT as $l, editorTitle as $n, SPRITE_W$1 as $o, canFixStep as $p, searchCode as $r, ZOOM_MIN as $s, FinishSetupCount as $t, anywherePollMs as $u, planScope as A, readinessLine as Aa, pinnedPositions as Ac, roleText as Ad, Row$1 as Af, whyLine as Ai, isRequiredCheck as Al, useAutosave as An, subscribeKeymap as Ao, openSettings as Ap, openSettingRow as Ar, LANDING_H as As, clickSelect as At, removalLines as Au, SkyLine as B, withdrawPeerSession as Ba, toPlane as Bc, useNow as Bd, refreshExtensions as Bf, DEFAULT_VOICE_CFG as Bi, signInLink as Bl, TextField as Bn, opensInReports as Bo, experimentOn as Bp, searchStatusText as Br, NOTE_W as Bs, removableBox as Bt, thisDeviceLine as Bu, isTestPath as C, STOP_TEST as Ca, lodFor as Cc, jointPhase as Cd, flashSaved as Cf, scanNote as Ci, errText$4 as Cl, RepoEditor as Cn, resetChordOverride as Co, planName as Cp, chainGraph as Cr, INTAKE_KEY as Cs, popUndo as Ct, memberStatus as Cu, nextStepText as D, clampStep as Da, paletteFrame as Dc, openProposals as Dd, Switch as Df, summaryLine as Di, notifyConnectionsChanged as Dl, AutomationSwitch as Dn, setChordKey as Do, isMemoryCancel as Dp, StateChip$1 as Dr, INTAKE_MIN_W as Ds, NO_SELECTION as Dt, pinChoices as Du, nextStep as E, VISION_PARTS as Ea, objectFrame as Ec, newOpId as Ed, Kbd as Ef, splitDismissed as Ei, Connections as El, useWaiting as En, sameCombo as Eo, copyText as Ep, RoutePicker as Er, INTAKE_MIN_H as Es, MARQUEE_MIN as Et, phoneLinkLine as Eu, zoneAddTell as F, isPeerRow as Fa, skyDrawerOpen as Fc, USAGE_HOT as Fd, InfoTip as Ff, wakeStatus as Fi, closeLoginTerminal as Fl, PathField as Fn, doorIcon as Fo, findPlan as Fp, changedSettings as Fr, LINES_LEFT as Fs, mergeTargetAt as Ft, rolloutRowText as Fu, shownCount as G, installPath as Ga, flightChip as Gc, logLine$1 as Gd, reprobeDoctor as Gf, onVoicePrefs as Gi, hostVersion as Gl, ROUTE_EDITS_KEY as Gn, Appearance as Go, create as Gp, allowPath as Gr, PLACE_GAP as Gs, selectionEmpty as Gt, FAR_ADD_HINT as Gu, atGlance as H, clearUpdateRestart as Ha, zoomAt as Hc, capsHeadline as Hd, refreshProviders as Hf, dictHint as Hi, termStateText as Hl, onShelf as Hn, DEFAULT_WORKERS_MODEL as Ho, useExperiments as Hp, browserOrder as Hr, PALETTE_MAX as Hs, screenToPlane as Ht, updateAllLine as Hu, zoneDoc as I, mineLine as Ia, skyIsNarrow as Ic, fiveHourOf as Id, fetchSettingsDoc as If, wakeSwitchHint as Ii, identityLine as Il, useClickOrDouble as In, doorLine as Io, openBehaviors as Ip, fetchSettingsSchema as Ir, NEW_SESSION_MIME as Is, nodeById as It, rotatedToast as Iu, orderedPlans as J, updateAvailable as Ja, fetchVerifyRepos as Jc, placementApi as Jd, useDevices as Jf, PRONOUNCE_MAX as Ji, GATE_ON_NOTE as Jl, chainRunFor as Jn, liveBoxParts as Jo, apiRaw as Jp, fetchLive as Jr, SKY_DRAWER_KEY as Js, undoAt as Jt, FAR_REACHABLE_HINT as Ju, NEW_ROUTE_STARTS_ON as K, restartLanded as Ka, headChip as Kc, moveWithAsk as Kd, useAuthProfiles as Kf, saveVoicePrefs as Ki, subscribeHost as Kl, addedToRouteText as Kn, needsYouTitles as Ko, ApiError as Kp, askPlan as Kr, QUICK_ADD_SIZE as Ks, stopSelection as Kt, FAR_ADD_LABEL as Ku, MessageThread as L, sharePeerSession as La, skyLineTitles as Lc, poolsOf as Ld, queryClient as Lf, wakeSwitchLabel as Li, loginClosePath as Ll, StopPalette as Ln, doorName as Lo, useBehaviorsFocus as Lp, scopeChip as Lr, NOTE_H as Ls, planeToScreen as Lt, routeCode as Lu, scopeRequests as M, MODE_CHOICES as Ma, rightColumn as Mc, shareClosed as Md, Chip as Mf, talkHotkey as Mi, useSetup as Ml, StopCatalogBody as Mn, reducedMotion$2 as Mo, displayName as Mp, searchIndex as Mr, LANDING_MAX as Ms, gestureFor as Mt, removedToast$1 as Mu, sessionsOnWorktree as N, canShare as Na, sameCamera as Nc, shareErrorText as Nd, Card as Nf, useVoiceWords as Ni, SignInWindow as Nl, TakeoffDialog as Nn, registerSkyHost as No, effectiveViewMode as Np, SCHEMA_KEY as Nr, LANDING_MIN as Ns, isStopNode as Nt, requestNote as Nu, peeksOf as O, hasSyncedAgentStep as Oa, patchSkyLine as Oc, reconnectKind as Od, Segment as Of, uncheckedConfirm as Oi, runTest as Ol, HeadAction as On, setKeyCombos as Oo, withMemoryConfirm as Op, DRILL_EVENT as Or, INTAKE_OPEN_W as Os, SKY_TOOLS as Ot, plausibleCode as Ou, snapStale as P, fetchPeerSessions as Pa, screenBoxCovers as Pc, syncedText as Pd, Icon as Pf, onWakeStatus as Pi, agentDisplayName as Pl, titleFromPrompt as Pn, addsText as Po, useUi as Pp, SEARCH_LIMIT as Pr, LANDING_W as Ps, loadSkyTool as Pt, rolloutLine as Pu, optimisticDelete as Q, vLabel as Qa, deleteFlight as Qc, revealInSettings as Qd, useFlightPlans as Qf, PHRASE_KINDS as Qi, useAddComputerOpen as Ql, editorLabel as Qn, SPRITE_H$1 as Qo, STOP_MIME as Qp, removeZone as Qr, ZOOM_MAX as Qs, CodeTreeRow as Qt, anywhereLine as Qu, SkySelectionBar as R, shareableSessions as Ra, spotNear as Rc, resetWord as Rd, refreshAuthProfiles as Rf, lastSettingsScreen as Ri, loginTerminalPath as Rl, kindName as Rn, inDoorOrder as Ro, deriveSessionState as Rp, withBrowserValues as Rr, NOTE_MAX as Rs, pruneSelection as Rt, syncDeviceLine as Ru, isGreenDeny as S, SKY_LINE as Sa, loadSkyLayout as Sc, jointPath as Sd, useSettingsModel as Sf, removedText as Si, GuestLinks as Sl, AddRepoFlow as Sn, resetAllOverrides as So, planForSession as Sp, PITCH_X as Sr, GROUNDED_HIDDEN_LINE as Ss, popRedo as St, matchText as Su, liveAllowState as T, VISION_BREATH as Ta, nearLines as Tc, mirrorStatusText as Td, Picker as Tf, sizeText as Ti, InstallMissing as Tl, openDefaultEditor as Tn, restoreKeyOverrides as To, useOutbox as Tp, JUST_THE_AGENT_LABEL as Tr, INTAKE_MAX_W as Ts, undoAction as Tt, pasteJoinBody as Tu, legibleFit as U, expectUpdateRestart as Ua, OverflowMenu as Uc, credChips as Ud, refreshTraffic as Uf, loadVoicePrefs as Ui, useAccountLoginWatch as Ul, savedChainLabel as Un, DEFAULT_WORKERS_TEMPLATE as Uo, inShell as Up, buildSheet as Ur, PALETTE_MIN as Us, select as Ut, ANYWHERE_HINT as Uu, FIT_MIN_Z as V, openWhatsNew as Va, withLiveFlights as Vc, otherComputers as Vd, refreshInstances as Vf, REPLIES_CHOICES as Vi, signInSteps as Vl, catalogMatch as Vn, ASK_WORKERS_KEYS as Vo, useExperiment as Vp, setSearchEnabled as Vr, PALETTE_H as Vs, saveSkyTool as Vt, unpinReplaces as Vu, shortNote as W, UPDATE_MODES as Wa, BehaviorsCard as Wc, gpuLine as Wd, refreshUsage as Wf, localVoice as Wi, extActivationError as Wl, toggleShelf as Wn, FLOCK_KEYS as Wo, isDevShell as Wp, addZone as Wr, PALETTE_W as Ws, selectLines as Wt, ANYWHERE_LABEL as Wu, StopDialog as X, updateModeOf as Xa, attachGrounded as Xc, AgentLogo as Xd, useExtensions as Xf, normalizePronounce as Xi, Confirm as Xl, defaultStepFor as Xn, Bird as Xo, toast as Xp, goPlan as Xr, SKY_MARGIN as Xs, joinTokens as Xt, FAR_TURN_ON_BODY as Xu, shelfPlanFor as Y, updateButtonLabel as Ya, DEFAULT_SESSION as Yc, powerLine as Yd, useDoctor as Yf, PRONOUNCE_MAX_CHARS as Yi, turnGateOn as Yl, defaultChanged as Yn, useCancelAsk as Yo, instApi as Yp, fetchSnapshot as Yr, SKY_GAP as Ys, NewSessionBlock as Yt, FAR_REACHABLE_LABEL as Yu, optimistic as Z, updateStateLine as Za, controlFlight as Zc, agentPickerItem as Zd, useFlightKinds as Zf, BUILTIN_VOICE_WORDS as Zi, openAddComputer as Zl, editedPlanOf as Zn, HINGE$1 as Zo, PICKED_STARTS_ON as Zp, previewZone as Zr, SKY_MODES$1 as Zs, tokenize as Zt, FAR_TURN_ON_TITLE as Zu, exemptSet as _, FIRST_RUN_WELCOME_LINE as _a, intakeFrame as _c, inviteOpensText as _d, storedOn as _f, ledgerRowFacts as _i, tackOnNew as _l, IDEAS_KEY as _n, getKeyOverride as _o, useHub as _p, savedWords as _r, BLOCK_H as _s, useChainMenu as _t, joinableCandidates as _u, birdSprite as a, wordsFrom as aa, clearRightColumn as ac, CONTRACT_TEMPLATE as ad, Tooltip as af, agoText as ai, renameFlight as al, relTime as am, useComeBack as an, useAskPopup as ao, useTestPlans as ap, handoffLinks as ar, atHaltPoint as as, HEAD as at, ROTATE_TOKENS_LABEL as au, guardPill as b, OVERVIEW_EMPTY_DETAIL as ba, lineLayout as bc, joinPeerCode as bd, SettingsCtx as bf, needsPersonText as bi, tackOnSteps as bl, Modal as bn, keymapVersion as bo, nextNeedingYou as bp, BIRD_LANE as br, FLYWAY_MIME as bs, sessionDragData as bt, leftLines as bu, KIND_GLYPH as c, loadSent as ca, estimateLine as cc, carrierText as cd, Button as cf, cleanupModeOf as ci, setHalt as cl, QueryClientContext as cm, MANAGE_KEY as cn, onSessionRenamed as co, instances$2 as cp, isGroundedKey as cr, drawnCanvas as cs, useChainRegistry as ct, admitLine as cu, blastFrom as d, SkyGuideButton as da, fitCamera as dc, defaultMirrorBranch as dd, ChoiceControl as df, failSentence as di, startGrounded as dl, require_jsx_runtime as dm, agentRowFor as dn, CHORDS as do, popOutView as dp, needsSession as dr, loopSlotAfter as ds, useTourHooks as dt, candidateBlocker as du, normPhrase as ea, assignSpots as ec, anywhereWarn as ed, Dialog as ef, setExempt as ei, dropStop as el, isShown$1 as em, FinishSetupRow as en, WORD_SET_LABELS as eo, useGithubConnected as ep, groundedDiagram as er, StopIcon as es, withSteps as et, joinPeerInvite as eu, blastRows as f, SHOW_WELCOME_AGAIN as fa, fitRoute as fc, disableConfirmText as fd, SettingChoiceRow as ff, groupFreesText as fi, stepDone as fl, require_react_dom as fm, loadAgentRows as fn, chordKeyFor as fo, selectSession as fp, perchWhy as fr, loopStepTo as fs, groupByDevice as ft, candidateNote as fu, effectiveTests as g, FIRST_RUN_WELCOME as ga, inSky as gc, inviteMessage as gd, savedAt as gf, kindLabel$1 as gi, tackOn as gl, openRoutes as gn, defaultCombosFor as go, refreshHub as gp, savedStopOrder as gr, flightAsk as gs, pillAimer as gt, joinSettingsNote as gu, currentBreaches as h, FIRST_RUN_STEPS as ha, grownOver as hc, inviteExpiryText as hd, SettingTextRow as hf, isUnchecked as hi, stepSkip as hl, findTarget as hn, comboProblem as ho, humanSize as hp, runChip as hr, askRetries as hs, TileIcon as ht, joinLine as hu, Flock as i, wakeName as ia, clampZoom as ic, farSafetyLine as id, useModalFocus as if, STATE_LABEL as ii, patchStopGroup as il, errMsg as im, COME_BACK_KEY as in, saveProseQuestions as io, useSettingsDoc as ip, groundedShown as ir, startSavedRoute as is, handoffWires as it, MAKE_REACHABLE_TEXT as iu, reverseIndex as j, pinFairShare as ja, renameSkyLine as jc, sasChanged as jd, RowExtrasContext as jf, micDiagnostics as ji, SETUP_KEY as jl, useCardWordSet as jn, openRoutesView as jo, showSettingsPlace as jp, openTarget as jr, LANDING_KEY as js, deleteFor as jt, removeConfirmText as ju, planProgress as k, needsIdentity as ka, pickThisSession as kc, rememberSas as kd, Field as kf, usedAgo as ki, checkLabel as kl, WorkGroup as kn, setRebindCapturing as ko, DEFAULT_SETTINGS_SCREEN as kp, landOnHit as kr, INTAKE_W as ks, addSelection as kt, readmittedLines as ku, anchoredZonePath as l, setAskFirst as la, fillWidth as lc, connectedText as ld, btnClass as lf, collectedText as li, setIntakeDefault as ll, QueryClientProvider as lm, StepAgent as ln, markCodemapSeen as lo, moveErrorText as lp, isRemoveKey as lr, findNode as ls, useNodeMoves as lt, admitToast as lu, classifyPath as m, FIRST_RUN_QUESTIONS as ma, groundedLanding as mc, exportErrorText as md, SettingSwitchRow as mf, humanBytes as mi, stepRetry as ml, TOUR_REVEAL as mn, comboLabel as mo, useWsTerm as mp, readRouteEdits as mr, askOffers as ms, stopTileBoxes as mt, formatCode as mu, SkyDrawer as n, quoted as na, catalogFrame as nc, farConfirmLabel as nd, enterRunsVerb as nf, CLEANUP_MODES as ni, moveStop as nl, toneClass as nm, takeAccountsIntent as nn, ONE_LIST_KEY as no, useInstances as np, groundedIdOf as nr, motionReduced as ns, ChainPanels as nt, PEER_JOIN_EVENT as nu, tinted as o, MIC_CONSTRAINTS as oa, closeSkyWindows as oc, PEER_LIVE_EVENTS as od, Menu as of, atRiskLine as oi, savePlan as ol, agentName as om, AgentFlagsField as on, useProseQuestions as oo, useTraffic as op, isDefaultEditor as or, birdPerch as os, runWireIntent as ot, SYNC_RESUME as ou, changedUnder as p, showWelcome as pa, fitSelection as pc, exportDoneText as pd, SettingNumberRow as pf, groupItems as pi, stepFix as pl, require_react as pm, CoachTour as pn, chordShadowedBy as po, windowName as pp, planToSave as pr, sessionDiagram as ps, SkyChain as pt, fmtCountdown as pu, inspectorDef as q, runFailText as qa, askBehaviorsForBranch as qc, peerHeadline as qd, useConfig as qf, voiceAudioCtx as qi, openConnectGitHub as ql, buildingRoute as qn, useNeedsYou as qo, api as qp, fetchFileView as qr, ROUTE_FIT_MIN as qs, toggleLine as qt, FAR_CONFIRM_TITLE as qu, FolderBrowser as r, wakeError as ra, centerOn as rc, farInviteLine as rd, trapTab as rf, KIND_ONE as ri, patchStop as rl, stateWord$1 as rm, JointCheck as rn, saveAskPopup as ro, usePeerLinks as rp, groundedKey as rr, watchMotion as rs, SkyWires as rt, takePendingPeerJoin as ru, JoinFlock as s, startWavRecording as sa, easeOut as sc, baseName$2 as sd, useMenuTrigger as sf, canRemove as si, saveStop as sl, useQuery as sm, CodingCli as sn, viewTearProps as so, useUsage as sp, isFreeRun as sr, collapseGroups as ss, useChainEntry as st, addPairedNote as su, DrawerBandTab as t, phraseError as ta, boundsOf as tc, farConfirmBody as td, ModalPortal as tf, waiveZone as ti, getIntakeDefault as tl, newStep as tm, CheckRow as tn, setCardWordSet as to, useGithubStatus as tp, groundedFlights as tr, prefersReducedMotion as ts, withoutSteps as tt, takePendingDevicesFocus as tu, autoMode as u, SkyGuide as ua, firstFit as uc, contractLineDiff as ud, setExperiment as uf, confirmText as ui, startFlightOn as ul, useQueryClient as um, AgentCard as un, serverNow as uo, moveRefusal as up, lastRunWords as ur, firstStepOf as us, useSkyWiring as ut, automationLine as uu, feedState as v, GRID_LINE as va, intakeSize as vc, isCutOffInvite as vd, SECRET_MASK as vf, logLine as vi, tackOnParallel as vl, IDEAS_PATH as vn, hasOverrides as vo, useHubUi as vp, sourcePlanId as vr, BLOCK_W as vs, SaveRouteAsk as vt, joinedToast as vu, keepOutWarn as w, VIEWS_LINE as wa, menuSpot as wc, listenText as wd, noteTouched as wf, sessionLabel as wi, useAct as wl, IntakeLane as wn, resetKeyOverride as wo, useNotifyConfig as wp, JUST_THE_AGENT as wr, INTAKE_MAX_H as ws, pushUndo as wt, memberUpdateChips as wu, isGreen as x, OVERVIEW_EMPTY_LEAD as xa, linePerched as xc, joinedText as xd, useSettings as xf, nextPassText as xi, ungroupStops as xl, LEGACY_SCREEN_TABS as xn, overlayOpen as xo, orphanPlans as xp, NODE_H as xr, FULL_DETAIL_LODS as xs, useShelfPick as xt, liveInvite as xu, findPattern as y, OVERVIEW_EMPTY_ACTION as ya, lerpCamera as yc, isoSeconds as yd, SettingField as yf, needsConfirm as yi, tackOnPlan as yl, setCapped as yn, keyOverridesSnapshot as yo, behaviorSummary as yp, triggerHeadFor as yr, CAM_EASE_MS as ys, StopShelf as yt, keyConflicts as yu, moveSelectedStops as z, theirsLine as za, tidySkyLayout as zc, weekOf as zd, refreshConfig as zf, rememberSettingsScreen as zi, sameAccountText as zl, ChipRow as zn, openDoor as zo, viewPopoutSupported as zp, searchStatus as zr, NOTE_MIN as zs, rectFrom as zt, syncLabel as zu };
+export { stopToOpen as $, restartLanded as $a, headChip as $c, moveWithAsk as $d, useAuthProfiles as $f, saveVoicePrefs as $i, subscribeHost as $l, toggleShelf as $n, needsYouTitles as $o, ApiError as $p, askPlan as $r, QUICK_ADD_SIZE as $s, CodeTreeRow as $t, FAR_ADD_LABEL as $u, planScope as A, STOP_TEST as Aa, lodFor as Ac, jointPhase as Ad, flashSaved as Af, scanNote as Ai, errText$4 as Al, WorkGroup as An, resetChordOverride as Ao, planName as Ap, NODE_H as Ar, INTAKE_KEY as As, clickSelect as At, memberStatus as Au, SkyLine as B, canShare as Ba, sameCamera as Bc, shareErrorText as Bd, Card as Bf, useVoiceWords as Bi, SignInWindow as Bl, NOT_GIT_LINE as Bn, registerSkyHost as Bo, effectiveViewMode as Bp, SCHEMA_KEY as Br, LANDING_MIN as Bs, removableBox as Bt, requestNote as Bu, isTestPath as C, FIRST_RUN_WELCOME as Ca, inSky as Cc, inviteMessage as Cd, savedAt as Cf, kindLabel$1 as Ci, tackOn as Cl, AddRepoFlow as Cn, defaultCombosFor as Co, refreshHub as Cp, readRouteEdits as Cr, flightAsk as Cs, popUndo as Ct, joinSettingsNote as Cu, nextStepText as D, OVERVIEW_EMPTY_DETAIL as Da, lineLayout as Dc, joinPeerCode as Dd, SettingsCtx as Df, needsPersonText as Di, tackOnSteps as Dl, useWaiting as Dn, keymapVersion as Do, nextNeedingYou as Dp, sourcePlanId as Dr, FLYWAY_MIME as Ds, NO_SELECTION as Dt, leftLines as Du, nextStep as E, OVERVIEW_EMPTY_ACTION as Ea, lerpCamera as Ec, isoSeconds as Ed, SettingField as Ef, needsConfirm as Ei, tackOnPlan as El, openDefaultEditor as En, keyOverridesSnapshot as Eo, behaviorSummary as Ep, savedWords as Er, CAM_EASE_MS as Es, MARQUEE_MIN as Et, keyConflicts as Eu, zoneAddTell as F, hasSyncedAgentStep as Fa, patchSkyLine as Fc, reconnectKind as Fd, Segment as Ff, uncheckedConfirm as Fi, runTest as Fl, DIRECT_LINE as Fn, setKeyCombos as Fo, withMemoryConfirm as Fp, DRILL_EVENT as Fr, INTAKE_OPEN_W as Fs, mergeTargetAt as Ft, plausibleCode as Fu, shownCount as G, shareableSessions as Ga, spotNear as Gc, resetWord as Gd, refreshAuthProfiles as Gf, lastSettingsScreen as Gi, loginTerminalPath as Gl, useClickOrDouble as Gn, inDoorOrder as Go, deriveSessionState as Gp, withBrowserValues as Gr, NOTE_MAX as Gs, selectionEmpty as Gt, syncDeviceLine as Gu, atGlance as H, isPeerRow as Ha, skyDrawerOpen as Hc, USAGE_HOT as Hd, InfoTip as Hf, wakeStatus as Hi, closeLoginTerminal as Hl, homeOrAbove as Hn, doorIcon as Ho, findPlan as Hp, changedSettings as Hr, LINES_LEFT as Hs, screenToPlane as Ht, rolloutRowText as Hu, zoneDoc as I, needsIdentity as Ia, pickThisSession as Ic, rememberSas as Id, Field as If, usedAgo as Ii, checkLabel as Il, GO_ON_ANYWAY as In, setRebindCapturing as Io, DEFAULT_SETTINGS_SCREEN as Ip, landOnHit as Ir, INTAKE_W as Is, nodeById as It, readmittedLines as Iu, orderedPlans as J, openWhatsNew as Ja, withLiveFlights as Jc, otherComputers as Jd, refreshInstances as Jf, REPLIES_CHOICES as Ji, signInSteps as Jl, ChipRow as Jn, ASK_WORKERS_KEYS as Jo, useExperiment as Jp, setSearchEnabled as Jr, PALETTE_H as Js, undoAt as Jt, unpinReplaces as Ju, NEW_ROUTE_STARTS_ON as K, theirsLine as Ka, tidySkyLayout as Kc, weekOf as Kd, refreshConfig as Kf, rememberSettingsScreen as Ki, sameAccountText as Kl, StopPalette as Kn, openDoor as Ko, viewPopoutSupported as Kp, searchStatus as Kr, NOTE_MIN as Ks, stopSelection as Kt, syncLabel as Ku, MessageThread as L, readinessLine as La, pinnedPositions as Lc, roleText as Ld, Row$1 as Lf, whyLine as Li, isRequiredCheck as Ll, HOME_NOT_GIT_LINE as Ln, subscribeKeymap as Lo, openSettings as Lp, openSettingRow as Lr, LANDING_H as Ls, planeToScreen as Lt, removalLines as Lu, scopeRequests as M, VISION_BREATH as Ma, nearLines as Mc, mirrorStatusText as Md, Picker as Mf, sizeText as Mi, InstallMissing as Ml, useCardWordSet as Mn, restoreKeyOverrides as Mo, useOutbox as Mp, chainGraph as Mr, INTAKE_MAX_W as Ms, gestureFor as Mt, pasteJoinBody as Mu, sessionsOnWorktree as N, VISION_PARTS as Na, objectFrame as Nc, newOpId as Nd, Kbd as Nf, splitDismissed as Ni, Connections as Nl, StopCatalogBody as Nn, sameCombo as No, copyText as Np, JUST_THE_AGENT as Nr, INTAKE_MIN_H as Ns, isStopNode as Nt, phoneLinkLine as Nu, peeksOf as O, OVERVIEW_EMPTY_LEAD as Oa, linePerched as Oc, joinedText as Od, useSettings as Of, nextPassText as Oi, ungroupStops as Ol, AutomationSwitch as On, overlayOpen as Oo, orphanPlans as Op, triggerHeadFor as Or, FULL_DETAIL_LODS as Os, SKY_TOOLS as Ot, liveInvite as Ou, snapStale as P, clampStep as Pa, paletteFrame as Pc, openProposals as Pd, Switch as Pf, summaryLine as Pi, notifyConnectionsChanged as Pl, TakeoffDialog as Pn, setChordKey as Po, isMemoryCancel as Pp, StateChip$1 as Pr, INTAKE_MIN_W as Ps, loadSkyTool as Pt, pinChoices as Pu, optimisticDelete as Q, installPath as Qa, flightChip as Qc, logLine$1 as Qd, reprobeDoctor as Qf, onVoicePrefs as Qi, hostVersion as Ql, savedChainLabel as Qn, Appearance as Qo, create as Qp, allowPath as Qr, PLACE_GAP as Qs, tokenize as Qt, FAR_ADD_HINT as Qu, SkySelectionBar as R, pinFairShare as Ra, renameSkyLine as Rc, sasChanged as Rd, RowExtrasContext as Rf, micDiagnostics as Ri, SETUP_KEY as Rl, MADE_PROJECT_LINE as Rn, openRoutesView as Ro, showSettingsPlace as Rp, openTarget as Rr, LANDING_KEY as Rs, pruneSelection as Rt, removeConfirmText as Ru, isGreenDeny as S, FIRST_RUN_STEPS as Sa, grownOver as Sc, inviteExpiryText as Sd, SettingTextRow as Sf, isUnchecked as Si, stepSkip as Sl, LEGACY_SCREEN_TABS as Sn, comboProblem as So, humanSize as Sp, planToSave as Sr, askRetries as Ss, popRedo as St, joinLine as Su, liveAllowState as T, GRID_LINE as Ta, intakeSize as Tc, isCutOffInvite as Td, SECRET_MASK as Tf, logLine as Ti, tackOnParallel as Tl, IntakeLane as Tn, hasOverrides as To, useHubUi as Tp, savedStopOrder as Tr, BLOCK_W as Ts, undoAction as Tt, joinedToast as Tu, legibleFit as U, mineLine as Ua, skyIsNarrow as Uc, fiveHourOf as Ud, fetchSettingsDoc as Uf, wakeSwitchHint as Ui, identityLine as Ul, titleFromPrompt as Un, doorLine as Uo, openBehaviors as Up, fetchSettingsSchema as Ur, NEW_SESSION_MIME as Us, select as Ut, rotatedToast as Uu, FIT_MIN_Z as V, fetchPeerSessions as Va, screenBoxCovers as Vc, syncedText as Vd, Icon as Vf, onWakeStatus as Vi, agentDisplayName as Vl, PICK_ANOTHER as Vn, addsText as Vo, useUi as Vp, SEARCH_LIMIT as Vr, LANDING_W as Vs, saveSkyTool as Vt, rolloutLine as Vu, shortNote as W, sharePeerSession as Wa, skyLineTitles as Wc, poolsOf as Wd, queryClient as Wf, wakeSwitchLabel as Wi, loginClosePath as Wl, PathField as Wn, doorName as Wo, useBehaviorsFocus as Wp, scopeChip as Wr, NOTE_H as Ws, selectLines as Wt, routeCode as Wu, StopDialog as X, expectUpdateRestart as Xa, OverflowMenu as Xc, credChips as Xd, refreshTraffic as Xf, loadVoicePrefs as Xi, useAccountLoginWatch as Xl, catalogMatch as Xn, DEFAULT_WORKERS_TEMPLATE as Xo, inShell as Xp, buildSheet as Xr, PALETTE_MIN as Xs, registerLandingHost as Xt, ANYWHERE_HINT as Xu, shelfPlanFor as Y, clearUpdateRestart as Ya, zoomAt as Yc, capsHeadline as Yd, refreshProviders as Yf, dictHint as Yi, termStateText as Yl, TextField as Yn, DEFAULT_WORKERS_MODEL as Yo, useExperiments as Yp, browserOrder as Yr, PALETTE_MAX as Ys, armLanding as Yt, updateAllLine as Yu, optimistic as Z, UPDATE_MODES as Za, BehaviorsCard as Zc, gpuLine as Zd, refreshUsage as Zf, localVoice as Zi, extActivationError as Zl, onShelf as Zn, FLOCK_KEYS as Zo, isDevShell as Zp, addZone as Zr, PALETTE_W as Zs, joinTokens as Zt, ANYWHERE_LABEL as Zu, exemptSet as _, SkyGuide as _a, firstFit as _c, contractLineDiff as _d, setExperiment as _f, confirmText as _i, startFlightOn as _l, useQueryClient as _m, openRoutes as _n, serverNow as _o, moveRefusal as _p, isGroundedKey as _r, firstStepOf as _s, useChainMenu as _t, automationLine as _u, birdSprite as a, PHRASE_KINDS as aa, ZOOM_MAX as ac, anywhereLine as ad, revealInSettings as af, removeZone as ai, deleteFlight as al, STOP_MIME as am, COME_BACK_KEY as an, vLabel as ao, useFlightPlans as ap, defaultStepFor as ar, SPRITE_H$1 as as, HEAD as at, useAddComputerOpen as au, guardPill as b, showWelcome as ba, fitSelection as bc, exportDoneText as bd, SettingNumberRow as bf, groupItems as bi, stepFix as bl, require_react as bm, setCapped as bn, chordShadowedBy as bo, windowName as bp, needsSession as br, sessionDiagram as bs, sessionDragData as bt, fmtCountdown as bu, KIND_GLYPH as c, phraseError as ca, boundsOf as cc, farConfirmBody as cd, ModalPortal as cf, waiveZone as ci, getIntakeDefault as cl, newStep as cm, CodingCli as cn, setCardWordSet as co, useGithubStatus as cp, editorTitle as cr, prefersReducedMotion as cs, useChainRegistry as ct, takePendingDevicesFocus as cu, blastFrom as d, wakeName as da, clampZoom as dc, farSafetyLine as dd, useModalFocus as df, STATE_LABEL as di, patchStopGroup as dl, errMsg as dm, AgentCard as dn, saveProseQuestions as do, useSettingsDoc as dp, groundedIdOf as dr, startSavedRoute as ds, useTourHooks as dt, MAKE_REACHABLE_TEXT as du, voiceAudioCtx as ea, ROUTE_FIT_MIN as ec, FAR_CONFIRM_TITLE as ed, peerHeadline as ef, fetchFileView as ei, askBehaviorsForBranch as el, api as em, FinishSetupCount as en, runFailText as eo, useConfig as ep, ROUTE_EDITS_KEY as er, useNeedsYou as es, withSteps as et, openConnectGitHub as eu, blastRows as f, wordsFrom as fa, clearRightColumn as fc, CONTRACT_TEMPLATE as fd, Tooltip as ff, agoText as fi, renameFlight as fl, relTime as fm, agentRowFor as fn, useAskPopup as fo, useTestPlans as fp, groundedKey as fr, atHaltPoint as fs, groupByDevice as ft, ROTATE_TOKENS_LABEL as fu, effectiveTests as g, setAskFirst as ga, fillWidth as gc, connectedText as gd, btnClass as gf, collectedText as gi, setIntakeDefault as gl, QueryClientProvider as gm, findTarget as gn, markCodemapSeen as go, moveErrorText as gp, isFreeRun as gr, findNode as gs, pillAimer as gt, admitToast as gu, currentBreaches as h, loadSent as ha, estimateLine as hc, carrierText as hd, Button as hf, cleanupModeOf as hi, setHalt as hl, QueryClientContext as hm, TOUR_REVEAL as hn, onSessionRenamed as ho, instances$2 as hp, isDefaultEditor as hr, drawnCanvas as hs, TileIcon as ht, admitLine as hu, Flock as i, BUILTIN_VOICE_WORDS as ia, SKY_MODES$1 as ic, FAR_TURN_ON_TITLE as id, agentPickerItem as if, previewZone as ii, controlFlight as il, PICKED_STARTS_ON as im, JointCheck as in, updateStateLine as io, useFlightKinds as ip, defaultChanged as ir, HINGE$1 as is, handoffWires as it, openAddComputer as iu, reverseIndex as j, VIEWS_LINE as ja, menuSpot as jc, listenText as jd, noteTouched as jf, sessionLabel as ji, useAct as jl, useAutosave as jn, resetKeyOverride as jo, useNotifyConfig as jp, PITCH_X as jr, INTAKE_MAX_H as js, deleteFor as jt, memberUpdateChips as ju, planProgress as k, SKY_LINE as ka, loadSkyLayout as kc, jointPath as kd, useSettingsModel as kf, removedText as ki, GuestLinks as kl, HeadAction as kn, resetAllOverrides as ko, planForSession as kp, BIRD_LANE as kr, GROUNDED_HIDDEN_LINE as ks, addSelection as kt, matchText as ku, anchoredZonePath as l, quoted as la, catalogFrame as lc, farConfirmLabel as ld, enterRunsVerb as lf, CLEANUP_MODES as li, moveStop as ll, toneClass as lm, MANAGE_KEY as ln, ONE_LIST_KEY as lo, useInstances as lp, groundedDiagram as lr, motionReduced as ls, useNodeMoves as lt, PEER_JOIN_EVENT as lu, classifyPath as m, startWavRecording as ma, easeOut as mc, baseName$2 as md, useMenuTrigger as mf, canRemove as mi, saveStop as ml, useQuery as mm, CoachTour as mn, viewTearProps as mo, useUsage as mp, handoffLinks as mr, collapseGroups as ms, stopTileBoxes as mt, addPairedNote as mu, SkyDrawer as n, PRONOUNCE_MAX_CHARS as na, SKY_GAP as nc, FAR_REACHABLE_LABEL as nd, powerLine as nf, fetchSnapshot as ni, DEFAULT_SESSION as nl, instApi as nm, CheckRow as nn, updateButtonLabel as no, useDoctor as np, buildingRoute as nr, useCancelAsk as ns, ChainPanels as nt, turnGateOn as nu, tinted as o, applyVoiceView as oa, ZOOM_MIN as oc, anywherePollMs as od, Popover as of, searchCode as oi, dropGroup as ol, canFixStep as om, useComeBack as on, WORD_SETS as oo, useFlights as op, editedPlanOf as or, SPRITE_W$1 as os, runWireIntent as ot, DEVICES_FOCUS_EVENT as ou, changedUnder as p, MIC_CONSTRAINTS as pa, closeSkyWindows as pc, PEER_LIVE_EVENTS as pd, Menu as pf, atRiskLine as pi, savePlan as pl, agentName as pm, loadAgentRows as pn, useProseQuestions as po, useTraffic as pp, groundedShown as pr, birdPerch as ps, SkyChain as pt, SYNC_RESUME as pu, inspectorDef as q, withdrawPeerSession as qa, toPlane as qc, useNow as qd, refreshExtensions as qf, DEFAULT_VOICE_CFG as qi, signInLink as ql, kindName as qn, opensInReports as qo, experimentOn as qp, searchStatusText as qr, NOTE_W as qs, toggleLine as qt, thisDeviceLine as qu, FolderBrowser as r, normalizePronounce as ra, SKY_MARGIN as rc, FAR_TURN_ON_BODY as rd, AgentLogo as rf, goPlan as ri, attachGrounded as rl, toast as rm, takeAccountsIntent as rn, updateModeOf as ro, useExtensions as rp, chainRunFor as rr, Bird as rs, SkyWires as rt, Confirm as ru, JoinFlock as s, normPhrase as sa, assignSpots as sc, anywhereWarn as sd, Dialog as sf, setExempt as si, dropStop as sl, isShown$1 as sm, AgentFlagsField as sn, WORD_SET_LABELS as so, useGithubConnected as sp, editorLabel as sr, StopIcon as ss, useChainEntry as st, joinPeerInvite as su, DrawerBandTab as t, PRONOUNCE_MAX as ta, SKY_DRAWER_KEY as tc, FAR_REACHABLE_HINT as td, placementApi as tf, fetchLive as ti, fetchVerifyRepos as tl, apiRaw as tm, FinishSetupRow as tn, updateAvailable as to, useDevices as tp, addedToRouteText as tr, liveBoxParts as ts, withoutSteps as tt, GATE_ON_NOTE as tu, autoMode as u, wakeError as ua, centerOn as uc, farInviteLine as ud, trapTab as uf, KIND_ONE as ui, patchStop as ul, stateWord$1 as um, StepAgent as un, saveAskPopup as uo, usePeerLinks as up, groundedFlights as ur, watchMotion as us, useSkyWiring as ut, takePendingPeerJoin as uu, feedState as v, SkyGuideButton as va, fitCamera as vc, defaultMirrorBranch as vd, ChoiceControl as vf, failSentence as vi, startGrounded as vl, require_jsx_runtime as vm, IDEAS_KEY as vn, CHORDS as vo, popOutView as vp, isRemoveKey as vr, loopSlotAfter as vs, SaveRouteAsk as vt, candidateBlocker as vu, keepOutWarn as w, FIRST_RUN_WELCOME_LINE as wa, intakeFrame as wc, inviteOpensText as wd, storedOn as wf, ledgerRowFacts as wi, tackOnNew as wl, RepoEditor as wn, getKeyOverride as wo, useHub as wp, runChip as wr, BLOCK_H as ws, pushUndo as wt, joinableCandidates as wu, isGreen as x, FIRST_RUN_QUESTIONS as xa, groundedLanding as xc, exportErrorText as xd, SettingSwitchRow as xf, humanBytes as xi, stepRetry as xl, Modal as xn, comboLabel as xo, useWsTerm as xp, perchWhy as xr, askOffers as xs, useShelfPick as xt, formatCode as xu, findPattern as y, SHOW_WELCOME_AGAIN as ya, fitRoute as yc, disableConfirmText as yd, SettingChoiceRow as yf, groupFreesText as yi, stepDone as yl, require_react_dom as ym, IDEAS_PATH as yn, chordKeyFor as yo, selectSession as yp, lastRunWords as yr, loopStepTo as ys, StopShelf as yt, candidateNote as yu, moveSelectedStops as z, MODE_CHOICES as za, rightColumn as zc, shareClosed as zd, Chip as zf, talkHotkey as zi, useSetup as zl, MAKE_PROJECT as zn, reducedMotion$2 as zo, displayName as zp, searchIndex as zr, LANDING_MAX as zs, rectFrom as zt, removedToast$1 as zu };

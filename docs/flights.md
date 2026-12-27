@@ -1041,8 +1041,8 @@ top bar, bell and dialogs stay; App renders it in the Terminals view's place whi
   the same `lastTab[title]` as the Terminals view's; terminals come from the
   `lib/terminals` registry, never re-attached; the Terminals view's View 1 is the Overview's
   "fit the focused line" and This session, 2 / 4 / 9 its Fit; the bell's
-  needs-you rows are the drawer's Perched on you; New is a new-session card on
-  the Overview. The full table is in docs/web-ui.md.
+  needs-you rows are the drawer's Perched on you; New is the one New dialog
+  everywhere. The full table is in docs/web-ui.md.
 - **Switch points**: the sidebar View row's **Overview** chip
   (`data-tour="view-sky"`; a number returns to the Terminals view), the top bar's
   Terminals · Overview toggle (phone-narrow only), `Ctrl+Y`,
@@ -1083,11 +1083,14 @@ top bar, bell and dialogs stay; App renders it in the Terminals view's place whi
   it idles with nothing armed. It bobs while working, sits gold and still
   perched on you, red halted, and hops (a left/top transition) to the next
   box.
-- **Build from the space**: a double-click on empty space, **+ New session**
-  or `Ctrl/Alt+N` opens a `NewSessionBlock` card there (`{x, y, plans,
-  onCreated, onCancel}`) that creates the session through the New dialog's
-  path, then — a flyway picked — `POST /api/flights/start {plan_id, title}`;
-  the new line takes the card's spot, pinned.
+- **Build from the space**: a double-click on empty space, **+ New session**,
+  the top bar's **New** or `Ctrl/Alt+N` opens the one New dialog (wave 1.20:
+  the Canvas's own card, `NewSessionBlock`, and its *Then run* chip are gone).
+  The spot is armed first (`dialogs/newSession/landing.ts`: a clicked spot,
+  else the middle of the view); the session New makes lands at the free spot
+  nearest it inside the view (`spotNear`), pinned — a full view keeps the spot
+  itself, so it is never out of sight. A route picked in New starts as New
+  starts it.
 - **Flyways from the Overview**: the folding shelf at the foot (`FlywayShelf
   {plans, onNew, onFly, onEdit}`, remembered as `mf_sky_shelf`). `onFly(plan,
   title?)` → `POST /api/flights/start {plan_id, title}` on that line, else the
@@ -2036,7 +2039,7 @@ route an agent starts stay here.
 | Routes | `backend/web/routes/flights.py` |
 | Describe-a-step one-shot | `backend/web/core/flight_describe.py` |
 | Incoming work / schedule / verify hooks | `ticket_start.launch`, `pr_review.launch`, `issue_start.launch`, `server.py` (`_intake_plan`, `_arm_intake`, the result route's `session.test_plan_settled`), `ticket_ingestion/session_runner.py` (`_arm`), `template_schedule.py` (`tick_flights`), `pending.py` (the provisioning row's `flight`) |
-| Frontend | `frontend/src/components/flights/` (SkyView + SkyDrawer = the Overview, with SkyLine / SkyFlock / FlywayShelf / FlywayCard, IntakeLane, NewSessionBlock, FlywayCanvas, SessionFlight, useSessionLine, FlywayInspector = the card's trigger, StopParts, controls, Bird, useWaiting; CSS `Flights.css` + `FlywayInspector.css`), `frontend/src/lib/flights.ts`, `flightDiagram.ts` (the canvas's model, the session diagram and `birdPerch`), `skyLayout.ts` (the Overview's placement, camera, views, layout store), `viewMode.ts` (Terminals ⇄ Overview), `flightsApi.ts`, `tours/sky.ts`; Schedule's scheduled flyways in `components/dialogs/TemplatesDialog.tsx`; the pane's Flight tab in `components/grid/Pane.tsx` |
+| Frontend | `frontend/src/components/flights/` (SkyView + SkyDrawer = the Overview, with SkyLine / SkyFlock / FlywayShelf / FlywayCard, IntakeLane, FlywayCanvas, SessionFlight, useSessionLine, FlywayInspector = the card's trigger, StopParts, controls, Bird, useWaiting; CSS `Flights.css` + `FlywayInspector.css`), `frontend/src/lib/flights.ts`, `flightDiagram.ts` (the canvas's model, the session diagram and `birdPerch`), `skyLayout.ts` (the Overview's placement, camera, views, layout store), `viewMode.ts` (Terminals ⇄ Overview), `flightsApi.ts`, `tours/sky.ts`; Schedule's scheduled flyways in `components/dialogs/TemplatesDialog.tsx`; the pane's Flight tab in `components/grid/Pane.tsx` |
 | Tests | `tests/unit/test_flights*.py`, `frontend/src/__tests__/flights*.test.ts`, `flightDiagram.test.ts` |
 | CLI | `mindflock flights` (list), `mindflock flight flyways` (alias `plans`), `mindflock flight start <flyway> [--repo …] [--title …]`, `mindflock flight done\|skip\|cancel <id>` (`backend/cli.py`) |
 
@@ -2053,8 +2056,9 @@ is a line and work starts from the white space. The owner's ask:
 
 - **The Incoming work lane** (`components/flights/IntakeLane.tsx`) draws the ticket
   ingestion pipeline as blocks, pinned to the Overview's left edge.
-- **The new-session block** (`components/flights/NewSessionBlock.tsx`) is the
-  card that opens where you double-click empty space.
+- **A new session from the space** opens the one New dialog; the session lands
+  where you double-clicked (see "Build from the space"). The old card
+  (`NewSessionBlock.tsx`) was retired in wave 1.20.
 
 Words as in [flights.md](flights.md): a *flyway* is a route, a *flight* is one
 run of it bound to a session, a *stop* is one box, a *perch* is a stop that

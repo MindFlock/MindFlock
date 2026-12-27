@@ -30,7 +30,6 @@ const { resetSavedRoute } = await import("../components/flights/StopCatalog");
 const { StopDialog } = await import("../components/flights/StopDialog");
 const { removeAskWords } = await import("../components/flights/useSessionLine");
 const { isMenuKey } = await import("../components/flights/SkyChain");
-const { newBlockDraft, keepNewBlockDraft } = await import("../components/flights/NewSessionBlock");
 const { cardMenu } = await import("../lib/stopCatalog");
 const { savedWords } = await import("../lib/groundedLines");
 
@@ -145,23 +144,6 @@ describe("#17 resets with an Undo", () => {
   it("the catalog's ⋯ and the shelf's menu both reset through it", () => {
     expect(code("components/flights/StopCatalog.tsx")).toContain("const reset = (plan: FlightPlan) => resetSavedRoute(plan);");
     expect(code("components/flights/StopShelf.tsx")).toContain('else if (key === "reset") await resetSavedRoute(plan);');
-  });
-});
-
-describe("#18 Esc in the Sky's New session card keeps the prompt", () => {
-  it("a typed prompt is kept; a blank one is no draft", () => {
-    keepNewBlockDraft("fix the login bug");
-    expect(newBlockDraft()).toBe("fix the login bug");
-    keepNewBlockDraft("   ");
-    expect(newBlockDraft()).toBe("");
-  });
-
-  it("the card opens with it, mirrors every change, and drops it once a session took it", () => {
-    const b = code("components/flights/NewSessionBlock.tsx");
-    expect(b).toContain("const [prompt, setPrompt] = useState(newBlockDraft);");
-    expect(b).toContain("useEffect(() => keepNewBlockDraft(prompt), [prompt]);");
-    const at = b.indexOf("title = await postInstance(body, device);");
-    expect(b.slice(at, at + 200)).toContain('keepNewBlockDraft("");');
   });
 });
 
