@@ -110,6 +110,6 @@ describe("Alt+A goes to the corner card, and opens no pop-up (SPEC §14.2, round
     expect(dlg).not.toContain("openAsk(");
     expect(dlg).not.toContain("firstAsk");
     // The corner card keeps the key.
-    expect(code("components/decisions/CornerCard.tsx")).toContain("if (!isGoToAsk(e) || useUi.getState().openDialog) return;");
+    expect(code("components/decisions/CornerCard.tsx")).toContain("if (!isGoToAsk(e) || useUi.getState().openDialog || off) return;");
   });
 });

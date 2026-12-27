@@ -6447,6 +6447,9 @@ button.assist-chip:hover {
 .wb-time {
   width: 120px;
 }
+.wb-date {
+  width: 150px;
+}
 .wb-sched-in {
   flex-basis: 100%;
   display: flex;
@@ -9955,6 +9958,9 @@ p.dc-muted {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.dc-fact-btn {
+  display: contents;
+}
 .dc-diff {
   margin: 0;
   max-height: 340px;
@@ -10534,6 +10540,26 @@ p.dc-muted {
   to {
     transform: rotate(360deg);
   }
+}
+.dc-reviving li[data-state="started"] {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+  background: color-mix(in srgb, var(--ok) 8%, var(--panel));
+}
+.dc-reviving li[data-state="failed"] {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--panel));
+}
+.dc-rev-mark {
+  flex: none;
+}
+.dc-reviving li[data-state="started"] .dc-rev-mark {
+  color: var(--ok);
+}
+.dc-reviving li[data-state="failed"] .dc-rev-mark {
+  color: var(--danger);
+}
+.dc-rev-close {
+  margin-left: 2px;
 }
 .dc-flock {
   position: relative;
@@ -13103,6 +13129,22 @@ body:has(.dsp-dock) #root > main {
 }
 .tbx-arrow {
   color: var(--muted);
+}
+.tbx-change {
+  margin-left: var(--s1);
+}
+.tbx-prev.is-changed {
+  row-gap: 0;
+  padding-left: var(--s2);
+  border-left: 2px solid var(--attn-text, var(--warn));
+}
+.tbx-changed {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+}
+.tbx-prev .tbx-changed {
+  margin-top: -4px;
+  margin-bottom: var(--s1);
 }
 .tbx-mark,
 .tbx-warn {
@@ -19482,6 +19524,13 @@ details.fl-group-waiting > summary {
   flex: none;
   max-width: 100%;
 }
+.sky-line-slot[data-cut] {
+  opacity: 0;
+  pointer-events: none;
+}
+.sky-line-slot[data-cut] * {
+  pointer-events: none !important;
+}
 .grid-empty .ui-empty-act {
   display: grid;
   justify-items: center;
@@ -19706,6 +19755,9 @@ details.fl-group-waiting > summary {
 .nw-route-label {
   font-size: var(--fs-sm);
 }
+.nw-route-says {
+  display: block;
+}
 .nw-recent {
   border-top: 1px solid var(--hair);
   padding-top: var(--s2);
@@ -19764,6 +19816,15 @@ details.fl-group-waiting > summary {
 }
 .nw-time {
   width: 120px;
+}
+.nw-date {
+  width: 150px;
+}
+.nw-sched-problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--fs-sm);
 }
 .nw-error {
   margin: 0;
@@ -20226,6 +20287,30 @@ details.fl-group-waiting > summary {
 .corner-card[data-place="top"] {
   bottom: auto;
   top: calc(var(--upper-bar-h) + var(--s3));
+}
+.corner-card[data-place="off"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.corner-card[data-size="small"] {
+  width: 300px;
+  gap: var(--s1);
+  padding: var(--s2) var(--s2) var(--s1);
+}
+.corner-card[data-size="small"] .corner-look {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.corner-card[data-size="small"] .corner-headline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 .corner-card[data-armed="true"] {
   cursor: default;
@@ -31662,6 +31747,27 @@ button.stagechip.bgchip.bg-stuck:focus-visible {
   user-select: text;
   cursor: text;
 }
+.scrolled-back {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 2px 4px 2px 12px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+.scrolled-back .scrolled-back-live {
+  color: var(--accent);
+}
 }
 @layer components{
 .stagechip {
@@ -39407,17 +39513,14 @@ body.conn-lost #grid {
 }
 #cs-errors {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  right: var(--s3);
+  bottom: calc(var(--bottom-bar-h, 30px) + var(--s3));
   z-index: 3900; 
   display: flex;
   flex-direction: column;
   gap: 8px;
   align-items: flex-end;
   pointer-events: none; 
-}
-body.conn-lost #cs-errors {
-  bottom: 132px;
 }
 #cs-errors .cs-error {
   pointer-events: auto;

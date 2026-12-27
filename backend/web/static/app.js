@@ -29259,7 +29259,8 @@ var PAGE_LOADED_AT = Date.now();
 var FIRST_MINUTES_MS = 18e4;
 var TYPING_QUIET_MS = 8e3;
 var lastTypedAt = 0;
-var listening = false;
+var lastActedAt = 0;
+var listening$1 = false;
 function isTypingTarget(t) {
 	const el = t;
 	if (!el || typeof el.closest !== "function") return false;
@@ -29268,10 +29269,14 @@ function isTypingTarget(t) {
 	return tag === "INPUT" || tag === "TEXTAREA" || !!el.isContentEditable;
 }
 function listenForTyping() {
-	if (listening || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
-	listening = true;
+	if (listening$1 || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+	listening$1 = true;
 	document.addEventListener("keydown", (e) => {
+		lastActedAt = Date.now();
 		if (isTypingTarget(e.target)) lastTypedAt = Date.now();
+	}, true);
+	document.addEventListener("pointerdown", () => {
+		lastActedAt = Date.now();
 	}, true);
 }
 function notQuietWhy(c, news) {
@@ -29286,6 +29291,26 @@ function quietMoment(news, now = Date.now()) {
 		loadedAt: PAGE_LOADED_AT,
 		lastTypedAt
 	}, news) === "";
+}
+var ACT_QUIET_MS = 3e4;
+function movedMomentWhy(c) {
+	if (c.toastUp) return "toast";
+	if (c.lastTypedAt && c.now - c.lastTypedAt < TYPING_QUIET_MS) return "typing";
+	if (c.lastActedAt && c.now - c.lastActedAt < ACT_QUIET_MS) return "busy";
+	return "";
+}
+function toastUp(doc = typeof document === "undefined" ? null : document) {
+	if (!doc || typeof doc.querySelector !== "function") return false;
+	return !!doc.querySelector(".ui-toast, #cs-toast.show, #cs-toast-held.show");
+}
+function movedMoment(now = Date.now()) {
+	listenForTyping();
+	return movedMomentWhy({
+		now,
+		lastActedAt,
+		lastTypedAt,
+		toastUp: toastUp()
+	}) === "";
 }
 //#endregion
 //#region src/lib/featureTips.ts
@@ -30507,7 +30532,8 @@ function messageToastText(recipient, data, nameOf) {
 		if (status) return head + ": " + status + (body ? " — " + body : "");
 		return head + (body ? ": " + body : "");
 	}
-	return "✉ " + from + " → " + nameOf(recipient) + (body ? ": " + body : "");
+	if (!d.from) return "";
+	return from + " sent " + nameOf(recipient) + " a message" + (body ? ": " + body : "");
 }
 function messageNotif(data, nameOf) {
 	const d = data || {};
@@ -34005,6 +34031,43 @@ function noteTyped(title, data) {
 	if (r.sent) holdWorking(title);
 }
 //#endregion
+//#region src/lib/rowHandoff.ts
+var useRowHandoffAsk = create(() => ({
+	title: "",
+	what: "rename",
+	n: 0
+}));
+var handedTo = "";
+var listening = false;
+function onPointerDown(e) {
+	const t = e.target;
+	if (t && typeof t.closest === "function" && t.closest("li.inst[data-title]")) return;
+	handedTo = "";
+}
+function noteRowHandoff(title) {
+	handedTo = title;
+	if (!listening && typeof document !== "undefined") {
+		listening = true;
+		document.addEventListener("pointerdown", onPointerDown, true);
+	}
+}
+function rowHandoffKey(e, session) {
+	if (!handedTo) return null;
+	if (session && session !== handedTo) return null;
+	if (e.ctrlKey || e.metaKey || e.altKey) return null;
+	if (e.key === "F2" && !e.shiftKey) return "rename";
+	if (e.key === "ContextMenu" || e.key === "F10" && e.shiftKey) return "menu";
+	return null;
+}
+function askRow(what) {
+	if (!handedTo) return;
+	useRowHandoffAsk.setState((s) => ({
+		title: handedTo,
+		what,
+		n: s.n + 1
+	}));
+}
+//#endregion
 //#region src/lib/claudeCopy.ts
 var BULLET = /^(\s*)(?:[-*•]|\d{1,3}[.)])\s+/;
 var MESSAGE = /^\s*[⏺●❯](?:\s|$)/;
@@ -34510,6 +34573,41 @@ function useWsTerm(hostRef, wsPath, interactive, reconnect = false) {
 	return state;
 }
 //#endregion
+//#region src/lib/scrolledBack.ts
+var BACK_TO_LIVE = "Back to live";
+function scrollFrame(frame) {
+	if (!frame || typeof frame !== "object") return null;
+	const j = frame;
+	return j.type === "scroll" ? j.back === true : null;
+}
+var LIVE_FRAME = JSON.stringify({ type: "live" });
+function setScrolledBack(host, back, toLive) {
+	let el = host.querySelector(":scope > .scrolled-back");
+	if (!back) {
+		el?.remove();
+		return;
+	}
+	if (el) return;
+	el = document.createElement("div");
+	el.className = "scrolled-back";
+	el.setAttribute("role", "status");
+	const words = document.createElement("span");
+	words.textContent = "Scrolled back · ";
+	const live = document.createElement("button");
+	live.type = "button";
+	live.className = "btn btn-ghost btn-sm scrolled-back-live";
+	live.textContent = BACK_TO_LIVE;
+	live.addEventListener("mousedown", (e) => e.preventDefault());
+	live.addEventListener("click", (e) => {
+		e.preventDefault();
+		e.stopPropagation();
+		toLive();
+	});
+	el.append(words, live);
+	if (getComputedStyle(host).position === "static") host.style.position = "relative";
+	host.appendChild(el);
+}
+//#endregion
 //#region src/lib/termPalette.ts
 var ANSI_DARK = {
 	black: "#484f58",
@@ -34751,6 +34849,10 @@ function attachCopyOnSelect(host, term, opts) {
 		if (e.button === 0) setTimeout(doCopy, 0);
 	});
 	host.addEventListener("contextmenu", (e) => {
+		if (e.button !== 2 && rowHandoffKey({ key: "ContextMenu" }, session)) {
+			e.preventDefault();
+			return;
+		}
 		if (term.options.disableStdin) {
 			if (doCopy()) e.preventDefault();
 			return;
@@ -34759,6 +34861,12 @@ function attachCopyOnSelect(host, term, opts) {
 		pasteClipboard(term, session, opts.canSend);
 	});
 	term.attachCustomKeyEventHandler((ev) => {
+		const forRow = rowHandoffKey(ev, session);
+		if (forRow) {
+			ev.preventDefault();
+			if (ev.type === "keydown") askRow(forRow);
+			return false;
+		}
 		const mod = ev.ctrlKey || ev.metaKey;
 		if (ev.type === "keydown" && mod && ev.shiftKey && (ev.key === "C" || ev.key === "c")) {
 			if (doCopy()) {
@@ -35113,7 +35221,7 @@ function makeTerm(title, wsPath, interactive) {
 				let control = false;
 				if (typeof ev.data === "string") try {
 					const t = JSON.parse(ev.data)?.type;
-					control = t === "driver" || t === "readonly" || t === "stalled";
+					control = t === "driver" || t === "readonly" || t === "stalled" || t === "scroll";
 				} catch {
 					control = false;
 				}
@@ -35131,6 +35239,14 @@ function makeTerm(title, wsPath, interactive) {
 					const stall = stallNotice(j);
 					if (stall !== null) {
 						setTermStall(container, stall);
+						return;
+					}
+					const back = scrollFrame(j);
+					if (back !== null) {
+						setScrolledBack(container, back, () => {
+							if (ws && ws.readyState === WebSocket.OPEN) ws.send(LIVE_FRAME);
+							term.focus();
+						});
 						return;
 					}
 					const ctl = controlNotice(j);
@@ -35155,6 +35271,7 @@ function makeTerm(title, wsPath, interactive) {
 			};
 			sock.onclose = (ev) => {
 				setTermStall(container, "");
+				setScrolledBack(container, false, () => {});
 				if (!downSince) downSince = Date.now();
 				const code = closed ? void 0 : ev?.code;
 				if (closeAction(code) !== "waiting") handle._setState("disconnected");
@@ -37280,7 +37397,7 @@ function chipFor(chips, to) {
 	return chips.find((c) => c.key === to) || chips[0];
 }
 var NOT_FREE = /* @__PURE__ */ new Set(["clarify", "limit"]);
-function sendPlan(titles, actOf) {
+function sendPlan$1(titles, actOf) {
 	const now = [];
 	const later = [];
 	for (const t of titles) (NOT_FREE.has(actOf(t)) ? later : now).push(t);
@@ -39970,7 +40087,7 @@ function platformKey(hint, mac) {
 }
 function platformKeys(text, mac) {
 	if (!mac) return text;
-	return text.replace(/\b(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+[A-Za-z0-9,/?]+(?:\b|(?=\s|$))/g, (k) => platformKey(k, true));
+	return text.replace(/\b(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+[A-Za-z0-9,/?]+(?:\b|(?=[\s)\].;:!]|$))/g, (k) => platformKey(k, true));
 }
 function shownKey(hint, mac = onMac()) {
 	const h = String(hint || "").trim();
@@ -41639,13 +41756,13 @@ function templateScheduleLine(t, status = runsStatus, now = /* @__PURE__ */ new 
 	if (t.schedule?.paused || info.paused) bits.push("paused");
 	else if (info.starting_at) bits.push("starting now");
 	else if (info.next_at) {
-		const skip = info.skipping_at ? " (" + dayWord(info.skipping_at, now) + " skipped)" : "";
+		const skip = info.skipping_at ? " (" + dayWord$1(info.skipping_at, now) + " skipped)" : "";
 		bits.push("next " + whenLabel(info.next_at, now) + skip);
 	}
 	if (lastRunFailed(info)) bits.push("last run failed");
 	return bits.filter(Boolean).join(" · ");
 }
-function dayWord(epochSec, now) {
+function dayWord$1(epochSec, now) {
 	return whenLabel(epochSec, now).replace(/ \d\d:\d\d$/, "");
 }
 function templateRefusal(err, fallback = "") {
@@ -42764,6 +42881,11 @@ function inOtherModal(t, el) {
 	const layer = t.closest(".ui-dlg-layer, .ui-sheet-layer, .modal");
 	return !!layer && !layer.contains(el);
 }
+function focusOnOpen(el, first, doc) {
+	if (el.contains(doc.activeElement)) return;
+	first.focus({ preventScroll: true });
+	if (!el.contains(doc.activeElement)) el.focus({ preventScroll: true });
+}
 function useModalFocus(panel, initial, keepFocus = false) {
 	const opener = (0, import_react.useRef)(void 0);
 	const behind = (0, import_react.useRef)(null);
@@ -42780,8 +42902,7 @@ function useModalFocus(panel, initial, keepFocus = false) {
 		const fromBehind = behind.current;
 		openModals.push(el);
 		const unhold = holdInert(el.closest(".ui-dlg-layer") ?? el);
-		const first = initial?.current ?? el.querySelector(FIELD) ?? el;
-		if (!el.contains(document.activeElement)) first.focus({ preventScroll: true });
+		focusOnOpen(el, initial?.current ?? el.querySelector(FIELD) ?? el, document);
 		const onFocusIn = (e) => {
 			if (openModals[openModals.length - 1] !== el) return;
 			if (inOtherModal(e.target, el)) return;
@@ -44556,8 +44677,8 @@ var SETTINGS_SEARCH = [
 		],
 		[
 			"joint",
-			"Joint tasks, contracts and Mirror",
-			"Share a task with a linked person and agree what each side delivers",
+			"Tasks shared with a linked person",
+			"Split a task, agree what each side delivers, and copy their work into your repo",
 			[
 				"joint task",
 				"contract",
@@ -45890,6 +46011,219 @@ function useNow(ms) {
 	return Date.now();
 }
 //#endregion
+//#region src/lib/motion.ts
+var REDUCE_MOTION_CLASS = "reduce-motion";
+var QUERY = "(prefers-reduced-motion: reduce)";
+function systemReduces() {
+	try {
+		return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(QUERY).matches;
+	} catch {
+		return false;
+	}
+}
+function motionReduced() {
+	if (typeof document !== "undefined" && document.documentElement?.classList?.contains(REDUCE_MOTION_CLASS)) return true;
+	return systemReduces();
+}
+function applyReduceMotion(on) {
+	if (typeof document === "undefined") return;
+	document.documentElement.classList.toggle(REDUCE_MOTION_CLASS, on || systemReduces());
+}
+function watchMotion(cb) {
+	if (typeof document === "undefined") return () => {};
+	const fire = () => cb(motionReduced());
+	const mo = typeof MutationObserver === "function" ? new MutationObserver(fire) : null;
+	mo?.observe(document.documentElement, {
+		attributes: true,
+		attributeFilter: ["class"]
+	});
+	let mq = null;
+	try {
+		mq = typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
+	} catch {
+		mq = null;
+	}
+	mq?.addEventListener?.("change", fire);
+	return () => {
+		mo?.disconnect();
+		mq?.removeEventListener?.("change", fire);
+	};
+}
+function installReduceMotion(get, subscribe) {
+	let last = get();
+	applyReduceMotion(last);
+	const offStore = subscribe(() => {
+		const on = get();
+		if (on !== last) {
+			last = on;
+			applyReduceMotion(on);
+		}
+	});
+	let mq = null;
+	try {
+		mq = typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
+	} catch {
+		mq = null;
+	}
+	const onSystem = () => applyReduceMotion(get());
+	mq?.addEventListener?.("change", onSystem);
+	return () => {
+		offStore();
+		mq?.removeEventListener?.("change", onSystem);
+	};
+}
+//#endregion
+//#region src/lib/viewMode.ts
+var VIEW_WAS = {
+	sky: "the Overview",
+	decisions: "Decisions"
+};
+var VIEW_BLURB = {
+	grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
+	routes: "Your saved routes, what runs by itself, and the Canvas",
+	sky: "Every task as a line on one map: where each one is, and what comes next",
+	decisions: "Everything that waits on you, one card at a time or as a list",
+	reports: "How the work and each project are doing"
+};
+var PAGES_OVER = /* @__PURE__ */ new Set(["intake", "settings"]);
+function pageOverOpen() {
+	return PAGES_OVER.has(useUi.getState().openDialog || "");
+}
+function shownPage() {
+	const s = useUi.getState();
+	if (s.openDialog === "intake") return "incoming";
+	if (s.openDialog === "settings") return "settings";
+	return s.view;
+}
+function leavePageOver() {
+	if (pageOverOpen()) useUi.getState().closeDialog();
+}
+function setView(v) {
+	leavePageOver();
+	if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "" });
+	useUi.getState().setView(v);
+}
+function nextView(v) {
+	return v === "grid" ? "routes" : v === "routes" || v === "sky" ? "decisions" : "grid";
+}
+function openRoutesView() {
+	leavePageOver();
+	const v = useUi.getState().view;
+	if (v === "routes" || v === "sky") return;
+	setView("routes");
+}
+function toggleView() {
+	setView(shownPage() === "incoming" ? "routes" : nextView(useUi.getState().view));
+}
+function showInSky(title) {
+	useUi.getState().showSky(title);
+}
+var _sky = null;
+function registerSkyHost(h) {
+	_sky = h;
+	return () => {
+		if (_sky === h) _sky = null;
+	};
+}
+function newSession() {
+	const s = useUi.getState();
+	if (s.view === "sky" && !s.narrow && _sky && !s.openDialog) _sky.newHere();
+	else s.openDialogFor("new-session");
+}
+var FLIP_MS = 250;
+var MAX_GHOSTS = 12;
+function reducedMotion$2() {
+	return motionReduced();
+}
+var boxOf = (r) => ({
+	x: r.left,
+	y: r.top,
+	w: r.width,
+	h: r.height
+});
+var visible = (b) => b.w > 4 && b.h > 4 && b.x + b.w > 0 && b.y + b.h > 0 && b.x < (window.innerWidth || 0) && b.y < (window.innerHeight || 0);
+function paneRects(root = document) {
+	const out = /* @__PURE__ */ new Map();
+	for (const el of root.querySelectorAll(".pane[data-title]")) {
+		const t = el.getAttribute("data-title") || "";
+		if (t && !t.startsWith("\0")) out.set(t, boxOf(el.getBoundingClientRect()));
+	}
+	return out;
+}
+function flipPairs(from, to, focused, max = MAX_GHOSTS) {
+	const titles = [...from.keys()].filter((t) => to.has(t) && visible(from.get(t)) && visible(to.get(t)));
+	titles.sort((a, b) => a === focused ? -1 : b === focused ? 1 : 0);
+	return titles.slice(0, max).map((title) => ({
+		title,
+		from: from.get(title),
+		to: to.get(title)
+	}));
+}
+function fly(pairs, focused) {
+	for (const p of pairs) {
+		const g = document.createElement("div");
+		g.className = "view-ghost" + (p.title === focused ? " is-focused" : "");
+		g.setAttribute("aria-hidden", "true");
+		const at = (b) => ({
+			left: b.x + "px",
+			top: b.y + "px",
+			width: b.w + "px",
+			height: b.h + "px"
+		});
+		Object.assign(g.style, at(p.from));
+		document.body.appendChild(g);
+		const done = () => g.remove();
+		if (typeof g.animate !== "function") {
+			done();
+			continue;
+		}
+		const a = g.animate([{
+			...at(p.from),
+			opacity: .9
+		}, {
+			...at(p.to),
+			opacity: 0
+		}], {
+			duration: FLIP_MS,
+			easing: "cubic-bezier(.2,.7,.2,1)"
+		});
+		a.onfinish = done;
+		a.oncancel = done;
+	}
+}
+function whenReady(ok, go, frames = 20) {
+	const step = (left) => {
+		if (ok()) go();
+		else if (left > 0) requestAnimationFrame(() => step(left - 1));
+	};
+	requestAnimationFrame(() => step(frames));
+}
+var gridScroll = 0;
+function installViewFlip() {
+	return useUi.subscribe((s, prev) => {
+		if (s.view === prev.view || typeof document === "undefined") return;
+		const toSky = s.view === "sky";
+		const grid = document.getElementById("grid");
+		if (toSky && grid) gridScroll = grid.scrollTop;
+		const calm = reducedMotion$2();
+		const from = calm ? /* @__PURE__ */ new Map() : toSky ? paneRects() : _sky?.lineRects() || /* @__PURE__ */ new Map();
+		requestAnimationFrame(() => {
+			if (calm) return;
+			document.body.classList.add("view-switch");
+			setTimeout(() => document.body.classList.remove("view-switch"), 290);
+		});
+		whenReady(() => toSky ? !!_sky?.ready() : !!document.getElementById("grid"), () => {
+			if (!toSky) {
+				const g = document.getElementById("grid");
+				if (g && gridScroll) g.scrollTop = gridScroll;
+			}
+			if (calm || !from.size) return;
+			const to = toSky ? _sky?.lineRects() || /* @__PURE__ */ new Map() : paneRects();
+			fly(flipPairs(from, to, useUi.getState().focused), useUi.getState().focused);
+		});
+	});
+}
+//#endregion
 //#region src/components/reports/address.ts
 var REPORTS_TABS = [
 	"projects",
@@ -45948,6 +46282,7 @@ function openReports(tab, opts = {}) {
 			project
 		});
 	}
+	leavePageOver();
 	useUi.getState().setView("reports");
 }
 //#endregion
@@ -47173,7 +47508,7 @@ var CORNER_ORDER = [
 	"toasts",
 	"welcome"
 ];
-var CORNER_KEEP_CLEAR = ".corner-card, .dc-card, .dcc, #dc-later, .rl-acts, .rl-row button, .re-row-more, [data-corner-clear]";
+var CORNER_KEEP_CLEAR = ".corner-card, .dc-card, .dcc, #dc-later, .rl-acts, .rl-row button, .re-row-more, #cs-errors .cs-error, [data-corner-clear]";
 var TOP_ROOM = 88;
 function cornerFoot(h, w, keep, v) {
 	const left = v.vw - v.right - w;
@@ -51307,6 +51642,10 @@ function showFinish(opts) {
 }
 var FINISH_HIDDEN_KEY = "mindflock.finishSetup.hidden";
 var NUDGE_ASKED_KEY = "mindflock.finishSetup.nudgeAsked";
+var NUDGE_MARK = "notify-nudge";
+function nudgeAsked(flag, toursSeen) {
+	return flag || toursSeen.includes(NUDGE_MARK);
+}
 var NUDGE_TITLE = "A session needs you";
 var NUDGE_WORDS = "Want a nudge when this happens?";
 var NUDGE_ACTION = "Turn on notifications";
@@ -53269,27 +53608,49 @@ function pinNeedsYou(list, needs) {
 }
 var QUIET_FOLD_MIN_ROWS = 8;
 var QUIET_FOLD_MIN_QUIET = 3;
+var RECENT_START_MS = 3e5;
+function startedRecently(inst, now) {
+	const at = Number(inst?.created_at || 0);
+	return at > 0 && now - at * 1e3 < RECENT_START_MS;
+}
 function foldQuiet(list, opts) {
-	if ((opts.total ?? list.length) < QUIET_FOLD_MIN_ROWS) return {
+	const total = opts.total ?? list.length;
+	let quiet;
+	if (opts.held) {
+		const held = opts.held;
+		quiet = list.filter((e) => held.has(e.key) && !opts.needs.has(e.key) && e.key !== opts.focused);
+	} else {
+		if (total < QUIET_FOLD_MIN_ROWS) return {
+			list,
+			quiet: 0,
+			folded: /* @__PURE__ */ new Set()
+		};
+		const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && !(opts.recent && opts.recent(e)) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
+		quiet = list.filter(foldable);
+		if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
+			list,
+			quiet: 0,
+			folded: /* @__PURE__ */ new Set()
+		};
+	}
+	const gone = new Set(quiet.map((e) => e.key));
+	if (!gone.size) return {
 		list,
-		quiet: 0
-	};
-	const foldable = (e) => !!e.inst && !opts.needs.has(e.key) && e.key !== opts.focused && !e.inst.run && !e.inst.parent && !opts.parents.has(e.key) && (!opts.tone || opts.tone(e) === "quiet") && opts.isQuiet(e);
-	const quiet = list.filter(foldable);
-	if (quiet.length < QUIET_FOLD_MIN_QUIET) return {
-		list,
-		quiet: 0
+		quiet: 0,
+		folded: gone
 	};
 	if (opts.open) return {
 		list,
-		quiet: quiet.length
+		quiet: quiet.length,
+		folded: gone
 	};
-	const gone = new Set(quiet.map((e) => e.key));
 	return {
 		list: list.filter((e) => !gone.has(e.key)),
-		quiet: quiet.length
+		quiet: quiet.length,
+		folded: gone
 	};
 }
+var NONE_FOLDED = /* @__PURE__ */ new Set();
 function quietText(n, open) {
 	return open ? "Fold " + n + " quiet" : "+" + n + " quiet";
 }
@@ -56474,90 +56835,133 @@ function VerifyConfirm({ verify, session, hideSteps }) {
 	});
 }
 //#endregion
-//#region src/lib/railChip.ts
-var YOUR_STEP = STATE_WORDS.your_step.label + ": ";
-var NEEDS_YOU = "Needs you: ";
-var PAUSED_BEFORE = "Paused before ";
-var RAIL_CHIP_MAX = 17;
-var WAITS = stateWord$1("waiting") + " · ";
-var RESUMES = ", resumes ";
-var OLD_LIMIT = "Waiting on limit, resumes ";
-function waitHead(label) {
-	const l = String(label || "");
-	if (!l.startsWith(WAITS)) return "";
-	const at = l.indexOf(RESUMES);
-	return at > 0 ? l.slice(0, at) : l;
-}
-var CANT_CONFIRM = "Can't confirm it finished";
-var COMMITTED = "Committed";
-function railChipWords(label) {
-	const l = String(label || "");
-	for (const head of [YOUR_STEP, NEEDS_YOU]) if (l.startsWith(head) && l.length > head.length) return {
-		chip: STATE_WORDS.your_step.label,
-		detail: STATE_WORDS.your_step.label + ": " + l.slice(head.length),
-		line: true
-	};
-	if (l.startsWith(PAUSED_BEFORE)) return {
-		chip: STATE_WORDS.paused.label,
-		detail: l,
-		line: true
-	};
-	if (l.startsWith(OLD_LIMIT)) return railChipWords(waitWord("limit") + RESUMES + l.slice(26));
-	const wait = waitHead(l);
-	if (wait) {
-		const at = l.indexOf(RESUMES);
-		const when = at > 0 ? "Resumes " + l.slice(at + 10) : "";
-		const chip = wait.length <= RAIL_CHIP_MAX ? wait : stateWord$1("waiting");
-		return {
-			chip,
-			detail: chip === wait ? when : [wait, when].filter(Boolean).join(" · "),
-			line: false
-		};
+//#region src/lib/buttonWords.ts
+var WORD_SETS = [
+	"plain",
+	"friendly",
+	"casual"
+];
+var DEFAULT_WORD_SET = "friendly";
+var BUTTON_WORDS = {
+	review: {
+		plain: ["Looks good", "Send back…"],
+		friendly: ["Looks great", "Not quite…"],
+		casual: ["Ship it", "Nah, fix it…"]
+	},
+	permission: {
+		plain: ["Allow once", "Don't allow…"],
+		friendly: ["Sure, just this once", "No thanks…"],
+		casual: ["Sure, once", "Nah…"]
+	},
+	failed_stop: {
+		plain: ["Let the agent fix it", "Stop the route…"],
+		friendly: ["Please fix it", "Stop here…"],
+		casual: ["Intern, please fix", "Stop, I'll look…"]
+	},
+	paused: {
+		plain: ["Carry on", "Hold it…"],
+		friendly: ["Carry on", "Wait a bit…"],
+		casual: ["Carry on", "Hold up…"]
+	},
+	stop: {
+		plain: ["Done", "Not right…"],
+		friendly: ["All good", "Not quite…"],
+		casual: ["Nice", "Nah, redo it…"]
+	},
+	plan: {
+		plain: ["Go", "Change the plan…"],
+		friendly: ["Sounds good", "Let's change it…"],
+		casual: ["Go for it", "Nah, re-plan…"]
+	},
+	scheduled_failure: {
+		plain: ["Run it again", "Leave it"],
+		friendly: ["Try again", "Leave it"],
+		casual: ["Run it again", "Leave it"]
 	}
-	if (l === COMMITTED) return {
-		chip: STATE_WORDS.idle.label,
-		detail: COMMITTED,
-		line: false
-	};
-	const at = l.indexOf(CANT_CONFIRM);
-	if (at >= 0) return {
-		chip: l.slice(0, at) + "Can't confirm",
-		detail: l,
-		line: false
-	};
-	return {
-		chip: l,
-		detail: "",
-		line: false
-	};
+};
+var REVIEW_NOTHING_SHIPS = {
+	plain: "Looks good",
+	friendly: "Looks great",
+	casual: "Nice"
+};
+var FAR_WORDS = {
+	"": "mark it reviewed",
+	commit: "commit",
+	push: "commit, push",
+	pr: "commit, push, open PR",
+	merge: "commit, push, open PR, merge when green"
+};
+var DO_IT_ANYWAY = "Do it anyway";
+var ONE_WORDING = {
+	question: {
+		yes: "Yes",
+		no: "No…"
+	},
+	verify: {
+		yes: "Verified",
+		no: "Not verified…"
+	},
+	ship: { no: "Not yet…" },
+	ready_for_pr: {
+		yes: "Open the PR",
+		no: "Not yet…"
+	},
+	team: { no: "Not this…" },
+	agent_closed: {
+		yes: "Restart it",
+		no: "Leave it closed"
+	},
+	approval: { no: "Not needed…" },
+	followup: {
+		yes: "It worked",
+		no: "Didn't work…"
+	}
+};
+var EXTRA_WORDS = {
+	runAgain: "Run it again",
+	skipStop: "Skip this stop",
+	tellIt: "Tell it something…",
+	allowAlways: "Allow always",
+	openSession: "Open the session",
+	openDiff: "Open the diff",
+	agentReview: "Have an agent review it"
+};
+function buttonWords(kind, set = DEFAULT_WORD_SET) {
+	const sets = BUTTON_WORDS[kind];
+	return sets[set] || sets[DEFAULT_WORD_SET];
 }
-//#endregion
-//#region src/components/flights/skyChip.ts
-function headChip(ss, inst) {
-	const c = chipOf(ss, inst);
-	const label = c.key ? c.label : waitHead(ss.label) || railChipWords(ss.label).chip || ss.label;
-	const title = [String(ss.label || "") || label, ss.hint || ""].filter(Boolean).join("\n");
-	return {
-		label,
-		tone: c.tone,
-		title
-	};
+function reviewYes(set, far, failedCheck = false) {
+	const how = far in FAR_WORDS ? far : "";
+	return (how ? failedCheck ? DO_IT_ANYWAY : buttonWords("review", set)[0] : REVIEW_NOTHING_SHIPS[set] || REVIEW_NOTHING_SHIPS[DEFAULT_WORD_SET]) + ": " + FAR_WORDS[how];
 }
-function whereBesideHeadChip(where, chip) {
-	const w = String(where || "");
-	const verb = /^(paused|halted|needs you) (?=at |before )/i.exec(w)?.[1]?.toLowerCase();
-	if (!verb) return w;
-	const c = String(chip || "").toLowerCase();
-	return (verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : verb === "halted" ? c === STATE_WORDS.halted.label.toLowerCase() : c.startsWith(verb)) ? w.slice(verb.length + 1) : w;
+var WORD_SET_LABELS = {
+	plain: "Plain (Looks good / Send back…)",
+	friendly: "Friendly (Looks great / Not quite…)",
+	casual: "Casual (Ship it / Nah, fix it…)"
+};
+var WORDS_KEY = "mf-card-words";
+function cardWordSet() {
+	try {
+		const v = localStorage.getItem(WORDS_KEY);
+		return v === "plain" || v === "casual" || v === "friendly" ? v : DEFAULT_WORD_SET;
+	} catch {
+		return DEFAULT_WORD_SET;
+	}
 }
-function flightChip(f) {
-	const key = f?.state === "waiting_you" ? "your_step" : f?.state === "paused" ? "paused" : f?.state === "halted" ? "halted" : f?.state === "running" ? "working" : null;
-	return key ? {
-		label: STATE_WORDS[key].label,
-		tone: STATE_WORDS[key].tone
-	} : null;
+var wordListeners = /* @__PURE__ */ new Set();
+function setCardWordSet(set) {
+	try {
+		localStorage.setItem(WORDS_KEY, set);
+	} catch {}
+	for (const fn of [...wordListeners]) fn();
 }
-var ASK_FIX = "Ask agent to fix";
+function askFix() {
+	return buttonWords("failed_stop", cardWordSet())[0];
+}
+function subscribeCardWords(fn) {
+	wordListeners.add(fn);
+	return () => void wordListeners.delete(fn);
+}
 //#endregion
 //#region src/components/behaviors/BehaviorsCard.tsx
 function defaultFixInSession(plan, _stepIds) {
@@ -56780,8 +57184,8 @@ function BehaviorsCard({ plan, onClose, compact, flightStep, expanded, onFixInSe
 								className: "btn btn-secondary bh-fix-agent",
 								title: "Hand what failed to this session's agent; it verifies again once the fix is done",
 								disabled: !!busy,
-								onClick: () => void withBusy("agentfix", () => flightAction(ASK_FIX, flightPath(flightStep.flightId, "/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"), {}, "Handed to the agent — it verifies again after its fix")),
-								children: busy === "agentfix" ? "…" : ASK_FIX
+								onClick: () => void withBusy("agentfix", () => flightAction(askFix(), flightPath(flightStep.flightId, "/steps/" + encodeURIComponent(flightStep.stepId) + "/op/fix"), {}, "Handed to the agent — it verifies again after its fix")),
+								children: busy === "agentfix" ? "…" : askFix()
 							})
 						]
 					}) : s.action || flightStep ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -58275,7 +58679,7 @@ function boxItems(n, ctx) {
 		});
 		if (n.state === "halted") items.push({
 			key: "fix",
-			label: "Ask agent to fix",
+			label: askFix(),
 			title: verify ? "Hand the failed steps and their evidence to the agent — it verifies again after its fix" : "Hand the failure to the agent — this stop runs again after its fix"
 		});
 		items.push({
@@ -60654,68 +61058,6 @@ function OwedNote({ note, groups, place = "below", align = "start" }) {
 	});
 }
 //#endregion
-//#region src/lib/motion.ts
-var REDUCE_MOTION_CLASS = "reduce-motion";
-var QUERY = "(prefers-reduced-motion: reduce)";
-function systemReduces() {
-	try {
-		return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(QUERY).matches;
-	} catch {
-		return false;
-	}
-}
-function motionReduced() {
-	if (typeof document !== "undefined" && document.documentElement?.classList?.contains(REDUCE_MOTION_CLASS)) return true;
-	return systemReduces();
-}
-function applyReduceMotion(on) {
-	if (typeof document === "undefined") return;
-	document.documentElement.classList.toggle(REDUCE_MOTION_CLASS, on || systemReduces());
-}
-function watchMotion(cb) {
-	if (typeof document === "undefined") return () => {};
-	const fire = () => cb(motionReduced());
-	const mo = typeof MutationObserver === "function" ? new MutationObserver(fire) : null;
-	mo?.observe(document.documentElement, {
-		attributes: true,
-		attributeFilter: ["class"]
-	});
-	let mq = null;
-	try {
-		mq = typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
-	} catch {
-		mq = null;
-	}
-	mq?.addEventListener?.("change", fire);
-	return () => {
-		mo?.disconnect();
-		mq?.removeEventListener?.("change", fire);
-	};
-}
-function installReduceMotion(get, subscribe) {
-	let last = get();
-	applyReduceMotion(last);
-	const offStore = subscribe(() => {
-		const on = get();
-		if (on !== last) {
-			last = on;
-			applyReduceMotion(on);
-		}
-	});
-	let mq = null;
-	try {
-		mq = typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
-	} catch {
-		mq = null;
-	}
-	const onSystem = () => applyReduceMotion(get());
-	mq?.addEventListener?.("change", onSystem);
-	return () => {
-		offStore();
-		mq?.removeEventListener?.("change", onSystem);
-	};
-}
-//#endregion
 //#region src/components/flights/Bird.tsx
 var SPRITE_W$1 = 216;
 var SPRITE_H$1 = 160;
@@ -62538,7 +62880,7 @@ function RemedyButton({ remedy, primary, flight, step, handed, busy, run, onStop
 			disabled: busy,
 			title: (step.kind === "verify" ? "Hand the failure to the agent — Verify runs again after its fix" : "Hand the failure to the agent — “" + step.title + "” runs again after its fix") + (primary ? "\nRunning it again alone rarely mends a failing " + (step.kind === "verify" ? "check" : step.kind === "checks" ? "CI run" : "test") : ""),
 			onClick: () => void run(() => stepFix(flight.id, step.id)),
-			children: ASK_FIX
+			children: askFix()
 		});
 		case "skip": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
@@ -66294,7 +66636,7 @@ function Appearance(_) {
 				id: "mode-swatches",
 				setting: "prefs.theme",
 				label: "Light or dark",
-				help: "Every bird has both. Ctrl+Shift+L or More in the top bar switches too",
+				help: "Every theme has light and dark. Ctrl+Shift+L or More in the top bar switches too",
 				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
 					value: themeLight ? "light" : "dark",
 					onChange: (v) => setTheme(v === "light"),
@@ -67159,142 +67501,6 @@ function doorMenuItems(list, key, open = openDoor) {
 	});
 }
 //#endregion
-//#region src/lib/viewMode.ts
-var VIEW_WAS = {
-	sky: "the Overview",
-	decisions: "Decisions"
-};
-var VIEW_BLURB = {
-	grid: "Every agent's terminal and tabs, side by side, to talk to it directly",
-	routes: "Your saved routes, what runs by itself, and the Canvas",
-	sky: "Every task as a line on one map: where each one is, and what comes next",
-	decisions: "Everything that waits on you, one card at a time or as a list",
-	reports: "How the work and each project are doing"
-};
-function setView(v) {
-	if (v === "decisions" && useUi.getState().view !== "decisions") return useUi.getState().openDecisions({ target: "" });
-	useUi.getState().setView(v);
-}
-function nextView(v) {
-	return v === "grid" ? "routes" : v === "routes" || v === "sky" ? "decisions" : "grid";
-}
-function openRoutesView() {
-	const v = useUi.getState().view;
-	if (v === "routes" || v === "sky") return;
-	setView("routes");
-}
-function toggleView() {
-	setView(nextView(useUi.getState().view));
-}
-function showInSky(title) {
-	useUi.getState().showSky(title);
-}
-var _sky = null;
-function registerSkyHost(h) {
-	_sky = h;
-	return () => {
-		if (_sky === h) _sky = null;
-	};
-}
-function newSession() {
-	const s = useUi.getState();
-	if (s.view === "sky" && !s.narrow && _sky && !s.openDialog) _sky.newHere();
-	else s.openDialogFor("new-session");
-}
-var FLIP_MS = 250;
-var MAX_GHOSTS = 12;
-function reducedMotion$2() {
-	return motionReduced();
-}
-var boxOf = (r) => ({
-	x: r.left,
-	y: r.top,
-	w: r.width,
-	h: r.height
-});
-var visible = (b) => b.w > 4 && b.h > 4 && b.x + b.w > 0 && b.y + b.h > 0 && b.x < (window.innerWidth || 0) && b.y < (window.innerHeight || 0);
-function paneRects(root = document) {
-	const out = /* @__PURE__ */ new Map();
-	for (const el of root.querySelectorAll(".pane[data-title]")) {
-		const t = el.getAttribute("data-title") || "";
-		if (t && !t.startsWith("\0")) out.set(t, boxOf(el.getBoundingClientRect()));
-	}
-	return out;
-}
-function flipPairs(from, to, focused, max = MAX_GHOSTS) {
-	const titles = [...from.keys()].filter((t) => to.has(t) && visible(from.get(t)) && visible(to.get(t)));
-	titles.sort((a, b) => a === focused ? -1 : b === focused ? 1 : 0);
-	return titles.slice(0, max).map((title) => ({
-		title,
-		from: from.get(title),
-		to: to.get(title)
-	}));
-}
-function fly(pairs, focused) {
-	for (const p of pairs) {
-		const g = document.createElement("div");
-		g.className = "view-ghost" + (p.title === focused ? " is-focused" : "");
-		g.setAttribute("aria-hidden", "true");
-		const at = (b) => ({
-			left: b.x + "px",
-			top: b.y + "px",
-			width: b.w + "px",
-			height: b.h + "px"
-		});
-		Object.assign(g.style, at(p.from));
-		document.body.appendChild(g);
-		const done = () => g.remove();
-		if (typeof g.animate !== "function") {
-			done();
-			continue;
-		}
-		const a = g.animate([{
-			...at(p.from),
-			opacity: .9
-		}, {
-			...at(p.to),
-			opacity: 0
-		}], {
-			duration: FLIP_MS,
-			easing: "cubic-bezier(.2,.7,.2,1)"
-		});
-		a.onfinish = done;
-		a.oncancel = done;
-	}
-}
-function whenReady(ok, go, frames = 20) {
-	const step = (left) => {
-		if (ok()) go();
-		else if (left > 0) requestAnimationFrame(() => step(left - 1));
-	};
-	requestAnimationFrame(() => step(frames));
-}
-var gridScroll = 0;
-function installViewFlip() {
-	return useUi.subscribe((s, prev) => {
-		if (s.view === prev.view || typeof document === "undefined") return;
-		const toSky = s.view === "sky";
-		const grid = document.getElementById("grid");
-		if (toSky && grid) gridScroll = grid.scrollTop;
-		const calm = reducedMotion$2();
-		const from = calm ? /* @__PURE__ */ new Map() : toSky ? paneRects() : _sky?.lineRects() || /* @__PURE__ */ new Map();
-		requestAnimationFrame(() => {
-			if (calm) return;
-			document.body.classList.add("view-switch");
-			setTimeout(() => document.body.classList.remove("view-switch"), 290);
-		});
-		whenReady(() => toSky ? !!_sky?.ready() : !!document.getElementById("grid"), () => {
-			if (!toSky) {
-				const g = document.getElementById("grid");
-				if (g && gridScroll) g.scrollTop = gridScroll;
-			}
-			if (calm || !from.size) return;
-			const to = toSky ? _sky?.lineRects() || /* @__PURE__ */ new Map() : paneRects();
-			fly(flipPairs(from, to, useUi.getState().focused), useUi.getState().focused);
-		});
-	});
-}
-//#endregion
 //#region src/lib/rowSearch.ts
 function searchTokens(query) {
 	return query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -67472,11 +67678,22 @@ function elementVisible(el) {
 }
 function overlayOpen() {
 	if (useUi.getState().openDialog) return true;
+	return overlayDrawn();
+}
+function overlayOverPages() {
+	if (useUi.getState().openDialog && !pageOverOpen()) return true;
+	return overlayDrawn(PAGE_ROOTS);
+}
+var PAGE_ROOTS = "#incoming-page, #settings-page";
+function overlayDrawn(skip = "") {
 	const doc = typeof document !== "undefined" ? document : null;
 	if (!doc) return false;
 	if (typeof doc.querySelectorAll === "function") {
 		const nodes = doc.querySelectorAll(OVERLAY_SELECTOR);
-		for (let i = 0; i < nodes.length; i++) if (elementVisible(nodes[i])) return true;
+		for (let i = 0; i < nodes.length; i++) {
+			if (skip && typeof nodes[i].matches === "function" && nodes[i].matches(skip)) continue;
+			if (elementVisible(nodes[i])) return true;
+		}
 	}
 	if (typeof doc.getElementById === "function") for (const id of POPOVER_IDS) {
 		const el = doc.getElementById(id);
@@ -67727,7 +67944,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Ctrl+Space / Ctrl+P",
-			"The top box: tell your agents, or find (⌘K on a Mac)"
+			"The top box: tell your agents, or find (⌘K on a Mac); several lines or sentences: each goes to the session it is about, or starts one"
 		],
 		run: () => _host?.togglePalette()
 	},
@@ -67801,7 +68018,7 @@ var KEYMAP = [
 			"Ctrl+Y",
 			"Switch views — Terminals, Routes and Needs you in turn (the same sessions, the same focus)"
 		],
-		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+		when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => toggleView()
 	},
 	{
@@ -67812,8 +68029,8 @@ var KEYMAP = [
 			"",
 			"Canvas — every route on one map (Routes › Canvas); again to go back to Terminals"
 		],
-		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
-		run: () => setView(useUi.getState().view === "sky" ? "grid" : "sky")
+		when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+		run: () => setView(shownPage() === "sky" ? "grid" : "sky")
 	},
 	{
 		key: "r",
@@ -67824,7 +68041,7 @@ var KEYMAP = [
 			"Alt+R",
 			"Routes — your saved routes, what runs by itself, and the Canvas"
 		],
-		when: () => !overlayOpen() && !isEditingTarget(document.activeElement),
+		when: () => !overlayOverPages() && !isEditingTarget(document.activeElement),
 		run: () => openRoutesView()
 	},
 	{
@@ -67834,10 +68051,10 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+J",
-			"Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z undo; → and ← still answer this release; a button that commits or pushes takes a click)"
+			"Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z takes back Not now or Leave it; → and ← still answer this release; a button that commits or pushes takes a click)"
 		],
-		when: () => !overlayOpen() && (terminalFocused() || !isEditingTarget(document.activeElement)),
-		run: () => setView(useUi.getState().view === "decisions" ? "grid" : "decisions")
+		when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
+		run: () => setView(shownPage() === "decisions" ? "grid" : "decisions")
 	},
 	{
 		key: "v",
@@ -70870,131 +71087,6 @@ function focusLead(at, total) {
 	};
 }
 //#endregion
-//#region src/lib/buttonWords.ts
-var WORD_SETS = [
-	"plain",
-	"friendly",
-	"casual"
-];
-var DEFAULT_WORD_SET = "friendly";
-var BUTTON_WORDS = {
-	review: {
-		plain: ["Looks good", "Send back…"],
-		friendly: ["Looks great", "Not quite…"],
-		casual: ["Ship it", "Nah, fix it…"]
-	},
-	permission: {
-		plain: ["Allow once", "Don't allow…"],
-		friendly: ["Sure, just this once", "No thanks…"],
-		casual: ["Sure, once", "Nah…"]
-	},
-	failed_stop: {
-		plain: ["Let the agent fix it", "Stop the route…"],
-		friendly: ["Please fix it", "Stop here…"],
-		casual: ["Intern, please fix", "Stop, I'll look…"]
-	},
-	paused: {
-		plain: ["Carry on", "Hold it…"],
-		friendly: ["Carry on", "Wait a bit…"],
-		casual: ["Carry on", "Hold up…"]
-	},
-	stop: {
-		plain: ["Done", "Not right…"],
-		friendly: ["All good", "Not quite…"],
-		casual: ["Nice", "Nah, redo it…"]
-	},
-	plan: {
-		plain: ["Go", "Change the plan…"],
-		friendly: ["Sounds good", "Let's change it…"],
-		casual: ["Go for it", "Nah, re-plan…"]
-	},
-	scheduled_failure: {
-		plain: ["Run it again", "Leave it"],
-		friendly: ["Try again", "Leave it"],
-		casual: ["Run it again", "Leave it"]
-	}
-};
-var REVIEW_NOTHING_SHIPS = {
-	plain: "Looks good",
-	friendly: "Looks great",
-	casual: "Nice"
-};
-var FAR_WORDS = {
-	"": "mark it reviewed",
-	commit: "commit",
-	push: "commit, push",
-	pr: "commit, push, open PR",
-	merge: "commit, push, open PR, merge when green"
-};
-var DO_IT_ANYWAY = "Do it anyway";
-var ONE_WORDING = {
-	question: {
-		yes: "Yes",
-		no: "No…"
-	},
-	verify: {
-		yes: "Verified",
-		no: "Not verified…"
-	},
-	ship: { no: "Not yet…" },
-	ready_for_pr: {
-		yes: "Open the PR",
-		no: "Not yet…"
-	},
-	team: { no: "Not this…" },
-	agent_closed: {
-		yes: "Restart it",
-		no: "Leave it closed"
-	},
-	approval: { no: "Not needed…" },
-	followup: {
-		yes: "It worked",
-		no: "Didn't work…"
-	}
-};
-var EXTRA_WORDS = {
-	runAgain: "Run it again",
-	skipStop: "Skip this stop",
-	tellIt: "Tell it something…",
-	allowAlways: "Allow always",
-	openSession: "Open the session",
-	openDiff: "Open the diff",
-	agentReview: "Have an agent review it"
-};
-function buttonWords(kind, set = DEFAULT_WORD_SET) {
-	const sets = BUTTON_WORDS[kind];
-	return sets[set] || sets[DEFAULT_WORD_SET];
-}
-function reviewYes(set, far, failedCheck = false) {
-	const how = far in FAR_WORDS ? far : "";
-	return (how ? failedCheck ? DO_IT_ANYWAY : buttonWords("review", set)[0] : REVIEW_NOTHING_SHIPS[set] || REVIEW_NOTHING_SHIPS[DEFAULT_WORD_SET]) + ": " + FAR_WORDS[how];
-}
-var WORD_SET_LABELS = {
-	plain: "Plain (Looks good / Send back…)",
-	friendly: "Friendly (Looks great / Not quite…)",
-	casual: "Casual (Ship it / Nah, fix it…)"
-};
-var WORDS_KEY = "mf-card-words";
-function cardWordSet() {
-	try {
-		const v = localStorage.getItem(WORDS_KEY);
-		return v === "plain" || v === "casual" || v === "friendly" ? v : DEFAULT_WORD_SET;
-	} catch {
-		return DEFAULT_WORD_SET;
-	}
-}
-var wordListeners = /* @__PURE__ */ new Set();
-function setCardWordSet(set) {
-	try {
-		localStorage.setItem(WORDS_KEY, set);
-	} catch {}
-	for (const fn of [...wordListeners]) fn();
-}
-function subscribeCardWords(fn) {
-	wordListeners.add(fn);
-	return () => void wordListeners.delete(fn);
-}
-//#endregion
 //#region src/lib/planPrompt.ts
 var PLAN_ROLE_WORDS = {
 	manual: ["Start, and ask before each edit", "It starts on this plan and asks you before it changes each file"],
@@ -71492,7 +71584,7 @@ function branchMovedCard(inst) {
 			why: "Puts its commits on top of origin/" + inst.branch + ", then pushes. Never a force-push"
 		},
 		reject: {
-			label: "Not now…",
+			label: "Don't rebase…",
 			op: { op: "dismiss" },
 			why: "Nothing changes; it asks again when the branch moves"
 		}
@@ -71695,7 +71787,7 @@ function extraFace(card, face, more = []) {
 				...leave(),
 				note: {
 					ask: "What should " + name + " know? Nothing is rebased or pushed.",
-					send: "Not now",
+					send: "Send",
 					prefix: "Not now: "
 				}
 			};
@@ -71909,6 +72001,10 @@ function agentWords(text, max = 180) {
 	const at = tail.search(/[.!?]\s+[A-Z]/);
 	return "…" + (at >= 0 && at < max / 2 ? tail.slice(at + 2) : tail.replace(/^\S*\s/, ""));
 }
+function dialogFile(d) {
+	if (!d || d.command || !/\bfile\b/i.test(d.heading || "")) return void 0;
+	return (d.detail || "").trim() || void 0;
+}
 function dialogWant(d) {
 	if (!d) return "Wants your permission";
 	if (d.kind === "select") return "Asks you to choose";
@@ -71977,7 +72073,7 @@ function dialogCard(inst, d, since) {
 		since
 	};
 	if (d === void 0) {
-		const wait = off("Approve", "Reading the prompt…");
+		const wait = off("Yes", "Reading the prompt…");
 		return {
 			...base,
 			key: askKey || "ask:" + title + "@" + since,
@@ -71988,7 +72084,7 @@ function dialogCard(inst, d, since) {
 			approve: wait,
 			reject: {
 				...wait,
-				label: "Reject"
+				label: "No"
 			},
 			steer: {
 				...wait,
@@ -72014,7 +72110,7 @@ function dialogCard(inst, d, since) {
 				options: single ? d.options.filter((o) => o.kind !== "text" && o.kind !== "chat") : void 0,
 				diff: diffOf(inst)
 			},
-			approve: single ? off("Approve", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer") : off("Approve", "It asks several things at once — answer them in its pop-up (Open)"),
+			approve: single ? off("Yes", "It asks you to choose — press 1–" + Math.min(9, d.options.length) + " for an answer, or Steer") : off("Yes", "It asks several things at once — answer them in its pop-up (Open)"),
 			reject: {
 				label: "Cancel",
 				op: {
@@ -72051,10 +72147,11 @@ function dialogCard(inst, d, since) {
 			prep: {
 				question: d?.question || "",
 				command: d?.command || void 0,
+				file: dialogFile(d),
 				diff: diffOf(inst)
 			},
-			approve: off("Approve", why),
-			reject: off("Reject", why),
+			approve: off("Yes", why),
+			reject: off("No", why),
 			steer: {
 				label: TELL,
 				op: null,
@@ -72079,26 +72176,27 @@ function dialogCard(inst, d, since) {
 		want: dialogWant(d),
 		prep: {
 			command: d.command || void 0,
+			file: dialogFile(d),
 			question: d.question,
 			options: d.options,
 			diff: diffOf(inst)
 		},
 		approve: yes ? {
-			label: "Approve",
+			label: "Yes",
 			op: {
 				op: "answer",
 				key: yes.key
 			},
 			why: "Press " + yes.key + ": " + yes.label
-		} : off("Approve", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+		} : off("Yes", "This prompt has no plain Yes — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
 		reject: no ? {
-			label: "Reject",
+			label: "No",
 			op: {
 				op: "answer",
 				key: no.key
 			},
 			why: "Press " + no.key + ": " + no.label
-		} : off("Reject", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
+		} : off("No", "This prompt has no No — press 1–" + Math.min(9, d.options.length) + " for one of its options"),
 		steer: no ? {
 			label: TELL,
 			op: {
@@ -72128,11 +72226,11 @@ function questionCard(inst, text, since) {
 			question: text || agentWords(inst.last_turn, 400) || "It asked you a question in its reply",
 			diff: diffOf(inst)
 		},
-		approve: off("Approve", "It asked in words — answer it in words"),
+		approve: off("Yes", "It asked in words — answer it in words"),
 		reject: {
-			label: "Not now",
+			label: "Stop asking",
 			op: { op: "dismiss_question" },
-			why: "Stop asking — the question leaves the list"
+			why: "Takes the question off the list. Nothing is sent"
 		},
 		steer: {
 			label: "Reply",
@@ -72541,7 +72639,7 @@ function todoCard(w) {
 			opens: true,
 			why: approval ? "Approve it, or say you will do it yourself, on the to-do" : "Have an agent check again, or take it back, on the to-do"
 		},
-		reject: off("Reject", "Nothing to turn down here — its answers are on the to-do"),
+		reject: off("No", "Nothing to turn down here — its answers are on the to-do"),
 		steer: {
 			...off(TELL, "Its answers are on the to-do, in Your list"),
 			placeholder: ""
@@ -72613,19 +72711,19 @@ function teamCard(w, inst) {
 				key: primary.key
 			},
 			why: primary.title
-		} : off("Approve", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
+		} : off("Yes", runId ? "Nothing to approve here — open it to see what it needs" : "This row has no team run to act on"),
 		reject: budget ? (w.actions || []).includes("stop") && runId ? {
 			label: "Stop the run",
 			op: { op: "cancel_run" },
 			why: "Cancel the team run — nothing new starts or ships; sessions and branches stay"
-		} : off("Reject", "Nothing to turn down here") : skip ? {
+		} : off("No", "Nothing to turn down here") : skip ? {
 			label: skip.label,
 			op: {
 				op: "wait",
 				key: skip.key
 			},
 			why: skip.title
-		} : off("Reject", "Nothing to turn down here — tell the lead in words instead"),
+		} : off("No", "Nothing to turn down here — tell the lead in words instead"),
 		steer: steerSend(inst ? w.title : "", { placeholder: "Tell the lead what to change…" }),
 		extras: w.kind === "helper_memory" ? helperExtras(w, [primary?.key || "", skip?.key || ""]) : void 0,
 		hasDiff: hasDiffHere(inst),
@@ -72843,7 +72941,16 @@ function planCard(r, inst) {
 		since: inst?.activity_since || 0
 	};
 }
+function prFailed(inst) {
+	const a = inst.autopilot;
+	if (!a || a.state !== "halted" || a.depth !== "pr" && a.depth !== "merge") return "";
+	return String(a.reason || "").replace(/\s+/g, " ").trim();
+}
+function prFailedLine(why) {
+	return "Pushed, but couldn't open the PR: " + why.replace(/\.$/, "");
+}
 function readyForPrCard(inst) {
+	const failed = prFailed(inst);
 	return {
 		key: "pr:" + inst.title + "@" + String(inst.branch || ""),
 		kind: "ready_for_pr",
@@ -72851,9 +72958,10 @@ function readyForPrCard(inst) {
 		device: deviceOfTitle(inst.title),
 		chip: {
 			label: "Pushed",
-			tone: "quiet"
+			tone: failed ? "failed" : "quiet"
 		},
-		want: "Its work is pushed — open a pull request?",
+		want: failed ? prFailedLine(failed) : "Its work is pushed — open a pull request?",
+		prFailed: failed || void 0,
 		reason: agentWords(inst.last_report?.summary || inst.last_turn),
 		prep: { diff: diffOf(inst) },
 		approve: inst.title.includes("::") ? off("Open PR…", "This session is on " + deviceOfTitle(inst.title) + " — open its PR there") : {
@@ -73086,9 +73194,9 @@ function withPresence(card, presence, where) {
 			placeholder: steerPlaceholder
 		};
 		if (card.kind === "permission" || card.kind === "choice" || card.kind === "plan_prompt") {
-			out.approve = card.kind === "permission" || card.kind === "plan_prompt" ? back(card.approve.label === "Approve" ? "Approve" : card.approve.label, promptWords(card, true)) : out.approve;
+			out.approve = card.kind === "permission" || card.kind === "plan_prompt" ? back(card.approve.label, promptWords(card, true)) : out.approve;
 			out.reject = back(card.reject.label, card.kind === "choice" ? "Never mind that question. Carry on without it." : promptWords(card, false));
-			if (card.kind === "choice") out.approve = off("Approve", "Pick one of its options (1–9) — it gets your pick when it's back");
+			if (card.kind === "choice") out.approve = off("Yes", "Pick one of its options (1–9) — it gets your pick when it's back");
 		}
 		if (needsSession$1(out.approve.op) && out.approve.op?.op !== "revive_send") out.approve = {
 			...out.approve,
@@ -73627,7 +73735,18 @@ var EDIT_STOP = {
 	}
 };
 var PERMISSION_NO_DOES = "Answers No and tells it why";
-var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it.";
+var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer (a push, a pull request) needs Shift+Y, so a stray Y never sends it. When the button says “no key”, click it.";
+function lookLabel(look) {
+	if (!look) return "";
+	if (look.code || look.kind === "command") return "It wants to run:";
+	if (look.file || look.kind === "file") return "The file:";
+	return "";
+}
+function lookLine(look) {
+	if (!look || !look.text) return "";
+	const l = lookLabel(look);
+	return l ? l + " " + look.text : look.text;
+}
 var ROWS_MAX = 5;
 var clean$1 = (label) => String(label || "").replace(/\s*\(esc\)\s*$/i, "").trim();
 var lastQuestion = (text) => (String(text || "").split(/(?<=[.!?])\s+/).filter((x) => x.includes("?")).pop() || "").trim();
@@ -73637,6 +73756,33 @@ function asksYesOrNo(text) {
 	return /^(?:so,?\s+|and\s+|ok,?\s+)?(?:should|shall|can|could|would|will|do|does|did|is|are|was|may|have|has|want me to|ready to|ok to|okay to)\b/i.test(q);
 }
 var SCHEDULED_PLACE = "Open in Incoming › Scheduled";
+function fixInWords(fix, yes) {
+	return fix.replace(/\bRun it again\b/, yes || "run it again from Incoming › Scheduled");
+}
+function fixWhat(fixWord, stop) {
+	return fixWord + ": the agent fixes it, then " + stop + " runs again. Or fix it yourself in the session, then " + EXTRA_WORDS.runAgain;
+}
+function faceFailure(card, face) {
+	const f = card.failure;
+	if (!f) return f;
+	const yes = face.yes && face.yes.run.do === "approve" ? face.yes.label : "";
+	if (card.kind === "halted" && f.code === "step_failed" && yes) {
+		const stop = card.flight?.stepTitle ? "“" + card.flight.stepTitle + "”" : "the stop";
+		return {
+			...f,
+			fix: fixWhat(yes, stop)
+		};
+	}
+	if (card.kind === "unattended" && f.fix) {
+		const op = card.approve.op;
+		const run = op && op.op === "wait" && op.key === "run_now" ? yes : "";
+		return {
+			...f,
+			fix: fixInWords(f.fix, run)
+		};
+	}
+	return f;
+}
 var LEAVE_IT = "Leave it";
 var OPEN = {
 	label: EXTRA_WORDS.openSession,
@@ -73783,7 +73929,32 @@ function shiftYes(face) {
 	return y && y.outward && !y.careful && !y.off ? y : null;
 }
 function cardFace(card, set = "friendly", server = null) {
-	return servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server);
+	return servedEffects(servedHeadline(withServedReview(guardOutward(withExtras(buildFace(card, set), card), card, server), card, server), server), server);
+}
+var ANSWERS$1 = /* @__PURE__ */ new Set([
+	"approve",
+	"reject",
+	"say",
+	"pick",
+	"op",
+	"route",
+	"end_route"
+]);
+function servedEffects(face, server) {
+	const sc = server?.served;
+	if (!sc) return face;
+	const take = (b, said) => {
+		const effect = String(said?.effect || "").trim();
+		if (!b || !effect || b.off || !ANSWERS$1.has(b.run.do)) return b;
+		if (/…$/.test(b.label) && !b.note) return b;
+		return b.effect === effect ? b : {
+			...b,
+			effect
+		};
+	};
+	if (!server?.headlineOnly) face.yes = take(face.yes, sc.yes);
+	face.no = take(face.no, sc.no);
+	return face;
 }
 function servedHeadline(face, server) {
 	const h = String(server?.served?.headline || "").trim();
@@ -73943,6 +74114,11 @@ function buildFace(card, set) {
 			if (card.prep.command) face.lookAt = {
 				text: card.prep.command,
 				code: true
+			};
+			else if (card.prep.file) face.lookAt = {
+				text: card.prep.file,
+				code: false,
+				file: true
 			};
 			if (!card.approve.op) {
 				if (options.length) return asRows(face, card, options.map((o) => ({
@@ -74118,7 +74294,7 @@ function buildFace(card, set) {
 				run: { do: "approve" },
 				outward: !!card.ships
 			};
-			face.no = noteNo(card, w("review")[1], "You say why; the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
+			face.no = noteNo(card, w("review")[1], "You say why and the agent fixes it", "What's wrong? " + name(card) + " reads this, fixes it, and the card comes back.", { send: "Send back" });
 			if (card.review && !card.device) face.extras.push(agentCheckButton(card.review));
 			face.extras.push(...diffIf, ...openIf);
 			return face;
@@ -74262,8 +74438,14 @@ function buildFace(card, set) {
 			return face;
 		}
 		case "ready_for_pr":
-			face.headline = "Its work is pushed. Open a pull request?";
-			face.yes = card.approve.op ? {
+			face.headline = card.prFailed ? card.want : "Its work is pushed. Open a pull request?";
+			if (card.prFailed) face.tone = "failed";
+			face.yes = card.approve.op ? card.prFailed ? {
+				label: "Try again…",
+				effect: "Opens the PR form again. You pick the base and confirm",
+				key: "Y",
+				run: { do: "approve" }
+			} : {
 				label: "Open a PR…",
 				effect: "Opens the form. You pick the base and confirm",
 				key: "Y",
@@ -75810,7 +75992,7 @@ function FlightHaltedRow({ w, row, shown }) {
 							disabled: busy,
 							title: "Hand the failure to the agent — “" + (at || "this stop") + "” runs again after its fix",
 							onClick: () => void run(() => stepFix(fl.id, fl.step.id)),
-							children: "Ask agent to fix"
+							children: askFix()
 						}, r);
 						if (r === "retry") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
@@ -77612,6 +77794,7 @@ var NOTIF_CLASS = {
 	"flight.notified": "info",
 	"template.run_failed": "needs_you",
 	"run.unattended_failed": "needs_you",
+	"session.autopilot_changed": "needs_you",
 	"template.run_skipped": "info",
 	"device.join_requested": "needs_you",
 	"device.joined": "info",
@@ -77809,6 +77992,17 @@ function notifFromEvent(env) {
 			text: "created",
 			cls: "n-info"
 		};
+		case "session.autopilot_changed": {
+			const a = d;
+			if (a.state !== "halted" || a.step !== "push" || a.depth !== "pr" && a.depth !== "merge" || !a.reason) return null;
+			const line = prFailedLine(String(a.reason));
+			return {
+				text: line.charAt(0).toLowerCase() + line.slice(1),
+				cls: "n-warn",
+				decisions: true,
+				dedupe: "prfail:" + String(env.session || "") + ":" + String(a.reason)
+			};
+		}
 		case "run.unattended_failed": {
 			const n = unattendedNote(d);
 			if (!n) return null;
@@ -79314,6 +79508,90 @@ function AssistantStrip({ anchor, onChip, onAnswer, onClose }) {
 			onClose
 		})
 	}), document.body);
+}
+//#endregion
+//#region src/lib/railChip.ts
+var YOUR_STEP = STATE_WORDS.your_step.label + ": ";
+var NEEDS_YOU = "Needs you: ";
+var PAUSED_BEFORE = "Paused before ";
+var RAIL_CHIP_MAX = 17;
+var WAITS = stateWord$1("waiting") + " · ";
+var RESUMES = ", resumes ";
+var OLD_LIMIT = "Waiting on limit, resumes ";
+function waitHead(label) {
+	const l = String(label || "");
+	if (!l.startsWith(WAITS)) return "";
+	const at = l.indexOf(RESUMES);
+	return at > 0 ? l.slice(0, at) : l;
+}
+var CANT_CONFIRM = "Can't confirm it finished";
+var COMMITTED = "Committed";
+function railChipWords(label) {
+	const l = String(label || "");
+	for (const head of [YOUR_STEP, NEEDS_YOU]) if (l.startsWith(head) && l.length > head.length) return {
+		chip: STATE_WORDS.your_step.label,
+		detail: STATE_WORDS.your_step.label + ": " + l.slice(head.length),
+		line: true
+	};
+	if (l.startsWith(PAUSED_BEFORE)) return {
+		chip: STATE_WORDS.paused.label,
+		detail: l,
+		line: true
+	};
+	if (l.startsWith(OLD_LIMIT)) return railChipWords(waitWord("limit") + RESUMES + l.slice(26));
+	const wait = waitHead(l);
+	if (wait) {
+		const at = l.indexOf(RESUMES);
+		const when = at > 0 ? "Resumes " + l.slice(at + 10) : "";
+		const chip = wait.length <= RAIL_CHIP_MAX ? wait : stateWord$1("waiting");
+		return {
+			chip,
+			detail: chip === wait ? when : [wait, when].filter(Boolean).join(" · "),
+			line: false
+		};
+	}
+	if (l === COMMITTED) return {
+		chip: STATE_WORDS.idle.label,
+		detail: COMMITTED,
+		line: false
+	};
+	const at = l.indexOf(CANT_CONFIRM);
+	if (at >= 0) return {
+		chip: l.slice(0, at) + "Can't confirm",
+		detail: l,
+		line: false
+	};
+	return {
+		chip: l,
+		detail: "",
+		line: false
+	};
+}
+//#endregion
+//#region src/components/flights/skyChip.ts
+function headChip(ss, inst) {
+	const c = chipOf(ss, inst);
+	const label = c.key ? c.label : waitHead(ss.label) || railChipWords(ss.label).chip || ss.label;
+	const title = [String(ss.label || "") || label, ss.hint || ""].filter(Boolean).join("\n");
+	return {
+		label,
+		tone: c.tone,
+		title
+	};
+}
+function whereBesideHeadChip(where, chip) {
+	const w = String(where || "");
+	const verb = /^(paused|halted|needs you) (?=at |before )/i.exec(w)?.[1]?.toLowerCase();
+	if (!verb) return w;
+	const c = String(chip || "").toLowerCase();
+	return (verb === "needs you" ? c === STATE_WORDS.your_step.label.toLowerCase() : verb === "halted" ? c === STATE_WORDS.halted.label.toLowerCase() : c.startsWith(verb)) ? w.slice(verb.length + 1) : w;
+}
+function flightChip(f) {
+	const key = f?.state === "waiting_you" ? "your_step" : f?.state === "paused" ? "paused" : f?.state === "halted" ? "halted" : f?.state === "running" ? "working" : null;
+	return key ? {
+		label: STATE_WORDS[key].label,
+		tone: STATE_WORDS[key].tone
+	} : null;
 }
 //#endregion
 //#region src/components/palette/paletteRank.ts
@@ -81540,10 +81818,10 @@ function fmtDur(s) {
 	const rh = h % 24;
 	return rh ? d + "d " + rh + "h" : d + "d";
 }
-var pad2 = (n) => (n < 10 ? "0" : "") + n;
+var pad2$1 = (n) => (n < 10 ? "0" : "") + n;
 function fmtClock(epoch) {
 	const d = /* @__PURE__ */ new Date(epoch * 1e3);
-	return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+	return pad2$1(d.getHours()) + ":" + pad2$1(d.getMinutes());
 }
 function fmtDay(epoch) {
 	return (/* @__PURE__ */ new Date(epoch * 1e3)).toLocaleDateString(void 0, {
@@ -82271,24 +82549,25 @@ function buildPaletteActions({ config, host, extensions }) {
 		keywords: "templates template cron recurring nightly timer daily weekly scheduled routes chains stops",
 		run: () => ui.openDialogFor("schedule")
 	});
-	if (ui.view !== "grid") acts.push({
+	const shown = shownPage();
+	if (shown !== "grid") acts.push({
 		label: "Go to Terminals",
 		keywords: "view panes terminals grid tabs talk",
 		run: () => setView("grid")
 	});
-	if (ui.view !== "routes" && ui.view !== "sky") acts.push({
+	if (shown !== "routes" && shown !== "sky") acts.push({
 		label: "Go to Routes",
 		hint: "Alt+R",
 		keywords: "view routes saved running by itself flights chains stops",
 		run: () => openRoutesView()
 	});
-	if (ui.view !== "sky") acts.push({
+	if (shown !== "sky") acts.push({
 		label: "Go to the Canvas (Routes)",
 		keywords: "view overview sky canvas routes chains lines bird board flock map flights",
 		run: () => setView("sky")
 	});
 	acts.push(...reportsActions());
-	acts.push(ui.view === "decisions" ? {
+	acts.push(shown === "decisions" ? {
 		label: "Leave Needs you (back to Terminals)",
 		hint: "Alt+J",
 		keywords: "view decisions cards deck terminals grid",
@@ -86115,7 +86394,7 @@ var FINAL_SAMPLES = 7;
 var FAST_TRUST_MIN = 3;
 var FAST_TRUST_WINDOW = 12;
 var FAST_TRUST_MAX_CHANGED = 1 / 3;
-var plainWords = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+var plainWords$1 = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 var FinalClock = class {
 	times = [];
 	changes = [];
@@ -89640,7 +89919,7 @@ function serverRecognizer(opts = {}) {
 				if (timed) {
 					if (c.byWord && c.endAt) finalClock.note(Date.now() - c.endAt);
 					const fast = joinWords(c.said, committed);
-					finalClock.verdict(r.j.same !== true && plainWords(wordsOf(r.j.final)) !== plainWords(fast));
+					finalClock.verdict(r.j.same !== true && plainWords$1(wordsOf(r.j.final)) !== plainWords$1(fast));
 				}
 				if (c.flushed) return;
 				await settleBefore(c, hh);
@@ -94082,7 +94361,9 @@ function MainWindowToasts() {
 			const from = String(d.from || "");
 			if (isPeerSender(from)) return;
 			const isResult = d.kind === "result";
-			notifyOnce(isResult ? env.session : from || "*external", isResult ? "result:" + from : "message", messageToastText(env.session, d, displayName), {
+			const line = messageToastText(env.session, d, displayName);
+			if (!line) return;
+			notifyOnce(isResult ? env.session : from || "*external", isResult ? "result:" + from : "message", line, {
 				onClick: () => {
 					if (instByTitle(env.session)) selectSession(env.session);
 				},
@@ -95329,6 +95610,7 @@ function andList(xs) {
 	return xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
 }
 var cap$1 = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+var BLANK_ROUTE_DOES = "The agent works; nothing else happens.";
 function routeDoes(plan) {
 	const own = (plan.description || "").trim();
 	if (own) return own;
@@ -95338,6 +95620,7 @@ function routeDoes(plan) {
 		if (p && !phrases.includes(p)) phrases.push(p);
 	}
 	if (!phrases.length) return "No stops yet.";
+	if (plan.steps.every((s) => s.kind === "agent")) return BLANK_ROUTE_DOES;
 	const asks = (plan.needs_you || "").trim().replace(/\.$/, "");
 	return cap$1(andList(phrases)) + "." + (asks ? " " + cap$1(asks) + "." : "");
 }
@@ -95612,6 +95895,237 @@ function savePickerRect(r) {
 	} catch {}
 }
 //#endregion
+//#region src/components/work/quickSchedule.ts
+var DAY_NAMES = [
+	"sunday",
+	"monday",
+	"tuesday",
+	"wednesday",
+	"thursday",
+	"friday",
+	"saturday"
+];
+var clockOverride = null;
+function personH12() {
+	if (clockOverride !== null) return clockOverride;
+	try {
+		const o = new Intl.DateTimeFormat(void 0, { hour: "numeric" }).resolvedOptions();
+		if (typeof o.hour12 === "boolean") return o.hour12;
+		return o.hourCycle === "h11" || o.hourCycle === "h12";
+	} catch {
+		return false;
+	}
+}
+var pad2 = (n) => String(n).padStart(2, "0");
+function clockOf(at, h12 = personH12()) {
+	const m = /^(\d{1,2}):(\d{2})$/.exec(String(at || "").trim());
+	if (!m || Number(m[1]) > 23) return String(at || "").trim();
+	const h = Number(m[1]);
+	if (!h12) return pad2(h) + ":" + m[2];
+	return (h % 12 || 12) + ":" + m[2] + (h < 12 ? " AM" : " PM");
+}
+function dayOf(d) {
+	return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+}
+function addDays(d, n) {
+	const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+	x.setDate(x.getDate() + n);
+	return x;
+}
+function onceAt(s) {
+	const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.date || "");
+	const t = /^(\d{1,2}):(\d{2})$/.exec(s.at || "");
+	if (!d || !t) return null;
+	return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+}
+function nextAt(h, m, now) {
+	const day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m).getTime() > now.getTime() ? now : addDays(now, 1);
+	return {
+		days: "once",
+		at: pad2(h) + ":" + pad2(m),
+		date: dayOf(day)
+	};
+}
+function defaultSchedule(now = /* @__PURE__ */ new Date()) {
+	if (now.getHours() < 21) return {
+		days: "once",
+		at: "21:00",
+		date: dayOf(now)
+	};
+	const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1, 0);
+	return {
+		days: "once",
+		at: pad2(next.getHours()) + ":00",
+		date: dayOf(next)
+	};
+}
+function withDays(s, days, now = /* @__PURE__ */ new Date()) {
+	if (days === "once") {
+		const t = /^(\d{1,2}):(\d{2})$/.exec(s.at);
+		return t ? nextAt(Number(t[1]), Number(t[2]), now) : defaultSchedule(now);
+	}
+	return {
+		days,
+		at: s.at,
+		...days === "weekly" ? { weekday: s.weekday ?? 1 } : {}
+	};
+}
+function dayWord(date, at, now) {
+	if (date === dayOf(now)) return Number(at.split(":")[0]) >= 17 ? "tonight" : "today";
+	if (date === dayOf(addDays(now, 1))) return "tomorrow";
+	const d = onceAt({
+		days: "once",
+		date,
+		at: "00:00"
+	});
+	if (!d) return "on " + date;
+	const wd = d.toLocaleDateString("en-US", { weekday: "short" });
+	const mon = d.toLocaleDateString("en-US", { month: "short" });
+	return "on " + wd + " " + d.getDate() + " " + mon + (d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear());
+}
+function scheduleWords(s, o = {}) {
+	const now = o.now ?? /* @__PURE__ */ new Date();
+	const at = clockOf(s.at, o.h12 ?? personH12());
+	if (s.days === "once") return "Once " + dayWord(s.date || dayOf(now), s.at, now) + " at " + at;
+	if (s.days === "weekly") {
+		const day = DAY_NAMES[s.weekday ?? 1] || "monday";
+		return day[0].toUpperCase() + day.slice(1) + "s at " + at;
+	}
+	return (s.days === "daily" ? "Every day" : "Every weekday") + " at " + at;
+}
+function weeklyLabel(weekday) {
+	const day = DAY_NAMES[weekday ?? 1] || "monday";
+	return "Every " + day[0].toUpperCase() + day.slice(1);
+}
+function scheduleBody$1(s) {
+	const [h, m] = (s.at || "0:0").split(":").map(Number);
+	if (s.days === "once") return { once: (s.date || "") + "T" + pad2(h) + ":" + pad2(m) };
+	if (s.days === "weekly") return { cron: `${m} ${h} * * ${s.weekday ?? 1}` };
+	return {
+		at: pad2(h) + ":" + pad2(m),
+		days: s.days === "weekdays" ? "weekdays" : "daily"
+	};
+}
+function scheduleProblem(s, now = /* @__PURE__ */ new Date()) {
+	if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(s.at || "")) return "Pick a time.";
+	if (s.days !== "once") return "";
+	const at = onceAt(s);
+	if (!at) return "Pick a day.";
+	return at.getTime() <= now.getTime() ? "Pick a day and time that are still ahead." : "";
+}
+var DAYS_RE = DAY_NAMES.join("|");
+var REPEAT_RE = new RegExp(`\\b(?:(?:every|each)\\s+(day|weekday|morning|evening|night|week|${DAYS_RE})s?|on\\s+(${DAYS_RE})s)\\b(?:\\s+(?:in\\s+the\\s+)?(morning|afternoon|evening|night))?(?:\\s+at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b)?`, "i");
+var ONCE_RE = /* @__PURE__ */ new RegExp("\\b(tonight|tomorrow|this\\s+(?:morning|afternoon|evening)|today(?=\\s+at\\s+\\d))\\b(?:\\s+(?:in\\s+the\\s+)?(morning|afternoon|evening|night))?(?:\\s+at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b)?", "i");
+var TIME_RES = [
+	/\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?=\s*$|\s*[.,;!?)]|\s+(?:tonight|today|tomorrow|this|every|each|on)\b)/i,
+	/\bat\s+(\d{1,2}):(\d{2})\s*(am|pm)?\b/i,
+	/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i
+];
+var PART_AT = {
+	morning: 9,
+	afternoon: 14,
+	evening: 18,
+	night: 21,
+	tonight: 21
+};
+function hourFor(h, ap, part) {
+	if (ap === "pm" && h < 12) return h + 12;
+	if (ap === "am") return h === 12 ? 0 : h;
+	if (h < 12 && (part === "evening" || part === "night" || part === "tonight" || part === "afternoon" && h <= 7)) return h + 12;
+	return h;
+}
+function clockFrom(hs, ms, ap, part) {
+	if (!hs) return null;
+	const h = hourFor(Number(hs), (ap || "").toLowerCase(), part);
+	const m = Number(ms || "0");
+	return h <= 23 && m <= 59 ? {
+		h,
+		m
+	} : null;
+}
+function tidy(s) {
+	const t = s.replace(/\s{2,}/g, " ").replace(/\s+([.,;!?])/g, "$1").replace(/^[\s,;:\u2014-]+|[\s,;:\u2014-]+$/g, "").trim();
+	return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+function scheduleFromText(text, now = /* @__PURE__ */ new Date()) {
+	let rest = String(text || "");
+	if (!rest.trim()) return null;
+	const cut = (m) => {
+		rest = rest.slice(0, m.index) + " " + rest.slice(m.index + m[0].length);
+	};
+	const timeAlone = (part) => {
+		for (const re of TIME_RES) {
+			const t = re.exec(rest);
+			if (t) {
+				cut(t);
+				return clockFrom(t[1], t[2], t[3], part);
+			}
+		}
+		return null;
+	};
+	const r = REPEAT_RE.exec(rest);
+	if (r) {
+		const unit = (r[1] ?? r[2]).toLowerCase();
+		const part = (r[3] || (unit in PART_AT ? unit : "")).toLowerCase();
+		cut(r);
+		const clock = clockFrom(r[4], r[5], r[6], part) ?? timeAlone(part) ?? {
+			h: PART_AT[part] ?? 9,
+			m: 0
+		};
+		const at = pad2(clock.h) + ":" + pad2(clock.m);
+		const day = DAY_NAMES.indexOf(unit);
+		return {
+			kind: "repeat",
+			fields: day >= 0 ? {
+				days: "weekly",
+				at,
+				weekday: day
+			} : unit === "week" ? {
+				days: "weekly",
+				at,
+				weekday: 1
+			} : unit === "weekday" ? {
+				days: "weekdays",
+				at
+			} : {
+				days: "daily",
+				at
+			},
+			prompt: tidy(rest) || tidy(text)
+		};
+	}
+	const o = ONCE_RE.exec(rest);
+	if (o) {
+		const word = o[1].toLowerCase().replace(/\s+/g, " ");
+		const part = (o[2] || (word === "tonight" ? "tonight" : word.startsWith("this ") ? word.slice(5) : word === "today" ? "afternoon" : "")).toLowerCase();
+		cut(o);
+		const clock = clockFrom(o[3], o[4], o[5], part) ?? timeAlone(part) ?? {
+			h: PART_AT[part] ?? 9,
+			m: 0
+		};
+		const tomorrow = word === "tomorrow";
+		const day = tomorrow ? addDays(now, 1) : now;
+		let fields = {
+			days: "once",
+			at: pad2(clock.h) + ":" + pad2(clock.m),
+			date: dayOf(day)
+		};
+		if (!tomorrow && (onceAt(fields)?.getTime() ?? 0) <= now.getTime()) fields = nextAt(clock.h, clock.m, now);
+		return {
+			kind: "once",
+			fields,
+			prompt: tidy(rest) || tidy(text)
+		};
+	}
+	const t = timeAlone("");
+	if (t) return {
+		kind: "time",
+		fields: nextAt(t.h, t.m, now),
+		prompt: tidy(rest) || tidy(text)
+	};
+	return null;
+}
+//#endregion
 //#region src/components/work/WorkBox.tsx
 function folderName$1(path) {
 	const parts = String(path || "").replace(/[\\/]+$/, "").split(/[\\/]/);
@@ -95626,17 +96140,6 @@ var DEST_ORDER = [
 	"idea",
 	"schedule"
 ];
-var DEFAULT_SCHEDULE = {
-	days: "weekdays",
-	at: "09:00"
-};
-function clockOf(at) {
-	const m = /^(\d{1,2}):(\d{2})$/.exec(at.trim());
-	return m ? String(Number(m[1])) + ":" + m[2] : at.trim();
-}
-function scheduleWords(s) {
-	return (s.days === "daily" ? "Every day" : "Every weekday") + " at " + clockOf(s.at);
-}
 function clockWords(epochMs) {
 	const d = new Date(epochMs);
 	const h = d.getHours();
@@ -95692,7 +96195,7 @@ function destRows(data, opts = {}) {
 			id: "schedule",
 			icon: "schedule",
 			label: "Schedule it…",
-			detail: scheduleWords(opts.schedule ?? DEFAULT_SCHEDULE) + (opts.scheduleIn ? " · in " + opts.scheduleIn : "")
+			detail: scheduleWords(opts.schedule ?? defaultSchedule()) + (opts.scheduleIn ? " · in " + opts.scheduleIn : "")
 		}
 	];
 }
@@ -95852,34 +96355,11 @@ function WorkBoxView(props) {
 					extras && sel.id === "schedule" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "wb-more wb-sched is-on",
 						style: { gridRow: grid.extra },
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
-								label: "How often",
-								value: props.schedule.days,
-								onChange: (days) => props.onSchedule({
-									...props.schedule,
-									days
-								}),
-								options: [{
-									value: "weekdays",
-									label: "Every weekday"
-								}, {
-									value: "daily",
-									label: "Every day"
-								}]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
-								type: "time",
-								label: "At",
-								className: "wb-time",
-								value: props.schedule.at,
-								onChange: (at) => props.onSchedule({
-									...props.schedule,
-									at
-								})
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleFolder, { ...props })
-						]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleWhen$1, {
+							value: props.schedule,
+							onChange: props.onSchedule,
+							className: "wb"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleFolder, { ...props })]
 					}) : null
 				]
 			}),
@@ -95912,10 +96392,58 @@ function WorkBoxView(props) {
 			}) : null,
 			props.foot === false ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "wb-foot",
-				children: props.busy ? "Working on it…" : "Tab destinations · Enter does it · Shift+Enter new line"
+				children: props.busy ? "Working on it…" : platformKeys("Tab destinations · Enter does it · Shift+Enter new line", onMac())
 			})
 		]
 	});
+}
+function ScheduleWhen$1({ value, onChange, className }) {
+	const options = [
+		{
+			value: "once",
+			label: "Once"
+		},
+		{
+			value: "weekdays",
+			label: "Every weekday"
+		},
+		{
+			value: "daily",
+			label: "Every day"
+		}
+	];
+	if (value.days === "weekly") options.push({
+		value: "weekly",
+		label: weeklyLabel(value.weekday)
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+			label: "How often",
+			value: value.days,
+			onChange: (days) => onChange(withDays(value, days)),
+			options
+		}),
+		value.days === "once" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			type: "date",
+			label: "On",
+			className: className + "-date",
+			value: value.date || "",
+			onChange: (date) => onChange({
+				...value,
+				date
+			})
+		}) : null,
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			type: "time",
+			label: "At",
+			className: className + "-time",
+			value: value.at,
+			onChange: (at) => onChange({
+				...value,
+				at
+			})
+		})
+	] });
 }
 function ScheduleFolder(props) {
 	const sel = props.scheduleFolder || null;
@@ -95932,7 +96460,9 @@ function ScheduleFolder(props) {
 			}),
 			list.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 				size: "sm",
-				variant: sel?.path === f.path ? "primary" : "secondary",
+				variant: "secondary",
+				icon: sel?.path === f.path ? "check" : void 0,
+				className: sel?.path === f.path ? "is-on" : void 0,
 				"aria-pressed": sel?.path === f.path,
 				title: f.path,
 				onClick: () => props.onFolder?.(f),
@@ -95955,7 +96485,12 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 	const [selected, setSelected] = (0, import_react.useState)(1);
 	const [picked, setPicked] = (0, import_react.useState)(null);
 	const [route, setRoute] = (0, import_react.useState)(JUST_THE_AGENT);
-	const [schedule, setSchedule] = (0, import_react.useState)(DEFAULT_SCHEDULE);
+	const [schedule, setScheduleNow] = (0, import_react.useState)(() => defaultSchedule());
+	const schedTouched = (0, import_react.useRef)(false);
+	const setSchedule = (0, import_react.useCallback)((s) => {
+		schedTouched.current = true;
+		setScheduleNow(s);
+	}, []);
 	const [confirm, setConfirm] = (0, import_react.useState)(null);
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [error, setError] = (0, import_react.useState)("");
@@ -95969,6 +96504,12 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 		setError("");
 		setAskFolder(false);
 	}, [trimmed]);
+	const cue = (0, import_react.useMemo)(() => scheduleFromText(trimmed), [trimmed]);
+	(0, import_react.useEffect)(() => {
+		if (!trimmed) schedTouched.current = false;
+		if (schedTouched.current) return;
+		setScheduleNow(cue ? cue.fields : defaultSchedule());
+	}, [trimmed, cue]);
 	(0, import_react.useEffect)(() => {
 		if (!trimmed) {
 			setData(null);
@@ -96030,6 +96571,7 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 		setPicked(null);
 		setSchedFolder(null);
 		setAskFolder(false);
+		schedTouched.current = false;
 		onDone?.(done);
 	}, [onDone]);
 	const sendTo = (0, import_react.useCallback)((s) => {
@@ -96119,18 +96661,21 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 			setAskFolder(true);
 			return;
 		}
+		const problem = scheduleProblem(schedule);
+		if (problem) {
+			setError(problem);
+			return;
+		}
 		setBusy(true);
 		try {
-			const asked = scheduleName$1(trimmed);
+			const prompt = cue?.prompt || trimmed;
+			const asked = scheduleName$1(prompt);
 			const name = (await api("/api/templates", { json: {
 				name: asked,
-				prompt: trimmed,
+				prompt,
 				program: data?.agent || void 0,
 				repo_path: folderNow.path,
-				schedule: {
-					at: schedule.at,
-					days: schedule.days
-				}
+				schedule: scheduleBody$1(schedule)
 			} }))?.template?.name || asked;
 			toast(`Scheduled: ${name} · ${scheduleWords(schedule)} · in ${folderNow.name}`);
 			finish({
@@ -96146,7 +96691,8 @@ function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUndo, her
 		trimmed,
 		schedule,
 		finish,
-		folderNow
+		folderNow,
+		cue
 	]);
 	const pickFolder = (0, import_react.useCallback)((f) => {
 		setSchedFolder(f);
@@ -96548,69 +97094,14 @@ function leadingNames(thought, names) {
 function isIdeaCue(thought) {
 	return /\b(eventually|someday|some day|one day|maybe|at some point)\b/i.test(thought);
 }
-var DAY_NUM = {
-	sunday: 0,
-	monday: 1,
-	tuesday: 2,
-	wednesday: 3,
-	thursday: 4,
-	friday: 5,
-	saturday: 6
-};
-function timeOf(t) {
-	const m = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b|\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(t);
-	if (m) {
-		let h = Number(m[1] ?? m[4]);
-		const min = m[2] ?? m[5] ?? "00";
-		const ap = (m[3] ?? m[6] ?? "").toLowerCase();
-		if (ap === "pm" && h < 12) h += 12;
-		if (ap === "am" && h === 12) h = 0;
-		if (h <= 23) return h + ":" + min;
-	}
-	if (/\b(evening)\b/i.test(t)) return "18:00";
-	if (/\b(night|nightly|tonight)\b/i.test(t)) return "21:00";
-	if (/\bnoon\b/i.test(t)) return "12:00";
-	return "9:00";
-}
-var pad$2 = (at) => at.length === 4 ? "0" + at : at;
-function scheduleCue(thought) {
-	const days = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-	const m = new RegExp(`\\b(?:(?:every|each)\\s+(day|weekday|morning|evening|night|week|${days})s?|on\\s+(${days})s)\\b(?:\\s+(?:morning|evening|night|afternoon))?(?:\\s+at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)?`, "i").exec(thought);
-	if (!m) return null;
-	const unit = (m[1] ?? m[2]).toLowerCase();
-	const at = timeOf(m[0]);
-	const prompt = tidyThought(thought.replace(m[0], "").replace(/^[\s,;:-]+|[\s,;:-]+$/g, "").replace(/\s{2,}/g, " ")) || tidyThought(thought);
-	if (unit in DAY_NUM) {
-		const [h, mi] = at.split(":");
-		return {
-			when: unit[0].toUpperCase() + unit.slice(1) + "s at " + at,
-			schedule: { cron: `${Number(mi)} ${Number(h)} * * ${DAY_NUM[unit]}` },
-			prompt
-		};
-	}
-	if (unit === "weekday") return {
-		when: "Every weekday at " + at,
-		schedule: {
-			at: pad$2(at),
-			days: "weekdays"
-		},
-		prompt
-	};
-	if (unit === "week") {
-		const [h, mi] = at.split(":");
-		return {
-			when: "Mondays at " + at,
-			schedule: { cron: `${Number(mi)} ${Number(h)} * * 1` },
-			prompt
-		};
-	}
+function scheduleCue(thought, now = /* @__PURE__ */ new Date()) {
+	const cue = scheduleFromText(thought, now);
+	if (!cue || cue.kind === "time") return null;
 	return {
-		when: "Every day at " + at,
-		schedule: {
-			at: pad$2(at),
-			days: "daily"
-		},
-		prompt
+		when: scheduleWords(cue.fields, { now }),
+		schedule: scheduleBody$1(cue.fields),
+		prompt: cue.prompt,
+		fields: cue.fields
 	};
 }
 function placeByCue(thought, names) {
@@ -96653,7 +97144,9 @@ function placeByCue(thought, names) {
 		text: sched.prompt,
 		to: {
 			kind: "schedule",
-			...sched,
+			when: sched.when,
+			schedule: sched.schedule,
+			prompt: sched.prompt,
 			why: "It says when"
 		},
 		why: "",
@@ -96870,7 +97363,7 @@ function settingsRowLabel(entryLabel) {
 	return "Settings › " + screen + (rest.length ? " · " + rest.join(" · ") : "");
 }
 function footerWords(state, mac) {
-	return platformKeys(state === "sent" ? "Esc closes · each session's tile shows “You sent: …”" : state === "many" ? "Enter sends all · Tab sends it to one place instead · Shift+Enter new line · Esc close" : "↑↓ move · Enter open · Tab destinations · Esc close", mac);
+	return platformKeys(state === "sent" ? "Esc closes · each session's tile shows “You sent: …”" : state === "many" ? "Enter sends each to the session it is about, or starts one · Shift+Enter new line · Tab sends it all to one place · Esc close" : "↑↓ move · Enter open · Shift+Enter new line · Tab destinations · Esc close", mac);
 }
 var EXAMPLE_TEXT = "the csv export should also handle refunds, the amounts were off in its test. tell api-auth to make the reset tokens last 15 minutes, not 30. can someone look at why the date picker test flakes in safari too. we should add a /health endpoint to acme-api that returns the build version. and eventually dark mode for the invoice pdf. every friday morning, update the dependencies";
 var MAX_LINES = 5;
@@ -101417,7 +101910,8 @@ var MADE_PROJECT_LINE = "It becomes a git project first. The agent works on its 
 var DIRECT_LINE = "The agent will change the files in this folder directly.";
 var SEND_TITLE = "Send to a session";
 var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
-var BOX_HINT = "Enter starts it, Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+var SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
+var BOX_HINT = "Enter: one line starts a session, several lines several sessions. Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
 var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
 var ROUTE_SAYS = routeDefinition();
 function routeDefinition() {
@@ -101436,9 +101930,9 @@ function defaultRouteFor(configured, plans) {
 	return r;
 }
 function routeWhose(defaultId, plans, project = "") {
-	if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default";
-	if (!defaultId || defaultId === JUST_THE_AGENT) return "Just the agent: no default route set";
-	return routeName(defaultId, plans) + " is your default for new sessions";
+	if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default.";
+	if (!defaultId || defaultId === JUST_THE_AGENT) return "You have no default route, so a new session starts with Just the agent.";
+	return routeName(defaultId, plans) + " is your default for new sessions.";
 }
 var OUT_WORDS = {
 	push: "push the branch",
@@ -102947,9 +103441,11 @@ function routeListGroups(plans, query) {
 	const hit = (p) => !query.trim() || catalogMatch(query, p.name, p.description, ...p.steps.map((s) => s.title));
 	const picker = starredRoutes(plans);
 	const inPicker = new Set(picker.map((p) => p.id));
+	const rest = plans.filter((p) => !inPicker.has(p.id) && hit(p));
 	return {
 		picker: picker.filter(hit),
-		more: plans.filter((p) => !inPicker.has(p.id) && hit(p))
+		yours: rest.filter((p) => !p.builtin && !isFixedRoute(p)),
+		more: rest.filter((p) => p.builtin || isFixedRoute(p))
 	};
 }
 function routeGlyphs(p, kinds) {
@@ -103011,7 +103507,7 @@ function RouteListView(props) {
 			]
 		}, p.id);
 	};
-	const none = !groups.picker.length && !groups.more.length;
+	const none = !groups.picker.length && !groups.yours.length && !groups.more.length;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
 		className: "re-list",
 		"aria-label": "Saved routes",
@@ -103040,6 +103536,10 @@ function RouteListView(props) {
 					size: 12
 				}), " Shown in New"]
 			}), groups.picker.map(item)] }),
+			groups.yours.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+				className: "re-group",
+				children: "Your routes"
+			}), groups.yours.map(item)] }),
 			groups.more.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
 				className: "re-group",
 				children: "Other routes"
@@ -116343,7 +116843,7 @@ function ScheduledTabView(p) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingHead, {
 				pill: n > 0 ? n + " on a timer" : void 0,
-				line: "Everything here starts a new session by itself on a timer, or now with Run now. To send text to a session that's already running, use Prompts."
+				line: "Everything here starts a new session by itself on a timer, or now with Run now. To tell a session that is already running, write @ and its name in the top box."
 			}),
 			elsewhere ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "scd-note",
@@ -117081,6 +117581,13 @@ async function runDecision(card, op, ctx = {}) {
 //#endregion
 //#region src/lib/deckSend.ts
 var UNDO_MS$3 = 4e3;
+function undoKind(card, op, text = "") {
+	if (!card.review) return op.op === "dismiss" && !text.trim() ? "local" : "none";
+	if (op.op === "dismiss") return "server";
+	if (op.op === "verdict" && op.verdict === "looks_good") return "server";
+	return "none";
+}
+var NOTHING_TO_UNDO = "Nothing to take back. Z takes back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S).";
 var NOT_SENT = "That did not go through, so nothing changed. The card is back.";
 var RETURNED_MS = 9e4;
 function returnedLine(list, card, now = Date.now()) {
@@ -117100,6 +117607,48 @@ function withoutReturned(list, card) {
 }
 function notSentToast(name, why) {
 	return "Not sent" + (name ? " to " + name : "") + ": " + why;
+}
+var REVIVAL_WAIT_MS = 3e4;
+var REVIVAL_SAID_MS = 6e3;
+var REVIVAL_FAILED_MS = 12e4;
+function revivalState(r, inst, now) {
+	const after = (sec) => !!sec && sec * 1e3 >= r.at - 1e3;
+	if (!inst) return now - r.at > 5e3 ? {
+		state: "failed",
+		why: "it is no longer in the list",
+		since: now
+	} : { state: "coming" };
+	if (inst.start_failed && after(inst.start_failed.at)) return {
+		state: "failed",
+		why: inst.start_failed.error || "its agent did not start",
+		since: now
+	};
+	if (inst.agent_start?.state === "gave_up") return {
+		state: "failed",
+		why: inst.agent_start.text.replace(/^Couldn't start:\s*/i, "") || "its agent did not start",
+		since: now
+	};
+	if (inst.held_offline && after(inst.held_since)) return {
+		state: "failed",
+		why: inst.held_reason || "its agent closed again",
+		since: now
+	};
+	if (inst.waiting_for_memory) return { state: "coming" };
+	if (inst.activity !== "offline" && !inst.held_offline && now - r.at > 1500) return {
+		state: "started",
+		since: now
+	};
+	if (now - r.at > REVIVAL_WAIT_MS) return {
+		state: "failed",
+		why: "its agent closed again",
+		since: now
+	};
+	return { state: "coming" };
+}
+function revivalWords(name, s) {
+	if (s.state === "started") return name + " started";
+	if (s.state === "failed") return "Didn't start: " + name + " — " + s.why;
+	return "";
 }
 //#endregion
 //#region src/lib/capMap.ts
@@ -117523,6 +118072,7 @@ var FAR_FALLBACK = {
 	pr: "commit, push, open PR",
 	merge: "commit, push, open PR, merge when green"
 };
+var FAR_LEAD = "Yes goes as far as:";
 function ruleDoorLabel(review) {
 	return "Change " + (review.project_name ? review.project_name + "'s" : "the project's") + " rule…";
 }
@@ -117571,7 +118121,7 @@ function FarChip({ review, cardId, onError, compact }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 				className: "dc-far-lead",
-				children: "How far it goes:"
+				children: FAR_LEAD
 			}),
 			" ",
 			canPick ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -117579,7 +118129,7 @@ function FarChip({ review, cardId, onError, compact }) {
 				...m.triggerProps,
 				className: chipClass({ outline: review.far_source === "card" }) + " dc-far-chip",
 				disabled: busy,
-				"aria-label": "How far it goes: " + words + ". Change it for this card",
+				"aria-label": FAR_LEAD + " " + words + ". Change it for this card",
 				title: "Change it for this card only",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 					className: "ui-chip-label",
@@ -117590,7 +118140,7 @@ function FarChip({ review, cardId, onError, compact }) {
 				})]
 			}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 				...m.menuProps,
-				label: "How far it goes",
+				label: "How far Yes goes",
 				entries: farMenu(review, pick, openRule)
 			})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
 				className: "dc-far-words",
@@ -118790,7 +119340,7 @@ function FullCard(p) {
 	const lead = leadOf(card, p.instances);
 	const asked = (card.prep.question || "").trim();
 	const question = card.kind === "question" || card.kind === "permission" && asked && !/^(do you want to|would you like to) proceed\??$/i.test(asked) ? asked : "";
-	const folds = face.review ? cardFolds(card).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card);
+	const folds = face.review ? cardFolds(card, face).filter((x) => x.id !== "did" && x.id !== "files") : cardFolds(card, face);
 	const isOpen = (id) => f.details || fold === id;
 	const yesMore = yesMenu(card, face);
 	const moreItems = face.extras.filter((b) => !yesMore.includes(b));
@@ -118885,7 +119435,7 @@ function FullCard(p) {
 				className: "dc-question",
 				children: question
 			}),
-			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: card.failure }) : card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			card.failure ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FailureFacts, { failure: faceFailure(card, face) }) : card.reason && card.reason !== face.headline && card.reason !== face.lookAt?.text && card.kind !== "question" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "dc-reason",
 				children: card.group ? namesLine$1(card.group.titles.map((t) => windowName(t))) : card.reason
 			}),
@@ -118901,9 +119451,9 @@ function FullCard(p) {
 						size: 16,
 						className: "dc-eye"
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					lookLabel(face.lookAt) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dc-look-label",
-						children: "Look at:"
+						children: lookLabel(face.lookAt)
 					}),
 					face.lookAt.code ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CommandBlock, { command: face.lookAt.text }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "dc-look-text",
@@ -119072,7 +119622,7 @@ function CompactCard(p) {
 	const [planOpen, setPlanOpen] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => setPlanOpen(false), [card.key]);
 	const planLine = card.kind === "plan_prompt" ? planFirstLine(card.prep.agentPlan) : "";
-	const look = face.lookAt ? "Look at: " + face.lookAt.text : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
+	const look = face.lookAt ? lookLine(face.lookAt) : planLine ? "Plan: " + planLine : card.reason && card.reason !== face.headline ? card.reason : "";
 	const more = face.quiet.concat(face.extras);
 	const yes = face.yes;
 	const no = face.no;
@@ -119222,7 +119772,7 @@ function CompactCard(p) {
 		})
 	});
 }
-function cardFolds(card) {
+function cardFolds(card, face) {
 	const checks = card.prep.checks || [];
 	const pass = checks.filter((c) => c.result === "pass").length;
 	const fail = checks.filter((c) => c.result === "fail").length;
@@ -119309,7 +119859,10 @@ function cardFolds(card) {
 	if (card.kind !== "ask") folds.push({
 		id: "details",
 		title: "Details",
-		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardDetails, { card })
+		body: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CardDetails, {
+			card,
+			face
+		})
 	});
 	return folds;
 }
@@ -119491,7 +120044,22 @@ function DiffSummary({ card }) {
 		})]
 	});
 }
-function CardDetails({ card }) {
+function detailButtons(face) {
+	const out = [];
+	const add = (label, effect) => label && out.push({
+		label,
+		effect
+	});
+	if (face.rows.length) for (const r of face.rows) add(r.label, r.desc);
+	else {
+		for (const b of face.quiet) add(b.label, b.effect);
+		if (face.no) add(face.no.label, face.no.off || face.no.effect);
+		if (face.yes) add(face.yes.label, face.yes.off || face.yes.effect);
+	}
+	if (face.alt) add("Or: " + face.alt.label, face.alt.effect);
+	return out;
+}
+function CardDetails({ card, face }) {
 	const [diff, setDiff] = (0, import_react.useState)(null);
 	const [loading, setLoading] = (0, import_react.useState)(false);
 	const loadDiff = () => {
@@ -119532,12 +120100,10 @@ function CardDetails({ card }) {
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Kind" }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: KIND_WORDS[card.kind] }),
 					card.title && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Session" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: card.title }) })] }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Approve" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.approve.why || card.approve.label }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Reject" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.reject.why || card.reject.label }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: "Steer" }),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: card.steer.why || card.steer.label })
+					detailButtons(face).map((b, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "dc-fact-btn",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("dt", { children: b.label }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("dd", { children: b.effect || "—" })]
+					}, i))
 				]
 			}),
 			card.hasDiff && (diff ? diff.error ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -119595,6 +120161,10 @@ function switchedText(title, to, from, waits = false) {
 	if (waits) return title + " is on " + to + ": it waits for you to press Run";
 	return title + " started " + to;
 }
+function switchingText(title, to, from) {
+	if (to === JUST_THE_AGENT_LABEL) return from ? "Taking " + title + " off " + from + "…" : "Putting " + title + " on Just the agent…";
+	return "Putting " + title + " on " + to + "…";
+}
 function refusal$1(err) {
 	if (err instanceof ApiError) {
 		const b = err.body;
@@ -119614,14 +120184,24 @@ async function postSwitch(body) {
 	}
 }
 async function switchRoute(title, planId, opts) {
+	const id = "route-switch:" + title;
+	const asked = switchingText(title, opts.to, opts.from);
+	toast(asked, {
+		id,
+		icon: "st-waiting"
+	});
 	const d = await postSwitch({
 		title,
 		plan_id: planId,
 		...opts.startAt ? { start_at: opts.startAt } : {}
 	});
-	if (!d) return null;
+	if (!d) {
+		retractToast(asked);
+		return null;
+	}
 	const undo = d.undo;
 	toast(switchedText(title, opts.to, opts.from, d.flight?.state === "ready"), {
+		id,
 		duration: UNDO_MS$2,
 		action: undo ? {
 			label: "Undo",
@@ -121313,6 +121893,9 @@ var RUN_GROUP_LABEL = {
 	starts: "Starts by itself",
 	helpers: "Helpers still running"
 };
+function unheardText(computers) {
+	return (computers || []).map((c) => c.line).filter(Boolean).join(" ");
+}
 var HEAD_LINE = "Everything that works or starts without you, on all your computers. Stop or Pause ends one thing; the work, the branches and the schedules are kept.";
 function groupRows(rows) {
 	const out = {
@@ -121409,8 +121992,11 @@ async function startAgain(row) {
 }
 async function stopAll(n) {
 	try {
-		const failed = (await api("/api/unattended/running/stop-all", { method: "POST" }))?.failed || [];
+		const out = await api("/api/unattended/running/stop-all", { method: "POST" });
+		const failed = out?.failed || [];
+		const unheard = unheardText(out?.computers);
 		if (failed.length) toast("Stopped all but " + failed.length + ": " + failed.map((f) => f.detail).join("; "), { error: true });
+		else if (unheard) toast("Stopped all " + n + " on the computers it could reach. " + unheard, { error: true });
 		else toast("Stopped all " + n + ". Each one is kept with Start again");
 	} catch (err) {
 		toast("Stop all didn't go through: " + refusal(err), { error: true });
@@ -121586,6 +122172,18 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 				className: "rp-line rbi-off",
 				children: "The list couldn't be read. It tries again every few seconds."
 			}),
+			(data?.computers || []).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "rp-line rbi-off rbi-computer",
+				"data-computer": c.key,
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "device",
+						size: 12
+					}),
+					" ",
+					c.line
+				]
+			}, c.key)),
 			data === void 0 ? null : !rows.length ? data === null ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Empty, {
 				icon: "route",
 				title: "Nothing is running by itself",
@@ -121627,7 +122225,11 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 			}, g)),
 			asking && parts && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Confirm, {
 				title: stopAllTitle(parts.total),
-				body: (data?.line || "") + " Every row stays here with Start again.",
+				body: [
+					data?.line || "",
+					"Every row stays here with Start again.",
+					unheardText(data?.computers)
+				].filter(Boolean).join(" "),
 				verb: "Stop all " + parts.total,
 				onCancel: () => setAsking(false),
 				onConfirm: () => {
@@ -121652,7 +122254,7 @@ var ROUTES_TAB_LABEL = {
 };
 var ROUTES_TAB_TIP = {
 	saved: "The routes you saved, and the one you are editing",
-	running: "Everything that works or starts without you, with Stop on each row",
+	running: "Everything that works or starts without you, on a route or not, with Stop on each row",
 	canvas: "Every session's route on one board, with the birds"
 };
 function decode(s) {
@@ -122200,10 +122802,11 @@ var useDispatch = create((set, get) => {
 			try {
 				const b = batchOf(await api("/api/dispatch", {
 					method: "POST",
-					json: opts?.here ? {
+					json: {
 						text: t,
-						here: opts.here
-					} : { text: t }
+						...opts?.here ? { here: opts.here } : {},
+						...opts?.pieces?.length ? { pieces: opts.pieces } : {}
+					}
 				}));
 				if (!b) throw new Error("The server did not say where it went.");
 				put(b);
@@ -122895,6 +123498,9 @@ function TopBox({ host }) {
 	const [text, setText] = (0, import_react.useState)("");
 	const [cursor, setCursor] = (0, import_react.useState)(0);
 	const [onePlace, setOnePlace] = (0, import_react.useState)(false);
+	const [picks, setPicks] = (0, import_react.useState)({});
+	const pickedFrom = (0, import_react.useRef)(/* @__PURE__ */ new Set());
+	const [changed, setChanged] = (0, import_react.useState)(/* @__PURE__ */ new Set());
 	const [showAll, setShowAll] = (0, import_react.useState)(false);
 	const [tplVersion, setTplVersion] = (0, import_react.useState)(0);
 	const dsp = useDispatch();
@@ -122912,6 +123518,8 @@ function TopBox({ host }) {
 			setText(handed ?? "");
 			setCursor(0);
 			setOnePlace(false);
+			setPicks({});
+			setChanged(/* @__PURE__ */ new Set());
 			setShowAll(false);
 			setTimeout(() => fieldRef.current?.focus(), 0);
 			ensureTemplates().catch(() => {});
@@ -123022,7 +123630,17 @@ function TopBox({ host }) {
 		findText,
 		searchTick
 	]);
-	const placed = usePlacements(text, open && mode === "many", names);
+	const placedRaw = usePlacements(text, open && mode === "many", names);
+	const placed = (0, import_react.useMemo)(() => {
+		const keys = lineKeys(placedRaw.pieces.map((p) => p.quote));
+		return {
+			...placedRaw,
+			pieces: placedRaw.pieces.map((p, i) => picks[keys[i]] ? {
+				...p,
+				to: picks[keys[i]]
+			} : p)
+		};
+	}, [placedRaw, picks]);
 	const resolve = (0, import_react.useCallback)((p) => {
 		if (p.to?.kind !== "session") return p;
 		const title = (n) => nameToTitle.get(n) ?? n;
@@ -123114,15 +123732,26 @@ function TopBox({ host }) {
 		const t = all.trim();
 		if (!t || useDispatch.getState().sending) return;
 		if (stopRequest(t, finderRows())) return;
+		const plan = sendPlan(t, picks, placedRaw.pieces, pickedFrom.current);
+		if (!plan.go) {
+			setPicks(plan.picks);
+			setChanged(new Set(plan.changed));
+			return;
+		}
 		try {
-			await useDispatch.getState().send(t, { here: useUi.getState().focused });
+			await useDispatch.getState().send(t, {
+				here: useUi.getState().focused,
+				...plan.pieces ? { pieces: plan.pieces } : {}
+			});
 			setText("");
 			setOnePlace(false);
+			setPicks({});
+			setChanged(/* @__PURE__ */ new Set());
 			setCursor(0);
 		} catch (err) {
 			toast("Couldn't send it: " + err.message);
 		}
-	}, []);
+	}, [picks, placedRaw.pieces]);
 	const settingsSchema = useSettingsIndexSchema(open && text.trim().length >= 2);
 	const sections = (0, import_react.useMemo)(() => {
 		const out = [];
@@ -123562,7 +124191,11 @@ function TopBox({ host }) {
 							size: 14
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Write as much as you like." }),
-							" Dispatch splits it into thoughts and sends each one to the session it is about, or starts a new one. Type a session's name to open it.",
+							" Enter sends it; with ",
+							SEVERAL_LINES_TOP,
+							". ",
+							platformKey("Shift+Enter", onMac()),
+							" adds a line. Type a session's name to open it.",
 							" ",
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 								size: "sm",
@@ -123599,7 +124232,19 @@ function TopBox({ host }) {
 								children: s.label
 							}),
 							s.rows.map(drawRow),
-							s.id === "dispatch" && many ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Previews, { pieces: placed.pieces }) : null,
+							s.id === "dispatch" && many ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Previews, {
+								pieces: placed.pieces,
+								sessions: sessions.map((r) => r.title),
+								changed,
+								onPick: (key, place) => {
+									pickedFrom.current = new Set(lineKeys(splitThoughts(text)));
+									setChanged(/* @__PURE__ */ new Set());
+									setPicks((m) => ({
+										...m,
+										[key]: place
+									}));
+								}
+							}) : null,
 							s.id === "dispatch" && many ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								className: "tbx-more",
@@ -123630,67 +124275,213 @@ function placeIcon(p) {
 function sendManyWords(n) {
 	return n > PIECES_MAX ? "Send " + (PIECES_MAX - 1) + " thoughts; the rest waits for you" : sendAllWords(n);
 }
-function Previews({ pieces }) {
+function quoteKey(text) {
+	return String(text || "").toLowerCase().split(/\s+/).filter(Boolean).join(" ").replace(/[\s.!?;,]+$/, "");
+}
+function lineKeys(lines) {
+	const seen = /* @__PURE__ */ new Map();
+	return lines.map((l) => {
+		const k = quoteKey(l);
+		const n = seen.get(k) ?? 0;
+		seen.set(k, n + 1);
+		return k + "#" + n;
+	});
+}
+function wirePlace(p) {
+	if (p.kind === "session") return {
+		kind: "session",
+		title: p.title,
+		...p.also?.length ? { also: p.also } : {}
+	};
+	if (p.kind === "new") return {
+		kind: "new",
+		...p.repoPath ? { repo_path: p.repoPath } : {}
+	};
+	if (p.kind === "schedule") return {
+		kind: "schedule",
+		...p.repoPath ? { repo_path: p.repoPath } : {}
+	};
+	return { kind: p.kind };
+}
+function sendPlan(text, picks, preview, pickedFrom) {
+	const picked = Object.keys(picks);
+	if (!picked.length) return {
+		go: true,
+		pieces: null
+	};
+	const lines = splitThoughts(text);
+	const keys = lineKeys(lines);
+	if (picked.some((k) => !keys.includes(k))) {
+		const kept = {};
+		for (const k of picked) if (keys.includes(k)) kept[k] = picks[k];
+		const changed = keys.filter((k) => !kept[k] && !pickedFrom.has(k));
+		return {
+			go: false,
+			picks: kept,
+			changed: changed.length ? changed : ["*"]
+		};
+	}
+	const shown = new Map(lineKeys(preview.map((p) => p.quote)).map((k, i) => [k, preview[i]]));
+	return {
+		go: true,
+		pieces: lines.map((quote, i) => {
+			const mine = picks[keys[i]];
+			if (mine) return {
+				quote,
+				to: wirePlace(mine),
+				picked: true
+			};
+			const seen = shown.get(keys[i])?.to;
+			return seen ? {
+				quote,
+				to: wirePlace(seen)
+			} : { quote };
+		})
+	};
+}
+var LINE_CHANGED = "This line changed: check where it goes";
+function changeEntries(sessions, now, pick) {
+	const on = (p) => !!now && now.kind === p.kind && (p.kind !== "session" || now.kind === "session" && now.title === p.title);
+	const fresh = {
+		kind: "new",
+		why: "You picked it"
+	};
+	const idea = {
+		kind: "idea",
+		why: "You picked it"
+	};
+	return [
+		{
+			id: "new",
+			label: "New session",
+			icon: "plus",
+			checked: on(fresh),
+			onSelect: () => pick(fresh)
+		},
+		{
+			id: "idea",
+			label: "Save as an idea",
+			icon: "idea",
+			checked: on(idea),
+			onSelect: () => pick(idea)
+		},
+		...sessions.map((title) => {
+			const p = {
+				kind: "session",
+				title,
+				how: "picked",
+				why: "You picked it",
+				confidence: ""
+			};
+			return {
+				id: "s:" + title,
+				label: "Send to " + windowName(title),
+				icon: "terminal",
+				checked: on(p),
+				onSelect: () => pick(p)
+			};
+		})
+	];
+}
+function ChangePlace({ piece, pickKey, sessions, onPick }) {
+	const m = useMenuTrigger();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+		type: "button",
+		className: "btn btn-ghost btn-sm tbx-change",
+		...m.triggerProps,
+		"aria-label": "Change where “" + piece.quote + "” goes",
+		children: "Change"
+	}), m.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+		...m.menuProps,
+		label: "Where it goes",
+		align: "end",
+		width: 260,
+		entries: changeEntries(sessions, piece.to, (p) => onPick(pickKey, p))
+	})] });
+}
+function Previews({ pieces, sessions, changed, onPick }) {
 	const over = pieces.length > PIECES_MAX;
 	const shown = over ? pieces.slice(0, PIECES_MAX - 1) : pieces;
+	const keys = lineKeys(pieces.map((p) => p.quote));
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "tbx-previews",
 		"aria-label": "Where each thought will go",
-		children: [shown.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tbx-prev" + (p.to ? "" : " is-held"),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "tbx-q",
+		children: [
+			shown.map((p, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tbx-prev" + (p.to ? "" : " is-held") + (changed.has(keys[i]) ? " is-changed" : ""),
 				children: [
-					"“",
-					p.quote,
-					"”"
-				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "tbx-to",
-				children: p.to ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "tbx-arrow",
-						"aria-hidden": "true",
-						children: "→"
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "tbx-q",
+						children: [
+							"“",
+							p.quote,
+							"”"
+						]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: placeIcon(p.to),
-						size: 12
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "tbx-to",
+						children: [p.to ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "tbx-arrow",
+								"aria-hidden": "true",
+								children: "→"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: placeIcon(p.to),
+								size: 12
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: placeLabel(p.to) })
+						] }) : p.choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "st-asks",
+							size: 12,
+							className: "tbx-mark"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "tbx-warn",
+							children: "held until you pick a place"
+						})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "tbx-muted",
+							children: "finding its place…"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChangePlace, {
+							piece: p,
+							pickKey: keys[i],
+							sessions,
+							onPick
+						})]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: placeLabel(p.to) })
-				] }) : p.choices.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: "st-asks",
-					size: 12,
-					className: "tbx-mark"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "tbx-warn",
-					children: "held until you pick a place"
-				})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "tbx-muted",
-					children: "finding its place…"
-				})
-			})]
-		}, i)), over ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "tbx-prev is-held",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "tbx-q",
-				children: [
-					"“",
-					pieces.slice(PIECES_MAX - 1).map((p) => p.quote).join(" "),
-					"”"
+					changed.has(keys[i]) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tbx-warn tbx-changed",
+						role: "status",
+						children: LINE_CHANGED
+					}) : null
 				]
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "tbx-to",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-					name: "st-asks",
-					size: 12,
-					className: "tbx-mark"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "tbx-warn",
-					children: "the rest, held until you pick a place"
+			}, i)),
+			changed.has("*") ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "tbx-warn tbx-changed",
+				role: "status",
+				children: "A line you placed changed: check where each goes"
+			}) : null,
+			over ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "tbx-prev is-held",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "tbx-q",
+					children: [
+						"“",
+						pieces.slice(PIECES_MAX - 1).map((p) => p.quote).join(" "),
+						"”"
+					]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "tbx-to",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "st-asks",
+						size: 12,
+						className: "tbx-mark"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "tbx-warn",
+						children: "the rest, held until you pick a place"
+					})]
 				})]
-			})]
-		}) : null]
+			}) : null
+		]
 	});
 }
 //#endregion
@@ -123702,7 +124493,7 @@ var TOURS = { welcome: {
 		{
 			target: "[data-tour=\"about-this-page\"]",
 			title: "About this page",
-			body: "About this page, at the top right of every page, says what the page is for, opened only when you ask."
+			body: "Click it, at the top right of any page, to read what that page is for."
 		},
 		{
 			target: "[data-tour=\"needs-you\"], #todo-btn",
@@ -124350,9 +125141,9 @@ function FeatureTips() {
 		},
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "ftip-text",
-			children: [tip.text, keys.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+			children: [platformKeys(tip.text, onMac()), keys.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
 				className: "ftip-key",
-				children: keys[0]
+				children: shownKey(keys[0])
 			})] })]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ftip-actions",
@@ -125296,7 +126087,8 @@ function useTodoBadge() {
 //#endregion
 //#region src/components/LowerBar.tsx
 function loopTabs(s, open) {
-	const routesLine = s.onRoute === 1 ? "1 session is on a route now" : s.onRoute > 1 ? s.onRoute + " sessions are on a route now" : "";
+	const onRouteWords = s.onRoute === 1 ? "1 session on a route" : s.onRoute + " sessions on a route";
+	const routesLine = s.onRoute > 0 ? (s.onRoute === 1 ? "1 session is on a route now" : s.onRoute + " sessions are on a route now") + ". Running by itself also counts agents working with no route, and what starts work by itself" : "";
 	return [
 		{
 			key: "incoming",
@@ -125317,6 +126109,7 @@ function loopTabs(s, open) {
 			tip: "Routes: the steps a session goes through after its agent is done" + (routesLine ? ". " + routesLine : ""),
 			kbd: s.key("routes"),
 			count: s.onRoute,
+			countWords: onRouteWords,
 			selected: !s.incomingOpen && s.view === "routes",
 			open: open.routes
 		},
@@ -125469,8 +126262,7 @@ function LoopTabs({ ctx, folded }) {
 	const incomingOpen = useUi((s) => s.openDialog === "intake");
 	const settingsOpen = useUi((s) => s.openDialog === "settings");
 	const leave = (go) => () => {
-		const over = useUi.getState().openDialog;
-		if (over === "settings" || over === "intake") useUi.getState().closeDialog();
+		leavePageOver();
 		go();
 	};
 	const openDialogFor = useUi((s) => s.openDialogFor);
@@ -126281,7 +127073,7 @@ function useMemoryWaitBar() {
 //#endregion
 //#region src/components/sidebar/RailNotices.tsx
 var TIP_ID = "customize";
-var TIP_WORDS = "More sidebar bars, like Prompts, are under Customize.";
+var TIP_WORDS = "The sidebar can show more, such as your saved prompts: Customize, at its foot.";
 function noticesLine(n) {
 	return n === 1 ? "1 notice" : n + " notices";
 }
@@ -127654,6 +128446,22 @@ function ApiKeyForm({ provider, onCancel }) {
 	});
 }
 //#endregion
+//#region src/components/settings/screens/defaultAgent.ts
+function matchProvider(saved, provs) {
+	const lower = String(saved || "").trim().toLowerCase();
+	if (!lower) return "";
+	const hit = provs.find((p) => (p.name || "").toLowerCase() === lower || (p.aliases || []).some((a) => String(a).toLowerCase() === lower) || String(p.command || p.binary || "").toLowerCase() === lower);
+	return hit ? hit.name : "";
+}
+function defaultAgentName(saved, provs, fallback = "") {
+	return matchProvider(String(saved ?? ""), provs) || provs.find((p) => p.is_default)?.name || fallback;
+}
+function planModeHelp(defaultName, planners) {
+	const names = planners.map(agentName);
+	if (!defaultName || planners.includes(defaultName)) return (defaultName ? agentName(defaultName) : names.join(", ")) + " writes a plan and waits for your go";
+	return agentName(defaultName) + " has no plan mode. Sessions with " + names.join(" or ") + " write a plan and wait for your go";
+}
+//#endregion
 //#region src/components/settings/screens/CodingCli.tsx
 var FLAG_EXAMPLES = {
 	claude: "e.g. --model opus",
@@ -127814,13 +128622,17 @@ function DefaultAgent({ gotoScreen }) {
 			} catch {}
 			setProviders(provs);
 			const installed = provs.filter((p) => p.installed);
-			const lower = saved.toLowerCase();
-			const match = installed.find((p) => (p.name || "").toLowerCase() === lower || (p.aliases || []).some((a) => String(a).toLowerCase() === lower) || String(p.command || "").toLowerCase() === lower);
-			const value = match ? match.name : saved ? installed[0]?.name || "" : "";
+			const match = matchProvider(saved, installed);
+			const value = match ? match : saved ? installed[0]?.name || "" : "";
 			setSelected(value);
 			if (saved && !match && value) s.saveField("coding_cli", "default_provider", value);
 		})();
 	}, []);
+	const savedDefault = String(s.get("coding_cli", "default_provider") ?? "");
+	(0, import_react.useEffect)(() => {
+		const m = matchProvider(savedDefault, providers.filter((p) => p.installed));
+		if (m) setSelected(m);
+	}, [savedDefault, providers]);
 	const [defaultSaved, setDefaultSaved] = (0, import_react.useState)(0);
 	const pickProvider = (name) => {
 		setSelected(name);
@@ -127829,6 +128641,7 @@ function DefaultAgent({ gotoScreen }) {
 			if (!ok) return;
 			setDefaultSaved((n) => n + 1);
 			refreshSetup();
+			notifyConnectionsChanged();
 		});
 	};
 	const tiles = agentTiles(setup.data);
@@ -127940,7 +128753,8 @@ function HowSessionsStart({ gotoScreen }) {
 	const ask = asksBeforeActing(map, agents);
 	const skipping = agentsThatSkip(map, agents).map(agentName);
 	const plan = startsInPlanMode(map, agents);
-	const planners = Object.keys(PLAN_FLAGS).map(agentName);
+	const setup = useSetup();
+	const defaultName = defaultAgentName(s.get("coding_cli", "default_provider"), agents, setup.data?.default_provider || "");
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 		title: "How new sessions start",
 		id: "coding-how-sessions-start",
@@ -128016,7 +128830,7 @@ function HowSessionsStart({ gotoScreen }) {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SwitchRow, {
 				id: "agents-plan-mode",
 				label: PLAN_LABEL,
-				help: planners.join(", ") + " writes a plan and waits for your go",
+				help: planModeHelp(defaultName, Object.keys(PLAN_FLAGS)),
 				checked: plan,
 				onChange: (on) => void saveLaunchArgs(setPlanMode(map, on), document.getElementById("agents-plan-mode"))
 			}),
@@ -128700,6 +129514,10 @@ function namedOrder(keys, parentOf, nameOf, projectOf) {
 	return same(out, keys) ? keys : out;
 }
 var FLEET_SETTLE_MS = 300;
+var HELD_NEW = {
+	rank: URGENCY.finished + 1,
+	since: null
+};
 var samePlace = (a, b) => !!a && !!b && a.rank === b.rank && a.since === b.since;
 function fleetStep(prev, input) {
 	const { keys, parentOf, place, frozen, now } = input;
@@ -128736,7 +129554,7 @@ function fleetStep(prev, input) {
 				since: live.since
 			};
 		}
-		const sorted = prev.applied.get(k) ?? live;
+		const sorted = prev.applied.get(k) ?? (frozen ? HELD_NEW : live);
 		applied.set(k, sorted);
 		let w = live;
 		if (sorted.rank <= URGENCY.check && live.rank > URGENCY.check) {
@@ -128769,6 +129587,19 @@ function fleetStep(prev, input) {
 		keys: fleetOrder(keys, parentOf, (k) => applied.get(k)),
 		wakeAt
 	};
+}
+var LIST_HOLD_MS = 1500;
+function useHeldFlag(on, ms) {
+	const [held, setHeld] = (0, import_react.useState)(on);
+	(0, import_react.useEffect)(() => {
+		if (on) {
+			setHeld(true);
+			return;
+		}
+		const t = setTimeout(() => setHeld(false), ms);
+		return () => clearTimeout(t);
+	}, [on, ms]);
+	return on || held;
 }
 var TYPING_HOLD_MS = 1200;
 function useTyping() {
@@ -132027,6 +132858,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	const cancelled = (0, import_react.useRef)(false);
 	const [renameTaken, setRenameTaken] = (0, import_react.useState)("");
 	const editEndedAt = (0, import_react.useRef)(0);
+	const editFromTerm = (0, import_react.useRef)(false);
 	const { data: config } = useConfig();
 	const isFocused = useUi(selectRowFocused(inst.title));
 	const firstTabStop = useUi(selectFirstTabStop(idx));
@@ -132274,12 +133106,21 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 	};
 	const theirs = isPeerRow(inst);
 	const offlinePeer = isOfflinePeerRow(inst);
-	const startRename = () => {
+	const startRename = (fromTerm = false) => {
 		if (pending || picking || theirs) return;
+		editFromTerm.current = fromTerm;
 		cancelled.current = false;
 		setRenameTaken("");
 		setEditing(true);
 	};
+	const handoffSeen = (0, import_react.useRef)(useRowHandoffAsk.getState().n);
+	const handoffAsk = useRowHandoffAsk((s) => s.title === title ? s.n : 0);
+	(0, import_react.useEffect)(() => {
+		if (!handoffAsk || handoffAsk === handoffSeen.current) return;
+		handoffSeen.current = handoffAsk;
+		if (useRowHandoffAsk.getState().what === "menu") openAtKebab(true);
+		else startRename(true);
+	}, [handoffAsk]);
 	const reselect = () => {
 		railPick(title);
 		const ui = useUi.getState();
@@ -132571,6 +133412,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 					const k = railRowKey(e);
 					if (k === "select") {
 						e.preventDefault();
+						noteRowHandoff(title);
 						reselect();
 						return;
 					}
@@ -132620,6 +133462,7 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 						useUi.getState().pickRow(title, e.shiftKey);
 						return;
 					}
+					noteRowHandoff(title);
 					reselect();
 				},
 				onDoubleClick: () => {
@@ -132683,13 +133526,22 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 								const backToRow = () => requestAnimationFrame(() => {
 									if (row?.isConnected && (!document.activeElement || document.activeElement === document.body)) row.focus({ preventScroll: true });
 								});
+								const backToTerm = () => {
+									if (!editFromTerm.current) return false;
+									editFromTerm.current = false;
+									const input = e.currentTarget;
+									focusTerm(title);
+									return document.activeElement !== input;
+								};
 								if (e.key === "Enter") {
 									e.preventDefault();
+									if (backToTerm()) return;
 									commitRename(e.currentTarget.value);
 									backToRow();
 								} else if (e.key === "Escape") {
 									e.preventDefault();
 									cancelled.current = true;
+									if (backToTerm()) return;
 									editEndedAt.current = Date.now();
 									setRenameTaken("");
 									setEditing(false);
@@ -136329,21 +137181,42 @@ function useNotifyState() {
 	return st;
 }
 var NUDGE_TOAST = "notify-nudge";
+function markNudged(on) {
+	const seen = useUi.getState().toursSeen;
+	if (seen.includes(NUDGE_MARK) === on) return;
+	const next = on ? [...seen, NUDGE_MARK] : seen.filter((x) => x !== NUDGE_MARK);
+	try {
+		localStorage.setItem("mf_tours_seen", JSON.stringify(next));
+	} catch {}
+	notePrefWrite("mf_tours_seen");
+	useUi.setState({ toursSeen: next });
+}
 function useNotifyNudge() {
 	const needs = useNeedsYouCount();
 	const view = useUi((s) => s.view);
 	const openDialog = useUi((s) => s.openDialog);
 	const panel = useDispatch((s) => s.panelOpen);
 	const dialog = openDialog || (panel ? "dispatch" : null);
+	const toursSeen = useUi((s) => s.toursSeen);
+	const [pulled, setPulled] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
+		let live = true;
+		firstPrefsPull.then(() => live && setPulled(true));
+		return () => {
+			live = false;
+		};
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!pulled) return;
 		if (!shouldNudge({
 			needs,
 			notif: notifyState(),
-			asked: readFlag(NUDGE_ASKED_KEY),
+			asked: nudgeAsked(readFlag(NUDGE_ASKED_KEY), toursSeen),
 			view,
 			dialog
 		})) return;
 		writeFlag(NUDGE_ASKED_KEY, true);
+		markNudged(true);
 		toastStore.show({
 			id: NUDGE_TOAST,
 			icon: "bell",
@@ -136358,12 +137231,15 @@ function useNotifyNudge() {
 	}, [
 		needs,
 		view,
-		dialog
+		dialog,
+		pulled,
+		toursSeen
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!panel || !toastStore.shown().some((t) => t.id === NUDGE_TOAST)) return;
 		toastStore.dismiss(NUDGE_TOAST);
 		writeFlag(NUDGE_ASKED_KEY, false);
+		markNudged(false);
 	}, [panel]);
 }
 var WORKED_EVENT = "mf:finish-setup-worked";
@@ -137030,6 +137906,7 @@ function Sidebar({ onOpenChat }) {
 	const instByTitle = (0, import_react.useMemo)(() => new Map(allRows.map((i) => [i.title, i])), [allRows]);
 	const [overList, setOverList] = (0, import_react.useState)(false);
 	const [keysInList, setKeysInList] = (0, import_react.useState)(false);
+	const listHeld = useHeldFlag(overList || keysInList || !!dragging, LIST_HOLD_MS);
 	const legacyKeys = useRailSort({
 		mode: ui.railSort === "needs_you" ? "needs_you" : "manual",
 		keys: manualKeys,
@@ -137038,7 +137915,7 @@ function Sidebar({ onOpenChat }) {
 			const inst = instByTitle.get(k);
 			return inst ? railClassOf(inst, needsKind.get(k)) : CLASS_IDLE;
 		},
-		frozen: overList || keysInList || !!dragging
+		frozen: listHeld
 	});
 	const oneList = useOneList();
 	const cardOf = (0, import_react.useMemo)(() => cardsByRow(oneList?.cards), [oneList]);
@@ -137056,7 +137933,7 @@ function Sidebar({ onOpenChat }) {
 		keys: manualKeys,
 		parentOf: (k) => parentOf.get(k),
 		place: (k) => places.get(k),
-		frozen: overList || keysInList || !!dragging || typing
+		frozen: listHeld || typing
 	});
 	const namedKeys = (0, import_react.useMemo)(() => {
 		if (ui.railSort !== "name" && ui.railSort !== "project") return manualKeys;
@@ -137136,7 +138013,7 @@ function Sidebar({ onOpenChat }) {
 		needsRows
 	]);
 	const pinHeld = (0, import_react.useRef)(needsSet);
-	if (!(overList || keysInList || dragging)) pinHeld.current = needsSet;
+	if (!listHeld) pinHeld.current = needsSet;
 	const fleetPinSig = JSON.stringify(fleet.keys.filter((k) => (fleet.applied.get(k)?.rank ?? URGENCY.idle) <= URGENCY.check));
 	const fleetPins = (0, import_react.useMemo)(() => new Set(JSON.parse(fleetPinSig)), [fleetPinSig]);
 	const pinSet = ui.railSort === "fleet" ? fleetPins : pinHeld.current;
@@ -137238,6 +138115,8 @@ function Sidebar({ onOpenChat }) {
 	};
 	const isQuietEntry = (e) => !!e.inst && railClassOf(e.inst, needsKind.get(e.key)) === CLASS_IDLE;
 	const toneOfEntry = (e) => e.inst ? chipOf(deriveSessionState(e.inst), e.inst).tone : "quiet";
+	const quietHeld = (0, import_react.useRef)(/* @__PURE__ */ new Map());
+	const now = Date.now();
 	const shapeSection = (dkey, full) => {
 		const folded = foldFamilies(full, opened, ui.focused, needsSet, foldedTeams);
 		const collapsed = grouped && ui.collapsedDevices.has(dkey);
@@ -137253,8 +138132,11 @@ function Sidebar({ onOpenChat }) {
 			focused: ui.focused,
 			open: quietOpen.has(dkey),
 			parents: parentsOnRail,
-			total: folded.length
+			total: folded.length,
+			recent: (e) => startedRecently(e.inst, now),
+			held: listHeld ? quietHeld.current.get(dkey) ?? NONE_FOLDED : null
 		});
+		if (!listHeld) quietHeld.current.set(dkey, q.folded);
 		return {
 			dkey,
 			all: folded,
@@ -142602,7 +143484,7 @@ function ThreadTab({ title, active }) {
 	});
 	const chips = composeChips(title, parent, children.map((c) => c.title), nameOf);
 	const chip = chipFor(chips, toKey);
-	const plan = sendPlan(chip.titles, actOf);
+	const plan = sendPlan$1(chip.titles, actOf);
 	const seq = target?.seq ?? 0;
 	(0, import_react.useEffect)(() => {
 		if (!seq || !active || !target || !claimComposeRequest(title, seq)) return;
@@ -144166,13 +145048,7 @@ function dropLanding() {
 function takeLanding() {
 	const l = armed;
 	armed = null;
-	if (!host) return null;
-	if (l) return l;
-	const here = host.here();
-	return here ? {
-		x: here.x,
-		y: here.y
-	} : null;
+	return host && l ? l : null;
 }
 function landingPending(l, guess) {
 	if (l && guess) host?.pending(l, guess);
@@ -146629,7 +147505,7 @@ function withFixItem(items, n, fixable = true) {
 		if (at < 0) return out;
 		out.splice(at + 1, 0, {
 			key: "fix",
-			label: ASK_FIX,
+			label: askFix(),
 			title: "Hand the failure to the agent — “" + n.title + "” runs again after its fix"
 		});
 	}
@@ -149086,7 +149962,7 @@ function remedies(p) {
 		retry: [p.retryLabel || ACTION_WORDS.retry, p.retryTitle || "Run this stop again"],
 		resume: ["Carry on", "The route goes on from here"],
 		done: [p.doneLabel || "Done", p.doneTitle || "You've done it — the route goes on"],
-		fix: [p.fixLabel || ASK_FIX, p.fixTitle || "The agent gets the failure, then the stop runs again"],
+		fix: [p.fixLabel || askFix(), p.fixTitle || "The agent gets the failure, then the stop runs again"],
 		skip: ["Skip", "Skip this stop — the route goes on without it"]
 	};
 	const lead = p.primary && has[p.primary] ? p.primary : null;
@@ -150377,14 +151253,18 @@ var SHOWN_HEAD = {
 };
 function shownCount(rects, cam, vw, vh) {
 	let n = 0;
-	for (const r of rects) {
-		const x = cam.x + r.x * cam.z;
-		const y = cam.y + r.y * cam.z;
-		const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
-		const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
-		if (x >= -.5 && y >= -.5 && x + w <= vw + .5 && y + h <= vh + .5) n++;
-	}
+	for (const r of rects) if (lineShown(r, cam, vw, vh)) n++;
 	return n;
+}
+function lineShown(r, cam, vw, vh) {
+	const x = cam.x + r.x * cam.z;
+	const y = cam.y + r.y * cam.z;
+	const w = (r.w * cam.z > vw ? Math.min(r.w, SHOWN_HEAD.w) : r.w) * cam.z;
+	const h = (r.h * cam.z > vh ? Math.min(r.h, SHOWN_HEAD.h) : r.h) * cam.z;
+	return x >= -.5 && y >= -.5 && x + w <= vw + .5 && y + h <= vh + .5;
+}
+function atFit(cam, fit) {
+	return !!fit && Math.abs(cam.x - fit.x) < .5 && Math.abs(cam.y - fit.y) < .5 && Math.abs(cam.z - fit.z) < 1e-6;
 }
 function shortNote(total, shown) {
 	return total > 0 && shown < total ? `${total} routes, ${shown} shown` : "";
@@ -154512,7 +155392,7 @@ function GridEmpty() {
 			variant: "primary",
 			icon: "plus",
 			className: "grid-empty-new",
-			title: "New session · " + usableShortcuts("new").join(" / "),
+			title: "New session · " + usableShortcuts("new").map((k) => shownKey(k)).join(" / "),
 			onClick: (e) => {
 				e.stopPropagation();
 				useUi.getState().openDialogFor("new-session");
@@ -154904,7 +155784,7 @@ function ChipMenu({ id, label, icon, lead, title, menuLabel, entries }) {
 var SHORT_HERE = "memory tight here";
 var SHORT_HERE_TITLE = "Click to start it on this computer anyway";
 function NewWorkWindow(p) {
-	const [sched, setSched] = (0, import_react.useState)(p.scheduleFirst ? DEFAULT_SCHEDULE : null);
+	const [sched, setSchedNow] = (0, import_react.useState)(p.scheduleFirst ? defaultSchedule() : null);
 	const split = useMenuTrigger();
 	const has = !!p.text.trim();
 	const sending = !!p.sendTo;
@@ -154913,11 +155793,32 @@ function NewWorkWindow(p) {
 	const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
 	const localBox = (0, import_react.useRef)(null);
 	const boxRef = p.boxRef ?? localBox;
+	const touched = (0, import_react.useRef)(false);
+	const setSched = (s) => {
+		touched.current = !!s;
+		setSchedNow(s);
+	};
+	const cue = sending ? null : scheduleFromText(p.text);
+	const cueKey = cue ? JSON.stringify(cue.fields) : "";
+	const putAside = (0, import_react.useRef)("");
+	(0, import_react.useEffect)(() => {
+		if (!cue || touched.current || cueKey === putAside.current) return;
+		setSchedNow(cue.fields);
+	}, [cueKey]);
 	const hadText = (0, import_react.useRef)(has);
 	(0, import_react.useEffect)(() => {
-		if (!has && hadText.current) setSched(null);
+		if (!has && hadText.current) {
+			setSched(null);
+			putAside.current = "";
+		}
 		hadText.current = has;
 	}, [has]);
+	const schedProblem = sched && has ? scheduleProblem(sched) : "";
+	const canSchedule = canGo && !schedProblem;
+	const backToStart = () => {
+		putAside.current = cueKey;
+		setSched(null);
+	};
 	const onKey = (e) => {
 		if (boxKey({
 			...e,
@@ -154925,7 +155826,9 @@ function NewWorkWindow(p) {
 		}) !== "start") return;
 		e.preventDefault();
 		e.stopPropagation();
-		if (canGo) p.onStart();
+		if (sched) {
+			if (canSchedule) p.onSchedule(sched);
+		} else if (canGo) p.onStart();
 	};
 	const sendTargets = p.sendTo ? [{
 		title: p.sendTo,
@@ -154963,7 +155866,7 @@ function NewWorkWindow(p) {
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "nw-boxhint",
 						id: "new-box-hint",
-						children: BOX_HINT
+						children: platformKeys(BOX_HINT, onMac())
 					}), !sending && p.boxTools]
 				}),
 				!sending && p.kept,
@@ -155111,16 +156014,11 @@ function NewWorkWindow(p) {
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "nw-route-label",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Route" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "muted",
-								children: [
-									" ",
-									ROUTE_SAYS,
-									" · ",
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										id: "new-route-whose",
-										children: p.routeWhose
-									})
-								]
+								className: "muted nw-route-says",
+								children: [ROUTE_SAYS, p.routeWhose ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									id: "new-route-whose",
+									children: p.routeWhose
+								})] }) : null]
 							})]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
 							value: p.route,
@@ -155175,46 +156073,37 @@ function NewWorkWindow(p) {
 					className: "nw-sched",
 					id: "new-schedule",
 					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
-							label: "How often",
-							value: sched.days,
-							onChange: (days) => setSched({
-								...sched,
-								days
-							}),
-							options: [{
-								value: "weekdays",
-								label: "Every weekday"
-							}, {
-								value: "daily",
-								label: "Every day"
-							}]
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
-							type: "time",
-							label: "At",
-							className: "nw-time",
-							value: sched.at,
-							onChange: (at) => setSched({
-								...sched,
-								at
-							})
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScheduleWhen$1, {
+							value: sched,
+							onChange: setSched,
+							className: "nw"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "nw-grow" }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
 							size: "sm",
 							variant: "quiet",
-							onClick: () => setSched(null),
+							onClick: backToStart,
 							children: "Back to Start"
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
 							size: "sm",
 							variant: "primary",
 							id: "new-schedule-go",
-							disabled: !canGo,
+							disabled: !canSchedule,
 							onClick: () => p.onSchedule(sched),
-							children: ["Schedule it · ", scheduleWords(sched)]
-						})
+							children: [
+								several ? "Schedule them" : "Schedule it",
+								" · ",
+								scheduleWords(sched),
+								" ",
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "↵" })
+							]
+						}),
+						schedProblem ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "nw-sched-problem",
+							role: "alert",
+							children: schedProblem
+						}) : null
 					]
 				}),
 				!sending && p.below,
@@ -155260,7 +156149,7 @@ function NewWorkWindow(p) {
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 					className: "nw-split",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
-						variant: "primary",
+						variant: sched ? "secondary" : "primary",
 						id: "new-describe-start",
 						"data-tour": "new-start",
 						disabled: !canGo,
@@ -155268,10 +156157,10 @@ function NewWorkWindow(p) {
 						children: [
 							p.busy ? "Starting…" : startLabel,
 							" ",
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "↵" })
+							sched ? null : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "↵" })
 						]
 					}), !sending && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-						variant: "primary",
+						variant: sched ? "secondary" : "primary",
 						icon: "chev-d",
 						id: "new-start-more",
 						"aria-label": "Other ways to keep it",
@@ -155295,7 +156184,7 @@ function NewWorkWindow(p) {
 							id: "schedule",
 							label: several ? "Schedule them instead…" : "Schedule it instead…",
 							icon: "schedule",
-							onSelect: () => setSched(DEFAULT_SCHEDULE)
+							onSelect: () => setSched(cue ? cue.fields : defaultSchedule())
 						},
 						...p.keepMore || []
 					]
@@ -158116,10 +159005,11 @@ function NewSessionDialog() {
 		}
 	};
 	const keepScheduled = async (sched) => {
-		const text = describe.trim();
-		if (!text || keeping) return;
+		const raw = describe.trim();
+		if (!raw || keeping) return;
 		const used = /* @__PURE__ */ new Set();
-		const bodies = (manyOn ? many.tasks : [text]).map((task) => {
+		const bodies = (manyOn ? many.tasks : [raw]).map((said) => {
+			const task = scheduleFromText(said)?.prompt || said;
 			let name = scheduleName$1(task);
 			for (let k = 2; used.has(name); k++) name = scheduleName$1(task) + " " + k;
 			used.add(name);
@@ -158136,10 +159026,7 @@ function NewSessionDialog() {
 					lane: draft.lane,
 					askFirst: draft.askFirst
 				}, device ? templates : templatesNow()),
-				schedule: {
-					at: sched.at,
-					days: sched.days
-				}
+				schedule: scheduleBody$1(sched)
 			};
 		});
 		const name = bodies.length > 1 ? bodies.length + " tasks" : [...used][0];
@@ -162081,16 +162968,42 @@ function cornerPick(cards, ctx) {
 	}
 	return null;
 }
+var CORNER_SMALL_PX = 1200;
+var SMALL_HEAD_CHARS = 64;
+var SMALL_LOOK_CHARS = 76;
+var CORNER_READ = "Read it";
+var plainWords = (x) => x.toLowerCase().replace(/[\u201c\u201d"'\u2018\u2019]/g, "").replace(/\s+/g, " ").replace(/[.!:;,\s]+$/, "").trim();
+function smallFace(card) {
+	const head = String(card.headline || "");
+	const look = lookLine(card.look_at);
+	const cut = head.length > SMALL_HEAD_CHARS;
+	const shown = !look || !cut && plainWords(head).includes(plainWords(card.look_at?.text || ""));
+	const read = card.kind === "plan" && !!card.plan || cut || !shown && look.length > SMALL_LOOK_CHARS;
+	return {
+		look: shown || read ? "" : look,
+		read
+	};
+}
+var CORNER_HINT_SEEN = "corner-hint";
+function cornerHint(seen, hintCard, id) {
+	return hintCard ? hintCard === id : !seen.includes(CORNER_HINT_SEEN);
+}
+function cornerPlace(bottom, top, avoid) {
+	if (!avoid.some((b) => overlaps(bottom, b))) return "bottom";
+	if (!avoid.some((b) => overlaps(top, b))) return "top";
+	return "off";
+}
 function cornerHidden(ctx) {
 	return !ctx.on || ctx.view === "decisions" || ctx.overlay || ctx.narrow;
 }
-function cornerKey(e, card, armed) {
+function cornerKey(e, card, armed, read = false) {
 	if (!armed || e.ctrlKey || e.metaKey || e.altKey) return null;
 	if (e.key === "Escape") return { act: "back" };
 	if (e.repeat) return null;
 	const k = e.key.toLowerCase();
 	if (k === "n") return card.no ? { act: "no" } : null;
 	if (k !== "y" || !card.yes) return null;
+	if (read) return { act: "read" };
 	const keys = keysOf$1(card);
 	if (keys?.careful) return {
 		act: "say",
@@ -162122,10 +163035,52 @@ function paneShown(title) {
 	const r = el.getBoundingClientRect();
 	return r.width > 0 && r.height > 0;
 }
-function keyboardPane() {
-	return (typeof document !== "undefined" ? document.activeElement : null)?.closest?.(".pane") || null;
+var EDIT_PANEL = "[role=\"dialog\"], form, fieldset, aside, [data-editing], .re-open, .rs-side, .re-editor";
+var OPEN_FOR_EDIT = "[data-editing], .re-open";
+function editedBoxes(doc = document) {
+	const out = [];
+	const a = doc.activeElement;
+	if (a && a !== doc.body && !a.closest(".corner-card")) {
+		const pane = a.closest(".pane");
+		const typing = a.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']");
+		if (pane) out.push(pane);
+		else if (typing) out.push(a.closest(EDIT_PANEL) || a);
+	}
+	doc.querySelectorAll(OPEN_FOR_EDIT).forEach((el) => out.push(el));
+	return out;
 }
-var putOff = /* @__PURE__ */ new Set();
+var LATER_KEY = "mf-corner-later";
+function loadLater() {
+	try {
+		const v = JSON.parse(localStorage.getItem(LATER_KEY) || "[]");
+		return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+	} catch {
+		return [];
+	}
+}
+function laterWith(ids, id) {
+	return [...ids.filter((x) => x !== id), id].slice(-200);
+}
+var putOff = new Set(loadLater());
+function putAwayId(id) {
+	const next = laterWith([...putOff], id);
+	putOff.clear();
+	next.forEach((x) => putOff.add(x));
+	try {
+		localStorage.setItem(LATER_KEY, JSON.stringify(next));
+	} catch {}
+}
+var hintCard = "";
+function markHintSeen() {
+	const seen = useUi.getState().toursSeen;
+	if (seen.includes(CORNER_HINT_SEEN)) return;
+	const next = [...seen, CORNER_HINT_SEEN];
+	try {
+		localStorage.setItem("mf_tours_seen", JSON.stringify(next));
+		notePrefWrite("mf_tours_seen");
+	} catch {}
+	useUi.setState({ toursSeen: next });
+}
 var LOOK_MS = 1500;
 function CornerCard() {
 	const on = useAskPopup();
@@ -162143,6 +163098,7 @@ function CornerCard() {
 	const [line, setLine] = (0, import_react.useState)("");
 	const [busy, setBusy] = (0, import_react.useState)(false);
 	const [place, setPlace] = (0, import_react.useState)("bottom");
+	const toursSeen = useUi((s) => s.toursSeen);
 	const root = (0, import_react.useRef)(null);
 	const backTo = (0, import_react.useRef)(null);
 	const shown = (0, import_react.useRef)(NOTHING_SHOWN);
@@ -162156,6 +163112,7 @@ function CornerCard() {
 		};
 	}, []);
 	const narrow = typeof window !== "undefined" && window.innerWidth < 600;
+	const small = typeof window !== "undefined" && window.innerWidth < CORNER_SMALL_PX;
 	const card = cornerHidden({
 		on,
 		view,
@@ -162171,10 +163128,11 @@ function CornerCard() {
 		id: card?.id,
 		acted: (k) => answered.has(k) || later.has(k)
 	});
+	const off = place === "off";
 	(0, import_react.useEffect)(() => {
-		cornerCard.set(!!id);
+		cornerCard.set(!!id && !off);
 		return () => cornerCard.set(false);
-	}, [id]);
+	}, [id, off]);
 	(0, import_react.useEffect)(() => {
 		setLine("");
 		if (!id) setArmed(false);
@@ -162195,7 +163153,7 @@ function CornerCard() {
 	(0, import_react.useEffect)(() => {
 		if (!id) return;
 		const onKey = (e) => {
-			if (!isGoToAsk(e) || useUi.getState().openDialog) return;
+			if (!isGoToAsk(e) || useUi.getState().openDialog || off) return;
 			e.preventDefault();
 			e.stopPropagation();
 			arm();
@@ -162206,9 +163164,8 @@ function CornerCard() {
 	(0, import_react.useLayoutEffect)(() => {
 		const el = root.current;
 		if (!el) return;
-		const pane = keyboardPane();
-		if (!pane) return setPlace("bottom");
-		const p = pane.getBoundingClientRect();
+		const avoid = editedBoxes().map((b) => b.getBoundingClientRect());
+		if (!avoid.length) return setPlace("bottom");
 		const r = el.getBoundingClientRect();
 		const h = r.height;
 		const bottomBox = {
@@ -162217,8 +163174,20 @@ function CornerCard() {
 			left: r.left,
 			right: r.right
 		};
-		setPlace(overlaps(bottomBox, p) ? "top" : "bottom");
+		const topBox = {
+			top: 48,
+			bottom: 48 + h,
+			left: r.left,
+			right: r.right
+		};
+		setPlace(cornerPlace(bottomBox, topBox, avoid));
 	});
+	const hint = !!card && !small && cornerHint(toursSeen, hintCard, card.id);
+	(0, import_react.useEffect)(() => {
+		if (!hint || !id) return;
+		hintCard = id;
+		markHintSeen();
+	}, [hint, id]);
 	(0, import_react.useLayoutEffect)(() => {
 		const el = root.current;
 		const doc = document.documentElement;
@@ -162262,26 +163231,34 @@ function CornerCard() {
 		}
 	};
 	const putAway = () => {
-		putOff.add(card.id);
+		putAwayId(card.id);
 		setLater(new Set(putOff));
 		if (armed) disarm(true);
 	};
+	const sf = small ? smallFace(card) : null;
+	const openCard = () => {
+		if (armed) disarm(false);
+		useUi.getState().openDecisions({ target: title });
+	};
 	const onKeyDown = (e) => {
-		const a = cornerKey(e, card, armed);
+		const a = cornerKey(e, card, armed, !!sf?.read);
 		if (!a) return;
 		e.preventDefault();
 		e.stopPropagation();
 		if (a.act === "back") return disarm(true);
+		if (a.act === "read") return openCard();
 		if (a.act === "say") return setLine(a.line);
 		if (pressVerdict(shown.current) !== "take") return void signChange(root.current, shown.current);
 		answer(a.act);
 	};
-	const look = card.look_at?.text || "";
+	const look = sf ? sf.look : lookLine(card.look_at);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("aside", {
 		ref: root,
 		className: "corner-card",
 		"data-armed": armed ? "true" : "false",
 		"data-place": place,
+		"data-size": small ? "small" : void 0,
+		"aria-hidden": place === "off" || void 0,
 		role: "group",
 		"aria-label": title + " asks you",
 		tabIndex: -1,
@@ -162326,11 +163303,11 @@ function CornerCard() {
 				className: "corner-headline",
 				children: card.headline
 			}),
-			look && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			look && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "corner-look",
-				children: ["Look at: ", look]
+				children: look
 			}),
-			card.kind === "plan" && card.plan && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanBlock, {
+			card.kind === "plan" && card.plan && !small && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(PlanBlock, {
 				plan: card.plan,
 				size: "corner",
 				onOpen: () => useUi.getState().openDecisions({ target: title })
@@ -162342,38 +163319,51 @@ function CornerCard() {
 					className: btnClass("primary", "sm"),
 					onClick: () => useUi.getState().openDecisions({ target: title }),
 					children: CORNER_OPEN
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [no && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: btnClass("secondary", "sm") + " corner-no",
-					title: no.effect,
-					disabled: busy,
-					onClick: () => void answer("no"),
-					children: [no.label, armed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "N" })]
-				}), yes && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: btnClass("primary", "sm") + " corner-yes",
-					title: yes.effect,
-					disabled: busy,
-					"data-outward": yes.outward ? "true" : void 0,
-					"data-careful": yes.careful ? "true" : void 0,
-					onClick: () => void answer("yes"),
-					children: [yes.label, armed && (yesKey(card) === NO_KEY ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "corner-nokey",
-						children: NO_KEY
-					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: yesKey(card) }))]
-				})] })
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					no && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("secondary", "sm") + " corner-no",
+						title: no.effect,
+						disabled: busy,
+						onClick: () => void answer("no"),
+						children: [no.label, armed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "N" })]
+					}),
+					yes && sf?.read && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("primary", "sm") + " corner-read",
+						title: "Opens this card on Needs you",
+						onClick: openCard,
+						children: [CORNER_READ, armed && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: "Y" })]
+					}),
+					yes && !sf?.read && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: btnClass("primary", "sm") + " corner-yes",
+						title: yes.effect,
+						disabled: busy,
+						"data-outward": yes.outward ? "true" : void 0,
+						"data-careful": yes.careful ? "true" : void 0,
+						onClick: () => void answer("yes"),
+						children: [yes.label, armed && (yesKey(card) === NO_KEY ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "corner-nokey",
+							children: NO_KEY
+						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Kbd, { children: yesKey(card) }))]
+					})
+				] })
 			}),
 			line && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 				className: "corner-line",
 				role: "status",
 				children: line
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			(armed || hint && !small || more) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "corner-foot",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					title: armed ? armedFoot(card) : CORNER_FOOT,
-					children: armed ? armedFoot(card) : CORNER_FOOT
-				}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				children: [armed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					title: sf?.read ? CORNER_FOOT_ARMED : armedFoot(card),
+					children: sf?.read ? CORNER_FOOT_ARMED : armedFoot(card)
+				}) : hint && !small ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					title: CORNER_FOOT,
+					children: CORNER_FOOT
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {}), more && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: btnClass("quiet", "sm") + " corner-more",
 					onClick: () => useUi.getState().openDecisions({}),
@@ -163509,6 +164499,14 @@ function bulkDoneText(verb, done, total) {
 	if (done === total) return verb + " " + total + (total === 1 ? " item" : " items");
 	return verb + " " + done + " of " + total + " items";
 }
+function notListedText(active, kept, keptSize = "") {
+	const parts = [active ? active + " in use by running sessions" : "", kept ? kept + " the app keeps" + (keptSize ? " (" + keptSize + ")" : "") : ""].filter(Boolean);
+	return parts.length ? "not listed: " + parts.join(", ") : "";
+}
+function pruneLabel(days) {
+	const n = Math.round(days);
+	return "Delete folders unused for " + (n === 7 ? "a week" : n + (n === 1 ? " day" : " days"));
+}
 function deletable(e) {
 	return e.exists && !e.in_place && !!e.path && !e.active_session;
 }
@@ -163613,7 +164611,7 @@ function RecentDialog() {
 	const picked = sel.keys.map((id) => byId.get(id)).filter(Boolean);
 	const label = (e) => entryLabel(e, aliasOf(e));
 	const hidden = data?.hidden;
-	const hiddenNote = [hidden?.protected ? `${hidden.protected} protected` + (hidden.protected_bytes ? ` (${humanSize$1(hidden.protected_bytes)})` : "") : "", hidden?.active ? `${hidden.active} in use` : ""].filter(Boolean).join(" + ");
+	const hiddenNote = notListedText(hidden?.active || 0, hidden?.protected || 0, hidden?.protected_bytes ? humanSize$1(hidden.protected_bytes) : "");
 	const removeOne = (e) => e.source === "closed" ? api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: true } }) : api("/api/workspaces/delete", { json: { path: e.path } });
 	const runBulk = async (targets, verb, act) => {
 		if (!targets.length) return;
@@ -163652,16 +164650,16 @@ function RecentDialog() {
 		const targets = picked.filter((e) => e.source === "closed");
 		if (!targets.length) {
 			setAsk({
-				text: "None of the selected rows is a closed session — there is nothing to forget.\n\nUse Delete to remove a leftover directory from disk.",
+				text: "None of the selected rows is a closed session — there is nothing to remove from the list.\n\nUse Delete from disk to remove a leftover directory.",
 				okLabel: "Got it"
 			});
 			return;
 		}
-		const msg = `Forget ${targets.length} closed session${targets.length === 1 ? "" : "s"}?\n\n` + previewList(targets.map(label)) + "\n\nThe directories stay on disk (they come back as on-disk rows); the sessions leave this list, so Reopen is no longer offered.";
+		const msg = `Remove ${targets.length} closed session${targets.length === 1 ? "" : "s"} from the list?\n\n` + previewList(targets.map(label)) + "\n\nThe directories stay on disk (they come back as on-disk rows); the sessions leave this list, so Reopen is no longer offered.";
 		setAsk({
 			text: msg,
-			okLabel: `Forget ${targets.length}`,
-			run: () => runBulk(targets, "Forgot", (e) => api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } }))
+			okLabel: `Remove ${targets.length}`,
+			run: () => runBulk(targets, "Removed from the list:", (e) => api(`/api/recently-closed/${encodeURIComponent(e.id)}/forget`, { json: { wipe: false } }))
 		});
 	};
 	const pruneUnused = async () => {
@@ -163743,7 +164741,7 @@ function RecentDialog() {
 							" item",
 							(query ? all.length : shown.length) === 1 ? "" : "s",
 							totalBytes ? ` · ${humanSize$1(totalBytes)}` : "",
-							hiddenNote ? ` · ${hiddenNote} hidden` : ""
+							hiddenNote ? ` · ${hiddenNote}` : ""
 						]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -163754,7 +164752,7 @@ function RecentDialog() {
 						title: `Delete every worktree no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`,
 						disabled: busy,
 						onClick: pruneUnused,
-						children: ["Delete unused worktrees", staleCount ? ` (${staleCount})` : ""]
+						children: [pruneLabel(data?.stale_days ?? 7), staleCount ? ` (${staleCount})` : ""]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						id: "recent-note",
@@ -163861,7 +164859,7 @@ function RecentDialog() {
 					title: "Drop the selected closed sessions from this list (directories stay on disk)",
 					disabled: busy,
 					onClick: forgetSelected,
-					children: "Forget selected"
+					children: "Remove from the list"
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					className: "btn btn-ghost btn-sm btn-broken",
@@ -163948,7 +164946,7 @@ function RecentDialog() {
 											}),
 											e.stale && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 												className: "ws-badge stale",
-												title: "No session is using this and nothing has touched it for over a week — Delete unused worktrees would take it",
+												title: "No session is using this and nothing has touched it for over a week — " + pruneLabel(data?.stale_days ?? 7) + " would take it",
 												children: [
 													"unused ",
 													days,
@@ -164023,7 +165021,7 @@ function RecentDialog() {
 												refreshRecentlyClosed();
 											}
 										}),
-										children: "Delete"
+										children: "Delete from disk"
 									}),
 									e.source === "closed" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										className: "btn btn-ghost btn-sm recent-forget",
@@ -164039,7 +165037,7 @@ function RecentDialog() {
 											load();
 											refreshRecentlyClosed();
 										},
-										children: "Forget"
+										children: "Remove from the list"
 									})
 								]
 							})
@@ -166372,7 +167370,7 @@ function useMovedTurn() {
 			deciding,
 			listLoaded: !!list || tick >= LIST_WAIT_TICKS,
 			questionUp: cornerCard.up(),
-			quiet: quietMoment(true)
+			quiet: movedMoment()
 		})) useWhatsNew.setState({ moved: "shown" });
 	}, [
 		stage,
@@ -169623,7 +170621,7 @@ function ReadyToCheckList({ cards, selectedId, onSelect }) {
 }
 //#endregion
 //#region src/components/todo/review/CheckCardDetail.tsx
-var NO_PROOF = "Not checked: only the agent says so";
+var NO_PROOF = "the agent says so; not checked";
 function CheckCardDetail(p) {
 	const q = useReviewQuery();
 	const sessions = useInstances();
@@ -171346,19 +172344,37 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		const t = window.setInterval(() => setNow(Date.now()), 15e3);
 		return () => clearInterval(t);
 	}, []);
+	const [revTick, setRevTick] = (0, import_react.useState)(0);
+	(0, import_react.useEffect)(() => {
+		if (!reviving.length) return;
+		const t = window.setInterval(() => setRevTick((x) => x + 1), 2e3);
+		return () => clearInterval(t);
+	}, [reviving.length]);
 	(0, import_react.useEffect)(() => {
 		if (!reviving.length) return;
 		const live = new Map(instances.map((i) => [i.title, i]));
-		const keep = reviving.filter((r) => {
-			const i = live.get(r.title);
-			if (Date.now() - r.at > 18e4) return false;
-			return !(i && i.activity === "working" && Date.now() - r.at > 3e3);
+		const at = Date.now();
+		let changed = false;
+		const next = reviving.flatMap((r) => {
+			if (r.end) {
+				const ends = r.end.state === "started" ? REVIVAL_SAID_MS : REVIVAL_FAILED_MS;
+				if (r.end.state !== "coming" && at - r.end.since > ends) return changed = true, [];
+				return [r];
+			}
+			const end = revivalState(r, live.get(r.title), at);
+			if (end.state === "coming") return [r];
+			changed = true;
+			return [{
+				...r,
+				end
+			}];
 		});
-		if (keep.length !== reviving.length) setReviving(keep);
+		if (changed) setReviving(next);
 	}, [
 		instances,
 		now,
-		reviving
+		reviving,
+		revTick
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!done.size) return;
@@ -171432,6 +172448,25 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 							undo: undoIt
 						});
 						toast(o.line || line, {
+							id: tid,
+							duration: UNDO_MS$3,
+							action: {
+								label: "Undo",
+								ariaLabel: "Undo " + word,
+								onClick: () => void undo()
+							}
+						});
+					} else if (undoKind(card, op, text) === "local") {
+						undoStack.current.push({
+							kind: "decided",
+							key: card.key,
+							undo: async () => setDismissed((l) => {
+								const next = l.filter((k) => k !== card.key);
+								saveDismissed(next);
+								return next;
+							})
+						});
+						toast(o?.line || line, {
 							id: tid,
 							duration: UNDO_MS$3,
 							action: {
@@ -171754,7 +172789,13 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			}
 			const c = deckKey(e, isEditingTarget(document.activeElement));
 			if (!c) return;
-			if (c.cmd === "undo" && !undoStack.current.length) return;
+			if (c.cmd === "undo" && !undoStack.current.length) {
+				if (e.ctrlKey || e.metaKey) return;
+				e.preventDefault();
+				e.stopPropagation();
+				toast(NOTHING_TO_UNDO);
+				return;
+			}
 			e.preventDefault();
 			e.stopPropagation();
 			run(c);
@@ -171958,7 +172999,10 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 								})
 							]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, {
+							items: reviving,
+							onClose: (t) => setReviving((l) => l.filter((x) => x.title !== t))
+						}),
 						ahead.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "dc-new-ahead",
 							id: "dc-new-ahead",
@@ -171977,7 +173021,10 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 					]
 				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "dc-stage dc-stage-empty",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, { items: reviving }), oneCount && oneCount.count > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RevivingLines, {
+						items: reviving,
+						onClose: (t) => setReviving((l) => l.filter((x) => x.title !== t))
+					}), oneCount && oneCount.count > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 						className: "dc-pick-line",
 						id: "dc-pick-line",
 						children: "Pick one on the left to open it."
@@ -172256,7 +173303,7 @@ function DecisionsView({ windowed = false }) {
 	});
 	const help = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(HelpTip, {
 		id: "dc-help",
-		children: "Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. Each card has two answers and says what each will do; a Yes that sends work out of this computer has no key: you click it. One at a time or All at once is in the bar above. " + DECK_KEYS_HELP + " Enter presses the filled button. Your list (with Couldn’t do and Left over) and Your answers are in the bar above. " + DECISIONS_PICK_HELP
+		children: "Everything that waits on you, in one list: agents stopped until you answer, things that stopped or failed, and finished work to check. Each card has two answers and says what each will do. One at a time or All at once is in the bar above. " + DECK_KEYS_HELP + " Enter presses the filled button. Your list (with Couldn’t do and Left over) and Your answers are in the bar above. " + DECISIONS_PICK_HELP
 	});
 	const scopeLine = scope && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "dc-scope",
@@ -172481,23 +173528,56 @@ function ProgressStrip({ items, current }) {
 		}, x.key))
 	});
 }
-function RevivingLines({ items }) {
+function RevivingLines({ items, onClose }) {
 	if (!items.length) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
 		className: "dc-reviving",
 		"aria-live": "polite",
-		children: items.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "dc-spin",
-				"aria-hidden": "true"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "dc-dot",
-				style: { background: chainColor(r.title) },
-				"aria-hidden": "true"
-			}),
-			revivingLine(windowName(r.title), r.how, r.queued)
-		] }, r.title))
+		children: items.map((r) => {
+			const name = windowName(r.title);
+			const end = r.end && r.end.state !== "coming" ? r.end : null;
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+				"data-state": end ? end.state : "coming",
+				children: [
+					end ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: end.state === "started" ? "check" : "st-failed",
+						size: 14,
+						className: "dc-rev-mark"
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-spin",
+						"aria-hidden": "true"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "dc-dot",
+						style: { background: chainColor(r.title) },
+						"aria-hidden": "true"
+					}),
+					end ? revivalWords(name, end) : revivingLine(name, r.how, r.queued),
+					end?.state === "failed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							"aria-hidden": "true",
+							children: "·"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "linklike dc-rev-open",
+							onClick: () => openSession(r.title),
+							children: "Open"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: btnClass("quiet", "sm") + " btn-icon dc-rev-close",
+							"aria-label": "Close this line about " + name,
+							onClick: () => onClose?.(r.title),
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "x",
+								size: 12
+							})
+						})
+					] })
+				]
+			}, r.title);
+		})
 	});
 }
 function FlockArt() {
@@ -176826,11 +177906,57 @@ function ReportProblemDialog({ onClose }) {
 //#endregion
 //#region src/lib/helpPlaces.ts
 var slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+var SETTINGS_PAGE = {
+	general: "General",
+	appearance: "Appearance",
+	notifications: "Notifications",
+	voice: "Voice",
+	voicewords: "Voice › Voice words",
+	pronounce: "Voice › Say it as",
+	keyboard: "Keyboard",
+	coding: "Agents › Default agent",
+	providers: "Agents › Installed agents",
+	localmodel: "Agents › Local model",
+	accounts: "Accounts & limits",
+	spending: "Accounts & limits › Spending",
+	orchestration: "Agent teams",
+	newwork: "Incoming",
+	routeschecks: "Routes & checks",
+	workspace: "Projects & git › Folders and branches",
+	ide: "Projects & git › Editor",
+	cleanup: "Disk cleanup",
+	devices: "Your computers",
+	devicesync: "Your computers › Settings sync",
+	devicereach: "Your computers › Reach from anywhere",
+	devicessh: "Your computers › Add over SSH",
+	devicerollout: "Your computers › Update rollout",
+	mobile: "Your phone",
+	peer: "People",
+	security: "Access & security",
+	connections: "Health › Connections",
+	doctor: "Health › Tools on this computer",
+	thiscomputer: "Health › This computer",
+	logs: "Health › System logs",
+	advanced: "Updates",
+	extensions: "Extensions",
+	traffic: "Extensions › Site traffic",
+	experimental: "Experimental"
+};
+function settingsPath(e) {
+	const parts = e.label.split(" → ");
+	const page = SETTINGS_PAGE[e.key];
+	if (!page) return parts;
+	const head = page.split(" › ");
+	const rest = parts.slice(1).filter((w) => !head.includes(w));
+	return [...head, ...rest];
+}
 function settingsPlace(e) {
 	const parts = e.label.split(" → ");
+	const id = "settings." + e.key + (parts.length > 1 ? "." + slug(parts.slice(1).join(" ")) : "");
+	const path = settingsPath(e);
 	return {
-		id: "settings." + e.key + (parts.length > 1 ? "." + slug(parts.slice(1).join(" ")) : ""),
-		label: "Settings → " + e.label,
+		id,
+		label: "Settings › " + path.join(" › "),
 		caption: e.sub.replace(/\.$/, "") + ".",
 		keywords: ["settings", ...e.terms],
 		target: e.anchor ? "#settings-screens " + e.anchor : ".set-nav-item[data-screen=\"" + e.key + "\"], #settings-screens [data-screen=\"" + e.key + "\"]",
@@ -176838,7 +177964,7 @@ function settingsPlace(e) {
 			kind: "settings",
 			screen: e.key
 		},
-		how: "Open Settings (the gear in the top bar) and pick " + parts.join(" → ") + "."
+		how: "Open Settings (the gear in the top bar) and pick " + path.join(" › ") + "."
 	};
 }
 var UI_PLACES = [
@@ -177010,7 +178136,7 @@ var UI_PLACES = [
 	},
 	{
 		id: "settings.search",
-		label: "Settings → search",
+		label: "Settings search",
 		caption: "Type a word like dark, phone or parallel and jump straight to that setting.",
 		keywords: [
 			"search settings",
@@ -177043,7 +178169,7 @@ var UI_PLACES = [
 		],
 		target: "#palette-btn",
 		reach: { kind: "none" },
-		how: "Press Ctrl+P (Cmd+P on a Mac), or click the search box at the top bar's right end."
+		how: "Press Ctrl+P, or click the search box at the top bar's right end."
 	},
 	{
 		id: "topbar.theme",
@@ -177443,7 +178569,7 @@ function pointersFor(question, modelIds, n = 3) {
 //#endregion
 //#region src/components/helpAsk/askApi.ts
 var STARTERS = [
-	"How do I schedule a template?",
+	"How do I schedule a task?",
 	"Where do I change the theme?",
 	"What do the Commit, Push and Open a PR routes do?",
 	"How do I connect GitHub?"
@@ -177662,7 +178788,7 @@ function AskHelp() {
 		steps: [{
 			target: coach.ok ? coach.place.target : "",
 			title: coach.place.label,
-			body: coach.ok ? coach.place.caption : "It isn't on screen right now. " + coach.place.how
+			body: platformKeys(coach.ok ? coach.place.caption : "It isn't on screen right now. " + coach.place.how, onMac())
 		}],
 		onClose: endPointer,
 		skipLabel: "Close",
@@ -177670,7 +178796,7 @@ function AskHelp() {
 	});
 	if (!open || pointing) return coachLayer || null;
 	const answer = phase.kind === "answer" ? phase.answer : null;
-	const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? answer.places[0].how : "";
+	const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? platformKeys(answer.places[0].how, onMac()) : "";
 	const box = /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		id: "ask-help",
 		ref: boxRef,
@@ -177806,11 +178932,9 @@ function AskHelp() {
 						className: "ask-source",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								title: answer.source.doc + " › " + answer.source.path,
+								title: answer.source.path,
 								children: [
-									lead ? "Also in the docs: " : "From ",
-									answer.source.doc,
-									" › ",
+									lead ? "Also in the docs: " : "From the docs: ",
 									answer.source.heading,
 									!answer.model && !lead && (answer.limited ? " (many questions at once: the docs' own words)" : " (the docs' own words)")
 								]
@@ -178514,4 +179638,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { stopToOpen as $, restartLanded as $a, headChip as $c, moveWithAsk as $d, useAuthProfiles as $f, saveVoicePrefs as $i, subscribeHost as $l, toggleShelf as $n, needsYouTitles as $o, ApiError as $p, askPlan as $r, QUICK_ADD_SIZE as $s, CodeTreeRow as $t, FAR_ADD_LABEL as $u, planScope as A, STOP_TEST as Aa, lodFor as Ac, jointPhase as Ad, flashSaved as Af, scanNote as Ai, errText$4 as Al, WorkGroup as An, resetChordOverride as Ao, planName as Ap, NODE_H as Ar, INTAKE_KEY as As, clickSelect as At, memberStatus as Au, SkyLine as B, canShare as Ba, sameCamera as Bc, shareErrorText as Bd, Card as Bf, useVoiceWords as Bi, SignInWindow as Bl, NOT_GIT_LINE as Bn, registerSkyHost as Bo, effectiveViewMode as Bp, SCHEMA_KEY as Br, LANDING_MIN as Bs, removableBox as Bt, requestNote as Bu, isTestPath as C, FIRST_RUN_WELCOME as Ca, inSky as Cc, inviteMessage as Cd, savedAt as Cf, kindLabel$1 as Ci, tackOn as Cl, AddRepoFlow as Cn, defaultCombosFor as Co, refreshHub as Cp, readRouteEdits as Cr, flightAsk as Cs, popUndo as Ct, joinSettingsNote as Cu, nextStepText as D, OVERVIEW_EMPTY_DETAIL as Da, lineLayout as Dc, joinPeerCode as Dd, SettingsCtx as Df, needsPersonText as Di, tackOnSteps as Dl, useWaiting as Dn, keymapVersion as Do, nextNeedingYou as Dp, sourcePlanId as Dr, FLYWAY_MIME as Ds, NO_SELECTION as Dt, leftLines as Du, nextStep as E, OVERVIEW_EMPTY_ACTION as Ea, lerpCamera as Ec, isoSeconds as Ed, SettingField as Ef, needsConfirm as Ei, tackOnPlan as El, openDefaultEditor as En, keyOverridesSnapshot as Eo, behaviorSummary as Ep, savedWords as Er, CAM_EASE_MS as Es, MARQUEE_MIN as Et, keyConflicts as Eu, zoneAddTell as F, hasSyncedAgentStep as Fa, patchSkyLine as Fc, reconnectKind as Fd, Segment as Ff, uncheckedConfirm as Fi, runTest as Fl, DIRECT_LINE as Fn, setKeyCombos as Fo, withMemoryConfirm as Fp, DRILL_EVENT as Fr, INTAKE_OPEN_W as Fs, mergeTargetAt as Ft, plausibleCode as Fu, shownCount as G, shareableSessions as Ga, spotNear as Gc, resetWord as Gd, refreshAuthProfiles as Gf, lastSettingsScreen as Gi, loginTerminalPath as Gl, useClickOrDouble as Gn, inDoorOrder as Go, deriveSessionState as Gp, withBrowserValues as Gr, NOTE_MAX as Gs, selectionEmpty as Gt, syncDeviceLine as Gu, atGlance as H, isPeerRow as Ha, skyDrawerOpen as Hc, USAGE_HOT as Hd, InfoTip as Hf, wakeStatus as Hi, closeLoginTerminal as Hl, homeOrAbove as Hn, doorIcon as Ho, findPlan as Hp, changedSettings as Hr, LINES_LEFT as Hs, screenToPlane as Ht, rolloutRowText as Hu, zoneDoc as I, needsIdentity as Ia, pickThisSession as Ic, rememberSas as Id, Field as If, usedAgo as Ii, checkLabel as Il, GO_ON_ANYWAY as In, setRebindCapturing as Io, DEFAULT_SETTINGS_SCREEN as Ip, landOnHit as Ir, INTAKE_W as Is, nodeById as It, readmittedLines as Iu, orderedPlans as J, openWhatsNew as Ja, withLiveFlights as Jc, otherComputers as Jd, refreshInstances as Jf, REPLIES_CHOICES as Ji, signInSteps as Jl, ChipRow as Jn, ASK_WORKERS_KEYS as Jo, useExperiment as Jp, setSearchEnabled as Jr, PALETTE_H as Js, undoAt as Jt, unpinReplaces as Ju, NEW_ROUTE_STARTS_ON as K, theirsLine as Ka, tidySkyLayout as Kc, weekOf as Kd, refreshConfig as Kf, rememberSettingsScreen as Ki, sameAccountText as Kl, StopPalette as Kn, openDoor as Ko, viewPopoutSupported as Kp, searchStatus as Kr, NOTE_MIN as Ks, stopSelection as Kt, syncLabel as Ku, MessageThread as L, readinessLine as La, pinnedPositions as Lc, roleText as Ld, Row$1 as Lf, whyLine as Li, isRequiredCheck as Ll, HOME_NOT_GIT_LINE as Ln, subscribeKeymap as Lo, openSettings as Lp, openSettingRow as Lr, LANDING_H as Ls, planeToScreen as Lt, removalLines as Lu, scopeRequests as M, VISION_BREATH as Ma, nearLines as Mc, mirrorStatusText as Md, Picker as Mf, sizeText as Mi, InstallMissing as Ml, useCardWordSet as Mn, restoreKeyOverrides as Mo, useOutbox as Mp, chainGraph as Mr, INTAKE_MAX_W as Ms, gestureFor as Mt, pasteJoinBody as Mu, sessionsOnWorktree as N, VISION_PARTS as Na, objectFrame as Nc, newOpId as Nd, Kbd as Nf, splitDismissed as Ni, Connections as Nl, StopCatalogBody as Nn, sameCombo as No, copyText as Np, JUST_THE_AGENT as Nr, INTAKE_MIN_H as Ns, isStopNode as Nt, phoneLinkLine as Nu, peeksOf as O, OVERVIEW_EMPTY_LEAD as Oa, linePerched as Oc, joinedText as Od, useSettings as Of, nextPassText as Oi, ungroupStops as Ol, AutomationSwitch as On, overlayOpen as Oo, orphanPlans as Op, triggerHeadFor as Or, FULL_DETAIL_LODS as Os, SKY_TOOLS as Ot, liveInvite as Ou, snapStale as P, clampStep as Pa, paletteFrame as Pc, openProposals as Pd, Switch as Pf, summaryLine as Pi, notifyConnectionsChanged as Pl, TakeoffDialog as Pn, setChordKey as Po, isMemoryCancel as Pp, StateChip$1 as Pr, INTAKE_MIN_W as Ps, loadSkyTool as Pt, pinChoices as Pu, optimisticDelete as Q, installPath as Qa, flightChip as Qc, logLine$1 as Qd, reprobeDoctor as Qf, onVoicePrefs as Qi, hostVersion as Ql, savedChainLabel as Qn, Appearance as Qo, create as Qp, allowPath as Qr, PLACE_GAP as Qs, tokenize as Qt, FAR_ADD_HINT as Qu, SkySelectionBar as R, pinFairShare as Ra, renameSkyLine as Rc, sasChanged as Rd, RowExtrasContext as Rf, micDiagnostics as Ri, SETUP_KEY as Rl, MADE_PROJECT_LINE as Rn, openRoutesView as Ro, showSettingsPlace as Rp, openTarget as Rr, LANDING_KEY as Rs, pruneSelection as Rt, removeConfirmText as Ru, isGreenDeny as S, FIRST_RUN_STEPS as Sa, grownOver as Sc, inviteExpiryText as Sd, SettingTextRow as Sf, isUnchecked as Si, stepSkip as Sl, LEGACY_SCREEN_TABS as Sn, comboProblem as So, humanSize as Sp, planToSave as Sr, askRetries as Ss, popRedo as St, joinLine as Su, liveAllowState as T, GRID_LINE as Ta, intakeSize as Tc, isCutOffInvite as Td, SECRET_MASK as Tf, logLine as Ti, tackOnParallel as Tl, IntakeLane as Tn, hasOverrides as To, useHubUi as Tp, savedStopOrder as Tr, BLOCK_W as Ts, undoAction as Tt, joinedToast as Tu, legibleFit as U, mineLine as Ua, skyIsNarrow as Uc, fiveHourOf as Ud, fetchSettingsDoc as Uf, wakeSwitchHint as Ui, identityLine as Ul, titleFromPrompt as Un, doorLine as Uo, openBehaviors as Up, fetchSettingsSchema as Ur, NEW_SESSION_MIME as Us, select as Ut, rotatedToast as Uu, FIT_MIN_Z as V, fetchPeerSessions as Va, screenBoxCovers as Vc, syncedText as Vd, Icon as Vf, onWakeStatus as Vi, agentDisplayName as Vl, PICK_ANOTHER as Vn, addsText as Vo, useUi as Vp, SEARCH_LIMIT as Vr, LANDING_W as Vs, saveSkyTool as Vt, rolloutLine as Vu, shortNote as W, sharePeerSession as Wa, skyLineTitles as Wc, poolsOf as Wd, queryClient as Wf, wakeSwitchLabel as Wi, loginClosePath as Wl, PathField as Wn, doorName as Wo, useBehaviorsFocus as Wp, scopeChip as Wr, NOTE_H as Ws, selectLines as Wt, routeCode as Wu, StopDialog as X, expectUpdateRestart as Xa, OverflowMenu as Xc, credChips as Xd, refreshTraffic as Xf, loadVoicePrefs as Xi, useAccountLoginWatch as Xl, catalogMatch as Xn, DEFAULT_WORKERS_TEMPLATE as Xo, inShell as Xp, buildSheet as Xr, PALETTE_MIN as Xs, registerLandingHost as Xt, ANYWHERE_HINT as Xu, shelfPlanFor as Y, clearUpdateRestart as Ya, zoomAt as Yc, capsHeadline as Yd, refreshProviders as Yf, dictHint as Yi, termStateText as Yl, TextField as Yn, DEFAULT_WORKERS_MODEL as Yo, useExperiments as Yp, browserOrder as Yr, PALETTE_MAX as Ys, armLanding as Yt, updateAllLine as Yu, optimistic as Z, UPDATE_MODES as Za, BehaviorsCard as Zc, gpuLine as Zd, refreshUsage as Zf, localVoice as Zi, extActivationError as Zl, onShelf as Zn, FLOCK_KEYS as Zo, isDevShell as Zp, addZone as Zr, PALETTE_W as Zs, joinTokens as Zt, ANYWHERE_LABEL as Zu, exemptSet as _, SkyGuide as _a, fillWidth as _c, contractLineDiff as _d, setExperiment as _f, confirmText as _i, startFlightOn as _l, useQueryClient as _m, openRoutes as _n, serverNow as _o, moveRefusal as _p, isGroundedKey as _r, firstStepOf as _s, useChainMenu as _t, automationLine as _u, birdSprite as a, PHRASE_KINDS as aa, ZOOM_MAX as ac, anywhereLine as ad, revealInSettings as af, removeZone as ai, deleteFlight as al, STOP_MIME as am, COME_BACK_KEY as an, vLabel as ao, useFlightPlans as ap, defaultStepFor as ar, SPRITE_H$1 as as, HEAD as at, useAddComputerOpen as au, guardPill as b, showWelcome as ba, fitSelection as bc, exportDoneText as bd, SettingNumberRow as bf, groupItems as bi, stepFix as bl, require_react as bm, setCapped as bn, chordShadowedBy as bo, windowName as bp, needsSession as br, sessionDiagram as bs, sessionDragData as bt, fmtCountdown as bu, KIND_GLYPH as c, phraseError as ca, boundsOf as cc, farConfirmBody as cd, ModalPortal as cf, waiveZone as ci, getIntakeDefault as cl, newStep as cm, CodingCli as cn, setCardWordSet as co, useGithubStatus as cp, editorTitle as cr, prefersReducedMotion as cs, useChainRegistry as ct, takePendingDevicesFocus as cu, blastFrom as d, wakeName as da, clampZoom as dc, farSafetyLine as dd, useModalFocus as df, STATE_LABEL as di, patchStopGroup as dl, errMsg as dm, AgentCard as dn, saveProseQuestions as do, useSettingsDoc as dp, groundedIdOf as dr, startSavedRoute as ds, useTourHooks as dt, MAKE_REACHABLE_TEXT as du, voiceAudioCtx as ea, ROUTE_FIT_MIN as ec, FAR_CONFIRM_TITLE as ed, peerHeadline as ef, fetchFileView as ei, askBehaviorsForBranch as el, api as em, FinishSetupCount as en, runFailText as eo, useConfig as ep, ROUTE_EDITS_KEY as er, useNeedsYou as es, withSteps as et, openConnectGitHub as eu, blastRows as f, wordsFrom as fa, clearRightColumn as fc, CONTRACT_TEMPLATE as fd, Tooltip as ff, agoText as fi, renameFlight as fl, relTime as fm, agentRowFor as fn, useAskPopup as fo, useTestPlans as fp, groundedKey as fr, atHaltPoint as fs, groupByDevice as ft, ROTATE_TOKENS_LABEL as fu, effectiveTests as g, setAskFirst as ga, estimateLine as gc, connectedText as gd, btnClass as gf, collectedText as gi, setIntakeDefault as gl, QueryClientProvider as gm, findTarget as gn, markCodemapSeen as go, moveErrorText as gp, isFreeRun as gr, findNode as gs, pillAimer as gt, admitToast as gu, currentBreaches as h, loadSent as ha, easeOut as hc, carrierText as hd, Button as hf, cleanupModeOf as hi, setHalt as hl, QueryClientContext as hm, TOUR_REVEAL as hn, onSessionRenamed as ho, instances$2 as hp, isDefaultEditor as hr, drawnCanvas as hs, TileIcon as ht, admitLine as hu, Flock as i, BUILTIN_VOICE_WORDS as ia, SKY_MODES$1 as ic, FAR_TURN_ON_TITLE as id, agentPickerItem as if, previewZone as ii, controlFlight as il, PICKED_STARTS_ON as im, JointCheck as in, updateStateLine as io, useFlightKinds as ip, defaultChanged as ir, HINGE$1 as is, handoffWires as it, openAddComputer as iu, reverseIndex as j, VIEWS_LINE as ja, menuSpot as jc, listenText as jd, noteTouched as jf, sessionLabel as ji, useAct as jl, useAutosave as jn, resetKeyOverride as jo, useNotifyConfig as jp, PITCH_X as jr, INTAKE_MAX_H as js, deleteFor as jt, memberUpdateChips as ju, planProgress as k, SKY_LINE as ka, loadSkyLayout as kc, jointPath as kd, useSettingsModel as kf, removedText as ki, GuestLinks as kl, HeadAction as kn, resetAllOverrides as ko, planForSession as kp, BIRD_LANE as kr, GROUNDED_HIDDEN_LINE as ks, addSelection as kt, matchText as ku, anchoredZonePath as l, quoted as la, catalogFrame as lc, farConfirmLabel as ld, enterRunsVerb as lf, CLEANUP_MODES as li, moveStop as ll, toneClass as lm, MANAGE_KEY as ln, ONE_LIST_KEY as lo, useInstances as lp, groundedDiagram as lr, motionReduced as ls, useNodeMoves as lt, PEER_JOIN_EVENT as lu, classifyPath as m, startWavRecording as ma, crowded as mc, baseName$2 as md, useMenuTrigger as mf, canRemove as mi, saveStop as ml, useQuery as mm, CoachTour as mn, viewTearProps as mo, useUsage as mp, handoffLinks as mr, collapseGroups as ms, stopTileBoxes as mt, addPairedNote as mu, SkyDrawer as n, PRONOUNCE_MAX_CHARS as na, SKY_GAP as nc, FAR_REACHABLE_LABEL as nd, powerLine as nf, fetchSnapshot as ni, DEFAULT_SESSION as nl, instApi as nm, CheckRow as nn, updateButtonLabel as no, useDoctor as np, buildingRoute as nr, useCancelAsk as ns, ChainPanels as nt, turnGateOn as nu, tinted as o, applyVoiceView as oa, ZOOM_MIN as oc, anywherePollMs as od, Popover as of, searchCode as oi, dropGroup as ol, canFixStep as om, useComeBack as on, WORD_SETS as oo, useFlights as op, editedPlanOf as or, SPRITE_W$1 as os, runWireIntent as ot, DEVICES_FOCUS_EVENT as ou, changedUnder as p, MIC_CONSTRAINTS as pa, closeSkyWindows as pc, PEER_LIVE_EVENTS as pd, Menu as pf, atRiskLine as pi, savePlan as pl, agentName as pm, loadAgentRows as pn, useProseQuestions as po, useTraffic as pp, groundedShown as pr, birdPerch as ps, SkyChain as pt, SYNC_RESUME as pu, inspectorDef as q, withdrawPeerSession as qa, toPlane as qc, useNow as qd, refreshExtensions as qf, DEFAULT_VOICE_CFG as qi, signInLink as ql, kindName as qn, opensInReports as qo, experimentOn as qp, searchStatusText as qr, NOTE_W as qs, toggleLine as qt, thisDeviceLine as qu, FolderBrowser as r, normalizePronounce as ra, SKY_MARGIN as rc, FAR_TURN_ON_BODY as rd, AgentLogo as rf, goPlan as ri, attachGrounded as rl, toast as rm, takeAccountsIntent as rn, updateModeOf as ro, useExtensions as rp, chainRunFor as rr, Bird as rs, SkyWires as rt, Confirm as ru, JoinFlock as s, normPhrase as sa, assignSpots as sc, anywhereWarn as sd, Dialog as sf, setExempt as si, dropStop as sl, isShown$1 as sm, AgentFlagsField as sn, WORD_SET_LABELS as so, useGithubConnected as sp, editorLabel as sr, StopIcon as ss, useChainEntry as st, joinPeerInvite as su, DrawerBandTab as t, PRONOUNCE_MAX as ta, SKY_DRAWER_KEY as tc, FAR_REACHABLE_HINT as td, placementApi as tf, fetchLive as ti, fetchVerifyRepos as tl, apiRaw as tm, FinishSetupRow as tn, updateAvailable as to, useDevices as tp, addedToRouteText as tr, liveBoxParts as ts, withoutSteps as tt, GATE_ON_NOTE as tu, autoMode as u, wakeError as ua, centerOn as uc, farInviteLine as ud, trapTab as uf, KIND_ONE as ui, patchStop as ul, stateWord$1 as um, StepAgent as un, saveAskPopup as uo, usePeerLinks as up, groundedFlights as ur, watchMotion as us, useSkyWiring as ut, takePendingPeerJoin as uu, feedState as v, SkyGuideButton as va, fitCamera as vc, defaultMirrorBranch as vd, ChoiceControl as vf, failSentence as vi, startGrounded as vl, require_jsx_runtime as vm, IDEAS_KEY as vn, CHORDS as vo, popOutView as vp, isRemoveKey as vr, loopSlotAfter as vs, SaveRouteAsk as vt, candidateBlocker as vu, keepOutWarn as w, FIRST_RUN_WELCOME_LINE as wa, intakeFrame as wc, inviteOpensText as wd, storedOn as wf, ledgerRowFacts as wi, tackOnNew as wl, RepoEditor as wn, getKeyOverride as wo, useHub as wp, runChip as wr, BLOCK_H as ws, pushUndo as wt, joinableCandidates as wu, isGreen as x, FIRST_RUN_QUESTIONS as xa, groundedLanding as xc, exportErrorText as xd, SettingSwitchRow as xf, humanBytes as xi, stepRetry as xl, Modal as xn, comboLabel as xo, useWsTerm as xp, perchWhy as xr, askOffers as xs, useShelfPick as xt, formatCode as xu, findPattern as y, SHOW_WELCOME_AGAIN as ya, fitRoute as yc, disableConfirmText as yd, SettingChoiceRow as yf, groupFreesText as yi, stepDone as yl, require_react_dom as ym, IDEAS_PATH as yn, chordKeyFor as yo, selectSession as yp, lastRunWords as yr, loopStepTo as ys, StopShelf as yt, candidateNote as yu, moveSelectedStops as z, MODE_CHOICES as za, rightColumn as zc, shareClosed as zd, Chip as zf, talkHotkey as zi, useSetup as zl, MAKE_PROJECT as zn, reducedMotion$2 as zo, displayName as zp, searchIndex as zr, LANDING_MAX as zs, rectFrom as zt, removedToast$1 as zu };
+export { optimistic as $, openWhatsNew as $a, fetchVerifyRepos as $c, credChips as $d, refreshTraffic as $f, loadVoicePrefs as $i, GATE_ON_NOTE as $l, catalogMatch as $n, useNeedsYou as $o, inShell as $p, buildSheet as $r, SKY_GAP as $s, joinTokens as $t, FAR_REACHABLE_HINT as $u, planScope as A, OVERVIEW_EMPTY_DETAIL as Aa, objectFrame as Ac, mirrorStatusText as Ad, SettingsCtx as Af, needsPersonText as Ai, InstallMissing as Al, useWaiting as An, overlayOpen as Ao, nextNeedingYou as Ap, sourcePlanId as Ar, INTAKE_MIN_H as As, SKY_TOOLS as At, pasteJoinBody as Au, SkyLine as B, readinessLine as Ba, skyIsNarrow as Bc, USAGE_HOT as Bd, Row$1 as Bf, whyLine as Bi, closeLoginTerminal as Bl, HOME_NOT_GIT_LINE as Bn, addsText as Bo, openSettings as Bp, openSettingRow as Br, NEW_SESSION_MIME as Bs, pruneSelection as Bt, rolloutRowText as Bu, isTestPath as C, showWelcome as Ca, lerpCamera as Cc, isCutOffInvite as Cd, SettingNumberRow as Cf, groupItems as Ci, tackOnParallel as Cl, require_react as Cm, setCapped as Cn, comboLabel as Co, windowName as Cp, needsSession as Cr, CAM_EASE_MS as Cs, useShelfPick as Ct, joinedToast as Cu, nextStepText as D, FIRST_RUN_WELCOME_LINE as Da, lodFor as Dc, jointPath as Dd, storedOn as Df, ledgerRowFacts as Di, GuestLinks as Dl, RepoEditor as Dn, hasOverrides as Do, useHub as Dp, runChip as Dr, INTAKE_KEY as Ds, undoAction as Dt, matchText as Du, nextStep as E, FIRST_RUN_WELCOME as Ea, loadSkyLayout as Ec, joinedText as Ed, savedAt as Ef, kindLabel$1 as Ei, ungroupStops as El, AddRepoFlow as En, getKeyOverride as Eo, refreshHub as Ep, readRouteEdits as Er, GROUNDED_HIDDEN_LINE as Es, pushUndo as Et, liveInvite as Eu, zoneAddTell as F, VISION_BREATH as Fa, renameSkyLine as Fc, roleText as Fd, Picker as Ff, sizeText as Fi, isRequiredCheck as Fl, useCardWordSet as Fn, sameCombo as Fo, useOutbox as Fp, chainGraph as Fr, LANDING_KEY as Fs, isStopNode as Ft, removalLines as Fu, lineShown as G, canShare as Ga, withLiveFlights as Gc, openRoutesView as Gd, InfoTip as Gf, wakeStatus as Gi, signInLink as Gl, homeOrAbove as Gn, openDoor as Go, findPlan as Gp, changedSettings as Gr, PALETTE_H as Gs, select as Gt, thisDeviceLine as Gu, atFit as H, headChip as Ha, spotNear as Hc, poolsOf as Hd, Chip as Hf, talkHotkey as Hi, loginClosePath as Hl, MAKE_PROJECT as Hn, doorLine as Ho, displayName as Hp, searchIndex as Hr, NOTE_MAX as Hs, removableBox as Ht, routeCode as Hu, zoneDoc as I, VISION_PARTS as Ia, rightColumn as Ic, sasChanged as Id, Kbd as If, splitDismissed as Ii, SETUP_KEY as Il, StopCatalogBody as In, setChordKey as Io, copyText as Ip, JUST_THE_AGENT as Ir, LANDING_MAX as Is, loadSkyTool as It, removeConfirmText as Iu, NEW_ROUTE_STARTS_ON as J, mineLine as Ja, BehaviorsCard as Jc, motionReduced as Jd, refreshAuthProfiles as Jf, lastSettingsScreen as Ji, useAccountLoginWatch as Jl, useClickOrDouble as Jn, DEFAULT_WORKERS_MODEL as Jo, deriveSessionState as Jp, withBrowserValues as Jr, PALETTE_W as Js, stopSelection as Jt, ANYWHERE_HINT as Ju, shortNote as K, fetchPeerSessions as Ka, zoomAt as Kc, reducedMotion$2 as Kd, fetchSettingsDoc as Kf, wakeSwitchHint as Ki, signInSteps as Kl, titleFromPrompt as Kn, opensInReports as Ko, openBehaviors as Kp, fetchSettingsSchema as Kr, PALETTE_MAX as Ks, selectLines as Kt, unpinReplaces as Ku, MessageThread as L, clampStep as La, sameCamera as Lc, shareClosed as Ld, Switch as Lf, summaryLine as Li, useSetup as Ll, TakeoffDialog as Ln, setKeyCombos as Lo, isMemoryCancel as Lp, StateChip$1 as Lr, LANDING_MIN as Ls, mergeTargetAt as Lt, removedToast$1 as Lu, scopeRequests as M, SKY_LINE as Ma, patchSkyLine as Mc, openProposals as Md, useSettingsModel as Mf, removedText as Mi, notifyConnectionsChanged as Ml, HeadAction as Mn, resetChordOverride as Mo, planForSession as Mp, BIRD_LANE as Mr, INTAKE_OPEN_W as Ms, clickSelect as Mt, pinChoices as Mu, sessionsOnWorktree as N, STOP_TEST as Na, pickThisSession as Nc, reconnectKind as Nd, flashSaved as Nf, scanNote as Ni, runTest as Nl, WorkGroup as Nn, resetKeyOverride as No, planName as Np, NODE_H as Nr, INTAKE_W as Ns, deleteFor as Nt, plausibleCode as Nu, peeksOf as O, GRID_LINE as Oa, menuSpot as Oc, jointPhase as Od, SECRET_MASK as Of, logLine as Oi, errText$4 as Ol, IntakeLane as On, keyOverridesSnapshot as Oo, useHubUi as Op, savedStopOrder as Or, INTAKE_MAX_H as Os, MARQUEE_MIN as Ot, memberStatus as Ou, snapStale as P, VIEWS_LINE as Pa, pinnedPositions as Pc, rememberSas as Pd, noteTouched as Pf, sessionLabel as Pi, checkLabel as Pl, useAutosave as Pn, restoreKeyOverrides as Po, useNotifyConfig as Pp, PITCH_X as Pr, LANDING_H as Ps, gestureFor as Pt, readmittedLines as Pu, StopDialog as Q, withdrawPeerSession as Qa, askBehaviorsForBranch as Qc, capsHeadline as Qd, refreshProviders as Qf, dictHint as Qi, openConnectGitHub as Ql, TextField as Qn, needsYouTitles as Qo, useExperiments as Qp, browserOrder as Qr, SKY_DRAWER_KEY as Qs, registerLandingHost as Qt, FAR_CONFIRM_TITLE as Qu, SkySelectionBar as R, hasSyncedAgentStep as Ra, screenBoxCovers as Rc, shareErrorText as Rd, Segment as Rf, uncheckedConfirm as Ri, SignInWindow as Rl, DIRECT_LINE as Rn, setRebindCapturing as Ro, withMemoryConfirm as Rp, DRILL_EVENT as Rr, LANDING_W as Rs, nodeById as Rt, requestNote as Ru, isGreenDeny as S, SHOW_WELCOME_AGAIN as Sa, intakeSize as Sc, inviteOpensText as Sd, SettingChoiceRow as Sf, groupFreesText as Si, tackOnNew as Sl, require_react_dom as Sm, IDEAS_PATH as Sn, chordShadowedBy as So, selectSession as Sp, lastRunWords as Sr, BLOCK_W as Ss, sessionDragData as St, joinableCandidates as Su, liveAllowState as T, FIRST_RUN_STEPS as Ta, linePerched as Tc, joinPeerCode as Td, SettingTextRow as Tf, isUnchecked as Ti, tackOnSteps as Tl, LEGACY_SCREEN_TABS as Tn, defaultCombosFor as To, humanSize as Tp, planToSave as Tr, FULL_DETAIL_LODS as Ts, popUndo as Tt, leftLines as Tu, atGlance as U, pinFairShare as Ua, tidySkyLayout as Uc, resetWord as Ud, Card as Uf, useVoiceWords as Ui, loginTerminalPath as Ul, NOT_GIT_LINE as Un, doorName as Uo, effectiveViewMode as Up, SCHEMA_KEY as Ur, NOTE_MIN as Us, saveSkyTool as Ut, syncDeviceLine as Uu, FIT_MIN_Z as V, flightChip as Va, skyLineTitles as Vc, fiveHourOf as Vd, RowExtrasContext as Vf, micDiagnostics as Vi, identityLine as Vl, MADE_PROJECT_LINE as Vn, doorIcon as Vo, showSettingsPlace as Vp, openTarget as Vr, NOTE_H as Vs, rectFrom as Vt, rotatedToast as Vu, legibleFit as W, MODE_CHOICES as Wa, toPlane as Wc, weekOf as Wd, Icon as Wf, onWakeStatus as Wi, sameAccountText as Wl, PICK_ANOTHER as Wn, inDoorOrder as Wo, useUi as Wp, SEARCH_LIMIT as Wr, NOTE_W as Ws, screenToPlane as Wt, syncLabel as Wu, orderedPlans as X, shareableSessions as Xa, WORD_SET_LABELS as Xc, useNow as Xd, refreshExtensions as Xf, DEFAULT_VOICE_CFG as Xi, hostVersion as Xl, kindName as Xn, FLOCK_KEYS as Xo, experimentOn as Xp, searchStatusText as Xr, QUICK_ADD_SIZE as Xs, undoAt as Xt, FAR_ADD_HINT as Xu, inspectorDef as Y, sharePeerSession as Ya, WORD_SETS as Yc, watchMotion as Yd, refreshConfig as Yf, rememberSettingsScreen as Yi, extActivationError as Yl, StopPalette as Yn, DEFAULT_WORKERS_TEMPLATE as Yo, viewPopoutSupported as Yp, searchStatus as Yr, PLACE_GAP as Ys, toggleLine as Yt, ANYWHERE_LABEL as Yu, shelfPlanFor as Z, theirsLine as Za, setCardWordSet as Zc, otherComputers as Zd, refreshInstances as Zf, REPLIES_CHOICES as Zi, subscribeHost as Zl, ChipRow as Zn, Appearance as Zo, useExperiment as Zp, setSearchEnabled as Zr, ROUTE_FIT_MIN as Zs, armLanding as Zt, FAR_ADD_LABEL as Zu, exemptSet as _, startWavRecording as _a, fitSelection as _c, disableConfirmText as _d, useMenuTrigger as _f, canRemove as _i, stepDone as _l, useQuery as _m, CoachTour as _n, onSessionRenamed as _o, useUsage as _p, handoffLinks as _r, sessionDiagram as _s, TileIcon as _t, candidateNote as _u, birdSprite as a, PRONOUNCE_MAX_CHARS as aa, boundsOf as ac, anywhereWarn as ad, powerLine as af, fetchSnapshot as ai, dropStop as al, instApi as am, takeAccountsIntent as an, runFailText as ao, useDoctor as ap, buildingRoute as ar, SPRITE_W$1 as as, SkyWires as at, joinPeerInvite as au, guardPill as b, SkyGuide as ba, inSky as bc, inviteExpiryText as bd, setExperiment as bf, confirmText as bi, stepSkip as bl, useQueryClient as bm, openRoutes as bn, CHORDS as bo, moveRefusal as bp, isGroundedKey as br, flightAsk as bs, SaveRouteAsk as bt, joinLine as bu, KIND_GLYPH as c, PHRASE_KINDS as ca, clampZoom as cc, farInviteLine as cd, revealInSettings as cf, removeZone as ci, patchStop as cl, STOP_MIME as cm, useComeBack as cn, updateModeOf as co, useFlightPlans as cp, defaultStepFor as cr, startSavedRoute as cs, runWireIntent as ct, takePendingPeerJoin as cu, blastFrom as d, phraseError as da, crowded as dc, PEER_LIVE_EVENTS as dd, ModalPortal as df, waiveZone as di, savePlan as dl, newStep as dm, MANAGE_KEY as dn, ONE_LIST_KEY as do, useGithubStatus as dp, editorTitle as dr, collapseGroups as ds, useNodeMoves as dt, SYNC_RESUME as du, localVoice as ea, SKY_MARGIN as ec, FAR_REACHABLE_LABEL as ed, gpuLine as ef, addZone as ei, DEFAULT_SESSION as el, isDevShell as em, tokenize as en, clearUpdateRestart as eo, refreshUsage as ep, onShelf as er, liveBoxParts as es, optimisticDelete as et, turnGateOn as eu, blastRows as f, quoted as fa, easeOut as fc, baseName$2 as fd, enterRunsVerb as ff, CLEANUP_MODES as fi, saveStop as fl, toneClass as fm, defaultAgentName as fn, saveAskPopup as fo, useInstances as fp, groundedDiagram as fr, drawnCanvas as fs, useSkyWiring as ft, addPairedNote as fu, effectiveTests as g, MIC_CONSTRAINTS as ga, fitRoute as gc, defaultMirrorBranch as gd, Menu as gf, atRiskLine as gi, startGrounded as gl, agentName as gm, loadAgentRows as gn, viewTearProps as go, useTraffic as gp, groundedShown as gr, loopStepTo as gs, stopTileBoxes as gt, candidateBlocker as gu, currentBreaches as h, wordsFrom as ha, fitCamera as hc, contractLineDiff as hd, Tooltip as hf, agoText as hi, startFlightOn as hl, relTime as hm, agentRowFor as hn, useProseQuestions as ho, useTestPlans as hp, groundedKey as hr, loopSlotAfter as hs, SkyChain as ht, automationLine as hu, Flock as i, PRONOUNCE_MAX as ia, assignSpots as ic, anywherePollMs as id, placementApi as if, fetchLive as ii, dropGroup as il, apiRaw as im, CheckRow as in, restartLanded as io, useDevices as ip, addedToRouteText as ir, SPRITE_H$1 as is, ChainPanels as it, DEVICES_FOCUS_EVENT as iu, reverseIndex as j, OVERVIEW_EMPTY_LEAD as ja, paletteFrame as jc, newOpId as jd, useSettings as jf, nextPassText as ji, Connections as jl, AutomationSwitch as jn, resetAllOverrides as jo, orphanPlans as jp, triggerHeadFor as jr, INTAKE_MIN_W as js, addSelection as jt, phoneLinkLine as ju, planProgress as k, OVERVIEW_EMPTY_ACTION as ka, nearLines as kc, listenText as kd, SettingField as kf, needsConfirm as ki, useAct as kl, openDefaultEditor as kn, keymapVersion as ko, behaviorSummary as kp, savedWords as kr, INTAKE_MAX_W as ks, NO_SELECTION as kt, memberUpdateChips as ku, anchoredZonePath as l, applyVoiceView as la, clearRightColumn as lc, farSafetyLine as ld, Popover as lf, searchCode as li, patchStopGroup as ll, canFixStep as lm, AgentFlagsField as ln, updateStateLine as lo, useFlights as lp, editedPlanOf as lr, atHaltPoint as ls, useChainEntry as lt, MAKE_REACHABLE_TEXT as lu, classifyPath as m, wakeName as ma, fillWidth as mc, connectedText as md, useModalFocus as mf, STATE_LABEL as mi, setIntakeDefault as ml, errMsg as mm, AgentCard as mn, useAskPopup as mo, useSettingsDoc as mp, groundedIdOf as mr, firstStepOf as ms, groupByDevice as mt, admitToast as mu, SkyDrawer as n, saveVoicePrefs as na, ZOOM_MAX as nc, FAR_TURN_ON_TITLE as nd, moveWithAsk as nf, askPlan as ni, controlFlight as nl, ApiError as nm, FinishSetupCount as nn, UPDATE_MODES as no, useAuthProfiles as np, toggleShelf as nr, Bird as ns, withSteps as nt, openAddComputer as nu, tinted as o, normalizePronounce as oa, catalogFrame as oc, farConfirmBody as od, AgentLogo as of, goPlan as oi, getIntakeDefault as ol, toast as om, JointCheck as on, updateAvailable as oo, useExtensions as op, chainRunFor as or, StopIcon as os, handoffWires as ot, takePendingDevicesFocus as ou, changedUnder as p, wakeError as pa, estimateLine as pc, carrierText as pd, trapTab as pf, KIND_ONE as pi, setHalt as pl, stateWord$1 as pm, StepAgent as pn, saveProseQuestions as po, usePeerLinks as pp, groundedFlights as pr, findNode as ps, useTourHooks as pt, admitLine as pu, shownCount as q, isPeerRow as qa, OverflowMenu as qc, registerSkyHost as qd, queryClient as qf, wakeSwitchLabel as qi, termStateText as ql, PathField as qn, ASK_WORKERS_KEYS as qo, useBehaviorsFocus as qp, scopeChip as qr, PALETTE_MIN as qs, selectionEmpty as qt, updateAllLine as qu, FolderBrowser as r, voiceAudioCtx as ra, ZOOM_MIN as rc, anywhereLine as rd, peerHeadline as rf, fetchFileView as ri, deleteFlight as rl, api as rm, FinishSetupRow as rn, installPath as ro, useConfig as rp, ROUTE_EDITS_KEY as rr, HINGE$1 as rs, withoutSteps as rt, useAddComputerOpen as ru, JoinFlock as s, BUILTIN_VOICE_WORDS as sa, centerOn as sc, farConfirmLabel as sd, agentPickerItem as sf, previewZone as si, moveStop as sl, PICKED_STARTS_ON as sm, COME_BACK_KEY as sn, updateButtonLabel as so, useFlightKinds as sp, defaultChanged as sr, prefersReducedMotion as ss, HEAD as st, PEER_JOIN_EVENT as su, DrawerBandTab as t, onVoicePrefs as ta, SKY_MODES$1 as tc, FAR_TURN_ON_BODY as td, logLine$1 as tf, allowPath as ti, attachGrounded as tl, create as tm, CodeTreeRow as tn, expectUpdateRestart as to, reprobeDoctor as tp, savedChainLabel as tr, useCancelAsk as ts, stopToOpen as tt, Confirm as tu, autoMode as u, normPhrase as ua, closeSkyWindows as uc, CONTRACT_TEMPLATE as ud, Dialog as uf, setExempt as ui, renameFlight as ul, isShown$1 as um, CodingCli as un, vLabel as uo, useGithubConnected as up, editorLabel as ur, birdPerch as us, useChainRegistry as ut, ROTATE_TOKENS_LABEL as uu, feedState as v, loadSent as va, groundedLanding as vc, exportDoneText as vd, Button as vf, cleanupModeOf as vi, stepFix as vl, QueryClientContext as vm, TOUR_REVEAL as vn, markCodemapSeen as vo, instances$2 as vp, isDefaultEditor as vr, askOffers as vs, pillAimer as vt, fmtCountdown as vu, keepOutWarn as w, FIRST_RUN_QUESTIONS as wa, lineLayout as wc, isoSeconds as wd, SettingSwitchRow as wf, humanBytes as wi, tackOnPlan as wl, Modal as wn, comboProblem as wo, useWsTerm as wp, perchWhy as wr, FLYWAY_MIME as ws, popRedo as wt, keyConflicts as wu, isGreen as x, SkyGuideButton as xa, intakeFrame as xc, inviteMessage as xd, ChoiceControl as xf, failSentence as xi, tackOn as xl, require_jsx_runtime as xm, IDEAS_KEY as xn, chordKeyFor as xo, popOutView as xp, isRemoveKey as xr, BLOCK_H as xs, StopShelf as xt, joinSettingsNote as xu, findPattern as y, setAskFirst as ya, grownOver as yc, exportErrorText as yd, btnClass as yf, collectedText as yi, stepRetry as yl, QueryClientProvider as ym, findTarget as yn, serverNow as yo, moveErrorText as yp, isFreeRun as yr, askRetries as ys, useChainMenu as yt, formatCode as yu, moveSelectedStops as z, needsIdentity as za, skyDrawerOpen as zc, syncedText as zd, Field as zf, usedAgo as zi, agentDisplayName as zl, GO_ON_ANYWAY as zn, subscribeKeymap as zo, DEFAULT_SETTINGS_SCREEN as zp, landOnHit as zr, LINES_LEFT as zs, planeToScreen as zt, rolloutLine as zu };
