@@ -102,6 +102,7 @@ import { ReadyHead } from "./ReadyHead";
 import { SkyChain, agentStep, agentTitle, hangFromAgent, subFrameBoxes, subFramesOf } from "./SkyChain";
 import { taskLineOf } from "../sidebar/TaskLine";
 import { MidName } from "../sidebar/MidName";
+import { widestBar } from "./barRoom";
 import { deviceTagOf } from "./skyDevices";
 import { ChainPanels } from "./SkyWires";
 import { HEAD, useChainEntry, useNodeMoves, useTourHooks, type ChainEntry } from "./useSkyWiring";
@@ -583,13 +584,14 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
 
   // The host lays the lines out from what each one measures (plane px: the
   // zoom is a transform, offset sizes don't see it) — the chain's graph box,
-  // its label and any open card.
+  // its label and any open card — at its widest: the bar as drawn at the
+  // smallest zoom (`widestBar`), so the spots hold at every zoom.
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     let last = "";
     const read = () => {
-      const w = el.offsetWidth;
+      const w = Math.max(el.offsetWidth, widestBar(el));
       const h = el.offsetHeight;
       const k = w + "x" + h;
       if (!w || !h || k === last) return;
@@ -598,8 +600,23 @@ export function SkyLine(p: SkyLineProps): JSX.Element {
     };
     const ro = new ResizeObserver(read);
     ro.observe(el);
+    // The bar's text can change with no change to its width at this zoom
+    // (a longer state at 100 %): read again, once a frame at most.
+    const bar = el.querySelector(":scope > .skl-frame-bar");
+    let frame = 0;
+    const mo =
+      bar && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            if (!frame) frame = requestAnimationFrame(() => ((frame = 0), read()));
+          })
+        : null;
+    if (bar) mo?.observe(bar, { childList: true, subtree: true, characterData: true });
     read();
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      mo?.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   // A worker that left (closed, re-parented) takes its card with it.

@@ -1087,11 +1087,15 @@ top bar, bell and dialogs stay; App renders it in the Terminals view's place whi
 - **Build from the space**: a double-click on empty space, **+ New session**,
   the top bar's **New** or `Ctrl/Alt+N` opens the one New dialog (wave 1.20:
   the Canvas's own card, `NewSessionBlock`, and its *Then run* chip are gone).
-  The spot is armed first (`dialogs/newSession/landing.ts`: a clicked spot,
-  else the middle of the view); the session New makes lands at the free spot
-  nearest it inside the view (`spotNear`), pinned — a full view keeps the spot
-  itself, so it is never out of sight. A route picked in New starts as New
-  starts it.
+  A clicked spot (a double-click, a drop) is armed first
+  (`dialogs/newSession/landing.ts`); the session New makes lands at the free
+  spot nearest it inside the view (`spotNear`), else the nearest free one
+  anywhere, pinned — never over another box, and moved to the nearest spot
+  that holds it if its box measures larger than the room it was given. A
+  session made with the button, its key or the palette takes the next
+  automatic place, like any other (judge 2 D11: pinned in the middle of the
+  view, it lay over the boxes there; the Canvas's landing host offers no spot
+  of its own). A route picked in New starts as New starts it.
 - **Flyways from the Overview**: the folding shelf at the foot (`FlywayShelf
   {plans, onNew, onFly, onEdit}`, remembered as `mf_sky_shelf`). `onFly(plan,
   title?)` → `POST /api/flights/start {plan_id, title}` on that line, else the
@@ -8909,9 +8913,24 @@ does now:
    flow waits, looked at twice a second, until nothing is under way. When
    the camera is still where a fit put it, the fit follows.
 4. **The card's name and chip are drawn larger under 90 %** to stay
-   legible, so a flow made at one zoom can be too tight at the fit's: once
-   the glide is over and the boxes are measured, two that touch flow once
-   more and the fit follows (`settleFit`, once, within 2.5 s).
+   legible, so a flow made at one zoom was too tight at a smaller one. (A
+   one-shot check after each fit, `settleFit`, came first; item 5 replaced
+   it.)
+
+5. **No two boxes ever overlap, at any zoom** (four did at 43 %, and a new
+   session lay over orchestrator). Measured in Chrome from 10 % to 300 %, a
+   box's height and its route's width never change with the zoom; its title
+   bar is widest at the smallest zoom (the name's font follows 1 / zoom to a
+   cap, the chip `--sky-g`, a chip's border 1px / zoom): up to 62 % wider
+   than at 100 %. So each box reports the width its bar has at `ZOOM_MIN`
+   (`barRoom.ts` `widestBar`: an unseen copy of the frame and its bar laid
+   out beside it, made again only when the bar's text changes), and the
+   layout holds at every zoom; at 100 % the gaps are a little wider than
+   64 px. A box that grows (a longer state, an opened card) into its
+   neighbour sets the automatic ones flowing, once per set of sizes, waiting
+   while something is under way. A new session takes the next automatic
+   place unless the person clicked a spot for it (see "Build from the
+   space").
 
 Boxes placed by hand are stored: a drag pins the route in `mf_sky_layout`
 (`{x, y, pinned: true}`); every flow forgets only the automatic spots
