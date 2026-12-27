@@ -783,7 +783,7 @@ def test_an_update_never_moves_an_accounts_history_without_a_yes(
         "Moves Work's history into ~/.claude so a conversation can continue "
         "on any of them"
     )
-    assert (c["yes"]["label"], c["no"]["label"]) == ("Yes", "Not now")
+    assert (c["yes"]["label"], c["no"]["label"]) == ("Yes", "No, keep them apart")
     assert c["_acts"]["no"] == [
         {"method": "LOCAL", "path": "dismiss", "json": {}, "if_note": False}
     ]

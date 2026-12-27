@@ -137,7 +137,7 @@ describe("the queue's groups", () => {
 
   it("the keys are in the help, as one line", () => {
     expect(DECK_KEYS_HELP).toBe(
-      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z undo. A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it."
+      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer is never plain Y: Shift+Y presses it on a clean card, else click it."
     );
   });
 });
@@ -164,7 +164,7 @@ describe("what a Looks good ships", () => {
     expect(c.ships).toBe("");
     const f = cardFace(c);
     expect(f.yes).toMatchObject({ label: "Looks great: mark it reviewed", effect: "Marks it reviewed — nothing ships", key: "Y" });
-    expect(f.no).toMatchObject({ label: "Not quite…", effect: "You say why; the agent fixes it" });
+    expect(f.no).toMatchObject({ label: "Not quite…", effect: "You say why and the agent fixes it" });
     expect(cardFace(c, "plain").yes?.label).toBe("Looks good: mark it reviewed");
     expect(cardFace(c, "casual").yes?.label).toBe("Nice: mark it reviewed");
   });

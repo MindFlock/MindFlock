@@ -12,28 +12,39 @@
  *                                 open again (the server refuses it once
  *                                 Fast-track has started shipping)
  *   Dismiss a check card          POST verdict "reopen"
+ *   Leave it, with no words       the card was only taken off this
+ *                                 browser's list: it goes back on it
  *
  * Everything else cannot be taken back once it is sent and offers no Undo:
  * a key pressed in a prompt, words typed to an agent, a route stop moved
  * on, a commit, push, pull request or merge, a run started or cancelled, a
  * session restarted. Their toast reports what happened instead. */
 
+import type { Instance } from "../api/types";
 import type { DecisionCard, DecisionOp } from "./decisions";
 
 /** How long the Undo of a reversible decision stays on its toast: 4 s
  * (SPEC §6.3, "<the Yes words> — csv-export · Undo" for 4 s). */
 export const UNDO_MS = 4000;
 
-/** Whether `op` on `card` can be taken back after it is sent:
+/** Whether `op` on `card` (with the words `text` that went with it) can be
+ * taken back after it is sent:
  *  "server"  the server reopens it (asked for when the reply says nothing
  *            shipped);
+ *  "local"   it only left this browser's list: it goes back on it;
  *  "none"    it cannot. */
-export function undoKind(card: Pick<DecisionCard, "review">, op: DecisionOp): "server" | "none" {
-  if (!card.review) return "none";
+export function undoKind(card: Pick<DecisionCard, "review">, op: DecisionOp, text = ""): "server" | "local" | "none" {
+  if (!card.review) return op.op === "dismiss" && !text.trim() ? "local" : "none";
   if (op.op === "dismiss") return "server";
   if (op.op === "verdict" && op.verdict === "looks_good") return "server";
   return "none";
 }
+
+/** What Z says when there is nothing it can take back (judge 3, N5): what
+ * it does take back, and the way to take back an answer an agent already
+ * has. */
+export const NOTHING_TO_UNDO =
+  "Nothing to take back. Z takes back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S).";
 
 /** A decision that came back unsent, as one line for its card. */
 export interface Returned {
@@ -78,4 +89,55 @@ export function withoutReturned(list: readonly Returned[], card: Pick<DecisionCa
  * person is looking now (the card itself may be behind another one). */
 export function notSentToast(name: string, why: string): string {
   return "Not sent" + (name ? " to " + name : "") + ": " + why;
+}
+
+// --- A session coming back: the line ends -----------------------------------------
+
+/** A session the deck brought back (Restart, Resume, Reopen, Wake, with or
+ * without words): the deck's line under the card while it comes back. */
+export interface Revival {
+  title: string;
+  /** restarted · resumed · reopened · woke (the server's `how`). */
+  how: string;
+  queued: boolean;
+  /** When the press went out (ms). */
+  at: number;
+}
+
+/** How long a revival may say "Restarting…" with no sign either way: then
+ * it says it didn't start (judge 3, D6: the pill spun for good). */
+export const REVIVAL_WAIT_MS = 30_000;
+/** How long "started" stays before the line goes. */
+export const REVIVAL_SAID_MS = 6_000;
+/** How long "Didn't start" stays: until it is read, at most this. */
+export const REVIVAL_FAILED_MS = 120_000;
+
+/** Where a revival is: still coming back, started, or didn't start (with
+ * the reason the server gave, else what was seen). `since` is when it
+ * ended (ms; for how long its line stays). Pure. */
+export type RevivalState = { state: "coming" } | { state: "started"; since: number } | { state: "failed"; why: string; since: number };
+
+type Seen = Pick<Instance, "activity"> & Partial<Pick<Instance, "status" | "held_offline" | "held_since" | "held_reason" | "start_failed" | "agent_start" | "waiting_for_memory">>;
+
+export function revivalState(r: Revival, inst: Seen | null | undefined, now: number): RevivalState {
+  const after = (sec: number | null | undefined) => !!sec && sec * 1000 >= r.at - 1000;
+  if (!inst) return now - r.at > 5000 ? { state: "failed", why: "it is no longer in the list", since: now } : { state: "coming" };
+  if (inst.start_failed && after(inst.start_failed.at)) return { state: "failed", why: inst.start_failed.error || "its agent did not start", since: now };
+  if (inst.agent_start?.state === "gave_up") return { state: "failed", why: inst.agent_start.text.replace(/^Couldn't start:\s*/i, "") || "its agent did not start", since: now };
+  if (inst.held_offline && after(inst.held_since)) return { state: "failed", why: inst.held_reason || "its agent closed again", since: now };
+  // Waiting for memory is a real wait with its own row: not a failure.
+  if (inst.waiting_for_memory) return { state: "coming" };
+  // Up: anything but offline, a moment after the press (the list read
+  // before the press still says offline, or still says idle for a moment).
+  if (inst.activity !== "offline" && !inst.held_offline && now - r.at > 1500) return { state: "started", since: now };
+  if (now - r.at > REVIVAL_WAIT_MS) return { state: "failed", why: "its agent closed again", since: now };
+  return { state: "coming" };
+}
+
+/** The words of a revival that ended: "db-migration started" or "Didn't
+ * start: <why>" (the deck adds · Open). */
+export function revivalWords(name: string, s: RevivalState): string {
+  if (s.state === "started") return name + " started";
+  if (s.state === "failed") return "Didn't start: " + name + " — " + s.why;
+  return "";
 }

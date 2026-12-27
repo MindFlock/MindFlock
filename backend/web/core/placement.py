@@ -910,7 +910,8 @@ def takes_cards(now: Optional[float] = None) -> List[Dict[str, Any]]:
                     "memory" % label,
                 ),
                 "no": _d._no(
-                    "Not now",
+                    # Not "Not now": that is the skip (J) under every card.
+                    "No, keep them here",
                     "Nothing moves to %s by itself; you can change this in "
                     "Settings, Your computers" % label,
                 ),

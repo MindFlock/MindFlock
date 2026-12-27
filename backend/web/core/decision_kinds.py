@@ -314,7 +314,9 @@ def branch_moved_card(ctx: "D._Ctx", row: dict) -> Optional[dict]:
             % branch,
             outward=True,
         ),
-        no=D._no("Not now…", "Nothing changes; it asks again when the branch moves"),
+        no=D._no(
+            "Don't rebase…", "Nothing changes; it asks again when the branch moves"
+        ),
         acts=acts,
         folds=[D._details(row, [("Behind", n)])],
         extras=[{"label": "Open session", "op": "open"}],

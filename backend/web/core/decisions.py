@@ -744,7 +744,7 @@ def _prompt_card(ctx: _Ctx, w: dict) -> dict:
         )
     acts["yes"] = [press(yes_opt)]
     acts["no"] = [press(no_opt), _send(title, NOTE, if_note=True)]
-    yes = _yes(yes_w, "Runs this one command" if command else "Allows this one action")
+    yes = _yes(yes_w, "Runs this one command" if command else "Answers Yes, this once")
     no = _no(no_w, "Answers No and tells it why", note=True)
     if _truth.is_trust(dialog, yes_opt):
         # A folder-trust gate: its Yes lasts, its No may quit the agent.
@@ -796,7 +796,7 @@ def _question_card(ctx: _Ctx, w: dict) -> dict:
         acts=acts,
         folds=[_details(row)],
         extras=[
-            {"label": "Not now", "op": "dismiss"},
+            {"label": "Stop asking", "op": "dismiss"},
             {"label": "Open session", "op": "open"},
         ],
     )
@@ -1238,13 +1238,25 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
     folds.append(_details(row, [("Route", flight.get("plan_name") or "")]))
     if title:
         acts["open"] = [_open(title)]
+    # A run nobody pressed (a schedule, a webhook, a watched branch) says
+    # which run it was (judge 3, D12: "A stop failed", like any other).
+    by = run_by(flight)
+    if by:
+        from backend.web.core import unattended as _un
+
+        run = "%s run" % _un.BY_WORDS.get(by, "automatic").capitalize()
+        if flight.get("plan_name"):
+            run += " of “%s”" % flight["plan_name"]
+        headline = "%s failed at “%s”" % (run, stitle)
+    else:
+        headline = "“%s” failed" % stitle
     return _card(
         ctx,
         "failed_stop",
         "halt:%s:%s@%s" % (fid, sid, ss.get("since") or flight.get("updated") or ""),
         title,
         _num(ss.get("since")) or _num(flight.get("updated")),
-        ("“%s” failed: %s" % (stitle, reason)) if reason else "“%s” failed" % stitle,
+        ("%s: %s" % (headline, reason)) if reason else headline,
         "trouble",
         yes=(
             _yes(yes_w, "The agent fixes it, then “%s” runs again" % stitle)
@@ -1271,7 +1283,17 @@ def _halted_card(ctx: _Ctx, flight: dict) -> Optional[dict]:
         ]
         + ([{"label": "Open session", "op": "open"}] if title else []),
         subject=title or str(flight.get("plan_name") or ""),
+        run_by=by,
     )
+
+
+def run_by(flight: dict) -> str:
+    """Who started a route nobody pressed ("schedule", "hook", "main_push",
+    "main_red", the ticket pipeline's "intake"), else "" (core.unattended
+    ``is_unattended``)."""
+    from backend.web.core import unattended as _un
+
+    return str(flight.get("by") or "") if _un.is_unattended(flight) else ""
 
 
 def _helper_card(ctx: _Ctx, w: dict) -> dict:
@@ -1662,8 +1684,24 @@ def _pr_on_the_way(rec: dict) -> bool:
     return rec.get("state") == "running" and rec.get("depth") in ("pr", "merge")
 
 
+def pr_failed(rec: dict) -> str:
+    """Why a Yes that went to a PR stopped after its push ("" = it didn't):
+    its Fast-track run halted on the way to the PR, with a reason. The card
+    and the bell say it (judge 3, D10: the reason lived only in a 6-second
+    toast and on Routes › Running by itself)."""
+    if rec.get("state") != "halted" or rec.get("depth") not in ("pr", "merge"):
+        return ""
+    return _one_line(rec.get("reason") or "", 200)
+
+
+def pr_failed_line(reason: str) -> str:
+    """ "Pushed, but couldn't open the PR: <reason>" (the card's headline)."""
+    return "Pushed, but couldn't open the PR: " + reason.rstrip(".")
+
+
 def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
-    """Pushed, ready for a PR (and nobody said to stop at push)."""
+    """Pushed, ready for a PR (and nobody said to stop at push). A Yes whose
+    PR step failed says so, with the reason, and Try again."""
     if row.get("stage") != "pushed" or row.get("pr_merged") or row.get("pr_url"):
         return None
     if str(row.get("activity") or "") != "idle" or row.get("device"):
@@ -1680,6 +1718,7 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         # or nothing can open one: the halt says why).
         return None
     base = str(rec.get("base") or "")
+    failed = pr_failed(rec)
     acts = {
         "yes": [_post("/api/instances/%s/make-pr" % _enc(title))],
         "no": [_send(title, "Not yet: " + NOTE)],
@@ -1692,16 +1731,28 @@ def _ready_for_pr(ctx: _Ctx, row: dict) -> Optional[dict]:
         "pr:%s@%s" % (title, row.get("branch") or ""),
         title,
         _num(row.get("activity_since")),
-        _first(
-            _report(row),
-            row.get("purpose") and "Pushed: %s" % row.get("purpose"),
-            "Its work is pushed and ready for a PR",
+        (
+            pr_failed_line(failed)
+            if failed
+            else _first(
+                _report(row),
+                row.get("purpose") and "Pushed: %s" % row.get("purpose"),
+                "Its work is pushed and ready for a PR",
+            )
         ),
         "to_check",
-        yes=_yes(
-            "Open the PR",
-            "Into %s, title from the commits" % (base or "its base branch"),
-            outward=True,
+        yes=(
+            _yes(
+                "Try again",
+                "Opens the PR into %s again" % (base or "its base branch"),
+                outward=True,
+            )
+            if failed
+            else _yes(
+                "Open the PR",
+                "Into %s, title from the commits" % (base or "its base branch"),
+                outward=True,
+            )
         ),
         no=_no("Not yet…", "The agent gets your why", note=True),
         acts=acts,

@@ -196,7 +196,10 @@ def test_mindflocks_own_questions_wait_on_you_with_their_own_glyph():
 
 def test_the_takes_card_is_answered_by_its_yes_and_no():
     card = _takes_card()
-    assert card["yes"]["label"] == "Yes, it can" and card["no"]["label"] == "Not now"
+    assert (
+        card["yes"]["label"] == "Yes, it can"
+        and card["no"]["label"] == "No, keep them here"
+    )
     assert card["_acts"]["yes"][0]["path"] == "/api/placement/takes/mac-mini"
     assert card["_acts"]["yes"][0]["json"] == {"answer": "yes"}
 

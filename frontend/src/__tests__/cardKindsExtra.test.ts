@@ -126,7 +126,7 @@ describe("The branch moved", () => {
     expect(cardKeyAct(Y, card, f)).toEqual({ act: "say", line: OUTWARD_LINE });
     // Clean: Shift+Y presses it (OD-99).
     expect(cardKeyAct({ ...Y, key: "Y", shiftKey: true }, card, f)).toEqual({ act: "press", button: f.yes });
-    expect(f.no).toMatchObject({ label: "Not now…", note: { prefix: "Not now: " } });
+    expect(f.no).toMatchObject({ label: "Don't rebase…", note: { prefix: "Not now: " } });
     expect(await runExtraOp(card, card.approve.op as never, "")).toBe(true);
     expect(rebase).toHaveBeenCalledWith("api", "origin");
   });

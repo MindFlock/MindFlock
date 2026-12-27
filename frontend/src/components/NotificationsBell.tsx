@@ -66,6 +66,7 @@ import { quietBellRow, type QuietRow } from "../lib/quietNews";
 import { btnClass } from "./ui/Button";
 import { MenuRowContent, menuRowClass, type MenuItem } from "./ui/Menu";
 import { Popover } from "./ui/Popover";
+import { prFailedLine } from "../lib/decisions";
 
 const NOTIF_CAP = 100;
 const NOTIF_SEEN_KEY = "mf_notif_seen_ts";
@@ -231,6 +232,15 @@ export function notifFromEvent(env: EventEnvelope): NotifRow | null {
       return runNote(env.event, d, runLookups);
     case "session.created":
       return { text: "created", cls: "n-info" };
+    // A Yes that went to a PR stopped after its push (its Fast-track run
+    // halted at the push, on the way to the PR): the card's own words
+    // (lib/decisions prFailedLine), never only "pushed" (judge 3, D10).
+    case "session.autopilot_changed": {
+      const a = d as { state?: string; depth?: string; step?: string; reason?: string };
+      if (a.state !== "halted" || a.step !== "push" || (a.depth !== "pr" && a.depth !== "merge") || !a.reason) return null;
+      const line = prFailedLine(String(a.reason));
+      return { text: line.charAt(0).toLowerCase() + line.slice(1), cls: "n-warn", decisions: true, dedupe: "prfail:" + String(env.session || "") + ":" + String(a.reason) };
+    }
     // Template schedules (core.template_schedule): a scheduled run that
     // couldn't start, or was skipped because the previous one hadn't
     // finished — both happened with nobody watching. A start is not news (the

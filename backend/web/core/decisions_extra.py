@@ -39,6 +39,7 @@ decisions` gathers the inputs.
 
 from __future__ import annotations
 
+import re
 from typing import Callable, Dict, Iterable, List, Optional
 
 from backend.web.core import decisions as D
@@ -96,6 +97,18 @@ def _plural(n: int, word: str) -> str:
 # --------------------------------------------------------------------------- #
 # Scheduled run failed, or did not start
 # --------------------------------------------------------------------------- #
+def fix_in_words(fix: str, yes: str) -> str:
+    """A run's fix with its "Run it again" said as the button drawn (``yes``),
+    or, with none, where to run it from (judge 3, D12: the fix named a
+    button the card didn't have). The web's lib/decisions ``fixInWords``."""
+    return re.sub(
+        r"\bRun it again\b",
+        lambda _m: yes or "run it again from Incoming › Scheduled",
+        fix,
+        count=1,
+    )
+
+
 def scheduled_failure_card(ctx: "D._Ctx", w: dict) -> dict:
     """A run that started by itself and failed, or never started (an outbox
     ``unattended`` row). Its two answers go to the item's own endpoints, the
@@ -127,8 +140,20 @@ def scheduled_failure_card(ctx: "D._Ctx", w: dict) -> dict:
     if live:
         acts["open"] = [D._open(title)]
         extras.append({"label": OPEN_SESSION, "op": "open"})
-    fix = str(reason.get("fix") or "")
+    fix = fix_in_words(
+        str(reason.get("fix") or ""),
+        yes["label"] if yes else "",
+    )
     name = str(u.get("name") or "")
+    # The headline says which run it was: the reason when it names the run
+    # ("The nightly docs sweep did not start: …"), else the run's own line
+    # ("Scheduled run of “weekly-digest” didn't succeed", core.unattended
+    # title_line) with the reason under it (judge 3, D12).
+    why = str(reason.get("text") or "")
+    named = not name or name.lower() in why.lower()
+    head = why if (why and named) else ""
+    if head:
+        why = ""
     return D._card(
         ctx,
         "scheduled_failure",
@@ -136,16 +161,19 @@ def scheduled_failure_card(ctx: "D._Ctx", w: dict) -> dict:
         title if live else "",
         D._num(reason.get("at")) or D._num(w.get("since")),
         D._first(
-            reason.get("text"),
+            head,
             w.get("text"),
             name and "The scheduled run “%s” did not start" % name,
+            reason.get("text"),
             "A scheduled run did not start",
         ),
         "trouble",
         yes=yes,
         no=D._no(no_w, "Off the list"),
         acts=acts,
-        look_at={"text": fix} if fix else None,
+        look_at=(
+            {"text": " — ".join(x for x in (why, fix) if x)} if (why or fix) else None
+        ),
         folds=[
             D._details(
                 ctx.by_title.get(title),
