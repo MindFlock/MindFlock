@@ -30,6 +30,7 @@ import { CoachTour } from "../onboarding/CoachTour";
 import { useAskHelp } from "../../lib/helpAsk";
 import { askHelp, STARTERS, takeAskSlot, goToPlace, type HelpAnswer } from "./askApi";
 import { isWhereQuestion, type HelpPlace } from "../../lib/helpPlaces";
+import { onMac, platformKeys } from "../../lib/platform";
 import "./AskHelp.css";
 import { Icon } from "../../icons";
 
@@ -194,7 +195,7 @@ export function AskHelp() {
         {
           target: coach.ok ? coach.place.target : "",
           title: coach.place.label,
-          body: coach.ok ? coach.place.caption : "It isn't on screen right now. " + coach.place.how,
+          body: platformKeys(coach.ok ? coach.place.caption : "It isn't on screen right now. " + coach.place.how, onMac()),
         },
       ]}
       onClose={endPointer}
@@ -209,7 +210,7 @@ export function AskHelp() {
   // "Where is X?" without a model: the place's own way there leads (the
   // registry knows where things are; the docs' nearest passage may not be
   // about it), and the passage is offered below as "Also in the docs".
-  const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? answer.places[0].how : "";
+  const lead = answer && !answer.model && answer.places.length && isWhereQuestion(answer.question) ? platformKeys(answer.places[0].how, onMac()) : "";
   const box = (
     <div
       id="ask-help"
@@ -320,9 +321,11 @@ export function AskHelp() {
           )}
           {answer.source && (
             <div className="ask-source">
-              <span title={answer.source.doc + " › " + answer.source.path}>
-                {lead ? "Also in the docs: " : "From "}
-                {answer.source.doc} › {answer.source.heading}
+              {/* The section's own heading, never the file it lives in
+                  (newcomer judge N4: "From web-ui.md"). */}
+              <span title={answer.source.path}>
+                {lead ? "Also in the docs: " : "From the docs: "}
+                {answer.source.heading}
                 {!answer.model && !lead && (answer.limited ? " (many questions at once: the docs' own words)" : " (the docs' own words)")}
               </span>
               {answer.source.excerpt && (

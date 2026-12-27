@@ -211,10 +211,33 @@ FLEET = [
 
 
 def test_one_rare_shared_word_is_never_a_sure_match():
+    # "tests" is a word every task says (COMMON_WORDS): it names no session,
+    # so the task starts a new one; the session is still a choice.
     out = pr.route("Update the dependencies and run the tests", FLEET, ask=no_model)
-    assert out["how"] == "words"
-    assert out["target"] == "write-tests-delete-button"
-    assert out["confidence"] == "low"  # offered, never the default
+    assert out["target"] is None
+    assert out["new"] is True
+    assert out["confidence"] == "low"
+    assert "write-tests-delete-button" in out["choices"]
+
+
+def test_two_shared_common_words_are_no_match():
+    """D4: "write, api" sent a new task for acme-api into usage-report. Words
+    every task says never tie a task to a session: a new one starts."""
+    rows = [
+        {
+            "title": "usage-report",
+            "repo": "acme-api",
+            "task_headline": "Write monthly usage report query",
+        },
+        {"title": "release-notes", "repo": "acme-web", "task_headline": "Draft notes"},
+    ]
+    out = pr.route("Write the rate limit for the api", rows, ask=no_model)
+    assert out["target"] is None
+    assert out["new"] is True
+    # One telling word ("usage") still offers it, never as the default.
+    out = pr.route("Write the usage alerts for the api", rows, ask=no_model)
+    assert out["target"] == "usage-report"
+    assert out["confidence"] == "low"
 
 
 def test_two_shared_words_are_a_sure_match():

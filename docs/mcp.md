@@ -562,7 +562,7 @@ skip-permissions**:
 
 So an orchestrator launched **without** skip-permissions stops on a
 permission dialog for each message, spawn, answer and close/delete. Run orchestrators
-with skip-permissions (the default launch flags in Settings → Agent CLI, or
+with skip-permissions (the default launch flags in Settings → Agents, or
 the session's own launch flags) when they should work unattended. A worker
 starts with your default launch flags for its CLI plus any `launch_args` the
 orchestrator adds, so skip-permissions set as a default reaches the workers
@@ -3401,7 +3401,7 @@ else.
 
 **`ship_session` returns a `handoff`.** Neither the `gh` CLI nor a GitHub token
 is available, so the PR (or the merge) is one click on GitHub instead. Add a
-token with Settings → Connections → GitHub → **Connect**, or install `gh`, to
+token with Settings → Health → Connections → GitHub → **Connect**, or install `gh`, to
 let it finish on its own.
 
 **`spawn_ticket_session` can't find the ticket.** It matches against the

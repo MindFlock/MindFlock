@@ -50,10 +50,12 @@ import { Button } from "../ui/Button";
 import { Chip } from "../ui/Chip";
 import { Field } from "../ui/Field";
 import { Kbd } from "../ui/Kbd";
+import { onMac, platformKeys } from "../../lib/platform";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
 import { Segment } from "../ui/Segment";
 import { JUST_THE_AGENT, JUST_THE_AGENT_LABEL, RoutePickerView } from "../routes/RoutePicker";
 import { openFolderPicker } from "../../lib/folderPicker";
+import { defaultSchedule, scheduleBody, scheduleFromText, scheduleProblem, scheduleWords, weeklyLabel, withDays, type ScheduleDays, type ScheduleFields } from "./quickSchedule";
 import "./workBox.css";
 
 // --------------------------------------------------------------------------- //
@@ -121,20 +123,9 @@ export const DEST_ORDER: readonly DestId[] = ["send", "new", "idea", "schedule"]
 // --------------------------------------------------------------------------- //
 // Pure helpers
 // --------------------------------------------------------------------------- //
-export type ScheduleDays = "weekdays" | "daily";
-export type ScheduleFields = { days: ScheduleDays; at: string };
-export const DEFAULT_SCHEDULE: ScheduleFields = { days: "weekdays", at: "09:00" };
-
-/** "09:00" → "9:00"; anything else as typed. */
-function clockOf(at: string): string {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(at.trim());
-  return m ? String(Number(m[1])) + ":" + m[2] : at.trim();
-}
-
-/** "Every weekday at 9:00", "Every day at 21:30". */
-export function scheduleWords(s: ScheduleFields): string {
-  return (s.days === "daily" ? "Every day" : "Every weekday") + " at " + clockOf(s.at);
-}
+// The quick schedule's fields and words are work/quickSchedule's, shared
+// with New (and so with Incoming's "+ Schedule a task").
+export { defaultSchedule, scheduleWords, type ScheduleDays, type ScheduleFields } from "./quickSchedule";
 
 /** "3:40 pm": a time of day, the way the box says when a limit ends. */
 export function clockWords(epochMs: number): string {
@@ -216,7 +207,7 @@ export function destRows(data: WorkDestinations | null, opts: DestRowOpts = {}):
       id: "schedule",
       icon: "schedule",
       label: "Schedule it…",
-      detail: scheduleWords(opts.schedule ?? DEFAULT_SCHEDULE) + (opts.scheduleIn ? " · in " + opts.scheduleIn : ""),
+      detail: scheduleWords(opts.schedule ?? defaultSchedule()) + (opts.scheduleIn ? " · in " + opts.scheduleIn : ""),
     },
   ];
 }
@@ -372,16 +363,7 @@ export function WorkBoxView(props: WorkBoxViewProps) {
         ) : null}
         {extras && sel.id === "schedule" ? (
           <div className="wb-more wb-sched is-on" style={{ gridRow: grid.extra }}>
-            <Segment
-              label="How often"
-              value={props.schedule.days}
-              onChange={(days) => props.onSchedule({ ...props.schedule, days })}
-              options={[
-                { value: "weekdays", label: "Every weekday" },
-                { value: "daily", label: "Every day" },
-              ]}
-            />
-            <Field type="time" label="At" className="wb-time" value={props.schedule.at} onChange={(at) => props.onSchedule({ ...props.schedule, at })} />
+            <ScheduleWhen value={props.schedule} onChange={props.onSchedule} className="wb" />
             <ScheduleFolder {...props} />
           </div>
         ) : null}
@@ -403,8 +385,28 @@ export function WorkBoxView(props: WorkBoxViewProps) {
           {props.error}
         </div>
       ) : null}
-      {props.foot === false ? null : <div className="wb-foot">{props.busy ? "Working on it…" : "Tab destinations · Enter does it · Shift+Enter new line"}</div>}
+      {props.foot === false ? null : <div className="wb-foot">{props.busy ? "Working on it…" : platformKeys("Tab destinations · Enter does it · Shift+Enter new line", onMac())}</div>}
     </div>
+  );
+}
+
+/** How often (Once · Every weekday · Every day, and "Every Friday" when the
+ * task said so), the day for Once, and the time: the same fields in the top
+ * box and in New. The time box draws the person's own clock, and so does
+ * every word about the schedule (quickSchedule.clockOf). */
+export function ScheduleWhen({ value, onChange, className }: { value: ScheduleFields; onChange(s: ScheduleFields): void; className: string }) {
+  const options: { value: ScheduleDays; label: string }[] = [
+    { value: "once", label: "Once" },
+    { value: "weekdays", label: "Every weekday" },
+    { value: "daily", label: "Every day" },
+  ];
+  if (value.days === "weekly") options.push({ value: "weekly", label: weeklyLabel(value.weekday) });
+  return (
+    <>
+      <Segment label="How often" value={value.days} onChange={(days) => onChange(withDays(value, days))} options={options} />
+      {value.days === "once" ? <Field type="date" label="On" className={className + "-date"} value={value.date || ""} onChange={(date) => onChange({ ...value, date })} /> : null}
+      <Field type="time" label="At" className={className + "-time"} value={value.at} onChange={(at) => onChange({ ...value, at })} />
+    </>
   );
 }
 
@@ -422,7 +424,11 @@ function ScheduleFolder(props: WorkBoxViewProps) {
         <Button
           key={f.path}
           size="sm"
-          variant={sel?.path === f.path ? "primary" : "secondary"}
+          // The picked folder is pressed, not primary: Schedule it is the
+          // one primary thing while the schedule is open.
+          variant="secondary"
+          icon={sel?.path === f.path ? "check" : undefined}
+          className={sel?.path === f.path ? "is-on" : undefined}
           aria-pressed={sel?.path === f.path}
           title={f.path}
           onClick={() => props.onFolder?.(f)}
@@ -468,7 +474,14 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
   const [selected, setSelected] = useState(1);
   const [picked, setPicked] = useState<WorkSession | null>(null);
   const [route, setRoute] = useState<string>(JUST_THE_AGENT);
-  const [schedule, setSchedule] = useState<ScheduleFields>(DEFAULT_SCHEDULE);
+  const [schedule, setScheduleNow] = useState<ScheduleFields>(() => defaultSchedule());
+  // The fields follow the task's words ("tonight", "every Friday at 8")
+  // until the person sets them by hand.
+  const schedTouched = useRef(false);
+  const setSchedule = useCallback((s: ScheduleFields) => {
+    schedTouched.current = true;
+    setScheduleNow(s);
+  }, []);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -484,6 +497,15 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
     setError("");
     setAskFolder(false);
   }, [trimmed]);
+
+  // What the task's words say about when, shown in the fields before
+  // anything is saved; the task is scheduled without those words.
+  const cue = useMemo(() => scheduleFromText(trimmed), [trimmed]);
+  useEffect(() => {
+    if (!trimmed) schedTouched.current = false;
+    if (schedTouched.current) return;
+    setScheduleNow(cue ? cue.fields : defaultSchedule());
+  }, [trimmed, cue]);
 
   useEffect(() => {
     if (!trimmed) {
@@ -532,6 +554,7 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
       setPicked(null);
       setSchedFolder(null);
       setAskFolder(false);
+      schedTouched.current = false;
       onDone?.(done);
     },
     [onDone]
@@ -608,12 +631,18 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
       setAskFolder(true);
       return;
     }
+    const problem = scheduleProblem(schedule);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setBusy(true);
     try {
       // The server may number the name ("… 2") when another task has it.
-      const asked = scheduleName(trimmed);
+      const prompt = cue?.prompt || trimmed;
+      const asked = scheduleName(prompt);
       const d = await api<{ template?: { name?: string } }>("/api/templates", {
-        json: { name: asked, prompt: trimmed, program: data?.agent || undefined, repo_path: folderNow.path, schedule: { at: schedule.at, days: schedule.days } },
+        json: { name: asked, prompt, program: data?.agent || undefined, repo_path: folderNow.path, schedule: scheduleBody(schedule) },
       });
       const name = d?.template?.name || asked;
       toast(`Scheduled: ${name} · ${scheduleWords(schedule)} · in ${folderNow.name}`);
@@ -622,7 +651,7 @@ export function useWorkBox({ text, place = "top", onDone, debounceMs = 250, onUn
       setBusy(false);
       setError(scheduleRefusal(errText(err)));
     }
-  }, [data, trimmed, schedule, finish, folderNow]);
+  }, [data, trimmed, schedule, finish, folderNow, cue]);
 
   const pickFolder = useCallback((f: WorkFolder) => {
     setSchedFolder(f);

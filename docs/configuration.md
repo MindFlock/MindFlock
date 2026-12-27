@@ -394,7 +394,7 @@ poll_interval_seconds = 60       # default 60
 enabled = true                   # default true
 skip_authors = []                # review comments by these authors are ignored
 token = ""                       # DEPRECATED, last in the chain (see "GitHub credential" below);
-                                 # use Settings → Connections → GitHub → Connect instead
+                                 # use Settings → Health → Connections → GitHub → Connect instead
 # With several of "Your computers", PR review and issue handling run on ONE of
 # them: settings.json's synced `github.automation_device` (Settings → Your computers →
 # PR review and issue handling → Run here) — see "Where PR review and issue
@@ -449,7 +449,7 @@ these fields and a "Test connection" button that auto-fills `member_id`.
 
 | Provider | Required keys | Notes |
 |---|---|---|
-| `github_issues` | **none** | The zero-config on-ramp, and the catalog's first entry. The credential is the one GitHub connection (see "GitHub credential" below) — the card offers no Token field; an `api_token` a previous release stored on the source is still read as the last fallback this release, with a notice in Settings → Connections, and ignored from the next. `project` falls back to the source's `repo_url`, then `[repository].url`, then this checkout's `origin`. No workflow states. |
+| `github_issues` | **none** | The zero-config on-ramp, and the catalog's first entry. The credential is the one GitHub connection (see "GitHub credential" below) — the card offers no Token field; an `api_token` a previous release stored on the source is still read as the last fallback this release, with a notice in Settings → Health → Connections, and ignored from the next. `project` falls back to the source's `repo_url`, then `[repository].url`, then this checkout's `origin`. No workflow states. |
 | `shortcut` | `api_token`, `member_id` | `workflow_state` optional (workflow-state id; integer `workflow_state_id` also works), `ingest_labels` optional (see below), `start_state` optional. Archived stories, and stories under an archived epic, are always excluded — see below. |
 | `jira` | `base_url`, `email`, `api_token` | Jira Cloud, `assignee = currentUser()`. `member_id` (accountId) optional. `workflow_state` optional (status id → `status = <id>`), `start_state` optional. |
 | `linear` | `api_token` | GraphQL `viewer.assignedIssues`. `workflow_state` optional (state id), `start_state` optional. |
@@ -593,7 +593,7 @@ hint per row.
 
 Runs sessions against a model served on this machine — no subscription, no API
 key, and nothing typed or edited leaves the box. Configured in the Settings →
-**Local model** screen (not `config.toml`, because the screen probes your server
+**Agents → Local model** screen (not `config.toml`, because the screen probes your server
 to list its models), stored in `~/.mindflock/settings.json`:
 
 | Key | Values | Notes |
@@ -631,7 +631,7 @@ an absent key reads as `""`.
 The `updates` group of `~/.mindflock/settings.json` (`UpdatesSettings` in
 `backend/config/settings.py`): how THIS machine takes a new MindFlock version.
 Machine-local — never synced to your other devices (each install updates
-itself). Set it in Settings → Advanced, with `POST /api/update/mode`, or with
+itself). Set it in Settings → Updates, with `POST /api/update/mode`, or with
 `mindflock update --auto on|ask|off`; `GET /api/update/check` reports it as
 `mode` / `mode_set`.
 
@@ -812,7 +812,7 @@ Notes on individual keys:
   agent). Absent = your default; written only when set. New asks
   `GET /api/repos/project?path=<folder>` → `{"repo", "route"}` for the folder
   in its Folder field.
-- `repository.repo_branches` (settings store; Settings → Workspace →
+- `repository.repo_branches` (settings store; Settings → Projects & git →
   **Per-repo branches**, and each project's page) — per-repo overrides of the flock-wide
   `repository.base_branch` / `repository.pr_base_branch`, keyed by `owner/name`
   (a repo with no forge remote: its main checkout's real path, as its project
@@ -851,7 +851,7 @@ Notes on individual keys:
   dialog under the picker, in the toast after a PR opens, and on the route's
   Open PR stop receipt ("PR #291 · Using main: …"). If nothing resolves, Open
   PR answers 409 with a sentence naming the remedy (set a base for that
-  repository in Settings → Workspace → Per-repo branches) instead of a git
+  repository in Settings → Projects & git → Per-repo branches) instead of a git
   error. **Per-repo branches** lists each repository MindFlock knows about
   (live sessions, `repository.url`, existing rows) with the branch it will use
   and why — "main · the repository's default", "staging · your setting" — and
@@ -884,8 +884,7 @@ Notes on individual keys:
   it needs no running server and works headless; sessions land in
   `~/.mindflock/state.json` and a running server adopts them within ~4s. Set
   `false` for the standalone path instead: a detached tmux session plus an OS
-  terminal tab, no app session. Also settable from Settings → **Advanced →
-  Engine → Ticket sessions**, which overrides this file.
+  terminal tab, no app session. Also settable from Settings → **Incoming → Ticket sessions**, which overrides this file.
 - `[mindflock].mode` — `worktree`: sessions are git worktrees off a single canonical
   blobless clone at `<workspace_dir>/_base_<repo-slug>` (fast, disk-cheap, native
   to pause/resume). `clone`: a full standalone clone per session (strongest
@@ -1127,7 +1126,7 @@ how to turn it off:
 | `MINDFLOCK_INGESTION_AGENT` | — | Overrides `[mindflock].agent` — the coding CLI ingested sessions run when their source names none. The headless/CI knob for a cron pipeline that must not touch `settings.json` |
 | `MINDFLOCK_TICKET_AGENT` | — | The `agent` of the single ticketing source built from the `MINDFLOCK_TICKET_*` env override |
 | `SHORTCUT_API_TOKEN` | — | Fallback Shortcut API token when the Settings/ticketing store has none — used by the Settings connection test and Shortcut ingestion |
-| `MINDFLOCK_IDE` | `cursor` | Editor CLI that opens workspaces (`code`, `windsurf`, …); also settable in Settings → Advanced |
+| `MINDFLOCK_IDE` | `cursor` | Editor CLI that opens workspaces (`code`, `windsurf`, …); also settable in Settings → Projects & git → Editor |
 | `MINDFLOCK_ASSISTANT_DIR` | `~/.mindflock-assistant` | Providers, assistant, settings files |
 | `MINDFLOCK_PROVIDERS_DIR` | `$MINDFLOCK_ASSISTANT_DIR/providers` | User provider TOMLs |
 | `MINDFLOCK_SCROLL_SPEED_FILE` | `$MINDFLOCK_ASSISTANT_DIR/scroll-speed` | Terminal bridge |
@@ -1203,7 +1202,7 @@ how to turn it off:
 | `MINDFLOCK_REPO` | — | Electron desktop shell only (nothing in `backend/` reads it) — **developer mode**: path of a MindFlock *source checkout* (inside WSL on Windows); the shell then launches `.venv/bin/python backend/web/run.py` from it. Unset (the default), the shell launches the installed CLI instead: `mindflock serve` from the login PATH, falling back to `~/.local/bin/mindflock` |
 | `MINDFLOCK_URL` | `http://localhost:8765` | Electron desktop shell — server URL the window loads (also the only origin the window may navigate to) |
 | `MINDFLOCK_WSL_LOG` | `~/.mindflock/desktop-server.log` | Electron desktop shell only (nothing in `backend/` reads it) — file the auto-started server's stdout+stderr append to (inside WSL on Windows; 2 MB cap) |
-| `MINDFLOCK_LOG_MAX_BYTES` | `5242880` (5 MB) | Engine/web log (`$TMPDIR/mindflock.log`, Settings → System logs) rotation cap — past it the file rotates to `<file>.1` (one backup kept); `0` disables rotation |
+| `MINDFLOCK_LOG_MAX_BYTES` | `5242880` (5 MB) | Engine/web log (`$TMPDIR/mindflock.log`, Settings → Health → System logs) rotation cap — past it the file rotates to `<file>.1` (one backup kept); `0` disables rotation |
 | `MINDFLOCK_LOG_QUIET` | unset | Web server request log — by default **every** request is logged; set `1` to drop the UI's high-frequency poll endpoints (`/api/instances`, `/api/events`, `/static/…`, `/vendor/…`, favicon), which are still logged when they error or take ≥ 1.5 s |
 | `MINDFLOCK_PIPELINE_LOG_MAX_BYTES` | `51200` (50 KB) | Ingestion pipeline log (`[logging].log_file`) rotation cap — current file ≤ this plus one rollover backup |
 | `MINDFLOCK_SETTINGS_FILE` | `~/.mindflock/settings.json` | Path of the web settings store (tests point it at a tmp file) |
@@ -1261,7 +1260,7 @@ how to turn it off:
 ### Peer links (`peer`, settings store only)
 
 [Peer links](peer-link.md) — pair-coding with another MindFlock user in one
-sandboxed shared folder. Settings → Peer links, stored in
+sandboxed shared folder. Settings → People, stored in
 `~/.mindflock/settings.json`. Another MindFlock device (tailnet remote
 control) can't change this group: `POST /api/settings` answers 403 for it.
 
@@ -1338,15 +1337,14 @@ Settable from the Settings page (the gear) and persisted server-side:
   numbers, a joint task, guest links, trusted logins…); those ids are listed
   in `kept`, and the screen marks them *On: you used it before* until the
   person moves the switch. A new install starts with every experiment off.
-- **Default provider** (`coding_cli.default_provider`, Settings → Agent CLI) —
+- **Default provider** (`coding_cli.default_provider`, Settings → Agents) —
   the provider new sessions launch by default. It **must reference an installed
   CLI**: the Settings picker lists only installed providers and a `POST
   /api/settings` that names an absent CLI is rejected (see
   [web-api.md](web-api.md)). If the stored default goes missing (its CLI is
   uninstalled), the Settings screen falls back to the first installed CLI and
   **persists the correction**, so the default is never a CLI that isn't there.
-- **Default launch flags** (`coding_cli.default_launch_args`, Settings → Agent
-  CLI / provider management) — a **provider-name-keyed map** of default flag
+- **Default launch flags** (`coding_cli.default_launch_args`, Settings → Agents / provider management) — a **provider-name-keyed map** of default flag
   strings applied to every new session of that provider (e.g.
   `{"claude": "--dangerously-skip-permissions"}`). Each value is a raw flag
   string; at session-creation time it is split into argv tokens (shell rules) and
@@ -1474,7 +1472,7 @@ Settable from the Settings page (the gear) and persisted server-side:
   agent and GitHub steps wait for it, and Tailscale becomes a step.
 - **GitHub credential** (`github.token`; synced, a secret): THE one place
   the GitHub token lives, written by **Connect GitHub** (Setup's step, and
-  the same dialog from Settings → Connections → GitHub → **Connect**, or the
+  the same dialog from Settings → Health → Connections → GitHub → **Connect**, or the
   **Connect GitHub** button on Incoming work's Pull requests / Issues tabs). Every
   consumer — Open PR / Merge, PR review, issue handling, GitHub Issues
   sources, the repo access test — resolves the token through one chain
@@ -1721,7 +1719,7 @@ Settable from the Settings page (the gear) and persisted server-side:
   room only while it is being swapped back in. `GET /api/memory/capacity`
   shows the room it gives.
 - **Agent MCP** (`general.agent_mcp`, `general.agent_mcp_scope`; Settings →
-  Agent orchestration → **Give agents the MindFlock MCP** and **Agent MCP
+  Agent teams → **Give agents the MindFlock MCP** and **Agent MCP
   scope**): whether
   every session's agent CLI is launched with the MindFlock MCP server attached,
   so agents can list, message, spawn and steer each other (see
@@ -1749,7 +1747,7 @@ Settable from the Settings page (the gear) and persisted server-side:
   to share.
 - **Spawn limits** (`general.agent_max_children`,
   `general.agent_max_spawned`, `general.agent_max_spawn_depth`; Settings →
-  Agent orchestration → **Spawn limits**): live sub-sessions per
+  Agent teams → **Spawn limits**): live sub-sessions per
   orchestrator (default 8, also the most pieces a split may have),
   agent-spawned sessions alive at once (24) and how deep spawns may nest (3).
   Unset or negative means the default. Read per request, so a save applies to
@@ -1787,7 +1785,7 @@ Settable from the Settings page (the gear) and persisted server-side:
   start, so an upgrade's new default words reach sessions already in the
   mode. `GET /api/config` serves `flock.decide` and the mode's words as
   `flock.every_prompt`.
-- **Goes as far as** (`repository.*`, synced; Settings → Workspace):
+- **Goes as far as** (`repository.*`, synced; Settings → Projects & git):
   `fasttrack_depth` is the rung new batches start on (`commit` · `push` ·
   `pr` · `merge` · `off`; blank = the built-in default).
   `precommit_retry_hooks` is a comma-separated list of pre-commit hook **ids**

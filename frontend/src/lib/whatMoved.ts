@@ -145,8 +145,8 @@ export interface MovedTurn {
   listLoaded: boolean;
   /** The corner card shows a question that waits on you. */
   questionUp: boolean;
-  /** Not while the person types, nor in their first minutes
-   * (lib/quietMoment; first-time judge, finding 7). Left out: quiet. */
+  /** At load, or later only in a pause with no toast up (lib/quietMoment
+   * movedMoment; daily judge D7). Left out: quiet. */
   quiet?: boolean;
 }
 

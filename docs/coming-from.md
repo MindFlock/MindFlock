@@ -18,7 +18,7 @@ please [open an issue](https://github.com/MindFlock/MindFlock/issues).
 | one task | workspace (a worktree and branch) | session/instance (tmux + worktree) | **session**: a git worktree + an agent CLI in tmux (ConPTY on native Windows) |
 | start one | new workspace | `n`, or `N` with a prompt | **+ New**, or `mindflock new [folder] -p "…"` |
 | pick the agent | in the app | `-p "codex"`, `profiles` in `~/.claude-squad/config.json` | the agent picker in New, `--program`; any other CLI is a [TOML file](providers.md#adding-a-cli-with-a-toml-file--no-python) |
-| setup script | Settings → Scripts → setup | — | `setup_commands` in a committed `.mindflock.toml`, or your own per-repo recipe in settings ([below](#setup-scripts-ports-and-variables)) |
+| setup script | Settings → Projects → the repo → Setup commands | — | `setup_commands` in a committed `.mindflock.toml`, or your own per-repo recipe in settings ([below](#setup-scripts-ports-and-variables)) |
 | copy `.env` in | in the setup script | — | `copy_untracked = [".env"]` |
 | run / dev server | Run button, `CONDUCTOR_PORT` (10 ports) | — | `$PORT` from a 10-port block per session, and **Open preview ↗** in the sidebar |
 | check after each change | — | — | `check_command`, run after each commit; until it passes, Push asks before going ahead |

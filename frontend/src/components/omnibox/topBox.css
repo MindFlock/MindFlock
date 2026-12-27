@@ -234,6 +234,10 @@
 .tbx-arrow {
   color: var(--muted);
 }
+/* Change: where one thought goes, before Send (D4). */
+.tbx-change {
+  margin-left: var(--s1);
+}
 .tbx-mark,
 .tbx-warn {
   color: var(--attn-text, var(--warn));

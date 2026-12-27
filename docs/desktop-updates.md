@@ -17,7 +17,7 @@ A packaged install is two things, and an update moves both:
 | **The engine** | the `mindflock` CLI and its server, a Python tool venv | `~/.local/share/uv/tools/mindflock` + `~/.local/bin/mindflock` (Linux, macOS, and inside WSL); `%APPDATA%\uv\tools\mindflock` (native Windows) | the installer bundled in the app: `install.sh`, or `install.ps1` on native Windows |
 
 The app installs the engine on first launch, pinned to its own version
-(`v<app version>`). Every update button (the toast, Settings → Advanced) and
+(`v<app version>`). Every update button (the toast, Settings → Updates) and
 the automatic run call one function, `updateEverything()` in
 `electron/main.js`: **engine first, then the app.**
 

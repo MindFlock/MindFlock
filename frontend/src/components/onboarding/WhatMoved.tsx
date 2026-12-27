@@ -10,12 +10,13 @@
  * (components/whatsNew/WhatsNew.tsx) and, for an updater, hands its turn to
  * this sheet (`moved: "due"`). It opens once the screen is free: never over
  * a question that waits (the corner card), Needs you, What's new, a dialog,
- * a menu or a tour. Closing it any way records it (the seen version at 1.0.0
+ * a menu or a tour; at load, or later only in a pause with no toast up
+ * (lib/quietMoment movedMoment, daily judge D7). Closing it any way records it (the seen version at 1.0.0
  * or above, and `what-moved` in the synced `tours_seen`), so it shows once;
  * Help › What's new, the logo and the palette reopen it for this person
  * (whatsNew/open.ts). */
 
-import { quietMoment } from "../../lib/quietMoment";
+import { movedMoment } from "../../lib/quietMoment";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
@@ -130,7 +131,7 @@ function useMovedTurn() {
       deciding,
       listLoaded: !!list || tick >= LIST_WAIT_TICKS,
       questionUp: cornerCard.up(),
-      quiet: quietMoment(true),
+      quiet: movedMoment(),
     });
     if (free) useWhatsNew.setState({ moved: "shown" });
   }, [stage, whatsNewOpen, dialog, touring, deciding, list, tick]);

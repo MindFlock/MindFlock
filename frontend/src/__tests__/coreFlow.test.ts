@@ -170,7 +170,7 @@ describe("shortcut hints say keys that work here", () => {
     expect(grid).toContain("<GridEmpty />");
     const empty = code("components/onboarding/GridEmpty.tsx");
     expect(empty).not.toContain("(Ctrl+N)");
-    expect(empty).toContain('usableShortcuts("new").join(" / ")');
+    expect(empty).toContain('usableShortcuts("new").map((k) => shownKey(k)).join(" / ")');
   });
 });
 

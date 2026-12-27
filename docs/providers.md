@@ -1509,8 +1509,7 @@ personal Google tiers moved to Antigravity CLI on 2026-06-18 — it now serves
 Code Assist Standard/Enterprise and paid API / Vertex keys.
 
 A user TOML named like one of these (a custom `gemini.toml` written before
-gemini was bundled) still overrides the bundled config. Settings → Custom
-agents lists it as the user's own (`source: "user"`, `overrides_builtin:
+gemini was bundled) still overrides the bundled config. Settings → Agents → Installed agents lists it as the user's own (`source: "user"`, `overrides_builtin:
 true` on `GET /api/providers/manage`): it can be edited there, and deleting it
 brings the bundled config back. A bundled name with no user file stays
 read-only.
@@ -1534,7 +1533,7 @@ not. Sign in runs `copilot login` in the in-app terminal (its browser flow
 with a loopback callback on this computer; a keychain-less Linux asks to
 store the token in plain text).
 
-Settings → **Custom agents** (key `providers`) shows one row per registered
+Settings → **Agents → Installed agents** (key `providers`) shows one row per registered
 provider (built-in and custom), from `GET /api/providers/status`: its **agent
 card** — the same card Connections, Settings → Agents and the Setup checklist
 show (`GET /api/connections`'s agent row): installed or not, whether it looks

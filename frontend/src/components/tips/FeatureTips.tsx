@@ -35,6 +35,7 @@ import { placeCard } from "../onboarding/CoachTour";
 // When the page loaded and what counts as typing: lib/quietMoment's one rule.
 import { PAGE_LOADED_AT, isTypingTarget } from "../../lib/quietMoment";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
+import { onMac, platformKeys, shownKey } from "../../lib/platform";
 import "./FeatureTips.css";
 
 /** How often the card looks for a tip, or checks the one up. */
@@ -223,11 +224,13 @@ export function FeatureTips() {
       }}
     >
       <p className="ftip-text">
-        {tip.text}
+        {/* This computer's keys, in the sentence and on the chip: ⌘P on a
+            Mac, never "Ctrl+P" (daily judge, the slips seen twice). */}
+        {platformKeys(tip.text, onMac())}
         {keys.length > 0 && (
           <>
             {" "}
-            <kbd className="ftip-key">{keys[0]}</kbd>
+            <kbd className="ftip-key">{shownKey(keys[0])}</kbd>
           </>
         )}
       </p>

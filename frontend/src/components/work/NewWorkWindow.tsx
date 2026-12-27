@@ -42,12 +42,12 @@ import { Icon, type IconName } from "../../icons";
 import type { FlightPlan, StepKindDef } from "../../lib/flights";
 import { AgentLogo } from "../ui/AgentLogo";
 import { Button } from "../ui/Button";
-import { Field } from "../ui/Field";
 import { Kbd } from "../ui/Kbd";
+import { onMac, platformKeys } from "../../lib/platform";
 import { Menu, useMenuTrigger, type MenuEntry } from "../ui/Menu";
-import { Segment } from "../ui/Segment";
 import { RoutePickerView } from "../routes/RoutePicker";
-import { DEFAULT_SCHEDULE, scheduleWords, type ScheduleFields } from "./WorkBox";
+import { ScheduleWhen } from "./WorkBox";
+import { defaultSchedule, scheduleFromText, scheduleProblem, scheduleWords, type ScheduleFields } from "./quickSchedule";
 import { MANY_PURPOSE, ManyLines, manyStartLabel, manyTitle, overMaxWords, type ManyLinesState } from "./ManyLines";
 import {
   BOX_HINT,
@@ -227,7 +227,7 @@ export type NewWorkWindowProps = {
 };
 
 export function NewWorkWindow(p: NewWorkWindowProps) {
-  const [sched, setSched] = useState<ScheduleFields | null>(p.scheduleFirst ? DEFAULT_SCHEDULE : null);
+  const [sched, setSchedNow] = useState<ScheduleFields | null>(p.scheduleFirst ? defaultSchedule() : null);
   const split = useMenuTrigger<HTMLButtonElement>();
   const has = !!p.text.trim();
   const sending = !!p.sendTo;
@@ -236,20 +236,47 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
   const canGo = has && !p.busy && !p.unknownName && !(several && overMaxWords(n));
   const localBox = useRef<HTMLTextAreaElement | null>(null);
   const boxRef = p.boxRef ?? localBox;
+  // The fields follow the task's words ("tonight", "every Friday at 8")
+  // until they are set by hand; "Back to Start" puts those words aside.
+  const touched = useRef(false);
+  const setSched = (s: ScheduleFields | null) => {
+    touched.current = !!s;
+    setSchedNow(s);
+  };
+  const cue = sending ? null : scheduleFromText(p.text);
+  const cueKey = cue ? JSON.stringify(cue.fields) : "";
+  const putAside = useRef("");
+  useEffect(() => {
+    if (!cue || touched.current || cueKey === putAside.current) return;
+    setSchedNow(cue.fields);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cueKey]);
   // The schedule fields close when the box empties (not while it starts
   // empty: "+ Schedule a task" opens on them).
   const hadText = useRef(has);
   useEffect(() => {
-    if (!has && hadText.current) setSched(null);
+    if (!has && hadText.current) {
+      setSched(null);
+      putAside.current = "";
+    }
     hadText.current = has;
   }, [has]);
+  const schedProblem = sched && has ? scheduleProblem(sched) : "";
+  const canSchedule = canGo && !schedProblem;
+  const backToStart = () => {
+    putAside.current = cueKey;
+    setSched(null);
+  };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (boxKey({ ...e, isComposing: e.nativeEvent.isComposing }) !== "start") return;
     // Ctrl/⌘+Enter is the frame's (it starts too); stop here so it is once.
     e.preventDefault();
     e.stopPropagation();
-    if (canGo) p.onStart();
+    // With the schedule open, Enter schedules: nothing starts by mistake.
+    if (sched) {
+      if (canSchedule) p.onSchedule(sched);
+    } else if (canGo) p.onStart();
   };
 
   const sendTargets = p.sendTo ? [{ title: p.sendTo, agent: p.sendToAgent || "" }, ...(p.sendAlso || [])] : [];
@@ -275,7 +302,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
         />
         <div className="nw-boxfoot">
           <p className="nw-boxhint" id="new-box-hint">
-            {BOX_HINT}
+            {platformKeys(BOX_HINT, onMac())}
           </p>
           {!sending && p.boxTools}
         </div>
@@ -355,9 +382,14 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             <div className="nw-route" id="new-route-row">
               <div className="nw-route-label">
                 <b>Route</b>
-                <span className="muted">
-                  {" "}
-                  {ROUTE_SAYS} · <span id="new-route-whose">{p.routeWhose}</span>
+                <span className="muted nw-route-says">
+                  {ROUTE_SAYS}
+                  {p.routeWhose ? (
+                    <>
+                      {" "}
+                      <span id="new-route-whose">{p.routeWhose}</span>
+                    </>
+                  ) : null}
                 </span>
               </div>
               <RoutePickerView value={p.route} onChange={p.onRoute} plans={p.plans} kinds={p.kinds} why={p.routeWhy} onNewRoute={p.onNewRoute} label="Route" />
@@ -387,23 +419,19 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
 
         {sched && (
           <div className="nw-sched" id="new-schedule">
-            <Segment
-              label="How often"
-              value={sched.days}
-              onChange={(days) => setSched({ ...sched, days })}
-              options={[
-                { value: "weekdays", label: "Every weekday" },
-                { value: "daily", label: "Every day" },
-              ]}
-            />
-            <Field type="time" label="At" className="nw-time" value={sched.at} onChange={(at) => setSched({ ...sched, at })} />
+            <ScheduleWhen value={sched} onChange={setSched} className="nw" />
             <span className="nw-grow" />
-            <Button size="sm" variant="quiet" onClick={() => setSched(null)}>
+            <Button size="sm" variant="quiet" onClick={backToStart}>
               Back to Start
             </Button>
-            <Button size="sm" variant="primary" id="new-schedule-go" disabled={!canGo} onClick={() => p.onSchedule(sched)}>
-              Schedule it · {scheduleWords(sched)}
+            <Button size="sm" variant="primary" id="new-schedule-go" disabled={!canSchedule} onClick={() => p.onSchedule(sched)}>
+              {several ? "Schedule them" : "Schedule it"} · {scheduleWords(sched)} <Kbd>↵</Kbd>
             </Button>
+            {schedProblem ? (
+              <p className="nw-sched-problem" role="alert">
+                {schedProblem}
+              </p>
+            ) : null}
           </div>
         )}
         {!sending && p.below}
@@ -427,11 +455,13 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
           Cancel
         </Button>
         <span className="nw-split">
-          <Button variant="primary" id="new-describe-start" data-tour="new-start" disabled={!canGo} onClick={p.onStart}>
-            {p.busy ? "Starting…" : startLabel} <Kbd>↵</Kbd>
+          {/* While the schedule is open, Schedule it is the one primary
+              button and Enter's: Start stays, plain, for starting now. */}
+          <Button variant={sched ? "secondary" : "primary"} id="new-describe-start" data-tour="new-start" disabled={!canGo} onClick={p.onStart}>
+            {p.busy ? "Starting…" : startLabel} {sched ? null : <Kbd>↵</Kbd>}
           </Button>
           {!sending && (
-            <Button variant="primary" icon="chev-d" id="new-start-more" aria-label="Other ways to keep it" disabled={!has || !!p.busy} {...split.triggerProps} />
+            <Button variant={sched ? "secondary" : "primary"} icon="chev-d" id="new-start-more" aria-label="Other ways to keep it" disabled={!has || !!p.busy} {...split.triggerProps} />
           )}
         </span>
         {split.open && (
@@ -442,7 +472,7 @@ export function NewWorkWindow(p: NewWorkWindowProps) {
             width={300}
             entries={[
               { id: "idea", label: several ? "Save them as ideas in Your list instead" : "Save as an idea in Your list instead", icon: "idea", onSelect: p.onIdea },
-              { id: "schedule", label: several ? "Schedule them instead…" : "Schedule it instead…", icon: "schedule", onSelect: () => setSched(DEFAULT_SCHEDULE) },
+              { id: "schedule", label: several ? "Schedule them instead…" : "Schedule it instead…", icon: "schedule", onSelect: () => setSched(cue ? cue.fields : defaultSchedule()) },
               ...(p.keepMore || []),
             ]}
           />

@@ -74,7 +74,7 @@ it can reach, turning the model field into a picker. Its More options pick
 the account new sessions start on. `mindflock accounts login <id>` signs an
 account in from a terminal.
 
-**Add an account** (Settings → **Accounts** → *Add an account*) is the
+**Add an account** (Settings → **Accounts & limits** → *Add an account*) is the
 three-step way to sign in a second login of Claude Code or Codex, never by
 copying a login:
 
@@ -181,7 +181,7 @@ scrollback (`scrollback_store.SIGN_IN_PREFIX`).
 
 The same tri-state as per-session launch flags:
 
-- **unset** — the app-wide default profile (Settings → Accounts, or
+- **unset** — the app-wide default profile (Settings → Accounts & limits, or
   `mindflock accounts use`). `$MINDFLOCK_AUTH_PROFILE` in the server's own
   environment overrides both, and says so: the Accounts screen reports the env
   value and disables the picker rather than letting you save a default every
@@ -1093,7 +1093,7 @@ login.
   rather than to every account's turns; the others are in "By account".
 - Swapping an OpenRouter **model pin** on a *provisioned* session rewrites the
   workspace launcher best-effort; the env half of a swap never needs it.
-- **Local models win.** If Settings → Local model is configured for the CLI a
+- **Local models win.** If Settings → Agents → Local model is configured for the CLI a
   session runs, the local overlay takes the model flag and the profile's routing
   flags drop out. A session kept on this computer cannot be pulled off it by an
   account pin; the profile's identity env still applies.

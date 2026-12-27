@@ -54,6 +54,7 @@ import { hereSession } from "../bars/items/memory/MemoryPopover";
 import { memoryConfirmDeps, sleptLine, type Elsewhere } from "../../lib/memoryConfirm";
 import { accountFace, roomPickFor, shownProfile } from "../../lib/nextWithRoom";
 import { scheduleName, scheduleWords, type ScheduleFields } from "../work/WorkBox";
+import { scheduleBody, scheduleFromText } from "../work/quickSchedule";
 import { loadSent, recentFirst } from "../omnibox/placer";
 import type { MenuEntry } from "../ui/Menu";
 import {
@@ -2082,12 +2083,15 @@ export function NewSessionDialog() {
    * setup (agent, folder, route as far as a template carries one) and the
    * schedule, as Scheduled runs it. */
   const keepScheduled = async (sched: ScheduleFields) => {
-    const text = describe.trim();
-    if (!text || keeping) return;
+    const raw = describe.trim();
+    if (!raw || keeping) return;
     // Several lines: one timer per line, each under its own name (the server
     // keeps templates by name, so two the same would be one).
     const used = new Set<string>();
-    const bodies = (manyOn ? many.tasks : [text]).map((task) => {
+    const bodies = (manyOn ? many.tasks : [raw]).map((said) => {
+      // The words that said when ("tonight", "every Friday") set the
+      // schedule; the task goes without them.
+      const task = scheduleFromText(said)?.prompt || said;
       let name = scheduleName(task);
       for (let k = 2; used.has(name); k++) name = scheduleName(task) + " " + k;
       used.add(name);
@@ -2107,7 +2111,7 @@ export function NewSessionDialog() {
           },
           device ? templates : templatesNow()
         ),
-        schedule: { at: sched.at, days: sched.days },
+        schedule: scheduleBody(sched),
       };
     });
     const name = bodies.length > 1 ? bodies.length + " tasks" : [...used][0];

@@ -146,6 +146,9 @@
 .wb-time {
   width: 120px;
 }
+.wb-date {
+  width: 150px;
+}
 /* Where the schedule runs: its own line under How often and At. */
 .wb-sched-in {
   flex-basis: 100%;

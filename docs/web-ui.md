@@ -491,7 +491,7 @@ one, else the agent's own reading), each with a 5-hour bar and a week bar
 ending in their reset times (*72% · 3:40 pm*, *41% · Mon*), one line from
 Ideas, and the rows **What scheduled runs cost ›** and **Usage history ›**
 (both open in place; the arrow in the head goes back) and **Accounts and
-switching… ›** (Settings › Accounts). Opening it asks `GET
+switching… ›** (Settings › Accounts & limits). Opening it asks `GET
 /api/usage?refresh=1`, the only call that reads each account. On a narrow
 window the session facts fold to the branch alone and usage keeps one agent.
 Each optional item is a tick under the bar's right-click **Show in the bar**.
@@ -2677,7 +2677,7 @@ Three places ask for it:
 - **Incoming work → GitHub PRs**: every open PR row has **Run PR review** in its action
   column (`components/intake/PrReviewAction.tsx`), sending `{"pr_url": <link>}`;
   the server finds the PR's session or opens one for its branch.
-- The route itself is chosen in **Settings → Workspace → PR review route**
+- The route itself is chosen in **Settings → Projects & git → PR review route**
   (`flights.pr_review_plan`, a saved route's id; the picker lists the Overview's
   saved routes from `GET /api/flights/plans`). None = the action answers 400.
 
@@ -2691,7 +2691,7 @@ What it says, from the answer's `mode`:
 
 Then the session comes forward on its **Agent tab** (Incoming work closes first).
 Failures open an error card in plain words: a **400** says *Choose a review
-route in Settings → Workspace → PR review route* with a **Choose a route**
+route in Settings → Projects & git → PR review route* with a **Choose a route**
 button; a **409** says the session is paused or held; the action's own **404**
 says what it couldn't find. An **older server** has no such route at all
 (FastAPI's bare `{"detail": "Not Found"}`): the card says to update, and the
@@ -3167,8 +3167,7 @@ What it looks like in the app:
 
 Permissions: only the read, wait and report tools are pre-approved. An
 orchestrator running **without** skip-permissions asks you before every
-message, spawn, answer or close/delete, so give it skip-permissions (Settings → Agent
-CLI's default launch flags, or the New-session dialog's **Launch flags**)
+message, spawn, answer or close/delete, so give it skip-permissions (Settings → Agents's default launch flags, or the New-session dialog's **Launch flags**)
 when it should run unattended. You can message any agent yourself from a
 terminal with `mindflock msg TITLE "…"`, and use the same tools from your own
 Claude Code outside MindFlock: `mindflock mcp --print-config` prints the line
@@ -3265,7 +3264,7 @@ lines are separated by `│`); the inbox keeps it as written. The ⏩ row keeps
 the output too (`fix_output`), until the fix turn is over. The halt reason is
 unchanged; the ✗ tooltip and the *fast-track stopped* toast add that the
 agent was told. A team run's members are left to their run, which sends its
-own fix prompt. **Settings → Workspace → Advanced → Tell the agent when
+own fix prompt. **Settings → Projects & git → Advanced → Tell the agent when
 fast-track stops** turns the note off (on by default); the run then stops on
 the failure.
 
@@ -3289,7 +3288,7 @@ into the team run's one PR) show the route picker greyed, with the reason.
 - The **Commit** dialog: **Then, by itself** Just the agent / Push / Open a
   PR / Merge when green, plus ask-first — the commit happens now, the rest
   follows.
-- **Settings → Workspace → Default route for batches**: *"New sessions start
+- **Settings → Projects & git → Default route for batches**: *"New sessions start
   on Just the agent; batches and ticket runs start on this route."* A batch
   is a list in New or Incoming work's Start together; a team run the MCP's
   `start_team_run` starts without a route takes it too. Unset, it is **Just
@@ -4220,7 +4219,7 @@ diagnostic surface — no log reading required:
   Throttled pushes are dropped before any HTTP attempt and deliberately don't
   overwrite the last result, so the symptom is a cheerful "Last push sent …"
   next to a silent phone. **Send a test** is exempt from the cap and will still
-  succeed; the evidence is a single line in Settings → System logs
+  succeed; the evidence is a single line in Settings → Health → System logs
   (`ntfy: over 60 pushes/hour — dropping further pushes this window`).
 
 Delivery is best-effort in one direction only: **a failed push never touches the
@@ -4779,7 +4778,7 @@ and **Close** (`#hub-close`), like every dialog.
   requests to a server whose access gate is off: to that server such a
   request comes from "this machine", with the owner's reach (the same is
   true of confirming a local secret add). Turn the gate on (Settings →
-  Security) where agents run that you don't trust that far.
+  Access & security) where agents run that you don't trust that far.
 * **Codes across computers.** A code works on every one of your computers:
   `file:k7m2` typed here for an item on the Mac mini is fetched, then
   expanded. This computer's own item always wins; then a copy already
@@ -4913,14 +4912,14 @@ line or question first, then drops the picks; **✕** drops them at once.
 ## Signing in
 
 When the server is exposed beyond localhost (tailscale mode) it requires the
-access token (Settings → Security, `mindflock token`, or the startup banner): a
+access token (Settings → Access & security, `mindflock token`, or the startup banner): a
 browser hits a small login page, or scan the banner QR (`/m?token=…`) to land
 signed in. The desktop app signs itself in: when its window lands on the
 sign-in page it reads the token in the engine's environment (inside WSL on
 Windows) and reloads with `?token=`, so turning on Tailscale mode never locks
 it out of its own server. See the API doc's
 Authentication section. If the token leaks, regenerate it from Settings →
-**Security** (below).
+**Access & security** (below).
 
 ## Finding, renaming & attention
 
@@ -5638,7 +5637,7 @@ schedules and last runs.
 ### The folder picker window (📁 Browse…)
 
 Every editable path field — New's **Folder** and an Incoming work list's *tasks start
-in*, a template's **Folder**, **Settings → Workspace → Workspace folder** — has a
+in*, a template's **Folder**, **Settings → Projects & git → Workspace folder** — has a
 **📁 Browse…** button that opens ONE floating, draggable window, **Pick a
 folder** (`FolderPickerWindow.tsx`, store in `lib/folderPicker.ts`; the field
 itself is `PathField.tsx` outside New). It is non-modal — the form under it
@@ -5901,7 +5900,7 @@ no auto-split box):
   with the reason — never quietly a task — and Start refuses until it is
   removed. Plain Enter adds a line in a list.
 - **Fast-track each to** starts on the batch default (Settings →
-  Workspace; Off when unset), **PRs** One per line / One for all ("one-for-all merges them
+  Projects & git; Off when unset), **PRs** One per line / One for all ("one-for-all merges them
   into one branch first"; until `caps.team_runs.together` is true One for all
   is disabled with "one PR for the whole team run is coming next" and every team run
   is sent as one PR per line), **At a time** 1–8 (default 3; "the rest wait in the
@@ -6618,15 +6617,15 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
     install plan covers shows inside *All checks* only). *All checks (N)*
     lists only checks that can block ①–③ (each doctor row's `required`);
     phone, Tailscale, MTU and sudo fixes never show in Setup — they belong to
-    Settings → Your phone and Settings → Doctor. A row's *fix:* that is a
+    Settings → Your phone and Settings → Health → Tools on this computer. A row's *fix:* that is a
     command has a **Copy** button beside it, as the install window and Connect
     GitHub do. Before any payload arrives
     the step shows a skeleton of the install row, then the setup payload's own
     doctor result, never an empty card. **Re-check**. ② **Sign in to your
     agent** (the default agent's **agent card** — the same card Settings →
-    Connections, Agents and Custom agents show, with its one next action:
+    Health → Connections, Agents and Custom agents show, with its one next action:
     **Install** → **Sign in** → **Test**; *Using Claude Code · change*; *Using
-    an API key instead? Add an API key* — opens Settings → Accounts with its
+    an API key instead? Add an API key* — opens Settings → Accounts & limits with its
     add form on **API key** for the default agent, via the one-shot intent in
     `setup/accountsIntent.ts`), ③ **Start your first agent** (*Pick a
     repo folder and say what to do.* **+ New session**, whose dialog has the
@@ -6682,7 +6681,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   one that settled the old combined "Connect a tracker and GitHub" step reads
   ④ as skipped). The text a first `mindflock serve` prints at boot (a CLI
   transcript — `report` on `GET /api/setup`) is NOT in Setup; it is the
-  folded *First-start report* under Settings → System logs.
+  folded *First-start report* under Settings → Health → System logs.
 - **Setup chip** — once the three required steps are done (or a session
   exists) the card gives way to a compact chip in the sidebar footer reading
   **Setup 1 of 3** (then **Setup 3 of 3 · 2 optional**), until every
@@ -6722,7 +6721,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   sign-in on this computer for an HTTPS remote — Connect GitHub in Setup* —
   and clicking it opens Setup (`session.push_failed`).
 - **Install …** — above the dependency checklist (the card, the Setup modal and
-  Settings → Doctor) whenever something this machine needs is missing. The
+  Settings → Health → Tools on this computer) whenever something this machine needs is missing. The
   button names what it installs, an agent by its product name, when that's
   short (*Install tmux + Claude Code*, else *Install everything missing*,
   with the full list beside it), and says *asks for your password once* when
@@ -6735,7 +6734,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   it (the next click reattaches); when it finishes the checklist re-checks
   itself.
 - **Sign in to <agent>** — on the doctor's *agent auth* rows (Setup and
-  Settings → Doctor) and on every agent card (Connections, Agents, Custom
+  Settings → Health → Tools on this computer) and on every agent card (Connections, Agents, Custom
   agents, Setup ②), whenever no login was found for a CLI that declares a
   login flow. It opens the CLI's own login in a terminal window
   (`AgentSignIn.tsx`) that lists what the terminal will really ask — for
@@ -6749,7 +6748,7 @@ go** starts the Welcome [tour](#tours) over the checklist. It counts as seen
   Neither the login nor the install terminal draws tmux's status line.
 - **The agent card** (`components/setup/AgentCard.tsx`) — one card per agent,
   the same on Connections (*What you use*), Settings → Agents, Settings →
-  Custom agents and Setup ②: the status pill, one plain line (*Signed in as
+  Agents → Installed agents and Setup ②: the status pill, one plain line (*Signed in as
   you@example.com*, never a `.claude.json` path) and ONE next action —
   **Install** (not on this computer: the Setup checklist's own one-click
   install, or the copyable command for an agent that isn't in its plan) →
@@ -6841,7 +6840,7 @@ or focus keeps it up. It is a note (`role="note"`), not a dialog, and it never
 takes focus.
 
 The tips: the command palette, To-do, the rail's Needs-you sort, the pane's
-Queue tab, the Overview, Incoming work, Schedule, the phone page (Settings → Phone) and the
+Queue tab, the Overview, Incoming work, Schedule, the phone page (Settings → Your phone) and the
 shortcut sheet. Each one retires for good once you use its feature (opening
 the dialog, switching the view, picking the tab), whether tips are on or not.
 
@@ -6937,7 +6936,7 @@ wants to use your confidential information* prompt no longer appears for
 github.com at each clone or push, and **Check I can push** exercises the
 same helper a session's push will. Every one of these routes is for the
 person at this computer (`privileged()`), never a relayed or anonymous caller.
-Settings → Connections' GitHub card links its **Docs** here.
+Settings → Health → Connections' GitHub card links its **Docs** here.
 
 ## Make-PR dialog
 
@@ -8375,7 +8374,7 @@ when it is deep-linked one — so every old link keeps working, including the
 values) and the welcome tour's setup slides. A target may also name a source
 after a colon — `tickets:jira`, `prs:acme/api` (`parseIntakeTarget`) — and the
 tab then opens that source's heading with its editor open, scrolled into view:
-this is what a ticket source's **Open in Incoming work** on Settings → Connections does
+this is what a ticket source's **Open in Incoming work** on Settings → Health → Connections does
 (the row's `source_id`), instead of landing on the top of the tab.
 
 **Running on another of your computers.** With [Your computers](#settings-)
@@ -8733,7 +8732,7 @@ a day and nothing Test fills in is missing), **Needs attention** (with why:
 fill in (run Test)*, *last tested over a day ago — retest*) or **Off** (*no
 credentials yet*) — read from the verdict stored on the source
 (`last_test`), never from whether a token happens to be saved; Settings →
-Connections reads the same rule. Required fields wear a red **\***, and a
+Health → Connections reads the same rule. Required fields wear a red **\***, and a
 field Test fills in says *filled by Test*. A save is checked against the
 provider catalog (required fields, URL / email / key / gid shapes, *Anyone's*
 needing an ingest state); what it refuses shows inline under each field, the
@@ -8751,7 +8750,7 @@ is looked up by Test from the token — one workspace fills it in, several offer
 section*, **Move to section on start** and **Comment when moved**. A GitHub
 Issues source has no token field; one saved before the single GitHub credential
 still carries its own and says *This source still has its own token — move it
-to Settings → Connections → GitHub → Connect (read as a fallback this release,
+to Settings → Health → Connections → GitHub → Connect (read as a fallback this release,
 ignored from the next)*.
 
 A ticket source's and a repository's **Fast-track to** offer **Off** plus the
@@ -10555,7 +10554,7 @@ labels above the inputs.
   **What's new** button when What's new has entries for it; in the desktop app
   where its shell drives, the shell says "Updated" itself, so only the row), `update.failed`
   one toast and a bell row (*Couldn't update to vY: why.*, opening Settings →
-  Advanced). In *Automatic* that is all a person sees.
+  Updates). In *Automatic* that is all a person sees.
 - **The restart onto a new version** (`lib/updateRestart`). From an install's
   start (`update.installing`, or an Update pressed in this window) the server
   going quiet is expected: the connection card reads *Updating MindFlock — the
@@ -11050,7 +11049,7 @@ labels above the inputs.
   boot, so a server started in local mode while the setting says tailscale
   corrects itself). It shows no token: scanning signs the phone in, and
   typing the link by hand asks for the access token from Settings →
-  Security. The tailnet URL here is also the natural paste target for
+  Access & security. The tailnet URL here is also the natural paste target for
   *Tapping opens* on the [Notifications](#notifications-) screen — though pushes
   now carry it automatically, so that field is only needed to send taps
   somewhere else. One wrinkle is worth knowing before you blame the link: the
@@ -11065,7 +11064,7 @@ labels above the inputs.
   Under the four rows, **Each phone signs in on its own**
   (`screens/PhonePairing.tsx`, `#mobile-pairing`; off by default, this
   computer only, never synced): on, and with sign-in on (Settings →
-  Security), the QR in row 4 carries a one-time ticket instead of the access
+  Access & security), the QR in row 4 carries a one-time ticket instead of the access
   token. It signs in one phone, once, within 10 minutes, and row 4 says so;
   the screen fetches a fresh QR a minute before the ticket expires and
   whenever a phone pairs. The line under the switch says what is in force
@@ -12573,7 +12572,7 @@ non-critical warmups: paste cleanup, scroll-speed apply) runs as a background
 task so the server answers its first request immediately instead of blocking
 on shell-outs that can hang; the banner may therefore print after the server
 is already serving. The copy of that banner written to the server log
-(the Settings → System logs pane, `GET /api/logs`) is redacted — no token, no
+(the Settings → Health → System logs pane, `GET /api/logs`) is redacted — no token, no
 QR; the full banner appears only on the operator's console.
 
 **Reading a session full screen** — **Aa** at the terminal's top right

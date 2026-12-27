@@ -336,7 +336,7 @@ FastAPI app `backend.web.server:app`. Key pieces:
   its own default branch instead (clean tree, not diverged), refreshes the
   editable install without removing packages, and moves the branch back with
   `git reset --keep` when the new code doesn't come up. Behind
-  `/api/update/*` and Settings → Advanced. `updates.mode` (auto · ask · off)
+  `/api/update/*` and Settings → Updates. `updates.mode` (auto · ask · off)
   says how a machine takes new versions; **`core/update_watch.py`** is the
   loop that detects them, installs by itself in `auto` (restarting when
   nobody is typing), announces in `ask`, and reports `update.installing` /
@@ -420,7 +420,7 @@ FastAPI app `backend.web.server:app`. Key pieces:
   runs `pathenv.ensure_enriched()` (on a worker thread) **once before serving
   any request**. A GUI-launched backend (Electron, a `.desktop` file,
   `launchd`/systemd) inherits a minimal `PATH` — it never sources the user's
-  shell profile — so install detection (Settings → Agent CLI) and every CLI the
+  shell profile — so install detection (Settings → Agents) and every CLI the
   server later spawns would miss tools that work fine in the terminal. The fix
   probes the user's login+interactive shell (`$SHELL -ilc env`, 4 s timeout,
   delimiter-framed parse) and unions its `PATH` plus well-known per-user bin dirs
