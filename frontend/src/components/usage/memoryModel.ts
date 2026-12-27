@@ -199,9 +199,19 @@ export function hostIsCause(m: MachineMemory): boolean {
  * stalled on memory 34% of the last minute; swap-in 40 MB/s"): its `why`
  * list, else its `message` — but not a message that only restates the free
  * figures every surface already shows. "" when there is nothing to add. */
+/** The server's reason in plain words: "processes stalled on memory 24% of
+ * the last minute" reads as "programs were waiting for memory 24% of the
+ * last minute" (newcomer judge 4: "Why: Processes stalled on memory 24% of
+ * the last minute", read twice). Anything else is kept as it is. */
+export function plainMemoryWhy(w: string): string {
+  return w
+    .replace(/\bevery (?:running process|task) stalled on memory\b/gi, "every program was waiting for memory")
+    .replace(/\bprocesses stalled on memory\b/gi, "programs were waiting for memory");
+}
+
 export function memoryReasons(r: { why?: unknown; message?: string | null } | null | undefined): string {
   const raw = r && Array.isArray(r.why) ? (r.why as unknown[]) : [];
-  const list = raw.filter((w): w is string => typeof w === "string" && !!w.trim()).map((w) => w.trim());
+  const list = raw.filter((w): w is string => typeof w === "string" && !!w.trim()).map((w) => plainMemoryWhy(w.trim()));
   let line = list.join("; ");
   if (!line) {
     const msg = String(r?.message || "").trim();
@@ -418,7 +428,7 @@ export function memoryDetail(m: MemoryReading): string {
   // names it, it is left out here.
   const stall = m.psi?.some_avg60 || 0;
   const said = (m.why || []).some((w) => typeof w === "string" && /stall/i.test(w));
-  if (stall >= 5 && !said) bits.push("stalled on memory " + Math.round(stall) + "% of the last minute");
+  if (stall >= 5 && !said) bits.push("waiting for memory " + Math.round(stall) + "% of the last minute");
   return bits.join(" · ");
 }
 
@@ -426,8 +436,8 @@ export function memoryDetail(m: MemoryReading): string {
  * on memory 34% of the last minute" (the snapshot's `why`), else its
  * `message`, "" when neither says. */
 export function memoryReason(m: MemoryReading): string {
-  const why = (m.why || []).filter((w) => typeof w === "string" && w.trim());
-  const line = why.length ? why.join("; ") : (m.message || "").trim();
+  const why = (m.why || []).filter((w) => typeof w === "string" && w.trim()).map(plainMemoryWhy);
+  const line = why.length ? why.join("; ") : plainMemoryWhy((m.message || "").trim());
   return line ? line.charAt(0).toUpperCase() + line.slice(1) : "";
 }
 

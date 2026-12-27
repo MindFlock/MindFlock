@@ -787,7 +787,7 @@ export function Devices(p: ScreenProps) {
             setting="general.serve_mode"
             id="devices-reachable-row"
             label="Reachable from your other computers"
-            help="Over Tailscale, with the access gate on. Off: this computer only"
+            help="On: your phone and other computers can open it. Off: only this computer"
           >
             <span
               data-control="tailscale-mode"

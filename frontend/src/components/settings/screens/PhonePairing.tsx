@@ -33,7 +33,7 @@ import { Switch } from "../../ui/Switch";
 import { SECURITY_PAGE } from "./phoneWords";
 
 /** The switch's words (exported for tests). */
-export const PAIRING_LABEL = "Each phone signs in on its own";
+export const PAIRING_LABEL = "A sign-in for each phone";
 export const PAIRING_NOTE =
   "The QR signs in one phone, once, within 10 minutes. Each phone keeps its own sign-in, which you can sign out here without signing out the others. Off: the QR carries this computer's access token, so every phone shares one sign-in.";
 
@@ -56,7 +56,7 @@ export function lastSeenText(lastSeen: number, nowS: number): string {
 
 /** One line under the switch: what is in force right now. */
 export function pairingStatusText(st: PairingState): string {
-  if (!st.enabled) return "Off. Phones sign in with this computer's access token.";
+  if (!st.enabled) return "Off: every phone uses this computer's access token.";
   if (!st.auth_enabled)
     return "On, but sign-in is off on this computer (" + SECURITY_PAGE + "), so phones need no sign-in at all. It takes effect when sign-in is on.";
   const n = st.phones;
@@ -120,7 +120,7 @@ export function PhonePairing({ active, onChange }: { active: boolean; onChange: 
         toast(
           on
             ? next.live
-              ? "Each phone now signs in on its own. Scan the new QR on each phone."
+              ? "Each phone now gets its own sign-in. Scan the new QR on each phone."
               : "Saved. It takes effect when sign-in is on (" + SECURITY_PAGE + ")."
             : "Phones sign in with the access token again. Paired phones are signed out until you turn this back on."
         );

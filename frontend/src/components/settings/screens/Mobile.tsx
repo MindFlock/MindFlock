@@ -344,7 +344,7 @@ export function Mobile(p: ScreenProps) {
       {iphone && <PhonePush active={p.active} />}
       {/* Voice used to live here; the mic and old links still scroll to this. */}
       <p className="set-hint voice-moved" id="mobile-voice">
-        Voice settings moved to{" "}
+        Voice has its own page:{" "}
         <button type="button" className="linklike" data-goto-screen="voice" onClick={() => p.gotoScreen("voice")}>
           Settings → Voice
         </button>

@@ -6984,7 +6984,7 @@ records the move, and the test checks that release exists.
 Today there is one: the bell's empty Needs-you place says **Needs you moved to
 To-do.** (0.15.4, until 2027-03-08). Moves that already have a lasting pointer
 keep it instead: the **Set in Incoming work ›** rows in Settings and the phone page's
-*Voice settings moved to Settings → Voice*.
+*Voice has its own page: Settings → Voice*.
 
 ### Connect GitHub
 
@@ -11169,7 +11169,7 @@ labels above the inputs.
   lands on the login prompt, which is the intended trade: one extra tap on a new
   device instead of this machine's token sitting on a third party's server.
 
-  Under the four rows, **Each phone signs in on its own**
+  Under the four rows, **A sign-in for each phone**
   (`screens/PhonePairing.tsx`, `#mobile-pairing`; off by default, this
   computer only, never synced): on, and with sign-in on (Settings →
   Access & security), the QR in row 4 carries a one-time ticket instead of the access
@@ -11194,8 +11194,8 @@ labels above the inputs.
   MindFlock app.*) and that card come back. The words, and the names of the
   controls they quote, are in one place (`screens/phoneWords.ts`).
 
-  Below that one line, `#mobile-voice`, says *Voice settings moved
-  to Settings → Voice* and links there (the old anchor still lands on it).
+  Below that one line, `#mobile-voice`, says *Voice has its own
+  page: Settings → Voice* and links there (the old anchor still lands on it).
 
 - **Voice** (screen key `voice`; also `mobile-voice`, `speech`,
   `microphone`; `components/settings/screens/Voice.tsx`) — talking to

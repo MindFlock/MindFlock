@@ -151,7 +151,7 @@ describe("the gauge", () => {
 describe("the memory reading's reasons", () => {
   it("reads the why list, else a message that says more than the free figures", () => {
     expect(memoryReasons({ why: ["processes stalled on memory 34% of the last minute", "2 OOM kills in the last 10 minutes"] })).toBe(
-      "Processes stalled on memory 34% of the last minute; 2 OOM kills in the last 10 minutes"
+      "Programs were waiting for memory 34% of the last minute; 2 OOM kills in the last 10 minutes"
     );
     expect(memoryReasons({ why: [], message: "memory is critical: Windows commit charge at 97%" })).toBe("Windows commit charge at 97%");
     expect(memoryReasons({ message: "memory is low: 2.1 GB free of 24.0 GB (9%)" })).toBe("");
