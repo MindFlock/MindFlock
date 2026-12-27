@@ -172,6 +172,15 @@ export function setCardWordSet(set: WordSet): void {
   for (const fn of [...wordListeners]) fn();
 }
 
+/** The hand-it-to-the-agent button of a stop that failed, wherever it is
+ * drawn (the stop's dialog, its strip, its menu, the Verify card, the bell):
+ * the failed-stop card's own Yes in this browser's set ("Please fix it"),
+ * so they all say one thing (judge 3, point 8: the stop dialog said "Ask
+ * agent to fix" next to a card's "Please fix it"). */
+export function askFix(): string {
+  return buttonWords("failed_stop", cardWordSet())[0];
+}
+
 /** Told when the set changes here (Settings › General › Card buttons). */
 export function subscribeCardWords(fn: () => void): () => void {
   wordListeners.add(fn);

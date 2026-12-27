@@ -2,7 +2,7 @@
  * moves on when its behaviors are answered — every Done that can reach it
  * opens its Behaviors card instead, and a Done the server refuses (409
  * `answer_behaviors`) does the same rather than an error card; a halted
- * Verify stop offers "Ask agent to fix"; and no Verify tour opens when a
+ * Verify stop offers "Please fix it"; and no Verify tour opens when a
  * Behaviors stop first shows on a route (SPEC §10.3). */
 import { describe, expect, it, vi } from "vitest";
 import type { DiagramNode } from "../lib/flightDiagram";
@@ -49,9 +49,9 @@ describe("a stop's menu on a Verify stop", () => {
     expect(keys(node("you", "perched"))).not.toContain("behaviors");
   });
 
-  it("halted: Retry, Ask agent to fix, Skip", () => {
+  it("halted: Retry, Please fix it, Skip", () => {
     const items = menuItemsFor(node("verify", "halted"), ctx);
-    expect(items.find((i) => i.key === "fix")?.label).toBe("Ask agent to fix");
+    expect(items.find((i) => i.key === "fix")?.label).toBe("Please fix it");
     expect(items.map((i) => i.key)).toEqual(expect.arrayContaining(["retry", "fix", "skip"]));
     expect(keys(node("ship", "halted"))).toContain("fix"); // round 21: every halted stop
   });

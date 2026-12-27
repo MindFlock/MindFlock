@@ -118,7 +118,7 @@ describe("finding 5: a reached halt point says Carry on, not Retry", () => {
     const t = tileOf(sky(FAILED).html, "stop:s2");
     expect(t).toContain(">Run it again</button>");
     expect(t).toContain(">Skip</button>");
-    expect(t).toContain(">Ask agent to fix</button>");
+    expect(t).toContain(">Please fix it</button>");
     expect(t).not.toContain("fl-carry");
   });
 

@@ -124,9 +124,9 @@ describe("2 · a failure handed to you says why, and Retry runs it again", () =>
   it("the buttons: Let the agent fix it (primary on a CI failure, round 5), Retry, Skip — never Done", () => {
     const html = withClient(createElement(YouStepActions, { flight: handed }));
     expect(html).toContain("Failed: 2 of 14 checks red");
-    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Ask agent to fix</);
+    expect(html).toMatch(/class="btn btn-primary btn-sm fl-btn fl-fix"[^>]*>Please fix it</);
     expect(html).toMatch(/class="btn btn-secondary btn-sm fl-btn fl-retry"[^>]*>Run it again</);
-    expect(html).toContain(">Ask agent to fix<");
+    expect(html).toContain(">Please fix it<");
     expect(html).toContain(">Skip<");
     expect(html).not.toContain(">Done<");
   });
