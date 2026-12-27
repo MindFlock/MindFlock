@@ -174,6 +174,15 @@ export interface MoveLine {
   stage: MoveStage;
   /** Bring back: the move is this session coming home. */
   back?: boolean;
+  /** Cancelled here (for OFF_MS): the server's line for that move is not
+   * shown, though a re-read or a live update can still carry it for a few
+   * seconds (the server republishes the row off its loop; a request still
+   * on its way publishes its move before it answers). */
+  off?: boolean;
+  /** off: the cancelled move's server time (ms); unset when it was cancelled
+   * before the server had it, so any line of it is hidden. A newer move
+   * shows. */
+  offAt?: number;
   /** failed: the reason, in the server's words. */
   error?: string;
   /** failed: the server asks before moving what it couldn't check. */
@@ -220,6 +229,9 @@ export const useMoves = create<MoveState>((set) => ({
 
 /** A move just asked for shows this long before the row has to carry it. */
 const PENDING_MS = 15_000;
+/** A cancel hides the cancelled move's line this long, whatever a stale
+ * row still says (see MoveLine.off). */
+const OFF_MS = 15_000;
 
 /** The server's line for a row (its `move.wait`), or null. */
 export function serverLine(inst: Partial<Instance> | undefined | null): MoveLine | null {
@@ -243,8 +255,9 @@ export function serverLine(inst: Partial<Instance> | undefined | null): MoveLine
 /** The line a row shows: a Bring back under way, else the server's, else a
  * move just asked for (for a moment) or a refused request. Pure. */
 export function lineFor(inst: Partial<Instance> | undefined | null, local: MoveLine | null | undefined, now = Date.now()): MoveLine | null {
-  if (local?.back) return local;
   const srv = serverLine(inst);
+  if (local?.off && now - local.at < OFF_MS) return srv && local.offAt && srv.at > local.offAt ? srv : null;
+  if (local?.back) return local;
   if (srv) return srv;
   if (!local) return null;
   if (local.stage === "failed" || now - local.at < PENDING_MS) return local;
@@ -315,12 +328,12 @@ function refreshMoves() {
 
 /** Put the server's answer (`{move}`) on the row at once, then read the
  * rows again: every surface draws the new line without waiting a poll. */
-function patchRow(title: string, move: Instance["move"] | undefined): void {
+function patchRow(title: string, move: Instance["move"] | undefined, reread = true): void {
   if (move !== undefined)
     queryClient.setQueryData<Instance[]>(["instances"], (old) =>
       old ? old.map((r) => (r.title === title ? { ...r, move } : r)) : old
     );
-  void refreshInstances();
+  if (reread) void refreshInstances();
 }
 
 function enc(title: string): string {
@@ -329,17 +342,39 @@ function enc(title: string): string {
 
 /** Move `title` to `device` at its next pause (at once when it is at one).
  * The server keeps the move, so it goes even if this window closes, and
- * every window and the phone show the same line. No dialog, no toast. */
+ * every window and the phone show the same line. No dialog; it answers at
+ * the click (judge 2, D5: five seconds of nothing): the row's line at once,
+ * and a toast with Cancel, which a refusal replaces in place. */
 export function requestMove(title: string, device: string, label: string): void {
   if (isRemote({ title })) return;
   const line: MoveLine = { title, device, label, stage: "waiting", at: Date.now() };
   useMoves.getState().put(line);
+  const ask = { at: line.at, cancelled: false };
+  asking.set(title, ask);
+  say(moveAskedToast(title, label || device), {
+    id: MOVE_TOAST + title,
+    message: "At its next pause, with its branch and changes.",
+    action: { label: "Cancel", onClick: () => cancelMove(title) },
+  });
+  const settle = () => {
+    if (asking.get(title) === ask) asking.delete(title);
+    return ask.cancelled;
+  };
   void api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/move-to`, { json: { device, label } }).then(
     (r) => {
-      patchRow(title, r?.move);
-      if (useMoves.getState().lines[title]?.at === line.at) useMoves.getState().drop(title);
+      // Cancelled while this was on its way: the cancel goes now, after it,
+      // and this answer draws nothing.
+      if (settle()) return void sendCancel(title, undefined, true);
+      // The answer is the truth for the row. Reading the list again now
+      // would bring back the row without the move (the server republishes
+      // it off its loop, seconds later under load), and the line went for
+      // seconds (judge 2, D5): this window's own line stays until the row
+      // carries the move.
+      patchRow(title, r?.move, false);
+      dropWhenCarried(title, line.at);
     },
     (e) => {
+      if (settle()) return;
       if (useMoves.getState().lines[title]?.at !== line.at) return;
       const b = e instanceof ApiError ? ((e.body || {}) as { error?: string }) : {};
       const error = shortError(b.error || errMsg(e), title, label || device);
@@ -347,6 +382,32 @@ export function requestMove(title: string, device: string, label: string): void 
       sayMoveFailed({ title, device, label, error });
     }
   );
+}
+
+/** Drop the line this window keeps for a move just asked for (`at`) when
+ * it would show no more (PENDING_MS). Until then the row's own line wins
+ * whenever the row carries one (lineFor), and a re-read that does not carry
+ * it yet (the server republishes the row off its loop, seconds later under
+ * load) leaves this one showing instead of nothing. */
+function dropWhenCarried(title: string, at: number): void {
+  setTimeout(() => {
+    if (useMoves.getState().lines[title]?.at === at) useMoves.getState().drop(title);
+  }, PENDING_MS);
+}
+
+/** One toast per session's move: asked, refused, called off (`say` replaces
+ * it in place by this id). */
+const MOVE_TOAST = "move-failed:";
+
+/** Moves asked for whose answer has not come yet. A Cancel meanwhile only
+ * marks it: the cancel is sent once the request is answered, so the two
+ * reach the server in order and the late answer cannot draw the line back. */
+const asking = new Map<string, { at: number; cancelled: boolean }>();
+
+/** "flaky-ci moves to mac-mini" — the toast's bold line at the click (its
+ * muted line: "At its next pause, with its branch and changes."). */
+export function moveAskedToast(title: string, to: string): string {
+  return displayName(title) + " moves to " + to;
 }
 
 /** A failed move's toast, in words (judge 1.0, first time: the only sign was
@@ -396,11 +457,47 @@ function moveWhy(error: string, title: string, where: string): string {
  * then rolls the copy back). Too late, the row's line already says so. */
 export function cancelMove(title: string): void {
   const local = useMoves.getState().lines[title];
-  if (local && !local.back) useMoves.getState().drop(title);
   if (local?.back) return;
-  void api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/move-to/cancel`, { method: "POST" }).then(
-    (r) => patchRow(title, r?.move),
-    () => patchRow(title, undefined)
+  // Answer at once (judge 2, D5: Cancel took 2 to 5 seconds and showed
+  // nothing): the line goes now and stays gone, whatever a stale row says
+  // for a few seconds (MoveLine.off); a cancel the server refuses puts it
+  // back and says why.
+  const inst = rows().find((r) => r.title === title);
+  const before = inst?.move;
+  const srv = serverLine(inst);
+  useMoves.getState().put({
+    title,
+    device: srv?.device || local?.device || "",
+    label: srv?.label || local?.label || "",
+    stage: "waiting",
+    at: Date.now(),
+    off: true,
+    offAt: srv?.at,
+  });
+  if (before?.wait) patchRow(title, { ...before, wait: null }, false);
+  say(displayName(title) + " stays here", { id: MOVE_TOAST + title, message: "The move is off." });
+  const ask = asking.get(title);
+  if (ask) {
+    ask.cancelled = true; // requestMove sends the cancel once it is answered
+    return;
+  }
+  void sendCancel(title, before);
+}
+
+/** The cancel itself: the server's answer sets the row right; a cancel it
+ * refuses puts back what was there (`before`) and says why. `quiet`: sent
+ * after a request that was cancelled on its way, nothing to say if refused. */
+function sendCancel(title: string, before: Instance["move"] | undefined, quiet = false): Promise<void> {
+  return api<{ move?: Instance["move"] }>(`/api/instances/${enc(title)}/move-to/cancel`, { method: "POST" }).then(
+    // The answer is the truth for the row; reading the list again now would
+    // bring back the row the server has not republished yet.
+    (r) => patchRow(title, r?.move, false),
+    (e) => {
+      const off = useMoves.getState().lines[title];
+      if (off?.off) useMoves.getState().drop(title);
+      patchRow(title, before);
+      if (!quiet) say("Couldn't stop the move of " + displayName(title), { id: MOVE_TOAST + title, message: errMsg(e), error: true });
+    }
   );
 }
 
