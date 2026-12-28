@@ -1657,7 +1657,14 @@ def test_a_task_sharing_words_with_a_waiting_session_starts_a_new_one():
 def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
     c = client
     monkeypatch.setattr(c.rt, "_session_rows", lambda request: _waiting_rows())
-    c.state["ask"] = no_model
+
+    asked = []
+
+    def model(prompt):
+        asked.append(prompt)
+        raise RuntimeError("no model")
+
+    c.state["ask"] = model
     before = len(c.get("/api/dispatch").json()["batches"])
     r = c.post("/api/dispatch/preview", json={"text": JUDGE5})
     assert r.status_code == 200, r.text
@@ -1668,3 +1675,5 @@ def test_the_preview_places_like_a_send_and_sends_nothing(client, monkeypatch):
     assert c.sent == [] and c.created == [] and c.armed == []
     assert len(c.get("/api/dispatch").json()["batches"]) == before
     assert c.post("/api/dispatch/preview", json={"text": "  "}).status_code == 400
+    # Asked at every pause in typing: it never starts an agent to decide.
+    assert asked == []

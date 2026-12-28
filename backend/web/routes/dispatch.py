@@ -954,7 +954,9 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     """Where each thought would go, nothing sent (the phone's line above
     Send, judge 5 daily 2): the same split and places as ``POST
     /api/dispatch``. Sending the pieces back with their ``to`` keeps them
-    where they showed."""
+    where they showed. It is asked at every pause in typing, so it goes by
+    names, cues and shared words, never by the model (an agent CLI started
+    each time)."""
     refused = _refused(request)
     if refused is not None:
         return refused
@@ -966,6 +968,7 @@ async def dispatch_preview(payload: dict, request: Request) -> JSONResponse:
     if tickets is None:
         return _bad("tickets must be a list of {source, id, title}")
     settings = await asyncio.to_thread(_pr.dispatch_settings)
+    settings = dict(settings, model="words")
     rows = await asyncio.to_thread(_session_rows, request)
     here = _work_place.project_of(str(payload.get("here") or ""), rows)
     if here:

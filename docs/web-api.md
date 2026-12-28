@@ -1226,7 +1226,9 @@ so, and that session is its other place (`prompt_router.busy_words`;
 
 **`POST /api/dispatch/preview`** `{text, tickets?, here?}` → `{"pieces":
 [{quote, text, to, confidence, why, how, choices}]}`: the same split and
-places as `POST /api/dispatch`, nothing sent and no batch kept. The phone
+places as `POST /api/dispatch`, nothing sent and no batch kept. It is
+asked at every pause in typing, so it goes by names, cues and shared words
+and never starts an agent to decide. The phone
 shows it above Send while you type; sending the pieces back with their `to`
 (`POST /api/dispatch` `pieces`) keeps each where it showed. 403 for a guest
 link or an answer-only phone, 400 for an empty text.

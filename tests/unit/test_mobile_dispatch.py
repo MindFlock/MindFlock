@@ -241,4 +241,43 @@ def test_the_line_sits_above_send_and_asks_the_preview_once_per_text():
         'var row = el("div", "dsp-row");'
     )
     assert 'if (text === (D.planFor || "")) return;' in src
-    assert "var body = hasRef(text) ? null : sendBody(text, D.preview, D.picks);" in src
+    assert "expandedBody(sendBody(text, D.preview, D.picks))" in src
+    # Send pressed before the line has its answer waits for it, not for long.
+    assert "D.sendSoon = setTimeout(sendNow, SEND_WAIT_MS);" in src
+    assert src.count("        sendNow();") == 2  # the answer, or none
+
+
+@needs_node
+def test_a_shared_file_in_the_text_keeps_the_place_you_picked():
+    """The reference is written out in each thought, and each thought keeps
+    its place: it used to send the text alone, and the pick was lost."""
+    code = f"""
+global.fetch = (url, init) => {{
+  const text = JSON.parse(init.body).text;
+  return Promise.resolve({{ ok: true, json: () => Promise.resolve({{ text: text.replace(/hub:ab12cd/, "/files/shot.png") }}) }});
+}};
+const D = require({json.dumps(str(DISPATCH))});
+const text = "Match hub:ab12cd. Update the docs";
+const body = {{ text, pieces: [
+  {{ quote: "Match hub:ab12cd.", to: {{ kind: "session", title: "api-auth" }}, picked: true }},
+  {{ quote: "Update the docs", to: {{ kind: "new" }} }},
+] }};
+Promise.all([D.expandedBody(body), D.expandedBody({{ text }})]).then((r) =>
+  process.stdout.write(JSON.stringify([D.hasRef(text), ...r])));
+"""
+    out = subprocess.run(
+        ["node", "-e", code], capture_output=True, text=True, timeout=30
+    )
+    assert out.returncode == 0, out.stderr
+    has, body, plain = json.loads(out.stdout)
+    assert has is True
+    assert body["pieces"] == [
+        {
+            "quote": "Match /files/shot.png.",
+            "to": {"kind": "session", "title": "api-auth"},
+            "picked": True,
+        },
+        {"quote": "Update the docs", "to": {"kind": "new"}},
+    ]
+    assert body["text"] == "Match /files/shot.png. Update the docs"
+    assert plain == {"text": "Match /files/shot.png. Update the docs"}

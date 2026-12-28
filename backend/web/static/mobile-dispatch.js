@@ -135,6 +135,7 @@ var MindFlockDispatch = (function () {
   // ---- state -----------------------------------------------------------------
   var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null, pending: null, preview: null, looking: false, picks: {}, planMenu: -1 };
   var PREVIEW_MS = 600;
+  var SEND_WAIT_MS = 1500;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -252,15 +253,41 @@ var MindFlockDispatch = (function () {
       .then(function (j) { return j && typeof j.text === "string" ? j.text : text; }, function () { return text; });
   }
 
+  // The body with its shared-file references written out, thought by
+  // thought: each keeps the place it showed, or the one picked for it.
+  function expandedBody(body) {
+    if (!body.pieces) return expanded(body.text).then(function (t) { return { text: t }; });
+    return Promise.all([expanded(body.text)].concat(body.pieces.map(function (p) { return expanded(p.quote); }))).then(function (texts) {
+      return {
+        text: texts[0],
+        pieces: body.pieces.map(function (p, i) {
+          var one = { quote: texts[i + 1] };
+          if (p.to) one.to = p.to;
+          if (p.picked) one.picked = true;
+          return one;
+        }),
+      };
+    });
+  }
+
   function send() {
     var f = D.els && D.els.field;
     var text = f ? f.value.trim() : "";
     if (!text || D.sending || D.attaching) return;
+    // Send pressed while the line still looks up where it goes: wait for
+    // that answer, so it goes where it says, but not for long.
+    if (D.looking && !D.waited) {
+      if (D.sendSoon) return;
+      D.sendSoon = setTimeout(sendNow, SEND_WAIT_MS);
+      if (D.planAsk) D.planAsk(); // no need to wait for a pause in typing
+      paint();
+      return;
+    }
+    D.waited = false;
     D.sending = true;
     D.error = "";
     paint();
-    var body = hasRef(text) ? null : sendBody(text, D.preview, D.picks);
-    expanded(text).then(function (typed) { return call("POST", "/api/dispatch", body || { text: typed }); }).then(function (j) {
+    expandedBody(sendBody(text, D.preview, D.picks)).then(function (body) { return call("POST", "/api/dispatch", body); }).then(function (j) {
       D.sending = false;
       f.value = "";
       D.preview = null;
@@ -275,6 +302,16 @@ var MindFlockDispatch = (function () {
     });
   }
 
+  // The wait is over (the answer came, or it took too long): send.
+  function sendNow() {
+    if (!D.sendSoon) return;
+    clearTimeout(D.sendSoon);
+    D.sendSoon = 0;
+    D.waited = true;
+    send();
+    D.waited = false;
+  }
+
   // ---- where it goes, while you type ----------------------------------------
   function planSoon() {
     clearTimeout(D.planTimer);
@@ -284,11 +321,15 @@ var MindFlockDispatch = (function () {
     // starts the wait again.
     if (text === (D.planFor || "")) return;
     D.planFor = text;
+    // Typed on after pressing Send: that press no longer counts.
+    if (D.sendSoon) { clearTimeout(D.sendSoon); D.sendSoon = 0; }
     if (!text) { D.preview = null; D.picks = {}; D.planMenu = -1; D.looking = false; paintPlan(); return; }
     if (D.preview && D.preview.text === text) { D.looking = false; paintPlan(); return; }
     D.looking = true;
     paintPlan();
-    D.planTimer = setTimeout(function () {
+    D.planAsk = function () {
+      clearTimeout(D.planTimer);
+      D.planAsk = null;
       var seq = (D.planSeq = (D.planSeq || 0) + 1);
       call("POST", "/api/dispatch/preview", { text: text }).then(function (j) {
         if (seq !== D.planSeq) return;
@@ -306,13 +347,16 @@ var MindFlockDispatch = (function () {
         D.preview = { text: text, pieces: pieces };
         D.looking = false;
         paintPlan();
+        sendNow();
       }).catch(function () {
         if (seq !== D.planSeq) return;
         D.looking = false;
         D.preview = null;
         paintPlan();
+        sendNow();
       });
-    }, PREVIEW_MS);
+    };
+    D.planTimer = setTimeout(D.planAsk, PREVIEW_MS);
   }
   function needSessions() {
     if (D.sessions !== null) return;
@@ -550,7 +594,7 @@ var MindFlockDispatch = (function () {
     if (!D.els) return;
     var v = D.els.field.value;
     planSoon();
-    D.els.count.textContent = D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
+    D.els.count.textContent = D.sendSoon ? "Sending\u2026" : D.sending ? "Splitting it into thoughts\u2026" : D.attaching ? "Adding it to Shared files\u2026" : thoughtsSoFar(v);
     D.els.go.disabled = !v.trim() || D.sending || !!D.attaching;
   }
   function paint() {
@@ -723,7 +767,7 @@ var MindFlockDispatch = (function () {
     mount: mount, show: show, hide: hide, prefill: prefill,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
     readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, hasRef: hasRef,
-    planLine: planLine, changePlaces: changePlaces, sendBody: sendBody,
+    planLine: planLine, changePlaces: changePlaces, sendBody: sendBody, expandedBody: expandedBody,
   };
 })();
 
