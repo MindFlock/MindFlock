@@ -142,6 +142,16 @@ def _parse_whois(data: dict) -> Optional[Peer]:
     )
 
 
+class NoAnswer(Exception):
+    """``tailscale`` didn't answer: that says nothing about whose it is."""
+
+
+#: ip → (monotonic, Peer): the last real answer, kept this long for when
+#: ``tailscale`` doesn't answer, so a busy moment signs nobody out.
+_last_good: Dict[str, Tuple[float, Peer]] = {}
+_LAST_GOOD_S = 600.0
+
+
 def _whois_uncached(ip: str) -> Optional[Peer]:
     if _tailscale_cli.tailscale_bin() is None:
         return None
@@ -149,14 +159,17 @@ def _whois_uncached(ip: str) -> Optional[Peer]:
         cp = _tailscale_cli.run(
             ["tailscale", "whois", "--json", ip],
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             timeout=_WHOIS_TIMEOUT,
         )
         if cp.returncode != 0:
-            return None
+            said = (getattr(cp, "stderr", None) or b"").decode("utf-8", "replace")
+            if "not found" in said.lower():
+                return None  # it answered: no such peer
+            raise NoAnswer(said.strip()[:200])  # stopped, restarting
         data = json.loads(cp.stdout.decode("utf-8", "replace") or "{}")
-    except (subprocess.TimeoutExpired, OSError, ValueError):
-        return None
+    except (subprocess.TimeoutExpired, OSError, ValueError) as err:
+        raise NoAnswer(str(err)) from err
     return _parse_whois(data) if isinstance(data, dict) else None
 
 
@@ -173,7 +186,17 @@ def whois(ip: str) -> Optional[Peer]:
     found, peer = _cached(ip)
     if found:
         return peer
-    peer = _whois_uncached(ip)
+    now = time.monotonic()
+    try:
+        peer = _whois_uncached(ip)
+    except NoAnswer:
+        good = _last_good.get(ip)
+        peer = good[1] if good and now - good[0] < _LAST_GOOD_S else None
+    else:
+        with _cache_lock:
+            _last_good.pop(ip, None)
+            if peer is not None:
+                _last_good[ip] = (now, peer)
     with _cache_lock:
         _cache[ip] = (time.monotonic(), peer)
     return peer
@@ -182,6 +205,7 @@ def whois(ip: str) -> Optional[Peer]:
 def clear_cache() -> None:
     with _cache_lock:
         _cache.clear()
+        _last_good.clear()
 
 
 # --------------------------------------------------------------------------- #
@@ -361,9 +385,13 @@ async def request_trusted(scope) -> bool:
     headers = scope.get("headers") or []
     if any(k == _REMOTE_HEADER for k, _ in headers):
         return False
-    ip = peer_ip(scope)
+    # An open websocket is asked about again and again (auth's recheck): its
+    # connection stays the same, so whose address it is is looked up once.
+    ip = scope.get("mf_tailnet_ip") or peer_ip(scope)
     if not ip:
         return False
+    if scope.get("type") == "websocket":
+        scope["mf_tailnet_ip"] = ip
     found, peer = _cached(ip)
     if not found:
         peer = await asyncio.to_thread(whois, ip)

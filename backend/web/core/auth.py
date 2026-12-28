@@ -747,6 +747,92 @@ def _guest_from(*groups: Iterable[Optional[str]]) -> Optional[dict]:
         return None
 
 
+#: How long a socket may outlive the credential it was opened with.
+_SOCKET_RECHECK_S = 2.0
+#: Checks in a row that could not be made before the socket is closed.
+_SOCKET_CHECK_ERRORS = 5
+
+
+async def _serve_owner_socket(app, still_ok, scope, receive, send) -> None:
+    """Serve a websocket only while ``still_ok`` (async) says what it signed
+    in with is still accepted: a new access token or devices' key, a phone
+    signed out, or a Tailscale account no longer trusted closes it (4401)
+    within :data:`_SOCKET_RECHECK_S`. Whoever still belongs reconnects."""
+    from starlette.websockets import WebSocketDisconnect
+
+    state = {
+        "at": time.monotonic(),
+        "cut": False,  # the credential is no longer accepted
+        "closed": False,  # a close was sent, by us or by the app
+        "gone": False,  # nothing left to watch
+        "errors": 0,
+    }
+    lock = asyncio.Lock()
+
+    async def _ok() -> bool:
+        now = time.monotonic()
+        if not state["cut"] and now - state["at"] >= _SOCKET_RECHECK_S:
+            state["at"] = now
+            try:
+                if auth_enabled() or tunneled(scope):
+                    state["cut"] = not await still_ok()
+                state["errors"] = 0
+            except Exception:  # noqa: BLE001 — asked again at the next check
+                state["errors"] += 1
+                state["cut"] = state["errors"] >= _SOCKET_CHECK_ERRORS
+        return not state["cut"]
+
+    async def _close() -> None:
+        async with lock:
+            if state["closed"]:
+                return
+            state["closed"] = True
+            try:
+                await send({"type": "websocket.close", "code": _WS_CLOSE_UNAUTHORIZED})
+            except Exception:  # noqa: BLE001 — already gone
+                pass
+
+    async def _cut() -> None:
+        await _close()
+        raise WebSocketDisconnect(_WS_CLOSE_UNAUTHORIZED)
+
+    async def guarded_receive():
+        msg = await receive()
+        if msg.get("type") == "websocket.disconnect":
+            state["gone"] = True
+        elif not await _ok():
+            await _cut()
+        return msg
+
+    async def guarded_send(message):
+        if message.get("type") != "websocket.close" and not await _ok():
+            await _cut()
+        async with lock:
+            if message.get("type") == "websocket.close":
+                if state["cut"] and state["closed"]:
+                    return  # already closed with our code
+                state["closed"] = True
+            elif state["cut"]:
+                raise WebSocketDisconnect(_WS_CLOSE_UNAUTHORIZED)
+            await send(message)
+
+    async def _watch() -> None:
+        while not (state["closed"] or state["gone"]):
+            await asyncio.sleep(_SOCKET_RECHECK_S)
+            if not await _ok():
+                await _close()
+                return
+
+    watcher = asyncio.ensure_future(_watch())
+    try:
+        await app(scope, guarded_receive, guarded_send)
+    except WebSocketDisconnect:
+        if not state["cut"]:
+            raise
+    finally:
+        watcher.cancel()
+
+
 def _guest_socket_guard(path: str, guest: dict, receive, send):
     """Wrap a guest websocket's ``receive``/``send`` so that a revoked (or
     narrowed) link closes the socket on its next frame either way — a
@@ -1281,7 +1367,7 @@ class AuthMiddleware:
                 return
 
         if not auth_enabled() and not tunneled(scope):
-            await self.app(scope, receive, send)
+            await self._serve_open(scope, receive, send, headers)
             return
         if public or member_route:
             await self.app(scope, receive, send)
@@ -1291,15 +1377,21 @@ class AuthMiddleware:
         qtoks = _query_tokens(scope.get("query_string") or b"")
         bearer = _bearer_from(headers)
 
-        if any_token_valid(cookies) or token_valid(bearer):
-            await self.app(scope, receive, send)
+        async def _signed_in() -> bool:
+            return any_token_valid(cookies) or token_valid(bearer)
+
+        if await _signed_in():
+            await self._serve_while(_signed_in, scope, receive, send)
             return
 
         # A paired phone's own sign-in (Settings → Your phone, "Each phone
         # signs in on its own"): a cookie only, never a bearer or ?token=,
         # and only while the switch is on (phone_pairing_on).
-        if phone_credential_presented(cookies):
-            await self.app(scope, receive, send)
+        async def _phone_signed_in() -> bool:
+            return phone_credential_presented(cookies)
+
+        if await _phone_signed_in():
+            await self._serve_while(_phone_signed_in, scope, receive, send)
             return
 
         # A guest link (backend.web.core.guests): signed in, but only to the
@@ -1333,8 +1425,11 @@ class AuthMiddleware:
         # Tailscale accounts) need no token — see backend.web.core.tailnet_trust.
         from backend.web.core import tailnet_trust as _tailnet_trust
 
-        if await _tailnet_trust.request_trusted(scope):
-            await self.app(scope, receive, send)
+        async def _trusted() -> bool:
+            return await _tailnet_trust.request_trusted(scope)
+
+        if await _trusted():
+            await self._serve_while(_trusted, scope, receive, send)
             return
 
         if scope["type"] == "http":
@@ -1345,8 +1440,11 @@ class AuthMiddleware:
 
         # websocket: a valid ?token= is enough (browsers can't set headers on a
         # WS handshake, and the cookie may be absent on a cross-origin phone).
-        if any_token_valid(qtoks):
-            await self.app(scope, receive, send)
+        async def _token_good() -> bool:
+            return any_token_valid(qtoks)
+
+        if await _token_good():
+            await self._serve_while(_token_good, scope, receive, send)
             return
         # Reject: accept the connect frame, then close with our code.
         await _deny(
@@ -1357,6 +1455,32 @@ class AuthMiddleware:
             message="unauthorized",
             ws_code=_WS_CLOSE_UNAUTHORIZED,
         )
+
+    async def _serve_while(self, still_ok, scope, receive, send) -> None:
+        """Serve a request whose credential was accepted; a websocket only
+        for as long as ``still_ok`` keeps accepting it."""
+        if scope["type"] == "websocket":
+            await _serve_owner_socket(self.app, still_ok, scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+    async def _serve_open(self, scope, receive, send, headers: list) -> None:
+        """This device asks for no sign-in: serve the request. A websocket
+        without one ends once the person turns the sign-in on."""
+        cookies = _cookies_from(headers)
+        creds = cookies + [_bearer_from(headers)]
+        creds += _query_tokens(scope.get("query_string") or b"")
+
+        async def _known() -> bool:
+            from backend.web.core import tailnet_trust as _tailnet_trust
+
+            if any(token_valid(c) for c in creds):
+                return True
+            if phone_credential_presented(cookies):
+                return True
+            return await _tailnet_trust.request_trusted(scope)
+
+        await self._serve_while(_known, scope, receive, send)
 
     async def _reject_unauthenticated_http(
         self, scope, receive, send, path: str, headers: list, qtoks: List[str]

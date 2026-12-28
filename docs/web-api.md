@@ -3488,7 +3488,10 @@ Protocol (shared by all terminal sockets, implemented in
   spawn failure — clients stop reconnecting on 4404/4409/4423/4424,
   otherwise retry ~2.5 s
 - auth close codes (any websocket, from the middleware): **4401**
-  unauthenticated — the SPA/mobile head reload to the login page; **4403**
+  unauthenticated — the SPA/mobile head reload to the login page — also on
+  an open socket, within 2 s of what it signed in with ending (a new access
+  token, a new key for your devices, a phone signed out, a Tailscale account
+  no longer trusted, the sign-in turned on); **4403**
   cross-origin refusal — a hard refusal, not a login prompt (don't retry or
   re-prompt)
 
