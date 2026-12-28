@@ -316,6 +316,48 @@ def test_yes_on_a_review_carries_it_as_far_as_its_fast_track():
     assert card["yes"]["outward"] is True and card["yes"]["careful"] is False
 
 
+def test_a_landed_session_says_so_and_never_offers_to_ship_it_again():
+    """Judge 7 newcomer 5: theme-toggle's pane said "Landed: PR #312 merged"
+    while its Needs you card offered "Looks great: commit, push, open PR"."""
+    ap = {"csv-export": {"depth": "pr", "base": "main"}}
+    row = _row(
+        "csv-export",
+        pr_merged=True,
+        pr_url="https://github.com/acme/api/pull/312",
+    )
+    (card,) = D.build([row], [], now=NOW, reviews=[_review()], autopilot=ap)
+    assert card["headline"].startswith("Already landed: PR #312 merged. ")
+    assert card["yes"]["label"] == "Looks great: mark it reviewed"
+    assert card["yes"]["effect"] == "Marks it reviewed — it already landed"
+    assert card["yes"]["outward"] is False
+    assert "commit" not in card["yes"]["label"] and "push" not in card["yes"]["effect"]
+    assert card["review"]["far"] == ""
+    assert card["review"]["far_source"] == "landed"
+    assert card["review"]["far_rule"] == "PR #312 merged"
+    # Nothing to pick: no end can ship work that already landed.
+    assert card["review"]["far_options"] == []
+
+
+def test_a_change_after_the_merge_is_offered_again():
+    """``pr_merged`` is cleared by any commit or change after the merge
+    (core.agent_state): the card then offers to carry the new work."""
+    ap = {"csv-export": {"depth": "pr", "base": "main"}}
+    row = _row(
+        "csv-export",
+        pr_merged=False,
+        pr_url="https://github.com/acme/api/pull/312",
+    )
+    (card,) = D.build([row], [], now=NOW, reviews=[_review()], autopilot=ap)
+    assert card["yes"]["label"] == "Looks great: commit, push, open PR"
+    assert not card["headline"].startswith("Already landed")
+    assert len(card["review"]["far_options"]) == 5
+
+
+def test_landed_words_name_the_pr_or_say_it_plainly():
+    assert D.landed_words({"pr_url": "https://github.com/a/b/pull/7"}) == "PR #7 merged"
+    assert D.landed_words({}) == "its pull request is merged"
+
+
 def test_a_failed_check_turns_yes_into_do_it_anyway():
     rv = _review(
         claims=[{"text": "Amounts keep two decimals", "evidence": {"result": "fail"}}]

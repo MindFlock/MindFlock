@@ -1632,6 +1632,14 @@ def checks_head(checks: List[dict]) -> str:
     return " · ".join(parts)
 
 
+def landed_words(row: dict) -> str:
+    """ "PR #312 merged", or "its pull request is merged" with no number: a
+    landed session's words, as its pane and sidebar say them
+    (frontend lib/tileState "Landed: PR #312 merged")."""
+    m = re.search(r"/pull/(\d+)", str(row.get("pr_url") or ""))
+    return ("PR #%s merged" % m.group(1)) if m else "its pull request is merged"
+
+
 def _review_reach(ctx: _Ctx, c: dict) -> dict:
     """How far a Looks good carries this check card's work and the words its
     Yes says (core.carry): ``{far, source, rule, project, name, label,
@@ -1645,6 +1653,13 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
     key = _carry.card_key(cid, c.get("finished_at"))
     verdict = c.get("verdict") if isinstance(c.get("verdict"), dict) else {}
     half = verdict.get("half") if isinstance(verdict.get("half"), dict) else None
+    # Already landed (judge 7 newcomer 5): its pull request merged at this
+    # very commit (``pr_merged``: no new commit, no change since), so there
+    # is nothing left to commit, push or open. A change after the merge
+    # clears ``pr_merged`` and the card offers to carry it again.
+    landed = bool(live and row.get("pr_merged"))
+    if landed:
+        half = None
     failed = any(k["passed"] is False for k in _review_checks(c, ctx))
     yes_w, _no_w = _words("review", ctx.words)
     base = str(c.get("base") or rec.get("base") or "")
@@ -1673,12 +1688,20 @@ def _review_reach(ctx: _Ctx, c: dict) -> dict:
             session_depth=str(rec.get("depth") or ""),
             live=live,
         )
+        if landed:
+            r = dict(
+                r, far="", wanted=r["far"], source="landed", rule=landed_words(row)
+            )
         far = r["far"]
         word = yes_w if far else REVIEW_NOTHING_SHIPS.get(ctx.words, yes_w)
         out = dict(
             r,
             label=_carry.label(far, word, failed),
-            effect=_carry.effect(far, base, branch),
+            effect=(
+                "Marks it reviewed — it already landed"
+                if landed
+                else _carry.effect(far, base, branch)
+            ),
             half=None,
         )
     out["key"] = key
@@ -1844,6 +1867,9 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
     )
     if half:
         headline = _carry.half_line(half["done"], half["rest"], half["reason"])
+    elif reach.get("source") == "landed":
+        # It says so first: the pane and the sidebar already say "Landed".
+        headline = "Already landed: %s. %s" % (reach["rule"], headline)
     return _card(
         ctx,
         "review",
@@ -1872,9 +1898,12 @@ def _review_card(ctx: _Ctx, c: dict) -> dict:
             "far_rule": reach["rule"],
             "far_source": reach["source"],
             # The chip offers the five ends; none on a card whose session is
-            # closed (nothing can ship) or one that stopped half way.
+            # closed (nothing can ship), one that stopped half way, or one
+            # whose work already landed (nothing left to ship).
             "far_options": (
-                FAR_OPTIONS if reach["source"] not in ("closed", "half") else []
+                FAR_OPTIONS
+                if reach["source"] not in ("closed", "half", "landed")
+                else []
             ),
             "project": reach.get("project") or "",
             "project_name": reach.get("name") or "",
