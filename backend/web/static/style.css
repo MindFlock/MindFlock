@@ -8520,6 +8520,9 @@ button.assist-chip:hover {
   box-shadow: var(--shadow-float);
   font-size: var(--fs-sm);
   outline: none;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .pl-pop-head {
   display: flex;
@@ -9584,6 +9587,13 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: left;
+}
+.plan-size {
+  margin: 0;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 body.needs-you-rail {
   grid-template-columns: minmax(0, 1fr);
@@ -12488,6 +12498,26 @@ p.dc-muted {
   padding: 0 var(--s3) var(--s3) calc(16px + var(--s3) * 2);
   min-width: 0;
   cursor: auto;
+}
+.rl-rows {
+  container: rl-rows / inline-size;
+}
+@container rl-rows (max-width: 560px) {
+  .rl-head {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto auto 12px;
+    row-gap: var(--s1);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .rl-head > .rl-line {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    overflow: hidden;
+  }
+  .rl-head > .rl-when {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 .rbi-top {
   display: flex;
