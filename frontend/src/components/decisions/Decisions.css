@@ -1752,6 +1752,14 @@ p.dc-muted {
   flex: none;
   color: var(--muted);
 }
+/* A failed stop's Run it again · Skip this stop · Edit the stop…: one small
+ * row above the No / Yes pair (judge 5 daily 6). */
+.dc-card .dc-quiet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0 -10px;
+}
 .dc-quiet {
   align-self: center;
   display: inline-flex;

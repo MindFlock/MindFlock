@@ -8146,7 +8146,12 @@ now? A merge can't be undone from here." — **Keep it** / **Merge**).
 in ⋯ under its own words, with "A standing rule: it won't ask for this
 again" under it; so are **Type an answer…**, **Skip
 this stop**, **Open the diff** and **Open the session**. A failed stop shows
-**Run it again** (R) and **Skip this stop** as quiet buttons beside the two.
+**Run it again** (R), **Skip this stop** and **Edit the stop…** as a small
+row of quiet buttons above the two, and the two themselves are the pair
+every card has: No and Yes side by side, the same size and place, on the
+desktop and the phone. Its title says the error once: "“Run the tests”
+failed" or "Scheduled run of “Weekly digest” failed at “Check the links”",
+with the error under it (its Look at line, or What happened).
 Its **Open** (O) and **Edit the stop…** open that stop's dialog on the
 session's Route tab; closing the dialog (Esc, ×, or after Save or Run it
 again) brings you back to Needs you, on the same card.
