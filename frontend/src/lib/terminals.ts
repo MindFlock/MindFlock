@@ -20,7 +20,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { toast } from "./toast";
 import { noteTyped } from "./typedPrompt";
-import { askRow, rowHandoffKey } from "./rowHandoff";
+import { askRow, rowHandedTo, rowHandoffKey, rowOnScreen } from "./rowHandoff";
 import { attachFileDrop, copyText, pasteClipboard } from "./clipboard";
 import { agentCopyText, runsClaudeCode } from "./agentCopy";
 import { quoteBarCol } from "./claudeCopy";
@@ -373,7 +373,10 @@ export function attachCopyOnSelect(
   term.attachCustomKeyEventHandler((ev) => {
     // F2 and the Menu key right after a click on this session's row are the
     // row's (rename, its menu), not the agent's (lib/rowHandoff).
-    const forRow = rowHandoffKey(ev, session);
+    // F2 renames only a row that is drawn; with the sidebar hidden it stays
+    // the terminal's, so no key is kept for a name box that never comes.
+    const handed = rowHandoffKey(ev, session);
+    const forRow = handed === "rename" && !rowOnScreen(session || rowHandedTo()) ? null : handed;
     if (forRow) {
       ev.preventDefault();
       if (ev.type === "keydown") askRow(forRow);

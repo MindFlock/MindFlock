@@ -13,6 +13,7 @@ import { askWordKey } from "../../lib/stateWords";
 import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
 import { fmtClock, type AgentBlock, type SessionState } from "../../lib/sessionState";
+import { heardLine, quietRow } from "../../lib/deviceHeard";
 
 export interface RowStatus {
   /** The state (words/words.json, SPEC §17.1): the same id `mindflock ls`
@@ -147,6 +148,13 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
       default:
         return out("asks", undefined, lower(ss.label), true, ss.label);
     }
+  }
+  // Its computer did not answer its last ask (lib/deviceHeard): what it
+  // does now is not known, so never Working as if it were. The icon is the
+  // quiet one; the word and line 2 say when it was last heard from.
+  if (quietRow(inst)) {
+    const heard = heardLine(inst);
+    return out("idle", heard, "", false, heard);
   }
   if (ss.state === "offline") return out("offline", undefined, "", true);
   if (ss.state === "limit") {

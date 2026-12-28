@@ -894,6 +894,9 @@ var MindFlockFlock = (function () {
   // "1 queued" while the desktop and the API said 3).
   function bucket(inst) {
     if (!inst || inst.peer_share) return "";
+    // Another computer's session whose computer did not answer its last ask
+    // (the server's device_quiet): what it does now is not known.
+    if (inst.device && inst.device_quiet) return "";
     if (inst.waiting_for_memory) return "queued";
     if (inst.pending) return "";
     if (inst.order && inst.order.state === "held") return "held";
@@ -929,6 +932,26 @@ var MindFlockFlock = (function () {
     if (n(c.held)) parts.push(n(c.held) + " held");
     return parts.join(" \u00b7 ");
   }
+  // A session on another computer that did not answer its last ask (the
+  // server's device_quiet): its row says when it was last heard from, in the
+  // desktop's words (lib/deviceHeard heardLine), never Working as if known.
+  function quietRow(inst) { return !!(inst && inst.device && inst.device_quiet); }
+  function agoWords(sec) {
+    var s = Math.max(0, Math.floor(sec));
+    if (s < 60) return s + " s";
+    if (s < 3600) return Math.floor(s / 60) + " min";
+    if (s < 86400) return Math.floor(s / 3600) + " h";
+    return Math.floor(s / 86400) + " d";
+  }
+  function heardLine(inst, nowSec) {
+    inst = inst || {};
+    var where = String(inst.device_label || inst.device || "that computer");
+    var heard = n(inst.device_heard);
+    if (heard <= 0) return "Not heard from " + where + " yet";
+    var now = nowSec == null ? Date.now() / 1000 : nowSec;
+    return "Last heard from " + where + " " + agoWords(now - heard) + " ago";
+  }
+
   // The 1.0 Home's group of a session, by the same rule: what needs you,
   // then the counted working, then what waits to start or to go on by itself
   // (queued, held, an account's limit, a start under way), then the rest.
@@ -969,6 +992,7 @@ var MindFlockFlock = (function () {
     layoutOf: layoutOf, layoutStored: layoutStored, stateOf: stateOf, stateWord: stateWord, stateIcon: stateIcon,
     iconTone: iconTone, dots: dots, onRoute: onRoute, loop: loop, usageTop: usageTop, statusLine: statusLine, usageWords: usageWords,
     bucket: bucket, fleetCounts: fleetCounts, fleetText: fleetText, homeGroup: homeGroup,
+    quietRow: quietRow, heardLine: heardLine,
     groupsLine: groupsLine, firstLine: firstLine, STATE_WORD: STATE_WORD, STATE_ICON: STATE_ICON,
     GROUPS: GROUPS, VIEWS: VIEWS,
     group: group, home: home, quietBreakdown: quietBreakdown, devices: devices, onDevice: onDevice, shipStep: shipStep, fresh: fresh,

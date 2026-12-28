@@ -588,7 +588,7 @@ def computers(monkeypatch):
         got = answers.get(dev["key"])
         if isinstance(got, Exception):
             raise got
-        return got if got is not None else (404, None)
+        return got if got is not None else (0, None)
 
     monkeypatch.setattr(U, "running_rows", lambda now=None: [])
     monkeypatch.setattr(
@@ -670,6 +670,12 @@ def test_a_computer_that_does_not_answer_or_is_offline_is_said(computers):
     assert by["mac-mini"]["line"] == (
         "mac-mini: didn't answer. Last seen working there: docs-search."
     )
+    # When it was last heard from, when that is known.
+    heard = dict(by["mac-mini"], last_seen=NOW - 120)
+    assert U.computer_line(heard, NOW) == (
+        "mac-mini: didn't answer just now, last heard from 2 min ago. "
+        "Last seen working there: docs-search."
+    )
     assert by["work-pc"]["why"] == "offline"
     assert by["work-pc"]["line"] == "work-pc: offline, last seen 2 h ago."
     # One plain sentence (judge 6 newcomer, words read twice).
@@ -747,3 +753,25 @@ def test_the_routes_carry_the_computers_and_stop_all_names_the_unreachable(
 def test_remote_control_off_is_said_in_its_own_words():
     line = U.computer_line({"key": "k", "name": "mac-mini", "why": "no_control"}, NOW)
     assert line == "mac-mini: remote control is off there."
+
+
+def test_a_computer_that_answers_but_has_no_such_list_is_connected(computers):
+    """Judge 8 daily, finding 4: a linked computer that answers (Settings:
+    Connected; its sessions listed) but has no Running-by-itself list (an
+    older MindFlock: a 404) was said to have "didn't answer". It is
+    connected; only that list can't be read there."""
+    computers["answers"]["mac-mini"] = (404, None)
+    _, unheard = asyncio.run(U.running_answer(NOW))
+    by = {c["key"]: c for c in unheard}
+    assert by["mac-mini"]["why"] == "no_list"
+    assert by["mac-mini"]["line"].startswith(
+        "mac-mini: connected, but it can't list what runs by itself there."
+    )
+    assert "didn't answer" not in by["mac-mini"]["line"]
+    line = U.computer_line(
+        {"key": "k", "name": "mac-mini", "why": "no_list", "version": "0.24.0"}, NOW
+    )
+    assert line == (
+        "mac-mini: connected, but MindFlock 0.24.0 there can't list what runs "
+        "by itself."
+    )

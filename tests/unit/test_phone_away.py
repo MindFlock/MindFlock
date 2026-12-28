@@ -136,3 +136,41 @@ def test_only_the_persons_own_input_says_they_are_here():
     assert "ev.isTrusted !== true" in src
     assert '["keydown", "pointerdown", "touchstart", "wheel"]' in src
     assert 'fetch("/api/away/here", { method: "POST" })' in src
+
+
+# Judge 8 daily, finding 1: the strip said "0 still running" while the bar
+# said "2 working". The phone's strip counts still running from the same
+# session list as its status line, by the same rule (mobile-flock.js bucket):
+# a session on another computer and one with no route count too.
+INSTS = [
+    {"title": "orchestrator", "activity": "working"},
+    {"title": "mac-mini::docs-search", "activity": "working", "device": "mac-mini"},
+    {
+        "title": "nightly-deps",
+        "activity": "offline",
+        "waiting_for_memory": {"title": "nightly-deps", "position": 1},
+    },
+    {"title": "theirs", "activity": "working", "peer_share": {"from": "sam"}},
+    {"title": "being-made", "activity": "working", "pending": True},
+    {"title": "api-docs", "activity": "idle", "sleeping": {"since": 1}},
+]
+
+
+@needs_node
+def test_still_running_is_the_status_lines_working_from_the_same_rows():
+    stale = dict(AWAY, running={"count": 0, "rows": []})
+    got = run(
+        stale,
+        f"const insts = {json.dumps(INSTS)};\n"
+        "const live = Object.assign({}, M, { insts, counts: window.MindFlockFlock.fleetCounts(insts) });\n"
+        "H.paint(live, true);\n"
+        "const n = nums()[3];\n"
+        "all(list, (x) => x.getAttribute && x.getAttribute('data-away') === 'running')[0].fire('click');\n"
+        "const rows = all(list, cls('v1-away-row')).map((r) => r.getAttribute('data-session'));\n"
+        "process.stdout.write(JSON.stringify({ n, status: status.textContent, rows,"
+        " counts: window.MindFlockFlock.fleetCounts(insts) }));",
+    )
+    assert got["counts"]["working"] == 2
+    assert got["n"] == "2 still running"
+    assert got["status"].startswith("2 working")
+    assert got["rows"] == ["orchestrator", "mac-mini::docs-search"]

@@ -3706,11 +3706,22 @@ def _working_short(working: Sequence[str]) -> str:
 
 def _state_words(c: dict, now: float) -> str:
     why = str(c.get("why") or "offline")
+    seen = float(c.get("last_seen") or 0.0)
     if why == "offline":
-        seen = float(c.get("last_seen") or 0.0)
         return "offline, last seen %s ago" % _ago(now - seen) if seen > 0 else "offline"
     if why == "no_control":
         return "remote control is off there"
+    if why == "no_list":
+        # It answers (Settings and the sidebar say Connected, its sessions
+        # are listed): only this list is not something it can send.
+        version = str(c.get("version") or "")
+        return (
+            "connected, but MindFlock %s there can't list what runs by itself" % version
+            if version
+            else "connected, but it can't list what runs by itself there"
+        )
+    if seen > 0:
+        return "didn't answer just now, last heard from %s ago" % _ago(now - seen)
     return "didn't answer"
 
 
@@ -3799,8 +3810,23 @@ async def running_answer(
             )
         except Exception:  # noqa: BLE001
             status, body = 0, None
+        if status == 404:
+            # It answered, so it is reachable, as every other page says
+            # (judge 8 daily, finding 4): an older MindFlock has no such list.
+            return [], {
+                "key": key,
+                "name": name,
+                "why": "no_list",
+                "version": str(dev.get("version") or ""),
+                "last_seen": float(remote.last_seen(key) or 0.0),
+            }
         if status != 200 or not isinstance(body, dict):
-            return [], {"key": key, "name": name, "why": "no_answer", "last_seen": 0.0}
+            return [], {
+                "key": key,
+                "name": name,
+                "why": "no_answer",
+                "last_seen": float(remote.last_seen(key) or 0.0),
+            }
         name = str(body.get("device") or name)
         out = []
         for r in body.get("rows") or []:

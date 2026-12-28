@@ -646,6 +646,51 @@ def test_a_left_swipe_opens_the_note_sheet_and_send_waits_for_words():
     assert got["closed"] is True
 
 
+def test_a_send_back_toast_says_what_happened_not_only_what_no_promised():
+    """Judge 8 daily, finding 6: a Send back to a sleeping session behind a
+    full slot said "Sent". The phone's toast carries the server's outcome
+    for a No ("… waits for a free slot (1 ahead): it gets your note as soon
+    as it has one"); a Yes keeps the button's own words."""
+    review = _card(
+        kind="review",
+        cid="r1",
+        band="to_check",
+        session={"title": "api-docs", "agent": "claude"},
+        no={
+            "label": "Not quite\u2026",
+            "effect": "You say why and the agent fixes it",
+            "op": "no",
+            "note_required": True,
+        },
+    )
+    line = (
+        "Sent back. api-docs waits for a free slot (1 ahead): it gets your "
+        "note as soon as it has one."
+    )
+    got = screen(
+        _body(review),
+        "const old = global.fetch;\n"
+        "global.fetch = (u, init) => init && init.method === 'POST'\n"
+        "  ? (made.posts.push({ url: u, body: JSON.parse(init.body || '{}') }), Promise.resolve({ status: 200, json: () => Promise.resolve({ ok: true,\n"
+        "      effect: 'You say why and the agent fixes it', outcome: "
+        + json.dumps(line)
+        + " }) }))\n"
+        "  : old(u, init);\n"
+        "S.open(); await tick(); await tick();\n"
+        "swipeOn(S, -160, 0); await tick();\n"
+        "const sheet = all(home, cls('v1s-sheet'))[0];\n"
+        "const send = all(sheet, cls('v1s-sh-send'))[0], ta = all(sheet, cls('v1s-note'))[0];\n"
+        "ta.value = 'the button is grey'; ta.fire('input');\n"
+        "send.fire('click'); await tick(); await tick();\n"
+        "done({ posts: made.posts, toast: all(home, cls('v1s-toast'))[0].textContent });",
+    )
+    assert got["posts"] == [
+        {"url": "/api/decisions/r1/no", "body": {"note": "the button is grey"}}
+    ]
+    assert got["toast"].endswith(line)
+    assert "You say why" not in got["toast"]
+
+
 def test_the_push_no_link_opens_that_sessions_note_sheet():
     first = _card(cid="a1", session={"title": "other", "agent": "claude"})
     mine = _card(cid="b2", session={"title": "csv-export", "agent": "claude"})

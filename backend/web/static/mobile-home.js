@@ -325,7 +325,23 @@ var MindFlockHome = (function () {
   function away() {
     return H.away && String(H.away.id) !== putAwayId() ? H.away : null;
   }
+  // "still running": every row the status line counts as working, from the
+  // same session list at the same moment (mobile-flock.js bucket, the
+  // desktop bar's rule and the server's), so the strip never says 0 still
+  // running over "2 working" (judge 8 daily, finding 1). The server's rows
+  // stand in only until the page has the list.
+  function runningRows(insts) {
+    if (!FL || typeof FL.bucket !== "function" || !Array.isArray(insts)) return null;
+    return insts.filter(function (i) { return FL.bucket(i) === "working"; }).map(function (i) {
+      return { card: "", session: String(i.title || ""), subject: String(i.title || ""),
+               short: FL.stateWord ? FL.stateWord("working") : "Working" /*w:state.working*/, glyph: "st-working", at: 0 };
+    });
+  }
   function awayRows(a, f) {
+    if (f === "running") {
+      var live = runningRows(H.model && H.model.loaded !== false ? H.model.insts : null);
+      if (live) return live;
+    }
     var x = a && a[f];
     return x && Array.isArray(x.rows) ? x.rows : [];
   }

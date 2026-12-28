@@ -17669,14 +17669,19 @@
     // an account's limit and a start under way wait, in their own group.
     var group = FL.homeGroup(r);
     var moveFailed = !!(window.MindFlockComputers && window.MindFlockComputers.failedFor && window.MindFlockComputers.failedFor(inst.title));
+    // Its computer did not answer its last ask: what it does now is not
+    // known, so no Working; its line says when it was last heard from.
+    var quiet = FL.quietRow(inst) && !r.needs;
+    if (quiet) state = "idle";
     return {
       title: inst.title,
       group: group,
       state: state,
+      quiet: quiet,
       // The icon's label after its word: what it needs from you, or why it
       // stopped. Never a running time.
       detail: r.needs ? flockClip(flockLine(r), 90) : "",
-      line: flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
+      line: quiet ? FL.heardLine(inst) : flockClip((window.MindFlockComputers && window.MindFlockComputers.lineFor(inst.title)) || flockPurpose(inst) || inst.task_headline || inst.task || "", moveFailed ? 240 : 90),
       // A move or Bring back that failed: the row wraps its whole reason.
       moveFailed: moveFailed,
       dots: FL.dots(fl),
