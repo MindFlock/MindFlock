@@ -303,7 +303,7 @@ _TABLE_JSON = r"""
       "key": null,
       "consequence": "Ends the route where it is; the session, its work and its branch stay",
       "cli": "mindflock route NAME --stop",
-      "note": "on Running by itself too"
+      "note": "on Running by itself the button reads End route, beside a card's Stop here (SPEC §7.2)"
     },
     {
       "id": "run-again",

@@ -319,3 +319,26 @@ describe("a tip never covers the tabs, the bars or a strip (judge 8 finding 7)",
     expect(TIPS_SRC).not.toContain("placeCard(");
   });
 });
+
+describe("a tip waits for a quiet moment on its own page (judge 8, a working day, finding 9)", () => {
+  const fresh = T.EMPTY_PROGRESS;
+  it("never on Needs you while cards are answered, only on the page it belongs to", () => {
+    expect(T.tipBlocker(fresh, ctx({ view: "decisions" }))).toBe("answering");
+    expect(T.nextTip(fresh, ctx({ view: "decisions" }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "routes" }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "reports" }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "grid" }))?.id).toBe(T.FEATURE_TIPS[0].id);
+    for (const t of T.FEATURE_TIPS) expect(T.tipBelongs(t, "grid")).toBe(true);
+  });
+  it("a click or a key (J, Y, a card's button) holds it for ACT_QUIET_MS", () => {
+    expect(T.ACT_QUIET_MS).toBe(30_000);
+    expect(T.tipBlocker(fresh, ctx({ view: "grid", lastActedAt: NOW - 2_000 }))).toBe("busy");
+    expect(T.nextTip(fresh, ctx({ view: "grid", lastActedAt: NOW - 29_000 }))).toBeNull();
+    expect(T.nextTip(fresh, ctx({ view: "grid", lastActedAt: NOW - 31_000 }))).not.toBeNull();
+  });
+  it("one up goes when the person moves to a page it doesn't belong to", () => {
+    const tip = T.FEATURE_TIPS[0];
+    expect(T.tipShouldHide(tip, NOW - 1000, ctx({ view: "decisions" }))).toBe(true);
+    expect(T.tipShouldHide(tip, NOW - 1000, ctx({ view: "grid" }))).toBe(false);
+  });
+});

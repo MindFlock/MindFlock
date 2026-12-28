@@ -35,7 +35,7 @@ import {
   type TipWatch,
 } from "../../lib/featureTips";
 // When the page loaded and what counts as typing: lib/quietMoment's one rule.
-import { PAGE_LOADED_AT, isTypingTarget } from "../../lib/quietMoment";
+import { PAGE_LOADED_AT, isTypingTarget, lastActed, listenForTyping } from "../../lib/quietMoment";
 import { usableShortcuts } from "../palette/ShortcutsSheet";
 import { onMac, platformKeys, shownKey, topBoxKey } from "../../lib/platform";
 import "./FeatureTips.css";
@@ -236,9 +236,12 @@ export function FeatureTips() {
       const ui = useUi.getState();
       save(markUsed(progress.current, watchOf()));
       const now = Date.now();
+      listenForTyping();
       const ctx = {
         now,
         loadedAt: PAGE_LOADED_AT,
+        view: ui.view,
+        lastActedAt: lastActed(),
         enabled: enabled && !narrow,
         sessions,
         guest: !!config?.guest,

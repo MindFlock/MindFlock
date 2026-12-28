@@ -45,7 +45,7 @@
     { "id": "move", "word": "Move to ›", "key": null, "consequence": "Continues on {computer} at its next pause", "cli": "mindflock send NAME COMPUTER", "note": "alias move" },
     { "id": "bring-back", "word": "Bring back", "key": null, "consequence": "Returns it to this computer", "cli": "mindflock send NAME --back", "note": null },
     { "id": "route", "word": "Put on a route ›", "key": "0–9 in the picker", "consequence": "Starts {route} at its first stop, at once", "cli": "mindflock route NAME ROUTE", "note": null },
-    { "id": "stop-route", "word": "Stop", "key": null, "consequence": "Ends the route where it is; the session, its work and its branch stay", "cli": "mindflock route NAME --stop", "note": "on Running by itself too" },
+    { "id": "stop-route", "word": "Stop", "key": null, "consequence": "Ends the route where it is; the session, its work and its branch stay", "cli": "mindflock route NAME --stop", "note": "on Running by itself the button reads End route, beside a card's Stop here (SPEC §7.2)" },
     { "id": "run-again", "word": "Run it again", "key": "R", "consequence": "Runs the stop again as it is", "cli": "mindflock route NAME --again", "note": null },
     { "id": "skip", "word": "Skip this stop", "key": null, "consequence": "Moves on; the stop is marked skipped, not done", "cli": "mindflock route NAME --skip", "note": null },
     { "id": "restart", "word": "Restart it", "key": null, "consequence": "Starts the agent again in the same session, with its history", "cli": "mindflock restart NAME", "note": null },

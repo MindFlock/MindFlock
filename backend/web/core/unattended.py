@@ -55,7 +55,6 @@ from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence,
 
 from backend.config.config import GetConfigDir
 from backend.fsutil import atomic_write_json, read_json
-from backend.words import action_word
 
 _FileName = "unattended.json"
 #: The watchdog's own marks (``last_alive``, ``missed_at``, ``watch_since``):
@@ -2595,10 +2594,13 @@ _STOPS_LOCK = threading.RLock()
 STOPS_KEEP_S = 12 * 3600.0
 #: The groups, in the page's order.
 RUN_GROUPS = ("route", "working", "starts", "helpers")
-#: What the button on each group's rows says (SPEC §7.2, §17.2: a route's is
-#: the table's stop-route word).
+#: What a route row's button says (SPEC §7.2): End route, so it is never
+#: confused with a card's "Stop here…" on the same row (judge 8, a working
+#: day, finding 2). Elsewhere the table's stop-route word ("Stop") stays.
+END_ROUTE = "End route"
+#: What the button on each group's rows says (SPEC §7.2).
 STOP_WORD = {
-    "route": action_word("stop-route"),
+    "route": END_ROUTE,
     "working": "Pause",
     "starts": "Stop",
     "helpers": "Close",
@@ -3510,11 +3512,25 @@ async def stop_row(
     return {"row": fresh or dict(row, state=STOPPED)}
 
 
+#: One start at a time per row: Undo pressed twice, or Undo and Start again
+#: together, flies the route once; the second finds it no longer stopped.
+_START_LOCKS: Dict[str, "asyncio.Lock"] = {}
+
+
 async def start_row(rid: str, resume=None, now: Optional[float] = None) -> dict:
     """Start one stopped row again (this computer's id). ``resume``: an
     async ``title -> response`` that resumes a paused session the way its
     Resume button does (the route passes the person's request through, so
-    a low-memory confirm still applies). Raises :class:`RunError`."""
+    a low-memory confirm still applies). Raises :class:`RunError`. Two
+    starts of one row never both act (:data:`_START_LOCKS`)."""
+    import asyncio
+
+    lock = _START_LOCKS.setdefault(rid, asyncio.Lock())
+    async with lock:
+        return await _start_row(rid, resume, now)
+
+
+async def _start_row(rid: str, resume=None, now: Optional[float] = None) -> dict:
     import asyncio
 
     from backend.web.core import flight_driver as _driver
