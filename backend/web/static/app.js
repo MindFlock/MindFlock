@@ -29400,10 +29400,17 @@ function agentMissingState(name) {
 		hint: name + " isn't installed on this computer, so this session's agent couldn't start — install it, then Restart"
 	};
 }
-function agentBlocked(inst, logins, activity = effectiveActivity(inst)) {
+function hasDoneATurn(inst) {
+	return !!String(inst.last_turn || "").trim() || !!inst.last_report || Number(inst.tokens || 0) > 0;
+}
+function goesOn(inst) {
+	return Number(inst.queue?.pending || 0) > 0 || !!inst.agent_start;
+}
+function agentBlocked(inst, logins, activity = effectiveActivity(inst), atSignIn = false) {
 	if (inst.agent_block !== void 0) return rowBlock(inst);
+	const done = hasDoneATurn(inst);
 	const missing = agentMissing(inst, logins, activity);
-	if (missing) return {
+	if (missing && (!done || goesOn(inst))) return {
 		name: missing,
 		why: "missing",
 		exited: activity === "offline"
@@ -29418,11 +29425,17 @@ function agentBlocked(inst, logins, activity = effectiveActivity(inst)) {
 			reported: failed.error || "auth"
 		};
 	}
-	if (!logins || !logins.length || inst.device || inst.pending) return null;
+	if (inst.device || inst.pending) return null;
 	if (activity === "working" || activity === "limit") return null;
-	if (inst.profile_effective) return null;
 	const name = String(inst.provider || inst.program || "").trim();
 	if (!name) return null;
+	if (atSignIn) return {
+		name,
+		why: "signed_out",
+		exited: false
+	};
+	if (!logins || !logins.length || inst.profile_effective) return null;
+	if (done) return null;
 	const row = logins.find((l) => l.name === name);
 	if (!row || !row.installed || row.logged_in !== false) return null;
 	return {

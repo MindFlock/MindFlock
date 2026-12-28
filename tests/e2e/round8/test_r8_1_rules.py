@@ -41,7 +41,7 @@ WORDS_NOT = [
     r"Approve & ",
 ]
 #: The words of a Running by itself row's own button (SPEC §7.2).
-ROW_STOPS = {"Pause", "Stop", "Close", "Start again"}
+ROW_STOPS = {"End route", "Pause", "Stop", "Close", "Start again"}
 IDEA_STARTS = re.compile(
     r"Ideas? start(s)? (when|by themselves, one)|starts next|in line"
 )
