@@ -19,6 +19,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Ticket attachments: the tracker's sign-in goes only to the tracker.** A
+  file is downloaded with the API token when it is on the tracker's own https
+  host, and without it after a redirect to another host.
+- **Open terminals and event streams end with the sign-in they used.** After a
+  new access token or devices' key, a phone signed out, or the sign-in turned
+  on, they close within about 2 seconds; the page reconnects for whoever is
+  still signed in.
+- **Acting on your other devices takes the owner.** On a computer that asks for
+  no sign-in, a caller it doesn't know can no longer send sessions or files to
+  your other devices, move sessions between them, or change the Ideas settings.
+  Such a computer still gives a terminal to anyone who can reach it: turn the
+  sign-in on to stop that.
+- **A route's webhook answers with the route's id and state only.** A script
+  that read more of the 202 answer finds `{ok, flight: {id, state}}`.
+- **Guest links hear only the shared session's events.**
+- **A read-only SQLite connection stays in its own file** (`ATTACH` and `VACUUM
+  INTO` are refused there).
+- **The engine log is readable by its owner only**, an existing one included.
+- **Problem reports leave out more kinds of keys.**
+- **A folder shared with another person can't be moved to another device.**
 - **MindFlock's own background git runs no hooks.** Showing a session's status
   or fetching no longer starts a project's `post-index-change` or
   `reference-transaction` hook. Commit, push, checkout, merge and rebase run
