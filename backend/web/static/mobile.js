@@ -1426,6 +1426,17 @@
     }
     if (inst.pending || inst.status === "loading")
       return st("starting", { hint: "Provisioning workspace" });
+    // Its agent isn't signed in, or isn't installed here (the row's
+    // `agent_block`, backend core/agent_block.py): the desktop's words
+    // (sessionState.ts agentBlockedState), and a card in Needs you.
+    var blk = inst.agent_block;
+    if (blk && blk.why === "signed_out" && !inst.device)
+      return st("needs_you", { label: "Waits for sign-in" /*w:wait.signin*/, inBell: true, signIn: true,
+                               hint: String(blk.name || "Its agent") + " isn't signed in, so this session can't " +
+                                     (blk.exited ? "go on" : "start on its task") + ". Sign in on the computer: Needs you has its card." });
+    if (blk && blk.why === "missing" && !inst.device)
+      return st("offline", { label: "Failed: " + String(blk.name || "its agent") + " isn't installed", tone: "broken", inBell: true,
+                             hint: String(blk.name || "Its agent") + " isn't installed on that computer, so this session's agent couldn't start." });
     // Its agent could not START (backend core/start_guard; the rail's
     // sessionState.ts agentStartState): "Trying again" while the server
     // retries, "Couldn't start" with Restart once it gave up — never "Agent
@@ -3491,6 +3502,7 @@
   var newConfirmWhere = document.getElementById("new-confirm-where");
   var newSkipBtn = document.getElementById("new-skip");
   var newModelRow = document.getElementById("new-model-row");
+  var newAgentNoteEl = document.getElementById("new-agent-note");
   var newModelEl = document.getElementById("new-model");
   var newMkdir = document.getElementById("new-mkdir");
   var newMkdirName = document.getElementById("new-mkdir-name");
@@ -3868,9 +3880,38 @@
   // its own. Fetched once per device per opening; failure (or a server older
   // than the field) just leaves the picker hidden — Default is what the phone
   // always did.
+  // "Codex · needs sign-in": the agent that will launch, when its device's
+  // setup check (GET /api/setup `logins`) knows it isn't signed in — the
+  // desktop's New says the same beside it in its picker. Still startable.
+  var agentNoteFor = {};
+  function renderAgentNote(p) {
+    if (!newAgentNoteEl) return;
+    var line = agentNoteFor[p.device || ""] || "";
+    newAgentNoteEl.textContent = line;
+    newAgentNoteEl.classList.toggle("hidden", !line);
+  }
+  function loadAgentNote(p, name, label) {
+    var dev = p.device || "";
+    if (!name) return;
+    fetch(devicePath(dev, "/api/setup"))
+      .then(function (r) { return r.json(); })
+      .then(function (st) {
+        var logins = (st && st.logins) || [];
+        var line = "";
+        for (var i = 0; i < logins.length; i++) {
+          if (logins[i] && logins[i].name === name && logins[i].installed && logins[i].logged_in === false)
+            line = (label || name) + " · needs sign-in. It starts, then waits for you to sign in.";
+        }
+        agentNoteFor[dev] = line;
+        if (newPlan && (newPlan.device || "") === dev) renderAgentNote(newPlan);
+      })
+      .catch(function () { /* no line: as before */ });
+  }
+
   function loadModels(p) {
     var dev = p.device || "";
     renderModels(p);
+    renderAgentNote(p);
     if (modelsFor[dev]) return;
     var seq = ++modelsSeq;
     fetch(devicePath(dev, "/api/providers"))
@@ -3879,6 +3920,9 @@
         var name = (j && j.default_name) || "";
         var all = (j && j.providers) || [];
         var list = [];
+        var label = "";
+        for (var a = 0; a < all.length; a++) if (all[a] && all[a].name === name) label = String(all[a].label || "");
+        loadAgentNote(p, name, label);
         for (var i = 0; i < all.length; i++) {
           if (all[i] && all[i].name === name && all[i].models && all[i].models.length) {
             for (var k = 0; k < all[i].models.length; k++) {

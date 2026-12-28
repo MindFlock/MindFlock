@@ -1185,6 +1185,16 @@ export function agentSignedOutLine(agent: string): string {
   return agentName(agent) + " isn't signed in yet — a session would stop at its sign-in screen.";
 }
 
+/** The few words beside an agent in New's pickers (the chips row's Agent
+ * menu, the Agent field): "not installed", or "needs sign-in" for one the
+ * setup check knows isn't signed in (judge 8: Codex was picked with no
+ * warning, then waited at its sign-in). Both stay pickable. "" = nothing. */
+export const NEEDS_SIGN_IN = "needs sign-in";
+export function agentPickNote(agent: string, installed: InstalledMap | null | undefined, signedOut: Record<string, boolean> | null | undefined): string {
+  if (installed && installed[agent] === false) return "not installed";
+  return signedOut && signedOut[agent] ? NEEDS_SIGN_IN : "";
+}
+
 /** The agent the form should start on: the configured default, unless that
  * one is known to be missing and another is installed. */
 export function preferInstalled(agent: string, names: string[], installed: InstalledMap | null): string {

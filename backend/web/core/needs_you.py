@@ -125,6 +125,8 @@ def overview(cards: List[dict]) -> dict:
 #: details rather than what kind of thing waits.
 _SHORT = {
     "agent_closed": _words.state_word("offline"),
+    "sign_in": _words.wait_word("signin"),
+    "couldnt_start": "Couldn't start",
     "review": "Ready to review",
     "ready_for_pr": "Ready for a PR",
     "failed_stop": "A stop failed",

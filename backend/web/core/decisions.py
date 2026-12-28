@@ -150,6 +150,9 @@ GLYPHS = {
     "team_step": "k-plan",
     "scheduled_failure": "k-failed",
     "agent_closed": "st-offline",
+    # core.decisions_start: its agent isn't signed in / couldn't start.
+    "sign_in": "k-account",
+    "couldnt_start": "k-failed",
     "approval": "check",
     "followup": "k-followup",
     "verify": "k-review",
@@ -209,6 +212,9 @@ YES_KEYS = {
     "team_step": "by_card",
     "scheduled_failure": "plain",
     "agent_closed": "plain",
+    # It opens the session (or the agent's sign-in): nothing leaves.
+    "sign_in": "plain",
+    "couldnt_start": "plain",
     "approval": "careful",
     "followup": "plain",
     "verify": "plain",
@@ -425,6 +431,8 @@ OWN_ASKS = frozenset(
         "scheduled_failure",
         "memory",
         "agent_closed",
+        "sign_in",
+        "couldnt_start",
         "budget",
         "overlap",
     }
@@ -2243,8 +2251,29 @@ def build(
         if isinstance(c, dict) and c.get("id") and c.get("band") in BANDS:
             ask = MINDFLOCK_ASKS.get(str(c.get("kind") or ""))
             add(dict(c, band="blocked", glyph=ask) if ask else c)
+    # A session that waits for its agent's sign-in, or couldn't start for
+    # good (core.decisions_start): one card speaks for it, and its other
+    # cards (a first-run screen read as a question, "Agent closed") wait.
+    blocked: set = set()
+    try:
+        from backend.web.core import decisions_start as _start
+
+        start_cards, blocked = _start.cards(ctx, rows)
+        for card in start_cards:
+            add(card)
+    except Exception:  # noqa: BLE001
+        gap("sessions")
+    if blocked:
+        cards[:] = [
+            c
+            for c in cards
+            if c["kind"] in ("sign_in", "couldnt_start")
+            or ((c.get("session") or {}).get("title") or "") not in blocked
+        ]
     for r in rows:
         if r.get("device") or r.get("pending"):
+            continue
+        if str(r.get("title") or "") in blocked:
             continue
         try:
             for card in _extra.row_cards(ctx, r):

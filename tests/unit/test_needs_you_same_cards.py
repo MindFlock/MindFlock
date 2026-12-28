@@ -57,6 +57,8 @@ BAND = {
     "failed_stop": "trouble",
     "scheduled_failure": "trouble",
     "agent_closed": "trouble",
+    "sign_in": "trouble",
+    "couldnt_start": "trouble",
     "checks": "trouble",
     "pr_checks": "trouble",
     "branch_moved": "trouble",

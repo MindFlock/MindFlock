@@ -12,7 +12,7 @@ import type { StateIconName } from "../../icons/names";
 import { askWordKey } from "../../lib/stateWords";
 import { STATES, stateWord, type StateId } from "../../words";
 import { dialogWant } from "../../lib/decisions";
-import { fmtClock, type AgentBlock, type SessionState } from "../../lib/sessionState";
+import { fmtClock, SIGN_IN_LABEL, type AgentBlock, type SessionState } from "../../lib/sessionState";
 
 export interface RowStatus {
   /** The state (words/words.json, SPEC §17.1): the same id `mindflock ls`
@@ -107,7 +107,15 @@ export function rowStatus(inst: Partial<Instance>, ss: SessionState, noAgent?: A
   const fl = (inst.flight || null) as FlightLite | null;
   const step = oneLine(fl?.step?.title);
 
-  if (noAgent) return out("asks", undefined, lower(oneLine(ss.hint) || ss.label), false, ss.label);
+  // Its agent isn't installed here or isn't signed in: a card in Needs you
+  // (backend core/decisions_start), so the icon opens it there. The words
+  // are the one state's: "Waits for sign-in" (backend/words.py the same).
+  const blocked = noAgent || ss.block;
+  if (blocked) {
+    const why = lower(oneLine(ss.hint).split("\n")[0] || ss.label);
+    if (blocked.why === "missing") return out("failed", undefined, why, true, ss.label);
+    return out("waiting", SIGN_IN_LABEL, why, true, SIGN_IN_LABEL);
+  }
   if (inst.workspace_missing) return out("failed", undefined, "its folder is gone");
   // A start the launch gate holds: the gate's own chip, the same words the
   // tile, the Canvas and the phone say ("Waits its turn · 2 ahead", "Waits ·

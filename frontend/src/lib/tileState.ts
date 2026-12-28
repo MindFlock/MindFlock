@@ -33,7 +33,8 @@
 import type { Instance } from "../api/types";
 import { STATE_WORD, type StateIconName } from "../icons/names";
 import { haltedWhy } from "./flights";
-import { HELD_WORKER_LABEL, type SessionState } from "./sessionState";
+import { HELD_WORKER_LABEL, SIGN_IN_LABEL, type SessionState } from "./sessionState";
+import { agentName } from "./agentNames";
 import { liveStep } from "./stage";
 import { STATE_WORDS, askWordKey } from "./stateWords";
 import { stateWord, waitWord } from "../words";
@@ -217,6 +218,9 @@ export function tileStatus(inst: Partial<Instance>, ss: SessionState, opts: Tile
   if (inst.sleeping)
     return make("st-waiting", "Asleep. Wakes on your next message", { word: "Asleep", tip: ss.hint || "", body: "asleep" });
 
+  // Its agent isn't signed in: it waits for you, never a red "Failed".
+  if (ss.block?.why === "signed_out")
+    return make("st-asks", SIGN_IN_LABEL + " to " + agentName(ss.block.name), { word: SIGN_IN_LABEL, needsYou: true, tip: ss.hint || "" });
   if (ss.state === "needs_you") {
     switch (ss.reason) {
       case "question":

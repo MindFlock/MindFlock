@@ -111,6 +111,7 @@ Each item:
   "asking": null,              // or {"kind": "dialog"|"question", "text", "ts", "dialog_id", "parsed", "source", "seq"?, "select"?}: it is asking you something (seq: which ask, see GET /dialog; select: true when the dialog is a question with choices, not a permission prompt)
   "draft": null,               // or {"at": <epoch of the last human input>}: the idle agent's input box holds text a person typed and did not send, untouched ≥ 5 s (core/draft.py; Claude Code only) — the UI's "Writing…"
   "turn_failure": null,        // or {"kind": "auth"|"billing"|"limit"|"error", "error", "ts", "message"}: the agent's last turn ended on an error the CLI reported itself (Claude Code's StopFailure hook; core/agent_state.turn_failure_row) — the UI's "Signed out" / "Account problem"
+  "agent_block": null,         // or {"name", "why": "missing"|"signed_out", "exited", "reported"?}: its agent isn't installed here or isn't signed in (core/agent_block.py, from Setup's login probe): the one reading the rail, the pane, the Canvas, the phone, the CLI and Needs you share ("Waits for sign-in"; a sign_in card)
   "turn_fault": null,          // or {"state": "handling"|"continued"|"asked", "text", "detail", "cause", "errno", "path", "continues", "max_continues"}: its turns end on an error outside its task (a file its CLI could not read); repaired and told to carry on, or a person asked (core/turn_guard.py)
   "task_headline": "Fix pin bar drawing below terminal",  // newest MEANINGFUL prompt as a verb phrase, or null
   "task_headline_prompt": "can you please fix the bug where…",  // the prompt task_headline was read from, or null
@@ -3866,7 +3867,7 @@ Card:
   "id": "review-8b91eb571582",   // <kind>-<hash of what the ask is>: stable for the life of the ask
   "kind": "review",              // permission | choice | question | review | stop | verify_stop | paused |
                                  // failed_stop | plan | ship | ready_for_pr | team_step | scheduled_failure |
-                                 // agent_closed | approval | followup | verify | checks | memory |
+                                 // agent_closed | sign_in | couldnt_start | approval | followup | verify | checks | memory |
                                  // device_takes ("Can mac-mini take sessions…?", placement.md) |
                                  // memory_move (Ask me: move a session while memory is tight, placement.md) |
                                  // share_history ("Share conversation history between your N Claude accounts?",
@@ -3945,8 +3946,20 @@ Card:
 - **`note_required`** is true only when the No hands work back to an agent;
   MindFlock's own questions ("Leave it", "Stop the run") take no note. The
   kinds `account`, `move`, `bring_back`, `scheduled_failure`, `memory`,
-  `budget` and `agent_closed` never carry it, whatever else is on the card
-  (`decisions.OWN_ASKS`, OD-5).
+  `budget`, `agent_closed`, `sign_in` and `couldnt_start` never carry it,
+  whatever else is on the card (`decisions.OWN_ASKS`, OD-5).
+- **A session that can't start, or can't go on, because of its agent**
+  (`core/decisions_start.py`, from the row's `agent_block`): `sign_in`
+  ("Sign in to Codex", group Stopped) names every session that waits for the
+  same agent and account, one card for them all; **Sign in** opens the first
+  (`{"open": title}`; the web opens its terminal, or the agent's sign-in
+  window when the agent quit, then starts each named session again) and
+  **Close the session** posts `/close` for each. `couldnt_start` is a start
+  that failed for good: the agent isn't installed here (one card per agent)
+  or it refused to start and the start guard gave up (`agent_start.state ==
+  "gave_up"`): the reason, **Try again** (`/revive-send`) and **Leave it**.
+  Every other card of such a session waits while it does; the card goes by
+  itself once the session runs. Never a key, token or login output.
 - **The 0.24 asks** (`core/decision_kinds.py`, built from the row): `setup`
   when a project's setup or check command waits for approval (`setup` /
   `check` `state: "approval"`; Yes posts `/api/setup-trust/approve` with the
@@ -4031,10 +4044,10 @@ fails until they do):
 | `k-stop` | stop |
 | `k-paused` | paused, budget |
 | `k-ship` | ship, ready_for_pr, branch_moved |
-| `k-failed` | failed_stop, scheduled_failure, checks, pr_checks, agent_closed |
+| `k-failed` | failed_stop, scheduled_failure, checks, pr_checks, agent_closed, couldnt_start |
 | `k-review` | review, verify_stop, verify |
 | `k-followup` | followup |
-| `k-account` | account_switch, share_history |
+| `k-account` | account_switch, share_history, sign_in |
 | `k-move` | memory_move, device_takes, memory |
 | never pushed | choice (several answers), approval (a to-do approval that publishes: answered on the card), overlap (which session goes first) |
 
@@ -4151,7 +4164,7 @@ governs each card kind (`notify_app.RULE_OF`):
 | `todo_review_ready` | review |
 | `verify_needs_you` | verify |
 | `followup_needs_you` | followup |
-| `session_offline` | agent_closed |
+| `session_offline` | agent_closed, sign_in, couldnt_start |
 | `helper_restarted` | memory |
 | none: the app switch alone | setup, ship, ready_for_pr, branch_moved, checks, pr_checks, share_history, memory_move, device_takes |
 

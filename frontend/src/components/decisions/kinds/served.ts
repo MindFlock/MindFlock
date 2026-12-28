@@ -64,6 +64,16 @@ export function webDraws(kind: string): boolean {
 
 const cardOp = (id: string, answer: string): ExtraOp => ({ op: "extra", act: "card", id, answer });
 
+/** The served card's Yes. A `sign_in` card's Yes is the sidebar's own "Sign
+ * in" (the session, or the sign-in window), done here: the server can only
+ * name the session to open. */
+function servedYes(c: ServerCard): ExtraOp {
+  const x = c as ServerCard & { agent?: string; sessions?: string[]; exited?: boolean };
+  if (c.kind === "sign_in" && c.session?.title)
+    return { op: "extra", act: "sign_in", title: c.session.title, agent: String(x.agent || c.session.agent || ""), sessions: (x.sessions || [c.session.title]).map(String), exited: !!x.exited };
+  return cardOp(c.id, String(c.yes?.op || ""));
+}
+
 /** Can the card be answered from its served copy: a Yes, a No, or a choice? */
 export function answerable(c: ServerCard & { choice?: ServedChoice | null }): boolean {
   return !!(c.yes?.op || c.no?.op || c.choice?.options?.length);
@@ -96,7 +106,7 @@ export function servedCard(raw: ServerCard): DecisionCard {
     want: c.headline || c.short || "",
     reason: c.look_at?.text || "",
     prep: {},
-    approve: c.yes?.op ? { label: c.yes.label, op: cardOp(c.id, c.yes.op), why: c.yes.effect } : none,
+    approve: c.yes?.op ? { label: c.yes.label, op: servedYes(c), why: c.yes.effect } : none,
     reject: c.no?.op ? { label: c.no.label, op: cardOp(c.id, c.no.op), why: c.no.effect } : none,
     extras: (c.extras || []).filter((x) => x && x.op).map((x) => ({ label: x.label, op: cardOp(c.id, x.op), why: "", key: x.key || "" })),
     steer: { label: "", op: null, placeholder: "" },
