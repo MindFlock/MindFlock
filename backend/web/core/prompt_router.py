@@ -378,6 +378,13 @@ def ask_model(prompt: str) -> str:
     return _cm._ANSI_RE.sub("", _cm._run(argv, _cm.neutral_cwd(), MODEL_TIMEOUT_S))
 
 
+def words_only(prompt: str) -> str:
+    """The ``ask`` for a lookup made while the person types: never an agent
+    CLI (each one is a whole process, for up to :data:`MODEL_TIMEOUT_S`, at
+    every pause); names and shared words decide at once."""
+    raise RuntimeError("asked while typing: the words decide")
+
+
 # --------------------------------------------------------------------------- #
 # Step 3: word overlap
 # --------------------------------------------------------------------------- #
