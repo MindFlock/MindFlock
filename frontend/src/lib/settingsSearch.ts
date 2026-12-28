@@ -31,6 +31,8 @@ import { useQuery } from "@tanstack/react-query";
 import { revealInSettings, SETTINGS_SEARCH, type SettingsSearchEntry } from "../components/palette/settingsSearch";
 import { revealRow } from "../components/ui/Card";
 import { openSettings, type SettingsScreen } from "./openSettings";
+import { queryClient } from "../state/queries";
+import type { DevicesResponse } from "../api/types";
 import { fetchSettingsSchema, SCHEMA_KEY, scopeChip, whereLine, withBrowserValues, type SettingDef, type SettingsSchema } from "./settingsSchema";
 
 /** How long landing waits for a row to be drawn: tries × gap ≈ 2 s. */
@@ -196,8 +198,10 @@ function placeHit(e: SettingsSearchEntry, q: string): SearchHit | null {
   const label = matchQuality(title, q);
   const help = q.length >= 3 ? matchQuality(e.sub, q) : -1;
   const alias = best(e.terms, q);
-  // Last: one of its words inside a longer query ("how many sessions").
-  const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose : -1;
+  // Last: one of its words inside a longer query ("how many sessions"); a
+  // whole screen before one control on another ("how do I use this from my
+  // phone": Your phone before Notifications › Phone alerts).
+  const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose + (isScreenEntry(e) ? 0 : 1) : -1;
   const tierOfLabel = isScreenEntry(e) ? TIER.section : TIER.label;
   const score = label >= 0 ? tierOfLabel + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : loose;
   if (score < 0) return null;
@@ -219,6 +223,26 @@ function placeHit(e: SettingsSearchEntry, q: string): SearchHit | null {
   };
 }
 
+/** Where a computer's name lands: the row that says which computers take
+ * sessions when this one runs short (judge 6 daily 4: "mac-mini" found
+ * nothing). */
+export const COMPUTER_ROW_LABEL = "Your computers → Move them to";
+
+/** Your other computers' names as people say them (the devices list as last
+ * read): each one's key, and its host without ".local". */
+export function computerNamesNow(): string[] {
+  const d = queryClient.getQueryData<DevicesResponse>(["devices"]);
+  const self = d?.self?.device || "";
+  const out = new Set<string>();
+  for (const c of d?.devices || []) {
+    if (!c?.device || c.device === self) continue;
+    out.add(c.device);
+    const host = String((c as { host?: string }).host || "").replace(/\.local$/i, "");
+    if (host) out.add(host);
+  }
+  return [...out];
+}
+
 /** The hits for `query`, best first, at most `limit`; `total` is how many in
  * all. `schema` null: the sections and curated entries only (the registry
  * not read yet). `sections` names the sections a hit may open (default:
@@ -226,15 +250,17 @@ function placeHit(e: SettingsSearchEntry, q: string): SearchHit | null {
 export function searchIndex(
   query: string,
   schema: SettingsSchema | null | undefined,
-  opts: { limit?: number; sections?: readonly { id: string; label: string }[] } = {},
+  opts: { limit?: number; sections?: readonly { id: string; label: string }[]; computers?: readonly string[] } = {},
 ): { hits: SearchHit[]; total: number } {
   const q = norm(query);
   if (q.length < 2) return { hits: [], total: 0 };
   const sections = opts.sections ?? (schema?.sections || []).filter((s) => !SECTION_HOME[s.id]);
   const order: Array<{ hit: SearchHit; rank: number; i: number }> = [];
   let i = 0;
+  const sectionHit = new Set<string>();
   for (const s of sections) {
     const m = matchQuality(s.label, q);
+    if (m >= 0) sectionHit.add(norm(s.label));
     if (m >= 0)
       order.push({
         hit: { key: "section:" + s.id, kind: "section", title: s.label, path: s.label, sub: "Section", open: s.id, chips: [], score: TIER.section + m, mark: markOf(s.label, q) },
@@ -244,9 +270,20 @@ export function searchIndex(
   }
   for (const e of SETTINGS_SEARCH) {
     const h = placeHit(e, q);
-    // A screen entry named as a section is that section.
-    if (h && !(isScreenEntry(e) && sections.some((s) => norm(s.label) === norm(e.label)))) order.push({ hit: h, rank: 1, i: i++ });
+    // A screen entry named as a section is that section: left out when the
+    // section itself was found, kept when only its words were ("phone" in a
+    // longer question finds Your phone).
+    if (h && !(isScreenEntry(e) && sectionHit.has(norm(e.label)))) order.push({ hit: h, rank: 1, i: i++ });
   }
+  // A computer's name ("mac-mini") finds the row that says whether it takes
+  // sessions, as well as its label would.
+  const takes = SETTINGS_SEARCH.find((e) => e.label === COMPUTER_ROW_LABEL);
+  if (takes)
+    for (const name of opts.computers ?? computerNamesNow()) {
+      const m = matchQuality(name, q);
+      const h = m >= 0 ? placeHit(takes, takes.terms[0]) : null;
+      if (h) order.push({ hit: { ...h, sub: name + " · " + takes.sub, score: TIER.label + m, mark: null }, rank: 1, i: i++ });
+    }
   if (schema)
     for (const d of schema.settings) {
       const h = settingHit(schema, d, q);

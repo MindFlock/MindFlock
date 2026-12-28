@@ -1922,27 +1922,43 @@ _TITLE_FILLER = frozenset(
     "a an the to of in on at for and or with by from into please can could "
     "you we i my our your this that it is be some".split()
 )
+# Small words a name never ends on ("add-readme-section-about" reads as cut
+# off): dropped from the end of a name made from a task, with the filler.
+_TITLE_DANGLING = _TITLE_FILLER | frozenset(
+    "about after before so if when then than as but not up via per vs also "
+    "just only which who how why what more very while until without "
+    "through over under".split()
+)
 #: Longest name made from a task (a branch is ``<prefix><name>``).
 TITLE_FROM_PROMPT_MAX = 32
+# A word of a task, a hyphenated one whole: "to-do" stays "to-do", never "do".
+_TITLE_WORD = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 def title_from_prompt(prompt: str) -> str:
     """A session name made from its task: the first non-empty line's first
     few words, lowercased and hyphenated, filler dropped — "Add a README
-    section about setup" → ``add-readme-section-about-setup``. "" when the
-    task has no letters or digits. The New dialog previews the same rule
-    (``frontend/src/components/dialogs/newSession.ts``: titleFromPrompt)."""
+    section about setup" → ``add-readme-section-about-setup``. A hyphenated
+    word stays whole ("to-do"), and a name never ends on a small word
+    ("about", "with"). "" when the task has no letters or digits. The New
+    dialog and the phone page preview the same rule
+    (``frontend/src/components/dialogs/newSession.ts``: titleFromPrompt;
+    ``static/mobile.js``: titleFromPrompt)."""
     first = next((ln for ln in str(prompt or "").splitlines() if ln.strip()), "")
-    words = re.findall(r"[a-z0-9]+", first.lower())
-    kept = [w for w in words if w not in _TITLE_FILLER] or words
-    out = ""
+    words = _TITLE_WORD.findall(first.lower())
+    kept = [w for w in words if w not in _TITLE_FILLER]
+    filtered = bool(kept)
+    kept = kept or words
+    use: list = []
     for w in kept[:6]:
-        nxt = out + "-" + w if out else w
-        if len(nxt) > TITLE_FROM_PROMPT_MAX:
+        if len("-".join(use + [w])) > TITLE_FROM_PROMPT_MAX:
             break
-        out = nxt
+        use.append(w)
+    while filtered and len(use) > 1 and use[-1] in _TITLE_DANGLING:
+        use.pop()
+    out = "-".join(use)
     if not out and kept:
-        out = kept[0][:TITLE_FROM_PROMPT_MAX]
+        out = kept[0][:TITLE_FROM_PROMPT_MAX].strip("-")
     return out
 
 

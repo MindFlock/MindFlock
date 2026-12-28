@@ -26135,6 +26135,140 @@ function nudgeUsage(now, lastRefreshAt, trailingQueued, coalesceMs = USAGE_COALE
 	};
 }
 //#endregion
+//#region src/lib/memoryConfirm.ts
+function memoryConfirmOf(e) {
+	const err = e;
+	if (!err || typeof err !== "object" || err.status !== 409) return null;
+	const b = err.body;
+	if (!b || typeof b !== "object" || b.memory_confirm !== true) return null;
+	return {
+		memory_confirm: true,
+		level: b.level === "critical" ? "critical" : "low",
+		message: typeof b.message === "string" && b.message ? b.message : "Memory is low.",
+		error: b.error,
+		reason: typeof b.reason === "string" ? b.reason : void 0,
+		free: b.free,
+		total: b.total,
+		warming: b.warming,
+		live: b.live,
+		elsewhere: elsewhereOf(b.elsewhere)
+	};
+}
+function elsewhereOf(v) {
+	const e = v;
+	if (!e || typeof e !== "object" || typeof e.device !== "string" || !e.device) return void 0;
+	return {
+		device: e.device,
+		label: typeof e.label === "string" && e.label ? e.label : e.device
+	};
+}
+var pending$6 = null;
+var listeners$20 = /* @__PURE__ */ new Set();
+function emit$4() {
+	for (const l of listeners$20) l();
+}
+function subscribeMemoryConfirm(fn) {
+	listeners$20.add(fn);
+	return () => listeners$20.delete(fn);
+}
+function currentMemoryConfirm() {
+	return pending$6;
+}
+function askMemoryConfirm(body, what, canSleep = true) {
+	return new Promise((resolve) => {
+		if (pending$6) pending$6.resolve("cancel");
+		const me = {
+			body,
+			what,
+			canSleep,
+			resolve(choice) {
+				if (pending$6 === me) {
+					pending$6 = null;
+					emit$4();
+				}
+				resolve(choice);
+			}
+		};
+		pending$6 = me;
+		emit$4();
+	});
+}
+var SLEPT_EVENT = "mindflock:slept";
+var memoryConfirmDeps = {
+	ask: askMemoryConfirm,
+	sleepIdle: () => api("/api/server/sleep-idle", { json: {} }),
+	say: (line) => toast(line),
+	marked: (a) => {
+		if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent(SLEPT_EVENT, { detail: a.slept || [] }));
+	}
+};
+var MemoryCancelled = class extends Error {
+	constructor() {
+		super("Not started: memory is low");
+	}
+};
+function isMemoryCancel(e) {
+	return e instanceof MemoryCancelled;
+}
+async function withMemoryConfirm(what, send, onSlept) {
+	let slept = false;
+	for (;;) try {
+		return await send(false);
+	} catch (e) {
+		const body = memoryConfirmOf(e);
+		if (!body) throw e;
+		const choice = await memoryConfirmDeps.ask(body, what, !slept);
+		if (choice === "start") return await send(true);
+		if (choice === "cancel" || slept) throw new MemoryCancelled();
+		slept = true;
+		const a = await memoryConfirmDeps.sleepIdle();
+		try {
+			memoryConfirmDeps.marked(a);
+			if (onSlept) onSlept(a);
+			else memoryConfirmDeps.say(sleptLine(a));
+		} catch {}
+	}
+}
+var STAY_WORDS = {
+	"open in a terminal": "is open in a terminal",
+	"dialog on screen": "is asking something",
+	"not idle": "is still working",
+	"turn not ended": "is still working",
+	"prompts queued": "has prompts waiting for it",
+	"messages waiting": "has messages waiting for it",
+	"setup running": "is still being set up",
+	"in a team run": "is in a team run",
+	"shipping by itself": "is shipping by itself",
+	"its workers are running": "has workers still running",
+	"its CLI can't resume": "uses an agent that can't pick up its conversation again",
+	"in place": "works in your own folder",
+	"peer-shared": "is shared with a peer",
+	"agent not running": "has no agent running",
+	"workspace missing": "has lost its folder",
+	"its conversation id is unknown and its folder is shared": "shares its folder and could not wake as itself"
+};
+function stayWords(name, veto) {
+	if (/^background\b/.test(veto)) return name + " has a command still running";
+	return name + " " + (STAY_WORDS[veto] || "stays awake (" + (veto || "the server said no") + ")");
+}
+function staysLine(stays, name = (t) => t) {
+	const all = Object.entries(stays || {});
+	if (!all.length) return "";
+	const [title, veto] = all[0];
+	const more = all.length - 1;
+	return stayWords(name(title), veto) + (more ? ", and " + more + " more " + (more === 1 ? "stays" : "stay") + " awake" : "");
+}
+var plainName = (t) => t.split("::").pop() || t;
+function sleptLine(a, name = plainName) {
+	const n = a.slept.length;
+	if (!n) return "Couldn't put an agent to sleep: " + (staysLine(a.stays, name) || "none is idle") + ".";
+	const freed = a.freed_mb >= 1024 ? (a.freed_mb / 1024).toFixed(1) + " GB" : a.freed_mb + " MB";
+	const names = a.slept.slice(0, 3).map(name);
+	const who = n === 1 ? names[0] : n + " idle agents";
+	const list = n === 1 ? "" : ": " + names.join(", ") + (n > 3 ? " and " + (n - 3) + " more" : "");
+	return "Put " + who + " to sleep" + list + (a.freed_mb > 0 ? " (freed ~" + freed + ")" : "") + ".";
+}
+//#endregion
 //#region node_modules/zustand/esm/vanilla.mjs
 var createStoreImpl = (createState) => {
 	let state;
@@ -26663,7 +26797,7 @@ var DEBOUNCE_MS = 500;
 var RETRY_MIN_MS = 5e3;
 var RETRY_MAX_MS$1 = 12e4;
 var DIRTY_KEY = "mf_prefs_dirty";
-var pending$6 = /* @__PURE__ */ new Set();
+var pending$5 = /* @__PURE__ */ new Set();
 var gen = /* @__PURE__ */ new Map();
 var timer = null;
 var retryMs = 0;
@@ -26761,7 +26895,7 @@ function settleFields(fields, sentGen = null, kv = storage$5()) {
 	let changed = false;
 	for (const f of fields) {
 		if (sentGen && (gen.get(f) || 0) !== (sentGen.get(f) || 0)) continue;
-		if (pending$6.has(f)) continue;
+		if (pending$5.has(f)) continue;
 		if (d.delete(f)) changed = true;
 	}
 	if (changed) saveDirty(d, kv);
@@ -26781,13 +26915,13 @@ function withoutEcho(fn) {
 }
 function pendingFields(kv = storage$5()) {
 	const out = dirtyFields(kv);
-	for (const f of pending$6) out.add(f);
+	for (const f of pending$5) out.add(f);
 	return out;
 }
 function notePrefWrite(lsKey, kv = storage$5()) {
 	const field = prefFieldFor(lsKey);
 	if (!field || suspended) return;
-	pending$6.add(field);
+	pending$5.add(field);
 	gen.set(field, (gen.get(field) || 0) + 1);
 	markDirty(field, kv);
 	retryMs = 0;
@@ -26809,8 +26943,8 @@ function bodyFor(fields, kv) {
 async function flushPrefWrites(kv = storage$5()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
-	const fields = /* @__PURE__ */ new Set([...pending$6, ...dirtyFields(kv)]);
-	pending$6.clear();
+	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
+	pending$5.clear();
 	if (!fields.size) return;
 	const sentGen = writeGens(fields);
 	let res;
@@ -26842,8 +26976,8 @@ function settleExcept(fields, refused, sentGen, kv, resOrErr) {
 function flushPrefsOnHide(kv = storage$5()) {
 	if (timer) clearTimeout(timer);
 	timer = null;
-	const fields = /* @__PURE__ */ new Set([...pending$6, ...dirtyFields(kv)]);
-	pending$6.clear();
+	const fields = /* @__PURE__ */ new Set([...pending$5, ...dirtyFields(kv)]);
+	pending$5.clear();
 	if (!fields.size) return;
 	const sentGen = writeGens(fields);
 	beacon(bodyFor(fields, kv)).then((res) => settleExcept(fields, refusedFields(res) || [], sentGen, kv, res), (e) => {
@@ -27342,7 +27476,7 @@ var KEY$6 = "mf_code_tree";
 var SEEN_KEY$1 = "mf_codemap_seen";
 var USED_WITHIN_S = 2592e3;
 var cache$4 = null;
-var listeners$20 = /* @__PURE__ */ new Set();
+var listeners$19 = /* @__PURE__ */ new Set();
 function usedRecently(seen, nowS) {
 	if (!seen || typeof seen !== "object") return false;
 	const floor = nowS - USED_WITHIN_S;
@@ -27383,10 +27517,10 @@ function codeTreeOn() {
 function setCodeTree(on) {
 	cache$4 = on ? "on" : "off";
 	write(cache$4);
-	for (const fn of listeners$20) fn();
+	for (const fn of listeners$19) fn();
 }
 function subscribeCodeTree(fn) {
-	listeners$20.add(fn);
+	listeners$19.add(fn);
 	const onStorage = (e) => {
 		if (e.key !== KEY$6) return;
 		cache$4 = null;
@@ -27394,7 +27528,7 @@ function subscribeCodeTree(fn) {
 	};
 	if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
 	return () => {
-		listeners$20.delete(fn);
+		listeners$19.delete(fn);
 		if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
 	};
 }
@@ -29469,6 +29603,9 @@ function rearm(p) {
 function retired(p, id) {
 	return p.used.includes(id) || p.dismissed.includes(id) || (p.shown[id] || 0) >= MAX_SHOWS;
 }
+function boxesTouch(a, b, pad = 8) {
+	return a.left < b.right + pad && b.left < a.right + pad && a.top < b.bottom + pad && b.top < a.bottom + pad;
+}
 function tipBlocker(p, c) {
 	if (!c.enabled) return "off";
 	if (c.guest) return "guest";
@@ -29483,7 +29620,7 @@ function tipBlocker(p, c) {
 }
 function nextTip(p, c) {
 	if (tipBlocker(p, c)) return null;
-	return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor)) || null;
+	return FEATURE_TIPS.find((t) => !retired(p, t.id) && c.anchorShown(t.anchor) && !c.coversInUse?.(t.anchor)) || null;
 }
 function tipShouldHide(tip, shownAt, c, hovered = false) {
 	if (!c.enabled || c.overlay || c.hidden || c.editing) return true;
@@ -30414,131 +30551,6 @@ function pushNoWord(name) {
 	return "No word on " + name + "'s push. Look at its Shell tab for what git said, then press Push again.";
 }
 //#endregion
-//#region src/lib/memoryConfirm.ts
-function memoryConfirmOf(e) {
-	const err = e;
-	if (!err || typeof err !== "object" || err.status !== 409) return null;
-	const b = err.body;
-	if (!b || typeof b !== "object" || b.memory_confirm !== true) return null;
-	return {
-		memory_confirm: true,
-		level: b.level === "critical" ? "critical" : "low",
-		message: typeof b.message === "string" && b.message ? b.message : "Memory is low.",
-		error: b.error,
-		reason: typeof b.reason === "string" ? b.reason : void 0,
-		free: b.free,
-		total: b.total,
-		warming: b.warming,
-		live: b.live,
-		elsewhere: elsewhereOf(b.elsewhere)
-	};
-}
-function elsewhereOf(v) {
-	const e = v;
-	if (!e || typeof e !== "object" || typeof e.device !== "string" || !e.device) return void 0;
-	return {
-		device: e.device,
-		label: typeof e.label === "string" && e.label ? e.label : e.device
-	};
-}
-var pending$5 = null;
-var listeners$19 = /* @__PURE__ */ new Set();
-function emit$4() {
-	for (const l of listeners$19) l();
-}
-function subscribeMemoryConfirm(fn) {
-	listeners$19.add(fn);
-	return () => listeners$19.delete(fn);
-}
-function currentMemoryConfirm() {
-	return pending$5;
-}
-function askMemoryConfirm(body, what, canSleep = true) {
-	return new Promise((resolve) => {
-		if (pending$5) pending$5.resolve("cancel");
-		const me = {
-			body,
-			what,
-			canSleep,
-			resolve(choice) {
-				if (pending$5 === me) {
-					pending$5 = null;
-					emit$4();
-				}
-				resolve(choice);
-			}
-		};
-		pending$5 = me;
-		emit$4();
-	});
-}
-var memoryConfirmDeps = {
-	ask: askMemoryConfirm,
-	sleepIdle: () => api("/api/server/sleep-idle", { json: {} }),
-	say: (line) => toast(line)
-};
-var MemoryCancelled = class extends Error {
-	constructor() {
-		super("Not started: memory is low");
-	}
-};
-function isMemoryCancel(e) {
-	return e instanceof MemoryCancelled;
-}
-async function withMemoryConfirm(what, send, onSlept) {
-	let slept = false;
-	for (;;) try {
-		return await send(false);
-	} catch (e) {
-		const body = memoryConfirmOf(e);
-		if (!body) throw e;
-		const choice = await memoryConfirmDeps.ask(body, what, !slept);
-		if (choice === "start") return await send(true);
-		if (choice === "cancel" || slept) throw new MemoryCancelled();
-		slept = true;
-		const a = await memoryConfirmDeps.sleepIdle();
-		try {
-			if (onSlept) onSlept(a);
-			else memoryConfirmDeps.say(sleptLine(a));
-		} catch {}
-	}
-}
-var STAY_WORDS = {
-	"open in a terminal": "is open in a terminal",
-	"dialog on screen": "is asking something",
-	"not idle": "is still working",
-	"turn not ended": "is still working",
-	"prompts queued": "has prompts waiting for it",
-	"messages waiting": "has messages waiting for it",
-	"setup running": "is still being set up",
-	"in a team run": "is in a team run",
-	"shipping by itself": "is shipping by itself",
-	"its workers are running": "has workers still running",
-	"its CLI can't resume": "uses an agent that can't pick up its conversation again",
-	"in place": "works in your own folder",
-	"peer-shared": "is shared with a peer",
-	"agent not running": "has no agent running",
-	"workspace missing": "has lost its folder",
-	"its conversation id is unknown and its folder is shared": "shares its folder and could not wake as itself"
-};
-function stayWords(name, veto) {
-	if (/^background\b/.test(veto)) return name + " has a command still running";
-	return name + " " + (STAY_WORDS[veto] || "stays awake (" + (veto || "the server said no") + ")");
-}
-function staysLine(stays, name = (t) => t) {
-	const all = Object.entries(stays || {});
-	if (!all.length) return "";
-	const [title, veto] = all[0];
-	const more = all.length - 1;
-	return stayWords(name(title), veto) + (more ? ", and " + more + " more " + (more === 1 ? "stays" : "stay") + " awake" : "");
-}
-function sleptLine(a, name) {
-	const n = a.slept.length;
-	if (!n) return "Couldn't put an agent to sleep: " + (staysLine(a.stays, name) || "none is idle") + ".";
-	const freed = a.freed_mb >= 1024 ? (a.freed_mb / 1024).toFixed(1) + " GB" : a.freed_mb + " MB";
-	return "Put " + n + " idle agent" + (n === 1 ? "" : "s") + " to sleep" + (a.freed_mb > 0 ? " (freed ~" + freed + ")" : "") + ".";
-}
-//#endregion
 //#region src/lib/agentMessages.ts
 var MESSAGE_SNIPPET = 80;
 function snippet(text, max = MESSAGE_SNIPPET) {
@@ -30679,7 +30691,7 @@ function workerLine(row, opts) {
 		state
 	};
 }
-var plural$10 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+var plural$11 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 	const n = children.length;
 	if (!n) return null;
@@ -30709,7 +30721,7 @@ function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 		open: firstIn("blocked")
 	});
 	if (ask) parts.push({
-		text: plural$10(n, "worker"),
+		text: plural$11(n, "worker"),
 		cls: ""
 	});
 	else if (reported === n) parts.push({
@@ -30733,7 +30745,7 @@ function rollup(children, nameOf, actOf = rawActivity, now = Date.now() / 1e3) {
 		cls: ""
 	});
 	else parts.push({
-		text: plural$10(n, "worker") + " · no reports",
+		text: plural$11(n, "worker") + " · no reports",
 		cls: ""
 	});
 	const lines = children.map((c) => nameOf(c.title) + " — " + workerLine(c, {
@@ -31377,6 +31389,68 @@ function freshStage(title) {
 	});
 	inflight$1.set(title, p);
 	return p;
+}
+//#endregion
+//#region src/lib/launchGate.ts
+function gatePath(title, act) {
+	return "/api/launch-gate/" + encodeURIComponent(title) + "/" + act;
+}
+var launchGateDeps = {
+	post: (path, init) => api(path, init),
+	say: (line) => toast(line),
+	refresh: () => void refreshInstances()
+};
+async function startWaiting(title) {
+	const name = displayName(title);
+	try {
+		const r = await withMemoryConfirm(name, (anyway) => launchGateDeps.post(gatePath(title, "start"), anyway ? { json: { start_anyway: true } } : { method: "POST" }), (a) => launchGateDeps.say(sleptLine(a)));
+		if (!r.started) {
+			launchGateDeps.say("Couldn't start " + name + " — " + (r.error || "it failed to start"));
+			return false;
+		}
+		launchGateDeps.say("Starting " + name + " now…");
+		return true;
+	} catch (e) {
+		if (isMemoryCancel(e)) launchGateDeps.say(name + " keeps waiting");
+		else launchGateDeps.say("Couldn't start " + name + " — " + errMsg(e));
+		return false;
+	} finally {
+		launchGateDeps.refresh();
+	}
+}
+async function cancelWaiting(title, creates) {
+	const name = displayName(title);
+	try {
+		await launchGateDeps.post(gatePath(title, "cancel"), { method: "POST" });
+		launchGateDeps.say(stopWaitingToast(name, creates));
+		return true;
+	} catch (e) {
+		launchGateDeps.say("Couldn't stop " + name + " waiting — " + errMsg(e));
+		return false;
+	} finally {
+		launchGateDeps.refresh();
+	}
+}
+function closedWaitingText(name) {
+	return "Closed " + name + " before it started";
+}
+async function putBackWaiting(title) {
+	const name = displayName(title);
+	try {
+		await launchGateDeps.post(gatePath(title, "put-back"), { method: "POST" });
+		launchGateDeps.say(name + " waits for a slot again");
+		return true;
+	} catch (e) {
+		launchGateDeps.say("Couldn't bring " + name + " back — " + errMsg(e));
+		return false;
+	} finally {
+		launchGateDeps.refresh();
+	}
+}
+function holdingLine(g) {
+	const why = gateWhy(g);
+	if (!g || !why) return "";
+	return holdHead(why) + " (" + g.queued.length + " waiting)";
 }
 //#endregion
 //#region src/lib/hubRef.ts
@@ -34363,7 +34437,7 @@ function retryAfter(code, attempts, reconnect) {
 function isStarting(code) {
 	return code === NOT_YET$1 || code === NOT_READY;
 }
-var NOTICE_MS = 3e3;
+var NOTICE_MS$1 = 3e3;
 function showTermNotice(host, text) {
 	let el = host.querySelector(":scope > .term-notice");
 	if (!el) {
@@ -34377,7 +34451,7 @@ function showTermNotice(host, text) {
 	el.classList.remove("gone");
 	const prev = el._t;
 	if (prev) clearTimeout(prev);
-	el._t = setTimeout(() => el.classList.add("gone"), NOTICE_MS);
+	el._t = setTimeout(() => el.classList.add("gone"), NOTICE_MS$1);
 }
 function stallNotice(frame) {
 	if (!frame || typeof frame !== "object") return null;
@@ -34612,7 +34686,7 @@ function useWsTerm(hostRef, wsPath, interactive, reconnect = false) {
 //#region src/lib/heldKeys.ts
 var HOLD_MS = 3e3;
 var HOLD_CHARS = 500;
-var CONTROL$1 = /[\u0000-\u001f\u007f]/;
+var CONTROL$2 = /[\u0000-\u001f\u007f]/;
 function heldKeys(now = Date.now) {
 	let text = "";
 	let since = 0;
@@ -34623,7 +34697,7 @@ function heldKeys(now = Date.now) {
 	};
 	return {
 		hold(data) {
-			if (!data || CONTROL$1.test(data)) return false;
+			if (!data || CONTROL$2.test(data)) return false;
 			if (text && now() - since > HOLD_MS) return false;
 			if (text.length + data.length > HOLD_CHARS) return false;
 			if (!text) since = now();
@@ -36128,6 +36202,21 @@ async function closeNow(title) {
 		errorPop("Close failed", closeFailedText(err, name));
 		return;
 	}
+	if (r?.waiting) {
+		forgetClosed(title);
+		retractToast(said);
+		toast(closedWaitingText(name), {
+			action: {
+				label: "Undo",
+				onClick: () => void putBackWaiting(title),
+				ariaLabel: "Undo closing “" + name + "”"
+			},
+			title: "It waits for a slot again — click to Undo",
+			duration: 7e3
+		});
+		await endSettled([title]);
+		return;
+	}
 	const kept = keptRunningText(r);
 	if (kept) toast(kept, { duration: 5e3 });
 	refreshRecentlyClosed();
@@ -36182,6 +36271,7 @@ async function endMany(kind, titles) {
 		for (const e of r?.ended || []) {
 			if (!e?.title) continue;
 			out.done.push(e.title);
+			if (e.waiting) (out.waited ??= []).push(e.title);
 			out.kept += e.children?.length || 0;
 		}
 		for (const [t, held] of Object.entries(r?.in_use || {})) {
@@ -37230,16 +37320,16 @@ function forkPoint(rows) {
 	if (shas.size !== 1) return "";
 	return [...shas][0].slice(0, 7);
 }
-var plural$9 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+var plural$10 = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 function headerSummary(rows, finished = 0) {
 	if (!rows.length) return finished ? [{
-		text: "All " + plural$9(finished, "worker") + " finished",
+		text: "All " + plural$10(finished, "worker") + " finished",
 		cls: "ok"
 	}] : [];
 	const n = (s) => rows.filter((r) => r.state === s).length;
 	const sha = forkPoint(rows);
 	const parts = [{
-		text: plural$9(rows.length, "worker") + (sha ? " forked from " : ""),
+		text: plural$10(rows.length, "worker") + (sha ? " forked from " : ""),
 		cls: ""
 	}];
 	if (sha) parts.push({
@@ -38903,6 +38993,20 @@ function patchInstance(title, patch) {
 		...patch
 	} : r));
 }
+function markSlept(titles) {
+	if (!titles.length) return;
+	const since = Math.floor(Date.now() / 1e3);
+	const set = new Set(titles);
+	queryClient.setQueryData(["instances"], (rows) => rows?.map((r) => set.has(r.title) && !r.sleeping ? {
+		...r,
+		sleeping: {
+			since,
+			reason: "memory",
+			freed_mb: 0
+		}
+	} : r));
+}
+if (typeof document !== "undefined") document.addEventListener(SLEPT_EVENT, (e) => markSlept((e.detail || []).filter((t) => typeof t === "string")));
 var PANEL_STALE_MS = 2e4;
 var PANEL_STALE_RETRY_MS = 2e3;
 var PANEL_STALE_STREAK = 3;
@@ -44248,6 +44352,118 @@ var SETTINGS_SEARCH = [
 	},
 	{
 		key: "devices",
+		label: "Your computers → When this computer runs short",
+		sub: "Memory or CPU: what MindFlock does by itself, gentlest first",
+		terms: [
+			"runs short",
+			"running short",
+			"low memory",
+			"memory low",
+			"memory full",
+			"out of memory",
+			"cpu busy",
+			"overloaded",
+			"ladder",
+			"memory pressure"
+		],
+		anchor: "#memory-low"
+	},
+	{
+		key: "devices",
+		label: "Your computers → New starts wait",
+		sub: "Step 1 when this computer runs short: a new session waits for room",
+		terms: [
+			"new starts wait",
+			"starts wait",
+			"wait for room",
+			"hold new sessions",
+			"queue new sessions"
+		],
+		anchor: "#memory-low-starts"
+	},
+	{
+		key: "devices",
+		label: "Your computers → Put idle sessions to sleep",
+		sub: "Step 2 when this computer runs short: idle agents give back memory",
+		terms: [
+			"sleep idle",
+			"idle sessions",
+			"put to sleep",
+			"sleep sessions",
+			"shed idle",
+			"memory sleep"
+		],
+		anchor: "#memory-low-sleep"
+	},
+	{
+		key: "devices",
+		label: "Your computers → Move sessions to another computer",
+		sub: "Step 3 when this computer runs short: Automatically, Ask me or Never",
+		terms: [
+			"move sessions",
+			"auto move",
+			"automove",
+			"move automatically",
+			"move to another computer",
+			"offload",
+			"placement"
+		],
+		anchor: "#memory-low-move"
+	},
+	{
+		key: "devices",
+		label: "Your computers → Move them to",
+		sub: "Which of your computers take sessions when this one runs short",
+		terms: [
+			"take sessions",
+			"takes sessions",
+			"computers that take sessions",
+			"move them to",
+			"where sessions move",
+			"move target",
+			"targets"
+		],
+		anchor: "#memory-low-targets"
+	},
+	{
+		key: "devices",
+		label: "Your computers → Never moved",
+		sub: "Sessions you pinned, and the kinds that never move by themselves",
+		terms: [
+			"never moved",
+			"never move",
+			"pinned sessions",
+			"pin a session",
+			"don't move"
+		],
+		anchor: "#memory-low-never"
+	},
+	{
+		key: "devices",
+		label: "Your computers → Coming back",
+		sub: "When this computer has room again: bring moved sessions home",
+		terms: [
+			"coming back",
+			"come back",
+			"move back",
+			"bring back",
+			"return sessions"
+		],
+		anchor: "#memory-low-back"
+	},
+	{
+		key: "devices",
+		label: "Your computers → Pause new turns",
+		sub: "Step 4 when this computer runs short: agents wait before a new turn",
+		terms: [
+			"pause new turns",
+			"pause turns",
+			"last resort"
+		],
+		anchor: "#memory-low-pause"
+	},
+	{
+		key: "devices",
 		label: "Your computers → You",
 		sub: "Your name, and who MindFlock's commits are authored as",
 		terms: [
@@ -44886,6 +45102,308 @@ var SETTINGS_SEARCH = [
 		sub,
 		terms: [...terms],
 		anchor: "#appearance-layout-" + id
+	})),
+	...[
+		[
+			"general",
+			"General",
+			"card-words",
+			"Words on the buttons",
+			"The Yes and No words on a Needs you card",
+			[
+				"yes and no",
+				"answer words",
+				"button labels"
+			]
+		],
+		[
+			"notifications",
+			"Notifications",
+			"notif-bell",
+			"The bell",
+			"The top bar's list of every alert, always on",
+			[
+				"bell",
+				"alert list",
+				"all alerts"
+			]
+		],
+		[
+			"notifications",
+			"Notifications",
+			"notif-long-command-pointer",
+			"When a command counts as long",
+			"The long-command alerts; their minutes are set in General",
+			[
+				"long command",
+				"long commands",
+				"command finished"
+			]
+		],
+		[
+			"coding",
+			"Agents",
+			"coding-workers-limits",
+			"Workers' limits",
+			"Sessions an agent starts have limits of their own",
+			[
+				"worker limits",
+				"workers limits",
+				"limits for workers"
+			]
+		],
+		[
+			"advanced",
+			"Updates",
+			"upd-auto-row",
+			"Install updates automatically",
+			"The desktop app installs a new version by itself",
+			[
+				"auto update",
+				"automatic updates",
+				"update automatically"
+			]
+		],
+		[
+			"advanced",
+			"Updates",
+			"upd-restart",
+			"Restart server & UI",
+			"Sessions keep running; this window reloads once it answers",
+			[
+				"restart",
+				"restart server",
+				"restart mindflock",
+				"reload"
+			]
+		],
+		[
+			"doctor",
+			"Doctor",
+			"settings-doctor-summary",
+			"Tools MindFlock needs",
+			"Which tools are installed, and Install for the missing ones",
+			[
+				"missing tools",
+				"install tools",
+				"requirements",
+				"dependencies"
+			]
+		],
+		[
+			"experimental",
+			"Experimental",
+			"experimental-traffic",
+			"Site traffic",
+			"Stars, downloads and link clicks for MindFlock itself (dev builds)",
+			[
+				"traffic",
+				"stars",
+				"downloads",
+				"link clicks"
+			]
+		],
+		[
+			"extensions",
+			"Extensions",
+			"ext-bars",
+			"A bar for each extension",
+			"In the sidebar's Tools, when its bars are on",
+			[
+				"extension bars",
+				"extension bar",
+				"sidebar bars"
+			]
+		],
+		[
+			"localmodel",
+			"Local model",
+			"lm-test-row",
+			"Test connection",
+			"Asks your local model server whether it answers",
+			[
+				"test local model",
+				"check connection",
+				"test the server"
+			]
+		],
+		[
+			"localmodel",
+			"Local model",
+			"lm-model-row",
+			"Model",
+			"Which model on your local server runs the agent",
+			[
+				"local model name",
+				"which model",
+				"ollama model"
+			]
+		],
+		[
+			"devices",
+			"Your computers",
+			"memory-low-log",
+			"What moved, and why",
+			"The sessions MindFlock moved or put to sleep, and the reason",
+			[
+				"what moved",
+				"move log",
+				"moved sessions",
+				"why it moved"
+			]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-own-models",
+			"Your own model server",
+			"Speech on any server with the OpenAI shape, at its URL",
+			[
+				"own model server",
+				"speech server",
+				"whisper server",
+				"openai compatible"
+			]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-confirm-row",
+			"Spoken confirmations",
+			"Says “Sent.” or “Cleared.” for what you did, even with replies off",
+			[
+				"spoken confirmation",
+				"say sent",
+				"confirmations"
+			]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-sounds-row",
+			"Sounds",
+			"A chime when the mic starts listening, another when it stops",
+			[
+				"mic sounds",
+				"chime",
+				"beep"
+			]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-ptt-row",
+			"Push to talk",
+			"Hold the mic while you speak, or press once to start and stop",
+			[
+				"push to talk",
+				"hold to talk",
+				"press to talk",
+				"ptt"
+			]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-assistant-voice-row",
+			"Its voice",
+			"The voice assistant's own voice, built in on this computer",
+			["assistant voice", "voice of the assistant"]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-assistant-model-row",
+			"Model",
+			"The model the voice assistant works out what you asked with",
+			["assistant model", "voice model"]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-try-say-row",
+			"The voice",
+			"Try it: speaks a test sentence through the speakers",
+			[
+				"try the voice",
+				"test speech",
+				"test speaker"
+			]
+		],
+		[
+			"voice",
+			"Voice",
+			"voice-try-hear-row",
+			"Recognition",
+			"Try it: listens a few seconds and shows what it heard",
+			[
+				"test the mic",
+				"test recognition",
+				"speech recognition"
+			]
+		],
+		[
+			"pronounce",
+			"Say it as",
+			"voice-pronounce-add-row",
+			"Add a word",
+			"Respell a word the voice says wrong",
+			[
+				"add pronunciation",
+				"respell",
+				"new word"
+			]
+		],
+		[
+			"logs",
+			"System logs",
+			"logs-source-row",
+			"Which log",
+			"The server's log, or the ticket and PR pipeline's",
+			[
+				"server log",
+				"pipeline log",
+				"choose log"
+			]
+		],
+		[
+			"logs",
+			"System logs",
+			"logs-follow-row",
+			"Follow the log",
+			"Reads the log again every 3 seconds while it is open",
+			[
+				"tail",
+				"follow",
+				"live log"
+			]
+		],
+		[
+			"accounts",
+			"Accounts",
+			"acct-default",
+			"Account new sessions start on",
+			"The login or key a session uses when it isn't given one",
+			[
+				"default account",
+				"default login",
+				"default key"
+			]
+		],
+		[
+			"peer",
+			"People",
+			"peer-relay-address",
+			"Relay address",
+			"Someone who joined at an older address pastes this into Reconnect",
+			["relay", "reconnect address"]
+		]
+	].map(([key, head, id, label, sub, terms]) => ({
+		key,
+		label: head + " → " + label,
+		sub,
+		terms: [...terms],
+		anchor: "#" + id
 	}))
 ];
 function settingsMatchScore(entry, q) {
@@ -45738,7 +46256,7 @@ var num$8 = (v) => typeof v === "number" && Number.isFinite(v) ? v : null;
 function gb1(mb) {
 	return (Math.max(0, mb) / 1024).toFixed(1);
 }
-function plural$8(n, one, many) {
+function plural$9(n, one, many) {
 	return n + " " + (n === 1 ? one : many);
 }
 function reportWord(r) {
@@ -45852,7 +46370,7 @@ function leadOf$1(input) {
 	let what;
 	if (short === "memory") {
 		const n = sleptForMemory(input).length;
-		what = "Memory is tight." + (n ? " MindFlock put " + plural$8(n, "idle session", "idle sessions") + " to sleep." : "");
+		what = "Memory is tight." + (n ? " MindFlock put " + plural$9(n, "idle session", "idle sessions") + " to sleep." : "");
 	} else {
 		const q = queuedStarts(input.reading);
 		what = "CPU is busy." + (q ? " New starts wait (" + q + " queued)." : "");
@@ -45901,7 +46419,7 @@ function stepsOf(input) {
 			text: to ? "Sessions move to " + to.name : "Sessions move to another computer",
 			done: moved > 0 && !next,
 			now: false,
-			note: next ? next.title + " next" : moved ? plural$8(moved, "session", "sessions") + " moved" : "",
+			note: next ? next.title + " next" : moved ? plural$9(moved, "session", "sessions") + " moved" : "",
 			na: false
 		},
 		{
@@ -47610,7 +48128,7 @@ function toastRoom(toasts, buttons, viewH) {
 }
 //#endregion
 //#region src/lib/cornerStack.ts
-var CORNER_MAX = 2;
+var CORNER_MAX = 1;
 var CORNER_ORDER = [
 	"connection",
 	"memory",
@@ -47643,7 +48161,7 @@ function cornerPlan(wants, keep, v) {
 	const shown = [];
 	let bottom = v.base;
 	for (const want of sorted) {
-		if (shown.length + v.taken >= CORNER_MAX) break;
+		if (shown.length + v.taken >= CORNER_MAX + (want.undo ? 1 : 0)) continue;
 		const next = [...shown, want];
 		const foot = cornerFoot(next.reduce((s, x) => s + x.h, 0) + v.gap * (next.length - 1), Math.max(...next.map((x) => x.w)), keep, v);
 		if (foot === null) continue;
@@ -47682,10 +48200,12 @@ function CornerStack({ slots }) {
 			const wants = Array.from(host.querySelectorAll(":scope > [data-slot]")).map((el) => {
 				const panel = el.firstElementChild;
 				const h = panel && panel.childElementCount + (panel.textContent || "").trim().length > 0 ? el.offsetHeight : 0;
+				const undo = !!panel?.querySelector(".ui-toast.has-action");
 				return {
 					id: el.dataset.slot,
 					h,
-					w: el.offsetWidth
+					w: el.offsetWidth,
+					undo
 				};
 			});
 			const css = getComputedStyle(host);
@@ -47776,17 +48296,30 @@ function CornerStack({ slots }) {
 }
 //#endregion
 //#region src/components/ui/Toast.tsx
-var TOAST_MAX = 3;
+var TOAST_MAX = 1;
+var TOAST_WAIT_MS = 1200;
 var TOAST_MS = 4e3;
 var TOAST_ACTION_MS = 8e3;
+function weighty(t) {
+	return !!t.action || !!t.stays;
+}
 function placeToast(shown, item, max = TOAST_MAX) {
 	if (shown.length < max) return {
 		shown: [...shown, item],
-		folded: null
+		folded: null,
+		out: null
 	};
-	return {
+	const plainOut = shown.find((t) => !weighty(t));
+	if (!weighty(item) && !plainOut) return {
 		shown: [...shown],
-		folded: item
+		folded: item,
+		out: null
+	};
+	const out = plainOut ?? shown[0];
+	return {
+		shown: [...shown.filter((t) => t !== out), item],
+		folded: null,
+		out
 	};
 }
 function moreLine(folded) {
@@ -47802,6 +48335,10 @@ function createToastStore(max = TOAST_MAX) {
 	const listeners = /* @__PURE__ */ new Set();
 	const foldListeners = /* @__PURE__ */ new Set();
 	const emit = () => listeners.forEach((fn) => fn());
+	const toFolded = (t, why) => {
+		folded = [...folded, t];
+		foldListeners.forEach((fn) => fn(t, why));
+	};
 	return {
 		show(input) {
 			const item = {
@@ -47817,10 +48354,26 @@ function createToastStore(max = TOAST_MAX) {
 			if (older.length) shown = shown.filter((t) => !t.stays);
 			const next = placeToast(shown, item, max);
 			shown = next.shown;
-			for (const t of [...older, ...next.folded ? [next.folded] : []]) {
-				folded = [...folded, t];
-				foldListeners.forEach((fn) => fn(t));
-			}
+			for (const t of older) toFolded(t, "older");
+			if (next.out && weighty(next.out)) toFolded(next.out, "older");
+			if (next.folded) toFolded(next.folded, "full");
+			emit();
+			return item.id;
+		},
+		fold(id, why) {
+			const t = shown.find((x) => x.id === id);
+			if (!t) return;
+			shown = shown.filter((x) => x.id !== id);
+			toFolded(t, why);
+			emit();
+		},
+		toBell(input, why) {
+			const item = {
+				...input,
+				id: input.id ?? "toast-" + ++seq
+			};
+			shown = shown.filter((t) => t.id !== item.id);
+			toFolded(item, why);
 			emit();
 			return item.id;
 		},
@@ -47853,7 +48406,7 @@ function useToasts(store = toastStore) {
 		folded: (0, import_react.useSyncExternalStore)(store.subscribe, store.folded, store.folded)
 	};
 }
-function Toast({ item, onDismiss }) {
+function Toast({ item, onDismiss, onFold }) {
 	const onScreen = useCornerShown();
 	const ms = toastDuration(item);
 	const left = (0, import_react.useRef)(ms);
@@ -47866,6 +48419,12 @@ function Toast({ item, onDismiss }) {
 	});
 	const dismiss = (0, import_react.useRef)(onDismiss);
 	dismiss.current = onDismiss;
+	const fold = (0, import_react.useRef)(onFold);
+	fold.current = onFold;
+	const timeUp = () => {
+		if (item.stays && fold.current) fold.current("expired");
+		else dismiss.current();
+	};
 	const stop = () => {
 		if (timer.current) clearTimeout(timer.current);
 		timer.current = null;
@@ -47873,13 +48432,9 @@ function Toast({ item, onDismiss }) {
 	const start = () => {
 		stop();
 		since.current = Date.now();
-		timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
+		timer.current = setTimeout(timeUp, Math.max(0, left.current));
 	};
 	const hold = (what, on) => {
-		if (item.stays) {
-			held.current[what] = on;
-			return;
-		}
 		const was = held.current.pointer || held.current.focus || held.current.wait;
 		held.current[what] = on;
 		const now = held.current.pointer || held.current.focus || held.current.wait;
@@ -47890,12 +48445,14 @@ function Toast({ item, onDismiss }) {
 	};
 	(0, import_react.useEffect)(() => {
 		left.current = ms;
-		if (item.stays) return stop;
 		if (!held.current.wait) start();
 		return stop;
 	}, [item]);
 	(0, import_react.useEffect)(() => {
 		hold("wait", !onScreen);
+		if (onScreen || item.action || !fold.current) return;
+		const t = setTimeout(() => fold.current?.("wait"), TOAST_WAIT_MS);
+		return () => clearTimeout(t);
 	}, [onScreen]);
 	const alert = item.icon === "st-failed" || item.icon === "st-offline";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -48014,8 +48571,9 @@ function ToastStack({ store = toastStore, inCorner = false }) {
 		"aria-label": "Notices",
 		children: [shown.map((t) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Toast, {
 			item: t,
-			onDismiss: () => store.dismiss(t.id)
-		}, t.id)), more ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+			onDismiss: () => store.dismiss(t.id),
+			onFold: (why) => store.fold(t.id, why)
+		}, t.id)), more && shown.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 			type: "button",
 			className: "ui-toast-more",
 			title: "The other notices are in the bell, with their buttons",
@@ -48040,10 +48598,14 @@ function splitLine(msg) {
 		message
 	} : { title: text };
 }
+var ERROR_MS = 12e3;
+var ERROR_MAX_MS = 2e4;
 function lookDuration(msg, o = {}) {
 	if (o.duration) return o.duration;
+	const read = 600 + 45 * String(msg || "").length;
+	if (o.error) return Math.min(ERROR_MAX_MS, Math.max(ERROR_MS, read * 1.5));
 	const floor = o.action || o.onClick ? TOAST_ACTION_MS : TOAST_MS;
-	return Math.min(1e4, Math.max(floor, 600 + 45 * String(msg || "").length));
+	return Math.min(1e4, Math.max(floor, read));
 }
 function toastInput(msg, o = {}) {
 	const err = o.error ?? looksLikeError(msg);
@@ -48060,6 +48622,7 @@ function toastInput(msg, o = {}) {
 	} : void 0;
 	return {
 		...o.id ? { id: o.id } : {},
+		said: true,
 		icon: o.icon ?? (err ? "st-failed" : "check"),
 		...parts,
 		...action ? { action } : {},
@@ -48067,12 +48630,19 @@ function toastInput(msg, o = {}) {
 			label: o.link.label,
 			onRun: o.link.onClick
 		} } : {},
-		duration: lookDuration(msg, o),
+		duration: lookDuration(msg, {
+			...o,
+			error: err
+		}),
 		...err ? { stays: true } : {}
 	};
 }
-function showToast(input, store = toastStore) {
+function cornerCardUp() {
+	return typeof document !== "undefined" && !!document.querySelector?.(".corner-card");
+}
+function showToast(input, store = toastStore, card = cornerCardUp()) {
 	const shown = store.shown();
+	if (card && !input.action && !(input.id && shown.some((t) => t.id === input.id))) return store.toBell(input, "card");
 	if (input.id && shown.some((t) => t.id === input.id)) return store.show(input);
 	const same = shown.find((t) => t.title === input.title && (t.message || "") === (input.message || ""));
 	if (same) return store.show({
@@ -54373,7 +54943,10 @@ async function pressSleep(release, deps = {
 	};
 }
 function pressSleepAndSay(release) {
-	return pressSleep(release).then((a) => void toast(sleptLine(a, displayName))).catch((err) => void toast("Couldn't put them to sleep: " + err.message, { error: true })).finally(() => {
+	return pressSleep(release).then((a) => {
+		markSlept(a.slept);
+		toast(sleptLine(a, displayName));
+	}).catch((err) => void toast("Couldn't put them to sleep: " + err.message, { error: true })).finally(() => {
 		queryClient.invalidateQueries({ queryKey: ["system-memory"] });
 		refreshInstances();
 	});
@@ -55407,7 +55980,7 @@ function durationWord$1(seconds) {
 function checkGlyph(state) {
 	return state === "failed" ? "st-failed" : state === "pending" ? "…" : state === "passed" ? "check" : "–";
 }
-function plural$7(n, one) {
+function plural$8(n, one) {
 	return n + " " + one + (n === 1 ? "" : "s");
 }
 function checksStripView(doc, fallbackVerdict = "", open = false) {
@@ -55420,12 +55993,12 @@ function checksStripView(doc, fallbackVerdict = "", open = false) {
 	else if (!s) line = verdict === "failed" ? "Checks failing" : verdict === "pending" ? "Checks running" : verdict === "ok" ? "Checks passed" : "Checks";
 	else if (verdict === "failed") {
 		const names = failedRows.slice(0, 2).map((r) => r.name).join(", ");
-		line = plural$7(s.failed, "check") + " failing" + (names ? ": " + names + (failedRows.length > 2 ? "…" : "") : "") + " · " + s.passed + " of " + s.total + " passed";
-	} else if (verdict === "pending") line = plural$7(s.pending, "check") + " running · " + s.passed + " of " + s.total + " passed";
-	else if (verdict === "ok") line = "All " + plural$7(s.total, "check") + " passed";
+		line = plural$8(s.failed, "check") + " failing" + (names ? ": " + names + (failedRows.length > 2 ? "…" : "") : "") + " · " + s.passed + " of " + s.total + " passed";
+	} else if (verdict === "pending") line = plural$8(s.pending, "check") + " running · " + s.passed + " of " + s.total + " passed";
+	else if (verdict === "ok") line = "All " + plural$8(s.total, "check") + " passed";
 	else if (verdict === "none") line = "No checks report on this PR";
 	else line = "Checks";
-	if (unresolved) line += " · " + plural$7(unresolved, "review thread") + " open";
+	if (unresolved) line += " · " + plural$8(unresolved, "review thread") + " open";
 	const tone = verdict === "failed" ? "failed" : verdict === "pending" ? "pending" : verdict === "ok" ? "ok" : "quiet";
 	const glyph = verdict === "failed" ? "st-failed" : verdict === "pending" ? "…" : verdict === "ok" ? "check" : "·";
 	const ns = doc?.next_step;
@@ -64084,7 +64657,8 @@ function fleetCounts(rows, gate) {
 	};
 	const seen = /* @__PURE__ */ new Set();
 	for (const r of rows || []) {
-		if (!r || r.peer_share || r.pending) continue;
+		if (!r || r.peer_share) continue;
+		if (r.pending && !r.waiting_for_memory) continue;
 		seen.add(r.title);
 		const w = r.waiting_for_memory;
 		if (w) {
@@ -64723,7 +65297,7 @@ function pieceStatus(t, leadName, mode) {
 		};
 	}
 }
-function plural$6(n, one, many = one + "s") {
+function plural$7(n, one, many = one + "s") {
 	return n + " " + (n === 1 ? one : many);
 }
 function leadSubline(run, leadName) {
@@ -64735,16 +65309,16 @@ function leadSubline(run, leadName) {
 	if (run.state === "plan_ready") return [
 		{ text: leadName + " proposed " },
 		{
-			text: plural$6(n, "worker") + " with separate paths",
+			text: plural$7(n, "worker") + " with separate paths",
 			b: true
 		},
 		{ text: " — approve them and MindFlock starts them." }
 	];
 	const parts = split ? [{ text: "Split into " }, {
-		text: plural$6(n, "worker") + " with separate paths",
+		text: plural$7(n, "worker") + " with separate paths",
 		b: true
 	}] : [{
-		text: plural$6(n, "line") + ", one PR",
+		text: plural$7(n, "line") + ", one PR",
 		b: true
 	}];
 	const merged = tasks.filter((t) => t.state === "integrated").length;
@@ -64796,7 +65370,7 @@ function leadSubline(run, leadName) {
 	}
 	const conflicts = tasks.filter((t) => t.state === "integrating" && (t.reason === "conflict" || t.conflict)).length;
 	if (conflicts) parts.push({
-		text: " · " + plural$6(conflicts, "conflict") + " with " + leadName,
+		text: " · " + plural$7(conflicts, "conflict") + " with " + leadName,
 		cls: "needs"
 	});
 	const c = run.check;
@@ -64843,7 +65417,7 @@ function planRows(pieces) {
 	}));
 }
 function startWorkersLabel(n) {
-	return "Start " + plural$6(n, "worker");
+	return "Start " + plural$7(n, "worker");
 }
 function parsePaths(text) {
 	return String(text || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
@@ -64869,14 +65443,14 @@ function releaseCard(run) {
 	const base = r.base || "the base branch";
 	const branch = r.branch || run.lead?.branch || "";
 	const files = Number(r.files) || 0;
-	const stat = files ? plural$6(files, "file") + " +" + (Number(r.add) || 0) + " −" + (Number(r.del) || 0) : "";
+	const stat = files ? plural$7(files, "file") + " +" + (Number(r.add) || 0) + " −" + (Number(r.del) || 0) : "";
 	const fixes = Number(r.conflict_fixes) || 0;
 	const split = !!run.split;
 	return {
 		title: r.title || run.name,
 		into: base + " ← " + (branch || "its branch"),
 		stat,
-		commits: (isSameFolder(run) ? "one per worker, committed by MindFlock with only its paths" : split ? "one per worker, kept as written" : "one per line, kept as written") + (fixes ? " + " + plural$6(fixes, "conflict fix", "conflict fixes") + " by the lead" : ""),
+		commits: (isSameFolder(run) ? "one per worker, committed by MindFlock with only its paths" : split ? "one per worker, kept as written" : "one per line, kept as written") + (fixes ? " + " + plural$7(fixes, "conflict fix", "conflict fixes") + " by the lead" : ""),
 		body: split ? "a section per worker: what changed, the tests it ran" : "a section per line: what changed, the tests it ran"
 	};
 }
@@ -66353,7 +66927,7 @@ function SidebarBarsPicker() {
 }
 //#endregion
 //#region src/components/customize/PaneHeaderPicker.tsx
-var ICON = {
+var ICON$1 = {
 	width: 12,
 	height: 12,
 	viewBox: "0 0 24 24",
@@ -66374,7 +66948,7 @@ function previewButton(id) {
 			className: "act copy-history",
 			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
 				className: "btn-icon",
-				...ICON,
+				...ICON$1,
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("rect", {
 					x: "8",
 					y: "2",
@@ -66388,7 +66962,7 @@ function previewButton(id) {
 			className: "act pane-hist",
 			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("svg", {
 				className: "btn-icon",
-				...ICON,
+				...ICON$1,
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M12 8v4l2 2" }),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("path", { d: "M3.05 11a9 9 0 1 1 .5 4" }),
@@ -67680,7 +68254,7 @@ function doorIcon(ext) {
 function opensInReports(ext) {
 	return !!BUNDLED[ext.id]?.report;
 }
-function plural$5(n, one) {
+function plural$6(n, one) {
 	return n + " " + one + (n === 1 ? "" : "s");
 }
 function addsText(ext) {
@@ -67693,7 +68267,7 @@ function addsText(ext) {
 		else if (spec.surfaces.some((s) => s.kind === "dialog")) parts.push("a window");
 		if (spec.buttons.length) parts.push("a bar in Tools");
 	}
-	if (spec.commands.length) parts.push(plural$5(spec.commands.length, "command"));
+	if (spec.commands.length) parts.push(plural$6(spec.commands.length, "command"));
 	return parts.join(" · ");
 }
 function firstCommand(ext) {
@@ -68280,7 +68854,7 @@ var KEYMAP = [
 		help: [
 			"Navigation",
 			"Alt+J",
-			"Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z takes back Not now or Leave it; → and ← still answer this release; a button that commits or pushes takes a click)"
+			"Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z takes back Not now or Leave it; → and ← still answer this release; a Yes that pushes or opens a pull request is ⇧Y, never plain Y)"
 		],
 		when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
 		run: () => setView(shownPage() === "decisions" ? "grid" : "decisions")
@@ -73979,7 +74553,7 @@ var EDIT_STOP = {
 	}
 };
 var PERMISSION_NO_DOES = "Answers No and tells it why";
-var DECK_KEYS_HELP = "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer (a push, a pull request) needs Shift+Y, so a stray Y never sends it. When the button says “no key”, click it.";
+var DECK_KEYS_HELP = "Keys: Y yes · ⇧Y yes when it sends work out of this computer · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer (a push, a pull request) needs Shift+Y, so a stray Y never sends it. When the button says “no key”, click it.";
 function lookLabel(look) {
 	if (!look) return "";
 	if (look.code || look.kind === "command") return "It wants to run:";
@@ -74888,7 +75462,11 @@ function nextShowing(prev, face, o = {}) {
 		changed
 	};
 }
-function pressVerdict(s, now = Date.now()) {
+function pressedAt(ev = globalThis.window?.event, now = Date.now(), clock = performance.now()) {
+	const late = ev && ev.timeStamp > 0 ? clock - ev.timeStamp : 0;
+	return late > 0 ? now - late : now;
+}
+function pressVerdict(s, now = pressedAt()) {
 	if (!s.face) return "settling";
 	if (now - s.at >= ANSWER_GUARD_MS) return "take";
 	return s.changed ? "changed" : "settling";
@@ -74896,7 +75474,7 @@ function pressVerdict(s, now = Date.now()) {
 var CHANGED_NOW = "This just changed. Read it, then answer.";
 var CHANGED_SIGN_MS = 1800;
 var signTimers = /* @__PURE__ */ new WeakMap();
-function signChange(el, s, now = Date.now()) {
+function signChange(el, s, now = pressedAt()) {
 	const v = pressVerdict(s, now);
 	if (!el || v === "take") return v;
 	notYet(el, s.at, now);
@@ -74964,6 +75542,30 @@ function keepsNote(was, now, typed) {
 	return !!a && a === sameCard(now);
 }
 var NOTE_KEPT = "This card refreshed while you were typing. Your text is kept: check the card still asks what you are answering.";
+//#endregion
+//#region src/lib/fromPaint.ts
+function startedAt(s, now) {
+	return {
+		...s,
+		at: now
+	};
+}
+function useFromPaint(ref) {
+	const started = (0, import_react.useRef)(0);
+	(0, import_react.useLayoutEffect)(() => {
+		if (!ref.current.face || ref.current.at === started.current) return;
+		const start = () => {
+			started.current = Date.now();
+			ref.current = startedAt(ref.current, started.current);
+		};
+		start();
+		if (typeof requestAnimationFrame !== "function") return;
+		const drawn = started.current;
+		requestAnimationFrame(() => {
+			if (ref.current.face && ref.current.at === drawn) start();
+		});
+	});
+}
 //#endregion
 //#region src/components/AnswerStrip.tsx
 var RETIRED_VARIANT = "rail";
@@ -75378,6 +75980,7 @@ function useAnswerStrip(title, waiting, opts = {}) {
 	const showing = (0, import_react.useRef)(NOTHING_SHOWN);
 	const answeredHere = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	showing.current = nextShowing(showing.current, dialogFace(title, state.dialog), { acted: (k) => answeredHere.current.has(k) });
+	useFromPaint(showing);
 	const pick = (key) => {
 		const s = live.current;
 		const d = s.dialog;
@@ -82039,9 +82642,11 @@ var useAskHelp = create((set, get) => ({
 	open: false,
 	n: 0,
 	pointing: null,
-	show: () => set({
+	pending: "",
+	show: (question) => set({
 		open: true,
 		pointing: null,
+		pending: String(question || "").trim(),
 		n: get().n + 1
 	}),
 	close: () => set({
@@ -82050,8 +82655,8 @@ var useAskHelp = create((set, get) => ({
 	}),
 	setPointing: (p) => set({ pointing: p })
 }));
-function openAskHelp() {
-	useAskHelp.getState().show();
+function openAskHelp(question) {
+	useAskHelp.getState().show(question);
 }
 //#endregion
 //#region src/components/sidebar/TaskLine.tsx
@@ -82076,8 +82681,31 @@ function taskLineOf(inst) {
 		title: prompt || text
 	};
 }
-function TaskLine({ inst, wide, indent }) {
-	const { text, title } = taskLineOf(inst);
+var LINE_FILLER = new Set("a an the to of in on at for and or with by from into please can could you we i my our your this that it is be some".split(" "));
+function meaningWords(text) {
+	return (String(text || "").toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => !LINE_FILLER.has(w)).map((w) => w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+}
+function sameAsName(line, name) {
+	const words = meaningWords(line);
+	if (!words.length || !name) return false;
+	const inName = new Set(meaningWords(name));
+	return words.every((w) => inName.has(w));
+}
+function taskLineUnder(inst, name) {
+	const line = taskLineOf(inst);
+	if (!line.text || !sameAsName(line.text, name)) return line;
+	const typed = firstLine$3(String(inst.task_headline_prompt || inst.last_prompt_full || inst.last_prompt || inst.task || "")).trim();
+	if (typed && !sameAsName(typed, name)) return {
+		text: typed,
+		title: line.title
+	};
+	return {
+		text: "",
+		title: line.title
+	};
+}
+function TaskLine({ inst, wide, indent, name }) {
+	const { text, title } = name ? taskLineUnder(inst, name) : taskLineOf(inst);
 	if (!text) return null;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: "lineage task-line" + (wide ? " wide" : ""),
@@ -85615,7 +86243,7 @@ var DURATION = /(^|[^A-Za-z0-9.])(\d+)(h|hr|hrs)(?:[ \t]?(\d+)(m|min|mins))?(?:[
 var DURATION_ONE = /(^|[^A-Za-z0-9.])(\d+(?:\.\d+)?)(ms|h|hr|hrs|m|min|mins|s|sec|secs)(?![A-Za-z0-9])/g;
 var UNIT = new RegExp("(^|[^A-Za-z0-9.])(\\d+(?:\\.\\d+)?)[ \\t]?(" + byLength(Object.keys(TABLES.units)).join("|") + ")(?![A-Za-z0-9])", "gi");
 var THOUSANDS = /(^|[^A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+)(?![A-Za-z0-9,])/g;
-var plural$4 = (n, pair) => n === "1" || n === "1.0" ? pair[0] : pair[1];
+var plural$5 = (n, pair) => n === "1" || n === "1.0" ? pair[0] : pair[1];
 function numbers(text) {
 	text = text.replace(VERSION, (_w, pre, v) => pre + "version " + v.split(".").join(" point "));
 	text = text.replace(DOTTED, (_w, pre, v) => pre + v.split(".").join(" point "));
@@ -85626,18 +86254,18 @@ function numbers(text) {
 		const d = TABLES.durations;
 		const a = g;
 		if (a[2] !== void 0) {
-			let out = a[1] + a[2] + " " + plural$4(a[2], d[a[3]]);
-			if (a[4]) out += " " + a[4] + " " + plural$4(a[4], d[a[5]]);
-			if (a[6]) out += " " + a[6] + " " + plural$4(a[6], d[a[7]]);
+			let out = a[1] + a[2] + " " + plural$5(a[2], d[a[3]]);
+			if (a[4]) out += " " + a[4] + " " + plural$5(a[4], d[a[5]]);
+			if (a[6]) out += " " + a[6] + " " + plural$5(a[6], d[a[7]]);
 			return out;
 		}
-		return a[8] + a[9] + " " + plural$4(a[9], d[a[10]]) + " " + a[11] + " " + plural$4(a[11], d[a[12]]);
+		return a[8] + a[9] + " " + plural$5(a[9], d[a[10]]) + " " + a[11] + " " + plural$5(a[11], d[a[12]]);
 	});
 	text = text.replace(DURATION_ONE, (_w, pre, n, unit) => {
 		const pair = unit === "ms" ? TABLES.units.ms : TABLES.durations[unit];
-		return pre + n + " " + plural$4(n, pair);
+		return pre + n + " " + plural$5(n, pair);
 	});
-	text = text.replace(UNIT, (_w, pre, n, unit) => pre + n + " " + plural$4(n, TABLES.units[unit.toLowerCase()]));
+	text = text.replace(UNIT, (_w, pre, n, unit) => pre + n + " " + plural$5(n, TABLES.units[unit.toLowerCase()]));
 	return text;
 }
 var IDENT = /(^|[^A-Za-z0-9_'-])([A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)(?![A-Za-z0-9_])/g;
@@ -95232,12 +95860,12 @@ function ShortcutsSheet() {
 }
 //#endregion
 //#region src/components/omnibox/boxCommands.ts
-var POLITE = String.raw`(?:(?:please|pls|can you|could you|would you|ok(?:ay)?|now)[,\s]+)*`;
+var POLITE$1 = String.raw`(?:(?:please|pls|can you|could you|would you|ok(?:ay)?|now)[,\s]+)*`;
 var END = String.raw`(?:[,\s]+please)?\s*[.!]?`;
-var THEME_RE = new RegExp("^" + POLITE + String.raw`(?:(?:switch|change|set|turn|flip|put)(?:\s+(?:the\s+)?(?:app|theme|appearance|screen|mindflock|colou?rs?|ui))?\s+(?:to|into)\s+(?:the\s+)?|go\s+)?` + String.raw`(light|dark)(\s+(?:mode|theme|colou?rs?))?` + END + "$", "i");
-var MOVE_RE = new RegExp("^" + POLITE + String.raw`move\s+@?(\S+)\s+(?:over\s+)?to\s+(?:the\s+)?(.+?)(?:\s+(?:computer|machine))?` + END + "$", "i");
+var THEME_RE = new RegExp("^" + POLITE$1 + String.raw`(?:(?:switch|change|set|turn|flip|put)(?:\s+(?:the\s+)?(?:app|theme|appearance|screen|mindflock|colou?rs?|ui))?\s+(?:to|into)\s+(?:the\s+)?|go\s+)?` + String.raw`(light|dark)(\s+(?:mode|theme|colou?rs?))?` + END + "$", "i");
+var MOVE_RE = new RegExp("^" + POLITE$1 + String.raw`move\s+@?(\S+)\s+(?:over\s+)?to\s+(?:the\s+)?(.+?)(?:\s+(?:computer|machine))?` + END + "$", "i");
 var norm$1 = (s) => String(s || "").trim().toLowerCase().replace(/[.!…]+$/, "").replace(/\s+/g, " ");
-function computerNames(c) {
+function computerNames$1(c) {
 	return [
 		c.device,
 		c.host || "",
@@ -95257,7 +95885,7 @@ function commandFor(text, ctx) {
 		const who = norm$1(move[1]);
 		const where = norm$1(move[2]);
 		const s = ctx.sessions.find((r) => norm$1(r.name) === who || norm$1(r.title) === who);
-		const c = ctx.computers.find((d) => computerNames(d).includes(where));
+		const c = ctx.computers.find((d) => computerNames$1(d).includes(where));
 		if (s && c) return {
 			kind: "move",
 			title: s.title,
@@ -95266,7 +95894,7 @@ function commandFor(text, ctx) {
 			computer: c.device
 		};
 	}
-	const said = norm$1(t.replace(new RegExp("^" + POLITE, "i"), ""));
+	const said = norm$1(t.replace(new RegExp("^" + POLITE$1, "i"), ""));
 	const a = (ctx.actions || []).find((x) => !x.outward && norm$1(x.label) === said);
 	if (a) return {
 		kind: "action",
@@ -95290,6 +95918,185 @@ function commandWords$1(c, lightNow) {
 		label: c.label,
 		sub: "A command"
 	};
+}
+//#endregion
+//#region src/components/omnibox/verbOnName.ts
+var NAME_VERBS = {
+	close: "close",
+	rename: "rename",
+	move: "move",
+	sleep: "sleep",
+	wake: "wake",
+	open: "open",
+	stop: "pause",
+	pause: "pause"
+};
+var VERB_ROWS_MAX = 3;
+var NOT_NAMES = new Set("a an the this that these those it its it's them all everything every each my our your his her their of in on at by for to into onto from with without and or but not no as is are be up down out over off now then so me us".split(" "));
+var POLITE = /^(?:(?:please|pls|can you|could you|would you|ok(?:ay)?|hey|now)[,\s]+)+/;
+function computerNames(c) {
+	const host = String(c.host || "").toLowerCase();
+	return [
+		String(c.device || "").toLowerCase(),
+		host,
+		host.replace(/\.local$/, "")
+	].filter(Boolean);
+}
+function wordScore(name, word) {
+	if (name.startsWith(word)) return 0;
+	const words = name.split(/[\s\-_/.:]+/).filter(Boolean);
+	if (words.includes(word)) return 1;
+	if (words.some((w) => w.startsWith(word))) return 2;
+	if (name.includes(word)) return 3;
+	return -1;
+}
+function verbOnName(text, sessions, computers = []) {
+	let t = String(text || "").trim();
+	if (!t || t.includes("\n") || t.length > 80) return null;
+	t = t.toLowerCase().replace(/[.!?…]+$/, "").replace(POLITE, "").replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim();
+	const m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
+	if (!m || !(m[1] in NAME_VERBS)) return null;
+	const verb = NAME_VERBS[m[1]];
+	let rest = m[2];
+	let computer = null;
+	if (verb === "move") {
+		const to = /^(.+?) (?:over )?to (?:the )?(.+?)(?: (?:computer|machine|mac|pc))?$/.exec(rest);
+		if (to) {
+			const c = computers.find((d) => computerNames(d).includes(to[2]));
+			if (!c) return null;
+			computer = c.device;
+			rest = to[1];
+		}
+	}
+	rest = rest.replace(/^@/, "").replace(/^(?:the|my|this|that) /, "").replace(/ (?:session|agent|one)$/, "").trim();
+	const words = rest.split(" ").filter(Boolean);
+	if (!words.length || words.length > 2) return null;
+	const nameOf = (r) => [r.name, r.title.split("::").pop() || r.title].map((n) => String(n || "").toLowerCase()).filter(Boolean);
+	const scored = [];
+	sessions.forEach((r, i) => {
+		const names = nameOf(r);
+		if (names.includes(rest)) return void scored.push({
+			r,
+			s: -1,
+			i
+		});
+		let s = 0;
+		for (const w of words) {
+			if (w.length < 3 || NOT_NAMES.has(w)) return;
+			const best = Math.min(...names.map((n) => wordScore(n, w)).map((x) => x < 0 ? Infinity : x));
+			if (best === Infinity) return;
+			s += best;
+		}
+		scored.push({
+			r,
+			s,
+			i
+		});
+	});
+	if (!scored.length) return null;
+	scored.sort((a, b) => a.s - b.s || a.i - b.i);
+	const tie = scored.length > 1 && scored[0].s === scored[1].s;
+	return {
+		verb,
+		query: rest,
+		hits: scored.slice(0, VERB_ROWS_MAX).map((x) => x.r),
+		tie,
+		computer
+	};
+}
+//#endregion
+//#region src/components/omnibox/verbRows.ts
+var ACTION = {
+	close: "close",
+	rename: "rename",
+	sleep: "sleep",
+	wake: "wake",
+	pause: "pause"
+};
+var ICON = {
+	close: "x",
+	rename: "edit",
+	move: "device",
+	sleep: "moon",
+	wake: "restart",
+	open: "chev-r",
+	pause: "pause"
+};
+var CANT = {
+	close: "can't be closed now",
+	rename: "can't be renamed here",
+	move: "can't move to another computer",
+	sleep: "can't sleep now",
+	wake: "isn't asleep",
+	open: "can't be opened",
+	pause: "can't be paused now"
+};
+function verbRows(ask, computers, choose) {
+	const sure = (r) => r.name.toLowerCase() === ask.query || r.title.toLowerCase() === ask.query;
+	const why = (r) => sure(r) ? "" : "“" + ask.query + "” is part of its name · ";
+	const rowsFor = (r, i) => {
+		const base = {
+			key: "verb:" + ask.verb + ":" + r.title,
+			kind: "command",
+			icon: ICON[ask.verb]
+		};
+		if (ask.verb === "open") return [{
+			...base,
+			label: "Open " + r.name,
+			sub: why(r) + "Enter opens it",
+			run: () => selectSession(r.title, { open: true })
+		}];
+		const c = actionCtx(r.title);
+		if (ask.verb === "move") {
+			if (!sessionAction("moveToDevice").enabled(c)) return [cant(r, base)];
+			const to = ask.computer ? computers.filter((d) => d.device === ask.computer) : computers;
+			if (!to.length) return [{
+				...base,
+				label: "Move " + r.name + " to another computer…",
+				sub: "None of your other computers is joined yet · opens Settings › Your computers",
+				run: () => openSettings("devices")
+			}];
+			return to.map((d) => ({
+				...base,
+				key: base.key + ":" + d.device,
+				label: "Move " + r.name + " to " + d.device,
+				sub: why(r) + "At its next pause, with its branch and changes",
+				run: () => requestMove(r.title, d.device, d.device)
+			}));
+		}
+		const id = ACTION[ask.verb];
+		const a = sessionAction(id);
+		if (!a.enabled(c)) return [cant(r, base, a.why?.(c) || "")];
+		return [{
+			...base,
+			label: actionLabel(id, c) + " — " + r.name,
+			sub: why(r) + actionNote(id, c),
+			run: () => a.run(r.title)
+		}];
+	};
+	const cant = (r, base, said = "") => ({
+		...base,
+		key: base.key + ":cant",
+		label: r.name + " " + CANT[ask.verb],
+		sub: (said ? said + " · " : "") + "Enter opens it",
+		icon: "chev-r",
+		run: () => selectSession(r.title, { open: true })
+	});
+	const rows = ask.hits.flatMap(rowsFor);
+	if (ask.tie) return [{
+		key: "verb:which",
+		kind: "lead",
+		label: ask.hits.length + " sessions match “" + ask.query + "”: which one?",
+		sub: "Enter or ↓ goes to the first · nothing is done until you choose one",
+		icon: "st-asks",
+		keepOpen: true,
+		moves: true,
+		run: choose
+	}, ...rows];
+	return rows.map((r, i) => i === 0 ? {
+		...r,
+		kind: "lead"
+	} : r);
 }
 //#endregion
 //#region src/lib/sessionSearch.ts
@@ -95617,7 +96424,7 @@ function placeHit(e, q) {
 	const label = matchQuality(title, q);
 	const help = q.length >= 3 ? matchQuality(e.sub, q) : -1;
 	const alias = best(e.terms, q);
-	const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose : -1;
+	const loose = e.terms.some((t) => t.length >= 3 && q.includes(t.toLowerCase())) ? TIER.loose + (isScreenEntry(e) ? 0 : 1) : -1;
 	const tierOfLabel = isScreenEntry(e) ? TIER.section : TIER.label;
 	const score = label >= 0 ? tierOfLabel + label : help >= 0 ? TIER.help + help : alias >= 0 ? TIER.alias + alias : loose;
 	if (score < 0) return null;
@@ -95637,6 +96444,19 @@ function placeHit(e, q) {
 		mark: markOf(title, q)
 	};
 }
+var COMPUTER_ROW_LABEL = "Your computers → Move them to";
+function computerNamesNow() {
+	const d = queryClient.getQueryData(["devices"]);
+	const self = d?.self?.device || "";
+	const out = /* @__PURE__ */ new Set();
+	for (const c of d?.devices || []) {
+		if (!c?.device || c.device === self) continue;
+		out.add(c.device);
+		const host = String(c.host || "").replace(/\.local$/i, "");
+		if (host) out.add(host);
+	}
+	return [...out];
+}
 function searchIndex(query, schema, opts = {}) {
 	const q = norm(query);
 	if (q.length < 2) return {
@@ -95646,8 +96466,10 @@ function searchIndex(query, schema, opts = {}) {
 	const sections = opts.sections ?? (schema?.sections || []).filter((s) => !SECTION_HOME[s.id]);
 	const order = [];
 	let i = 0;
+	const sectionHit = /* @__PURE__ */ new Set();
 	for (const s of sections) {
 		const m = matchQuality(s.label, q);
+		if (m >= 0) sectionHit.add(norm(s.label));
 		if (m >= 0) order.push({
 			hit: {
 				key: "section:" + s.id,
@@ -95666,8 +96488,23 @@ function searchIndex(query, schema, opts = {}) {
 	}
 	for (const e of SETTINGS_SEARCH) {
 		const h = placeHit(e, q);
-		if (h && !(isScreenEntry(e) && sections.some((s) => norm(s.label) === norm(e.label)))) order.push({
+		if (h && !(isScreenEntry(e) && sectionHit.has(norm(e.label)))) order.push({
 			hit: h,
+			rank: 1,
+			i: i++
+		});
+	}
+	const takes = SETTINGS_SEARCH.find((e) => e.label === COMPUTER_ROW_LABEL);
+	if (takes) for (const name of opts.computers ?? computerNamesNow()) {
+		const m = matchQuality(name, q);
+		const h = m >= 0 ? placeHit(takes, takes.terms[0]) : null;
+		if (h) order.push({
+			hit: {
+				...h,
+				sub: name + " · " + takes.sub,
+				score: TIER.label + m,
+				mark: null
+			},
 			rank: 1,
 			i: i++
 		});
@@ -97390,7 +98227,7 @@ function PastSessionDialog() {
 								children: [
 									prompt.length.toLocaleString(),
 									" characters",
-									src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh worktree" : ""
+									src && !src.folder_exists && src.repo ? " · its folder is gone: the new session gets a fresh copy of the repo" : ""
 								]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -97767,6 +98604,56 @@ function stopRequest(text, sessions) {
 		title: hit.title,
 		name: hit.name
 	} : null;
+}
+var STOP_TYPO_WORDS = /* @__PURE__ */ new Set([
+	"stop",
+	"pause",
+	"halt",
+	"freeze",
+	"all",
+	"everything",
+	"every",
+	"each",
+	"agent",
+	"agents",
+	"session",
+	"sessions",
+	"the",
+	"my",
+	"of",
+	"them",
+	"it",
+	"work",
+	"routes",
+	"now",
+	"and"
+]);
+function looseStop(text) {
+	const t = commandWords(text);
+	if (!t || t.length > 80 || t.includes("\n")) return false;
+	const words = t.replace(/([a-z])(stop|pause|halt|freeze)/g, "$1 $2").split(" ").filter(Boolean);
+	return words.some((w) => /^(?:stop|pause|halt|freeze)$/.test(w)) && words.every((w) => STOP_TYPO_WORDS.has(w));
+}
+var QUESTION_START = /^(?:how(?: do| can| could| should| would| does| to)?|where(?:'s| is| are| do| does| can)?|what(?:'s| is| are| does| do)?|whats|which|can i|could i|is (?:there|it)|are there|do i|does (?:it|this|mindflock)|why (?:can't|cant|won't|doesn't|does|do|is|are) (?:i|my|it|this|mindflock|the (?:session|route|phone|top box|sidebar)))\b/;
+var MINDFLOCK_WORDS = /\b(?:mindflock|this app|the app|use this|phones?|mobile|iphone|android|sessions?|routes?|settings?|preferences|accounts?|needs you|top box|sidebar|panes?|terminals?|canvas|incoming|intake|scheduled?|schedules?|bell|notifications?|ntfy|tailscale|themes?|light mode|shortcuts?|hotkeys?|tour|agents?|flock|dispatch|recently closed|recently sent|to-?dos?|stop all|stop everything|my computers?|another computer|worktrees?|copy of the repo|new session|new route|usage limits?)\b/;
+var CODE_PATH = /`|\b[a-z][a-z0-9]*(?:[._/][a-z0-9]+)+\b/;
+var CODE_CAMEL = /\b[a-z]+[A-Z][a-zA-Z]*\b/;
+var CODE_WORD_OK = /\b(?:iphone|ipad|macos|ios)\b/gi;
+function asksAboutMindFlock(text, names = []) {
+	const raw = String(text || "").trim();
+	if (!raw || raw.includes("\n") || raw.length > 200 || raw.startsWith("@")) return false;
+	const plain = raw.replace(CODE_WORD_OK, " ");
+	if (CODE_PATH.test(plain.toLowerCase()) || CODE_CAMEL.test(plain)) return false;
+	const t = raw.toLowerCase().replace(/\s+/g, " ");
+	if (/^(?:(?:can|could|would|will) (?:you|we)|please|let's|lets)\b/.test(t)) return false;
+	if (!QUESTION_START.test(t) && !t.endsWith("?")) return false;
+	const padded = " " + t.replace(/[^a-z0-9-]+/g, " ") + " ";
+	if (names.some((n) => n && n.length >= 3 && padded.includes(" " + n.toLowerCase() + " "))) return false;
+	return MINDFLOCK_WORDS.test(t);
+}
+function askRowLabel(text) {
+	const t = String(text || "").trim().replace(/\s+/g, " ");
+	return "Ask how something works: " + (t.length > 70 ? t.slice(0, 69).trimEnd() + "…" : t);
 }
 var LEGEND_RE = /\b(colou?rs?|icons?|legend|dots?|symbols?|signs?|shapes?|marks?|key to the)\b/;
 var LEGEND_KEYWORDS = "colours colors icons legend dots signs symbols shapes marks states what do the dots mean what does this icon mean key";
@@ -101460,19 +102347,21 @@ function focusRowIndex(paths, leaving) {
 }
 var DESCRIBE_CAP_MS = 3e4;
 var TITLE_FILLER = new Set("a an the to of in on at for and or with by from into please can could you we i my our your this that it is be some".split(" "));
+var TITLE_DANGLING = /* @__PURE__ */ new Set([...TITLE_FILLER, ..."about after before so if when then than as but not up via per vs also just only which who how why what more very while until without through over under".split(" ")]);
 var TITLE_FROM_PROMPT_MAX = 32;
 function titleFromPrompt(prompt) {
-	const words = ((prompt || "").split(/\r?\n/).find((l) => l.trim()) || "").toLowerCase().match(/[a-z0-9]+/g) || [];
+	const words = ((prompt || "").split(/\r?\n/).find((l) => l.trim()) || "").toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [];
 	const kept = words.filter((w) => !TITLE_FILLER.has(w));
-	const use = kept.length ? kept : words;
-	let out = "";
+	const filtered = kept.length > 0;
+	const use = filtered ? kept : words;
+	const out = [];
 	for (const w of use.slice(0, 6)) {
-		const next = out ? out + "-" + w : w;
-		if (next.length > TITLE_FROM_PROMPT_MAX) break;
-		out = next;
+		if ([...out, w].join("-").length > TITLE_FROM_PROMPT_MAX) break;
+		out.push(w);
 	}
-	if (!out && use.length) out = use[0].slice(0, TITLE_FROM_PROMPT_MAX);
-	return out;
+	while (filtered && out.length > 1 && TITLE_DANGLING.has(out[out.length - 1])) out.pop();
+	if (!out.length && use.length) return use[0].slice(0, TITLE_FROM_PROMPT_MAX).replace(/^-+|-+$/g, "");
+	return out.join("-");
 }
 function titleFromFolder(folder) {
 	return (((folder || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "").toLowerCase().match(/[a-z0-9]+/g) || []).join("-").slice(0, TITLE_FROM_PROMPT_MAX).replace(/^-+|-+$/g, "");
@@ -102403,8 +103292,16 @@ var SEND_TITLE = "Send to a session";
 var SEND_PURPOSE = "The name at the front says who gets it. No new session starts.";
 var SEVERAL_LINES_TOP = "several lines or sentences: each goes to the session it is about, or starts one";
 var BOX_HINT = "Enter: each line starts its own session. Shift+Enter adds a line. @name at the front sends it to a session that is already running.";
+function boxHintShown(text) {
+	return text.includes("\n") || text.includes("@");
+}
 var BOX_PLACEHOLDER = "e.g. add a /health endpoint that returns the build version";
 var ROUTE_SAYS = routeDefinition();
+var ROUTE_SAID_KEY = "mf.new.route-said";
+function routeSaysShown(o) {
+	return o.ownRoute === false && !o.saidBefore;
+}
+var NO_DEFAULT_ROUTE = "You have no default route, so a new session starts with Just the agent.";
 function routeDefinition() {
 	const said = pageWords("routes").for.replace(/^A route is\s+/i, "");
 	return said.charAt(0).toUpperCase() + said.slice(1);
@@ -102422,7 +103319,7 @@ function defaultRouteFor(configured, plans) {
 }
 function routeWhose(defaultId, plans, project = "") {
 	if (project) return routeName(defaultId || JUST_THE_AGENT, plans) + " is " + project + "'s default.";
-	if (!defaultId || defaultId === JUST_THE_AGENT) return "You have no default route, so a new session starts with Just the agent.";
+	if (!defaultId || defaultId === JUST_THE_AGENT) return NO_DEFAULT_ROUTE;
 	return routeName(defaultId, plans) + " is your default for new sessions.";
 }
 var OUT_WORDS = {
@@ -103900,6 +104797,53 @@ function ImportRoutesDialog({ onCancel, onOpen, initialLines, initialFirst = "" 
 }
 //#endregion
 //#region src/components/routes/RouteList.tsx
+var FIRST_ROUTES = [
+	"builtin:lane-commit",
+	"builtin:lane-push",
+	"builtin:lane-pr",
+	"builtin:schedule"
+];
+var MORE_KEY = "mf.routes.more-open";
+function moreOpenStored() {
+	try {
+		return typeof localStorage !== "undefined" && localStorage.getItem(MORE_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function storeMoreOpen(open) {
+	try {
+		localStorage.setItem(MORE_KEY, open ? "1" : "0");
+	} catch {}
+}
+function hasOwnRoute(plans) {
+	return plans.some((p) => !p.builtin && !isFixedRoute(p));
+}
+function foldBuiltIns(more, o) {
+	if (o.own || o.query.trim()) return {
+		first: [...more],
+		folded: []
+	};
+	const rank = (p) => FIRST_ROUTES.indexOf(p.id);
+	const first = more.filter((p) => rank(p) >= 0).sort((a, b) => rank(a) - rank(b));
+	if (!first.length) return {
+		first: [...more],
+		folded: []
+	};
+	return {
+		first,
+		folded: more.filter((p) => rank(p) < 0)
+	};
+}
+function firstShownRoute(plans) {
+	if (hasOwnRoute(plans)) return plans[0] || null;
+	const g = routeListGroups(plans, "");
+	if (g.picker.length) return g.picker[0];
+	return foldBuiltIns(g.more, {
+		own: false,
+		query: ""
+	}).first[0] || plans[0] || null;
+}
 var GLYPH_PITCH = 20;
 function isFixedRoute(p) {
 	return !!p.lane || p.id.startsWith("builtin:lane-");
@@ -103974,6 +104918,17 @@ function RouteListView(props) {
 	const { plans, kinds, picked, onPick, running, defaultRoute } = props;
 	const [query, setQuery] = (0, import_react.useState)(props.initialQuery ?? "");
 	const groups = (0, import_react.useMemo)(() => routeListGroups(plans, query), [plans, query]);
+	const own = (0, import_react.useMemo)(() => hasOwnRoute(plans), [plans]);
+	const fold = (0, import_react.useMemo)(() => foldBuiltIns(groups.more, {
+		own,
+		query
+	}), [
+		groups.more,
+		own,
+		query
+	]);
+	const [moreOpen, setMoreOpen] = (0, import_react.useState)(() => props.initialMoreOpen ?? moreOpenStored());
+	const showFolded = moreOpen || fold.folded.some((p) => p.id === picked);
 	const item = (p) => {
 		const on = p.id === picked;
 		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
@@ -104031,10 +104986,27 @@ function RouteListView(props) {
 				className: "re-group",
 				children: "Your routes"
 			}), groups.yours.map(item)] }),
-			groups.more.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-				className: "re-group",
-				children: "Built-in routes"
-			}), groups.more.map(item)] }),
+			groups.more.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+					className: "re-group",
+					children: "Built-in routes"
+				}),
+				fold.first.map(item),
+				fold.folded.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "re-list-more",
+					"aria-expanded": showFolded,
+					onClick: () => {
+						setMoreOpen(!showFolded);
+						storeMoreOpen(!showFolded);
+					},
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: showFolded ? "chev-d" : "chev-r",
+						size: 12
+					}), "More built-in routes (" + fold.folded.length + ")"]
+				}),
+				showFolded && fold.folded.map(item)
+			] }),
 			none && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 				className: "re-none",
 				children: [
@@ -105382,7 +106354,8 @@ function Full(props) {
 		setOpen({
 			key: s.key,
 			x: r.left + r.width / 2,
-			y: r.bottom
+			y: r.bottom,
+			top: r.top
 		});
 	};
 	const stop = open ? line.stops.find((s) => s.key === open.key) : void 0;
@@ -105504,9 +106477,60 @@ function Full(props) {
 function travelled(s) {
 	return s.tone !== "future";
 }
+var POP_MARGIN = 8;
+function popPlace(at, size, view) {
+	const m = POP_MARGIN;
+	const left = Math.max(m, Math.min(at.x - size.w / 2, view.w - size.w - m));
+	const anchorTop = at.top ?? at.y;
+	const below = view.h - (at.y + m) - m;
+	const above = anchorTop - m - m;
+	if (size.h <= below) return {
+		left,
+		top: at.y + m,
+		maxH: below
+	};
+	if (size.h <= above) return {
+		left,
+		top: anchorTop - m - size.h,
+		maxH: above
+	};
+	if (above > below) return {
+		left,
+		top: m,
+		maxH: above
+	};
+	return {
+		left,
+		top: at.y + m,
+		maxH: below
+	};
+}
 function StopPopover(props) {
 	const { stop, at, onClose, onRunAgain, onSkip, onJump, onRunAgainFrom, sessionOnly } = props;
 	const box = (0, import_react.useRef)(null);
+	const [place, setPlace] = (0, import_react.useState)(null);
+	(0, import_react.useLayoutEffect)(() => {
+		const el = box.current;
+		if (!el || typeof window === "undefined") return;
+		const fit = () => {
+			const r = el.getBoundingClientRect();
+			setPlace(popPlace(at, {
+				w: r.width || 280,
+				h: el.scrollHeight || r.height
+			}, {
+				w: window.innerWidth,
+				h: window.innerHeight
+			}));
+		};
+		fit();
+		window.addEventListener("resize", fit);
+		return () => window.removeEventListener("resize", fit);
+	}, [
+		at.x,
+		at.y,
+		at.top,
+		stop.key
+	]);
 	const closeRef = (0, import_react.useRef)(onClose);
 	closeRef.current = onClose;
 	(0, import_react.useEffect)(() => {
@@ -105537,9 +106561,14 @@ function StopPopover(props) {
 		role: "dialog",
 		"aria-label": stop.title,
 		tabIndex: -1,
-		style: {
-			left: Math.max(8, at.x - 140),
-			top: at.y + 8
+		style: place ? {
+			left: place.left,
+			top: place.top,
+			maxHeight: place.maxH
+		} : {
+			left: Math.max(POP_MARGIN, at.x - 140),
+			top: at.y + POP_MARGIN,
+			visibility: "hidden"
 		},
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -106614,7 +107643,7 @@ function SavedRoutes({ picked, onPick }) {
 	const [describing, setDescribing] = (0, import_react.useState)(false);
 	const [importing, setImporting] = (0, import_react.useState)(false);
 	const list = plans || [];
-	const plan = list.find((p) => p.id === picked) || list[0] || null;
+	const plan = list.find((p) => p.id === picked) || firstShownRoute(list);
 	const running = (0, import_react.useMemo)(() => {
 		const m = /* @__PURE__ */ new Map();
 		for (const i of instances || []) {
@@ -119235,6 +120264,39 @@ function ReviewBlock({ review, title, open, onOpen, overlapKey }) {
 	});
 }
 //#endregion
+//#region src/lib/planSize.ts
+var FILE_RE = /(?:^|[\s`'"(\[])((?:[\w.-]+\/)+[\w.-]*|[\w-]+(?:\.[\w-]+)*\.(?:py|ts|tsx|js|jsx|mjs|cjs|go|rs|rb|java|kt|swift|c|h|cc|cpp|cs|php|sql|sh|md|json|toml|ya?ml|css|scss|html|vue|svelte|lock|txt|ini|cfg))(?=$|[\s`'"),.:;\]])/g;
+function filesNamed(blocks) {
+	const seen = /* @__PURE__ */ new Set();
+	for (const b of blocks) {
+		if (b.kind === "gap") continue;
+		const text = b.text;
+		for (const m of text.matchAll(FILE_RE)) {
+			const f = m[1].replace(/[.:]+$/, "");
+			if (!f || /^(https?:|www\.)/i.test(f) || /^\d+(\.\d+)+$/.test(f) || f === "/" || f.startsWith("//")) continue;
+			if (/:\/\//.test(text.slice(Math.max(0, (m.index || 0) - 8), (m.index || 0) + 1))) continue;
+			seen.add(f);
+		}
+	}
+	return [...seen];
+}
+var plural$4 = (n, one) => n + " " + one + (n === 1 ? "" : "s");
+function planSizeLine(md) {
+	const blocks = planBlocks(md);
+	const top = blocks.filter((b) => b.kind === "li" && b.depth === 0);
+	const steps = top.some((b) => b.ordered) ? top.filter((b) => b.ordered).length : top.length;
+	const levels = /* @__PURE__ */ new Map();
+	for (const b of blocks) if (b.kind === "h") levels.set(b.level, (levels.get(b.level) || 0) + 1);
+	const main = [...levels.entries()].filter(([, n]) => n > 1).sort((a, b) => a[0] - b[0])[0];
+	const parts = main ? main[1] : 0;
+	const files = filesNamed(blocks).length;
+	const out = [];
+	if (steps) out.push(plural$4(steps, "step") + (parts > 1 ? " in " + parts + " parts" : ""));
+	else if (parts > 1) out.push(parts + " parts");
+	if (files) out.push("names " + plural$4(files, "file"));
+	return out.join(" · ");
+}
+//#endregion
 //#region src/components/decisions/PlanCard.tsx
 var PLAN_FOLD_LINES = {
 	full: 14,
@@ -119295,42 +120357,51 @@ function PlanBlock({ plan, size = "full", onOpen }) {
 	});
 	const lines = planLineCount(plan.text);
 	const long = lines > PLAN_FOLD_LINES[size];
+	const sizeLine = long ? planSizeLine(plan.text) : "";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		className: "plan-block",
 		"data-size": size,
 		"data-all": all ? "true" : void 0,
 		"aria-label": "The plan",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "plan-body",
-			tabIndex: long && !all ? 0 : void 0,
-			children: planBlocks(plan.text).map(blockEl)
-		}), (long || note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "plan-foot",
-			children: [
-				note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "plan-note",
-					children: note
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "plan-sp" }),
-				note && plan.cut && onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("quiet", "sm"),
-					onClick: onOpen,
-					children: "Open the session"
-				}),
-				long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					className: btnClass("quiet", "sm") + " plan-all",
-					"aria-expanded": all,
-					onClick: () => setAll((v) => !v),
-					children: all ? "Show less" : "Show all " + lines + " lines"
-				})
-			]
-		})]
+		children: [
+			sizeLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "plan-size",
+				children: sizeLine
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "plan-body",
+				tabIndex: long && !all ? 0 : void 0,
+				children: planBlocks(plan.text).map(blockEl)
+			}),
+			(long || note) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "plan-foot",
+				children: [
+					note && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "plan-note",
+						children: note
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "plan-sp" }),
+					note && plan.cut && onOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("quiet", "sm"),
+						onClick: onOpen,
+						children: "Open the session"
+					}),
+					long && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						className: btnClass("quiet", "sm") + " plan-all",
+						"aria-expanded": all,
+						onClick: () => setAll((v) => !v),
+						children: all ? "Show less" : "Show all " + lines + " lines"
+					})
+				]
+			})
+		]
 	});
 }
 //#endregion
 //#region src/lib/stopOpen.ts
+var VIEW_MARK = "\0";
 var STOP_ASK_MS = 1e4;
 var pending$2 = null;
 var subs = /* @__PURE__ */ new Set();
@@ -119348,7 +120419,9 @@ function subscribeStopAsk(fn) {
 }
 function openStop(title, step, edit = false) {
 	if (!title || !step) return;
-	const back = useUi.getState().view === "decisions" ? title : "";
+	const view = useUi.getState().view;
+	const away = view !== "decisions" && view !== "grid" && !isPopoutWindow();
+	const back = view === "decisions" ? title : away ? VIEW_MARK + view : "";
 	pending$2 = {
 		title,
 		step,
@@ -119356,13 +120429,15 @@ function openStop(title, step, edit = false) {
 		at: Date.now(),
 		...back ? { back } : {}
 	};
+	if (away) useUi.getState().setView("grid");
 	selectSession(title, { open: true });
 	useUi.getState().setLastTab(title, "flight");
 	useUi.getState().closeDialog();
 	subs.forEach((f) => f());
 }
 function backToCard(back) {
-	if (back) useUi.getState().openDecisions({ target: back });
+	if (back?.startsWith(VIEW_MARK)) useUi.getState().setView(back.slice(1));
+	else if (back) useUi.getState().openDecisions({ target: back });
 }
 //#endregion
 //#region src/components/sidebar/rowStatus.ts
@@ -122747,6 +123822,7 @@ function RunningByItself({ data: given, initialOpen = "" }) {
 					children: l
 				}, l)),
 				verb: "Stop all " + parts.total,
+				keepLabel: "Cancel",
 				onCancel: () => setAsking(false),
 				onConfirm: () => {
 					setAsking(false);
@@ -124480,12 +125556,13 @@ function TopBox({ host }) {
 			hint: void 0
 		}));
 		const foundSessions = findSessions(sessions, q).filter((r) => r.title !== hit?.title);
-		const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? commandFor(text, {
+		const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;
+		const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, {
 			sessions,
 			computers: computers || [],
 			actions
 		}) : null;
-		const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
+		const named = !verbAsk && !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
 		const openRows = named.map((r, i) => ({
 			...sessionRow(r, i, manyDevices),
 			key: "open:" + r.title,
@@ -124493,8 +125570,23 @@ function TopBox({ host }) {
 			label: "Open " + r.name,
 			icon: "chev-r"
 		}));
+		const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length;
+		const named1 = plain ? placeByCue(text.trim(), names) : null;
+		const askFirst = plain && named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]);
 		if (cmd) lead = commandRow(cmd, actions, themeLight);
 		else if (openRows.length) lead = null;
+		else if (plain && looseStop(text)) lead = {
+			...stopRows({ kind: "all" }, null)[0],
+			key: "stop:loose"
+		};
+		else if (askFirst) lead = {
+			key: "ask",
+			kind: "lead",
+			label: askRowLabel(text),
+			sub: "an answer from MindFlock's docs, and where it is · Send it is next",
+			icon: "help",
+			run: () => openAskHelp(text.trim())
+		};
 		else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = {
 			...fromAction(LEGEND_ACTION, "lead", 0),
 			icon: "help"
@@ -124545,6 +125637,11 @@ function TopBox({ host }) {
 			id: "open",
 			label: "Closed session",
 			rows: [reopenRow(closedHit)]
+		});
+		else if (verbAsk) out.push({
+			id: "verb",
+			label: verbAsk.hits.length > 1 ? "Sessions" : "Session",
+			rows: verbRows(verbAsk, computers || [], () => setCursor(1))
 		});
 		else if (openRows.length) out.push({
 			id: "open",
@@ -124684,7 +125781,9 @@ function TopBox({ host }) {
 		sendPicked,
 		newDetail,
 		computers,
-		themeLight
+		themeLight,
+		names,
+		wb.data
 	]);
 	const rows = (0, import_react.useMemo)(() => sections.flatMap((s) => s.rows), [sections]);
 	(0, import_react.useEffect)(() => {
@@ -125202,11 +126301,11 @@ var TOURS = { welcome: {
 } };
 //#endregion
 //#region src/components/onboarding/CoachTour.tsx
-var CARD_W = 320;
+var CARD_W$1 = 320;
 var TOUR_REVEAL = "mf:tour-reveal";
 var GAP$1 = 12;
 function placeCard(t, W, H, cardH) {
-	const cw = Math.min(CARD_W, W - 16);
+	const cw = Math.min(CARD_W$1, W - 16);
 	const clampX = (x) => Math.max(8, Math.min(x, W - cw - 8));
 	const clampY = (y) => Math.max(8, Math.min(y, H - cardH - 8));
 	if (!t) return {
@@ -125684,6 +126783,61 @@ function anchorEl(selector) {
 	if (r.bottom < 0 || r.right < 0 || r.top > window.innerHeight || r.left > window.innerWidth) return null;
 	return el;
 }
+var IN_USE_MS = 4e3;
+var CARD_W = 300;
+var CARD_H = 110;
+var CONTROL$1 = "button, a, input, textarea, select, [role=button], [role=tab], [contenteditable], [tabindex], h1, h2, h3, label";
+function controlBox(el, vw, vh) {
+	if (!el || typeof el.closest !== "function") return null;
+	const c = el.closest(CONTROL$1) || el;
+	if (c === document.body || c === document.documentElement || c.closest(".ftip")) return null;
+	const r = c.getBoundingClientRect();
+	if (!r.width || !r.height || r.width * r.height > vw * vh * .25) return null;
+	return {
+		left: r.left,
+		top: r.top,
+		right: r.right,
+		bottom: r.bottom
+	};
+}
+var inUse = {
+	x: -1,
+	y: -1,
+	movedAt: 0,
+	pressed: null,
+	pressedAt: 0
+};
+function inUseBoxes(now) {
+	if (typeof document === "undefined" || typeof window === "undefined") return [];
+	const vw = window.innerWidth;
+	const vh = window.innerHeight;
+	const out = [];
+	if (now - inUse.movedAt < IN_USE_MS && inUse.x >= 0) out.push(controlBox(document.elementFromPoint?.(inUse.x, inUse.y) ?? null, vw, vh));
+	if (now - inUse.pressedAt < IN_USE_MS) out.push(controlBox(inUse.pressed, vw, vh));
+	const f = document.activeElement;
+	if (f && f !== document.body && !f.closest?.(".xterm")) out.push(controlBox(f, vw, vh));
+	return out.filter((b) => !!b);
+}
+function tipCoversInUse(selector, now) {
+	const el = anchorEl(selector);
+	if (!el) return false;
+	const boxes = inUseBoxes(now);
+	if (!boxes.length) return false;
+	const r = el.getBoundingClientRect();
+	const at = placeCard({
+		x: r.left,
+		y: r.top,
+		w: r.width,
+		h: r.height
+	}, window.innerWidth, window.innerHeight, CARD_H);
+	const card = {
+		left: at.left,
+		top: at.top,
+		right: at.left + Math.min(CARD_W, window.innerWidth - 16),
+		bottom: at.top + CARD_H
+	};
+	return boxes.some((b) => boxesTouch(card, b));
+}
 var TRY = {
 	phone: () => openSettings("mobile"),
 	shortcuts: () => useUi.getState().openDialogFor("shortcuts")
@@ -125729,11 +126883,27 @@ function FeatureTips() {
 		const onFocus = (e) => {
 			if (upRef.current && fieldFocused(e.target)) setUp(null);
 		};
+		const onMove = (e) => {
+			inUse.x = e.clientX;
+			inUse.y = e.clientY;
+			inUse.movedAt = Date.now();
+		};
+		const onDown = (e) => {
+			inUse.pressed = e.target instanceof Element ? e.target : null;
+			inUse.pressedAt = Date.now();
+		};
 		window.addEventListener("keydown", onKey, true);
 		window.addEventListener("focusin", onFocus, true);
+		window.addEventListener("pointermove", onMove, {
+			capture: true,
+			passive: true
+		});
+		window.addEventListener("pointerdown", onDown, true);
 		return () => {
 			window.removeEventListener("keydown", onKey, true);
 			window.removeEventListener("focusin", onFocus, true);
+			window.removeEventListener("pointermove", onMove, true);
+			window.removeEventListener("pointerdown", onDown, true);
 		};
 	}, [popout]);
 	(0, import_react.useEffect)(() => {
@@ -125752,7 +126922,8 @@ function FeatureTips() {
 				lastTypedAt: lastTyped.current,
 				editing: fieldFocused(),
 				hidden: typeof document !== "undefined" && document.visibilityState === "hidden",
-				anchorShown: (sel) => !!anchorEl(sel)
+				anchorShown: (sel) => !!anchorEl(sel),
+				coversInUse: (sel) => tipCoversInUse(sel, now)
 			};
 			const cur = upRef.current;
 			if (cur) {
@@ -125805,6 +126976,7 @@ function FeatureTips() {
 	if (popout || !up || typeof document === "undefined") return null;
 	const { tip } = up;
 	const keys = tip.keys ? usableShortcuts(tip.keys) : [];
+	const chip = tip.keys === "palette" ? topBoxKey(onMac()) : keys.length ? shownKey(keys[0]) : "";
 	const dismiss = () => {
 		save(markDismissed(progress.current, tip.id));
 		setUp(null);
@@ -125848,9 +127020,9 @@ function FeatureTips() {
 		},
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 			className: "ftip-text",
-			children: [platformKeys(tip.text, onMac()), keys.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
+			children: [platformKeys(tip.text, onMac()), chip && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("kbd", {
 				className: "ftip-key",
-				children: shownKey(keys[0])
+				children: chip
 			})] })]
 		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 			className: "ftip-actions",
@@ -125914,6 +127086,75 @@ registerBarItem({
 	order: 80,
 	label: "Memory",
 	render: MemoryItem
+});
+//#endregion
+//#region src/components/bars/items/notice/NoticeItem.tsx
+var NOTICE_ITEM_ID = "bottom.notice";
+var NOTICE_MS = 3e4;
+var NOTICE_SAID_MS = 6e3;
+var UNSEEN = [
+	"card",
+	"wait",
+	"full"
+];
+function noticeWords(item, why) {
+	return (item.stays || item.said) && UNSEEN.includes(why) ? item.title : "";
+}
+function createNoticeLine(store = toastStore, ms = NOTICE_MS) {
+	let text = "";
+	let failed = false;
+	let timer = null;
+	const listeners = /* @__PURE__ */ new Set();
+	const set = (t) => {
+		if (t === text) return;
+		text = t;
+		listeners.forEach((fn) => fn());
+	};
+	store.onFold((item, why) => {
+		const words = noticeWords(item, why);
+		if (!words || text && failed && !item.stays) return;
+		if (text === words && failed !== !!item.stays) text = "";
+		failed = !!item.stays;
+		set(words);
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(() => set(""), failed ? ms : Math.min(ms, NOTICE_SAID_MS));
+	});
+	store.subscribe(() => {
+		if (text && !store.folded().length) set("");
+	});
+	return {
+		get: () => text,
+		failed: () => failed,
+		clear: () => set(""),
+		subscribe(fn) {
+			listeners.add(fn);
+			return () => listeners.delete(fn);
+		}
+	};
+}
+var noticeLine = createNoticeLine();
+function NoticeItem() {
+	const text = (0, import_react.useSyncExternalStore)(noticeLine.subscribe, noticeLine.get, noticeLine.get);
+	if (!text) return null;
+	const failed = noticeLine.failed();
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BarButton, {
+		label: text + " · in the bell",
+		icon: failed ? "st-failed" : "check",
+		className: "mf-notice-item" + (failed ? " is-failed" : ""),
+		onClick: () => {
+			noticeLine.clear();
+			document.dispatchEvent(new CustomEvent("mf-open-bell"));
+		},
+		children: text
+	});
+}
+registerBarItem({
+	id: NOTICE_ITEM_ID,
+	bar: "bottom",
+	zone: "right",
+	order: 50,
+	label: "What went to the bell unseen",
+	render: NoticeItem
 });
 //#endregion
 //#region src/components/bars/BottomBar.tsx
@@ -127703,52 +128944,6 @@ function StateNotice() {
 			})
 		]
 	});
-}
-//#endregion
-//#region src/lib/launchGate.ts
-function gatePath(title, act) {
-	return "/api/launch-gate/" + encodeURIComponent(title) + "/" + act;
-}
-var launchGateDeps = {
-	post: (path, init) => api(path, init),
-	say: (line) => toast(line),
-	refresh: () => void refreshInstances()
-};
-async function startWaiting(title) {
-	const name = displayName(title);
-	try {
-		const r = await withMemoryConfirm(name, (anyway) => launchGateDeps.post(gatePath(title, "start"), anyway ? { json: { start_anyway: true } } : { method: "POST" }), (a) => launchGateDeps.say(sleptLine(a)));
-		if (!r.started) {
-			launchGateDeps.say("Couldn't start " + name + " — " + (r.error || "it failed to start"));
-			return false;
-		}
-		launchGateDeps.say("Starting " + name + " now…");
-		return true;
-	} catch (e) {
-		if (isMemoryCancel(e)) launchGateDeps.say(name + " keeps waiting");
-		else launchGateDeps.say("Couldn't start " + name + " — " + errMsg(e));
-		return false;
-	} finally {
-		launchGateDeps.refresh();
-	}
-}
-async function cancelWaiting(title, creates) {
-	const name = displayName(title);
-	try {
-		await launchGateDeps.post(gatePath(title, "cancel"), { method: "POST" });
-		launchGateDeps.say(stopWaitingToast(name, creates));
-		return true;
-	} catch (e) {
-		launchGateDeps.say("Couldn't stop " + name + " waiting — " + errMsg(e));
-		return false;
-	} finally {
-		launchGateDeps.refresh();
-	}
-}
-function holdingLine(g) {
-	const why = gateWhy(g);
-	if (!g || !why) return "";
-	return holdHead(why) + " (" + g.queued.length + " waiting)";
 }
 //#endregion
 //#region src/components/sidebar/MemoryWaitBar.tsx
@@ -130060,26 +131255,101 @@ function RowFloat({ id, at, label, opener, onClose, children }) {
 //#endregion
 //#region src/lib/midName.ts
 var MIN_SPLIT = 14;
-function splitName(name) {
-	if (name.length < MIN_SPLIT) return [name, ""];
+var TAIL_MIN = 5;
+var SEP = /[-_ .#/]/;
+function pieces(name) {
+	return name.match(/[^-_ .#/]+[-_ .#/]*|[-_ .#/]+/g) || [name];
+}
+function charSplit(name) {
 	const m = /(?:[-_ .#]\d+|\s?\(\d+\))$/.exec(name);
 	const n = Math.min(name.length - 4, Math.max(m ? m[0].length + 5 : 0, Math.min(8, Math.floor(name.length / 3))));
 	return [name.slice(0, name.length - n), name.slice(name.length - n)];
 }
+function splitName(name) {
+	if (name.length < MIN_SPLIT) return [name, ""];
+	const ps = pieces(name);
+	if (ps.length < 2) return charSplit(name);
+	let tail = "";
+	let words = 0;
+	for (let i = ps.length - 1; i > 0; i--) {
+		tail = ps[i] + tail;
+		const w = ps[i].replace(/[-_ .#/]+$/, "");
+		if (w) words++;
+		const numeric = words === 1 && /^\(?\d+\)?$/.test(w);
+		if (tail.length >= TAIL_MIN && !numeric) break;
+	}
+	const head = name.slice(0, name.length - tail.length);
+	if (head.replace(/[-_ .#/]+$/, "").length < 4) return charSplit(name);
+	return [head, tail];
+}
+function wordCut(head, room, width) {
+	if (width(head) <= room) return null;
+	const ps = pieces(head);
+	for (let k = ps.length - 1; k >= 1; k--) {
+		const s = ps.slice(0, k).join("").replace(/[-_ .#/]+$/, "");
+		if (s && !SEP.test(s.slice(-1)) && width(s + "…") <= room) return s;
+	}
+	return null;
+}
 //#endregion
 //#region src/components/sidebar/MidName.tsx
+var canvas = null;
+function measurer(el) {
+	if (typeof document === "undefined") return null;
+	canvas = canvas || document.createElement("canvas");
+	const ctx = canvas.getContext?.("2d");
+	if (!ctx) return null;
+	const cs = getComputedStyle(el);
+	ctx.font = cs.font || [
+		cs.fontStyle,
+		cs.fontWeight,
+		cs.fontSize,
+		cs.fontFamily
+	].join(" ");
+	return (s) => ctx.measureText(s).width;
+}
 function MidName({ text }) {
 	const [head, tail] = splitName(text);
+	const headRef = (0, import_react.useRef)(null);
+	const [cut, setCut] = (0, import_react.useState)(null);
+	(0, import_react.useLayoutEffect)(() => {
+		const el = headRef.current;
+		if (!el || !tail || typeof ResizeObserver === "undefined") {
+			setCut(null);
+			return;
+		}
+		const fit = () => {
+			const width = measurer(el);
+			setCut(width && el.scrollWidth > el.clientWidth ? wordCut(head, el.clientWidth - 1, width) : null);
+		};
+		fit();
+		const ro = new ResizeObserver(fit);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, [head, tail]);
 	if (!tail) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-		className: "mid-name",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mid-head",
-			children: head
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "mid-tail",
-			children: tail
-		})]
+		className: "mid-name" + (cut !== null ? " is-cut" : ""),
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mid-head",
+				ref: headRef,
+				children: head
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "mid-tail",
+				children: tail
+			}),
+			cut !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "mid-drawn",
+				"aria-hidden": "true",
+				children: [
+					cut,
+					"…",
+					tail
+				]
+			}) : null
+		]
 	});
 }
 //#endregion
@@ -131509,10 +132779,14 @@ async function closeMany(titles, send = (list) => endMany("close", list)) {
 	const before = beginEnd(list);
 	const request = send(list);
 	let closed = list.slice();
+	let waited = /* @__PURE__ */ new Set();
 	const closedToast = (text) => toast(text, {
 		action: {
 			label: "Undo",
-			onClick: () => void request.then(() => reopenClosed$1(closed)),
+			onClick: () => void request.then(() => {
+				reopenClosed$1(closed.filter((t) => !waited.has(t)));
+				for (const t of closed) if (waited.has(t)) putBackWaiting(t);
+			}),
 			ariaLabel: "Undo closing " + sessionsWord(closed.length)
 		},
 		title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
@@ -131524,6 +132798,8 @@ async function closeMany(titles, send = (list) => endMany("close", list)) {
 	useUi.getState().setBulk(list, false);
 	const res = await request;
 	const done = new Set(res.done);
+	waited = new Set(res.waited || []);
+	for (const t of waited) forgetClosed(t);
 	closed = [...list.filter((t) => done.has(t)), ...res.done.filter((t) => !list.includes(t))];
 	const refused = before.filter((b) => !done.has(b.title));
 	for (const b of refused) forgetClosed(b.title);
@@ -134444,7 +135720,10 @@ var SidebarRow = (0, import_react.memo)(function SidebarRow({ inst, idx, numbere
 							}) : status.line ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 								className: "lineage row-ask",
 								children: status.line
-							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, { inst }),
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TaskLine, {
+								inst,
+								name: shown
+							}),
 							!editing && !moveLine && !closing && !arriving && l2LinkEls,
 							!editing && offersBringBackAgain(moveLine) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ComeBackLink, { inst }),
 							!editing && !moveLine && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Since, { place })
@@ -147292,6 +148571,7 @@ function usePaneDecision(inst, o) {
 		want: card.want,
 		loading: !!card.loading
 	} : null, { acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k) });
+	useFromPaint(shown);
 	const x = (0, import_react.useMemo)(() => ({
 		dialog: dialog.d,
 		loadedAt: dialog.at,
@@ -156773,6 +158053,15 @@ function NewWorkWindow(p) {
 			if (canSchedule) p.onSchedule(sched);
 		} else if (canGo) p.onStart();
 	};
+	const [saidBefore] = (0, import_react.useState)(routeSaidBefore);
+	const routeSays = routeSaysShown({
+		ownRoute: Array.isArray(p.plans) ? hasOwnRoute(p.plans) : null,
+		saidBefore
+	});
+	(0, import_react.useEffect)(() => {
+		if (routeSays) markRouteSaid();
+	}, [routeSays]);
+	const whoseShown = p.routeWhose && (routeSays || p.routeWhose !== NO_DEFAULT_ROUTE) ? p.routeWhose : "";
 	const sendTargets = p.sendTo ? [{
 		title: p.sendTo,
 		agent: p.sendToAgent || ""
@@ -156802,12 +158091,13 @@ function NewWorkWindow(p) {
 					value: p.text,
 					onChange: (e) => p.setText(e.target.value),
 					onPaste: p.many?.onPaste,
-					onKeyDown: onKey
+					onKeyDown: onKey,
+					"aria-describedby": "new-box-hint"
 				}),
 				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "nw-boxfoot",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-						className: "nw-boxhint",
+						className: "nw-boxhint" + (boxHintShown(p.text) ? "" : " mf-sr-only"),
 						id: "new-box-hint",
 						children: platformKeys(BOX_HINT, onMac())
 					}), !sending && p.boxTools]
@@ -156977,13 +158267,16 @@ function NewWorkWindow(p) {
 						id: "new-route-row",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "nw-route-label",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", { children: "Route" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("b", {
+								title: routeSays ? void 0 : ROUTE_SAYS + (p.routeWhose ? " " + p.routeWhose : ""),
+								children: "Route"
+							}), routeSays || whoseShown ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 								className: "muted nw-route-says",
-								children: [ROUTE_SAYS, p.routeWhose ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								children: [routeSays ? ROUTE_SAYS : null, whoseShown ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [routeSays ? " " : null, /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									id: "new-route-whose",
-									children: p.routeWhose
+									children: whoseShown
 								})] }) : null]
-							})]
+							}) : null]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RoutePickerView, {
 							value: p.route,
 							onChange: (id) => (p.onRoute(id), backToText(boxRef.current)),
@@ -157157,6 +158450,18 @@ function NewWorkWindow(p) {
 		})
 	] });
 }
+function routeSaidBefore() {
+	try {
+		return typeof localStorage !== "undefined" && localStorage.getItem(ROUTE_SAID_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+function markRouteSaid() {
+	try {
+		localStorage.setItem(ROUTE_SAID_KEY, "1");
+	} catch {}
+}
 //#endregion
 //#region src/components/work/SavedSetups.tsx
 function setupDetail(t) {
@@ -157306,7 +158611,8 @@ function BoxTools({ boxRef, text, setText, saved, onInserted }) {
 				id: "new-saved-text",
 				"aria-label": "Insert saved text",
 				title: "Insert saved text at the caret",
-				...savedMenu.triggerProps
+				...savedMenu.triggerProps,
+				children: "Saved text"
 			}),
 			savedMenu.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 				...savedMenu.menuProps,
@@ -157322,7 +158628,8 @@ function BoxTools({ boxRef, text, setText, saved, onInserted }) {
 				id: "new-shared-files",
 				"aria-label": "Attach from Shared files",
 				title: "Attach from Shared files: the agent gets its path",
-				...filesMenu.triggerProps
+				...filesMenu.triggerProps,
+				children: "Shared files"
 			}),
 			filesMenu.open && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
 				...filesMenu.menuProps,
@@ -163298,6 +164605,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 	const showing = (0, import_react.useRef)(NOTHING_SHOWN);
 	const answeredHere = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
+	useFromPaint(showing);
 	const armedRef = (0, import_react.useRef)(armed);
 	armedRef.current = armed;
 	const pastGuard = () => {
@@ -163448,48 +164756,41 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }) {
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ask-head",
-				children: [
-					slot && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "ask-slot",
-						title: "Its row in the sidebar, counting from the top",
-						children: ["Row ", slot]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-						className: "ask-kind",
-						"data-kind": kind.toLowerCase().replace(/\s+/g, "-"),
-						children: kind
-					}),
-					count > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "ask-step",
-						"aria-label": "Ask " + (index + 1) + " of " + count,
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-ghost btn-sm",
-								"aria-label": "Previous",
-								title: "Previous",
-								onClick: () => onStep(-1),
-								children: "‹"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "ask-step-n",
-								children: [
-									index + 1,
-									" of ",
-									count
-								]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								className: "btn btn-ghost btn-sm",
-								"aria-label": "Next",
-								title: "Next",
-								onClick: () => onStep(1),
-								children: "›"
-							})
-						]
-					})
-				]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "ask-kind",
+					"data-kind": kind.toLowerCase().replace(/\s+/g, "-"),
+					title: slot ? name + " is row " + slot + " in the sidebar" : void 0,
+					children: kind
+				}), count > 1 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: "ask-step",
+					"aria-label": "Ask " + (index + 1) + " of " + count,
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-ghost btn-sm",
+							"aria-label": "Previous",
+							title: "Previous",
+							onClick: () => onStep(-1),
+							children: "‹"
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "ask-step-n",
+							children: [
+								index + 1,
+								" of ",
+								count
+							]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							className: "btn btn-ghost btn-sm",
+							"aria-label": "Next",
+							title: "Next",
+							onClick: () => onStep(1),
+							children: "›"
+						})
+					]
+				})]
 			}),
 			d?.source && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "ask-source",
@@ -164178,6 +165479,7 @@ function CornerCard() {
 		id: card?.id,
 		acted: (k) => answered.has(k) || later.has(k)
 	});
+	useFromPaint(shown);
 	const off = place === "off";
 	(0, import_react.useEffect)(() => {
 		cornerCard.set(!!id && !off);
@@ -165441,7 +166743,7 @@ function rowSearchFields(e, alias = "") {
 		e.kind,
 		e.in_place ? "in-place" : "",
 		e.provisioned ? "provisioned" : "",
-		e.exists ? "" : "worktree gone",
+		e.exists ? "" : "copy of the repo gone",
 		e.stale ? "unused" : "",
 		e.source === "disk" ? "on disk" : "closed"
 	];
@@ -165488,6 +166790,7 @@ function whenTitle(e) {
 	return [ms ? "Closed " + new Date(ms).toLocaleString() : "", e.last_used ? "Last touched " + (/* @__PURE__ */ new Date(e.last_used * 1e3)).toLocaleString() : ""].filter(Boolean).join("\n");
 }
 var plural = (n, one, many = one + "s") => n === 1 ? one : many;
+var copies = (n) => plural(n, "copy of a repo", "copies of repos");
 function nothingMessage(r) {
 	const k = r.kept || {
 		active: [],
@@ -165500,25 +166803,25 @@ function nothingMessage(r) {
 	const parts = [];
 	if (k.active.length) parts.push(`${k.active.length} in use by a running session (${k.active.join(", ")})`);
 	if (k.recent) parts.push(`${k.recent} used within the last ${days} days`);
-	if (k.not_worktree) parts.push(`${k.not_worktree} that ${plural(k.not_worktree, "is", "are")} not a worktree — a repository or a clone, which this never removes`);
-	if (outside) parts.push(`${outside} outside MindFlock's own worktrees folder (one you made yourself — never removed from here)`);
+	if (k.not_worktree) parts.push(`${k.not_worktree} that ${plural(k.not_worktree, "is", "are")} not a copy git made — a repository or a clone, which this never removes`);
+	if (outside) parts.push(`${outside} outside MindFlock's own folder of copies (one you made yourself — never removed from here)`);
 	if (k.protected) parts.push(`${k.protected} protected base ${plural(k.protected, "clone")}`);
-	return `No unused worktrees to remove.\n\n` + (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`);
+	return `No unused copies of repos to remove.\n\n` + (parts.length ? "Kept: " + parts.join("; ") + "." : `Nothing is older than ${days} days.`);
 }
 function pruneMessage(r) {
 	const n = r.candidates.length;
 	const days = Math.round(r.days);
 	const size = r.total_bytes ? ` (${humanSize$1(r.total_bytes)})` : "";
 	const dirty = r.dirty_count || 0;
-	return `Delete ${n} unused ${plural(n, "worktree")}${size}?\n\n` + previewList(r.candidates.map((c) => c.name)) + `
+	return `Delete ${n} unused ${copies(n)}${size}?\n\n` + previewList(r.candidates.map((c) => c.name)) + `
 
-Only worktrees git generated are ever removed — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the worktree came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) go with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which would be lost — asked about separately.` : "") + `\n\nThis cannot be undone.`;
+Only copies git made from a repo are ever removed — never a repository, a clone, or a folder git did not make. Left alone: anything a session is using, and anything touched in the last ${days} days.\n\nEach branch and its commits stay in the repository the copy came from, so it is the checkout that goes, not the work. Files git ignores (build output, a local database, the .env copied in at setup) go with it.` + (dirty ? `\n\n${dirty} of ${plural(n, "it", "them")} ${plural(dirty, "has", "have")} uncommitted changes, which would be lost — asked about separately.` : "") + `\n\nThis cannot be undone.`;
 }
 function dirtyMessage(r) {
 	const dirty = r.candidates.filter((c) => c.dirty);
 	const clean = r.candidates.length - dirty.length;
-	if (!clean) return `All ${dirty.length} unused ${plural(dirty.length, "worktree")} ${plural(dirty.length, "has", "have")} uncommitted changes. Delete ${plural(dirty.length, "it", "them")} anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes do not.\n\nThis cannot be undone.";
-	return `Include the ${dirty.length} ${plural(dirty.length, "worktree")} with uncommitted changes?\n\n` + previewList(dirty.map((c) => c.name)) + `\n\nDelete all ${r.candidates.length} — or only the ${clean} that ${plural(clean, "is", "are")} clean.`;
+	if (!clean) return `All ${dirty.length} unused ${copies(dirty.length)} ${plural(dirty.length, "has", "have")} uncommitted changes. Delete ${plural(dirty.length, "it", "them")} anyway?\n\n` + previewList(dirty.map((c) => c.name)) + "\n\nCommitted work stays on the branch; these changes do not.\n\nThis cannot be undone.";
+	return `Include the ${dirty.length} ${copies(dirty.length)} with uncommitted changes?\n\n` + previewList(dirty.map((c) => c.name)) + `\n\nDelete all ${r.candidates.length} — or only the ${clean} that ${plural(clean, "is", "are")} clean.`;
 }
 function dirtyChoices(r) {
 	const dirty = r.candidates.filter((c) => c.dirty).length;
@@ -165535,7 +166838,7 @@ function dirtyChoices(r) {
 function prunedMessage(r) {
 	const n = r.removed_count || 0;
 	return [
-		n ? `Removed ${n} ${plural(n, "worktree")}` : "Removed nothing",
+		n ? `Removed ${n} ${copies(n)}` : "Removed nothing",
 		r.freed_bytes ? humanSize$1(r.freed_bytes) + " freed" : "",
 		r.kept_dirty && r.kept_dirty.length ? `kept ${r.kept_dirty.length} with uncommitted work` : "",
 		r.failed && r.failed.length ? `${r.failed.length} failed` : ""
@@ -165730,7 +167033,7 @@ function RecentDialog() {
 		}
 		const sized = targets.filter((e) => e.size_bytes != null);
 		const sum = sumBytes(sized);
-		const msg = `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA worktree's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n" : "\nSome of these are clones, not worktrees — for those, everything goes with the directory, committed or not.\n") + "\nThis cannot be undone.";
+		const msg = `Permanently delete ${targets.length} director${targets.length === 1 ? "y" : "ies"}` + (sized.length ? ` (${humanSize$1(sum)}${sized.length < targets.length ? "+" : ""})` : "") + "?\n\n" + previewList(targets.map(label)) + "\n" + (skipped ? `\n${skipped} selected row${skipped === 1 ? " has" : "s have"} no directory this app may delete (an in-place session runs in your own repo, and one may be gone already or still in use by a running session) — ${skipped === 1 ? "it" : "they"} will be left alone.\n` : "") + (targets.every((e) => e.worktree) ? "\nA copy of the repo's branch and commits stay in the repository it came from; anything uncommitted, and anything git ignores, does not.\n" : "\nSome of these are full clones, not copies that share the repo — for those, everything goes with the folder, committed or not.\n") + "\nThis cannot be undone.";
 		setAsk({
 			text: msg,
 			okLabel: `Delete ${targets.length}`,
@@ -165935,7 +167238,7 @@ function RecentDialog() {
 											}),
 											gone && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 												className: "ws-badge gone",
-												children: "worktree gone"
+												children: "copy of the repo gone"
 											}),
 											e.active_session && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 												className: "ws-badge active",
@@ -166002,7 +167305,7 @@ function RecentDialog() {
 									deletable(e) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 										className: "btn btn-ghost btn-sm recent-wipe",
 										disabled: busy,
-										title: e.worktree ? "Permanently delete this worktree directory (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
+										title: e.worktree ? "Permanently delete this copy of the repo (its branch and commits stay in the repository it came from)" : "Permanently delete this directory",
 										onClick: () => setAsk({
 											text: `Permanently delete '${label(e)}'` + (e.size_bytes != null ? ` (${humanSize$1(e.size_bytes)})` : "") + "?\nThis cannot be undone.",
 											okLabel: "Delete",
@@ -166063,7 +167366,7 @@ function RecentDialog() {
 						type: "button",
 						id: "recent-prune",
 						"data-caps": "git",
-						title: `Delete every worktree no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`,
+						title: `Delete every copy of a repo no session is using and nothing has touched in ${Math.round(data?.stale_days ?? 7)} days. Repositories and clones are never touched.`,
 						disabled: busy,
 						onClick: pruneUnused,
 						children: [pruneLabel(data?.stale_days ?? 7), staleCount ? ` (${staleCount})` : ""]
@@ -169417,10 +170720,13 @@ function FolderBrowser({ device = "", initialPath, selected, onSelect, onPick, f
 						className: "rb-item rb-use" + (data.is_git ? " is-git" : "") + (selected === data.path ? " rb-sel" : ""),
 						title: "Use " + data.path + " and close the browser",
 						onClick: () => onPick(data.path),
-						children: [data.is_git && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "check",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: data.is_git ? "check" : "folder",
 							size: 12
-						}), (data.is_git ? " use this repo — " : "use this folder — ") + leafName(data.path)]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "rb-name",
+							children: (data.is_git ? "Use this repo: " : "Use this folder: ") + leafName(data.path)
+						})]
 					}),
 					(data?.entries || []).map((e) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -173361,6 +174667,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		id: top ? sidOf(top) : void 0,
 		acted
 	});
+	useFromPaint(topChange);
 	(0, import_react.useEffect)(() => {
 		if (staleNow) return;
 		if (!top) {
@@ -173862,8 +175169,14 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 		cards,
 		staleNow
 	]);
+	const onKeyNow = (0, import_react.useRef)(() => {});
 	(0, import_react.useEffect)(() => {
-		const onKey = (e) => {
+		const listen = (e) => onKeyNow.current(e);
+		window.addEventListener("keydown", listen, true);
+		return () => window.removeEventListener("keydown", listen, true);
+	}, []);
+	(0, import_react.useLayoutEffect)(() => {
+		onKeyNow.current = (e) => {
 			if (e.defaultPrevented || overlayOpen()) return;
 			const more = stackKey(e, document.activeElement);
 			if (more && top && !exit) {
@@ -173892,14 +175205,7 @@ function Deck({ frame, head, start, nonce, scope, windowed, mode, onPage, onTodo
 			e.stopPropagation();
 			run(c);
 		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, [
-		run,
-		top,
-		exit,
-		face
-	]);
+	});
 	const pill = stackPill((0, import_react.useMemo)(() => stackTally(deck), [deck]));
 	const allLive = (0, import_react.useMemo)(() => allCards.filter((c) => !doneSet.has(c.key)), [allCards, doneSet]);
 	const onePill = oneCount ? oneCount.count > 0 ? {
@@ -174136,11 +175442,16 @@ function keysOpenAtStart() {
 		return false;
 	}
 }
+var SHIFT_Y_WORD = "yes (plain Y is off: this sends work out)";
+var CLICK_YES_WORD = "is off: click Yes, this sends work out";
 function keysLine(face) {
 	const out = keyHints(face);
-	if (face.yes?.outward && !out.some((k) => k.key === "Y")) out.unshift({
+	if (!face.yes?.outward || out.some((k) => k.key === "Y")) return out;
+	const shift = out.find((k) => k.key === "⇧Y");
+	if (shift) shift.word = SHIFT_Y_WORD;
+	else out.unshift({
 		key: "Y",
-		word: "yes (off here: click)"
+		word: CLICK_YES_WORD
 	});
 	return out;
 }
@@ -179787,6 +181098,15 @@ function AskHelp() {
 		n,
 		pointing
 	]);
+	const askRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		const pending = useAskHelp.getState().pending;
+		if (!pending) return;
+		useAskHelp.setState({ pending: "" });
+		setQ(pending);
+		askRef.current?.(pending);
+	}, [open, n]);
 	(0, import_react.useEffect)(() => {
 		if (!open) abortRef.current?.abort();
 	}, [open]);
@@ -179867,6 +181187,7 @@ function AskHelp() {
 			if (ctl.signal.aborted && reqRef.current === id) setPhase({ kind: "idle" });
 		}
 	};
+	askRef.current = ask;
 	const cancel = () => {
 		abortRef.current?.abort();
 		abortRef.current = null;
@@ -180735,4 +182056,4 @@ if (!popout) requestAnimationFrame(() => {
 if (!popout) requestAnimationFrame(() => installPrefsSync());
 if (!popout) requestAnimationFrame(() => installJoinLink());
 //#endregion
-export { optimistic as $, openWhatsNew as $a, fetchVerifyRepos as $c, linkedDevices as $d, refreshInstances as $f, loadVoicePrefs as $i, GATE_ON_NOTE as $l, catalogMatch as $n, useNeedsYou as $o, useExperiment as $p, buildSheet as $r, SKY_GAP as $s, joinTokens as $t, FAR_CONFIRM_TITLE as $u, planScope as A, OVERVIEW_EMPTY_DETAIL as Aa, objectFrame as Ac, listenText as Ad, SECRET_MASK as Af, needsPersonText as Ai, InstallMissing as Al, useWaiting as An, overlayOpen as Ao, useHubUi as Ap, sourcePlanId as Ar, INTAKE_MIN_H as As, SKY_TOOLS as At, memberUpdateChips as Au, SkyLine as B, readinessLine as Ba, skyIsNarrow as Bc, syncedText as Bd, Segment as Bf, whyLine as Bi, closeLoginTerminal as Bl, HOME_NOT_GIT_LINE as Bn, addsText as Bo, withMemoryConfirm as Bp, openSettingRow as Br, NEW_SESSION_MIME as Bs, pruneSelection as Bt, rolloutLine as Bu, isTestPath as C, showWelcome as Ca, lerpCamera as Cc, inviteOpensText as Cd, ChoiceControl as Cf, groupItems as Ci, tackOnParallel as Cl, require_jsx_runtime as Cm, setCapped as Cn, comboLabel as Co, popOutView as Cp, needsSession as Cr, CAM_EASE_MS as Cs, useShelfPick as Ct, joinableCandidates as Cu, nextStepText as D, FIRST_RUN_WELCOME_LINE as Da, lodFor as Dc, joinedText as Dd, SettingTextRow as Df, ledgerRowFacts as Di, GuestLinks as Dl, RepoEditor as Dn, hasOverrides as Do, humanSize as Dp, runChip as Dr, INTAKE_KEY as Ds, undoAction as Dt, liveInvite as Du, nextStep as E, FIRST_RUN_WELCOME as Ea, loadSkyLayout as Ec, joinPeerCode as Ed, SettingSwitchRow as Ef, kindLabel$1 as Ei, ungroupStops as El, AddRepoFlow as En, getKeyOverride as Eo, useWsTerm as Ep, readRouteEdits as Er, GROUNDED_HIDDEN_LINE as Es, pushUndo as Et, leftLines as Eu, zoneAddTell as F, VISION_BREATH as Fa, renameSkyLine as Fc, rememberSas as Fd, flashSaved as Ff, sizeText as Fi, isRequiredCheck as Fl, useCardWordSet as Fn, sameCombo as Fo, planName as Fp, chainGraph as Fr, LANDING_KEY as Fs, isStopNode as Ft, readmittedLines as Fu, lineShown as G, canShare as Ga, withLiveFlights as Gc, weekOf as Gd, Card as Gf, wakeStatus as Gi, signInLink as Gl, homeOrAbove as Gn, openDoor as Go, effectiveViewMode as Gp, changedSettings as Gr, PALETTE_H as Gs, select as Gt, syncLabel as Gu, atFit as H, headChip as Ha, spotNear as Hc, fiveHourOf as Hd, Row$1 as Hf, talkHotkey as Hi, loginClosePath as Hl, MAKE_PROJECT as Hn, doorLine as Ho, openSettings as Hp, searchIndex as Hr, NOTE_MAX as Hs, removableBox as Ht, rotatedToast as Hu, zoneDoc as I, VISION_PARTS as Ia, rightColumn as Ic, roleText as Id, noteTouched as If, splitDismissed as Ii, SETUP_KEY as Il, StopCatalogBody as In, setChordKey as Io, useNotifyConfig as Ip, JUST_THE_AGENT as Ir, LANDING_MAX as Is, loadSkyTool as It, removalLines as Iu, NEW_ROUTE_STARTS_ON as J, mineLine as Ja, BehaviorsCard as Jc, registerSkyHost as Jd, fetchSettingsDoc as Jf, lastSettingsScreen as Ji, useAccountLoginWatch as Jl, useClickOrDouble as Jn, DEFAULT_WORKERS_MODEL as Jo, openBehaviors as Jp, withBrowserValues as Jr, PALETTE_W as Js, stopSelection as Jt, updateAllLine as Ju, shortNote as K, fetchPeerSessions as Ka, zoomAt as Kc, openRoutesView as Kd, Icon as Kf, wakeSwitchHint as Ki, signInSteps as Kl, titleFromPrompt as Kn, opensInReports as Ko, useUi as Kp, fetchSettingsSchema as Kr, PALETTE_MAX as Ks, selectLines as Kt, thisDeviceLine as Ku, MessageThread as L, clampStep as La, sameCamera as Lc, sasChanged as Ld, Picker as Lf, summaryLine as Li, useSetup as Ll, TakeoffDialog as Ln, setKeyCombos as Lo, useOutbox as Lp, StateChip$1 as Lr, LANDING_MIN as Ls, mergeTargetAt as Lt, removeConfirmText as Lu, scopeRequests as M, SKY_LINE as Ma, patchSkyLine as Mc, newOpId as Md, SettingsCtx as Mf, removedText as Mi, notifyConnectionsChanged as Ml, HeadAction as Mn, resetChordOverride as Mo, nextNeedingYou as Mp, BIRD_LANE as Mr, INTAKE_OPEN_W as Ms, clickSelect as Mt, phoneLinkLine as Mu, sessionsOnWorktree as N, STOP_TEST as Na, pickThisSession as Nc, openProposals as Nd, useSettings as Nf, scanNote as Ni, runTest as Nl, WorkGroup as Nn, resetKeyOverride as No, orphanPlans as Np, NODE_H as Nr, INTAKE_W as Ns, deleteFor as Nt, pinChoices as Nu, peeksOf as O, GRID_LINE as Oa, menuSpot as Oc, jointPath as Od, savedAt as Of, logLine as Oi, errText$4 as Ol, IntakeLane as On, keyOverridesSnapshot as Oo, refreshHub as Op, savedStopOrder as Or, INTAKE_MAX_H as Os, MARQUEE_MIN as Ot, matchText as Ou, snapStale as P, VIEWS_LINE as Pa, pinnedPositions as Pc, reconnectKind as Pd, useSettingsModel as Pf, sessionLabel as Pi, checkLabel as Pl, useAutosave as Pn, restoreKeyOverrides as Po, planForSession as Pp, PITCH_X as Pr, LANDING_H as Ps, gestureFor as Pt, plausibleCode as Pu, StopDialog as Q, withdrawPeerSession as Qa, askBehaviorsForBranch as Qc, otherComputers as Qd, refreshExtensions as Qf, dictHint as Qi, openConnectGitHub as Ql, TextField as Qn, needsYouTitles as Qo, experimentOn as Qp, browserOrder as Qr, SKY_DRAWER_KEY as Qs, registerLandingHost as Qt, FAR_ADD_LABEL as Qu, SkySelectionBar as R, hasSyncedAgentStep as Ra, screenBoxCovers as Rc, shareClosed as Rd, Kbd as Rf, uncheckedConfirm as Ri, SignInWindow as Rl, DIRECT_LINE as Rn, setRebindCapturing as Ro, copyText as Rp, DRILL_EVENT as Rr, LANDING_W as Rs, nodeById as Rt, removedToast$1 as Ru, isGreenDeny as S, SHOW_WELCOME_AGAIN as Sa, intakeSize as Sc, inviteMessage as Sd, setExperiment as Sf, groupFreesText as Si, tackOnNew as Sl, useQueryClient as Sm, IDEAS_PATH as Sn, chordShadowedBy as So, moveRefusal as Sp, lastRunWords as Sr, BLOCK_W as Ss, sessionDragData as St, joinSettingsNote as Su, liveAllowState as T, FIRST_RUN_STEPS as Ta, linePerched as Tc, isoSeconds as Td, SettingNumberRow as Tf, isUnchecked as Ti, tackOnSteps as Tl, require_react as Tm, LEGACY_SCREEN_TABS as Tn, defaultCombosFor as To, windowName as Tp, planToSave as Tr, FULL_DETAIL_LODS as Ts, popUndo as Tt, keyConflicts as Tu, atGlance as U, pinFairShare as Ua, tidySkyLayout as Uc, poolsOf as Ud, RowExtrasContext as Uf, useVoiceWords as Ui, loginTerminalPath as Ul, NOT_GIT_LINE as Un, doorName as Uo, showSettingsPlace as Up, SCHEMA_KEY as Ur, NOTE_MIN as Us, saveSkyTool as Ut, routeCode as Uu, FIT_MIN_Z as V, flightChip as Va, skyLineTitles as Vc, USAGE_HOT as Vd, Field as Vf, micDiagnostics as Vi, identityLine as Vl, MADE_PROJECT_LINE as Vn, doorIcon as Vo, DEFAULT_SETTINGS_SCREEN as Vp, openTarget as Vr, NOTE_H as Vs, rectFrom as Vt, rolloutRowText as Vu, legibleFit as W, MODE_CHOICES as Wa, toPlane as Wc, resetWord as Wd, Chip as Wf, onWakeStatus as Wi, sameAccountText as Wl, PICK_ANOTHER as Wn, inDoorOrder as Wo, displayName as Wp, SEARCH_LIMIT as Wr, NOTE_W as Ws, screenToPlane as Wt, syncDeviceLine as Wu, orderedPlans as X, shareableSessions as Xa, WORD_SET_LABELS as Xc, watchMotion as Xd, refreshAuthProfiles as Xf, DEFAULT_VOICE_CFG as Xi, hostVersion as Xl, kindName as Xn, FLOCK_KEYS as Xo, deriveSessionState as Xp, searchStatusText as Xr, QUICK_ADD_SIZE as Xs, undoAt as Xt, ANYWHERE_LABEL as Xu, inspectorDef as Y, sharePeerSession as Ya, WORD_SETS as Yc, motionReduced as Yd, queryClient as Yf, rememberSettingsScreen as Yi, extActivationError as Yl, StopPalette as Yn, DEFAULT_WORKERS_TEMPLATE as Yo, useBehaviorsFocus as Yp, searchStatus as Yr, PLACE_GAP as Ys, toggleLine as Yt, ANYWHERE_HINT as Yu, shelfPlanFor as Z, theirsLine as Za, setCardWordSet as Zc, useNow as Zd, refreshConfig as Zf, REPLIES_CHOICES as Zi, subscribeHost as Zl, ChipRow as Zn, Appearance as Zo, viewPopoutSupported as Zp, setSearchEnabled as Zr, ROUTE_FIT_MIN as Zs, armLanding as Zt, FAR_ADD_HINT as Zu, exemptSet as _, startWavRecording as _a, fitSelection as _c, defaultMirrorBranch as _d, Tooltip as _f, canRemove as _i, stepDone as _l, relTime as _m, CoachTour as _n, onSessionRenamed as _o, useTestPlans as _p, handoffLinks as _r, sessionDiagram as _s, TileIcon as _t, candidateBlocker as _u, birdSprite as a, PRONOUNCE_MAX_CHARS as aa, boundsOf as ac, anywherePollMs as ad, peerHeadline as af, fetchSnapshot as ai, dropStop as al, api as am, takeAccountsIntent as an, runFailText as ao, useConfig as ap, buildingRoute as ar, SPRITE_W$1 as as, SkyWires as at, joinPeerInvite as au, guardPill as b, SkyGuide as ba, inSky as bc, exportErrorText as bd, Button as bf, confirmText as bi, stepSkip as bl, QueryClientContext as bm, openRoutes as bn, CHORDS as bo, instances$2 as bp, isGroundedKey as br, flightAsk as bs, SaveRouteAsk as bt, formatCode as bu, KIND_GLYPH as c, PHRASE_KINDS as ca, clampZoom as cc, farConfirmLabel as cd, AgentLogo as cf, removeZone as ci, patchStop as cl, toast as cm, useComeBack as cn, updateModeOf as co, useExtensions as cp, defaultStepFor as cr, startSavedRoute as cs, runWireIntent as ct, takePendingPeerJoin as cu, blastFrom as d, phraseError as da, crowded as dc, CONTRACT_TEMPLATE as dd, Popover as df, waiveZone as di, savePlan as dl, canFixStep as dm, MANAGE_KEY as dn, ONE_LIST_KEY as do, useFlights as dp, editorTitle as dr, collapseGroups as ds, useNodeMoves as dt, ROTATE_TOKENS_LABEL as du, localVoice as ea, SKY_MARGIN as ec, FAR_REACHABLE_HINT as ed, capsHeadline as ef, addZone as ei, DEFAULT_SESSION as el, useExperiments as em, tokenize as en, clearUpdateRestart as eo, refreshProviders as ep, onShelf as er, liveBoxParts as es, optimisticDelete as et, turnGateOn as eu, blastRows as f, quoted as fa, easeOut as fc, PEER_LIVE_EVENTS as fd, Dialog as ff, CLEANUP_MODES as fi, saveStop as fl, isShown$1 as fm, defaultAgentName as fn, saveAskPopup as fo, useGithubConnected as fp, groundedDiagram as fr, drawnCanvas as fs, useSkyWiring as ft, SYNC_RESUME as fu, effectiveTests as g, MIC_CONSTRAINTS as ga, fitRoute as gc, contractLineDiff as gd, useModalFocus as gf, atRiskLine as gi, startGrounded as gl, errMsg as gm, loadAgentRows as gn, viewTearProps as go, useSettingsDoc as gp, groundedShown as gr, loopStepTo as gs, stopTileBoxes as gt, automationLine as gu, currentBreaches as h, wordsFrom as ha, fitCamera as hc, connectedText as hd, trapTab as hf, agoText as hi, startFlightOn as hl, stateWord$1 as hm, agentRowFor as hn, useProseQuestions as ho, usePeerLinks as hp, groundedKey as hr, loopSlotAfter as hs, SkyChain as ht, admitToast as hu, Flock as i, PRONOUNCE_MAX as ia, assignSpots as ic, anywhereLine as id, moveWithAsk as if, fetchLive as ii, dropGroup as il, ApiError as im, CheckRow as in, restartLanded as io, useAuthProfiles as ip, addedToRouteText as ir, SPRITE_H$1 as is, ChainPanels as it, DEVICES_FOCUS_EVENT as iu, reverseIndex as j, OVERVIEW_EMPTY_LEAD as ja, paletteFrame as jc, mirrorStatusText as jd, SettingField as jf, nextPassText as ji, Connections as jl, AutomationSwitch as jn, resetAllOverrides as jo, behaviorSummary as jp, triggerHeadFor as jr, INTAKE_MIN_W as js, addSelection as jt, pasteJoinBody as ju, planProgress as k, OVERVIEW_EMPTY_ACTION as ka, nearLines as kc, jointPhase as kd, storedOn as kf, needsConfirm as ki, useAct as kl, openDefaultEditor as kn, keymapVersion as ko, useHub as kp, savedWords as kr, INTAKE_MAX_W as ks, NO_SELECTION as kt, memberStatus as ku, anchoredZonePath as l, applyVoiceView as la, clearRightColumn as lc, farInviteLine as ld, agentPickerItem as lf, searchCode as li, patchStopGroup as ll, PICKED_STARTS_ON as lm, AgentFlagsField as ln, updateStateLine as lo, useFlightKinds as lp, editedPlanOf as lr, atHaltPoint as ls, useChainEntry as lt, FAR_SUMMARY as lu, classifyPath as m, wakeName as ma, fillWidth as mc, carrierText as md, enterRunsVerb as mf, STATE_LABEL as mi, setIntakeDefault as ml, toneClass as mm, AgentCard as mn, useAskPopup as mo, useInstances as mp, groundedIdOf as mr, firstStepOf as ms, groupByDevice as mt, admitLine as mu, SkyDrawer as n, saveVoicePrefs as na, ZOOM_MAX as nc, FAR_TURN_ON_BODY as nd, gpuLine as nf, askPlan as ni, controlFlight as nl, isDevShell as nm, FinishSetupCount as nn, UPDATE_MODES as no, refreshUsage as np, toggleShelf as nr, Bird as ns, withSteps as nt, openAddComputer as nu, tinted as o, normalizePronounce as oa, catalogFrame as oc, anywhereWarn as od, placementApi as of, goPlan as oi, getIntakeDefault as ol, apiRaw as om, JointCheck as on, updateAvailable as oo, useDevices as op, chainRunFor as or, StopIcon as os, handoffWires as ot, takePendingDevicesFocus as ou, changedUnder as p, wakeError as pa, estimateLine as pc, baseName$2 as pd, ModalPortal as pf, KIND_ONE as pi, setHalt as pl, newStep as pm, StepAgent as pn, saveProseQuestions as po, useGithubStatus as pp, groundedFlights as pr, findNode as ps, useTourHooks as pt, addPairedNote as pu, shownCount as q, isPeerRow as qa, OverflowMenu as qc, reducedMotion$2 as qd, InfoTip as qf, wakeSwitchLabel as qi, termStateText as ql, PathField as qn, ASK_WORKERS_KEYS as qo, findPlan as qp, scopeChip as qr, PALETTE_MIN as qs, selectionEmpty as qt, unpinReplaces as qu, FolderBrowser as r, voiceAudioCtx as ra, ZOOM_MIN as rc, FAR_TURN_ON_TITLE as rd, logLine$1 as rf, fetchFileView as ri, deleteFlight as rl, create as rm, FinishSetupRow as rn, installPath as ro, reprobeDoctor as rp, ROUTE_EDITS_KEY as rr, HINGE$1 as rs, withoutSteps as rt, useAddComputerOpen as ru, JoinFlock as s, BUILTIN_VOICE_WORDS as sa, centerOn as sc, farConfirmBody as sd, powerLine as sf, previewZone as si, moveStop as sl, instApi as sm, COME_BACK_KEY as sn, updateButtonLabel as so, useDoctor as sp, defaultChanged as sr, prefersReducedMotion as ss, HEAD as st, PEER_JOIN_EVENT as su, DrawerBandTab as t, onVoicePrefs as ta, SKY_MODES$1 as tc, FAR_REACHABLE_LABEL as td, credChips as tf, allowPath as ti, attachGrounded as tl, inShell as tm, CodeTreeRow as tn, expectUpdateRestart as to, refreshTraffic as tp, savedChainLabel as tr, useCancelAsk as ts, stopToOpen as tt, Confirm as tu, autoMode as u, normPhrase as ua, closeSkyWindows as uc, farSafetyLine as ud, revealInSettings as uf, setExempt as ui, renameFlight as ul, STOP_MIME as um, CodingCli as un, vLabel as uo, useFlightPlans as up, editorLabel as ur, birdPerch as us, useChainRegistry as ut, MAKE_REACHABLE_TEXT as uu, feedState as v, loadSent as va, groundedLanding as vc, disableConfirmText as vd, Menu as vf, cleanupModeOf as vi, stepFix as vl, agentName as vm, TOUR_REVEAL as vn, markCodemapSeen as vo, useTraffic as vp, isDefaultEditor as vr, askOffers as vs, pillAimer as vt, candidateNote as vu, keepOutWarn as w, FIRST_RUN_QUESTIONS as wa, lineLayout as wc, isCutOffInvite as wd, SettingChoiceRow as wf, humanBytes as wi, tackOnPlan as wl, require_react_dom as wm, Modal as wn, comboProblem as wo, selectSession as wp, perchWhy as wr, FLYWAY_MIME as ws, popRedo as wt, joinedToast as wu, isGreen as x, SkyGuideButton as xa, intakeFrame as xc, inviteExpiryText as xd, btnClass as xf, failSentence as xi, tackOn as xl, QueryClientProvider as xm, IDEAS_KEY as xn, chordKeyFor as xo, moveErrorText as xp, isRemoveKey as xr, BLOCK_H as xs, StopShelf as xt, joinLine as xu, findPattern as y, setAskFirst as ya, grownOver as yc, exportDoneText as yd, useMenuTrigger as yf, collectedText as yi, stepRetry as yl, useQuery as ym, findTarget as yn, serverNow as yo, useUsage as yp, isFreeRun as yr, askRetries as ys, useChainMenu as yt, fmtCountdown as yu, moveSelectedStops as z, needsIdentity as za, skyDrawerOpen as zc, shareErrorText as zd, Switch as zf, usedAgo as zi, agentDisplayName as zl, GO_ON_ANYWAY as zn, subscribeKeymap as zo, isMemoryCancel as zp, landOnHit as zr, LINES_LEFT as zs, planeToScreen as zt, requestNote as zu };
+export { optimistic as $, openWhatsNew as $a, fetchVerifyRepos as $c, linkedDevices as $d, refreshInstances as $f, loadVoicePrefs as $i, GATE_ON_NOTE as $l, catalogMatch as $n, useNeedsYou as $o, inShell as $p, buildSheet as $r, SKY_GAP as $s, joinTokens as $t, FAR_CONFIRM_TITLE as $u, planScope as A, OVERVIEW_EMPTY_DETAIL as Aa, objectFrame as Ac, listenText as Ad, SECRET_MASK as Af, needsPersonText as Ai, InstallMissing as Al, useWaiting as An, overlayOpen as Ao, useHubUi as Ap, sourcePlanId as Ar, INTAKE_MIN_H as As, SKY_TOOLS as At, memberUpdateChips as Au, SkyLine as B, readinessLine as Ba, skyIsNarrow as Bc, syncedText as Bd, Segment as Bf, whyLine as Bi, closeLoginTerminal as Bl, HOME_NOT_GIT_LINE as Bn, addsText as Bo, openSettings as Bp, openSettingRow as Br, NEW_SESSION_MIME as Bs, pruneSelection as Bt, rolloutLine as Bu, isTestPath as C, showWelcome as Ca, lerpCamera as Cc, inviteOpensText as Cd, ChoiceControl as Cf, groupItems as Ci, tackOnParallel as Cl, require_jsx_runtime as Cm, setCapped as Cn, comboLabel as Co, popOutView as Cp, needsSession as Cr, CAM_EASE_MS as Cs, useShelfPick as Ct, joinableCandidates as Cu, nextStepText as D, FIRST_RUN_WELCOME_LINE as Da, lodFor as Dc, joinedText as Dd, SettingTextRow as Df, ledgerRowFacts as Di, GuestLinks as Dl, RepoEditor as Dn, hasOverrides as Do, humanSize as Dp, runChip as Dr, INTAKE_KEY as Ds, undoAction as Dt, liveInvite as Du, nextStep as E, FIRST_RUN_WELCOME as Ea, loadSkyLayout as Ec, joinPeerCode as Ed, SettingSwitchRow as Ef, kindLabel$1 as Ei, ungroupStops as El, AddRepoFlow as En, getKeyOverride as Eo, useWsTerm as Ep, readRouteEdits as Er, GROUNDED_HIDDEN_LINE as Es, pushUndo as Et, leftLines as Eu, zoneAddTell as F, VISION_BREATH as Fa, renameSkyLine as Fc, rememberSas as Fd, flashSaved as Ff, sizeText as Fi, isRequiredCheck as Fl, useCardWordSet as Fn, sameCombo as Fo, planName as Fp, chainGraph as Fr, LANDING_KEY as Fs, isStopNode as Ft, readmittedLines as Fu, lineShown as G, canShare as Ga, withLiveFlights as Gc, weekOf as Gd, Card as Gf, wakeStatus as Gi, signInLink as Gl, homeOrAbove as Gn, openDoor as Go, findPlan as Gp, changedSettings as Gr, PALETTE_H as Gs, select as Gt, syncLabel as Gu, atFit as H, headChip as Ha, spotNear as Hc, fiveHourOf as Hd, Row$1 as Hf, talkHotkey as Hi, loginClosePath as Hl, MAKE_PROJECT as Hn, doorLine as Ho, displayName as Hp, searchIndex as Hr, NOTE_MAX as Hs, removableBox as Ht, rotatedToast as Hu, zoneDoc as I, VISION_PARTS as Ia, rightColumn as Ic, roleText as Id, noteTouched as If, splitDismissed as Ii, SETUP_KEY as Il, StopCatalogBody as In, setChordKey as Io, useNotifyConfig as Ip, JUST_THE_AGENT as Ir, LANDING_MAX as Is, loadSkyTool as It, removalLines as Iu, NEW_ROUTE_STARTS_ON as J, mineLine as Ja, BehaviorsCard as Jc, registerSkyHost as Jd, fetchSettingsDoc as Jf, lastSettingsScreen as Ji, useAccountLoginWatch as Jl, useClickOrDouble as Jn, DEFAULT_WORKERS_MODEL as Jo, deriveSessionState as Jp, withBrowserValues as Jr, PALETTE_W as Js, stopSelection as Jt, updateAllLine as Ju, shortNote as K, fetchPeerSessions as Ka, zoomAt as Kc, openRoutesView as Kd, Icon as Kf, wakeSwitchHint as Ki, signInSteps as Kl, titleFromPrompt as Kn, opensInReports as Ko, openBehaviors as Kp, fetchSettingsSchema as Kr, PALETTE_MAX as Ks, selectLines as Kt, thisDeviceLine as Ku, MessageThread as L, clampStep as La, sameCamera as Lc, sasChanged as Ld, Picker as Lf, summaryLine as Li, useSetup as Ll, TakeoffDialog as Ln, setKeyCombos as Lo, useOutbox as Lp, StateChip$1 as Lr, LANDING_MIN as Ls, mergeTargetAt as Lt, removeConfirmText as Lu, scopeRequests as M, SKY_LINE as Ma, patchSkyLine as Mc, newOpId as Md, SettingsCtx as Mf, removedText as Mi, notifyConnectionsChanged as Ml, HeadAction as Mn, resetChordOverride as Mo, nextNeedingYou as Mp, BIRD_LANE as Mr, INTAKE_OPEN_W as Ms, clickSelect as Mt, phoneLinkLine as Mu, sessionsOnWorktree as N, STOP_TEST as Na, pickThisSession as Nc, openProposals as Nd, useSettings as Nf, scanNote as Ni, runTest as Nl, WorkGroup as Nn, resetKeyOverride as No, orphanPlans as Np, NODE_H as Nr, INTAKE_W as Ns, deleteFor as Nt, pinChoices as Nu, peeksOf as O, GRID_LINE as Oa, menuSpot as Oc, jointPath as Od, savedAt as Of, logLine as Oi, errText$4 as Ol, IntakeLane as On, keyOverridesSnapshot as Oo, refreshHub as Op, savedStopOrder as Or, INTAKE_MAX_H as Os, MARQUEE_MIN as Ot, matchText as Ou, snapStale as P, VIEWS_LINE as Pa, pinnedPositions as Pc, reconnectKind as Pd, useSettingsModel as Pf, sessionLabel as Pi, checkLabel as Pl, useAutosave as Pn, restoreKeyOverrides as Po, planForSession as Pp, PITCH_X as Pr, LANDING_H as Ps, gestureFor as Pt, plausibleCode as Pu, StopDialog as Q, withdrawPeerSession as Qa, askBehaviorsForBranch as Qc, otherComputers as Qd, refreshExtensions as Qf, dictHint as Qi, openConnectGitHub as Ql, TextField as Qn, needsYouTitles as Qo, useExperiments as Qp, browserOrder as Qr, SKY_DRAWER_KEY as Qs, registerLandingHost as Qt, FAR_ADD_LABEL as Qu, SkySelectionBar as R, hasSyncedAgentStep as Ra, screenBoxCovers as Rc, shareClosed as Rd, Kbd as Rf, uncheckedConfirm as Ri, SignInWindow as Rl, DIRECT_LINE as Rn, setRebindCapturing as Ro, copyText as Rp, DRILL_EVENT as Rr, LANDING_W as Rs, nodeById as Rt, removedToast$1 as Ru, isGreenDeny as S, SHOW_WELCOME_AGAIN as Sa, intakeSize as Sc, inviteMessage as Sd, setExperiment as Sf, groupFreesText as Si, tackOnNew as Sl, useQueryClient as Sm, IDEAS_PATH as Sn, chordShadowedBy as So, moveRefusal as Sp, lastRunWords as Sr, BLOCK_W as Ss, sessionDragData as St, joinSettingsNote as Su, liveAllowState as T, FIRST_RUN_STEPS as Ta, linePerched as Tc, isoSeconds as Td, SettingNumberRow as Tf, isUnchecked as Ti, tackOnSteps as Tl, require_react as Tm, LEGACY_SCREEN_TABS as Tn, defaultCombosFor as To, windowName as Tp, planToSave as Tr, FULL_DETAIL_LODS as Ts, popUndo as Tt, keyConflicts as Tu, atGlance as U, pinFairShare as Ua, tidySkyLayout as Uc, poolsOf as Ud, RowExtrasContext as Uf, useVoiceWords as Ui, loginTerminalPath as Ul, NOT_GIT_LINE as Un, doorName as Uo, effectiveViewMode as Up, SCHEMA_KEY as Ur, NOTE_MIN as Us, saveSkyTool as Ut, routeCode as Uu, FIT_MIN_Z as V, flightChip as Va, skyLineTitles as Vc, USAGE_HOT as Vd, Field as Vf, micDiagnostics as Vi, identityLine as Vl, MADE_PROJECT_LINE as Vn, doorIcon as Vo, showSettingsPlace as Vp, openTarget as Vr, NOTE_H as Vs, rectFrom as Vt, rolloutRowText as Vu, legibleFit as W, MODE_CHOICES as Wa, toPlane as Wc, resetWord as Wd, Chip as Wf, onWakeStatus as Wi, sameAccountText as Wl, PICK_ANOTHER as Wn, inDoorOrder as Wo, useUi as Wp, SEARCH_LIMIT as Wr, NOTE_W as Ws, screenToPlane as Wt, syncDeviceLine as Wu, orderedPlans as X, shareableSessions as Xa, WORD_SET_LABELS as Xc, watchMotion as Xd, refreshAuthProfiles as Xf, DEFAULT_VOICE_CFG as Xi, hostVersion as Xl, kindName as Xn, FLOCK_KEYS as Xo, experimentOn as Xp, searchStatusText as Xr, QUICK_ADD_SIZE as Xs, undoAt as Xt, ANYWHERE_LABEL as Xu, inspectorDef as Y, sharePeerSession as Ya, WORD_SETS as Yc, motionReduced as Yd, queryClient as Yf, rememberSettingsScreen as Yi, extActivationError as Yl, StopPalette as Yn, DEFAULT_WORKERS_TEMPLATE as Yo, viewPopoutSupported as Yp, searchStatus as Yr, PLACE_GAP as Ys, toggleLine as Yt, ANYWHERE_HINT as Yu, shelfPlanFor as Z, theirsLine as Za, setCardWordSet as Zc, useNow as Zd, refreshConfig as Zf, REPLIES_CHOICES as Zi, subscribeHost as Zl, ChipRow as Zn, Appearance as Zo, useExperiment as Zp, setSearchEnabled as Zr, ROUTE_FIT_MIN as Zs, armLanding as Zt, FAR_ADD_HINT as Zu, exemptSet as _, startWavRecording as _a, fitSelection as _c, defaultMirrorBranch as _d, Tooltip as _f, canRemove as _i, stepDone as _l, relTime as _m, CoachTour as _n, onSessionRenamed as _o, useTestPlans as _p, handoffLinks as _r, sessionDiagram as _s, TileIcon as _t, candidateBlocker as _u, birdSprite as a, PRONOUNCE_MAX_CHARS as aa, boundsOf as ac, anywherePollMs as ad, peerHeadline as af, fetchSnapshot as ai, dropStop as al, api as am, takeAccountsIntent as an, runFailText as ao, useConfig as ap, buildingRoute as ar, SPRITE_W$1 as as, SkyWires as at, joinPeerInvite as au, guardPill as b, SkyGuide as ba, inSky as bc, exportErrorText as bd, Button as bf, confirmText as bi, stepSkip as bl, QueryClientContext as bm, openRoutes as bn, CHORDS as bo, instances$2 as bp, isGroundedKey as br, flightAsk as bs, SaveRouteAsk as bt, formatCode as bu, KIND_GLYPH as c, PHRASE_KINDS as ca, clampZoom as cc, farConfirmLabel as cd, AgentLogo as cf, removeZone as ci, patchStop as cl, toast as cm, useComeBack as cn, updateModeOf as co, useExtensions as cp, defaultStepFor as cr, startSavedRoute as cs, runWireIntent as ct, takePendingPeerJoin as cu, blastFrom as d, phraseError as da, crowded as dc, CONTRACT_TEMPLATE as dd, Popover as df, waiveZone as di, savePlan as dl, canFixStep as dm, MANAGE_KEY as dn, ONE_LIST_KEY as do, useFlights as dp, editorTitle as dr, collapseGroups as ds, useNodeMoves as dt, ROTATE_TOKENS_LABEL as du, localVoice as ea, SKY_MARGIN as ec, FAR_REACHABLE_HINT as ed, capsHeadline as ef, addZone as ei, DEFAULT_SESSION as el, isDevShell as em, tokenize as en, clearUpdateRestart as eo, refreshProviders as ep, onShelf as er, liveBoxParts as es, optimisticDelete as et, turnGateOn as eu, blastRows as f, quoted as fa, easeOut as fc, PEER_LIVE_EVENTS as fd, Dialog as ff, CLEANUP_MODES as fi, saveStop as fl, isShown$1 as fm, defaultAgentName as fn, saveAskPopup as fo, useGithubConnected as fp, groundedDiagram as fr, drawnCanvas as fs, useSkyWiring as ft, SYNC_RESUME as fu, effectiveTests as g, MIC_CONSTRAINTS as ga, fitRoute as gc, contractLineDiff as gd, useModalFocus as gf, atRiskLine as gi, startGrounded as gl, errMsg as gm, loadAgentRows as gn, viewTearProps as go, useSettingsDoc as gp, groundedShown as gr, loopStepTo as gs, stopTileBoxes as gt, automationLine as gu, currentBreaches as h, wordsFrom as ha, fitCamera as hc, connectedText as hd, trapTab as hf, agoText as hi, startFlightOn as hl, stateWord$1 as hm, agentRowFor as hn, useProseQuestions as ho, usePeerLinks as hp, groundedKey as hr, loopSlotAfter as hs, SkyChain as ht, admitToast as hu, Flock as i, PRONOUNCE_MAX as ia, assignSpots as ic, anywhereLine as id, moveWithAsk as if, fetchLive as ii, dropGroup as il, ApiError as im, CheckRow as in, restartLanded as io, useAuthProfiles as ip, addedToRouteText as ir, SPRITE_H$1 as is, ChainPanels as it, DEVICES_FOCUS_EVENT as iu, reverseIndex as j, OVERVIEW_EMPTY_LEAD as ja, paletteFrame as jc, mirrorStatusText as jd, SettingField as jf, nextPassText as ji, Connections as jl, AutomationSwitch as jn, resetAllOverrides as jo, behaviorSummary as jp, triggerHeadFor as jr, INTAKE_MIN_W as js, addSelection as jt, pasteJoinBody as ju, planProgress as k, OVERVIEW_EMPTY_ACTION as ka, nearLines as kc, jointPhase as kd, storedOn as kf, needsConfirm as ki, useAct as kl, openDefaultEditor as kn, keymapVersion as ko, useHub as kp, savedWords as kr, INTAKE_MAX_W as ks, NO_SELECTION as kt, memberStatus as ku, anchoredZonePath as l, applyVoiceView as la, clearRightColumn as lc, farInviteLine as ld, agentPickerItem as lf, searchCode as li, patchStopGroup as ll, PICKED_STARTS_ON as lm, AgentFlagsField as ln, updateStateLine as lo, useFlightKinds as lp, editedPlanOf as lr, atHaltPoint as ls, useChainEntry as lt, FAR_SUMMARY as lu, classifyPath as m, wakeName as ma, fillWidth as mc, carrierText as md, enterRunsVerb as mf, STATE_LABEL as mi, setIntakeDefault as ml, toneClass as mm, AgentCard as mn, useAskPopup as mo, useInstances as mp, groundedIdOf as mr, firstStepOf as ms, groupByDevice as mt, admitLine as mu, SkyDrawer as n, saveVoicePrefs as na, ZOOM_MAX as nc, FAR_TURN_ON_BODY as nd, gpuLine as nf, askPlan as ni, controlFlight as nl, isMemoryCancel as nm, FinishSetupCount as nn, UPDATE_MODES as no, refreshUsage as np, toggleShelf as nr, Bird as ns, withSteps as nt, openAddComputer as nu, tinted as o, normalizePronounce as oa, catalogFrame as oc, anywhereWarn as od, placementApi as of, goPlan as oi, getIntakeDefault as ol, apiRaw as om, JointCheck as on, updateAvailable as oo, useDevices as op, chainRunFor as or, StopIcon as os, handoffWires as ot, takePendingDevicesFocus as ou, changedUnder as p, wakeError as pa, estimateLine as pc, baseName$2 as pd, ModalPortal as pf, KIND_ONE as pi, setHalt as pl, newStep as pm, StepAgent as pn, saveProseQuestions as po, useGithubStatus as pp, groundedFlights as pr, findNode as ps, useTourHooks as pt, addPairedNote as pu, shownCount as q, isPeerRow as qa, OverflowMenu as qc, reducedMotion$2 as qd, InfoTip as qf, wakeSwitchLabel as qi, termStateText as ql, PathField as qn, ASK_WORKERS_KEYS as qo, useBehaviorsFocus as qp, scopeChip as qr, PALETTE_MIN as qs, selectionEmpty as qt, unpinReplaces as qu, FolderBrowser as r, voiceAudioCtx as ra, ZOOM_MIN as rc, FAR_TURN_ON_TITLE as rd, logLine$1 as rf, fetchFileView as ri, deleteFlight as rl, withMemoryConfirm as rm, FinishSetupRow as rn, installPath as ro, reprobeDoctor as rp, ROUTE_EDITS_KEY as rr, HINGE$1 as rs, withoutSteps as rt, useAddComputerOpen as ru, JoinFlock as s, BUILTIN_VOICE_WORDS as sa, centerOn as sc, farConfirmBody as sd, powerLine as sf, previewZone as si, moveStop as sl, instApi as sm, COME_BACK_KEY as sn, updateButtonLabel as so, useDoctor as sp, defaultChanged as sr, prefersReducedMotion as ss, HEAD as st, PEER_JOIN_EVENT as su, DrawerBandTab as t, onVoicePrefs as ta, SKY_MODES$1 as tc, FAR_REACHABLE_LABEL as td, credChips as tf, allowPath as ti, attachGrounded as tl, create as tm, CodeTreeRow as tn, expectUpdateRestart as to, refreshTraffic as tp, savedChainLabel as tr, useCancelAsk as ts, stopToOpen as tt, Confirm as tu, autoMode as u, normPhrase as ua, closeSkyWindows as uc, farSafetyLine as ud, revealInSettings as uf, setExempt as ui, renameFlight as ul, STOP_MIME as um, CodingCli as un, vLabel as uo, useFlightPlans as up, editorLabel as ur, birdPerch as us, useChainRegistry as ut, MAKE_REACHABLE_TEXT as uu, feedState as v, loadSent as va, groundedLanding as vc, disableConfirmText as vd, Menu as vf, cleanupModeOf as vi, stepFix as vl, agentName as vm, TOUR_REVEAL as vn, markCodemapSeen as vo, useTraffic as vp, isDefaultEditor as vr, askOffers as vs, pillAimer as vt, candidateNote as vu, keepOutWarn as w, FIRST_RUN_QUESTIONS as wa, lineLayout as wc, isCutOffInvite as wd, SettingChoiceRow as wf, humanBytes as wi, tackOnPlan as wl, require_react_dom as wm, Modal as wn, comboProblem as wo, selectSession as wp, perchWhy as wr, FLYWAY_MIME as ws, popRedo as wt, joinedToast as wu, isGreen as x, SkyGuideButton as xa, intakeFrame as xc, inviteExpiryText as xd, btnClass as xf, failSentence as xi, tackOn as xl, QueryClientProvider as xm, IDEAS_KEY as xn, chordKeyFor as xo, moveErrorText as xp, isRemoveKey as xr, BLOCK_H as xs, StopShelf as xt, joinLine as xu, findPattern as y, setAskFirst as ya, grownOver as yc, exportDoneText as yd, useMenuTrigger as yf, collectedText as yi, stepRetry as yl, useQuery as ym, findTarget as yn, serverNow as yo, useUsage as yp, isFreeRun as yr, askRetries as ys, useChainMenu as yt, fmtCountdown as yu, moveSelectedStops as z, needsIdentity as za, skyDrawerOpen as zc, shareErrorText as zd, Switch as zf, usedAgo as zi, agentDisplayName as zl, GO_ON_ANYWAY as zn, subscribeKeymap as zo, DEFAULT_SETTINGS_SCREEN as zp, landOnHit as zr, LINES_LEFT as zs, planeToScreen as zt, requestNote as zu };

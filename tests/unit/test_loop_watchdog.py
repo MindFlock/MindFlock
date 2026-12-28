@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import threading
 import time
 
 from backend.web.core import loop_watchdog as wd
@@ -108,6 +109,35 @@ def test_a_blocked_loop_is_caught_by_the_real_thread(monkeypatch, tmp_path):
     assert "event loop stalled" in text
     assert "blocking_handler_on_the_loop" in text
     assert "answered again" in text
+
+
+def test_the_loops_stack_is_there_with_more_threads_than_faulthandler_lists(tmp_path):
+    """It lists 100, newest first; the loop's thread is the oldest."""
+    stop = threading.Event()
+    idle = [threading.Thread(target=stop.wait, daemon=True) for _ in range(110)]
+    path = tmp_path / "stacks.log"
+
+    def stuck_in_the_loop():
+        with open(path, "a", buffering=1) as fh:
+            t = threading.Thread(target=wd._faulthandler_dump, args=(fh,))
+            t.start()
+            t.join()
+
+    async def main():
+        hb = asyncio.create_task(wd.heartbeat_loop())
+        await asyncio.sleep(0.05)
+        stuck_in_the_loop()
+        hb.cancel()
+
+    try:
+        for t in idle:
+            t.start()
+        asyncio.run(main())
+    finally:
+        stop.set()
+    text = path.read_text()
+    assert text.startswith("The event loop's thread:")
+    assert "stuck_in_the_loop" in text
 
 
 def test_off_switch(monkeypatch):

@@ -95,6 +95,7 @@ import { slotNumber, windowName } from "../../lib/windowName";
 import { errMsg } from "../../lib/format";
 import { ARM_HINT, askArm, isGoToAsk } from "../../lib/askGuard";
 import { dialogFace, nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
+import { useFromPaint } from "../../lib/fromPaint";
 import { toast } from "../../lib/toast";
 import { logAnswer } from "../../lib/answerLog";
 import { runDecision } from "../../lib/decisionsRun";
@@ -659,6 +660,7 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
   const showing = useRef<Showing>(NOTHING_SHOWN);
   const answeredHere = useRef<Set<string>>(new Set());
   showing.current = nextShowing(showing.current, popupFace(title, item, d, isDialog), { acted: (k) => answeredHere.current.has(k) });
+  useFromPaint(showing);
   const armedRef = useRef(armed);
   armedRef.current = armed;
   /** Inside the guard nothing is taken, and the card says why. A press
@@ -814,13 +816,10 @@ function AskPanel({ item, index, count, onStep, onDone, laterRef, armed }: Panel
       }}
     >
       <div className="ask-head">
-        {slot && (
-          // "Row 3", not a bare 3 a newcomer read twice (judge 5).
-          <span className="ask-slot" title={"Its row in the sidebar, counting from the top"}>
-            Row {slot}
-          </span>
-        )}
-        <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")}>
+        {/* No "Row 3" chip: the number changed card to card and meant
+            nothing (judge 5 read a bare 3 twice, judge 6 "Row 3"); the title
+            names the session, and its row in the sidebar is on hover. */}
+        <span className="ask-kind" data-kind={kind.toLowerCase().replace(/\s+/g, "-")} title={slot ? name + " is row " + slot + " in the sidebar" : undefined}>
           {kind}
         </span>
         {count > 1 && (

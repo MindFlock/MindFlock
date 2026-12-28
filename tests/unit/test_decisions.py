@@ -854,3 +854,140 @@ def test_the_in_process_call_reaches_the_real_route_with_the_callers_headers(
     finally:
         server.app.router.routes.pop(0)
         R.router.routes.pop()
+
+
+# --- the checks a route and Verify ran go on the card (judge 6 daily 10) ---
+
+
+def _route(session="csv-export", states=None, kinds=None):
+    kinds = kinds or [
+        ("s1", "agent", "Write it"),
+        ("s2", "command", "Run the tests"),
+        ("s3", "checks", ""),
+        ("s4", "verify", "Verify"),
+    ]
+    states = states or {}
+    return {
+        "id": "f1",
+        "session": session,
+        "state": "done",
+        "steps": [{"id": i, "kind": k, "title": t} for i, k, t in kinds],
+        "step_states": {
+            i: states.get(i, {"state": "pending", "note": "", "detail": {}})
+            for i, _k, _t in kinds
+        },
+    }
+
+
+def test_route_checks_lists_the_stops_that_checked_the_work():
+    fl = _route(
+        states={
+            "s1": {"state": "done", "detail": {"receipt": "wrote it"}},
+            "s2": {"state": "done", "note": "exit 0", "detail": {"receipt": "exit 0"}},
+            "s3": {"state": "failed", "note": "2 of 9 checks failed", "detail": {}},
+            "s4": {"state": "skipped", "detail": {}},
+        }
+    )
+    assert D.route_checks(fl) == [
+        {"name": "Run the tests", "detail": "exit 0", "passed": True},
+        {"name": "CI checks", "detail": "2 of 9 checks failed", "passed": False},
+    ]
+    running = _route(states={"s2": {"state": "running", "detail": {}}})
+    assert D.route_checks(running) == [
+        {
+            "name": "Run the tests",
+            "detail": "still running",
+            "passed": None,
+            "running": True,
+        }
+    ]
+    assert D.route_checks(None) == [] and D.route_checks({}) == []
+
+
+def test_a_review_card_shows_its_routes_tests_not_only_the_claims():
+    fl = _route(
+        states={"s2": {"state": "done", "detail": {"receipt": "41 passed"}}},
+    )
+    (card,) = D.build(
+        [_row("csv-export")],
+        [],
+        now=NOW,
+        reviews=[_review()],
+        routes={"csv-export": fl},
+    )
+    checks = card["review"]["checks"]
+    assert checks[0] == {"name": "Run the tests", "detail": "41 passed", "passed": True}
+    assert [c["name"] for c in checks[1:]] == [
+        "Its tests pass",
+        "Amounts keep two decimals",
+    ]
+    assert card["review"]["checks_head"] == "all 2 passed"
+
+
+def test_a_failed_route_check_makes_yes_careful_and_says_what_failed():
+    fl = _route(
+        states={
+            "s2": {
+                "state": "failed",
+                "note": "exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed",
+                "detail": {},
+            }
+        }
+    )
+    ap = {"csv-export": {"depth": "push"}}
+    (card,) = D.build(
+        [_row("csv-export")],
+        [],
+        now=NOW,
+        reviews=[_review()],
+        autopilot=ap,
+        routes={"csv-export": fl},
+    )
+    assert card["review"]["checks_head"] == "1 of 2 failed"
+    assert card["yes"]["careful"] is True
+    assert card["yes"]["label"] == "Do it anyway: commit, push"
+    assert card["look_at"]["text"] == (
+        "Run the tests failed: exited 1: FAIL src/App.test.tsx: 2 failed, 41 passed"
+    )
+
+
+def test_the_sessions_own_verify_is_a_check_once_it_has_an_answer():
+    passed = {
+        "state": "passed",
+        "steps": {"total": 4, "agent_done": 4, "human": 0},
+        "failed_steps": [],
+    }
+    failed = {
+        "state": "failed",
+        "steps": {"total": 4, "agent_done": 3, "human": 0},
+        "failed_steps": [
+            {"id": "x", "text": "Export keeps decimals", "note": "1.5 shown as 1.50000"}
+        ],
+    }
+    assert D.verify_check({"verify": passed}) == {
+        "name": "Its Verify",
+        "detail": "4 of 4 steps checked",
+        "passed": True,
+    }
+    assert D.verify_check({"verify": failed}) == {
+        "name": "Its Verify",
+        "detail": "Export keeps decimals: 1.5 shown as 1.50000",
+        "passed": False,
+    }
+    assert D.verify_check({"verify": {"state": "verifying"}}) is None
+    assert D.verify_check({}) is None
+    (card,) = D.build(
+        [_row("csv-export", verify=passed)], [], now=NOW, reviews=[_review()]
+    )
+    assert card["review"]["checks"][0]["name"] == "Its Verify"
+    # A route with a Verify stop says it there, not twice.
+    fl = _route(states={"s4": {"state": "done", "detail": {"receipt": "verified"}}})
+    (card,) = D.build(
+        [_row("csv-export", verify=passed)],
+        [],
+        now=NOW,
+        reviews=[_review()],
+        routes={"csv-export": fl},
+    )
+    names = [c["name"] for c in card["review"]["checks"]]
+    assert names.count("Verify") == 1 and "Its Verify" not in names

@@ -672,10 +672,15 @@ def test_a_computer_that_does_not_answer_or_is_offline_is_said(computers):
     )
     assert by["work-pc"]["why"] == "offline"
     assert by["work-pc"]["line"] == "work-pc: offline, last seen 2 h ago."
+    # One plain sentence (judge 6 newcomer, words read twice).
     assert U.not_reached_line(unheard) == (
-        "Not reached: mac-mini, work-pc. What runs by itself there isn't listed "
-        "here and keeps running. Last seen working there: docs-search (mac-mini)."
+        "Stop all can't reach mac-mini or work-pc, so anything running by "
+        "itself there keeps running, including docs-search on mac-mini."
     )
+    assert U.not_reached_line([{"key": "k", "name": "mini"}]) == (
+        "Stop all can't reach mini, so anything running by itself there keeps running."
+    )
+    assert U.not_reached_line(unheard).count(". ") == 0
     assert U.not_reached_line([]) == ""
 
 
@@ -734,8 +739,8 @@ def test_the_routes_carry_the_computers_and_stop_all_names_the_unreachable(
     assert out["parts"]["working"] == 1
     assert [x["key"] for x in out["computers"]] == ["work-pc"]
     assert out["computers"][0]["line"].startswith("work-pc: offline")
-    assert out["not_reached"].startswith("Not reached: work-pc.")
-    assert body["not_reached"].startswith("Not reached: ")
+    assert out["not_reached"].startswith("Stop all can't reach work-pc,")
+    assert body["not_reached"].startswith("Stop all can't reach ")
     assert body["lines"] == U.stop_all_lines(body["parts"])
 
 

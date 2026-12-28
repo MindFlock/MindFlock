@@ -65,17 +65,34 @@ describe("one toast look: lib/toast calls become ui/Toast items", () => {
     expect(look.lookDuration("Saved", { duration: 1500 })).toBe(1500);
   });
 
-  it("the same words again replace the toast in place; a full stack drops the oldest report, never an Undo", () => {
+  it("the same words again replace the toast in place; one shows: a report never pushes an Undo off, a newer Undo takes the place", () => {
     const store = createToastStore();
     const undo = { label: "Undo", onClick: () => {} };
+    look.say("Saved", {}, store);
+    look.say("Saved", {}, store);
+    expect(store.shown().map((t) => t.title)).toEqual(["Saved"]);
     look.say("Closed a", { action: undo }, store);
-    look.say("Saved", {}, store);
-    look.say("Saved", {}, store);
-    expect(store.shown().map((t) => t.title)).toEqual(["Closed a", "Saved"]);
-    look.say("Closed b", { action: undo }, store);
-    look.say("Sent", {}, store);
-    expect(store.shown().map((t) => t.title)).toEqual(["Closed a", "Closed b", "Sent"]);
+    expect(store.shown().map((t) => t.title)).toEqual(["Closed a"]);
     expect(store.folded()).toEqual([]);
+    look.say("Sent", {}, store);
+    expect(store.shown().map((t) => t.title)).toEqual(["Closed a"]);
+    expect(store.folded().map((t) => t.title)).toEqual(["Sent"]);
+    look.say("Closed b", { action: undo }, store);
+    expect(store.shown().map((t) => t.title)).toEqual(["Closed b"]);
+    expect(store.folded().map((t) => t.title)).toEqual(["Sent", "Closed a"]);
+  });
+
+  it("while the corner card is up, a toast with no Undo goes straight to the bell; an Undo still shows (judge 6 newcomer 3)", () => {
+    const store = createToastStore();
+    const why: string[] = [];
+    store.onFold((t, w) => why.push(t.title + " · " + w));
+    look.showToast(look.toastInput("Scheduled: Update the dependencies"), store, true);
+    look.showToast(look.toastInput("Couldn't open the PR"), store, true);
+    expect(store.shown()).toEqual([]);
+    expect(why).toEqual(["Scheduled: Update the dependencies · card", "Couldn't open the PR · card"]);
+    look.showToast(look.toastInput("Closed api-auth", { action: { label: "Undo", onClick: () => {} } }), store, true);
+    expect(store.shown().map((t) => t.title)).toEqual(["Closed api-auth"]);
+    expect(look.cornerCardUp()).toBe(false);
   });
 
   it("installs as lib/toast's sink: toast() and retractToast() reach the stack, and uninstalling gives them back", () => {

@@ -32,6 +32,8 @@ import { useConfig, useDevices, useExtensions, useFlightPlans } from "../../stat
 import { setTheme } from "../../lib/theme";
 import { requestMove } from "../devices/MoveToMenu";
 import { commandFor, commandWords, type BoxCommand } from "./boxCommands";
+import { verbOnName } from "./verbOnName";
+import { verbRows } from "./verbRows";
 import type { KeymapHost } from "../../lib/keymap";
 import { reopenFromList, selectSession } from "../../lib/sessionActions";
 import { openRoutesView } from "../../lib/viewMode";
@@ -56,6 +58,8 @@ import { PastSessionDialog } from "./PastSessionDialog";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import {
+  asksAboutMindFlock,
+  askRowLabel,
   asksForLegend,
   boxMode,
   clearClosed,
@@ -65,6 +69,7 @@ import {
   findClosed,
   isKeyHint,
   LEGEND_KEYWORDS,
+  looseStop,
   reopenRowWords,
   stopRequest,
   type ClosedRow,
@@ -79,6 +84,7 @@ import {
 } from "./omniModel";
 import { askStopAll } from "../../lib/routesPick";
 import { openRoutes } from "../routes/RoutesPage";
+import { openAskHelp } from "../../lib/helpAsk";
 import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
 import { noSessionCalled, placeByCue, sendAllWords, placeWords, splitThoughts, unknownAtName, type Piece, type Place } from "./thoughts";
 import { usePlacements } from "./usePlacements";
@@ -677,11 +683,14 @@ export function TopBox({ host }: { host: KeymapHost }) {
     // Words that ARE a command or a setting MindFlock has ("switch to
     // light", "move billing-export to mac-mini"): that is the Enter row,
     // sending them to an agent one row down (judge 4 daily 7, boxCommands).
-    const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
+    // A command word and part of a name ("close add-health", "move flaky-ci
+    // to mac-mini"): that command on that session leads (judge 6 daily 2).
+    const verbAsk = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt ? verbOnName(text, sessions, computers || []) : null;
+    const cmd = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !verbAsk ? commandFor(text, { sessions, computers: computers || [], actions }) : null;
     // One or two words that are part of open sessions' names (judge 5
     // daily 1): "Open <session>" rows lead, the best first; "Send it" comes
     // after them, so a name search never starts an agent.
-    const named = !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
+    const named = !verbAsk && !cmd && !hit && !closedHit && !stopAsk && !unknownAt && mode === "one" ? nameMatches(text, sessions).slice(0, OPEN_ROWS_MAX) : [];
     const openRows: Row[] = named.map((r, i) => ({
       ...sessionRow(r, i, manyDevices),
       key: "open:" + r.title,
@@ -689,8 +698,27 @@ export function TopBox({ host }: { host: KeymapHost }) {
       label: "Open " + r.name,
       icon: "chev-r",
     }));
+    // A question about MindFlock itself ("how do I use this from my
+    // phone", "where is Needs you") or a stop with a slip in it ("stop
+    // allstop everything"): Ask how something works (or Stop all…) is the
+    // Enter row and "Send it" comes second (judge 6 newcomer 1). A session's
+    // name in the text still sends it there; a question about the person's
+    // code holds no MindFlock word and stays a send.
+    const plain = mode === "one" && !guest && !hit && !closedHit && !stopAsk && !unknownAt && !cmd && !openRows.length;
+    const named1 = plain ? placeByCue(text.trim(), names) : null;
+    const askFirst = plain && named1?.to?.kind !== "session" && !asksForLegend(text) && asksAboutMindFlock(text, [...names, wb.data?.repo?.name || ""]);
     if (cmd) lead = commandRow(cmd, actions, themeLight);
     else if (openRows.length) lead = null;
+    else if (plain && looseStop(text)) lead = { ...stopRows({ kind: "all" }, null)[0], key: "stop:loose" };
+    else if (askFirst)
+      lead = {
+        key: "ask",
+        kind: "lead",
+        label: askRowLabel(text),
+        sub: "an answer from MindFlock's docs, and where it is · Send it is next",
+        icon: "help",
+        run: () => openAskHelp(text.trim()),
+      };
     else if (!hit && !closedHit && !guest && asksForLegend(text)) lead = { ...fromAction(LEGEND_ACTION, "lead", 0), icon: "help" };
     else if (!hit && !closedHit && (guest || looksLikeFind(text))) {
       const strongSetting =
@@ -716,6 +744,8 @@ export function TopBox({ host }: { host: KeymapHost }) {
       });
     } else if (closedHit) {
       out.push({ id: "open", label: "Closed session", rows: [reopenRow(closedHit)] });
+    } else if (verbAsk) {
+      out.push({ id: "verb", label: verbAsk.hits.length > 1 ? "Sessions" : "Session", rows: verbRows(verbAsk, computers || [], () => setCursor(1)) });
     } else if (openRows.length) {
       out.push({ id: "open", label: "Open a session", rows: openRows });
     } else if (lead) {
@@ -800,7 +830,7 @@ export function TopBox({ host }: { host: KeymapHost }) {
     }));
     if (past.length) out.push({ id: "past", label: "Past sessions", rows: past });
     return out;
-  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight]);
+  }, [mode, many, onePlace, scope, text, sessions, actions, showAll, placed.pieces.length, onePiece, guest, plans.data, searched, searching, findText, settingsSchema, closed, stopAsk, unknownAt, unknownOpen, atWaiting, sendPicked, newDetail, computers, themeLight, names, wb.data]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   useEffect(() => {

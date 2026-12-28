@@ -378,6 +378,13 @@ def ask_model(prompt: str) -> str:
     return _cm._ANSI_RE.sub("", _cm._run(argv, _cm.neutral_cwd(), MODEL_TIMEOUT_S))
 
 
+def words_only(prompt: str) -> str:
+    """The ``ask`` for a lookup made while the person types: never an agent
+    CLI (each one is a whole process, for up to :data:`MODEL_TIMEOUT_S`, at
+    every pause); names and shared words decide at once."""
+    raise RuntimeError("asked while typing: the words decide")
+
+
 # --------------------------------------------------------------------------- #
 # Step 3: word overlap
 # --------------------------------------------------------------------------- #
@@ -466,11 +473,17 @@ def _as_written(text: str, stems: List[str]) -> List[str]:
     return out
 
 
+#: What :func:`_busy_reason` says comes of it; a row that offers the busy
+#: session itself leaves it out (routes/work.py).
+SO_NEW = ", so this starts a new session"
+
+
 def _busy_reason(text: str, row: dict, busy: str) -> str:
     shared = ", ".join(_as_written(text, _shared(text, row))[:3])
-    return "%s is %s, so this starts a new session%s." % (
+    return "%s is %s%s%s." % (
         _name(row),
         busy,
+        SO_NEW,
         " (shares: %s)" % shared if shared else "",
     )
 

@@ -223,10 +223,17 @@ describe("the keys", () => {
     expect(view).toContain('return run({ cmd: isAnyway(face?.yes) ? "reject" : "approve" });');
     expect(view).toContain('return run({ cmd: more === "right" ? "approve" : "reject" });');
   });
-  it("the key line says Y is off on a card whose Yes sends work out", () => {
+  it("the key line says why plain Y is off on a card whose Yes sends work out, in one piece (judge 6 daily 9)", () => {
     const yes = { label: "Push", effect: "", key: "", outward: true, run: { do: "approve" } };
+    // A clean card: ⇧Y says yes, and why plain Y does not; no second Y.
     const face = { yes, no: null, rows: [], quiet: [], extras: [], tone: "attention" } as never;
-    expect(V.keysLine(face)[0]).toEqual({ key: "Y", word: "yes (off here: click)" });
+    const line = V.keysLine(face);
+    expect(line[0]).toEqual({ key: "⇧Y", word: "yes (plain Y is off: this sends work out)" });
+    expect(line.filter((k: { key: string }) => k.key === "Y")).toEqual([]);
+    // A careful card has no key: the line says to click.
+    const careful = { yes: { ...yes, careful: true }, no: null, rows: [], quiet: [], extras: [], tone: "attention" } as never;
+    expect(V.keysLine(careful)[0]).toEqual({ key: "Y", word: "is off: click Yes, this sends work out" });
+    expect(V.keysLine(careful).some((k: { key: string }) => k.key === "⇧Y")).toBe(false);
   });
 });
 

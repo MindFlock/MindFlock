@@ -1134,17 +1134,27 @@
   min-width: 0;
 }
 
-/* What each known repository will use, above the override rows. */
+/* What each known repository will use, above the override rows: ordinary
+   rows (name, the path small under it, the branch, Edit). */
 .ws-repo-used {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
+  display: contents;
 }
 
-.ws-repo-used li {
-  overflow-wrap: anywhere;
+.ws-repo-row .ui-row-help {
+  font-family: var(--mono, monospace);
+  font-size: var(--fs-sm, 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-repo-row .ws-repo-branch {
+  font-family: var(--mono, monospace);
+}
+
+.ws-repo-branches,
+.ws-repo-add {
+  padding: var(--s2, 8px) var(--s3, 12px);
 }
 
 .ws-repo-branches input[aria-invalid] {

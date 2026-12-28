@@ -137,7 +137,7 @@ describe("the queue's groups", () => {
 
   it("the keys are in the help, as one line", () => {
     expect(DECK_KEYS_HELP).toBe(
-      "Keys: Y yes · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer (a push, a pull request) needs Shift+Y, so a stray Y never sends it. When the button says “no key”, click it."
+      "Keys: Y yes · ⇧Y yes when it sends work out of this computer · N no, with your why · 1–9 pick an answer on a question · S tell it something, without deciding · J not now · K back · E details · O open the session · D open the diff · R run a failed stop again · Z take back Not now, Leave it, or a Looks good that shipped nothing. An answer an agent already has can't be taken back: tell it something (S). A Yes that sends work out of this computer (a push, a pull request) needs Shift+Y, so a stray Y never sends it. When the button says “no key”, click it."
     );
   });
 });

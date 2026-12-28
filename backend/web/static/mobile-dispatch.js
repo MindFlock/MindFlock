@@ -115,6 +115,86 @@ var MindFlockDispatch = (function () {
     add({ kind: "idea" });
     return out;
   }
+  // A command word and part of a session's name (judge 6 daily 2): "close
+  // add-health", "move flaky-ci to mac-mini". Dispatch would start an agent
+  // from it; it asks "Close add-health-endpoint-returns?" with a button to
+  // that session instead. The top box's rule, line for line
+  // (frontend/src/components/omnibox/verbOnName.ts); both run the cases in
+  // frontend/src/__tests__/verbOnNameCases.json. Real work ("close the file
+  // handle in export.py") stays a send. -> null, or {verb, query, hits:
+  // [rows], tie, computer}.
+  var NAME_VERBS = { close: "close", rename: "rename", move: "move", sleep: "sleep", wake: "wake", open: "open", stop: "pause", pause: "pause" };
+  var NOT_NAMES = {};
+  "a an the this that these those it its it's them all everything every each my our your his her their of in on at by for to into onto from with without and or but not no as is are be up down out over off now then so me us"
+    .split(" ").forEach(function (w) { NOT_NAMES[w] = 1; });
+  function nameWordScore(name, word) {
+    if (name.indexOf(word) === 0) return 0;
+    var words = name.split(/[\s\-_/.:]+/).filter(Boolean);
+    if (words.indexOf(word) >= 0) return 1;
+    if (words.some(function (w) { return w.indexOf(word) === 0; })) return 2;
+    if (name.indexOf(word) >= 0) return 3;
+    return -1;
+  }
+  function verbOnName(text, sessions, computers) {
+    var t = String(text || "").trim();
+    if (!t || t.indexOf("\n") >= 0 || t.length > 80) return null;
+    t = t.toLowerCase().replace(/[.!?\u2026]+$/, "")
+      .replace(/^(?:(?:please|pls|can you|could you|would you|ok(?:ay)?|hey|now)[,\s]+)+/, "")
+      .replace(/[,\s]+please$/, "").replace(/\s+/g, " ").trim();
+    var m = /^([a-z]+)(?: up)? (.+)$/.exec(t);
+    if (!m || !Object.prototype.hasOwnProperty.call(NAME_VERBS, m[1])) return null;
+    var verb = NAME_VERBS[m[1]];
+    var rest = m[2];
+    var computer = null;
+    if (verb === "move") {
+      var to = /^(.+?) (?:over )?to (?:the )?(.+?)(?: (?:computer|machine|mac|pc))?$/.exec(rest);
+      if (to) {
+        var c = (computers || []).filter(function (d) {
+          var host = String(d.host || "").toLowerCase();
+          return [String(d.device || "").toLowerCase(), host, host.replace(/\.local$/, "")].indexOf(to[2]) >= 0;
+        })[0];
+        if (!c) return null;
+        computer = c.device;
+        rest = to[1];
+      }
+    }
+    rest = rest.replace(/^@/, "").replace(/^(?:the|my|this|that) /, "").replace(/ (?:session|agent|one)$/, "").trim();
+    var words = rest.split(" ").filter(Boolean);
+    if (!words.length || words.length > 2) return null;
+    var scored = [];
+    (sessions || []).forEach(function (r, i) {
+      var title = String(r.title || "");
+      var names = [r.name, title.split("::").pop() || title].map(function (n) { return String(n || "").toLowerCase(); }).filter(Boolean);
+      if (names.indexOf(rest) >= 0) { scored.push({ r: r, s: -1, i: i }); return; }
+      var s = 0;
+      for (var k = 0; k < words.length; k++) {
+        var w = words[k];
+        if (w.length < 3 || NOT_NAMES[w]) return;
+        var best = Infinity;
+        names.forEach(function (n) { var x = nameWordScore(n, w); if (x >= 0 && x < best) best = x; });
+        if (best === Infinity) return;
+        s += best;
+      }
+      scored.push({ r: r, s: s, i: i });
+    });
+    if (!scored.length) return null;
+    scored.sort(function (a, b) { return a.s - b.s || a.i - b.i; });
+    return {
+      verb: verb, query: rest, computer: computer,
+      hits: scored.slice(0, 3).map(function (x) { return x.r; }),
+      tie: scored.length > 1 && scored[0].s === scored[1].s,
+    };
+  }
+  // The question the phone asks instead of sending: "Close add-health-
+  // endpoint-returns?", or "Close which one?" when two fit equally.
+  function verbQuestion(ask) {
+    if (!ask) return "";
+    var who = ask.tie ? "which one" : ask.hits[0].name;
+    if (ask.verb === "sleep") return "Put " + who + " to sleep?";
+    if (ask.verb === "move") return "Move " + who + (ask.computer ? " to " + ask.computer : " to another computer") + "?";
+    var word = { close: "Close", rename: "Rename", wake: "Wake", open: "Open", pause: "Pause" }[ask.verb];
+    return word + " " + who + "?";
+  }
   // What Send posts: the text alone, or, when the preview is of this very
   // text, each thought with the place it showed (or the one picked), so it
   // goes where you saw it go.
@@ -134,6 +214,25 @@ var MindFlockDispatch = (function () {
 
   // ---- state -----------------------------------------------------------------
   var D = { ok: false, open: false, batches: [], notes: {}, busy: {}, timers: {}, sending: false, menu: "", sessions: null, rec: null, listening: false, els: null, pending: null, preview: null, looking: false, picks: {}, planMenu: -1 };
+  // mobile.js hands over the session rows (with the names the list shows)
+  // and how to open one; without it the titles from /api/instances.
+  var HOOKS = { rows: null, open: null };
+  function hooks(h) { HOOKS.rows = h && h.rows || null; HOOKS.open = h && h.open || null; }
+  function nameRows() {
+    if (HOOKS.rows) return HOOKS.rows() || [];
+    return (D.sessions || []).map(function (t) { return { title: t, name: String(t).split("::").pop() }; });
+  }
+  function linkedComputers() {
+    var C = window.MindFlockComputers;
+    return C && C.linkedNow ? C.linkedNow() : [];
+  }
+  // The command the box's words ask for, unless "Send it anyway" was
+  // pressed for these very words.
+  function verbAskNow(text) {
+    if (!text || D.anyway === text) return null;
+    if (!HOOKS.rows && D.sessions === null && /^\W*(?:please |ok |hey )?(?:close|rename|move|sleep|wake|open|stop|pause)\b/i.test(text)) needSessions();
+    return verbOnName(text, nameRows(), linkedComputers());
+  }
   var PREVIEW_MS = 600;
   var SEND_WAIT_MS = 1500;
 
@@ -274,6 +373,9 @@ var MindFlockDispatch = (function () {
     var f = D.els && D.els.field;
     var text = f ? f.value.trim() : "";
     if (!text || D.sending || D.attaching) return;
+    // "close add-health": a command on a session, never a new agent. The
+    // line above the box asks, with a button to the session (judge 6 daily 2).
+    if (verbAskNow(text)) { paintPlan(); return; }
     // Send pressed while the line still looks up where it goes: wait for
     // that answer, so it goes where it says, but not for long.
     if (D.looking && !D.waited) {
@@ -290,6 +392,7 @@ var MindFlockDispatch = (function () {
     expandedBody(sendBody(text, D.preview, D.picks)).then(function (body) { return call("POST", "/api/dispatch", body); }).then(function (j) {
       D.sending = false;
       f.value = "";
+      D.anyway = "";
       D.preview = null;
       D.picks = {};
       D.planMenu = -1;
@@ -375,6 +478,8 @@ var MindFlockDispatch = (function () {
     var text = D.els.field.value.trim();
     if (!text) { box.classList.add("hidden"); return; }
     box.classList.remove("hidden");
+    var ask = verbAskNow(text);
+    if (ask) { paintVerbAsk(box, ask, text); return; }
     if (!pv || pv.text !== text) {
       box.appendChild(el("div", "dsp-plan-why", D.looking ? "Looking where it goes\u2026" : ""));
       return;
@@ -411,6 +516,28 @@ var MindFlockDispatch = (function () {
         box.appendChild(m);
       }
     });
+  }
+
+  function paintVerbAsk(box, ask, text) {
+    var row = el("div", "dsp-plan-row dsp-verb");
+    var words = el("div", "dsp-plan-words");
+    words.appendChild(el("b", "", verbQuestion(ask)));
+    words.appendChild(el("div", "dsp-plan-why", ask.verb === "open" ? "Send starts no agent from these words." : "Do it on the session itself. Send starts no agent from these words."));
+    row.appendChild(words);
+    box.appendChild(row);
+    var acts = el("div", "dsp-acts dsp-verb-acts");
+    ask.hits.forEach(function (r) {
+      acts.appendChild(button("dsp-act is-primary", "Open " + r.name, function () {
+        hide();
+        if (HOOKS.open) HOOKS.open(r.title);
+      }));
+    });
+    acts.appendChild(button("dsp-act", "Send it anyway", function () {
+      D.anyway = text;
+      paintPlan();
+      send();
+    }));
+    box.appendChild(acts);
   }
 
   // ---- voice: the phone's own recognizer, words land in the box --------------
@@ -764,7 +891,8 @@ var MindFlockDispatch = (function () {
   }
 
   return {
-    mount: mount, show: show, hide: hide, prefill: prefill,
+    mount: mount, show: show, hide: hide, prefill: prefill, hooks: hooks,
+    verbOnName: verbOnName, verbQuestion: verbQuestion,
     placeLabel: placeLabel, choiceLabel: choiceLabel, movingWords: movingWords,
     readAgainIn: readAgainIn, thoughtsSoFar: thoughtsSoFar, actionsFor: actionsFor, hasRef: hasRef,
     planLine: planLine, changePlaces: changePlaces, sendBody: sendBody, expandedBody: expandedBody,

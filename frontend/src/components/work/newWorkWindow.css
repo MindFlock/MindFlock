@@ -40,6 +40,9 @@
 .nw-boxfoot {
   display: flex;
   align-items: flex-start;
+  /* Saved text and Shared files stay at the right while the hint is
+     hidden (it shows once there are two lines or an "@"). */
+  justify-content: flex-end;
   gap: var(--s2);
   margin: calc(var(--s2) * -1) 0 0;
 }

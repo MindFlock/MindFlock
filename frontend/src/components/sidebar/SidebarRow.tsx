@@ -1560,7 +1560,7 @@ export const SidebarRow = memo(function SidebarRow({
             ) : status.line ? (
               <span className="lineage row-ask">{status.line}</span>
             ) : (
-              <TaskLine inst={inst} />
+              <TaskLine inst={inst} name={shown} />
             )}
             {!editing && !moveLine && !closing && !arriving && l2LinkEls}
             {!editing && offersBringBackAgain(moveLine) && <ComeBackLink inst={inst} />}

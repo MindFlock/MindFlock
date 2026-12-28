@@ -83,6 +83,7 @@ import {
 } from "../../lib/sessionActions";
 import { deriveSessionState, forceActivity } from "../../lib/sessionState";
 import { retractToast, toast } from "../../lib/toast";
+import { putBackWaiting } from "../../lib/launchGate";
 import { noteSent } from "../../lib/tileState";
 import { sleepSession, sleepWhy } from "../../lib/wake";
 import { endSettled, holdWorking, patchInstance, queryClient, refreshInstances, releaseWorking, useFlightPlans, useInstances } from "../../state/queries";
@@ -616,13 +617,19 @@ export async function closeMany(
   const before = beginEnd(list);
   const request = send(list);
   let closed = list.slice();
+  let waited = new Set<string>();
   const closedToast = (text: string) =>
     toast(text, {
       action: {
         label: "Undo",
         // Chained on the request: an Undo pressed before the answer waits
         // for it, then reopens what really closed.
-        onClick: () => void request.then(() => reopenClosed(closed)),
+        onClick: () =>
+          void request.then(() => {
+            // One that was waiting for a slot goes back in the queue.
+            reopenClosed(closed.filter((t) => !waited.has(t)));
+            for (const t of closed) if (waited.has(t)) void putBackWaiting(t);
+          }),
         ariaLabel: "Undo closing " + sessionsWord(closed.length),
       },
       title: "Reopen them — click to Undo (Ctrl+Shift+T reopens one at a time)",
@@ -634,6 +641,8 @@ export async function closeMany(
   useUi.getState().setBulk(list, false);
   const res = await request;
   const done = new Set(res.done);
+  waited = new Set(res.waited || []);
+  for (const t of waited) forgetClosed(t);
   // Everything the server closed comes back with the Undo.
   closed = [...list.filter((t) => done.has(t)), ...res.done.filter((t) => !list.includes(t))];
   const refused = before.filter((b) => !done.has(b.title));

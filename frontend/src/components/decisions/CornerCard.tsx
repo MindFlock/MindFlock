@@ -42,6 +42,7 @@ import { cornerCard, useAskPopup } from "../../lib/ask";
 import { isGoToAsk } from "../../lib/askGuard";
 import { agoWords, lookLine } from "../../lib/cardFace";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type AskFace, type Showing } from "../../lib/deckHold";
+import { useFromPaint } from "../../lib/fromPaint";
 import { PlanBlock } from "./PlanCard";
 import { errMsg } from "../../lib/format";
 import { overlayOpen } from "../../lib/keymap";
@@ -408,6 +409,7 @@ export function CornerCard() {
     id: card?.id,
     acted: (k) => answered.has(k) || later.has(k),
   });
+  useFromPaint(shown);
 
   // Alt+A goes here while it shows (lib/ask `cornerCard`) — not while it is
   // off (both corners over what is being edited): nothing invisible arms.

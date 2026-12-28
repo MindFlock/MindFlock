@@ -6,6 +6,7 @@
  * phone-narrow window) at the window's bottom-left corner instead. Not a
  * modal: the app stays live behind it; ✕ or Esc closes it.
  *
+ * Opened from the top box with a question, it asks that question at once.
  * Empty, it offers a few starter questions and says once what answers them.
  * Asked, it shows "Looking in the docs…" with Cancel; then the answer (text:
  * lines, numbered steps, `inline code`), the doc section it came from (the
@@ -96,6 +97,18 @@ export function AskHelp() {
     if (open && !pointing) inputRef.current?.focus({ preventScroll: true });
   }, [open, n, pointing]);
 
+  // Opened with a question (the top box's "Ask how something works: …"):
+  // it is in the field and asked at once.
+  const askRef = useRef<((q: string) => Promise<void>) | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const pending = useAskHelp.getState().pending;
+    if (!pending) return;
+    useAskHelp.setState({ pending: "" });
+    setQ(pending);
+    void askRef.current?.(pending);
+  }, [open, n]);
+
   // Closing cancels a question in flight.
   useEffect(() => {
     if (!open) abortRef.current?.abort();
@@ -172,6 +185,8 @@ export function AskHelp() {
       if (ctl.signal.aborted && reqRef.current === id) setPhase({ kind: "idle" });
     }
   };
+
+  askRef.current = ask;
 
   const cancel = () => {
     abortRef.current?.abort();

@@ -35,13 +35,21 @@ export function splitLine(msg: string): { title: string; message?: string } {
   return message ? { title, message } : { title: text };
 }
 
+/** How long a failure stays up at least, and at most, before it goes to
+ * the bell (judge 6 newcomer 3: one stayed up for minutes). */
+export const ERROR_MS = 12000;
+export const ERROR_MAX_MS = 20000;
+
 /** How long it stays: the caller's, else ui/Toast's (4 s, 8 s with
  * something to press), longer for a long line (~22 characters a second),
- * never over 10 s. */
-export function lookDuration(msg: string, o: Pick<LookOpts, "duration" | "action" | "onClick"> = {}): number {
+ * never over 10 s. A failure stays 12 s, longer for a long one (never over
+ * 20 s), then goes to the bell. */
+export function lookDuration(msg: string, o: Pick<LookOpts, "duration" | "action" | "onClick" | "error"> = {}): number {
   if (o.duration) return o.duration;
+  const read = 600 + 45 * String(msg || "").length;
+  if (o.error) return Math.min(ERROR_MAX_MS, Math.max(ERROR_MS, read * 1.5));
   const floor = o.action || o.onClick ? TOAST_ACTION_MS : TOAST_MS;
-  return Math.min(10000, Math.max(floor, 600 + 45 * String(msg || "").length));
+  return Math.min(10000, Math.max(floor, read));
 }
 
 /** A lib/toast call as a ui/Toast item. A whole-toast click (the older
@@ -56,23 +64,35 @@ export function toastInput(msg: string, o: LookOpts = {}): ToastInput {
       : undefined;
   return {
     ...(o.id ? { id: o.id } : {}),
+    // The answer to something done here: never lost in the bell unseen
+    // (components/bars/items/notice).
+    said: true,
     icon: o.icon ?? (err ? "st-failed" : "check"),
     ...parts,
     ...(action ? { action } : {}),
     ...(o.link ? { link: { label: o.link.label, onRun: o.link.onClick } } : {}),
-    duration: lookDuration(msg, o),
-    // Something failed or was not done: it wraps and stays until dismissed.
+    duration: lookDuration(msg, { ...o, error: err }),
+    // Something failed or was not done: it wraps, stays longer, then waits
+    // in the bell.
     ...(err ? { stays: true } : {}),
   };
 }
 
-/** Put a toast up. The same words already on screen are replaced in place
- * (one copy, its timer restarted); with the stack full, the oldest toast
- * with nothing to press steps aside so the newest is seen — an Undo or a
- * failure is never pushed off (ui/Toast folds a fourth one into the bell
- * instead). */
-export function showToast(input: ToastInput, store: ToastStore = toastStore): string {
+/** The corner card (a question from a session you can't see) is up. */
+export function cornerCardUp(): boolean {
+  return typeof document !== "undefined" && !!document.querySelector?.(".corner-card");
+}
+
+/** Put a toast up. While the corner card is up, a toast with no Undo goes
+ * straight to the bell (judge 6 newcomer 3: never more than one thing over
+ * the panes; it also shows as one line in the bottom bar,
+ * components/bars/items/notice). Otherwise the same words already on screen
+ * are replaced in place (one copy, its timer restarted); with the stack
+ * full, a toast with nothing to press steps aside so the newest is seen —
+ * an Undo or a failure is never dropped (ui/Toast puts it in the bell). */
+export function showToast(input: ToastInput, store: ToastStore = toastStore, card: boolean = cornerCardUp()): string {
   const shown = store.shown();
+  if (card && !input.action && !(input.id && shown.some((t) => t.id === input.id))) return store.toBell(input, "card");
   if (input.id && shown.some((t) => t.id === input.id)) return store.show(input);
   const same = shown.find((t) => t.title === input.title && (t.message || "") === (input.message || ""));
   if (same) return store.show({ ...input, id: same.id });

@@ -100,7 +100,7 @@ describe("rowSearchFields", () => {
       row({ exists: false, in_place: true, provisioned: true, stale: true }),
       "saved"
     ).filter(Boolean);
-    for (const word of ["saved", "in-place", "provisioned", "worktree gone", "unused"]) {
+    for (const word of ["saved", "in-place", "provisioned", "copy of the repo gone", "unused"]) {
       expect(fields).toContain(word);
     }
   });
@@ -178,16 +178,16 @@ describe("nothingMessage", () => {
         },
       })
     );
-    expect(msg).toContain("No unused worktrees to remove");
+    expect(msg).toContain("No unused copies of repos to remove");
     expect(msg).toContain("busy");
     expect(msg).toContain("3 used within the last 7 days");
     // The hard rule, said out loud in the one place a user asks "why not that
     // one?" — a repo or a clone is never removed.
-    expect(msg).toContain("not a worktree");
+    expect(msg).toContain("not a copy git made");
     expect(msg).toContain("never removes");
     // A worktree the user cut in their own repo is a different refusal, and the
     // message has to distinguish it from "we could not find it".
-    expect(msg).toContain("outside MindFlock's own worktrees folder");
+    expect(msg).toContain("outside MindFlock's own folder of copies");
   });
 });
 
@@ -206,7 +206,7 @@ describe("pruneMessage", () => {
     const msg = pruneMessage(r);
     expect(msg).toContain("feature/a_1");
     expect(msg).toContain("feature/b_2");
-    expect(msg).toContain("Delete 2 unused worktrees");
+    expect(msg).toContain("Delete 2 unused copies of repos");
   });
 
   it("promises what can never be deleted, and what a delete costs", () => {
@@ -292,7 +292,9 @@ describe("prunedMessage", () => {
         kept_dirty: ["c"],
       })
     );
-    expect(msg).toContain("Removed 2 worktrees");
+    expect(msg).toContain("Removed 2 copies of repos");
+    // Judge 6 newcomer: "worktree" was jargon in Recently closed.
+    expect(msg).not.toContain("worktree");
     expect(msg).toContain("1.0 KB freed");
     expect(msg).toContain("kept 1 with uncommitted work");
   });

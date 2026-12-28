@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Instance } from "../api/types";
 import type { Flight } from "../lib/flights";
+import { css } from "./sourceText";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -212,5 +213,15 @@ describe("the source", () => {
   it("no lazy chunk of its own", () => {
     const src = code("components/routes/RunningList.tsx");
     expect(src).not.toMatch(/\blazy\(|import\(/);
+  });
+});
+
+describe("narrow, a row's strip gets its own line (judge 6 daily 8)", () => {
+  it("the list follows its own width: under 560 px the strip goes under the name", () => {
+    const sheet = css("components/routes/runningList.css");
+    expect(sheet).toContain("container: rl-rows / inline-size;");
+    const narrow = sheet.slice(sheet.indexOf("@container rl-rows (max-width: 560px)"));
+    expect(narrow).not.toBe("");
+    expect(narrow).toMatch(/\.rl-head > \.rl-line \{\s*grid-column: 2 \/ -1;\s*grid-row: 2;\s*overflow: hidden;/);
   });
 });

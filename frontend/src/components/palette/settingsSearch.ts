@@ -408,6 +408,64 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
     terms: ["which computer auto-starts work", "pr review and issue handling", "run here", "automation device", "automation computer", "your devices" /*w:old*/, "runs on"],
     anchor: "#devices-run-here",
   },
+  // When this computer runs short (MemoryLow.tsx, judge 6 daily 4): the
+  // card and each step of its ladder, found by their own words.
+  {
+    key: "devices",
+    label: "Your computers → When this computer runs short",
+    sub: "Memory or CPU: what MindFlock does by itself, gentlest first",
+    terms: ["runs short", "running short", "low memory", "memory low", "memory full", "out of memory", "cpu busy", "overloaded" /*w:old*/, "ladder", "memory pressure"],
+    anchor: "#memory-low",
+  },
+  {
+    key: "devices",
+    label: "Your computers → New starts wait",
+    sub: "Step 1 when this computer runs short: a new session waits for room",
+    terms: ["new starts wait", "starts wait", "wait for room", "hold new sessions", "queue new sessions"],
+    anchor: "#memory-low-starts",
+  },
+  {
+    key: "devices",
+    label: "Your computers → Put idle sessions to sleep",
+    sub: "Step 2 when this computer runs short: idle agents give back memory",
+    terms: ["sleep idle", "idle sessions", "put to sleep", "sleep sessions", "shed idle", "memory sleep"],
+    anchor: "#memory-low-sleep",
+  },
+  {
+    key: "devices",
+    label: "Your computers → Move sessions to another computer",
+    sub: "Step 3 when this computer runs short: Automatically, Ask me or Never",
+    terms: ["move sessions", "auto move", "automove", "move automatically", "move to another computer", "offload" /*w:old*/, "placement"],
+    anchor: "#memory-low-move",
+  },
+  {
+    key: "devices",
+    label: "Your computers → Move them to",
+    sub: "Which of your computers take sessions when this one runs short",
+    terms: ["take sessions", "takes sessions", "computers that take sessions", "move them to", "where sessions move", "move target", "targets"],
+    anchor: "#memory-low-targets",
+  },
+  {
+    key: "devices",
+    label: "Your computers → Never moved",
+    sub: "Sessions you pinned, and the kinds that never move by themselves",
+    terms: ["never moved", "never move", "pinned sessions", "pin a session", "don't move"],
+    anchor: "#memory-low-never",
+  },
+  {
+    key: "devices",
+    label: "Your computers → Coming back",
+    sub: "When this computer has room again: bring moved sessions home",
+    terms: ["coming back", "come back", "move back", "bring back", "return sessions"],
+    anchor: "#memory-low-back",
+  },
+  {
+    key: "devices",
+    label: "Your computers → Pause new turns",
+    sub: "Step 4 when this computer runs short: agents wait before a new turn",
+    terms: ["pause new turns", "pause turns", "last resort"],
+    anchor: "#memory-low-pause",
+  },
   {
     key: "devices",
     label: "Your computers → You",
@@ -598,6 +656,38 @@ export const SETTINGS_SEARCH: readonly SettingsSearchEntry[] = [
       ["upper-ideas", "Ideas button in the bar", "One click to your ideas", ["ideas button", "ideas in the bar"]],
     ] as const
   ).map(([id, label, sub, terms]): SettingsSearchEntry => ({ key: "appearance", label: "Appearance → " + label, sub, terms: [...terms], anchor: "#appearance-layout-" + id })),
+  // Rows a screen draws itself, by the words on the row (judge 6 daily 4):
+  // __tests__/settingsEveryRow.test.ts walks every <Row id label> and fails
+  // on one search cannot find.
+  ...(
+    [
+      ["general", "General", "card-words", "Words on the buttons", "The Yes and No words on a Needs you card", ["yes and no", "answer words", "button labels"]],
+      ["notifications", "Notifications", "notif-bell", "The bell", "The top bar's list of every alert, always on", ["bell", "alert list", "all alerts"]],
+      ["notifications", "Notifications", "notif-long-command-pointer", "When a command counts as long", "The long-command alerts; their minutes are set in General", ["long command", "long commands", "command finished"]],
+      ["coding", "Agents", "coding-workers-limits", "Workers' limits", "Sessions an agent starts have limits of their own", ["worker limits", "workers limits", "limits for workers"]],
+      ["advanced", "Updates", "upd-auto-row", "Install updates automatically", "The desktop app installs a new version by itself", ["auto update", "automatic updates", "update automatically"]],
+      ["advanced", "Updates", "upd-restart", "Restart server & UI", "Sessions keep running; this window reloads once it answers", ["restart", "restart server", "restart mindflock", "reload"]],
+      ["doctor", "Doctor", "settings-doctor-summary", "Tools MindFlock needs", "Which tools are installed, and Install for the missing ones", ["missing tools", "install tools", "requirements", "dependencies"]],
+      ["experimental", "Experimental", "experimental-traffic", "Site traffic", "Stars, downloads and link clicks for MindFlock itself (dev builds)", ["traffic", "stars", "downloads", "link clicks"]],
+      ["extensions", "Extensions", "ext-bars", "A bar for each extension", "In the sidebar's Tools, when its bars are on", ["extension bars", "extension bar", "sidebar bars"]],
+      ["localmodel", "Local model", "lm-test-row", "Test connection", "Asks your local model server whether it answers", ["test local model", "check connection", "test the server"]],
+      ["localmodel", "Local model", "lm-model-row", "Model", "Which model on your local server runs the agent", ["local model name", "which model", "ollama model"]],
+      ["devices", "Your computers", "memory-low-log", "What moved, and why", "The sessions MindFlock moved or put to sleep, and the reason", ["what moved", "move log", "moved sessions", "why it moved"]],
+      ["voice", "Voice", "voice-own-models", "Your own model server", "Speech on any server with the OpenAI shape, at its URL", ["own model server", "speech server", "whisper server", "openai compatible"]],
+      ["voice", "Voice", "voice-confirm-row", "Spoken confirmations", "Says “Sent.” or “Cleared.” for what you did, even with replies off", ["spoken confirmation", "say sent", "confirmations"]],
+      ["voice", "Voice", "voice-sounds-row", "Sounds", "A chime when the mic starts listening, another when it stops", ["mic sounds", "chime", "beep"]],
+      ["voice", "Voice", "voice-ptt-row", "Push to talk", "Hold the mic while you speak, or press once to start and stop", ["push to talk", "hold to talk", "press to talk", "ptt"]],
+      ["voice", "Voice", "voice-assistant-voice-row", "Its voice", "The voice assistant's own voice, built in on this computer", ["assistant voice", "voice of the assistant"]],
+      ["voice", "Voice", "voice-assistant-model-row", "Model", "The model the voice assistant works out what you asked with", ["assistant model", "voice model"]],
+      ["voice", "Voice", "voice-try-say-row", "The voice", "Try it: speaks a test sentence through the speakers", ["try the voice", "test speech", "test speaker"]],
+      ["voice", "Voice", "voice-try-hear-row", "Recognition", "Try it: listens a few seconds and shows what it heard", ["test the mic", "test recognition", "speech recognition"]],
+      ["pronounce", "Say it as", "voice-pronounce-add-row", "Add a word", "Respell a word the voice says wrong", ["add pronunciation", "respell", "new word"]],
+      ["logs", "System logs", "logs-source-row", "Which log", "The server's log, or the ticket and PR pipeline's", ["server log", "pipeline log", "choose log"]],
+      ["logs", "System logs", "logs-follow-row", "Follow the log", "Reads the log again every 3 seconds while it is open", ["tail", "follow", "live log"]],
+      ["accounts", "Accounts", "acct-default", "Account new sessions start on", "The login or key a session uses when it isn't given one", ["default account", "default login", "default key"]],
+      ["peer", "People", "peer-relay-address", "Relay address", "Someone who joined at an older address pastes this into Reconnect", ["relay", "reconnect address"]],
+    ] as const
+  ).map(([key, head, id, label, sub, terms]): SettingsSearchEntry => ({ key, label: head + " → " + label, sub, terms: [...terms], anchor: "#" + id })),
 ];
 
 /** How well `entry` matches `q` (already lower-cased, trimmed): lower is

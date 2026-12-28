@@ -57,6 +57,24 @@ _OVERLAPS = r"""
 def test_an_error_that_stays_leaves_the_confirmations_beside_it(fleet, surface):
     page = surface("desk", "#needs-you")
     page.wait_for_timeout(1500)
+    # One toast at a time (judge 6 newcomer 3): behind a toast that waits on
+    # you (the notifications nudge, with its Turn on) a plain confirmation
+    # folds to the bell, with a "more" line saying so.
+    waiting = page.locator(".ui-toast").filter(
+        has=page.get_by_role("button", name="Dismiss")
+    )
+    if waiting.count():
+        page.evaluate("() => window.mindflock.toast('Answered Postgres')")
+        expect(page.locator(".ui-toast", has_text="Answered Postgres")).to_have_count(
+            0, timeout=3_000
+        )
+        expect(page.get_by_role("button", name="1 more · see them")).to_be_visible()
+        for _ in range(3):
+            d = page.locator(".ui-toast").get_by_role("button", name="Dismiss")
+            if not d.count():
+                break
+            d.first.click()
+            page.wait_for_timeout(300)
     page.evaluate(_ERROR)
     page.evaluate("() => window.mindflock.toast('Answered SQLite')")
     toast = page.locator(".ui-toast", has_text="Answered SQLite")
@@ -71,9 +89,13 @@ def test_an_error_that_stays_leaves_the_confirmations_beside_it(fleet, surface):
 
 def test_a_route_switch_confirms_at_once_and_the_tile_shows_it(fleet, surface):
     page = surface("desk", "")
-    expect(page.locator("section.pane .prs-chip").first).to_be_visible(timeout=20_000)
-    pane = page.locator("section.pane:has(.prs-chip)").first
-    title = pane.get_attribute("data-title")
+    # One session's tile, by name: which tiles are up, and their order, is
+    # the page's own (the last used first), and "the first with a route"
+    # became another tile in the middle of the test.
+    title = "search-index"
+    page.locator("li.inst[data-title='%s'] .meta .title" % title).first.click()
+    pane = page.locator("section.pane[data-title='%s']" % title)
+    expect(pane.locator(".prs-chip").first).to_be_visible(timeout=20_000)
     chip = pane.locator(".prs-chip").first
     before = chip.inner_text().strip()
     chip.click()

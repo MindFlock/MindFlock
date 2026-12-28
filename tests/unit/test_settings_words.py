@@ -44,6 +44,11 @@ OWN_WORDS: dict[tuple[str, str], str] = {
         "general.serve_mode",
     ): "a summary of who may reach MindFlock, beside the access gate; the "
     "setting itself is changed in Your computers, under its own label",
+    (
+        "screens/Project.tsx",
+        "repository.verify_repos",
+    ): "one project's place on the list of repos checked after they ship: "
+    "whether this project is on it, so it says so of the one project",
 }
 
 #: The labels 0.24 used for a row whose label changed, by registry id: search

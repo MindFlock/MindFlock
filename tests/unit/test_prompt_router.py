@@ -651,3 +651,22 @@ def test_the_busy_reason_says_the_shared_words_as_typed():
         "billing-export is in the middle of a turn, so this starts a new "
         "session (shares: csv, invoices, export)."
     )
+
+
+def test_a_lookup_while_typing_never_starts_an_agent(monkeypatch):
+    """The top box, New and the work box ask at every pause in typing; each
+    one used to start an agent CLI that ran on for up to 15 s."""
+    from backend.web.core import prompt_router as core
+    from backend.web.routes import router as routes
+    from backend.web.routes import work
+
+    asked = []
+    monkeypatch.setattr(core, "ask_model", lambda p: asked.append(p) or "{}")
+    rows = [
+        {"title": "billing-export", "status": "running", "repo": "acme-api"},
+        {"title": "docs-refresh", "status": "running", "repo": "acme-web"},
+    ]
+    for ask in (routes._route, work._route):
+        out = ask("the invoices export needs a header row", rows)
+        assert out["how"] == "words"
+    assert asked == []

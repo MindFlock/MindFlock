@@ -146,7 +146,7 @@ export function projectOverrides(get: Get, repo: string): ProjectOverride[] {
   // Verify is on for this repo by being on the list.
   const tracked = get("repository", "verify_repos");
   if (Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase()))
-    out.push({ id: "repository.verify_repos", key: "", label: "Check work after it ships", value: true });
+    out.push({ id: "repository.verify_repos", key: "", label: "Checked after it ships", value: true });
   return out;
 }
 
@@ -324,7 +324,7 @@ function VerifyCard({ repo, get }: { repo: string; get: Get }) {
   const open = () => useUi.getState().openDialogFor("intake");
   return (
     <Card title="Verify" sub="Whether merged work is checked, and how" id="project-verify">
-      <Row id="project-verify-on" setting="repository.verify_repos" label="Check work after it ships" help={on ? "Merged work in this project gets a check" : "This project is not on the list"} chips={chipFor(on, repo)}>
+      <Row id="project-verify-on" setting="repository.verify_repos" label="Checked after it ships" help={on ? "Merged work in this project gets a check" : "This project is not on the list"} chips={chipFor(on, repo)}>
         <span className="set-row-value">{on ? "On" : "Off"}</span>
         <Button size="sm" variant="quiet" onClick={open}>
           Edit in Incoming ›

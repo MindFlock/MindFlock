@@ -50,6 +50,7 @@ import {
 import { freshStage } from "./stageWatch";
 import { displayName, effectiveViewMode, setSessionSelector, useUi, windowKey, type EndingKind } from "../state/store";
 import { retractToast, toast } from "./toast";
+import { closedWaitingText, putBackWaiting } from "./launchGate";
 import { errMsg } from "./format";
 import { clearLoopReset, clearStep, markLoopReset, markStep } from "./stage";
 import { focusTermAfterJump, releaseTerms } from "./terminals";
@@ -448,6 +449,9 @@ export interface EndResult {
   title?: string;
   wiped?: boolean;
   children?: string[];
+  /** It was waiting for a slot: the Close took its start out of the queue
+   * (its Undo is putBackWaiting, not Reopen). */
+  waiting?: boolean;
 }
 
 /** The live sessions a 409 "folder in use" names, or null for any other error. */
@@ -642,6 +646,19 @@ async function closeNow(title: string) {
     errorPop("Close failed", closeFailedText(err, name));
     return;
   }
+  if (r?.waiting) {
+    // It had not started (judge 6 daily 5): nothing is in Recently closed,
+    // so the Undo puts it back in the queue instead.
+    forgetClosed(title);
+    retractToast(said);
+    toast(closedWaitingText(name), {
+      action: { label: "Undo", onClick: () => void putBackWaiting(title), ariaLabel: "Undo closing “" + name + "”" },
+      title: "It waits for a slot again — click to Undo",
+      duration: 7000,
+    });
+    await endSettled([title]);
+    return;
+  }
   const kept = keptRunningText(r);
   if (kept) toast(kept, { duration: 5000 });
   void refreshRecentlyClosed();
@@ -671,6 +688,9 @@ export interface EndManyResult {
   inUse: string[];
   /** Titles that were not ended, each with why. */
   failed: Array<{ title: string; why: string }>;
+  /** Of `done`, the ones that were waiting for a slot (not reopened by an
+   * Undo: put back in the queue). */
+  waited?: string[];
 }
 
 interface EndManyAnswer {
@@ -727,6 +747,7 @@ export async function endMany(kind: EndKind, titles: string[]): Promise<EndManyR
         for (const e of r?.ended || []) {
           if (!e?.title) continue;
           out.done.push(e.title);
+          if (e.waiting) (out.waited ??= []).push(e.title);
           out.kept += e.children?.length || 0;
         }
         for (const [t, held] of Object.entries(r?.in_use || {})) {

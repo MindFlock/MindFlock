@@ -1,5 +1,5 @@
 import { n as __toESM } from "./rolldown-runtime.js";
-import { $ as optimistic, $a as openWhatsNew, $c as fetchVerifyRepos, $d as linkedDevices, $f as refreshInstances, $i as loadVoicePrefs, $l as GATE_ON_NOTE, $n as catalogMatch, $o as useNeedsYou, $p as useExperiment, $r as buildSheet, $s as SKY_GAP, $t as joinTokens, $u as FAR_CONFIRM_TITLE, A as planScope, Aa as OVERVIEW_EMPTY_DETAIL, Ac as objectFrame, Ad as listenText, Af as SECRET_MASK, Ai as needsPersonText, Al as InstallMissing, An as useWaiting, Ao as overlayOpen, Ap as useHubUi, Ar as sourcePlanId, As as INTAKE_MIN_H, At as SKY_TOOLS, Au as memberUpdateChips, B as SkyLine, Ba as readinessLine$1, Bc as skyIsNarrow, Bd as syncedText, Bf as Segment, Bi as whyLine, Bl as closeLoginTerminal, Bn as HOME_NOT_GIT_LINE, Bo as addsText, Bp as withMemoryConfirm, Br as openSettingRow, Bs as NEW_SESSION_MIME, Bt as pruneSelection, Bu as rolloutLine, C as isTestPath, Ca as showWelcome, Cc as lerpCamera, Cd as inviteOpensText, Cf as ChoiceControl, Ci as groupItems, Cl as tackOnParallel, Cm as require_jsx_runtime, Cn as setCapped, Co as comboLabel, Cp as popOutView, Cr as needsSession, Cs as CAM_EASE_MS, Ct as useShelfPick, Cu as joinableCandidates, D as nextStepText, Da as FIRST_RUN_WELCOME_LINE, Dc as lodFor, Dd as joinedText, Df as SettingTextRow, Di as ledgerRowFacts, Dl as GuestLinks, Dn as RepoEditor, Do as hasOverrides, Dp as humanSize, Dr as runChip, Ds as INTAKE_KEY, Dt as undoAction, Du as liveInvite, E as nextStep, Ea as FIRST_RUN_WELCOME, Ec as loadSkyLayout, Ed as joinPeerCode, Ef as SettingSwitchRow, Ei as kindLabel, El as ungroupStops, En as AddRepoFlow, Eo as getKeyOverride, Ep as useWsTerm, Er as readRouteEdits, Es as GROUNDED_HIDDEN_LINE, Et as pushUndo, Eu as leftLines, F as zoneAddTell, Fa as VISION_BREATH, Fc as renameSkyLine, Fd as rememberSas, Ff as flashSaved, Fi as sizeText, Fl as isRequiredCheck, Fn as useCardWordSet, Fo as sameCombo, Fp as planName, Fr as chainGraph, Fs as LANDING_KEY, Ft as isStopNode, Fu as readmittedLines, G as lineShown, Ga as canShare, Gc as withLiveFlights, Gd as weekOf, Gf as Card, Gi as wakeStatus, Gl as signInLink, Gn as homeOrAbove, Go as openDoor, Gp as effectiveViewMode, Gr as changedSettings, Gs as PALETTE_H$1, Gt as select, Gu as syncLabel, H as atFit, Ha as headChip, Hc as spotNear, Hd as fiveHourOf, Hf as Row, Hi as talkHotkey, Hl as loginClosePath, Hn as MAKE_PROJECT, Ho as doorLine, Hp as openSettings, Hr as searchIndex, Hs as NOTE_MAX, Ht as removableBox, Hu as rotatedToast, I as zoneDoc, Ia as VISION_PARTS, Ic as rightColumn, Id as roleText, If as noteTouched, Ii as splitDismissed, Il as SETUP_KEY, In as StopCatalogBody, Io as setChordKey, Ip as useNotifyConfig, Ir as JUST_THE_AGENT$1, Is as LANDING_MAX, It as loadSkyTool, Iu as removalLines, J as NEW_ROUTE_STARTS_ON, Ja as mineLine, Jc as BehaviorsCard, Jd as registerSkyHost, Jf as fetchSettingsDoc, Ji as lastSettingsScreen, Jl as useAccountLoginWatch, Jn as useClickOrDouble, Jo as DEFAULT_WORKERS_MODEL, Jp as openBehaviors, Jr as withBrowserValues, Js as PALETTE_W$1, Jt as stopSelection, Ju as updateAllLine, K as shortNote, Ka as fetchPeerSessions, Kc as zoomAt, Kd as openRoutesView, Kf as Icon, Ki as wakeSwitchHint, Kl as signInSteps, Kn as titleFromPrompt, Ko as opensInReports, Kp as useUi, Kr as fetchSettingsSchema, Ks as PALETTE_MAX, Kt as selectLines, Ku as thisDeviceLine, L as MessageThread, La as clampStep, Lc as sameCamera, Ld as sasChanged, Lf as Picker, Li as summaryLine, Ll as useSetup, Ln as TakeoffDialog, Lo as setKeyCombos, Lp as useOutbox, Lr as StateChip, Ls as LANDING_MIN, Lt as mergeTargetAt, Lu as removeConfirmText, M as scopeRequests, Ma as SKY_LINE, Mc as patchSkyLine, Md as newOpId, Mf as SettingsCtx, Mi as removedText, Ml as notifyConnectionsChanged, Mn as HeadAction, Mo as resetChordOverride, Mp as nextNeedingYou, Mr as BIRD_LANE, Ms as INTAKE_OPEN_W, Mt as clickSelect, Mu as phoneLinkLine, N as sessionsOnWorktree, Na as STOP_TEST, Nc as pickThisSession, Nd as openProposals, Nf as useSettings, Ni as scanNote, Nl as runTest, Nn as WorkGroup, No as resetKeyOverride, Np as orphanPlans, Nr as NODE_H, Ns as INTAKE_W, Nt as deleteFor, Nu as pinChoices, O as peeksOf, Oa as GRID_LINE, Oc as menuSpot, Od as jointPath, Of as savedAt, Oi as logLine, Ol as errText$1, On as IntakeLane, Oo as keyOverridesSnapshot, Op as refreshHub, Or as savedStopOrder, Os as INTAKE_MAX_H, Ot as MARQUEE_MIN, Ou as matchText, P as snapStale, Pa as VIEWS_LINE, Pc as pinnedPositions, Pd as reconnectKind, Pf as useSettingsModel, Pi as sessionLabel, Pl as checkLabel, Pn as useAutosave, Po as restoreKeyOverrides, Pp as planForSession, Pr as PITCH_X, Ps as LANDING_H, Pt as gestureFor, Pu as plausibleCode, Q as StopDialog, Qa as withdrawPeerSession, Qc as askBehaviorsForBranch, Qd as otherComputers$1, Qf as refreshExtensions, Qi as dictHint, Ql as openConnectGitHub, Qn as TextField, Qo as needsYouTitles, Qp as experimentOn, Qr as browserOrder, Qs as SKY_DRAWER_KEY, Qt as registerLandingHost, Qu as FAR_ADD_LABEL, R as SkySelectionBar, Ra as hasSyncedAgentStep, Rc as screenBoxCovers, Rd as shareClosed, Rf as Kbd, Ri as uncheckedConfirm, Rl as SignInWindow, Rn as DIRECT_LINE, Ro as setRebindCapturing, Rp as copyText, Rr as DRILL_EVENT, Rs as LANDING_W, Rt as nodeById, Ru as removedToast, S as isGreenDeny, Sa as SHOW_WELCOME_AGAIN, Sc as intakeSize, Sd as inviteMessage, Sf as setExperiment, Si as groupFreesText, Sl as tackOnNew, Sm as useQueryClient, Sn as IDEAS_PATH, So as chordShadowedBy, Sp as moveRefusal, Sr as lastRunWords, Ss as BLOCK_W, St as sessionDragData, Su as joinSettingsNote, T as liveAllowState, Ta as FIRST_RUN_STEPS, Tc as linePerched, Td as isoSeconds, Tf as SettingNumberRow, Ti as isUnchecked, Tl as tackOnSteps, Tm as require_react, Tn as LEGACY_SCREEN_TABS, To as defaultCombosFor, Tp as windowName, Tr as planToSave, Ts as FULL_DETAIL_LODS, Tt as popUndo, Tu as keyConflicts, U as atGlance, Ua as pinFairShare, Uc as tidySkyLayout, Ud as poolsOf, Uf as RowExtrasContext, Ui as useVoiceWords, Ul as loginTerminalPath, Un as NOT_GIT_LINE, Uo as doorName, Up as showSettingsPlace, Ur as SCHEMA_KEY, Us as NOTE_MIN, Ut as saveSkyTool, Uu as routeCode, V as FIT_MIN_Z, Va as flightChip, Vc as skyLineTitles, Vd as USAGE_HOT, Vf as Field, Vi as micDiagnostics, Vl as identityLine, Vn as MADE_PROJECT_LINE, Vo as doorIcon, Vp as DEFAULT_SETTINGS_SCREEN, Vr as openTarget, Vs as NOTE_H, Vt as rectFrom, Vu as rolloutRowText, W as legibleFit, Wa as MODE_CHOICES, Wc as toPlane, Wd as resetWord, Wf as Chip, Wi as onWakeStatus, Wl as sameAccountText, Wn as PICK_ANOTHER, Wo as inDoorOrder, Wp as displayName, Wr as SEARCH_LIMIT, Ws as NOTE_W, Wt as screenToPlane, Wu as syncDeviceLine, X as orderedPlans, Xa as shareableSessions, Xc as WORD_SET_LABELS, Xd as watchMotion, Xf as refreshAuthProfiles, Xi as DEFAULT_VOICE_CFG, Xl as hostVersion, Xn as kindName, Xo as FLOCK_KEYS, Xp as deriveSessionState, Xr as searchStatusText, Xs as QUICK_ADD_SIZE, Xt as undoAt, Xu as ANYWHERE_LABEL, Y as inspectorDef, Ya as sharePeerSession, Yc as WORD_SETS, Yd as motionReduced, Yf as queryClient, Yi as rememberSettingsScreen, Yl as extActivationError, Yn as StopPalette, Yo as DEFAULT_WORKERS_TEMPLATE, Yp as useBehaviorsFocus, Yr as searchStatus, Ys as PLACE_GAP, Yt as toggleLine, Yu as ANYWHERE_HINT, Z as shelfPlanFor, Za as theirsLine, Zc as setCardWordSet, Zd as useNow, Zf as refreshConfig, Zi as REPLIES_CHOICES, Zl as subscribeHost, Zn as ChipRow, Zo as Appearance, Zp as viewPopoutSupported, Zr as setSearchEnabled, Zs as ROUTE_FIT_MIN, Zt as armLanding, Zu as FAR_ADD_HINT, _ as exemptSet, _a as startWavRecording, _c as fitSelection, _d as defaultMirrorBranch, _f as Tooltip, _i as canRemove, _l as stepDone, _m as relTime, _n as CoachTour, _o as onSessionRenamed, _p as useTestPlans, _r as handoffLinks, _s as sessionDiagram, _t as TileIcon, _u as candidateBlocker, a as birdSprite, aa as PRONOUNCE_MAX_CHARS, ac as boundsOf, ad as anywherePollMs, af as peerHeadline, ai as fetchSnapshot, al as dropStop, am as api, an as takeAccountsIntent, ao as runFailText, ap as useConfig, ar as buildingRoute, as as SPRITE_W, at as SkyWires, au as joinPeerInvite, b as guardPill, ba as SkyGuide, bc as inSky, bd as exportErrorText, bf as Button, bi as confirmText, bl as stepSkip, bm as QueryClientContext, bn as openRoutes, bo as CHORDS, bp as instances, br as isGroundedKey, bs as flightAsk, bt as SaveRouteAsk, bu as formatCode, c as KIND_GLYPH, ca as PHRASE_KINDS, cc as clampZoom, cd as farConfirmLabel, cf as AgentLogo, ci as removeZone, cl as patchStop, cm as toast, cn as useComeBack, co as updateModeOf, cp as useExtensions, cr as defaultStepFor, cs as startSavedRoute, ct as runWireIntent, cu as takePendingPeerJoin, d as blastFrom, da as phraseError, dc as crowded, dd as CONTRACT_TEMPLATE, df as Popover, di as waiveZone, dl as savePlan, dm as canFixStep, dn as MANAGE_KEY, do as ONE_LIST_KEY, dp as useFlights, dr as editorTitle, ds as collapseGroups, dt as useNodeMoves, du as ROTATE_TOKENS_LABEL, ea as localVoice, ec as SKY_MARGIN, ed as FAR_REACHABLE_HINT, ef as capsHeadline, ei as addZone, el as DEFAULT_SESSION, em as useExperiments, en as tokenize, eo as clearUpdateRestart, ep as refreshProviders, er as onShelf, es as liveBoxParts, et as optimisticDelete, eu as turnGateOn, f as blastRows, fa as quoted, fc as easeOut, fd as PEER_LIVE_EVENTS, ff as Dialog, fi as CLEANUP_MODES, fl as saveStop, fm as isShown, fn as defaultAgentName, fo as saveAskPopup, fp as useGithubConnected, fr as groundedDiagram, fs as drawnCanvas, ft as useSkyWiring, fu as SYNC_RESUME, g as effectiveTests, ga as MIC_CONSTRAINTS, gc as fitRoute, gd as contractLineDiff, gf as useModalFocus, gi as atRiskLine, gl as startGrounded, gm as errMsg, gn as loadAgentRows, go as viewTearProps, gp as useSettingsDoc, gr as groundedShown, gs as loopStepTo, gt as stopTileBoxes, gu as automationLine, h as currentBreaches, ha as wordsFrom, hc as fitCamera, hd as connectedText, hf as trapTab, hi as agoText, hl as startFlightOn, hm as stateWord, hn as agentRowFor, ho as useProseQuestions, hp as usePeerLinks, hr as groundedKey, hs as loopSlotAfter, ht as SkyChain, hu as admitToast, i as Flock, ia as PRONOUNCE_MAX, ic as assignSpots, id as anywhereLine, if as moveWithAsk, ii as fetchLive, il as dropGroup, im as ApiError, in as CheckRow, io as restartLanded, ip as useAuthProfiles, ir as addedToRouteText, is as SPRITE_H, it as ChainPanels, iu as DEVICES_FOCUS_EVENT, j as reverseIndex, ja as OVERVIEW_EMPTY_LEAD, jc as paletteFrame$1, jd as mirrorStatusText, jf as SettingField, ji as nextPassText, jl as Connections, jn as AutomationSwitch, jo as resetAllOverrides, jp as behaviorSummary, jr as triggerHeadFor, js as INTAKE_MIN_W, jt as addSelection, ju as pasteJoinBody, k as planProgress, ka as OVERVIEW_EMPTY_ACTION, kc as nearLines, kd as jointPhase, kf as storedOn, ki as needsConfirm, kl as useAct, kn as openDefaultEditor, ko as keymapVersion, kp as useHub, kr as savedWords$1, ks as INTAKE_MAX_W, kt as NO_SELECTION, ku as memberStatus, l as anchoredZonePath, la as applyVoiceView, lc as clearRightColumn, ld as farInviteLine, lf as agentPickerItem, li as searchCode, ll as patchStopGroup, lm as PICKED_STARTS_ON, ln as AgentFlagsField, lo as updateStateLine, lp as useFlightKinds, lr as editedPlanOf, ls as atHaltPoint, lt as useChainEntry, lu as FAR_SUMMARY, m as classifyPath, ma as wakeName, mc as fillWidth, md as carrierText, mf as enterRunsVerb, mi as STATE_LABEL, ml as setIntakeDefault, mm as toneClass, mn as AgentCard$1, mo as useAskPopup, mp as useInstances, mr as groundedIdOf, ms as firstStepOf, mt as groupByDevice, mu as admitLine, n as SkyDrawer, na as saveVoicePrefs, nc as ZOOM_MAX, nd as FAR_TURN_ON_BODY, nf as gpuLine, ni as askPlan, nl as controlFlight, nm as isDevShell, nn as FinishSetupCount, no as UPDATE_MODES, np as refreshUsage, nr as toggleShelf, ns as Bird, nt as withSteps, nu as openAddComputer, o as tinted, oa as normalizePronounce, oc as catalogFrame, od as anywhereWarn, of as placementApi, oi as goPlan, ol as getIntakeDefault, om as apiRaw, on as JointCheck, oo as updateAvailable, op as useDevices, or as chainRunFor, os as StopIcon, ot as handoffWires, ou as takePendingDevicesFocus, p as changedUnder, pa as wakeError, pc as estimateLine, pd as baseName, pf as ModalPortal, pi as KIND_ONE, pl as setHalt, pm as newStep, pn as StepAgent, po as saveProseQuestions, pp as useGithubStatus, pr as groundedFlights, ps as findNode, pt as useTourHooks, pu as addPairedNote, q as shownCount, qa as isPeerRow, qc as OverflowMenu, qd as reducedMotion$1, qf as InfoTip, qi as wakeSwitchLabel, ql as termStateText, qn as PathField, qo as ASK_WORKERS_KEYS, qp as findPlan, qr as scopeChip, qs as PALETTE_MIN, qt as selectionEmpty, qu as unpinReplaces, r as FolderBrowser, ra as voiceAudioCtx, rc as ZOOM_MIN, rd as FAR_TURN_ON_TITLE, rf as logLine$1, ri as fetchFileView, rl as deleteFlight, rm as create, rn as FinishSetupRow, ro as installPath, rp as reprobeDoctor, rr as ROUTE_EDITS_KEY, rs as HINGE, rt as withoutSteps, ru as useAddComputerOpen, s as JoinFlock, sa as BUILTIN_VOICE_WORDS, sc as centerOn, sd as farConfirmBody, sf as powerLine, si as previewZone, sl as moveStop, sm as instApi, sn as COME_BACK_KEY, so as updateButtonLabel, sp as useDoctor, sr as defaultChanged, ss as prefersReducedMotion$1, st as HEAD, su as PEER_JOIN_EVENT, t as DrawerBandTab, ta as onVoicePrefs, tc as SKY_MODES, td as FAR_REACHABLE_LABEL, tf as credChips, ti as allowPath, tl as attachGrounded, tm as inShell, tn as CodeTreeRow, to as expectUpdateRestart, tp as refreshTraffic, tr as savedChainLabel, ts as useCancelAsk, tt as stopToOpen, tu as Confirm, u as autoMode, ua as normPhrase, uc as closeSkyWindows, ud as farSafetyLine, uf as revealInSettings, ui as setExempt, ul as renameFlight, um as STOP_MIME, un as CodingCli, uo as vLabel, up as useFlightPlans, ur as editorLabel, us as birdPerch, ut as useChainRegistry, uu as MAKE_REACHABLE_TEXT, v as feedState, va as loadSent, vc as groundedLanding, vd as disableConfirmText, vf as Menu, vi as cleanupModeOf, vl as stepFix, vm as agentName, vn as TOUR_REVEAL, vo as markCodemapSeen, vp as useTraffic, vr as isDefaultEditor, vs as askOffers, vt as pillAimer, vu as candidateNote, w as keepOutWarn, wa as FIRST_RUN_QUESTIONS, wc as lineLayout, wd as isCutOffInvite, wf as SettingChoiceRow, wi as humanBytes, wl as tackOnPlan, wm as require_react_dom, wn as Modal, wo as comboProblem, wp as selectSession, wr as perchWhy, ws as FLYWAY_MIME, wt as popRedo, wu as joinedToast, x as isGreen, xa as SkyGuideButton, xc as intakeFrame, xd as inviteExpiryText, xf as btnClass, xi as failSentence$1, xl as tackOn, xm as QueryClientProvider, xn as IDEAS_KEY, xo as chordKeyFor, xp as moveErrorText, xr as isRemoveKey, xs as BLOCK_H, xt as StopShelf, xu as joinLine, y as findPattern, ya as setAskFirst, yc as grownOver, yd as exportDoneText, yf as useMenuTrigger, yi as collectedText, yl as stepRetry, ym as useQuery, yn as findTarget, yo as serverNow, yp as useUsage, yr as isFreeRun, ys as askRetries, yt as useChainMenu, yu as fmtCountdown, z as moveSelectedStops, za as needsIdentity, zc as skyDrawerOpen, zd as shareErrorText, zf as Switch, zi as usedAgo, zl as agentDisplayName, zn as GO_ON_ANYWAY, zo as subscribeKeymap, zp as isMemoryCancel, zr as landOnHit, zs as LINES_LEFT, zt as planeToScreen, zu as requestNote } from "../../app.js";
+import { $ as optimistic, $a as openWhatsNew, $c as fetchVerifyRepos, $d as linkedDevices, $f as refreshInstances, $i as loadVoicePrefs, $l as GATE_ON_NOTE, $n as catalogMatch, $o as useNeedsYou, $p as inShell, $r as buildSheet, $s as SKY_GAP, $t as joinTokens, $u as FAR_CONFIRM_TITLE, A as planScope, Aa as OVERVIEW_EMPTY_DETAIL, Ac as objectFrame, Ad as listenText, Af as SECRET_MASK, Ai as needsPersonText, Al as InstallMissing, An as useWaiting, Ao as overlayOpen, Ap as useHubUi, Ar as sourcePlanId, As as INTAKE_MIN_H, At as SKY_TOOLS, Au as memberUpdateChips, B as SkyLine, Ba as readinessLine$1, Bc as skyIsNarrow, Bd as syncedText, Bf as Segment, Bi as whyLine, Bl as closeLoginTerminal, Bn as HOME_NOT_GIT_LINE, Bo as addsText, Bp as openSettings, Br as openSettingRow, Bs as NEW_SESSION_MIME, Bt as pruneSelection, Bu as rolloutLine, C as isTestPath, Ca as showWelcome, Cc as lerpCamera, Cd as inviteOpensText, Cf as ChoiceControl, Ci as groupItems, Cl as tackOnParallel, Cm as require_jsx_runtime, Cn as setCapped, Co as comboLabel, Cp as popOutView, Cr as needsSession, Cs as CAM_EASE_MS, Ct as useShelfPick, Cu as joinableCandidates, D as nextStepText, Da as FIRST_RUN_WELCOME_LINE, Dc as lodFor, Dd as joinedText, Df as SettingTextRow, Di as ledgerRowFacts, Dl as GuestLinks, Dn as RepoEditor, Do as hasOverrides, Dp as humanSize, Dr as runChip, Ds as INTAKE_KEY, Dt as undoAction, Du as liveInvite, E as nextStep, Ea as FIRST_RUN_WELCOME, Ec as loadSkyLayout, Ed as joinPeerCode, Ef as SettingSwitchRow, Ei as kindLabel, El as ungroupStops, En as AddRepoFlow, Eo as getKeyOverride, Ep as useWsTerm, Er as readRouteEdits, Es as GROUNDED_HIDDEN_LINE, Et as pushUndo, Eu as leftLines, F as zoneAddTell, Fa as VISION_BREATH, Fc as renameSkyLine, Fd as rememberSas, Ff as flashSaved, Fi as sizeText, Fl as isRequiredCheck, Fn as useCardWordSet, Fo as sameCombo, Fp as planName, Fr as chainGraph, Fs as LANDING_KEY, Ft as isStopNode, Fu as readmittedLines, G as lineShown, Ga as canShare, Gc as withLiveFlights, Gd as weekOf, Gf as Card, Gi as wakeStatus, Gl as signInLink, Gn as homeOrAbove, Go as openDoor, Gp as findPlan, Gr as changedSettings, Gs as PALETTE_H$1, Gt as select, Gu as syncLabel, H as atFit, Ha as headChip, Hc as spotNear, Hd as fiveHourOf, Hf as Row, Hi as talkHotkey, Hl as loginClosePath, Hn as MAKE_PROJECT, Ho as doorLine, Hp as displayName, Hr as searchIndex, Hs as NOTE_MAX, Ht as removableBox, Hu as rotatedToast, I as zoneDoc, Ia as VISION_PARTS, Ic as rightColumn, Id as roleText, If as noteTouched, Ii as splitDismissed, Il as SETUP_KEY, In as StopCatalogBody, Io as setChordKey, Ip as useNotifyConfig, Ir as JUST_THE_AGENT$1, Is as LANDING_MAX, It as loadSkyTool, Iu as removalLines, J as NEW_ROUTE_STARTS_ON, Ja as mineLine, Jc as BehaviorsCard, Jd as registerSkyHost, Jf as fetchSettingsDoc, Ji as lastSettingsScreen, Jl as useAccountLoginWatch, Jn as useClickOrDouble, Jo as DEFAULT_WORKERS_MODEL, Jp as deriveSessionState, Jr as withBrowserValues, Js as PALETTE_W$1, Jt as stopSelection, Ju as updateAllLine, K as shortNote, Ka as fetchPeerSessions, Kc as zoomAt, Kd as openRoutesView, Kf as Icon, Ki as wakeSwitchHint, Kl as signInSteps, Kn as titleFromPrompt, Ko as opensInReports, Kp as openBehaviors, Kr as fetchSettingsSchema, Ks as PALETTE_MAX, Kt as selectLines, Ku as thisDeviceLine, L as MessageThread, La as clampStep, Lc as sameCamera, Ld as sasChanged, Lf as Picker, Li as summaryLine, Ll as useSetup, Ln as TakeoffDialog, Lo as setKeyCombos, Lp as useOutbox, Lr as StateChip, Ls as LANDING_MIN, Lt as mergeTargetAt, Lu as removeConfirmText, M as scopeRequests, Ma as SKY_LINE, Mc as patchSkyLine, Md as newOpId, Mf as SettingsCtx, Mi as removedText, Ml as notifyConnectionsChanged, Mn as HeadAction, Mo as resetChordOverride, Mp as nextNeedingYou, Mr as BIRD_LANE, Ms as INTAKE_OPEN_W, Mt as clickSelect, Mu as phoneLinkLine, N as sessionsOnWorktree, Na as STOP_TEST, Nc as pickThisSession, Nd as openProposals, Nf as useSettings, Ni as scanNote, Nl as runTest, Nn as WorkGroup, No as resetKeyOverride, Np as orphanPlans, Nr as NODE_H, Ns as INTAKE_W, Nt as deleteFor, Nu as pinChoices, O as peeksOf, Oa as GRID_LINE, Oc as menuSpot, Od as jointPath, Of as savedAt, Oi as logLine, Ol as errText$1, On as IntakeLane, Oo as keyOverridesSnapshot, Op as refreshHub, Or as savedStopOrder, Os as INTAKE_MAX_H, Ot as MARQUEE_MIN, Ou as matchText, P as snapStale, Pa as VIEWS_LINE, Pc as pinnedPositions, Pd as reconnectKind, Pf as useSettingsModel, Pi as sessionLabel, Pl as checkLabel, Pn as useAutosave, Po as restoreKeyOverrides, Pp as planForSession, Pr as PITCH_X, Ps as LANDING_H, Pt as gestureFor, Pu as plausibleCode, Q as StopDialog, Qa as withdrawPeerSession, Qc as askBehaviorsForBranch, Qd as otherComputers$1, Qf as refreshExtensions, Qi as dictHint, Ql as openConnectGitHub, Qn as TextField, Qo as needsYouTitles, Qp as useExperiments, Qr as browserOrder, Qs as SKY_DRAWER_KEY, Qt as registerLandingHost, Qu as FAR_ADD_LABEL, R as SkySelectionBar, Ra as hasSyncedAgentStep, Rc as screenBoxCovers, Rd as shareClosed, Rf as Kbd, Ri as uncheckedConfirm, Rl as SignInWindow, Rn as DIRECT_LINE, Ro as setRebindCapturing, Rp as copyText, Rr as DRILL_EVENT, Rs as LANDING_W, Rt as nodeById, Ru as removedToast, S as isGreenDeny, Sa as SHOW_WELCOME_AGAIN, Sc as intakeSize, Sd as inviteMessage, Sf as setExperiment, Si as groupFreesText, Sl as tackOnNew, Sm as useQueryClient, Sn as IDEAS_PATH, So as chordShadowedBy, Sp as moveRefusal, Sr as lastRunWords, Ss as BLOCK_W, St as sessionDragData, Su as joinSettingsNote, T as liveAllowState, Ta as FIRST_RUN_STEPS, Tc as linePerched, Td as isoSeconds, Tf as SettingNumberRow, Ti as isUnchecked, Tl as tackOnSteps, Tm as require_react, Tn as LEGACY_SCREEN_TABS, To as defaultCombosFor, Tp as windowName, Tr as planToSave, Ts as FULL_DETAIL_LODS, Tt as popUndo, Tu as keyConflicts, U as atGlance, Ua as pinFairShare, Uc as tidySkyLayout, Ud as poolsOf, Uf as RowExtrasContext, Ui as useVoiceWords, Ul as loginTerminalPath, Un as NOT_GIT_LINE, Uo as doorName, Up as effectiveViewMode, Ur as SCHEMA_KEY, Us as NOTE_MIN, Ut as saveSkyTool, Uu as routeCode, V as FIT_MIN_Z, Va as flightChip, Vc as skyLineTitles, Vd as USAGE_HOT, Vf as Field, Vi as micDiagnostics, Vl as identityLine, Vn as MADE_PROJECT_LINE, Vo as doorIcon, Vp as showSettingsPlace, Vr as openTarget, Vs as NOTE_H, Vt as rectFrom, Vu as rolloutRowText, W as legibleFit, Wa as MODE_CHOICES, Wc as toPlane, Wd as resetWord, Wf as Chip, Wi as onWakeStatus, Wl as sameAccountText, Wn as PICK_ANOTHER, Wo as inDoorOrder, Wp as useUi, Wr as SEARCH_LIMIT, Ws as NOTE_W, Wt as screenToPlane, Wu as syncDeviceLine, X as orderedPlans, Xa as shareableSessions, Xc as WORD_SET_LABELS, Xd as watchMotion, Xf as refreshAuthProfiles, Xi as DEFAULT_VOICE_CFG, Xl as hostVersion, Xn as kindName, Xo as FLOCK_KEYS, Xp as experimentOn, Xr as searchStatusText, Xs as QUICK_ADD_SIZE, Xt as undoAt, Xu as ANYWHERE_LABEL, Y as inspectorDef, Ya as sharePeerSession, Yc as WORD_SETS, Yd as motionReduced, Yf as queryClient, Yi as rememberSettingsScreen, Yl as extActivationError, Yn as StopPalette, Yo as DEFAULT_WORKERS_TEMPLATE, Yp as viewPopoutSupported, Yr as searchStatus, Ys as PLACE_GAP, Yt as toggleLine, Yu as ANYWHERE_HINT, Z as shelfPlanFor, Za as theirsLine, Zc as setCardWordSet, Zd as useNow, Zf as refreshConfig, Zi as REPLIES_CHOICES, Zl as subscribeHost, Zn as ChipRow, Zo as Appearance, Zp as useExperiment, Zr as setSearchEnabled, Zs as ROUTE_FIT_MIN, Zt as armLanding, Zu as FAR_ADD_HINT, _ as exemptSet, _a as startWavRecording, _c as fitSelection, _d as defaultMirrorBranch, _f as Tooltip, _i as canRemove, _l as stepDone, _m as relTime, _n as CoachTour, _o as onSessionRenamed, _p as useTestPlans, _r as handoffLinks, _s as sessionDiagram, _t as TileIcon, _u as candidateBlocker, a as birdSprite, aa as PRONOUNCE_MAX_CHARS, ac as boundsOf, ad as anywherePollMs, af as peerHeadline, ai as fetchSnapshot, al as dropStop, am as api, an as takeAccountsIntent, ao as runFailText, ap as useConfig, ar as buildingRoute, as as SPRITE_W, at as SkyWires, au as joinPeerInvite, b as guardPill, ba as SkyGuide, bc as inSky, bd as exportErrorText, bf as Button, bi as confirmText, bl as stepSkip, bm as QueryClientContext, bn as openRoutes, bo as CHORDS, bp as instances, br as isGroundedKey, bs as flightAsk, bt as SaveRouteAsk, bu as formatCode, c as KIND_GLYPH, ca as PHRASE_KINDS, cc as clampZoom, cd as farConfirmLabel, cf as AgentLogo, ci as removeZone, cl as patchStop, cm as toast, cn as useComeBack, co as updateModeOf, cp as useExtensions, cr as defaultStepFor, cs as startSavedRoute, ct as runWireIntent, cu as takePendingPeerJoin, d as blastFrom, da as phraseError, dc as crowded, dd as CONTRACT_TEMPLATE, df as Popover, di as waiveZone, dl as savePlan, dm as canFixStep, dn as MANAGE_KEY, do as ONE_LIST_KEY, dp as useFlights, dr as editorTitle, ds as collapseGroups, dt as useNodeMoves, du as ROTATE_TOKENS_LABEL, ea as localVoice, ec as SKY_MARGIN, ed as FAR_REACHABLE_HINT, ef as capsHeadline, ei as addZone, el as DEFAULT_SESSION, em as isDevShell, en as tokenize, eo as clearUpdateRestart, ep as refreshProviders, er as onShelf, es as liveBoxParts, et as optimisticDelete, eu as turnGateOn, f as blastRows, fa as quoted, fc as easeOut, fd as PEER_LIVE_EVENTS, ff as Dialog, fi as CLEANUP_MODES, fl as saveStop, fm as isShown, fn as defaultAgentName, fo as saveAskPopup, fp as useGithubConnected, fr as groundedDiagram, fs as drawnCanvas, ft as useSkyWiring, fu as SYNC_RESUME, g as effectiveTests, ga as MIC_CONSTRAINTS, gc as fitRoute, gd as contractLineDiff, gf as useModalFocus, gi as atRiskLine, gl as startGrounded, gm as errMsg, gn as loadAgentRows, go as viewTearProps, gp as useSettingsDoc, gr as groundedShown, gs as loopStepTo, gt as stopTileBoxes, gu as automationLine, h as currentBreaches, ha as wordsFrom, hc as fitCamera, hd as connectedText, hf as trapTab, hi as agoText, hl as startFlightOn, hm as stateWord, hn as agentRowFor, ho as useProseQuestions, hp as usePeerLinks, hr as groundedKey, hs as loopSlotAfter, ht as SkyChain, hu as admitToast, i as Flock, ia as PRONOUNCE_MAX, ic as assignSpots, id as anywhereLine, if as moveWithAsk, ii as fetchLive, il as dropGroup, im as ApiError, in as CheckRow, io as restartLanded, ip as useAuthProfiles, ir as addedToRouteText, is as SPRITE_H, it as ChainPanels, iu as DEVICES_FOCUS_EVENT, j as reverseIndex, ja as OVERVIEW_EMPTY_LEAD, jc as paletteFrame$1, jd as mirrorStatusText, jf as SettingField, ji as nextPassText, jl as Connections, jn as AutomationSwitch, jo as resetAllOverrides, jp as behaviorSummary, jr as triggerHeadFor, js as INTAKE_MIN_W, jt as addSelection, ju as pasteJoinBody, k as planProgress, ka as OVERVIEW_EMPTY_ACTION, kc as nearLines, kd as jointPhase, kf as storedOn, ki as needsConfirm, kl as useAct, kn as openDefaultEditor, ko as keymapVersion, kp as useHub, kr as savedWords$1, ks as INTAKE_MAX_W, kt as NO_SELECTION, ku as memberStatus, l as anchoredZonePath, la as applyVoiceView, lc as clearRightColumn, ld as farInviteLine, lf as agentPickerItem, li as searchCode, ll as patchStopGroup, lm as PICKED_STARTS_ON, ln as AgentFlagsField, lo as updateStateLine, lp as useFlightKinds, lr as editedPlanOf, ls as atHaltPoint, lt as useChainEntry, lu as FAR_SUMMARY, m as classifyPath, ma as wakeName, mc as fillWidth, md as carrierText, mf as enterRunsVerb, mi as STATE_LABEL, ml as setIntakeDefault, mm as toneClass, mn as AgentCard$1, mo as useAskPopup, mp as useInstances, mr as groundedIdOf, ms as firstStepOf, mt as groupByDevice, mu as admitLine, n as SkyDrawer, na as saveVoicePrefs, nc as ZOOM_MAX, nd as FAR_TURN_ON_BODY, nf as gpuLine, ni as askPlan, nl as controlFlight, nm as isMemoryCancel, nn as FinishSetupCount, no as UPDATE_MODES, np as refreshUsage, nr as toggleShelf, ns as Bird, nt as withSteps, nu as openAddComputer, o as tinted, oa as normalizePronounce, oc as catalogFrame, od as anywhereWarn, of as placementApi, oi as goPlan, ol as getIntakeDefault, om as apiRaw, on as JointCheck, oo as updateAvailable, op as useDevices, or as chainRunFor, os as StopIcon, ot as handoffWires, ou as takePendingDevicesFocus, p as changedUnder, pa as wakeError, pc as estimateLine, pd as baseName, pf as ModalPortal, pi as KIND_ONE, pl as setHalt, pm as newStep, pn as StepAgent, po as saveProseQuestions, pp as useGithubStatus, pr as groundedFlights, ps as findNode, pt as useTourHooks, pu as addPairedNote, q as shownCount, qa as isPeerRow, qc as OverflowMenu, qd as reducedMotion$1, qf as InfoTip, qi as wakeSwitchLabel, ql as termStateText, qn as PathField, qo as ASK_WORKERS_KEYS, qp as useBehaviorsFocus, qr as scopeChip, qs as PALETTE_MIN, qt as selectionEmpty, qu as unpinReplaces, r as FolderBrowser, ra as voiceAudioCtx, rc as ZOOM_MIN, rd as FAR_TURN_ON_TITLE, rf as logLine$1, ri as fetchFileView, rl as deleteFlight, rm as withMemoryConfirm, rn as FinishSetupRow, ro as installPath, rp as reprobeDoctor, rr as ROUTE_EDITS_KEY, rs as HINGE, rt as withoutSteps, ru as useAddComputerOpen, s as JoinFlock, sa as BUILTIN_VOICE_WORDS, sc as centerOn, sd as farConfirmBody, sf as powerLine, si as previewZone, sl as moveStop, sm as instApi, sn as COME_BACK_KEY, so as updateButtonLabel, sp as useDoctor, sr as defaultChanged, ss as prefersReducedMotion$1, st as HEAD, su as PEER_JOIN_EVENT, t as DrawerBandTab, ta as onVoicePrefs, tc as SKY_MODES, td as FAR_REACHABLE_LABEL, tf as credChips, ti as allowPath, tl as attachGrounded, tm as create, tn as CodeTreeRow, to as expectUpdateRestart, tp as refreshTraffic, tr as savedChainLabel, ts as useCancelAsk, tt as stopToOpen, tu as Confirm, u as autoMode, ua as normPhrase, uc as closeSkyWindows, ud as farSafetyLine, uf as revealInSettings, ui as setExempt, ul as renameFlight, um as STOP_MIME, un as CodingCli, uo as vLabel, up as useFlightPlans, ur as editorLabel, us as birdPerch, ut as useChainRegistry, uu as MAKE_REACHABLE_TEXT, v as feedState, va as loadSent, vc as groundedLanding, vd as disableConfirmText, vf as Menu, vi as cleanupModeOf, vl as stepFix, vm as agentName, vn as TOUR_REVEAL, vo as markCodemapSeen, vp as useTraffic, vr as isDefaultEditor, vs as askOffers, vt as pillAimer, vu as candidateNote, w as keepOutWarn, wa as FIRST_RUN_QUESTIONS, wc as lineLayout, wd as isCutOffInvite, wf as SettingChoiceRow, wi as humanBytes, wl as tackOnPlan, wm as require_react_dom, wn as Modal, wo as comboProblem, wp as selectSession, wr as perchWhy, ws as FLYWAY_MIME, wt as popRedo, wu as joinedToast, x as isGreen, xa as SkyGuideButton, xc as intakeFrame, xd as inviteExpiryText, xf as btnClass, xi as failSentence$1, xl as tackOn, xm as QueryClientProvider, xn as IDEAS_KEY, xo as chordKeyFor, xp as moveErrorText, xr as isRemoveKey, xs as BLOCK_H, xt as StopShelf, xu as joinLine, y as findPattern, ya as setAskFirst, yc as grownOver, yd as exportDoneText, yf as useMenuTrigger, yi as collectedText, yl as stepRetry, ym as useQuery, yn as findTarget, yo as serverNow, yp as useUsage, yr as isFreeRun, ys as askRetries, yt as useChainMenu, yu as fmtCountdown, z as moveSelectedStops, za as needsIdentity, zc as skyDrawerOpen, zd as shareErrorText, zf as Switch, zi as usedAgo, zl as agentDisplayName, zn as GO_ON_ANYWAY, zo as subscribeKeymap, zp as DEFAULT_SETTINGS_SCREEN, zr as landOnHit, zs as LINES_LEFT, zt as planeToScreen, zu as requestNote } from "../../app.js";
 //#region src/components/settings/screenKeys.ts
 var import_react = /* @__PURE__ */ __toESM(require_react(), 1);
 var import_react_dom = require_react_dom();
@@ -18005,6 +18005,251 @@ function AgentMcpScopeRow() {
 	});
 }
 //#endregion
+//#region src/components/settings/SettingsSearch.tsx
+var SEARCH_PLACEHOLDER = "Search settings… (Ctrl+F)";
+function isFindKey(e) {
+	return (e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey;
+}
+function matchLine(n, query) {
+	return n + (n === 1 ? " setting matches" : " settings match") + " “" + query.trim() + "”";
+}
+function hitSection(h, sections) {
+	const p = resolvePlace(openTarget(h.open), sections);
+	return p && p.kind === "section" ? sections.find((s) => s.id === p.section) : void 0;
+}
+function subLine$1(h, sec) {
+	if (h.kind === "setting") return h.sub;
+	if (h.kind === "section") return sec?.lede || "";
+	return [sec?.label, h.sub].filter(Boolean).join(" · ");
+}
+function Marked({ text, mark }) {
+	if (!mark) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+		text.slice(0, mark[0]),
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(mark[0], mark[1]) }),
+		text.slice(mark[1])
+	] });
+}
+function SettingsSearch({ onPick, schema }) {
+	const [q, setQ] = (0, import_react.useState)("");
+	const [cursor, setCursor] = (0, import_react.useState)(0);
+	const query = q.trim();
+	const sections = liveSections();
+	const found = query ? searchIndex(query, schema, {
+		limit: SEARCH_LIMIT,
+		sections
+	}) : {
+		hits: [],
+		total: 0
+	};
+	const hits = found.hits;
+	const total = found.total;
+	const inputRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		const onKey = (e) => {
+			if (!isFindKey(e)) return;
+			e.preventDefault();
+			e.stopPropagation();
+			inputRef.current?.focus();
+			inputRef.current?.select();
+		};
+		document.addEventListener("keydown", onKey, true);
+		return () => document.removeEventListener("keydown", onKey, true);
+	}, []);
+	const pick = (h) => {
+		setQ("");
+		setCursor(0);
+		onPick(openTarget(h.open));
+		landOnHit(h);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "set-search",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			ref: inputRef,
+			type: "search",
+			id: "settings-search",
+			className: "set-search-input",
+			placeholder: SEARCH_PLACEHOLDER,
+			"aria-keyshortcuts": "Control+F Meta+F",
+			"aria-label": "Search settings",
+			"aria-controls": query ? "settings-search-results" : void 0,
+			autoComplete: "off",
+			spellCheck: false,
+			value: q,
+			onChange: (e) => {
+				setQ(e.target.value);
+				setCursor(0);
+			},
+			onKeyDown: (e) => {
+				if (e.key === "Escape" && q) {
+					e.preventDefault();
+					setQ("");
+				} else if (e.key === "ArrowDown" && hits.length) {
+					e.preventDefault();
+					setCursor((c) => (c + 1) % hits.length);
+				} else if (e.key === "ArrowUp" && hits.length) {
+					e.preventDefault();
+					setCursor((c) => (c - 1 + hits.length) % hits.length);
+				} else if (e.key === "Enter" && hits.length) {
+					e.preventDefault();
+					pick(hits[Math.min(cursor, hits.length - 1)]);
+				}
+			}
+		})
+	}), query ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		id: "settings-search-results",
+		className: "set-search-results",
+		role: "listbox",
+		"aria-label": "Matching settings",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "set-nav-group set-search-count",
+				role: "presentation",
+				children: matchLine(total, query)
+			}),
+			hits.length ? hits.map((h, i) => {
+				const sec = hitSection(h, sections);
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					role: "option",
+					"aria-selected": i === cursor,
+					"data-hit": h.row || h.open,
+					className: "set-search-hit" + (i === cursor ? " active" : ""),
+					onMouseEnter: () => setCursor(i),
+					onClick: () => pick(h),
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: sec?.icon || "gear",
+						size: 14
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "set-search-text",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "set-search-title",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
+								text: h.title,
+								mark: h.mark
+							}), h.chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
+								outline: true,
+								children: c
+							}, c))]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-search-sub",
+							children: subLine$1(h, sec)
+						})]
+					})]
+				}, h.key);
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "set-search-none",
+				children: [
+					"No setting matches “",
+					query,
+					"”."
+				]
+			}),
+			total > hits.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "set-search-none",
+				children: "Keep typing to narrow it down."
+			}) : null
+		]
+	}) : null] });
+}
+//#endregion
+//#region src/components/settings/project/LooksGoodCard.tsx
+var carryKey = (project) => ["carry", project];
+function optionWords(label) {
+	return label ? label[0].toUpperCase() + label.slice(1) : label;
+}
+function ruleValue(info, rule) {
+	if (!rule) return "";
+	if (rule.source === "before") return optionWords(info.before);
+	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
+	return rule.source === "default" ? words + " (default)" : words;
+}
+function ruleMenu(info, rule, pick) {
+	const out = info.options.map((o) => ({
+		id: "rule-" + (o.id || "reviewed"),
+		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
+		checked: rule?.source === "project" ? rule.far === o.id : false,
+		onSelect: () => pick(o.id)
+	}));
+	if (rule?.source === "project") out.push({ kind: "group" }, {
+		id: "rule-default",
+		label: "Back to the default",
+		icon: "undo",
+		onSelect: () => pick(null)
+	});
+	return out;
+}
+function LooksGoodCard({ project }) {
+	const q = useQuery({
+		queryKey: carryKey(project),
+		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
+		staleTime: 1e4
+	});
+	const m = useMenuTrigger();
+	const [busy, setBusy] = (0, import_react.useState)(false);
+	const info = q.data;
+	const rule = info?.project;
+	const pick = (far) => {
+		if (busy) return;
+		setBusy(true);
+		api("/api/carry/rules", {
+			method: "PUT",
+			json: {
+				project,
+				far
+			}
+		}).then(() => {
+			queryClient.invalidateQueries({ queryKey: carryKey(project) });
+			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
+		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
+	};
+	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "When you say it looks good",
+		id: "project-looks-good",
+		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+				id: "project-carry",
+				label: "Carry the work this far",
+				help: "One button on the check card does it all; a pick there is for that card",
+				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "secondary",
+					icon: "chev-d",
+					disabled: busy,
+					...m.triggerProps,
+					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
+					children: ruleValue(info, rule)
+				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
+					...m.menuProps,
+					label: "Carry the work this far",
+					entries: ruleMenu(info, rule, pick)
+				}) : null]
+			}),
+			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
+				help: "Kept as it was. Use it here too?",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+					size: "sm",
+					variant: "quiet",
+					disabled: busy,
+					onClick: () => pick(o.far),
+					children: "Use it"
+				})
+			}, o.what + o.far)),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				label: "Ask first when a check failed",
+				help: "Always. The button then reads “Do it anyway: …” and has no key.",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: "Always"
+				})
+			})
+		] })
+	});
+}
+//#endregion
 //#region src/lib/repoBranches.ts
 function normalizeRepo(raw) {
 	let v = raw.trim().replace(/\/+$/, "").replace(/\.git$/, "");
@@ -18048,6 +18293,1260 @@ function usedNote(row) {
 	return Array.from(new Set(notes)).join(". ");
 }
 //#endregion
+//#region src/components/settings/SectionRows.tsx
+var CARD_ROWS = 6;
+function settingsKey(def) {
+	if (def.storage !== "settings.json") return null;
+	const dot = def.id.indexOf(".");
+	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
+	return {
+		group: def.id.slice(0, dot),
+		field: def.id.slice(dot + 1)
+	};
+}
+function liveRow(def) {
+	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
+	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
+	return def.control === "select" && !!def.options?.length;
+}
+var OPTION_WORDS = {
+	pr: "Open a PR",
+	off: "Off",
+	auto: "Automatically",
+	ask: "Ask me",
+	on: "On"
+};
+function optionLabel(v) {
+	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
+	if (!v) return "Default";
+	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
+}
+function valueWords(def, value) {
+	if (def.secret) return value ? "Set" : "Not set";
+	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
+	if (value && typeof value === "object") {
+		const n = Object.keys(value).length;
+		return n ? n + " set" : "None yet";
+	}
+	if (typeof value === "boolean") return value ? "On" : "Off";
+	if (value === null || value === void 0 || value === "") return "Not set";
+	return String(value) + (def.unit ? " " + def.unit : "");
+}
+function envHelp(def) {
+	return "Set by " + (def.env_override || "an environment variable") + ": unset it to change this here";
+}
+function RegistryRow({ def, door }) {
+	const key = settingsKey(def);
+	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	const chips = def.set_by_env ? [ENV_CHIP] : void 0;
+	if (def.set_by_env) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+		id: def.id,
+		label: def.label,
+		help: envHelp(def),
+		chips,
+		className: "is-env-locked",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			"data-env": def.env_override || "",
+			children: valueWords(def, def.value)
+		})
+	});
+	if (key && liveRow(def)) {
+		const common = {
+			id: def.id,
+			group: key.group,
+			field: key.field,
+			label: def.label,
+			help,
+			chips
+		};
+		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
+			...common,
+			dflt: def.default === true
+		});
+		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
+			...common,
+			unit: def.unit || void 0,
+			min: def.min ?? 0,
+			max: def.max ?? void 0,
+			default: dflt
+		});
+		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+			...common,
+			dflt: String(def.default ?? ""),
+			options: (def.options || []).map((v) => ({
+				value: v,
+				label: optionLabel(v)
+			}))
+		});
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
+			...common,
+			wide: def.control === "path",
+			placeholder: def.default ? String(def.default) : void 0
+		});
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+		id: def.id,
+		label: def.label,
+		help,
+		default: dflt,
+		chips,
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: valueWords(def, def.value)
+		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: door.open,
+			children: door.label
+		}) : null]
+	});
+}
+function cardDefs(schema, section, card) {
+	return schema.settings.filter((d) => d.section === section && d.card === card && !d.file_only);
+}
+function RegistryCard({ title, sub, action, id, defs, lead = [], door, custom = {} }) {
+	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
+		def: d,
+		door: door?.(d)
+	}, d.id);
+	const open = [];
+	const more = [];
+	for (const d of defs) if (!d.fold && lead.length + open.length < CARD_ROWS) open.push(d);
+	else more.push(d);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title,
+		sub,
+		action,
+		id,
+		more: more.length ? {
+			summary: more.slice(0, 3).map((d) => d.label).join(", ") + (more.length > 3 ? ", …" : ""),
+			count: more.length,
+			children: more.map(draw)
+		} : void 0,
+		children: [lead, open.map(draw)]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/NewWork.tsx
+var SECTION$1 = "new-work";
+function openIntakeAt(tab, selector) {
+	useUi.getState().openDialogFor("intake", tab);
+	if (!selector || typeof document === "undefined") return;
+	let tries = 0;
+	const look = () => {
+		const el = document.querySelector("#intake-panel " + selector);
+		if (!el) {
+			if (++tries < 30) setTimeout(look, 35);
+			return;
+		}
+		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
+		el.scrollIntoView?.({ block: "center" });
+	};
+	setTimeout(look, 0);
+}
+var PROVIDER_WORDS = {
+	shortcut: "Shortcut",
+	jira: "Jira",
+	linear: "Linear",
+	asana: "Asana",
+	github: "GitHub"
+};
+function sourcesWords(value) {
+	const list = Array.isArray(value) ? value : [];
+	if (!list.length) return "None yet";
+	const names = list.map((s) => {
+		const o = s && typeof s === "object" ? s : {};
+		const label = typeof o.label === "string" ? o.label.trim() : "";
+		const provider = typeof o.provider === "string" ? o.provider : "";
+		return label || PROVIDER_WORDS[provider] || provider || "A source";
+	});
+	return names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
+}
+function watchWords(on, repos) {
+	if (on !== true) return "Off";
+	const n = Array.isArray(repos) ? repos.length : 0;
+	return "On · " + (n ? n + (n === 1 ? " repo" : " repos") : "every repo");
+}
+function valueOf(schema, id) {
+	return schema.settings.find((d) => d.id === id)?.value;
+}
+var FAILURE_CHOICES = [{
+	value: "",
+	label: "Needs you"
+}, {
+	value: "bell",
+	label: "Only in the bell"
+}];
+function StoreRow({ def, value, save, help }) {
+	const known = value !== void 0 && value !== null;
+	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
+	if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+		id: def.id,
+		label: def.label,
+		help: help ?? def.help,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
+			checked: value === true,
+			disabled: !known,
+			onChange: (v) => void save(v)
+		})
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreNumber, {
+		def,
+		value: known ? Number(value) : null,
+		save,
+		help: help ?? def.help,
+		dflt
+	});
+}
+function StoreNumber({ def, value, save, help, dflt }) {
+	const shown = value === null ? "" : String(value);
+	const [v, setV] = (0, import_react.useState)(shown);
+	const [err, setErr] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => setV(shown), [shown]);
+	const lo = def.min ?? 0;
+	const hi = def.max ?? Number.MAX_SAFE_INTEGER;
+	const commit = () => {
+		const n = Math.round(Number(v));
+		if (v.trim() === "" || !Number.isFinite(n) || n < lo || n > hi) {
+			setErr("A whole number from " + lo + " to " + hi);
+			return;
+		}
+		setErr("");
+		if (String(n) !== shown) save(n);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+		id: def.id,
+		label: def.label,
+		help: err || help,
+		default: err ? void 0 : dflt,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-num",
+			type: "number",
+			inputMode: "numeric",
+			min: lo,
+			max: def.max ?? void 0,
+			value: v,
+			disabled: value === null,
+			invalid: !!err,
+			end: def.unit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-unit",
+				children: def.unit
+			}) : void 0,
+			onChange: (x) => {
+				setV(x);
+				if (err) setErr("");
+			},
+			onBlur: commit,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") e.target.blur();
+			}
+		})
+	});
+}
+function withIdeaSettings(old, next) {
+	return old ? {
+		...old,
+		settings: {
+			...old.settings,
+			...next
+		}
+	} : old;
+}
+function IdeasCard({ schema }) {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: IDEAS_KEY,
+		queryFn: () => api(IDEAS_PATH),
+		retry: false
+	});
+	const settings = q.data?.settings;
+	const defs = cardDefs(schema, SECTION$1, "Ideas");
+	const save = (field) => async (v) => {
+		try {
+			const next = await api(IDEAS_PATH + "/settings", {
+				method: "PUT",
+				json: { [field]: v }
+			});
+			qc.setQueryData(IDEAS_KEY, (old) => withIdeaSettings(old, next));
+			toast("Saved");
+		} catch (err) {
+			toast("Couldn't save: " + (err.message || field));
+		} finally {
+			qc.invalidateQueries({ queryKey: IDEAS_KEY });
+			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
+		}
+	};
+	const rows = defs.map((d) => {
+		const field = d.storage_field || d.id.split(".")[1];
+		const value = settings ? settings[field] : q.isError ? d.value : void 0;
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
+			def: d,
+			value,
+			save: save(field)
+		}, d.id);
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Ideas",
+		sub: "The limits apply while the switch is on",
+		defs: [],
+		lead: rows
+	});
+}
+function SendingCard({ schema, door }) {
+	const qc = useQueryClient();
+	const q = useQuery({
+		queryKey: ["router-state"],
+		queryFn: loadSent,
+		retry: false
+	});
+	const defs = cardDefs(schema, SECTION$1, "Sending tasks");
+	const ask = defs.find((d) => d.id === "work.send_ask_first");
+	const rest = defs.filter((d) => d !== ask).map((d) => ({
+		...d,
+		fold: true
+	}));
+	const save = async (v) => {
+		try {
+			const st = await setAskFirst(v === true);
+			qc.setQueryData(["router-state"], st);
+			toast(st.ask_first ? "The top box asks before it sends" : "The top box may pick Send to by itself");
+		} catch (err) {
+			toast("Couldn't save: " + (err.message || "Always ask before sending"));
+		} finally {
+			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
+		}
+	};
+	const value = q.data ? q.data.ask_first : q.isError ? ask?.value : void 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Sending tasks",
+		defs: rest,
+		door,
+		lead: ask ? [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
+			def: ask,
+			value,
+			save
+		}, ask.id)] : []
+	});
+}
+function SourcesCard({ schema, door }) {
+	const SUMMARY = [
+		"ticketing.sources",
+		"github.enabled",
+		"github.issues_enabled"
+	];
+	const defs = cardDefs(schema, SECTION$1, "Sources").filter((d) => !SUMMARY.includes(d.id)).map((d) => ({
+		...d,
+		fold: true
+	}));
+	const env = (id) => schema.settings.find((d) => d.id === id);
+	const summary = (id, label, help, words, tab) => {
+		const d = env(id);
+		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+			id,
+			label,
+			help: d?.set_by_env ? envHelp(d) : help,
+			chips: d?.set_by_env ? [ENV_CHIP] : void 0,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: words
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-open-intake": tab,
+				onClick: () => openIntakeAt(tab),
+				children: "Edit in Incoming ›"
+			})]
+		}, id);
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Sources",
+		sub: "Where new work comes from",
+		id: "new-work-sources",
+		action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			id: "door-incoming",
+			"data-door": "incoming",
+			onClick: () => openIntakeAt("tickets"),
+			children: "Edit in Incoming"
+		}),
+		defs,
+		door,
+		lead: [
+			summary("ticketing.sources", "Ticket sources", "Trackers whose tickets come in", sourcesWords(valueOf(schema, "ticketing.sources")), "tickets"),
+			summary("github.enabled", "Pull requests", "Review comments on your PRs come in", watchWords(valueOf(schema, "github.enabled"), valueOf(schema, "github.repos")), "prs"),
+			summary("github.issues_enabled", "Issues", "GitHub issues come in", watchWords(valueOf(schema, "github.issues_enabled"), valueOf(schema, "github.issue_repos")), "issues")
+		]
+	});
+}
+function CopyModeRow({ def }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+		id: def.id,
+		group: "engine",
+		field: "mode",
+		label: def.label,
+		help: "A worktree shares your repo's history; a full clone is separate",
+		dflt: "",
+		options: [{
+			value: "",
+			label: "Worktree"
+		}, {
+			value: "clone",
+			label: "Full clone"
+		}]
+	});
+}
+function NewWork(_p) {
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	if (!schema) return q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	});
+	const incoming = {
+		label: "Edit in Incoming ›",
+		open: () => openIntakeAt("autostart")
+	};
+	const door = (d) => d.editor_surface === "incoming" ? incoming : void 0;
+	const ticketDefs = cardDefs(schema, SECTION$1, "Ticket sessions");
+	const mode = ticketDefs.find((d) => d.id === "engine.mode");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "set-new-work",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SourcesCard, {
+				schema,
+				door
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+				title: "Ticket sessions",
+				defs: ticketDefs,
+				door: (d) => d.editor_surface === "settings" ? incoming : door(d),
+				custom: mode && !mode.set_by_env ? { "engine.mode": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyModeRow, { def: mode }) } : void 0
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasCard, { schema }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SendingCard, {
+				schema,
+				door
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+				title: "Schedule",
+				sub: "Routes and setups that run on a timer",
+				defs: cardDefs(schema, SECTION$1, "Schedule"),
+				custom: { "flights.schedule_failures": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
+					id: "flights.schedule_failures",
+					group: "flights",
+					field: "schedule_failures",
+					label: "When a scheduled run fails",
+					help: "Or does not start; Incoming › Scheduled lists it either way",
+					dflt: "",
+					options: FAILURE_CHOICES
+				}, "flights.schedule_failures") }
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/settings/screens/RoutesChecks.tsx
+var SECTION = "routes";
+var JUST_THE_AGENT = "Just the agent";
+function DefaultRouteRow({ id = "repository.default_route" }) {
+	const s = useSettings();
+	const plans = useFlightPlans().data;
+	const stored = String(s.get("repository", "default_route") ?? "").trim();
+	const match = (plans || []).find((p) => p.id === stored || p.name === stored);
+	const value = stored === "none" ? "" : match ? match.id : stored;
+	const items = [{
+		id: "",
+		label: JUST_THE_AGENT
+	}, ...(plans || []).map((p) => ({
+		id: p.id,
+		label: p.name || p.id
+	}))];
+	if (value && !match && plans) items.push({
+		id: value,
+		label: value + " (no longer saved)"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+		setting: "repository.default_route",
+		id,
+		label: "Default route for new sessions",
+		help: "The route New picks for you; a project's page can pick its own",
+		default: JUST_THE_AGENT,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			"data-group": "repository",
+			"data-field": "default_route",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+				value,
+				items,
+				placeholder: JUST_THE_AGENT,
+				onChange: (v) => void s.saveField("repository", "default_route", v)
+			})
+		})
+	});
+}
+var ROUTE_DEFAULT_ROWS = {
+	...ROUTE_ROWS,
+	"repository.default_route": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DefaultRouteRow, {})
+};
+var DEFAULTS_ORDER = [
+	"repository.default_route",
+	"repository.ship_ask_first",
+	"flights.pr_review_plan",
+	"repository.fasttrack_failure_notes",
+	"repository.fasttrack_depth"
+];
+function ordered(defs) {
+	const at = (d) => {
+		const i = DEFAULTS_ORDER.indexOf(d.id);
+		return i < 0 ? DEFAULTS_ORDER.length : i;
+	};
+	return [...defs].sort((a, b) => at(a) - at(b));
+}
+function RoutesChecks(_p) {
+	const q = useSettingsSchema(true);
+	const schema = q.data;
+	const openRoutes = () => {
+		useUi.getState().closeDialog();
+		openRoutesView();
+	};
+	const toRoutes = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+		size: "sm",
+		id: "door-routes",
+		"data-door": "routes",
+		onClick: openRoutes,
+		children: "Open Routes"
+	});
+	if (!schema) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [toRoutes, q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+		className: "set-hint",
+		role: "alert",
+		children: [
+			"Couldn't read these settings.",
+			" ",
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				className: "linklike",
+				onClick: () => void q.refetch(),
+				children: "Read them again"
+			})
+		]
+	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+		className: "set-hint",
+		role: "status",
+		children: "Reading settings…"
+	})] });
+	const incoming = {
+		label: "Edit in Incoming ›",
+		open: () => useUi.getState().openDialogFor("intake")
+	};
+	const door = (d) => d.editor_surface === "incoming" ? incoming : d.editor_surface === "routes" ? {
+		label: "Open Routes",
+		open: openRoutes
+	} : void 0;
+	const custom = (defs) => Object.fromEntries(defs.filter((d) => ROUTE_DEFAULT_ROWS[d.id] && !d.set_by_env).map((d) => [d.id, ROUTE_DEFAULT_ROWS[d.id]]));
+	const defaults = ordered(cardDefs(schema, SECTION, "Defaults"));
+	const verify = cardDefs(schema, SECTION, "Verify");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Defaults",
+		sub: "Make or change a route on the Routes page",
+		action: toRoutes,
+		defs: defaults,
+		door,
+		custom: custom(defaults)
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
+		title: "Verify",
+		sub: "A project's own Verify settings are on its page",
+		defs: verify,
+		door,
+		custom: custom(verify)
+	})] });
+}
+//#endregion
+//#region src/components/settings/screens/Project.tsx
+var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+function projectKey(map, repo) {
+	if (!isObj(map)) return void 0;
+	if (repo in map) return repo;
+	const want = normalizeRepo(repo).toLowerCase() || repo.toLowerCase();
+	return Object.keys(map).find((k) => (normalizeRepo(k).toLowerCase() || k.toLowerCase()) === want);
+}
+function projectEntry(map, repo) {
+	const k = projectKey(map, repo);
+	return k === void 0 || !isObj(map) ? void 0 : map[k];
+}
+function withEntry(map, repo, value) {
+	const out = isObj(map) ? { ...map } : {};
+	const k = projectKey(out, repo) ?? repo;
+	if (value === void 0 || value === null || value === "" || isObj(value) && !Object.keys(value).length) delete out[k];
+	else out[k] = value;
+	return out;
+}
+function withKey(block, key, value) {
+	const out = isObj(block) ? { ...block } : {};
+	if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) delete out[key];
+	else out[key] = value;
+	return out;
+}
+var FIELD_WORDS = {
+	"repository.repo_branches": {
+		base_branch: "Base branch",
+		pr_base_branch: "PR base branch"
+	},
+	"repository.repo_routes": { "": "Default route" },
+	"github.repo_settings": {
+		agent: "Agent for PR reviews",
+		base_branch: "Base branch for PR work",
+		min_age_minutes: "PR minimum age",
+		skip_authors: "Skip PRs from",
+		depth: "How far PR work goes",
+		plan: "Route for PR work",
+		changes_requested: "New review rounds"
+	},
+	"github.issue_repo_settings": {
+		agent: "Agent for issues",
+		base_branch: "Base branch for issues",
+		min_age_minutes: "Issue minimum age",
+		skip_authors: "Skip issues from",
+		depth: "How far issue work goes",
+		plan: "Route for issues"
+	},
+	"repository.verify_repo_settings": {
+		live_branch: "Live branch",
+		target: "Where it checks",
+		deploy_delay_minutes: "Wait after a deploy",
+		prompt: "Notes for the check",
+		environments: "Environments"
+	},
+	"repository.worktree_setup": {
+		setup_commands: "Setup commands",
+		copy_untracked: "Files to copy",
+		dependencies: "Install dependencies"
+	}
+};
+function projectOverrides(get, repo) {
+	const out = [];
+	for (const [id, words] of Object.entries(FIELD_WORDS)) {
+		const [group, field] = id.split(".");
+		const entry = projectEntry(get(group, field), repo);
+		if (entry === void 0 || entry === null || entry === "") continue;
+		if (!isObj(entry)) {
+			out.push({
+				id,
+				key: "",
+				label: words[""] || field,
+				value: entry
+			});
+			continue;
+		}
+		for (const [key, value] of Object.entries(entry)) {
+			if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) continue;
+			out.push({
+				id,
+				key,
+				label: words[key] || key,
+				value
+			});
+		}
+	}
+	const tracked = get("repository", "verify_repos");
+	if (Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase())) out.push({
+		id: "repository.verify_repos",
+		key: "",
+		label: "Checked after it ships",
+		value: true
+	});
+	return out;
+}
+function overridesWords(n) {
+	return n ? n + (n === 1 ? " override" : " overrides") : "";
+}
+var PROJECT_CARDS = [
+	"looks-good",
+	"branches",
+	"route",
+	"agent",
+	"incoming",
+	"verify",
+	"worktree"
+];
+function chipFor(own, repo) {
+	return own ? ["Project: " + repoName(repo)] : void 0;
+}
+function said$1(v) {
+	if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
+	if (typeof v === "boolean") return v ? "On" : "Off";
+	if (isObj(v)) return Object.keys(v).length + " set";
+	return v === void 0 || v === null || v === "" ? "" : String(v);
+}
+function TextSetting({ value, placeholder, onSave }) {
+	const [v, setV] = (0, import_react.useState)(value);
+	(0, import_react.useEffect)(() => setV(value), [value]);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+		className: "set-text",
+		value: v,
+		placeholder,
+		autoComplete: "off",
+		spellCheck: false,
+		onChange: setV,
+		onBlur: () => {
+			if (v.trim() !== value) onSave(v.trim());
+		},
+		onKeyDown: (e) => {
+			if (e.key === "Enter") e.target.blur();
+		}
+	});
+}
+function BranchesCard({ repo, get, save, row, loading }) {
+	const map = get("repository", "repo_branches");
+	const own = projectEntry(map, repo);
+	const block = isObj(own) ? own : {};
+	const set = (key) => (v) => void save("repository", "repo_branches", withEntry(map, repo, withKey(block, key, v)));
+	const base = String(block.base_branch || "");
+	const pr = String(block.pr_base_branch || "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Branches",
+		sub: normalizeRepo(repo) && !repo.startsWith("/") ? repo : void 0,
+		id: "project-branches",
+		children: [
+			row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				id: "project-base",
+				label: "New sessions start from",
+				help: usedNote(row) || void 0,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "set-row-value",
+					children: usedLine(row)
+				})
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { label: loading ? "Reading this project…" : "MindFlock has not seen this project on this computer" }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				id: "repository.repo_branches",
+				label: "Base branch",
+				help: base ? "This project's own, over your default" : "Blank uses your default (Projects & git)",
+				chips: chipFor(!!base, repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
+					value: base,
+					placeholder: "Your default",
+					onSave: set("base_branch")
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				id: "project-pr-base",
+				setting: "repository.repo_branches",
+				label: "PR base branch",
+				help: pr ? "PRs from this project open against it" : "Blank uses the base branch above",
+				chips: chipFor(!!pr, repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
+					value: pr,
+					placeholder: base || "Your default",
+					onSave: set("pr_base_branch")
+				})
+			})
+		]
+	});
+}
+function RouteCard({ repo, get, save }) {
+	const plans = useFlightPlans().data;
+	const map = get("repository", "repo_routes");
+	const own = String(projectEntry(map, repo) ?? "");
+	const yours = String(get("repository", "default_route") ?? "").trim();
+	const nameOf = (id) => !id || id === "none" ? JUST_THE_AGENT : (plans || []).find((p) => p.id === id || p.name === id)?.name || id;
+	const items = [
+		{
+			id: "",
+			label: "Your default · " + nameOf(yours)
+		},
+		{
+			id: "none",
+			label: JUST_THE_AGENT
+		},
+		...(plans || []).map((p) => ({
+			id: p.id,
+			label: p.name || p.id
+		}))
+	];
+	const match = (plans || []).find((p) => p.id === own || p.name === own);
+	const value = own === "none" || !own ? own : match ? match.id : own;
+	if (value && value !== "none" && !match && plans) items.push({
+		id: value,
+		label: value + " (no longer saved)"
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Default route",
+		id: "project-route",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+			id: "repository.repo_routes",
+			label: "Default route",
+			help: own ? "New picks it for a session in this project" : "New picks your default here",
+			chips: chipFor(!!own, repo),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				"data-group": "repository",
+				"data-field": "repo_routes",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					value,
+					items,
+					placeholder: items[0].label,
+					onChange: (v) => void save("repository", "repo_routes", withEntry(map, repo, v))
+				})
+			})
+		})
+	});
+}
+function IncomingRow({ id, label, value, repo, tab, setting }) {
+	const own = said$1(value);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+		id,
+		setting,
+		label,
+		help: own ? "This project's own" : "Your default",
+		chips: chipFor(!!own, repo),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: "set-row-value",
+			children: own || "Your default"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			"data-open-intake": tab,
+			onClick: () => openIntakeAt(tab),
+			children: "Edit in Incoming ›"
+		})]
+	});
+}
+function AgentCard({ repo, get }) {
+	const pr = projectEntry(get("github", "repo_settings"), repo);
+	const issue = projectEntry(get("github", "issue_repo_settings"), repo);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Agent",
+		sub: "Who works on what comes in from this project",
+		id: "project-agent",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+			id: "project-pr-agent",
+			setting: "github.repo_settings",
+			label: "Agent for PR reviews",
+			value: isObj(pr) ? pr.agent : "",
+			repo,
+			tab: "prs"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+			id: "project-issue-agent",
+			setting: "github.issue_repo_settings",
+			label: "Agent for issues",
+			value: isObj(issue) ? issue.agent : "",
+			repo,
+			tab: "issues"
+		})]
+	});
+}
+function IncomingCard({ repo, get }) {
+	const rows = [];
+	for (const [field, tab] of [["repo_settings", "prs"], ["issue_repo_settings", "issues"]]) {
+		const id = "github." + field;
+		const block = projectEntry(get("github", field), repo);
+		if (!isObj(block)) continue;
+		for (const [key, value] of Object.entries(block)) {
+			if (key === "agent" || !said$1(value)) continue;
+			rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
+				id: "project-" + field + "-" + key,
+				setting: id,
+				label: FIELD_WORDS[id]?.[key] || key,
+				value,
+				repo,
+				tab
+			}, id + key));
+		}
+	}
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
+		title: "Incoming",
+		sub: "Pull requests and issues from this project",
+		id: "project-incoming",
+		children: rows.length ? rows : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+			id: "project-incoming-defaults",
+			setting: "github.repo_settings",
+			label: "Pull requests and issues",
+			help: "Minimum age, whose to skip, how far it goes: your defaults",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: "Your defaults"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				"data-open-intake": "prs",
+				onClick: () => openIntakeAt("prs"),
+				children: "Edit in Incoming ›"
+			})]
+		})
+	});
+}
+function VerifyCard({ repo, get }) {
+	const tracked = get("repository", "verify_repos");
+	const on = Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase());
+	const block = projectEntry(get("repository", "verify_repo_settings"), repo);
+	const own = isObj(block) ? Object.entries(block).filter(([, v]) => said$1(v)) : [];
+	const open = () => useUi.getState().openDialogFor("intake");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Verify",
+		sub: "Whether merged work is checked, and how",
+		id: "project-verify",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+			id: "project-verify-on",
+			setting: "repository.verify_repos",
+			label: "Checked after it ships",
+			help: on ? "Merged work in this project gets a check" : "This project is not on the list",
+			chips: chipFor(on, repo),
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: on ? "On" : "Off"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+				size: "sm",
+				variant: "quiet",
+				onClick: open,
+				children: "Edit in Incoming ›"
+			})]
+		}), own.map(([key, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+			id: "project-verify-" + key,
+			setting: "repository.verify_repo_settings",
+			label: FIELD_WORDS["repository.verify_repo_settings"][key] || key,
+			help: "This project's own",
+			chips: chipFor(true, repo),
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "set-row-value",
+				children: key === "environments" && Array.isArray(value) ? value.length + " set" : said$1(value)
+			})
+		}, key))]
+	});
+}
+function ListSetting({ id, setting, label, help, items, placeholder, onSave, repo }) {
+	const [draft, setDraft] = (0, import_react.useState)("");
+	const add = () => {
+		const v = draft.trim();
+		if (!v) return;
+		onSave([...items, v]);
+		setDraft("");
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+		id,
+		setting,
+		label,
+		help,
+		chips: chipFor(items.length > 0, repo),
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+			className: "set-text",
+			value: draft,
+			placeholder,
+			autoComplete: "off",
+			spellCheck: false,
+			onChange: setDraft,
+			onKeyDown: (e) => {
+				if (e.key === "Enter") add();
+			}
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: add,
+			disabled: !draft.trim(),
+			children: "Add"
+		})]
+	}), items.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+		label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
+			className: "set-code",
+			children: it
+		}),
+		className: "set-list-item",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+			size: "sm",
+			variant: "quiet",
+			onClick: () => onSave(items.filter((_, j) => j !== i)),
+			children: "Remove"
+		})
+	}, i + it))] });
+}
+var DEPENDENCIES = [
+	{
+		value: "",
+		label: "As the repo says"
+	},
+	{
+		value: "install",
+		label: "Install"
+	},
+	{
+		value: "off",
+		label: "Don't install"
+	}
+];
+function WorktreeCard({ repo, get, save }) {
+	const map = get("repository", "worktree_setup");
+	const own = projectEntry(map, repo);
+	const block = isObj(own) ? own : {};
+	const list = (k) => Array.isArray(block[k]) ? block[k].map(String) : [];
+	const set = (key, v) => void save("repository", "worktree_setup", withEntry(map, repo, withKey(block, key, v)));
+	const dep = String(block.dependencies || "");
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
+		title: "Worktree setup",
+		sub: "Before the agent starts in a new copy of this repo",
+		id: "project-worktree",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
+				id: "repository.worktree_setup",
+				setting: "repository.worktree_setup",
+				label: "Setup commands",
+				help: "Run in order, after the repo's own .mindflock.toml ones",
+				items: list("setup_commands"),
+				placeholder: "e.g. make dev-db",
+				onSave: (v) => set("setup_commands", v),
+				repo
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
+				id: "project-worktree-copy",
+				setting: "repository.worktree_setup",
+				label: "Files to copy",
+				help: "Untracked files the copy gets from your checkout, like .env",
+				items: list("copy_untracked"),
+				placeholder: "e.g. .env.local",
+				onSave: (v) => set("copy_untracked", v),
+				repo
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
+				id: "project-worktree-deps",
+				setting: "repository.worktree_setup",
+				label: "Install dependencies",
+				help: "Auto unless this project says otherwise",
+				chips: chipFor(!!dep && dep !== "auto", repo),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
+					value: dep === "auto" ? "" : dep,
+					options: DEPENDENCIES,
+					onChange: (v) => set("dependencies", v)
+				})
+			})
+		]
+	});
+}
+function ProjectScreen({ repo }) {
+	const repos = useKnownRepos(true);
+	const s = useSettings();
+	const get = (g, f) => s.get(g, f);
+	const save = (g, f, v) => s.saveField(g, f, v);
+	const row = (repos.data || []).find((r) => r.repo === repo);
+	const outer = (0, import_react.useContext)(RowExtrasContext);
+	const extras = (0, import_react.useMemo)(() => outer ? (key, own) => {
+		const e = outer(key, own);
+		return e ? {
+			...e,
+			chips: e.chips.filter((c) => c !== CHANGED_CHIP)
+		} : null;
+	} : null, [outer]);
+	const cards = {
+		"looks-good": /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }, "looks-good"),
+		branches: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchesCard, {
+			repo,
+			get,
+			save,
+			row,
+			loading: repos.isLoading
+		}, "branches"),
+		route: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteCard, {
+			repo,
+			get,
+			save
+		}, "route"),
+		agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
+			repo,
+			get
+		}, "agent"),
+		incoming: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingCard, {
+			repo,
+			get
+		}, "incoming"),
+		verify: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyCard, {
+			repo,
+			get
+		}, "verify"),
+		worktree: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeCard, {
+			repo,
+			get,
+			save
+		}, "worktree")
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowExtrasContext.Provider, {
+		value: extras,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "set-project",
+			"data-project": repo,
+			children: PROJECT_CARDS.map((c) => cards[c])
+		})
+	});
+}
+//#endregion
+//#region src/components/settings/SettingsNav.tsx
+var BACK_WORDS = "Back to your flock";
+function useSettingsSchema(enabled) {
+	return useQuery({
+		queryKey: SCHEMA_KEY,
+		queryFn: async () => withBrowserValues(await fetchSettingsSchema()),
+		staleTime: 15e3,
+		enabled
+	});
+}
+var REPOS_KEY = ["settings-repos"];
+function useKnownRepos(enabled) {
+	return useQuery({
+		queryKey: REPOS_KEY,
+		queryFn: async () => {
+			const d = await api("/api/repos/bases");
+			return Array.isArray(d?.repos) ? d.repos : [];
+		},
+		staleTime: 6e4,
+		enabled
+	});
+}
+function repoName(repo) {
+	const parts = String(repo || "").split("/").filter(Boolean);
+	return parts[parts.length - 1] || repo;
+}
+function settingsNavItems(sections) {
+	return sections.map((s) => ({
+		id: s.id,
+		label: s.label
+	}));
+}
+function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
+	const repos = useKnownRepos(open).data || [];
+	const schema = useSettingsSchema(open).data;
+	const changed = schema ? changedSettings(schema).length : null;
+	const at = place.kind === "section" ? place.section : "";
+	const settings = (0, import_react.useContext)(SettingsCtx);
+	const overrides = (repo) => settings ? projectOverrides((g, f) => settings.get(g, f), repo).length : 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
+		id: "settings-nav",
+		className: "set-nav",
+		"aria-label": "Settings sections",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "set-nav-backrow",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "set-nav-back",
+					id: "settings-back",
+					onClick: onBack,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+						name: "chev-l",
+						size: 14
+					}), BACK_WORDS]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupCount, { open })]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSearch, {
+				onPick: onSearchPick,
+				schema
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				id: "settings-nav-select",
+				className: "set-nav-select",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
+					label: "Settings section",
+					value: at || null,
+					placeholder: "Choose a section",
+					onChange: go,
+					items: settingsNavItems(sections),
+					searchPlaceholder: "Find a section…"
+				})
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupRow, { open }),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "set-nav-list",
+				"data-tour": "settings-sections",
+				children: [SETTINGS_GROUPS.map((g) => {
+					const list = sections.filter((s) => s.group === g.id);
+					if (!list.length) return null;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "set-nav-group",
+						role: "presentation",
+						children: g.label
+					}), list.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "set-nav-item" + (at === s.id ? " active" : ""),
+						"data-section": s.id,
+						"data-screen": s.parts?.[0]?.screen,
+						"aria-current": at === s.id ? "page" : void 0,
+						title: s.lede,
+						onClick: () => go(s.id),
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: s.icon,
+							size: 14
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-nav-label",
+							children: s.label
+						})]
+					}, s.id))] }, g.id);
+				}), repos.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "set-nav-group",
+					role: "presentation",
+					children: "Projects"
+				}), repos.map((r) => {
+					const on = place.kind === "project" && place.repo === r.repo;
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						className: "set-nav-item" + (on ? " active" : ""),
+						"data-project": r.repo,
+						"aria-current": on ? "page" : void 0,
+						title: r.repo,
+						onClick: () => go("projects/" + r.repo),
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+								name: "folder",
+								size: 14
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-nav-label",
+								children: repoName(r.repo)
+							}),
+							overrides(r.repo) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "set-nav-count",
+								"data-overrides": r.repo,
+								children: overridesWords(overrides(r.repo))
+							}) : null
+						]
+					}, r.repo);
+				})] }) : null]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "set-nav-foot",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					className: "set-nav-item" + (place.kind === "changed" ? " active" : ""),
+					id: "settings-changed",
+					"aria-current": place.kind === "changed" ? "page" : void 0,
+					onClick: () => go("changed"),
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
+							name: "edit",
+							size: 14
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-nav-label",
+							children: "Changed from default"
+						}),
+						changed !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-nav-count",
+							children: changed
+						}) : null
+					]
+				})
+			})
+		]
+	});
+}
+//#endregion
 //#region src/components/settings/screens/RepoBranches.tsx
 function RepoBranches() {
 	const s = useSettings();
@@ -18082,61 +19581,35 @@ function RepoBranches() {
 		setRows(next);
 		save(next);
 	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-row",
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
 		id: "workspace-repo-branches",
+		title: "Per-repo branches",
+		sub: "For a repo whose branches differ from the defaults above, e.g. one that only has main",
 		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-label",
-				children: "Per-repo branches"
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-				className: "set-hint",
-				children: [
-					"For a repo whose branches differ from the defaults above, e.g. one that only has",
-					" ",
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: "main" }),
-					". Blank PR base = that repo's base branch."
-				]
-			}),
-			used.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+			used.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "ws-repo-used",
 				id: "workspace-repo-used",
 				children: used.map((u) => {
 					const note = usedNote(u);
-					const hasRow = rows.some((r) => normalizeRepo(r.repo) === u.repo || r.repo === u.repo);
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", { children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", { children: u.repo }),
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-hint",
-							children: usedLine(u)
-						}),
-						note && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-hint ws-repo-note",
-							children: [" — ", note]
-						}),
-						" ",
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "linklike",
+					const why = usedLine(u) + (note ? ". " + note : "");
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
+						label: repoName(u.repo),
+						help: u.repo,
+						className: "ws-repo-row",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "set-row-value ws-repo-branch",
+							title: why,
+							children: u.base.branch || "No base branch"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
+							size: "sm",
+							variant: "secondary",
 							"data-project-page": u.repo,
-							"aria-label": "Open the page of " + u.repo,
+							"aria-label": "Edit the branches of " + repoName(u.repo),
+							title: why + " · Edit opens its page",
 							onClick: () => showSettingsPlace("projects/" + u.repo),
-							children: "Its page ›"
-						}),
-						!hasRow && normalizeRepo(u.repo) && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							className: "linklike",
-							"aria-label": "Set branches for " + u.repo,
-							onClick: () => setRows((prev) => [...prev, {
-								repo: u.repo,
-								base: "",
-								pr: ""
-							}]),
-							children: "Set"
-						})] })
-					] }, u.repo);
+							children: "Edit"
+						})]
+					}, u.repo);
 				})
 			}),
 			rows.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -18209,16 +19682,20 @@ function RepoBranches() {
 					})
 				]
 			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "btn btn-secondary",
-				onClick: () => setRows((prev) => [...prev, {
-					repo: "",
-					base: "",
-					pr: ""
-				}]),
-				children: "+ Add repo"
-			}) })
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: "ws-repo-add",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					className: "btn btn-secondary",
+					title: "A repo by owner/name. A blank PR base is that repo's base branch.",
+					onClick: () => setRows((prev) => [...prev, {
+						repo: "",
+						base: "",
+						pr: ""
+					}]),
+					children: "+ Add repo"
+				})
+			})
 		]
 	});
 }
@@ -24749,1505 +26226,6 @@ function Spending(_) {
 				help: "Fable → Opus → Sonnet → Haiku, so the work doesn't stop"
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WindowRefresh, {})
-		]
-	});
-}
-//#endregion
-//#region src/components/settings/SettingsSearch.tsx
-var SEARCH_PLACEHOLDER = "Search settings… (Ctrl+F)";
-function isFindKey(e) {
-	return (e.key === "f" || e.key === "F") && (e.ctrlKey || e.metaKey) && !e.altKey;
-}
-function matchLine(n, query) {
-	return n + (n === 1 ? " setting matches" : " settings match") + " “" + query.trim() + "”";
-}
-function hitSection(h, sections) {
-	const p = resolvePlace(openTarget(h.open), sections);
-	return p && p.kind === "section" ? sections.find((s) => s.id === p.section) : void 0;
-}
-function subLine$1(h, sec) {
-	if (h.kind === "setting") return h.sub;
-	if (h.kind === "section") return sec?.lede || "";
-	return [sec?.label, h.sub].filter(Boolean).join(" · ");
-}
-function Marked({ text, mark }) {
-	if (!mark) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_jsx_runtime.Fragment, { children: text });
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-		text.slice(0, mark[0]),
-		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", { children: text.slice(mark[0], mark[1]) }),
-		text.slice(mark[1])
-	] });
-}
-function SettingsSearch({ onPick, schema }) {
-	const [q, setQ] = (0, import_react.useState)("");
-	const [cursor, setCursor] = (0, import_react.useState)(0);
-	const query = q.trim();
-	const sections = liveSections();
-	const found = query ? searchIndex(query, schema, {
-		limit: SEARCH_LIMIT,
-		sections
-	}) : {
-		hits: [],
-		total: 0
-	};
-	const hits = found.hits;
-	const total = found.total;
-	const inputRef = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		const onKey = (e) => {
-			if (!isFindKey(e)) return;
-			e.preventDefault();
-			e.stopPropagation();
-			inputRef.current?.focus();
-			inputRef.current?.select();
-		};
-		document.addEventListener("keydown", onKey, true);
-		return () => document.removeEventListener("keydown", onKey, true);
-	}, []);
-	const pick = (h) => {
-		setQ("");
-		setCursor(0);
-		onPick(openTarget(h.open));
-		landOnHit(h);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "set-search",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-			ref: inputRef,
-			type: "search",
-			id: "settings-search",
-			className: "set-search-input",
-			placeholder: SEARCH_PLACEHOLDER,
-			"aria-keyshortcuts": "Control+F Meta+F",
-			"aria-label": "Search settings",
-			"aria-controls": query ? "settings-search-results" : void 0,
-			autoComplete: "off",
-			spellCheck: false,
-			value: q,
-			onChange: (e) => {
-				setQ(e.target.value);
-				setCursor(0);
-			},
-			onKeyDown: (e) => {
-				if (e.key === "Escape" && q) {
-					e.preventDefault();
-					setQ("");
-				} else if (e.key === "ArrowDown" && hits.length) {
-					e.preventDefault();
-					setCursor((c) => (c + 1) % hits.length);
-				} else if (e.key === "ArrowUp" && hits.length) {
-					e.preventDefault();
-					setCursor((c) => (c - 1 + hits.length) % hits.length);
-				} else if (e.key === "Enter" && hits.length) {
-					e.preventDefault();
-					pick(hits[Math.min(cursor, hits.length - 1)]);
-				}
-			}
-		})
-	}), query ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		id: "settings-search-results",
-		className: "set-search-results",
-		role: "listbox",
-		"aria-label": "Matching settings",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "set-nav-group set-search-count",
-				role: "presentation",
-				children: matchLine(total, query)
-			}),
-			hits.length ? hits.map((h, i) => {
-				const sec = hitSection(h, sections);
-				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					role: "option",
-					"aria-selected": i === cursor,
-					"data-hit": h.row || h.open,
-					className: "set-search-hit" + (i === cursor ? " active" : ""),
-					onMouseEnter: () => setCursor(i),
-					onClick: () => pick(h),
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: sec?.icon || "gear",
-						size: 14
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-						className: "set-search-text",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-							className: "set-search-title",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Marked, {
-								text: h.title,
-								mark: h.mark
-							}), h.chips.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Chip, {
-								outline: true,
-								children: c
-							}, c))]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-search-sub",
-							children: subLine$1(h, sec)
-						})]
-					})]
-				}, h.key);
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-				className: "set-search-none",
-				children: [
-					"No setting matches “",
-					query,
-					"”."
-				]
-			}),
-			total > hits.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-				className: "set-search-none",
-				children: "Keep typing to narrow it down."
-			}) : null
-		]
-	}) : null] });
-}
-//#endregion
-//#region src/components/settings/project/LooksGoodCard.tsx
-var carryKey = (project) => ["carry", project];
-function optionWords(label) {
-	return label ? label[0].toUpperCase() + label.slice(1) : label;
-}
-function ruleValue(info, rule) {
-	if (!rule) return "";
-	if (rule.source === "before") return optionWords(info.before);
-	const words = optionWords(info.options.find((x) => x.id === rule.far)?.label || rule.far);
-	return rule.source === "default" ? words + " (default)" : words;
-}
-function ruleMenu(info, rule, pick) {
-	const out = info.options.map((o) => ({
-		id: "rule-" + (o.id || "reviewed"),
-		label: optionWords(o.label) + (o.id === info.default ? " (default)" : ""),
-		checked: rule?.source === "project" ? rule.far === o.id : false,
-		onSelect: () => pick(o.id)
-	}));
-	if (rule?.source === "project") out.push({ kind: "group" }, {
-		id: "rule-default",
-		label: "Back to the default",
-		icon: "undo",
-		onSelect: () => pick(null)
-	});
-	return out;
-}
-function LooksGoodCard({ project }) {
-	const q = useQuery({
-		queryKey: carryKey(project),
-		queryFn: () => api("/api/carry?project=" + encodeURIComponent(project)),
-		staleTime: 1e4
-	});
-	const m = useMenuTrigger();
-	const [busy, setBusy] = (0, import_react.useState)(false);
-	const info = q.data;
-	const rule = info?.project;
-	const pick = (far) => {
-		if (busy) return;
-		setBusy(true);
-		api("/api/carry/rules", {
-			method: "PUT",
-			json: {
-				project,
-				far
-			}
-		}).then(() => {
-			queryClient.invalidateQueries({ queryKey: carryKey(project) });
-			queryClient.invalidateQueries({ queryKey: ONE_LIST_KEY });
-		}, (e) => toast("Couldn't change it: " + (e?.message || "try again"), { error: true })).finally(() => setBusy(false));
-	};
-	const offers = (rule?.saved_before || []).filter((o) => !(rule?.source === "project" && o.far === rule.far));
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "When you say it looks good",
-		id: "project-looks-good",
-		children: !info ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { label: q.isError ? "Couldn't read this project's rule." : "Reading this project's rule…" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-				id: "project-carry",
-				label: "Carry the work this far",
-				help: "One button on the check card does it all; a pick there is for that card",
-				chips: rule?.source === "project" ? ["Project: " + (rule.name || project)] : void 0,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "secondary",
-					icon: "chev-d",
-					disabled: busy,
-					...m.triggerProps,
-					"aria-label": "Carry the work this far: " + ruleValue(info, rule),
-					children: ruleValue(info, rule)
-				}), m.open ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Menu, {
-					...m.menuProps,
-					label: "Carry the work this far",
-					entries: ruleMenu(info, rule, pick)
-				}) : null]
-			}),
-			offers.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-				label: "In 0.24 you had " + o.what + " here go as far as: " + o.words,
-				help: "Kept as it was. Use it here too?",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-					size: "sm",
-					variant: "quiet",
-					disabled: busy,
-					onClick: () => pick(o.far),
-					children: "Use it"
-				})
-			}, o.what + o.far)),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-				label: "Ask first when a check failed",
-				help: "Always. The button then reads “Do it anyway: …” and has no key.",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-row-value",
-					children: "Always"
-				})
-			})
-		] })
-	});
-}
-//#endregion
-//#region src/components/settings/SectionRows.tsx
-var CARD_ROWS = 6;
-function settingsKey(def) {
-	if (def.storage !== "settings.json") return null;
-	const dot = def.id.indexOf(".");
-	if (dot <= 0 || def.id.indexOf(".", dot + 1) >= 0) return null;
-	return {
-		group: def.id.slice(0, dot),
-		field: def.id.slice(dot + 1)
-	};
-}
-function liveRow(def) {
-	if (def.editor_surface !== "settings" || def.secret || !settingsKey(def)) return false;
-	if (def.control === "switch" || def.control === "number" || def.control === "text" || def.control === "path") return true;
-	return def.control === "select" && !!def.options?.length;
-}
-var OPTION_WORDS = {
-	pr: "Open a PR",
-	off: "Off",
-	auto: "Automatically",
-	ask: "Ask me",
-	on: "On"
-};
-function optionLabel(v) {
-	if (OPTION_WORDS[v]) return OPTION_WORDS[v];
-	if (!v) return "Default";
-	return v.charAt(0).toUpperCase() + v.slice(1).replace(/[_-]+/g, " ");
-}
-function valueWords(def, value) {
-	if (def.secret) return value ? "Set" : "Not set";
-	if (Array.isArray(value)) return value.length ? value.length + " set" : "None yet";
-	if (value && typeof value === "object") {
-		const n = Object.keys(value).length;
-		return n ? n + " set" : "None yet";
-	}
-	if (typeof value === "boolean") return value ? "On" : "Off";
-	if (value === null || value === void 0 || value === "") return "Not set";
-	return String(value) + (def.unit ? " " + def.unit : "");
-}
-function envHelp(def) {
-	return "Set by " + (def.env_override || "an environment variable") + ": unset it to change this here";
-}
-function RegistryRow({ def, door }) {
-	const key = settingsKey(def);
-	const help = def.help.replace(/\s*·\s*Default:.*$/, "");
-	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
-	const chips = def.set_by_env ? [ENV_CHIP] : void 0;
-	if (def.set_by_env) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-		id: def.id,
-		label: def.label,
-		help: envHelp(def),
-		chips,
-		className: "is-env-locked",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-row-value",
-			"data-env": def.env_override || "",
-			children: valueWords(def, def.value)
-		})
-	});
-	if (key && liveRow(def)) {
-		const common = {
-			id: def.id,
-			group: key.group,
-			field: key.field,
-			label: def.label,
-			help,
-			chips
-		};
-		if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingSwitchRow, {
-			...common,
-			dflt: def.default === true
-		});
-		if (def.control === "number") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingNumberRow, {
-			...common,
-			unit: def.unit || void 0,
-			min: def.min ?? 0,
-			max: def.max ?? void 0,
-			default: dflt
-		});
-		if (def.control === "select") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
-			...common,
-			dflt: String(def.default ?? ""),
-			options: (def.options || []).map((v) => ({
-				value: v,
-				label: optionLabel(v)
-			}))
-		});
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingTextRow, {
-			...common,
-			wide: def.control === "path",
-			placeholder: def.default ? String(def.default) : void 0
-		});
-	}
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-		id: def.id,
-		label: def.label,
-		help,
-		default: dflt,
-		chips,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-row-value",
-			children: valueWords(def, def.value)
-		}), door ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			onClick: door.open,
-			children: door.label
-		}) : null]
-	});
-}
-function cardDefs(schema, section, card) {
-	return schema.settings.filter((d) => d.section === section && d.card === card && !d.file_only);
-}
-function RegistryCard({ title, sub, action, id, defs, lead = [], door, custom = {} }) {
-	const draw = (d) => custom[d.id] ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: custom[d.id]() }, d.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryRow, {
-		def: d,
-		door: door?.(d)
-	}, d.id);
-	const open = [];
-	const more = [];
-	for (const d of defs) if (!d.fold && lead.length + open.length < CARD_ROWS) open.push(d);
-	else more.push(d);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title,
-		sub,
-		action,
-		id,
-		more: more.length ? {
-			summary: more.slice(0, 3).map((d) => d.label).join(", ") + (more.length > 3 ? ", …" : ""),
-			count: more.length,
-			children: more.map(draw)
-		} : void 0,
-		children: [lead, open.map(draw)]
-	});
-}
-//#endregion
-//#region src/components/settings/screens/NewWork.tsx
-var SECTION$1 = "new-work";
-function openIntakeAt(tab, selector) {
-	useUi.getState().openDialogFor("intake", tab);
-	if (!selector || typeof document === "undefined") return;
-	let tries = 0;
-	const look = () => {
-		const el = document.querySelector("#intake-panel " + selector);
-		if (!el) {
-			if (++tries < 30) setTimeout(look, 35);
-			return;
-		}
-		for (let d = el.closest("details"); d; d = d.parentElement?.closest("details") ?? null) d.open = true;
-		el.scrollIntoView?.({ block: "center" });
-	};
-	setTimeout(look, 0);
-}
-var PROVIDER_WORDS = {
-	shortcut: "Shortcut",
-	jira: "Jira",
-	linear: "Linear",
-	asana: "Asana",
-	github: "GitHub"
-};
-function sourcesWords(value) {
-	const list = Array.isArray(value) ? value : [];
-	if (!list.length) return "None yet";
-	const names = list.map((s) => {
-		const o = s && typeof s === "object" ? s : {};
-		const label = typeof o.label === "string" ? o.label.trim() : "";
-		const provider = typeof o.provider === "string" ? o.provider : "";
-		return label || PROVIDER_WORDS[provider] || provider || "A source";
-	});
-	return names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "");
-}
-function watchWords(on, repos) {
-	if (on !== true) return "Off";
-	const n = Array.isArray(repos) ? repos.length : 0;
-	return "On · " + (n ? n + (n === 1 ? " repo" : " repos") : "every repo");
-}
-function valueOf(schema, id) {
-	return schema.settings.find((d) => d.id === id)?.value;
-}
-var FAILURE_CHOICES = [{
-	value: "",
-	label: "Needs you"
-}, {
-	value: "bell",
-	label: "Only in the bell"
-}];
-function StoreRow({ def, value, save, help }) {
-	const known = value !== void 0 && value !== null;
-	const dflt = def.control === "number" && typeof def.default === "number" ? def.default : void 0;
-	if (def.control === "switch") return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-		id: def.id,
-		label: def.label,
-		help: help ?? def.help,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Switch, {
-			checked: value === true,
-			disabled: !known,
-			onChange: (v) => void save(v)
-		})
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreNumber, {
-		def,
-		value: known ? Number(value) : null,
-		save,
-		help: help ?? def.help,
-		dflt
-	});
-}
-function StoreNumber({ def, value, save, help, dflt }) {
-	const shown = value === null ? "" : String(value);
-	const [v, setV] = (0, import_react.useState)(shown);
-	const [err, setErr] = (0, import_react.useState)("");
-	(0, import_react.useEffect)(() => setV(shown), [shown]);
-	const lo = def.min ?? 0;
-	const hi = def.max ?? Number.MAX_SAFE_INTEGER;
-	const commit = () => {
-		const n = Math.round(Number(v));
-		if (v.trim() === "" || !Number.isFinite(n) || n < lo || n > hi) {
-			setErr("A whole number from " + lo + " to " + hi);
-			return;
-		}
-		setErr("");
-		if (String(n) !== shown) save(n);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-		id: def.id,
-		label: def.label,
-		help: err || help,
-		default: err ? void 0 : dflt,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
-			className: "set-num",
-			type: "number",
-			inputMode: "numeric",
-			min: lo,
-			max: def.max ?? void 0,
-			value: v,
-			disabled: value === null,
-			invalid: !!err,
-			end: def.unit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-unit",
-				children: def.unit
-			}) : void 0,
-			onChange: (x) => {
-				setV(x);
-				if (err) setErr("");
-			},
-			onBlur: commit,
-			onKeyDown: (e) => {
-				if (e.key === "Enter") e.target.blur();
-			}
-		})
-	});
-}
-function withIdeaSettings(old, next) {
-	return old ? {
-		...old,
-		settings: {
-			...old.settings,
-			...next
-		}
-	} : old;
-}
-function IdeasCard({ schema }) {
-	const qc = useQueryClient();
-	const q = useQuery({
-		queryKey: IDEAS_KEY,
-		queryFn: () => api(IDEAS_PATH),
-		retry: false
-	});
-	const settings = q.data?.settings;
-	const defs = cardDefs(schema, SECTION$1, "Ideas");
-	const save = (field) => async (v) => {
-		try {
-			const next = await api(IDEAS_PATH + "/settings", {
-				method: "PUT",
-				json: { [field]: v }
-			});
-			qc.setQueryData(IDEAS_KEY, (old) => withIdeaSettings(old, next));
-			toast("Saved");
-		} catch (err) {
-			toast("Couldn't save: " + (err.message || field));
-		} finally {
-			qc.invalidateQueries({ queryKey: IDEAS_KEY });
-			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
-		}
-	};
-	const rows = defs.map((d) => {
-		const field = d.storage_field || d.id.split(".")[1];
-		const value = settings ? settings[field] : q.isError ? d.value : void 0;
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
-			def: d,
-			value,
-			save: save(field)
-		}, d.id);
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-		title: "Ideas",
-		sub: "The limits apply while the switch is on",
-		defs: [],
-		lead: rows
-	});
-}
-function SendingCard({ schema, door }) {
-	const qc = useQueryClient();
-	const q = useQuery({
-		queryKey: ["router-state"],
-		queryFn: loadSent,
-		retry: false
-	});
-	const defs = cardDefs(schema, SECTION$1, "Sending tasks");
-	const ask = defs.find((d) => d.id === "work.send_ask_first");
-	const rest = defs.filter((d) => d !== ask).map((d) => ({
-		...d,
-		fold: true
-	}));
-	const save = async (v) => {
-		try {
-			const st = await setAskFirst(v === true);
-			qc.setQueryData(["router-state"], st);
-			toast(st.ask_first ? "The top box asks before it sends" : "The top box may pick Send to by itself");
-		} catch (err) {
-			toast("Couldn't save: " + (err.message || "Always ask before sending"));
-		} finally {
-			qc.invalidateQueries({ queryKey: SCHEMA_KEY });
-		}
-	};
-	const value = q.data ? q.data.ask_first : q.isError ? ask?.value : void 0;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-		title: "Sending tasks",
-		defs: rest,
-		door,
-		lead: ask ? [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(StoreRow, {
-			def: ask,
-			value,
-			save
-		}, ask.id)] : []
-	});
-}
-function SourcesCard({ schema, door }) {
-	const SUMMARY = [
-		"ticketing.sources",
-		"github.enabled",
-		"github.issues_enabled"
-	];
-	const defs = cardDefs(schema, SECTION$1, "Sources").filter((d) => !SUMMARY.includes(d.id)).map((d) => ({
-		...d,
-		fold: true
-	}));
-	const env = (id) => schema.settings.find((d) => d.id === id);
-	const summary = (id, label, help, words, tab) => {
-		const d = env(id);
-		return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-			id,
-			label,
-			help: d?.set_by_env ? envHelp(d) : help,
-			chips: d?.set_by_env ? [ENV_CHIP] : void 0,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-row-value",
-				children: words
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "quiet",
-				"data-open-intake": tab,
-				onClick: () => openIntakeAt(tab),
-				children: "Edit in Incoming ›"
-			})]
-		}, id);
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-		title: "Sources",
-		sub: "Where new work comes from",
-		id: "new-work-sources",
-		action: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			id: "door-incoming",
-			"data-door": "incoming",
-			onClick: () => openIntakeAt("tickets"),
-			children: "Edit in Incoming"
-		}),
-		defs,
-		door,
-		lead: [
-			summary("ticketing.sources", "Ticket sources", "Trackers whose tickets come in", sourcesWords(valueOf(schema, "ticketing.sources")), "tickets"),
-			summary("github.enabled", "Pull requests", "Review comments on your PRs come in", watchWords(valueOf(schema, "github.enabled"), valueOf(schema, "github.repos")), "prs"),
-			summary("github.issues_enabled", "Issues", "GitHub issues come in", watchWords(valueOf(schema, "github.issues_enabled"), valueOf(schema, "github.issue_repos")), "issues")
-		]
-	});
-}
-function CopyModeRow({ def }) {
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
-		id: def.id,
-		group: "engine",
-		field: "mode",
-		label: def.label,
-		help: "A worktree shares your repo's history; a full clone is separate",
-		dflt: "",
-		options: [{
-			value: "",
-			label: "Worktree"
-		}, {
-			value: "clone",
-			label: "Full clone"
-		}]
-	});
-}
-function NewWork(_p) {
-	const q = useSettingsSchema(true);
-	const schema = q.data;
-	if (!schema) return q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "set-hint",
-		role: "alert",
-		children: [
-			"Couldn't read these settings.",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "linklike",
-				onClick: () => void q.refetch(),
-				children: "Read them again"
-			})
-		]
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "set-hint",
-		role: "status",
-		children: "Reading settings…"
-	});
-	const incoming = {
-		label: "Edit in Incoming ›",
-		open: () => openIntakeAt("autostart")
-	};
-	const door = (d) => d.editor_surface === "incoming" ? incoming : void 0;
-	const ticketDefs = cardDefs(schema, SECTION$1, "Ticket sessions");
-	const mode = ticketDefs.find((d) => d.id === "engine.mode");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "set-new-work",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SourcesCard, {
-				schema,
-				door
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-				title: "Ticket sessions",
-				defs: ticketDefs,
-				door: (d) => d.editor_surface === "settings" ? incoming : door(d),
-				custom: mode && !mode.set_by_env ? { "engine.mode": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CopyModeRow, { def: mode }) } : void 0
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IdeasCard, { schema }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SendingCard, {
-				schema,
-				door
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-				title: "Schedule",
-				sub: "Routes and setups that run on a timer",
-				defs: cardDefs(schema, SECTION$1, "Schedule"),
-				custom: { "flights.schedule_failures": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingChoiceRow, {
-					id: "flights.schedule_failures",
-					group: "flights",
-					field: "schedule_failures",
-					label: "When a scheduled run fails",
-					help: "Or does not start; Incoming › Scheduled lists it either way",
-					dflt: "",
-					options: FAILURE_CHOICES
-				}, "flights.schedule_failures") }
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/settings/screens/RoutesChecks.tsx
-var SECTION = "routes";
-var JUST_THE_AGENT = "Just the agent";
-function DefaultRouteRow({ id = "repository.default_route" }) {
-	const s = useSettings();
-	const plans = useFlightPlans().data;
-	const stored = String(s.get("repository", "default_route") ?? "").trim();
-	const match = (plans || []).find((p) => p.id === stored || p.name === stored);
-	const value = stored === "none" ? "" : match ? match.id : stored;
-	const items = [{
-		id: "",
-		label: JUST_THE_AGENT
-	}, ...(plans || []).map((p) => ({
-		id: p.id,
-		label: p.name || p.id
-	}))];
-	if (value && !match && plans) items.push({
-		id: value,
-		label: value + " (no longer saved)"
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-		setting: "repository.default_route",
-		id,
-		label: "Default route for new sessions",
-		help: "The route New picks for you; a project's page can pick its own",
-		default: JUST_THE_AGENT,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			"data-group": "repository",
-			"data-field": "default_route",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
-				value,
-				items,
-				placeholder: JUST_THE_AGENT,
-				onChange: (v) => void s.saveField("repository", "default_route", v)
-			})
-		})
-	});
-}
-var ROUTE_DEFAULT_ROWS = {
-	...ROUTE_ROWS,
-	"repository.default_route": () => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DefaultRouteRow, {})
-};
-var DEFAULTS_ORDER = [
-	"repository.default_route",
-	"repository.ship_ask_first",
-	"flights.pr_review_plan",
-	"repository.fasttrack_failure_notes",
-	"repository.fasttrack_depth"
-];
-function ordered(defs) {
-	const at = (d) => {
-		const i = DEFAULTS_ORDER.indexOf(d.id);
-		return i < 0 ? DEFAULTS_ORDER.length : i;
-	};
-	return [...defs].sort((a, b) => at(a) - at(b));
-}
-function RoutesChecks(_p) {
-	const q = useSettingsSchema(true);
-	const schema = q.data;
-	const openRoutes = () => {
-		useUi.getState().closeDialog();
-		openRoutesView();
-	};
-	const toRoutes = /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-		size: "sm",
-		id: "door-routes",
-		"data-door": "routes",
-		onClick: openRoutes,
-		children: "Open Routes"
-	});
-	if (!schema) return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [toRoutes, q.isError ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-		className: "set-hint",
-		role: "alert",
-		children: [
-			"Couldn't read these settings.",
-			" ",
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				className: "linklike",
-				onClick: () => void q.refetch(),
-				children: "Read them again"
-			})
-		]
-	}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-		className: "set-hint",
-		role: "status",
-		children: "Reading settings…"
-	})] });
-	const incoming = {
-		label: "Edit in Incoming ›",
-		open: () => useUi.getState().openDialogFor("intake")
-	};
-	const door = (d) => d.editor_surface === "incoming" ? incoming : d.editor_surface === "routes" ? {
-		label: "Open Routes",
-		open: openRoutes
-	} : void 0;
-	const custom = (defs) => Object.fromEntries(defs.filter((d) => ROUTE_DEFAULT_ROWS[d.id] && !d.set_by_env).map((d) => [d.id, ROUTE_DEFAULT_ROWS[d.id]]));
-	const defaults = ordered(cardDefs(schema, SECTION, "Defaults"));
-	const verify = cardDefs(schema, SECTION, "Verify");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-		title: "Defaults",
-		sub: "Make or change a route on the Routes page",
-		action: toRoutes,
-		defs: defaults,
-		door,
-		custom: custom(defaults)
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RegistryCard, {
-		title: "Verify",
-		sub: "A project's own Verify settings are on its page",
-		defs: verify,
-		door,
-		custom: custom(verify)
-	})] });
-}
-//#endregion
-//#region src/components/settings/screens/Project.tsx
-var isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
-function projectKey(map, repo) {
-	if (!isObj(map)) return void 0;
-	if (repo in map) return repo;
-	const want = normalizeRepo(repo).toLowerCase() || repo.toLowerCase();
-	return Object.keys(map).find((k) => (normalizeRepo(k).toLowerCase() || k.toLowerCase()) === want);
-}
-function projectEntry(map, repo) {
-	const k = projectKey(map, repo);
-	return k === void 0 || !isObj(map) ? void 0 : map[k];
-}
-function withEntry(map, repo, value) {
-	const out = isObj(map) ? { ...map } : {};
-	const k = projectKey(out, repo) ?? repo;
-	if (value === void 0 || value === null || value === "" || isObj(value) && !Object.keys(value).length) delete out[k];
-	else out[k] = value;
-	return out;
-}
-function withKey(block, key, value) {
-	const out = isObj(block) ? { ...block } : {};
-	if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) delete out[key];
-	else out[key] = value;
-	return out;
-}
-var FIELD_WORDS = {
-	"repository.repo_branches": {
-		base_branch: "Base branch",
-		pr_base_branch: "PR base branch"
-	},
-	"repository.repo_routes": { "": "Default route" },
-	"github.repo_settings": {
-		agent: "Agent for PR reviews",
-		base_branch: "Base branch for PR work",
-		min_age_minutes: "PR minimum age",
-		skip_authors: "Skip PRs from",
-		depth: "How far PR work goes",
-		plan: "Route for PR work",
-		changes_requested: "New review rounds"
-	},
-	"github.issue_repo_settings": {
-		agent: "Agent for issues",
-		base_branch: "Base branch for issues",
-		min_age_minutes: "Issue minimum age",
-		skip_authors: "Skip issues from",
-		depth: "How far issue work goes",
-		plan: "Route for issues"
-	},
-	"repository.verify_repo_settings": {
-		live_branch: "Live branch",
-		target: "Where it checks",
-		deploy_delay_minutes: "Wait after a deploy",
-		prompt: "Notes for the check",
-		environments: "Environments"
-	},
-	"repository.worktree_setup": {
-		setup_commands: "Setup commands",
-		copy_untracked: "Files to copy",
-		dependencies: "Install dependencies"
-	}
-};
-function projectOverrides(get, repo) {
-	const out = [];
-	for (const [id, words] of Object.entries(FIELD_WORDS)) {
-		const [group, field] = id.split(".");
-		const entry = projectEntry(get(group, field), repo);
-		if (entry === void 0 || entry === null || entry === "") continue;
-		if (!isObj(entry)) {
-			out.push({
-				id,
-				key: "",
-				label: words[""] || field,
-				value: entry
-			});
-			continue;
-		}
-		for (const [key, value] of Object.entries(entry)) {
-			if (value === void 0 || value === null || value === "" || Array.isArray(value) && !value.length) continue;
-			out.push({
-				id,
-				key,
-				label: words[key] || key,
-				value
-			});
-		}
-	}
-	const tracked = get("repository", "verify_repos");
-	if (Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase())) out.push({
-		id: "repository.verify_repos",
-		key: "",
-		label: "Check work after it ships",
-		value: true
-	});
-	return out;
-}
-function overridesWords(n) {
-	return n ? n + (n === 1 ? " override" : " overrides") : "";
-}
-var PROJECT_CARDS = [
-	"looks-good",
-	"branches",
-	"route",
-	"agent",
-	"incoming",
-	"verify",
-	"worktree"
-];
-function chipFor(own, repo) {
-	return own ? ["Project: " + repoName(repo)] : void 0;
-}
-function said$1(v) {
-	if (Array.isArray(v)) return v.length ? v.join(", ") : "None";
-	if (typeof v === "boolean") return v ? "On" : "Off";
-	if (isObj(v)) return Object.keys(v).length + " set";
-	return v === void 0 || v === null || v === "" ? "" : String(v);
-}
-function TextSetting({ value, placeholder, onSave }) {
-	const [v, setV] = (0, import_react.useState)(value);
-	(0, import_react.useEffect)(() => setV(value), [value]);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
-		className: "set-text",
-		value: v,
-		placeholder,
-		autoComplete: "off",
-		spellCheck: false,
-		onChange: setV,
-		onBlur: () => {
-			if (v.trim() !== value) onSave(v.trim());
-		},
-		onKeyDown: (e) => {
-			if (e.key === "Enter") e.target.blur();
-		}
-	});
-}
-function BranchesCard({ repo, get, save, row, loading }) {
-	const map = get("repository", "repo_branches");
-	const own = projectEntry(map, repo);
-	const block = isObj(own) ? own : {};
-	const set = (key) => (v) => void save("repository", "repo_branches", withEntry(map, repo, withKey(block, key, v)));
-	const base = String(block.base_branch || "");
-	const pr = String(block.pr_base_branch || "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title: "Branches",
-		sub: normalizeRepo(repo) && !repo.startsWith("/") ? repo : void 0,
-		id: "project-branches",
-		children: [
-			row ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-				id: "project-base",
-				label: "New sessions start from",
-				help: usedNote(row) || void 0,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "set-row-value",
-					children: usedLine(row)
-				})
-			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { label: loading ? "Reading this project…" : "MindFlock has not seen this project on this computer" }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-				id: "repository.repo_branches",
-				label: "Base branch",
-				help: base ? "This project's own, over your default" : "Blank uses your default (Projects & git)",
-				chips: chipFor(!!base, repo),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
-					value: base,
-					placeholder: "Your default",
-					onSave: set("base_branch")
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-				id: "project-pr-base",
-				setting: "repository.repo_branches",
-				label: "PR base branch",
-				help: pr ? "PRs from this project open against it" : "Blank uses the base branch above",
-				chips: chipFor(!!pr, repo),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextSetting, {
-					value: pr,
-					placeholder: base || "Your default",
-					onSave: set("pr_base_branch")
-				})
-			})
-		]
-	});
-}
-function RouteCard({ repo, get, save }) {
-	const plans = useFlightPlans().data;
-	const map = get("repository", "repo_routes");
-	const own = String(projectEntry(map, repo) ?? "");
-	const yours = String(get("repository", "default_route") ?? "").trim();
-	const nameOf = (id) => !id || id === "none" ? JUST_THE_AGENT : (plans || []).find((p) => p.id === id || p.name === id)?.name || id;
-	const items = [
-		{
-			id: "",
-			label: "Your default · " + nameOf(yours)
-		},
-		{
-			id: "none",
-			label: JUST_THE_AGENT
-		},
-		...(plans || []).map((p) => ({
-			id: p.id,
-			label: p.name || p.id
-		}))
-	];
-	const match = (plans || []).find((p) => p.id === own || p.name === own);
-	const value = own === "none" || !own ? own : match ? match.id : own;
-	if (value && value !== "none" && !match && plans) items.push({
-		id: value,
-		label: value + " (no longer saved)"
-	});
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "Default route",
-		id: "project-route",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-			id: "repository.repo_routes",
-			label: "Default route",
-			help: own ? "New picks it for a session in this project" : "New picks your default here",
-			chips: chipFor(!!own, repo),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				"data-group": "repository",
-				"data-field": "repo_routes",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
-					value,
-					items,
-					placeholder: items[0].label,
-					onChange: (v) => void save("repository", "repo_routes", withEntry(map, repo, v))
-				})
-			})
-		})
-	});
-}
-function IncomingRow({ id, label, value, repo, tab, setting }) {
-	const own = said$1(value);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-		id,
-		setting,
-		label,
-		help: own ? "This project's own" : "Your default",
-		chips: chipFor(!!own, repo),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: "set-row-value",
-			children: own || "Your default"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			"data-open-intake": tab,
-			onClick: () => openIntakeAt(tab),
-			children: "Edit in Incoming ›"
-		})]
-	});
-}
-function AgentCard({ repo, get }) {
-	const pr = projectEntry(get("github", "repo_settings"), repo);
-	const issue = projectEntry(get("github", "issue_repo_settings"), repo);
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title: "Agent",
-		sub: "Who works on what comes in from this project",
-		id: "project-agent",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
-			id: "project-pr-agent",
-			setting: "github.repo_settings",
-			label: "Agent for PR reviews",
-			value: isObj(pr) ? pr.agent : "",
-			repo,
-			tab: "prs"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
-			id: "project-issue-agent",
-			setting: "github.issue_repo_settings",
-			label: "Agent for issues",
-			value: isObj(issue) ? issue.agent : "",
-			repo,
-			tab: "issues"
-		})]
-	});
-}
-function IncomingCard({ repo, get }) {
-	const rows = [];
-	for (const [field, tab] of [["repo_settings", "prs"], ["issue_repo_settings", "issues"]]) {
-		const id = "github." + field;
-		const block = projectEntry(get("github", field), repo);
-		if (!isObj(block)) continue;
-		for (const [key, value] of Object.entries(block)) {
-			if (key === "agent" || !said$1(value)) continue;
-			rows.push(/* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingRow, {
-				id: "project-" + field + "-" + key,
-				setting: id,
-				label: FIELD_WORDS[id]?.[key] || key,
-				value,
-				repo,
-				tab
-			}, id + key));
-		}
-	}
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, {
-		title: "Incoming",
-		sub: "Pull requests and issues from this project",
-		id: "project-incoming",
-		children: rows.length ? rows : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-			id: "project-incoming-defaults",
-			setting: "github.repo_settings",
-			label: "Pull requests and issues",
-			help: "Minimum age, whose to skip, how far it goes: your defaults",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-row-value",
-				children: "Your defaults"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "quiet",
-				"data-open-intake": "prs",
-				onClick: () => openIntakeAt("prs"),
-				children: "Edit in Incoming ›"
-			})]
-		})
-	});
-}
-function VerifyCard({ repo, get }) {
-	const tracked = get("repository", "verify_repos");
-	const on = Array.isArray(tracked) && tracked.some((r) => normalizeRepo(String(r)).toLowerCase() === normalizeRepo(repo).toLowerCase());
-	const block = projectEntry(get("repository", "verify_repo_settings"), repo);
-	const own = isObj(block) ? Object.entries(block).filter(([, v]) => said$1(v)) : [];
-	const open = () => useUi.getState().openDialogFor("intake");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title: "Verify",
-		sub: "Whether merged work is checked, and how",
-		id: "project-verify",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-			id: "project-verify-on",
-			setting: "repository.verify_repos",
-			label: "Check work after it ships",
-			help: on ? "Merged work in this project gets a check" : "This project is not on the list",
-			chips: chipFor(on, repo),
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-row-value",
-				children: on ? "On" : "Off"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-				size: "sm",
-				variant: "quiet",
-				onClick: open,
-				children: "Edit in Incoming ›"
-			})]
-		}), own.map(([key, value]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-			id: "project-verify-" + key,
-			setting: "repository.verify_repo_settings",
-			label: FIELD_WORDS["repository.verify_repo_settings"][key] || key,
-			help: "This project's own",
-			chips: chipFor(true, repo),
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: "set-row-value",
-				children: key === "environments" && Array.isArray(value) ? value.length + " set" : said$1(value)
-			})
-		}, key))]
-	});
-}
-function ListSetting({ id, setting, label, help, items, placeholder, onSave, repo }) {
-	const [draft, setDraft] = (0, import_react.useState)("");
-	const add = () => {
-		const v = draft.trim();
-		if (!v) return;
-		onSave([...items, v]);
-		setDraft("");
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, {
-		id,
-		setting,
-		label,
-		help,
-		chips: chipFor(items.length > 0, repo),
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
-			className: "set-text",
-			value: draft,
-			placeholder,
-			autoComplete: "off",
-			spellCheck: false,
-			onChange: setDraft,
-			onKeyDown: (e) => {
-				if (e.key === "Enter") add();
-			}
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			onClick: add,
-			disabled: !draft.trim(),
-			children: "Add"
-		})]
-	}), items.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-		label: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("code", {
-			className: "set-code",
-			children: it
-		}),
-		className: "set-list-item",
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Button, {
-			size: "sm",
-			variant: "quiet",
-			onClick: () => onSave(items.filter((_, j) => j !== i)),
-			children: "Remove"
-		})
-	}, i + it))] });
-}
-var DEPENDENCIES = [
-	{
-		value: "",
-		label: "As the repo says"
-	},
-	{
-		value: "install",
-		label: "Install"
-	},
-	{
-		value: "off",
-		label: "Don't install"
-	}
-];
-function WorktreeCard({ repo, get, save }) {
-	const map = get("repository", "worktree_setup");
-	const own = projectEntry(map, repo);
-	const block = isObj(own) ? own : {};
-	const list = (k) => Array.isArray(block[k]) ? block[k].map(String) : [];
-	const set = (key, v) => void save("repository", "worktree_setup", withEntry(map, repo, withKey(block, key, v)));
-	const dep = String(block.dependencies || "");
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Card, {
-		title: "Worktree setup",
-		sub: "Before the agent starts in a new copy of this repo",
-		id: "project-worktree",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
-				id: "repository.worktree_setup",
-				setting: "repository.worktree_setup",
-				label: "Setup commands",
-				help: "Run in order, after the repo's own .mindflock.toml ones",
-				items: list("setup_commands"),
-				placeholder: "e.g. make dev-db",
-				onSave: (v) => set("setup_commands", v),
-				repo
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ListSetting, {
-				id: "project-worktree-copy",
-				setting: "repository.worktree_setup",
-				label: "Files to copy",
-				help: "Untracked files the copy gets from your checkout, like .env",
-				items: list("copy_untracked"),
-				placeholder: "e.g. .env.local",
-				onSave: (v) => set("copy_untracked", v),
-				repo
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, {
-				id: "project-worktree-deps",
-				setting: "repository.worktree_setup",
-				label: "Install dependencies",
-				help: "Auto unless this project says otherwise",
-				chips: chipFor(!!dep && dep !== "auto", repo),
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Segment, {
-					value: dep === "auto" ? "" : dep,
-					options: DEPENDENCIES,
-					onChange: (v) => set("dependencies", v)
-				})
-			})
-		]
-	});
-}
-function ProjectScreen({ repo }) {
-	const repos = useKnownRepos(true);
-	const s = useSettings();
-	const get = (g, f) => s.get(g, f);
-	const save = (g, f, v) => s.saveField(g, f, v);
-	const row = (repos.data || []).find((r) => r.repo === repo);
-	const outer = (0, import_react.useContext)(RowExtrasContext);
-	const extras = (0, import_react.useMemo)(() => outer ? (key, own) => {
-		const e = outer(key, own);
-		return e ? {
-			...e,
-			chips: e.chips.filter((c) => c !== CHANGED_CHIP)
-		} : null;
-	} : null, [outer]);
-	const cards = {
-		"looks-good": /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LooksGoodCard, { project: repo }, "looks-good"),
-		branches: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BranchesCard, {
-			repo,
-			get,
-			save,
-			row,
-			loading: repos.isLoading
-		}, "branches"),
-		route: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RouteCard, {
-			repo,
-			get,
-			save
-		}, "route"),
-		agent: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AgentCard, {
-			repo,
-			get
-		}, "agent"),
-		incoming: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(IncomingCard, {
-			repo,
-			get
-		}, "incoming"),
-		verify: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VerifyCard, {
-			repo,
-			get
-		}, "verify"),
-		worktree: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(WorktreeCard, {
-			repo,
-			get,
-			save
-		}, "worktree")
-	};
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RowExtrasContext.Provider, {
-		value: extras,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "set-project",
-			"data-project": repo,
-			children: PROJECT_CARDS.map((c) => cards[c])
-		})
-	});
-}
-//#endregion
-//#region src/components/settings/SettingsNav.tsx
-var BACK_WORDS = "Back to your flock";
-function useSettingsSchema(enabled) {
-	return useQuery({
-		queryKey: SCHEMA_KEY,
-		queryFn: async () => withBrowserValues(await fetchSettingsSchema()),
-		staleTime: 15e3,
-		enabled
-	});
-}
-var REPOS_KEY = ["settings-repos"];
-function useKnownRepos(enabled) {
-	return useQuery({
-		queryKey: REPOS_KEY,
-		queryFn: async () => {
-			const d = await api("/api/repos/bases");
-			return Array.isArray(d?.repos) ? d.repos : [];
-		},
-		staleTime: 6e4,
-		enabled
-	});
-}
-function repoName(repo) {
-	const parts = String(repo || "").split("/").filter(Boolean);
-	return parts[parts.length - 1] || repo;
-}
-function settingsNavItems(sections) {
-	return sections.map((s) => ({
-		id: s.id,
-		label: s.label
-	}));
-}
-function SettingsNav({ sections, place, go, onBack, onSearchPick, open }) {
-	const repos = useKnownRepos(open).data || [];
-	const schema = useSettingsSchema(open).data;
-	const changed = schema ? changedSettings(schema).length : null;
-	const at = place.kind === "section" ? place.section : "";
-	const settings = (0, import_react.useContext)(SettingsCtx);
-	const overrides = (repo) => settings ? projectOverrides((g, f) => settings.get(g, f), repo).length : 0;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("nav", {
-		id: "settings-nav",
-		className: "set-nav",
-		"aria-label": "Settings sections",
-		children: [
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-nav-backrow",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "set-nav-back",
-					id: "settings-back",
-					onClick: onBack,
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-						name: "chev-l",
-						size: 14
-					}), BACK_WORDS]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupCount, { open })]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SettingsSearch, {
-				onPick: onSearchPick,
-				schema
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				id: "settings-nav-select",
-				className: "set-nav-select",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Picker, {
-					label: "Settings section",
-					value: at || null,
-					placeholder: "Choose a section",
-					onChange: go,
-					items: settingsNavItems(sections),
-					searchPlaceholder: "Find a section…"
-				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FinishSetupRow, { open }),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "set-nav-list",
-				"data-tour": "settings-sections",
-				children: [SETTINGS_GROUPS.map((g) => {
-					const list = sections.filter((s) => s.group === g.id);
-					if (!list.length) return null;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_react.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "set-nav-group",
-						role: "presentation",
-						children: g.label
-					}), list.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "set-nav-item" + (at === s.id ? " active" : ""),
-						"data-section": s.id,
-						"data-screen": s.parts?.[0]?.screen,
-						"aria-current": at === s.id ? "page" : void 0,
-						title: s.lede,
-						onClick: () => go(s.id),
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: s.icon,
-							size: 14
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-nav-label",
-							children: s.label
-						})]
-					}, s.id))] }, g.id);
-				}), repos.length ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "set-nav-group",
-					role: "presentation",
-					children: "Projects"
-				}), repos.map((r) => {
-					const on = place.kind === "project" && place.repo === r.repo;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						className: "set-nav-item" + (on ? " active" : ""),
-						"data-project": r.repo,
-						"aria-current": on ? "page" : void 0,
-						title: r.repo,
-						onClick: () => go("projects/" + r.repo),
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-								name: "folder",
-								size: 14
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "set-nav-label",
-								children: repoName(r.repo)
-							}),
-							overrides(r.repo) ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "set-nav-count",
-								"data-overrides": r.repo,
-								children: overridesWords(overrides(r.repo))
-							}) : null
-						]
-					}, r.repo);
-				})] }) : null]
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "set-nav-foot",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-					type: "button",
-					className: "set-nav-item" + (place.kind === "changed" ? " active" : ""),
-					id: "settings-changed",
-					"aria-current": place.kind === "changed" ? "page" : void 0,
-					onClick: () => go("changed"),
-					children: [
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Icon, {
-							name: "edit",
-							size: 14
-						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-nav-label",
-							children: "Changed from default"
-						}),
-						changed !== null ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-							className: "set-nav-count",
-							children: changed
-						}) : null
-					]
-				})
-			})
 		]
 	});
 }

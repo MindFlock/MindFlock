@@ -4,11 +4,13 @@
  * row a blank PR base means that row's own base branch, not the default PR
  * base (backend/config/settings.py `repo_branches_for`).
  *
- * Above the rows: each repository MindFlock knows about and the branch it
- * will actually use, with why ("main · the repository's default") — a default
- * the repository lacks is passed over (backend/repo_base.py), so the user can
- * see that without configuring anything, "Set" starts a row for it, and
- * "Its page ›" opens the repo's page (Settings › Projects). */
+ * Above the rows: each repository MindFlock knows about, as an ordinary
+ * settings row (judge 6 newcomer 5: the paths were drawn heading-size with
+ * two underlined links): its name, its path small under it, the branch it
+ * will actually use (why, on hover: "main · the repository's default"; a
+ * default the repository lacks is passed over, backend/repo_base.py) and
+ * one button, Edit, which opens the repo's page (Settings › Projects),
+ * where its own base and PR base branch are set. */
 
 import { useEffect, useState } from "react";
 import { api } from "../../../api/client";
@@ -16,6 +18,10 @@ import { showSettingsPlace } from "../../../lib/openSettings";
 import { useSettings } from "../useSettings";
 import { flashSaved } from "../savedCue";
 import { toast } from "../../../lib/toast";
+import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
+import { Row } from "../../ui/Row";
+import { repoName } from "../SettingsNav";
 import {
   mapFrom,
   normalizeRepo,
@@ -68,48 +74,37 @@ export function RepoBranches() {
   };
 
   return (
-    <div className="set-row" id="workspace-repo-branches">
-      <span className="set-label">Per-repo branches</span>
-      <span className="set-hint">
-        For a repo whose branches differ from the defaults above, e.g. one that only has{" "}
-        <code>main</code>. Blank PR base = that repo&apos;s base branch.
-      </span>
+    <Card
+      id="workspace-repo-branches"
+      title="Per-repo branches"
+      sub="For a repo whose branches differ from the defaults above, e.g. one that only has main"
+    >
       {used.length > 0 && (
-        <ul className="ws-repo-used" id="workspace-repo-used">
+        <div className="ws-repo-used" id="workspace-repo-used">
           {used.map((u) => {
             const note = usedNote(u);
-            const hasRow = rows.some((r) => normalizeRepo(r.repo) === u.repo || r.repo === u.repo);
+            const why = usedLine(u) + (note ? ". " + note : "");
             return (
-              <li key={u.repo}>
-                <code>{u.repo}</code> <span className="set-hint">{usedLine(u)}</span>
-                {note && <span className="set-hint ws-repo-note"> — {note}</span>}{" "}
-                {/* Its page (SPEC §9.3): everything this repo sets apart. */}
-                <button
-                  type="button"
-                  className="linklike"
+              <Row key={u.repo} label={repoName(u.repo)} help={u.repo} className="ws-repo-row">
+                <span className="set-row-value ws-repo-branch" title={why}>
+                  {u.base.branch || "No base branch"}
+                </span>
+                {/* Its page (SPEC §9.3): everything this repo sets apart,
+                    its own base and PR base branch first. */}
+                <Button
+                  size="sm"
+                  variant="secondary"
                   data-project-page={u.repo}
-                  aria-label={"Open the page of " + u.repo}
+                  aria-label={"Edit the branches of " + repoName(u.repo)}
+                  title={why + " · Edit opens its page"}
                   onClick={() => showSettingsPlace("projects/" + u.repo)}
                 >
-                  Its page ›
-                </button>
-                {!hasRow && normalizeRepo(u.repo) && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="linklike"
-                      aria-label={"Set branches for " + u.repo}
-                      onClick={() => setRows((prev) => [...prev, { repo: u.repo, base: "", pr: "" }])}
-                    >
-                      Set
-                    </button>
-                  </>
-                )}
-              </li>
+                  Edit
+                </Button>
+              </Row>
             );
           })}
-        </ul>
+        </div>
       )}
       {rows.length > 0 && (
         <div className="ws-repo-branches">
@@ -173,15 +168,16 @@ export function RepoBranches() {
           })}
         </div>
       )}
-      <span>
+      <span className="ws-repo-add">
         <button
           type="button"
           className="btn btn-secondary"
+          title="A repo by owner/name. A blank PR base is that repo's base branch."
           onClick={() => setRows((prev) => [...prev, { repo: "", base: "", pr: "" }])}
         >
           + Add repo
         </button>
       </span>
-    </div>
+    </Card>
   );
 }

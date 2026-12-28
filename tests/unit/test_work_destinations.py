@@ -300,13 +300,14 @@ def test_with_nothing_in_focus_a_plainly_general_task_stays_general(placed):
 
 def test_shared_words_offer_a_working_session_but_start_a_new_one(client):
     # Judge 5 daily 2: api-auth is mid-turn, so its shared words only offer
-    # it; Enter starts a new session, and the line under it says why.
+    # it; Enter starts a new session. Its own row says what it is doing, not
+    # "so this starts a new session": that row sends to it.
     body = client.post(
         "/api/work/destinations", json={"text": "password reset tokens expire too soon"}
     ).json()
     assert body["match"]["title"] == "api-auth"
     assert body["match"]["confidence"] == "low"
     assert body["preselect"] == "new"
-    assert body["match"]["why"].startswith(
-        "api-auth is in the middle of a turn, so this starts a new session"
-    )
+    why = body["match"]["why"]
+    assert why.startswith("api-auth is in the middle of a turn (shares: ")
+    assert "starts a new session" not in why

@@ -14,7 +14,7 @@ import { displayName } from "../state/store";
 import { isMemoryCancel, sleptLine, withMemoryConfirm } from "./memoryConfirm";
 import { gateWhy, holdHead, stopWaitingToast } from "./waitWhy";
 
-function gatePath(title: string, act: "start" | "cancel"): string {
+function gatePath(title: string, act: "start" | "cancel" | "put-back"): string {
   return "/api/launch-gate/" + encodeURIComponent(title) + "/" + act;
 }
 
@@ -66,6 +66,28 @@ export async function cancelWaiting(title: string, creates?: boolean): Promise<b
     return true;
   } catch (e) {
     launchGateDeps.say("Couldn't stop " + name + " waiting — " + errMsg(e));
+    return false;
+  } finally {
+    launchGateDeps.refresh();
+  }
+}
+
+/** "Closed nightly-deps before it started": a Close on a session that
+ * waited for a slot took it out of the queue (judge 6 daily 5). */
+export function closedWaitingText(name: string): string {
+  return "Closed " + name + " before it started";
+}
+
+/** The Undo of that Close: its start waits again where it stood (backend
+ * core/close_waiting, for two minutes). */
+export async function putBackWaiting(title: string): Promise<boolean> {
+  const name = displayName(title);
+  try {
+    await launchGateDeps.post(gatePath(title, "put-back"), { method: "POST" });
+    launchGateDeps.say(name + " waits for a slot again");
+    return true;
+  } catch (e) {
+    launchGateDeps.say("Couldn't bring " + name + " back — " + errMsg(e));
     return false;
   } finally {
     launchGateDeps.refresh();

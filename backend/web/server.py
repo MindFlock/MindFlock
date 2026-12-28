@@ -486,6 +486,7 @@ from backend.web.core import state_backup as _state_backup
 from backend.web.core import held as _held
 from backend.web.core import revive as _revive
 from backend.web.core import launch_gate as _launch_gate
+from backend.web.core import close_waiting as _close_waiting
 from backend.web.core import launch_gate_push as _launch_gate_push
 from backend.web.core import sleep as _sleep
 from backend.web.core import auto_close as _auto_close
@@ -4098,6 +4099,22 @@ async def post_launch_gate_cancel(title: str, request: Request) -> JSONResponse:
     if title in ENGINE.instances:
         _republish_session(title)
     return JSONResponse({"title": title, "cancelled": True})
+
+
+@app.post("/api/launch-gate/{title}/put-back")
+async def post_launch_gate_put_back(title: str, request: Request) -> JSONResponse:
+    """The Undo of a Close on a session that waited for a slot
+    (core.close_waiting): its start waits again where it stood, with its row.
+    **404** when there is nothing to put back (never closed, or closed more
+    than two minutes ago). → ``{"title", "position"}``."""
+    if not await _auth.may_configure(request.scope):
+        return _auth.configure_refused()
+    rec = _close_waiting.undo(title)
+    if rec is None:
+        return JSONResponse(
+            {"error": "%s has nothing to put back" % title}, status_code=404
+        )
+    return JSONResponse({"title": title, "position": rec.get("position")})
 
 
 @app.post("/api/server/sleep-idle")
@@ -11575,7 +11592,21 @@ async def close_instance(title: str) -> JSONResponse:
         return moving
     inst = ENGINE.instances.get(title)
     if inst is None:
+        # A start that waits for a slot: Close takes it out of the queue
+        # (core.close_waiting); Undo is POST /api/launch-gate/{title}/put-back.
+        if _close_waiting.close(title) is not None:
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "title": title,
+                    "wiped": False,
+                    "children": [],
+                    "waiting": True,
+                }
+            )
         return _session_gone(title)
+    if _launch_gate.waiting(title) is not None:
+        _launch_gate.cancel(title)  # a queued relaunch never starts after a Close
     return await _end_session_response(title, wipe=False)
 
 
@@ -11618,10 +11649,15 @@ async def end_instances(request: Request) -> JSONResponse:
     scrub = wipe and body.get("scrub") is True
     refused: Dict[str, str] = {}
     go: List[str] = []
+    waited: List[str] = []
     for title in dict.fromkeys(titles):
         inst = ENGINE.instances.get(title)
         if inst is None:
-            refused[title] = SESSION_GONE_DETAIL
+            # Close on a start that waits for a slot (core.close_waiting).
+            if not wipe and _close_waiting.close(title) is not None:
+                waited.append(title)
+            else:
+                refused[title] = SESSION_GONE_DETAIL
             continue
         # The refusals of the single routes: /cleanup guards shared-folder
         # sessions, /close and DELETE wait for a move between devices.
@@ -11647,6 +11683,9 @@ async def end_instances(request: Request) -> JSONResponse:
         for title in out["failed"]:
             out["failed"][title] = SESSION_GONE_DETAIL
     out["failed"].update(refused)
+    out["ended"] = list(out["ended"]) + [
+        {"title": t, "wiped": False, "children": [], "waiting": True} for t in waited
+    ]
     return JSONResponse({"ok": True, **out})
 
 

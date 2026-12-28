@@ -37,6 +37,18 @@ describe("a stop opened from a Needs you card", () => {
     opened.mockRestore();
   });
 
+  it("from Routes, Terminals comes up for the dialog and Routes comes back after it", () => {
+    for (const view of ["routes", "sky"] as const) {
+      useUi.setState({ view } as never);
+      openStop("flaky-ci", "s3", true);
+      expect(useUi.getState().view).toBe("grid");
+      const ask = takeStopAsk("flaky-ci");
+      expect(ask).toMatchObject({ step: "s3", edit: true });
+      backToCard(ask!.back);
+      expect(useUi.getState().view).toBe(view);
+    }
+  });
+
   it("the line goes back once its dialog closes, and Open on a failed stop opens the stop", () => {
     const line = code("components/flights/useSessionLine.tsx");
     expect(line).toContain("cardBack.current = ask.back ? { id: box.id, back: ask.back } : null;");

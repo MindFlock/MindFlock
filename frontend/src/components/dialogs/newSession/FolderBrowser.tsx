@@ -269,8 +269,11 @@ export function FolderBrowser({
             title={"Use " + data.path + " and close the browser"}
             onClick={() => onPick(data.path)}
           >
-            {data.is_git && <Icon name="check" size={12} />}
-            {(data.is_git ? " use this repo — " : "use this folder — ") + leafName(data.path)}
+            {/* A button that says so: "Use this folder: home" in a solid
+                outline, not the italic "use this folder — home" in a dashed
+                box that read as a placeholder (judge 6 newcomer). */}
+            <Icon name={data.is_git ? "check" : "folder"} size={12} />
+            <span className="rb-name">{(data.is_git ? "Use this repo: " : "Use this folder: ") + leafName(data.path)}</span>
           </button>
         )}
         {(data?.entries || []).map((e) => (

@@ -67,9 +67,10 @@ def _session_rows(request) -> list:
 
 
 def _route(text: str, rows: list) -> dict:
-    """:func:`core.prompt_router.route` with the real model. Module-level so
-    tests replace it."""
-    return _router.route(text, rows)
+    """:func:`core.prompt_router.route` by names and shared words. The top
+    box, New and the work box ask at every pause in typing, so no agent is
+    started to decide. Module-level so tests replace it."""
+    return _router.route(text, rows, _router.words_only)
 
 
 def _guess(text: str) -> Optional[dict]:

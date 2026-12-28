@@ -3756,23 +3756,28 @@
   // where a typed name that is taken is a 409.
   var TITLE_FILLER = ("a an the to of in on at for and or with by from into please can could " +
     "you we i my our your this that it is be some").split(" ");
+  // Small words a name never ends on (the server's _TITLE_DANGLING).
+  var TITLE_DANGLING = TITLE_FILLER.concat(("about after before so if when then than as but not up via per vs also " +
+    "just only which who how why what more very while until without through over under").split(" "));
   var TITLE_FROM_PROMPT_MAX = 32;
   function titleFromPrompt(prompt) {
     var lines = String(prompt || "").split(/\r?\n/);
     var first = "";
     for (var i = 0; i < lines.length; i++) { if (lines[i].trim()) { first = lines[i]; break; } }
-    var words = first.toLowerCase().match(/[a-z0-9]+/g) || [];
+    // A hyphenated word stays whole: "to-do", never "do".
+    var words = first.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) || [];
     var kept = [];
     for (var k = 0; k < words.length; k++) if (TITLE_FILLER.indexOf(words[k]) < 0) kept.push(words[k]);
-    var use = kept.length ? kept : words;
-    var out = "";
+    var filtered = kept.length > 0;
+    var use = filtered ? kept : words;
+    var out = [];
     for (var j = 0; j < use.length && j < 6; j++) {
-      var next = out ? out + "-" + use[j] : use[j];
-      if (next.length > TITLE_FROM_PROMPT_MAX) break;
-      out = next;
+      if (out.concat([use[j]]).join("-").length > TITLE_FROM_PROMPT_MAX) break;
+      out.push(use[j]);
     }
-    if (!out && use.length) out = use[0].slice(0, TITLE_FROM_PROMPT_MAX);
-    return out;
+    while (filtered && out.length > 1 && TITLE_DANGLING.indexOf(out[out.length - 1]) >= 0) out.pop();
+    if (!out.length && use.length) return use[0].slice(0, TITLE_FROM_PROMPT_MAX).replace(/^-+|-+$/g, "");
+    return out.join("-");
   }
   function titleFromFolder(folder) {
     var name = String(folder || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
@@ -17654,7 +17659,7 @@
       incoming: null, needsSig: needsSig,
       // The head's counts and its usage read every row, by the desktop's
       // rules (mobile-flock.js fleetCounts, usageTop).
-      counts: FL.fleetCounts(instances), insts: instances,
+      counts: FL.fleetCounts(instances, window.MindFlockComputers && window.MindFlockComputers.gateNow ? window.MindFlockComputers.gateNow() : null), insts: instances,
     });
   }
   // The Needs you list, until the stack (T-091): 0.24's cards, each with its
@@ -18643,6 +18648,14 @@
       // The iPhone app's bridge and the install basics (mobile-bridge.js,
       // T-154): the "Open in the app" banner, and text shared to the page
       // (the manifest's share_target, or the app's share sheet) in Dispatch.
+      // Dispatch's "close add-health" question: the rows with their names,
+      // and its button opens the session (judge 6 daily 2).
+      if (window.MindFlockDispatch && window.MindFlockDispatch.hooks) {
+        window.MindFlockDispatch.hooks({
+          rows: function () { return instances.map(function (i) { return { title: i.title, name: nameOf(i.title) }; }); },
+          open: function (t) { if (instByTitle(t)) select(t); },
+        });
+      }
       if (window.MindFlockBridge) {
         window.MindFlockBridge.mount();
         window.MindFlockBridge.shared(function (text, note) {

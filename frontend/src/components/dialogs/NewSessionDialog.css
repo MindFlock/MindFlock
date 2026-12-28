@@ -883,7 +883,7 @@
    had to become a real control. The UA chrome is stripped back so it still
    reads as a list row, the row spans the full width (clicking the dead space
    beside a short folder name used to do nothing), and the transparent border
-   reserves the same box .rb-use's dashed one occupies so the list doesn't shift
+   reserves the same box .rb-use's outline occupies so the list doesn't shift
    by a pixel between the two. */
 .rb-item {
   display: flex;
@@ -926,15 +926,22 @@
   text-overflow: ellipsis;
 }
 
+/* "Use this folder: home": a button, drawn as one (a solid outline and a
+   panel fill), not an italic line in a dashed box that read as a
+   placeholder (judge 6 newcomer). */
 .rb-use {
-  font-style: italic;
-  color: var(--muted);
-  border: 1px dashed var(--border);
+  color: var(--text);
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.rb-use:hover {
+  border-color: var(--accent);
 }
 
 .rb-use.is-git {
   color: #c4b3ff;
-  font-style: normal;
 }
 
 /* The folder the Folder field currently points at. Carried by a tinted fill and

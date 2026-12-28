@@ -776,7 +776,7 @@ export const KEYMAP: KeymapEntry[] = [
     key: "j",
     alt: true,
     id: "decisions",
-    help: ["Navigation", "Alt+J", "Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z takes back Not now or Leave it; → and ← still answer this release; a button that commits or pushes takes a click)"],
+    help: ["Navigation", "Alt+J", "Needs you — everything waiting on you, starting at the oldest card; again to go back (cards: Y yes · N no · Enter the filled button · J not now · K back · E details · O open · D diff · Z takes back Not now or Leave it; → and ← still answer this release; a Yes that pushes or opens a pull request is ⇧Y, never plain Y)"],
     when: () => !overlayOverPages() && (terminalFocused() || !isEditingTarget(document.activeElement)),
     // From Incoming or Settings (pages over the view), Needs you, even when
     // it is the view under them.

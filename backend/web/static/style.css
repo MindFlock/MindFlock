@@ -7076,6 +7076,24 @@ button.assist-chip:hover {
 .re-new {
   flex: none;
 }
+.re-list-more {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  width: calc(100% - 2 * var(--s3));
+  margin: var(--s1) var(--s3);
+  padding: var(--s1) 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.re-list-more:hover {
+  color: var(--text);
+}
 .re-group {
   display: flex;
   align-items: center;
@@ -8502,6 +8520,9 @@ button.assist-chip:hover {
   box-shadow: var(--shadow-float);
   font-size: var(--fs-sm);
   outline: none;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .pl-pop-head {
   display: flex;
@@ -9478,6 +9499,7 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
 }
 .plan-block[data-all="true"] .plan-body {
   max-height: none;
+  overflow-y: visible;
 }
 .plan-body:focus-visible {
   outline: 2px solid var(--accent);
@@ -9565,6 +9587,13 @@ body:has(.mf-bottom-bar) #incoming-page.inc-page {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: left;
+}
+.plan-size {
+  margin: 0;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--muted);
 }
 body.needs-you-rail {
   grid-template-columns: minmax(0, 1fr);
@@ -12470,6 +12499,26 @@ p.dc-muted {
   min-width: 0;
   cursor: auto;
 }
+.rl-rows {
+  container: rl-rows / inline-size;
+}
+@container rl-rows (max-width: 560px) {
+  .rl-head {
+    grid-template-columns: 16px minmax(0, 1fr) auto auto auto 12px;
+    row-gap: var(--s1);
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
+  }
+  .rl-head > .rl-line {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    overflow: hidden;
+  }
+  .rl-head > .rl-when {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
 .rbi-top {
   display: flex;
   align-items: baseline;
@@ -13322,6 +13371,17 @@ body:has(.dsp-dock) #root > main {
 }
 .tbx-acts .tbx-muted {
   font-size: var(--fs-micro);
+}
+.mf-notice-item {
+  max-width: min(420px, 36vw);
+}
+.mf-notice-item.is-failed {
+  color: var(--danger, var(--fg));
+}
+.mf-notice-item .mf-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .about-body {
   display: flex;
@@ -19789,6 +19849,7 @@ details.fl-group-waiting > summary {
 .nw-boxfoot {
   display: flex;
   align-items: flex-start;
+  justify-content: flex-end;
   gap: var(--s2);
   margin: calc(var(--s2) * -1) 0 0;
 }
@@ -19991,21 +20052,6 @@ details.fl-group-waiting > summary {
 }
 .ask-head:empty {
   display: none;
-}
-.ask-slot {
-  flex: none;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 600;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  color: var(--muted);
 }
 .ask-kind {
   flex: none;
@@ -26982,14 +27028,21 @@ p.set-hint {
   min-width: 0;
 }
 .ws-repo-used {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
+  display: contents;
 }
-.ws-repo-used li {
-  overflow-wrap: anywhere;
+.ws-repo-row .ui-row-help {
+  font-family: var(--mono, monospace);
+  font-size: var(--fs-sm, 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-repo-row .ws-repo-branch {
+  font-family: var(--mono, monospace);
+}
+.ws-repo-branches,
+.ws-repo-add {
+  padding: var(--s2, 8px) var(--s3, 12px);
 }
 .ws-repo-branches input[aria-invalid] {
   border-color: var(--red);
@@ -35485,6 +35538,20 @@ button.ct-chip:hover {
   flex: none;
   white-space: nowrap;
 }
+.mid-name.is-cut {
+  position: relative;
+}
+.mid-name.is-cut > .mid-head,
+.mid-name.is-cut > .mid-tail {
+  color: transparent;
+  text-overflow: clip;
+}
+.mid-name .mid-drawn {
+  position: absolute;
+  inset: 0 auto 0 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
 }
 @layer components{
 .pane-head .tabs button.thread-tab.active .queue-tab-badge {
@@ -37389,13 +37456,16 @@ button.ct-chip:hover {
   text-overflow: ellipsis;
 }
 .rb-use {
-  font-style: italic;
-  color: var(--muted);
-  border: 1px dashed var(--border);
+  color: var(--text);
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.rb-use:hover {
+  border-color: var(--accent);
 }
 .rb-use.is-git {
   color: #c4b3ff;
-  font-style: normal;
 }
 .rb-item.rb-sel {
   background: rgba(var(--accent-rgb), 0.16);
@@ -49375,6 +49445,41 @@ span.acct-grip {
   flex: none;
   width: var(--button-h-sm);
 }
+.set-search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.set-search-title {
+  color: var(--text);
+}
+.set-search-sub {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.set-search-results .set-search-hit {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s2, 8px);
+  text-align: left;
+}
+.set-search-results .set-search-hit > .mf-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.set-search-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.set-search-title mark {
+  background: var(--sel);
+  color: inherit;
+  border-radius: var(--r4);
+}
 .cleanup-days input {
   width: 5em;
 }
@@ -50149,41 +50254,6 @@ span.acct-grip {
   display: flex;
   align-items: center;
   gap: var(--s4);
-}
-.set-search-hit {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.set-search-title {
-  color: var(--text);
-}
-.set-search-sub {
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--muted);
-}
-.set-search-results .set-search-hit {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--s2, 8px);
-  text-align: left;
-}
-.set-search-results .set-search-hit > .mf-icon {
-  flex: none;
-  margin-top: 2px;
-  color: var(--muted);
-}
-.set-search-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.set-search-title mark {
-  background: var(--sel);
-  color: inherit;
-  border-radius: var(--r4);
 }
 .kb-keys {
   display: inline-flex;

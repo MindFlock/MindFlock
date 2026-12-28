@@ -24,7 +24,7 @@ import {
   stepWord,
   stripText,
 } from "../lib/routeLine";
-import { css, cssRule } from "./sourceText";
+import { code, css, cssRule } from "./sourceText";
 
 const html = (p: ProgressLineProps) => renderToStaticMarkup(createElement(ProgressLine, p));
 const CSS = css("components/routes/progressLine.css");
@@ -308,5 +308,38 @@ describe("the stop popover", () => {
       expect(words(m)).toEqual([]);
       expect(m).toContain(stop.title);
     }
+  });
+});
+
+describe("a stop's popover stays in the window (judge 6 daily 11)", () => {
+  const view = { w: 1440, h: 900 };
+  const size = { w: 280, h: 200 };
+  it("goes below the stop when it fits", async () => {
+    const { popPlace } = await import("../components/routes/ProgressLine");
+    expect(popPlace({ x: 500, y: 300, top: 270 }, size, view)).toEqual({ left: 360, top: 308, maxH: 584 });
+  });
+  it("goes above a stop low in the window instead of hanging off the bottom", async () => {
+    const { popPlace } = await import("../components/routes/ProgressLine");
+    const p = popPlace({ x: 548, y: 790, top: 720 }, size, view);
+    expect(p.top).toBe(720 - 8 - 200);
+    expect(p.top + size.h).toBeLessThanOrEqual(view.h - 8);
+  });
+  it("keeps 8 px inside both sides", async () => {
+    const { popPlace } = await import("../components/routes/ProgressLine");
+    expect(popPlace({ x: 20, y: 300 }, size, view).left).toBe(8);
+    expect(popPlace({ x: 1430, y: 300 }, size, view).left).toBe(1440 - 280 - 8);
+    // At 390 px wide a 280 px card still fits whole.
+    const narrow = popPlace({ x: 380, y: 300 }, size, { w: 390, h: 844 });
+    expect(narrow.left + size.w).toBeLessThanOrEqual(390 - 8);
+  });
+  it("taller than either side: the roomier side, scrolling inside", async () => {
+    const { popPlace } = await import("../components/routes/ProgressLine");
+    const p = popPlace({ x: 500, y: 700, top: 680 }, { w: 280, h: 1000 }, view);
+    expect(p).toEqual({ left: 360, top: 8, maxH: 680 - 16 });
+  });
+  it("the popover is placed by popPlace and scrolls when taller than its room", () => {
+    const src = code("components/routes/ProgressLine.tsx");
+    expect(src).toContain("setPlace(popPlace(at, { w: r.width || 280, h: el.scrollHeight || r.height }, { w: window.innerWidth, h: window.innerHeight }));");
+    expect(cssRule(css("components/routes/progressLine.css"), ".pl-pop")).toContain("overflow-y: auto");
   });
 });

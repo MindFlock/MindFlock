@@ -816,6 +816,12 @@ var MindFlockComputers = (function () {
     mount: mount, refresh: refresh, openList: openList, openMove: openMove, moveRow: moveRow,
     lineFor: lineFor, failedFor: failedFor, linesSig: linesSig, requestMove: requestMove, cancelMove: cancelMove, setNeverMove: setNeverMove, close: close,
     isOpen: function () { return !!C.sheet; },
+    // Your other computers as last read ([{device, host}]), for Dispatch's
+    // "move flaky-ci to mac-mini" (mobile-dispatch.js verbOnName).
+    linkedNow: function () { return C.devices ? linked(C.devices) : []; },
+    // The launch gate's queue as last read (GET /api/system/memory), for the
+    // head's "N queued" (mobile-flock.js fleetCounts), or null.
+    gateNow: function () { return C.reading && C.reading.gate && Array.isArray(C.reading.gate.queued) ? C.reading.gate.queued : null; },
     // the pure rules, for the tests
     linked: linked, selfName: selfName, reportWord: reportWord, others: others, otherLine: otherLine,
     shortNow: shortNow, thisWord: thisWord, meters: meters, leadOf: leadOf, otherLead: otherLead, nextMove: nextMove,

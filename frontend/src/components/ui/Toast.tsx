@@ -11,16 +11,22 @@
  *    on the toast holds the timer. A `link` is a quiet second way on, under
  *    the words ("mac-mini in Settings").
  *  - A toast that says something failed or was not done (`stays`) wraps
- *    its words over as many lines as they need and stays until it is
- *    dismissed (newcomer judge 4, finding 8); every other keeps its time.
- *  - At most 3 on screen. One more does not push an older one off (an Undo
- *    must stay pressable): it folds straight into the bell. The bell listens
- *    with `store.onFold`.
- *  - Only the newest failure is full size (judge 5 daily 4: three red
- *    toasts covered half a column). A new one folds the older failures into
- *    the bell, and the stack ends in one line, "2 more · see them", which
- *    opens the bell. So failures never cover more than one toast's height
- *    plus that line.
+ *    its words over as many lines as they need (newcomer judge 4, finding
+ *    8) and stays longer than the others; when its time is up it goes to
+ *    the bell, where it stays (judge 6 newcomer 3: it stayed up for
+ *    minutes over the panes).
+ *  - One on screen at a time (judge 6 newcomer 3: never more than one
+ *    thing over the panes). A newer Undo or failure takes the place, and
+ *    the one it replaces goes to the bell with its button; a newer report
+ *    replaces an older report; a report never pushes an Undo or a failure
+ *    off: it goes to the bell itself. The bell listens with `store.onFold`.
+ *  - While a toast shows and others wait in the bell, it ends in one line,
+ *    "2 more · see them", which opens the bell. With no toast up the line
+ *    goes too (the bell's badge says it).
+ *  - A toast whose place in the corner stack waits (the corner card is up,
+ *    or a warning has the one place) goes to the bell after a moment rather
+ *    than wait unseen — an Undo excepted: the corner always makes room for
+ *    it (lib/cornerStack).
  *
  * The store is plain (no React, no Zustand) so code outside components can
  * call it; `ToastStack` draws it. This is the look; deduping which events
@@ -41,7 +47,10 @@ import "./dialog.css";
 import "./toast.css";
 
 /** How many toasts show at once; the rest fold into the bell. */
-export const TOAST_MAX = 3;
+export const TOAST_MAX = 1;
+/** How long a toast with no Undo may wait for its place in the corner
+ * before it goes to the bell instead. */
+export const TOAST_WAIT_MS = 1200;
 /** How long a toast stays: a report, and one you can still act on. */
 export const TOAST_MS = 4000;
 export const TOAST_ACTION_MS = 8000;
@@ -66,23 +75,44 @@ export interface ToastItem {
   link?: ToastAction;
   /** Milliseconds on screen; defaults to TOAST_MS, or TOAST_ACTION_MS with an action. */
   duration?: number;
-  /** It says something failed or was not done: its words wrap and it stays
-   * until it is dismissed (no timer). */
+  /** It says something failed or was not done: its words wrap, it stays
+   * longer (its `duration`), and when its time is up it goes to the bell
+   * rather than away. */
   stays?: boolean;
+  /** It answers something the person just did here (lib/toastLook): sent to
+   * the bell unseen, it shows as the bottom bar's one line. */
+  said?: boolean;
 }
 
 export type ToastInput = Omit<ToastItem, "id"> & { id?: string };
 
-/** Where a new toast goes: onto the stack while it has room, else into the
- * bell. Never drops one already showing. */
+/** It matters after it leaves the screen: an Undo (or another action) or a
+ * failure. A plain report ("Started api-auth") does not. */
+export function weighty(t: Pick<ToastItem, "action" | "stays">): boolean {
+  return !!t.action || !!t.stays;
+}
+
+/** Where a new toast goes: onto the stack while it has room. Full, an Undo
+ * or a failure takes the oldest one's place (`out`: to the bell when it
+ * matters, else it just leaves); a report goes into the bell itself
+ * (`folded`), so it never pushes an Undo off. */
 export function placeToast(
   shown: readonly ToastItem[],
   item: ToastItem,
   max = TOAST_MAX
-): { shown: ToastItem[]; folded: ToastItem | null } {
-  if (shown.length < max) return { shown: [...shown, item], folded: null };
-  return { shown: [...shown], folded: item };
+): { shown: ToastItem[]; folded: ToastItem | null; out: ToastItem | null } {
+  if (shown.length < max) return { shown: [...shown, item], folded: null, out: null };
+  const plainOut = shown.find((t) => !weighty(t));
+  if (!weighty(item) && !plainOut) return { shown: [...shown], folded: item, out: null };
+  const out = plainOut ?? shown[0];
+  return { shown: [...shown.filter((t) => t !== out), item], folded: null, out };
 }
+
+/** Why a toast went to the bell: there was no room (`full`), a newer
+ * failure or Undo took its place (`older`), the corner card was up
+ * (`card`), its place in the corner waited (`wait`), or its time was up
+ * (`expired`). Only the first four were never seen. */
+export type FoldWhy = "full" | "older" | "card" | "wait" | "expired";
 
 /** The line under the stack while toasts wait in the bell: "2 more · see
  * them" ("" with none). */
@@ -102,8 +132,13 @@ export interface ToastStore {
   shown(): readonly ToastItem[];
   /** The toasts that went to the bell, oldest first. */
   folded(): readonly ToastItem[];
+  /** A toast on screen goes to the bell (its time is up, or its place in
+   * the corner waited). */
+  fold(id: string, why: FoldWhy): void;
+  /** A new toast goes straight to the bell (the corner card is up). */
+  toBell(item: ToastInput, why: FoldWhy): string;
   /** The bell takes these; it gets every toast that did not fit. */
-  onFold(fn: (item: ToastItem) => void): () => void;
+  onFold(fn: (item: ToastItem, why: FoldWhy) => void): () => void;
   /** The bell read them: empties `folded()`. */
   clearFolded(): void;
   subscribe(fn: () => void): () => void;
@@ -114,8 +149,12 @@ export function createToastStore(max = TOAST_MAX): ToastStore {
   let folded: readonly ToastItem[] = [];
   let seq = 0;
   const listeners = new Set<() => void>();
-  const foldListeners = new Set<(item: ToastItem) => void>();
+  const foldListeners = new Set<(item: ToastItem, why: FoldWhy) => void>();
   const emit = () => listeners.forEach((fn) => fn());
+  const toFolded = (t: ToastItem, why: FoldWhy) => {
+    folded = [...folded, t];
+    foldListeners.forEach((fn) => fn(t, why));
+  };
   return {
     show(input) {
       const item: ToastItem = { ...input, id: input.id ?? "toast-" + ++seq };
@@ -131,10 +170,23 @@ export function createToastStore(max = TOAST_MAX): ToastStore {
       if (older.length) shown = shown.filter((t) => !t.stays);
       const next = placeToast(shown, item, max);
       shown = next.shown;
-      for (const t of [...older, ...(next.folded ? [next.folded] : [])]) {
-        folded = [...folded, t];
-        foldListeners.forEach((fn) => fn(t));
-      }
+      for (const t of older) toFolded(t, "older");
+      if (next.out && weighty(next.out)) toFolded(next.out, "older");
+      if (next.folded) toFolded(next.folded, "full");
+      emit();
+      return item.id;
+    },
+    fold(id, why) {
+      const t = shown.find((x) => x.id === id);
+      if (!t) return;
+      shown = shown.filter((x) => x.id !== id);
+      toFolded(t, why);
+      emit();
+    },
+    toBell(input, why) {
+      const item: ToastItem = { ...input, id: input.id ?? "toast-" + ++seq };
+      shown = shown.filter((t) => t.id !== item.id);
+      toFolded(item, why);
       emit();
       return item.id;
     },
@@ -171,8 +223,10 @@ export function useToasts(store: ToastStore = toastStore) {
   return { shown, folded };
 }
 
-/** One toast. Its timer runs while nothing holds it (pointer, focus). */
-export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void }) {
+/** One toast. Its timer runs while nothing holds it (pointer, focus). A
+ * failure's time ends in the bell (`onFold`, else it is dismissed), and a
+ * toast with no Undo whose place in the corner waits goes there too. */
+export function Toast({ item, onDismiss, onFold }: { item: ToastItem; onDismiss(): void; onFold?(why: FoldWhy): void }) {
   // While its place in the corner stack waits, it is unseen: its timer holds
   // (an Undo stays up its full time once it shows; first-time judge, finding 7).
   const onScreen = useCornerShown();
@@ -183,6 +237,12 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
   const held = useRef({ pointer: false, focus: false, wait: !onScreen });
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
+  const fold = useRef(onFold);
+  fold.current = onFold;
+  const timeUp = () => {
+    if (item.stays && fold.current) fold.current("expired");
+    else dismiss.current();
+  };
 
   const stop = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -191,13 +251,9 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
   const start = () => {
     stop();
     since.current = Date.now();
-    timer.current = setTimeout(() => dismiss.current(), Math.max(0, left.current));
+    timer.current = setTimeout(timeUp, Math.max(0, left.current));
   };
   const hold = (what: "pointer" | "focus" | "wait", on: boolean) => {
-    if (item.stays) {
-      held.current[what] = on;
-      return;
-    }
     const was = held.current.pointer || held.current.focus || held.current.wait;
     held.current[what] = on;
     const now = held.current.pointer || held.current.focus || held.current.wait;
@@ -209,8 +265,6 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
 
   useEffect(() => {
     left.current = ms;
-    // A failure stays until it is dismissed.
-    if (item.stays) return stop;
     if (!held.current.wait) start();
     return stop;
     // Restart only when the toast itself changes (same id shown again).
@@ -219,6 +273,12 @@ export function Toast({ item, onDismiss }: { item: ToastItem; onDismiss(): void 
 
   useEffect(() => {
     hold("wait", !onScreen);
+    // Its place waits (the corner card is up, a warning has the place):
+    // after a moment it goes to the bell rather than wait unseen. An Undo
+    // waits for its place (the corner makes room for one).
+    if (onScreen || item.action || !fold.current) return;
+    const t = setTimeout(() => fold.current?.("wait"), TOAST_WAIT_MS);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onScreen]);
 
@@ -329,9 +389,9 @@ export function ToastStack({ store = toastStore, inCorner = false }: { store?: T
   return (
     <div ref={ref} className="ui-toasts" role="region" aria-label="Notices">
       {shown.map((t) => (
-        <Toast key={t.id} item={t} onDismiss={() => store.dismiss(t.id)} />
+        <Toast key={t.id} item={t} onDismiss={() => store.dismiss(t.id)} onFold={(why) => store.fold(t.id, why)} />
       ))}
-      {more ? (
+      {more && shown.length ? (
         <button
           type="button"
           className="ui-toast-more"

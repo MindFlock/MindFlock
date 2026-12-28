@@ -178,7 +178,8 @@ describe("#25 bulk Close can be undone", () => {
     const bar = code("components/sidebar/SelectionBar.tsx");
     expect(bar).toContain("for (const t of list) rememberClosed(t);");
     // Chained on the request, so an Undo pressed at once waits for the close.
-    expect(bar).toContain("onClick: () => void request.then(() => reopenClosed(closed))");
+    expect(bar).toContain("onClick: () =>\n          void request.then(() => {");
+    expect(bar).toContain("reopenClosed(closed.filter((t) => !waited.has(t)));");
     // The question says what is kept and how it comes back.
     expect(bar).toContain('" on disk. One Undo brings "');
     expect(bar).not.toContain("session(s)");

@@ -7253,7 +7253,7 @@ app does not implement.
 Each row carries both identities — the saved name or else the session's name
 first, its branch under it (judge 5 daily 11: the cut-off branch led the row),
 then badges for what the directory is (`worktree`, `workspace`, `pr`, `in-place`,
-`provisioned`, `worktree gone`, `in use: <session>`), when it was last used
+`provisioned`, `copy of the repo gone`, `in use: <session>`), when it was last used
 ("closed 3d ago" for a session, "used 5d ago" for a leftover directory), and its
 size once the second `?sizes=1` pass lands. `Ctrl+F` filters by name, branch,
 path or project folder (a worktree row shows the folder it was cut from, so

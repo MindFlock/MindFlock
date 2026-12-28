@@ -37,6 +37,7 @@ import { cardFace, type FaceButton, type FaceRow, type FaceRun } from "../../lib
 import { serverKeysFor, useServerCards } from "../../lib/outwardKeys";
 import { useCardWordSet } from "../../lib/cardWords";
 import { nextShowing, NOTHING_SHOWN, pressVerdict, signChange, type Showing } from "../../lib/deckHold";
+import { useFromPaint } from "../../lib/fromPaint";
 import { NOT_SENT, notSentToast, UNDO_MS } from "../../lib/deckSend";
 import { actionOf, cardSubject, decisionCards, type DecisionCard as Card, type DecisionOp } from "../../lib/decisions";
 import { revivingLine, runDecision } from "../../lib/decisionsRun";
@@ -297,6 +298,7 @@ export function usePaneDecision(inst: Instance, o: PaneDecisionOpts): ((at: { fo
   shown.current = nextShowing(shown.current, card ? { key: card.key, title: card.title || "", kind: card.kind, want: card.want, loading: !!card.loading } : null, {
     acted: (k) => k === sending || recentlyAnswered(log, Date.now()).has(k),
   });
+  useFromPaint(shown);
   const x = useMemo<TileCtx>(
     () => ({
       dialog: dialog.d,

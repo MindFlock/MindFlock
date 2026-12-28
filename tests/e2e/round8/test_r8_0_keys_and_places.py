@@ -13,6 +13,8 @@ nothing (the edit is left with Escape) and clears what it typed (Ctrl+U).
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 pytest.importorskip("playwright.sync_api")
@@ -593,22 +595,26 @@ def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
 ):
     page = surface("desk", "#routes")
     expect(page.locator("nav.re-list")).to_be_visible(timeout=15_000)
-    before = {
-        r.get_attribute("data-route")
-        for r in page.locator("nav.re-list .re-item").all()
-    }
+    # Every saved route, from the server: the list folds most built-in
+    # routes while the person has none of their own (judge 6 newcomer 6), so
+    # the made one opens the fold and more rows than it appear.
+    before = {p["id"] for p in fleet.get("/api/flights/plans").get("plans") or []}
     page.locator("nav.re-list").get_by_role("button", name="New route").click()
     page.get_by_role("menuitem", name="Blank").click()
     made = page.locator("nav.re-list .re-item")
-    page.wait_for_function(
-        "(n) => document.querySelectorAll('nav.re-list .re-item').length > n",
-        arg=len(before),
-        timeout=10_000,
-    )
-    ids = [r.get_attribute("data-route") for r in made.all()]
-    new = [i for i in ids if i not in before]
-    assert len(new) == 1, (new, ids)
+    after = set(before)
+    deadline = time.monotonic() + 10
+    while after == before and time.monotonic() < deadline:
+        page.wait_for_timeout(250)
+        after = {p["id"] for p in fleet.get("/api/flights/plans").get("plans") or []}
+    new = sorted(after - before)
+    assert len(new) == 1, (new, sorted(after))
     rid = new[0]
+    expect(made.and_(page.locator("[data-route='%s']" % rid))).to_have_count(
+        1, timeout=5_000
+    )
+    # With a route of their own, nothing is folded any more.
+    expect(page.locator("nav.re-list .re-list-more")).to_have_count(0)
     try:
         order = page.evaluate(
             """() => Array.from(document.querySelectorAll('nav.re-list > h2.re-group, nav.re-list > .re-item'))

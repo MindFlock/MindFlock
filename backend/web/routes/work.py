@@ -187,8 +187,9 @@ def destinations(
             how=how,
             # A session that waits on you or is mid-turn is offered, never
             # pre-selected, and the line says why (prompt_router.busy_words).
+            # This row sends to it, so not "so this starts a new session".
             why=(
-                str(routed.get("reason") or "")
+                str(routed.get("reason") or "").replace(_router.SO_NEW, "")
                 if routed.get("busy")
                 else WHY.get(how, "")
             ),

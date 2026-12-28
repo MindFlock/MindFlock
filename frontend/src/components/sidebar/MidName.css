@@ -18,3 +18,23 @@
   flex: none;
   white-space: nowrap;
 }
+
+/* Cut at a word (MidName's .is-cut): the full name keeps the layout, hidden
+   from the eye but not from a screen reader, and the drawn copy — first
+   whole words, "…", the tail — sits on top of it, at its start. */
+.mid-name.is-cut {
+  position: relative;
+}
+
+.mid-name.is-cut > .mid-head,
+.mid-name.is-cut > .mid-tail {
+  color: transparent;
+  text-overflow: clip;
+}
+
+.mid-name .mid-drawn {
+  position: absolute;
+  inset: 0 auto 0 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
