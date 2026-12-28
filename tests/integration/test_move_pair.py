@@ -17,6 +17,7 @@ Needs tmux and git; slow (two servers, real sessions, about six minutes).
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import shutil
@@ -27,27 +28,34 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(
-    sys.platform == "win32"
-    or os.environ.get("MINDFLOCK_SKIP_E2E") == "1"
-    or not shutil.which("tmux")
-    or not shutil.which("git"),
-    reason="needs tmux and git (MINDFLOCK_SKIP_E2E=1 skips)",
-)
+pytestmark = [
+    # Real waits (a stopped computer is given a minute): on a busy machine a
+    # group can pass the 300 s CI gives a test.
+    pytest.mark.timeout(600),
+    pytest.mark.skipif(
+        sys.platform == "win32"
+        or os.environ.get("MINDFLOCK_SKIP_E2E") == "1"
+        or not shutil.which("tmux")
+        or not shutil.which("git"),
+        reason="needs tmux and git (MINDFLOCK_SKIP_E2E=1 skips)",
+    ),
+]
 
 ROOT = Path(__file__).resolve().parents[2]
-CASES = (
-    "linked",
-    "idle",
-    "working",
-    "cancel",
-    "stopped",
-    "stopped-late",
-    "back-stopped",
+#: The cases, in groups that need nothing from each other: each its own pair
+#: of computers, so they can run side by side. → (cases, checks it makes)
+GROUPS = [
+    (("idle", "working", "cancel"), 6),
+    (("stopped",), 3),
+    (("stopped-late",), 3),
+    (("back-stopped",), 3),
+]
+
+
+@pytest.mark.parametrize(
+    "cases, checks", GROUPS, ids=lambda v: str(v[0]) if isinstance(v, tuple) else ""
 )
-
-
-def test_move_and_bring_back_in_every_case(tmp_path):
+def test_move_and_bring_back(tmp_path, cases, checks):
     out = tmp_path / "transcript.json"
     # A short folder: pytest's tmp_path is too long for a tmux socket path.
     run = Path(tempfile.mkdtemp(prefix="mfmp-", dir="/tmp"))
@@ -65,12 +73,14 @@ def test_move_and_bring_back_in_every_case(tmp_path):
                 str(run),
                 "--json",
                 str(out),
+                "--only",
+                ",".join(cases),
             ],
             cwd=str(ROOT),
             env=env,
             capture_output=True,
             text=True,
-            timeout=1800,
+            timeout=560,
         )
     finally:
         shutil.rmtree(run, ignore_errors=True)
@@ -80,6 +90,14 @@ def test_move_and_bring_back_in_every_case(tmp_path):
         proc.stdout[-6000:] + proc.stderr[-3000:]
     )
     names = [s["step"] for s in steps]
-    for want in CASES:
+    for want in ("linked",) + cases:
         assert any(n.startswith(want + ":") for n in names), names
-    assert len(steps) == 12, names
+    assert len(steps) == checks, names
+
+
+def test_every_case_is_in_a_group():
+    src = (ROOT / "scripts" / "qa" / "move_pair.py").read_text()
+    line = next(ln for ln in src.splitlines() if ln.startswith("CASES = "))
+    assert sorted(ast.literal_eval(line[len("CASES = ") :])) == sorted(
+        c for cases, _n in GROUPS for c in cases
+    )

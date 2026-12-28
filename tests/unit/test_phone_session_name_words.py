@@ -74,7 +74,12 @@ LINES = """() => {
   }
   out.push(cur);
   const el = document.querySelector('#picker-title');
-  return {lines: out, fits: el.scrollWidth <= el.clientWidth};
+  const cs = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+  ctx.letterSpacing = cs.letterSpacing;
+  const words = t.data.match(/[^ -]+-?/g);
+  const widest = Math.max(...words.map((w) => ctx.measureText(w).width));
+  return {lines: out, fits: el.scrollWidth <= el.clientWidth, widest, room: el.clientWidth};
 }"""
 
 
@@ -107,4 +112,10 @@ def test_in_chrome_each_line_is_whole_words(tmp_path, width, name, lines):
         assert line[-1] in " -", got
     if lines:
         assert len(got["lines"]) == lines, got
-    assert got["fits"], got
+    # A word ends in "…" only when that one word is wider than the room: with
+    # the phone's own font (this Mac has it) none here is; the font a bare
+    # Linux machine falls back to is wider.
+    if sys.platform == "darwin":
+        assert got["fits"], got
+    else:
+        assert got["fits"] or got["widest"] > got["room"] - 1, got
