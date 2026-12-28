@@ -69,6 +69,7 @@ const ALLOWED: Record<string, string> = {
   "ui-card-more": "a ui/Card's More options fold line: opens the fold",
   "pl-hit": "a stop on the full route line (routes/ProgressLine): opens its popover",
   "re-item": "a saved route in Routes › Saved's list (routes/RouteList): the whole row picks it",
+  "re-list-more": "More built-in routes (N) in Routes › Saved's list (routes/RouteList): opens the fold, a quiet row like a heading",
   "re-row-main": "a stop row of the route editor (routes/RouteEditor): the whole row opens its settings",
   "rl-name": "a session's name on a Routes › Running row (routes/RunningList): opens or closes its full line",
   "rpt-key": "a phase chip in Reports › Work's legend (reports/WorkTab): shows or hides, counts or leaves out that phase",
