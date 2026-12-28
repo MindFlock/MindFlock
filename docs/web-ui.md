@@ -152,6 +152,9 @@ starts a session on its own branch.
   says why in its tooltip).
 - The **Route** row picks what happens after the agent is done. **Just the
   agent** means nothing happens after it. See [Routes](flights.md).
+- After a route, agent, account, folder or computer is picked (by keyboard or
+  mouse), the focus goes back to the text, so Enter starts. A pick that opens
+  something else (the folder browser, a sign-in) keeps its own focus.
 - **More options** opens the full form: the model, the name, the base branch,
   launch flags, Plan first, workers.
 
