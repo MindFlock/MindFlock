@@ -19,7 +19,7 @@ A card (the contract, docs/web-api.md "Decisions")::
      look_at{text, kind?, open_url?} | null, folds[{id, title, counts?, body}],
      review? {...}, yes{label, effect, op, outward, careful} | null,
      no{label, effect, op, note_required} | null, extras[{label, op, key?}],
-     choice? {options[{key, label, op}], more}, short, ref}
+     choice? {options[{key, label, desc?, op}], more}, short, ref}
 
 * ``short`` and ``ref`` (core.needs_you ``decorate``): the list row's few
   words, and what the card is about (``session:<title>``, ``todo:<id>``…).
@@ -726,7 +726,14 @@ def _choice_card(
     for i, o in enumerate(rows[:9]):
         op = "pick_%d" % (i + 1)
         acts[op] = [press(o)]
-        choice_opts.append({"key": str(i + 1), "label": str(o["label"]), "op": op})
+        opt = {"key": str(i + 1), "label": str(o["label"]), "op": op}
+        # Its one-line explanation ("what the API already uses"), when the
+        # prompt has one: the phone shows it under the answer, as the
+        # desktop does (newcomer judge 5, finding 10).
+        desc = " ".join(str(o.get("desc") or "").split())
+        if desc:
+            opt["desc"] = desc
+        choice_opts.append(opt)
     choice = {"options": choice_opts, "more": len(rows) > 5 or words or not rows}
     more: Dict[str, object] = {"why": why} if why else {}
     if not parsed:

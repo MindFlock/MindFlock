@@ -12285,7 +12285,11 @@ the session · "6 min ago" · ⋯ for the card's other answers), the headline,
 Look at, a card to check's checks and overlap lines, the folds (closed;
 Files lists the changed files and a file opens its diff in place), and two
 thumb buttons at the bottom, No left and Yes right, each with its effect
-line. "2 of 7" is the card's place in the server's list, of its count.
+line. "2 of 7" is the card's place in the server's list, of its count. A
+question with several answers (a choice) draws its answers as rows instead,
+all alike (none filled or ticked before you tap one), each with its one-line
+explanation under it when the agent gave one ("SQLite · one file, no
+server"), as on the desktop; **More…** opens the session for the rest.
 
 - **Swipe →** sends the Yes and the toast says what came of it. A Yes that
   sends work out of this computer (`yes.outward`: a push, a PR, a merge, a

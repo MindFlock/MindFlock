@@ -3890,7 +3890,7 @@ Card:
           "op": "yes", "outward": true, "careful": false},   // null: nothing to press here (a choice, an unread prompt)
   "no": {"label": "Not quite…", "effect": "You say why and the agent fixes it", "op": "no", "note_required": true},
   "extras": [{"label": "Have an agent review it", "op": "agent_check"}, {"label": "Open session", "op": "open"}],
-  "choice": {"options": [{"key": "1", "label": "…", "op": "pick_1"}], "more": false}   // choice only
+  "choice": {"options": [{"key": "1", "label": "…", "desc": "…", "op": "pick_1"}], "more": false}   // choice only; desc only when the answer has one
 }
 ```
 
@@ -3955,7 +3955,8 @@ Card:
   plain Yes / No. The session row leaves a question-tool prompt's answers
   out (its keys are read from the screen's colours), so the list reads it
   with `GET /dialog`'s own reader (`decisions.read_prompts`), once per ask,
-  and the phone's card has the same rows as the desktop's. "Type something"
+  and the phone's card has the same rows as the desktop's, each with its
+  one-line explanation (`desc`, left out when the prompt has none). "Type something"
   and "Chat about this" are not rows: `choice.more` is true and the session
   takes them.
 - **Two sessions, one file** (`overlap`, `core/overlap.py`, SPEC §6.1.1): one

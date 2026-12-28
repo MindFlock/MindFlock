@@ -951,3 +951,49 @@ def test_a_card_the_person_moved_to_holds_a_tap_quietly_and_a_link_card_too():
     assert got["next"] == "permission-bbb"
     assert got["moved"] == [] and got["movedSay"] == ""
     assert got["later"] == [{"url": "/api/decisions/permission-bbb/yes", "body": {}}]
+
+
+def test_a_choice_draws_every_answer_alike_with_its_explanation():
+    """Newcomer judge 5, finding 10: the phone dropped the explanations and
+    drew the first answer filled with a tick, the others with ">"."""
+    card = _card(
+        kind="choice",
+        yes=None,
+        no=None,
+        choice={
+            "options": [
+                {
+                    "key": "1",
+                    "label": "Postgres",
+                    "desc": "what the API already uses",
+                    "op": "pick_1",
+                },
+                {
+                    "key": "2",
+                    "label": "SQLite",
+                    "desc": "one file, no server",
+                    "op": "pick_2",
+                },
+                {"key": "3", "label": "Redis", "op": "pick_3"},
+            ],
+            "more": True,
+        },
+    )
+    got = stack(f"S.answerRows(S.face({json.dumps(card)}))")
+    assert got == [
+        {
+            "cls": "v1s-answer",
+            "glyph": "",
+            "label": "Postgres",
+            "effect": "what the API already uses",
+        },
+        {
+            "cls": "v1s-answer",
+            "glyph": "",
+            "label": "SQLite",
+            "effect": "one file, no server",
+        },
+        {"cls": "v1s-answer", "glyph": "", "label": "Redis", "effect": ""},
+    ]
+    src = STACK.read_text()
+    assert 'btn(i === 0 ? "v1s-yes"' not in src
