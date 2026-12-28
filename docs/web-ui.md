@@ -2876,7 +2876,9 @@ window closes it. The items, in groups:
 **Move to repo…** (the Session group; `dialogs/MoveToRepoDialog.tsx`) gives a
 General session, or one that started in the wrong place, a new branch in
 another repo. The field is seeded with the repo guessed from the session's
-task, and the guess's other repos are chips under it. The dialog says what
+task, and the guess's other repos are chips under it; the repo the session
+is in already is never one of them. When the move lands, the toast names the
+repo (*Moved “fix-login” to acme-web*), never the new folder's path. The dialog says what
 happens to the chat before you press **Move**: Claude Code and Codex carry on
 in the same conversation, and other agents start fresh with a summary of it
 as their first prompt. A worktree with uncommitted or unshipped work is refused
@@ -5100,7 +5102,7 @@ Authentication section. If the token leaks, regenerate it from Settings →
   the path names a new folder). Move sends `POST /api/instances/{title}/move
   {dest, force}`; the 202 closes the dialog, toasts *Moving "name"…* and the
   row carries `moving: true` (a client-only mark that survives polls) until
-  `session.moved` — a toast *Moved "name" to /new/path* and a refetch — or
+  `session.moved` — a toast *Moved "name" to path* (the folder by name; after Move to repo, the repo) and a refetch — or
   `session.move_failed` — an error card *Moving "name" failed* with the
   reason — or a minute passes. A 409 `working` without the box ticked is
   answered inside the dialog (*The agent is mid-turn — tick the box to move

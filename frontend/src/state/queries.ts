@@ -717,9 +717,12 @@ export function clearMoving(title: string) {
   );
 }
 
-/** "Moved “name” to /new/folder" — the toast `session.moved` raises. */
-export function movedToastText(name: string, to: string): string {
-  return to ? `Moved “${name}” to ${to}` : `Moved “${name}”`;
+/** "Moved “name” to acme-web" — the toast `session.moved` raises: the repo
+ * it went into (Move to repo), else the folder, by name, never a path (the
+ * new worktree's is a temp folder; newcomer judge 5, finding 8). */
+export function movedToastText(name: string, to: string, repo = ""): string {
+  const where = (repo || to).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+  return where ? `Moved “${name}” to ${where}` : `Moved “${name}”`;
 }
 
 /** The session a move event names: the envelope's, else the payload's. */
@@ -734,7 +737,7 @@ export function onSessionMoved(env: EventEnvelope, replay = false) {
   if (!title) return;
   clearMoving(title);
   void refreshInstances();
-  if (!replay) toast(movedToastText(windowName(title), String(env.data?.to || "")), { duration: 5000 });
+  if (!replay) toast(movedToastText(windowName(title), String(env.data?.to || ""), String(env.data?.repo || "")), { duration: 5000 });
 }
 
 /** `session.move_failed`: the row stops saying "moving…" and the reason goes

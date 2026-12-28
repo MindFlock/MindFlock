@@ -204,13 +204,16 @@ describe("the move's events", () => {
     onSessionMoved(env("session.moved", "s", { title: "s", from: "/w/repo/s", to: "/w/new/s" }));
     expect(rows().some(isMovingRow)).toBe(false);
     expect(inv).toHaveBeenCalledWith({ queryKey: ["instances"] });
-    expect(toast).toHaveBeenCalledWith("Moved “s” to /w/new/s", { duration: 5000 });
+    expect(toast).toHaveBeenCalledWith("Moved “s” to s", { duration: 5000 });
+    // Move to repo: the repo by name, not the new worktree's path.
+    onSessionMoved(env("session.moved", "s", { title: "s", to: "/var/folders/x/worktrees/s-2", repo: "/src/acme-web" }));
+    expect(toast).toHaveBeenCalledWith("Moved “s” to acme-web", { duration: 5000 });
     inv.mockRestore();
   });
 
   it("reads the title from the payload when the envelope has none", () => {
     onSessionMoved(env("session.moved", "", { title: "s", to: "/w/new/s" }));
-    expect(toast).toHaveBeenCalledWith("Moved “s” to /w/new/s", { duration: 5000 });
+    expect(toast).toHaveBeenCalledWith("Moved “s” to s", { duration: 5000 });
   });
 
   it("session.move_failed: unmarks and puts the reason on an error card", () => {
@@ -230,7 +233,11 @@ describe("the move's events", () => {
   });
 
   it("the toast's words", () => {
-    expect(movedToastText("s", "/w/new/s")).toBe("Moved “s” to /w/new/s");
+    // A name, never a path (newcomer judge 5, finding 8): Move to repo names
+    // the repo, not its new worktree in a temp folder; a folder move its folder.
+    expect(movedToastText("s", "/var/folders/x/T/worktrees/s-1", "/src/acme-web")).toBe("Moved “s” to acme-web");
+    expect(movedToastText("s", "/w/new/s")).toBe("Moved “s” to s");
+    expect(movedToastText("s", "/w/new/proj/")).toBe("Moved “s” to proj");
     expect(movedToastText("s", "")).toBe("Moved “s”");
   });
 

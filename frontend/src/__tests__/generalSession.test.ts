@@ -11,12 +11,13 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
 import type { Caps, Instance } from "../api/types";
+import { code } from "./sourceText";
 
 const { actionCtx, sessionAction } = await import("../lib/sessionActionTable");
 const { newSessionSubmit } = await import("../lib/newSessionSubmit");
 const { fastTrackStep, nextStep, resetStep } = await import("../lib/stage");
 const P = await import("../lib/placeGuess");
-const { moveRepoChatLine, moveRepoBlockReason } = await import("../components/dialogs/MoveToRepoDialog");
+const { moveRepoChatLine, moveRepoBlockReason, moveRepoChips } = await import("../components/dialogs/MoveToRepoDialog");
 
 const CAPS: Caps = { git: true, tailscale: true, ticketing: true, github: true };
 const ctx = (o: Partial<Instance>) =>
@@ -174,5 +175,19 @@ describe("Move to repo… says what happens to the chat", () => {
   it("Move stays off until a repo is picked", () => {
     expect(moveRepoBlockReason("")).not.toBe("");
     expect(moveRepoBlockReason("/home/me/app")).toBe("");
+  });
+
+  it("never suggests the repo the session is in (newcomer judge 5, finding 8)", () => {
+    const repo = (name: string) => ({ kind: "repo" as const, path: "/src/" + name, name, why: "like it", confident: false, alternatives: [] });
+    const guess = { ...repo("acme-api"), alternatives: [repo("acme-web"), repo("acme-docs"), repo("acme-ios")] };
+    // The row's repo is its name; a path works too.
+    expect(moveRepoChips(guess, "acme-api").map((c) => c.label)).toEqual(["acme-web", "acme-docs", "acme-ios"]);
+    expect(moveRepoChips(guess, "/src/acme-api").map((c) => c.label)).toEqual(["acme-web", "acme-docs", "acme-ios"]);
+    expect(moveRepoChips(guess, "/src/acme-api/").map((c) => c.label)).not.toContain("acme-api");
+    // A General session (no repo): every guess is offered, at most three.
+    expect(moveRepoChips(guess, "").map((c) => c.label)).toEqual(["acme-api", "acme-web", "acme-docs"]);
+    const src = code("components/dialogs/MoveToRepoDialog.tsx");
+    expect(src).toContain("const first = moveRepoChips(g, here)[0];");
+    expect(src).toContain("const repos = moveRepoChips(guess, here);");
   });
 });
