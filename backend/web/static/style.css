@@ -1448,6 +1448,14 @@ button.ui-chip:disabled {
   gap: var(--s1);
   min-width: 0;
 }
+.mf-bar--lower .mf-bar-zone,
+.mf-bar--bottom .mf-bar-zone {
+  flex: none;
+}
+.mf-bar--lower[data-fold-all] .mf-bar-zone[data-zone="middle"] {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
 .mf-bar-zone[data-zone="right"] {
   margin-left: auto;
 }

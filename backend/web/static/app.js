@@ -45800,10 +45800,11 @@ function useBarItemShown(id) {
 	const spec = (0, import_react.useSyncExternalStore)(subscribeBarItems, get, get);
 	return spec ? isItemShown(spec, pref) : true;
 }
-function useFoldTaken(ref, stepCount) {
+function useFoldTaken(ref, stepCount, drawn = "") {
 	const [taken, setTaken] = (0, import_react.useState)(0);
 	const [, setTick] = (0, import_react.useState)(0);
 	const lastWidth = (0, import_react.useRef)(-1);
+	useIsoLayoutEffect(() => setTaken(0), [drawn]);
 	useIsoLayoutEffect(() => {
 		const el = ref.current;
 		if (!el || taken >= stepCount) return;
@@ -45821,7 +45822,14 @@ function useFoldTaken(ref, stepCount) {
 			else setTick((t) => t + 1);
 		});
 		ro.observe(el);
-		return () => ro.disconnect();
+		const zones = new ResizeObserver(() => {
+			if (el.scrollWidth > el.clientWidth + 1) setTick((t) => t + 1);
+		});
+		for (const z of Array.from(el.children)) zones.observe(z);
+		return () => {
+			ro.disconnect();
+			zones.disconnect();
+		};
 	}, [ref]);
 	return Math.min(taken, stepCount);
 }
@@ -45961,7 +45969,7 @@ function Bar$1({ name, ctx, className, children }) {
 	const drawn = itemsToDraw(useBarItems(name), ctx, pref);
 	const holder = useMiddleHolder(drawn);
 	const steps = foldSteps(drawn);
-	const level = foldLevel(steps, useFoldTaken(ref, steps.length));
+	const level = foldLevel(steps, useFoldTaken(ref, steps.length, drawn.map((it) => it.id).join(" ") + "|" + (holder || "")));
 	const { targetProps, menu } = useBarMenu(name);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		ref,
@@ -45970,7 +45978,7 @@ function Bar$1({ name, ctx, className, children }) {
 		"aria-label": BAR_LABEL[name].replace(/^the /, "The "),
 		"data-bar": name,
 		"data-fold": level || void 0,
-		"data-fold-all": steps.length > 0 && level >= steps.length ? "" : void 0,
+		"data-fold-all": steps.length > 0 && level === steps[steps.length - 1] ? "" : void 0,
 		...targetProps,
 		children: [
 			BAR_ZONES[name].map((zone) => {

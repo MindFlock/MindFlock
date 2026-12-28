@@ -630,3 +630,46 @@ def test_a_route_you_made_comes_under_your_routes_and_a_blank_one_says_so(
         ).to_be_visible(timeout=5_000)
     finally:
         page.request.delete(fleet.base_url + "/api/flights/plans/" + rid)
+
+
+#: Two items of one bar drawn over each other: [bar, left's words, right's].
+OVERLAPS = r"""
+() => {
+  const out = [];
+  for (const bar of document.querySelectorAll(".mf-bar")) {
+    const seen = [...bar.querySelectorAll("button, .mf-bar-text, .mf-selbar-count, b")]
+      .filter((e) => !e.parentElement.closest("button"))
+      // The Terminals tab's own arrow sits inside the tab.
+      .filter((e) => e.getAttribute("aria-label") !== "Panes on screen")
+      .map((e) => ({ t: (e.innerText || e.getAttribute("aria-label") || "").trim(), r: e.getBoundingClientRect() }))
+      .filter((x) => x.r.width > 0 && x.r.height > 0)
+      .sort((a, b) => a.r.left - b.r.left);
+    for (let i = 1; i < seen.length; i++)
+      if (seen[i].r.left < seen[i - 1].r.right - 1) out.push([bar.dataset.bar, seen[i - 1].t, seen[i].t]);
+  }
+  return out;
+}
+"""
+
+
+def test_no_two_words_of_a_bar_are_drawn_over_each_other(fleet, surface):
+    """At 1280 px "Reports" ran into "While you were away", and into "3
+    selected": the bar's zones shrank under their words, so the bar never
+    knew it was too narrow and folded nothing."""
+    page = surface("desk", "")
+    expect(page.locator("li.inst").first).to_be_visible(timeout=15_000)
+    bad = {}
+    for state in ("plain", "selected", "needs-you"):
+        if state == "selected":
+            page.locator("#rail-select").click()
+            page.locator("[role=menuitem][aria-label^='All working']").click()
+        if state == "needs-you":
+            page.keyboard.press("Escape")
+            page.evaluate("location.hash = '#needs-you'")
+        for width in (1440, 1366, 1280, 1152, 1024, 1280):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.wait_for_timeout(400)
+            got = page.evaluate(OVERLAPS)
+            if got:
+                bad["%s %d" % (state, width)] = got
+    assert not bad, "\n".join("%s: %s" % kv for kv in bad.items())
