@@ -226,7 +226,7 @@ describe("the Sky hosts them", () => {
 
   it("a chip on empty sky: stops with no session yet, pinned where it fell", () => {
     expect(sky).toContain('if ("plan" in d) return startGrounded({ plan_id: d.plan.id });');
-    expect(sky).toContain("return def ? startGrounded({ steps: [defaultStepFor(def)] }) : null;");
+    expect(sky).toContain("return def ? startGrounded({ steps: [defaultStepFor(def, d.config)] }) : null;");
     expect(sky).toContain("setLayout((l) => patchSkyLine(l, groundedKey(f.id), { x: at.x, y: at.y, pinned: true }));");
   });
 

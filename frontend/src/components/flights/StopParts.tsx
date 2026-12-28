@@ -10,7 +10,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { ApiError } from "../../api/client";
 import { errMsg } from "../../lib/format";
 import { LANE_LABEL, normalizeLane } from "../../lib/autopilot";
-import { ON_FAIL_LABEL, defaultOnFail, fieldOptions, stopsBefore, type Flight, type FlightPlan, type FlightStep, type OnFail, type StepKindDef, type StepKindField, type StepRunState, type StopChoice } from "../../lib/flights";
+import { ON_FAIL_LABEL, defaultOnFail, fieldOptions, stopsBefore, withConfig, type Flight, type FlightPlan, type FlightStep, type OnFail, type StepKindDef, type StepKindField, type StepRunState, type StopChoice } from "../../lib/flights";
 import type { Instance } from "../../api/types";
 import { queryClient } from "../../state/queries";
 import { groundedFlights } from "../../lib/groundedLines";
@@ -640,7 +640,7 @@ export function StopForm({
     ) : undefined;
   const fallback = defaultOnFail(def);
   const onFail = (step.on_fail || fallback) as OnFail;
-  const setField = (name: string, v: unknown) => onChange({ config: { ...step.config, [name]: v } });
+  const setField = (name: string, v: unknown) => onChange(withConfig(step, { ...step.config, [name]: v }));
   const verify = isVerifyEditor(step.kind, def);
   const field = (f: StepKindField) => {
     const extra = fieldState(step, f);

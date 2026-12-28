@@ -713,12 +713,37 @@ export function stopsBefore(steps: readonly FlightStep[] | null | undefined, ste
  * on there — at the gap it lands in, else at the end. */
 export const STOP_MIME = "application/x-mindflock-stop";
 
-export function newStep(def: StepKindDef, taken: readonly string[]): FlightStep {
+export function newStep(def: StepKindDef, taken: readonly string[], set?: Record<string, unknown>): FlightStep {
   const config: Record<string, unknown> = {};
   for (const f of def.fields) if (f.default !== undefined) config[f.name] = f.default;
+  if (set) Object.assign(config, set);
   let n = taken.length + 1;
   while (taken.includes("s" + n)) n++;
-  return { id: "s" + n, kind: def.kind, title: def.default_title || def.label, config, on_fail: defaultOnFail(def) };
+  const title = def.default_title || def.label;
+  return { id: "s" + n, kind: def.kind, title: def.kind === "ship" && set?.lane ? shipTitle(set.lane, title) : title, config, on_fail: defaultOnFail(def) };
+}
+
+/** A Push stop's name for each place it carries the work to (the server's
+ * `_LANE_LABEL`, backend/web/core/flights.py). */
+export const SHIP_LANE_TITLES: Readonly<Record<string, string>> = { commit: "Commit", push: "Push", pr: "Open PR", merge: "Merge when green" };
+
+/** The name a Push stop gets for its lane ("pr" → "Open PR"); `fallback`
+ * for a lane it doesn't know. */
+export function shipTitle(lane: unknown, fallback = "Push"): string {
+  return SHIP_LANE_TITLES[String(lane || "push")] || fallback;
+}
+
+/** A change to a stop's settings, with its name following what a Push stop
+ * carries the work to: while the name is still one of the four lane names
+ * (it was never renamed), "Carries the work to: Open PR" names it Open PR.
+ * A name the person gave stays (judge 7 newcomer 8). The server keeps the
+ * same rule for every other client (flights.py `_step`). */
+export function withConfig(step: Pick<FlightStep, "kind" | "title">, config: Record<string, unknown>): Partial<FlightStep> {
+  if (step.kind !== "ship") return { config };
+  const named = (step.title || "").trim();
+  const auto = !named || Object.values(SHIP_LANE_TITLES).includes(named);
+  const title = shipTitle(config.lane, named || "Push");
+  return auto && title !== named ? { config, title } : { config };
 }
 
 /** What a stop of this kind does on failure when it says nothing: the kind's
