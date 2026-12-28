@@ -85,7 +85,9 @@ def test_a_file_over_the_size_line_is_compacted_but_not_over_and_over(tmp_path):
     # check must not rewrite it again...
     size, ino = os.stat(p).st_size, os.stat(p).st_ino
     assert size > 10_000
-    small = [{"t": now}] * jsonl_store.CHECK_EVERY
+    # (Wide enough that two of them pass the line however many digits the
+    # clock shows: without the "k" it came down to a few hundred bytes.)
+    small = [{"t": now, "k": "12345678"}] * jsonl_store.CHECK_EVERY
     t.append(p, small)
     assert size < os.stat(p).st_size < size * 1.5
     assert os.stat(p).st_ino == ino

@@ -45,6 +45,8 @@ REPEAT_SECONDS = 60.0
 CHECK_SECONDS = 1.0
 
 _BEAT = time.monotonic()
+#: The event loop's thread, once it has beaten: its stack leads every dump.
+_LOOP_THREAD: Optional[int] = None
 _THREAD: Optional[threading.Thread] = None
 _STOP = threading.Event()
 
@@ -69,6 +71,8 @@ def stall_seconds() -> float:
 
 async def heartbeat_loop() -> None:
     """Stamp :func:`beat` forever (started by the server lifespan)."""
+    global _LOOP_THREAD
+    _LOOP_THREAD = threading.get_ident()
     while True:
         beat()
         await asyncio.sleep(BEAT_SECONDS)
@@ -219,6 +223,20 @@ class Watchdog:
         )
 
 
+def _write_loop_stack(fh: TextIO) -> None:
+    """The event loop's own stack, first: ``faulthandler`` lists at most 100
+    threads, newest first, so in a busy process the loop's thread (the
+    oldest, and the one that is stuck) is the one it leaves out."""
+    import sys
+    import traceback
+
+    frame = sys._current_frames().get(_LOOP_THREAD or 0)
+    if frame is not None:
+        fh.write("The event loop's thread:\n")
+        fh.write("".join(traceback.format_stack(frame)))
+        fh.write("\n")
+
+
 def _faulthandler_dump(fh: TextIO) -> None:
     """Every thread's stack into ``fh``: ``faulthandler`` for a real file (no
     allocation, no locks), a ``sys._current_frames`` rendering otherwise."""
@@ -235,6 +253,7 @@ def _faulthandler_dump(fh: TextIO) -> None:
         return
     import faulthandler
 
+    _write_loop_stack(fh)
     fh.flush()
     faulthandler.dump_traceback(file=fh, all_threads=True)
 
