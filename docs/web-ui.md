@@ -396,11 +396,16 @@ them. Nothing else on your computer is open to them.
 ## Help, and telling us about a problem
 
 **Help** (the **?** in the upper bar, or F1) has **Ask how something
-works…**, **Keyboard shortcuts**, **Docs**, **What's new**, **Report a
-problem…** and **About this page**.
+works…**, **Stop all…**, **Keyboard shortcuts**, **Docs**, **What's new**,
+**Report a problem…** and **About this page**.
 
 - **Ask how something works…** answers a question about MindFlock from the
   pages written for people using it, and can point at the place in the app.
+  A question about stopping everything ("How do I stop all agents?") opens
+  **Routes › Running by itself**, where **Stop all** is.
+- **Stop all…** opens **Routes › Running by itself** with its Stop all
+  question up. It still asks first, with the numbers, before it stops
+  anything.
 - **Report a problem…** asks what happened, and can attach the last lines of
   the log and the versions. It shows the whole report first, with keys,
   passwords and your sessions' names taken out. Nothing is sent until you

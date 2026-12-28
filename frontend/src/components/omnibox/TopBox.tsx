@@ -82,8 +82,7 @@ import {
   OPEN_ROWS_MAX,
   settingsRowLabel,
 } from "./omniModel";
-import { askStopAll } from "../../lib/routesPick";
-import { openRoutes } from "../routes/RoutesPage";
+import { openStopAll } from "../../lib/stopAllOpen";
 import { openAskHelp } from "../../lib/helpAsk";
 import { actionCtx, actionLabel, actionNote, sessionAction } from "../../lib/sessionActionTable";
 import { noSessionCalled, placeByCue, sendAllWords, placeWords, splitThoughts, unknownAtName, type Piece, type Place } from "./thoughts";
@@ -215,10 +214,7 @@ export function stopRows(ask: StopAsk, focused: string | null): Row[] {
         label: "Stop all…",
         sub: "Routes, schedules and agents running by themselves · asks before it stops anything",
         icon: "stop",
-        run: () => {
-          askStopAll();
-          openRoutes("running");
-        },
+        run: openStopAll,
       },
     ];
     const c = focused ? actionCtx(focused) : null;

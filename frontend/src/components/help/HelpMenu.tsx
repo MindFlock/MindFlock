@@ -4,6 +4,10 @@
  *
  *   Ask how something works…      the docs' answer and where it is
  *                                 (lib/helpAsk; SPEC §12.2 S52, as in 0.24)
+ *   Stop all…                     Routes › Running by itself and its own
+ *                                 Stop all confirm, which still asks first
+ *                                 (judge 8, finding 5: it was found only by
+ *                                 typing "stop" in the top box)
  *   Keyboard shortcuts   Ctrl /   the shortcut sheet (palette/ShortcutsSheet)
  *   Docs ↗                        the docs, in the browser
  *   Show me around (1 min)        the one tour, again (onboarding/
@@ -34,6 +38,7 @@ import { useConfig, useDoctor } from "../../state/queries";
 import { api } from "../../api/client";
 import { openFeedback, useFeedbackDrafts } from "../../lib/feedback";
 import { openAskHelp } from "../../lib/helpAsk";
+import { openStopAll } from "../../lib/stopAllOpen";
 import { openWhatsNew } from "../whatsNew/open";
 import { openSettings } from "../../lib/openSettings";
 import { keymapVersion, subscribeKeymap } from "../../lib/keymap";
@@ -72,6 +77,8 @@ export interface HelpState {
 
 export interface HelpActions {
   ask(): void;
+  /** Routes › Running by itself, its Stop all confirm open. */
+  stopAll(): void;
   shortcuts(): void;
   docs(): void;
   tour(): void;
@@ -82,6 +89,10 @@ export interface HelpActions {
   restart(): void;
   updates(): void;
 }
+
+/** Help's row for stopping everything, and its second line. */
+export const STOP_ALL_ROW = "Stop all…";
+export const STOP_ALL_SUB = "Everything running by itself · asks first";
 
 /** "What's new in 1.0" from "1.0.3"; plain "What's new" without one. */
 export function whatsNewLabel(version: string): string {
@@ -98,6 +109,9 @@ export function draftsLine(n: number): string {
 export function helpEntries(s: HelpState, a: HelpActions): MenuEntry[] {
   const out: MenuEntry[] = [
     ...(s.guest ? [] : [{ id: "ask", label: "Ask how something works…", icon: "help" as const, onSelect: a.ask }]),
+    // How to stop everything, where a newcomer looks for it (judge 8,
+    // finding 5). The confirm still asks before anything stops.
+    ...(s.guest ? [] : [{ id: "stop-all", label: STOP_ALL_ROW, icon: "stop" as const, sub: STOP_ALL_SUB, onSelect: a.stopAll }]),
     { id: "shortcuts", label: "Keyboard shortcuts", icon: "keyboard", shortcut: s.sheetKey, onSelect: a.shortcuts },
     { id: "docs", label: "Docs", icon: "external", onSelect: a.docs },
     // The one tour, again: after the welcome card has gone it was nowhere.
@@ -201,6 +215,7 @@ export function HelpMenu() {
       tour: () => showMeAround(),
       whatsNew: () => openWhatsNew(),
       ask: () => openAskHelp(),
+      stopAll: () => openStopAll(),
       report: () => openReportProblem(),
       about: (p) => useHelpUi.getState().openAbout(p),
       drafts: () => openFeedback(),
